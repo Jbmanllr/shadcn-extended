@@ -2,7 +2,7 @@ import { createRef } from "react"
 import { renderToString } from "react-dom/server"
 import { getDefaultClassNames } from "react-day-picker"
 import { fr } from "react-day-picker/locale"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -536,5 +536,115 @@ describe("ResponsiveDatePicker SSR", () => {
     expect(typeof capturedHook!.actions.cancel).toBe("function")
     expect(typeof capturedHook!.actions.discard).toBe("function")
     expect(typeof capturedHook!.actions.setOpen).toBe("function")
+  })
+
+  it("aligns calendar-level timeZone overrides both eastward (Next Month) and westward without month stall or drift", () => {
+    // 1. Eastward calendar override: root America/Los_Angeles (UTC-7), calendar Asia/Tokyo (UTC+9).
+    // 2026-07-01T00:00:00+09:00 is 2026-06-30T15:00:00Z (June 30 in LA, July 1 in Tokyo).
+    const onMonthChange = vi.fn<(nextMonth: Date) => void>()
+    let capturedEast: DatePickerBaseContextValue<
+      Date | undefined,
+      "single"
+    > | null = null
+    function EastProbe() {
+      capturedEast = useDatePickerBase("single")
+      return null
+    }
+    renderToString(
+      <ResponsiveDatePicker
+        timeZone="America/Los_Angeles"
+        defaultMonth={new Date("2026-06-15T12:00:00.000Z")}
+        onMonthChange={onMonthChange}
+      >
+        <EastProbe />
+        <ResponsiveDatePickerCalendar timeZone="Asia/Tokyo" />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(capturedEast).not.toBeNull()
+    capturedEast!.actions.setMonth(
+      new Date("2026-06-30T15:00:00.000Z"),
+      "Asia/Tokyo",
+    )
+    expect(onMonthChange).toHaveBeenCalledTimes(1)
+    const emitted = onMonthChange.mock.calls[0]![0]
+    expect(emitted.getFullYear()).toBe(2026)
+    expect(emitted.getMonth()).toBe(6) // July (0-indexed), NOT stalled on June (5)!
+
+    // 2. Westward calendar override: root Asia/Tokyo (UTC+9), calendar America/Los_Angeles (UTC-7).
+    // Root state.month is 2026-06-01T00:00+09:00 (2026-05-31T15:00Z); calendar must still render June 2026, not May 2026.
+    const westHtml = renderToString(
+      <ResponsiveDatePicker
+        timeZone="Asia/Tokyo"
+        defaultMonth={new Date("2026-06-15T12:00:00.000Z")}
+      >
+        <ResponsiveDatePickerCalendar timeZone="America/Los_Angeles" />
+      </ResponsiveDatePicker>,
+    )
+    expect(westHtml).toContain("June 2026")
+    expect(westHtml).not.toContain("May 2026")
+  })
+
+  it("emits data-required on button Trigger (avoiding invalid aria-required on role=button), emits aria-required on combobox-role Trigger, forwards root ARIA attributes with trigger precedence, and accepts cancelable onValueChange", () => {
+    const requiredButtonHtml = renderToString(
+      <ResponsiveDatePicker
+        required
+        aria-label="Appointment date"
+        aria-labelledby="appt-label"
+        aria-describedby="appt-hint"
+        onValueChange={() => false}
+      >
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="Pick date" />
+        </ResponsiveDatePickerTrigger>
+      </ResponsiveDatePicker>,
+    )
+
+    expect(requiredButtonHtml).toContain('data-required=""')
+    expect(requiredButtonHtml).not.toContain('aria-required="true"')
+    expect(requiredButtonHtml).toContain('aria-label="Appointment date"')
+    expect(requiredButtonHtml).toContain('aria-labelledby="appt-label"')
+    expect(requiredButtonHtml).toContain('aria-describedby="appt-hint"')
+
+    const comboboxRoleHtml = renderToString(
+      <ResponsiveDatePicker required>
+        <ResponsiveDatePickerTrigger
+          role="combobox"
+          render={<Button variant="outline" />}
+        >
+          <ResponsiveDatePickerValue placeholder="Pick date" />
+        </ResponsiveDatePickerTrigger>
+      </ResponsiveDatePicker>,
+    )
+
+    expect(comboboxRoleHtml).toContain('aria-required="true"')
+    expect(comboboxRoleHtml).toContain('data-required=""')
+
+    const overrideHtml = renderToString(
+      <ResponsiveDatePicker
+        required
+        aria-label="Root label"
+        aria-labelledby="root-labelled"
+        aria-describedby="root-described"
+      >
+        <ResponsiveDatePickerTrigger
+          role="combobox"
+          render={<Button variant="outline" />}
+          aria-required={false}
+          aria-label="Trigger label"
+          aria-labelledby="trigger-labelled"
+          aria-describedby="trigger-described"
+        >
+          <ResponsiveDatePickerValue placeholder="Pick date" />
+        </ResponsiveDatePickerTrigger>
+      </ResponsiveDatePicker>,
+    )
+
+    expect(overrideHtml).toContain('aria-required="false"')
+    expect(overrideHtml).toContain('data-required=""')
+    expect(overrideHtml).toContain('aria-label="Trigger label"')
+    expect(overrideHtml).toContain('aria-labelledby="trigger-labelled"')
+    expect(overrideHtml).toContain('aria-describedby="trigger-described"')
+    expect(overrideHtml).not.toContain("Root label")
   })
 })

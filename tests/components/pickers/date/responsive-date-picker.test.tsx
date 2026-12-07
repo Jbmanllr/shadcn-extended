@@ -1885,4 +1885,38 @@ describe("ResponsiveDatePicker", () => {
       await rtlView.unmount()
     }
   })
+
+  it("advances Next Month cleanly when Calendar overrides timeZone east of root timeZone", async () => {
+    const view = await render(
+      <main>
+        <ResponsiveDatePicker
+          timeZone="America/Los_Angeles"
+          defaultMonth={new Date("2026-06-15T12:00:00.000Z")}
+          defaultOpen
+        >
+          <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+            <ResponsiveDatePickerValue placeholder="Pick date" />
+          </ResponsiveDatePickerTrigger>
+          <ResponsiveDatePickerContent>
+            <ResponsiveDatePickerHeader>
+              <ResponsiveDatePickerTitle>
+                Tokyo calendar
+              </ResponsiveDatePickerTitle>
+            </ResponsiveDatePickerHeader>
+            <ResponsiveDatePickerCalendar timeZone="Asia/Tokyo" />
+          </ResponsiveDatePickerContent>
+        </ResponsiveDatePicker>
+      </main>,
+    )
+
+    try {
+      await expect.element(page.getByText("June 2026")).toBeVisible()
+      await page.getByRole("button", { name: /next month/i }).click()
+      await expect.element(page.getByText("July 2026")).toBeVisible()
+      await page.getByRole("button", { name: /next month/i }).click()
+      await expect.element(page.getByText("August 2026")).toBeVisible()
+    } finally {
+      await view.unmount()
+    }
+  })
 })

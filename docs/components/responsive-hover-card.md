@@ -95,7 +95,7 @@ Defaults by explicit root:
 
 ## Surface & Edge Direction Behavior
 
-- **Single 4-Surface controller**: `ResponsiveHoverCard` and `ResponsiveLinkHoverCard` own a single `useResponsiveOverlayController` directly over host `HoverCard`, `Popover` (with `Popover.Close` modal trap support and `w-64` width), `Drawer` (`ResponsiveDrawerContentShell` + `VirtualKeyboardProvider`), and `Sheet` (`ResponsiveSheetContentShell` + non-modal `ResponsiveNonModalSheetContent`), with per-**Surface** `modal` defaults (`{ "hover-card": false, popover: false, drawer: true, sheet: true }`) and zero controller contention across live **Surface** swaps.
+- **Single 4-Surface controller**: `ResponsiveHoverCard` and `ResponsiveLinkHoverCard` own a single `useResponsiveOverlayController` directly over host `HoverCard`, `Popover` (with `Popover.Close` modal trap support and `w-64` width), `Drawer` (`ResponsiveDrawerContentShell` + `VirtualKeyboardProvider`), and `Sheet` (`ResponsiveSheetContentShell` wrapping unmodified host `SheetContent` + CSS `:has(~)` non-modal backdrop hiding per ADR-0015), with per-**Surface** `modal` defaults (`{ "hover-card": false, popover: false, drawer: true, sheet: true }`) and zero controller contention across live **Surface** swaps.
 - **No cross-Surface Edge Direction bleed**: **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach strictly to `"drawer"` and `"sheet"` entries.
 - **DOM attributes**: stamps `data-surface` (`"hover-card" | "popover" | "drawer" | "sheet"`) and `data-edge` (on **Drawer** and **Sheet**) while preserving host `data-slot` attributes.
 - **Detached handles**: supports `createResponsiveOverlayHandle<Payload>()` with anchored anchor-id resolution across all four **Surfaces**.

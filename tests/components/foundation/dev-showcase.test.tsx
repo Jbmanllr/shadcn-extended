@@ -12,6 +12,7 @@ const ALL_DEMO_REGIONS = [
   "ResponsiveSheet",
   "ResponsiveCombobox",
   "ResponsiveCommand",
+  "ResponsiveCommandDialog",
   "ResponsiveDatePicker",
   "ResponsiveDateRangePicker",
   "TimePicker",
@@ -39,13 +40,14 @@ const ALL_DEMO_REGIONS = [
 
 afterEach(() => {
   vi.restoreAllMocks()
+  document.documentElement.dir = ""
   if (window.location.hash !== "") {
     window.location.hash = ""
   }
 })
 
 describe("Vite dev harness showcase", () => {
-  it("mounts all 29 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
+  it("mounts all 30 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -60,7 +62,7 @@ describe("Vite dev harness showcase", () => {
 
     for (const regionName of ALL_DEMO_REGIONS) {
       await expect
-        .element(page.getByRole("region", { name: regionName }))
+        .element(page.getByRole("region", { name: regionName, exact: true }))
         .toBeVisible()
     }
     expect(
@@ -73,15 +75,16 @@ describe("Vite dev harness showcase", () => {
     const dialogSection = page.getByRole("region", { name: "ResponsiveDialog" })
     await dialogSection.getByRole("button", { name: "Edit Profile" }).click()
     await expect
-      .element(page.getByRole("dialog", { name: "Edit profile" }))
+      .element(page.getByRole("dialog", { name: "Edit Profile" }))
       .toHaveAttribute("data-surface", "dialog")
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect
-      .element(page.getByRole("dialog", { name: "Edit profile" }))
+      .element(page.getByRole("dialog", { name: "Edit Profile" }))
       .not.toBeInTheDocument()
 
     const commandSection = page.getByRole("region", {
-      name: "ResponsiveCommand",
+      name: "ResponsiveCommandDialog",
+      exact: true,
     })
     await commandSection
       .getByRole("button", { name: /Open Command Palette/i })
@@ -133,16 +136,16 @@ describe("Vite dev harness showcase", () => {
     await page.getByRole("option", { name: "Top Drawer / Left Sheet" }).click()
 
     const sheetSection = page.getByRole("region", { name: "ResponsiveSheet" })
-    await sheetSection.getByRole("button", { name: "Edit profile" }).click()
-    const leftSheet = page.getByRole("dialog", { name: "Edit profile" })
+    await sheetSection.getByRole("button", { name: "Edit Profile" }).click()
+    const leftSheet = page.getByRole("dialog", { name: "Edit Profile" })
     await expect.element(leftSheet).toHaveAttribute("data-surface", "sheet")
     await expect.element(leftSheet).toHaveAttribute("data-edge", "left")
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect.element(leftSheet).not.toBeInTheDocument()
 
     await page.viewport(390, 844)
-    await sheetSection.getByRole("button", { name: "Edit profile" }).click()
-    const topDrawer = page.getByRole("dialog", { name: "Edit profile" })
+    await sheetSection.getByRole("button", { name: "Edit Profile" }).click()
+    const topDrawer = page.getByRole("dialog", { name: "Edit Profile" })
     await expect.element(topDrawer).toHaveAttribute("data-surface", "drawer")
     await expect.element(topDrawer).toHaveAttribute("data-edge", "top")
 
@@ -155,7 +158,7 @@ describe("Vite dev harness showcase", () => {
     const filtersSection = page.getByRole("region", {
       name: "ResponsiveFilters",
     })
-    await filtersSection.getByRole("button", { name: /Filters/i }).click()
+    await filtersSection.getByRole("button", { name: /^Filters\b/i }).click()
     const filtersDrawer = page.getByRole("dialog", { name: "Filters" })
     await expect
       .element(filtersDrawer)
@@ -429,7 +432,7 @@ describe("Vite dev harness showcase", () => {
     await view.unmount()
   })
 
-  it("renders all 29 DemoCards on 390x844 without clipped badges, narrow descriptions, or overflowing toggle controls, and shows active Breakpoint", async () => {
+  it("renders all 30 DemoCards on 390x844 without clipped badges, narrow descriptions, or overflowing toggle controls, and shows active Breakpoint", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -667,6 +670,371 @@ describe("Vite dev harness showcase", () => {
       .toBeVisible()
 
     expect(fetchSpy).not.toHaveBeenCalled()
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it("maintains zero horizontal overflow in both LTR and RTL across desktop (1280px), tablet (768px), and mobile (390px) viewports", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+
+    await page.viewport(1280, 900)
+    const view = await render(<App />)
+
+    await expect
+      .element(page.getByRole("heading", { name: "shadcn-extended" }))
+      .toBeVisible()
+
+    const viewports = [
+      { label: "desktop", width: 1280, height: 900 },
+      { label: "tablet", width: 768, height: 1024 },
+      { label: "mobile", width: 390, height: 844 },
+    ] as const
+
+    for (const dir of ["ltr", "rtl"] as const) {
+      document.documentElement.dir = dir
+      for (const vp of viewports) {
+        await page.viewport(vp.width, vp.height)
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+
+        const { scrollWidth, clientWidth } = document.documentElement
+        const offenders: string[] = []
+        if (scrollWidth > clientWidth) {
+          for (const el of document.querySelectorAll<HTMLElement>("*")) {
+            const rect = el.getBoundingClientRect()
+            if (rect.width === 0 || rect.height === 0) {
+              continue
+            }
+            if (rect.left < -0.5 || rect.right > clientWidth + 0.5) {
+              offenders.push(
+                `${el.tagName.toLowerCase()}[data-slot=${el.dataset.slot ?? ""}]#${el.id || "-"} left=${rect.left.toFixed(1)} right=${rect.right.toFixed(1)} clientWidth=${clientWidth}`,
+              )
+              if (offenders.length >= 10) {
+                break
+              }
+            }
+          }
+        }
+        expect(
+          scrollWidth,
+          `${dir} ${vp.label} (${vp.width}px) overflow: scrollWidth=${scrollWidth} > clientWidth=${clientWidth}; offenders=${offenders.join("; ")}`,
+        ).toBeLessThanOrEqual(clientWidth)
+      }
+    }
+
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it("keeps static DemoCard shells memoized across ResponsiveProvider preset switches", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+
+    await page.viewport(1280, 900)
+    const view = await render(<App />)
+
+    await expect
+      .element(page.getByTestId("showcase-sheet-surface"))
+      .toHaveTextContent("Inherited default: sheet (right)")
+
+    const commandCard = document.querySelector(
+      'section[aria-labelledby="demo-responsive-command-heading"]',
+    )
+    expect(commandCard).not.toBeNull()
+    let commandCardMutations = 0
+    const cardObserver = new MutationObserver((records) => {
+      commandCardMutations += records.length
+    })
+    cardObserver.observe(commandCard!, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
+
+    try {
+      await page
+        .getByRole("combobox", { name: "ResponsiveProvider preset" })
+        .click()
+      await page
+        .getByRole("option", { name: "Top Drawer / Left Sheet" })
+        .click()
+      await expect
+        .element(page.getByTestId("showcase-sheet-surface"))
+        .toHaveTextContent("Inherited default: sheet (left)")
+
+      expect(
+        document.querySelector(
+          'section[aria-labelledby="demo-responsive-command-heading"]',
+        ),
+      ).toBe(commandCard)
+      expect(commandCardMutations).toBe(0)
+
+      await page
+        .getByRole("combobox", { name: "ResponsiveProvider preset" })
+        .click()
+      await page.getByRole("option", { name: "Always Drawer" }).click()
+      await expect
+        .element(page.getByTestId("showcase-sheet-surface"))
+        .toHaveTextContent("Inherited default: drawer (bottom)")
+      expect(commandCardMutations).toBe(0)
+
+      await page
+        .getByRole("combobox", { name: "ResponsiveProvider preset" })
+        .click()
+      await page.getByRole("option", { name: "Coarse Pointer" }).click()
+      await expect
+        .element(page.getByTestId("showcase-input-capability"))
+        .toHaveTextContent("Input Capability: coarse")
+      expect(commandCardMutations).toBe(0)
+    } finally {
+      cardObserver.disconnect()
+    }
+
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it("hardens Navbar Playground RTL dock placement, expanded rail separator, 390px mobile bottom floating-pill layout, and memoized headerSlots in Scenarios 6, 8, 11, and 14", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+
+    window.location.hash = "#playground/navbar"
+    await page.viewport(1280, 900)
+    const view = await render(<App />)
+
+    const dock = page.getByTestId("playground-control-dock")
+    const navbar = page.getByTestId("playground-navbar")
+
+    // 1. Expanded vertical left rail: NavbarSeparator sits in its own item; Pricing label > 0px & no rail overflow
+    const presetGroup = page.getByRole("group", { name: "Bar preset" })
+    await presetGroup.getByRole("button", { name: "rail", exact: true }).click()
+    await page
+      .getByRole("combobox", { name: "Navigation Rail railMode" })
+      .click()
+    await page.getByRole("option", { name: "expanded (240px)" }).click()
+    await expect.element(navbar).toHaveAttribute("data-rail-mode", "expanded")
+
+    const separatorEl = document.querySelector<HTMLElement>(
+      '[data-slot="navbar-separator"]',
+    )
+    expect(separatorEl).not.toBeNull()
+    const separatorItem = separatorEl!.closest('[data-slot="navbar-item"]')
+    expect(separatorItem).not.toBeNull()
+    expect(separatorItem!.querySelector('[data-slot="navbar-link"]')).toBeNull()
+
+    const pricingLink = document.querySelector<HTMLElement>(
+      '[data-slot="navbar-link"][href="#pricing"]',
+    )
+    expect(pricingLink).not.toBeNull()
+    const pricingLabel = pricingLink!.querySelector<HTMLElement>(
+      '[data-slot="navbar-label"]',
+    )
+    expect(pricingLabel).not.toBeNull()
+    expect(pricingLabel!.getBoundingClientRect().width).toBeGreaterThan(20)
+    const railRect = document
+      .querySelector<HTMLElement>('[data-testid="playground-navbar"]')!
+      .getBoundingClientRect()
+    expect(separatorEl!.getBoundingClientRect().right).toBeLessThanOrEqual(
+      railRect.right + 1,
+    )
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // 2. RTL physical-side dock awareness: left inline rail mirrors to physical right, so dock moves to bottom-left with zero overlap
+    document.documentElement.dir = "rtl"
+    await expect
+      .element(dock)
+      .toHaveAttribute("data-dock-corner", "bottom-left")
+    const rtlRailRect = document
+      .querySelector<HTMLElement>('[data-testid="playground-navbar"]')!
+      .getBoundingClientRect()
+    const rtlDockRect = document
+      .querySelector<HTMLElement>('[data-testid="playground-control-dock"]')!
+      .getBoundingClientRect()
+    expect(rtlRailRect.left).toBeGreaterThan(900)
+    expect(rtlDockRect.right).toBeLessThanOrEqual(rtlRailRect.left + 1)
+
+    // Switch to right rail in RTL -> mirrors to physical left -> dock moves to bottom-right with zero overlap
+    await page
+      .getByRole("group", { name: "Edge Direction" })
+      .getByRole("button", { name: "right", exact: true })
+      .click()
+    await expect
+      .element(dock)
+      .toHaveAttribute("data-dock-corner", "bottom-right")
+    const rtlRightRailRect = document
+      .querySelector<HTMLElement>('[data-testid="playground-navbar"]')!
+      .getBoundingClientRect()
+    const rtlRightDockRect = document
+      .querySelector<HTMLElement>('[data-testid="playground-control-dock"]')!
+      .getBoundingClientRect()
+    expect(rtlRightRailRect.right).toBeLessThan(300)
+    expect(rtlRightDockRect.left).toBeGreaterThanOrEqual(
+      rtlRightRailRect.right - 1,
+    )
+
+    document.documentElement.dir = "ltr"
+
+    // 3. Narrow 390px mobile bottom floating-pill: clean, non-overlapping links/actions and zero badge spillover
+    await page.viewport(390, 844)
+    await page
+      .getByRole("group", { name: "Edge Direction" })
+      .getByRole("button", { name: "bottom", exact: true })
+      .click()
+    await presetGroup
+      .getByRole("button", { name: "floating-pill", exact: true })
+      .click()
+    await expect.element(navbar).toHaveAttribute("data-edge", "bottom")
+    await expect.element(navbar).toHaveAttribute("data-preset", "floating-pill")
+
+    const contentRect = document
+      .querySelector<HTMLElement>('[data-testid="playground-navbar-content"]')!
+      .getBoundingClientRect()
+    expect(contentRect.left).toBeGreaterThanOrEqual(0)
+    expect(contentRect.right).toBeLessThanOrEqual(390 + 1)
+
+    const visibleNavLinks = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '[data-testid="playground-navbar-content"] [data-slot="navbar-link"]',
+      ),
+    ).filter((el) => el.getBoundingClientRect().width > 0)
+    expect(visibleNavLinks.length).toBeGreaterThanOrEqual(4)
+    for (const link of visibleNavLinks) {
+      const linkRect = link.getBoundingClientRect()
+      expect(linkRect.left).toBeGreaterThanOrEqual(contentRect.left - 1)
+      expect(linkRect.right).toBeLessThanOrEqual(contentRect.right + 1)
+    }
+
+    const visibleBadges = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '[data-testid="playground-navbar-content"] [data-slot="navbar-badge"]',
+      ),
+    ).filter((el) => el.getBoundingClientRect().width > 0)
+    for (const badge of visibleBadges) {
+      const badgeRect = badge.getBoundingClientRect()
+      expect(badgeRect.left).toBeGreaterThanOrEqual(contentRect.left - 1)
+      expect(badgeRect.right).toBeLessThanOrEqual(contentRect.right + 1)
+    }
+
+    const visibleActions = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '[data-testid="playground-navbar-content"] [data-slot="navbar-actions"] button',
+      ),
+    ).filter((el) => el.getBoundingClientRect().width > 0)
+    for (const action of visibleActions) {
+      const actionRect = action.getBoundingClientRect()
+      for (const link of visibleNavLinks) {
+        const linkRect = link.getBoundingClientRect()
+        const overlapsHorizontally =
+          actionRect.left < linkRect.right - 1 &&
+          actionRect.right > linkRect.left + 1
+        expect(overlapsHorizontally).toBe(false)
+      }
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth,
+    )
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // 4. Memoized headerSlot in Scenarios 6, 8, 11, and 14: activeSection change keeps PlaygroundPageSections bailed out
+    await page.viewport(1280, 900)
+    await page
+      .getByRole("group", { name: "Playground mode" })
+      .getByRole("button", { name: "14 Scenarios" })
+      .click()
+
+    const scenariosToCheck = [
+      {
+        id: "6",
+        option: /6 · On-demand/i,
+        openBarFirst: true,
+        targetHref: "#features",
+        targetLabel: "Architecture",
+      },
+      {
+        id: "8",
+        option: /8 · Anchored vertical/i,
+        openBarFirst: false,
+        targetHref: "#pricing",
+        targetLabel: "Pricing",
+      },
+      {
+        id: "11",
+        option: /11 · Dual Navbar/i,
+        openBarFirst: false,
+        targetHref: "#footer",
+        targetLabel: "Runway",
+      },
+      {
+        id: "14",
+        option: /14 · Stock Sidebar/i,
+        openBarFirst: false,
+        targetHref: "#hero",
+        targetLabel: "Overview",
+      },
+    ] as const
+
+    for (const scenario of scenariosToCheck) {
+      await page.getByRole("combobox", { name: "Real-World Scenario" }).click()
+      await page.getByRole("option", { name: scenario.option }).click()
+      await expect
+        .element(page.getByTestId("playground-root"))
+        .toHaveAttribute("data-scenario-id", scenario.id)
+
+      if (scenario.openBarFirst) {
+        await page.getByTestId("playground-ambient-trigger").click()
+        await expect
+          .element(page.getByTestId("playground-navbar"))
+          .toHaveAttribute("data-open", "")
+      }
+
+      const heroEl = document.getElementById("hero")
+      expect(heroEl).not.toBeNull()
+      let heroMutations = 0
+      const heroObserver = new MutationObserver((records) => {
+        heroMutations += records.length
+      })
+      heroObserver.observe(heroEl!, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+        characterData: true,
+      })
+
+      try {
+        if (scenario.id === "14") {
+          // Click sidebar destination button to change activeSection
+          const sidebarBtn = page
+            .getByRole("navigation", { name: "Workspace" })
+            .getByRole("button", { name: scenario.targetLabel })
+          await sidebarBtn.click()
+          await expect.element(sidebarBtn).toHaveAttribute("data-active", "")
+        } else {
+          const navLink = document.querySelector<HTMLAnchorElement>(
+            `a[href="${scenario.targetHref}"]`,
+          )
+          expect(navLink).not.toBeNull()
+          navLink!.click()
+          await expect
+            .poll(() => navLink!.getAttribute("aria-current"))
+            .toBe("page")
+        }
+
+        // Memoized PlaygroundPageSections keeps #hero mounted with zero DOM mutations on activeSection change
+        expect(document.getElementById("hero")).toBe(heroEl)
+        expect(
+          heroMutations,
+          `Scenario ${scenario.id} mutated #hero DOM on activeSection change`,
+        ).toBe(0)
+      } finally {
+        heroObserver.disconnect()
+      }
+    }
+
     expect(consoleErrorSpy).not.toHaveBeenCalled()
     await view.unmount()
   })

@@ -7,10 +7,13 @@ import {
   useMemo,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react"
 import type { Locale, Matcher } from "react-day-picker"
 
 import {
+  deserializeMatcherSignature,
+  serializeMatcherSignature,
   type AmbiguousOccurrence,
   type DateTimeDraft,
   type DateTimeDstState,
@@ -25,7 +28,6 @@ import {
 import type {
   PendingInputController,
   SelectionCommitMode,
-  SelectionCommitOpenChangeDetails,
   SelectionCommitSelectOptions,
 } from "@/components/ui/selection-commit"
 import type {
@@ -36,18 +38,23 @@ import type {
   TimePickerSelectOptions,
   TimePickerTriggerAdapter,
 } from "@/components/ui/time-picker-base"
-import type { DstDisambiguation, WallDateParts } from "@/lib/datetime-helpers"
-import type { EdgeDirection } from "@/lib/responsive-engine"
 import type {
-  ColumnGoal,
-  TimeDisabledPredicate,
+  DstDisambiguation,
+  WallDateParts,
+} from "@shadcn-extended/time/dst"
+import type { EdgeDirection } from "@/lib/runtime-primitives"
+import type {
   TimeGranularity,
   TimeHourCycle,
   TimeIntlHourCycle,
   TimeParts,
   TimePeriodPosition,
   TimeValue,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/format"
+import type {
+  ColumnGoal,
+  TimeDisabledPredicate,
+} from "@shadcn-extended/time/grid"
 
 // ---------------------------------------------------------------------------
 // Split Contexts & `useDateTimePicker()`
@@ -57,16 +64,28 @@ export type DateTimePickerScrollBodyProps = TimePickerScrollBodyProps
 export type DateTimePickerScrollBodyAdapter = TimePickerScrollBodyAdapter
 export type DateTimePickerTriggerAdapter = TimePickerTriggerAdapter
 
-export function DefaultScrollBodyAdapter({
-  children,
-}: TimePickerScrollBodyProps) {
-  return <>{children}</>
+export function useStabilizedMatcher(
+  matcher: Matcher | Matcher[] | undefined,
+): Matcher | Matcher[] | undefined {
+  const signature = serializeMatcherSignature(matcher)
+  const fallback = signature === null ? matcher : undefined
+  return useMemo(
+    () =>
+      signature === null ? fallback : deserializeMatcherSignature(signature),
+    [fallback, signature],
+  )
 }
 
 export type DateTimePickerFormatFn = (
   value: Date,
   formatOptions?: Intl.DateTimeFormatOptions,
 ) => string
+
+export interface DateTimePickerBooleanStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly getServerSnapshot: () => boolean
+}
 
 export interface DateTimePickerConfigContextValue {
   readonly id: string | undefined
@@ -88,6 +107,7 @@ export interface DateTimePickerConfigContextValue {
   readonly maxTime: TimeValue | TimeParts | undefined
   readonly isTimeDisabled: TimeDisabledPredicate | undefined
   readonly disabledDates: Matcher | Matcher[] | undefined
+  readonly rootDisabledDates: Matcher | Matcher[] | undefined
   readonly hourStep: number | undefined
   readonly minuteStep: number | undefined
   readonly secondStep: number | undefined
@@ -111,6 +131,8 @@ export interface DateTimePickerConfigContextValue {
   readonly triggerAdapter: DateTimePickerTriggerAdapter | undefined
   readonly componentName: string
   readonly hasLiveRegion: boolean
+  readonly validityOwnershipStore: DateTimePickerBooleanStore
+  readonly hasTriggerStore: DateTimePickerBooleanStore
 }
 
 export interface DateTimePickerSelectOptions extends SelectionCommitSelectOptions {
@@ -441,63 +463,38 @@ export interface IntentMemory {
   readonly occurrencePreference: AmbiguousOccurrence | null
 }
 
-export interface DateTimePickerBaseInnerProps<
-  TDetails extends SelectionCommitOpenChangeDetails,
-> {
-  readonly id: string | undefined
-  readonly isControlled: boolean
-  readonly defaultValueDraft: DateTimeDraft
-  readonly onValueChange: ((value: Date | undefined) => void) | undefined
-  readonly onDaySelect: ((ymd: WallDateParts) => void) | undefined
-  readonly onApplyCountChange: ((count: number) => void) | undefined
+export type DateTimePickerStaticConfig = Omit<
+  DateTimePickerConfigContextValue,
+  | "surface"
+  | "edge"
+  | "hasLiveRegion"
+  | "getNow"
+  | "onInvalidInput"
+  | "rootDisabledDates"
+  | "validityOwnershipStore"
+  | "hasTriggerStore"
+>
+
+export interface DateTimePickerBaseInnerProps {
+  readonly staticConfig: DateTimePickerStaticConfig
+  readonly getNow: (() => Date) | undefined
+  readonly onInvalidInput: ((rawText: string) => void) | undefined
   readonly month: Date
   readonly defaultMonth: Date | undefined
   readonly setMonth: (nextMonth: Date) => void
-  readonly today: Date | undefined
-  readonly resolvedToday: Date
-  readonly timeZone: string | undefined
-  readonly dstDisambiguation: DstDisambiguation
-  readonly defaultTime: TimeValue | undefined
-  readonly granularity: TimeGranularity
-  readonly hourCycle: TimeHourCycle
-  readonly intlHourCycle: TimeIntlHourCycle
-  readonly periodPosition: TimePeriodPosition
-  readonly hourStep: number | undefined
-  readonly minuteStep: number | undefined
-  readonly secondStep: number | undefined
-  readonly minDateTime: Date | undefined
-  readonly maxDateTime: Date | undefined
-  readonly minTime: TimeValue | TimeParts | undefined
-  readonly maxTime: TimeValue | TimeParts | undefined
-  readonly isTimeDisabled: TimeDisabledPredicate | undefined
-  readonly disabledDates: Matcher | Matcher[] | undefined
-  readonly locale: Partial<Locale> | string | undefined
-  readonly localeCode: string | undefined
-  readonly labels: Readonly<Required<DateTimePickerLabels>>
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly ariaLabel: string | undefined
-  readonly ariaLabelledBy: string | undefined
-  readonly ariaDescribedBy: string | undefined
-  readonly ariaInvalid: boolean
-  readonly closeOnSelect: boolean
-  readonly formValueFormat: DateTimeFormValueFormat
-  readonly format: DateTimePickerFormatFn
-  readonly formatTime: TimePickerFormatFn
-  readonly formatSegment: TimePickerSegmentFormatFn
-  readonly getNow: (() => Date) | undefined
-  readonly onInvalidInput: ((rawText: string) => void) | undefined
-  readonly scrollBodyAdapter: DateTimePickerScrollBodyAdapter
-  readonly triggerAdapter: DateTimePickerTriggerAdapter | undefined
-  readonly componentName: string
+  readonly isControlled: boolean
+  readonly defaultValueDraft: DateTimeDraft
+  readonly onValueChange:
+    ((value: Date | undefined) => boolean | void) | undefined
+  readonly valueChangeVetoedRef: RefObject<boolean>
   readonly name: string | undefined
   readonly form: string | undefined
   readonly inputRef: Ref<HTMLInputElement> | undefined
+  readonly onDaySelect: ((ymd: WallDateParts) => void) | undefined
+  readonly onApplyCountChange: ((count: number) => void) | undefined
   readonly setOpenImperative: (nextOpen: boolean) => void
   readonly setIntentMemory: (next: IntentMemory | null) => void
   readonly bindFlushOnOpen: (fn: () => boolean) => void
   readonly bindResetColumnGoal: (fn: () => void) => void
   readonly children: ReactNode | undefined
-  readonly _detailsBrand?: TDetails | undefined
 }

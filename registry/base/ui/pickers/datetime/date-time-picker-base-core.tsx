@@ -4,12 +4,15 @@ import { TZDate, type Matcher } from "react-day-picker"
 
 import { areDatesEqual } from "@/components/ui/selection-commit"
 import {
+  EMPTY_DST_FOLDS,
+  EMPTY_DST_GAPS,
   getDstFoldsForDay,
   getDstGapsForDay,
   getWallDateTimeParts,
   isValidDate,
   normalizeTimeZone,
   resolveWallDateTime,
+  wallPartsToUtcMs,
   type DstDisambiguation,
   type DstFold,
   type DstGap,
@@ -17,29 +20,33 @@ import {
   type WallDateParts,
   type WallDateTimeInput,
   type WallDateTimeParts,
-} from "@/lib/datetime-helpers"
-import { warnDevOnce } from "@/lib/responsive-engine"
+} from "@shadcn-extended/time/dst"
+import { warnDevOnce } from "@/lib/runtime-primitives"
 import {
   DEFAULT_TIME_PICKER_LABELS,
   SECONDS_PER_DAY,
   areTimePartsEqual,
-  createTimeGrid,
   formatTimeValue,
-  nearestEnabledTime,
+  pad2,
   parseTimeValue,
   resolveTimeParts,
   resolveTimePickerLabels,
   secondsToTimeParts,
   timePartsToSeconds,
   truncateTimeParts,
-  type TimeDisabledPredicate,
   type TimeGranularity,
-  type TimeGrid,
   type TimeIntlHourCycle,
   type TimeParts,
   type TimePickerLabels,
   type TimeValue,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/format"
+import {
+  createTimeGrid,
+  nearestEnabledTime,
+  stepEnabledTime,
+  type TimeDisabledPredicate,
+  type TimeGrid,
+} from "@shadcn-extended/time/grid"
 
 const warnedFormValueFormats = new Set<string>()
 const warnedExternalTimeInput = new Set<string>()
@@ -153,8 +160,6 @@ const DST_STATE_REJECTED_NONEXISTENT: DateTimeDstState = Object.freeze({
   status: "rejected-nonexistent",
 })
 
-const EMPTY_DST_GAPS: readonly DstGap[] = Object.freeze([])
-const EMPTY_DST_FOLDS: readonly DstFold[] = Object.freeze([])
 const EMPTY_BOUNDED_CANDIDATES: readonly Date[] = Object.freeze([])
 const MS_PER_SECOND = 1_000
 const MS_PER_DAY = 86_400_000
@@ -731,6 +736,9 @@ function computeFoldAllowedWallIntervals(
     second: 0,
     millisecond: 0,
   })
+  if (dayStartUtcMs === undefined) {
+    return []
+  }
   const dayEndUtcMs = dayStartUtcMs + MS_PER_DAY
 
   // Build piecewise-constant UTC offset segments across the day's fall-back transitions.
@@ -1089,6 +1097,154 @@ export function isDateTimeAllowedForConfig(
     return false
   }
   return true
+}
+
+export interface ResolveDateTimeNowOptions extends DateTimeAllowedConfig {
+  readonly disambiguation?: DstDisambiguation | undefined
+}
+
+/**
+ * Resolves the canonical `DateTimeDraft` produced by `Now` for `nowInstant`,
+ * or returns `null` when `nowInstant` falls outside `[minDateTime, maxDateTime]`,
+ * matches `disabledDates` / `isTimeDisabled`, or has no valid snapped instant.
+ */
+export function resolveDateTimeNowCandidate(
+  nowInstant: Date | undefined,
+  options: ResolveDateTimeNowOptions,
+): DateTimeDraft | null {
+  if (!isDateTimeAllowedForConfig(nowInstant, options)) {
+    return null
+  }
+  const resolvedTimeZone = normalizeTimeZone(options.timeZone)
+  const wall = getWallDateTimeParts(nowInstant!, resolvedTimeZone)
+  if (wall === undefined) {
+    return null
+  }
+  const todayYmd: WallDateParts = Object.freeze({
+    year: wall.year,
+    month: wall.month,
+    day: wall.day,
+  })
+  const granularity = options.granularity ?? "minute"
+  const { grid: todayGrid, dayFullyDisabled } = buildDateTimeDayGrid({
+    ymd: todayYmd,
+    timeZone: resolvedTimeZone,
+    granularity,
+    hourStep: options.hourStep,
+    minuteStep: options.minuteStep,
+    secondStep: options.secondStep,
+    minTime: options.minTime,
+    maxTime: options.maxTime,
+    minDateTime: options.minDateTime,
+    maxDateTime: options.maxDateTime,
+    isTimeDisabled: options.isTimeDisabled,
+    disabledDates: options.disabledDates,
+  })
+  if (dayFullyDisabled) {
+    return null
+  }
+  const truncated = truncateTimeParts(
+    { hour: wall.hour, minute: wall.minute, second: wall.second },
+    granularity,
+  )
+  const snapped = nearestEnabledTime(todayGrid, truncated)
+  if (snapped === null) {
+    return null
+  }
+  const bounded = resolveBoundedWallDateTime(
+    {
+      year: todayYmd.year,
+      month: todayYmd.month,
+      day: todayYmd.day,
+      hour: snapped.hour,
+      minute: snapped.minute,
+      second: snapped.second,
+      millisecond: 0,
+    },
+    {
+      timeZone: resolvedTimeZone,
+      disambiguation: options.disambiguation ?? "compatible",
+      minDateTime: options.minDateTime,
+      maxDateTime: options.maxDateTime,
+    },
+  )
+  if (bounded.epochMs === undefined) {
+    return null
+  }
+  return Object.freeze({
+    ymd: todayYmd,
+    wallTime: Object.freeze(snapped),
+    occurrencePreference: bounded.occurrencePreference,
+    resolvedDate: createEmittedDate(bounded.epochMs, resolvedTimeZone),
+  })
+}
+
+export interface StepDateTimeWallTimeOptions {
+  readonly ymd: WallDateParts | null
+  readonly timeZone?: string | undefined
+  readonly disambiguation?: DstDisambiguation | undefined
+  readonly minDateTime?: Date | undefined
+  readonly maxDateTime?: Date | undefined
+}
+
+/**
+ * Steps a wall time along `grid` in `direction` (`1` or `-1`), advancing past
+ * any nonexistent DST gap candidates or out-of-bounds instants without mutating
+ * picker state.
+ */
+export function stepDateTimeWallTime(
+  grid: TimeGrid,
+  baseParts: TimeParts | null,
+  direction: 1 | -1,
+  options: StepDateTimeWallTimeOptions,
+): TimeParts | null {
+  let candidate = stepEnabledTime(grid, baseParts ?? undefined, direction)
+  if (candidate === null) {
+    return null
+  }
+  if (options.ymd === null) {
+    return candidate
+  }
+  const resolvedTimeZone = normalizeTimeZone(options.timeZone)
+  const disambiguation = options.disambiguation ?? "compatible"
+  const maxAttempts =
+    grid.hours.length * grid.minutes.length * grid.seconds.length + 1
+
+  for (
+    let attempt = 0;
+    attempt < maxAttempts && candidate !== null;
+    attempt += 1
+  ) {
+    const bounded = resolveBoundedWallDateTime(
+      {
+        year: options.ymd.year,
+        month: options.ymd.month,
+        day: options.ymd.day,
+        hour: candidate.hour,
+        minute: candidate.minute,
+        second: candidate.second,
+        millisecond: 0,
+      },
+      {
+        timeZone: resolvedTimeZone,
+        disambiguation,
+        minDateTime: options.minDateTime,
+        maxDateTime: options.maxDateTime,
+      },
+    )
+    const isRejectedNonexistent =
+      bounded.resolution.status === "nonexistent" && bounded.resolution.rejected
+    if (!isRejectedNonexistent && !bounded.outOfBounds) {
+      return candidate
+    }
+    const nextCandidate = stepEnabledTime(grid, candidate, direction)
+    if (nextCandidate === null || areTimePartsEqual(nextCandidate, candidate)) {
+      return null
+    }
+    candidate = nextCandidate
+  }
+
+  return null
 }
 
 export interface DateTimeTransitionOptions {
@@ -1534,10 +1690,6 @@ export function applyDateTimeAmbiguousOccurrence(
   })
 }
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0")
-}
-
 function pad3(n: number): string {
   return String(n).padStart(3, "0")
 }
@@ -1550,13 +1702,6 @@ function formatIsoYear(year: number): string {
     return `+${String(year).padStart(6, "0")}`
   }
   return String(year).padStart(4, "0")
-}
-
-function wallPartsToUtcMs(parts: WallDateTimeParts): number {
-  const probe = new Date(0)
-  probe.setUTCFullYear(parts.year, parts.month - 1, parts.day)
-  probe.setUTCHours(parts.hour, parts.minute, parts.second, parts.millisecond)
-  return probe.getTime()
 }
 
 /**
@@ -1599,7 +1744,11 @@ export function formatDateTimeFormValue(
     if (wall === undefined) {
       return Date.prototype.toISOString.call(value)
     }
-    const offsetMs = wallPartsToUtcMs(wall) - value.getTime()
+    const wallUtcMs = wallPartsToUtcMs(wall)
+    if (wallUtcMs === undefined) {
+      return Date.prototype.toISOString.call(value)
+    }
+    const offsetMs = wallUtcMs - value.getTime()
     const sign = offsetMs < 0 ? "-" : "+"
     const absSeconds = Math.round(Math.abs(offsetMs) / 1_000)
     const offHours = Math.floor(absSeconds / 3_600)
@@ -1809,7 +1958,7 @@ export function areMatchersStructurallyEqual(a: unknown, b: unknown): boolean {
     for (let i = 0; i < keysA.length; i += 1) {
       const key = keysA[i]!
       if (
-        key !== keysB[i] ||
+        !Object.hasOwn(recB, key) ||
         !areMatchersStructurallyEqual(recA[key], recB[key])
       ) {
         return false

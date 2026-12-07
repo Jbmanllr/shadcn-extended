@@ -2,6 +2,12 @@
 
 import { useEffect, useEffectEvent } from "react"
 
+import {
+  isEditableEventTarget as isDomEditableEventTarget,
+  isEditableKeyboardEvent as isDomEditableKeyboardEvent,
+} from "@/lib/dom-utils"
+import { NOOP } from "@/lib/runtime-primitives"
+
 export type IgnoreEditablePolicy = "contenteditable" | "all" | "none"
 
 export interface ShortcutSubscriptionOptions {
@@ -25,6 +31,8 @@ export interface CommandShortcutOptions extends ShortcutSubscriptionOptions {
 }
 
 interface HandlerEntry {
+  readonly sequence: number
+  readonly normalizedKey: string
   readonly handler: (event: KeyboardEvent) => void
   readonly preventDefault: boolean
   readonly ignoreEditable: IgnoreEditablePolicy
@@ -34,6 +42,7 @@ interface HandlerEntry {
 interface ClientShortcutStore {
   readonly registry: Map<string, HandlerEntry[]>
   totalSubscribers: number
+  nextSequence: number
   handleKeyDown: ((event: KeyboardEvent) => void) | null
 }
 
@@ -104,8 +113,6 @@ function formatNormalizedShortcut(
   return parts.join("+")
 }
 
-function noop(): void {}
-
 function canUseWindowKeyDown(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -156,7 +163,19 @@ export function normalizeShortcutKey(
   let shift = false
   let key = ""
 
-  for (const rawPart of trimmed.split("+")) {
+  const rawParts = trimmed.split("+")
+  let hasTrailingLiteralPlus = false
+  if (
+    rawParts.length >= 2 &&
+    rawParts[rawParts.length - 1]?.trim().length === 0 &&
+    rawParts[rawParts.length - 2]?.trim().length === 0
+  ) {
+    rawParts.pop()
+    rawParts.pop()
+    hasTrailingLiteralPlus = true
+  }
+
+  for (const rawPart of rawParts) {
     const token = rawPart.trim().toLowerCase()
     if (token.length === 0) {
       continue
@@ -178,6 +197,10 @@ export function normalizeShortcutKey(
     } else {
       key = KEY_ALIASES[token] ?? token
     }
+  }
+
+  if (hasTrailingLiteralPlus) {
+    key = "+"
   }
 
   if (key.length === 0) {
@@ -273,64 +296,11 @@ function getKeyboardEventCandidates(event: KeyboardEvent): readonly string[] {
   return candidates
 }
 
-interface ElementLike {
-  readonly tagName?: unknown
-  readonly isContentEditable?: unknown
-  readonly parentElement?: unknown
-  readonly getAttribute?: unknown
-}
-
-function isElementLike(value: unknown): value is ElementLike {
-  return typeof value === "object" && value !== null
-}
-
-function getContentEditableAttribute(el: ElementLike): string | null {
-  if (typeof el.getAttribute === "function") {
-    const attr: unknown = el.getAttribute("contenteditable")
-    return typeof attr === "string" ? attr.toLowerCase() : null
-  }
-  return null
-}
-
-function isContentEditableTarget(target: EventTarget | null): boolean {
-  let current: unknown = target
-  while (isElementLike(current)) {
-    if (current.isContentEditable === true) {
-      return true
-    }
-    const attr = getContentEditableAttribute(current)
-    if (attr === "false") {
-      return false
-    }
-    if (attr === "" || attr === "true" || attr === "plaintext-only") {
-      return true
-    }
-    if (current.isContentEditable === false) {
-      return false
-    }
-    current = current.parentElement
-  }
-  return false
-}
-
-const EDITABLE_ARIA_ROLES = new Set(["textbox", "combobox", "searchbox"])
-
-function isNativeOrAriaEditableElement(el: ElementLike): boolean {
-  const tag = typeof el.tagName === "string" ? el.tagName.toUpperCase() : ""
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
-    return true
-  }
-  if (typeof el.getAttribute === "function") {
-    const role: unknown = el.getAttribute("role")
-    if (
-      typeof role === "string" &&
-      EDITABLE_ARIA_ROLES.has(role.toLowerCase())
-    ) {
-      return true
-    }
-  }
-  return false
-}
+const SHORTCUT_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
+  "textbox",
+  "combobox",
+  "searchbox",
+])
 
 /**
  * Returns whether `target` (or an ancestor) is an editable element under
@@ -345,65 +315,10 @@ export function isEditableEventTarget(
   target: EventTarget | null,
   policy: IgnoreEditablePolicy = "all",
 ): boolean {
-  if (policy === "none" || target === null) {
-    return false
-  }
-  if (isContentEditableTarget(target)) {
-    return true
-  }
-  if (policy === "all") {
-    let current: unknown = target
-    while (isElementLike(current)) {
-      if (isNativeOrAriaEditableElement(current)) {
-        return true
-      }
-      current = current.parentElement
-    }
-  }
-  return false
-}
-
-function isEditableKeyboardEvent(
-  event: Pick<KeyboardEvent, "target"> & {
-    readonly composedPath?: (() => EventTarget[]) | undefined
-  },
-  policy: IgnoreEditablePolicy = "all",
-): boolean {
-  if (policy === "none") {
-    return false
-  }
-  const path =
-    typeof event.composedPath === "function" ? event.composedPath() : undefined
-  if (Array.isArray(path) && path.length > 0) {
-    let contentEditableBlocked = false
-    for (const node of path) {
-      if (!isElementLike(node) || typeof node.tagName !== "string") {
-        continue
-      }
-      if (!contentEditableBlocked) {
-        if (node.isContentEditable === true) {
-          return true
-        }
-        const attr = getContentEditableAttribute(node)
-        if (attr === "false") {
-          contentEditableBlocked = true
-        } else if (
-          attr === "" ||
-          attr === "true" ||
-          attr === "plaintext-only"
-        ) {
-          return true
-        } else if (node.isContentEditable === false) {
-          contentEditableBlocked = true
-        }
-      }
-      if (policy === "all" && isNativeOrAriaEditableElement(node)) {
-        return true
-      }
-    }
-    return false
-  }
-  return isEditableEventTarget(event.target, policy)
+  return isDomEditableEventTarget(target, {
+    policy,
+    ariaRoles: SHORTCUT_EDITABLE_ARIA_ROLES,
+  })
 }
 
 function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
@@ -417,33 +332,57 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
     return
   }
 
+  let singleBucket: HandlerEntry[] | null = null
+  let matchedBuckets: HandlerEntry[][] | null = null
+
   for (const normalized of candidates) {
     const entries = store.registry.get(normalized)
     if (entries === undefined || entries.length === 0) {
       continue
     }
+    if (singleBucket === null) {
+      singleBucket = entries
+    } else {
+      if (matchedBuckets === null) {
+        matchedBuckets = [singleBucket]
+      }
+      matchedBuckets.push(entries)
+    }
+  }
 
-    const snapshot = [...entries]
-    for (let i = snapshot.length - 1; i >= 0; i -= 1) {
-      const entry = snapshot[i]
-      if (entry === undefined || !entries.includes(entry)) {
-        continue
-      }
-      if (event.repeat && !entry.allowRepeat) {
-        continue
-      }
-      if (isEditableKeyboardEvent(event, entry.ignoreEditable)) {
-        continue
-      }
-      if (entry.preventDefault) {
-        event.preventDefault()
-        entry.handler(event)
-        return
-      }
+  if (singleBucket === null) {
+    return
+  }
+
+  const orderedEntries: HandlerEntry[] =
+    matchedBuckets === null
+      ? [...singleBucket].reverse()
+      : matchedBuckets.flat().sort((a, b) => b.sequence - a.sequence)
+
+  for (const entry of orderedEntries) {
+    const liveBucket = store.registry.get(entry.normalizedKey)
+    if (liveBucket === undefined || !liveBucket.includes(entry)) {
+      continue
+    }
+    if (event.repeat && !entry.allowRepeat) {
+      continue
+    }
+    if (
+      isDomEditableKeyboardEvent(event, {
+        policy: entry.ignoreEditable,
+        ariaRoles: SHORTCUT_EDITABLE_ARIA_ROLES,
+      })
+    ) {
+      continue
+    }
+    if (entry.preventDefault) {
+      event.preventDefault()
       entry.handler(event)
-      if (normalized !== "escape" || event.defaultPrevented) {
-        return
-      }
+      return
+    }
+    entry.handler(event)
+    if (entry.normalizedKey !== "escape" || event.defaultPrevented) {
+      return
     }
   }
 }
@@ -459,18 +398,19 @@ export function subscribeCommandShortcut(
   options?: ShortcutSubscriptionOptions,
 ): () => void {
   if (!canUseWindowKeyDown()) {
-    return noop
+    return NOOP
   }
 
   const normalizedKey = normalizeShortcutKey(shortcut, isApplePlatform())
   if (normalizedKey.length === 0) {
-    return noop
+    return NOOP
   }
 
   if (clientStore === null) {
     clientStore = {
       registry: new Map(),
       totalSubscribers: 0,
+      nextSequence: 0,
       handleKeyDown: null,
     }
   }
@@ -481,7 +421,10 @@ export function subscribeCommandShortcut(
   )
     ? "contenteditable"
     : "all"
+  activeStore.nextSequence += 1
   const entry: HandlerEntry = {
+    sequence: activeStore.nextSequence,
+    normalizedKey,
     handler,
     preventDefault: options?.preventDefault ?? true,
     ignoreEditable: options?.ignoreEditable ?? defaultIgnoreEditable,

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { ResponsiveMenubarDemo } from "../../../registry/base/examples/menus/responsive-menubar-demo"
 import { Button } from "@/components/ui/button"
@@ -189,6 +189,8 @@ describe("ResponsiveMenubar SSR", () => {
     )
     expect(mobileHtml).toContain('data-surface="drawer"')
     expect(mobileHtml).toContain("Menu")
+    expect(mobileHtml).toContain("Workspace Commands")
+    expect(mobileHtml).toContain('aria-label="Quick actions"')
 
     const desktopHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="lg">
@@ -199,9 +201,11 @@ describe("ResponsiveMenubar SSR", () => {
     expect(desktopHtml).toContain("File")
     expect(desktopHtml).toContain("Edit")
     expect(desktopHtml).toContain("View")
+    expect(desktopHtml).not.toContain("Print...")
+    expect(desktopHtml).not.toContain("Find...")
   })
 
-  it("uses size='lg' + min-h-11 on default trigger, omits aria-label when aria-labelledby is set, and propagates disabled/loopFocus/render", () => {
+  it("uses stock outline Button sizing with coarse touch expansion (no unconditional min-h-11 or size='lg'), omits aria-label when aria-labelledby is set, and propagates disabled/loopFocus/render", () => {
     function LoopFocusProbe() {
       const { state } = useResponsiveMenu()
       return <output data-loop-focus={String(state.loopFocus)} />
@@ -226,8 +230,37 @@ describe("ResponsiveMenubar SSR", () => {
       </ResponsiveProvider>,
     )
 
-    expect(mobileHtml).toContain("min-h-11")
+    const fallbackTriggerTag =
+      /<button [^>]*data-menubar-fallback=""[^>]*>/.exec(mobileHtml)?.[0] ?? ""
+    expect(fallbackTriggerTag).toContain("any-pointer-coarse:min-h-11")
+    expect(fallbackTriggerTag).toContain("any-pointer-coarse:after:min-h-11")
+    expect(fallbackTriggerTag).toContain("any-pointer-coarse:after:min-w-11")
+    expect(fallbackTriggerTag).not.toMatch(
+      /(?:^|[\s"])after:min-h-11(?=$|[\s"])/,
+    )
+    expect(fallbackTriggerTag).not.toMatch(/(?:^|[\s"])min-h-11(?=$|[\s"])/)
+    expect(fallbackTriggerTag).not.toMatch(/(?:^|[\s"])h-10(?=$|[\s"])/)
     expect(mobileHtml).toContain('disabled=""')
+
+    const iconOnlyMobileHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar menuLabel="   " aria-label="Workspace actions">
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+    const iconTriggerTag =
+      /<button [^>]*data-menubar-fallback=""[^>]*>/.exec(
+        iconOnlyMobileHtml,
+      )?.[0] ?? ""
+    expect(iconTriggerTag).toContain('aria-label="Workspace actions"')
+    expect(iconTriggerTag).toContain("any-pointer-coarse:min-h-11")
+    expect(iconTriggerTag).not.toMatch(/(?:^|[\s"])min-h-11(?=$|[\s"])/)
 
     const labelledByHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="lg">
@@ -685,7 +718,7 @@ describe("ResponsiveMenubar SSR", () => {
     }
   })
 
-  it("removes the toBaseUIEvent shim and reuses useSlotRegistrationCounter from responsive-action-sheet", () => {
+  it("reuses Wave 1A seams (useSlotRegistrationCounter, resetUncontrolledOpenOnNative, MenubarActionSheetBridge, ResponsiveAdaptedMenuRoot) with zero legacy ActionSheet portal plumbing", () => {
     const source = readFileSync(
       resolve(
         import.meta.dirname,
@@ -694,6 +727,178 @@ describe("ResponsiveMenubar SSR", () => {
       "utf8",
     )
     expect(source).not.toContain("toBaseUIEvent")
+    expect(source).not.toContain("ActionSheetPortalContextProvider")
+    expect(source).not.toContain("onPortalTargetChange")
+    expect(source).toContain('from "@/lib/react-utils"')
     expect(source).toContain("useSlotRegistrationCounter")
+    expect(source).toContain("resetUncontrolledOpenOnNative: true")
+    expect(source).toContain("MenubarActionSheetBridge")
+    expect(source).toContain("ResponsiveAdaptedMenuRoot")
+    expect(source).toContain("useOptionalDrilldownStore")
+    expect(source).not.toContain("useDrilldownSelector")
+  })
+
+  it("passes ResponsiveMenubarPortal children through on adapted surfaces and suppresses defaultOpen when disabled or on native menubar", () => {
+    let observedOpen: boolean | undefined
+    function OpenProbe() {
+      observedOpen = useResponsiveMenu().state.open
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <ResponsiveMenubar
+          responsive={{ base: "drawer", lg: "menubar" }}
+          defaultOpen
+        >
+          <OpenProbe />
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+    expect(observedOpen).toBe(false)
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar
+          responsive={{ base: "drawer", lg: "menubar" }}
+          defaultOpen
+          disabled
+        >
+          <OpenProbe />
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+    expect(observedOpen).toBe(false)
+
+    const sheetCtx: ResponsiveOverlayContextValue<"sheet"> = {
+      state: {
+        resolved: { surface: "sheet", edge: "right" },
+        surface: "sheet",
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => true,
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    }
+    expect(
+      renderToString(
+        <ResponsiveOverlayProvider value={sheetCtx}>
+          <ResponsiveMenubarPortal>
+            <span data-testid="menubar-portal-child">Item</span>
+          </ResponsiveMenubarPortal>
+        </ResponsiveOverlayProvider>,
+      ),
+    ).toBe('<span data-testid="menubar-portal-child">Item</span>')
+  })
+
+  it("wires capture-phase keydown/keyup and blur handlers on adapted container while preserving consumer forwarding and portal isolation", () => {
+    class FakeNode {
+      private readonly children: FakeNode[]
+      constructor(children: FakeNode[] = []) {
+        this.children = children
+      }
+      contains(target: unknown): boolean {
+        return (
+          target === this ||
+          this.children.some((child) => child.contains(target))
+        )
+      }
+    }
+
+    const triggerNode = new FakeNode()
+    const containerNode = new FakeNode([triggerNode])
+    const externalPortalNode = new FakeNode()
+
+    const defaultHandlers: Record<string, unknown> = {}
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar
+          responsive={{ base: "drawer", lg: "menubar" }}
+          render={(props) => {
+            Object.assign(defaultHandlers, props)
+            return <div {...props} />
+          }}
+        >
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>Save</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+
+    expect(typeof defaultHandlers.onKeyDownCapture).toBe("function")
+    expect(typeof defaultHandlers.onKeyUpCapture).toBe("function")
+    expect(typeof defaultHandlers.onBlur).toBe("function")
+
+    const consumerBlur = vi.fn()
+    const consumerKeyDownCapture = vi.fn()
+    const consumerKeyUpCapture = vi.fn()
+    const wrappedHandlers: Record<string, unknown> = {}
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar
+          responsive={{ base: "drawer", lg: "menubar" }}
+          onBlur={consumerBlur}
+          onKeyDownCapture={consumerKeyDownCapture}
+          onKeyUpCapture={consumerKeyUpCapture}
+          render={(props) => {
+            Object.assign(wrappedHandlers, props)
+            return <div {...props} />
+          }}
+        >
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>Save</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+
+    vi.stubGlobal("Node", FakeNode)
+    try {
+      const invoke = (name: string, target: FakeNode) => {
+        const fn = wrappedHandlers[name] as (event: {
+          readonly target: FakeNode
+          readonly currentTarget: FakeNode
+        }) => void
+        fn({ target, currentTarget: containerNode })
+      }
+
+      // Events targeting descendants inside currentTarget reach consumer handlers
+      invoke("onBlur", triggerNode)
+      invoke("onKeyDownCapture", triggerNode)
+      invoke("onKeyUpCapture", triggerNode)
+      expect(consumerBlur).toHaveBeenCalledTimes(1)
+      expect(consumerKeyDownCapture).toHaveBeenCalledTimes(1)
+      expect(consumerKeyUpCapture).toHaveBeenCalledTimes(1)
+
+      // Events bubbling/capturing from external portals outside listElement and currentTarget are isolated
+      invoke("onBlur", externalPortalNode)
+      invoke("onKeyDownCapture", externalPortalNode)
+      invoke("onKeyUpCapture", externalPortalNode)
+      expect(consumerBlur).toHaveBeenCalledTimes(1)
+      expect(consumerKeyDownCapture).toHaveBeenCalledTimes(1)
+      expect(consumerKeyUpCapture).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

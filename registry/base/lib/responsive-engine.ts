@@ -4,20 +4,32 @@ import {
   type Breakpoint,
   type DefaultResponsiveInput,
   type DefaultResponsiveSurfaceEntry,
-  type EdgeDirection,
   type InputCapability,
   type NamedBreakpoint,
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
+import {
+  isDevEnvironment,
+  isEdgeDirection,
+  normalizeSurfaceKind,
+  warnDevOnce,
+  type EdgeDirection,
+  type SurfaceKind,
+} from "@/lib/runtime-primitives"
 
-export type {
-  Breakpoint,
-  DefaultResponsiveInput,
-  DefaultResponsiveSurfaceEntry,
-  EdgeDirection,
-  InputCapability,
-  NamedBreakpoint,
-  ResponsiveConfig,
+export {
+  isDevEnvironment,
+  isEdgeDirection,
+  normalizeSurfaceKind,
+  warnDevOnce,
+  type Breakpoint,
+  type DefaultResponsiveInput,
+  type DefaultResponsiveSurfaceEntry,
+  type EdgeDirection,
+  type InputCapability,
+  type NamedBreakpoint,
+  type ResponsiveConfig,
+  type SurfaceKind,
 }
 
 export type DrawerSwipeDirection = "down" | "up" | "left" | "right"
@@ -56,23 +68,6 @@ export type OverlayModalMode = boolean | "trap-focus"
 export type ResponsiveModalProp<S extends string> =
   OverlayModalMode | Partial<Record<S, OverlayModalMode>>
 
-export type ResponsiveShowCloseButton<S extends string = "drawer" | "sheet"> =
-  boolean | Partial<Record<S, boolean>>
-
-export function resolveOverlayShowCloseButton<S extends string>(
-  showCloseButton: ResponsiveShowCloseButton<S> | undefined,
-  surface: S,
-): boolean {
-  const defaultShow = surface !== "drawer"
-  if (showCloseButton === undefined) {
-    return defaultShow
-  }
-  if (typeof showCloseButton === "boolean") {
-    return showCloseButton
-  }
-  return showCloseButton[surface] ?? defaultShow
-}
-
 export interface CompiledBreakpointTable<
   TValue,
   TBreakpoints extends Readonly<Record<string, string>> =
@@ -101,21 +96,13 @@ const EDGE_TO_SWIPE_DIRECTION: Readonly<
 
 const MAX_CACHE_ENTRIES_PER_CONFIG = 512
 const MAX_WARNED_UNKNOWN_BREAKPOINTS = 256
-
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
-// requiring a global `process` polyfill.
-export function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
+const CSS_COMPARABLE_LENGTH_PATTERN =
+  /^\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*(px|rem|em)\s*$/i
+const DEFAULT_MEDIA_QUERY_ROOT_FONT_PX = 16
 
 const warnedUnknownBreakpoints = new Set<string>()
+const warnedBreakpointOrder = new Set<string>()
+const warnedUnknownSurfaces = new Set<string>()
 
 function isKnownBreakpoint(
   tier: string,
@@ -124,23 +111,69 @@ function isKnownBreakpoint(
   return tier === "base" || Object.hasOwn(breakpoints, tier)
 }
 
-export function warnDevOnce(
-  cache: Set<string>,
-  key: string,
-  message: string,
-  maxEntries = MAX_WARNED_UNKNOWN_BREAKPOINTS,
+function parseComparableBreakpointPx(raw: string): number | null {
+  const match = CSS_COMPARABLE_LENGTH_PATTERN.exec(raw)
+  if (match === null) {
+    return null
+  }
+  const numericValue = Number(match[1])
+  if (!Number.isFinite(numericValue)) {
+    return null
+  }
+  const unit = match[2]?.toLowerCase()
+  return unit === "px"
+    ? numericValue
+    : numericValue * DEFAULT_MEDIA_QUERY_ROOT_FONT_PX
+}
+
+function warnNonAscendingBreakpoints(
+  breakpoints: Readonly<Record<string, string>>,
 ): void {
-  if (!isDevEnvironment() || cache.has(key)) {
-    return
-  }
-  if (cache.size >= maxEntries) {
-    const oldestKey = cache.keys().next().value
-    if (oldestKey !== undefined) {
-      cache.delete(oldestKey)
+  let prevTier: string | null = null
+  let prevRaw = ""
+  let prevPx = Number.NEGATIVE_INFINITY
+
+  for (const tier of Object.keys(breakpoints)) {
+    const raw = breakpoints[tier]
+    if (raw === undefined) {
+      continue
     }
+    const px = parseComparableBreakpointPx(raw)
+    if (px === null) {
+      continue
+    }
+    if (prevTier !== null && px <= prevPx) {
+      const dedupeKey = `${prevTier}=${prevRaw}>=${tier}=${raw}`
+      warnDevOnce(
+        warnedBreakpointOrder,
+        dedupeKey,
+        `[shadcn-extended] Custom Breakpoints must be declared in strictly ascending order: "${prevTier}" (${prevRaw}) is not smaller than "${tier}" (${raw}).`,
+        MAX_WARNED_UNKNOWN_BREAKPOINTS,
+      )
+    }
+    prevTier = tier
+    prevRaw = raw
+    prevPx = px
   }
-  cache.add(key)
-  console.warn(message)
+}
+
+function emitUnknownSurfaceWarning(
+  field: "responsive" | "defaultResponsive",
+  tier: string,
+  surface: string,
+  nativeSurface: string,
+): void {
+  const validSurfaces =
+    nativeSurface === "drawer" || nativeSurface === "sheet"
+      ? ['"drawer"', '"sheet"']
+      : [`"${nativeSurface}"`, '"drawer"', '"sheet"']
+  const dedupeKey = `${field}:${tier}:${surface}:${nativeSurface}`
+  warnDevOnce(
+    warnedUnknownSurfaces,
+    dedupeKey,
+    `[shadcn-extended] Unknown Surface "${surface}" at Breakpoint "${tier}" in \`${field}\`. Expected one of: ${validSurfaces.join(", ")}.`,
+    MAX_WARNED_UNKNOWN_BREAKPOINTS,
+  )
 }
 
 function emitUnknownBreakpointWarning(
@@ -177,20 +210,32 @@ function warnUnknownBreakpointsInInput(
   }
 }
 
+export interface ResponsiveDiagnosticConfig {
+  readonly breakpoints: Readonly<Record<string, string>>
+  readonly defaultResponsive?: DefaultResponsiveInput<string> | undefined
+  readonly ssrBreakpoint?: string | undefined
+}
+
 export function warnUnknownResponsiveConfig(
-  config: ResponsiveConfig<Readonly<Record<string, string>>>,
+  config: ResponsiveDiagnosticConfig,
 ): void {
   if (!isDevEnvironment()) {
     return
   }
+  warnNonAscendingBreakpoints(config.breakpoints)
   const allTiers = ["base", ...Object.keys(config.breakpoints)]
-  warnUnknownBreakpointsInInput(
-    config.defaultResponsive,
-    config.breakpoints,
-    allTiers,
-    "defaultResponsive",
-  )
-  if (!isKnownBreakpoint(config.ssrBreakpoint, config.breakpoints)) {
+  if (config.defaultResponsive !== undefined) {
+    warnUnknownBreakpointsInInput(
+      config.defaultResponsive,
+      config.breakpoints,
+      allTiers,
+      "defaultResponsive",
+    )
+  }
+  if (
+    config.ssrBreakpoint !== undefined &&
+    !isKnownBreakpoint(config.ssrBreakpoint, config.breakpoints)
+  ) {
     emitUnknownBreakpointWarning(
       "ssrBreakpoint",
       config.ssrBreakpoint,
@@ -199,29 +244,23 @@ export function warnUnknownResponsiveConfig(
   }
 }
 
-export interface BreakpointConfigCache<TResult> {
-  get(
-    config: ResponsiveConfig<Readonly<Record<string, string>>>,
-    key: string,
-  ): TResult | undefined
-  set(
-    config: ResponsiveConfig<Readonly<Record<string, string>>>,
-    key: string,
-    value: TResult,
-  ): void
+export interface BreakpointConfigCache<
+  TResult,
+  TKey extends object = ResponsiveConfig<Readonly<Record<string, string>>>,
+> {
+  get(config: TKey, key: string): TResult | undefined
+  set(config: TKey, key: string, value: TResult): void
 }
 
-export function createBreakpointConfigCache<TResult>(
+export function createBreakpointConfigCache<
+  TResult,
+  TKey extends object = ResponsiveConfig<Readonly<Record<string, string>>>,
+>(
   maxEntriesPerConfig = MAX_CACHE_ENTRIES_PER_CONFIG,
-): BreakpointConfigCache<TResult> {
-  const byConfig = new WeakMap<
-    ResponsiveConfig<Readonly<Record<string, string>>>,
-    Map<string, TResult>
-  >()
+): BreakpointConfigCache<TResult, TKey> {
+  const byConfig = new WeakMap<TKey, Map<string, TResult>>()
 
-  function getMap(
-    config: ResponsiveConfig<Readonly<Record<string, string>>>,
-  ): Map<string, TResult> {
+  function getMap(config: TKey): Map<string, TResult> {
     let cache = byConfig.get(config)
     if (cache === undefined) {
       cache = new Map()
@@ -303,28 +342,10 @@ type AnyCompiledTable = CompiledResponsiveTable<
   Readonly<Record<string, string>>
 >
 
-const compiledTableCache = createBreakpointConfigCache<AnyCompiledTable>()
-
-export type SurfaceKind = "native" | "drawer" | "sheet"
-
-export function isEdgeDirection(value: unknown): value is EdgeDirection {
-  return (
-    value === "bottom" ||
-    value === "top" ||
-    value === "left" ||
-    value === "right"
-  )
-}
-
-export function normalizeSurfaceKind(surface: string): SurfaceKind {
-  if (surface === "drawer") {
-    return "drawer"
-  }
-  if (surface === "sheet") {
-    return "sheet"
-  }
-  return "native"
-}
+const compiledTableCache = createBreakpointConfigCache<
+  AnyCompiledTable,
+  Readonly<Record<string, string>>
+>()
 
 export function resolveSurfaceEdge(
   surface: "drawer" | "sheet",
@@ -451,22 +472,6 @@ function normalizeRawEntry(
   }
 }
 
-/**
- * Compares two responsive `SurfaceEntry` values semantically, equating string
- * shorthand (e.g. `"drawer"`) with an edge-less object entry (`{ surface: "drawer" }`).
- */
-function areResponsiveEntriesEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) {
-    return true
-  }
-  const entryA = extractRawEntry(a)
-  const entryB = extractRawEntry(b)
-  if (entryA === undefined || entryB === undefined) {
-    return false
-  }
-  return entryA.surface === entryB.surface && entryA.edge === entryB.edge
-}
-
 type AnyResponsiveSurfaceEntry =
   | string
   | { readonly surface: string; readonly edge?: EdgeDirection | undefined }
@@ -498,18 +503,23 @@ export function areResponsiveInputsEqual(
   const recordB: Readonly<Record<string, unknown>> = b
   let definedCountA = 0
   for (const key of Object.keys(recordA)) {
-    const entryA = recordA[key]
+    const entryA = extractRawEntry(recordA[key])
     if (entryA === undefined) {
       continue
     }
     definedCountA += 1
-    if (!areResponsiveEntriesEqual(entryA, recordB[key])) {
+    const entryB = extractRawEntry(recordB[key])
+    if (
+      entryB === undefined ||
+      entryA.surface !== entryB.surface ||
+      entryA.edge !== entryB.edge
+    ) {
       return false
     }
   }
   let definedCountB = 0
   for (const key of Object.keys(recordB)) {
-    if (recordB[key] !== undefined) {
+    if (extractRawEntry(recordB[key]) !== undefined) {
       definedCountB += 1
     }
   }
@@ -572,6 +582,20 @@ function resolveFrozenVariant(
   return Object.freeze({ surface })
 }
 
+export interface CompileResponsiveTableConfig<
+  TBreakpoints extends Readonly<Record<string, string>> =
+    typeof responsiveBreakpoints,
+> {
+  readonly breakpoints: TBreakpoints
+  readonly defaultEdge: ResponsiveConfig["defaultEdge"]
+  readonly defaultResponsive?:
+    | DefaultResponsiveInput<"base" | Extract<keyof TBreakpoints, string>>
+    | undefined
+  readonly ssrBreakpoint?:
+    "base" | Extract<keyof TBreakpoints, string> | undefined
+  readonly ssrInputCapability?: InputCapability | undefined
+}
+
 export function compileResponsiveTable<
   S extends string,
   TBreakpoints extends Readonly<Record<string, string>> =
@@ -579,7 +603,7 @@ export function compileResponsiveTable<
 >(
   input: ResponsiveInput<S, "base" | Extract<keyof TBreakpoints, string>>,
   nativeSurface: S,
-  config?: ResponsiveConfig<TBreakpoints>,
+  config?: CompileResponsiveTableConfig<TBreakpoints>,
 ): CompiledResponsiveTable<S | "drawer", TBreakpoints>
 export function compileResponsiveTable<
   S extends string,
@@ -590,14 +614,19 @@ export function compileResponsiveTable<
     | ResponsiveInput<S, "base" | Extract<keyof TBreakpoints, string>>
     | undefined,
   nativeSurface: S,
-  config?: ResponsiveConfig<TBreakpoints>,
+  config?: CompileResponsiveTableConfig<TBreakpoints>,
 ): CompiledResponsiveTable<S | "drawer" | "sheet", TBreakpoints>
 export function compileResponsiveTable(
   input: ResponsiveInput<string, string> | undefined,
   nativeSurface: string,
-  config: ResponsiveConfig<Readonly<Record<string, string>>> = responsiveConfig,
+  config: CompileResponsiveTableConfig<
+    Readonly<Record<string, string>>
+  > = responsiveConfig,
 ): AnyCompiledTable {
-  const effectiveInput = input === undefined ? config.defaultResponsive : input
+  const effectiveInput =
+    input === undefined
+      ? (config.defaultResponsive ?? responsiveConfig.defaultResponsive)
+      : input
   const allTiers = ["base", ...Object.keys(config.breakpoints)]
 
   if (isDevEnvironment()) {
@@ -619,15 +648,30 @@ export function compileResponsiveTable(
       edge: undefined,
     })
   } else {
+    const surfaceField =
+      input === undefined ? "defaultResponsive" : "responsive"
     for (const tier of allTiers) {
       const normalized = normalizeRawEntry(effectiveInput[tier], nativeSurface)
       if (normalized !== undefined) {
+        if (
+          isDevEnvironment() &&
+          normalized.surface !== nativeSurface &&
+          normalized.surface !== "drawer" &&
+          normalized.surface !== "sheet"
+        ) {
+          emitUnknownSurfaceWarning(
+            surfaceField,
+            tier,
+            normalized.surface,
+            nativeSurface,
+          )
+        }
         normalizedByTier.set(tier, normalized)
       }
     }
   }
 
-  let cacheKey = nativeSurface
+  let cacheKey = `${nativeSurface}|e=${config.defaultEdge.drawer},${config.defaultEdge.sheet}`
   for (const tier of allTiers) {
     const entry = normalizedByTier.get(tier)
     if (entry !== undefined) {
@@ -635,7 +679,7 @@ export function compileResponsiveTable(
     }
   }
 
-  const cached = compiledTableCache.get(config, cacheKey)
+  const cached = compiledTableCache.get(config.breakpoints, cacheKey)
   if (cached !== undefined) {
     return cached
   }
@@ -653,7 +697,7 @@ export function compileResponsiveTable(
     getValueKey: getVariantKey,
   })
 
-  compiledTableCache.set(config, cacheKey, compiled)
+  compiledTableCache.set(config.breakpoints, cacheKey, compiled)
   return compiled
 }
 
@@ -666,7 +710,8 @@ const EMPTY_TRANSITION_QUERIES: readonly TransitionQuery[] = Object.freeze([])
 
 interface RootBreakpointCacheEntry {
   readonly getComputedStyleFn: typeof window.getComputedStyle
-  readonly inlineCssText: string
+  readonly inlineBreakpointsKey: string
+  readonly rootClassName: string
   readonly styleSheetCount: number
   readonly rootStyle: CSSStyleDeclaration
   readonly values: Map<string, string>
@@ -675,7 +720,78 @@ interface RootBreakpointCacheEntry {
 let rootBreakpointCache: WeakMap<Element, RootBreakpointCacheEntry> | null =
   null
 
-function getRootBreakpointCacheEntry(): RootBreakpointCacheEntry | null {
+function extractInlineBreakpointSignatureFromCssText(cssText: string): string {
+  if (!cssText.includes("--breakpoint-")) {
+    return ""
+  }
+  const declarations: string[] = []
+  for (const part of cssText.split(";")) {
+    const colonIndex = part.indexOf(":")
+    if (colonIndex === -1) {
+      continue
+    }
+    const prop = part.slice(0, colonIndex).trim()
+    if (!prop.startsWith("--breakpoint-")) {
+      continue
+    }
+    const value = part.slice(colonIndex + 1).trim()
+    declarations.push(`${prop}:${value}`)
+  }
+  if (declarations.length <= 1) {
+    return declarations[0] ?? ""
+  }
+  declarations.sort()
+  return declarations.join(";")
+}
+
+function getInlineBreakpointSignature(
+  style: CSSStyleDeclaration | undefined,
+  breakpoints: Readonly<Record<string, string>>,
+): string {
+  if (style == null) {
+    return ""
+  }
+  if (
+    typeof style.length === "number" &&
+    typeof style.getPropertyValue === "function"
+  ) {
+    const declarations: string[] = []
+    for (let i = 0; i < style.length; i += 1) {
+      const prop = style[i]
+      if (typeof prop === "string" && prop.startsWith("--breakpoint-")) {
+        declarations.push(`${prop}:${style.getPropertyValue(prop).trim()}`)
+      }
+    }
+    if (declarations.length <= 1) {
+      return declarations[0] ?? ""
+    }
+    declarations.sort()
+    return declarations.join(";")
+  }
+  if (typeof style.cssText === "string") {
+    return extractInlineBreakpointSignatureFromCssText(style.cssText)
+  }
+  if (typeof style.getPropertyValue === "function") {
+    const declarations: string[] = []
+    for (const tier of Object.keys(breakpoints)) {
+      const prop = `--breakpoint-${tier}`
+      const value = style.getPropertyValue(prop).trim()
+      if (value.length > 0) {
+        declarations.push(`${prop}:${value}`)
+      }
+    }
+    if (declarations.length <= 1) {
+      return declarations[0] ?? ""
+    }
+    declarations.sort()
+    return declarations.join(";")
+  }
+  return ""
+}
+
+function getRootBreakpointCacheEntry(
+  breakpoints: Readonly<Record<string, string>>,
+): RootBreakpointCacheEntry | null {
   if (
     typeof window === "undefined" ||
     typeof document === "undefined" ||
@@ -687,8 +803,12 @@ function getRootBreakpointCacheEntry(): RootBreakpointCacheEntry | null {
   if (rootEl == null) {
     return null
   }
-  const inlineCssText =
-    typeof rootEl.style?.cssText === "string" ? rootEl.style.cssText : ""
+  const inlineBreakpointsKey = getInlineBreakpointSignature(
+    rootEl.style,
+    breakpoints,
+  )
+  const rootClassName =
+    typeof rootEl.className === "string" ? rootEl.className : ""
   const styleSheetCount =
     typeof document.styleSheets?.length === "number"
       ? document.styleSheets.length
@@ -702,7 +822,8 @@ function getRootBreakpointCacheEntry(): RootBreakpointCacheEntry | null {
   if (
     existing !== undefined &&
     existing.getComputedStyleFn === window.getComputedStyle &&
-    existing.inlineCssText === inlineCssText &&
+    existing.inlineBreakpointsKey === inlineBreakpointsKey &&
+    existing.rootClassName === rootClassName &&
     existing.styleSheetCount === styleSheetCount
   ) {
     return existing
@@ -710,7 +831,8 @@ function getRootBreakpointCacheEntry(): RootBreakpointCacheEntry | null {
 
   const next: RootBreakpointCacheEntry = {
     getComputedStyleFn: window.getComputedStyle,
-    inlineCssText,
+    inlineBreakpointsKey,
+    rootClassName,
     styleSheetCount,
     rootStyle: window.getComputedStyle(rootEl),
     values: new Map(),
@@ -719,8 +841,11 @@ function getRootBreakpointCacheEntry(): RootBreakpointCacheEntry | null {
   return next
 }
 
-function resolveBreakpointValue(tier: string, fallbackValue: string): string {
-  const cacheEntry = getRootBreakpointCacheEntry()
+function resolveBreakpointValue(
+  tier: string,
+  fallbackValue: string,
+  cacheEntry: RootBreakpointCacheEntry | null,
+): string {
   if (cacheEntry === null) {
     return fallbackValue
   }
@@ -744,9 +869,10 @@ export function buildTransitionQueries(
     return EMPTY_TRANSITION_QUERIES
   }
 
+  const cacheEntry = getRootBreakpointCacheEntry(breakpoints)
   return transitions.map((tier) => {
     const fallbackValue = breakpoints[tier] ?? "0px"
-    const minWidth = resolveBreakpointValue(tier, fallbackValue)
+    const minWidth = resolveBreakpointValue(tier, fallbackValue, cacheEntry)
     return {
       tier,
       query: `(min-width: ${minWidth})`,

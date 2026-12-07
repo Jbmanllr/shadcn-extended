@@ -18,9 +18,11 @@ export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
 export const INTERNAL_UI_ITEMS = new Set([
   "responsive-overlay",
+  "responsive-drilldown",
   "responsive-action-sheet",
   "responsive-picker-frame",
   "selection-commit",
+  "picker-form-field",
   "picker-shell",
   "responsive-picker-shell",
   "picker-tabs",
@@ -88,6 +90,28 @@ export function getNpmPackageName(specifier) {
 
 export function toPosixPath(filePath) {
   return filePath.split(path.sep).join("/")
+}
+
+export function stripSourceExtension(specifier) {
+  return specifier.replace(SOURCE_EXTENSIONS_RE, "")
+}
+
+export function registryPathToConsumerAlias(fileRelPath) {
+  const relPosix = toPosixPath(fileRelPath)
+  const baseNoExt = stripSourceExtension(path.posix.basename(relPosix))
+  if (relPosix.startsWith("registry/base/lib/")) {
+    return `@/lib/${baseNoExt}`
+  }
+  if (relPosix.startsWith("registry/base/hooks/")) {
+    return `@/hooks/${baseNoExt}`
+  }
+  if (relPosix.startsWith("registry/base/ui/")) {
+    return `@/components/ui/${baseNoExt}`
+  }
+  if (relPosix.startsWith("registry/base/examples/")) {
+    return `@/components/${baseNoExt}`
+  }
+  return null
 }
 
 export function walkFiles(dir) {

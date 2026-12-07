@@ -40,14 +40,6 @@ export function getLineNumber(sourceFile, node) {
   )
 }
 
-export function unwrapParens(node) {
-  let current = node
-  while (current && ts.isParenthesizedExpression(current)) {
-    current = current.expression
-  }
-  return current
-}
-
 export function unwrapTypeExpressions(expr) {
   let current = expr
   while (current) {
@@ -55,7 +47,8 @@ export function unwrapTypeExpressions(expr) {
       ts.isParenthesizedExpression(current) ||
       ts.isAsExpression(current) ||
       ts.isSatisfiesExpression(current) ||
-      ts.isTypeAssertionExpression(current)
+      ts.isTypeAssertionExpression(current) ||
+      ts.isNonNullExpression(current)
     ) {
       current = current.expression
       continue
@@ -63,6 +56,942 @@ export function unwrapTypeExpressions(expr) {
     break
   }
   return current
+}
+
+export function isStatementScope(node) {
+  return (
+    ts.isBlock(node) ||
+    ts.isSourceFile(node) ||
+    ts.isModuleBlock(node) ||
+    ts.isCaseClause(node) ||
+    ts.isDefaultClause(node)
+  )
+}
+
+function isAssignmentTargetFor(target, identifierName) {
+  const expr = unwrapTypeExpressions(target)
+  if (!expr) {
+    return false
+  }
+  if (ts.isIdentifier(expr)) {
+    return expr.text === identifierName
+  }
+  if (ts.isArrayLiteralExpression(expr)) {
+    return expr.elements.some((elem) => {
+      if (ts.isSpreadElement(elem)) {
+        return isAssignmentTargetFor(elem.expression, identifierName)
+      }
+      if (
+        ts.isBinaryExpression(elem) &&
+        elem.operatorToken.kind === ts.SyntaxKind.EqualsToken
+      ) {
+        return isAssignmentTargetFor(elem.left, identifierName)
+      }
+      return isAssignmentTargetFor(elem, identifierName)
+    })
+  }
+  if (ts.isObjectLiteralExpression(expr)) {
+    return expr.properties.some((prop) => {
+      if (ts.isShorthandPropertyAssignment(prop)) {
+        return prop.name.text === identifierName
+      }
+      if (ts.isPropertyAssignment(prop)) {
+        const rhs = prop.initializer
+        if (
+          ts.isBinaryExpression(rhs) &&
+          rhs.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        ) {
+          return isAssignmentTargetFor(rhs.left, identifierName)
+        }
+        return isAssignmentTargetFor(rhs, identifierName)
+      }
+      if (ts.isSpreadAssignment(prop)) {
+        return isAssignmentTargetFor(prop.expression, identifierName)
+      }
+      return false
+    })
+  }
+  return false
+}
+
+function isImportValueBinding(stmt, identifierName) {
+  const clause = ts.isImportDeclaration(stmt) ? stmt.importClause : undefined
+  if (!clause || clause.isTypeOnly) {
+    return false
+  }
+  if (clause.name?.text === identifierName) {
+    return true
+  }
+  const bindings = clause.namedBindings
+  if (!bindings) {
+    return false
+  }
+  if (ts.isNamespaceImport(bindings)) {
+    return bindings.name.text === identifierName
+  }
+  if (ts.isNamedImports(bindings)) {
+    return bindings.elements.some(
+      (elem) => !elem.isTypeOnly && elem.name.text === identifierName,
+    )
+  }
+  return false
+}
+
+function scopeDirectlyShadows(node, identifierName, ignoreImports = false) {
+  if (ts.isFunctionLike(node)) {
+    if (
+      node.parameters.some((param) =>
+        bindingPatternContainsIdentifier(param.name, identifierName),
+      )
+    ) {
+      return true
+    }
+    if (
+      (ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) &&
+      node.name?.text === identifierName
+    ) {
+      return true
+    }
+  }
+  if (ts.isClassExpression(node) && node.name?.text === identifierName) {
+    return true
+  }
+  if (
+    ts.isCatchClause(node) &&
+    node.variableDeclaration &&
+    bindingPatternContainsIdentifier(
+      node.variableDeclaration.name,
+      identifierName,
+    )
+  ) {
+    return true
+  }
+  if (
+    (ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node)) &&
+    node.initializer &&
+    ts.isVariableDeclarationList(node.initializer) &&
+    node.initializer.declarations.some((decl) =>
+      bindingPatternContainsIdentifier(decl.name, identifierName),
+    )
+  ) {
+    return true
+  }
+  if (isStatementScope(node)) {
+    for (const stmt of node.statements) {
+      if (
+        ts.isVariableStatement(stmt) &&
+        stmt.declarationList.declarations.some((decl) =>
+          bindingPatternContainsIdentifier(decl.name, identifierName),
+        )
+      ) {
+        return true
+      }
+      if (
+        (ts.isFunctionDeclaration(stmt) ||
+          ts.isClassDeclaration(stmt) ||
+          ts.isEnumDeclaration(stmt)) &&
+        stmt.name?.text === identifierName
+      ) {
+        return true
+      }
+      if (
+        !ignoreImports &&
+        (ts.isSourceFile(node) || ts.isModuleBlock(node)) &&
+        isImportValueBinding(stmt, identifierName)
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function hasDirectReassignment(scopeNode, identifierName) {
+  let reassigned = false
+  function visit(node) {
+    if (reassigned) {
+      return
+    }
+    if (node !== scopeNode && scopeDirectlyShadows(node, identifierName)) {
+      return
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      isAssignmentTargetFor(node.left, identifierName)
+    ) {
+      reassigned = true
+      return
+    }
+    if (
+      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      (node.operator === ts.SyntaxKind.PlusPlusToken ||
+        node.operator === ts.SyntaxKind.MinusMinusToken) &&
+      isAssignmentTargetFor(node.operand, identifierName)
+    ) {
+      reassigned = true
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(scopeNode, visit)
+  return reassigned
+}
+
+function isHoistingBoundary(scope) {
+  return (
+    ts.isSourceFile(scope) ||
+    ts.isModuleBlock(scope) ||
+    (ts.isBlock(scope) &&
+      Boolean(scope.parent && ts.isFunctionLike(scope.parent)))
+  )
+}
+
+function hasNestedHoistedVar(scope, identifierName) {
+  let found = false
+  function visit(node) {
+    if (found || ts.isFunctionLike(node)) {
+      return
+    }
+    if (
+      ts.isVariableDeclarationList(node) &&
+      (node.flags & (ts.NodeFlags.Const | ts.NodeFlags.Let)) === 0 &&
+      node.declarations.some((decl) =>
+        bindingPatternContainsIdentifier(decl.name, identifierName),
+      )
+    ) {
+      found = true
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  for (const stmt of scope.statements) {
+    if (ts.isVariableStatement(stmt)) {
+      continue
+    }
+    visit(stmt)
+    if (found) {
+      return true
+    }
+  }
+  return false
+}
+
+function getBindingKind(declList) {
+  if ((declList.flags & ts.NodeFlags.Const) !== 0) {
+    return "const"
+  }
+  if ((declList.flags & ts.NodeFlags.Let) !== 0) {
+    return "let"
+  }
+  return "var"
+}
+
+export function isIdentifierShadowed(
+  identifierName,
+  fromNode,
+  { ignoreImports = false } = {},
+) {
+  for (let scope = fromNode?.parent; scope; scope = scope.parent) {
+    if (scopeDirectlyShadows(scope, identifierName, ignoreImports)) {
+      return true
+    }
+    if (
+      isHoistingBoundary(scope) &&
+      hasNestedHoistedVar(scope, identifierName)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+export function resolveLexicalBindings(
+  identifierName,
+  fromNode,
+  { constOnly = false, includeDestructured = false } = {},
+) {
+  for (let scope = fromNode?.parent; scope; scope = scope.parent) {
+    if (
+      ts.isFunctionLike(scope) &&
+      (scope.parameters.some((param) =>
+        bindingPatternContainsIdentifier(param.name, identifierName),
+      ) ||
+        ((ts.isFunctionExpression(scope) || ts.isFunctionDeclaration(scope)) &&
+          scope.name?.text === identifierName))
+    ) {
+      return []
+    }
+    if (ts.isClassExpression(scope) && scope.name?.text === identifierName) {
+      return []
+    }
+    if (
+      ts.isCatchClause(scope) &&
+      scope.variableDeclaration &&
+      bindingPatternContainsIdentifier(
+        scope.variableDeclaration.name,
+        identifierName,
+      )
+    ) {
+      return []
+    }
+    if (
+      (ts.isForStatement(scope) ||
+        ts.isForInStatement(scope) ||
+        ts.isForOfStatement(scope)) &&
+      scope.initializer &&
+      ts.isVariableDeclarationList(scope.initializer)
+    ) {
+      const bindingKind = getBindingKind(scope.initializer)
+      const matched = scope.initializer.declarations.filter((decl) =>
+        bindingPatternContainsIdentifier(decl.name, identifierName),
+      )
+      if (matched.length > 0) {
+        if (!ts.isForStatement(scope) || matched.length > 1) {
+          return []
+        }
+        const decl = matched[0]
+        if (!decl.initializer || (constOnly && bindingKind !== "const")) {
+          return []
+        }
+        if (
+          bindingKind !== "const" &&
+          hasDirectReassignment(scope, identifierName)
+        ) {
+          return []
+        }
+        if (ts.isIdentifier(decl.name)) {
+          return [
+            {
+              decl,
+              initializer: decl.initializer,
+              bindingKind,
+              propertyPath: [],
+            },
+          ]
+        }
+        if (includeDestructured) {
+          const propertyPath = findObjectBindingPath(decl.name, identifierName)
+          if (propertyPath !== null) {
+            return [
+              {
+                decl,
+                initializer: decl.initializer,
+                bindingKind,
+                propertyPath,
+              },
+            ]
+          }
+        }
+        return []
+      }
+    }
+    if (isStatementScope(scope)) {
+      const results = []
+      let shadowed = false
+      for (const stmt of scope.statements) {
+        if (ts.isVariableStatement(stmt)) {
+          const bindingKind = getBindingKind(stmt.declarationList)
+          for (const decl of stmt.declarationList.declarations) {
+            if (!bindingPatternContainsIdentifier(decl.name, identifierName)) {
+              continue
+            }
+            shadowed = true
+            if (!decl.initializer || (constOnly && bindingKind !== "const")) {
+              return []
+            }
+            if (
+              bindingKind !== "const" &&
+              hasDirectReassignment(scope, identifierName)
+            ) {
+              return []
+            }
+            if (ts.isIdentifier(decl.name)) {
+              results.push({
+                decl,
+                initializer: decl.initializer,
+                bindingKind,
+                propertyPath: [],
+              })
+            } else if (includeDestructured) {
+              const propertyPath = findObjectBindingPath(
+                decl.name,
+                identifierName,
+              )
+              if (propertyPath === null) {
+                return []
+              }
+              results.push({
+                decl,
+                initializer: decl.initializer,
+                bindingKind,
+                propertyPath,
+              })
+            } else {
+              return []
+            }
+          }
+        } else if (
+          (ts.isFunctionDeclaration(stmt) ||
+            ts.isClassDeclaration(stmt) ||
+            ts.isEnumDeclaration(stmt)) &&
+          stmt.name?.text === identifierName
+        ) {
+          return []
+        } else if (
+          (ts.isSourceFile(scope) || ts.isModuleBlock(scope)) &&
+          isImportValueBinding(stmt, identifierName)
+        ) {
+          return []
+        }
+      }
+      if (
+        isHoistingBoundary(scope) &&
+        hasNestedHoistedVar(scope, identifierName)
+      ) {
+        return []
+      }
+      if (shadowed) {
+        return results.length === 1 ? results : []
+      }
+    }
+  }
+  return []
+}
+
+function stepObjectLiteralProperty(rawExpr, key, visited) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return null
+  }
+  if (ts.isObjectLiteralExpression(expr)) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    let matched = null
+    for (const prop of expr.properties) {
+      if (
+        ts.isPropertyAssignment(prop) &&
+        resolveLexicalPropertyName(prop.name) === key
+      ) {
+        matched = prop.initializer
+      } else if (
+        ts.isShorthandPropertyAssignment(prop) &&
+        prop.name.text === key
+      ) {
+        matched = prop.name
+      } else if (ts.isSpreadAssignment(prop)) {
+        const fromSpread = stepObjectLiteralProperty(
+          prop.expression,
+          key,
+          nextVisited,
+        )
+        if (fromSpread !== null) {
+          matched = fromSpread
+        }
+      }
+    }
+    return matched
+  }
+  if (ts.isIdentifier(expr)) {
+    const bindings = resolveLexicalBindings(expr.text, expr, {
+      constOnly: true,
+      includeDestructured: true,
+    })
+    if (bindings.length !== 1) {
+      return null
+    }
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    let current = bindings[0].initializer
+    for (const part of bindings[0].propertyPath) {
+      current = stepObjectLiteralProperty(current, part, nextVisited)
+      if (!current) {
+        return null
+      }
+    }
+    return stepObjectLiteralProperty(current, key, nextVisited)
+  }
+  return null
+}
+
+export function resolveStaticKeyExpr(rawExpr, visited = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return null
+  }
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return expr.text
+  }
+  if (ts.isIdentifier(expr)) {
+    const bindings = resolveLexicalBindings(expr.text, expr, {
+      constOnly: true,
+      includeDestructured: true,
+    })
+    if (bindings.length !== 1) {
+      return null
+    }
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    let current = bindings[0].initializer
+    for (const key of bindings[0].propertyPath) {
+      current = stepObjectLiteralProperty(current, key, nextVisited)
+      if (!current) {
+        return null
+      }
+    }
+    return resolveStaticKeyExpr(current, nextVisited)
+  }
+  if (
+    ts.isPropertyAccessExpression(expr) ||
+    ts.isElementAccessExpression(expr)
+  ) {
+    const key = ts.isPropertyAccessExpression(expr)
+      ? expr.name.text
+      : resolveStaticKeyExpr(expr.argumentExpression, visited)
+    if (key === null) {
+      return null
+    }
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const propExpr = stepObjectLiteralProperty(
+      expr.expression,
+      key,
+      nextVisited,
+    )
+    return propExpr ? resolveStaticKeyExpr(propExpr, nextVisited) : null
+  }
+  return null
+}
+
+export function resolveLexicalPropertyName(nameNode) {
+  return (
+    getStaticPropertyName(nameNode) ??
+    (ts.isComputedPropertyName(nameNode)
+      ? resolveStaticKeyExpr(nameNode.expression)
+      : null)
+  )
+}
+
+export function findObjectBindingPath(bindingName, targetName) {
+  if (ts.isIdentifier(bindingName)) {
+    return bindingName.text === targetName ? [] : null
+  }
+  if (!ts.isObjectBindingPattern(bindingName)) {
+    return null
+  }
+  for (const elem of bindingName.elements) {
+    if (!ts.isBindingElement(elem) || elem.dotDotDotToken) {
+      continue
+    }
+    const subPath = findObjectBindingPath(elem.name, targetName)
+    if (subPath === null) {
+      continue
+    }
+    const key = elem.propertyName
+      ? resolveLexicalPropertyName(elem.propertyName)
+      : ts.isIdentifier(elem.name)
+        ? elem.name.text
+        : null
+    return key === null ? null : [key, ...subPath]
+  }
+  return null
+}
+
+export function collectLexicalClassTextNodes(rawExpr, visited = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return []
+  }
+
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return [{ text: expr.text, chunkNode: expr }]
+  }
+
+  if (ts.isTemplateExpression(expr)) {
+    const entries = [{ text: expr.head.text, chunkNode: expr.head }]
+    for (const span of expr.templateSpans) {
+      entries.push(...collectLexicalClassTextNodes(span.expression, visited))
+      entries.push({ text: span.literal.text, chunkNode: span.literal })
+    }
+    return entries
+  }
+
+  if (ts.isIdentifier(expr)) {
+    const bindings = resolveLexicalBindings(expr.text, expr)
+    if (bindings.length === 0) {
+      return []
+    }
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const entries = []
+    for (const { initializer } of bindings) {
+      entries.push(...collectLexicalClassTextNodes(initializer, nextVisited))
+    }
+    return entries
+  }
+
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...collectLexicalClassTextNodes(expr.whenTrue, visited),
+      ...collectLexicalClassTextNodes(expr.whenFalse, visited),
+    ]
+  }
+
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return collectLexicalClassTextNodes(expr.right, visited)
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken ||
+      op === ts.SyntaxKind.PlusToken
+    ) {
+      return [
+        ...collectLexicalClassTextNodes(expr.left, visited),
+        ...collectLexicalClassTextNodes(expr.right, visited),
+      ]
+    }
+    return []
+  }
+
+  if (ts.isArrayLiteralExpression(expr)) {
+    const entries = []
+    for (const elem of expr.elements) {
+      entries.push(...collectLexicalClassTextNodes(elem, visited))
+    }
+    return entries
+  }
+
+  if (ts.isCallExpression(expr)) {
+    const entries = []
+    for (const arg of expr.arguments) {
+      entries.push(...collectLexicalClassTextNodes(arg, visited))
+    }
+    return entries
+  }
+
+  if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    if (!ts.isBlock(expr.body)) {
+      return collectLexicalClassTextNodes(expr.body, nextVisited)
+    }
+    const entries = []
+    for (const retExpr of collectReturnExpressions(expr.body)) {
+      entries.push(...collectLexicalClassTextNodes(retExpr, nextVisited))
+    }
+    return entries
+  }
+
+  if (ts.isObjectLiteralExpression(expr)) {
+    const entries = []
+    for (const prop of expr.properties) {
+      if (ts.isPropertyAssignment(prop)) {
+        const keyText = resolveLexicalPropertyName(prop.name)
+        if (keyText !== null) {
+          entries.push({ text: keyText, chunkNode: prop.name })
+        }
+      }
+    }
+    return entries
+  }
+
+  return []
+}
+
+const MAX_CLASS_BRANCHES = 256
+
+function mergeClassBranchPair(left, right) {
+  const text =
+    left.text.length > 0 && right.text.length > 0
+      ? `${left.text} ${right.text}`
+      : left.text.length > 0
+        ? left.text
+        : right.text
+  return {
+    text,
+    sources: [...left.sources, ...right.sources],
+  }
+}
+
+function combineClassBranchGroups(argBranchLists) {
+  const unconditionalTexts = []
+  const unconditionalSources = []
+  const conditionalGroups = []
+
+  for (const branches of argBranchLists) {
+    if (branches.length === 1) {
+      if (branches[0].text.length > 0) {
+        unconditionalTexts.push(branches[0].text)
+      }
+      unconditionalSources.push(...branches[0].sources)
+    } else if (branches.length > 1) {
+      conditionalGroups.push(branches)
+    }
+  }
+
+  const baseBranch = {
+    text: unconditionalTexts.join(" "),
+    sources: unconditionalSources,
+  }
+  if (conditionalGroups.length === 0) {
+    return baseBranch.text.length > 0 ? [baseBranch] : []
+  }
+
+  const orderedGroups = [
+    ...conditionalGroups.filter((group) =>
+      group.every((branch) => branch.text.length > 0),
+    ),
+    ...conditionalGroups.filter((group) =>
+      group.some((branch) => branch.text.length === 0),
+    ),
+  ]
+
+  let combined = [baseBranch]
+  for (const group of orderedGroups) {
+    if (combined.length * group.length <= MAX_CLASS_BRANCHES) {
+      const next = []
+      for (const acc of combined) {
+        for (const branch of group) {
+          next.push(mergeClassBranchPair(acc, branch))
+        }
+      }
+      combined = next
+    } else {
+      const next = combined.map((acc) => mergeClassBranchPair(acc, group[0]))
+      for (const branch of group.slice(1)) {
+        if (next.length >= MAX_CLASS_BRANCHES) {
+          break
+        }
+        next.push(mergeClassBranchPair(combined[0], branch))
+      }
+      combined = next
+    }
+  }
+
+  return combined
+}
+
+export function collectLexicalClassBranches(
+  rawExpr,
+  consumedConstDecls,
+  visited = new Set(),
+) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return []
+  }
+
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return [{ text: expr.text, sources: [expr] }]
+  }
+
+  if (ts.isTemplateExpression(expr)) {
+    const groups = [[{ text: expr.head.text, sources: [expr.head] }]]
+    for (const span of expr.templateSpans) {
+      const spanBranches = collectLexicalClassBranches(
+        span.expression,
+        consumedConstDecls,
+        visited,
+      )
+      if (spanBranches.length > 0) {
+        groups.push(spanBranches)
+      }
+      if (span.literal.text.length > 0) {
+        groups.push([{ text: span.literal.text, sources: [span.literal] }])
+      }
+    }
+    return combineClassBranchGroups(groups)
+  }
+
+  if (ts.isIdentifier(expr)) {
+    const bindings = resolveLexicalBindings(expr.text, expr, {
+      constOnly: true,
+    })
+    if (bindings.length === 0) {
+      return []
+    }
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const branches = []
+    for (const { decl, initializer } of bindings) {
+      consumedConstDecls?.add(decl)
+      for (const branch of collectLexicalClassBranches(
+        initializer,
+        consumedConstDecls,
+        nextVisited,
+      )) {
+        branches.push({
+          text: branch.text,
+          sources: [...branch.sources, decl],
+        })
+      }
+    }
+    return branches
+  }
+
+  if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    if (!ts.isBlock(expr.body)) {
+      return collectLexicalClassBranches(
+        expr.body,
+        consumedConstDecls,
+        nextVisited,
+      )
+    }
+    const branches = []
+    for (const retExpr of collectReturnExpressions(expr.body)) {
+      branches.push(
+        ...collectLexicalClassBranches(
+          retExpr,
+          consumedConstDecls,
+          nextVisited,
+        ),
+      )
+    }
+    return branches
+  }
+
+  if (ts.isConditionalExpression(expr)) {
+    const whenTrue = collectLexicalClassBranches(
+      expr.whenTrue,
+      consumedConstDecls,
+      visited,
+    )
+    const whenFalse = collectLexicalClassBranches(
+      expr.whenFalse,
+      consumedConstDecls,
+      visited,
+    )
+    if (whenTrue.length === 0 && whenFalse.length === 0) {
+      return []
+    }
+    return [
+      ...(whenTrue.length > 0 ? whenTrue : [{ text: "", sources: [] }]),
+      ...(whenFalse.length > 0 ? whenFalse : [{ text: "", sources: [] }]),
+    ]
+  }
+
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      const rightBranches = collectLexicalClassBranches(
+        expr.right,
+        consumedConstDecls,
+        visited,
+      )
+      return rightBranches.length > 0
+        ? [{ text: "", sources: [] }, ...rightBranches]
+        : []
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken
+    ) {
+      return [
+        ...collectLexicalClassBranches(expr.left, consumedConstDecls, visited),
+        ...collectLexicalClassBranches(expr.right, consumedConstDecls, visited),
+      ]
+    }
+    if (op === ts.SyntaxKind.PlusToken) {
+      return combineClassBranchGroups([
+        collectLexicalClassBranches(expr.left, consumedConstDecls, visited),
+        collectLexicalClassBranches(expr.right, consumedConstDecls, visited),
+      ])
+    }
+    return []
+  }
+
+  if (ts.isArrayLiteralExpression(expr)) {
+    return combineClassBranchGroups(
+      expr.elements.map((elem) =>
+        collectLexicalClassBranches(elem, consumedConstDecls, visited),
+      ),
+    )
+  }
+
+  if (ts.isCallExpression(expr)) {
+    const callee = unwrapTypeExpressions(expr.expression)
+    if (ts.isPropertyAccessExpression(callee) && callee.name.text === "join") {
+      return collectLexicalClassBranches(
+        callee.expression,
+        consumedConstDecls,
+        visited,
+      )
+    }
+    return combineClassBranchGroups(
+      expr.arguments.map((arg) =>
+        collectLexicalClassBranches(arg, consumedConstDecls, visited),
+      ),
+    )
+  }
+
+  return []
+}
+
+export function hasAnyAncestorInSet(node, nodeSet) {
+  let current = node
+  while (current) {
+    if (nodeSet.has(current)) {
+      return true
+    }
+    current = current.parent
+  }
+  return false
+}
+
+export function collectSpreadObjects(rawExpr, visited = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return []
+  }
+  if (ts.isObjectLiteralExpression(expr)) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const objs = [expr]
+    for (const prop of expr.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        objs.push(...collectSpreadObjects(prop.expression, nextVisited))
+      }
+    }
+    return objs
+  }
+  if (ts.isIdentifier(expr)) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const objs = []
+    for (const { initializer } of resolveLexicalBindings(expr.text, expr)) {
+      objs.push(...collectSpreadObjects(initializer, nextVisited))
+    }
+    return objs
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...collectSpreadObjects(expr.whenTrue, visited),
+      ...collectSpreadObjects(expr.whenFalse, visited),
+    ]
+  }
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return collectSpreadObjects(expr.right, visited)
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken
+    ) {
+      return [
+        ...collectSpreadObjects(expr.left, visited),
+        ...collectSpreadObjects(expr.right, visited),
+      ]
+    }
+  }
+  return []
 }
 
 export function extractStaticTemplateText(expr) {
@@ -245,7 +1174,14 @@ export function getEffectiveClassTextForChunk(chunk) {
   const baseText = extractStaticTemplateText(expr) ?? chunk.text
 
   let argNode = expr
-  while (argNode.parent && ts.isParenthesizedExpression(argNode.parent)) {
+  while (
+    argNode.parent &&
+    (ts.isParenthesizedExpression(argNode.parent) ||
+      ts.isAsExpression(argNode.parent) ||
+      ts.isSatisfiesExpression(argNode.parent) ||
+      ts.isTypeAssertionExpression(argNode.parent) ||
+      ts.isNonNullExpression(argNode.parent))
+  ) {
     argNode = argNode.parent
   }
 
@@ -260,7 +1196,9 @@ export function getEffectiveClassTextForChunk(chunk) {
       if (sibling === argNode) {
         continue
       }
-      const staticSibling = extractStaticTemplateText(unwrapParens(sibling))
+      const staticSibling = extractStaticTemplateText(
+        unwrapTypeExpressions(sibling),
+      )
       if (staticSibling !== null) {
         parts.push(staticSibling)
       }
@@ -269,4 +1207,178 @@ export function getEffectiveClassTextForChunk(chunk) {
   }
 
   return baseText
+}
+
+function skipCssString(text, start) {
+  const quote = text[start]
+  let i = start + 1
+  while (i < text.length && text[i] !== quote) {
+    i += text[i] === "\\" ? 2 : 1
+  }
+  return i
+}
+
+export function stripCssComments(cssSource) {
+  return cssSource.replace(
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\//g,
+    (match) => (match.startsWith("/*") ? " " : match),
+  )
+}
+
+export function normalizeCssFragment(fragment) {
+  let sentinel = "__CSSSTR"
+  while (fragment.includes(sentinel)) {
+    sentinel += "X"
+  }
+  const strings = []
+  const placeholder = fragment.replace(
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+    (match) => {
+      const idx = strings.length
+      strings.push(match)
+      return `${sentinel}_${idx}__`
+    },
+  )
+  const normalized = placeholder
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\s*,\s*/g, ", ")
+    .replace(/\s*([>+~])\s*/g, " $1 ")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .replace(/\[\s+/g, "[")
+    .replace(/\s+\]/g, "]")
+    .replace(/\s*:\s*(?=\S)/g, (m, offset, str) => {
+      // Keep space after ':' only inside at-rule media/supports features like "(any-pointer: coarse)".
+      const before = str.slice(0, offset)
+      const openParens = (before.match(/\(/g) ?? []).length
+      const closeParens = (before.match(/\)/g) ?? []).length
+      if (str.startsWith("@") && openParens > closeParens) {
+        return ": "
+      }
+      return m
+    })
+  return normalized.replace(
+    new RegExp(`${sentinel}_(\\d+)__`, "g"),
+    (_, idx) => strings[Number(idx)],
+  )
+}
+
+export function splitTopLevelCssSelectors(selectorList) {
+  const parts = []
+  let start = 0
+  let parenDepth = 0
+  let bracketDepth = 0
+  for (let i = 0; i < selectorList.length; i += 1) {
+    const ch = selectorList[i]
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(selectorList, i)
+    } else if (ch === "(") {
+      parenDepth += 1
+    } else if (ch === ")" && parenDepth > 0) {
+      parenDepth -= 1
+    } else if (ch === "[") {
+      bracketDepth += 1
+    } else if (ch === "]" && bracketDepth > 0) {
+      bracketDepth -= 1
+    } else if (ch === "," && parenDepth === 0 && bracketDepth === 0) {
+      const part = selectorList.slice(start, i).trim()
+      if (part.length > 0) {
+        parts.push(part)
+      }
+      start = i + 1
+    }
+  }
+  const tail = selectorList.slice(start).trim()
+  if (tail.length > 0) {
+    parts.push(tail)
+  }
+  return parts
+}
+
+export function extractCssRuleBlocks(strippedCss, atRules = []) {
+  const rules = []
+  let headerStart = 0
+  for (let i = 0; i < strippedCss.length; i += 1) {
+    const ch = strippedCss[i]
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(strippedCss, i)
+    } else if (ch === ";") {
+      headerStart = i + 1
+    } else if (ch === "{") {
+      const prelude = strippedCss.slice(headerStart, i).trim()
+      const bodyStart = i + 1
+      let depth = 1
+      let directDecls = ""
+      while (++i < strippedCss.length && depth > 0) {
+        const c = strippedCss[i]
+        if (c === '"' || c === "'") {
+          const end = skipCssString(strippedCss, i)
+          if (depth === 1) {
+            directDecls += strippedCss.slice(i, end + 1)
+          }
+          i = end
+        } else if (c === "{") {
+          depth += 1
+        } else if (c === "}") {
+          if (--depth === 1) {
+            directDecls += ";"
+          }
+        } else if (depth === 1) {
+          directDecls += c
+        }
+      }
+      if (depth === 0) {
+        const inner = strippedCss.slice(bodyStart, i)
+        if (/^@(?:layer|media|supports|container)\b/i.test(prelude)) {
+          rules.push(
+            ...extractCssRuleBlocks(inner, [
+              ...atRules,
+              normalizeCssFragment(prelude),
+            ]),
+          )
+        } else if (!prelude.startsWith("@")) {
+          rules.push({ prelude, directDecls, atRules })
+        }
+      }
+      headerStart = i + 1
+    }
+  }
+  return rules
+}
+
+const FORBIDDEN_THEME_SELECTOR_RE =
+  /((?:(?<=^|[\s,>+~(]):root)|(?:(?<!\\)\.dark))(?![\w-])/g
+
+export function findForbiddenThemeSelectorsInManifestCss(cssObj, atRules = []) {
+  if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
+    return []
+  }
+  const hits = []
+  for (const [key, value] of Object.entries(cssObj)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      continue
+    }
+    const trimmed = key.trim()
+    if (trimmed.startsWith("@")) {
+      hits.push(
+        ...findForbiddenThemeSelectorsInManifestCss(value, [
+          ...atRules,
+          normalizeCssFragment(trimmed),
+        ]),
+      )
+      continue
+    }
+    const unquoted = trimmed.replace(
+      /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+      '""',
+    )
+    FORBIDDEN_THEME_SELECTOR_RE.lastIndex = 0
+    let match
+    while ((match = FORBIDDEN_THEME_SELECTOR_RE.exec(unquoted)) !== null) {
+      hits.push({ token: match[1], selector: trimmed, atRules })
+    }
+    hits.push(...findForbiddenThemeSelectorsInManifestCss(value, atRules))
+  }
+  return hits
 }

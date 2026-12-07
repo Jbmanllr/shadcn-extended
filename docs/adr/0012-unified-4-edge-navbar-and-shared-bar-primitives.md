@@ -1,9 +1,9 @@
 # ADR-0012: Unified 4-Edge Navbar and Shared Bar Primitives
 
-- **Status:** Accepted (supersedes [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md))
+- **Status:** Accepted (supersedes [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md); amended by [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md) for stock `Button`/`Separator`/`Badge` wrapping on `NavbarTrigger`/`NavbarClose`/`NavbarSeparator`/`NavbarBadge` while preserving zero-icon isolation)
 - **Date:** 2026-12-03
 - **Source:** [Spec #133](https://github.com/Jbmanllr/shadcn-extended/issues/133), [Wayfinder Map #127](https://github.com/Jbmanllr/shadcn-extended/issues/127), [Ticket #138](https://github.com/Jbmanllr/shadcn-extended/issues/138), [Ticket #144](https://github.com/Jbmanllr/shadcn-extended/issues/144)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md)
 
 ## Context
 
@@ -37,7 +37,7 @@
 4. **Shared DRY Bar Primitives & Unidirectional Layer Boundaries (`lib/ <- hooks/ <- ui/ <- examples/`):**
    - Replace `header-retraction-lock-context` with zero-dependency `bar-retraction-lock-context` propagating re-entrant `Set<symbol>` **Retraction Lock** holds (`0 <-> 1` notifications) alongside 4-edge `positionMethod`, `popupSide`, `orientation`, and `insideNavigationLandmark`.
    - Share standalone zero-dependency `use-virtual-keyboard` (`virtual-keyboard.ts`), hardened `use-scroll-state` (initial `y = 0` bound `reveal()`/`retract()`), hardened 2D `use-nav-indicator` (scrollable vertical rail support, `forced-colors` highlights, instant structural `sync({ instant: true })`, default `"rest"` policy off `top`), lightweight detached `createNavbarHandle()` (`navbar-handle.ts`), and LIFO `Escape` fallthrough on `keyboard-shortcut-store` across `Navbar`, `ResponsiveNavigationMenu`, and `ResponsiveActionBar`.
-   - Maintain explicit [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md) host-wrapping exceptions for `Navbar` (direct `@base-ui/react/use-render` construction, since stock `shadcn/ui` has no `navbar` host primitive), `NavbarSeparator` (direct `@base-ui/react/separator`), and `ResponsiveNavigationMenu` custom positioner reuse inside `Navbar`.
+   - Maintain explicit [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md) host-wrapping exceptions for `Navbar` (direct `@base-ui/react/use-render` construction, since stock `shadcn/ui` has no `navbar` host primitive) and `ResponsiveNavigationMenu` custom positioner reuse inside `Navbar`, while `NavbarSeparator` wraps unmodified stock `@/components/ui/separator` `Separator` (per [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md)).
 
 ## Consequences
 

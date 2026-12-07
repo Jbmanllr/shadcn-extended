@@ -271,15 +271,26 @@ describe("ResponsiveActionBar", () => {
     await userEvent.keyboard("{ArrowLeft}")
     expect(document.activeElement).toBe(overflowBtn)
 
-    // Live region count exposes role="status"
+    // Single polite status region lives solely on the persistent root live region (CODING_STANDARDS.md §3)
     const countEl = document.querySelector<HTMLElement>(
       '[data-slot="responsive-action-bar-count"]',
     )
-    expect(countEl?.getAttribute("role")).toBe("status")
-    expect(countEl?.getAttribute("aria-live")).toBe("polite")
+    expect(countEl?.getAttribute("role")).toBeNull()
+    expect(countEl?.getAttribute("aria-live")).toBeNull()
+    expect(countEl?.getAttribute("aria-atomic")).toBeNull()
     expect(getComputedStyle(countEl!).fontVariantNumeric).toContain(
       "tabular-nums",
     )
+    const liveRegions = document.querySelectorAll(
+      '[role="status"], [aria-live]',
+    )
+    expect(liveRegions.length).toBe(1)
+    expect(liveRegions[0]?.getAttribute("data-slot")).toBe(
+      "responsive-action-bar-live-region",
+    )
+    expect(liveRegions[0]?.getAttribute("role")).toBe("status")
+    expect(liveRegions[0]?.getAttribute("aria-live")).toBe("polite")
+    expect(liveRegions[0]?.getAttribute("aria-atomic")).toBe("true")
 
     await view.unmount()
 
@@ -525,7 +536,13 @@ describe("ResponsiveActionBar", () => {
     // Clicking Row 2 and Row 3 selects them without dismissing (disablePointerDismissal default)
     await page.getByRole("checkbox", { name: "Row 2" }).click()
     await page.getByRole("checkbox", { name: "Row 3" }).click()
-    await expect.element(page.getByText("3 selected")).toBeVisible()
+    await expect
+      .element(
+        page
+          .getByRole("dialog", { name: "Selection actions" })
+          .getByText("3 selected"),
+      )
+      .toBeVisible()
 
     // Cancelable Clear
     cancelNext = true
@@ -583,14 +600,24 @@ describe("ResponsiveActionBar", () => {
       .element(page.getByRole("dialog", { name: "Selection actions" }))
       .toHaveAttribute("data-surface", "sheet")
 
-    // Zero SheetOverlay backdrop -> Rows 2 & 3 stay clickable, scroll unlocked, Row 1 keeps focus
-    expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
+    // Stock SheetOverlay hidden via Option 2 CSS :has(~) -> Rows 2 & 3 stay clickable, scroll unlocked, Row 1 keeps focus
+    const hiddenSheetOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-overlay"]',
+    )
+    expect(hiddenSheetOverlay).not.toBeNull()
+    expect(getComputedStyle(hiddenSheetOverlay!).display).toBe("none")
     expect(document.activeElement).toBe(sheetRow1)
     expect(isScrollUnlocked()).toBe(true)
 
     await page.getByRole("checkbox", { name: "Row 2" }).click()
     await page.getByRole("checkbox", { name: "Row 3" }).click()
-    await expect.element(page.getByText("3 selected")).toBeVisible()
+    await expect
+      .element(
+        page
+          .getByRole("dialog", { name: "Selection actions" })
+          .getByText("3 selected"),
+      )
+      .toBeVisible()
 
     // Cancelable Escape on Sheet
     cancelNext = true
@@ -742,14 +769,17 @@ describe("ResponsiveActionBar", () => {
       .element(page.getByRole("menuitem", { name: "Archive Folder" }))
       .toBeVisible()
 
-    // First Escape pops nested Sub Drawer only
+    // First Escape pops nested Sub Drawer only (modal Overflow Drawer keeps background toolbar inert/aria-hidden until closed)
     await userEvent.keyboard("{Escape}")
     await expect
       .poll(
         () => document.querySelectorAll('[data-slot="drawer-popup"]').length,
       )
       .toBe(1)
-    await expect.element(page.getByRole("toolbar")).toBeVisible()
+    expect(barDismissReasons).toEqual([])
+    expect(
+      document.querySelector('[data-slot="responsive-action-bar-content"]'),
+    ).not.toBeNull()
 
     // Second Escape closes Overflow Drawer, leaving the action bar open!
     await userEvent.keyboard("{Escape}")
@@ -787,7 +817,7 @@ describe("ResponsiveActionBar", () => {
       .element(page.getByRole("menuitem", { name: "Archive Folder" }))
       .toBeVisible()
     const drilldownEl = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-drilldown"]',
+      '[data-slot="drilldown"]',
     )
     expect(drilldownEl?.getAttribute("data-depth")).toBe("1")
 
@@ -1007,6 +1037,18 @@ describe("ResponsiveActionBar", () => {
       )
       expect(barEl).not.toBeNull()
       expect(barEl?.hasAttribute("data-keyboard-open")).toBe(false)
+
+      // Sub-threshold browser toolbar shift (56px < 120px) keeps inset at 0px and omits data-keyboard-open
+      fakeVisualViewport.height = window.innerHeight - 56
+      for (const listener of listeners.get("resize") ?? []) {
+        listener(new Event("resize"))
+      }
+
+      expect(barEl?.style.getPropertyValue("--action-bar-keyboard-inset")).toBe(
+        "0px",
+      )
+      expect(barEl?.hasAttribute("data-keyboard-open")).toBe(false)
+      expect(renderCount).toBe(countBeforeKeyboard)
 
       // Simulate virtual keyboard opening by 300px
       fakeVisualViewport.height = window.innerHeight - 300

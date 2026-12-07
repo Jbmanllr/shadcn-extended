@@ -1,9 +1,9 @@
 # ADR-0006: Shared Action Sheet Primitives and Nested Submenu Navigation
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md): `responsive-drilldown` split for non-menu consumers and `@base-ui/react/button` + `merge-props` for interactive rows)
 - **Date:** 2026-12-01
 - **Source:** [Issue #16](https://github.com/Jbmanllr/shadcn-extended/issues/16), [Issue #4](https://github.com/Jbmanllr/shadcn-extended/issues/4), [Issue #22](https://github.com/Jbmanllr/shadcn-extended/issues/22)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0003](0003-input-capability-and-breakpoint-pointer-arbitration.md), [ADR-0004](0004-registry-architecture-and-verification.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0003](0003-input-capability-and-breakpoint-pointer-arbitration.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md)
 
 ## Context
 

@@ -11,22 +11,30 @@ import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
   isOverlayShellTagName,
-  validateActionSheetRowClassSync,
   validateBarAndIndicatorCssInvariants,
-  validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
-  validateNoDirectMatchMedia,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalSheetClassSync,
+  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
-  validateNoStaticJsxInspection,
-  validateNoTestId,
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
+import {
+  hasUseClientDirective,
+  validateManifestCssMirrorSync,
+  validateManifestDepSpecifierConsistency,
+  validateNoAsNever,
+  validateNoDirectMatchMedia,
+  validateNoStaticJsxInspection,
+  validateNoTestId,
+  validateRscBoundaryPurity,
+  validateStockFirstZeroRestyle,
+  validateTimePackagePurity,
+  validateTimePackageSubpathIsolation,
+} from "./lib/governance-invariants.mjs"
 import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
@@ -37,9 +45,11 @@ import {
   isPackageMatch,
   parseSourceFile,
   REGISTRY_BASE_DIR,
+  registryPathToConsumerAlias,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
   SOURCE_EXTENSIONS_RE,
+  stripSourceExtension,
   toPosixPath,
   VALID_SHADCN_TARGET_ALIASES,
   walkFiles,
@@ -48,13 +58,12 @@ import {
 export {
   ADR_0012_BAR_INDICATOR_FILES,
   isOverlayShellTagName,
-  validateActionSheetRowClassSync,
   validateBarAndIndicatorCssInvariants,
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalSheetClassSync,
+  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -66,8 +75,11 @@ export {
 }
 
 const rootDir = ROOT_DIR
+const registryDir = path.join(rootDir, "registry")
 const registryBaseDir = REGISTRY_BASE_DIR
 const devDir = path.join(rootDir, "dev")
+const testsDir = path.join(rootDir, "tests")
+const timePackageSrcDir = path.join(rootDir, "packages", "time", "src")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
 const rootRegistryPath = ROOT_REGISTRY_PATH
@@ -102,10 +114,6 @@ function parseWithParents(source, relPosix) {
 
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
-}
-
-function stripTsExtension(specifier) {
-  return specifier.replace(SOURCE_EXTENSIONS_RE, "")
 }
 
 export function validateImportSpecifier(specifier, relPath) {
@@ -157,7 +165,7 @@ export function validateLayerImport(
 
   if (subPath.startsWith("ui/foundation/")) {
     if (specifier.startsWith("@/components/ui/")) {
-      const targetName = stripTsExtension(
+      const targetName = stripSourceExtension(
         specifier.slice("@/components/ui/".length),
       )
       if (!foundationUiNames.has(targetName) && !stockUiNames.has(targetName)) {
@@ -193,7 +201,7 @@ export function validateLayerImport(
       return `Layer violation: registry example ${relPosix} must not import "${specifier}"`
     }
     if (specifier.startsWith("@/components/ui/")) {
-      const targetName = stripTsExtension(
+      const targetName = stripSourceExtension(
         specifier.slice("@/components/ui/".length),
       )
       if (INTERNAL_SPLIT_UI_MODULE_RE.test(targetName)) {
@@ -310,24 +318,6 @@ export function validateManifestItemMetadata(item, relManifest) {
   }
 
   return errors
-}
-
-function filePathToConsumerAlias(fileRelPath) {
-  const relPosix = toPosixPath(fileRelPath)
-  const baseNoExt = stripTsExtension(path.posix.basename(relPosix))
-  if (relPosix.startsWith("registry/base/lib/")) {
-    return `@/lib/${baseNoExt}`
-  }
-  if (relPosix.startsWith("registry/base/hooks/")) {
-    return `@/hooks/${baseNoExt}`
-  }
-  if (relPosix.startsWith("registry/base/ui/")) {
-    return `@/components/ui/${baseNoExt}`
-  }
-  if (relPosix.startsWith("registry/base/examples/")) {
-    return `@/components/${baseNoExt}`
-  }
-  return null
 }
 
 export function validateManifestFilesCoverage(
@@ -455,7 +445,7 @@ function collectNonEntryUiAliases(items) {
         filePosix.startsWith("registry/base/ui/") ||
         file.type === "registry:ui"
       ) {
-        const baseName = stripTsExtension(path.posix.basename(filePosix))
+        const baseName = stripSourceExtension(path.posix.basename(filePosix))
         if (baseName !== item.name && baseName !== "responsive-provider") {
           nonEntryUiAliases.set(`@/components/ui/${baseName}`, {
             owner: item.name,
@@ -527,7 +517,7 @@ export function validateManifestDependencySync(
       if (typeof file?.path !== "string") {
         continue
       }
-      const alias = filePathToConsumerAlias(file.path)
+      const alias = registryPathToConsumerAlias(file.path)
       if (alias) {
         const existingOwner = aliasToOwner.get(alias)
         if (existingOwner !== undefined && existingOwner !== item.name) {
@@ -644,7 +634,7 @@ export function validateManifestDependencySync(
       const specifiers = extractImportSpecifiers(content, file.path)
       for (const spec of specifiers) {
         if (spec.startsWith("@/")) {
-          const normalized = stripTsExtension(spec)
+          const normalized = stripSourceExtension(spec)
           const owner = aliasToOwner.get(normalized)
           if (owner) {
             if (owner !== item.name) {
@@ -762,12 +752,28 @@ function main() {
 
   const stockBasenames = new Set(RESERVED_STOCK_FILENAMES)
   const stockUiNames = new Set()
+  const stockClientAliases = new Set()
   if (fs.existsSync(stockUiDir)) {
     for (const entry of fs.readdirSync(stockUiDir, { withFileTypes: true })) {
       if (entry.isFile()) {
         stockBasenames.add(entry.name)
         if (SOURCE_EXTENSIONS_RE.test(entry.name)) {
-          stockUiNames.add(stripTsExtension(entry.name))
+          const uiName = stripSourceExtension(entry.name)
+          stockUiNames.add(uiName)
+          const stockFullPath = path.join(stockUiDir, entry.name)
+          const stockSource = fs.readFileSync(stockFullPath, "utf8")
+          if (
+            stockSource.includes("use client") &&
+            hasUseClientDirective(
+              parseSourceFile(
+                stockSource,
+                toPosixPath(path.relative(rootDir, stockFullPath)),
+                false,
+              ),
+            )
+          ) {
+            stockClientAliases.add(`@/components/ui/${uiName}`)
+          }
         }
       }
     }
@@ -789,12 +795,14 @@ function main() {
       withFileTypes: true,
     })) {
       if (entry.isFile() && SOURCE_EXTENSIONS_RE.test(entry.name)) {
-        foundationUiNames.add(stripTsExtension(entry.name))
+        foundationUiNames.add(stripSourceExtension(entry.name))
       }
     }
   }
 
   const registryFiles = walkFiles(registryBaseDir)
+  const rscSourceEntries = []
+  const registrySourceByRelPath = new Map()
   for (const filePath of registryFiles) {
     const relPath = toPosixPath(path.relative(rootDir, filePath))
     const baseName = path.basename(filePath)
@@ -811,7 +819,13 @@ function main() {
       }
 
       const content = fs.readFileSync(filePath, "utf8")
+      registrySourceByRelPath.set(relPath, content)
       const parsedSource = parseWithParents(content, relPath)
+      rscSourceEntries.push({
+        relPath,
+        source: content,
+        parsedSourceFile: parsedSource,
+      })
       const specifiers = extractImportSpecifiers(parsedSource)
       for (const spec of specifiers) {
         const importError = validateImportSpecifier(spec, relPath)
@@ -827,6 +841,12 @@ function main() {
         }
       }
 
+      errors.push(
+        ...validateTimePackageSubpathIsolation(content, relPath, parsedSource),
+      )
+      errors.push(
+        ...validateStockFirstZeroRestyle(content, relPath, parsedSource),
+      )
       errors.push(
         ...validateNoBaseUiDataSelectedVariant(content, relPath, parsedSource),
       )
@@ -871,57 +891,52 @@ function main() {
     }
   }
 
-  const actionSheetCorePath = path.join(
-    registryBaseDir,
-    "ui",
-    "foundation",
-    "responsive-action-sheet-core.tsx",
+  errors.push(
+    ...validateRscBoundaryPurity(rscSourceEntries, { stockClientAliases }),
   )
-  const actionSheetPath = path.join(
-    registryBaseDir,
-    "ui",
-    "foundation",
-    "responsive-action-sheet.tsx",
-  )
-  if (fs.existsSync(actionSheetCorePath) && fs.existsSync(actionSheetPath)) {
-    errors.push(
-      ...validateActionSheetRowClassSync(
-        fs.readFileSync(actionSheetCorePath, "utf8"),
-        fs.readFileSync(actionSheetPath, "utf8"),
-      ),
-    )
+
+  const registryBaseResolved = path.resolve(registryBaseDir)
+  for (const filePath of walkFiles(registryDir)) {
+    const resolved = path.resolve(filePath)
+    if (
+      resolved.startsWith(`${registryBaseResolved}${path.sep}`) ||
+      !SOURCE_EXTENSIONS_RE.test(path.basename(filePath))
+    ) {
+      continue
+    }
+    const content = fs.readFileSync(filePath, "utf8")
+    if (content.includes("@shadcn-extended/time")) {
+      const relPath = toPosixPath(path.relative(rootDir, filePath))
+      errors.push(...validateTimePackageSubpathIsolation(content, relPath))
+    }
   }
 
-  const stockSheetPath = path.join(
-    rootDir,
-    "src",
-    "components",
-    "ui",
-    "sheet.tsx",
-  )
-  const responsiveOverlayPath = path.join(
-    registryBaseDir,
-    "ui",
-    "foundation",
-    "responsive-overlay.tsx",
-  )
-  if (fs.existsSync(stockSheetPath) && fs.existsSync(responsiveOverlayPath)) {
-    errors.push(
-      ...validateNonModalSheetClassSync(
-        fs.readFileSync(stockSheetPath, "utf8"),
-        fs.readFileSync(responsiveOverlayPath, "utf8"),
-      ),
-    )
+  for (const filePath of walkFiles(timePackageSrcDir)) {
+    if (!SOURCE_EXTENSIONS_RE.test(path.basename(filePath))) {
+      continue
+    }
+    const relPath = toPosixPath(path.relative(rootDir, filePath))
+    const content = fs.readFileSync(filePath, "utf8")
+    errors.push(...validateTimePackagePurity(content, relPath))
   }
+
+  const indexCssPath = path.join(rootDir, "src", "index.css")
+  const indexCssSource = fs.existsSync(indexCssPath)
+    ? fs.readFileSync(indexCssPath, "utf8")
+    : undefined
 
   const manifestEntries = discoverManifestPaths()
   if (manifestEntries.length === 0) {
     errors.push("No per-item *.manifest.json files found under registry/base/")
   }
 
+  const loadedManifestEntries = []
+  const loadedManifestByRelPath = new Map()
   for (const { fullPath } of manifestEntries) {
     const relManifest = toPosixPath(path.relative(rootDir, fullPath))
     const item = JSON.parse(fs.readFileSync(fullPath, "utf8"))
+    loadedManifestEntries.push({ relPath: relManifest, item })
+    loadedManifestByRelPath.set(relManifest, item)
 
     if (item.type === "registry:example") {
       errors.push(
@@ -981,9 +996,39 @@ function main() {
     }
   }
 
+  const responsiveOverlayManifest = loadedManifestByRelPath.get(
+    "registry/base/ui/foundation/responsive-overlay.manifest.json",
+  )
+  const responsiveOverlaySource = registrySourceByRelPath.get(
+    "registry/base/ui/foundation/responsive-overlay.tsx",
+  )
+  const responsiveDialogSource = registrySourceByRelPath.get(
+    "registry/base/ui/overlays/responsive-dialog.tsx",
+  )
+  if (
+    responsiveOverlayManifest !== undefined &&
+    responsiveOverlaySource !== undefined &&
+    responsiveDialogSource !== undefined
+  ) {
+    errors.push(
+      ...validateNonModalHasCssSync(
+        responsiveOverlayManifest,
+        responsiveOverlaySource,
+        responsiveDialogSource,
+        indexCssSource,
+      ),
+    )
+  }
+
   errors.push(
     ...validateManifestFilesCoverage(manifestEntries, registryFiles, rootDir),
   )
+  errors.push(...validateManifestDepSpecifierConsistency(loadedManifestEntries))
+  if (typeof indexCssSource === "string") {
+    errors.push(
+      ...validateManifestCssMirrorSync(loadedManifestEntries, indexCssSource),
+    )
+  }
 
   const assembledRegistry = assembleRegistryObject()
   const itemByName = new Map(
@@ -1006,7 +1051,7 @@ function main() {
         errors.push(importError)
       }
       if (spec.startsWith("@/components/ui/")) {
-        const normalized = stripTsExtension(spec)
+        const normalized = stripSourceExtension(spec)
         const nonEntry = nonEntryUiAliases.get(normalized)
         if (nonEntry) {
           errors.push(
@@ -1016,6 +1061,9 @@ function main() {
       }
     }
     errors.push(
+      ...validateTimePackageSubpathIsolation(content, relPath, parsedSource),
+    )
+    errors.push(
       ...validateVerticalSeparatorAlignment(content, relPath, parsedSource),
     )
     errors.push(
@@ -1024,6 +1072,17 @@ function main() {
     errors.push(
       ...validateNoBaseUiDataSelectedVariant(content, relPath, parsedSource),
     )
+  }
+
+  for (const filePath of walkFiles(testsDir)) {
+    if (!SOURCE_EXTENSIONS_RE.test(path.basename(filePath))) {
+      continue
+    }
+    const content = fs.readFileSync(filePath, "utf8")
+    if (content.includes("@shadcn-extended/time")) {
+      const relPath = toPosixPath(path.relative(rootDir, filePath))
+      errors.push(...validateTimePackageSubpathIsolation(content, relPath))
+    }
   }
   errors.push(
     ...validateManifestDependencySync(assembledRegistry.items, {

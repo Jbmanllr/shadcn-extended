@@ -1,0 +1,38 @@
+{
+  "name": "@shadcn-extended/time",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "author": "Jean-Baptiste Manillier",
+  "description": "Zero-dependency, pure TypeScript wall-time, time-range, formatting, and DST disambiguation engines for shadcn-extended.",
+  "sideEffects": false,
+  "dependencies": {},
+  "peerDependencies": {},
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    "./dst": {
+      "types": "./dist/dst.d.ts",
+      "import": "./dist/dst.js"
+    },
+    "./format": {
+      "types": "./dist/format.d.ts",
+      "import": "./dist/format.js"
+    },
+    "./grid": {
+      "types": "./dist/grid.d.ts",
+      "import": "./dist/grid.js"
+    },
+    "./range": {
+      "types": "./dist/range.d.ts",
+      "import": "./dist/range.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm build"
+  }
+}

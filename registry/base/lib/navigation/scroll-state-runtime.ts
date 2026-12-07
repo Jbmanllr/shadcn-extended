@@ -178,6 +178,8 @@ export const DEFAULT_PRIMARY_THRESHOLD: NormalizedThreshold = Object.freeze({
 
 const DEFAULT_CSS_VARS_PREFIX = "scroll"
 const DEFAULT_ROOT_MARGIN = "0px 0px 0px 0px"
+const SCROLL_IDLE_GAP_MS = 100
+const SCROLL_BURST_FRAME_MS = 16
 
 let containerStores: WeakMap<EventTarget, ContainerScrollStore> | null = null
 let viewportLandmarkPools: Map<string, PooledLandmarkObserver> | null = null
@@ -246,7 +248,7 @@ export function resolveScrollContainer(
   return input
 }
 
-export function resolveElementInput<T extends Element>(
+function resolveElementInput<T extends Element>(
   input: T | ScrollElementRef<T> | null | undefined,
 ): T | null {
   if (input === null || input === undefined) {
@@ -647,13 +649,20 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
       cleanups.push(() => {
         store.container.removeEventListener("resize", handleLayoutChange)
       })
-      if (
-        typeof ResizeObserver === "function" &&
-        store.container.document?.documentElement !== undefined
-      ) {
-        const ro = new ResizeObserver(handleLayoutChange)
-        ro.observe(store.container.document.documentElement)
-        cleanups.push(() => ro.disconnect())
+      if (typeof ResizeObserver === "function") {
+        const doc = store.container.document
+        const docEl = doc?.documentElement ?? null
+        const body = doc?.body ?? null
+        if (docEl !== null || body !== null) {
+          const ro = new ResizeObserver(handleLayoutChange)
+          if (docEl !== null) {
+            ro.observe(docEl)
+          }
+          if (body !== null && body !== docEl) {
+            ro.observe(body)
+          }
+          cleanups.push(() => ro.disconnect())
+        }
       }
     } else if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(handleLayoutChange)
@@ -712,10 +721,16 @@ function flushContainerStore(
 
   const { y, maxScroll } = readClampedPosition(store.container)
   const deltaY = y - store.lastY
-  const dt =
+  const rawDt =
     store.lastTimestamp !== null
       ? Math.max(0, timestamp - store.lastTimestamp)
-      : 0
+      : null
+  const dt =
+    deltaY === 0
+      ? (rawDt ?? 0)
+      : rawDt === null || rawDt > SCROLL_IDLE_GAP_MS
+        ? SCROLL_BURST_FRAME_MS
+        : rawDt
   const velocity = dt > 0 && deltaY !== 0 ? deltaY / dt : 0
 
   store.lastY = y
@@ -804,15 +819,12 @@ function maybeReleaseContainerStore(store: ContainerScrollStore): void {
   }
 }
 
-function subscribeToContainerSet<TEntry>(
+export function subscribeContainerDiscrete(
   container: ResolvedScrollContainer,
-  getSet: (store: ContainerScrollStore) => Set<TEntry>,
-  entry: TEntry,
+  entry: DiscreteSubscriberEntry,
 ): () => void {
   const store = acquireContainerStore(container)
-  const subscribers = getSet(store)
-  subscribers.add(entry)
-  syncStoreProgressResizeObserver(store)
+  store.discreteSubscribers.add(entry)
   let unsubscribed = false
 
   return () => {
@@ -820,31 +832,46 @@ function subscribeToContainerSet<TEntry>(
       return
     }
     unsubscribed = true
-    subscribers.delete(entry)
+    store.discreteSubscribers.delete(entry)
     maybeReleaseContainerStore(store)
   }
-}
-
-export function subscribeContainerDiscrete(
-  container: ResolvedScrollContainer,
-  entry: DiscreteSubscriberEntry,
-): () => void {
-  return subscribeToContainerSet(
-    container,
-    (store) => store.discreteSubscribers,
-    entry,
-  )
 }
 
 export function subscribeContainerProgress(
   container: ResolvedScrollContainer,
   entry: ProgressSubscriberEntry,
+  immediate = false,
 ): () => void {
-  return subscribeToContainerSet(
-    container,
-    (store) => store.progressSubscribers,
-    entry,
-  )
+  const wasExisting = getContainerStores().has(container)
+  const store = acquireContainerStore(container)
+  const hadProgressSubscribers = store.progressSubscribers.size > 0
+  store.progressSubscribers.add(entry)
+  syncStoreProgressResizeObserver(store)
+
+  if (immediate) {
+    if (wasExisting && !hadProgressSubscribers) {
+      const current = readClampedPosition(container)
+      store.lastY = current.y
+      store.maxScroll = current.maxScroll
+    }
+    entry.onFrame({
+      y: store.lastY,
+      maxScroll: store.maxScroll,
+      deltaY: 0,
+      dt: 0,
+      velocity: store.velocity,
+    })
+  }
+
+  let unsubscribed = false
+  return () => {
+    if (unsubscribed) {
+      return
+    }
+    unsubscribed = true
+    store.progressSubscribers.delete(entry)
+    maybeReleaseContainerStore(store)
+  }
 }
 
 function shallowEqualRecords<V>(

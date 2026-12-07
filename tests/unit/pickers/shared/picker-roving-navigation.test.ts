@@ -10,8 +10,10 @@ import {
   computeCenterScrollTop,
   createActiveOptionStore,
   createCenteredOffsetTopFocusStrategy,
+  createCenteredScrollBatcher,
   createPlainFocusStrategy,
   createScrollIntoViewFocusStrategy,
+  createTextTypeaheadMatcher,
   createTypeaheadMatcher,
   ensureValidActiveOption,
   getRovingItemLabel,
@@ -21,6 +23,7 @@ import {
   handleRovingKeyDown,
   resolveGridRovingIndex,
   resolveLinearRovingIndex,
+  scheduleCenteredScrollBatch,
   startsWithCollator,
   syncScrollOverflowAttributes,
   type ActiveOptionStore,
@@ -200,6 +203,44 @@ describe("PickerRovingNavigation — 2D spatial grid roving", () => {
     expect(resolveGridRovingIndex([], 0, "ArrowDown")).toBeNull()
     expect(resolveGridRovingIndex(grid3Col, 0, "Enter")).toBeNull()
   })
+
+  it("groups spatial rows in O(N log N) across subpixel jitter, reordered DOM rows, and large grids", () => {
+    // Reordered visual rows with subpixel vertical jitter within each row
+    const jitteredAndReordered: readonly RovingItemRect[] = [
+      { top: 88.6, left: 0, width: 80, height: 36 }, // index 0 -> visual row 2, col 0
+      { top: 0.4, left: 88, width: 80, height: 36 }, // index 1 -> visual row 0, col 1
+      { top: 44.0, left: 0, width: 80, height: 36 }, // index 2 -> visual row 1, col 0
+      { top: 0.0, left: 0, width: 80, height: 36 }, // index 3 -> visual row 0, col 0
+      { top: 45.2, left: 88, width: 80, height: 36 }, // index 4 -> visual row 1, col 1
+      { top: 87.8, left: 88, width: 80, height: 36 }, // index 5 -> visual row 2, col 1
+    ]
+
+    // Visual row 0 col 0 (index 3) -> ArrowDown -> visual row 1 col 0 (index 2) -> ArrowDown -> visual row 2 col 0 (index 0)
+    expect(resolveGridRovingIndex(jitteredAndReordered, 3, "ArrowDown")).toBe(2)
+    expect(resolveGridRovingIndex(jitteredAndReordered, 2, "ArrowDown")).toBe(0)
+    // Visual row 2 col 1 (index 5) -> ArrowUp -> visual row 1 col 1 (index 4) -> ArrowUp -> visual row 0 col 1 (index 1)
+    expect(resolveGridRovingIndex(jitteredAndReordered, 5, "ArrowUp")).toBe(4)
+    expect(resolveGridRovingIndex(jitteredAndReordered, 4, "ArrowUp")).toBe(1)
+
+    // Large 4,000-row 1-column grid (previously O(N^2) = ~8M row comparisons)
+    const largeCount = 4_000
+    const largeColumn: RovingItemRect[] = Array.from(
+      { length: largeCount },
+      (_, idx) => ({
+        top: idx * 40,
+        left: 0,
+        width: 120,
+        height: 36,
+      }),
+    )
+    expect(resolveGridRovingIndex(largeColumn, 1_999, "ArrowDown")).toBe(2_000)
+    expect(resolveGridRovingIndex(largeColumn, 2_000, "ArrowUp")).toBe(1_999)
+    expect(
+      resolveGridRovingIndex(largeColumn, largeCount - 1, "ArrowDown", {
+        loop: true,
+      }),
+    ).toBe(0)
+  })
 })
 
 describe("PickerRovingNavigation — Typeahead & Collator", () => {
@@ -339,15 +380,20 @@ describe("PickerRovingNavigation — Typeahead & Collator", () => {
     })
 
     const steppedMinutes = ["00", "15", "30", "45"]
+    expect(matcher.isActive()).toBe(false)
     // Single digit "3" prefix-matches "30" when "03" is absent
     expect(matcher.match("3", steppedMinutes, 0)).toEqual({
       matchedIndex: 2,
       consumed: true,
       query: "3",
     })
+    expect(matcher.isActive()).toBe(true)
+    expect(matcher.isActive(5_699)).toBe(true)
+    expect(matcher.isActive(5_700)).toBe(false)
 
     // Within 700 ms window, "3" + "0" stays on "30"
     now += 400
+    expect(matcher.isActive()).toBe(true)
     expect(matcher.match("0", steppedMinutes, 2)).toEqual({
       matchedIndex: 2,
       consumed: true,
@@ -356,6 +402,7 @@ describe("PickerRovingNavigation — Typeahead & Collator", () => {
 
     // After 700 ms window expires, new digit starts fresh
     now += 700
+    expect(matcher.isActive()).toBe(false)
     expect(matcher.match("4", steppedMinutes, 2)).toEqual({
       matchedIndex: 3,
       consumed: true,
@@ -1144,6 +1191,16 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
     expect(typeof checkDomTypes).toBe("function")
   })
 
+  it("re-exports createTextTypeaheadMatcher from roving-core cleanly", () => {
+    const now = 500
+    const matcher = createTextTypeaheadMatcher({ now: () => now })
+    expect(matcher.match("c", ["Apple", "Café", "Cherry"], -1)).toEqual({
+      matchedIndex: 1,
+      consumed: true,
+      query: "c",
+    })
+  })
+
   it("handles malformed locale in getTypeaheadCollator safely and short-circuits ignored/horizontal grid keys without DOM or layout reads", () => {
     // 1. Malformed locales never throw RangeError and cache fallback collator
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
@@ -1222,5 +1279,190 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
     expect(downRes.handled).toBe(true)
     expect(downRes.index).toBe(2)
     expect(rectCount).toBeGreaterThan(0)
+  })
+
+  it("ignores IME composition events (isComposing or keyCode === 229) in handleRovingKeyDown and handlePopupEntryKeyDown without polluting typeahead", () => {
+    const items = [
+      createMockItem({ id: "opt-a", text: "Alpha" }),
+      createMockItem({ id: "opt-b", text: "Bravo" }),
+      createMockItem({ id: "opt-c", text: "Charlie" }),
+    ]
+    const container = createMockContainer(() => items)
+    const store = createActiveOptionStore("opt-a")
+    const matcher = createTypeaheadMatcher({ mode: "text" })
+
+    const imeEvents: Array<RovingKeyboardEventLike & { prevented: boolean }> = [
+      { ...createMockKeyEvent("b"), isComposing: true },
+      { ...createMockKeyEvent("Enter"), isComposing: true },
+      { ...createMockKeyEvent("ArrowDown"), isComposing: true },
+      { ...createMockKeyEvent("b"), keyCode: 229 },
+      { ...createMockKeyEvent("Enter"), keyCode: 229 },
+      { ...createMockKeyEvent("ArrowDown"), keyCode: 229 },
+      { ...createMockKeyEvent("c"), nativeEvent: { isComposing: true } },
+      { ...createMockKeyEvent("c"), nativeEvent: { keyCode: 229 } },
+    ]
+
+    for (const ev of imeEvents) {
+      const res = handleRovingKeyDown(ev, {
+        container,
+        store,
+        typeahead: matcher,
+        getActiveElement: () => items[0],
+      })
+      expect(res.handled).toBe(false)
+      expect(res.kind).toBe("ignored")
+      expect(ev.prevented).toBe(false)
+    }
+
+    expect(store.getActiveId()).toBe("opt-a")
+    expect(items[0]!.clickCount).toBe(0)
+    expect(matcher.getBuffer()).toBe("")
+
+    // Popup entry also ignores IME composition events
+    for (const ev of [
+      { ...createMockKeyEvent("ArrowDown"), isComposing: true },
+      { ...createMockKeyEvent("ArrowDown"), keyCode: 229 },
+      {
+        ...createMockKeyEvent("ArrowUp"),
+        nativeEvent: { isComposing: true },
+      },
+    ]) {
+      const target = handlePopupEntryKeyDown(ev, { container, store })
+      expect(target).toBeNull()
+      expect(ev.prevented).toBe(false)
+    }
+
+    // Normal non-IME typeahead still works cleanly right afterwards
+    const normalEv = createMockKeyEvent("b")
+    const normalRes = handleRovingKeyDown(normalEv, {
+      container,
+      store,
+      typeahead: matcher,
+      getActiveElement: () => items[0],
+    })
+    expect(normalRes.handled).toBe(true)
+    expect(normalRes.kind).toBe("typeahead")
+    expect(normalRes.index).toBe(1)
+    expect(store.getActiveId()).toBe("opt-b")
+  })
+
+  it("batches initial centered scroll geometry reads strictly before scroll and overflow writes and cancels cleanly", async () => {
+    const ops: string[] = []
+    const makeTrackedColumn = (
+      name: string,
+      opts: {
+        scrollHeight: number
+        clientHeight: number
+        targetOffsetTop: number
+        targetOffsetHeight: number
+      },
+    ) => {
+      const attrs = new Set<string>()
+      let scrollTopVal = 0
+      const target = {
+        get offsetTop() {
+          ops.push(`read:${name}:offsetTop`)
+          return opts.targetOffsetTop
+        },
+        get offsetHeight() {
+          ops.push(`read:${name}:offsetHeight`)
+          return opts.targetOffsetHeight
+        },
+      }
+      const container = {
+        isConnected: true,
+        get scrollHeight() {
+          ops.push(`read:${name}:scrollHeight`)
+          return opts.scrollHeight
+        },
+        get clientHeight() {
+          ops.push(`read:${name}:clientHeight`)
+          return opts.clientHeight
+        },
+        get scrollTop() {
+          ops.push(`read:${name}:scrollTop`)
+          return scrollTopVal
+        },
+        scrollTo(scrollOpts: ScrollToOptions) {
+          ops.push(`write:${name}:scrollTo:${scrollOpts.top}`)
+          scrollTopVal = scrollOpts.top ?? 0
+        },
+        toggleAttribute(attr: string, force?: boolean) {
+          ops.push(`write:${name}:attr:${attr}=${Boolean(force)}`)
+          if (force) attrs.add(attr)
+          else attrs.delete(attr)
+          return Boolean(force)
+        },
+        attrs,
+      }
+      return { container, target }
+    }
+
+    const hour = makeTrackedColumn("hour", {
+      scrollHeight: 800,
+      clientHeight: 200,
+      targetOffsetTop: 320,
+      targetOffsetHeight: 32,
+    })
+    const minute = makeTrackedColumn("minute", {
+      scrollHeight: 600,
+      clientHeight: 200,
+      targetOffsetTop: 240,
+      targetOffsetHeight: 32,
+    })
+    const cancelled = makeTrackedColumn("cancelled", {
+      scrollHeight: 600,
+      clientHeight: 200,
+      targetOffsetTop: 180,
+      targetOffsetHeight: 32,
+    })
+
+    const batcher = createCenteredScrollBatcher()
+    batcher.schedule(hour.container, { getTarget: () => hour.target })
+    batcher.schedule(minute.container, { getTarget: () => minute.target })
+    const cancelThird = batcher.schedule(cancelled.container, {
+      getTarget: () => cancelled.target,
+    })
+    // Overflow-only sync on same container must not clobber pending target centering
+    batcher.schedule(hour.container, { syncOverflow: true })
+    cancelThird()
+
+    // Flush occurs in a microtask (before first paint)
+    expect(ops).toHaveLength(0)
+    await Promise.resolve()
+
+    const firstWriteIdx = ops.findIndex((op) => op.startsWith("write:"))
+    const lastReadIdx = ops.reduce(
+      (last, op, idx) => (op.startsWith("read:") ? idx : last),
+      -1,
+    )
+    expect(firstWriteIdx).toBeGreaterThan(0)
+    expect(lastReadIdx).toBeLessThan(firstWriteIdx)
+    // Cancelled column was never read or written
+    expect(ops.some((op) => op.includes(":cancelled:"))).toBe(false)
+    // Centered scrollTop & overflow attributes settled cleanly
+    expect(hour.container.attrs.has("data-overflow-start")).toBe(true)
+    expect(hour.container.attrs.has("data-overflow-end")).toBe(true)
+    expect(minute.container.attrs.has("data-overflow-start")).toBe(true)
+    expect(minute.container.attrs.has("data-overflow-end")).toBe(true)
+    expect(ops).toContain("write:hour:scrollTo:236")
+    expect(ops).toContain("write:minute:scrollTo:156")
+
+    // Default shared scheduler works with onlyIfScrollable
+    const nonScrollable = makeTrackedColumn("short", {
+      scrollHeight: 160,
+      clientHeight: 200,
+      targetOffsetTop: 40,
+      targetOffsetHeight: 32,
+    })
+    ops.length = 0
+    scheduleCenteredScrollBatch(nonScrollable.container, {
+      getTarget: () => nonScrollable.target,
+      onlyIfScrollable: true,
+    })
+    await Promise.resolve()
+    expect(ops.some((op) => op.includes(":scrollTo:"))).toBe(false)
+    expect(nonScrollable.container.attrs.has("data-overflow-start")).toBe(false)
+    expect(nonScrollable.container.attrs.has("data-overflow-end")).toBe(false)
   })
 })

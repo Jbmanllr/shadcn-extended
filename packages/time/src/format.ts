@@ -1,3 +1,11 @@
+import {
+  getLruMapEntry,
+  MAX_FORMATTER_CACHE_SIZE,
+  setBoundedMapEntry,
+} from "./_internal/cache.js"
+
+export { MAX_FORMATTER_CACHE_SIZE }
+
 export type TimeValue = string | null
 
 export interface TimeParts {
@@ -14,23 +22,13 @@ export type TimePeriod = "am" | "pm"
 
 export type TimePeriodPosition = "start" | "end"
 
-export interface CompleteTimeRange {
-  readonly from: string
-  readonly to: string
-}
-
-export type TimeRangeValue = {
-  readonly from: TimeValue
-  readonly to: TimeValue
-} | null
-
 export const SECONDS_PER_MINUTE = 60
 export const SECONDS_PER_HOUR = 3_600
 export const SECONDS_PER_DAY = 86_400
 
 const STRICT_TIME_VALUE_RE = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/
 
-function pad2(value: number): string {
+export function pad2(value: number): string {
   return String(value).padStart(2, "0")
 }
 
@@ -202,19 +200,6 @@ export interface TimePickerLabels {
   readonly requiredError?: string | undefined
 }
 
-export interface TimeRangePickerLabels extends TimePickerLabels {
-  readonly start?: string | undefined
-  readonly end?: string | undefined
-  readonly rangeSeparator?: string | undefined
-  readonly nextDayAnnouncement?: string | undefined
-  readonly incompleteRangeError?: string | undefined
-  readonly startInputLabel?: string | undefined
-  readonly endInputLabel?: string | undefined
-  readonly rangeStart?: string | undefined
-  readonly rangeEnd?: string | undefined
-  readonly inRange?: string | undefined
-}
-
 export const DEFAULT_TIME_PICKER_LABELS: Readonly<Required<TimePickerLabels>> =
   Object.freeze({
     hour: "Hour",
@@ -235,24 +220,6 @@ export const DEFAULT_TIME_PICKER_LABELS: Readonly<Required<TimePickerLabels>> =
     invalidTimeError: "Enter a valid time",
     requiredError: "Time is required",
   })
-
-export const DEFAULT_TIME_RANGE_PICKER_LABELS: Readonly<
-  Required<TimeRangePickerLabels>
-> = Object.freeze({
-  ...DEFAULT_TIME_PICKER_LABELS,
-  start: "Start",
-  end: "End",
-  rangeSeparator: "–",
-  nextDayAnnouncement: "next day",
-  incompleteRangeError: "Select both start and end times",
-  startInputLabel: "Start time",
-  endInputLabel: "End time",
-  rangeStart: "Range start",
-  rangeEnd: "Range end",
-  inRange: "In selected range",
-})
-
-export const MAX_FORMATTER_CACHE_SIZE = 64
 
 const DEFAULT_LOCALE_FORMAT_24: ResolvedLocaleTimeFormat = Object.freeze({
   hourCycle: 24,
@@ -281,25 +248,22 @@ interface LocaleProbeEntry {
 const UTC_AM_PROBE_DATE = new Date(Date.UTC(2000, 0, 1, 0, 30, 0))
 const UTC_PM_PROBE_DATE = new Date(Date.UTC(2000, 0, 1, 12, 30, 0))
 
-const LOCALE_PROBE_CACHE = new Map<string, LocaleProbeEntry>()
+const LOCALE_PROBE_CACHE = new Map<string, LocaleProbeEntry | null>()
 const TIME_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>()
 
-function setBoundedCache<K, V>(cache: Map<K, V>, key: K, value: V): void {
-  if (cache.size >= MAX_FORMATTER_CACHE_SIZE) {
-    const oldestKey = cache.keys().next().value
-    if (oldestKey !== undefined) {
-      cache.delete(oldestKey)
-    }
-  }
-  cache.set(key, value)
+function getUtcTimeFormatterCacheKey(
+  localeCode: string,
+  hour12: boolean | undefined,
+): string {
+  return `${localeCode}|${hour12 === undefined ? "default" : hour12 ? "12" : "24"}`
 }
 
 function getCachedUtcTimeFormatter(
   localeCode: string,
   hour12: boolean | undefined,
 ): Intl.DateTimeFormat {
-  const cacheKey = `${localeCode}|${hour12 === undefined ? "default" : hour12 ? "12" : "24"}`
-  const cached = TIME_FORMATTER_CACHE.get(cacheKey)
+  const cacheKey = getUtcTimeFormatterCacheKey(localeCode, hour12)
+  const cached = getLruMapEntry(TIME_FORMATTER_CACHE, cacheKey)
   if (cached !== undefined) {
     return cached
   }
@@ -308,7 +272,12 @@ function getCachedUtcTimeFormatter(
       ? { hour: "numeric", minute: "2-digit", timeZone: "UTC" }
       : { hour: "numeric", minute: "2-digit", hour12, timeZone: "UTC" }
   const formatter = new Intl.DateTimeFormat(localeCode, options)
-  setBoundedCache(TIME_FORMATTER_CACHE, cacheKey, formatter)
+  setBoundedMapEntry(
+    TIME_FORMATTER_CACHE,
+    cacheKey,
+    formatter,
+    MAX_FORMATTER_CACHE_SIZE,
+  )
   return formatter
 }
 
@@ -332,8 +301,20 @@ function normalizeIntlHourCycle(
 }
 
 function probeLocaleTimeFormat(localeCode: string): LocaleProbeEntry | null {
-  const cached = LOCALE_PROBE_CACHE.get(localeCode)
+  const cached = getLruMapEntry(LOCALE_PROBE_CACHE, localeCode)
   if (cached !== undefined) {
+    if (cached !== null) {
+      getLruMapEntry(
+        TIME_FORMATTER_CACHE,
+        getUtcTimeFormatterCacheKey(localeCode, undefined),
+      )
+      if (cached.defaultCycle === "h23") {
+        getLruMapEntry(
+          TIME_FORMATTER_CACHE,
+          getUtcTimeFormatterCacheKey(localeCode, true),
+        )
+      }
+    }
     return cached
   }
 
@@ -378,9 +359,20 @@ function probeLocaleTimeFormat(localeCode: string): LocaleProbeEntry | null {
       amLabel,
       pmLabel,
     })
-    setBoundedCache(LOCALE_PROBE_CACHE, localeCode, entry)
+    setBoundedMapEntry(
+      LOCALE_PROBE_CACHE,
+      localeCode,
+      entry,
+      MAX_FORMATTER_CACHE_SIZE,
+    )
     return entry
   } catch {
+    setBoundedMapEntry(
+      LOCALE_PROBE_CACHE,
+      localeCode,
+      null,
+      MAX_FORMATTER_CACHE_SIZE,
+    )
     return null
   }
 }
@@ -392,9 +384,12 @@ export function normalizeTimeLocaleCode(
     const trimmed = locale.trim()
     return trimmed.length > 0 ? trimmed : undefined
   }
-  if (locale !== undefined && typeof locale.code === "string") {
-    const trimmed = locale.code.trim()
-    return trimmed.length > 0 ? trimmed : undefined
+  if (locale !== undefined) {
+    const { code } = locale
+    if (typeof code === "string") {
+      const trimmed = code.trim()
+      return trimmed.length > 0 ? trimmed : undefined
+    }
   }
   return undefined
 }
@@ -446,6 +441,20 @@ export function resolveLocaleTimeFormat(
   }
 }
 
+function formatHourSegmentWithFormat(
+  hour: number,
+  format: ResolvedLocaleTimeFormat,
+): string {
+  if (format.intlHourCycle === "h23") {
+    return pad2(((Math.trunc(hour) % 24) + 24) % 24)
+  }
+  const mod12 = ((Math.trunc(hour) % 12) + 12) % 12
+  if (format.intlHourCycle === "h11") {
+    return pad2(mod12)
+  }
+  return pad2(mod12 === 0 ? 12 : mod12)
+}
+
 export function formatTimeSegment(
   segment: "period",
   value: TimePeriod,
@@ -461,20 +470,14 @@ export function formatTimeSegment(
   value: number | TimePeriod,
   options?: Pick<TimeDisplayFormatOptions, "hourCycle" | "locale">,
 ): string {
-  const format = resolveLocaleTimeFormat(options?.locale, options?.hourCycle)
   if (segment === "period") {
+    const format = resolveLocaleTimeFormat(options?.locale, options?.hourCycle)
     return value === "pm" ? format.pmLabel : format.amLabel
   }
   const numeric = typeof value === "number" ? value : 0
   if (segment === "hour") {
-    if (format.intlHourCycle === "h23") {
-      return pad2(((Math.trunc(numeric) % 24) + 24) % 24)
-    }
-    const mod12 = ((Math.trunc(numeric) % 12) + 12) % 12
-    if (format.intlHourCycle === "h11") {
-      return pad2(mod12)
-    }
-    return pad2(mod12 === 0 ? 12 : mod12)
+    const format = resolveLocaleTimeFormat(options?.locale, options?.hourCycle)
+    return formatHourSegmentWithFormat(numeric, format)
   }
   return pad2(((Math.trunc(numeric) % 60) + 60) % 60)
 }
@@ -491,7 +494,7 @@ export function formatDisplayTime(
   const truncated = truncateTimeParts(parts, granularity)
   const format = resolveLocaleTimeFormat(options?.locale, options?.hourCycle)
 
-  const hourStr = formatTimeSegment("hour", truncated.hour, options)
+  const hourStr = formatHourSegmentWithFormat(truncated.hour, format)
   const minuteStr = pad2(truncated.minute)
   const digits =
     granularity === "second"
@@ -597,38 +600,6 @@ export function resolveTimePickerLabels(
   }
 }
 
-export function resolveTimeRangePickerLabels(
-  overrides?: TimeRangePickerLabels,
-): Readonly<Required<TimeRangePickerLabels>> {
-  if (overrides === undefined) {
-    return DEFAULT_TIME_RANGE_PICKER_LABELS
-  }
-  const base = resolveTimePickerLabels(overrides)
-  return {
-    ...base,
-    start: overrides.start ?? DEFAULT_TIME_RANGE_PICKER_LABELS.start,
-    end: overrides.end ?? DEFAULT_TIME_RANGE_PICKER_LABELS.end,
-    rangeSeparator:
-      overrides.rangeSeparator ??
-      DEFAULT_TIME_RANGE_PICKER_LABELS.rangeSeparator,
-    nextDayAnnouncement:
-      overrides.nextDayAnnouncement ??
-      DEFAULT_TIME_RANGE_PICKER_LABELS.nextDayAnnouncement,
-    incompleteRangeError:
-      overrides.incompleteRangeError ??
-      DEFAULT_TIME_RANGE_PICKER_LABELS.incompleteRangeError,
-    startInputLabel:
-      overrides.startInputLabel ??
-      DEFAULT_TIME_RANGE_PICKER_LABELS.startInputLabel,
-    endInputLabel:
-      overrides.endInputLabel ?? DEFAULT_TIME_RANGE_PICKER_LABELS.endInputLabel,
-    rangeStart:
-      overrides.rangeStart ?? DEFAULT_TIME_RANGE_PICKER_LABELS.rangeStart,
-    rangeEnd: overrides.rangeEnd ?? DEFAULT_TIME_RANGE_PICKER_LABELS.rangeEnd,
-    inRange: overrides.inRange ?? DEFAULT_TIME_RANGE_PICKER_LABELS.inRange,
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Tolerant Localized Input Parsing
 // ---------------------------------------------------------------------------
@@ -682,8 +653,9 @@ function isDigitOrSpace(ch: string | undefined): boolean {
   return ch === " " || (ch >= "0" && ch <= "9")
 }
 
-function buildPeriodTokens(locale?: TimeLocale): readonly PeriodTokenEntry[] {
-  const localeFormat = resolveLocaleTimeFormat(locale, 12)
+function buildPeriodTokens(
+  localeFormat: ResolvedLocaleTimeFormat,
+): readonly PeriodTokenEntry[] {
   const seen = new Set<string>()
   const entries: PeriodTokenEntry[] = []
 
@@ -745,7 +717,8 @@ export function parseTimeInput(
     return null
   }
 
-  const tokens = buildPeriodTokens(options?.locale)
+  const locale12 = resolveLocaleTimeFormat(options?.locale, 12)
+  const tokens = buildPeriodTokens(locale12)
   const { body, period } = stripPeriodToken(normalized, tokens)
   if (body.length === 0) {
     return null
@@ -800,7 +773,6 @@ export function parseTimeInput(
   }
 
   if (period !== null) {
-    const locale12 = resolveLocaleTimeFormat(options?.locale, 12)
     const minHour = locale12.intlHourCycle === "h11" ? 0 : 1
     if (hour < minHour || hour > 12) {
       return null
@@ -819,37 +791,4 @@ export function parseTimeInput(
     explicitPeriod: period,
     hadSeconds,
   }
-}
-
-export function formatDuration(
-  durationSeconds: number,
-  granularity: TimeGranularity = "minute",
-): string {
-  if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
-    return ""
-  }
-  const total = Math.floor(durationSeconds)
-  if (total === 0) {
-    if (granularity === "second") {
-      return "0 s"
-    }
-    if (granularity === "hour") {
-      return "0 h"
-    }
-    return "0 min"
-  }
-  const hours = Math.floor(total / SECONDS_PER_HOUR)
-  const minutes = Math.floor((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE)
-  const seconds = total % SECONDS_PER_MINUTE
-  const tokens: string[] = []
-  if (hours > 0) {
-    tokens.push(`${hours} h`)
-  }
-  if (minutes > 0) {
-    tokens.push(`${minutes} min`)
-  }
-  if (seconds > 0) {
-    tokens.push(`${seconds} s`)
-  }
-  return tokens.join(" ")
 }

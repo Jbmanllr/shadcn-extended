@@ -20,7 +20,10 @@ import {
   DatePickerTitleBase,
   DatePickerTriggerBase,
   DatePickerValueBase,
-  useDatePickerBase,
+  useDatePickerBaseActions,
+  useDatePickerBaseHook,
+  useDatePickerBaseMeta,
+  useDatePickerSelectionValue,
   type DatePickerActionBaseProps,
   type DatePickerCalendarSelectionProps,
   type DatePickerCloseBaseProps,
@@ -29,136 +32,38 @@ import {
   type DatePickerFooterBaseProps,
   type DatePickerFormValueFormat,
   type DatePickerHeaderBaseProps,
-  type DatePickerLocale,
+  type DatePickerHookBaseActions,
+  type DatePickerHookBaseMeta,
+  type DatePickerHookBaseState,
   type DatePickerPresetBaseProps,
   type DatePickerPresetsBaseProps,
   type DatePickerRootSharedProps,
   type DatePickerTitleBaseProps,
   type DatePickerTriggerBaseProps,
   type DatePickerValueSharedProps,
+  type UseDatePickerBaseResult,
 } from "@/components/ui/date-picker-base"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
   areDatesEqual,
-  useSelectionCommitContext,
-  type SelectionCommitMode,
-  type SelectionCommitSelectOptions,
 } from "@/components/ui/selection-commit"
 import { formatDateValue } from "@/lib/calendar-date-helpers"
 import {
   SINGLE_DATE_DEFAULT_MONTHS,
   resolveDatePresetMonth,
-  type DatePickerSurface,
 } from "@/lib/date-picker-helpers"
-import { isValidDate } from "@/lib/datetime-helpers"
-import type { Breakpoint, EdgeDirection } from "@/lib/responsive-engine"
+import { isValidDate } from "@shadcn-extended/time/dst"
+import type { Breakpoint } from "@/lib/responsive-engine"
 
 export type { DatePickerFormValueFormat }
 
-export interface DatePickerHookState {
-  readonly value: Date | undefined
-  readonly committedValue: Date | undefined
-  readonly open: boolean
-  readonly month: Date
-  readonly surface: DatePickerSurface
-  readonly edge: EdgeDirection | undefined
-  readonly mode: SelectionCommitMode
-  readonly isDirty: boolean
-  readonly isEmpty: boolean
-  readonly canCommit: boolean
-  readonly canClear: boolean
-  readonly canReset: boolean
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly invalid: boolean
-}
-
-export interface DatePickerHookActions {
-  readonly select: (
-    next: Date | undefined,
-    options?: SelectionCommitSelectOptions,
-  ) => void
-  readonly setValue: (next: Date | undefined) => void
-  readonly setMonth: (nextMonth: Date) => void
-  readonly clear: () => void
-  readonly reset: () => void
-  readonly commit: () => boolean
-  readonly discard: () => void
-  readonly cancel: () => void
-  readonly setOpen: (nextOpen: boolean) => void
-}
-
-export interface DatePickerHookMeta {
-  readonly id: string | undefined
-  readonly locale: DatePickerLocale
-  readonly timeZone: string | undefined
-  readonly today: Date
-}
-
-export interface UseDatePickerResult {
-  readonly state: DatePickerHookState
-  readonly actions: DatePickerHookActions
-  readonly meta: DatePickerHookMeta
-}
+export type DatePickerHookState = DatePickerHookBaseState<Date | undefined>
+export type DatePickerHookActions = DatePickerHookBaseActions<Date | undefined>
+export type DatePickerHookMeta = DatePickerHookBaseMeta
+export type UseDatePickerResult = UseDatePickerBaseResult<Date | undefined>
 
 export function useDatePicker(): UseDatePickerResult {
-  const base = useDatePickerBase("single")
-  const commit = useSelectionCommitContext<Date | undefined>()
-
-  const state = useMemo<DatePickerHookState>(
-    () => ({
-      value: commit.state.value,
-      committedValue: commit.state.committedValue,
-      open: base.state.open,
-      month: base.state.month,
-      surface: base.state.surface,
-      edge: base.state.edge,
-      mode: commit.state.mode,
-      isDirty: commit.state.isDirty,
-      isEmpty: commit.state.isEmpty,
-      canCommit: commit.state.canCommit,
-      canClear: commit.state.canClear,
-      canReset: commit.state.canReset,
-      disabled: base.state.disabled,
-      readOnly: base.state.readOnly,
-      required: base.state.required,
-      invalid: base.state.ariaInvalid,
-    }),
-    [base.state, commit.state],
-  )
-
-  const actions = useMemo<DatePickerHookActions>(
-    () => ({
-      select: base.actions.select,
-      setValue: base.actions.setValue,
-      setMonth: base.actions.setMonth,
-      clear: base.actions.clear,
-      reset: base.actions.reset,
-      commit: base.actions.commit,
-      discard: base.actions.discard,
-      cancel: base.actions.cancel,
-      setOpen: base.actions.setOpen,
-    }),
-    [base.actions],
-  )
-
-  const meta = useMemo<DatePickerHookMeta>(
-    () => ({
-      id: base.meta.id,
-      locale: base.state.locale,
-      timeZone: base.state.timeZone,
-      today: base.state.resolvedToday,
-    }),
-    [
-      base.meta.id,
-      base.state.locale,
-      base.state.resolvedToday,
-      base.state.timeZone,
-    ],
-  )
-
-  return useMemo(() => ({ state, actions, meta }), [actions, meta, state])
+  return useDatePickerBaseHook("single")
 }
 
 export interface ResponsiveDatePickerProps<
@@ -302,22 +207,23 @@ export type ResponsiveDatePickerCalendarProps = DatePickerCalendarBaseProps
 export function ResponsiveDatePickerCalendar({
   ...props
 }: ResponsiveDatePickerCalendarProps) {
-  const { state, actions } = useDatePickerBase("single")
-  const commit = useSelectionCommitContext<Date | undefined>()
+  const meta = useDatePickerBaseMeta("single")
+  const actions = useDatePickerBaseActions("single")
+  const selectedValue = useDatePickerSelectionValue("single")
 
-  const selectedEpochMs = isValidDate(commit.state.value)
-    ? commit.state.value.getTime()
+  const selectedEpochMs = isValidDate(selectedValue)
+    ? selectedValue.getTime()
     : undefined
 
   const selection = useMemo<DatePickerCalendarSelectionProps>(
     () => ({
       mode: "single",
-      required: state.required,
+      required: meta.required,
       selected:
         selectedEpochMs !== undefined ? new Date(selectedEpochMs) : undefined,
       onSelect: actions.select,
     }),
-    [actions.select, selectedEpochMs, state.required],
+    [actions.select, meta.required, selectedEpochMs],
   )
 
   return <DatePickerCalendarAdapter {...props} selection={selection} />

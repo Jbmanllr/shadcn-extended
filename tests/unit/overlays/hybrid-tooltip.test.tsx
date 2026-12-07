@@ -1,8 +1,10 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
+import { PopoverContent } from "@/components/ui/popover"
 import {
   HybridActionTooltip,
   HybridActionTooltipTrigger,
@@ -106,6 +108,9 @@ describe("HybridTooltip and HybridActionTooltip SSR", () => {
     expect(html).toContain("Archive (0)")
     expect(html).toContain("Documentation")
     expect(html).toContain('href="#hybrid-tooltip-docs"')
+    expect(html).toContain("Desktop-only hint")
+    expect(html).toContain("Disabled tooltip")
+    expect(html).toContain("Copy link")
   })
 
   it("keeps disabled semantics identical across tooltip and popover without applying native HTML disabled to the trigger", () => {
@@ -282,5 +287,61 @@ describe("HybridTooltip and HybridActionTooltip SSR", () => {
     )
     expect(disabledDefaultOpenHtml).toContain('data-trigger-disabled=""')
     expect(disabledDefaultOpenHtml).not.toContain("data-popup-open")
+  })
+
+  it("renders HybridTooltipContent on popover Surface as clean stock PopoverContent with layout-only width and no forked arrow", () => {
+    const childNode = <span>Concise help</span>
+    let captured: ReactElement<{
+      readonly className?: string
+      readonly children?: ReactNode
+      readonly "data-surface"?: string
+      readonly "aria-labelledby"?: string
+    }> | null = null
+
+    function CapturePopoverContent() {
+      const element = HybridTooltipContent({
+        className: "custom-help",
+        children: childNode,
+      })
+      if (isValidElement(element)) {
+        captured = element as ReactElement<{
+          readonly className?: string
+          readonly children?: ReactNode
+          readonly "data-surface"?: string
+          readonly "aria-labelledby"?: string
+        }>
+      }
+      return null
+    }
+
+    renderToString(
+      <HybridTooltip surface="popover">
+        <HybridTooltipTrigger>Info</HybridTooltipTrigger>
+        <CapturePopoverContent />
+      </HybridTooltip>,
+    )
+
+    expect(captured).not.toBeNull()
+    expect(captured!.type).toBe(PopoverContent)
+    expect(captured!.props["data-surface"]).toBe("popover")
+    expect(captured!.props["aria-labelledby"]).toBeTruthy()
+    expect(captured!.props.className).toBe("w-fit max-w-xs custom-help")
+    expect(captured!.props.className).not.toMatch(
+      /bg-foreground|text-background|shadow-none|ring-0|px-3|py-1\.5|gap-1\.5/,
+    )
+    expect(captured!.props.children).toBe(childNode)
+  })
+
+  it("renders explicit static trigger id on Popover Surface trigger element cleanly in SSR without React.Children inspection", () => {
+    const html = renderToString(
+      <HybridTooltip surface="popover">
+        <HybridTooltipTrigger id="static-popover-trigger">
+          Static trigger
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>Static help</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+    expect(html).toContain('id="static-popover-trigger"')
+    expect(html).toContain('data-surface="popover"')
   })
 })

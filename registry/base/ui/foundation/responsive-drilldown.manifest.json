@@ -1,0 +1,28 @@
+{
+  "name": "responsive-drilldown",
+  "type": "registry:ui",
+  "title": "Responsive Drilldown",
+  "description": "Lean Tier 1 single-portal Sheet drill-down store (useSyncExternalStore selector isolation), Escape / CloseWatcher level-pop controller, nested Drawer finalFocus resolver, and stock-first DrilldownSubHeader.",
+  "dependencies": ["cn", "lucide-react"],
+  "registryDependencies": [
+    "button",
+    "drawer",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/foundation/responsive-drilldown.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-drilldown.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "navigation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared drill-down runtime providing an external selector store, Sheet Escape level-pop controller, nested Drawer finalFocus helper, and DrilldownSubHeader without pulling menu or separator primitives.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

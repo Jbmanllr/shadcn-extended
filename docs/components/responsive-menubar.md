@@ -92,7 +92,7 @@ export function Example() {
 
 ## Surface, Action Sheet & Pure-CSS Input Capability Behavior
 
-- **Strict Menu primitive isolation**: adapted **Drawer** and **Sheet** **Surfaces** never mount `@base-ui/react/menu` or `@base-ui/react/menubar` parts (which throw outside `<Menu.Root>`). Instead, each top-level `ResponsiveMenubarMenu` becomes an **Action Sheet** entry opening a nested **Drawer** (on `"drawer"`) or single-portal `ActionSheetDrilldownProvider` view (on `"sheet"`), supporting arbitrary-depth nested `ResponsiveMenubarSub` menus with zero `motion/react`.
+- **Strict Menu primitive isolation**: adapted **Drawer** and **Sheet** **Surfaces** never mount `@base-ui/react/menu` or `@base-ui/react/menubar` parts (which throw outside `<Menu.Root>`). Instead, each top-level `ResponsiveMenubarMenu` becomes an **Action Sheet** entry opening a nested **Drawer** (on `"drawer"`) or single-portal `DrilldownProvider` (`responsive-drilldown`) view (on `"sheet"`), supporting arbitrary-depth nested `ResponsiveMenubarSub` menus with zero `motion/react`.
 - **Single-level back & Android `CloseWatcher`**: inside single-portal **Sheet** drill-down, `Escape` (`reason: "escape-key"`) and Android Chrome Back (`reason: "close-watcher"`) cancel via `details.cancel()` to pop one submenu level at a time without dismissing the root **Sheet**.
 - **Pure-CSS Input Capability ergonomics (zero `use-input-capability`)**:
   - `ResponsiveMenubarShortcut` hides via pure CSS `@media (any-hover: none)` on `"menubar"` and `"sheet"` (keeping shortcuts visible on hybrid devices like iPad + Magic Keyboard) and renders `null` on `"drawer"`.
@@ -136,5 +136,5 @@ When resolved to **Drawer**, `ResponsiveMenubar` unconditionally wraps host `<Dr
 
 - **Unmodified host wrapping**: wraps your project's host `@/components/ui/menubar`, `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` files untouched.
 - **Capability isolation**: installs zero `use-input-capability` dependencies.
-- **Non-modal Sheet exception (ADR-0002)**: when `modal={false}` resolves on **Sheet**, `ResponsiveNonModalSheetContent` omits `SheetOverlay`; when modal, unmodified host `SheetContent` renders.
+- **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015)**: **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `responsive-overlay`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).

@@ -5,13 +5,17 @@
   "description": "Standalone, state-agnostic non-responsive faceted filter (FacetedFilter Popover and FacetedFilterInline embedded panel) built on @base-ui/react/combobox with O(1) trigger badges, split-button quick clear, grouped collections, discriminated multiple/single modes, tri-state SelectAll, declarative minSelection/maxSelection bounds, Clear vs Reset with focus return, 2-step Escape, searchless typeahead, and controlled async search.",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
+    "alert",
     "badge",
     "button",
     "input-group",
+    "label",
     "popover",
     "separator",
+    "spinner",
     "Jbmanllr/shadcn-extended/facet-items",
-    "Jbmanllr/shadcn-extended/react-utils"
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [
     {

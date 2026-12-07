@@ -118,16 +118,21 @@ describe("navbar-demo manifest & SSR (Node renderToString)", () => {
     expect(s1).toContain('data-flow="overlay"')
     expect(s1).toContain('data-density="md"')
     expect(s1).toContain("<header")
+    expect(s1).toContain("Progress:")
 
-    // Scenario 2: SaaS / Docs top bar with ResponsiveNavigationMenu
+    // Scenario 2: SaaS / Docs top bar with ResponsiveNavigationMenu + minimal/glass/solid preset toggle
     const s2Desktop = renderToString(
       <ResponsiveProvider ssrBreakpoint="md">
         <NavbarDemo defaultScenario={2} />
       </ResponsiveProvider>,
     )
     expect(s2Desktop).toContain('data-edge="top"')
+    expect(s2Desktop).toContain('data-preset="minimal"')
     expect(s2Desktop).toContain('data-behavior="retractable"')
     expect(s2Desktop).toContain('data-slot="navigation-menu"')
+    expect(s2Desktop).toContain('aria-label="Top bar preset"')
+    expect(s2Desktop).toContain("Glass")
+    expect(s2Desktop).toContain("Minimal")
 
     const s2Mobile = renderToString(
       <ResponsiveProvider ssrBreakpoint="base" ssrInputCapability="coarse">
@@ -143,11 +148,13 @@ describe("navbar-demo manifest & SSR (Node renderToString)", () => {
     expect(s3).toContain('data-item-display="icon"')
     expect(s3).toContain('data-slot="navbar-badge"')
 
-    // Scenario 4: Retractable mobile reading bottom bar
+    // Scenario 4: Retractable mobile reading bottom bar with hide/lift keyboardBehavior toggle
     const s4 = renderToString(<NavbarDemo defaultScenario={4} />)
     expect(s4).toContain('data-edge="bottom"')
     expect(s4).toContain('data-behavior="retractable"')
     expect(s4).toContain('data-keyboard-behavior="hide"')
+    expect(s4).toContain('aria-label="Bottom keyboard behavior"')
+    expect(s4).toContain("Lift")
 
     // Scenario 5: Minimizable iOS 26 bottom pill with NavbarAccessory & NavbarSeparator
     const s5 = renderToString(<NavbarDemo defaultScenario={5} />)
@@ -156,12 +163,15 @@ describe("navbar-demo manifest & SSR (Node renderToString)", () => {
     expect(s5).toContain('data-slot="navbar-accessory"')
     expect(s5).toContain('data-slot="navbar-separator"')
 
-    // Scenario 6: On-demand toggleable bar (starts inert + hidden when defaultOpen={false})
+    // Scenario 6: On-demand toggleable bar (starts inert + hidden when defaultOpen={false}) + scrollBehavior + useNavbarDisclosure
     const s6 = renderToString(<NavbarDemo defaultScenario={6} />)
     expect(s6).toContain('data-behavior="toggleable"')
     expect(s6).toContain('data-closed=""')
     expect(s6).toContain('data-slot="navbar-trigger"')
     expect(s6).toContain("inert")
+    expect(s6).toContain("Disclosure:")
+    expect(s6).toContain("Closed")
+    expect(s6).toContain('aria-label="Toggleable scroll behavior"')
 
     // Scenario 7: Floating lateral rail retracted by scroll / landmarks
     const s7 = renderToString(<NavbarDemo defaultScenario={7} />)

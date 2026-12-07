@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { ResponsiveHoverCardDemo } from "../../../registry/base/examples/overlays/responsive-hover-card-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveHoverCard,
@@ -766,5 +767,59 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+
+  it("reuses nativeHandle from useAnchoredOverlayController without duplicate getPrimitiveHandle lookups and aligns adapted Sheet body spacing", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+    const getPrimitiveSpy = vi.spyOn(handle, "getPrimitiveHandle")
+
+    renderToString(
+      <ResponsiveHoverCard handle={handle}>
+        <span>Root only</span>
+      </ResponsiveHoverCard>,
+    )
+    expect(getPrimitiveSpy).toHaveBeenCalledTimes(1)
+    expect(getPrimitiveSpy).toHaveBeenCalledWith(
+      "hover-card",
+      expect.any(Function),
+    )
+
+    getPrimitiveSpy.mockClear()
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
+        <ResponsiveHoverCard handle={handle} coarseSurface="popover">
+          <span>Popover root</span>
+        </ResponsiveHoverCard>
+      </ResponsiveProvider>,
+    )
+    expect(getPrimitiveSpy).toHaveBeenCalledTimes(1)
+    expect(getPrimitiveSpy).toHaveBeenCalledWith(
+      "popover",
+      expect.any(Function),
+    )
+
+    const sheetBodyHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
+        <ResponsiveHoverCard
+          coarseSurface={{ surface: "sheet", edge: "right" }}
+        >
+          <ResponsiveHoverCardBody data-testid="hc-sheet-body">
+            Sheet details
+          </ResponsiveHoverCardBody>
+        </ResponsiveHoverCard>
+      </ResponsiveProvider>,
+    )
+    expect(sheetBodyHtml).toContain('data-surface="sheet"')
+    expect(sheetBodyHtml).toContain("-my-1")
+    expect(sheetBodyHtml).toContain("first:pt-4")
+    expect(sheetBodyHtml).toContain("last:pb-4")
+  })
+
+  it("renders ResponsiveHoverCardDemo with entity, native/opted link, and detached handle rows cleanly on SSR", () => {
+    const demoHtml = renderToString(<ResponsiveHoverCardDemo />)
+    expect(demoHtml).toContain("@ada_lovelace")
+    expect(demoHtml).toContain("@grace_hopper")
+    expect(demoHtml).toContain("@alan_turing")
+    expect(demoHtml).toContain("Detached")
   })
 })

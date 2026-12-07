@@ -5,7 +5,9 @@
   "description": "Runnable 2-stage ResponsiveContextMenu demo showcasing a SaaS row card with selectable text, universal right-click, explicit MobileTrigger, checkbox and radio items, and nested submenus.",
   "dependencies": ["lucide-react"],
   "registryDependencies": [
+    "badge",
     "button",
+    "card",
     "Jbmanllr/shadcn-extended/responsive-context-menu"
   ],
   "files": [

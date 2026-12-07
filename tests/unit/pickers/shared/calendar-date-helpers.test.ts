@@ -17,6 +17,7 @@ import {
   formatDateValue,
   getCachedDateTimeFormat,
   getTodayInTimeZone,
+  resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
 } from "@/lib/calendar-date-helpers"
 import {
@@ -69,6 +70,55 @@ describe("calendar-date-helpers", () => {
       day: "numeric",
     })
     expect(recreated).not.toBe(first)
+  })
+
+  it("refreshes hit entries in DATE_TIME_FORMAT_CACHE (true LRU eviction) while preserving capacity", () => {
+    const first = getCachedDateTimeFormat("en-US", "UTC", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+    const second = getCachedDateTimeFormat("en-US", "UTC", {
+      year: "2-digit",
+      month: "2-digit",
+      day: "2-digit",
+    })
+
+    // Fill the remaining capacity minus the two entries above so `first` is oldest and `second` is second-oldest.
+    for (let i = 0; i < MAX_FORMATTER_CACHE_SIZE - 2; i += 1) {
+      const hourOffset = String(Math.floor(i / 6)).padStart(2, "0")
+      const minuteOffset = String((i % 6) * 10).padStart(2, "0")
+      getCachedDateTimeFormat("de-DE", `+${hourOffset}:${minuteOffset}`, {
+        dateStyle: "short",
+      })
+    }
+
+    // Touch `first` so it becomes most-recently-used and `second` becomes least-recently-used.
+    expect(
+      getCachedDateTimeFormat("en-US", "UTC", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }),
+    ).toBe(first)
+
+    // Inserting one more unique entry must evict `second`, NOT the recently refreshed `first`.
+    getCachedDateTimeFormat("fr-FR", "UTC", { dateStyle: "long" })
+
+    expect(
+      getCachedDateTimeFormat("en-US", "UTC", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }),
+    ).toBe(first)
+    expect(
+      getCachedDateTimeFormat("en-US", "UTC", {
+        year: "2-digit",
+        month: "2-digit",
+        day: "2-digit",
+      }),
+    ).not.toBe(second)
   })
 
   it("does not return a stale formatter when caller mutates formatOptions in place (S6)", () => {
@@ -445,16 +495,17 @@ describe("calendar-date-helpers", () => {
         path.join(os.tmpdir(), "shadcn-calendar-date-tz-matrix-"),
       )
       try {
-        const dtSourcePath = path.join(
+        const runtimeSourcePath = path.join(
           ROOT_DIR,
-          "registry/base/lib/pickers/datetime-helpers.ts",
+          "registry/base/lib/runtime/runtime-primitives.ts",
         )
+        const dstDistPath = path.join(ROOT_DIR, "packages/time/dist/dst.js")
         const calSourcePath = path.join(
           ROOT_DIR,
           "registry/base/lib/pickers/calendar-date-helpers.ts",
         )
 
-        const dtOut = path.join(tmpDir, "datetime-helpers.mjs")
+        const runtimeOut = path.join(tmpDir, "runtime-primitives.mjs")
         const calOut = path.join(tmpDir, "calendar-date-helpers.mjs")
 
         const transpileToEsm = (srcPath: string) =>
@@ -466,11 +517,14 @@ describe("calendar-date-helpers", () => {
             },
           }).outputText
 
-        fs.writeFileSync(dtOut, transpileToEsm(dtSourcePath), "utf8")
+        fs.writeFileSync(runtimeOut, transpileToEsm(runtimeSourcePath), "utf8")
 
         const resolveSpecUrl = (spec: string) => {
-          if (spec === "@/lib/datetime-helpers") {
-            return pathToFileURL(dtOut).href
+          if (spec === "@/lib/runtime-primitives") {
+            return pathToFileURL(runtimeOut).href
+          }
+          if (spec === "@shadcn-extended/time/dst") {
+            return pathToFileURL(dstDistPath).href
           }
           const resolved = nodeRequire.resolve(spec, { paths: [ROOT_DIR] })
           return pathToFileURL(resolved).href
@@ -486,7 +540,7 @@ describe("calendar-date-helpers", () => {
         const runnerPath = path.join(tmpDir, "runner.mjs")
         const runnerCode = `
 import { getTodayInTimeZone, startOfMonthInTimeZone } from ${JSON.stringify(pathToFileURL(calOut).href)};
-import { getWallDateTimeParts } from ${JSON.stringify(pathToFileURL(dtOut).href)};
+import { getWallDateTimeParts } from ${JSON.stringify(pathToFileURL(dstDistPath).href)};
 
 const cases = ${JSON.stringify(cases)};
 const results = cases.map((c) => {
@@ -562,6 +616,200 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
           )
           expect(actual.todayTz).toBe(spec.timeZone)
           expect(actual.monthTz).toBe(spec.timeZone)
+        }
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it(
+    "exports resolveCivilDateInTimeZone and keeps resolveDateRangePresetMonth host-TZ-deterministic across DST folds, spring-forward midnights, and year rollovers without direct date-fns",
+    { timeout: 20_000 },
+    async () => {
+      // Direct resolveCivilDateInTimeZone contract
+      const havanaFold = resolveCivilDateInTimeZone(
+        2026,
+        11,
+        1,
+        "America/Havana",
+      )
+      expect(havanaFold).toBeInstanceOf(TZDate)
+      expect((havanaFold as TZDate).timeZone).toBe("America/Havana")
+      expect(havanaFold.toISOString()).toBe("2026-11-01T00:00:00.000-04:00")
+      expect(havanaFold.getTime()).toBe(Date.parse("2026-11-01T04:00:00.000Z"))
+
+      // Year rollover on retroactive January range (2026-01 -> 2025-12)
+      const janRollover = resolveDateRangePresetMonth(
+        {
+          from: new Date("2026-01-05T12:00:00.000Z"),
+          to: new Date("2026-01-15T12:00:00.000Z"),
+        },
+        {
+          numberOfMonths: 2,
+          today: new Date("2026-01-20T12:00:00.000Z"),
+          timeZone: "UTC",
+        },
+      )
+      expect(janRollover?.getTime()).toBe(
+        Date.parse("2025-12-01T00:00:00.000Z"),
+      )
+
+      // America/Asuncion midnight spring-forward (2023-10-01 00:00 -> 01:00):
+      // stepping back one month must land on 2023-09-01 00:00 (zero 01:00 drift)
+      const asuncionPrev = resolveDateRangePresetMonth(
+        {
+          from: new Date("2023-10-05T12:00:00.000Z"),
+          to: new Date("2023-10-15T12:00:00.000Z"),
+        },
+        {
+          numberOfMonths: 2,
+          today: new Date("2023-10-15T12:00:00.000Z"),
+          timeZone: "America/Asuncion",
+        },
+      )
+      expect(asuncionPrev).toBeInstanceOf(TZDate)
+      expect(asuncionPrev?.getHours()).toBe(0)
+      expect(asuncionPrev?.getFullYear()).toBe(2023)
+      expect(asuncionPrev?.getMonth()).toBe(8)
+      expect(asuncionPrev?.getDate()).toBe(1)
+
+      // Zero direct date-fns imports in date-picker-helpers.ts & date-picker-base.manifest.json
+      const helpersSource = fs.readFileSync(
+        path.join(ROOT_DIR, "registry/base/lib/date-picker-helpers.ts"),
+        "utf8",
+      )
+      expect(helpersSource).not.toMatch(/from\s+["']date-fns/)
+      const datePickerBaseManifest = JSON.parse(
+        fs.readFileSync(
+          path.join(
+            ROOT_DIR,
+            "registry/base/ui/pickers/date/date-picker-base.manifest.json",
+          ),
+          "utf8",
+        ),
+      ) as { readonly dependencies?: readonly string[] }
+      expect(
+        (datePickerBaseManifest.dependencies ?? []).some((dep) =>
+          dep.startsWith("date-fns"),
+        ),
+      ).toBe(false)
+
+      // Subprocess host-TZ matrix: America/Havana fall-back fold 2026-11-01 across UTC, LA, Lord Howe
+      const hostTimeZones = [
+        "UTC",
+        "America/Los_Angeles",
+        "Australia/Lord_Howe",
+      ] as const
+      const tmpDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), "shadcn-date-range-preset-tz-"),
+      )
+      try {
+        const runtimeSourcePath = path.join(
+          ROOT_DIR,
+          "registry/base/lib/runtime/runtime-primitives.ts",
+        )
+        const dstDistPath = path.join(ROOT_DIR, "packages/time/dist/dst.js")
+        const calSourcePath = path.join(
+          ROOT_DIR,
+          "registry/base/lib/pickers/calendar-date-helpers.ts",
+        )
+        const dpSourcePath = path.join(
+          ROOT_DIR,
+          "registry/base/lib/date-picker-helpers.ts",
+        )
+
+        const runtimeOut = path.join(tmpDir, "runtime-primitives.mjs")
+        const calOut = path.join(tmpDir, "calendar-date-helpers.mjs")
+        const dpOut = path.join(tmpDir, "date-picker-helpers.mjs")
+
+        const transpileToEsm = (srcPath: string) =>
+          ts.transpileModule(fs.readFileSync(srcPath, "utf8"), {
+            fileName: srcPath,
+            compilerOptions: {
+              module: ts.ModuleKind.ESNext,
+              target: ts.ScriptTarget.ES2022,
+            },
+          }).outputText
+
+        const resolveSpecUrl = (spec: string) => {
+          if (spec === "@/lib/runtime-primitives") {
+            return pathToFileURL(runtimeOut).href
+          }
+          if (spec === "@shadcn-extended/time/dst") {
+            return pathToFileURL(dstDistPath).href
+          }
+          if (spec === "@/lib/calendar-date-helpers") {
+            return pathToFileURL(calOut).href
+          }
+          const resolved = nodeRequire.resolve(spec, { paths: [ROOT_DIR] })
+          return pathToFileURL(resolved).href
+        }
+        const rewriteImports = (code: string) =>
+          code.replace(
+            /from\s+["']([^"']+)["']/g,
+            (_match, spec: string) =>
+              `from ${JSON.stringify(resolveSpecUrl(spec))}`,
+          )
+
+        fs.writeFileSync(runtimeOut, transpileToEsm(runtimeSourcePath), "utf8")
+        fs.writeFileSync(
+          calOut,
+          rewriteImports(transpileToEsm(calSourcePath)),
+          "utf8",
+        )
+        fs.writeFileSync(
+          dpOut,
+          rewriteImports(transpileToEsm(dpSourcePath)),
+          "utf8",
+        )
+
+        const runnerPath = path.join(tmpDir, "runner.mjs")
+        fs.writeFileSync(
+          runnerPath,
+          `
+import { resolveDateRangePresetMonth } from ${JSON.stringify(pathToFileURL(dpOut).href)};
+const singleMonthFold = resolveDateRangePresetMonth(
+  { from: new Date("2026-11-15T12:00:00.000Z"), to: new Date("2026-11-20T12:00:00.000Z") },
+  { numberOfMonths: 1, today: new Date("2026-11-20T12:00:00.000Z"), timeZone: "America/Havana" },
+);
+const retroactiveFold = resolveDateRangePresetMonth(
+  { from: new Date("2026-12-01T12:00:00.000Z"), to: new Date("2026-12-15T12:00:00.000Z") },
+  { numberOfMonths: 2, today: new Date("2026-12-15T12:00:00.000Z"), timeZone: "America/Havana" },
+);
+process.stdout.write(JSON.stringify({
+  singleMonthEpoch: singleMonthFold?.getTime() ?? null,
+  retroactiveEpoch: retroactiveFold?.getTime() ?? null,
+}));
+`,
+          "utf8",
+        )
+
+        const outputs = await Promise.all(
+          hostTimeZones.map(async (hostTz) => {
+            const { stdout } = await execFileAsync(
+              process.execPath,
+              [runnerPath],
+              { env: { ...process.env, TZ: hostTz } },
+            )
+            return {
+              hostTz,
+              data: JSON.parse(stdout) as {
+                readonly singleMonthEpoch: number | null
+                readonly retroactiveEpoch: number | null
+              },
+            }
+          }),
+        )
+
+        const expectedFoldEpoch = Date.parse("2026-11-01T04:00:00.000Z")
+        for (const { hostTz, data } of outputs) {
+          expect(data.singleMonthEpoch, `TZ=${hostTz} singleMonth`).toBe(
+            expectedFoldEpoch,
+          )
+          expect(data.retroactiveEpoch, `TZ=${hostTz} retroactive`).toBe(
+            expectedFoldEpoch,
+          )
         }
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true })

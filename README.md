@@ -1,6 +1,6 @@
 # shadcn-extended
 
-An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (90 registry items across Tiers 1–3: 29 public UI components, 7 public hooks, and 29 runnable demos).
+An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (97 registry items across Tiers 1–3: 30 public UI components, 7 public hooks, and 30 runnable demos).
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,26 +12,27 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 29 component demos plus fullscreen `Navbar` and `#playground/time-pickers` playgrounds):
+Run the interactive local dev showcase (all 30 component demos plus fullscreen `Navbar` and `#playground/time-pickers` playgrounds):
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (29 Public UI Components · 90 Registry Items)
+## Components (30 Public UI Components · 97 Registry Items)
 
-### Tier 1 — Core Overlays & Shared Responsive Engine (16 items)
+### Tier 1 — Core Overlays & Shared Responsive Engine (21 items)
 
 - [ResponsiveDialog](./docs/components/responsive-dialog.md) (`responsive-dialog`)
 - [ResponsivePopover](./docs/components/responsive-popover.md) (`responsive-popover`)
 - [ResponsiveDropdownMenu](./docs/components/responsive-dropdown-menu.md) (`responsive-dropdown-menu`)
 - [ResponsiveSheet](./docs/components/responsive-sheet.md) (`responsive-sheet`)
 
-### Tier 2 — SaaS Pickers & Menus (50 items)
+### Tier 2 — SaaS Pickers & Menus (52 items)
 
 - [ResponsiveCombobox](./docs/components/responsive-combobox.md) (`responsive-combobox`)
 - [ResponsiveCommand](./docs/components/responsive-command.md) (`responsive-command`)
+- [ResponsiveCommandDialog](./docs/components/responsive-command-dialog.md) (`responsive-command-dialog`)
 - [ResponsiveDatePicker](./docs/components/responsive-date-picker.md) (`responsive-date-picker`)
 - [ResponsiveDateRangePicker](./docs/components/responsive-date-range-picker.md) (`responsive-date-range-picker`)
 - [TimePicker](./docs/components/time-picker.md) (`time-picker`)
@@ -74,7 +75,7 @@ pnpm dev
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0014](./docs/adr/0014-composable-time-and-date-time-pickers.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0015](./docs/adr/0015-standalone-time-package-and-stock-first-registry.md))
 
 ## Verification
 

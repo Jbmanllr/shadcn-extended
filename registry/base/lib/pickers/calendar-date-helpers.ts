@@ -5,13 +5,8 @@ import {
   isValidDate,
   normalizeTimeZone,
   resolveWallDateTime,
-} from "@/lib/datetime-helpers"
-
-declare const process: {
-  readonly env: {
-    readonly NODE_ENV?: string
-  }
-}
+} from "@shadcn-extended/time/dst"
+import { warnDevOnce } from "@/lib/runtime-primitives"
 
 export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
   Object.freeze({
@@ -30,7 +25,6 @@ const DEFAULT_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = Object.freeze({
   dateStyle: "medium",
 })
 
-const MAX_WARNED_LOCALES = 256
 const warnedInvalidLocales = new Set<string>()
 
 const DATE_TIME_FORMAT_CACHE = new Map<string, Intl.DateTimeFormat>()
@@ -43,30 +37,6 @@ const FORMAT_OPTIONS_KEY_CACHE = new WeakMap<
   }
 >()
 
-// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers statically fold it to `false` without a `process` polyfill.
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
-
-function warnDevOnce(key: string, message: string): void {
-  if (!isDevEnvironment() || warnedInvalidLocales.has(key)) {
-    return
-  }
-  if (warnedInvalidLocales.size >= MAX_WARNED_LOCALES) {
-    const oldestKey = warnedInvalidLocales.keys().next().value
-    if (oldestKey !== undefined) {
-      warnedInvalidLocales.delete(oldestKey)
-    }
-  }
-  warnedInvalidLocales.add(key)
-  console.warn(message)
-}
-
 function normalizeLocaleCode(
   locale: string | Partial<Locale> | undefined,
 ): string | undefined {
@@ -77,6 +47,7 @@ function normalizeLocaleCode(
   const trimmed = raw.trim()
   if (trimmed.length === 0) {
     warnDevOnce(
+      warnedInvalidLocales,
       `invalid-locale:${raw}`,
       `[shadcn-extended] Invalid locale ${JSON.stringify(raw)}; falling back to host locale.`,
     )
@@ -132,6 +103,7 @@ function createSafeDateTimeFormat(
       Intl.getCanonicalLocales(safeLocale)
     } catch {
       warnDevOnce(
+        warnedInvalidLocales,
         `invalid-locale:${safeLocale}`,
         `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
       )
@@ -149,6 +121,7 @@ function createSafeDateTimeFormat(
           resolvedOptions,
         )
         warnDevOnce(
+          warnedInvalidLocales,
           `invalid-locale:${safeLocale}`,
           `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
         )
@@ -167,6 +140,7 @@ function createSafeDateTimeFormat(
     } catch {
       if (safeLocale !== undefined) {
         warnDevOnce(
+          warnedInvalidLocales,
           `invalid-locale:${safeLocale}`,
           `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
         )
@@ -199,6 +173,8 @@ export function getCachedDateTimeFormat(
 
   const cached = DATE_TIME_FORMAT_CACHE.get(cacheKey)
   if (cached !== undefined) {
+    DATE_TIME_FORMAT_CACHE.delete(cacheKey)
+    DATE_TIME_FORMAT_CACHE.set(cacheKey, cached)
     return cached
   }
 
@@ -262,12 +238,19 @@ export function formatDateValue(
   return formatter.format(date)
 }
 
-function resolveMidnightInTimeZone(
+/**
+ * Resolves midnight (`00:00:00.000`) for a civil `(year, month, day)` tuple
+ * (`month` 1-based: `1..12`) in the normalized `timeZone` using pure wall-clock
+ * arithmetic from `DateTimeHelpers`, returning a `TZDate` when a normalized
+ * `timeZone` is active and a `Date` otherwise without host-TZ DST leakage.
+ */
+export function resolveCivilDateInTimeZone(
   year: number,
   month: number,
   day: number,
-  resolvedTimeZone: string | undefined,
+  timeZone?: string,
 ): Date {
+  const resolvedTimeZone = normalizeTimeZone(timeZone)
   const resolved = resolveWallDateTime(
     {
       year,
@@ -302,7 +285,7 @@ export function getTodayInTimeZone(
   const validReference = isValidDate(referenceDate) ? referenceDate : new Date()
   const parts = getWallDateTimeParts(validReference, resolvedTimeZone)
   if (parts !== undefined) {
-    return resolveMidnightInTimeZone(
+    return resolveCivilDateInTimeZone(
       parts.year,
       parts.month,
       parts.day,
@@ -334,5 +317,10 @@ export function startOfMonthInTimeZone(
   if (parts === undefined) {
     return undefined
   }
-  return resolveMidnightInTimeZone(parts.year, parts.month, 1, resolvedTimeZone)
+  return resolveCivilDateInTimeZone(
+    parts.year,
+    parts.month,
+    1,
+    resolvedTimeZone,
+  )
 }

@@ -2,6 +2,8 @@ import { renderToString } from "react-dom/server"
 import { TZDate } from "react-day-picker"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { withMockedPopoverContent } from "../../../setup/popover-content-mock"
+
 import * as DateTimePickerModule from "@/components/ui/date-time-picker"
 import {
   DateTimePicker,
@@ -31,7 +33,8 @@ import {
   useDateTimePicker,
   type DateTimePickerProps,
 } from "@/components/ui/date-time-picker"
-import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import { DateTimePickerRootBase } from "@/components/ui/date-time-picker-base"
+import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 import dateTimePickerBaseManifest from "../../../../registry/base/ui/pickers/datetime/date-time-picker-base.manifest.json"
 import { DateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/date-time-picker-demo"
 
@@ -263,10 +266,10 @@ describe("DateTimePicker Node SSR & public contract", () => {
     expect(html).toContain('aria-current="true"')
     expect(html).toContain('data-slot="date-time-picker-now"')
     expect(html).toMatch(
-      /data-slot="date-time-picker-now"[^>]*data-time-picker-discard-input=""|data-time-picker-discard-input=""[^>]*data-slot="date-time-picker-now"/,
+      /data-slot="date-time-picker-now"[^>]*data-selection-commit-discard-input=""|data-selection-commit-discard-input=""[^>]*data-slot="date-time-picker-now"/,
     )
     expect(html).toMatch(
-      /data-slot="date-time-picker-preset"[^>]*data-time-picker-discard-input=""|data-time-picker-discard-input=""[^>]*data-slot="date-time-picker-preset"/,
+      /data-slot="date-time-picker-preset"[^>]*data-selection-commit-discard-input=""|data-selection-commit-discard-input=""[^>]*data-slot="date-time-picker-preset"/,
     )
   })
 
@@ -280,5 +283,111 @@ describe("DateTimePicker Node SSR & public contract", () => {
     expect(html).toContain('data-slot="date-time-picker-panel"')
     expect(html).toContain('data-slot="date-time-picker-time-slots"')
     expect(html).not.toContain("data-testid")
+  })
+
+  it("aligns DateTimePickerTrigger to justify-start, drops px-3 on adapted DateTimePickerNow, omits type on non-button render, and recognizes aria-invalid grammar", () => {
+    const html = renderToString(
+      <DateTimePickerRootBase
+        defaultValue={new Date("2026-06-15T18:30:00.000Z")}
+        timeZone="UTC"
+        surface="drawer"
+        edge="bottom"
+        aria-invalid="grammar"
+      >
+        <DateTimePickerTrigger>
+          <DateTimePickerValue />
+        </DateTimePickerTrigger>
+        <DateTimePickerPanel>
+          <DateTimePickerNow />
+          <DateTimePickerNow
+            render={<span data-kind="dt-span" />}
+            nativeButton={false}
+          />
+        </DateTimePickerPanel>
+      </DateTimePickerRootBase>,
+    )
+
+    const triggerTag = html.match(
+      /<button[^>]*data-date-time-picker-part="trigger"[^>]*>/,
+    )?.[0]
+    expect(triggerTag).toContain("justify-start")
+    expect(triggerTag).not.toContain("justify-between")
+    expect(triggerTag).toContain('data-invalid=""')
+    expect(triggerTag).toContain('aria-invalid="true"')
+
+    const nowTag = html.match(
+      /<button[^>]*data-slot="date-time-picker-now"[^>]*>/,
+    )?.[0]
+    expect(nowTag).toContain("min-h-11")
+    expect(nowTag).not.toMatch(/(?<![:\w-])px-3(?![:\w-])/)
+    expect(nowTag).toContain('type="button"')
+
+    const spanTag = html.match(/<span[^>]*data-kind="dt-span"[^>]*>/)?.[0]
+    expect(spanTag).toBeDefined()
+    expect(spanTag).not.toContain("type=")
+  })
+
+  it("preserves Base UI function-form className on DateTimePickerContent without cn() silent drop", async () => {
+    await withMockedPopoverContent(async ({ renderedPopups }) => {
+      const {
+        DateTimePicker: IsolatedDtPicker,
+        DateTimePickerContent: IsolatedDtContent,
+      } = await import("@/components/ui/date-time-picker")
+      renderToString(
+        <IsolatedDtPicker defaultOpen>
+          <IsolatedDtContent
+            className={(state) => (state.open ? "dtp-fn-open" : "")}
+          >
+            Body
+          </IsolatedDtContent>
+        </IsolatedDtPicker>,
+      )
+      expect(renderedPopups).toHaveLength(1)
+      expect(renderedPopups[0]).toContain("overflow-auto")
+      expect(renderedPopups[0]).toContain("dtp-fn-open")
+    })
+  })
+
+  it("emits data-required on default button trigger without invalid aria-required, and emits both aria-required and data-required on allowed ARIA roles or explicit override", () => {
+    const html = renderToString(
+      <>
+        <DateTimePicker required>
+          <DateTimePickerTrigger data-kind="default-button">
+            <DateTimePickerValue placeholder="Pick" />
+          </DateTimePickerTrigger>
+        </DateTimePicker>
+        <DateTimePicker required>
+          <DateTimePickerTrigger role="combobox" data-kind="combobox-trigger">
+            <DateTimePickerValue placeholder="Pick" />
+          </DateTimePickerTrigger>
+        </DateTimePicker>
+        <DateTimePicker required>
+          <DateTimePickerTrigger
+            aria-required={true}
+            data-kind="explicit-required"
+          >
+            <DateTimePickerValue placeholder="Pick" />
+          </DateTimePickerTrigger>
+        </DateTimePicker>
+      </>,
+    )
+
+    const defaultBtn = html.match(
+      /<button[^>]*data-kind="default-button"[^>]*>/,
+    )?.[0]
+    expect(defaultBtn).toContain('data-required=""')
+    expect(defaultBtn).not.toContain("aria-required=")
+
+    const comboboxBtn = html.match(
+      /<button[^>]*data-kind="combobox-trigger"[^>]*>/,
+    )?.[0]
+    expect(comboboxBtn).toContain('data-required=""')
+    expect(comboboxBtn).toContain('aria-required="true"')
+
+    const explicitBtn = html.match(
+      /<button[^>]*data-kind="explicit-required"[^>]*>/,
+    )?.[0]
+    expect(explicitBtn).toContain('data-required=""')
+    expect(explicitBtn).toContain('aria-required="true"')
   })
 })

@@ -27,6 +27,10 @@ import {
   ResponsiveBreadcrumbSeparator,
   type ResponsiveBreadcrumbSegment,
 } from "@/components/ui/responsive-breadcrumb"
+import {
+  ResponsiveOverlayProvider,
+  type ResponsiveOverlayContextValue,
+} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   compileBreadcrumbCollapseTable,
@@ -399,7 +403,7 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     expect(optedOutHtml).not.toContain('aria-current="page"')
   })
 
-  it("renders onClick-only visible segments as keyboard-focusable <button type='button'> elements", () => {
+  it("renders onClick-only visible segments through Base UI ButtonPrimitive with focus-visible ring", () => {
     const onClick = vi.fn()
     const html = renderToString(
       <ResponsiveBreadcrumb>
@@ -415,9 +419,16 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
       </ResponsiveBreadcrumb>,
     )
 
-    expect(html).toMatch(
-      /<button[^>]*type="button"[^>]*data-slot="breadcrumb-link"[^>]*>Jump Back<\/button>/,
-    )
+    const buttonMatch =
+      /<button[^>]*data-slot="breadcrumb-link"[^>]*>Jump Back<\/button>/.exec(
+        html,
+      )?.[0]
+    expect(buttonMatch).toBeDefined()
+    expect(buttonMatch).toContain('type="button"')
+    expect(buttonMatch).toContain("focus-visible:ring-3")
+    expect(buttonMatch).toContain("focus-visible:ring-ring/50")
+    expect(buttonMatch).toContain("outline-hidden")
+    expect(buttonMatch).toContain("rounded-sm")
     expect(html).not.toMatch(/<a[^>]*>Jump Back<\/a>/)
   })
 
@@ -470,6 +481,9 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     expect(html).toContain("Home")
     expect(html).toContain("Components")
     expect(html).toContain('aria-current="page"')
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).toContain("Custom separator")
+    expect(html).toContain("Direct hook")
   })
 
   it("enforces ResponsiveBreadcrumbEllipsisTrigger accessible-name precedence across nested text elements, icon-only children, aria-label, and aria-labelledby", () => {
@@ -542,5 +556,105 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
       </ResponsiveBreadcrumbEllipsisTrigger>,
     )
     expect(explicitLabelHtml).toContain('aria-label="More path segments"')
+  })
+
+  it("does not stamp type='button' onto custom component link render elements in adapted Sheet/Drawer breadcrumb menus", () => {
+    function RouterLink(props: React.ComponentPropsWithoutRef<"a">) {
+      return <a {...props} />
+    }
+
+    const sheetOverlayCtx: ResponsiveOverlayContextValue<"sheet"> = {
+      state: {
+        resolved: { surface: "sheet", edge: "right" },
+        surface: "sheet",
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => {},
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    }
+
+    const html = renderToString(
+      <ResponsiveOverlayProvider value={sheetOverlayCtx}>
+        <ResponsiveBreadcrumbMenuItem
+          data-testid="sheet-router-link"
+          render={<RouterLink href="/docs" />}
+        >
+          Documentation
+        </ResponsiveBreadcrumbMenuItem>
+      </ResponsiveOverlayProvider>,
+    )
+
+    const anchorTag =
+      /<a [^>]*data-testid="sheet-router-link"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(anchorTag).toContain('href="/docs"')
+    expect(anchorTag).toContain('role="menuitem"')
+    expect(anchorTag).not.toContain('type="button"')
+    expect(anchorTag).not.toContain(" type=")
+  })
+
+  it("flips default chevron ResponsiveBreadcrumbSeparator in RTL without rotating custom separators", () => {
+    const html = renderToString(
+      <ResponsiveBreadcrumb>
+        <ResponsiveBreadcrumbList>
+          <ResponsiveBreadcrumbItem>
+            <ResponsiveBreadcrumbLink href="/">Home</ResponsiveBreadcrumbLink>
+          </ResponsiveBreadcrumbItem>
+          <ResponsiveBreadcrumbSeparator id="default-sep" />
+          <ResponsiveBreadcrumbItem>
+            <ResponsiveBreadcrumbLink href="/docs">
+              Docs
+            </ResponsiveBreadcrumbLink>
+          </ResponsiveBreadcrumbItem>
+          <ResponsiveBreadcrumbSeparator id="custom-sep">
+            /
+          </ResponsiveBreadcrumbSeparator>
+          <ResponsiveBreadcrumbItem>
+            <ResponsiveBreadcrumbPage>API</ResponsiveBreadcrumbPage>
+          </ResponsiveBreadcrumbItem>
+        </ResponsiveBreadcrumbList>
+      </ResponsiveBreadcrumb>,
+    )
+
+    const defaultSep = html.match(/<li[^>]*id="default-sep"[^>]*>/)?.[0] ?? ""
+    const customSep = html.match(/<li[^>]*id="custom-sep"[^>]*>/)?.[0] ?? ""
+    expect(defaultSep).toContain("rtl:[&amp;&gt;svg]:rotate-180")
+    expect(customSep).not.toContain("rotate-180")
+  })
+
+  it("supports optional nativeButton on ResponsiveBreadcrumbSegment", () => {
+    const buttonSegment: ResponsiveBreadcrumbSegment = {
+      key: "btn",
+      label: "Switch Project",
+      render: <button type="button" />,
+      nativeButton: true,
+    }
+    const html = renderToString(
+      <ResponsiveBreadcrumb>
+        <ResponsiveBreadcrumbList>
+          <ResponsiveBreadcrumbItems
+            collapse={2}
+            items={[
+              { key: "home", label: "Home", href: "#home" },
+              buttonSegment,
+              { key: "current", label: "Current" },
+            ]}
+          />
+        </ResponsiveBreadcrumbList>
+      </ResponsiveBreadcrumb>,
+    )
+    expect(html).toContain('aria-label="Toggle breadcrumb menu"')
   })
 })

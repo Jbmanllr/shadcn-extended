@@ -23,6 +23,8 @@ import {
   NavbarProvider,
   NavbarSeparator,
   useNavbarActions,
+  useNavbarScroll,
+  type BarKeyboardBehavior,
   type NavIndicatorState,
 } from "@/components/ui/navbar"
 import { runAxe } from "../../../setup/axe"
@@ -1058,6 +1060,173 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
       expect(strictProbe.hasAttribute("data-keyboard-open")).toBe(false)
 
       await unmountStrict()
+    } finally {
+      if (originalVV) {
+        Object.defineProperty(window, "visualViewport", originalVV)
+      }
+    }
+  })
+
+  it("avoids provider re-renders on page focus/blur while OSK is closed, reads activeElement when OSK opens, and clears scope across hide -> lift -> hide toggles", async () => {
+    await page.viewport(390, 844)
+    await nextFrames(2)
+
+    const listeners = new Map<string, Set<EventListener>>()
+    const fakeVisualViewport = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      offsetTop: 0,
+      scale: 1,
+      addEventListener(type: string, listener: EventListener) {
+        let set = listeners.get(type)
+        if (!set) {
+          set = new Set()
+          listeners.set(type, set)
+        }
+        set.add(listener)
+      },
+      removeEventListener(type: string, listener: EventListener) {
+        listeners.get(type)?.delete(listener)
+      },
+    }
+
+    const emitVisualViewportResize = (insetPx: number) => {
+      fakeVisualViewport.width = window.innerWidth
+      fakeVisualViewport.height = window.innerHeight - insetPx
+      for (const listener of listeners.get("resize") ?? []) {
+        listener(new Event("resize"))
+      }
+    }
+
+    const originalVV = Object.getOwnPropertyDescriptor(window, "visualViewport")
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      get: () => fakeVisualViewport,
+    })
+
+    try {
+      let providerRenders = 0
+      const observedHiddenOnReenter: boolean[] = []
+      let recordReenterHidden = false
+
+      function HiddenRenderProbe() {
+        const scroll = useNavbarScroll()
+        if (recordReenterHidden) {
+          observedHiddenOnReenter.push(scroll.hidden)
+        }
+        return null
+      }
+
+      function FocusIsolationHarness({
+        keyboardBehavior,
+      }: {
+        readonly keyboardBehavior: BarKeyboardBehavior
+      }) {
+        return (
+          <div>
+            <input
+              data-testid="idle-external-input"
+              aria-label="Page search"
+              type="text"
+            />
+            <button type="button" data-testid="idle-non-editable-btn">
+              Neutral button
+            </button>
+            <Profiler
+              id="kb-hide-idle-profiler"
+              onRender={() => {
+                providerRenders += 1
+              }}
+            >
+              <NavbarProvider
+                edge="bottom"
+                preset="floating-pill"
+                keyboardBehavior={keyboardBehavior}
+              >
+                <Navbar data-testid="idle-kb-nav" aria-label="Bottom tabs">
+                  <HiddenRenderProbe />
+                  <NavbarContent data-testid="idle-kb-content">
+                    <NavbarBrand>Tabs</NavbarBrand>
+                    <NavbarActions>
+                      <input
+                        data-testid="idle-internal-input"
+                        aria-label="Filter tabs"
+                        type="text"
+                      />
+                    </NavbarActions>
+                  </NavbarContent>
+                </Navbar>
+              </NavbarProvider>
+            </Profiler>
+          </div>
+        )
+      }
+
+      const { rerender, unmount } = await render(
+        <FocusIsolationHarness keyboardBehavior="hide" />,
+      )
+      await nextFrames(3)
+
+      const externalInput = page
+        .getByTestId("idle-external-input")
+        .element() as HTMLInputElement
+      const internalInput = page
+        .getByTestId("idle-internal-input")
+        .element() as HTMLInputElement
+      const neutralBtn = page
+        .getByTestId("idle-non-editable-btn")
+        .element() as HTMLButtonElement
+      const kbNav = page.getByTestId("idle-kb-nav").element() as HTMLElement
+      const kbContent = page
+        .getByTestId("idle-kb-content")
+        .element() as HTMLElement
+
+      // 1. OSK closed: focusing & blurring external inputs triggers ZERO provider re-renders
+      const rendersBeforeIdleFocus = providerRenders
+      externalInput.focus()
+      await nextFrames(2)
+      externalInput.blur()
+      await nextFrames(2)
+      externalInput.focus()
+      await nextFrames(2)
+      expect(providerRenders).toBe(rendersBeforeIdleFocus)
+      expect(kbNav.hasAttribute("inert")).toBe(false)
+
+      // 2. Opening OSK while external input is already focused immediately reads document.activeElement and hides
+      emitVisualViewportResize(280)
+      await expect.poll(() => kbNav.hasAttribute("inert")).toBe(true)
+      await expect.poll(() => kbContent.hasAttribute("hidden")).toBe(true)
+
+      // 3. Toggle "hide" -> "lift", blur to non-editable button, then toggle back to "hide" with OSK still open:
+      // must NEVER leak stale "external" focus scope for even 1 frame
+      await rerender(<FocusIsolationHarness keyboardBehavior="lift" />)
+      await nextFrames(2)
+      expect(kbNav.hasAttribute("inert")).toBe(false)
+
+      neutralBtn.focus()
+      await nextFrames(2)
+
+      recordReenterHidden = true
+      await rerender(<FocusIsolationHarness keyboardBehavior="hide" />)
+      await nextFrames(2)
+      recordReenterHidden = false
+
+      expect(observedHiddenOnReenter.length).toBeGreaterThan(0)
+      expect(observedHiddenOnReenter).not.toContain(true)
+      expect(kbNav.hasAttribute("inert")).toBe(false)
+      expect(kbContent.hasAttribute("hidden")).toBe(false)
+
+      // Internal input focus while OSK open still auto-lifts cleanly
+      internalInput.focus()
+      await nextFrames(2)
+      expect(kbNav.hasAttribute("inert")).toBe(false)
+      expect(kbNav.hasAttribute("data-keyboard-open")).toBe(true)
+      expect(kbNav.style.getPropertyValue("--navbar-keyboard-inset")).toBe(
+        "280px",
+      )
+
+      emitVisualViewportResize(0)
+      await unmount()
     } finally {
       if (originalVV) {
         Object.defineProperty(window, "visualViewport", originalVV)

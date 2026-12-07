@@ -18,9 +18,11 @@ import {
   resolveCommitMode,
   useSelectionCommit,
   useSelectionCommitActions,
+  useSelectionCommitFlags,
   useSelectionCommitMeta,
   useSelectionCommitOpenChangeBridge,
   type SelectionCommitContextValue,
+  type SelectionCommitFlags,
   type SelectionCommitOpenChangeDetails,
   type SelectionCommitOpenChangeHandler,
   type UseSelectionCommitOpenChangeBridgeResult,
@@ -651,7 +653,7 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(captured!.hasRegisteredPendingInputs()).toBe(false)
   })
 
-  it("scopes data-time-picker-discard-input strictly to active input registrations and respects dismissPolicy=commit post-veto ordering", () => {
+  it("scopes data-selection-commit-discard-input strictly to active input registrations and respects dismissPolicy=commit post-veto ordering", () => {
     const noGuardHtml = renderToString(
       <SelectionCommitProvider value={createContext("staged")}>
         <SelectionCommitFooter>
@@ -662,14 +664,17 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
         </SelectionCommitFooter>
       </SelectionCommitProvider>,
     )
-    expect(noGuardHtml).not.toContain("data-time-picker-discard-input")
+    expect(noGuardHtml).not.toContain("data-selection-commit-discard-input")
 
+    const getServerSnapshotSpy = vi.fn(() => true)
     const guardedHtml = renderToString(
       <SelectionCommitProvider
         value={createContext("staged")}
         inputGuard={{
+          subscribe: () => () => {},
+          getSnapshot: () => true,
+          getServerSnapshot: getServerSnapshotSpy,
           hasRegisteredPendingInputs: () => true,
-          hasPendingInputRegistrations: true,
         }}
       >
         <SelectionCommitFooter>
@@ -680,10 +685,11 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
         </SelectionCommitFooter>
       </SelectionCommitProvider>,
     )
-    // Clear, Reset, and Cancel receive data-time-picker-discard-input; Apply does not.
+    // Clear, Reset, and Cancel receive data-selection-commit-discard-input; Apply does not subscribe.
     expect(
-      guardedHtml.match(/data-time-picker-discard-input=""/g),
+      guardedHtml.match(/data-selection-commit-discard-input=""/g),
     ).toHaveLength(3)
+    expect(getServerSnapshotSpy).toHaveBeenCalledTimes(3)
 
     // dismissPolicy="commit" checks !details.isCanceled BEFORE flushing pending inputs
     const onValueChange = vi.fn()
@@ -831,5 +837,473 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(onValueChange).not.toHaveBeenCalled()
     expect(onDirtyDismissAttempt).not.toHaveBeenCalled()
     expect(discardInput).not.toHaveBeenCalled()
+  })
+
+  it("omits bg-popover on SelectionCommitFooter, removes px-4, and gates the 44x44px touch floor with :where() custom property", () => {
+    const html = renderToString(
+      <SelectionCommitProvider value={createContext("staged")}>
+        <SelectionCommitFooter>
+          <SelectionCommitClear />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
+      </SelectionCommitProvider>,
+    )
+
+    const footerTag = /<div[^>]*data-slot="selection-commit-footer"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(footerTag).toContain("border-t")
+    expect(footerTag).toContain("border-border")
+    expect(footerTag).not.toContain("bg-popover")
+
+    const applyTag =
+      /<button[^>]*data-slot="selection-commit-apply"[^>]*>/.exec(html)?.[0]
+    expect(applyTag).not.toContain("px-4")
+    expect(applyTag).toContain("[--selection-commit-action-min:auto]")
+    expect(applyTag).toContain(
+      "any-pointer-coarse:[--selection-commit-action-min:2.75rem]",
+    )
+    expect(applyTag).toContain(
+      "data-[surface=drawer]:[--selection-commit-action-min:2.75rem]",
+    )
+    expect(applyTag).toContain(
+      "data-[surface=sheet]:[--selection-commit-action-min:2.75rem]",
+    )
+    expect(applyTag).toContain(
+      "[:where(&amp;)]:min-h-(--selection-commit-action-min)",
+    )
+    expect(applyTag).toContain(
+      "[:where(&amp;)]:min-w-(--selection-commit-action-min)",
+    )
+  })
+
+  it("exposes split SelectionCommitFlagsContext via useSelectionCommitFlags with raw context fallback", () => {
+    let providerFlags: SelectionCommitFlags | null = null
+    let fallbackFlags: SelectionCommitFlags | null = null
+
+    function FlagsProbe({
+      onRead,
+    }: {
+      readonly onRead: (flags: SelectionCommitFlags) => void
+    }) {
+      onRead(useSelectionCommitFlags())
+      return null
+    }
+
+    renderToString(
+      <>
+        <SelectionCommitProvider
+          value={createContext("staged", {
+            canCommit: true,
+            canClear: false,
+            canReset: true,
+          })}
+        >
+          <FlagsProbe
+            onRead={(f) => {
+              providerFlags = f
+            }}
+          />
+        </SelectionCommitProvider>
+        <SelectionCommitContext
+          value={
+            createContext("immediate", {
+              canCommit: false,
+              canClear: true,
+              canReset: false,
+            }) as SelectionCommitContextValue
+          }
+        >
+          <FlagsProbe
+            onRead={(f) => {
+              fallbackFlags = f
+            }}
+          />
+        </SelectionCommitContext>
+      </>,
+    )
+
+    expect(providerFlags).toEqual({
+      mode: "staged",
+      canCommit: true,
+      canClear: false,
+      canReset: true,
+    })
+    expect(fallbackFlags).toEqual({
+      mode: "immediate",
+      canCommit: false,
+      canClear: true,
+      canReset: false,
+    })
+  })
+
+  it("uses requestAnimationFrame (never setTimeout) for pending controlled close cleanup and cancels queued frames on new actions", () => {
+    const queuedFrames = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextFrameId++
+      queuedFrames.set(id, cb)
+      return id
+    })
+    const cafSpy = vi.fn((id: number) => {
+      queuedFrames.delete(id)
+    })
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout")
+
+    vi.stubGlobal("requestAnimationFrame", rafSpy)
+    vi.stubGlobal("cancelAnimationFrame", cafSpy)
+    try {
+      let captured: UseSelectionCommitResult<string | null> | null = null
+
+      function Probe() {
+        captured = useSelectionCommit<string | null>({
+          defaultValue: "09:00",
+          emptyValue: null,
+          open: true,
+          isOpenControlled: true,
+          surface: "drawer",
+          defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+          dismissPolicy: "discard",
+        })
+        return null
+      }
+
+      renderToString(<Probe />)
+      captured!.actions.select("15:00")
+      setTimeoutSpy.mockClear()
+
+      const makeDetails = (reason: string) => ({
+        reason,
+        isCanceled: false,
+        cancel() {
+          this.isCanceled = true
+        },
+      })
+
+      captured!.handleOpenChange(false, makeDetails("escape-key"), () => {})
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+      expect(rafSpy).toHaveBeenCalledTimes(1)
+      expect(queuedFrames.size).toBe(1)
+
+      // Advancing frame 1 without a new commit queues frame 2 (survives startTransition yields)
+      const [firstId, firstCb] = [...queuedFrames.entries()][0]!
+      queuedFrames.delete(firstId)
+      firstCb(16)
+      expect(rafSpy).toHaveBeenCalledTimes(2)
+      expect(queuedFrames.size).toBe(1)
+
+      // A new user selection cancels the queued frame 2 immediately
+      const secondId = [...queuedFrames.keys()][0]!
+      captured!.actions.select("16:00")
+      expect(cafSpy).toHaveBeenCalledWith(secondId)
+      expect(queuedFrames.size).toBe(0)
+
+      // Re-scheduling and draining both frames clears cleanly without leaking
+      captured!.handleOpenChange(false, makeDetails("outside-press"), () => {})
+      const [f1Id, f1Cb] = [...queuedFrames.entries()][0]!
+      queuedFrames.delete(f1Id)
+      f1Cb(32)
+      const [f2Id, f2Cb] = [...queuedFrames.entries()][0]!
+      queuedFrames.delete(f2Id)
+      f2Cb(48)
+      expect(queuedFrames.size).toBe(0)
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      setTimeoutSpy.mockRestore()
+    }
+  })
+
+  it("falls back to queueMicrotask when requestAnimationFrame is undefined so rejected controlled closes clear without leaking", () => {
+    const queuedMicrotasks: Array<() => void> = []
+    const microtaskSpy = vi.fn((cb: () => void) => {
+      queuedMicrotasks.push(cb)
+    })
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout")
+    const onCancel = vi.fn()
+    const onValueChange = vi.fn()
+    const onDirtyDismissAttempt = vi.fn()
+
+    vi.stubGlobal("requestAnimationFrame", undefined)
+    vi.stubGlobal("queueMicrotask", microtaskSpy)
+    try {
+      let captured: UseSelectionCommitResult<string | null> | null = null
+
+      function Probe() {
+        captured = useSelectionCommit<string | null>({
+          defaultValue: "09:00",
+          emptyValue: null,
+          open: true,
+          isOpenControlled: true,
+          onCancel,
+          onValueChange,
+          onDirtyDismissAttempt,
+          surface: "drawer",
+          defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+          dismissPolicy: "discard",
+        })
+        return null
+      }
+
+      renderToString(<Probe />)
+      captured!.actions.select("15:00")
+      setTimeoutSpy.mockClear()
+      microtaskSpy.mockClear()
+
+      const makeDetails = (reason: string) => ({
+        reason,
+        isCanceled: false,
+        cancel() {
+          this.isCanceled = true
+        },
+      })
+
+      // Rejected controlled close schedules microtask cleanup (never setTimeout)
+      captured!.handleOpenChange(false, makeDetails("escape-key"), () => {})
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+      expect(microtaskSpy).toHaveBeenCalledTimes(1)
+      expect(queuedMicrotasks).toHaveLength(1)
+
+      // Superseding selection cancels the pending microtask cleanup before flush
+      captured!.actions.select("16:00")
+      queuedMicrotasks.shift()!()
+
+      // Subsequent rejected controlled close schedules a fresh microtask and flushes cleanly
+      captured!.handleOpenChange(false, makeDetails("outside-press"), () => {})
+      expect(microtaskSpy).toHaveBeenCalledTimes(2)
+      queuedMicrotasks.shift()!()
+      expect(onCancel).not.toHaveBeenCalled()
+      expect(onValueChange).not.toHaveBeenCalled()
+      expect(onDirtyDismissAttempt).not.toHaveBeenCalled()
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      setTimeoutSpy.mockRestore()
+    }
+  })
+
+  it("treats actions.clear() as a strict no-op when clearing is forbidden and discards dirty pending inputs when permitted on an already-empty value", () => {
+    const onValueChangeDisabled = vi.fn()
+    const onValueChangeInvalid = vi.fn()
+    const onValueChangeEmpty = vi.fn()
+    let disabledCommit: UseSelectionCommitResult<string | null> | null = null
+    let invalidEmptyCommit: UseSelectionCommitResult<string | null> | null =
+      null
+    let permittedEmptyCommit: UseSelectionCommitResult<string | null> | null =
+      null
+
+    function Probe() {
+      disabledCommit = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        canClear: false,
+        onValueChange: onValueChangeDisabled,
+        surface: "popover",
+      })
+      invalidEmptyCommit = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        isDraftValid: (draft) => draft !== null,
+        onValueChange: onValueChangeInvalid,
+        surface: "popover",
+      })
+      permittedEmptyCommit = useSelectionCommit<string | null>({
+        defaultValue: null,
+        emptyValue: null,
+        onValueChange: onValueChangeEmpty,
+        surface: "popover",
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+
+    const discardDisabled = vi.fn()
+    disabledCommit!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: discardDisabled,
+      hasDirtyPendingInput: () => true,
+    })
+
+    const discardInvalid = vi.fn()
+    invalidEmptyCommit!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: discardInvalid,
+      hasDirtyPendingInput: () => true,
+    })
+
+    const discardPermitted = vi.fn()
+    permittedEmptyCommit!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: discardPermitted,
+      hasDirtyPendingInput: () => true,
+    })
+
+    // 1. canClear: false -> strict no-op (never discards dirty pending inputs or emits change)
+    disabledCommit!.actions.clear()
+    expect(discardDisabled).not.toHaveBeenCalled()
+    expect(onValueChangeDisabled).not.toHaveBeenCalled()
+
+    // 2. emptyValue fails isDraftValid -> strict no-op (never discards dirty pending inputs or emits change)
+    invalidEmptyCommit!.actions.clear()
+    expect(discardInvalid).not.toHaveBeenCalled()
+    expect(onValueChangeInvalid).not.toHaveBeenCalled()
+
+    // 3. Clearing permitted & value already empty -> discards dirty pending inputs without emitting value change
+    permittedEmptyCommit!.actions.clear()
+    expect(discardPermitted).toHaveBeenCalledTimes(1)
+    expect(onValueChangeEmpty).not.toHaveBeenCalled()
+  })
+
+  it("discards flushed pending inputs when dismissPolicy=commit is vetoed by onValueChange returning false", () => {
+    const onValueChange = vi.fn(() => false as const)
+    const onCancel = vi.fn()
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    function Probe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        onValueChange,
+        onCancel,
+        surface: "drawer",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+        dismissPolicy: "commit",
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+
+    let pendingText: string | null = "15:00"
+    const discardPendingInput = vi.fn(() => {
+      pendingText = null
+    })
+    const flushPendingInput = vi.fn(() => {
+      if (pendingText !== null) {
+        captured!.actions.select(pendingText, { close: false })
+      }
+      return true
+    })
+    captured!.registerPendingInput({
+      flushPendingInput,
+      discardPendingInput,
+      hasDirtyPendingInput: () => pendingText !== null,
+    })
+
+    const dismissDetails = {
+      reason: "outside-press",
+      isCanceled: false,
+      cancel() {
+        this.isCanceled = true
+      },
+    }
+    captured!.handleOpenChange(false, dismissDetails, () => {})
+
+    expect(flushPendingInput).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith("15:00")
+    expect(discardPendingInput).toHaveBeenCalledTimes(1)
+    expect(pendingText).toBeNull()
+    expect(onCancel).not.toHaveBeenCalled()
+
+    // Committed value remains "09:00": selecting "09:00" and committing is a no-op.
+    onValueChange.mockClear()
+    captured!.actions.select("09:00", { close: false })
+    expect(captured!.actions.commit()).toBe(true)
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it("exposes an external-store SelectionCommitInputGuard notifying strictly on 0 <-> >0 transitions without root hasPendingInputRegistrations state", () => {
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    function Probe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        surface: "drawer",
+        edge: "bottom",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+    expect(captured).not.toBeNull()
+    expect("hasPendingInputRegistrations" in captured!).toBe(false)
+    expect("hasPendingInputRegistrations" in captured!.inputGuard).toBe(false)
+    expect(Object.keys(captured!.meta)).toEqual(["activeSurface", "edge"])
+
+    const guard = captured!.inputGuard
+    expect(guard.getServerSnapshot()).toBe(false)
+    expect(guard.getSnapshot()).toBe(false)
+    expect(guard.hasRegisteredPendingInputs()).toBe(false)
+
+    const listener = vi.fn()
+    const unsubscribe = guard.subscribe(listener)
+
+    // 0 -> 1 notifies once
+    const unregister1 = captured!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: () => {},
+    })
+    expect(guard.getSnapshot()).toBe(true)
+    expect(guard.hasRegisteredPendingInputs()).toBe(true)
+    expect(guard.getServerSnapshot()).toBe(false)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    // 1 -> 2 does NOT notify
+    const unregister2 = captured!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: () => {},
+    })
+    expect(guard.getSnapshot()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    // 2 -> 1 does NOT notify
+    unregister1()
+    expect(guard.getSnapshot()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    // 1 -> 0 notifies once
+    unregister2()
+    expect(guard.getSnapshot()).toBe(false)
+    expect(guard.hasRegisteredPendingInputs()).toBe(false)
+    expect(listener).toHaveBeenCalledTimes(2)
+
+    // Idempotent duplicate unregister does NOT notify
+    unregister2()
+    expect(listener).toHaveBeenCalledTimes(2)
+
+    // Unsubscribed listener receives no further notifications
+    unsubscribe()
+    const unregister3 = captured!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: () => {},
+    })
+    expect(guard.getSnapshot()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(2)
+    unregister3()
+    expect(guard.getSnapshot()).toBe(false)
+    expect(listener).toHaveBeenCalledTimes(2)
+
+    // Raw SelectionCommitContext fallback renders all action buttons cleanly without SelectionCommitInputGuardContext
+    const fallbackHtml = renderToString(
+      <SelectionCommitContext
+        value={createContext("staged") as SelectionCommitContextValue}
+      >
+        <SelectionCommitFooter>
+          <SelectionCommitClear />
+          <SelectionCommitReset />
+          <SelectionCommitCancel />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
+      </SelectionCommitContext>,
+    )
+    expect(fallbackHtml).toContain('data-slot="selection-commit-clear"')
+    expect(fallbackHtml).toContain('data-slot="selection-commit-reset"')
+    expect(fallbackHtml).toContain('data-slot="selection-commit-cancel"')
+    expect(fallbackHtml).toContain('data-slot="selection-commit-apply"')
+    expect(fallbackHtml).not.toContain("data-selection-commit-discard-input")
   })
 })

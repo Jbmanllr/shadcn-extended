@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { Profiler, useRef, useState } from "react"
 import type { DateRange } from "react-day-picker"
 import { fr } from "react-day-picker/locale"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -31,6 +31,7 @@ import {
   useDateRangePicker,
 } from "@/components/ui/responsive-date-range-picker"
 import { runAxe } from "../../../setup/axe"
+import { nextFrames } from "../../../setup/browser-helpers"
 
 async function waitForTick() {
   await new Promise((resolve) => {
@@ -579,5 +580,433 @@ describe("DatePicker form & control parity", () => {
     setOpenAction?.(true)
     await waitForTick()
     expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it("does not leak uncommitted staged partial range into form checkValidity on an optional empty range picker", async () => {
+    const screen = await render(
+      <form data-testid="staged-empty-range-form">
+        <ResponsiveDateRangePicker
+          startName="stagedFrom"
+          endName="stagedTo"
+          commitMode="staged"
+          defaultMonth={new Date(2026, 6, 1)}
+          defaultOpen
+        >
+          <ResponsiveDateRangePickerTrigger
+            render={<Button variant="outline" />}
+          >
+            <ResponsiveDateRangePickerValue placeholder="Optional staged range" />
+          </ResponsiveDateRangePickerTrigger>
+          <ResponsiveDateRangePickerContent>
+            <ResponsiveDateRangePickerHeader>
+              <ResponsiveDateRangePickerTitle>
+                Staged empty range
+              </ResponsiveDateRangePickerTitle>
+            </ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerCalendar numberOfMonths={1} />
+            <ResponsiveDateRangePickerFooter>
+              <ResponsiveDateRangePickerApply />
+            </ResponsiveDateRangePickerFooter>
+          </ResponsiveDateRangePickerContent>
+        </ResponsiveDateRangePicker>
+      </form>,
+    )
+
+    const formEl = screen
+      .getByTestId("staged-empty-range-form")
+      .element() as HTMLFormElement
+
+    // Selecting only a start date in staged mode creates an uncommitted Staged Draft;
+    // it must NOT invalidate the optional form before Apply is clicked.
+    await userEvent.click(page.getByRole("button", { name: /July 14, 2026/ }))
+    const fd = new FormData(formEl)
+    expect(fd.get("stagedFrom")).toBe("")
+    expect(fd.get("stagedTo")).toBe("")
+    expect(formEl.checkValidity()).toBe(true)
+  })
+
+  it("isolates DatePickerCalendarAdapter from open/edge transitions, honors cancelable onValueChange vetoes, and forwards root ARIA cleanly with zero axe violations", async () => {
+    await page.viewport(390, 844)
+
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      Intl.DateTimeFormat.prototype,
+      "format",
+    )!
+    const formatGetter = originalDescriptor.get!
+    let dayDataFormatCalls = 0
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+      configurable: true,
+      enumerable: originalDescriptor.enumerable,
+      get(this: Intl.DateTimeFormat) {
+        const bound = formatGetter.call(this) as (
+          date?: Date | number,
+        ) => string
+        if (this.resolvedOptions().dateStyle === undefined) {
+          return (date?: Date | number) => {
+            dayDataFormatCalls += 1
+            return bound(date)
+          }
+        }
+        return bound
+      },
+    })
+
+    let calendarProfilerRenders = 0
+
+    function OpenToggleControls() {
+      const { state, actions } = useDatePicker()
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="set-open-true"
+            onClick={() => actions.setOpen(true)}
+          >
+            Open
+          </button>
+          <button
+            type="button"
+            data-testid="set-open-false"
+            onClick={() => actions.setOpen(false)}
+          >
+            Close
+          </button>
+          <span data-testid="open-state">{String(state.open)}</span>
+          <span data-testid="edge-state">{String(state.edge ?? "")}</span>
+        </div>
+      )
+    }
+
+    const isoView = await render(
+      <ResponsiveDatePicker
+        modal={false}
+        responsive={{
+          base: { surface: "drawer", edge: "bottom" },
+          md: { surface: "drawer", edge: "right" },
+          lg: "popover",
+        }}
+        defaultMonth={new Date(2026, 6, 1)}
+      >
+        <OpenToggleControls />
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="Pick date" />
+        </ResponsiveDatePickerTrigger>
+        <Profiler
+          id="date-calendar-adapter"
+          onRender={() => {
+            calendarProfilerRenders += 1
+          }}
+        >
+          <ResponsiveDatePickerCalendar />
+        </Profiler>
+      </ResponsiveDatePicker>,
+    )
+    try {
+      await expect
+        .poll(() =>
+          document
+            .querySelector('[data-slot="date-picker-calendar"]')
+            ?.getAttribute("data-surface"),
+        )
+        .toBe("drawer")
+      await expect
+        .element(page.getByTestId("edge-state"))
+        .toHaveTextContent("bottom")
+      await nextFrames(2)
+
+      const rendersBeforeOpenToggle = calendarProfilerRenders
+      const formatsBeforeOpenToggle = dayDataFormatCalls
+      await page.getByTestId("set-open-true").click()
+      await expect
+        .element(page.getByTestId("open-state"))
+        .toHaveTextContent("true")
+      await page.getByTestId("set-open-false").click()
+      await expect
+        .element(page.getByTestId("open-state"))
+        .toHaveTextContent("false")
+      expect(calendarProfilerRenders).toBe(rendersBeforeOpenToggle)
+      expect(dayDataFormatCalls).toBe(formatsBeforeOpenToggle)
+
+      // Edge transition on the same adapted surface updates edge without re-rendering DatePickerCalendarAdapter or CalendarAdapter
+      await page.viewport(800, 800)
+      await expect
+        .element(page.getByTestId("edge-state"))
+        .toHaveTextContent("right")
+      expect(calendarProfilerRenders).toBe(rendersBeforeOpenToggle)
+      expect(dayDataFormatCalls).toBe(formatsBeforeOpenToggle)
+    } finally {
+      Object.defineProperty(
+        Intl.DateTimeFormat.prototype,
+        "format",
+        originalDescriptor,
+      )
+      await isoView.unmount()
+    }
+
+    // Cancelable onValueChange veto + data-required / root ARIA + axe-core
+    await page.viewport(1280, 800)
+    let shouldVeto = true
+    const singleVetoCalls: Array<Date | undefined> = []
+    const rangeVetoCalls: Array<DateRange | undefined> = []
+
+    const singleSetValueRef = {
+      current: null as ((d: Date | undefined) => void) | null,
+    }
+    const rangeSetValueRef = {
+      current: null as ((r: DateRange | undefined) => void) | null,
+    }
+
+    function SingleSetValueProbe() {
+      const { actions } = useDatePicker()
+      singleSetValueRef.current = actions.setValue
+      return null
+    }
+
+    function RangeSetValueProbe() {
+      const { actions } = useDateRangePicker()
+      rangeSetValueRef.current = actions.setValue
+      return null
+    }
+
+    const vetoView = await render(
+      <main>
+        <p id="single-hint">Choose departure date</p>
+        <p id="range-hint">Choose travel window</p>
+
+        <ResponsiveDatePicker
+          required
+          aria-label="Departure date: No date"
+          aria-describedby="single-hint"
+          defaultMonth={new Date(2026, 6, 1)}
+          onValueChange={(next) => {
+            singleVetoCalls.push(next)
+            return shouldVeto ? false : undefined
+          }}
+        >
+          <SingleSetValueProbe />
+          <ResponsiveDatePickerTrigger
+            render={<Button variant="outline" />}
+            data-testid="single-veto-trigger"
+          >
+            <ResponsiveDatePickerValue placeholder="No date" />
+          </ResponsiveDatePickerTrigger>
+          <ResponsiveDatePickerContent>
+            <ResponsiveDatePickerCalendar />
+          </ResponsiveDatePickerContent>
+        </ResponsiveDatePicker>
+
+        <ResponsiveDateRangePicker
+          required
+          commitMode="staged"
+          aria-label="Travel window: No range"
+          aria-describedby="range-hint"
+          defaultMonth={new Date(2026, 6, 1)}
+          onValueChange={(next) => {
+            rangeVetoCalls.push(next)
+            return shouldVeto ? false : undefined
+          }}
+        >
+          <RangeSetValueProbe />
+          <ResponsiveDateRangePickerTrigger
+            render={<Button variant="outline" />}
+            data-testid="range-veto-trigger"
+          >
+            <ResponsiveDateRangePickerValue placeholder="No range" />
+          </ResponsiveDateRangePickerTrigger>
+          <ResponsiveDateRangePickerContent>
+            <ResponsiveDateRangePickerCalendar />
+            <ResponsiveDateRangePickerFooter />
+          </ResponsiveDateRangePickerContent>
+        </ResponsiveDateRangePicker>
+      </main>,
+    )
+
+    try {
+      const singleTrigger = page.getByTestId("single-veto-trigger")
+      const rangeTrigger = page.getByTestId("range-veto-trigger")
+
+      await expect.element(singleTrigger).toHaveAttribute("data-required", "")
+      await expect
+        .element(singleTrigger)
+        .not.toHaveAttribute("aria-required", "true")
+      await expect
+        .element(singleTrigger)
+        .toHaveAttribute("aria-label", "Departure date: No date")
+      await expect
+        .element(singleTrigger)
+        .toHaveAttribute("aria-describedby", "single-hint")
+
+      await expect.element(rangeTrigger).toHaveAttribute("data-required", "")
+      await expect
+        .element(rangeTrigger)
+        .not.toHaveAttribute("aria-required", "true")
+      await expect
+        .element(rangeTrigger)
+        .toHaveAttribute("aria-label", "Travel window: No range")
+      await expect
+        .element(rangeTrigger)
+        .toHaveAttribute("aria-describedby", "range-hint")
+
+      const axeResults = await runAxe()
+      expect(axeResults.violations).toEqual([])
+
+      // Vetoed setValue on single & range must not mutate uncontrolled committed value
+      singleSetValueRef.current?.(new Date(2026, 6, 12))
+      rangeSetValueRef.current?.({
+        from: new Date(2026, 6, 10),
+        to: new Date(2026, 6, 15),
+      })
+      await nextFrames(2)
+      expect(singleVetoCalls).toHaveLength(1)
+      expect(rangeVetoCalls).toHaveLength(1)
+      await expect.element(singleTrigger).toHaveTextContent("No date")
+      await expect.element(rangeTrigger).toHaveTextContent("No range")
+
+      // Vetoed calendar click on single picker leaves committed value unchanged & popover open
+      await singleTrigger.click()
+      await expect.element(page.getByText("July 2026")).toBeVisible()
+      await userEvent.click(page.getByRole("button", { name: /July 15, 2026/ }))
+      await nextFrames(2)
+      expect(singleVetoCalls).toHaveLength(2)
+      await expect.element(singleTrigger).toHaveTextContent("No date")
+
+      // Allowing commit lets calendar selection commit cleanly
+      shouldVeto = false
+      await userEvent.click(page.getByRole("button", { name: /July 15, 2026/ }))
+      await expect.element(singleTrigger).not.toHaveTextContent("No date")
+
+      // Staged range Apply honors veto first, then commits cleanly when allowed
+      shouldVeto = true
+      await rangeTrigger.click()
+      await expect.element(page.getByText("July 2026")).toBeVisible()
+      await userEvent.click(page.getByRole("button", { name: /July 10, 2026/ }))
+      await userEvent.click(page.getByRole("button", { name: /July 15, 2026/ }))
+      await page.getByRole("button", { name: "Apply" }).click()
+      await nextFrames(2)
+      expect(rangeVetoCalls).toHaveLength(2)
+      await expect.element(rangeTrigger).toHaveTextContent("No range")
+
+      shouldVeto = false
+      await page.getByRole("button", { name: "Apply" }).click()
+      await expect.element(rangeTrigger).not.toHaveTextContent("No range")
+    } finally {
+      await vetoView.unmount()
+    }
+  })
+
+  it("elides sr-only proxies on unowned date pickers while retaining native form reset via trigger registration", async () => {
+    const initialSingle = new Date(2026, 6, 10)
+    const initialRange = {
+      from: new Date(2026, 7, 10),
+      to: new Date(2026, 7, 15),
+    }
+
+    function LateTriggerFormHarness() {
+      const [showTriggers, setShowTriggers] = useState(false)
+      return (
+        <main>
+          <button
+            type="button"
+            data-testid="mount-triggers"
+            onClick={() => {
+              setShowTriggers(true)
+            }}
+          >
+            Mount triggers
+          </button>
+          <form data-testid="nameless-date-form">
+            <ResponsiveDatePicker
+              defaultValue={initialSingle}
+              defaultMonth={new Date(2026, 6, 1)}
+            >
+              {showTriggers ? (
+                <ResponsiveDatePickerTrigger
+                  render={<Button variant="outline" />}
+                  data-testid="nameless-single-trigger"
+                >
+                  <ResponsiveDatePickerValue placeholder="Pick date" />
+                </ResponsiveDatePickerTrigger>
+              ) : null}
+              <ResponsiveDatePickerContent>
+                <ResponsiveDatePickerCalendar />
+              </ResponsiveDatePickerContent>
+            </ResponsiveDatePicker>
+
+            <ResponsiveDateRangePicker
+              defaultValue={initialRange}
+              defaultMonth={new Date(2026, 7, 1)}
+            >
+              {showTriggers ? (
+                <ResponsiveDateRangePickerTrigger
+                  render={<Button variant="outline" />}
+                  data-testid="nameless-range-trigger"
+                >
+                  <ResponsiveDateRangePickerValue placeholder="Pick range" />
+                </ResponsiveDateRangePickerTrigger>
+              ) : null}
+              <ResponsiveDateRangePickerContent>
+                <ResponsiveDateRangePickerCalendar />
+              </ResponsiveDateRangePickerContent>
+            </ResponsiveDateRangePicker>
+
+            <button type="reset" data-testid="nameless-reset">
+              Reset
+            </button>
+          </form>
+        </main>
+      )
+    }
+
+    const view = await render(<LateTriggerFormHarness />)
+    try {
+      await nextFrames(2)
+      // Unowned nameless single & range pickers must not mount sr-only proxy inputs
+      const formEl = document.querySelector<HTMLFormElement>(
+        '[data-testid="nameless-date-form"]',
+      )!
+      expect(formEl.querySelectorAll("input")).toHaveLength(0)
+
+      // Mount triggers after initial mount -> registerTriggerElement calls refreshFormTarget()
+      await page.getByTestId("mount-triggers").click()
+      await nextFrames(2)
+      expect(formEl.querySelectorAll("input")).toHaveLength(0)
+
+      const singleTrigger = page.getByTestId("nameless-single-trigger")
+      const rangeTrigger = page.getByTestId("nameless-range-trigger")
+      const initialSingleText =
+        document.querySelector('[data-testid="nameless-single-trigger"]')
+          ?.textContent ?? ""
+      const initialRangeText =
+        document.querySelector('[data-testid="nameless-range-trigger"]')
+          ?.textContent ?? ""
+
+      // Mutate both uncontrolled pickers via calendar
+      await singleTrigger.click()
+      await expect.element(page.getByText("July 2026")).toBeVisible()
+      await userEvent.click(page.getByRole("button", { name: /July 20, 2026/ }))
+      await expect.element(page.getByText("July 2026")).not.toBeInTheDocument()
+      await expect
+        .element(singleTrigger)
+        .not.toHaveTextContent(initialSingleText)
+
+      await rangeTrigger.click()
+      await expect.element(page.getByText("August 2026")).toBeVisible()
+      await userEvent.click(
+        page.getByRole("button", { name: /August 18, 2026/ }),
+      )
+      await userEvent.click(
+        page.getByRole("button", { name: /August 22, 2026/ }),
+      )
+      await nextFrames(2)
+      await expect.element(rangeTrigger).not.toHaveTextContent(initialRangeText)
+
+      // Native form reset restores both nameless pickers to their initial defaults
+      await page.getByTestId("nameless-reset").click()
+      await nextFrames(3)
+      await expect.element(singleTrigger).toHaveTextContent(initialSingleText)
+      await expect.element(rangeTrigger).toHaveTextContent(initialRangeText)
+    } finally {
+      await view.unmount()
+    }
   })
 })

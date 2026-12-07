@@ -6,9 +6,6 @@ import { cn } from "cn"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   createTouchSafeInitialFocus,
-  flattenLabeledItems,
-  hasLabelProp,
-  hasValueProp,
   useTouchSafeInitialFocus,
   type PickerInitialFocusFn,
   type PickerInitialFocusTarget,
@@ -18,9 +15,6 @@ import {
 
 export {
   createTouchSafeInitialFocus,
-  flattenLabeledItems,
-  hasLabelProp,
-  hasValueProp,
   useTouchSafeInitialFocus,
   type PickerInitialFocusFn,
   type PickerInitialFocusTarget,
@@ -32,7 +26,7 @@ export {
 export const PICKER_SCROLL_BODY_CLASS =
   "min-h-0 flex-1 touch-auto overflow-y-auto overscroll-contain"
 
-export const PICKER_FOOTER_CLASS = "shrink-0"
+const PICKER_FOOTER_CLASS = "shrink-0"
 
 export interface ResponsivePickerFrameProps extends ComponentProps<"div"> {
   readonly surface: PickerSurfaceKind

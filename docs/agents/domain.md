@@ -23,7 +23,8 @@ If your output contradicts an existing ADR, surface it explicitly rather than si
 
 Unidirectional registry layers: `examples/ -> ui/{overlays,menus,navigation,pickers}/ -> ui/foundation/ -> hooks/ -> lib/` (all cross-file imports under `registry/base/` use `@/*` aliases, never relative paths; `examples/` and `dev/` import public component entry points, never internal split modules).
 
-- `registry/base/lib/` — pure utilities and state primitives (leaf layer).
+- `packages/time/` — `@shadcn-extended/time`, zero-dependency workspace package beneath the registry (`packages/time/ <- registry/base/`).
+- `registry/base/lib/` — pure utilities, state primitives, RSC-safe leaves (`lib/runtime/`), and co-located leaf store/context hooks (`keyboard-shortcut-store`, `responsive-filters-context`, `bar-retraction-lock-context`, `input-capability-context`) when strict isolation forbids pulling `hooks/`.
 - `registry/base/hooks/` — reactive hooks depending only on `lib/` and other `hooks/`.
 - `registry/base/ui/foundation/` — shared internal UI foundations (may import only `lib/`, `hooks/`, `ui/foundation/`, and stock `src/components/ui/`).
 - `registry/base/ui/{overlays,menus,navigation,pickers}/` — public adaptive components.

@@ -5,8 +5,15 @@
  * fold detection.
  */
 
+import {
+  getLruMapEntry,
+  MAX_FORMATTER_CACHE_SIZE,
+  setBoundedMapEntry,
+} from "./_internal/cache.js"
+
+export { MAX_FORMATTER_CACHE_SIZE }
+
 export const MAX_TIME_CLIP_MS = 8.64e15
-export const MAX_FORMATTER_CACHE_SIZE = 64
 export const MAX_DST_GAP_CACHE_SIZE = 128
 
 export interface WallDateParts {
@@ -117,8 +124,8 @@ const ENVELOPE_HALF_MS = 25 * MS_PER_HOUR
 const PROBE_MIN_MS = -MAX_TIME_CLIP_MS + MS_PER_DAY
 const PROBE_MAX_MS = MAX_TIME_CLIP_MS - MS_PER_DAY
 const EMPTY_CANDIDATES: readonly [] = Object.freeze([])
-const EMPTY_DST_GAPS: readonly DstGap[] = Object.freeze([])
-const EMPTY_DST_FOLDS: readonly DstFold[] = Object.freeze([])
+export const EMPTY_DST_GAPS: readonly DstGap[] = Object.freeze([])
+export const EMPTY_DST_FOLDS: readonly DstFold[] = Object.freeze([])
 const EMPTY_DAY_DST_ENVELOPE: CachedDayDstEnvelope = Object.freeze({
   gaps: EMPTY_DST_GAPS,
   folds: EMPTY_DST_FOLDS,
@@ -136,11 +143,37 @@ const dstDayEnvelopeCache = new Map<string, CachedDayDstEnvelope>()
 const MAX_WARNED_TIME_ZONES = 256
 const NEGATIVE_ZERO_OFFSET_RE = /^[-−]00(?::?\d{2}(?::?\d{2}(?:\.\d+)?)?)?$/
 
+interface CachedHostWallPartsState {
+  readonly tzEnv: string | undefined
+  readonly formatter: Intl.DateTimeFormat
+  readonly resolvedZone: string
+}
+
 const warnedInvalidTimeZones = new Set<string>()
 const wallPartsFormatterCache = new Map<string, Intl.DateTimeFormat | null>()
-let cachedHostWallPartsFormatter: Intl.DateTimeFormat | undefined
+let cachedHostWallPartsState: CachedHostWallPartsState | undefined
 
+declare const console: { readonly warn: (message: string) => void }
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
+
+// Read `TZ` via `globalThis` (not bare `process`) so browser/edge/RSC bundlers
+// never inject a `process` polyfill while `isDevEnvironment` keeps static
+// `process.env.NODE_ENV` production folding intact.
+function readRuntimeHostTzEnv(): string | undefined {
+  try {
+    const maybeProcess = (
+      globalThis as {
+        readonly process?: {
+          readonly env?: Readonly<Record<string, string | undefined>>
+        }
+      }
+    ).process
+    const tz = maybeProcess?.env?.TZ
+    return typeof tz === "string" ? tz : undefined
+  } catch {
+    return undefined
+  }
+}
 
 // Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
 // production bundlers (Vite/Next/Webpack) statically fold it to `false` without
@@ -167,30 +200,11 @@ function warnDevOnce(key: string, message: string): void {
   console.warn(message)
 }
 
-function setBoundedMapEntry<TValue>(
-  cache: Map<string, TValue>,
-  key: string,
-  value: TValue,
-  maxSize: number,
-): void {
-  if (cache.has(key)) {
-    cache.delete(key)
-  } else if (cache.size >= maxSize) {
-    const oldestKey = cache.keys().next().value
-    if (oldestKey !== undefined) {
-      cache.delete(oldestKey)
-    }
-  }
-  cache.set(key, value)
-}
-
 function getOrCreateTimeZoneFormatter(
   timeZone: string,
 ): Intl.DateTimeFormat | null {
-  if (wallPartsFormatterCache.has(timeZone)) {
-    const cached = wallPartsFormatterCache.get(timeZone) ?? null
-    wallPartsFormatterCache.delete(timeZone)
-    wallPartsFormatterCache.set(timeZone, cached)
+  const cached = getLruMapEntry(wallPartsFormatterCache, timeZone)
+  if (cached !== undefined) {
     return cached
   }
 
@@ -284,9 +298,13 @@ export function normalizeTimeZone(timeZone?: string): string | undefined {
   return timeZone
 }
 
-function getHostWallPartsFormatter(): Intl.DateTimeFormat {
-  if (cachedHostWallPartsFormatter === undefined) {
-    cachedHostWallPartsFormatter = new Intl.DateTimeFormat("en-US", {
+function getHostWallPartsState(): CachedHostWallPartsState {
+  const currentTzEnv = readRuntimeHostTzEnv()
+  if (
+    cachedHostWallPartsState === undefined ||
+    cachedHostWallPartsState.tzEnv !== currentTzEnv
+  ) {
+    const formatter = new Intl.DateTimeFormat("en-US", {
       calendar: "gregory",
       numberingSystem: "latn",
       era: "short",
@@ -298,8 +316,17 @@ function getHostWallPartsFormatter(): Intl.DateTimeFormat {
       second: "2-digit",
       hourCycle: "h23",
     })
+    cachedHostWallPartsState = {
+      tzEnv: currentTzEnv,
+      formatter,
+      resolvedZone: formatter.resolvedOptions().timeZone,
+    }
   }
-  return cachedHostWallPartsFormatter
+  return cachedHostWallPartsState
+}
+
+function getHostWallPartsFormatter(): Intl.DateTimeFormat {
+  return getHostWallPartsState().formatter
 }
 
 function getWallPartsFormatterForResolvedZone(
@@ -412,7 +439,12 @@ function clampProbeMs(epochMs: number): number {
   return epochMs
 }
 
-function wallPartsToUtcMs(parts: WallDateTimeInput): number | undefined {
+/**
+ * Converts validated wall-clock date/time parts into a UTC epoch timestamp
+ * (ms) without remapping years `0..99` to `1900..1999`, returning `undefined`
+ * on non-integer fields, calendar overflow, or values outside `TimeClip`.
+ */
+export function wallPartsToUtcMs(parts: WallDateTimeInput): number | undefined {
   const { year, month, day } = parts
   const hour = parts.hour ?? 0
   const minute = parts.minute ?? 0
@@ -726,15 +758,23 @@ function getDstEnvelopeForDay(
   }
 
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone ?? ""}`
-  const cached = dstDayEnvelopeCache.get(cacheKey)
+  let cacheKey: string
+  let hostFormatter: Intl.DateTimeFormat | undefined
+  if (resolvedTimeZone === undefined) {
+    const hostState = getHostWallPartsState()
+    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|host:${hostState.resolvedZone}`
+    hostFormatter = hostState.formatter
+  } else {
+    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone}`
+  }
+
+  const cached = getLruMapEntry(dstDayEnvelopeCache, cacheKey)
   if (cached !== undefined) {
-    dstDayEnvelopeCache.delete(cacheKey)
-    dstDayEnvelopeCache.set(cacheKey, cached)
     return cached
   }
 
-  const formatter = getWallPartsFormatterForResolvedZone(resolvedTimeZone)
+  const formatter =
+    hostFormatter ?? getWallPartsFormatterForResolvedZone(resolvedTimeZone)
   const dayEndUtcMs = dayStartUtcMs + MS_PER_DAY
   const envelopeStartMs = clampProbeMs(dayStartUtcMs - ENVELOPE_BEFORE_MS)
   const envelopeEndMs = clampProbeMs(dayEndUtcMs + ENVELOPE_AFTER_MS)

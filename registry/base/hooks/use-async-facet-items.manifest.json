@@ -4,7 +4,11 @@
   "title": "useAsyncFacetItems Hook",
   "description": "Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter, FacetedFilterInline, and ResponsiveFacetedFilter featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.",
   "dependencies": [],
-  "registryDependencies": ["Jbmanllr/shadcn-extended/facet-items"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/facet-items",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
+  ],
   "files": [
     {
       "path": "registry/base/hooks/use-async-facet-items.ts",
@@ -12,7 +16,7 @@
     }
   ],
   "categories": ["filters", "picker", "hooks"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency opt-in async search and pagination hook depending only on `facet-items` with zero UI, overlay, `@base-ui/react`, icon library, `@tanstack/*`, or `swr` dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency opt-in async search and pagination hook depending only on `facet-items`, `react-utils`, and `runtime-primitives` with zero UI, overlay, `@base-ui/react`, icon library, `@tanstack/*`, or `swr` dependencies.",
   "meta": {
     "base": "base",
     "tier": 2

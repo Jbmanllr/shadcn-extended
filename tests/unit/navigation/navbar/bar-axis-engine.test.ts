@@ -784,4 +784,167 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       right: true,
     })
   })
+
+  it("preserves Breakpoint transitions when tiers match resolved visual axes but differ in atTopExplicit / scrolledExplicit", () => {
+    // At base: edgeOffset is implicit "none" (auto-promotes to "md" when landmark switches chrome to "pill").
+    // At md: edgeOffset is explicit "none" (stays "none" even when landmark switches chrome to "pill").
+    const compiled = compileBarTable({
+      preset: "solid",
+      chrome: { landmarks: { hero: "pill" } },
+      edgeOffset: { md: "none" },
+    })
+
+    expect(compiled.transitions).toContain("md")
+    expect(compiled.table.md).not.toBe(compiled.table.base)
+    expect(compiled.table.base.atTopExplicit.edgeOffset).toBe(false)
+    expect(compiled.table.md.atTopExplicit.edgeOffset).toBe(true)
+
+    const baseHero = resolveBarVisualAxes(compiled.table.base, {
+      scrolled: false,
+      direction: "idle",
+      thresholds: {},
+      passedLandmarks: ["hero"],
+    })
+    const mdHero = resolveBarVisualAxes(compiled.table.md, {
+      scrolled: false,
+      direction: "idle",
+      thresholds: {},
+      passedLandmarks: ["hero"],
+    })
+
+    expect(baseHero.chrome).toBe("pill")
+    expect(baseHero.edgeOffset).toBe("md")
+    expect(mdHero.chrome).toBe("pill")
+    expect(mdHero.edgeOffset).toBe("none")
+  })
+
+  it("warns once on explicit railMode for non-lateral edges while staying silent for preset defaults and responsive lateral maps", async () => {
+    vi.resetModules()
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    try {
+      const { compileBarTable: compileBarTableFresh } =
+        await import("@/lib/bar-axis-engine")
+
+      // Preset default on top/bottom stays silent
+      expect(
+        compileBarTableFresh({ edge: "top", preset: "rail" }).table.base
+          .railMode,
+      ).toBeUndefined()
+      expect(
+        compileBarTableFresh({ edge: "bottom", preset: "rail" }).table.base
+          .railMode,
+      ).toBeUndefined()
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Responsive maps containing a lateral tier stay silent
+      const responsiveEdge = compileBarTableFresh({
+        edge: { base: "bottom", md: "left" },
+        railMode: "expanded",
+      })
+      expect(responsiveEdge.table.base.railMode).toBeUndefined()
+      expect(responsiveEdge.table.md.railMode).toBe("expanded")
+
+      const responsivePreset = compileBarTableFresh({
+        preset: { base: "floating-pill", md: "rail" },
+        railMode: "icon",
+      })
+      expect(responsivePreset.table.base.railMode).toBeUndefined()
+      expect(responsivePreset.table.md.railMode).toBe("icon")
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Explicit railMode on static top warns once (deduplicated)
+      const topRail = compileBarTableFresh({
+        edge: "top",
+        railMode: "expanded" as never,
+      })
+      expect(topRail.table.base.railMode).toBeUndefined()
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("railMode")
+
+      compileBarTableFresh(
+        { edge: "top", railMode: "expanded" as never },
+        { ...responsiveConfig },
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+
+      // Explicit railMode on static bottom warns once (deduplicated)
+      const bottomRail = compileBarTableFresh({
+        edge: "bottom",
+        railMode: "icon" as never,
+      })
+      expect(bottomRail.table.base.railMode).toBeUndefined()
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(String(warnSpy.mock.calls[1]?.[0])).toContain("railMode")
+    } finally {
+      vi.resetModules()
+    }
+  })
+
+  it("normalizes explicit behavior='static' + flow='inline' + visibility='retracted' to 'visible' with a deduplicated dev warning", async () => {
+    vi.resetModules()
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    try {
+      const {
+        compileBarTable: compileBarTableFresh,
+        resolveBarVisualAxes: resolveBarVisualAxesFresh,
+      } = await import("@/lib/bar-axis-engine")
+
+      // Explicit static + inline + retracted -> normalized to visible + deduplicated warning
+      const staticInline = compileBarTableFresh({
+        edge: "top",
+        behavior: "static",
+        flow: "inline",
+        visibility: { atTop: "visible", scrolled: "retracted" },
+      })
+      expect(staticInline.table.base.atTop.visibility).toBe("visible")
+      expect(staticInline.table.base.scrolled.visibility).toBe("visible")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain('behavior="static"')
+
+      // Repeated call is deduplicated
+      compileBarTableFresh(
+        {
+          edge: "top",
+          behavior: "static",
+          flow: "inline",
+          visibility: "retracted",
+        },
+        { ...responsiveConfig },
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+
+      // Dynamic landmark visibility="retracted" on static inline also normalizes to "visible"
+      const staticInlineLandmark = compileBarTableFresh({
+        edge: "top",
+        behavior: "static",
+        flow: "inline",
+        visibility: { landmarks: { hero: "retracted" } },
+      })
+      const resolvedAtHero = resolveBarVisualAxesFresh(
+        staticInlineLandmark.table.base,
+        {
+          scrolled: true,
+          direction: "down",
+          thresholds: {},
+          passedLandmarks: ["hero"],
+        },
+      )
+      expect(resolvedAtHero.visibility).toBe("visible")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+
+      // Static + overlay + retracted remains allowed without warning
+      const staticOverlay = compileBarTableFresh({
+        edge: "top",
+        behavior: "static",
+        flow: "overlay",
+        visibility: "retracted",
+      })
+      expect(staticOverlay.table.base.atTop.visibility).toBe("retracted")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.resetModules()
+    }
+  })
 })

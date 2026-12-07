@@ -5,6 +5,12 @@
   "description": "Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination.",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
+    "button",
+    "separator",
+    "badge",
+    "Jbmanllr/shadcn-extended/dom-utils",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-config",
     "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/media-query-store",
     "Jbmanllr/shadcn-extended/use-responsive-surface",
@@ -14,6 +20,24 @@
     "Jbmanllr/shadcn-extended/use-virtual-keyboard",
     "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
   ],
+  "css": {
+    ":where([data-slot=\"navbar-list\"][data-minimized]:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"]))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:has(:is([data-active], [aria-current]:not([aria-current=\"false\"]))))), :where([data-slot=\"navbar-list\"][data-minimized]:not(:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"])))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:nth-child(1 of [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"])))": {
+      "display": "none"
+    },
+    "@supports not (interpolate-size: allow-keywords)": {
+      ":where([data-slot=\"navbar-list\"][data-minimized])": {
+        "gap": "0px"
+      },
+      ":where([data-slot=\"navbar-list\"][data-minimized]:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"]))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:has(:is([data-active], [aria-current]:not([aria-current=\"false\"]))))), :where([data-slot=\"navbar-list\"][data-minimized]:not(:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"])))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:nth-child(1 of [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"])))": {
+        "display": "flex",
+        "max-width": "0px",
+        "opacity": "0",
+        "visibility": "hidden",
+        "overflow": "hidden",
+        "pointer-events": "none"
+      }
+    }
+  },
   "files": [
     {
       "path": "registry/base/lib/navigation/bar-axis-engine.ts",

@@ -1,24 +1,19 @@
 "use client"
 
-import {
-  createContext,
-  use,
-  useCallback,
-  useMemo,
-  useState,
-  type RefObject,
-} from "react"
+import { use, useCallback, type ComponentType, type RefObject } from "react"
 
 import { findPickerTabsInitialFocusTarget } from "@/components/ui/picker-tabs"
 import { ResponsivePickerScrollBody } from "@/components/ui/responsive-picker-frame"
 import {
-  ResponsivePickerShell,
+  ResponsivePickerShellAdapter,
+  ResponsivePickerShellAdapterProvider,
   ResponsivePickerShellClose,
   ResponsivePickerShellContent,
   ResponsivePickerShellDescription,
   ResponsivePickerShellHeader,
   ResponsivePickerShellTitle,
-  ResponsivePickerShellTrigger,
+  ResponsivePickerTriggerAdapter,
+  createTimeViewInitialFocusTarget,
   type ResponsivePickerShellCloseProps,
   type ResponsivePickerShellContentProps,
   type ResponsivePickerShellDescriptionProps,
@@ -77,7 +72,6 @@ import {
   type TimeRangePickerPresetBaseProps,
   type TimeRangePickerPresetsBaseProps,
   type TimeRangePickerRootBaseProps,
-  type TimeRangePickerShellRenderProps,
   type TimeRangePickerSlotBaseProps,
   type TimeRangePickerSlotsBaseProps,
   type TimeRangePickerTabBaseProps,
@@ -91,12 +85,16 @@ import {
   type TimeSlotDisabledBehavior,
   type UseTimeRangePickerResult,
 } from "@/components/ui/time-range-picker-base"
+import { InputCapabilityContext } from "@/lib/input-capability-context"
 import type {
   Breakpoint,
   ResponsiveModalProp,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import type { CompleteTimeRange, TimeRangeValue } from "@/lib/time-grid"
+import type {
+  CompleteTimeRange,
+  TimeRangeValue,
+} from "@shadcn-extended/time/range"
 
 export { useTimeRangePicker }
 
@@ -121,108 +119,10 @@ export type {
   UseTimeRangePickerResult,
 }
 
-const RESPONSIVE_TIME_RANGE_PICKER_INITIAL_FOCUS_SELECTOR = [
-  '[data-slot="time-range-picker-input"] input:not(:disabled)',
-  '[data-slot="time-range-picker-column-list"] [role="option"][tabindex="0"]',
-  '[data-slot="time-range-picker-list"] [role="option"][tabindex="0"]',
-  '[data-slot="time-range-picker-slots"] [data-slot="time-range-picker-slot"][tabindex="0"]',
-  '[data-slot="time-range-picker-column-list"][tabindex="0"]',
-  '[data-slot="time-range-picker-list"][tabindex="0"]',
-].join(", ")
-
-function getResponsiveTimeRangePickerInitialFocusTarget(
-  popup: HTMLDivElement | null,
-): HTMLElement | null {
-  if (popup === null) {
-    return null
-  }
-  const tabbedTarget = findPickerTabsInitialFocusTarget(
-    popup,
-    RESPONSIVE_TIME_RANGE_PICKER_INITIAL_FOCUS_SELECTOR,
-  )
-  if (tabbedTarget !== null) {
-    return tabbedTarget
-  }
-  const activePanelTarget = findPickerTabsInitialFocusTarget(popup)
-  if (activePanelTarget !== null) {
-    return activePanelTarget
-  }
-  return popup.querySelector<HTMLElement>(
-    RESPONSIVE_TIME_RANGE_PICKER_INITIAL_FOCUS_SELECTOR,
-  )
-}
-
-function ResponsiveTimeRangePickerTriggerAdapter({
-  handle: _handle,
-  ...props
-}: TimeRangePickerTriggerBaseProps) {
-  return <ResponsivePickerShellTrigger {...props} />
-}
-
-interface ResponsiveTimeRangePickerShellConfig {
-  readonly responsive?: ResponsiveOverlayInput<"popover", string> | undefined
-  readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
-  readonly drawerProps?: ResponsiveTimeRangePickerDrawerProps | undefined
-  readonly sheetProps?: ResponsiveTimeRangePickerSheetProps | undefined
-}
-
-const ResponsiveTimeRangePickerShellConfigContext =
-  createContext<ResponsiveTimeRangePickerShellConfig>({})
-
-function ResponsiveTimeRangePickerShell({
-  surface: _surface,
-  edge: _edge,
-  modal: _modal,
-  renderOverlay: _renderOverlay,
-  actionsRef,
-  triggerId: triggerIdProp,
-  defaultTriggerId,
-  onOpenChange,
-  children,
-  ...shellRest
-}: TimeRangePickerShellRenderProps<ResponsivePopoverChangeEventDetails>) {
-  const { responsive, modal, drawerProps, sheetProps } = use(
-    ResponsiveTimeRangePickerShellConfigContext,
-  )
-  const [trackedTriggerId, setTrackedTriggerId] = useState<string | null>(
-    defaultTriggerId ?? null,
-  )
-
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
-      onOpenChange?.(nextOpen, details)
-      if (nextOpen && !details.isCanceled && triggerIdProp === undefined) {
-        const trigger = (
-          details as unknown as { readonly trigger?: { readonly id?: string } }
-        ).trigger
-        if (typeof trigger?.id === "string" && trigger.id.length > 0) {
-          setTrackedTriggerId(trigger.id)
-        }
-      }
-    },
-    [onOpenChange, triggerIdProp],
-  )
-
-  const effectiveTriggerId =
-    triggerIdProp !== undefined ? triggerIdProp : trackedTriggerId
-
-  return (
-    <ResponsivePickerShell<TimeRangeValue, string>
-      {...shellRest}
-      responsive={responsive}
-      modal={modal}
-      actionsRef={actionsRef}
-      triggerId={effectiveTriggerId}
-      defaultTriggerId={defaultTriggerId}
-      onOpenChange={handleOpenChange}
-      drawerProps={drawerProps}
-      sheetProps={sheetProps}
-      getInitialFocusTarget={getResponsiveTimeRangePickerInitialFocusTarget}
-    >
-      {children}
-    </ResponsivePickerShell>
-  )
-}
+const getResponsiveTimeRangePickerInitialFocusTarget =
+  createTimeViewInitialFocusTarget("time-range-picker", {
+    resolveInTabs: findPickerTabsInitialFocusTarget,
+  })
 
 export interface ResponsiveTimeRangePickerProps<
   TBreakpoint extends string = Breakpoint,
@@ -264,31 +164,27 @@ export function ResponsiveTimeRangePicker<
     ...rest
   } = props
 
-  const shellConfig = useMemo<ResponsiveTimeRangePickerShellConfig>(
-    () => ({
-      responsive: responsive as
-        ResponsiveOverlayInput<"popover", string> | undefined,
-      modal,
-      drawerProps,
-      sheetProps,
-    }),
-    [drawerProps, modal, responsive, sheetProps],
-  )
-
   return (
-    <ResponsiveTimeRangePickerShellConfigContext value={shellConfig}>
+    <ResponsivePickerShellAdapterProvider
+      responsive={responsive}
+      modal={modal}
+      drawerProps={drawerProps}
+      sheetProps={sheetProps}
+      getInitialFocusTarget={getResponsiveTimeRangePickerInitialFocusTarget}
+      trackTriggerId
+    >
       <TimeRangePickerRootBase<ResponsivePopoverChangeEventDetails>
         {...rest}
         isControlled={isControlled}
         defaultCommitMode={STAGED_ADAPTED_COMMIT_DEFAULTS}
         dismissPolicy={dismissPolicy}
         closeOnSelect={closeOnSelect}
-        shellComponent={ResponsiveTimeRangePickerShell}
+        shellComponent={ResponsivePickerShellAdapter}
         scrollBodyAdapter={ResponsivePickerScrollBody}
-        triggerAdapter={ResponsiveTimeRangePickerTriggerAdapter}
+        triggerAdapter={ResponsivePickerTriggerAdapter}
         componentName="ResponsiveTimeRangePicker"
       />
-    </ResponsiveTimeRangePickerShellConfigContext>
+    </ResponsivePickerShellAdapterProvider>
   )
 }
 
@@ -296,12 +192,8 @@ export type ResponsiveTimeRangePickerTriggerProps = Omit<
   TimeRangePickerTriggerBaseProps,
   "handle"
 >
-
-export function ResponsiveTimeRangePickerTrigger(
-  props: ResponsiveTimeRangePickerTriggerProps,
-) {
-  return <TimeRangePickerTriggerBase {...props} />
-}
+export const ResponsiveTimeRangePickerTrigger: ComponentType<ResponsiveTimeRangePickerTriggerProps> =
+  TimeRangePickerTriggerBase
 
 export type ResponsiveTimeRangePickerValueProps = TimeRangePickerValueBaseProps
 export const ResponsiveTimeRangePickerValue = TimeRangePickerValueBase
@@ -329,7 +221,6 @@ export function ResponsiveTimeRangePickerContent({
 
   return (
     <ResponsivePickerShellContent
-      data-time-range-picker-part="content"
       finalFocus={finalFocus ?? resolvedFinalFocus}
       {...props}
     >
@@ -342,63 +233,38 @@ export type ResponsiveTimeRangePickerHeaderProps = Omit<
   ResponsivePickerShellHeaderProps,
   "dataSlot" | "wrapperClassName"
 >
-
-export function ResponsiveTimeRangePickerHeader(
-  props: ResponsiveTimeRangePickerHeaderProps,
-) {
-  return (
-    <ResponsivePickerShellHeader
-      dataSlot="time-range-picker-header"
-      data-time-range-picker-part="header"
-      {...props}
-    />
-  )
-}
+export const ResponsiveTimeRangePickerHeader: ComponentType<ResponsiveTimeRangePickerHeaderProps> =
+  ResponsivePickerShellHeader
 
 export type ResponsiveTimeRangePickerTitleProps =
   ResponsivePickerShellTitleProps
-
-export function ResponsiveTimeRangePickerTitle(
-  props: ResponsiveTimeRangePickerTitleProps,
-) {
-  return (
-    <ResponsivePickerShellTitle
-      data-time-range-picker-part="title"
-      {...props}
-    />
-  )
-}
+export const ResponsiveTimeRangePickerTitle = ResponsivePickerShellTitle
 
 export type ResponsiveTimeRangePickerDescriptionProps =
   ResponsivePickerShellDescriptionProps
-
-export function ResponsiveTimeRangePickerDescription(
-  props: ResponsiveTimeRangePickerDescriptionProps,
-) {
-  return (
-    <ResponsivePickerShellDescription
-      data-time-range-picker-part="description"
-      {...props}
-    />
-  )
-}
+export const ResponsiveTimeRangePickerDescription =
+  ResponsivePickerShellDescription
 
 export type ResponsiveTimeRangePickerCloseProps =
   ResponsivePickerShellCloseProps
+export const ResponsiveTimeRangePickerClose = ResponsivePickerShellClose
 
-export function ResponsiveTimeRangePickerClose(
-  props: ResponsiveTimeRangePickerCloseProps,
-) {
+export type ResponsiveTimeRangePickerTabsProps = TimeRangePickerTabsBaseProps
+
+export function ResponsiveTimeRangePickerTabs({
+  inputCapability,
+  ...props
+}: ResponsiveTimeRangePickerTabsProps) {
+  const inputCapabilityContext = use(InputCapabilityContext)
   return (
-    <ResponsivePickerShellClose
-      data-time-range-picker-part="close"
+    <TimeRangePickerTabsBase
+      inputCapability={
+        inputCapability ?? inputCapabilityContext.inputCapability
+      }
       {...props}
     />
   )
 }
-
-export type ResponsiveTimeRangePickerTabsProps = TimeRangePickerTabsBaseProps
-export const ResponsiveTimeRangePickerTabs = TimeRangePickerTabsBase
 
 export type ResponsiveTimeRangePickerTabsListProps =
   TimeRangePickerTabsListBaseProps

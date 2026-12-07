@@ -8,6 +8,7 @@
     "context-menu",
     "button",
     "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-drilldown",
     "Jbmanllr/shadcn-extended/use-input-capability",
     "Jbmanllr/shadcn-extended/responsive-action-sheet",
     "Jbmanllr/shadcn-extended/responsive-engine",
@@ -21,7 +22,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "menu", "context-menu"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, `Sheet`, and `Button` primitives while reusing `responsive-action-sheet` with zero `dropdown-menu`, `selection-commit`, or `motion/react` dependencies. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()` + `select-auto`), preserves right-click across all three Surfaces, provides a CSS-first `ResponsiveContextMenuMobileTrigger` (`>= 44x44px`) that opens a non-remounting Action Sheet portal on `context-menu`, defaults `modal` to `true`, and hides `ResponsiveContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, `Sheet`, and `Button` primitives while reusing `responsive-action-sheet` with zero `dropdown-menu`, `selection-commit`, or `motion/react` dependencies. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()`, `WebkitTouchCallout: \"default\"`, `select-auto`, and touch `contextmenu` guard), preserves right-click across all three Surfaces, provides a CSS-first `ResponsiveContextMenuMobileTrigger` (`>= 44x44px` touch hit area) that opens a non-remounting Action Sheet portal on `context-menu`, keeps `context-menu` unconditionally modal per Base UI while `modal` governs adapted `drawer` and `sheet` Surfaces (default `true`), and hides `ResponsiveContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
   "meta": {
     "base": "base",
     "tier": 2

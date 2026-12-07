@@ -25,6 +25,22 @@ const THREE_WAY_RESPONSIVE = {
   lg: "popover",
 } as const
 
+function resolveToday(today: Date): Date {
+  return today
+}
+
+function resolveTomorrow(today: Date): Date {
+  return addDays(today, 1)
+}
+
+function resolveIn7Days(today: Date): Date {
+  return addDays(today, 7)
+}
+
+function resolveIn30Days(today: Date): Date {
+  return addDays(today, 30)
+}
+
 export function ResponsiveDatePickerDemo() {
   const [date, setDate] = useState<Date | undefined>(undefined)
   const [{ startMonth, endMonth }] = useState(() => {
@@ -43,7 +59,7 @@ export function ResponsiveDatePickerDemo() {
       onValueChange={setDate}
     >
       <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
-        <CalendarIcon data-icon="inline-start" />
+        <CalendarIcon data-icon="inline-start" aria-hidden="true" />
         <ResponsiveDatePickerValue placeholder="Pick a date" />
       </ResponsiveDatePickerTrigger>
       <ResponsiveDatePickerContent
@@ -59,16 +75,16 @@ export function ResponsiveDatePickerDemo() {
           </ResponsiveDatePickerDescription>
         </ResponsiveDatePickerHeader>
         <ResponsiveDatePickerPresets aria-label="Quick presets">
-          <ResponsiveDatePickerPreset value={(today) => today}>
+          <ResponsiveDatePickerPreset value={resolveToday}>
             Today
           </ResponsiveDatePickerPreset>
-          <ResponsiveDatePickerPreset value={(today) => addDays(today, 1)}>
+          <ResponsiveDatePickerPreset value={resolveTomorrow}>
             Tomorrow
           </ResponsiveDatePickerPreset>
-          <ResponsiveDatePickerPreset value={(today) => addDays(today, 7)}>
+          <ResponsiveDatePickerPreset value={resolveIn7Days}>
             In 7 days
           </ResponsiveDatePickerPreset>
-          <ResponsiveDatePickerPreset value={(today) => addDays(today, 30)}>
+          <ResponsiveDatePickerPreset value={resolveIn30Days}>
             In 30 days
           </ResponsiveDatePickerPreset>
         </ResponsiveDatePickerPresets>

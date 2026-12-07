@@ -6,7 +6,6 @@ import viteConfig, { ALIAS_ROOTS } from "../../../vite.config"
 import { withTempDir } from "../../setup/registry-test-helpers"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
-  validateActionSheetRowClassSync,
   validateBarAndIndicatorCssInvariants,
   validateImportSpecifier,
   validateLayerImport,
@@ -18,7 +17,7 @@ import {
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalSheetClassSync,
+  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -414,9 +413,9 @@ describe(
           group.test instanceof RegExp ? group.test.test(moduleId) : false,
         )?.name
 
-      expect(resolveChunk("registry/base/lib/pickers/time-grid.ts")).toBe(
-        "registry-pickers",
-      )
+      expect(
+        resolveChunk("registry/base/lib/pickers/calendar-date-helpers.ts"),
+      ).toBe("registry-pickers")
       expect(
         resolveChunk("registry/base/ui/pickers/time/time-picker.tsx"),
       ).toBe("registry-pickers")
@@ -488,11 +487,17 @@ describe(
         ),
       ).toHaveLength(4)
 
-      // Non-UI registry files (e.g. examples) are outside registry/base/ui/.
+      // Examples and hooks under registry/base/ are also scanned (stock src/components/ui/ is outside scope).
       expect(
         validateNoBaseUiDataSelectedVariant(
           badSource,
           "registry/base/examples/pickers/demo.tsx",
+        ),
+      ).toHaveLength(4)
+      expect(
+        validateNoBaseUiDataSelectedVariant(
+          badSource,
+          "src/components/ui/select.tsx",
         ),
       ).toEqual([])
     })
@@ -970,7 +975,7 @@ describe(
       ).toHaveLength(1)
     })
 
-    it("enforces [no-static-jsx-inspection], [single-inset-padding-owner], [no-direct-match-media], [no-as-never], and [action-sheet-row-class-sync]", () => {
+    it("enforces [no-static-jsx-inspection], [single-inset-padding-owner], [no-direct-match-media], [no-as-never], and [non-modal-has-css-sync]", () => {
       // 1. [no-static-jsx-inspection]
       const jsxBad = `
       import { Children } from "react"
@@ -1132,83 +1137,72 @@ describe(
       ).toEqual([])
       expect(validateNoTestId(testIdBad, "dev/playground.tsx")).toEqual([])
 
-      // 5. [action-sheet-row-class-sync]
-      const realCoreSource = fs.readFileSync(
-        path.join(
-          ROOT_DIR,
-          "registry/base/ui/foundation/responsive-action-sheet-core.tsx",
+      // 5. [non-modal-has-css-sync]
+      const realOverlayManifest = JSON.parse(
+        fs.readFileSync(
+          path.join(
+            ROOT_DIR,
+            "registry/base/ui/foundation/responsive-overlay.manifest.json",
+          ),
+          "utf8",
         ),
+      )
+      const realDialogSource = fs.readFileSync(
+        path.join(ROOT_DIR, "registry/base/ui/overlays/responsive-dialog.tsx"),
         "utf8",
       )
-      const realSheetSource = fs.readFileSync(
-        path.join(
-          ROOT_DIR,
-          "registry/base/ui/foundation/responsive-action-sheet.tsx",
-        ),
-        "utf8",
-      )
-      expect(
-        validateActionSheetRowClassSync(realCoreSource, realSheetSource),
-      ).toEqual([])
-
-      const driftedSheetSource = realSheetSource.replace(
-        "flex min-h-11 w-full",
-        "flex min-h-10 w-full",
-      )
-      const driftErrors = validateActionSheetRowClassSync(
-        realCoreSource,
-        driftedSheetSource,
-      )
-      expect(driftErrors).toHaveLength(1)
-      expect(driftErrors[0]).toContain("[action-sheet-row-class-sync]")
-
-      const realStockSheetSource = fs.readFileSync(
-        path.join(ROOT_DIR, "src/components/ui/sheet.tsx"),
+      const realIndexCssSource = fs.readFileSync(
+        path.join(ROOT_DIR, "src/index.css"),
         "utf8",
       )
       expect(
-        validateNonModalSheetClassSync(realStockSheetSource, realOverlaySource),
-      ).toEqual([])
-
-      const reorderedMotionReduce = realOverlaySource
-        .replace(
-          " motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
-          "",
-        )
-        .replace(
-          "data-[side=right]:sm:max-w-sm",
-          "data-[side=right]:sm:max-w-sm motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
-        )
-      expect(
-        validateNonModalSheetClassSync(
-          realStockSheetSource,
-          reorderedMotionReduce,
+        validateNonModalHasCssSync(
+          realOverlayManifest,
+          realOverlaySource,
+          realDialogSource,
+          realIndexCssSource,
         ),
       ).toEqual([])
 
-      const driftedTokenErrors = validateNonModalSheetClassSync(
-        realStockSheetSource.replace("shadow-lg", "shadow-xl"),
+      // Rejects adjacent sibling '+' combinator (breaks across Base UI FocusGuard)
+      const adjacentCombinatorErrors = validateNonModalHasCssSync(
+        {
+          css: {
+            '[data-slot="sheet-overlay"]:has(+ [data-slot="sheet-content"][data-non-modal])':
+              { display: "none" },
+          },
+        },
         realOverlaySource,
+        realDialogSource,
+        realIndexCssSource,
       )
-      expect(driftedTokenErrors).toHaveLength(1)
-      expect(driftedTokenErrors[0]).toContain("[non-modal-sheet-class-sync]")
-
-      const droppedTokenErrors = validateNonModalSheetClassSync(
-        realStockSheetSource,
-        realOverlaySource.replace(" bg-clip-padding", ""),
-      )
-      expect(droppedTokenErrors).toHaveLength(1)
-      expect(droppedTokenErrors[0]).toContain("[non-modal-sheet-class-sync]")
-
-      const extraTokenErrors = validateNonModalSheetClassSync(
-        realStockSheetSource,
-        realOverlaySource.replace(
-          "data-[side=right]:sm:max-w-sm",
-          "data-[side=right]:sm:max-w-sm rounded-lg",
+      expect(
+        adjacentCombinatorErrors.some((e) =>
+          e.includes("[non-modal-has-css-sync]"),
         ),
+      ).toBe(true)
+
+      // Rejects missing manifest "css" block
+      const missingCssErrors = validateNonModalHasCssSync(
+        {},
+        realOverlaySource,
+        realDialogSource,
+        realIndexCssSource,
       )
-      expect(extraTokenErrors).toHaveLength(1)
-      expect(extraTokenErrors[0]).toContain("[non-modal-sheet-class-sync]")
+      expect(
+        missingCssErrors.some((e) => e.includes("[non-modal-has-css-sync]")),
+      ).toBe(true)
+
+      // Rejects raw DialogPrimitive.Popup fallback fork
+      const rawPopupForkErrors = validateNonModalHasCssSync(
+        realOverlayManifest,
+        `import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"\n${realOverlaySource}\nfunction Fork() { return <DialogPrimitive.Popup /> }`,
+        realDialogSource,
+        realIndexCssSource,
+      )
+      expect(
+        rawPopupForkErrors.some((e) => e.includes("[non-modal-has-css-sync]")),
+      ).toBe(true)
     })
 
     it("enforces hardened manifest coverage, metadata shape, layer direction, non-entry UI bans, unknown host deps, and dependency cycles", () => {
@@ -1562,12 +1556,8 @@ describe(
       ).toHaveLength(5)
 
       const devHelperFiles = [
-        "registry/base/lib/responsive-engine.ts",
-        "registry/base/lib/pickers/datetime-helpers.ts",
-        "registry/base/ui/overlays/hybrid-tooltip.tsx",
-        "registry/base/hooks/use-async-facet-items.ts",
-        "registry/base/hooks/use-virtual-facet-list.ts",
-        "registry/base/lib/faceted-filter-helpers.ts",
+        "registry/base/lib/runtime/runtime-primitives.ts",
+        "packages/time/src/dst.ts",
       ] as const
       for (const relPath of devHelperFiles) {
         const source = fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")
@@ -1834,6 +1824,115 @@ describe(
         validateOverflowXAutoClearance(
           badDirectAndDuplicates,
           "dev/sample.tsx",
+        ),
+      ).toEqual([])
+    })
+
+    it("hardens [non-modal-has-css-sync] with lexical @base-ui/react/dialog resolution, shadowing, computed keys, duplicates, and comment-stripped CSS display: none checks", () => {
+      const validManifest = {
+        css: {
+          '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])':
+            { display: "none" },
+        },
+      }
+      const validIndexCss = [
+        '/* Avoid [data-slot="sheet-overlay"]:has(+ ...) adjacent combinator */',
+        '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),',
+        '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }',
+      ].join("\n")
+      const cleanSource = [
+        'import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
+        "export const handle = DialogPrimitive.createHandle()",
+        "export function Clean() { return <div /> }",
+      ].join("\n")
+
+      // 1. Valid CSS with comment mentioning forbidden '+' passes cleanly
+      expect(
+        validateNonModalHasCssSync(
+          validManifest,
+          cleanSource,
+          cleanSource,
+          validIndexCss,
+        ),
+      ).toEqual([])
+
+      // 2. Rejects commented-out index.css rules and missing/partial display: none declarations
+      for (const badCss of [
+        '/* [data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; } */',
+        '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { /* display: none; */ visibility: hidden; }',
+        '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]) { display: none; }\n[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { opacity: 0; }',
+      ]) {
+        const cssErrors = validateNonModalHasCssSync(
+          validManifest,
+          cleanSource,
+          cleanSource,
+          badCss,
+        )
+        expect(
+          cssErrors.some((e) => e.includes("[non-modal-has-css-sync]")),
+          badCss,
+        ).toBe(true)
+      }
+
+      // 3. Rejects aliased named/namespace imports, local const bindings, destructuring, as/satisfies, computed keys, hoisted JSX, and same-file duplicate violations
+      const badAliasedAndBindings = `
+        import { Dialog as D } from "@base-ui/react/dialog"
+        import * as BaseDialog from "@base-ui/react/dialog"
+        const PORTAL_KEY = "Portal" as const
+        const RawPopup = (D as typeof D)["Popup" satisfies string]
+        const RawPortal = D[PORTAL_KEY]
+        const { Popup: DestructuredPopup } = D
+        const { Dialog: { Portal: NsPortal } } = BaseDialog
+        const hoisted = <RawPopup />
+        export function Bad() {
+          return (
+            <>
+              {hoisted}<D.Portal /><D.Popup /><BaseDialog.Dialog.Popup />
+              <RawPortal /><DestructuredPopup /><NsPortal />
+            </>
+          )
+        }
+      `
+      const aliasedErrors = validateNonModalHasCssSync(
+        validManifest,
+        badAliasedAndBindings,
+        cleanSource,
+        validIndexCss,
+      )
+      expect(aliasedErrors).toHaveLength(7)
+      expect(
+        aliasedErrors.every((e) => e.includes("[non-modal-has-css-sync]")),
+      ).toBe(true)
+
+      // 4. Respects parameter shadowing, destructured param shadowing, local shadowing, type-only imports, and cross-function non-interference
+      const shadowedAndSafeSource = `
+        import { Dialog as D } from "@base-ui/react/dialog"
+        import type { Dialog as TypeOnlyDialog } from "@base-ui/react/dialog"
+        const OuterPopup = D.Popup
+        export function ParamShadow(D: { Popup: React.ComponentType; Portal: React.ComponentType }) {
+          return <D.Portal><D.Popup /></D.Portal>
+        }
+        export function DestructuredParam({ OuterPopup }: { OuterPopup: React.ComponentType }) {
+          return <OuterPopup />
+        }
+        export function LocalShadow() {
+          const D = { Popup: CustomPopup, Portal: CustomPortal }
+          const OuterPopup = CustomPopup
+          return <D.Portal><D.Popup /><OuterPopup /></D.Portal>
+        }
+        export function UnrelatedA() { const Comp = D.Popup; return null }
+        export function UnrelatedB() { const Comp = CustomPopup; return <Comp /> }
+        export function LocalDialog() { const DialogPrimitive = CustomLocalDialog; return <DialogPrimitive.Popup /> }
+        export function TypeOnlyShadow(TypeOnlyDialog: { Popup: React.ComponentType }) {
+          return <TypeOnlyDialog.Popup />
+        }
+      `
+      expect(
+        validateNonModalHasCssSync(
+          validManifest,
+          shadowedAndSafeSource,
+          shadowedAndSafeSource,
+          validIndexCss,
         ),
       ).toEqual([])
     })

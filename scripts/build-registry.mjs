@@ -134,16 +134,84 @@ function rewriteBuiltOutput(outputDir, prefix) {
   }
 }
 
+const UNSAFE_OUTPUT_MARKER_FILES = new Set([
+  "package.json",
+  "components.json",
+  "tsconfig.json",
+  ".git",
+])
+
+const SHADCN_REGISTRY_SCHEMAS = new Set([
+  "https://ui.shadcn.com/schema/registry-item.json",
+  "https://ui.shadcn.com/schema/registry.json",
+])
+
+function isSameOrSubPath(candidate, parent) {
+  const rel = path.relative(parent, candidate)
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
+}
+
+function assertSafeOutputDir(outputDir) {
+  const resolvedOut = path.resolve(outputDir)
+  const resolvedRoot = path.resolve(ROOT_DIR)
+  const resolvedRegistryBase = path.resolve(REGISTRY_BASE_DIR)
+
+  if (
+    resolvedOut === resolvedRoot ||
+    isSameOrSubPath(resolvedRoot, resolvedOut) ||
+    isSameOrSubPath(resolvedOut, resolvedRegistryBase)
+  ) {
+    throw new Error(
+      `Refusing unsafe --output directory "${resolvedOut}": cannot target repository root, an ancestor, or registry/base.`,
+    )
+  }
+
+  if (fs.existsSync(resolvedOut)) {
+    const entries = fs.readdirSync(resolvedOut, { withFileTypes: true })
+    for (const entry of entries) {
+      if (
+        UNSAFE_OUTPUT_MARKER_FILES.has(entry.name) ||
+        entry.name.endsWith(".manifest.json")
+      ) {
+        throw new Error(
+          `Refusing unsafe --output directory "${resolvedOut}": contains project file "${entry.name}".`,
+        )
+      }
+    }
+  }
+
+  return resolvedOut
+}
+
+function isShadcnRegistryJsonFile(filePath) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"))
+    return (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      typeof parsed.$schema === "string" &&
+      SHADCN_REGISTRY_SCHEMAS.has(parsed.$schema)
+    )
+  } catch {
+    return false
+  }
+}
+
 export function cleanStaleRegistryOutputs(outputDir) {
-  fs.mkdirSync(outputDir, { recursive: true })
+  const resolvedOut = assertSafeOutputDir(outputDir)
+  fs.mkdirSync(resolvedOut, { recursive: true })
   const staleJsonEntries = fs
-    .readdirSync(outputDir, { withFileTypes: true })
+    .readdirSync(resolvedOut, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
     .sort((a, b) => a.name.localeCompare(b.name, "en"))
 
   const removed = []
   for (const entry of staleJsonEntries) {
-    fs.rmSync(path.join(outputDir, entry.name), { force: true })
+    const fullPath = path.join(resolvedOut, entry.name)
+    if (!isShadcnRegistryJsonFile(fullPath)) {
+      continue
+    }
+    fs.rmSync(fullPath, { force: true })
     removed.push(entry.name)
   }
   return removed
@@ -160,9 +228,21 @@ export function parseBuildRegistryArgs(argv) {
       syncOnly = true
     } else if (arg === "--no-sync") {
       noSync = true
-    } else if (arg === "--output" && argv[i + 1]) {
-      outputDir = path.resolve(ROOT_DIR, argv[i + 1])
+    } else if (arg === "--output") {
+      const next = argv[i + 1]
+      if (!next || next.startsWith("-")) {
+        throw new Error("Flag --output requires a directory path argument.")
+      }
+      outputDir = path.resolve(ROOT_DIR, next)
       i += 1
+    } else if (arg.startsWith("--output=")) {
+      const value = arg.slice("--output=".length)
+      if (!value || value.startsWith("-")) {
+        throw new Error("Flag --output requires a non-empty directory path.")
+      }
+      outputDir = path.resolve(ROOT_DIR, value)
+    } else {
+      throw new Error(`Unknown build-registry flag: "${arg}"`)
     }
   }
 
@@ -175,9 +255,10 @@ export function runRegistryBuild({
   noSync = false,
   runCommand = (command, args, options) => spawnSync(command, args, options),
 }) {
-  cleanStaleRegistryOutputs(outputDir)
+  const resolvedOut = assertSafeOutputDir(outputDir)
 
   let tempRegistryDir = null
+  let stagingOutputDir = null
   let registryInputPath = "./registry.json"
   try {
     if (noSync) {
@@ -188,9 +269,20 @@ export function runRegistryBuild({
       fs.writeFileSync(registryInputPath, serialized, "utf8")
     }
 
+    stagingOutputDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "shadcn-extended-registry-output-"),
+    )
+
     const result = runCommand(
       "pnpm",
-      ["exec", "shadcn", "build", registryInputPath, "--output", outputDir],
+      [
+        "exec",
+        "shadcn",
+        "build",
+        registryInputPath,
+        "--output",
+        stagingOutputDir,
+      ],
       {
         cwd: ROOT_DIR,
         stdio: "inherit",
@@ -199,10 +291,28 @@ export function runRegistryBuild({
     if (result.error) {
       throw result.error
     }
-    return result.status ?? 1
+    const status = result.status ?? 1
+    if (status !== 0) {
+      return status
+    }
+
+    cleanStaleRegistryOutputs(resolvedOut)
+    const builtEntries = fs
+      .readdirSync(stagingOutputDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    for (const entry of builtEntries) {
+      fs.copyFileSync(
+        path.join(stagingOutputDir, entry.name),
+        path.join(resolvedOut, entry.name),
+      )
+    }
+    return 0
   } finally {
     if (tempRegistryDir !== null) {
       fs.rmSync(tempRegistryDir, { recursive: true, force: true })
+    }
+    if (stagingOutputDir !== null) {
+      fs.rmSync(stagingOutputDir, { recursive: true, force: true })
     }
   }
 }

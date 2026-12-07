@@ -1,10 +1,8 @@
-import { isSameMonth } from "date-fns/isSameMonth"
-import { startOfMonth } from "date-fns/startOfMonth"
-import { subMonths } from "date-fns/subMonths"
-import { TZDate, type DateRange } from "react-day-picker"
+import type { DateRange } from "react-day-picker"
 
 import {
   getCachedDateTimeFormat,
+  resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
   type DatePickerFormatOptions,
 } from "@/lib/calendar-date-helpers"
@@ -12,7 +10,7 @@ import {
   getWallDateTimeParts,
   isValidDate,
   normalizeTimeZone,
-} from "@/lib/datetime-helpers"
+} from "@shadcn-extended/time/dst"
 
 export type DatePickerSurface = "popover" | "drawer" | "sheet"
 
@@ -81,9 +79,9 @@ export interface ResolveDateRangePresetMonthOptions {
 /**
  * Computes the calendar month window to display when a date-range preset is
  * applied. On multi-month layouts (`numberOfMonths >= 2`), retroactive
- * same-month ranges align to `[M - 1, M]` via `subMonths(startOfMonth(to), 1)`
+ * same-month ranges align to `[M - 1, M]` via pure civil year-month arithmetic
  * so recent history fills the left pane rather than exposing an empty future
- * month on the right.
+ * month on the right, without host-TZ DST leakage.
  */
 export function resolveDateRangePresetMonth(
   range: DateRange | undefined,
@@ -94,34 +92,47 @@ export function resolveDateRangePresetMonth(
   }
 
   const resolvedTimeZone = normalizeTimeZone(options?.timeZone)
-  const zonedFrom =
-    resolvedTimeZone !== undefined
-      ? new TZDate(range.from.getTime(), resolvedTimeZone)
-      : new Date(range.from.getTime())
+  const fromParts = getWallDateTimeParts(range.from, resolvedTimeZone)
+  if (fromParts === undefined) {
+    return undefined
+  }
 
   const numberOfMonths = options?.numberOfMonths ?? 1
   if (isValidDate(range.to) && numberOfMonths >= 2) {
-    const zonedTo =
-      resolvedTimeZone !== undefined
-        ? new TZDate(range.to.getTime(), resolvedTimeZone)
-        : new Date(range.to.getTime())
-    if (isSameMonth(zonedFrom, zonedTo)) {
+    const toParts = getWallDateTimeParts(range.to, resolvedTimeZone)
+    if (
+      toParts !== undefined &&
+      fromParts.year === toParts.year &&
+      fromParts.month === toParts.month
+    ) {
       const validToday = isValidDate(options?.today)
         ? options.today
         : new Date()
-      const zonedToday =
-        resolvedTimeZone !== undefined
-          ? new TZDate(validToday.getTime(), resolvedTimeZone)
-          : new Date(validToday.getTime())
-      const targetMonthStart = startOfMonth(zonedTo)
-      const todayMonthStart = startOfMonth(zonedToday)
-      if (targetMonthStart.getTime() <= todayMonthStart.getTime()) {
-        return subMonths(targetMonthStart, 1)
+      const todayParts = getWallDateTimeParts(validToday, resolvedTimeZone)
+      if (
+        todayParts !== undefined &&
+        (toParts.year < todayParts.year ||
+          (toParts.year === todayParts.year &&
+            toParts.month <= todayParts.month))
+      ) {
+        const prevYear = toParts.month === 1 ? toParts.year - 1 : toParts.year
+        const prevMonth = toParts.month === 1 ? 12 : toParts.month - 1
+        return resolveCivilDateInTimeZone(
+          prevYear,
+          prevMonth,
+          1,
+          resolvedTimeZone,
+        )
       }
     }
   }
 
-  return startOfMonth(zonedFrom)
+  return resolveCivilDateInTimeZone(
+    fromParts.year,
+    fromParts.month,
+    1,
+    resolvedTimeZone,
+  )
 }
 
 export function formatDateRangeValue(

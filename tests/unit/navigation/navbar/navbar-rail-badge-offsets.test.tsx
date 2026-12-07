@@ -234,6 +234,39 @@ describe("NavbarBadge and NavbarSeparator zero-dependency primitives", () => {
     expect(html).toContain(
       "group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:absolute",
     )
+
+    // Counter/text badges wrap stock <Badge> (group/badge + variant), while dot stays a compact <span>
+    const counterBadgeHtml = renderToString(
+      <Navbar edge="top" aria-label="Variants">
+        <NavbarContent>
+          <NavbarBadge data-testid="b-default" count={3} />
+          <NavbarBadge
+            data-testid="b-destructive"
+            variant="destructive"
+            count={5}
+          />
+          <NavbarBadge data-testid="b-dot" dot />
+        </NavbarContent>
+      </Navbar>,
+    )
+    const defaultBadgeTag =
+      /<span [^>]*data-testid="b-default"[^>]*>/.exec(counterBadgeHtml)?.[0] ??
+      ""
+    const destructiveBadgeTag =
+      /<span [^>]*data-testid="b-destructive"[^>]*>/.exec(
+        counterBadgeHtml,
+      )?.[0] ?? ""
+    const dotBadgeTag =
+      /<span [^>]*data-testid="b-dot"[^>]*>/.exec(counterBadgeHtml)?.[0] ?? ""
+
+    expect(defaultBadgeTag).toContain("group/badge")
+    expect(defaultBadgeTag).toContain('data-slot="navbar-badge"')
+    expect(defaultBadgeTag).toContain('data-variant="default"')
+    expect(destructiveBadgeTag).toContain("group/badge")
+    expect(destructiveBadgeTag).toContain('data-variant="destructive"')
+    expect(dotBadgeTag).toContain('data-dot=""')
+    expect(dotBadgeTag).toContain("size-2")
+    expect(dotBadgeTag).not.toContain("group/badge")
   })
 
   it("auto-inverts NavbarSeparator orientation from layout.orientation, allows explicit overrides, centers vertically, hides when minimized, and supports useRender", () => {
@@ -244,6 +277,7 @@ describe("NavbarBadge and NavbarSeparator zero-dependency primitives", () => {
           <NavbarSeparator />
           <NavbarSeparator
             orientation="horizontal"
+            className="opacity-50"
             render={(props, state) => (
               <div {...props} data-explicit-orient={state.orientation} />
             )}
@@ -252,7 +286,7 @@ describe("NavbarBadge and NavbarSeparator zero-dependency primitives", () => {
       </Navbar>,
     )
 
-    // In a horizontal bar, default NavbarSeparator inverts to vertical
+    // In a horizontal bar, default NavbarSeparator inverts to vertical and wraps stock Separator
     const sepTags = horizontalBarHtml.match(
       /<div [^>]*data-slot="navbar-separator"[^>]*>/g,
     )
@@ -260,11 +294,13 @@ describe("NavbarBadge and NavbarSeparator zero-dependency primitives", () => {
     expect(sepTags?.[0]).toContain('role="separator"')
     expect(sepTags?.[0]).toContain('aria-orientation="vertical"')
     expect(sepTags?.[0]).toContain('data-orientation="vertical"')
+    expect(sepTags?.[0]).toContain("bg-border")
     expect(sepTags?.[0]).toContain("data-vertical:self-center")
     expect(sepTags?.[0]).toContain("group-data-[minimized]/navbar:hidden")
-    // Explicit orientation override wins
+    // Explicit orientation override and className passthrough both apply
     expect(sepTags?.[1]).toContain('aria-orientation="horizontal"')
     expect(sepTags?.[1]).toContain('data-orientation="horizontal"')
+    expect(sepTags?.[1]).toContain("opacity-50")
     expect(sepTags?.[1]).toContain('data-explicit-orient="horizontal"')
 
     const verticalRailHtml = renderToString(
@@ -284,6 +320,56 @@ describe("NavbarBadge and NavbarSeparator zero-dependency primitives", () => {
     expect(verticalSepTag).toContain('role="separator"')
     expect(verticalSepTag).toContain('aria-orientation="horizontal"')
     expect(verticalSepTag).toContain('data-orientation="horizontal"')
+  })
+
+  it("resolves function-form className callbacks with resolved SeparatorPrimitive.State orientation", () => {
+    // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity
+    const classForOrientation = (state: {
+      readonly orientation: "horizontal" | "vertical"
+    }) => (state.orientation === "vertical" ? "my-v" : "my-h")
+    // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity
+    const emptyClassForOrientation = () => undefined
+
+    const horizontalBarHtml = renderToString(
+      <Navbar edge="top" aria-label="Primary">
+        <NavbarContent>
+          <NavbarBrand>Acme</NavbarBrand>
+          <NavbarSeparator className={classForOrientation} />
+          <NavbarSeparator
+            orientation="horizontal"
+            className={classForOrientation}
+          />
+          <NavbarSeparator className={emptyClassForOrientation} />
+        </NavbarContent>
+      </Navbar>,
+    )
+
+    const sepTags = horizontalBarHtml.match(
+      /<div [^>]*data-slot="navbar-separator"[^>]*>/g,
+    )
+    expect(sepTags).toHaveLength(3)
+    expect(sepTags?.[0]).toContain("my-v")
+    expect(sepTags?.[0]).not.toContain("my-h")
+    expect(sepTags?.[0]).toContain("bg-border")
+    expect(sepTags?.[1]).toContain("my-h")
+    expect(sepTags?.[1]).not.toContain("my-v")
+    expect(sepTags?.[2]).toContain("bg-border")
+    expect(sepTags?.[2]).toContain("data-vertical:self-center")
+
+    const verticalRailHtml = renderToString(
+      <Navbar edge="left" preset="rail" aria-label="Rail">
+        <NavbarContent>
+          <NavbarBrand>Acme</NavbarBrand>
+          <NavbarSeparator className={classForOrientation} />
+        </NavbarContent>
+      </Navbar>,
+    )
+    const railSepTag =
+      /<div [^>]*data-slot="navbar-separator"[^>]*>/.exec(
+        verticalRailHtml,
+      )?.[0] ?? ""
+    expect(railSepTag).toContain("my-h")
+    expect(railSepTag).not.toContain("my-v")
   })
 })
 

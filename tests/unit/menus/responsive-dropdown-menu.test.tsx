@@ -409,4 +409,42 @@ describe("ResponsiveDropdownMenu SSR", () => {
       expect(onOpenChangeCalls).toBe(0)
     }
   })
+
+  it("passes ResponsiveDropdownMenuPortal children through on adapted Drawer/Sheet surfaces", () => {
+    for (const surface of ["drawer", "sheet"] as const) {
+      const ctx: ResponsiveOverlayContextValue<typeof surface> = {
+        state: {
+          resolved:
+            surface === "drawer"
+              ? { surface: "drawer", edge: "bottom", swipeDirection: "down" }
+              : { surface: "sheet", edge: "right" },
+          surface,
+          open: true,
+          modal: true,
+          payload: undefined,
+          activeTriggerId: null,
+          openedWithoutTrigger: false,
+        },
+        actions: {
+          setOpen: () => {},
+          close: () => true,
+          onOpenChange: () => {},
+          setTriggerElement: () => {},
+        },
+        meta: {
+          triggerRef: { current: null },
+          handle: undefined,
+          resolveFinalFocus: () => true,
+        },
+      }
+      const html = renderToString(
+        <ResponsiveOverlayProvider value={ctx}>
+          <ResponsiveDropdownMenuPortal>
+            <span data-testid="portal-child">Child</span>
+          </ResponsiveDropdownMenuPortal>
+        </ResponsiveOverlayProvider>,
+      )
+      expect(html).toBe('<span data-testid="portal-child">Child</span>')
+    }
+  })
 })

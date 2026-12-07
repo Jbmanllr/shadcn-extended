@@ -45,7 +45,7 @@ import {
   ResponsiveTimePickerTrigger,
   ResponsiveTimePickerValue,
 } from "@/components/ui/responsive-time-picker"
-import type { TimeValue } from "@/lib/time-grid"
+import type { TimeValue } from "@shadcn-extended/time/format"
 
 export function StagedColumnsExample() {
   const [time, setTime] = useState<TimeValue>("09:30")
@@ -111,7 +111,7 @@ import {
   ResponsiveTimePickerTrigger,
   ResponsiveTimePickerValue,
 } from "@/components/ui/responsive-time-picker"
-import type { TimeValue } from "@/lib/time-grid"
+import type { TimeValue } from "@shadcn-extended/time/format"
 
 export function ImmediateListExample() {
   const [time, setTime] = useState<TimeValue>("14:00")

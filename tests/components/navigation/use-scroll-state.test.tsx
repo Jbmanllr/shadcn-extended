@@ -550,4 +550,100 @@ describe("useScrollState in Chromium", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
   })
+
+  it("retracts on the first fast downward flick after an idle reading pause when minVelocity is configured", async () => {
+    function PostPauseFlickHarness() {
+      const boxRef = useRef<HTMLDivElement | null>(null)
+      const state = useScrollState({
+        container: boxRef,
+        threshold: false,
+        retract: {
+          threshold: 80,
+          revealAtTop: 40,
+          hideDelta: 12,
+          showDelta: 8,
+          minVelocity: 0.5,
+        },
+      })
+
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="reveal-btn"
+            onClick={() => state.reveal()}
+          >
+            Reveal
+          </button>
+          <output
+            data-testid="flick-output"
+            data-retracted={String(state.retracted)}
+          >
+            {String(state.retracted)}
+          </output>
+          <div
+            ref={boxRef}
+            data-testid="flick-box"
+            style={{ height: 300, overflowY: "auto" }}
+          >
+            <div style={{ height: 2000 }} />
+          </div>
+        </div>
+      )
+    }
+
+    await render(<PostPauseFlickHarness />)
+    const output = page.getByTestId("flick-output")
+    const box = page.getByTestId("flick-box").element() as HTMLDivElement
+
+    // Scroll into active zone and reveal so retracted starts false at y = 120.
+    await scrollElementTo(box, 120)
+    await page.getByTestId("reveal-btn").click()
+    await expect.element(output).toHaveAttribute("data-retracted", "false")
+
+    // Pause longer than the idle-gap threshold (> 100ms), then execute a single fast downward flick.
+    await new Promise((resolve) => setTimeout(resolve, 180))
+    await scrollElementTo(box, 260)
+    await expect.element(output).toHaveAttribute("data-retracted", "true")
+  })
+
+  it("recomputes window scroll progress immediately when document.body grows under full-height root styling", async () => {
+    const prevHtmlHeight = document.documentElement.style.height
+    document.documentElement.style.height = "100%"
+
+    const spacer = document.createElement("div")
+    spacer.style.height = "1600px"
+    document.body.appendChild(spacer)
+    activeContainers.push(spacer)
+
+    const progressUpdates: ScrollMetrics[] = []
+    let unsub: (() => void) | null = null
+
+    try {
+      await scrollWindowTo(200)
+      unsub = subscribeScrollProgress((m) => progressUpdates.push(m), {
+        immediate: true,
+      })
+
+      const initial = progressUpdates.at(-1)
+      expect(initial).toBeDefined()
+      expect(initial!.y).toBe(200)
+      const initialMaxScroll = initial!.maxScroll
+      const initialProgress = initial!.progress
+      expect(initialMaxScroll).toBeGreaterThan(0)
+
+      // Grow body content while <html> stays height: 100% (no scroll event fired).
+      spacer.style.height = "3200px"
+      await expect
+        .poll(() => progressUpdates.at(-1)?.maxScroll ?? 0)
+        .toBeGreaterThan(initialMaxScroll + 1000)
+
+      const updated = progressUpdates.at(-1)!
+      expect(updated.y).toBe(200)
+      expect(updated.progress).toBeLessThan(initialProgress)
+    } finally {
+      unsub?.()
+      document.documentElement.style.height = prevHtmlHeight
+    }
+  })
 })

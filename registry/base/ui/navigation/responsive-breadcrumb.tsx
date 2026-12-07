@@ -13,6 +13,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react"
+import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { cn } from "cn"
 
@@ -75,8 +76,10 @@ const DISABLED_BREADCRUMB_LINK_RENDER = (
   <span role="link" aria-disabled="true" />
 )
 const BUTTON_ONLY_BREADCRUMB_LINK_RENDER = (
-  <button type="button" className="cursor-pointer" />
+  <ButtonPrimitive className="cursor-pointer rounded-sm outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50" />
 )
+const ELLIPSIS_COARSE_HIT_AREA_CLASS =
+  "relative pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 pointer-coarse:after:content-['']"
 
 const DEFAULT_BREADCRUMB_COLLAPSE: ResponsiveBreadcrumbCollapseInput =
   Object.freeze({
@@ -163,7 +166,23 @@ export const ResponsiveBreadcrumbPage = BreadcrumbPage
 export type ResponsiveBreadcrumbSeparatorProps = ComponentProps<
   typeof BreadcrumbSeparator
 >
-export const ResponsiveBreadcrumbSeparator = BreadcrumbSeparator
+export function ResponsiveBreadcrumbSeparator({
+  children,
+  className,
+  ...props
+}: ResponsiveBreadcrumbSeparatorProps) {
+  return (
+    <BreadcrumbSeparator
+      className={cn(
+        children === undefined && "rtl:[&>svg]:rotate-180",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </BreadcrumbSeparator>
+  )
+}
 
 export type ResponsiveBreadcrumbEllipsisProps = ComponentProps<
   typeof BreadcrumbEllipsis
@@ -260,10 +279,7 @@ export function ResponsiveBreadcrumbEllipsisTrigger<Payload = unknown>({
         <Button
           variant="ghost"
           size="icon-sm"
-          className={cn(
-            "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']",
-            className,
-          )}
+          className={cn(ELLIPSIS_COARSE_HIT_AREA_CLASS, className)}
         />
       }
       {...props}
@@ -338,6 +354,8 @@ export interface ResponsiveBreadcrumbSegment {
   readonly href?: string | undefined
   /** Forwarded to `BreadcrumbLink` (when visible) and `ResponsiveBreadcrumbMenuItem` (when collapsed). */
   readonly render?: ResponsiveBreadcrumbSegmentRender | undefined
+  /** Forwarded to `ResponsiveBreadcrumbMenuItem` when collapsed; auto-inferred as `true` for native `<button>` `render` elements and `false` for `href` links. */
+  readonly nativeButton?: boolean | undefined
   readonly onClick?: MouseEventHandler<HTMLElement> | undefined
   readonly disabled?: boolean | undefined
   /** Defaults to `true` for the final segment unless explicitly set to `false`. */
@@ -468,6 +486,25 @@ function resolveCollapsedSegmentRender(
   return undefined
 }
 
+function resolveCollapsedSegmentNativeButton(
+  segment: ResponsiveBreadcrumbSegment,
+  itemRender: ResponsiveBreadcrumbMenuItemProps["render"],
+): boolean | undefined {
+  if (segment.disabled) {
+    return undefined
+  }
+  if (segment.nativeButton !== undefined) {
+    return segment.nativeButton
+  }
+  if (isValidElement(itemRender) && itemRender.type === "button") {
+    return true
+  }
+  if (segment.href !== undefined) {
+    return false
+  }
+  return undefined
+}
+
 function renderCollapsedSegment(
   segment: ResponsiveBreadcrumbSegment,
   originalIndex: number,
@@ -476,6 +513,10 @@ function renderCollapsedSegment(
   const itemKey = segment.key ?? originalIndex
   const isCurrent = isCurrentSegment(segment, originalIndex, totalLength)
   const itemRender = resolveCollapsedSegmentRender(segment)
+  const resolvedNativeButton = resolveCollapsedSegmentNativeButton(
+    segment,
+    itemRender,
+  )
 
   return (
     <ResponsiveBreadcrumbMenuItem
@@ -483,6 +524,9 @@ function renderCollapsedSegment(
       disabled={segment.disabled}
       aria-current={isCurrent ? "page" : undefined}
       {...(itemRender !== undefined ? { render: itemRender } : {})}
+      {...(resolvedNativeButton !== undefined
+        ? { nativeButton: resolvedNativeButton }
+        : {})}
       {...(!segment.disabled && segment.onClick !== undefined
         ? { onClick: segment.onClick }
         : {})}

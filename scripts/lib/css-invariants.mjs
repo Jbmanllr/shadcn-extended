@@ -3,17 +3,26 @@ import path from "node:path"
 import ts from "typescript"
 
 import {
-  bindingPatternContainsIdentifier,
+  collectLexicalClassBranches,
+  collectLexicalClassTextNodes,
   collectReturnExpressions,
+  collectSpreadObjects,
   collectStringChunks,
+  extractCssRuleBlocks,
   extractStaticTemplateText,
+  findObjectBindingPath,
   getEffectiveClassTextForChunk,
   getLineNumber,
   getStaticPropertyName,
+  hasAnyAncestorInSet,
   hasDocumentedOverflowReason,
   hasHorizontalPadding,
+  isIdentifierShadowed,
   parseWithParents,
-  unwrapParens,
+  resolveLexicalBindings,
+  resolveLexicalPropertyName,
+  resolveStaticKeyExpr,
+  stripCssComments,
   unwrapTypeExpressions,
 } from "./css-invariants-ast.mjs"
 import { ROOT_DIR, toPosixPath } from "./registry-scan.mjs"
@@ -54,19 +63,6 @@ const OVERFLOW_Y_AUTO_CLASS_RE =
   /(?:^|[\s:])(overflow-y-auto|overflow-y-scroll|overflow-auto)(?=$|\s)/
 
 const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
-
-const FORBIDDEN_STATIC_JSX_HELPERS = new Set([
-  "containsElementOfType",
-  "partitionElementChildren",
-])
-
-const FORBIDDEN_CHILDREN_METHODS = new Set([
-  "forEach",
-  "map",
-  "toArray",
-  "only",
-  "count",
-])
 
 const REQUIRED_PICKER_INSET_CSS_TOKEN =
   "[&:has([data-responsive-picker-frame])]:[--responsive-overlay-bottom-inset:0px]"
@@ -123,44 +119,8 @@ export function isOverlayShellTagName(tagName) {
   )
 }
 
-function resolveConstInitializersInScope(identifierName, fromNode) {
-  const results = []
-  let scope = fromNode?.parent
-  while (scope) {
-    if (
-      ts.isBlock(scope) ||
-      ts.isSourceFile(scope) ||
-      ts.isModuleBlock(scope) ||
-      ts.isCaseClause(scope) ||
-      ts.isDefaultClause(scope)
-    ) {
-      for (const stmt of scope.statements) {
-        if (
-          ts.isVariableStatement(stmt) &&
-          (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0
-        ) {
-          for (const decl of stmt.declarationList.declarations) {
-            if (
-              ts.isIdentifier(decl.name) &&
-              decl.name.text === identifierName &&
-              decl.initializer
-            ) {
-              results.push(decl.initializer)
-            }
-          }
-        }
-      }
-      if (results.length > 0) {
-        return results
-      }
-    }
-    scope = scope.parent
-  }
-  return results
-}
-
 function collectClassBranches(rawExpr, visited = new Set()) {
-  const expr = unwrapParens(rawExpr)
+  const expr = unwrapTypeExpressions(rawExpr)
   if (!expr || visited.has(expr)) {
     return []
   }
@@ -171,15 +131,17 @@ function collectClassBranches(rawExpr, visited = new Set()) {
   }
 
   if (ts.isIdentifier(expr)) {
-    const initializers = resolveConstInitializersInScope(expr.text, expr)
-    if (initializers.length === 0) {
+    const bindings = resolveLexicalBindings(expr.text, expr, {
+      constOnly: true,
+    })
+    if (bindings.length === 0) {
       return []
     }
     const nextVisited = new Set(visited)
     nextVisited.add(expr)
     const branches = []
-    for (const init of initializers) {
-      branches.push(...collectClassBranches(init, nextVisited))
+    for (const { initializer } of bindings) {
+      branches.push(...collectClassBranches(initializer, nextVisited))
     }
     return branches
   }
@@ -255,9 +217,7 @@ export function validateNoBaseUiDataSelectedVariant(
 ) {
   const relPosix = toPosixPath(relPath)
   if (
-    (!relPosix.startsWith("registry/base/ui/") &&
-      !relPosix.startsWith("registry/base/lib/") &&
-      !relPosix.startsWith("dev/")) ||
+    (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) ||
     // react-day-picker emits data-selected="true" (matching shadcn/tailwind.css), unlike Base UI's empty data-selected="".
     path.posix.basename(relPosix) === "calendar-adapter.tsx"
   ) {
@@ -465,7 +425,7 @@ export function validateVerticalSeparatorAlignment(
               orientationAttr.initializer.expression
             ) {
               const staticOrientation = extractStaticTemplateText(
-                unwrapParens(orientationAttr.initializer.expression),
+                unwrapTypeExpressions(orientationAttr.initializer.expression),
               )
               if (staticOrientation === "horizontal") {
                 isStaticallyHorizontal = true
@@ -522,34 +482,114 @@ export function validateOverflowYAutoHorizontalClearance(
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const lines = source.split(/\r?\n/)
   const errors = []
+  const inspectedRoots = new Set()
+  const consumedConstDecls = new Set()
+
+  function evaluateClassBranches(siteNode, branches) {
+    const reportedClasses = new Set()
+    for (const branch of branches) {
+      const overflowMatch = OVERFLOW_Y_AUTO_CLASS_RE.exec(branch.text)
+      if (!overflowMatch) {
+        continue
+      }
+      if (hasHorizontalPadding(branch.text)) {
+        continue
+      }
+
+      const documented =
+        hasDocumentedOverflowReason(
+          siteNode,
+          sourceFile,
+          lines,
+          OVERFLOW_Y_AUTO_COMMENT_RE,
+        ) ||
+        branch.sources.some((srcNode) =>
+          hasDocumentedOverflowReason(
+            srcNode,
+            sourceFile,
+            lines,
+            OVERFLOW_Y_AUTO_COMMENT_RE,
+          ),
+        )
+      if (documented) {
+        continue
+      }
+
+      const matchedClass = overflowMatch[1]
+      if (reportedClasses.has(matchedClass)) {
+        continue
+      }
+      reportedClasses.add(matchedClass)
+
+      const line = getLineNumber(sourceFile, siteNode)
+      errors.push(
+        `[overflow-y-auto-horizontal-clearance] "${matchedClass}" without horizontal padding (px-* / p-*) in ${relPosix}:${line} clips descendant focus rings — add horizontal clearance (e.g. "-mx-4 px-4" or "p-1") or document caller/child padding ownership with a "// overflow-y-auto: <reason>" comment.`,
+      )
+    }
+  }
+
+  function visitClassSites(node) {
+    if (
+      ts.isJsxAttribute(node) &&
+      node.name.getText(sourceFile) === "className" &&
+      node.initializer
+    ) {
+      inspectedRoots.add(node)
+      if (ts.isStringLiteral(node.initializer)) {
+        evaluateClassBranches(node, [
+          { text: node.initializer.text, sources: [node.initializer] },
+        ])
+      } else if (
+        ts.isJsxExpression(node.initializer) &&
+        node.initializer.expression
+      ) {
+        evaluateClassBranches(
+          node,
+          collectLexicalClassBranches(
+            node.initializer.expression,
+            consumedConstDecls,
+          ),
+        )
+      }
+    } else if (
+      ts.isPropertyAssignment(node) &&
+      resolveLexicalPropertyName(node.name) === "className"
+    ) {
+      inspectedRoots.add(node)
+      evaluateClassBranches(
+        node,
+        collectLexicalClassBranches(node.initializer, consumedConstDecls),
+      )
+    } else if (
+      ts.isShorthandPropertyAssignment(node) &&
+      node.name.text === "className"
+    ) {
+      inspectedRoots.add(node)
+      evaluateClassBranches(
+        node,
+        collectLexicalClassBranches(node.name, consumedConstDecls),
+      )
+    }
+    ts.forEachChild(node, visitClassSites)
+  }
+
+  visitClassSites(sourceFile)
 
   for (const chunk of collectStringChunks(sourceFile)) {
-    const overflowMatch = OVERFLOW_Y_AUTO_CLASS_RE.exec(chunk.text)
-    if (!overflowMatch) {
+    if (!OVERFLOW_Y_AUTO_CLASS_RE.test(chunk.text)) {
       continue
     }
-
-    const effectiveClassText = getEffectiveClassTextForChunk(chunk)
-    if (hasHorizontalPadding(effectiveClassText)) {
-      continue
-    }
-
     if (
-      hasDocumentedOverflowReason(
-        chunk,
-        sourceFile,
-        lines,
-        OVERFLOW_Y_AUTO_COMMENT_RE,
-      )
+      hasAnyAncestorInSet(chunk, inspectedRoots) ||
+      hasAnyAncestorInSet(chunk, consumedConstDecls)
     ) {
       continue
     }
 
-    const matchedClass = overflowMatch[1]
-    const line = getLineNumber(sourceFile, chunk)
-    errors.push(
-      `[overflow-y-auto-horizontal-clearance] "${matchedClass}" without horizontal padding (px-* / p-*) in ${relPosix}:${line} clips descendant focus rings — add horizontal clearance (e.g. "-mx-4 px-4" or "p-1") or document caller/child padding ownership with a "// overflow-y-auto: <reason>" comment.`,
-    )
+    const effectiveClassText = getEffectiveClassTextForChunk(chunk)
+    evaluateClassBranches(chunk, [
+      { text: effectiveClassText, sources: [chunk] },
+    ])
   }
 
   return errors
@@ -586,81 +626,6 @@ export function validateBarAndIndicatorCssInvariants(
     }
   }
 
-  return errors
-}
-
-export function validateNoStaticJsxInspection(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/ui/")) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  function visit(node) {
-    if (
-      ts.isImportDeclaration(node) &&
-      node.importClause?.namedBindings &&
-      ts.isNamedImports(node.importClause.namedBindings)
-    ) {
-      const moduleSpec = ts.isStringLiteralLike(node.moduleSpecifier)
-        ? node.moduleSpecifier.text
-        : ""
-      for (const spec of node.importClause.namedBindings.elements) {
-        const importedName = spec.propertyName?.text ?? spec.name.text
-        if (FORBIDDEN_STATIC_JSX_HELPERS.has(importedName)) {
-          const line = getLineNumber(sourceFile, spec)
-          errors.push(
-            `[no-static-jsx-inspection] Forbidden static JSX inspection import "${importedName}" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
-          )
-        } else if (moduleSpec === "react" && importedName === "Children") {
-          const line = getLineNumber(sourceFile, spec)
-          errors.push(
-            `[no-static-jsx-inspection] Forbidden React.Children import in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
-          )
-        }
-      }
-    } else if (ts.isCallExpression(node)) {
-      const expr = unwrapParens(node.expression)
-      if (
-        ts.isIdentifier(expr) &&
-        FORBIDDEN_STATIC_JSX_HELPERS.has(expr.text)
-      ) {
-        const line = getLineNumber(sourceFile, node)
-        errors.push(
-          `[no-static-jsx-inspection] Forbidden static JSX inspection call "${expr.text}()" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
-        )
-      } else if (ts.isPropertyAccessExpression(expr)) {
-        const memberName = expr.name.text
-        if (FORBIDDEN_STATIC_JSX_HELPERS.has(memberName)) {
-          const line = getLineNumber(sourceFile, node)
-          errors.push(
-            `[no-static-jsx-inspection] Forbidden static JSX inspection call "${memberName}()" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
-          )
-        } else if (FORBIDDEN_CHILDREN_METHODS.has(memberName)) {
-          const receiver = unwrapParens(expr.expression)
-          const isChildrenReceiver =
-            (ts.isIdentifier(receiver) && receiver.text === "Children") ||
-            (ts.isPropertyAccessExpression(receiver) &&
-              receiver.name.text === "Children")
-          if (isChildrenReceiver) {
-            const line = getLineNumber(sourceFile, node)
-            errors.push(
-              `[no-static-jsx-inspection] Forbidden static JSX inspection call "Children.${memberName}()" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
-            )
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
   return errors
 }
 
@@ -736,7 +701,7 @@ function hasDescendantJsxTag(rootNode, targetTagName, sourceFile) {
     if (found) {
       return
     }
-    const expr = unwrapParens(rawExpr)
+    const expr = unwrapTypeExpressions(rawExpr)
     if (!expr) {
       return
     }
@@ -749,10 +714,12 @@ function hasDescendantJsxTag(rootNode, targetTagName, sourceFile) {
       return
     }
     if (ts.isIdentifier(expr)) {
-      for (const init of resolveConstInitializersInScope(expr.text, expr)) {
-        if (!visitedInits.has(init)) {
-          visitedInits.add(init)
-          visitChildExpression(init)
+      for (const { initializer } of resolveLexicalBindings(expr.text, expr, {
+        constOnly: true,
+      })) {
+        if (!visitedInits.has(initializer)) {
+          visitedInits.add(initializer)
+          visitChildExpression(initializer)
           if (found) {
             return
           }
@@ -828,23 +795,63 @@ export function validateSingleInsetPaddingOwner(
         isOverlayShellTagName(tagName) &&
         hasDescendantJsxTag(node, "ResponsivePickerFrame", sourceFile)
       ) {
+        const innerClassSources = []
         for (const attr of node.openingElement.attributes.properties) {
           if (
-            !ts.isJsxAttribute(attr) ||
-            attr.name.getText(sourceFile) !== "innerClassName" ||
-            !attr.initializer
+            ts.isJsxAttribute(attr) &&
+            attr.name.getText(sourceFile) === "innerClassName" &&
+            attr.initializer
           ) {
-            continue
+            if (ts.isStringLiteral(attr.initializer)) {
+              innerClassSources.push({
+                expr: attr.initializer,
+                reportNode: attr,
+              })
+            } else if (
+              ts.isJsxExpression(attr.initializer) &&
+              attr.initializer.expression
+            ) {
+              innerClassSources.push({
+                expr: attr.initializer.expression,
+                reportNode: attr,
+              })
+            }
+          } else if (ts.isJsxSpreadAttribute(attr)) {
+            for (const spreadObj of collectSpreadObjects(attr.expression)) {
+              for (const prop of spreadObj.properties) {
+                if (
+                  ts.isShorthandPropertyAssignment(prop) &&
+                  prop.name.text === "innerClassName"
+                ) {
+                  innerClassSources.push({ expr: prop.name, reportNode: attr })
+                } else if (
+                  ts.isPropertyAssignment(prop) &&
+                  resolveLexicalPropertyName(prop.name) === "innerClassName"
+                ) {
+                  innerClassSources.push({
+                    expr: prop.initializer,
+                    reportNode: attr,
+                  })
+                }
+              }
+            }
           }
-          for (const chunk of collectStringChunks(attr.initializer)) {
+        }
+        const reportedSiteTokens = new Set()
+        for (const { expr, reportNode } of innerClassSources) {
+          for (const { text } of collectLexicalClassTextNodes(expr)) {
             FORBIDDEN_PICKER_INNER_PB_ZERO_RE.lastIndex = 0
             let match
             while (
-              (match = FORBIDDEN_PICKER_INNER_PB_ZERO_RE.exec(chunk.text)) !==
-              null
+              (match = FORBIDDEN_PICKER_INNER_PB_ZERO_RE.exec(text)) !== null
             ) {
               const token = match[1]
-              const line = getLineNumber(sourceFile, chunk)
+              const key = `${reportNode.pos}:${token}`
+              if (reportedSiteTokens.has(key)) {
+                continue
+              }
+              reportedSiteTokens.add(key)
+              const line = getLineNumber(sourceFile, reportNode)
               errors.push(
                 `[single-inset-padding-owner] Forbidden "${token}" in innerClassName on <${tagName}> wrapping <ResponsivePickerFrame> in ${relPosix}:${line} — overlay shells zero bottom inset automatically via CSS :has([data-responsive-picker-frame]).`,
               )
@@ -860,349 +867,299 @@ export function validateSingleInsetPaddingOwner(
   return errors
 }
 
-export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
-  const relPosix = toPosixPath(relPath)
-  if (
-    !relPosix.startsWith("registry/base/") ||
-    path.posix.basename(relPosix) === "media-query-store.ts"
-  ) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  function visit(node) {
-    if (ts.isCallExpression(node)) {
-      const expr = unwrapParens(node.expression)
-      if (
-        ts.isPropertyAccessExpression(expr) &&
-        expr.name.text === "matchMedia"
-      ) {
-        const target = unwrapParens(expr.expression)
-        if (
-          ts.isIdentifier(target) &&
-          (target.text === "window" || target.text === "globalThis")
-        ) {
-          const line = getLineNumber(sourceFile, node)
-          errors.push(
-            `[no-direct-match-media] Direct "${target.text}.matchMedia()" call is forbidden in ${relPosix}:${line} — subscribe through "@/lib/media-query-store" instead.`,
-          )
-        }
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return errors
-}
-
-export function validateNoAsNever(source, relPath, parsedSourceFile) {
-  const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/")) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  function visit(node) {
-    if (
-      ts.isAsExpression(node) &&
-      node.type.kind === ts.SyntaxKind.NeverKeyword
-    ) {
-      const line = getLineNumber(sourceFile, node)
-      errors.push(
-        `[no-as-never] Forbidden "as never" type cast in ${relPosix}:${line} — model the interface or narrow safely without bypassing type checking.`,
-      )
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return errors
-}
-
-function isStaticTestIdPropertyName(nameNode) {
-  if (
-    ts.isStringLiteral(nameNode) ||
-    ts.isNoSubstitutionTemplateLiteral(nameNode)
-  ) {
-    return nameNode.text === "data-testid"
-  }
-  if (ts.isComputedPropertyName(nameNode)) {
-    const inner = unwrapParens(nameNode.expression)
-    return (
-      (ts.isStringLiteral(inner) ||
-        ts.isNoSubstitutionTemplateLiteral(inner)) &&
-      inner.text === "data-testid"
-    )
-  }
-  return false
-}
-
-export function validateNoTestId(source, relPath, parsedSourceFile) {
-  const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/")) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  function visit(node) {
-    if (
-      (ts.isJsxAttribute(node) &&
-        node.name.getText(sourceFile) === "data-testid") ||
-      (ts.isPropertyAssignment(node) && isStaticTestIdPropertyName(node.name))
-    ) {
-      const line = getLineNumber(sourceFile, node)
-      errors.push(
-        `[no-testid] Forbidden "data-testid" attribute in shipped registry source ${relPosix}:${line} — query semantic ARIA roles/labels/text in tests instead of shipping test seams.`,
-      )
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return errors
-}
-
-function extractConstStringInitializer(sourceFile, varName) {
-  let value = null
-  function visit(node) {
-    if (value !== null) {
-      return
-    }
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === varName &&
-      node.initializer
-    ) {
-      const init = unwrapParens(node.initializer)
-      if (
-        ts.isStringLiteral(init) ||
-        ts.isNoSubstitutionTemplateLiteral(init)
-      ) {
-        value = init.text
-      }
-      return
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sourceFile)
-  return value
-}
-
-function extractJsxElementStaticClass(rootNode, tagName, sourceFile) {
-  let literal = null
-  function visit(node) {
-    if (literal !== null) {
-      return
-    }
-    if (
-      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-      node.tagName.getText(sourceFile) === tagName
-    ) {
-      for (const attr of node.attributes.properties) {
-        if (
-          !ts.isJsxAttribute(attr) ||
-          attr.name.getText(sourceFile) !== "className" ||
-          !attr.initializer
-        ) {
-          continue
-        }
-        if (ts.isStringLiteral(attr.initializer)) {
-          literal = attr.initializer.text
-          return
-        }
-        if (
-          ts.isJsxExpression(attr.initializer) &&
-          attr.initializer.expression
-        ) {
-          const expr = unwrapParens(attr.initializer.expression)
-          if (
-            ts.isStringLiteral(expr) ||
-            ts.isNoSubstitutionTemplateLiteral(expr)
-          ) {
-            literal = expr.text
-            return
-          }
-          if (
-            ts.isCallExpression(expr) &&
-            ts.isIdentifier(expr.expression) &&
-            expr.expression.text === "cn" &&
-            expr.arguments.length > 0
-          ) {
-            const firstArg = unwrapParens(expr.arguments[0])
-            if (
-              ts.isStringLiteral(firstArg) ||
-              ts.isNoSubstitutionTemplateLiteral(firstArg)
-            ) {
-              literal = firstArg.text
-              return
-            }
-          }
-        }
-      }
-      return
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(rootNode)
-  return literal
-}
-
-export function validateActionSheetRowClassSync(
-  coreSource,
-  sheetSource,
-  {
-    corePath = "registry/base/ui/foundation/responsive-action-sheet-core.tsx",
-    sheetPath = "registry/base/ui/foundation/responsive-action-sheet.tsx",
-  } = {},
-) {
-  const coreFile = parseWithParents(coreSource, toPosixPath(corePath))
-  const sheetFile = parseWithParents(sheetSource, toPosixPath(sheetPath))
-
-  const coreClass = extractConstStringInitializer(
-    coreFile,
-    "ACTION_SHEET_ROW_BASE_CLASS",
-  )
-  if (coreClass === null) {
-    return [
-      `[action-sheet-row-class-sync] Could not extract static string literal ACTION_SHEET_ROW_BASE_CLASS from ${corePath}.`,
-    ]
-  }
-
-  const subTriggerNode = findNamedFunctionNode(
-    sheetFile,
-    "ActionSheetSubTrigger",
-  )
-  if (subTriggerNode === null) {
-    return [
-      `[action-sheet-row-class-sync] Could not find ActionSheetSubTrigger in ${sheetPath}.`,
-    ]
-  }
-
-  const triggerClass = extractJsxElementStaticClass(
-    subTriggerNode,
-    "DrawerTrigger",
-    sheetFile,
-  )
-  if (triggerClass === null) {
-    return [
-      `[action-sheet-row-class-sync] Could not extract static className literal on <DrawerTrigger> in ActionSheetSubTrigger (${sheetPath}).`,
-    ]
-  }
-
-  if (triggerClass !== coreClass) {
-    return [
-      `[action-sheet-row-class-sync] <DrawerTrigger> static className literal in ActionSheetSubTrigger (${sheetPath}) drifted from ACTION_SHEET_ROW_BASE_CLASS (${corePath}). Keep them verbatim identical.`,
-    ]
-  }
-
-  return []
-}
-
-const NON_MODAL_SHEET_ALLOWED_EXTRA_TOKENS = new Set([
-  "motion-reduce:transition-none",
-  "motion-reduce:duration-0",
-  "motion-reduce:animate-none",
+const NON_MODAL_SHEET_HAS_RULE_RE =
+  /\[data-slot=["']sheet-overlay["']\]:has\(\s*~\s*\[data-slot=["']sheet-content["']\]\[data-non-modal\]\s*\)/
+const NON_MODAL_DIALOG_HAS_RULE_RE =
+  /\[data-slot=["']dialog-overlay["']\]:has\(\s*~\s*\[data-slot=["']dialog-content["']\]\[data-non-modal\]\s*\)/
+const FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE =
+  /\[data-slot=["'](?:sheet|dialog)-overlay["']\]:has\(\s*\+/
+const CSS_DISPLAY_NONE_DECL_RE =
+  /(?:^|;)\s*display\s*:\s*none(?:\s*!\s*important)?\s*(?:;|$)/i
+const BASE_UI_DIALOG_SPECIFIER = "@base-ui/react/dialog"
+const FORBIDDEN_DIALOG_JSX_PARTS = new Set(["Portal", "Popup"])
+const DIALOG_MODULE_EXPORTS = new Map([
+  ["Dialog", "dialog"],
+  ["Portal", "Portal"],
+  ["DialogPortal", "Portal"],
+  ["Popup", "Popup"],
+  ["DialogPopup", "Popup"],
 ])
 
-export function validateNonModalSheetClassSync(
-  stockSheetSource,
+function stepDialogTargets(targets, propName, visited) {
+  const next = new Set()
+  for (const target of targets) {
+    if (typeof target === "string") {
+      const stepped =
+        target === "namespace"
+          ? (DIALOG_MODULE_EXPORTS.get(propName) ?? null)
+          : target === "dialog" && FORBIDDEN_DIALOG_JSX_PARTS.has(propName)
+            ? propName
+            : null
+      if (stepped !== null) next.add(stepped)
+      continue
+    }
+    if (!ts.isObjectLiteralExpression(target)) continue
+    for (const prop of target.properties) {
+      let resolved = null
+      if (
+        ts.isPropertyAssignment(prop) &&
+        resolveLexicalPropertyName(prop.name) === propName
+      ) {
+        resolved = resolveDialogTargets(prop.initializer, visited)
+      } else if (
+        ts.isShorthandPropertyAssignment(prop) &&
+        prop.name.text === propName
+      ) {
+        resolved = resolveDialogTargets(prop.name, visited)
+      } else if (ts.isSpreadAssignment(prop)) {
+        resolved = stepDialogTargets(
+          resolveDialogTargets(prop.expression, visited),
+          propName,
+          visited,
+        )
+      }
+      if (resolved) for (const r of resolved) next.add(r)
+    }
+  }
+  return next
+}
+
+function resolveDialogVariableBinding(decl, identifierName, visited) {
+  if (visited.has(decl) || !decl.initializer) return new Set()
+  const nextVisited = new Set([...visited, decl])
+  if (ts.isIdentifier(decl.name)) {
+    return resolveDialogTargets(decl.initializer, nextVisited)
+  }
+  const propPath = findObjectBindingPath(decl.name, identifierName)
+  if (propPath === null) return new Set()
+  let current = resolveDialogTargets(decl.initializer, nextVisited)
+  for (const key of propPath) {
+    current = stepDialogTargets(current, key, nextVisited)
+    if (current.size === 0) break
+  }
+  return current
+}
+
+function resolveDialogImportInStatements(statements, identifierName) {
+  for (const stmt of statements) {
+    const clause = ts.isImportDeclaration(stmt) ? stmt.importClause : undefined
+    if (!clause || clause.isTypeOnly) continue
+    if (clause.name?.text === identifierName) return new Set()
+    const bindings = clause.namedBindings
+    if (!bindings) continue
+    const isDialogMod =
+      ts.isStringLiteral(stmt.moduleSpecifier) &&
+      stmt.moduleSpecifier.text === BASE_UI_DIALOG_SPECIFIER
+    if (
+      ts.isNamespaceImport(bindings) &&
+      bindings.name.text === identifierName
+    ) {
+      return isDialogMod ? new Set(["namespace"]) : new Set()
+    }
+    if (ts.isNamedImports(bindings)) {
+      const spec = bindings.elements.find(
+        (s) => !s.isTypeOnly && s.name.text === identifierName,
+      )
+      if (!spec) continue
+      if (!isDialogMod) return new Set()
+      const mapped = DIALOG_MODULE_EXPORTS.get(
+        (spec.propertyName ?? spec.name).text,
+      )
+      return mapped ? new Set([mapped]) : new Set()
+    }
+  }
+  return null
+}
+
+function resolveDialogIdentifierInScope(identifierName, fromNode, visited) {
+  const bindings = resolveLexicalBindings(identifierName, fromNode, {
+    constOnly: false,
+    includeDestructured: true,
+  })
+  if (bindings.length > 0) {
+    const targets = new Set()
+    for (const { decl } of bindings) {
+      for (const t of resolveDialogVariableBinding(
+        decl,
+        identifierName,
+        visited,
+      )) {
+        targets.add(t)
+      }
+    }
+    return targets
+  }
+  if (isIdentifierShadowed(identifierName, fromNode, { ignoreImports: true })) {
+    return new Set()
+  }
+  for (let scope = fromNode?.parent; scope; scope = scope.parent) {
+    if (ts.isSourceFile(scope) || ts.isModuleBlock(scope)) {
+      const imported = resolveDialogImportInStatements(
+        scope.statements,
+        identifierName,
+      )
+      if (imported !== null) {
+        return imported
+      }
+    }
+  }
+  return new Set()
+}
+
+function resolveDialogTargets(rawExpr, visited = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) return new Set()
+  if (ts.isObjectLiteralExpression(expr)) return new Set([expr])
+  if (ts.isIdentifier(expr)) {
+    return resolveDialogIdentifierInScope(
+      expr.text,
+      expr,
+      new Set([...visited, expr]),
+    )
+  }
+  if (
+    ts.isPropertyAccessExpression(expr) ||
+    ts.isElementAccessExpression(expr)
+  ) {
+    const key = ts.isPropertyAccessExpression(expr)
+      ? expr.name.text
+      : resolveStaticKeyExpr(expr.argumentExpression)
+    return key === null
+      ? new Set()
+      : stepDialogTargets(
+          resolveDialogTargets(expr.expression, visited),
+          key,
+          visited,
+        )
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return new Set([
+      ...resolveDialogTargets(expr.whenTrue, visited),
+      ...resolveDialogTargets(expr.whenFalse, visited),
+    ])
+  }
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return resolveDialogTargets(expr.right, visited)
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken
+    ) {
+      return new Set([
+        ...resolveDialogTargets(expr.left, visited),
+        ...resolveDialogTargets(expr.right, visited),
+      ])
+    }
+  }
+  return new Set()
+}
+
+function findRawDialogJsxViolations(sourceFile) {
+  const violations = []
+  function visit(node) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      for (const target of resolveDialogTargets(node.tagName)) {
+        if (
+          typeof target === "string" &&
+          FORBIDDEN_DIALOG_JSX_PARTS.has(target)
+        ) {
+          violations.push({
+            part: target,
+            tagText: node.tagName.getText(sourceFile),
+            line: getLineNumber(sourceFile, node),
+          })
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return violations
+}
+
+export function validateNonModalHasCssSync(
+  overlayManifest,
   overlaySource,
+  dialogSource,
+  indexCssSource,
   {
-    stockSheetPath = "src/components/ui/sheet.tsx",
+    manifestPath = "registry/base/ui/foundation/responsive-overlay.manifest.json",
     overlayPath = "registry/base/ui/foundation/responsive-overlay.tsx",
+    dialogPath = "registry/base/ui/overlays/responsive-dialog.tsx",
+    indexCssPath = "src/index.css",
   } = {},
 ) {
-  const stockSheetFile = parseWithParents(
-    stockSheetSource,
-    toPosixPath(stockSheetPath),
-  )
-  const overlayFile = parseWithParents(overlaySource, toPosixPath(overlayPath))
+  const errors = []
+  const cssEntries =
+    overlayManifest?.css && typeof overlayManifest.css === "object"
+      ? Object.entries(overlayManifest.css)
+      : []
 
-  const stockSheetNode = findNamedFunctionNode(stockSheetFile, "SheetContent")
-  if (stockSheetNode === null) {
-    return [
-      `[non-modal-sheet-class-sync] Could not find SheetContent in ${stockSheetPath}.`,
-    ]
-  }
-
-  const stockClass = extractJsxElementStaticClass(
-    stockSheetNode,
-    "SheetPrimitive.Popup",
-    stockSheetFile,
-  )
-  if (stockClass === null) {
-    return [
-      `[non-modal-sheet-class-sync] Could not extract static base className literal on <SheetPrimitive.Popup> in SheetContent (${stockSheetPath}).`,
-    ]
-  }
-
-  const nonModalSheetNode = findNamedFunctionNode(
-    overlayFile,
-    "ResponsiveNonModalSheetContent",
-  )
-  if (nonModalSheetNode === null) {
-    return [
-      `[non-modal-sheet-class-sync] Could not find ResponsiveNonModalSheetContent in ${overlayPath}.`,
-    ]
-  }
-
-  const nonModalClass = extractJsxElementStaticClass(
-    nonModalSheetNode,
-    "DialogPrimitive.Popup",
-    overlayFile,
-  )
-  if (nonModalClass === null) {
-    return [
-      `[non-modal-sheet-class-sync] Could not extract static base className literal on <DialogPrimitive.Popup> in ResponsiveNonModalSheetContent (${overlayPath}).`,
-    ]
-  }
-
-  const stockTokens = stockClass.trim().split(/\s+/).filter(Boolean)
-  const nonModalTokens = nonModalClass.trim().split(/\s+/).filter(Boolean)
-  const stockTokenSet = new Set(stockTokens)
-
-  const filteredNonModalTokens = nonModalTokens.filter(
-    (token) =>
-      !NON_MODAL_SHEET_ALLOWED_EXTRA_TOKENS.has(token) ||
-      stockTokenSet.has(token),
-  )
-
-  const filteredSet = new Set(filteredNonModalTokens)
-  const missingTokens = stockTokens.filter((token) => !filteredSet.has(token))
-  const extraTokens = filteredNonModalTokens.filter(
-    (token) => !stockTokenSet.has(token),
-  )
-
-  if (
-    missingTokens.length > 0 ||
-    extraTokens.length > 0 ||
-    filteredNonModalTokens.length !== stockTokens.length ||
-    filteredNonModalTokens.some((token, index) => token !== stockTokens[index])
-  ) {
-    const details = []
-    if (missingTokens.length > 0) {
-      details.push(`missing stock tokens: ${missingTokens.join(", ")}`)
+  if (cssEntries.length === 0) {
+    errors.push(
+      `[non-modal-has-css-sync] ${manifestPath} must define a functional "css" block hiding non-modal stock Sheet/Dialog backdrops via :has(~ ...).`,
+    )
+  } else {
+    let hasSheetRule = false
+    let hasDialogRule = false
+    for (const [selector, decls] of cssEntries) {
+      if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
+        errors.push(
+          `[non-modal-has-css-sync] ${manifestPath} uses adjacent sibling '+' in "${selector}" — MUST use general sibling '~' to cross Base UI FloatingFocusManager <FocusGuard> spans.`,
+        )
+      }
+      if (decls && typeof decls === "object" && decls.display === "none") {
+        if (NON_MODAL_SHEET_HAS_RULE_RE.test(selector)) hasSheetRule = true
+        if (NON_MODAL_DIALOG_HAS_RULE_RE.test(selector)) hasDialogRule = true
+      }
     }
-    if (extraTokens.length > 0) {
-      details.push(`unexpected extra tokens: ${extraTokens.join(", ")}`)
+    if (!hasSheetRule || !hasDialogRule) {
+      errors.push(
+        `[non-modal-has-css-sync] ${manifestPath} "css" must hide both [data-slot="sheet-overlay"] and [data-slot="dialog-overlay"] via :has(~ [data-slot="*-content"][data-non-modal]) { display: none }.`,
+      )
     }
-    if (details.length === 0) {
-      details.push("base token sequence drifted from stock SheetContent")
-    }
-    return [
-      `[non-modal-sheet-class-sync] <DialogPrimitive.Popup> base className in ResponsiveNonModalSheetContent (${overlayPath}) drifted from stock SheetContent (${stockSheetPath}) — ${details.join("; ")}. Keep stock base tokens identical (only documented motion-reduce:* utilities may be appended).`,
-    ]
   }
 
-  return []
+  if (typeof indexCssSource === "string") {
+    const strippedIndexCss = stripCssComments(indexCssSource)
+    if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(strippedIndexCss)) {
+      errors.push(
+        `[non-modal-has-css-sync] ${indexCssPath} uses adjacent sibling '+' in non-modal :has() selector — MUST use general sibling '~'.`,
+      )
+    }
+    let hasIndexSheetRule = false
+    let hasIndexDialogRule = false
+    for (const { prelude, directDecls, atRules } of extractCssRuleBlocks(
+      strippedIndexCss,
+    )) {
+      if (atRules.length > 0 || !CSS_DISPLAY_NONE_DECL_RE.test(directDecls)) {
+        continue
+      }
+      if (NON_MODAL_SHEET_HAS_RULE_RE.test(prelude)) hasIndexSheetRule = true
+      if (NON_MODAL_DIALOG_HAS_RULE_RE.test(prelude)) hasIndexDialogRule = true
+    }
+    if (!hasIndexSheetRule || !hasIndexDialogRule) {
+      errors.push(
+        `[non-modal-has-css-sync] ${indexCssPath} must mirror the non-modal Sheet/Dialog :has(~ ...[data-non-modal]) { display: none } backdrop rule from ${manifestPath} outside comments.`,
+      )
+    }
+  }
+
+  for (const [source, relPath, stockName] of [
+    [overlaySource, overlayPath, "SheetContent"],
+    [dialogSource, dialogPath, "DialogContent"],
+  ]) {
+    const sf = parseWithParents(source, toPosixPath(relPath))
+    for (const v of findRawDialogJsxViolations(sf)) {
+      errors.push(
+        `[non-modal-has-css-sync] ${relPath}:${v.line} must not render raw @base-ui/react/dialog ${v.part} (<${v.tagText}>) — delegate to unmodified stock ${stockName} with data-non-modal (ADR-0015).`,
+      )
+    }
+  }
+
+  return errors
 }
 
 const GUARDED_MERGE_PROPS_ARIA_RE = /^aria-[a-z][a-z0-9-]*$/
@@ -1213,82 +1170,6 @@ function isGuardedMergePropsKey(name) {
     name === "href" ||
     GUARDED_MERGE_PROPS_ARIA_RE.test(name)
   )
-}
-
-function resolveLexicalInitializersInScope(
-  identifierName,
-  fromNode,
-  { constOnly = false } = {},
-) {
-  const results = []
-  let scope = fromNode?.parent
-  while (scope) {
-    if (
-      ts.isFunctionLike(scope) &&
-      scope.parameters.some((param) =>
-        bindingPatternContainsIdentifier(param.name, identifierName),
-      )
-    ) {
-      return results
-    }
-    if (
-      ts.isBlock(scope) ||
-      ts.isSourceFile(scope) ||
-      ts.isModuleBlock(scope) ||
-      ts.isCaseClause(scope) ||
-      ts.isDefaultClause(scope)
-    ) {
-      for (const stmt of scope.statements) {
-        if (ts.isVariableStatement(stmt)) {
-          const isConst =
-            (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0
-          for (const decl of stmt.declarationList.declarations) {
-            if (bindingPatternContainsIdentifier(decl.name, identifierName)) {
-              if (
-                ts.isIdentifier(decl.name) &&
-                decl.initializer &&
-                (!constOnly || isConst)
-              ) {
-                results.push(decl.initializer)
-              } else {
-                return results
-              }
-            }
-          }
-        }
-      }
-      if (results.length > 0) {
-        return results
-      }
-    }
-    scope = scope.parent
-  }
-  return results
-}
-
-function resolveMergePropsPropertyName(nameNode) {
-  const direct = getStaticPropertyName(nameNode)
-  if (direct !== null) {
-    return direct
-  }
-  if (ts.isComputedPropertyName(nameNode)) {
-    const inner = unwrapTypeExpressions(nameNode.expression)
-    if (ts.isIdentifier(inner)) {
-      const inits = resolveLexicalInitializersInScope(inner.text, inner, {
-        constOnly: true,
-      })
-      if (inits.length === 1) {
-        const unwrapped = unwrapTypeExpressions(inits[0])
-        if (
-          ts.isStringLiteral(unwrapped) ||
-          ts.isNoSubstitutionTemplateLiteral(unwrapped)
-        ) {
-          return unwrapped.text
-        }
-      }
-    }
-  }
-  return null
 }
 
 function isDefinitelyDefinedStyleExpr(rawExpr, seenIdentifiers = new Set()) {
@@ -1316,15 +1197,17 @@ function isDefinitelyDefinedStyleExpr(rawExpr, seenIdentifiers = new Set()) {
     expr.text !== "undefined" &&
     !seenIdentifiers.has(expr)
   ) {
-    const inits = resolveLexicalInitializersInScope(expr.text, expr, {
+    const bindings = resolveLexicalBindings(expr.text, expr, {
       constOnly: true,
     })
-    if (inits.length === 0) {
+    if (bindings.length === 0) {
       return false
     }
     const nextSeen = new Set(seenIdentifiers)
     nextSeen.add(expr)
-    return inits.every((init) => isDefinitelyDefinedStyleExpr(init, nextSeen))
+    return bindings.every(({ initializer }) =>
+      isDefinitelyDefinedStyleExpr(initializer, nextSeen),
+    )
   }
   return false
 }
@@ -1407,15 +1290,17 @@ function isDefinitelyDefinedScalarExpr(rawExpr, seenIdentifiers = new Set()) {
     expr.text !== "undefined" &&
     !seenIdentifiers.has(expr)
   ) {
-    const inits = resolveLexicalInitializersInScope(expr.text, expr, {
+    const bindings = resolveLexicalBindings(expr.text, expr, {
       constOnly: true,
     })
-    if (inits.length === 0) {
+    if (bindings.length === 0) {
       return false
     }
     const nextSeen = new Set(seenIdentifiers)
     nextSeen.add(expr)
-    return inits.every((init) => isDefinitelyDefinedScalarExpr(init, nextSeen))
+    return bindings.every(({ initializer }) =>
+      isDefinitelyDefinedScalarExpr(initializer, nextSeen),
+    )
   }
   return false
 }
@@ -1450,7 +1335,7 @@ function checkMergePropsObjectForGuardedKeys(
       continue
     }
     if (ts.isPropertyAssignment(prop)) {
-      const keyName = resolveMergePropsPropertyName(prop.name)
+      const keyName = resolveLexicalPropertyName(prop.name)
       if (keyName === null || !isGuardedMergePropsKey(keyName)) {
         continue
       }
@@ -1500,8 +1385,8 @@ export function validateNoMergePropsUndefinedKeys(
     if (ts.isIdentifier(expr) && !seenIdentifiers.has(expr)) {
       const nextSeen = new Set(seenIdentifiers)
       nextSeen.add(expr)
-      for (const init of resolveLexicalInitializersInScope(expr.text, expr)) {
-        inspectMergePropsExpr(init, nextSeen)
+      for (const { initializer } of resolveLexicalBindings(expr.text, expr)) {
+        inspectMergePropsExpr(initializer, nextSeen)
       }
     }
   }
@@ -1522,11 +1407,11 @@ export function validateNoMergePropsUndefinedKeys(
             inspectMergePropsExpr(elem)
           }
         } else if (ts.isIdentifier(firstArg)) {
-          for (const init of resolveLexicalInitializersInScope(
+          for (const { initializer } of resolveLexicalBindings(
             firstArg.text,
             firstArg,
           )) {
-            const unwrappedInit = unwrapTypeExpressions(init)
+            const unwrappedInit = unwrapTypeExpressions(initializer)
             if (ts.isArrayLiteralExpression(unwrappedInit)) {
               for (const elem of unwrappedInit.elements) {
                 inspectMergePropsExpr(elem)
@@ -1553,158 +1438,6 @@ function isInsetPaddingBottomToken(token, { requireVariant = false } = {}) {
   }
   const value = match[1] ?? match[2] ?? ""
   return PICKER_INSET_VALUE_RE.test(value)
-}
-
-function collectLexicalClassTextNodes(rawExpr, visited = new Set()) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr)) {
-    return []
-  }
-
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
-    return [{ text: expr.text, chunkNode: expr }]
-  }
-
-  if (ts.isTemplateExpression(expr)) {
-    const entries = [{ text: expr.head.text, chunkNode: expr.head }]
-    for (const span of expr.templateSpans) {
-      entries.push(...collectLexicalClassTextNodes(span.expression, visited))
-      entries.push({ text: span.literal.text, chunkNode: span.literal })
-    }
-    return entries
-  }
-
-  if (ts.isIdentifier(expr)) {
-    const initializers = resolveLexicalInitializersInScope(expr.text, expr)
-    if (initializers.length === 0) {
-      return []
-    }
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    const entries = []
-    for (const init of initializers) {
-      entries.push(...collectLexicalClassTextNodes(init, nextVisited))
-    }
-    return entries
-  }
-
-  if (ts.isConditionalExpression(expr)) {
-    return [
-      ...collectLexicalClassTextNodes(expr.whenTrue, visited),
-      ...collectLexicalClassTextNodes(expr.whenFalse, visited),
-    ]
-  }
-
-  if (ts.isBinaryExpression(expr)) {
-    const op = expr.operatorToken.kind
-    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return collectLexicalClassTextNodes(expr.right, visited)
-    }
-    if (
-      op === ts.SyntaxKind.BarBarToken ||
-      op === ts.SyntaxKind.QuestionQuestionToken ||
-      op === ts.SyntaxKind.PlusToken
-    ) {
-      return [
-        ...collectLexicalClassTextNodes(expr.left, visited),
-        ...collectLexicalClassTextNodes(expr.right, visited),
-      ]
-    }
-    return []
-  }
-
-  if (ts.isArrayLiteralExpression(expr)) {
-    const entries = []
-    for (const elem of expr.elements) {
-      entries.push(...collectLexicalClassTextNodes(elem, visited))
-    }
-    return entries
-  }
-
-  if (ts.isCallExpression(expr)) {
-    const entries = []
-    for (const arg of expr.arguments) {
-      entries.push(...collectLexicalClassTextNodes(arg, visited))
-    }
-    return entries
-  }
-
-  if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    if (!ts.isBlock(expr.body)) {
-      return collectLexicalClassTextNodes(expr.body, nextVisited)
-    }
-    const entries = []
-    for (const retExpr of collectReturnExpressions(expr.body)) {
-      entries.push(...collectLexicalClassTextNodes(retExpr, nextVisited))
-    }
-    return entries
-  }
-
-  if (ts.isObjectLiteralExpression(expr)) {
-    const entries = []
-    for (const prop of expr.properties) {
-      if (ts.isPropertyAssignment(prop)) {
-        const keyText = getStaticPropertyName(prop.name)
-        if (keyText !== null) {
-          entries.push({ text: keyText, chunkNode: prop.name })
-        }
-      }
-    }
-    return entries
-  }
-
-  return []
-}
-
-function collectSpreadObjects(rawExpr, visited = new Set()) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr)) {
-    return []
-  }
-  if (ts.isObjectLiteralExpression(expr)) {
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    const objs = [expr]
-    for (const prop of expr.properties) {
-      if (ts.isSpreadAssignment(prop)) {
-        objs.push(...collectSpreadObjects(prop.expression, nextVisited))
-      }
-    }
-    return objs
-  }
-  if (ts.isIdentifier(expr)) {
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    const objs = []
-    for (const init of resolveLexicalInitializersInScope(expr.text, expr)) {
-      objs.push(...collectSpreadObjects(init, nextVisited))
-    }
-    return objs
-  }
-  if (ts.isConditionalExpression(expr)) {
-    return [
-      ...collectSpreadObjects(expr.whenTrue, visited),
-      ...collectSpreadObjects(expr.whenFalse, visited),
-    ]
-  }
-  if (ts.isBinaryExpression(expr)) {
-    const op = expr.operatorToken.kind
-    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return collectSpreadObjects(expr.right, visited)
-    }
-    if (
-      op === ts.SyntaxKind.BarBarToken ||
-      op === ts.SyntaxKind.QuestionQuestionToken
-    ) {
-      return [
-        ...collectSpreadObjects(expr.left, visited),
-        ...collectSpreadObjects(expr.right, visited),
-      ]
-    }
-  }
-  return []
 }
 
 export function validatePickerZoneNoInsetOverride(

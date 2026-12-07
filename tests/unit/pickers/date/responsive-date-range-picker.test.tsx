@@ -433,4 +433,105 @@ describe("ResponsiveDateRangePicker SSR", () => {
     expect(typeof capturedHook!.actions.commit).toBe("function")
     expect(typeof capturedHook!.actions.setMonth).toBe("function")
   })
+
+  it("emits data-required on button Trigger (avoiding invalid aria-required on role=button), emits aria-required on combobox-role Trigger, forwards root ARIA attributes with trigger precedence, and accepts cancelable onValueChange", () => {
+    const requiredButtonHtml = renderToString(
+      <ResponsiveDateRangePicker
+        required
+        aria-label="Stay dates"
+        aria-labelledby="stay-label"
+        aria-describedby="stay-hint"
+        onValueChange={() => false}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(requiredButtonHtml).toContain('data-required=""')
+    expect(requiredButtonHtml).not.toContain('aria-required="true"')
+    expect(requiredButtonHtml).toContain('aria-label="Stay dates"')
+    expect(requiredButtonHtml).toContain('aria-labelledby="stay-label"')
+    expect(requiredButtonHtml).toContain('aria-describedby="stay-hint"')
+
+    const comboboxRoleHtml = renderToString(
+      <ResponsiveDateRangePicker required>
+        <ResponsiveDateRangePickerTrigger
+          role="combobox"
+          render={<Button variant="outline" />}
+        >
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(comboboxRoleHtml).toContain('aria-required="true"')
+    expect(comboboxRoleHtml).toContain('data-required=""')
+
+    const overrideHtml = renderToString(
+      <ResponsiveDateRangePicker
+        required
+        aria-label="Root range label"
+        aria-labelledby="root-range-labelled"
+        aria-describedby="root-range-described"
+      >
+        <ResponsiveDateRangePickerTrigger
+          role="combobox"
+          render={<Button variant="outline" />}
+          aria-required={false}
+          aria-label="Trigger range label"
+          aria-labelledby="trigger-range-labelled"
+          aria-describedby="trigger-range-described"
+        >
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(overrideHtml).toContain('aria-required="false"')
+    expect(overrideHtml).toContain('data-required=""')
+    expect(overrideHtml).toContain('aria-label="Trigger range label"')
+    expect(overrideHtml).toContain('aria-labelledby="trigger-range-labelled"')
+    expect(overrideHtml).toContain('aria-describedby="trigger-range-described"')
+    expect(overrideHtml).not.toContain("Root range label")
+  })
+
+  it("elides sr-only PickerFormField proxies on unowned ResponsiveDateRangePicker and mounts them when owned or partially selected", () => {
+    const unownedHtml = renderToString(
+      <ResponsiveDateRangePicker>
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(unownedHtml).not.toContain(
+      'data-slot="date-range-picker-field-from"',
+    )
+    expect(unownedHtml).not.toContain('data-slot="date-range-picker-field-to"')
+    expect(unownedHtml).not.toContain("<input")
+
+    const namedHtml = renderToString(
+      <ResponsiveDateRangePicker startName="from" endName="to">
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+      </ResponsiveDateRangePicker>,
+    )
+    expect(namedHtml).toContain('data-slot="date-range-picker-field-from"')
+    expect(namedHtml).toContain('data-slot="date-range-picker-field-to"')
+
+    const partialHtml = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={{ from: new Date(2026, 6, 10), to: undefined }}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+      </ResponsiveDateRangePicker>,
+    )
+    expect(partialHtml).toContain('data-slot="date-range-picker-field-from"')
+    expect(partialHtml).toContain('data-slot="date-range-picker-field-to"')
+  })
 })

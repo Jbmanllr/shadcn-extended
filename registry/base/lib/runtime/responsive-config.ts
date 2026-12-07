@@ -1,11 +1,6 @@
-import {
-  ssrInputCapability,
-  type InputCapability,
-} from "@/lib/input-capability-context"
-
 export type EdgeDirection = "bottom" | "top" | "left" | "right"
 
-export type { InputCapability }
+export type InputCapability = "fine" | "coarse"
 
 /**
  * Canonical Tailwind CSS v4 breakpoints declared in ascending order.
@@ -64,9 +59,10 @@ export const responsiveConfig = {
   },
   ssrBreakpoint: "md",
   /**
-   * Shared single source of truth from `@/lib/input-capability-context`
-   * so editing `ssrInputCapability` applies identically with or without `<ResponsiveProvider>`
-   * while keeping `input-capability-context` a zero-dependency leaf.
+   * Single source of truth for the deterministic SSR Input Capability default
+   * (`"fine"` | `"coarse"`), consumed by `input-capability-context` and
+   * `<ResponsiveProvider>` so editing this file applies everywhere while
+   * keeping `responsive-config` 100% pure RSC-safe TypeScript.
    */
-  ssrInputCapability,
+  ssrInputCapability: "fine",
 } as const satisfies ResponsiveConfig

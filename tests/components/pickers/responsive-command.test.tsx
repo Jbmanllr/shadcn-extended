@@ -7,7 +7,7 @@ import { page, userEvent } from "vitest/browser"
 
 import {
   ResponsiveCommand,
-  ResponsiveCommandBreadcrumb,
+  ResponsiveCommandCollection,
   ResponsiveCommandEmpty,
   ResponsiveCommandFooter,
   ResponsiveCommandGroup,
@@ -15,15 +15,24 @@ import {
   ResponsiveCommandItem,
   ResponsiveCommandList,
   ResponsiveCommandLoading,
-  ResponsiveCommandPage,
-  ResponsiveCommandPageTrigger,
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
+  useCommandActions,
+  useCommandFilteredItems,
+  useCommandMeta,
   useResponsiveCommand,
 } from "@/components/ui/responsive-command"
-import { useCommandActions } from "@/components/ui/responsive-command-core"
+import {
+  ResponsiveCommandBreadcrumb,
+  ResponsiveCommandDialog,
+  ResponsiveCommandDialogContent,
+  ResponsiveCommandPage,
+  ResponsiveCommandPageTrigger,
+  useCommandPagesActions,
+} from "@/components/ui/responsive-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
+import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -42,6 +51,7 @@ function EmbeddedCommandHarness({
   loading = false,
   shouldFilter = true,
   virtualized = false,
+  highlightItemOnHover,
   filter,
   defaultValue = "",
 }: {
@@ -49,6 +59,7 @@ function EmbeddedCommandHarness({
   readonly loading?: boolean
   readonly shouldFilter?: boolean
   readonly virtualized?: boolean
+  readonly highlightItemOnHover?: boolean
   readonly filter?: (
     value: string,
     search: string,
@@ -62,6 +73,7 @@ function EmbeddedCommandHarness({
         defaultValue={defaultValue}
         shouldFilter={shouldFilter}
         virtualized={virtualized}
+        highlightItemOnHover={highlightItemOnHover}
         filter={filter}
       >
         <ResponsiveCommandInput
@@ -376,7 +388,7 @@ describe("ResponsiveCommand", () => {
 
     const coarseView = await render(
       <ResponsiveProvider inputCapability="coarse">
-        <EmbeddedCommandHarness />
+        <EmbeddedCommandHarness highlightItemOnHover={false} />
       </ResponsiveProvider>,
     )
     await nextFrames(3)
@@ -392,7 +404,7 @@ describe("ResponsiveCommand", () => {
     expect(getComputedStyle(coarseShortcut).display).toBe("none")
     expect(getComputedStyle(coarseFooter).display).toBe("none")
 
-    // Hovering an item under coarse inputCapability must not highlight it.
+    // Hovering an item with highlightItemOnHover={false} must not highlight it.
     const coarseProfileEl = page
       .getByTestId("item-profile")
       .element() as HTMLElement
@@ -406,6 +418,40 @@ describe("ResponsiveCommand", () => {
     expect(coarseProfileEl.hasAttribute("data-highlighted")).toBe(false)
 
     await coarseView.unmount()
+
+    // 3. ResponsiveCommandDialog automatically derives highlightItemOnHover={!isCoarse} from useInputCapability.
+    const coarseDialogView = await render(
+      <ResponsiveProvider inputCapability="coarse">
+        <ResponsiveCommandDialog defaultOpen responsive={{ base: "dialog" }}>
+          <ResponsiveCommandDialogContent>
+            <ResponsiveCommandInput placeholder="Search..." />
+            <ResponsiveCommandList>
+              <ResponsiveCommandItem value="first">First</ResponsiveCommandItem>
+              <ResponsiveCommandItem
+                data-testid="dialog-item-second"
+                value="second"
+              >
+                Second
+              </ResponsiveCommandItem>
+            </ResponsiveCommandList>
+          </ResponsiveCommandDialogContent>
+        </ResponsiveCommandDialog>
+      </ResponsiveProvider>,
+    )
+    await nextFrames(3)
+    const coarseDialogSecond = page
+      .getByTestId("dialog-item-second")
+      .element() as HTMLElement
+    coarseDialogSecond.dispatchEvent(
+      new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
+    )
+    coarseDialogSecond.dispatchEvent(
+      new MouseEvent("mousemove", { bubbles: true }),
+    )
+    await nextFrames(2)
+    expect(coarseDialogSecond.hasAttribute("data-highlighted")).toBe(false)
+
+    await coarseDialogView.unmount()
   })
 
   it("wires useCommandShortcut in real DOM with LIFO order and contenteditable suppression vs input allowance", async () => {
@@ -520,39 +566,43 @@ describe("ResponsiveCommand", () => {
       const [query, setQuery] = useState("")
       return (
         <main className="p-4">
-          <ResponsiveCommand
+          <ResponsiveCommandDialog
+            defaultOpen
+            responsive={{ base: "dialog" }}
             value={query}
             onValueChange={(next) => {
               changes.push(next)
               setQuery(next)
             }}
           >
-            <ResponsiveCommandInput
-              data-testid="ctrl-cmd-input"
-              placeholder="Search..."
-            />
-            <ResponsiveCommandBreadcrumb data-testid="ctrl-cmd-breadcrumb" />
-            <ResponsiveCommandList>
-              <ResponsiveCommandPage>
-                <ResponsiveCommandPageTrigger
-                  data-testid="ctrl-trigger-theme"
-                  page="theme"
-                  pageLabel="Theme"
-                  value="change theme"
-                >
-                  Change Theme
-                </ResponsiveCommandPageTrigger>
-              </ResponsiveCommandPage>
-              <ResponsiveCommandPage page="theme">
-                <ResponsiveCommandItem
-                  data-testid="ctrl-item-dark"
-                  value="dark"
-                >
-                  Dark
-                </ResponsiveCommandItem>
-              </ResponsiveCommandPage>
-            </ResponsiveCommandList>
-          </ResponsiveCommand>
+            <ResponsiveCommandDialogContent>
+              <ResponsiveCommandInput
+                data-testid="ctrl-cmd-input"
+                placeholder="Search..."
+              />
+              <ResponsiveCommandBreadcrumb data-testid="ctrl-cmd-breadcrumb" />
+              <ResponsiveCommandList>
+                <ResponsiveCommandPage>
+                  <ResponsiveCommandPageTrigger
+                    data-testid="ctrl-trigger-theme"
+                    page="theme"
+                    pageLabel="Theme"
+                    value="change theme"
+                  >
+                    Change Theme
+                  </ResponsiveCommandPageTrigger>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandItem
+                    data-testid="ctrl-item-dark"
+                    value="dark"
+                  >
+                    Dark
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
           <output data-testid="ctrl-query-output">{query}</output>
         </main>
       )
@@ -762,12 +812,17 @@ describe("ResponsiveCommand", () => {
 
   it("guards Backspace and embedded Escape against IME composition, keeps actions context stable, and avoids coarse touch focus ambush", async () => {
     const seenActions = new Set<unknown>()
+    const seenPageActions = new Set<unknown>()
 
     function ActionsStabilityProbe() {
       const actions = useCommandActions()
+      const pageActions = useCommandPagesActions()
       useEffect(() => {
         seenActions.add(actions)
       }, [actions])
+      useEffect(() => {
+        seenPageActions.add(pageActions)
+      }, [pageActions])
       return null
     }
 
@@ -775,53 +830,57 @@ describe("ResponsiveCommand", () => {
       const [tick, setTick] = useState(0)
       return (
         <main className="p-4">
-          <button
-            type="button"
-            data-testid="rerender-inline-handlers"
-            onClick={() => setTick((n) => n + 1)}
-          >
-            Rerender {tick}
-          </button>
-          <ResponsiveCommand
+          <ResponsiveCommandDialog
+            defaultOpen
+            responsive={{ base: "dialog" }}
             defaultPages={["theme"]}
             onValueChange={() => {}}
             onPagesChange={() => {}}
           >
-            <ActionsStabilityProbe />
-            <ResponsiveCommandInput
-              data-testid="hardening-input"
-              placeholder="Search..."
-            />
-            <ResponsiveCommandBreadcrumb />
-            <ResponsiveCommandList>
-              <ResponsiveCommandPage>
-                <ResponsiveCommandPageTrigger
-                  data-testid="hardening-page-trigger"
-                  page="theme"
-                  pageLabel="Theme"
-                >
-                  Theme
-                </ResponsiveCommandPageTrigger>
-              </ResponsiveCommandPage>
-              <ResponsiveCommandPage page="theme">
-                <ResponsiveCommandPageTrigger
-                  data-testid="hardening-nested-trigger"
-                  page="accent"
-                  pageLabel="Accent"
-                >
-                  Accent
-                </ResponsiveCommandPageTrigger>
-              </ResponsiveCommandPage>
-              <ResponsiveCommandPage page="accent">
-                <ResponsiveCommandItem
-                  data-testid="hardening-leaf"
-                  value="blue"
-                >
-                  Blue
-                </ResponsiveCommandItem>
-              </ResponsiveCommandPage>
-            </ResponsiveCommandList>
-          </ResponsiveCommand>
+            <ResponsiveCommandDialogContent>
+              <button
+                type="button"
+                data-testid="rerender-inline-handlers"
+                onClick={() => setTick((n) => n + 1)}
+              >
+                Rerender {tick}
+              </button>
+              <ActionsStabilityProbe />
+              <ResponsiveCommandInput
+                data-testid="hardening-input"
+                placeholder="Search..."
+              />
+              <ResponsiveCommandBreadcrumb />
+              <ResponsiveCommandList>
+                <ResponsiveCommandPage>
+                  <ResponsiveCommandPageTrigger
+                    data-testid="hardening-page-trigger"
+                    page="theme"
+                    pageLabel="Theme"
+                  >
+                    Theme
+                  </ResponsiveCommandPageTrigger>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandPageTrigger
+                    data-testid="hardening-nested-trigger"
+                    page="accent"
+                    pageLabel="Accent"
+                  >
+                    Accent
+                  </ResponsiveCommandPageTrigger>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="accent">
+                  <ResponsiveCommandItem
+                    data-testid="hardening-leaf"
+                    value="blue"
+                  >
+                    Blue
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
         </main>
       )
     }
@@ -829,12 +888,14 @@ describe("ResponsiveCommand", () => {
     const view = await render(<HardeningHarness />)
     await nextFrames(3)
 
-    // 1. Fresh inline onValueChange/onPagesChange handlers preserve ResponsiveCommandActionsContext identity
+    // 1. Fresh inline onValueChange/onPagesChange handlers preserve command and page actions identity
     expect(seenActions.size).toBe(1)
+    expect(seenPageActions.size).toBe(1)
     await userEvent.click(page.getByTestId("rerender-inline-handlers"))
     await userEvent.click(page.getByTestId("rerender-inline-handlers"))
     await nextFrames(2)
     expect(seenActions.size).toBe(1)
+    expect(seenPageActions.size).toBe(1)
 
     // 2. IME composition guards Backspace and embedded Escape from popping sub-pages
     const input = page
@@ -913,27 +974,34 @@ describe("ResponsiveCommand", () => {
 
     const view = await render(
       <main className="p-4">
-        <ResponsiveCommand pages={[]} onPagesChange={onPagesChange}>
-          <ResponsiveCommandInput
-            data-testid="declined-cmd-input"
-            placeholder="Search..."
-          />
-          <ResponsiveCommandList>
-            <ResponsiveCommandPage>
-              <ResponsiveCommandPageTrigger
-                data-testid="declined-push-theme"
-                page="theme"
-                pageLabel="Theme"
-                value="theme"
-              >
-                Theme
-              </ResponsiveCommandPageTrigger>
-            </ResponsiveCommandPage>
-            <ResponsiveCommandPage page="theme">
-              <ResponsiveCommandItem value="dark">Dark</ResponsiveCommandItem>
-            </ResponsiveCommandPage>
-          </ResponsiveCommandList>
-        </ResponsiveCommand>
+        <ResponsiveCommandDialog
+          defaultOpen
+          responsive={{ base: "dialog" }}
+          pages={[]}
+          onPagesChange={onPagesChange}
+        >
+          <ResponsiveCommandDialogContent>
+            <ResponsiveCommandInput
+              data-testid="declined-cmd-input"
+              placeholder="Search..."
+            />
+            <ResponsiveCommandList>
+              <ResponsiveCommandPage>
+                <ResponsiveCommandPageTrigger
+                  data-testid="declined-push-theme"
+                  page="theme"
+                  pageLabel="Theme"
+                  value="theme"
+                >
+                  Theme
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandPage>
+              <ResponsiveCommandPage page="theme">
+                <ResponsiveCommandItem value="dark">Dark</ResponsiveCommandItem>
+              </ResponsiveCommandPage>
+            </ResponsiveCommandList>
+          </ResponsiveCommandDialogContent>
+        </ResponsiveCommandDialog>
       </main>,
     )
 
@@ -948,6 +1016,443 @@ describe("ResponsiveCommand", () => {
     expect(onPagesChange).toHaveBeenCalledWith(["theme"])
     await expect.element(input).toHaveValue("the")
     await expect.element(page.getByTestId("declined-push-theme")).toBeVisible()
+
+    await view.unmount()
+  })
+
+  it("supports virtualized={true} with generic items, ResponsiveCommandCollection, keyboard navigation, and empty transitions", async () => {
+    interface ActionItem {
+      readonly id: string
+      readonly label: string
+    }
+
+    const ITEMS: readonly ActionItem[] = Array.from({ length: 12 }, (_, i) => ({
+      id: `action-${i}`,
+      label: `Action ${i}`,
+    }))
+    const onSelect = vi.fn()
+    const onHighlight = vi.fn()
+
+    function VirtualizedRows() {
+      const filtered = useCommandFilteredItems<ActionItem>()
+      return (
+        <ResponsiveCommandCollection>
+          {(item: ActionItem, index: number) => (
+            <ResponsiveCommandItem
+              key={item.id}
+              value={item}
+              index={index}
+              data-testid={`virt-item-${item.id}`}
+              data-filtered-count={filtered.length}
+              onSelect={onSelect}
+            >
+              {item.label}
+            </ResponsiveCommandItem>
+          )}
+        </ResponsiveCommandCollection>
+      )
+    }
+
+    function VirtualizedHarness() {
+      return (
+        <main className="mx-auto w-96 p-4">
+          <ResponsiveCommand<ActionItem>
+            virtualized
+            items={ITEMS}
+            itemToStringValue={(item) => item.label}
+            onItemHighlighted={onHighlight}
+          >
+            <ResponsiveCommandInput
+              data-testid="virt-input"
+              placeholder="Filter virtualized actions..."
+            />
+            <ResponsiveCommandList data-testid="virt-list">
+              <VirtualizedRows />
+            </ResponsiveCommandList>
+            <ResponsiveCommandEmpty data-testid="virt-empty">
+              No virtualized actions
+            </ResponsiveCommandEmpty>
+          </ResponsiveCommand>
+        </main>
+      )
+    }
+
+    const view = await render(<VirtualizedHarness />)
+    await nextFrames(3)
+
+    // Pre-measure / initial mount must NOT deadlock into data-empty!
+    const list = page.getByTestId("virt-list")
+    await expect.element(list).not.toHaveAttribute("data-empty")
+    await expect.element(page.getByTestId("virt-item-action-0")).toBeVisible()
+
+    const input = page.getByTestId("virt-input")
+    await userEvent.click(input)
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}")
+    await nextFrames(2)
+    expect(onSelect).toHaveBeenCalledWith(ITEMS[1])
+    expect(onHighlight).toHaveBeenCalled()
+
+    // Filtering down to zero matches flips data-empty and surfaces <Autocomplete.Status> empty state
+    await userEvent.type(input, "zzzz-no-match")
+    await nextFrames(3)
+    await expect.element(list).toHaveAttribute("data-empty", "")
+    await expect.element(page.getByTestId("virt-empty")).toBeVisible()
+
+    // Clearing restores items cleanly
+    await userEvent.clear(input)
+    await nextFrames(3)
+    await expect.element(list).not.toHaveAttribute("data-empty")
+
+    const axeResults = await runAxe(document.body)
+    expect(axeResults.violations).toEqual([])
+
+    await view.unmount()
+  })
+
+  it("resets stale activeIndex on sub-page switch and renders axe-clean Separator + Autocomplete.Status Empty/Loading", async () => {
+    const onSelect = vi.fn()
+
+    function SubpageHarness() {
+      const [loading, setLoading] = useState(false)
+      return (
+        <main className="mx-auto w-96 p-4">
+          <ResponsiveCommandDialog defaultOpen responsive={{ base: "dialog" }}>
+            <ResponsiveCommandDialogContent>
+              <button
+                type="button"
+                data-testid="toggle-cmd-loading"
+                onClick={() => setLoading((prev) => !prev)}
+              >
+                Toggle loading
+              </button>
+              <ResponsiveCommandInput
+                data-testid="subpage-input"
+                placeholder="Search..."
+              />
+              <ResponsiveCommandBreadcrumb />
+              <ResponsiveCommandList data-testid="subpage-list">
+                <ResponsiveCommandPage>
+                  <ResponsiveCommandGroup heading="Root">
+                    <ResponsiveCommandItem value="r0">
+                      Root 0
+                    </ResponsiveCommandItem>
+                    <ResponsiveCommandItem value="r1">
+                      Root 1
+                    </ResponsiveCommandItem>
+                    <ResponsiveCommandItem value="r2">
+                      Root 2
+                    </ResponsiveCommandItem>
+                    <ResponsiveCommandSeparator data-testid="subpage-sep" />
+                    <ResponsiveCommandPageTrigger
+                      data-testid="open-short-subpage"
+                      page="short"
+                      pageLabel="Short"
+                      value="short"
+                    >
+                      Open Short Page
+                    </ResponsiveCommandPageTrigger>
+                  </ResponsiveCommandGroup>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="short">
+                  <ResponsiveCommandItem
+                    data-testid="short-item-0"
+                    value="short-0"
+                    closeOnSelect={false}
+                    onSelect={onSelect}
+                  >
+                    Short 0
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+              {loading ? (
+                <ResponsiveCommandLoading
+                  label="Fetching items"
+                  data-testid="subpage-loading"
+                >
+                  Loading...
+                </ResponsiveCommandLoading>
+              ) : null}
+              <ResponsiveCommandEmpty data-testid="subpage-empty">
+                No matches
+              </ResponsiveCommandEmpty>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
+        </main>
+      )
+    }
+
+    const view = await render(<SubpageHarness />)
+    await nextFrames(3)
+
+    // Separator uses presentation role inside listbox so axe stays clean
+    const sep = page.getByTestId("subpage-sep")
+    await expect.element(sep).toHaveAttribute("role", "presentation")
+    await expect.element(sep).toHaveAttribute("aria-hidden", "true")
+
+    // Highlight index 3 ("Open Short Page") and enter the 1-item sub-page
+    const input = page.getByTestId("subpage-input")
+    await userEvent.click(input)
+    await userEvent.keyboard(
+      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}",
+    )
+    await nextFrames(4)
+
+    await expect.element(page.getByTestId("short-item-0")).toBeVisible()
+
+    // aria-activedescendant must never point to an unmounted root option
+    const activeDesc = (input.element() as HTMLInputElement).getAttribute(
+      "aria-activedescendant",
+    )
+    if (activeDesc) {
+      expect(document.getElementById(activeDesc)).not.toBeNull()
+    }
+
+    const axeResults = await runAxe(document.body)
+    expect(axeResults.violations).toEqual([])
+
+    // ArrowDown + Enter on the 1-item sub-page activates Short 0
+    await userEvent.keyboard("{ArrowDown}{Enter}")
+    await nextFrames(2)
+    expect(onSelect).toHaveBeenCalledWith("short-0")
+
+    // Indeterminate Loading mounts via Autocomplete.Status with role="status" + aria-label
+    await userEvent.click(page.getByTestId("toggle-cmd-loading"))
+    await nextFrames(2)
+    const loadingEl = page.getByTestId("subpage-loading")
+    await expect.element(loadingEl).toBeVisible()
+    await expect.element(loadingEl).toHaveAttribute("role", "status")
+    await expect
+      .element(loadingEl)
+      .toHaveAttribute("aria-label", "Fetching items")
+
+    await view.unmount()
+  })
+
+  it("blocks Base UI Enter during IME isComposing, guards Enter when empty, warns on items+static JSX, and isolates actions/meta/memoized items", async () => {
+    // 1. IME isComposing (with keyCode=13, not 229) calls preventBaseUIHandler() so Enter never selects highlighted item.
+    const imeSelected: string[] = []
+    const imeView = await render(
+      <EmbeddedCommandHarness
+        onSelect={(val) => {
+          imeSelected.push(val)
+        }}
+      />,
+    )
+    await nextFrames(3)
+
+    const imeInput = page
+      .getByTestId("command-input")
+      .element() as HTMLInputElement
+    await userEvent.click(page.getByTestId("command-input"))
+    await userEvent.type(page.getByTestId("command-input"), "cal")
+    await expect
+      .element(page.getByTestId("item-calendar"))
+      .toHaveAttribute("data-highlighted", "")
+
+    const composingEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 13,
+      which: 13,
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(composingEnter, "isComposing", { value: true })
+    imeInput.dispatchEvent(composingEnter)
+    await nextFrames(2)
+    expect(imeSelected).toEqual([])
+
+    // Empty filtered list strips aria-activedescendant and guards Enter from triggering stale selection.
+    await userEvent.type(page.getByTestId("command-input"), "zzz-no-match")
+    await expect
+      .element(page.getByTestId("command-list"))
+      .toHaveAttribute("data-empty", "")
+    expect(imeInput.getAttribute("aria-activedescendant")).toBeNull()
+    await userEvent.keyboard("{Enter}")
+    await nextFrames(2)
+    expect(imeSelected).toEqual([])
+    await imeView.unmount()
+
+    // 2. Passing `items` alongside static JSX ResponsiveCommandItem without ResponsiveCommandCollection emits dev warning & still filters.
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const staticItemsView = await render(
+      <main className="w-96 p-4">
+        <ResponsiveCommand items={["Calendar", "Settings"]}>
+          <ResponsiveCommandInput
+            data-testid="static-items-input"
+            placeholder="Search…"
+          />
+          <ResponsiveCommandList>
+            <ResponsiveCommandItem
+              data-testid="static-item-cal"
+              value="Calendar"
+            >
+              Calendar
+            </ResponsiveCommandItem>
+            <ResponsiveCommandItem
+              data-testid="static-item-set"
+              value="Settings"
+            >
+              Settings
+            </ResponsiveCommandItem>
+          </ResponsiveCommandList>
+        </ResponsiveCommand>
+      </main>,
+    )
+    await nextFrames(3)
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("ResponsiveCommandCollection"),
+    )
+    await userEvent.click(page.getByTestId("static-items-input"))
+    await userEvent.type(page.getByTestId("static-items-input"), "set")
+    await expect.element(page.getByTestId("static-item-set")).toBeVisible()
+    expect(document.querySelector('[data-testid="static-item-cal"]')).toBeNull()
+    await staticItemsView.unmount()
+
+    // 3. Typing does NOT re-render useCommandActions / useCommandMeta consumers or memoized items when shouldFilter={false}.
+    const commitCounts = { actions: 0, meta: 0, child: 0 }
+
+    function ActionsOnlyConsumer() {
+      useCommandActions()
+      useEffect(() => {
+        commitCounts.actions += 1
+      })
+      return null
+    }
+    function MetaOnlyConsumer() {
+      useCommandMeta()
+      useEffect(() => {
+        commitCounts.meta += 1
+      })
+      return null
+    }
+    function ItemLabelProbe({ text }: { readonly text: string }) {
+      useEffect(() => {
+        commitCounts.child += 1
+      })
+      return <span>{text}</span>
+    }
+
+    const isoView = await render(
+      <main className="w-96 p-4">
+        <ResponsiveCommand shouldFilter={false}>
+          <ActionsOnlyConsumer />
+          <MetaOnlyConsumer />
+          <ResponsiveCommandInput
+            data-testid="iso-cmd-input"
+            placeholder="Search…"
+          />
+          <ResponsiveCommandList>
+            <ResponsiveCommandItem value="alpha">
+              <ItemLabelProbe text="Alpha" />
+            </ResponsiveCommandItem>
+          </ResponsiveCommandList>
+        </ResponsiveCommand>
+      </main>,
+    )
+    await nextFrames(3)
+
+    const actionsBefore = commitCounts.actions
+    const metaBefore = commitCounts.meta
+    const childBefore = commitCounts.child
+    await userEvent.click(page.getByTestId("iso-cmd-input"))
+    await userEvent.type(page.getByTestId("iso-cmd-input"), "xyz")
+    await nextFrames(2)
+    expect(commitCounts.actions).toBe(actionsBefore)
+    expect(commitCounts.meta).toBe(metaBefore)
+    expect(commitCounts.child).toBe(childBefore)
+    await isoView.unmount()
+
+    // 4. Coarse pointer shorter sub-page switch resyncs activeIndex to 0 without open ping-pong or input blur.
+    await emulateCoarseTouch(390, 844, {
+      setViewport: false,
+      settleFrames: 0,
+    })
+    const coarseSelected: string[] = []
+    const coarseSubpageView = await render(
+      <ResponsiveProvider inputCapability="coarse">
+        <ResponsiveCommandDialog defaultOpen responsive={{ base: "dialog" }}>
+          <ResponsiveCommandDialogContent>
+            <ResponsiveCommandInput
+              data-testid="coarse-sub-input"
+              placeholder="Search…"
+            />
+            <ResponsiveCommandList>
+              <ResponsiveCommandPage>
+                <ResponsiveCommandItem value="r0">Root 0</ResponsiveCommandItem>
+                <ResponsiveCommandItem value="r1">Root 1</ResponsiveCommandItem>
+                <ResponsiveCommandPageTrigger
+                  data-testid="coarse-open-short"
+                  page="short"
+                  value="short"
+                >
+                  Open Short
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandPage>
+              <ResponsiveCommandPage page="short">
+                <ResponsiveCommandItem
+                  data-testid="coarse-short-0"
+                  value="short-0"
+                  closeOnSelect={false}
+                  onSelect={(val) => coarseSelected.push(val)}
+                >
+                  Short 0
+                </ResponsiveCommandItem>
+              </ResponsiveCommandPage>
+            </ResponsiveCommandList>
+          </ResponsiveCommandDialogContent>
+        </ResponsiveCommandDialog>
+      </ResponsiveProvider>,
+    )
+    await nextFrames(3)
+
+    const coarseInput = page
+      .getByTestId("coarse-sub-input")
+      .element() as HTMLInputElement
+    coarseInput.focus()
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}")
+    await expect.element(page.getByTestId("coarse-short-0")).toBeVisible()
+    await nextFrames(2)
+
+    // Input stayed focused, aria-activedescendant points to mounted option 0, ArrowDown + Enter selects short-0.
+    expect(document.activeElement).toBe(coarseInput)
+    const activeId = coarseInput.getAttribute("aria-activedescendant")
+    expect(activeId).not.toBeNull()
+    expect(document.getElementById(activeId!)).toBe(
+      page.getByTestId("coarse-short-0").element(),
+    )
+    await userEvent.keyboard("{ArrowDown}{Enter}")
+    await nextFrames(2)
+    expect(coarseSelected).toEqual(["short-0"])
+    await coarseSubpageView.unmount()
+  })
+
+  it("renders expanded ResponsiveCommandDemo with loading, custom filter, and virtualized collection axe-clean", async () => {
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveCommandDemo />
+      </main>,
+    )
+    await nextFrames(3)
+
+    expect((await runAxe(document.body)).violations).toEqual([])
+    await userEvent.click(page.getByRole("button", { name: /Loading: idle/i }))
+    await expect
+      .element(page.getByRole("button", { name: /Loading: indeterminate/i }))
+      .toBeVisible()
+    await userEvent.click(
+      page.getByRole("button", { name: /Loading: indeterminate/i }),
+    )
+    await expect
+      .element(
+        page.getByRole("progressbar", { name: "Indexing inline commands" }),
+      )
+      .toBeVisible()
+    await userEvent.click(page.getByRole("button", { name: /Mode: items/i }))
+    await expect
+      .element(page.getByRole("button", { name: /Mode: filteredItems/i }))
+      .toBeVisible()
+    expect((await runAxe(document.body)).violations).toEqual([])
 
     await view.unmount()
   })

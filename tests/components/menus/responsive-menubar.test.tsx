@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { Profiler, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -35,6 +35,7 @@ import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runPortalAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
+  expectFocusRingUnclipped,
   isScrollUnlocked,
   nextFrames,
   resetEmulation,
@@ -228,9 +229,17 @@ describe("ResponsiveMenubar", () => {
     const defaultBtn = page.getByRole("button", { name: "App Menu" })
     await expect.element(defaultBtn).toBeVisible()
     expect(defaultBtn.element().querySelector("svg")).not.toBeNull()
-    expect(
-      defaultBtn.element().getBoundingClientRect().height,
-    ).toBeGreaterThanOrEqual(44)
+    // Fine pointer does not stamp an unsolicited 44px ::after hit-pad; coarse pointer expands ::after to >= 44x44px
+    const fineBtnAfter = getComputedStyle(defaultBtn.element(), "::after")
+    expect(fineBtnAfter.content).toBe("none")
+    if (await emulateCoarseTouch(375, 812)) {
+      const coarseBtnAfter = getComputedStyle(defaultBtn.element(), "::after")
+      expect(parseFloat(coarseBtnAfter.minHeight)).toBeGreaterThanOrEqual(44)
+      expect(parseFloat(coarseBtnAfter.minWidth)).toBeGreaterThanOrEqual(44)
+      await resetEmulation()
+      await page.viewport(375, 812)
+      await nextFrames(2)
+    }
 
     await defaultBtn.click()
     const drawerDialog = page.getByRole("dialog", { name: "App Menu" })
@@ -511,9 +520,8 @@ describe("ResponsiveMenubar", () => {
       document.querySelectorAll('[data-slot="sheet-content"]').length,
     ).toBe(1)
     expect(
-      document.querySelector<HTMLElement>(
-        '[data-slot="action-sheet-drilldown-root"]',
-      )?.hidden,
+      document.querySelector<HTMLElement>('[data-slot="drilldown-root"]')
+        ?.hidden,
     ).toBe(true)
 
     const depth1Axe = await runPortalAxe()
@@ -1509,7 +1517,7 @@ describe("ResponsiveMenubar", () => {
     expect(sheetRootFooter.getBoundingClientRect().height).toBe(0)
 
     const subHeader = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-sub-content"][data-active] [data-slot="action-sheet-sub-header"]',
+      '[data-slot="action-sheet-sub-content"][data-active] [data-drilldown-part="sub-header"]',
     )!
     const subHeaderRect = subHeader.getBoundingClientRect()
     const closeRect = sheetCloseBtn.getBoundingClientRect()
@@ -1672,5 +1680,305 @@ describe("ResponsiveMenubar", () => {
       .element(page.getByRole("button", { name: "Custom Launcher" }))
       .toHaveFocus()
     await drawerView.unmount()
+  })
+
+  it("handles blank menuLabel icon-only button, deterministic menu order on conditional mount/reorder, controlled Sheet drill-down, disabled ghost-reopen, and native reduced motion", async () => {
+    // 1. Blank menuLabel renders icon-only stock button with fallback aria-label and zero axe violations
+    await page.viewport(390, 844)
+    const blankLabelView = await render(
+      <main>
+        <ResponsiveMenubar responsive={{ base: "drawer" }} menuLabel="   ">
+          <ResponsiveMenubarHeader>
+            <ResponsiveMenubarTitle>Main Navigation</ResponsiveMenubarTitle>
+          </ResponsiveMenubarHeader>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </main>,
+    )
+    try {
+      const iconLauncher = page.getByRole("button", { name: "Menu" })
+      await expect.element(iconLauncher).toBeVisible()
+      expect(iconLauncher.element().querySelector("span")).toBeNull()
+      expect(
+        iconLauncher.element().querySelector('[data-icon="inline-start"]'),
+      ).toBeNull()
+      expect(iconLauncher.element().querySelector("svg")).not.toBeNull()
+      expect((await runPortalAxe()).violations).toEqual([])
+    } finally {
+      await blankLabelView.unmount()
+    }
+
+    // 2. Deterministic DOM & keyboard order on conditional mount and keyed reorder on Sheet
+    await page.viewport(700, 800)
+    function DynamicOrderMenubar() {
+      const [showEdit, setShowEdit] = useState(false)
+      const [keys, setKeys] = useState<readonly string[]>([
+        "Alpha",
+        "Beta",
+        "Gamma",
+      ])
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="toggle-edit-menu"
+            onClick={() => setShowEdit((prev) => !prev)}
+          >
+            Toggle Edit
+          </button>
+          <button
+            type="button"
+            data-testid="reorder-menus"
+            onClick={() => setKeys(["Gamma", "Alpha", "Beta"])}
+          >
+            Reorder
+          </button>
+          <ResponsiveMenubar
+            responsive={{ base: "sheet" }}
+            defaultOpen
+            modal={false}
+          >
+            <ResponsiveMenubarMenu>
+              <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+              <ResponsiveMenubarContent>
+                <ResponsiveMenubarItem>New</ResponsiveMenubarItem>
+              </ResponsiveMenubarContent>
+            </ResponsiveMenubarMenu>
+            {showEdit ? (
+              <ResponsiveMenubarMenu>
+                <ResponsiveMenubarTrigger>Edit</ResponsiveMenubarTrigger>
+                <ResponsiveMenubarContent>
+                  <ResponsiveMenubarItem>Undo</ResponsiveMenubarItem>
+                </ResponsiveMenubarContent>
+              </ResponsiveMenubarMenu>
+            ) : null}
+            <ResponsiveMenubarMenu>
+              <ResponsiveMenubarTrigger>View</ResponsiveMenubarTrigger>
+              <ResponsiveMenubarContent>
+                <ResponsiveMenubarItem>Zoom</ResponsiveMenubarItem>
+              </ResponsiveMenubarContent>
+            </ResponsiveMenubarMenu>
+            {keys.map((label) => (
+              <ResponsiveMenubarMenu key={label}>
+                <ResponsiveMenubarTrigger>{label}</ResponsiveMenubarTrigger>
+                <ResponsiveMenubarContent>
+                  <ResponsiveMenubarItem>{label} Item</ResponsiveMenubarItem>
+                </ResponsiveMenubarContent>
+              </ResponsiveMenubarMenu>
+            ))}
+          </ResponsiveMenubar>
+        </div>
+      )
+    }
+
+    const orderView = await render(<DynamicOrderMenubar />)
+    try {
+      const readLabels = () =>
+        Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '[data-slot="action-sheet-list"] [role="menuitem"]',
+          ),
+        ).map((el) => el.textContent?.trim())
+
+      await expect
+        .poll(readLabels)
+        .toEqual(["File", "View", "Alpha", "Beta", "Gamma"])
+
+      // Conditionally mount Edit between File and View -> exact order [File, Edit, View, ...]
+      ;(
+        page.getByTestId("toggle-edit-menu").element() as HTMLButtonElement
+      ).click()
+      await expect
+        .poll(readLabels)
+        .toEqual(["File", "Edit", "View", "Alpha", "Beta", "Gamma"])
+
+      // Verify ArrowDown follows exact visual/DOM order File -> Edit
+      const fileItem = page.getByRole("menuitem", { name: "File" })
+      ;(fileItem.element() as HTMLElement).focus()
+      await userEvent.keyboard("{ArrowDown}")
+      await expect
+        .element(page.getByRole("menuitem", { name: "Edit" }))
+        .toHaveFocus()
+
+      // Reorder keyed menus [Alpha, Beta, Gamma] -> [Gamma, Alpha, Beta]
+      ;(
+        page.getByTestId("reorder-menus").element() as HTMLButtonElement
+      ).click()
+      await expect
+        .poll(readLabels)
+        .toEqual(["File", "Edit", "View", "Gamma", "Alpha", "Beta"])
+    } finally {
+      await orderView.unmount()
+    }
+
+    // 3. Controlled open={true} Sheet preserves drill-down on ignored close and silently resets on open true -> false
+    const onMenuChange = vi.fn()
+    function ControlledMenubarSheet({ open }: { readonly open: boolean }) {
+      return (
+        <ResponsiveMenubar responsive={{ base: "sheet" }} open={open}>
+          <ResponsiveMenubarMenu onOpenChange={onMenuChange}>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem closeOnClick={false}>
+                New Tab
+              </ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      )
+    }
+    const ctrlView = await render(<ControlledMenubarSheet open={true} />)
+    try {
+      await page.getByRole("menuitem", { name: "File" }).click()
+      const newTab = page.getByRole("menuitem", { name: "New Tab" })
+      await expect.element(newTab).toBeVisible()
+      await page.getByRole("button", { name: "Close" }).click()
+      await nextFrames(2)
+      await expect.element(newTab).toBeVisible()
+      expect(onMenuChange).toHaveBeenCalledTimes(1)
+      await ctrlView.rerender(<ControlledMenubarSheet open={false} />)
+      await nextFrames(2)
+      expect(onMenuChange).toHaveBeenCalledTimes(1)
+    } finally {
+      await ctrlView.unmount()
+    }
+
+    // 4. Disabled ghost-reopen prevention on adapted Sheet
+    function DisabledMenubarHarness({
+      disabled,
+    }: {
+      readonly disabled: boolean
+    }) {
+      return (
+        <ResponsiveMenubar responsive={{ base: "sheet" }} disabled={disabled}>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>Ghost</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      )
+    }
+    const disabledView = await render(
+      <DisabledMenubarHarness disabled={false} />,
+    )
+    try {
+      await page.getByRole("button", { name: "Menu" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "File" }))
+        .toBeVisible()
+      await disabledView.rerender(<DisabledMenubarHarness disabled={true} />)
+      await expect
+        .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+        .toBeNull()
+      await disabledView.rerender(<DisabledMenubarHarness disabled={false} />)
+      await nextFrames(3)
+      expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+    } finally {
+      await disabledView.unmount()
+    }
+
+    // 5. Native MenubarContent & MenubarSubContent include motion-reduce:animate-none
+    await page.viewport(1200, 800)
+    const nativeMotionView = await render(
+      <ResponsiveMenubar responsive={{ base: "menubar" }}>
+        <ResponsiveMenubarMenu>
+          <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+          <ResponsiveMenubarContent>
+            <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            <ResponsiveMenubarSub>
+              <ResponsiveMenubarSubTrigger>Share</ResponsiveMenubarSubTrigger>
+              <ResponsiveMenubarSubContent>
+                <ResponsiveMenubarItem>Link</ResponsiveMenubarItem>
+              </ResponsiveMenubarSubContent>
+            </ResponsiveMenubarSub>
+          </ResponsiveMenubarContent>
+        </ResponsiveMenubarMenu>
+      </ResponsiveMenubar>,
+    )
+    try {
+      await page.getByRole("menuitem", { name: "File" }).click()
+      const contentEl = document.querySelector<HTMLElement>(
+        '[data-slot="menubar-content"]',
+      )!
+      expect(contentEl).not.toBeNull()
+      expect(contentEl.className).toContain("motion-reduce:animate-none")
+      await userEvent.hover(page.getByRole("menuitem", { name: "Share" }))
+      await expect
+        .element(page.getByRole("menuitem", { name: "Link" }))
+        .toBeVisible()
+      const subContentEl = document.querySelector<HTMLElement>(
+        '[data-slot="menubar-sub-content"]',
+      )!
+      expect(subContentEl.className).toContain("motion-reduce:animate-none")
+    } finally {
+      await nativeMotionView.unmount()
+    }
+  })
+
+  it("avoids parent bridge setState mount cascade on adapted Sheet and keeps DrilldownSubHeader Back focus ring unclipped with >= 44px hit target", async () => {
+    await page.viewport(700, 800)
+    const rootPhases: string[] = []
+    const view = await render(
+      <main>
+        <Profiler
+          id="menubar-sheet-bridge"
+          onRender={(_id, phase) => {
+            rootPhases.push(phase)
+          }}
+        >
+          <ResponsiveMenubar
+            responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+            menuLabel="Commands"
+          >
+            <ResponsiveMenubarMenu>
+              <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+              <ResponsiveMenubarContent>
+                <ResponsiveMenubarItem>Print…</ResponsiveMenubarItem>
+              </ResponsiveMenubarContent>
+            </ResponsiveMenubarMenu>
+          </ResponsiveMenubar>
+        </Profiler>
+      </main>,
+    )
+    try {
+      await page.getByRole("button", { name: "Commands" }).click()
+      await page.getByRole("menuitem", { name: "File" }).click()
+      const backBtn = page.getByRole("button", { name: "Back" })
+      await expect.element(backBtn).toBeVisible()
+      await nextFrames(4)
+      const backEl = backBtn.element() as HTMLElement
+      const subHeader = backEl.closest<HTMLElement>(
+        '[data-drilldown-part="sub-header"]',
+      )!
+      const titleEl = subHeader.querySelector<HTMLElement>(
+        '[data-drilldown-part="sub-title"]',
+      )!
+      const closeBtn = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-close"]',
+      )!
+      const backRect = backEl.getBoundingClientRect()
+      const headerRect = subHeader.getBoundingClientRect()
+      const titleRect = titleEl.getBoundingClientRect()
+      expect(backRect.left - headerRect.left).toBeGreaterThanOrEqual(11)
+      expect(backRect.top - headerRect.top).toBeGreaterThanOrEqual(7)
+      expect(titleRect.left - backRect.right).toBeGreaterThanOrEqual(7)
+      expect(titleRect.right).toBeLessThanOrEqual(
+        closeBtn.getBoundingClientRect().left + 1,
+      )
+      expectFocusRingUnclipped(backEl, 3)
+      const backAfter = getComputedStyle(backEl, "::after")
+      expect(parseFloat(backAfter.minHeight)).toBeGreaterThanOrEqual(44)
+      expect(parseFloat(backAfter.minWidth)).toBeGreaterThanOrEqual(44)
+      expect(rootPhases.filter((p) => p === "mount")).toHaveLength(1)
+    } finally {
+      await view.unmount()
+    }
   })
 })

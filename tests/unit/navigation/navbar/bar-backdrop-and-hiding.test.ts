@@ -1,3 +1,4 @@
+import { compile } from "tailwindcss"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -203,15 +204,140 @@ describe("bar-backdrop horizontal pill grid track morphing", () => {
 
     // Unconditional grid track stays minmax(0,1fr) without snapping px-(--navbar-pill-gutter)
     expect(fullClasses).toContain("grid-cols-[auto_minmax(0,1fr)_0px_auto]")
-    expect(pillClasses).toContain("grid-cols-[auto_minmax(0,1fr)_0px_auto]")
-    expect(pillClasses.split(/\s+/)).not.toContain(
+    const pillTokens = pillClasses.split(/\s+/)
+    expect(pillTokens).toContain(
+      "[:where(&)]:grid-cols-[auto_minmax(0,1fr)_0px_auto]",
+    )
+    expect(pillTokens).not.toContain("grid-cols-[auto_minmax(0,1fr)_0px_auto]")
+    expect(pillTokens).not.toContain(
       "grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
     )
-    expect(pillClasses.split(/\s+/)).not.toContain("px-(--navbar-pill-gutter)")
-    // Horizontal sibling accessories still engage paired pill-hugging track sizing via :has()
-    expect(pillClasses).toContain(
-      "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
+    expect(pillTokens).not.toContain("px-(--navbar-pill-gutter)")
+    // Horizontal sibling accessories engage paired pill-hugging track sizing via
+    // a compact 4-clause pure-CSS zero-specificity `:where(&:has(...:is(...)))`
+    // variant (0 SSR CLS, no JS ref callback, and consumer `cn()` utilities win).
+    const horizontalAccessoryVariant =
+      "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]"
+    expect(pillTokens).toContain(
+      `${horizontalAccessoryVariant}:px-(--navbar-pill-gutter)`,
     )
+    expect(pillTokens).toContain(`${horizontalAccessoryVariant}:justify-center`)
+    expect(pillTokens).toContain(
+      `${horizontalAccessoryVariant}:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]`,
+    )
+    expect(pillTokens).toContain(
+      `${horizontalAccessoryVariant}:[--navbar-pill-content-gutter:0px]`,
+    )
+    expect(pillClasses).not.toContain("data-[has-horizontal-accessory]")
+    expect(pillClasses).not.toContain(
+      "has-[>[data-slot=navbar-accessory][data-placement=",
+    )
+
+    const bottomPillClasses = getNavbarTrackLayoutClasses(
+      {
+        edge: "bottom",
+        behavior: "pinned",
+        flow: "overlay",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "pill",
+      false,
+      true,
+    )
+    expect(bottomPillClasses.split(/\s+/)).toContain(
+      `${horizontalAccessoryVariant}:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]`,
+    )
+
+    const bottomMinimizedClasses = getNavbarTrackLayoutClasses(
+      {
+        edge: "bottom",
+        behavior: "minimizable",
+        flow: "overlay",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "pill",
+      true,
+      true,
+    )
+    expect(bottomMinimizedClasses).toContain(
+      "has-[>[data-slot=navbar-accessory]]:grid-cols-[auto_auto_auto_auto]",
+    )
+    expect(bottomMinimizedClasses).toContain(
+      "has-[>[data-slot=navbar-accessory]]:px-(--navbar-pill-gutter)",
+    )
+    expect(bottomMinimizedClasses).toContain(
+      "has-[>[data-slot=navbar-accessory]]:justify-center",
+    )
+    expect(bottomMinimizedClasses).toContain(
+      "has-[>[data-slot=navbar-accessory]]:[--navbar-pill-content-gutter:0px]",
+    )
+  })
+
+  it("compiles horizontal pill accessory grid rules at (0,0,0) specificity in deterministic Tailwind v4 cascade order below consumer utilities", async () => {
+    const safeArea = { top: false, bottom: false, left: false, right: false }
+    const pillTokens = getNavbarTrackLayoutClasses(
+      {
+        edge: "bottom",
+        behavior: "pinned",
+        flow: "overlay",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "pill",
+      false,
+      true,
+    ).split(/\s+/)
+    const consumerOverrides = [
+      "px-6",
+      "justify-between",
+      "grid-cols-2",
+      "[--navbar-pill-content-gutter:12px]",
+    ]
+    const compiler = await compile(
+      "@theme { --spacing: 0.25rem; } @tailwind utilities;",
+    )
+    const forwardCss = compiler.build([...pillTokens, ...consumerOverrides])
+    const reversedCss = compiler.build(
+      [...pillTokens, ...consumerOverrides].reverse(),
+    )
+
+    for (const css of [forwardCss, reversedCss]) {
+      const baseGridMatch =
+        /:where\([^{]*grid-cols-\\\[auto_minmax\\\(0\\,1fr\\\)_0px_auto\\\]\)\s*\{/.exec(
+          css,
+        )
+      const accessoryGridMatch =
+        /:where\([^{]*grid-cols-\\\[auto_minmax\\\(0\\,var\\\(--navbar-pill-max-width\\\)\\\)_0px_auto\\\]:has\(\s*>\s*\[data-slot=navbar-accessory\]:is\(\[data-placement=leading\],\s*\[data-placement=trailing\]\)\)\)\s*\{/.exec(
+          css,
+        )
+      expect(baseGridMatch).not.toBeNull()
+      expect(accessoryGridMatch).not.toBeNull()
+      expect(accessoryGridMatch!.index).toBeGreaterThan(baseGridMatch!.index)
+
+      // All four accessory overrides are wrapped in :where(...) => (0,0,0) specificity
+      expect(css).toMatch(
+        /:where\([^{]*px-\\\(--navbar-pill-gutter\\\):has\([^)]*:is\(\[data-placement=leading\],\s*\[data-placement=trailing\]\)\)\)\s*\{/,
+      )
+      expect(css).toMatch(
+        /:where\([^{]*justify-center:has\([^)]*:is\(\[data-placement=leading\],\s*\[data-placement=trailing\]\)\)\)\s*\{/,
+      )
+      expect(css).toMatch(
+        /:where\([^{]*--navbar-pill-content-gutter\\:0px\\\]:has\([^)]*:is\(\[data-placement=leading\],\s*\[data-placement=trailing\]\)\)\)\s*\{/,
+      )
+
+      // Consumer single-class overrides stay at (0,1,0) specificity outside :where(...)
+      expect(css).toMatch(/^\.px-6\s*\{/m)
+      expect(css).toMatch(/^\.justify-between\s*\{/m)
+      expect(css).toMatch(/^\.grid-cols-2\s*\{/m)
+      expect(css).toMatch(
+        /^\.\\\[--navbar-pill-content-gutter\\:12px\\\]\s*\{/m,
+      )
+    }
   })
 
   it("emits static Tailwind v4 safe-area track-width utilities on inline left and right rails", () => {

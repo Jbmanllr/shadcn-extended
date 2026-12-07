@@ -2,8 +2,8 @@
 
 import {
   createContext,
-  use,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -13,7 +13,6 @@ import {
   type Ref,
   type RefObject,
 } from "react"
-import { createPortal } from "react-dom"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
@@ -21,22 +20,27 @@ import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { type Button, buttonVariants } from "@/components/ui/button"
-import { DrawerHeader } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import {
   DEFAULT_OVERLAY_CLOSE_ICON,
+  OVERLAY_CLOSE_CLEARANCE_CLASS,
+  OverlaySlotsProvider,
   ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayRoot,
   ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
   createOverlayChangeEventDetails,
-  resolveAndFocusTarget,
+  resolveAdaptedPointerDismissal,
   resolveForcedNativeNonModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useNativeOverlayLifecycle,
+  useNonModalFocusRestoration,
+  useOverlaySlotActions,
+  useOverlaySlotElements,
   useResponsiveOverlayController,
   useSyncedRenderElementId,
   useTitleRegistry,
@@ -47,13 +51,17 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { SheetHeader } from "@/components/ui/sheet"
 import { useVirtualKeyboard } from "@/hooks/use-virtual-keyboard"
 import {
   isEditableEventTarget,
   useCommandShortcut,
 } from "@/lib/keyboard-shortcut-store"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import {
+  renderInOptionalSlot,
+  useRequiredContext,
+  useSlotRegistrationCounter,
+} from "@/lib/react-utils"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   resolveSurfaceEdge,
   type Breakpoint,
@@ -105,21 +113,6 @@ const DEFAULT_INPUT_RENDER = <Input />
 const ACTION_BAR_TOUCH_TARGET_CLASS =
   "relative after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-[''] data-[surface=drawer]:after:content-[''] data-[surface=sheet]:after:content-['']"
 
-function isFocusableExternalElement(
-  target: EventTarget | null,
-  barElement: HTMLElement | null,
-): target is HTMLElement {
-  if (!(target instanceof HTMLElement)) {
-    return false
-  }
-  const doc = target.ownerDocument
-  return (
-    target !== doc.body &&
-    target !== doc.documentElement &&
-    (barElement === null || !barElement.contains(target))
-  )
-}
-
 function isExternalEditableElement(
   target: EventTarget | null,
   barElement: HTMLElement | null,
@@ -165,12 +158,7 @@ interface ResponsiveActionBarActionsValue {
   ) => boolean
   readonly setOverflowOpen: (overflowId: string, open: boolean) => void
   readonly hasOpenOverflow: () => boolean
-}
-
-interface ResponsiveActionBarSlotsValue {
-  readonly leadingSlot: HTMLDivElement | null
-  readonly registerTitle: (id?: string) => () => void
-  readonly registerLeading: () => () => void
+  readonly announceSelectionCount: (message: string) => void
 }
 
 const ResponsiveActionBarOpenContext = createContext<boolean | null>(null)
@@ -178,37 +166,29 @@ const ResponsiveActionBarConfigContext =
   createContext<ResponsiveActionBarConfigValue | null>(null)
 const ResponsiveActionBarActionsContext =
   createContext<ResponsiveActionBarActionsValue | null>(null)
-const ResponsiveActionBarSlotsContext =
-  createContext<ResponsiveActionBarSlotsValue | null>(null)
 
 function useResponsiveActionBarOpen(): boolean {
-  const open = use(ResponsiveActionBarOpenContext)
-  if (open === null) {
-    throw new Error(
-      "ResponsiveActionBar parts must be used within <ResponsiveActionBar>.",
-    )
-  }
-  return open
+  return useRequiredContext(
+    ResponsiveActionBarOpenContext,
+    "ResponsiveActionBar parts",
+    "<ResponsiveActionBar>",
+  )
 }
 
 export function useResponsiveActionBarConfig(): ResponsiveActionBarConfigValue {
-  const config = use(ResponsiveActionBarConfigContext)
-  if (config === null) {
-    throw new Error(
-      "ResponsiveActionBar parts must be used within <ResponsiveActionBar>.",
-    )
-  }
-  return config
+  return useRequiredContext(
+    ResponsiveActionBarConfigContext,
+    "ResponsiveActionBar parts",
+    "<ResponsiveActionBar>",
+  )
 }
 
 export function useResponsiveActionBarActions(): ResponsiveActionBarActionsValue {
-  const actions = use(ResponsiveActionBarActionsContext)
-  if (actions === null) {
-    throw new Error(
-      "ResponsiveActionBar parts must be used within <ResponsiveActionBar>.",
-    )
-  }
-  return actions
+  return useRequiredContext(
+    ResponsiveActionBarActionsContext,
+    "ResponsiveActionBar parts",
+    "<ResponsiveActionBar>",
+  )
 }
 
 export interface ResponsiveActionBarProps<
@@ -298,8 +278,10 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
   const edge = "edge" in resolved ? resolved.edge : undefined
   const resolvedModal = surface === "bar" ? false : controller.modal
 
-  // Persistent live-region announcements for 0 <-> N bar transitions (render-time
-  // state sync keeps SSR deterministic and avoids colliding with visible count text).
+  // Single persistent polite live region for all bar transitions (open,
+  // selection-count updates while open, and close) coalesced to at most one
+  // status mutation per commit (CODING_STANDARDS.md §3).
+  const announcementsEnabled = announcements !== false
   const openedAnnouncement =
     announcements === false
       ? ""
@@ -308,16 +290,57 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
     announcements === false
       ? ""
       : (announcements?.closed ?? DEFAULT_CLOSED_ANNOUNCEMENT)
-  const [prevOpenForLiveRegion, setPrevOpenForLiveRegion] = useState(
+  const liveRegionRef = useRef<HTMLSpanElement | null>(null)
+  const lastOpenRef = useRef(controller.open)
+  const openTransitionedRef = useRef(false)
+  const announcementsEnabledRef = useRef(announcementsEnabled)
+
+  useIsomorphicLayoutEffect(() => {
+    announcementsEnabledRef.current = announcementsEnabled
+    const prevOpen = lastOpenRef.current
+    lastOpenRef.current = controller.open
+
+    if (!announcementsEnabled) {
+      openTransitionedRef.current = false
+      return
+    }
+
+    if (prevOpen !== controller.open) {
+      openTransitionedRef.current = true
+      const liveRegion = liveRegionRef.current
+      if (liveRegion !== null) {
+        liveRegion.textContent = controller.open
+          ? openedAnnouncement
+          : closedAnnouncement
+      }
+    } else {
+      openTransitionedRef.current = false
+    }
+  }, [
+    announcementsEnabled,
+    closedAnnouncement,
     controller.open,
-  )
-  const [liveAnnouncement, setLiveAnnouncement] = useState("")
-  if (prevOpenForLiveRegion !== controller.open) {
-    setPrevOpenForLiveRegion(controller.open)
-    setLiveAnnouncement(
-      controller.open ? openedAnnouncement : closedAnnouncement,
-    )
-  }
+    openedAnnouncement,
+  ])
+
+  useEffect(() => {
+    openTransitionedRef.current = false
+  }, [controller.open])
+
+  const announceSelectionCount = useCallback((message: string) => {
+    if (
+      !announcementsEnabledRef.current ||
+      !lastOpenRef.current ||
+      openTransitionedRef.current ||
+      message.length === 0
+    ) {
+      return
+    }
+    const liveRegion = liveRegionRef.current
+    if (liveRegion !== null && liveRegion.textContent !== message) {
+      liveRegion.textContent = message
+    }
+  }, [])
 
   const openOverflowIdsRef = useRef<Set<string>>(new Set())
 
@@ -349,32 +372,15 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
     [controllerOnOpenChange],
   )
 
-  const openRef = useRef(controller.open)
-  useIsomorphicLayoutEffect(() => {
-    openRef.current = controller.open
-  }, [controller.open])
-
-  const barActions = useMemo<ResponsiveOverlayPrimitiveActions>(
-    () => ({
-      close() {
-        if (openRef.current) {
-          dismiss("imperative-action")
-        }
-      },
-      unmount() {
-        if (openRef.current) {
-          dismiss("imperative-action")
-        }
-      },
-    }),
-    [dismiss],
-  )
+  const handleNativeClose = useCallback(() => {
+    dismiss("imperative-action")
+  }, [dismiss])
 
   useNativeOverlayLifecycle({
     isNativeSurface: surface === "bar",
     open: controller.open,
     actionsRef: actionsRefProp,
-    nativeActions: barActions,
+    onClose: handleNativeClose,
     onOpenChangeComplete,
   })
 
@@ -391,35 +397,39 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
   )
 
   const actionsValue = useMemo<ResponsiveActionBarActionsValue>(
-    () => ({ dismiss, setOverflowOpen, hasOpenOverflow }),
-    [dismiss, hasOpenOverflow, setOverflowOpen],
+    () => ({
+      dismiss,
+      setOverflowOpen,
+      hasOpenOverflow,
+      announceSelectionCount,
+    }),
+    [announceSelectionCount, dismiss, hasOpenOverflow, setOverflowOpen],
   )
 
-  const resolvedDrawerDisablePointerDismissal =
-    drawerProps?.disablePointerDismissal ??
-    disablePointerDismissal ??
-    resolvedModal === false
-
-  const resolvedSheetDisablePointerDismissal =
-    sheetProps?.disablePointerDismissal ??
-    disablePointerDismissal ??
-    resolvedModal === false
+  const {
+    drawerDisablePointerDismissal: resolvedDrawerDisablePointerDismissal,
+    sheetDisablePointerDismissal: resolvedSheetDisablePointerDismissal,
+  } = resolveAdaptedPointerDismissal({
+    drawerDisablePointerDismissal: drawerProps?.disablePointerDismissal,
+    sheetDisablePointerDismissal: sheetProps?.disablePointerDismissal,
+    disablePointerDismissal,
+    modal: resolvedModal,
+  })
 
   return (
     <ResponsiveActionBarActionsContext value={actionsValue}>
       <ResponsiveActionBarConfigContext value={configValue}>
         <ResponsiveActionBarOpenContext value={controller.open}>
           <ResponsiveOverlayProvider value={controller.contextValue}>
-            {announcements !== false ? (
+            {announcementsEnabled ? (
               <span
+                ref={liveRegionRef}
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
                 data-slot="responsive-action-bar-live-region"
                 className="sr-only"
-              >
-                {liveAnnouncement}
-              </span>
+              />
             ) : null}
             {surface === "bar" ? (
               children
@@ -497,122 +507,21 @@ export function ResponsiveActionBarContent({
   const isOpen = useResponsiveActionBarOpen()
   const config = useResponsiveActionBarConfig()
   const actions = useResponsiveActionBarActions()
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const barElementRef = useRef<HTMLDivElement | null>(null)
   const mergedContentRef = useMergedRefs<HTMLDivElement>(barElementRef, ref)
   const titleRegistry = useTitleRegistry()
+  const leadingSlotCounter = useSlotRegistrationCounter()
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
-  const [leadingCount, setLeadingCount] = useState(0)
 
-  const registerLeading = useCallback(() => {
-    setLeadingCount((count) => count + 1)
-    return () => {
-      setLeadingCount((count) => Math.max(0, count - 1))
-    }
-  }, [])
-
-  const slotsContextValue = useMemo<ResponsiveActionBarSlotsValue>(
-    () => ({
-      leadingSlot,
-      registerTitle: titleRegistry.registerTitle,
-      registerLeading,
-    }),
-    [leadingSlot, registerLeading, titleRegistry.registerTitle],
-  )
-
-  const lastExternalFocusRef = useRef<HTMLElement | null>(null)
-  const focusInsideBarRef = useRef<boolean>(false)
-  const finalFocusPropRef = useRef(finalFocusProp)
-  useIsomorphicLayoutEffect(() => {
-    finalFocusPropRef.current = finalFocusProp
-  }, [finalFocusProp])
-
-  // Track the last external focused element before focus enters the bar so
-  // dismissing while focus is inside restores focus cleanly across all Surfaces.
-  const { hasOpenOverflow } = actions
-  useIsomorphicLayoutEffect(() => {
-    if (!isOpen || typeof document === "undefined") {
-      return
-    }
-    const barEl = barElementRef.current
-    const active = document.activeElement
-    if (barEl !== null && active !== null && barEl.contains(active)) {
-      focusInsideBarRef.current = true
-    } else if (isFocusableExternalElement(active, barEl)) {
-      lastExternalFocusRef.current = active
-      focusInsideBarRef.current = false
-    }
-
-    const handleDocumentFocusIn = (event: FocusEvent) => {
-      const currentBarEl = barElementRef.current
-      const target = event.target
-      if (
-        currentBarEl !== null &&
-        target instanceof Node &&
-        currentBarEl.contains(target)
-      ) {
-        if (
-          !focusInsideBarRef.current &&
-          isFocusableExternalElement(event.relatedTarget, currentBarEl)
-        ) {
-          lastExternalFocusRef.current = event.relatedTarget
-        }
-        focusInsideBarRef.current = true
-        return
-      }
-      if (hasOpenOverflow()) {
-        return
-      }
-      focusInsideBarRef.current = false
-      if (isFocusableExternalElement(target, currentBarEl)) {
-        lastExternalFocusRef.current = target
-      }
-    }
-
-    document.addEventListener("focusin", handleDocumentFocusIn, true)
-    return () => {
-      document.removeEventListener("focusin", handleDocumentFocusIn, true)
-    }
-  }, [config.surface, hasOpenOverflow, isOpen])
-
-  const prevOpenForFocusRef = useRef(isOpen)
-  useIsomorphicLayoutEffect(() => {
-    const wasOpen = prevOpenForFocusRef.current
-    prevOpenForFocusRef.current = isOpen
-    if (wasOpen && !isOpen && config.surface === "bar") {
-      const wasInside = focusInsideBarRef.current
-      focusInsideBarRef.current = false
-      if (!wasInside) {
-        return
-      }
-      resolveAndFocusTarget(
-        finalFocusPropRef.current,
-        lastExternalFocusRef.current,
-        { preventScroll: true },
-      )
-    }
-  }, [config.surface, isOpen])
-
-  const nonModalFinalFocus = useCallback<
-    Exclude<
-      ResponsiveOverlayFinalFocus,
-      boolean | RefObject<HTMLElement | null> | undefined
-    >
-  >(() => {
-    const contentEl = barElementRef.current
-    const activeEl =
-      contentEl?.ownerDocument?.activeElement ??
-      (typeof document !== "undefined" ? document.activeElement : null)
-    const focusInside =
-      focusInsideBarRef.current ||
-      (contentEl !== null && activeEl !== null && contentEl.contains(activeEl))
-    focusInsideBarRef.current = false
-    if (!focusInside) {
-      return false
-    }
-    const target = lastExternalFocusRef.current
-    return target !== null && target.isConnected ? target : true
-  }, [])
+  const { nonModalFinalFocus } = useNonModalFocusRestoration({
+    open: isOpen,
+    isNativeSurface: config.surface === "bar",
+    contentRef: barElementRef,
+    finalFocus: finalFocusProp,
+    shouldIgnoreExternalFocus: actions.hasOpenOverflow,
+    preventScroll: true,
+  })
 
   useCommandShortcut(
     "escape",
@@ -677,12 +586,14 @@ export function ResponsiveActionBarContent({
         className={cn(
           "z-40 flex flex-wrap items-center gap-1.5 rounded-xl border bg-popover px-2.5 py-1.5 text-sm text-popover-foreground shadow-lg outline-none",
           "data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap data-[orientation=vertical]:items-stretch",
-          "data-[position=fixed]:fixed data-[position=fixed]:inset-x-3 data-[position=fixed]:max-w-[calc(100vw-1.5rem)] data-[position=fixed]:sm:inset-x-auto data-[position=fixed]:sm:left-1/2 data-[position=fixed]:sm:-translate-x-1/2",
-          "data-[position=fixed]:data-[anchor=bottom]:bottom-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--action-bar-keyboard-inset,0px)))]",
-          "data-[position=fixed]:data-[anchor=top]:top-[calc(0.75rem+env(safe-area-inset-top,0px))]",
-          "data-[position=sticky]:sticky data-[position=sticky]:mx-auto data-[position=sticky]:max-w-[calc(100%-1.5rem)]",
-          "data-[position=sticky]:data-[anchor=bottom]:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))]",
-          "data-[position=sticky]:data-[anchor=top]:top-[calc(0.75rem+env(safe-area-inset-top,0px))]",
+          position === "fixed"
+            ? "fixed inset-x-3 max-w-[calc(100vw-1.5rem)] sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2"
+            : "sticky mx-auto max-w-[calc(100%-1.5rem)]",
+          anchor === "bottom"
+            ? position === "fixed"
+              ? "bottom-[calc(var(--action-bar-offset,0.75rem)+max(env(safe-area-inset-bottom,0px),var(--action-bar-keyboard-inset,0px)))]"
+              : "bottom-[calc(var(--action-bar-offset,0.75rem)+env(safe-area-inset-bottom,0px))]"
+            : "top-[calc(var(--action-bar-offset,0.75rem)+env(safe-area-inset-top,0px))]",
           className,
         )}
         {...barAriaProps}
@@ -693,7 +604,7 @@ export function ResponsiveActionBarContent({
     )
   }
 
-  const hasLeading = leadingCount > 0
+  const hasLeading = leadingSlotCounter.count > 0
   const hasTitle = titleRegistry.hasMountedTitle
   const popupAriaProps =
     ariaLabelledBy !== undefined
@@ -731,7 +642,10 @@ export function ResponsiveActionBarContent({
       className={cn(
         "flex flex-wrap items-center gap-1.5 p-3 outline-none data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap data-[orientation=vertical]:items-stretch",
         hasLeading && "pt-0",
-        config.surface === "sheet" && !hasLeading && showCloseButton && "pe-12",
+        config.surface === "sheet" &&
+          !hasLeading &&
+          showCloseButton &&
+          OVERLAY_CLOSE_CLEARANCE_CLASS,
       )}
       {...toolbarAriaProps}
     >
@@ -741,7 +655,12 @@ export function ResponsiveActionBarContent({
 
   if (config.surface === "drawer") {
     return (
-      <ResponsiveActionBarSlotsContext value={slotsContextValue}>
+      <OverlaySlotsProvider
+        leadingSlot={leadingSlot}
+        showCloseButton={showCloseButton}
+        registerTitle={titleRegistry.registerTitle}
+        registerLeading={leadingSlotCounter.register}
+      >
         <ResponsiveDrawerContentShell
           ref={mergedContentRef}
           edge={adaptedEdge}
@@ -756,20 +675,27 @@ export function ResponsiveActionBarContent({
           {...popupAriaProps}
           {...props}
         >
-          <DrawerHeader
+          <ResponsiveAdaptedOverlayHeader
+            surface="drawer"
+            edge={adaptedEdge}
             hidden={!hasLeading}
-            className={cn("p-3 pb-2", !hasLeading && "hidden")}
+            className={cn(!hasLeading && "hidden")}
           >
             <div ref={setLeadingSlot} className="contents" />
-          </DrawerHeader>
+          </ResponsiveAdaptedOverlayHeader>
           {innerToolbar}
         </ResponsiveDrawerContentShell>
-      </ResponsiveActionBarSlotsContext>
+      </OverlaySlotsProvider>
     )
   }
 
   return (
-    <ResponsiveActionBarSlotsContext value={slotsContextValue}>
+    <OverlaySlotsProvider
+      leadingSlot={leadingSlot}
+      showCloseButton={showCloseButton}
+      registerTitle={titleRegistry.registerTitle}
+      registerLeading={leadingSlotCounter.register}
+    >
       <ResponsiveSheetContentShell
         ref={mergedContentRef}
         edge={adaptedEdge}
@@ -786,18 +712,18 @@ export function ResponsiveActionBarContent({
         {...popupAriaProps}
         {...props}
       >
-        <SheetHeader
+        <ResponsiveAdaptedOverlayHeader
+          surface="sheet"
+          edge={adaptedEdge}
+          clearCloseButton={showCloseButton}
           hidden={!hasLeading}
-          className={cn(
-            !hasLeading && "hidden",
-            hasLeading && showCloseButton && "pe-12",
-          )}
+          className={cn(!hasLeading && "hidden")}
         >
           <div ref={setLeadingSlot} className="contents" />
-        </SheetHeader>
+        </ResponsiveAdaptedOverlayHeader>
         {innerToolbar}
       </ResponsiveSheetContentShell>
-    </ResponsiveActionBarSlotsContext>
+    </OverlaySlotsProvider>
   )
 }
 
@@ -821,13 +747,37 @@ export type ResponsiveActionBarCountProps = ComponentProps<typeof Badge>
 export function ResponsiveActionBarCount({
   className,
   variant = "secondary",
+  ref,
   ...props
 }: ResponsiveActionBarCountProps) {
+  const actions = useResponsiveActionBarActions()
+  const countRef = useRef<HTMLSpanElement | null>(null)
+  const mergedRef = useMergedRefs<HTMLSpanElement>(countRef, ref)
+  const prevTextRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      prevTextRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const element = countRef.current
+    const ariaLabel = element?.getAttribute("aria-label")?.trim()
+    const nextText =
+      ariaLabel !== undefined && ariaLabel.length > 0
+        ? ariaLabel
+        : (element?.textContent?.trim() ?? "")
+    const prevText = prevTextRef.current
+    prevTextRef.current = nextText
+    if (prevText !== null && nextText !== prevText && nextText.length > 0) {
+      actions.announceSelectionCount(nextText)
+    }
+  })
+
   return (
     <Badge
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
+      ref={mergedRef}
       data-slot="responsive-action-bar-count"
       variant={variant}
       className={cn("tabular-nums", className)}
@@ -1034,19 +984,6 @@ export interface ResponsiveActionBarTitleProps extends Omit<
   readonly className?: string | undefined
 }
 
-function renderInActionBarSlot(
-  content: ReactNode,
-  slots: ResponsiveActionBarSlotsValue | null,
-): ReactNode {
-  if (slots === null) {
-    return content
-  }
-  if (slots.leadingSlot !== null) {
-    return createPortal(content, slots.leadingSlot)
-  }
-  return typeof document === "undefined" ? content : null
-}
-
 export function ResponsiveActionBarTitle({
   id: idProp,
   render,
@@ -1054,9 +991,11 @@ export function ResponsiveActionBarTitle({
   ...props
 }: ResponsiveActionBarTitleProps) {
   const config = useResponsiveActionBarConfig()
-  const slots = use(ResponsiveActionBarSlotsContext)
   const isAdapted = config.surface !== "bar"
-  const canRender = isAdapted && (slots === null || slots.leadingSlot !== null)
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted)
+  const canRender =
+    isAdapted && (slotElements === null || slotElements.leadingSlot !== null)
   const {
     fallbackId,
     syncedId,
@@ -1067,8 +1006,8 @@ export function ResponsiveActionBarTitle({
     ref,
     ready: canRender,
   })
-  const registerTitle = slots?.registerTitle
-  const registerLeading = slots?.registerLeading
+  const registerTitle = slotActions?.registerTitle
+  const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (
@@ -1089,7 +1028,7 @@ export function ResponsiveActionBarTitle({
   if (config.surface === "bar") {
     return null
   }
-  return renderInActionBarSlot(
+  return renderInOptionalSlot(
     <ResponsiveAdaptedOverlayTitle
       ref={syncedRef}
       surface={config.surface}
@@ -1098,7 +1037,8 @@ export function ResponsiveActionBarTitle({
       render={render}
       {...props}
     />,
-    slots,
+    slotElements !== null,
+    slotElements?.leadingSlot,
   )
 }
 
@@ -1113,9 +1053,10 @@ export function ResponsiveActionBarDescription(
   props: ResponsiveActionBarDescriptionProps,
 ) {
   const config = useResponsiveActionBarConfig()
-  const slots = use(ResponsiveActionBarSlotsContext)
   const isAdapted = config.surface !== "bar"
-  const registerLeading = slots?.registerLeading
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted)
+  const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (!isAdapted || registerLeading === undefined) {
@@ -1127,12 +1068,13 @@ export function ResponsiveActionBarDescription(
   if (config.surface === "bar") {
     return null
   }
-  return renderInActionBarSlot(
+  return renderInOptionalSlot(
     <ResponsiveAdaptedOverlayDescription
       surface={config.surface}
       edge={config.edge}
       {...props}
     />,
-    slots,
+    slotElements !== null,
+    slotElements?.leadingSlot,
   )
 }

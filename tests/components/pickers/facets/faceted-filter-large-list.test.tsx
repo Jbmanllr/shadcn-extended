@@ -1,4 +1,13 @@
-import { Profiler, useCallback, useEffect, useState } from "react"
+import {
+  Profiler,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
+import { flushSync } from "react-dom"
+import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -38,6 +47,7 @@ import {
   ResponsiveFacetedFilterTrigger,
 } from "@/components/ui/responsive-faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
+import { FacetedFilterShowcase } from "../../../../dev/faceted-filter-showcase"
 import { runAxe, runPortalAxe } from "../../../setup/axe"
 import {
   dispatchTouchDrag,
@@ -546,13 +556,12 @@ describe("FacetedFilter large-list", () => {
     )!
     expect(listbox.contains(loadMoreContainer)).toBe(false)
 
-    // Button touch target >= 44px height.
+    // LoadMore button gates 44px touch target to coarse pointer / adapted Surfaces (not desktop fine pointer).
     const loadMoreBtn = container.querySelector<HTMLButtonElement>(
       '[data-slot="faceted-filter-load-more-button"]',
     )!
-    expect(loadMoreBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-      44,
-    )
+    expect(loadMoreBtn.className).toContain("any-pointer-coarse:min-h-11")
+    expect(loadMoreBtn.className.split(/\s+/)).not.toContain("min-h-11")
 
     // Axe audit before loading.
     expect((await runAxe(container)).violations).toEqual([])
@@ -567,10 +576,14 @@ describe("FacetedFilter large-list", () => {
     })
     await nextFrames(1)
 
-    // Remains mounted, disabled, and aria-busy="true" while loading.
+    // Remains mounted, disabled, and aria-busy="true" with stock Spinner (no nested role="status") while loading.
     expect(loadMoreBtn.isConnected).toBe(true)
     expect(loadMoreBtn.disabled).toBe(true)
     expect(loadMoreBtn.getAttribute("aria-busy")).toBe("true")
+    const loadMoreSpinner = loadMoreBtn.querySelector('[data-slot="spinner"]')
+    expect(loadMoreSpinner).not.toBeNull()
+    expect(loadMoreSpinner?.getAttribute("role")).toBeNull()
+    expect(loadMoreSpinner?.getAttribute("aria-hidden")).toBe("true")
 
     loadGate.hold = false
     loadGate.resolve?.()
@@ -1708,5 +1721,299 @@ describe("FacetedFilter large-list", () => {
     expect(initialFilteredRefCount).toBeGreaterThanOrEqual(1)
 
     await view.unmount()
+  })
+
+  it("skips React re-renders on sub-row 1px scroll deltas in useVirtualFacetList until [startIndex, endIndex] changes", async () => {
+    const items = buildFlatOptions(500)
+    let renderCount = 0
+
+    function SubRowScrollHarness() {
+      const scrollRef = useRef<HTMLDivElement | null>(null)
+      const getScrollElement = useCallback(() => scrollRef.current, [])
+      const virtual = useVirtualFacetList({
+        items,
+        getScrollElement,
+        estimateItemHeight: 32,
+        overscan: 2,
+        initialViewportHeight: 160,
+      })
+
+      const first = virtual.virtualRows[0]?.index ?? -1
+      const last = virtual.virtualRows.at(-1)?.index ?? -1
+
+      return (
+        <div
+          ref={scrollRef}
+          data-testid="virtual-subrow-scroller"
+          data-first-index={first}
+          data-last-index={last}
+          style={{ height: 160, overflowY: "auto" }}
+        >
+          <div style={{ height: virtual.totalSize, position: "relative" }}>
+            {virtual.virtualRows.map((entry) => (
+              <div
+                key={entry.key}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  transform: `translateY(${entry.start}px)`,
+                  height: entry.size,
+                }}
+              >
+                {entry.row.kind === "item" ? entry.row.item.label : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    const view = await render(
+      <Profiler
+        id="virtual-subrow"
+        onRender={() => {
+          renderCount += 1
+        }}
+      >
+        <SubRowScrollHarness />
+      </Profiler>,
+    )
+    await nextFrames(3)
+
+    const scroller = view.container.querySelector<HTMLDivElement>(
+      '[data-testid="virtual-subrow-scroller"]',
+    )!
+
+    // Move into mid-row window (scrollTop = 10 -> bounds [0, 7]) and let it settle.
+    scroller.scrollTop = 10
+    scroller.dispatchEvent(new Event("scroll"))
+    await nextFrames(2)
+    expect(scroller.getAttribute("data-first-index")).toBe("0")
+    expect(scroller.getAttribute("data-last-index")).toBe("7")
+    const settledRenderCount = renderCount
+
+    // 20 consecutive 1px scroll events inside the exact same [0, 7] window must trigger 0 renders.
+    for (let offset = 11; offset <= 31; offset += 1) {
+      scroller.scrollTop = offset
+      scroller.dispatchEvent(new Event("scroll"))
+    }
+    await nextFrames(3)
+    expect(renderCount).toBe(settledRenderCount)
+    expect(scroller.getAttribute("data-first-index")).toBe("0")
+    expect(scroller.getAttribute("data-last-index")).toBe("7")
+
+    // Crossing row boundaries updates [startIndex, endIndex] cleanly.
+    scroller.scrollTop = 160
+    scroller.dispatchEvent(new Event("scroll"))
+    await nextFrames(2)
+    expect(renderCount).toBe(settledRenderCount + 1)
+    expect(Number(scroller.getAttribute("data-first-index"))).toBeGreaterThan(0)
+    expect(Number(scroller.getAttribute("data-last-index"))).toBeGreaterThan(7)
+
+    await view.unmount()
+  })
+
+  it("measures scroll container height pre-paint and resets hasMeasuredDomHeight on detach so updated initialViewportHeight applies", async () => {
+    const items = buildFlatOptions(100)
+    const phases: string[] = []
+
+    function PrePaintAndDetachHarness({
+      attached,
+      fallbackHeight,
+    }: {
+      readonly attached: boolean
+      readonly fallbackHeight: number
+    }) {
+      const scrollRef = useRef<HTMLDivElement | null>(null)
+      const getScrollElement = useCallback(() => {
+        const el = attached ? scrollRef.current : null
+        if (el !== null && !phases.includes("measure")) {
+          phases.push("measure")
+        }
+        return el
+      }, [attached])
+
+      const virtual = useVirtualFacetList({
+        items,
+        getScrollElement,
+        estimateItemHeight: 32,
+        overscan: 0,
+        initialViewportHeight: fallbackHeight,
+      })
+
+      useLayoutEffect(() => {
+        phases.push("layout")
+      }, [])
+
+      useEffect(() => {
+        phases.push("effect")
+      }, [])
+
+      return (
+        <div>
+          <div
+            data-testid="prepaint-probe"
+            data-row-count={virtual.virtualRows.length}
+          />
+          {attached ? (
+            <div ref={scrollRef} style={{ height: 320, overflowY: "auto" }}>
+              <div
+                style={{ height: virtual.totalSize, position: "relative" }}
+              />
+            </div>
+          ) : null}
+        </div>
+      )
+    }
+
+    const host = document.createElement("div")
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    try {
+      // Pre-paint useIsomorphicLayoutEffect attaches & flushes 320px (10 rows) synchronously before paint
+      flushSync(() => {
+        root.render(<PrePaintAndDetachHarness attached fallbackHeight={96} />)
+      })
+      const probe = host.querySelector<HTMLElement>(
+        '[data-testid="prepaint-probe"]',
+      )!
+      expect(phases.slice(0, 2)).toEqual(["measure", "layout"])
+      expect(probe.getAttribute("data-row-count")).toBe("10")
+
+      // Detaching resets hasMeasuredDomHeight so the new initialViewportHeight (256px = 8 rows) applies
+      flushSync(() => {
+        root.render(
+          <PrePaintAndDetachHarness attached={false} fallbackHeight={256} />,
+        )
+      })
+      expect(probe.getAttribute("data-row-count")).toBe("8")
+    } finally {
+      flushSync(() => {
+        root.unmount()
+      })
+      host.remove()
+    }
+  })
+
+  it("prevents coarse-pointer popover row overlap both when estimateItemHeight is omitted and in FacetedFilterShowcase", async () => {
+    await emulateCoarseTouch()
+    await page.viewport(1280, 800)
+
+    const items = createFacetItems(buildFlatOptions(120))
+
+    function AutoMeasuredVirtualBody() {
+      const { meta } = useFacetedFilter()
+      const filteredItems = useFacetedFilterFilteredItems()
+      const virtual = useVirtualFacetList({
+        items: filteredItems,
+        getScrollElement: meta.getScrollElement,
+        overscan: 4,
+      })
+      useFacetedFilterVirtualSync(virtual)
+
+      return (
+        <FacetedFilterViewport className="h-64 max-h-64">
+          <FacetedFilterList
+            data-testid="coarse-auto-list"
+            className="block p-0"
+          >
+            <div
+              role="presentation"
+              className="relative w-full"
+              style={{ height: virtual.totalSize }}
+            >
+              {virtual.virtualRows.map((entry) =>
+                entry.row.kind === "item" ? (
+                  <div
+                    key={entry.key}
+                    role="presentation"
+                    className="absolute inset-x-0 top-0 px-1"
+                    style={{
+                      transform: `translateY(${entry.start}px)`,
+                      height: entry.size,
+                    }}
+                  >
+                    <FacetedFilterItem
+                      value={entry.row.item.value}
+                      index={entry.row.leafIndex}
+                    >
+                      {entry.row.item.label}
+                    </FacetedFilterItem>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          </FacetedFilterList>
+        </FacetedFilterViewport>
+      )
+    }
+
+    const assertNonOverlappingCoarseOptions = async (root: ParentNode) => {
+      await vi.waitFor(() => {
+        const options = Array.from(
+          root.querySelectorAll<HTMLElement>('[role="option"]'),
+        )
+        expect(options.length).toBeGreaterThanOrEqual(4)
+        for (const el of options) {
+          expect(el.offsetHeight).toBeGreaterThanOrEqual(44)
+        }
+        const rects = options.map((el) => el.getBoundingClientRect())
+        for (const rect of rects) {
+          expect(rect.height).toBeGreaterThanOrEqual(43.5)
+        }
+        for (let i = 0; i < rects.length - 1; i += 1) {
+          expect(rects[i]!.bottom).toBeLessThanOrEqual(rects[i + 1]!.top + 0.5)
+        }
+      })
+    }
+
+    // 1. Default omitted estimateItemHeight on coarse-pointer "popover" Surface
+    const autoView = await render(
+      <main className="p-4">
+        <ResponsiveFacetedFilter
+          title="Coarse Auto Popover"
+          responsive={{ base: "popover" }}
+          items={items}
+          virtualized
+          defaultOpen
+        >
+          <ResponsiveFacetedFilterTrigger />
+          <ResponsiveFacetedFilterContent className="w-72">
+            <AutoMeasuredVirtualBody />
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </main>,
+    )
+    await nextFrames(4)
+    const autoList = document.querySelector<HTMLElement>(
+      '[data-testid="coarse-auto-list"]',
+    )!
+    expect(autoList).not.toBeNull()
+    await assertNonOverlappingCoarseOptions(autoList)
+    await autoView.unmount()
+
+    // 2. FacetedFilterShowcase VirtualFacetBody on coarse-pointer "popover" Surface (standalone + responsive)
+    const showcaseView = await render(
+      <main className="p-4">
+        <FacetedFilterShowcase />
+      </main>,
+    )
+    await nextFrames(3)
+    for (const triggerLabel of ["Virtual (Popover)", "Virtual (Responsive)"]) {
+      const triggerBtn = Array.from(
+        showcaseView.container.querySelectorAll<HTMLButtonElement>("button"),
+      ).find((btn) => btn.textContent?.includes(triggerLabel))
+      expect(triggerBtn).toBeDefined()
+      await userEvent.click(triggerBtn!)
+      await nextFrames(4)
+      const showcaseContent = document.querySelector<HTMLElement>(
+        '[data-faceted-filter-part="content"]',
+      )!
+      expect(showcaseContent).not.toBeNull()
+      await assertNonOverlappingCoarseOptions(showcaseContent)
+      await userEvent.keyboard("{Escape}")
+      await nextFrames(3)
+    }
+    await showcaseView.unmount()
   })
 })

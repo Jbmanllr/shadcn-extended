@@ -8,7 +8,8 @@
   "files": [
     {
       "path": "registry/base/lib/responsive-picker-focus.ts",
-      "type": "registry:lib"
+      "type": "registry:lib",
+      "target": "@lib/responsive-picker-focus.ts"
     },
     {
       "path": "registry/base/ui/foundation/responsive-picker-frame.tsx",

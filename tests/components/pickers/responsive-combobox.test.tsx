@@ -1021,3 +1021,260 @@ describe("ResponsiveCombobox SSR hydration and runnable demo", () => {
     errorSpy.mockRestore()
   })
 })
+
+describe("ResponsiveCombobox Wave 0E P0 hardening", () => {
+  it("guards IME Escape, staged page chips, controlled query on close, cancelable clearCommitted, and reset validity", async () => {
+    // 1. Adapted Drawer: IME Escape does not dismiss, controlled inputValue survives close, and clearCommitted honors cancel()
+    await page.viewport(390, 844)
+    const cancelClearValueRef = { current: true }
+    const valueChangeReasons: Array<string | undefined> = []
+
+    function DrawerP0Harness() {
+      const [query, setQuery] = useState("vi")
+      return (
+        <main className="p-4">
+          <form data-testid="p0-controlled-form">
+            <Field.Root name="locked_fw" disabled>
+              <ResponsiveCombobox
+                items={FRAMEWORK_ITEMS}
+                defaultValue="vite"
+                responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+              >
+                <ResponsiveComboboxInput
+                  data-testid="p0-field-disabled-input"
+                  placeholder="Locked"
+                />
+              </ResponsiveCombobox>
+            </Field.Root>
+            <ResponsiveCombobox
+              items={FRAMEWORK_ITEMS}
+              value="astro"
+              name="controlled_fw"
+              required
+              onValueChange={() => {}}
+              responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            >
+              <ResponsiveComboboxTrigger data-testid="p0-controlled-trigger">
+                <ResponsiveComboboxValue placeholder="Controlled" />
+              </ResponsiveComboboxTrigger>
+            </ResponsiveCombobox>
+            <button type="reset" data-testid="p0-controlled-reset">
+              Reset
+            </button>
+          </form>
+
+          <ResponsiveCombobox
+            items={FRAMEWORK_ITEMS}
+            defaultValue="vite"
+            inputValue={query}
+            onInputValueChange={(next) => setQuery(next)}
+            onValueChange={(_val, details) => {
+              valueChangeReasons.push(details?.reason)
+              if (
+                cancelClearValueRef.current &&
+                details?.reason === "clear-press"
+              ) {
+                details.cancel()
+              }
+            }}
+            responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          >
+            <ResponsiveComboboxInput
+              data-testid="p0-drawer-trigger"
+              aria-label="Framework"
+              placeholder="Pick..."
+              showClear
+            />
+            <ResponsiveComboboxContent>
+              <ResponsiveComboboxHeader>
+                <ResponsiveComboboxTitle>Framework</ResponsiveComboboxTitle>
+              </ResponsiveComboboxHeader>
+              <ResponsiveComboboxSearch
+                data-testid="p0-drawer-search"
+                placeholder="Search..."
+              />
+              <ResponsiveComboboxList>
+                {(item: FrameworkOption) => (
+                  <ResponsiveComboboxItem key={item.id} value={item.id}>
+                    {item.name}
+                  </ResponsiveComboboxItem>
+                )}
+              </ResponsiveComboboxList>
+            </ResponsiveComboboxContent>
+          </ResponsiveCombobox>
+          <output data-testid="p0-controlled-query">{query}</output>
+          <button
+            type="button"
+            data-testid="p0-restore-query"
+            onClick={() => setQuery("vi")}
+          >
+            Restore query
+          </button>
+        </main>
+      )
+    }
+
+    const drawerView = await render(<DrawerP0Harness />)
+    await nextFrames(2)
+
+    // Field.Root disabled inherited on adapted Drawer
+    await expect
+      .element(drawerView.getByTestId("p0-field-disabled-input"))
+      .toBeDisabled()
+
+    // Controlled <form>.reset() keeps checkValidity() true (proxy value resynced)
+    const formEl = drawerView
+      .getByTestId("p0-controlled-form")
+      .element() as HTMLFormElement
+    expect(formEl.checkValidity()).toBe(true)
+    await userEvent.click(drawerView.getByTestId("p0-controlled-reset"))
+    await nextFrames(2)
+    expect(formEl.checkValidity()).toBe(true)
+
+    // Cancelable clearCommitted aborts before state mutation when vetoed
+    await userEvent.click(
+      drawerView.getByRole("button", { name: "Clear selection" }),
+    )
+    await nextFrames(2)
+    expect(valueChangeReasons).toContain("clear-press")
+    expect(
+      drawerView.getByTestId("p0-drawer-trigger").element().textContent,
+    ).toContain("Vite")
+
+    // Unvetoed clearCommitted clears cleanly (and intentionally clears query to "")
+    cancelClearValueRef.current = false
+    await userEvent.click(
+      drawerView.getByRole("button", { name: "Clear selection" }),
+    )
+    await nextFrames(2)
+    expect(
+      drawerView.getByTestId("p0-drawer-trigger").element().textContent,
+    ).toContain("Pick...")
+
+    // Restore controlled query back to "vi" before opening Drawer so Escape genuinely tests preserving "vi"
+    await userEvent.click(drawerView.getByTestId("p0-restore-query"))
+    await nextFrames(2)
+    expect(
+      drawerView.getByTestId("p0-controlled-query").element().textContent,
+    ).toBe("vi")
+
+    // Open Drawer -> IME Escape during composition must NOT close Drawer
+    await userEvent.click(drawerView.getByTestId("p0-drawer-trigger"))
+    await expect
+      .poll(() => document.querySelector("[data-combobox-content]"))
+      .not.toBeNull()
+    const searchEl = drawerView
+      .getByTestId("p0-drawer-search")
+      .element() as HTMLInputElement
+    searchEl.focus()
+    const imeEsc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(imeEsc, "isComposing", { value: true })
+    searchEl.dispatchEvent(imeEsc)
+    await nextFrames(2)
+    expect(document.querySelector("[data-combobox-content]")).not.toBeNull()
+
+    // Real Escape closes Drawer and emits close-time input-clear for controlled inputValue (Native Surface parity)
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() => document.querySelector("[data-combobox-content]"))
+      .toBeNull()
+    await expect
+      .poll(
+        () =>
+          drawerView.getByTestId("p0-controlled-query").element().textContent,
+      )
+      .toBe("")
+
+    await drawerView.unmount()
+
+    // 2. Non-modal staged Sheet: page ChipRemove is locked while Sheet is open so draft cannot lose the wrong index
+    await page.viewport(700, 812)
+    const sheetView = await render(
+      <main className="p-4">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          defaultValue={["next", "vite"]}
+          commitMode="staged"
+          modal={false}
+          sheetProps={{ disablePointerDismissal: true }}
+          responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+        >
+          <ResponsiveComboboxChips data-testid="p0-page-chips">
+            <ResponsiveComboboxValue>
+              {(values: readonly string[]) => (
+                <>
+                  {values.map((val) => (
+                    <ResponsiveComboboxChip key={val}>
+                      {FRAMEWORK_ITEMS.getLabel(val)}
+                    </ResponsiveComboboxChip>
+                  ))}
+                  <ResponsiveComboboxChipsInput
+                    data-testid="p0-sheet-chips-trigger"
+                    placeholder="Add..."
+                  />
+                </>
+              )}
+            </ResponsiveComboboxValue>
+          </ResponsiveComboboxChips>
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxHeader>
+              <ResponsiveComboboxTitle>Frameworks</ResponsiveComboboxTitle>
+            </ResponsiveComboboxHeader>
+            <ResponsiveComboboxSearch placeholder="Filter..." />
+            <ResponsiveComboboxList>
+              {(item: FrameworkOption) => (
+                <ResponsiveComboboxItem key={item.id} value={item.id}>
+                  {item.name}
+                </ResponsiveComboboxItem>
+              )}
+            </ResponsiveComboboxList>
+            <ResponsiveComboboxFooter>
+              <ResponsiveComboboxCancel />
+              <ResponsiveComboboxApply />
+            </ResponsiveComboboxFooter>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+      </main>,
+    )
+
+    await userEvent.click(sheetView.getByTestId("p0-sheet-chips-trigger"))
+    await expect
+      .poll(() => document.querySelector("[data-combobox-content]"))
+      .not.toBeNull()
+    // Diverge Staged Draft from committed ["next", "vite"] -> toggle "next" off and "astro" on
+    await userEvent.click(sheetView.getByRole("option", { name: "Next.js" }))
+    await userEvent.click(sheetView.getByRole("option", { name: "Astro" }))
+
+    // Page chip remove button for "Next.js" must be aria-disabled while staged Sheet is open (without dimming contrast via HTML disabled)
+    const pageRemoveNext = sheetView
+      .getByTestId("p0-page-chips")
+      .element()
+      .querySelector<HTMLButtonElement>('button[aria-label="Remove Next.js"]')!
+    expect(pageRemoveNext.getAttribute("aria-disabled")).toBe("true")
+    expect(pageRemoveNext.disabled).toBe(false)
+    pageRemoveNext.click()
+    await nextFrames(2)
+
+    // Applying commits ["vite", "astro"] intact (zero wrong-index corruption)
+    await userEvent.click(sheetView.getByRole("button", { name: "Apply" }))
+    await expect
+      .poll(() => document.querySelector("[data-combobox-content]"))
+      .toBeNull()
+    expect(
+      sheetView.getByTestId("p0-page-chips").element().textContent,
+    ).toContain("Vite")
+    expect(
+      sheetView.getByTestId("p0-page-chips").element().textContent,
+    ).toContain("Astro")
+    expect(
+      sheetView.getByTestId("p0-page-chips").element().textContent,
+    ).not.toContain("Next.js")
+
+    await sheetView.unmount()
+  })
+})

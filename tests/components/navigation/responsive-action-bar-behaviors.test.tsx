@@ -61,7 +61,9 @@ describe("ResponsiveActionBar behaviors", () => {
     await expect
       .element(page.getByRole("button", { name: "Deselect Billing Migration" }))
       .toBeVisible()
-    await expect.element(page.getByText("3 selected")).toBeVisible()
+    await expect
+      .element(page.getByRole("toolbar").getByText("3 selected"))
+      .toBeVisible()
     await expect.element(deleteBtn).toHaveAttribute("aria-disabled", "true")
 
     // Switch to Non-Modal Drawer preset at mobile viewport
@@ -83,6 +85,138 @@ describe("ResponsiveActionBar behaviors", () => {
     expect(demoAxe.violations).toEqual([])
 
     await demoView.unmount()
+  })
+
+  it("keeps ResponsiveActionBarDemo icons aria-hidden, avoids toggle layout shift, and covers Link, Input, position, anchor, announcements, and radio items", async () => {
+    await page.viewport(1280, 800)
+    const demoView = await render(
+      <main className="p-4">
+        <ResponsiveActionBarDemo />
+        <div data-testid="below-demo-sentinel" className="mt-4 border p-2">
+          Following card
+        </div>
+      </main>,
+    )
+
+    try {
+      const sentinel = page
+        .getByTestId("below-demo-sentinel")
+        .element() as HTMLElement
+      const list = page
+        .getByRole("list", { name: "Selectable documents" })
+        .element() as HTMLElement
+
+      // Every decorative SVG rendered in the demo toolbar carries aria-hidden="true"
+      for (const svg of document.querySelectorAll("main svg")) {
+        expect(svg.getAttribute("aria-hidden")).toBe("true")
+      }
+
+      // Bottom-anchored sticky toggle produces zero layout shift on list and following content
+      const bottomListTopBefore = list.getBoundingClientRect().top
+      const bottomSentinelTopBefore = sentinel.getBoundingClientRect().top
+
+      await page.getByRole("button", { name: "Clear selection" }).click()
+      await expect
+        .poll(() => document.querySelector('[role="toolbar"]'))
+        .toBeNull()
+      await nextFrames(2)
+      expect(list.getBoundingClientRect().top).toBe(bottomListTopBefore)
+      expect(sentinel.getBoundingClientRect().top).toBe(bottomSentinelTopBefore)
+
+      await page.getByRole("button", { name: "Select Q4 Launch Plan" }).click()
+      await expect.element(page.getByRole("toolbar")).toBeVisible()
+      await nextFrames(2)
+      expect(list.getBoundingClientRect().top).toBe(bottomListTopBefore)
+      expect(sentinel.getBoundingClientRect().top).toBe(bottomSentinelTopBefore)
+
+      // Top-anchored sticky toggle also produces zero layout shift
+      await page.getByRole("button", { name: "Top" }).click()
+      await expect
+        .element(page.getByRole("toolbar"))
+        .toHaveAttribute("data-anchor", "top")
+      await nextFrames(2)
+      const topListTopBefore = list.getBoundingClientRect().top
+      const topSentinelTopBefore = sentinel.getBoundingClientRect().top
+
+      await page.getByRole("button", { name: "Clear selection" }).click()
+      await expect
+        .poll(() => document.querySelector('[role="toolbar"]'))
+        .toBeNull()
+      await nextFrames(2)
+      expect(list.getBoundingClientRect().top).toBe(topListTopBefore)
+      expect(sentinel.getBoundingClientRect().top).toBe(topSentinelTopBefore)
+
+      await page.getByRole("button", { name: "Select Q4 Launch Plan" }).click()
+      await expect.element(page.getByRole("toolbar")).toBeVisible()
+      await nextFrames(2)
+      expect(list.getBoundingClientRect().top).toBe(topListTopBefore)
+      expect(sentinel.getBoundingClientRect().top).toBe(topSentinelTopBefore)
+
+      // Fixed vs Sticky positioning toggle
+      await page.getByRole("button", { name: "Fixed" }).click()
+      await expect
+        .element(page.getByRole("toolbar"))
+        .toHaveAttribute("data-position", "fixed")
+      await page.getByRole("button", { name: "Sticky" }).click()
+      await expect
+        .element(page.getByRole("toolbar"))
+        .toHaveAttribute("data-position", "sticky")
+      await page.getByRole("button", { name: "Bottom" }).click()
+      await expect
+        .element(page.getByRole("toolbar"))
+        .toHaveAttribute("data-anchor", "bottom")
+
+      // ResponsiveActionBarInput & ResponsiveActionBarLink interactive coverage
+      const tagInput = page.getByRole("textbox", { name: "Bulk tag" })
+      await expect.element(tagInput).toBeVisible()
+      await userEvent.click(tagInput)
+      await userEvent.type(tagInput, "release")
+      await expect.element(tagInput).toHaveValue("release")
+
+      const inspectLink = page.getByRole("link", { name: "Inspect" })
+      await expect.element(inspectLink).toBeVisible()
+      await inspectLink.click()
+      await expect
+        .element(page.getByText(/Inspected 1 document\(s\)/))
+        .toBeVisible()
+
+      // Announcements toggle silences every live region when set to announcements={false}
+      expect(
+        document.querySelectorAll('[role="status"], [aria-live]').length,
+      ).toBe(1)
+      await page.getByRole("button", { name: "Muted" }).click()
+      await expect
+        .poll(
+          () =>
+            document.querySelectorAll('[role="status"], [aria-live]').length,
+        )
+        .toBe(0)
+      await page.getByRole("button", { name: "Announcements On" }).click()
+      await expect
+        .poll(
+          () =>
+            document.querySelectorAll('[role="status"], [aria-live]').length,
+        )
+        .toBe(1)
+
+      // Overflow menu icons carry aria-hidden="true" and RadioGroup/RadioItem updates priority
+      await page.getByRole("button", { name: "More actions" }).click()
+      const highPriorityRadio = page.getByRole("menuitemradio", {
+        name: "High priority",
+      })
+      await expect.element(highPriorityRadio).toBeVisible()
+      for (const svg of document.querySelectorAll(
+        '[data-slot="dropdown-menu-content"] svg',
+      )) {
+        expect(svg.getAttribute("aria-hidden")).toBe("true")
+      }
+      await highPriorityRadio.click()
+      await expect.element(page.getByText(/Priority: High/)).toBeVisible()
+
+      expect((await runPortalAxe()).violations).toEqual([])
+    } finally {
+      await demoView.unmount()
+    }
   })
 
   it("keeps OverflowShortcut visible on dropdown under hybrid pointer/any-hover:hover and hides only under any-hover:none", async () => {
@@ -235,20 +369,177 @@ describe("ResponsiveActionBar behaviors", () => {
       .toBe("Selection cleared")
     await partialView.unmount()
 
-    // 4. Suppressed announcements={false} removes role="status" live region
-    const suppressedView = await render(
-      <AnnouncementFixture announcements={false} />,
-    )
+    // 4. Suppressed announcements={false} removes every role="status" and aria-live region even with ResponsiveActionBarCount rendered
+    function SuppressedWithCountFixture() {
+      const [count, setCount] = useState(0)
+      return (
+        <main>
+          <button
+            type="button"
+            onClick={() => setCount((current) => current + 1)}
+          >
+            Add selection
+          </button>
+          <button type="button" onClick={() => setCount(0)}>
+            Reset selection
+          </button>
+          <ResponsiveActionBar
+            open={count > 0}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) {
+                setCount(0)
+              }
+            }}
+            announcements={false}
+          >
+            <ResponsiveActionBarContent>
+              <ResponsiveActionBarSelection>
+                <ResponsiveActionBarCount>
+                  {count} selected
+                </ResponsiveActionBarCount>
+                <ResponsiveActionBarClear />
+              </ResponsiveActionBarSelection>
+              <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+            </ResponsiveActionBarContent>
+          </ResponsiveActionBar>
+        </main>
+      )
+    }
+
+    const suppressedView = await render(<SuppressedWithCountFixture />)
     expect(defaultRegion()).toBeNull()
-    await page.getByRole("button", { name: "Toggle bar" }).click()
-    await expect.element(page.getByRole("toolbar")).toBeVisible()
+    expect(
+      document.querySelectorAll('[role="status"], [aria-live]').length,
+    ).toBe(0)
+    await page.getByRole("button", { name: "Add selection" }).click()
+    await expect.element(page.getByText("1 selected")).toBeVisible()
     expect(defaultRegion()).toBeNull()
-    await page.getByRole("button", { name: "Toggle bar" }).click()
+    expect(
+      document.querySelectorAll('[role="status"], [aria-live]').length,
+    ).toBe(0)
+    await page.getByRole("button", { name: "Add selection" }).click()
+    await expect.element(page.getByText("2 selected")).toBeVisible()
+    expect(
+      document.querySelectorAll('[role="status"], [aria-live]').length,
+    ).toBe(0)
+    await page.getByRole("button", { name: "Reset selection" }).click()
     await expect
       .poll(() => document.querySelector('[role="toolbar"]'))
       .toBeNull()
     expect(defaultRegion()).toBeNull()
+    expect(
+      document.querySelectorAll('[role="status"], [aria-live]').length,
+    ).toBe(0)
     await suppressedView.unmount()
+
+    // 5. Single live-region mutation verification across simultaneous open + count mount,
+    //    selection-count updates while open, simultaneous close + count reset, and Drawer surface
+    function SingleChannelFixture() {
+      const [count, setCount] = useState(0)
+      return (
+        <main>
+          <button
+            type="button"
+            onClick={() => setCount((current) => current + 1)}
+          >
+            Select next
+          </button>
+          <button
+            type="button"
+            onClick={() => setCount((current) => Math.max(0, current - 1))}
+          >
+            Deselect one
+          </button>
+          <button type="button" onClick={() => setCount(0)}>
+            Clear all
+          </button>
+          <ResponsiveActionBar
+            open={count > 0}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) {
+                setCount(0)
+              }
+            }}
+          >
+            <ResponsiveActionBarContent>
+              <ResponsiveActionBarSelection>
+                <ResponsiveActionBarCount>
+                  {count} selected
+                </ResponsiveActionBarCount>
+                <ResponsiveActionBarClear />
+              </ResponsiveActionBarSelection>
+              <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+            </ResponsiveActionBarContent>
+          </ResponsiveActionBar>
+        </main>
+      )
+    }
+
+    const singleChannelView = await render(<SingleChannelFixture />)
+    const liveEl = defaultRegion()!
+    expect(liveEl).not.toBeNull()
+
+    const announcementsLog: string[] = []
+    const observer = new MutationObserver(() => {
+      announcementsLog.push(liveEl.textContent ?? "")
+    })
+    observer.observe(liveEl, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
+
+    try {
+      // 0 -> 1: simultaneous open + Count mount emits exactly 1 announcement
+      await page.getByRole("button", { name: "Select next" }).click()
+      await expect
+        .element(page.getByRole("toolbar").getByText("1 selected"))
+        .toBeVisible()
+      await nextFrames(2)
+      expect(
+        document.querySelectorAll('[role="status"], [aria-live]').length,
+      ).toBe(1)
+      expect(announcementsLog).toEqual(["Selection actions available"])
+
+      // 1 -> 2 while open: announces updated selection count once
+      announcementsLog.length = 0
+      await page.getByRole("button", { name: "Select next" }).click()
+      await expect
+        .element(page.getByRole("toolbar").getByText("2 selected"))
+        .toBeVisible()
+      await nextFrames(2)
+      expect(announcementsLog).toEqual(["2 selected"])
+
+      // 2 -> 1 while open: announces decremented selection count once
+      announcementsLog.length = 0
+      await page.getByRole("button", { name: "Deselect one" }).click()
+      await expect
+        .element(page.getByRole("toolbar").getByText("1 selected"))
+        .toBeVisible()
+      await nextFrames(2)
+      expect(announcementsLog).toEqual(["1 selected"])
+
+      // 1 -> 0: close emits exactly 1 announcement ("Selection cleared")
+      announcementsLog.length = 0
+      await page.getByRole("button", { name: "Clear all" }).click()
+      await expect
+        .poll(() => document.querySelector('[role="toolbar"]'))
+        .toBeNull()
+      await nextFrames(2)
+      expect(announcementsLog).toEqual(["Selection cleared"])
+
+      // Re-open 0 -> 1: coalesces again to single open announcement
+      announcementsLog.length = 0
+      await page.getByRole("button", { name: "Select next" }).click()
+      await expect
+        .element(page.getByRole("toolbar").getByText("1 selected"))
+        .toBeVisible()
+      await nextFrames(2)
+      expect(announcementsLog).toEqual(["Selection actions available"])
+    } finally {
+      observer.disconnect()
+      await singleChannelView.unmount()
+    }
   })
 
   it("forwards Overflow Menu.Root props (actionsRef across all Surfaces, onItemHighlighted, orientation, highlightItemOnHover, closeParentOnEsc)", async () => {
@@ -978,6 +1269,106 @@ describe("ResponsiveActionBar behaviors", () => {
       expect((await runPortalAxe()).violations).toEqual([])
       expect(errorSpy).not.toHaveBeenCalled()
       expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("preserves controlled Sheet Overflow drill-down when parent keeps open={true} and resets silently on external open: true -> false", async () => {
+    await page.viewport(1024, 768)
+    const overflowOpenChanges: boolean[] = []
+
+    function ControlledOverflowHarness() {
+      const [overflowOpen, setOverflowOpen] = useState(true)
+      const [lockOpen, setLockOpen] = useState(true)
+
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="force-close-overflow"
+            onClick={() => {
+              setLockOpen(false)
+              setOverflowOpen(false)
+            }}
+          >
+            Force close overflow
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOverflowOpen(true)
+            }}
+          >
+            Reopen overflow
+          </button>
+          <ResponsiveActionBar open>
+            <ResponsiveActionBarContent>
+              <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+              <ResponsiveActionBarOverflow
+                responsive={{ base: { surface: "sheet", edge: "right" } }}
+                open={overflowOpen}
+                onOpenChange={(next) => {
+                  overflowOpenChanges.push(next)
+                  if (!lockOpen) {
+                    setOverflowOpen(next)
+                  }
+                }}
+              >
+                <ResponsiveActionBarOverflowTrigger />
+                <ResponsiveActionBarOverflowContent showCloseButton>
+                  <ResponsiveActionBarOverflowItem>
+                    Export CSV
+                  </ResponsiveActionBarOverflowItem>
+                  <ResponsiveActionBarOverflowSub>
+                    <ResponsiveActionBarOverflowSubTrigger>
+                      Move to
+                    </ResponsiveActionBarOverflowSubTrigger>
+                    <ResponsiveActionBarOverflowSubContent>
+                      <ResponsiveActionBarOverflowItem>
+                        Archive folder
+                      </ResponsiveActionBarOverflowItem>
+                    </ResponsiveActionBarOverflowSubContent>
+                  </ResponsiveActionBarOverflowSub>
+                </ResponsiveActionBarOverflowContent>
+              </ResponsiveActionBarOverflow>
+            </ResponsiveActionBarContent>
+          </ResponsiveActionBar>
+        </main>
+      )
+    }
+
+    const view = await render(<ControlledOverflowHarness />)
+    try {
+      // Drill into "Move to" submenu inside controlled Sheet Overflow
+      await page.getByRole("menuitem", { name: "Move to" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Archive folder" }))
+        .toBeVisible()
+
+      // Dismiss request via Sheet Close button while parent keeps open={true}:
+      // onOpenChange(false) fires, but Sheet stays open AND drill-down depth is preserved!
+      await page.getByRole("button", { name: "Close" }).click()
+      await nextFrames(3)
+      expect(overflowOpenChanges).toContain(false)
+      await expect
+        .element(page.getByRole("menuitem", { name: "Archive folder" }))
+        .toBeVisible()
+
+      // External controlled open: true -> false silently resets drill-down back to root menu on reopen
+      const changesBeforeClose = overflowOpenChanges.length
+      ;(
+        page.getByTestId("force-close-overflow").element() as HTMLButtonElement
+      ).click()
+      await expect
+        .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+        .toBeNull()
+      expect(overflowOpenChanges.length).toBe(changesBeforeClose)
+
+      await page.getByRole("button", { name: "Reopen overflow" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Export CSV" }))
+        .toBeVisible()
     } finally {
       await view.unmount()
     }

@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  use,
   useId,
   useMemo,
   type ComponentProps,
@@ -39,13 +38,14 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   ActionSheetSurfaceContent,
-  ResponsiveMenuProvider,
-  useActionSheetDrilldownController,
+  ResponsiveAdaptedMenuRoot,
   useMenuAdaptedOpenChangeHandlers,
   useResponsiveMenu,
   type ActionSheetPopupState,
 } from "@/components/ui/responsive-action-sheet"
+import { useDrilldownController } from "@/components/ui/responsive-drilldown"
 import {
+  NativeMenuContentSurface,
   createResponsiveMenuParts,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
@@ -58,19 +58,21 @@ import {
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
-  ResponsiveAdaptedOverlayRoot,
-  ResponsiveOverlayProvider,
   toBooleanModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
+  useResponsiveOverlayActions,
   useResponsiveOverlayController,
+  useResponsiveOverlaySurface,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import { SheetTrigger } from "@/components/ui/sheet"
+import { useRequiredContext } from "@/lib/react-utils"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   getResolvedSurfaceEdge,
@@ -222,13 +224,11 @@ const ResponsiveActionBarOverflowDisabledContext = createContext<
 >(null)
 
 function useResponsiveActionBarOverflowDisabled(): boolean {
-  const disabled = use(ResponsiveActionBarOverflowDisabledContext)
-  if (disabled === null) {
-    throw new Error(
-      "ResponsiveActionBarOverflow parts must be used within <ResponsiveActionBarOverflow>.",
-    )
-  }
-  return disabled
+  return useRequiredContext(
+    ResponsiveActionBarOverflowDisabledContext,
+    "ResponsiveActionBarOverflow parts",
+    "<ResponsiveActionBarOverflow>",
+  )
 }
 
 export interface ResponsiveActionBarOverflowProps<
@@ -291,7 +291,7 @@ export function ResponsiveActionBarOverflow<
   const config = useResponsiveConfig()
   const actionBarConfig = useResponsiveActionBarConfig()
   const { setOverflowOpen } = useResponsiveActionBarActions()
-  const drilldownController = useActionSheetDrilldownController()
+  const drilldownController = useDrilldownController()
 
   const effectiveResponsive = useMemo(
     () =>
@@ -314,6 +314,8 @@ export function ResponsiveActionBarOverflow<
     [drawerProps],
   )
 
+  const effectiveDisabled = disabled || actionBarConfig.disabled
+
   const controller = useResponsiveOverlayController<
     ResponsiveActionBarOverflowSurface,
     ResponsiveActionBarOverflowChangeEventDetails,
@@ -325,6 +327,7 @@ export function ResponsiveActionBarOverflow<
     open,
     defaultOpen,
     onOpenChange,
+    disabled: effectiveDisabled,
     modal,
     defaultModal: true,
     drawerSnapPoints: normalizedDrawerSnapConfig,
@@ -336,15 +339,14 @@ export function ResponsiveActionBarOverflow<
   const { close: closeOverflow } = controller.contextValue.actions
   const surface = resolved.surface
   const edge = "edge" in resolved ? resolved.edge : undefined
-  const effectiveDisabled = disabled || actionBarConfig.disabled
-  const adaptedOpen = effectiveDisabled ? false : controller.open
+  const effectiveOpen = effectiveDisabled ? false : controller.open
 
   useIsomorphicLayoutEffect(() => {
-    setOverflowOpen(overflowId, controller.open)
+    setOverflowOpen(overflowId, effectiveOpen)
     return () => {
       setOverflowOpen(overflowId, false)
     }
-  }, [controller.open, overflowId, setOverflowOpen])
+  }, [effectiveOpen, overflowId, setOverflowOpen])
 
   const { handleDrawerOpenChange, handleSheetOpenChange } =
     useMenuAdaptedOpenChangeHandlers<
@@ -354,59 +356,54 @@ export function ResponsiveActionBarOverflow<
       disabled: effectiveDisabled,
       drilldownController,
       onOpenChange: controllerOnOpenChange,
+      isOpenControlled: open !== undefined,
+      open: effectiveOpen,
     })
 
   return (
     <ResponsiveActionBarOverflowDisabledContext value={effectiveDisabled}>
-      <ResponsiveOverlayProvider value={controller.contextValue}>
-        <ResponsiveMenuProvider
-          surface={surface}
-          edge={edge}
-          open={surface === "dropdown" ? controller.open : adaptedOpen}
-          loopFocus={loopFocus}
-          closeAll={closeOverflow}
-          drilldownController={drilldownController}
-        >
-          {surface === "dropdown" ? (
-            <DropdownMenu
-              open={controller.open}
-              modal={toBooleanModal(controller.modal)}
-              onOpenChange={controllerOnOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={controller.actionsRef}
-              disabled={effectiveDisabled}
-              loopFocus={loopFocus}
-              highlightItemOnHover={highlightItemOnHover}
-              orientation={orientation}
-              closeParentOnEsc={closeParentOnEsc}
-              onItemHighlighted={onItemHighlighted}
-            >
-              {children}
-            </DropdownMenu>
-          ) : (
-            <ResponsiveAdaptedOverlayRoot
-              surface={surface}
-              open={adaptedOpen}
-              modal={controller.modal}
-              swipeDirection={
-                surface === "drawer" ? resolved.swipeDirection : "down"
-              }
-              showSwipeHandle={drawerProps?.showSwipeHandle}
-              drawerDisablePointerDismissal={
-                drawerProps?.disablePointerDismissal
-              }
-              sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-              onDrawerOpenChange={handleDrawerOpenChange}
-              onSheetOpenChange={handleSheetOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={controller.actionsRef}
-              snapPointsProps={controller.snapPointsProps}
-            >
-              {children}
-            </ResponsiveAdaptedOverlayRoot>
-          )}
-        </ResponsiveMenuProvider>
-      </ResponsiveOverlayProvider>
+      <ResponsiveAdaptedMenuRoot
+        overlayContextValue={controller.contextValue}
+        surface={surface}
+        edge={edge}
+        open={effectiveOpen}
+        isOpenControlled={open !== undefined}
+        modal={controller.modal}
+        swipeDirection={
+          surface === "drawer" ? resolved.swipeDirection : undefined
+        }
+        loopFocus={loopFocus}
+        disabled={effectiveDisabled}
+        closeAll={closeOverflow}
+        drilldownController={drilldownController}
+        drawerProps={drawerProps}
+        sheetProps={sheetProps}
+        onDrawerOpenChange={handleDrawerOpenChange}
+        onSheetOpenChange={handleSheetOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={controller.actionsRef}
+        snapPointsProps={controller.snapPointsProps}
+      >
+        {surface === "dropdown" ? (
+          <DropdownMenu
+            open={effectiveOpen}
+            modal={toBooleanModal(controller.modal)}
+            onOpenChange={controllerOnOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={controller.actionsRef}
+            disabled={effectiveDisabled}
+            loopFocus={loopFocus}
+            highlightItemOnHover={highlightItemOnHover}
+            orientation={orientation}
+            closeParentOnEsc={closeParentOnEsc}
+            onItemHighlighted={onItemHighlighted}
+          >
+            {children}
+          </DropdownMenu>
+        ) : (
+          children
+        )}
+      </ResponsiveAdaptedMenuRoot>
     </ResponsiveActionBarOverflowDisabledContext>
   )
 }
@@ -432,8 +429,9 @@ export function ResponsiveActionBarOverflowTrigger({
 }: ResponsiveActionBarOverflowTriggerProps) {
   const actionBarConfig = useResponsiveActionBarConfig()
   const overflowDisabled = useResponsiveActionBarOverflowDisabled()
-  const { state, actions } =
-    useResponsiveOverlay<ResponsiveActionBarOverflowSurface>()
+  const surfaceState =
+    useResponsiveOverlaySurface<ResponsiveActionBarOverflowSurface>()
+  const { actions } = useResponsiveOverlayActions()
   const resolvedSize = size ?? (children === undefined ? "icon-sm" : "sm")
   const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
     actions.setTriggerElement,
@@ -444,8 +442,8 @@ export function ResponsiveActionBarOverflowTrigger({
     <ToolbarPrimitive.Button
       ref={mergedTriggerRef}
       data-slot="responsive-action-bar-overflow-trigger"
-      data-surface={state.surface}
-      data-edge={getResolvedSurfaceEdge(state.resolved)}
+      data-surface={surfaceState.surface}
+      data-edge={getResolvedSurfaceEdge(surfaceState.resolved)}
       data-bar-surface={actionBarConfig.surface}
       disabled={Boolean(disabledProp) || overflowDisabled}
       focusableWhenDisabled={focusableWhenDisabled}
@@ -458,7 +456,7 @@ export function ResponsiveActionBarOverflowTrigger({
         "data-disabled:opacity-50",
         className,
       )}
-      render={OVERFLOW_TRIGGER_RENDERS[state.surface]}
+      render={OVERFLOW_TRIGGER_RENDERS[surfaceState.surface]}
       {...props}
     >
       {children ?? MORE_HORIZONTAL_ICON}
@@ -482,7 +480,9 @@ export interface ResponsiveActionBarOverflowContentProps
     | ReactElement
     | ComponentRenderFn<HTMLProps, ResponsiveActionBarOverflowPopupState>
     | undefined
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus
 }
@@ -492,7 +492,8 @@ export function ResponsiveActionBarOverflowContent({
   align = "end",
   sideOffset = 4,
   alignOffset = 0,
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   initialFocus,
   finalFocus,
   "aria-label": ariaLabel,
@@ -525,7 +526,8 @@ export function ResponsiveActionBarOverflowContent({
     }
 
     return (
-      <DropdownMenuContent
+      <NativeMenuContentSurface
+        as={DropdownMenuContent}
         ref={ref}
         side={side}
         align={align}
@@ -533,14 +535,14 @@ export function ResponsiveActionBarOverflowContent({
         alignOffset={alignOffset}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="dropdown"
-        className={cn("w-auto", className)}
+        className={className}
         style={style}
         render={render}
         {...dropdownAriaProps}
         {...props}
       >
         {children}
-      </DropdownMenuContent>
+      </NativeMenuContentSurface>
     )
   }
 
@@ -552,6 +554,7 @@ export function ResponsiveActionBarOverflowContent({
       open={menuState.open}
       modal={state.modal}
       showCloseButton={showCloseButton}
+      closeIcon={closeIcon}
       defaultAriaLabel="More actions"
       loopFocus={menuState.loopFocus}
       componentName="ResponsiveActionBarOverflow"
@@ -574,6 +577,7 @@ export function ResponsiveActionBarOverflowContent({
 
 const actionBarOverflowMenuParts = createResponsiveMenuParts({
   nativeSurface: "dropdown",
+  displayNamePrefix: "ResponsiveActionBarOverflow",
   defaultSubContentAlignOffset: -3,
   primitives: {
     Group: DropdownMenuGroup,

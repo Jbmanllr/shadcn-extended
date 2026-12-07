@@ -13,7 +13,9 @@
     "sheet",
     "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
     "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-drilldown",
     "Jbmanllr/shadcn-extended/responsive-action-sheet",
+    "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/use-virtual-keyboard"

@@ -7,17 +7,22 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
+  scheduleDoubleAnimationFrame,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
+import {
+  NOOP,
   normalizeSurfaceKind,
   type EdgeDirection,
-} from "@/lib/responsive-engine"
+} from "@/lib/runtime-primitives"
 import {
   areDateRangesEqual,
   areDatesEqual,
@@ -52,12 +57,9 @@ export {
   IMMEDIATE_COMMIT_DEFAULTS,
   resolveCommitMode,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
-  type DraftBuffer,
   type PendingInputController,
-  type SelectionCommitActions,
   type SelectionCommitContextValue,
   type SelectionCommitInput,
-  type SelectionCommitMeta,
   type SelectionCommitMode,
   type SelectionCommitOpenChangeDetails,
   type SelectionCommitSelectOptions,
@@ -68,6 +70,18 @@ export {
 }
 
 const INACTIVE_DRAFT: DraftBuffer<never> = Object.freeze({ active: false })
+
+function subscribeNoop(): () => void {
+  return NOOP
+}
+
+function getFalseSnapshot(): boolean {
+  return false
+}
+
+interface PendingInputGuardListener {
+  readonly callback: () => void
+}
 
 const PREVENTABLE_DISMISS_REASONS = new Set<string>([
   "outside-press",
@@ -199,8 +213,10 @@ export function useSelectionCommitOpenChangeBridge<
 }
 
 export interface SelectionCommitInputGuard {
+  readonly subscribe: (onStoreChange: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly getServerSnapshot: () => boolean
   readonly hasRegisteredPendingInputs: () => boolean
-  readonly hasPendingInputRegistrations: boolean
 }
 
 export interface UseSelectionCommitResult<
@@ -221,7 +237,6 @@ export interface UseSelectionCommitResult<
   readonly discardPendingInputs: () => void
   readonly hasDirtyPendingInputs: () => boolean
   readonly hasRegisteredPendingInputs: () => boolean
-  readonly hasPendingInputRegistrations: boolean
   readonly inputGuard: SelectionCommitInputGuard
 }
 
@@ -254,12 +269,22 @@ function deriveCommitSnapshot<T>({
   const canCommit = isDraftValid ? isDraftValid(value) : true
   const isEmptyValid = isDraftValid ? isDraftValid(emptyValue) : true
   const isResetValid = isDraftValid ? isDraftValid(resetValue) : true
-  const canClear = (canClearOption ?? true) && !isEmpty && isEmptyValid
+  const isClearAllowed = (canClearOption ?? true) && isEmptyValid
+  const canClear = isClearAllowed && !isEmpty
   const canReset = !isEqual(value, resetValue) && isResetValid
   const mode: SelectionCommitMode =
     draft.active && draft.staged && isDirty ? "staged" : resolvedMode
 
-  return { value, isDirty, isEmpty, canCommit, canClear, canReset, mode }
+  return {
+    value,
+    isDirty,
+    isEmpty,
+    canCommit,
+    canClear,
+    isClearAllowed,
+    canReset,
+    mode,
+  }
 }
 
 /**
@@ -322,15 +347,16 @@ export function useSelectionCommit<T>({
   const draftBufferRef = useRef<DraftBuffer<T>>(INACTIVE_DRAFT)
   const explicitCloseRef = useRef(false)
   const transitionSeqRef = useRef(0)
+  const commitGenRef = useRef(0)
   const prevOpenRef = useRef<boolean | undefined>(open)
   const pendingControlledCloseRef = useRef<{
     readonly details: SelectionCommitOpenChangeDetails
     readonly explicit: boolean
-    readonly timerId: ReturnType<typeof setTimeout> | null
+    cancel: () => void
   } | null>(null)
-  const pendingInputsRef = useRef<Set<PendingInputController>>(new Set())
-  const [hasPendingInputRegistrations, setHasPendingInputRegistrations] =
-    useState(false)
+  const pendingInputsRef = useRef<Set<PendingInputController> | null>(null)
+  const pendingInputListenersRef =
+    useRef<Set<PendingInputGuardListener> | null>(null)
 
   const controlledCommittedValue: T =
     isControlled && valueProp !== undefined ? valueProp : emptyValue
@@ -379,6 +405,7 @@ export function useSelectionCommit<T>({
   })
 
   useIsomorphicLayoutEffect(() => {
+    commitGenRef.current += 1
     const cfg = latestConfigRef.current
     cfg.isControlled = isControlled
     cfg.isOpenControlled = isOpenControlled
@@ -402,9 +429,7 @@ export function useSelectionCommit<T>({
   const clearPendingControlledClose = useCallback(() => {
     const pending = pendingControlledCloseRef.current
     if (pending !== null) {
-      if (pending.timerId !== null) {
-        clearTimeout(pending.timerId)
-      }
+      pending.cancel()
       pendingControlledCloseRef.current = null
     }
   }, [])
@@ -412,21 +437,30 @@ export function useSelectionCommit<T>({
   const schedulePendingControlledClose = useCallback(
     (details: SelectionCommitOpenChangeDetails, explicit: boolean) => {
       clearPendingControlledClose()
+      const scheduledAtCommitGen = commitGenRef.current
       const record: {
         readonly details: SelectionCommitOpenChangeDetails
         readonly explicit: boolean
-        timerId: ReturnType<typeof setTimeout> | null
+        cancel: () => void
       } = {
         details,
         explicit,
-        timerId: null,
+        cancel: NOOP,
       }
-      record.timerId = setTimeout(() => {
-        if (pendingControlledCloseRef.current === record) {
-          pendingControlledCloseRef.current = null
-        }
-      }, 0)
       pendingControlledCloseRef.current = record
+      // If a render already committed with `open` still `true`, clear after
+      // frame 1; otherwise wait two frames so React 19
+      // `startTransition(() => setOpen(false))` yields never misclassify user
+      // dismissals as external closes (falling back to `queueMicrotask` when
+      // `requestAnimationFrame` is unavailable).
+      record.cancel = scheduleDoubleAnimationFrame(
+        () => {
+          if (pendingControlledCloseRef.current === record) {
+            pendingControlledCloseRef.current = null
+          }
+        },
+        () => commitGenRef.current > scheduledAtCommitGen,
+      )
     },
     [clearPendingControlledClose],
   )
@@ -543,34 +577,70 @@ export function useSelectionCommit<T>({
     ],
   )
 
+  const notifyPendingInputListeners = useCallback(() => {
+    const listeners = pendingInputListenersRef.current
+    if (listeners === null || listeners.size === 0) {
+      return
+    }
+    for (const registration of [...listeners]) {
+      if (listeners.has(registration)) {
+        registration.callback()
+      }
+    }
+  }, [])
+
+  const subscribePendingInputs = useCallback((listener: () => void) => {
+    let listeners = pendingInputListenersRef.current
+    if (listeners === null) {
+      listeners = new Set()
+      pendingInputListenersRef.current = listeners
+    }
+    const registration: PendingInputGuardListener = { callback: listener }
+    listeners.add(registration)
+    let unsubscribed = false
+    return () => {
+      if (unsubscribed) {
+        return
+      }
+      unsubscribed = true
+      listeners.delete(registration)
+    }
+  }, [])
+
   const registerPendingInput = useCallback(
     (controller: PendingInputController) => {
-      const registry = pendingInputsRef.current
+      let registry = pendingInputsRef.current
+      if (registry === null) {
+        registry = new Set()
+        pendingInputsRef.current = registry
+      }
       const wasEmpty = registry.size === 0
       registry.add(controller)
       if (wasEmpty && registry.size > 0) {
-        setHasPendingInputRegistrations(true)
+        notifyPendingInputListeners()
       }
       return () => {
         if (registry.delete(controller) && registry.size === 0) {
-          setHasPendingInputRegistrations(false)
+          notifyPendingInputListeners()
         }
       }
     },
-    [],
+    [notifyPendingInputListeners],
   )
 
   const hasRegisteredPendingInputs = useCallback(
-    () => pendingInputsRef.current.size > 0,
+    () =>
+      pendingInputsRef.current !== null && pendingInputsRef.current.size > 0,
     [],
   )
 
   const flushPendingInputs = useCallback((): boolean => {
-    if (pendingInputsRef.current.size === 0) {
+    const registry = pendingInputsRef.current
+    if (registry === null || registry.size === 0) {
       return true
     }
     let allValid = true
-    for (const controller of [...pendingInputsRef.current]) {
+    for (const controller of [...registry]) {
       if (!controller.flushPendingInput()) {
         allValid = false
       }
@@ -579,19 +649,21 @@ export function useSelectionCommit<T>({
   }, [])
 
   const discardPendingInputs = useCallback(() => {
-    if (pendingInputsRef.current.size === 0) {
+    const registry = pendingInputsRef.current
+    if (registry === null || registry.size === 0) {
       return
     }
-    for (const controller of [...pendingInputsRef.current]) {
+    for (const controller of [...registry]) {
       controller.discardPendingInput()
     }
   }, [])
 
   const hasDirtyPendingInputs = useCallback((): boolean => {
-    if (pendingInputsRef.current.size === 0) {
+    const registry = pendingInputsRef.current
+    if (registry === null || registry.size === 0) {
       return false
     }
-    for (const controller of pendingInputsRef.current) {
+    for (const controller of registry) {
       if (controller.hasDirtyPendingInput?.() === true) {
         return true
       }
@@ -672,14 +744,18 @@ export function useSelectionCommit<T>({
   )
 
   const clear = useCallback(() => {
-    clearPendingControlledClose()
     const { config, snapshot } = readCurrentSnapshot()
+    if (!snapshot.isClearAllowed) {
+      return
+    }
     if (!snapshot.canClear) {
       if (hasDirtyPendingInputs()) {
+        clearPendingControlledClose()
         discardPendingInputs()
       }
       return
     }
+    clearPendingControlledClose()
     discardPendingInputs()
     applyValueTransition(config.emptyValue, false)
   }, [
@@ -766,7 +842,9 @@ export function useSelectionCommit<T>({
           const vetoResult = postFlush.config.onValueChange?.(
             postFlush.snapshot.value,
           )
-          if (vetoResult !== false && transitionSeqRef.current === seq) {
+          if (vetoResult === false) {
+            discardPendingInputs()
+          } else if (transitionSeqRef.current === seq) {
             if (!postFlush.config.isControlled) {
               updateUncontrolledValue(postFlush.snapshot.value)
             }
@@ -775,7 +853,7 @@ export function useSelectionCommit<T>({
           if (postFlush.snapshot.isDirty) {
             postFlush.config.onCancel?.(postFlush.snapshot.value, details)
           }
-          if (!flushed) {
+          if (!flushed || !postFlush.snapshot.canCommit) {
             discardPendingInputs()
           }
         }
@@ -950,10 +1028,12 @@ export function useSelectionCommit<T>({
 
   const inputGuard = useMemo<SelectionCommitInputGuard>(
     () => ({
+      subscribe: subscribePendingInputs,
+      getSnapshot: hasRegisteredPendingInputs,
+      getServerSnapshot: getFalseSnapshot,
       hasRegisteredPendingInputs,
-      hasPendingInputRegistrations,
     }),
-    [hasPendingInputRegistrations, hasRegisteredPendingInputs],
+    [hasRegisteredPendingInputs, subscribePendingInputs],
   )
 
   return useMemo(
@@ -969,7 +1049,6 @@ export function useSelectionCommit<T>({
       discardPendingInputs,
       hasDirtyPendingInputs,
       hasRegisteredPendingInputs,
-      hasPendingInputRegistrations,
       inputGuard,
     }),
     [
@@ -979,7 +1058,6 @@ export function useSelectionCommit<T>({
       flushPendingInputs,
       handleOpenChange,
       hasDirtyPendingInputs,
-      hasPendingInputRegistrations,
       hasRegisteredPendingInputs,
       inputGuard,
       meta,
@@ -1000,7 +1078,18 @@ const SelectionCommitMetaContext = createContext<SelectionCommitMeta | null>(
   null,
 )
 
+export interface SelectionCommitFlags {
+  readonly mode: SelectionCommitMode
+  readonly canCommit: boolean
+  readonly canClear: boolean
+  readonly canReset: boolean
+}
+
 const SelectionCommitModeContext = createContext<SelectionCommitMode | null>(
+  null,
+)
+
+const SelectionCommitFlagsContext = createContext<SelectionCommitFlags | null>(
   null,
 )
 
@@ -1018,16 +1107,24 @@ export function SelectionCommitProvider<T = unknown>({
   inputGuard,
   children,
 }: SelectionCommitProviderProps<T>) {
+  const { mode, canCommit, canClear, canReset } = value.state
+  const flags = useMemo<SelectionCommitFlags>(
+    () => ({ mode, canCommit, canClear, canReset }),
+    [canClear, canCommit, canReset, mode],
+  )
+
   return (
     <SelectionCommitContext value={value as SelectionCommitContextValue}>
       <SelectionCommitActionsContext
         value={value.actions as SelectionCommitActions}
       >
         <SelectionCommitMetaContext value={value.meta}>
-          <SelectionCommitModeContext value={value.state.mode}>
-            <SelectionCommitInputGuardContext value={inputGuard ?? null}>
-              {children}
-            </SelectionCommitInputGuardContext>
+          <SelectionCommitModeContext value={mode}>
+            <SelectionCommitFlagsContext value={flags}>
+              <SelectionCommitInputGuardContext value={inputGuard ?? null}>
+                {children}
+              </SelectionCommitInputGuardContext>
+            </SelectionCommitFlagsContext>
           </SelectionCommitModeContext>
         </SelectionCommitMetaContext>
       </SelectionCommitActionsContext>
@@ -1095,6 +1192,29 @@ function useSelectionCommitMode(): SelectionCommitMode {
   return context.state.mode
 }
 
+/**
+ * Reads only the memoized boolean/mode flags slice (`{ mode, canCommit, canClear, canReset }`),
+ * avoiding footer button re-renders on Staged Draft edits when flags stay unchanged.
+ */
+export function useSelectionCommitFlags(): SelectionCommitFlags {
+  const flags = use(SelectionCommitFlagsContext)
+  if (flags !== null) {
+    return flags
+  }
+  const context = use(SelectionCommitContext)
+  if (context === null) {
+    throw new Error(
+      "useSelectionCommitFlags must be used within a SelectionCommitProvider.",
+    )
+  }
+  return {
+    mode: context.state.mode,
+    canCommit: context.state.canCommit,
+    canClear: context.state.canClear,
+    canReset: context.state.canReset,
+  }
+}
+
 export interface SelectionCommitFooterProps extends ComponentProps<"div"> {
   readonly visibility?: "staged" | "always" | undefined
 }
@@ -1128,7 +1248,7 @@ export function SelectionCommitFooter({
       data-edge={meta.edge}
       data-mode={mode}
       className={cn(
-        "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-popover px-3 py-2.5",
+        "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2.5",
         className,
       )}
       {...props}
@@ -1159,39 +1279,24 @@ export interface SelectionCommitActionButtonProps extends Omit<
 }
 
 const SELECTION_COMMIT_ACTION_BUTTON_CLASS =
-  "any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4"
+  "[--selection-commit-action-min:auto] any-pointer-coarse:[--selection-commit-action-min:2.75rem] data-[surface=drawer]:[--selection-commit-action-min:2.75rem] data-[surface=sheet]:[--selection-commit-action-min:2.75rem] [:where(&)]:min-h-(--selection-commit-action-min) [:where(&)]:min-w-(--selection-commit-action-min)"
 
 interface InternalSelectionCommitActionButtonProps extends SelectionCommitActionButtonProps {
   readonly slot: string
   readonly surface: SelectionCommitSurfaceKind
   readonly onAction: () => void
-  readonly discardInputGuard?: boolean | undefined
+  readonly discardInputAttr?: "" | undefined
 }
 
 function SelectionCommitActionButton({
   slot,
   surface,
   onAction,
-  discardInputGuard = false,
+  discardInputAttr,
   onClick,
-  onMouseDown,
   className,
   ...props
 }: InternalSelectionCommitActionButtonProps) {
-  const inputGuard = use(SelectionCommitInputGuardContext)
-
-  const handleMouseDown = (event: ActionButtonMouseDownEvent) => {
-    onMouseDown?.(event)
-    if (
-      !event.defaultPrevented &&
-      discardInputGuard &&
-      event.button === 0 &&
-      inputGuard?.hasRegisteredPendingInputs()
-    ) {
-      event.preventDefault()
-    }
-  }
-
   const handleClick = (event: ActionButtonClickEvent) => {
     onClick?.(event)
     if (!event.defaultPrevented) {
@@ -1203,14 +1308,40 @@ function SelectionCommitActionButton({
     <Button
       data-slot={slot}
       data-surface={surface}
-      data-time-picker-discard-input={
-        discardInputGuard && inputGuard?.hasPendingInputRegistrations
-          ? ""
-          : undefined
-      }
-      onMouseDown={handleMouseDown}
+      data-selection-commit-discard-input={discardInputAttr}
       onClick={handleClick}
       className={cn(SELECTION_COMMIT_ACTION_BUTTON_CLASS, className)}
+      {...props}
+    />
+  )
+}
+
+function SelectionCommitDiscardActionButton({
+  onMouseDown,
+  ...props
+}: Omit<InternalSelectionCommitActionButtonProps, "discardInputAttr">) {
+  const inputGuard = use(SelectionCommitInputGuardContext)
+  const hasPendingInputRegistrations = useSyncExternalStore(
+    inputGuard !== null ? inputGuard.subscribe : subscribeNoop,
+    inputGuard !== null ? inputGuard.getSnapshot : getFalseSnapshot,
+    inputGuard !== null ? inputGuard.getServerSnapshot : getFalseSnapshot,
+  )
+
+  const handleMouseDown = (event: ActionButtonMouseDownEvent) => {
+    onMouseDown?.(event)
+    if (
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      inputGuard?.hasRegisteredPendingInputs()
+    ) {
+      event.preventDefault()
+    }
+  }
+
+  return (
+    <SelectionCommitActionButton
+      discardInputAttr={hasPendingInputRegistrations ? "" : undefined}
+      onMouseDown={handleMouseDown}
       {...props}
     />
   )
@@ -1222,9 +1353,11 @@ export function SelectionCommitApply({
   children = "Apply",
   ...props
 }: SelectionCommitActionButtonProps) {
-  const { state, actions, meta } = useSelectionCommitContext()
+  const flags = useSelectionCommitFlags()
+  const actions = useSelectionCommitActions()
+  const meta = useSelectionCommitMeta()
 
-  if (state.mode === "immediate") {
+  if (flags.mode === "immediate") {
     return null
   }
 
@@ -1233,7 +1366,7 @@ export function SelectionCommitApply({
       slot="selection-commit-apply"
       surface={meta.activeSurface}
       variant={variant}
-      disabled={disabledProp ?? !state.canCommit}
+      disabled={disabledProp ?? !flags.canCommit}
       onAction={actions.commit}
       {...props}
     >
@@ -1248,20 +1381,21 @@ export function SelectionCommitClear({
   children = "Clear",
   ...props
 }: SelectionCommitActionButtonProps) {
-  const { state, actions, meta } = useSelectionCommitContext()
+  const flags = useSelectionCommitFlags()
+  const actions = useSelectionCommitActions()
+  const meta = useSelectionCommitMeta()
 
   return (
-    <SelectionCommitActionButton
+    <SelectionCommitDiscardActionButton
       slot="selection-commit-clear"
       surface={meta.activeSurface}
-      discardInputGuard
       variant={variant}
-      disabled={disabledProp ?? !state.canClear}
+      disabled={disabledProp ?? !flags.canClear}
       onAction={actions.clear}
       {...props}
     >
       {children}
-    </SelectionCommitActionButton>
+    </SelectionCommitDiscardActionButton>
   )
 }
 
@@ -1271,20 +1405,21 @@ export function SelectionCommitReset({
   children = "Reset",
   ...props
 }: SelectionCommitActionButtonProps) {
-  const { state, actions, meta } = useSelectionCommitContext()
+  const flags = useSelectionCommitFlags()
+  const actions = useSelectionCommitActions()
+  const meta = useSelectionCommitMeta()
 
   return (
-    <SelectionCommitActionButton
+    <SelectionCommitDiscardActionButton
       slot="selection-commit-reset"
       surface={meta.activeSurface}
-      discardInputGuard
       variant={variant}
-      disabled={disabledProp ?? !state.canReset}
+      disabled={disabledProp ?? !flags.canReset}
       onAction={actions.reset}
       {...props}
     >
       {children}
-    </SelectionCommitActionButton>
+    </SelectionCommitDiscardActionButton>
   )
 }
 
@@ -1303,16 +1438,15 @@ export function SelectionCommitCancel({
   }
 
   return (
-    <SelectionCommitActionButton
+    <SelectionCommitDiscardActionButton
       slot="selection-commit-cancel"
       surface={meta.activeSurface}
-      discardInputGuard
       variant={variant}
       disabled={disabled}
       onAction={actions.cancel}
       {...props}
     >
       {children}
-    </SelectionCommitActionButton>
+    </SelectionCommitDiscardActionButton>
   )
 }

@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  memo,
   use,
   useCallback,
   useEffect,
@@ -12,27 +13,32 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
+import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox"
 import { Combobox } from "@base-ui/react/combobox"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import {
   CheckIcon,
-  Loader2Icon,
   MinusIcon,
   RotateCcwIcon,
   SearchIcon,
   XIcon,
 } from "lucide-react"
 
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   FacetedFilterViewportContext,
   useFacetedFilterActions,
   useFacetedFilterBridge,
   useFacetedFilterFilteredCount,
+  useFacetedFilterHasInput,
+  useFacetedFilterItemLock,
   useFacetedFilterMeta,
   useFacetedFilterQueryState,
+  useFacetedFilterSelection,
+  useFacetedFilterSelectionFlag,
   useFacetedFilterState,
   type FacetedFilterRenderAdapter,
 } from "@/components/ui/faceted-filter-core"
@@ -42,14 +48,16 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { Label } from "@/components/ui/label"
+import { Spinner } from "@/components/ui/spinner"
 import {
   attachInlineScrollIntoViewGuard,
   computeFacetAriaSetSize,
   extractFacetErrorAnnouncement,
   extractFacetLeafItems,
-  isDevEnvironment,
-  resolveFacetItemLock,
   findCyclicTypeaheadMatchIndex,
+  isDevEnvironment,
+  resolveFacetContentAriaProps,
   scheduleFacetSyncFrames,
 } from "@/lib/faceted-filter-helpers"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
@@ -57,15 +65,18 @@ import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 const SEARCH_ICON = <SearchIcon aria-hidden="true" />
 const CLEAR_ICON = <XIcon aria-hidden="true" />
+const FACETED_FILTER_INPUT_ELEMENT = <InputGroupInput />
 const MULTIPLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-3" />
 const MULTIPLE_MINUS_ICON = <MinusIcon aria-hidden="true" className="size-3" />
 const SINGLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-4" />
 const RETRY_ICON = <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
 const LOADING_MORE_ICON = (
-  <Loader2Icon
+  <Spinner
     aria-hidden="true"
+    role={undefined}
+    aria-label={undefined}
     data-icon="inline-start"
-    className="animate-spin motion-reduce:animate-none"
+    className="motion-reduce:animate-none"
   />
 )
 
@@ -112,10 +123,11 @@ export interface FacetedFilterInputProps extends Omit<
  * 2-step `Escape` (clear non-empty query first, bubble on empty).
  */
 export function FacetedFilterInput({
-  placeholder = "Search...",
+  placeholder = "Search…",
   clearLabel = "Clear search",
   disabled: disabledProp,
   onKeyDown,
+  render,
   className,
   ref,
   ...props
@@ -137,7 +149,15 @@ export function FacetedFilterInput({
     if (event.defaultPrevented) {
       return
     }
-    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+    if (
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      event.preventBaseUIHandler()
+      if (event.key === "Escape") {
+        event.stopPropagation()
+      }
       return
     }
     if (event.key === "Escape" && queryState.inputValue.length > 0) {
@@ -156,17 +176,14 @@ export function FacetedFilterInput({
     <InputGroup data-base-ui-swipe-ignore="">
       <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
       <Combobox.Input
+        {...props}
         ref={mergedInputRef}
         disabled={resolvedDisabled}
         placeholder={placeholder}
         onKeyDown={handleKeyDown}
-        render={
-          <InputGroupInput
-            data-faceted-filter-part="input"
-            className={className}
-          />
-        }
-        {...props}
+        data-faceted-filter-part="input"
+        className={className}
+        render={render ?? FACETED_FILTER_INPUT_ELEMENT}
       />
       {queryState.inputValue.length > 0 ? (
         <InputGroupAddon align="inline-end">
@@ -212,59 +229,6 @@ export interface FacetedFilterListProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-function dispatchSyntheticListKey(element: HTMLElement, key: string): void {
-  element.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key,
-      bubbles: true,
-      cancelable: true,
-    }),
-  )
-}
-
-function navigateListToIndex(
-  listElement: HTMLElement,
-  currentIndex: number,
-  targetIndex: number,
-  totalCount: number,
-): void {
-  if (
-    targetIndex < 0 ||
-    targetIndex >= totalCount ||
-    targetIndex === currentIndex
-  ) {
-    return
-  }
-
-  const distFromStart = targetIndex
-  const distFromEnd = totalCount - 1 - targetIndex
-  const distFromCurrent =
-    currentIndex >= 0
-      ? Math.abs(targetIndex - currentIndex)
-      : Number.POSITIVE_INFINITY
-
-  if (distFromCurrent <= distFromStart && distFromCurrent <= distFromEnd) {
-    const key = targetIndex > currentIndex ? "ArrowDown" : "ArrowUp"
-    for (let step = 0; step < distFromCurrent; step += 1) {
-      dispatchSyntheticListKey(listElement, key)
-    }
-    return
-  }
-
-  if (distFromStart <= distFromEnd) {
-    dispatchSyntheticListKey(listElement, "Home")
-    for (let step = 0; step < distFromStart; step += 1) {
-      dispatchSyntheticListKey(listElement, "ArrowDown")
-    }
-    return
-  }
-
-  dispatchSyntheticListKey(listElement, "End")
-  for (let step = 0; step < distFromEnd; step += 1) {
-    dispatchSyntheticListKey(listElement, "ArrowUp")
-  }
-}
-
 /**
  * Zone 2 listbox built on `<Combobox.List>`. Exposes `tabIndex={0}` when no
  * search input is mounted and provides Space toggle + 500 ms `Intl.Collator`
@@ -283,6 +247,7 @@ export function FacetedFilterList({
 }: FacetedFilterListProps) {
   const state = useFacetedFilterState()
   const meta = useFacetedFilterMeta()
+  const hasInput = useFacetedFilterHasInput()
   const isInsideViewport = use(FacetedFilterViewportContext)
   const { attachList, attachScrollContainer } = meta
   const mergedListRef = useMergedRefs(attachList, ref)
@@ -299,20 +264,28 @@ export function FacetedFilterList({
     }
   }, [])
 
-  let fallbackAriaLabel: string | undefined = ariaLabelProp
-  if (fallbackAriaLabel === undefined && ariaLabelledByProp === undefined) {
-    if (typeof state.title === "string" && state.title.length > 0) {
-      fallbackAriaLabel = state.title
-    } else if (state.name !== undefined && state.name.length > 0) {
-      fallbackAriaLabel = state.name
-    } else {
-      fallbackAriaLabel = "Filter options"
-    }
-  }
+  const listAriaProps = resolveFacetContentAriaProps({
+    ariaLabel: ariaLabelProp,
+    ariaLabelledBy: ariaLabelledByProp,
+    hasTitle: false,
+    title: state.title,
+    name:
+      state.name !== undefined && state.name.length > 0
+        ? state.name
+        : undefined,
+  })
 
   const handleKeyDown = (event: ComboboxListKeyDownEvent) => {
     onKeyDown?.(event)
     if (event.defaultPrevented || state.disabled) {
+      return
+    }
+    if (
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      event.preventBaseUIHandler()
       return
     }
 
@@ -338,7 +311,7 @@ export function FacetedFilterList({
     }
 
     if (
-      !state.hasInput &&
+      !meta.inputSlotStore.getHasRegistered() &&
       event.key.length === 1 &&
       !event.ctrlKey &&
       !event.metaKey &&
@@ -383,12 +356,17 @@ export function FacetedFilterList({
       )
 
       if (matchIndex !== -1) {
-        navigateListToIndex(
-          event.currentTarget,
-          currentIndex,
-          matchIndex,
-          options.length,
-        )
+        meta.syncActiveIndex(matchIndex, {
+          reason: "keyboard",
+          suppressAutoScroll: false,
+        })
+        const matchedOption = options[matchIndex]
+        if (
+          matchedOption !== undefined &&
+          typeof matchedOption.scrollIntoView === "function"
+        ) {
+          matchedOption.scrollIntoView({ block: "nearest" })
+        }
       }
     }
   }
@@ -404,9 +382,8 @@ export function FacetedFilterList({
     <Combobox.List
       ref={mergedListRef}
       data-slot="faceted-filter-list"
-      tabIndex={tabIndex ?? (state.hasInput ? -1 : 0)}
-      aria-label={fallbackAriaLabel}
-      aria-labelledby={ariaLabelledByProp}
+      tabIndex={tabIndex ?? (hasInput ? -1 : 0)}
+      {...listAriaProps}
       aria-multiselectable={
         state.selectionMode === "multiple" ? "true" : undefined
       }
@@ -480,15 +457,7 @@ function FacetedFilterItemBase({
     state.isInline ? inlineScrollGuardRef : undefined,
   )
 
-  const isSelected = state.draftValueSet.has(value)
-  const selectionLock = resolveFacetItemLock({
-    selectionMode: state.selectionMode,
-    minSelection: state.minSelection,
-    maxSelection: state.maxSelection,
-    isExactCountMultiple: state.isExactCountMultiple,
-    selectedCount: state.draftValues.length,
-    isSelected,
-  })
+  const selectionLock = useFacetedFilterItemLock(value)
   const isSingleMinLock =
     selectionLock === "min" && state.selectionMode === "single"
   const isBoundDisabled = selectionLock !== undefined && !isSingleMinLock
@@ -562,7 +531,7 @@ function FacetedFilterItemBase({
       {state.selectionMode === "multiple" ? (
         <span
           aria-hidden="true"
-          className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-primary bg-transparent text-primary-foreground transition-colors group-aria-selected/facet-item:bg-primary"
+          className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-transparent text-primary-foreground transition-colors group-aria-selected/facet-item:border-primary group-aria-selected/facet-item:bg-primary"
         >
           <Combobox.ItemIndicator>{MULTIPLE_CHECK_ICON}</Combobox.ItemIndicator>
         </span>
@@ -584,7 +553,7 @@ function FacetedFilterItemBase({
       ) : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {count != null ? (
-        <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums group-data-highlighted/facet-item:text-accent-foreground">
+        <span className="ms-auto font-mono text-xs text-muted-foreground tabular-nums group-data-highlighted/facet-item:text-accent-foreground">
           {count}
         </span>
       ) : null}
@@ -623,12 +592,14 @@ function FacetedFilterIndexedItem(
   )
 }
 
-export function FacetedFilterItem(props: FacetedFilterItemProps) {
+export const FacetedFilterItem = memo(function FacetedFilterItem(
+  props: FacetedFilterItemProps,
+) {
   if (props.index !== undefined) {
     return <FacetedFilterIndexedItem {...props} index={props.index} />
   }
   return <FacetedFilterItemBase {...props} />
-}
+})
 
 const EMPTY_GROUP_LABEL_RENDER_STATE: Record<string, never> = Object.freeze({})
 
@@ -856,7 +827,7 @@ export interface FacetedFilterLoadingProps extends Omit<
  */
 export function FacetedFilterLoading({
   className,
-  children = "Loading...",
+  children = "Loading…",
   ...props
 }: FacetedFilterLoadingProps) {
   const queryState = useFacetedFilterQueryState()
@@ -932,13 +903,20 @@ export function FacetedFilterError({
       aria-live="polite"
       aria-atomic="true"
       data-slot="faceted-filter-error"
-      className={cn(
-        "flex shrink-0 flex-col items-center gap-2 px-3 py-3 text-center text-xs text-destructive empty:p-0",
-        className,
-      )}
+      className={cn("shrink-0 p-2 empty:p-0", className)}
       {...props}
     >
-      {content}
+      {content !== null ? (
+        <Alert
+          variant="destructive"
+          role="presentation"
+          className="*:data-[slot=alert-description]:text-destructive"
+        >
+          <AlertDescription className="flex flex-col items-center gap-2 text-center text-destructive">
+            {content}
+          </AlertDescription>
+        </Alert>
+      ) : null}
     </div>
   )
 }
@@ -1003,33 +981,42 @@ export function FacetedFilterRetry({
 }
 
 export interface FacetedFilterSelectAllProps extends Omit<
-  ComponentProps<typeof Button>,
-  "className" | "role" | "aria-checked" | "type"
+  CheckboxPrimitive.Root.Props,
+  | "className"
+  | "checked"
+  | "defaultChecked"
+  | "indeterminate"
+  | "onCheckedChange"
+  | "children"
+  | "name"
+  | "form"
+  | "required"
 > {
   readonly selectAllLabel?: ReactNode | undefined
   readonly deselectAllLabel?: ReactNode | undefined
   readonly className?: string | undefined
+  readonly children?: ReactNode | undefined
 }
 
 /**
- * Tri-state `role="checkbox"` bulk-selection control rendered OUTSIDE
- * `role="listbox"`. Operates strictly on filtered non-disabled items while
- * preserving out-of-filter selections, disables when bounds would be violated,
- * returns `null` in `single` mode or incomplete paginated lists, and never
- * intercepts `Cmd/Ctrl+A`.
+ * Tri-state checkbox bulk-selection control rendered OUTSIDE `role="listbox"`
+ * using stock `<Label>` wrapping `@base-ui/react/checkbox` (`Checkbox.Root` +
+ * `Checkbox.Indicator`) for true Space-only WAI-ARIA checkbox semantics and
+ * tri-state indeterminate indicator support. Operates strictly on filtered
+ * non-disabled items while preserving out-of-filter selections, disables when
+ * bounds would be violated, returns `null` in `single` mode or incomplete
+ * paginated lists, and never intercepts `Cmd/Ctrl+A`.
  */
 export function FacetedFilterSelectAll({
-  variant = "ghost",
-  size = "sm",
   selectAllLabel = "Select all",
   deselectAllLabel = "Deselect all",
   disabled: disabledProp,
-  onClick,
   className,
   children,
   ...props
 }: FacetedFilterSelectAllProps) {
   const state = useFacetedFilterState()
+  const selection = useFacetedFilterSelection()
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
   const rawFiltered = Combobox.useFilteredItems<
@@ -1051,7 +1038,7 @@ export function FacetedFilterSelectAll({
   const selectableSet = new Set(selectableValues)
   let selectedInFilterCount = 0
   for (const val of selectableValues) {
-    if (state.draftValueSet.has(val)) {
+    if (selection.draftValueSet.has(val)) {
       selectedInFilterCount += 1
     }
   }
@@ -1060,13 +1047,8 @@ export function FacetedFilterSelectAll({
     selectableValues.length > 0 &&
     selectedInFilterCount === selectableValues.length
   const someSelected = selectedInFilterCount > 0 && !allSelected
-  const ariaChecked: "true" | "false" | "mixed" = allSelected
-    ? "true"
-    : someSelected
-      ? "mixed"
-      : "false"
 
-  const preservedValues = state.draftValues.filter(
+  const preservedValues = selection.draftValues.filter(
     (val) => !selectableSet.has(val),
   )
   const targetValues = allSelected
@@ -1090,9 +1072,8 @@ export function FacetedFilterSelectAll({
     wouldViolateMax ||
     wouldViolateMin
 
-  const handleClick = (event: ButtonClickEvent) => {
-    onClick?.(event)
-    if (event.defaultPrevented || resolvedDisabled) {
+  const handleCheckedChange = () => {
+    if (resolvedDisabled) {
       return
     }
     actions.selectValues(targetValues)
@@ -1103,44 +1084,36 @@ export function FacetedFilterSelectAll({
       data-slot="faceted-filter-select-all-wrapper"
       className="shrink-0 border-b border-border p-1"
     >
-      <Button
-        type="button"
-        variant={variant}
-        size={size}
-        role="checkbox"
-        aria-checked={ariaChecked}
-        disabled={resolvedDisabled}
-        data-slot="faceted-filter-select-all"
-        data-checked={allSelected ? "" : undefined}
-        data-indeterminate={someSelected ? "" : undefined}
-        data-unchecked={!allSelected && !someSelected ? "" : undefined}
-        onClick={handleClick}
+      <Label
+        data-slot="faceted-filter-select-all-label"
+        data-disabled={resolvedDisabled ? "" : undefined}
         className={cn(
-          "w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium any-pointer-coarse:min-h-11",
+          "flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors select-none hover:bg-accent hover:text-accent-foreground has-focus-visible:bg-accent any-pointer-coarse:min-h-11",
+          resolvedDisabled && "pointer-events-none opacity-50",
           state.pickerSurface !== "native" && "min-h-11 px-3",
           className,
         )}
-        {...props}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "flex size-4 shrink-0 items-center justify-center rounded-sm border border-primary transition-colors",
-            ariaChecked !== "false"
-              ? "bg-primary text-primary-foreground"
-              : "bg-transparent text-primary-foreground",
-          )}
+        <CheckboxPrimitive.Root
+          {...props}
+          checked={allSelected}
+          indeterminate={someSelected}
+          disabled={resolvedDisabled}
+          name={undefined}
+          form=""
+          required={false}
+          onCheckedChange={handleCheckedChange}
+          data-slot="faceted-filter-select-all"
+          className="peer relative flex size-4 shrink-0 items-center justify-center rounded-sm border border-input transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground"
         >
-          {ariaChecked === "true"
-            ? MULTIPLE_CHECK_ICON
-            : ariaChecked === "mixed"
-              ? MULTIPLE_MINUS_ICON
-              : null}
-        </span>
+          <CheckboxPrimitive.Indicator className="grid place-content-center text-current transition-none">
+            {someSelected ? MULTIPLE_MINUS_ICON : MULTIPLE_CHECK_ICON}
+          </CheckboxPrimitive.Indicator>
+        </CheckboxPrimitive.Root>
         <span className="min-w-0 flex-1 truncate">
           {children ?? (allSelected ? deselectAllLabel : selectAllLabel)}
         </span>
-      </Button>
+      </Label>
     </div>
   )
 }
@@ -1214,16 +1187,21 @@ export interface FacetedFilterClearProps extends Omit<
  * Empties selection without closing the overlay. Moves focus synchronously to
  * `inputRef ?? listRef` when activating disables the focused button.
  */
+const selectCanClear = (snapshot: { readonly canClear: boolean }) =>
+  snapshot.canClear
+const selectCanReset = (snapshot: { readonly canReset: boolean }) =>
+  snapshot.canReset
+
 export function FacetedFilterClear({
   children = "Clear",
   ...props
 }: FacetedFilterClearProps) {
-  const state = useFacetedFilterState()
+  const canClear = useFacetedFilterSelectionFlag(selectCanClear)
   const actions = useFacetedFilterActions()
   return (
     <FacetedFilterFooterActionButton
       dataSlot="faceted-filter-clear"
-      canAct={state.canClear}
+      canAct={canClear}
       onAction={actions.clear}
       {...props}
     >
@@ -1248,12 +1226,12 @@ export function FacetedFilterReset({
   children = "Reset",
   ...props
 }: FacetedFilterResetProps) {
-  const state = useFacetedFilterState()
+  const canReset = useFacetedFilterSelectionFlag(selectCanReset)
   const actions = useFacetedFilterActions()
   return (
     <FacetedFilterFooterActionButton
       dataSlot="faceted-filter-reset"
-      canAct={state.canReset}
+      canAct={canReset}
       onAction={actions.reset}
       {...props}
     >
@@ -1379,7 +1357,7 @@ export interface FacetedFilterLoadMoreProps extends Omit<
   readonly mode?: FacetedFilterLoadMoreMode | undefined
   /** Label shown on the button when idle. Defaults to `"Load more"`. */
   readonly label?: ReactNode | undefined
-  /** Label shown while `isLoadingMore` is true. Defaults to `"Loading more..."`. */
+  /** Label shown while `isLoadingMore` is true. Defaults to `"Loading more…"`. */
   readonly loadingLabel?: ReactNode | undefined
   /** Error message shown when `loadMoreError` is present. */
   readonly errorLabel?: ReactNode | ((error: unknown) => ReactNode) | undefined
@@ -1415,7 +1393,7 @@ export interface FacetedFilterLoadMoreProps extends Omit<
 export function FacetedFilterLoadMore({
   mode = "load-more",
   label = "Load more",
-  loadingLabel = "Loading more...",
+  loadingLabel = "Loading more…",
   errorLabel = "Failed to load more options.",
   retryLabel = "Retry",
   threshold = DEFAULT_LOAD_MORE_THRESHOLD,
@@ -1428,6 +1406,7 @@ export function FacetedFilterLoadMore({
   const state = useFacetedFilterState()
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
+  const meta = useFacetedFilterMeta()
   const bridge = useFacetedFilterBridge()
   const { loadMore, registerHighlightListener } = actions
   const isInsideViewport = use(FacetedFilterViewportContext)
@@ -1556,7 +1535,7 @@ export function FacetedFilterLoadMore({
       const firstNewIndex = pending.prevLeafCount
       pendingKeyboardTransferRef.current = null
 
-      const focusHost = state.hasInput
+      const focusHost = meta.inputSlotStore.getHasRegistered()
         ? (bridge.getInputElement() ?? bridge.getListElement())
         : (bridge.getListElement() ?? bridge.getInputElement())
       if (focusHost !== null && focusHost.isConnected) {
@@ -1595,11 +1574,11 @@ export function FacetedFilterLoadMore({
   }, [
     bridge,
     currentLeafCount,
+    meta.inputSlotStore,
     queryState.hasLoadMoreError,
     queryState.hasMore,
     queryState.inputValue,
     queryState.isLoadingMore,
-    state.hasInput,
   ])
 
   const triggerAutoLoad = useCallback(
@@ -1637,41 +1616,46 @@ export function FacetedFilterLoadMore({
       state.virtualized ||
       !queryState.hasMore ||
       queryState.hasLoadMoreError ||
-      state.disabled
-    ) {
-      return
-    }
-    const rootElement = queryState.scrollContainerElement
-    const sentinel = sentinelRef.current
-    if (
-      rootElement === null ||
-      sentinel === null ||
+      state.disabled ||
       typeof IntersectionObserver !== "function"
     ) {
       return
     }
+    let observer: IntersectionObserver | null = null
+    const setupObserver = () => {
+      observer?.disconnect()
+      observer = null
+      const rootElement = bridge.getScrollElement()
+      const sentinel = sentinelRef.current
+      if (rootElement === null || sentinel === null) {
+        return
+      }
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            triggerAutoLoad(liveStateRef.current.leafCount)
+          }
+        },
+        {
+          root: rootElement,
+          rootMargin,
+        },
+      )
+      observer.observe(sentinel)
+    }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          triggerAutoLoad(liveStateRef.current.leafCount)
-        }
-      },
-      {
-        root: rootElement,
-        rootMargin,
-      },
-    )
-    observer.observe(sentinel)
+    setupObserver()
+    const unsubscribe = bridge.subscribeScrollContainer(setupObserver)
 
     return () => {
-      observer.disconnect()
+      unsubscribe()
+      observer?.disconnect()
     }
   }, [
+    bridge,
     effectiveMode,
     queryState.hasLoadMoreError,
     queryState.hasMore,
-    queryState.scrollContainerElement,
     rootMargin,
     state.disabled,
     state.virtualized,
@@ -1890,7 +1874,10 @@ export function FacetedFilterLoadMore({
         onPointerDown={handleLoadMorePointerDown}
         onKeyDown={handleLoadMoreKeyDown}
         onClick={handleLoadMoreClick}
-        className="min-h-11 w-full justify-center"
+        className={cn(
+          "w-full justify-center any-pointer-coarse:min-h-11",
+          state.pickerSurface !== "native" && "min-h-11",
+        )}
       >
         {queryState.isLoadingMore ? (
           <>

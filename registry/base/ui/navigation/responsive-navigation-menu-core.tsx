@@ -4,12 +4,13 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
   type ComponentType,
-  type Context,
   type HTMLAttributes,
   type ReactElement,
   type ReactNode,
@@ -28,7 +29,7 @@ import {
   NavigationMenuPositioner,
   navigationMenuTriggerStyle,
 } from "@/components/ui/navigation-menu"
-import type { ActionSheetDrilldownController } from "@/components/ui/responsive-action-sheet"
+import type { DrilldownController } from "@/components/ui/responsive-drilldown"
 import {
   createOverlayChangeEventDetails,
   ResponsiveAdaptedOverlayRoot,
@@ -49,7 +50,8 @@ import {
   useBarRetractionLockContext,
   type BarOrientation,
 } from "@/lib/bar-retraction-lock-context"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useRequiredContext } from "@/lib/react-utils"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   isDevEnvironment,
   resolveSurfaceEdge,
@@ -174,6 +176,52 @@ const EMPTY_LANDMARK_CONTEXT: NavigationLandmarkContextValue = Object.freeze({
   render: undefined,
   ref: undefined,
 })
+
+function areShallowNavPropsEqual(
+  a: NavigationLandmarkProps,
+  b: NavigationLandmarkProps,
+): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  const aRecord = a as Record<string, unknown>
+  const bRecord = b as Record<string, unknown>
+  const aKeys = Object.keys(aRecord)
+  const bKeys = Object.keys(bRecord)
+  if (aKeys.length !== bKeys.length) {
+    return false
+  }
+  for (let i = 0; i < aKeys.length; i += 1) {
+    const key = aKeys[i]!
+    if (key !== bKeys[i] || !Object.is(aRecord[key], bRecord[key])) {
+      return false
+    }
+  }
+  return true
+}
+
+function useStabilizedNavProps(
+  navProps: NavigationLandmarkProps,
+): NavigationLandmarkProps {
+  const normalized =
+    Object.keys(navProps).length === 0 ? EMPTY_NAV_PROPS : navProps
+  const [stabilized, setStabilized] = useState<NavigationLandmarkProps>(() =>
+    normalized === EMPTY_NAV_PROPS
+      ? EMPTY_NAV_PROPS
+      : Object.freeze({ ...normalized }),
+  )
+
+  if (!areShallowNavPropsEqual(stabilized, normalized)) {
+    const next =
+      normalized === EMPTY_NAV_PROPS
+        ? EMPTY_NAV_PROPS
+        : Object.freeze({ ...normalized })
+    setStabilized(next)
+    return next
+  }
+
+  return stabilized
+}
 const NOOP = () => {}
 const NOOP_REGISTER_CUSTOM_POSITIONER = () => NOOP
 const DEDUPLICATED_NAV_ROOT_ELEMENT = <div />
@@ -183,9 +231,9 @@ const DRILLDOWN_MISMATCH_WARNING =
   "[shadcn-extended] ResponsiveNavigationMenuDrilldown: Nested inside an Accordion <ResponsiveNavigationMenu>. Inheriting parent Accordion presentation so Drawer and Sheet triggers remain interactive. Use <ResponsiveNavigationMenu> for nested menus inside an Accordion root, or switch the top-level root to <ResponsiveNavigationMenuDrilldown>."
 
 export interface NavigationDrilldownStrategy {
-  readonly controller: ActionSheetDrilldownController
+  readonly controller: DrilldownController
   readonly SheetBody: ComponentType<{
-    readonly controller: ActionSheetDrilldownController
+    readonly controller: DrilldownController
     readonly leadingSlot: ReactNode
     readonly body: ReactNode
     readonly trailingSlot: ReactNode
@@ -214,6 +262,7 @@ export interface ResponsiveNavigationMenuStaticContextValue {
   readonly presentation: NavigationPresentation
   readonly orientation: BarOrientation
   readonly isNested: boolean
+  readonly drilldownScopeId: string | null
   readonly actions: ResponsiveNavigationMenuActions
   readonly navAriaLabel: string | undefined
   readonly navAriaLabelledBy: string | undefined
@@ -235,24 +284,17 @@ export interface ResponsiveNavigationMenuStateContextValue {
 
 export const ResponsiveNavigationMenuStaticContext =
   createContext<ResponsiveNavigationMenuStaticContextValue | null>(null)
+ResponsiveNavigationMenuStaticContext.displayName =
+  "ResponsiveNavigationMenu or ResponsiveNavigationMenuDrilldown"
 export const ResponsiveNavigationMenuStateContext =
   createContext<ResponsiveNavigationMenuStateContextValue | null>(null)
+ResponsiveNavigationMenuStateContext.displayName =
+  "ResponsiveNavigationMenu or ResponsiveNavigationMenuDrilldown"
 export const NavigationLandmarkContext =
   createContext<NavigationLandmarkContextValue>(EMPTY_LANDMARK_CONTEXT)
 export const NavigationItemDisabledContext = createContext<boolean>(false)
 export const InNavigationContentContext = createContext<boolean>(false)
-
-export function useRequiredContext<T>(
-  context: Context<T | null>,
-  componentName: string,
-  ownerName = "ResponsiveNavigationMenu or ResponsiveNavigationMenuDrilldown",
-): T {
-  const value = use(context)
-  if (value === null) {
-    throw new Error(`${componentName} must be used within ${ownerName}.`)
-  }
-  return value
-}
+export const NavigationPositionerKeyContext = createContext<number>(0)
 
 export function normalizeScalarValue(value: unknown): string | null {
   return value === null || value === undefined || value === ""
@@ -263,7 +305,7 @@ export function normalizeScalarValue(value: unknown): string | null {
 export function useAdaptedSurfaceEdge(
   resolved: ResolvedSurfaceVariant<ResponsiveNavigationMenuSurface>,
 ): { readonly surface: "drawer" | "sheet"; readonly edge: EdgeDirection } {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const surface: "drawer" | "sheet" =
     resolved.surface === "sheet" ? "sheet" : "drawer"
   const edge = resolveSurfaceEdge(
@@ -271,7 +313,7 @@ export function useAdaptedSurfaceEdge(
     "edge" in resolved ? resolved.edge : undefined,
     defaultEdge,
   )
-  return useMemo(() => ({ surface, edge }), [edge, surface])
+  return { surface, edge }
 }
 
 export function useAdaptedChromeSurface(componentName: string): {
@@ -326,20 +368,27 @@ function useNavigationSectionValue({
   }
 
   const effectiveValue = isValueControlled ? valueProp : uncontrolledValue
-  const onValueChangeRef = useRef(onValueChange)
-  const effectiveValueRef = useRef<string | null>(effectiveValue)
+  const latestRef = useRef({
+    onValueChange,
+    effectiveValue,
+  })
 
   useIsomorphicLayoutEffect(() => {
-    onValueChangeRef.current = onValueChange
-    effectiveValueRef.current = effectiveValue
+    latestRef.current.onValueChange = onValueChange
+    latestRef.current.effectiveValue = effectiveValue
   }, [effectiveValue, onValueChange])
+
+  const getEffectiveValue = useCallback(
+    () => latestRef.current.effectiveValue,
+    [],
+  )
 
   const setValue = useCallback(
     (
       nextValue: string | null,
       eventDetails: ResponsiveNavigationMenuChangeEventDetails,
     ) => {
-      onValueChangeRef.current?.(nextValue, eventDetails)
+      latestRef.current.onValueChange?.(nextValue, eventDetails)
       if (!eventDetails.isCanceled && !isValueControlled) {
         setUncontrolledValue(nextValue)
       }
@@ -349,7 +398,7 @@ function useNavigationSectionValue({
 
   return {
     effectiveValue,
-    effectiveValueRef,
+    getEffectiveValue,
     isValueControlled,
     setUncontrolledValue,
     setValue,
@@ -433,10 +482,8 @@ export function TopLevelNavigationMenuRoot<
   readonly drilldown: NavigationDrilldownStrategy | null
 }) {
   const isOpenControlled = openProp !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(defaultOpen)
-  const effectiveOpen = isOpenControlled ? openProp : uncontrolledOpen
-
   const closingAllRef = useRef<boolean>(false)
+  const inSheetOpenChangeRef = useRef<boolean>(false)
   const warnDrilldownInAccordion = useCallback(() => {
     warnDevOnce(
       warnedDrilldownMismatch,
@@ -444,28 +491,31 @@ export function TopLevelNavigationMenuRoot<
       DRILLDOWN_MISMATCH_WARNING,
     )
   }, [])
-  const onOpenChangeRef = useRef(onOpenChange)
-  const setValueRef = useRef<
-    (
+  const latestRootRef = useRef<{
+    onOpenChange: ResponsiveNavigationMenuProps<TBreakpoint>["onOpenChange"]
+    effectiveOpen: boolean
+    setValue: (
       next: string | null,
       details: ResponsiveNavigationMenuChangeEventDetails,
     ) => void
-  >(() => {})
-  const effectiveValueRefHolder = useRef<string | null>(null)
+    getEffectiveValue: () => string | null
+  }>({
+    onOpenChange,
+    effectiveOpen: false,
+    setValue: NOOP,
+    getEffectiveValue: () => null,
+  })
 
-  useIsomorphicLayoutEffect(() => {
-    onOpenChangeRef.current = onOpenChange
-  }, [onOpenChange])
-
-  // Closing the root drill-down overlay resets transient sheet drill-in depth
-  // and clears active section `value` (notifying `onValueChange(null)` when
-  // controlled so consumers stay synchronized with the closed stack).
+  // Closing an uncontrolled root drill-down overlay resets transient sheet
+  // drill-in depth and clears active section `value`. On controlled `open`,
+  // defer state reset to the actual `open: true -> false` transition so
+  // rejected dismissal requests preserve drilldown depth (`CODING_STANDARDS §8`).
   const handleControllerOpenChange = useCallback(
     (
       nextOpen: boolean,
       eventDetails: ResponsiveNavigationMenuChangeEventDetails,
     ) => {
-      onOpenChangeRef.current?.(nextOpen, eventDetails)
+      latestRootRef.current.onOpenChange?.(nextOpen, eventDetails)
       if (eventDetails.isCanceled) {
         if (!nextOpen) {
           closingAllRef.current = false
@@ -475,13 +525,18 @@ export function TopLevelNavigationMenuRoot<
       if (nextOpen) {
         closingAllRef.current = false
       }
-      if (!isOpenControlled) {
-        setUncontrolledOpen(nextOpen)
-      }
-      if (!nextOpen && presentation === "drilldown") {
-        drilldown?.controller.reset()
-        if (effectiveValueRefHolder.current !== null) {
-          setValueRef.current(
+      if (!nextOpen && presentation === "drilldown" && !isOpenControlled) {
+        if (!inSheetOpenChangeRef.current) {
+          drilldown?.controller.reset(
+            createOverlayChangeEventDetails({
+              reason: eventDetails.reason,
+              event: eventDetails.event,
+              trigger: eventDetails.trigger,
+            }),
+          )
+        }
+        if (latestRootRef.current.getEffectiveValue() !== null) {
+          latestRootRef.current.setValue(
             null,
             createOverlayChangeEventDetails({
               reason: eventDetails.reason,
@@ -502,9 +557,10 @@ export function TopLevelNavigationMenuRoot<
   >({
     responsive,
     nativeSurface: "navigation-menu",
-    open: effectiveOpen,
+    open: openProp,
     defaultOpen,
     onOpenChange: handleControllerOpenChange,
+    resetUncontrolledOpenOnNative: true,
     modal: modalProp,
     defaultModal: true,
     drawerSnapPoints: drawerProps,
@@ -515,32 +571,48 @@ export function TopLevelNavigationMenuRoot<
     actionsRef,
   })
 
-  const { resolved, actionsRef: overlayActionsRef } = controller
+  const {
+    open: effectiveOpen,
+    resolved,
+    actionsRef: overlayActionsRef,
+  } = controller
   const surface = resolved.surface
 
-  const [prevSurface, setPrevSurface] =
-    useState<ResponsiveNavigationMenuSurface>(surface)
-  // Widening to "navigation-menu" resets uncontrolled `open` (preventing ghost-reopen).
-  if (prevSurface !== surface) {
-    setPrevSurface(surface)
+  const {
+    effectiveValue,
+    getEffectiveValue,
+    isValueControlled,
+    setUncontrolledValue,
+    setValue,
+  } = useNavigationSectionValue({
+    valueProp,
+    defaultValue,
+    onValueChange,
+    surface,
+    presentation,
+    resetOnNative: true,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    latestRootRef.current.onOpenChange = onOpenChange
+    latestRootRef.current.effectiveOpen = effectiveOpen
+    latestRootRef.current.setValue = setValue
+    latestRootRef.current.getEffectiveValue = getEffectiveValue
+  }, [effectiveOpen, getEffectiveValue, onOpenChange, setValue])
+
+  const [prevOpen, setPrevOpen] = useState<boolean>(effectiveOpen)
+  if (prevOpen !== effectiveOpen) {
+    setPrevOpen(effectiveOpen)
     if (
-      surface === "navigation-menu" &&
-      !isOpenControlled &&
-      uncontrolledOpen
+      prevOpen &&
+      !effectiveOpen &&
+      presentation === "drilldown" &&
+      !isValueControlled &&
+      effectiveValue !== null
     ) {
-      setUncontrolledOpen(false)
+      setUncontrolledValue(null)
     }
   }
-
-  const { effectiveValue, effectiveValueRef, setValue } =
-    useNavigationSectionValue({
-      valueProp,
-      defaultValue,
-      onValueChange,
-      surface,
-      presentation,
-      resetOnNative: true,
-    })
 
   const barLock = useBarRetractionLockContext()
   const resolvedOrientation: BarOrientation =
@@ -548,11 +620,6 @@ export function TopLevelNavigationMenuRoot<
   useBarRetractionLock(
     surface === "navigation-menu" ? effectiveValue !== null : effectiveOpen,
   )
-
-  useIsomorphicLayoutEffect(() => {
-    setValueRef.current = setValue
-    effectiveValueRefHolder.current = effectiveValueRef.current
-  }, [effectiveValue, effectiveValueRef, setValue])
 
   const controllerOnOpenChange = controller.onOpenChange
   const setTriggerElement = controller.contextValue.actions.setTriggerElement
@@ -564,16 +631,29 @@ export function TopLevelNavigationMenuRoot<
         details ??
         createOverlayChangeEventDetails({ reason: "imperative-action" })
       if (surface === "navigation-menu") {
-        setValue(null, eventDetails)
-        if (!eventDetails.isCanceled) {
-          overlayActionsRef.current?.close()
+        if (getEffectiveValue() === null) {
+          return
         }
+        setValue(null, eventDetails)
         return
       }
       closingAllRef.current = true
       controllerOnOpenChange(false, eventDetails)
+      if (isOpenControlled) {
+        queueMicrotask(() => {
+          if (latestRootRef.current.effectiveOpen) {
+            closingAllRef.current = false
+          }
+        })
+      }
     },
-    [controllerOnOpenChange, overlayActionsRef, setValue, surface],
+    [
+      controllerOnOpenChange,
+      getEffectiveValue,
+      isOpenControlled,
+      setValue,
+      surface,
+    ],
   )
 
   const handleSheetOpenChange = useCallback(
@@ -582,23 +662,42 @@ export function TopLevelNavigationMenuRoot<
       eventDetails: DialogPrimitive.Root.ChangeEventDetails,
     ) => {
       if (drilldown !== null) {
-        drilldown.controller.handleSheetOpenChange(
-          nextOpen,
-          eventDetails,
-          controllerOnOpenChange,
-        )
+        inSheetOpenChangeRef.current = true
+        try {
+          drilldown.controller.handleSheetOpenChange(
+            nextOpen,
+            eventDetails,
+            controllerOnOpenChange,
+            { isOpenControlled },
+          )
+        } finally {
+          inSheetOpenChangeRef.current = false
+        }
         return
       }
       controllerOnOpenChange(nextOpen, eventDetails)
     },
-    [controllerOnOpenChange, drilldown],
+    [controllerOnOpenChange, drilldown, isOpenControlled],
   )
 
-  const [customPositionerCount, setCustomPositionerCount] = useState(0)
+  const [positionerState, setPositionerState] = useState<{
+    readonly customCount: number
+    readonly fallbackUnmountGen: number
+  }>({ customCount: 0, fallbackUnmountGen: 0 })
+
   const registerCustomPositioner = useCallback(() => {
-    setCustomPositionerCount((count) => count + 1)
+    setPositionerState((prev) => ({
+      customCount: prev.customCount + 1,
+      fallbackUnmountGen:
+        prev.customCount === 0
+          ? prev.fallbackUnmountGen + 1
+          : prev.fallbackUnmountGen,
+    }))
     return () => {
-      setCustomPositionerCount((count) => Math.max(0, count - 1))
+      setPositionerState((prev) => ({
+        ...prev,
+        customCount: Math.max(0, prev.customCount - 1),
+      }))
     }
   }, [])
 
@@ -616,6 +715,7 @@ export function TopLevelNavigationMenuRoot<
         presentation,
         orientation: resolvedOrientation,
         isNested: false,
+        drilldownScopeId: null,
         actions,
         navAriaLabel: normalizedAriaLabel,
         navAriaLabelledBy: ariaLabelledBy,
@@ -653,24 +753,28 @@ export function TopLevelNavigationMenuRoot<
     barLock?.insideNavigationLandmark === true &&
     render === undefined
 
-  if (
+  const shouldWarnRedundantNavLabel =
     isDevEnvironment() &&
     render === undefined &&
     !deduplicateLandmark &&
     ariaLabelledBy === undefined &&
     normalizedAriaLabel !== undefined &&
     REDUNDANT_NAVIGATION_WORD_RE.test(normalizedAriaLabel)
-  ) {
+
+  useEffect(() => {
+    if (!shouldWarnRedundantNavLabel || normalizedAriaLabel === undefined) {
+      return
+    }
     warnDevOnce(
       warnedRedundantNavLabels,
       normalizedAriaLabel,
       `[ResponsiveNavigationMenu] Avoid including the word "navigation" inside aria-label="${normalizedAriaLabel}" on a <nav> landmark (screen readers already announce "navigation"). Use a concise label such as "Primary" or "Account".`,
     )
-  }
+  }, [normalizedAriaLabel, shouldWarnRedundantNavLabel])
 
   let rootContent: ReactNode
   if (surface === "navigation-menu") {
-    const hasCustomPositioner = customPositionerCount > 0
+    const shouldRenderFallbackPositioner = positionerState.customCount === 0
     const hasExplicitAriaName =
       normalizedAriaLabel !== undefined || ariaLabelledBy !== undefined
     const deduplicatedRole =
@@ -720,7 +824,7 @@ export function TopLevelNavigationMenuRoot<
         {...nativeRootProps}
       >
         {children}
-        {!hasCustomPositioner ? (
+        {shouldRenderFallbackPositioner ? (
           <NavigationMenuPositioner
             align={align}
             {...(barLock?.popupSide !== undefined
@@ -754,8 +858,7 @@ export function TopLevelNavigationMenuRoot<
     )
   }
 
-  const stableNavProps =
-    Object.keys(navProps).length === 0 ? EMPTY_NAV_PROPS : navProps
+  const stableNavProps = useStabilizedNavProps(navProps)
   const landmarkContextValue = useMemo<NavigationLandmarkContextValue>(
     () => ({
       navProps: stableNavProps,
@@ -767,11 +870,15 @@ export function TopLevelNavigationMenuRoot<
 
   return (
     <NavigationLandmarkContext value={landmarkContextValue}>
-      <ResponsiveNavigationMenuStaticContext value={staticContextValue}>
-        <ResponsiveNavigationMenuStateContext value={stateContextValue}>
-          {rootContent}
-        </ResponsiveNavigationMenuStateContext>
-      </ResponsiveNavigationMenuStaticContext>
+      <NavigationPositionerKeyContext
+        value={positionerState.fallbackUnmountGen}
+      >
+        <ResponsiveNavigationMenuStaticContext value={staticContextValue}>
+          <ResponsiveNavigationMenuStateContext value={stateContextValue}>
+            {rootContent}
+          </ResponsiveNavigationMenuStateContext>
+        </ResponsiveNavigationMenuStaticContext>
+      </NavigationPositionerKeyContext>
     </NavigationLandmarkContext>
   )
 }
@@ -860,16 +967,22 @@ export function NestedNavigationMenuRoot<
   const surface = resolved.surface
   const inheritedDrilldown = parentStatic.drilldown
   const presentation = parentStatic.presentation
+  const drilldownScopeId = useId()
 
-  const { effectiveValue, isValueControlled, setUncontrolledValue, setValue } =
-    useNavigationSectionValue({
-      valueProp,
-      defaultValue,
-      onValueChange,
-      surface,
-      presentation,
-      resetOnNative: false,
-    })
+  const {
+    effectiveValue,
+    getEffectiveValue,
+    isValueControlled,
+    setUncontrolledValue,
+    setValue,
+  } = useNavigationSectionValue({
+    valueProp,
+    defaultValue,
+    onValueChange,
+    surface,
+    presentation,
+    resetOnNative: false,
+  })
 
   const parentCloseAll = parentStatic.actions.closeAll
   const parentSetOpen = parentStatic.actions.setOpen
@@ -880,11 +993,31 @@ export function NestedNavigationMenuRoot<
         details ??
         createOverlayChangeEventDetails({ reason: "imperative-action" })
       parentCloseAll(eventDetails)
-      if (!eventDetails.isCanceled && !isValueControlled) {
+      if (eventDetails.isCanceled) {
+        return
+      }
+      if (surface === "navigation-menu") {
+        if (getEffectiveValue() !== null) {
+          setValue(null, eventDetails)
+        }
+        return
+      }
+      if (
+        !isValueControlled &&
+        !(surface === "sheet" && presentation === "drilldown")
+      ) {
         setUncontrolledValue(null)
       }
     },
-    [isValueControlled, parentCloseAll, setUncontrolledValue],
+    [
+      getEffectiveValue,
+      isValueControlled,
+      parentCloseAll,
+      presentation,
+      setUncontrolledValue,
+      setValue,
+      surface,
+    ],
   )
 
   const actions = useMemo<ResponsiveNavigationMenuActions>(
@@ -893,6 +1026,14 @@ export function NestedNavigationMenuRoot<
   )
 
   const normalizedAriaLabel = normalizeAriaLabel(ariaLabel)
+  const resolvedNestedAriaLabel =
+    ariaLabelledBy === undefined ? normalizedAriaLabel : undefined
+  const hasExplicitAriaName =
+    resolvedNestedAriaLabel !== undefined || ariaLabelledBy !== undefined
+  const nativeNestedRole =
+    hasExplicitAriaName && render === undefined && navProps.role === undefined
+      ? "group"
+      : undefined
 
   const staticContextValue =
     useMemo<ResponsiveNavigationMenuStaticContextValue>(
@@ -902,6 +1043,7 @@ export function NestedNavigationMenuRoot<
         presentation,
         orientation: orientation ?? "horizontal",
         isNested: true,
+        drilldownScopeId,
         actions,
         navAriaLabel: normalizedAriaLabel ?? parentStatic.navAriaLabel,
         navAriaLabelledBy: ariaLabelledBy ?? parentStatic.navAriaLabelledBy,
@@ -911,6 +1053,7 @@ export function NestedNavigationMenuRoot<
       [
         actions,
         ariaLabelledBy,
+        drilldownScopeId,
         inheritedDrilldown,
         normalizedAriaLabel,
         orientation,
@@ -935,8 +1078,15 @@ export function NestedNavigationMenuRoot<
             data-slot="navigation-menu"
             data-surface="navigation-menu"
             data-nested=""
-            aria-label={ariaLabel}
-            aria-labelledby={ariaLabelledBy}
+            {...(nativeNestedRole !== undefined
+              ? { role: nativeNestedRole }
+              : {})}
+            {...(resolvedNestedAriaLabel !== undefined
+              ? { "aria-label": resolvedNestedAriaLabel }
+              : {})}
+            {...(ariaLabelledBy !== undefined
+              ? { "aria-labelledby": ariaLabelledBy }
+              : {})}
             value={effectiveValue}
             onValueChange={(next, details) => {
               setValue(normalizeScalarValue(next), details)
@@ -964,7 +1114,7 @@ export function NestedNavigationMenuRoot<
             render={render}
             surface={surface}
             open={effectiveValue !== null}
-            ariaLabel={ariaLabel}
+            ariaLabel={resolvedNestedAriaLabel}
             ariaLabelledBy={ariaLabelledBy}
             className={className}
             navProps={navProps}
@@ -1005,6 +1155,7 @@ export function ResponsiveNavigationMenu<
 export function NativeNavigationMenuList({
   listRef,
   render,
+  isNested,
   isVertical,
   indicatorActive,
   resetRestActiveBg,
@@ -1014,6 +1165,7 @@ export function NativeNavigationMenuList({
 }: {
   readonly listRef: Ref<HTMLUListElement>
   readonly render: NavigationRenderProp
+  readonly isNested: boolean
   readonly isVertical: boolean
   readonly indicatorActive: boolean
   readonly resetRestActiveBg: boolean
@@ -1030,8 +1182,9 @@ export function NativeNavigationMenuList({
       render={render}
       data-surface="navigation-menu"
       className={
-        isVertical || indicatorActive
+        isNested || isVertical || indicatorActive
           ? cn(
+              isNested && "justify-start",
               isVertical && "flex-col items-stretch",
               indicatorActive && NAV_INDICATOR_PSEUDO_CLASS,
               indicatorActive && NAV_INDICATOR_TRIGGER_RESET_CLASS,

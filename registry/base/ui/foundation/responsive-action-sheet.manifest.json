@@ -8,9 +8,15 @@
     "button",
     "drawer",
     "separator",
+    "sheet",
     "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-drilldown",
     "Jbmanllr/shadcn-extended/responsive-engine",
-    "Jbmanllr/shadcn-extended/use-responsive-surface"
+    "Jbmanllr/shadcn-extended/use-responsive-surface",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/roving-core",
+    "Jbmanllr/shadcn-extended/dom-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [
     {

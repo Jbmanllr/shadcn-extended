@@ -5,7 +5,6 @@ import {
   use,
   useCallback,
   useEffect,
-  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -15,15 +14,40 @@ import {
 import {
   Autocomplete,
   type AutocompleteRootChangeEventDetails,
+  type AutocompleteRootHighlightEventDetails,
   type AutocompleteRootProps,
 } from "@base-ui/react/autocomplete"
 import { cn } from "cn"
 
 import {
-  createOverlayChangeEventDetails,
+  hasLabelProp,
+  hasValueProp,
+  isLabeledItemGroup,
+} from "@/lib/picker-value-utils"
+import {
   useIsomorphicLayoutEffect,
-} from "@/components/ui/responsive-overlay"
-import { useInputCapability } from "@/hooks/use-input-capability"
+  useRequiredContext,
+} from "@/lib/react-utils"
+import { warnDevOnce } from "@/lib/runtime-primitives"
+
+const PUNCTUATION_RE = /[\p{P}\p{S}]+/gu
+const warnedCommandKeys = new Set<string>()
+
+const VIRTUALIZED_WITHOUT_ITEMS_WARNING =
+  "[shadcn-extended] ResponsiveCommand: `virtualized={true}` requires passing `items` (or `filteredItems`) so Base UI `Autocomplete.Root` can register virtualized indices and keyboard navigation. Pass `items` (and optional `filteredItems` / `itemToStringValue`) alongside `ResponsiveCommandItem index={virtualRow.index}`."
+
+const ITEMS_WITH_STATIC_CHILDREN_WARNING =
+  "[shadcn-extended] ResponsiveCommand: Passing `items` alongside static JSX `ResponsiveCommandItem` children without `ResponsiveCommandCollection` (or `useCommandFilteredItems`) bypasses `items`-driven rendering. Wrap item templates in `<ResponsiveCommandCollection>{(item) => ...}</ResponsiveCommandCollection>` or omit `items` for declarative JSX filtering."
+
+const ALWAYS_MATCH_ITEM = (): boolean => true
+
+function warnItemsWithStaticChildren(): void {
+  warnDevOnce(
+    warnedCommandKeys,
+    "items-with-static-children",
+    ITEMS_WITH_STATIC_CHILDREN_WARNING,
+  )
+}
 
 function resetCommandListScroll(listEl: HTMLDivElement | null): void {
   if (listEl !== null) {
@@ -31,34 +55,120 @@ function resetCommandListScroll(listEl: HTMLDivElement | null): void {
   }
 }
 
-function refocusCommandInputIfTouchSafe(
-  input: HTMLInputElement | null,
-  isCoarse: boolean,
-): void {
-  if (input === null) {
-    return
-  }
-  const doc = input.ownerDocument
-  const isInputFocused =
-    doc !== undefined && doc !== null && doc.activeElement === input
-  if (!isCoarse || isInputFocused) {
-    input.focus({ preventScroll: true })
+function createProgrammaticSearchChangeEventDetails(): AutocompleteRootChangeEventDetails {
+  let canceled = false
+  let propagationAllowed = false
+  const event = new Event("command-search-reset")
+
+  return {
+    reason: "none",
+    event,
+    trigger: undefined,
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
   }
 }
-const EMPTY_PAGES: readonly string[] = Object.freeze([])
-const EMPTY_PAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({})
-const PUNCTUATION_RE = /[\p{P}\p{S}]+/gu
 
-function arePagesEqual(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) {
-    return false
+export interface ResponsiveCommandItemGroup<ItemValue = string> {
+  readonly value?: unknown
+  readonly items: readonly ItemValue[]
+}
+
+export type ResponsiveCommandItems<ItemValue = string> =
+  readonly ItemValue[] | readonly ResponsiveCommandItemGroup<ItemValue>[]
+
+function isGroupedCommandItems<ItemValue>(
+  items: ResponsiveCommandItems<ItemValue> | undefined,
+): items is readonly ResponsiveCommandItemGroup<ItemValue>[] {
+  return items !== undefined && items.length > 0 && isLabeledItemGroup(items[0])
+}
+
+function countCommandLeafItems<ItemValue>(
+  items: ResponsiveCommandItems<ItemValue> | undefined,
+): number {
+  if (items === undefined || items.length === 0) {
+    return 0
   }
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      return false
+  if (isGroupedCommandItems(items)) {
+    let count = 0
+    for (const group of items) {
+      count += group.items.length
     }
+    return count
   }
-  return true
+  return items.length
+}
+
+export function stringifyCommandItem<ItemValue>(
+  item: ItemValue,
+  itemToStringValue?: ((item: ItemValue) => string) | undefined,
+): string {
+  if (itemToStringValue !== undefined && item != null) {
+    return itemToStringValue(item) ?? ""
+  }
+  if (hasLabelProp(item)) {
+    return String(item.label)
+  }
+  if (hasValueProp(item)) {
+    return String(item.value)
+  }
+  if (item == null) {
+    return ""
+  }
+  return String(item)
+}
+
+function extractCommandItemKeywords(
+  item: unknown,
+): readonly string[] | undefined {
+  if (
+    typeof item === "object" &&
+    item !== null &&
+    "keywords" in item &&
+    Array.isArray((item as { readonly keywords?: unknown }).keywords)
+  ) {
+    return (item as { readonly keywords: readonly string[] }).keywords
+  }
+  return undefined
+}
+
+function filterCommandItems<ItemValue>(
+  items: ResponsiveCommandItems<ItemValue>,
+  matchesItem: (value: string, keywords?: readonly string[]) => boolean,
+  itemToStringValue?: ((item: ItemValue) => string) | undefined,
+): ResponsiveCommandItems<ItemValue> {
+  if (isGroupedCommandItems(items)) {
+    const groups: ResponsiveCommandItemGroup<ItemValue>[] = []
+    for (const group of items) {
+      const matched = group.items.filter((item) =>
+        matchesItem(
+          stringifyCommandItem(item, itemToStringValue),
+          extractCommandItemKeywords(item),
+        ),
+      )
+      if (matched.length > 0) {
+        groups.push({ ...group, items: matched })
+      }
+    }
+    return groups
+  }
+
+  return items.filter((item) =>
+    matchesItem(
+      stringifyCommandItem(item, itemToStringValue),
+      extractCommandItemKeywords(item),
+    ),
+  )
 }
 
 interface VisibilityItemRecord {
@@ -73,6 +183,7 @@ export interface CommandVisibilityStore {
   setItem(itemId: string, groupId: string | null, visible: boolean): void
   deleteItem(itemId: string): void
   registerLoading(): () => void
+  getVisibleItemCount(): number
   getIsListEmpty(): boolean
   getIsGroupEmpty(groupId: string): boolean
   getIsLoading(): boolean
@@ -206,6 +317,10 @@ export function createCommandVisibilityStore(): CommandVisibilityStore {
       }
     },
 
+    getVisibleItemCount() {
+      return visibleItemCount
+    },
+
     getIsListEmpty() {
       return hasCommitted && visibleItemCount === 0
     },
@@ -220,13 +335,6 @@ export function createCommandVisibilityStore(): CommandVisibilityStore {
   }
 }
 
-function createProgrammaticSearchChangeEventDetails(): AutocompleteRootChangeEventDetails {
-  return createOverlayChangeEventDetails({
-    reason: "none",
-    event: new Event("command-search-reset"),
-  })
-}
-
 export type ResponsiveCommandSurface =
   "embedded" | "dialog" | "drawer" | "sheet"
 
@@ -236,7 +344,7 @@ export type ResponsiveCommandFilter = (
   keywords?: readonly string[],
 ) => boolean | number
 
-interface UseCommandNavigationOptions {
+export interface UseCommandSearchOptions {
   readonly value?: string | undefined
   readonly defaultValue?: string | undefined
   readonly onValueChange?:
@@ -245,17 +353,10 @@ interface UseCommandNavigationOptions {
         eventDetails: AutocompleteRootChangeEventDetails,
       ) => void)
     | undefined
-  readonly pages?: readonly string[] | undefined
-  readonly defaultPages?: readonly string[] | undefined
-  readonly onPagesChange?: ((pages: readonly string[]) => void) | undefined
-  readonly inputRef?: RefObject<HTMLInputElement | null> | undefined
-  readonly listRef?: RefObject<HTMLDivElement | null> | undefined
 }
 
-export interface CommandNavigationSlice {
+export interface CommandSearchSlice {
   readonly search: string
-  readonly pages: readonly string[]
-  readonly pageLabels: Readonly<Record<string, string>>
   readonly inputRef: RefObject<HTMLInputElement | null>
   readonly listRef: RefObject<HTMLDivElement | null>
   readonly setSearch: (next: string) => void
@@ -263,85 +364,31 @@ export interface CommandNavigationSlice {
     nextValue: string,
     eventDetails: AutocompleteRootChangeEventDetails,
   ) => void
-  readonly pushPage: (page: string, label?: string) => void
-  readonly popPage: () => void
-  readonly goToPage: (index: number) => void
-  readonly resetPages: () => void
   readonly resetScroll: () => void
 }
 
-interface CommandNavigationController extends CommandNavigationSlice {
-  readonly isSearchControlled: boolean
-  readonly isPagesControlled: boolean
-  readonly searchRef: RefObject<string>
-  readonly pagesRef: RefObject<readonly string[]>
-}
-
-export function useCommandNavigation({
+export function useCommandSearch({
   value: valueProp,
   defaultValue = "",
   onValueChange,
-  pages: pagesProp,
-  defaultPages,
-  onPagesChange,
-  inputRef: externalInputRef,
-  listRef: externalListRef,
-}: UseCommandNavigationOptions): CommandNavigationController {
+}: UseCommandSearchOptions): CommandSearchSlice {
   const isSearchControlled = valueProp !== undefined
   const [internalSearch, setInternalSearch] = useState<string>(defaultValue)
   const search = isSearchControlled ? valueProp : internalSearch
 
-  const isPagesControlled = pagesProp !== undefined
-  const [internalPages, setInternalPages] = useState<readonly string[]>(
-    () => defaultPages ?? EMPTY_PAGES,
-  )
-  const pages = isPagesControlled ? pagesProp : internalPages
-  const [pageLabels, setPageLabels] = useState<
-    Readonly<Record<string, string>>
-  >(() => EMPTY_PAGE_LABELS)
-
-  const inputCapability = useInputCapability()
-  const isCoarseRef = useRef<boolean>(inputCapability === "coarse")
-
-  const localInputRef = useRef<HTMLInputElement | null>(null)
-  const localListRef = useRef<HTMLDivElement | null>(null)
-  const inputRef = externalInputRef ?? localInputRef
-  const listRef = externalListRef ?? localListRef
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
 
   const searchRef = useRef<string>(search)
-  const pagesRef = useRef<readonly string[]>(pages)
   const onValueChangeRef = useRef(onValueChange)
-  const onPagesChangeRef = useRef(onPagesChange)
-  const inputRefHolder = useRef(inputRef)
-  const listRefHolder = useRef(listRef)
 
   useIsomorphicLayoutEffect(() => {
     searchRef.current = search
-    pagesRef.current = pages
     onValueChangeRef.current = onValueChange
-    onPagesChangeRef.current = onPagesChange
-    isCoarseRef.current = inputCapability === "coarse"
-    inputRefHolder.current = inputRef
-    listRefHolder.current = listRef
-  }, [
-    inputCapability,
-    inputRef,
-    listRef,
-    onPagesChange,
-    onValueChange,
-    pages,
-    search,
-  ])
+  }, [onValueChange, search])
 
   const resetScroll = useCallback(() => {
-    resetCommandListScroll(listRefHolder.current.current)
-  }, [])
-
-  const refocusInputIfTouchSafe = useCallback(() => {
-    refocusCommandInputIfTouchSafe(
-      inputRefHolder.current.current,
-      isCoarseRef.current,
-    )
+    resetCommandListScroll(listRef.current)
   }, [])
 
   const setSearch = useCallback(
@@ -384,161 +431,17 @@ export function useCommandNavigation({
     [isSearchControlled],
   )
 
-  const prevControlledPagesRef = useRef<readonly string[]>(pages)
-  const pendingControlledNavRef = useRef<{
-    readonly expectedPages: readonly string[]
-    readonly label?:
-      { readonly page: string; readonly text: string } | undefined
-  } | null>(null)
-
-  const runControlledPageTransition = useEffectEvent(
-    (label?: { readonly page: string; readonly text: string }) => {
-      if (label !== undefined) {
-        setPageLabels((prev) =>
-          prev[label.page] === label.text
-            ? prev
-            : { ...prev, [label.page]: label.text },
-        )
-      }
-      setSearch("")
-      resetScroll()
-      refocusInputIfTouchSafe()
-    },
-  )
-
-  useEffect(() => {
-    const prevPages = prevControlledPagesRef.current
-    prevControlledPagesRef.current = pages
-    if (!isPagesControlled || arePagesEqual(prevPages, pages)) {
-      return
-    }
-    const pending = pendingControlledNavRef.current
-    pendingControlledNavRef.current = null
-    if (pending !== null && arePagesEqual(pending.expectedPages, pages)) {
-      runControlledPageTransition(pending.label)
-    } else if (pages.length === 0) {
-      setPageLabels((prev) =>
-        Object.keys(prev).length > 0 ? EMPTY_PAGE_LABELS : prev,
-      )
-    }
-  }, [isPagesControlled, pages])
-
-  const updatePages = useCallback(
-    (updater: (prev: readonly string[]) => readonly string[]) => {
-      const next = updater(pagesRef.current)
-      if (!isPagesControlled) {
-        pagesRef.current = next
-        setInternalPages(next)
-      }
-      onPagesChangeRef.current?.(next)
-    },
-    [isPagesControlled],
-  )
-
-  const pushPage = useCallback(
-    (page: string, label?: string) => {
-      const next = [...pagesRef.current, page]
-      if (isPagesControlled) {
-        pendingControlledNavRef.current = {
-          expectedPages: next,
-          label: label !== undefined ? { page, text: label } : undefined,
-        }
-        updatePages(() => next)
-        return
-      }
-      updatePages(() => next)
-      if (label !== undefined) {
-        setPageLabels((prev) =>
-          prev[page] === label ? prev : { ...prev, [page]: label },
-        )
-      }
-      setSearch("")
-      resetScroll()
-      refocusInputIfTouchSafe()
-    },
-    [
-      isPagesControlled,
-      refocusInputIfTouchSafe,
-      resetScroll,
+  return useMemo<CommandSearchSlice>(
+    () => ({
+      search,
+      inputRef,
+      listRef,
       setSearch,
-      updatePages,
-    ],
-  )
-
-  const popPage = useCallback(() => {
-    if (pagesRef.current.length === 0) {
-      return
-    }
-    const next = pagesRef.current.slice(0, pagesRef.current.length - 1)
-    if (isPagesControlled) {
-      pendingControlledNavRef.current = { expectedPages: next }
-      updatePages(() => next)
-      return
-    }
-    updatePages(() => next)
-    setSearch("")
-    resetScroll()
-    refocusInputIfTouchSafe()
-  }, [
-    isPagesControlled,
-    refocusInputIfTouchSafe,
-    resetScroll,
-    setSearch,
-    updatePages,
-  ])
-
-  const goToPage = useCallback(
-    (index: number) => {
-      const next =
-        index < 0 ? EMPTY_PAGES : pagesRef.current.slice(0, index + 1)
-      if (isPagesControlled) {
-        pendingControlledNavRef.current = { expectedPages: next }
-        updatePages(() => next)
-        return
-      }
-      updatePages(() => next)
-      setSearch("")
-      resetScroll()
-      refocusInputIfTouchSafe()
-    },
-    [
-      isPagesControlled,
-      refocusInputIfTouchSafe,
+      handleSearchChange,
       resetScroll,
-      setSearch,
-      updatePages,
-    ],
+    }),
+    [handleSearchChange, resetScroll, search, setSearch],
   )
-
-  const resetPages = useCallback(() => {
-    if (pagesRef.current.length > 0) {
-      updatePages(() => EMPTY_PAGES)
-    }
-    if (!isPagesControlled) {
-      setPageLabels((prev) =>
-        Object.keys(prev).length > 0 ? EMPTY_PAGE_LABELS : prev,
-      )
-    }
-  }, [isPagesControlled, updatePages])
-
-  return {
-    search,
-    pages,
-    pageLabels,
-    isSearchControlled,
-    isPagesControlled,
-    inputRef,
-    listRef,
-    searchRef,
-    pagesRef,
-    setSearch,
-    handleSearchChange,
-    pushPage,
-    popPage,
-    goToPage,
-    resetPages,
-    resetScroll,
-  }
 }
 
 export interface ResponsiveCommandState {
@@ -546,19 +449,13 @@ export interface ResponsiveCommandState {
   readonly shouldFilter: boolean
   readonly virtualized: boolean
   readonly isCoarse: boolean
-  readonly pages: readonly string[]
-  readonly pageLabels: Readonly<Record<string, string>>
-  readonly activePage: string | undefined
 }
 
 export interface ResponsiveCommandActions {
   readonly setSearch: (next: string) => void
   readonly matchesItem: (value: string, keywords?: readonly string[]) => boolean
-  readonly pushPage: (page: string, label?: string) => void
-  readonly popPage: () => void
-  readonly goToPage: (index: number) => void
-  readonly resetPages: () => void
   readonly resetScroll: () => void
+  readonly popPage: (() => void) | undefined
   readonly closeDialog: (() => void) | undefined
 }
 
@@ -566,6 +463,8 @@ export interface ResponsiveCommandMeta {
   readonly surface: ResponsiveCommandSurface
   readonly isDialog: boolean
   readonly visibilityStore: CommandVisibilityStore
+  readonly hasItemsProp: boolean
+  readonly hasActivePage: boolean
   readonly inputRef: RefObject<HTMLInputElement | null>
   readonly listRef: RefObject<HTMLDivElement | null>
 }
@@ -576,21 +475,26 @@ export interface ResponsiveCommandContextValue {
   readonly meta: ResponsiveCommandMeta
 }
 
-type ResponsiveCommandStableActions = Omit<
+export type ResponsiveCommandStableActions = Omit<
   ResponsiveCommandActions,
   "matchesItem"
 >
 
-interface ResponsiveCommandPagesState {
-  readonly pages: readonly string[]
-  readonly pageLabels: Readonly<Record<string, string>>
-  readonly activePage: string | undefined
-}
-
 interface ResponsiveCommandFilterState {
   readonly shouldFilter: boolean
   readonly virtualized: boolean
+  readonly hasItemsProp: boolean
+  readonly hasExternalFilteredItems: boolean
+  readonly itemToStringValue: ((item: unknown) => string) | undefined
   readonly matchesItem: (value: string, keywords?: readonly string[]) => boolean
+}
+
+export interface ResponsiveCommandInternalBridge {
+  readonly shouldHighlightItemOnHover: () => boolean
+  readonly isProgrammaticHighlightSync: () => boolean
+  readonly registerFilteredItemsConsumer: () => () => void
+  readonly hasFilteredItemsConsumer: () => boolean
+  readonly warnItemsWithStaticChildren: () => void
 }
 
 const ResponsiveCommandContext =
@@ -602,56 +506,65 @@ const ResponsiveCommandMetaContext =
 const ResponsiveCommandActionsContext =
   createContext<ResponsiveCommandStableActions | null>(null)
 
-const ResponsiveCommandPagesContext =
-  createContext<ResponsiveCommandPagesState | null>(null)
-
 const ResponsiveCommandFilterContext =
   createContext<ResponsiveCommandFilterState | null>(null)
 
-const COMMAND_CONTEXT_ERROR =
-  "ResponsiveCommand sub-components must be rendered inside <ResponsiveCommand>."
+const ResponsiveCommandItemsEmptyContext = createContext<boolean | undefined>(
+  undefined,
+)
+
+const ResponsiveCommandInternalContext =
+  createContext<ResponsiveCommandInternalBridge | null>(null)
 
 export function useResponsiveCommand(): ResponsiveCommandContextValue {
-  const ctx = use(ResponsiveCommandContext)
-  if (ctx === null) {
-    throw new Error(COMMAND_CONTEXT_ERROR)
-  }
-  return ctx
+  return useRequiredContext(
+    ResponsiveCommandContext,
+    "ResponsiveCommand sub-components",
+    "<ResponsiveCommand>",
+  )
 }
 
 export function useCommandMeta(): ResponsiveCommandMeta {
-  const meta = use(ResponsiveCommandMetaContext)
-  if (meta === null) {
-    throw new Error(COMMAND_CONTEXT_ERROR)
-  }
-  return meta
+  return useRequiredContext(
+    ResponsiveCommandMetaContext,
+    "ResponsiveCommand sub-components",
+    "<ResponsiveCommand>",
+  )
 }
 
 export function useCommandActions(): ResponsiveCommandStableActions {
-  const actions = use(ResponsiveCommandActionsContext)
-  if (actions === null) {
-    throw new Error(COMMAND_CONTEXT_ERROR)
-  }
-  return actions
-}
-
-export function useCommandPages(): ResponsiveCommandPagesState {
-  const pages = use(ResponsiveCommandPagesContext)
-  if (pages === null) {
-    throw new Error(COMMAND_CONTEXT_ERROR)
-  }
-  return pages
+  return useRequiredContext(
+    ResponsiveCommandActionsContext,
+    "ResponsiveCommand sub-components",
+    "<ResponsiveCommand>",
+  )
 }
 
 export function useCommandFilter(): ResponsiveCommandFilterState {
-  const filter = use(ResponsiveCommandFilterContext)
-  if (filter === null) {
-    throw new Error(COMMAND_CONTEXT_ERROR)
-  }
-  return filter
+  return useRequiredContext(
+    ResponsiveCommandFilterContext,
+    "ResponsiveCommand sub-components",
+    "<ResponsiveCommand>",
+  )
 }
 
-export interface ResponsiveCommandProps extends Omit<
+export function useCommandItemsEmptyState(): boolean | undefined {
+  return use(ResponsiveCommandItemsEmptyContext)
+}
+
+export function useCommandInternal(): ResponsiveCommandInternalBridge {
+  return useRequiredContext(
+    ResponsiveCommandInternalContext,
+    "ResponsiveCommand sub-components",
+    "<ResponsiveCommand>",
+  )
+}
+
+export function useOptionalCommandInternal(): ResponsiveCommandInternalBridge | null {
+  return use(ResponsiveCommandInternalContext)
+}
+
+export interface ResponsiveCommandProps<ItemValue = string> extends Omit<
   ComponentProps<"div">,
   "defaultValue" | "onChange"
 > {
@@ -663,9 +576,21 @@ export interface ResponsiveCommandProps extends Omit<
         eventDetails: AutocompleteRootChangeEventDetails,
       ) => void)
     | undefined
-  readonly pages?: readonly string[] | undefined
-  readonly defaultPages?: readonly string[] | undefined
-  readonly onPagesChange?: ((pages: readonly string[]) => void) | undefined
+  /**
+   * Optional item collection (flat or grouped) forwarded to Base UI
+   * `Autocomplete.Root`. Required when `virtualized={true}` so Base UI can
+   * size its virtualized list registry and keyboard navigation cleanly.
+   */
+  readonly items?: ResponsiveCommandItems<ItemValue> | undefined
+  /**
+   * Optional externally filtered item collection (flat or grouped) forwarded
+   * to Base UI `Autocomplete.Root` for async/server-filtered or virtualized lists.
+   */
+  readonly filteredItems?: ResponsiveCommandItems<ItemValue> | undefined
+  /**
+   * Converts object `items` entries to their searchable string representation.
+   */
+  readonly itemToStringValue?: ((item: ItemValue) => string) | undefined
   /**
    * Custom filter predicate overriding default accent- and
    * punctuation-insensitive `Intl.Collator` matching. Return `true` or `> 0`
@@ -673,15 +598,17 @@ export interface ResponsiveCommandProps extends Omit<
    */
   readonly filter?: ResponsiveCommandFilter | undefined
   /**
-   * Whether `ResponsiveCommand` filters declarative items client-side.
-   * Set to `false` for async/server-filtered or externally filtered lists.
+   * Whether `ResponsiveCommand` filters declarative or `items`-backed entries
+   * client-side. Set to `false` for async/server-filtered or externally
+   * filtered lists.
    * @default true
    */
   readonly shouldFilter?: boolean | undefined
   /**
    * Enables Base UI virtualization mode and disables `[content-visibility:auto]`
    * on `ResponsiveCommandItem` so external virtualizers (e.g.
-   * `@tanstack/react-virtual`) own row positioning cleanly.
+   * `@tanstack/react-virtual`) own row positioning cleanly. Pass `items` (or
+   * `filteredItems`) when `virtualized={true}`.
    * @default false
    */
   readonly virtualized?: boolean | undefined
@@ -692,7 +619,8 @@ export interface ResponsiveCommandProps extends Omit<
   readonly autoHighlight?: boolean | "always" | undefined
   /**
    * Controls whether moving the pointer highlights items.
-   * Defaults to `!isCoarse` via Tier 1 `useInputCapability`.
+   * Defaults to `true` on standalone `ResponsiveCommand` and `!isCoarse`
+   * inside `ResponsiveCommandDialog`.
    */
   readonly highlightItemOnHover?: boolean | undefined
   /**
@@ -703,27 +631,33 @@ export interface ResponsiveCommandProps extends Omit<
   readonly locale?: Intl.LocalesArgument | undefined
   readonly disabled?: boolean | undefined
   readonly onItemHighlighted?:
-    AutocompleteRootProps<string>["onItemHighlighted"] | undefined
+    AutocompleteRootProps<ItemValue>["onItemHighlighted"] | undefined
 }
 
-export interface ResponsiveCommandBodyProps extends Omit<
-  ResponsiveCommandProps,
-  | "value"
-  | "defaultValue"
-  | "onValueChange"
-  | "pages"
-  | "defaultPages"
-  | "onPagesChange"
+export interface ResponsiveCommandBodyProps<ItemValue = string> extends Omit<
+  ResponsiveCommandProps<ItemValue>,
+  "value" | "defaultValue" | "onValueChange"
 > {
-  readonly nav: CommandNavigationSlice
+  readonly nav: CommandSearchSlice
   readonly surface: ResponsiveCommandSurface
+  readonly isCoarse?: boolean | undefined
+  readonly pageKey?: string | undefined
+  readonly hasActivePage?: boolean | undefined
+  readonly onPopPage?: (() => void) | undefined
   readonly closeDialog: (() => void) | undefined
 }
 
-export function ResponsiveCommandBody({
+export function ResponsiveCommandBody<ItemValue = string>({
   nav,
   surface,
+  isCoarse = false,
+  pageKey = "",
+  hasActivePage = false,
+  onPopPage,
   closeDialog,
+  items,
+  filteredItems,
+  itemToStringValue,
   filter: customFilter,
   shouldFilter = true,
   virtualized = false,
@@ -736,11 +670,13 @@ export function ResponsiveCommandBody({
   className,
   children,
   ...divProps
-}: ResponsiveCommandBodyProps) {
-  const inputCapability = useInputCapability()
-  const isCoarse = inputCapability === "coarse"
-
+}: ResponsiveCommandBodyProps<ItemValue>) {
   const [visibilityStore] = useState(createCommandVisibilityStore)
+  const lastHighlightedIndexRef = useRef<number>(-1)
+  const resolvedHighlightItemOnHover = highlightItemOnHoverProp ?? !isCoarse
+  const highlightItemOnHoverRef = useRef<boolean>(resolvedHighlightItemOnHover)
+  const isProgrammaticHighlightSyncRef = useRef<boolean>(false)
+  const filteredItemsConsumerCountRef = useRef<number>(0)
 
   const collatorFilter = Autocomplete.useFilter({
     locale,
@@ -749,61 +685,91 @@ export function ResponsiveCommandBody({
   })
 
   const isDialog = surface !== "embedded"
-  const {
-    pages,
-    pageLabels,
-    setSearch,
-    pushPage,
-    popPage,
-    goToPage,
-    resetPages,
-  } = nav
-  const activePage = pages.length > 0 ? pages[pages.length - 1] : undefined
+  const { listRef, setSearch, resetScroll } = nav
+  const hasItemsProp = items !== undefined || filteredItems !== undefined
+  const hasExternalFilteredItems = filteredItems !== undefined
 
   useIsomorphicLayoutEffect(() => {
-    visibilityStore.markCommitted()
-  }, [visibilityStore])
+    highlightItemOnHoverRef.current = resolvedHighlightItemOnHover
+  }, [resolvedHighlightItemOnHover])
 
-  useIsomorphicLayoutEffect(() => {
-    visibilityStore.flush()
-  }, [visibilityStore, nav.search, shouldFilter, customFilter, activePage])
+  useEffect(() => {
+    if (virtualized && !hasItemsProp) {
+      warnDevOnce(
+        warnedCommandKeys,
+        "virtualized-without-items",
+        VIRTUALIZED_WITHOUT_ITEMS_WARNING,
+      )
+    }
+  }, [hasItemsProp, virtualized])
+
+  // Resync Base UI's internal `activeIndex` to option 0 in one synchronous
+  // pre-paint step without flipping `open` or calling `unmount()`.
+  const resyncActiveIndexToFirstOption = useCallback(() => {
+    const listEl = listRef.current
+    if (listEl === null) {
+      return
+    }
+    const firstOption = listEl.querySelector<HTMLElement>(
+      '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
+    )
+    if (firstOption === null || !firstOption.isConnected) {
+      return
+    }
+    isProgrammaticHighlightSyncRef.current = true
+    try {
+      firstOption.dispatchEvent(
+        new MouseEvent("mousemove", {
+          bubbles: true,
+          cancelable: true,
+          movementX: 1,
+          movementY: 0,
+        }),
+      )
+    } finally {
+      isProgrammaticHighlightSyncRef.current = false
+    }
+  }, [listRef])
 
   const trimmedSearch = nav.search.trim()
-  const strippedSearch = useMemo(
-    () =>
-      trimmedSearch.length > 0 ? trimmedSearch.replace(PUNCTUATION_RE, "") : "",
-    [trimmedSearch],
-  )
+  const strippedSearch =
+    trimmedSearch.length > 0 ? trimmedSearch.replace(PUNCTUATION_RE, "") : ""
 
-  const matchesItem = useCallback(
-    (itemValue: string, keywords?: readonly string[]): boolean => {
-      if (!shouldFilter || trimmedSearch.length === 0) {
-        return true
-      }
-      if (customFilter !== undefined) {
+  const matchesItem = useMemo<
+    (itemValue: string, keywords?: readonly string[]) => boolean
+  >(() => {
+    if (!shouldFilter || trimmedSearch.length === 0) {
+      return ALWAYS_MATCH_ITEM
+    }
+    if (customFilter !== undefined) {
+      return (itemValue: string, keywords?: readonly string[]) => {
         const result = customFilter(itemValue, trimmedSearch, keywords)
         return typeof result === "number" ? result > 0 : Boolean(result)
       }
+    }
 
-      const matchesCandidate = (candidate: string): boolean => {
-        if (candidate.length === 0) {
-          return false
-        }
-        if (collatorFilter.contains(candidate, trimmedSearch)) {
-          return true
-        }
-        if (strippedSearch.length > 0) {
-          const strippedCandidate = candidate.replace(PUNCTUATION_RE, "")
-          if (
-            strippedCandidate.length > 0 &&
-            collatorFilter.contains(strippedCandidate, strippedSearch)
-          ) {
-            return true
-          }
-        }
+    const matchesCandidate = (candidate: string): boolean => {
+      if (candidate.length === 0) {
         return false
       }
+      if (collatorFilter.contains(candidate, trimmedSearch)) {
+        return true
+      }
+      if (strippedSearch.length > 0) {
+        const strippedCandidate = candidate.replace(PUNCTUATION_RE, "")
+        if (
+          strippedCandidate.length > 0 &&
+          (strippedCandidate !== candidate ||
+            strippedSearch !== trimmedSearch) &&
+          collatorFilter.contains(strippedCandidate, strippedSearch)
+        ) {
+          return true
+        }
+      }
+      return false
+    }
 
+    return (itemValue: string, keywords?: readonly string[]) => {
       if (matchesCandidate(itemValue)) {
         return true
       }
@@ -815,8 +781,101 @@ export function ResponsiveCommandBody({
         }
       }
       return false
+    }
+  }, [
+    collatorFilter,
+    customFilter,
+    shouldFilter,
+    strippedSearch,
+    trimmedSearch,
+  ])
+
+  const effectiveItems = hasItemsProp ? (items ?? filteredItems) : undefined
+  const effectiveFilteredItems = useMemo<
+    ResponsiveCommandItems<ItemValue> | undefined
+  >(() => {
+    if (!hasItemsProp) {
+      return undefined
+    }
+    if (filteredItems !== undefined) {
+      return filteredItems
+    }
+    if (items === undefined) {
+      return undefined
+    }
+    if (!shouldFilter || trimmedSearch.length === 0) {
+      return items
+    }
+    return filterCommandItems(items, matchesItem, itemToStringValue)
+  }, [
+    filteredItems,
+    hasItemsProp,
+    itemToStringValue,
+    items,
+    matchesItem,
+    shouldFilter,
+    trimmedSearch,
+  ])
+
+  const filteredLeafCount = hasItemsProp
+    ? countCommandLeafItems(effectiveFilteredItems)
+    : undefined
+  const itemsEmptyState =
+    filteredLeafCount !== undefined ? filteredLeafCount === 0 : undefined
+
+  const prevPageKeyRef = useRef<string>(pageKey)
+  useIsomorphicLayoutEffect(() => {
+    visibilityStore.markCommitted()
+    const pageChanged = prevPageKeyRef.current !== pageKey
+    prevPageKeyRef.current = pageKey
+
+    const visibleCount =
+      filteredLeafCount !== undefined
+        ? filteredLeafCount
+        : visibilityStore.getVisibleItemCount()
+
+    if (
+      visibleCount > 0 &&
+      lastHighlightedIndexRef.current >= 0 &&
+      (pageChanged || lastHighlightedIndexRef.current >= visibleCount)
+    ) {
+      resyncActiveIndexToFirstOption()
+    }
+  }, [
+    customFilter,
+    filteredLeafCount,
+    nav.search,
+    pageKey,
+    resyncActiveIndexToFirstOption,
+    shouldFilter,
+    visibilityStore,
+  ])
+
+  useIsomorphicLayoutEffect(() => {
+    if (hasItemsProp) {
+      return
+    }
+    return visibilityStore.subscribe(() => {
+      const visibleCount = visibilityStore.getVisibleItemCount()
+      if (
+        visibleCount > 0 &&
+        lastHighlightedIndexRef.current >= 0 &&
+        lastHighlightedIndexRef.current >= visibleCount
+      ) {
+        resyncActiveIndexToFirstOption()
+      }
+    })
+  }, [hasItemsProp, resyncActiveIndexToFirstOption, visibilityStore])
+
+  const handleItemHighlighted = useCallback(
+    (
+      highlightedValue: ItemValue | undefined,
+      eventDetails: AutocompleteRootHighlightEventDetails,
+    ) => {
+      lastHighlightedIndexRef.current = eventDetails.index
+      onItemHighlighted?.(highlightedValue, eventDetails)
     },
-    [collatorFilter, customFilter, shouldFilter, strippedSearch, trimmedSearch],
+    [onItemHighlighted],
   )
 
   const meta = useMemo<ResponsiveCommandMeta>(
@@ -824,49 +883,69 @@ export function ResponsiveCommandBody({
       surface,
       isDialog,
       visibilityStore,
+      hasItemsProp,
+      hasActivePage,
       inputRef: nav.inputRef,
       listRef: nav.listRef,
     }),
-    [isDialog, nav.inputRef, nav.listRef, surface, visibilityStore],
+    [
+      hasActivePage,
+      hasItemsProp,
+      isDialog,
+      nav.inputRef,
+      nav.listRef,
+      surface,
+      visibilityStore,
+    ],
   )
 
   const stableActions = useMemo<ResponsiveCommandStableActions>(
     () => ({
       setSearch,
-      pushPage,
-      popPage,
-      goToPage,
-      resetPages,
-      resetScroll: nav.resetScroll,
+      resetScroll,
+      popPage: onPopPage,
       closeDialog,
     }),
-    [
-      closeDialog,
-      goToPage,
-      nav.resetScroll,
-      popPage,
-      pushPage,
-      resetPages,
-      setSearch,
-    ],
-  )
-
-  const pagesState = useMemo<ResponsiveCommandPagesState>(
-    () => ({
-      pages,
-      pageLabels,
-      activePage,
-    }),
-    [activePage, pageLabels, pages],
+    [closeDialog, onPopPage, resetScroll, setSearch],
   )
 
   const filterState = useMemo<ResponsiveCommandFilterState>(
     () => ({
       shouldFilter,
       virtualized,
+      hasItemsProp,
+      hasExternalFilteredItems,
+      itemToStringValue: itemToStringValue as
+        ((item: unknown) => string) | undefined,
       matchesItem,
     }),
-    [matchesItem, shouldFilter, virtualized],
+    [
+      hasExternalFilteredItems,
+      hasItemsProp,
+      itemToStringValue,
+      matchesItem,
+      shouldFilter,
+      virtualized,
+    ],
+  )
+
+  const internalBridge = useMemo<ResponsiveCommandInternalBridge>(
+    () => ({
+      shouldHighlightItemOnHover: () => highlightItemOnHoverRef.current,
+      isProgrammaticHighlightSync: () => isProgrammaticHighlightSyncRef.current,
+      registerFilteredItemsConsumer: () => {
+        filteredItemsConsumerCountRef.current += 1
+        return () => {
+          filteredItemsConsumerCountRef.current = Math.max(
+            0,
+            filteredItemsConsumerCountRef.current - 1,
+          )
+        }
+      },
+      hasFilteredItemsConsumer: () => filteredItemsConsumerCountRef.current > 0,
+      warnItemsWithStaticChildren,
+    }),
+    [],
   )
 
   const contextValue = useMemo<ResponsiveCommandContextValue>(
@@ -876,9 +955,6 @@ export function ResponsiveCommandBody({
         shouldFilter,
         virtualized,
         isCoarse,
-        pages,
-        pageLabels,
-        activePage,
       },
       actions: {
         ...stableActions,
@@ -887,88 +963,84 @@ export function ResponsiveCommandBody({
       meta,
     }),
     [
-      activePage,
       isCoarse,
       matchesItem,
       meta,
       nav.search,
-      pageLabels,
-      pages,
       shouldFilter,
       stableActions,
       virtualized,
     ],
   )
 
-  const resolvedHighlightItemOnHover = highlightItemOnHoverProp ?? !isCoarse
-
   return (
-    <ResponsiveCommandMetaContext value={meta}>
-      <ResponsiveCommandActionsContext value={stableActions}>
-        <ResponsiveCommandPagesContext value={pagesState}>
-          <ResponsiveCommandFilterContext value={filterState}>
-            <ResponsiveCommandContext value={contextValue}>
-              <Autocomplete.Root
-                inline
-                open
-                autoHighlight={autoHighlight}
-                highlightItemOnHover={resolvedHighlightItemOnHover}
-                loopFocus={loopFocus}
-                virtualized={virtualized}
-                disabled={disabled}
-                value={nav.search}
-                onValueChange={nav.handleSearchChange}
-                onItemHighlighted={onItemHighlighted}
-                filter={null}
-              >
-                <div
-                  data-slot="responsive-command"
-                  data-surface={surface}
-                  data-virtualized={virtualized ? "" : undefined}
-                  className={cn(
-                    "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-popover p-1 text-popover-foreground",
-                    !isDialog && "rounded-xl",
-                    className,
-                  )}
-                  {...divProps}
+    <ResponsiveCommandInternalContext value={internalBridge}>
+      <ResponsiveCommandMetaContext value={meta}>
+        <ResponsiveCommandItemsEmptyContext value={itemsEmptyState}>
+          <ResponsiveCommandActionsContext value={stableActions}>
+            <ResponsiveCommandFilterContext value={filterState}>
+              <ResponsiveCommandContext value={contextValue}>
+                <Autocomplete.Root<ItemValue>
+                  inline
+                  open
+                  items={effectiveItems as readonly ItemValue[] | undefined}
+                  filteredItems={
+                    effectiveFilteredItems as Autocomplete.Root.Props<ItemValue>["filteredItems"]
+                  }
+                  itemToStringValue={itemToStringValue}
+                  autoHighlight={autoHighlight}
+                  highlightItemOnHover
+                  loopFocus={loopFocus}
+                  virtualized={virtualized}
+                  disabled={disabled}
+                  value={nav.search}
+                  onValueChange={nav.handleSearchChange}
+                  onItemHighlighted={handleItemHighlighted}
+                  filter={null}
                 >
-                  {children}
-                </div>
-              </Autocomplete.Root>
-            </ResponsiveCommandContext>
-          </ResponsiveCommandFilterContext>
-        </ResponsiveCommandPagesContext>
-      </ResponsiveCommandActionsContext>
-    </ResponsiveCommandMetaContext>
+                  <div
+                    data-slot="responsive-command"
+                    data-surface={surface}
+                    data-virtualized={virtualized ? "" : undefined}
+                    className={cn(
+                      "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-popover p-1 text-popover-foreground",
+                      !isDialog && "rounded-xl",
+                      className,
+                    )}
+                    {...divProps}
+                  >
+                    {children}
+                  </div>
+                </Autocomplete.Root>
+              </ResponsiveCommandContext>
+            </ResponsiveCommandFilterContext>
+          </ResponsiveCommandActionsContext>
+        </ResponsiveCommandItemsEmptyContext>
+      </ResponsiveCommandMetaContext>
+    </ResponsiveCommandInternalContext>
   )
 }
 
 /**
  * Embedded `ResponsiveCommand` core built directly on
  * `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`)
- * per ADR-0007 — zero `cmdk`, zero `@radix-ui/*`, fixed `"immediate"`
- * Selection Commit (zero `selection-commit` dependency).
+ * per ADR-0007 — zero `cmdk`, zero `@radix-ui/*`, zero overlay/dialog deps,
+ * and fixed `"immediate"` Selection Commit (zero `selection-commit` dependency).
  */
-export function ResponsiveCommand({
+export function ResponsiveCommand<ItemValue = string>({
   value,
   defaultValue = "",
   onValueChange,
-  pages,
-  defaultPages,
-  onPagesChange,
   ...bodyProps
-}: ResponsiveCommandProps) {
-  const nav = useCommandNavigation({
+}: ResponsiveCommandProps<ItemValue>) {
+  const nav = useCommandSearch({
     value,
     defaultValue,
     onValueChange,
-    pages,
-    defaultPages,
-    onPagesChange,
   })
 
   return (
-    <ResponsiveCommandBody
+    <ResponsiveCommandBody<ItemValue>
       {...bodyProps}
       nav={nav}
       surface="embedded"

@@ -1,0 +1,21 @@
+{
+  "name": "dom-utils",
+  "type": "registry:lib",
+  "title": "DOM Editable & Direction Utilities",
+  "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), and SSR-safe isRtlElement.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/base/lib/runtime/dom-utils.ts",
+      "type": "registry:lib",
+      "target": "@lib/dom-utils.ts"
+    }
+  ],
+  "categories": ["responsive", "foundation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe DOM inspection utilities shared across keyboard shortcuts, virtual keyboard tracking, navigation focus guards, and adapted menus/pickers.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

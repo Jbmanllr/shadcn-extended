@@ -15,7 +15,6 @@ import {
   ActionSheetCheckboxItem,
   ActionSheetClose,
   ActionSheetDescription,
-  ActionSheetDrilldownProvider,
   ActionSheetFooter,
   ActionSheetGroup,
   ActionSheetHeader,
@@ -32,8 +31,11 @@ import {
   ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
-  useActionSheetDrilldownController,
 } from "@/components/ui/responsive-action-sheet"
+import {
+  DrilldownProvider,
+  useDrilldownController,
+} from "@/components/ui/responsive-drilldown"
 import {
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
@@ -135,7 +137,7 @@ function SheetActionSheetHarness({
   readonly children: ReactNode
 }) {
   const [open, setOpen] = useState(defaultOpen)
-  const drilldown = useActionSheetDrilldownController()
+  const drilldown = useDrilldownController()
 
   const handleRootChange = (nextOpen: boolean) => {
     setOpen(nextOpen)
@@ -169,7 +171,7 @@ function SheetActionSheetHarness({
             <SheetTitle>Sheet Menu</SheetTitle>
             <SheetDescription>Choose an action</SheetDescription>
           </SheetHeader>
-          <ActionSheetDrilldownProvider
+          <DrilldownProvider
             initialSectionId={initialSectionId}
             controlledSectionId={controlledSectionId}
             onRootSectionChange={onRootSectionChange}
@@ -179,7 +181,7 @@ function SheetActionSheetHarness({
                 {children}
               </ActionSheetList>
             </ResponsiveOverlayBody>
-          </ActionSheetDrilldownProvider>
+          </DrilldownProvider>
         </SheetContent>
       </Sheet>
     </ResponsiveMenuProvider>
@@ -708,7 +710,7 @@ describe("responsive-action-sheet", () => {
 
     // Root panel stays mounted with `hidden`
     const rootPanel = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-drilldown-root"]',
+      '[data-slot="drilldown-root"]',
     )
     expect(rootPanel?.hidden).toBe(true)
 
@@ -734,13 +736,13 @@ describe("responsive-action-sheet", () => {
       '[data-slot="sheet-close"]',
     )
     const subHeaderEl = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-sub-content"][data-active] [data-slot="action-sheet-sub-header"]',
+      '[data-slot="action-sheet-sub-content"][data-active] [data-drilldown-part="sub-header"]',
     )
     expect(sheetCloseEl).not.toBeNull()
     expect(subHeaderEl).not.toBeNull()
     const closeRect = sheetCloseEl!.getBoundingClientRect()
     const titleEl = subHeaderEl!.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-sub-title"]',
+      '[data-slot="drilldown-sub-title"]',
     )!
     expect(titleEl.getBoundingClientRect().right).toBeLessThanOrEqual(
       closeRect.left + 1,
@@ -780,7 +782,7 @@ describe("responsive-action-sheet", () => {
 
     // Focus moved to Level 2 Back button
     const level2Back = subPanels[1]!.querySelector<HTMLButtonElement>(
-      '[data-action-sheet-part="sub-back"]',
+      '[data-drilldown-part="sub-back"]',
     )!
     await expect.poll(() => document.activeElement).toBe(level2Back)
 
@@ -1283,7 +1285,7 @@ describe("responsive-action-sheet", () => {
     function SurfaceContentDemo() {
       const [surface, setSurface] = useState<"sheet" | "drawer">("sheet")
       const [open, setOpen] = useState(true)
-      const drilldown = useActionSheetDrilldownController()
+      const drilldown = useDrilldownController()
 
       return (
         <div>
@@ -1409,10 +1411,9 @@ describe("responsive-action-sheet", () => {
     expect(drawerAxe.violations).toEqual([])
     await view.unmount()
 
-    // Verify ActionSheetClose nativeButton={false} keyboard activation on Native Surface
-    const onNativeClose = vi.fn()
+    // Verify ActionSheetClose returns null on non-adapted surfaces and mounts once in trailingSlot on Drawer/Sheet
     const closeView = await render(
-      <ResponsiveMenuProvider surface="dropdown" open closeAll={onNativeClose}>
+      <ResponsiveMenuProvider surface="dropdown" open>
         <ActionSheetClose
           nativeButton={false}
           render={<span data-testid="non-native-close" />}
@@ -1421,16 +1422,41 @@ describe("responsive-action-sheet", () => {
         </ActionSheetClose>
       </ResponsiveMenuProvider>,
     )
-
-    const nonNativeClose = page.getByTestId("non-native-close")
-    await expect.element(nonNativeClose).toHaveAttribute("role", "button")
-    await expect.element(nonNativeClose).toHaveAttribute("tabindex", "0")
-    ;(nonNativeClose.element() as HTMLElement).focus()
-    await userEvent.keyboard("{Enter}")
-    expect(onNativeClose).toHaveBeenCalledTimes(1)
-    await userEvent.keyboard(" ")
-    expect(onNativeClose).toHaveBeenCalledTimes(2)
+    expect(
+      document.querySelector('[data-testid="non-native-close"]'),
+    ).toBeNull()
     await closeView.unmount()
+
+    let closeRefMounts = 0
+    let mountedInsideMenuRole = false
+    const slotCloseView = await render(
+      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+        <Sheet open>
+          <ActionSheetSurfaceContent>
+            <ActionSheetItem closeOnClick={false}>Rename</ActionSheetItem>
+            <ActionSheetClose
+              ref={(node) => {
+                if (node !== null) {
+                  closeRefMounts += 1
+                  if (node.closest('[role="menu"]') !== null) {
+                    mountedInsideMenuRole = true
+                  }
+                }
+              }}
+              render={<Button variant="outline" />}
+            >
+              Direct Slot Close
+            </ActionSheetClose>
+          </ActionSheetSurfaceContent>
+        </Sheet>
+      </ResponsiveMenuProvider>,
+    )
+    await expect
+      .element(page.getByRole("button", { name: "Direct Slot Close" }))
+      .toBeVisible()
+    expect(closeRefMounts).toBe(1)
+    expect(mountedInsideMenuRole).toBe(false)
+    await slotCloseView.unmount()
   })
 
   it("contains ActionSheetList keyboard handling across React portals on nested Drawer and Sheet submenus (Back button, typeahead miss, empty list)", async () => {
@@ -1439,7 +1465,7 @@ describe("responsive-action-sheet", () => {
     for (const surface of ["drawer", "sheet"] as const) {
       function PortalKeyboardHarness() {
         const [open, setOpen] = useState(true)
-        const drilldown = useActionSheetDrilldownController()
+        const drilldown = useDrilldownController()
         const body = (
           <ActionSheetSurfaceContent>
             <ActionSheetItem closeOnClick={false}>Rename</ActionSheetItem>
@@ -1497,7 +1523,7 @@ describe("responsive-action-sheet", () => {
       await expect.element(copyLink).toBeVisible()
 
       const backBtn = document.querySelector<HTMLButtonElement>(
-        '[data-action-sheet-part="sub-back"]',
+        '[data-drilldown-part="sub-back"]',
       )!
       backBtn.focus()
       expect(document.activeElement).toBe(backBtn)
@@ -1528,7 +1554,7 @@ describe("responsive-action-sheet", () => {
 
       // 2. Empty submenu: Back button ArrowDown/ArrowUp/Home/End/typeahead must NOT steal focus to ancestor
       const emptyBackBtn = document.querySelector<HTMLButtonElement>(
-        '[data-action-sheet-part="sub-back"]',
+        '[data-drilldown-part="sub-back"]',
       )!
       emptyBackBtn.focus()
       expect(document.activeElement).toBe(emptyBackBtn)
@@ -1568,7 +1594,7 @@ describe("responsive-action-sheet", () => {
 
       function CancelableHarness() {
         const [open, setOpen] = useState(true)
-        const drilldown = useActionSheetDrilldownController()
+        const drilldown = useDrilldownController()
         const body = (
           <ActionSheetSurfaceContent>
             <ActionSheetCheckboxItem
@@ -1677,7 +1703,7 @@ describe("responsive-action-sheet", () => {
       await subTrigger.click()
       expect(subEvents).toEqual([{ open: true, reason: "trigger-press" }])
       expect(
-        document.querySelector('[data-action-sheet-part="sub-back"]'),
+        document.querySelector('[data-drilldown-part="sub-back"]'),
       ).toBeNull()
 
       // Allow open -> opens cleanly
@@ -1819,57 +1845,92 @@ describe("responsive-action-sheet", () => {
     await guardView.unmount()
     portalHost.remove()
 
-    // 2. ActionSheetFallbackClose on native surface passes { disabled } state via ButtonPrimitive
-    const onCloseAll = vi.fn()
-    const closeView = await render(
-      <ResponsiveMenuProvider surface="dropdown" open closeAll={onCloseAll}>
-        <ActionSheetClose
-          disabled
-          nativeButton={false}
-          render={(props, state) => (
-            <span
-              {...props}
-              data-testid="fallback-close-disabled"
-              data-state-disabled={String(state.disabled)}
+    // 2. event.preventBaseUIHandler() works without throwing and prevents row activation across all row types
+    const onPreventedCloseAll = vi.fn()
+    const onPreventedChecked = vi.fn()
+    const onPreventedRadio = vi.fn()
+    const onPreventedSub = vi.fn()
+    const preventView = await render(
+      <ResponsiveMenuProvider
+        surface="sheet"
+        edge="right"
+        open
+        closeAll={onPreventedCloseAll}
+      >
+        <DrilldownProvider>
+          <ActionSheetList aria-label="PreventBaseUIHandler list">
+            <ActionSheetItem
+              onClick={(event) => {
+                event.preventBaseUIHandler()
+              }}
             >
-              Disabled Close
-            </span>
-          )}
-        />
-        <ActionSheetClose
-          nativeButton={false}
-          render={(props, state) => (
-            <span
-              {...props}
-              data-testid="fallback-close-enabled"
-              data-state-disabled={String(state.disabled)}
+              Prevented Item
+            </ActionSheetItem>
+            <ActionSheetCheckboxItem
+              defaultChecked={false}
+              onCheckedChange={onPreventedChecked}
+              onClick={(event) => {
+                event.preventBaseUIHandler()
+              }}
             >
-              Enabled Close
-            </span>
-          )}
-        />
+              Prevented Checkbox
+            </ActionSheetCheckboxItem>
+            <ActionSheetRadioGroup
+              defaultValue="a"
+              onValueChange={onPreventedRadio}
+            >
+              <ActionSheetRadioItem
+                value="b"
+                onClick={(event) => {
+                  event.preventBaseUIHandler()
+                }}
+              >
+                Prevented Radio
+              </ActionSheetRadioItem>
+            </ActionSheetRadioGroup>
+            <ActionSheetSub id="prevented-sub" onOpenChange={onPreventedSub}>
+              <ActionSheetSubTrigger
+                onClick={(event) => {
+                  event.preventBaseUIHandler()
+                }}
+              >
+                Prevented Sub
+              </ActionSheetSubTrigger>
+              <ActionSheetSubContent>
+                <ActionSheetItem>Hidden</ActionSheetItem>
+              </ActionSheetSubContent>
+            </ActionSheetSub>
+          </ActionSheetList>
+        </DrilldownProvider>
       </ResponsiveMenuProvider>,
     )
 
-    await expect
-      .element(page.getByTestId("fallback-close-disabled"))
-      .toHaveAttribute("data-state-disabled", "true")
-    await expect
-      .element(page.getByTestId("fallback-close-enabled"))
-      .toHaveAttribute("data-state-disabled", "false")
-    await page.getByTestId("fallback-close-enabled").click()
-    expect(onCloseAll).toHaveBeenCalledTimes(1)
-    await closeView.unmount()
+    await page.getByRole("menuitem", { name: "Prevented Item" }).click()
+    await page
+      .getByRole("menuitemcheckbox", { name: "Prevented Checkbox" })
+      .click()
+    await page.getByRole("menuitemradio", { name: "Prevented Radio" }).click()
+    await page.getByRole("menuitem", { name: "Prevented Sub" }).click()
+    expect(onPreventedCloseAll).not.toHaveBeenCalled()
+    expect(onPreventedChecked).not.toHaveBeenCalled()
+    expect(onPreventedRadio).not.toHaveBeenCalled()
+    expect(onPreventedSub).not.toHaveBeenCalled()
+    await preventView.unmount()
 
-    // 3. ActionSheetSubTrigger on Drawer forwards nativeButton={false} without Base UI warnings
+    // 3. ActionSheetSubTrigger on Drawer forwards nativeButton={false} without Base UI warnings and activates ONCE on Space
     warnSpy.mockClear()
     errorSpy.mockClear()
+    const onDrawerSubClick = vi.fn()
     const drawerSubView = await render(
       <ResponsiveMenuProvider surface="drawer" edge="bottom" open>
         <Drawer open>
           <ActionSheetSurfaceContent>
             <ActionSheetSub id="drawer-non-native-sub">
-              <ActionSheetSubTrigger render={<div />} nativeButton={false}>
+              <ActionSheetSubTrigger
+                render={<div />}
+                nativeButton={false}
+                onClick={onDrawerSubClick}
+              >
                 Non-native Drawer Sub
               </ActionSheetSubTrigger>
               <ActionSheetSubContent>
@@ -1881,9 +1942,16 @@ describe("responsive-action-sheet", () => {
       </ResponsiveMenuProvider>,
     )
 
+    const drawerSubTrigger = page.getByRole("menuitem", {
+      name: "Non-native Drawer Sub",
+    })
+    await expect.element(drawerSubTrigger).toBeVisible()
+    ;(drawerSubTrigger.element() as HTMLElement).focus()
+    await userEvent.keyboard(" ")
     await expect
-      .element(page.getByRole("menuitem", { name: "Non-native Drawer Sub" }))
+      .element(page.getByRole("menuitem", { name: "Inner Drawer Item" }))
       .toBeVisible()
+    expect(onDrawerSubClick).toHaveBeenCalledTimes(1)
     expect(warnSpy).not.toHaveBeenCalled()
     expect(errorSpy).not.toHaveBeenCalled()
     await drawerSubView.unmount()

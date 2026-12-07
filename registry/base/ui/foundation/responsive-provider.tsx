@@ -13,9 +13,14 @@ import {
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
 import {
+  ResponsiveBreakpointConfigContext,
   ResponsiveConfigContext,
+  ResponsiveDefaultEdgeContext,
+  ResponsiveDefaultResponsiveContext,
   useResponsiveConfig,
   type AnyResponsiveConfig,
+  type ResponsiveBreakpointConfig,
+  type ResponsiveDefaultEdge,
 } from "@/lib/responsive-config-context"
 import {
   areResponsiveInputsEqual,
@@ -70,8 +75,10 @@ function useStableValue<T>(
 
   if (!isEqual(stableValue, value)) {
     const nextValue = normalize(value)
-    setStableValue(nextValue)
-    return nextValue
+    if (!isEqual(stableValue, nextValue)) {
+      setStableValue(nextValue)
+      return nextValue
+    }
   }
 
   return stableValue
@@ -105,6 +112,7 @@ export function ResponsiveProvider<
   children,
 }: ResponsiveProviderProps<TBreakpoints>) {
   const parentConfig = use(ResponsiveConfigContext)
+  const parentBreakpointConfig = use(ResponsiveBreakpointConfigContext)
   const parentInputCapability = use(InputCapabilityContext)
 
   const drawerEdge = defaultEdge?.drawer
@@ -118,62 +126,79 @@ export function ResponsiveProvider<
     DefaultResponsiveInput<string> | undefined
   >(defaultResponsive, areResponsiveInputsEqual, cloneAndFreezeResponsiveInput)
 
-  const mergedConfig = useMemo<AnyResponsiveConfig>(() => {
-    const nextBreakpoints =
-      stableBreakpoints === undefined ||
-      areBreakpointsEqual(stableBreakpoints, parentConfig.breakpoints)
-        ? parentConfig.breakpoints
-        : stableBreakpoints
+  const nextBreakpoints =
+    stableBreakpoints === undefined ||
+    areBreakpointsEqual(stableBreakpoints, parentConfig.breakpoints)
+      ? parentConfig.breakpoints
+      : stableBreakpoints
 
-    const nextDefaultResponsive =
-      stableDefaultResponsive === undefined ||
-      areResponsiveInputsEqual(
-        stableDefaultResponsive,
-        parentConfig.defaultResponsive,
-      )
-        ? parentConfig.defaultResponsive
-        : stableDefaultResponsive
+  const nextSsrBreakpoint = ssrBreakpoint ?? parentConfig.ssrBreakpoint
 
-    const nextDrawerEdge = drawerEdge ?? parentConfig.defaultEdge.drawer
-    const nextSheetEdge = sheetEdge ?? parentConfig.defaultEdge.sheet
-    const nextSsrBreakpoint = ssrBreakpoint ?? parentConfig.ssrBreakpoint
-    const nextSsrInputCapability =
-      ssrInputCapability ?? parentConfig.ssrInputCapability
+  const mergedBreakpointConfig = useMemo<ResponsiveBreakpointConfig>(() => {
+    if (
+      nextBreakpoints === parentBreakpointConfig.breakpoints &&
+      nextSsrBreakpoint === parentBreakpointConfig.ssrBreakpoint
+    ) {
+      return parentBreakpointConfig
+    }
+    return Object.freeze({
+      breakpoints: nextBreakpoints,
+      ssrBreakpoint: nextSsrBreakpoint,
+    })
+  }, [nextBreakpoints, nextSsrBreakpoint, parentBreakpointConfig])
 
-    const edgeUnchanged =
+  const nextDrawerEdge = drawerEdge ?? parentConfig.defaultEdge.drawer
+  const nextSheetEdge = sheetEdge ?? parentConfig.defaultEdge.sheet
+
+  const mergedDefaultEdge = useMemo<ResponsiveDefaultEdge>(() => {
+    if (
       nextDrawerEdge === parentConfig.defaultEdge.drawer &&
       nextSheetEdge === parentConfig.defaultEdge.sheet
+    ) {
+      return parentConfig.defaultEdge
+    }
+    return Object.freeze({
+      drawer: nextDrawerEdge,
+      sheet: nextSheetEdge,
+    })
+  }, [nextDrawerEdge, nextSheetEdge, parentConfig.defaultEdge])
 
+  const nextDefaultResponsive =
+    stableDefaultResponsive === undefined ||
+    areResponsiveInputsEqual(
+      stableDefaultResponsive,
+      parentConfig.defaultResponsive,
+    )
+      ? parentConfig.defaultResponsive
+      : stableDefaultResponsive
+
+  const nextSsrInputCapability =
+    ssrInputCapability ?? parentConfig.ssrInputCapability
+
+  const mergedConfig = useMemo<AnyResponsiveConfig>(() => {
     if (
-      nextBreakpoints === parentConfig.breakpoints &&
+      mergedBreakpointConfig.breakpoints === parentConfig.breakpoints &&
       nextDefaultResponsive === parentConfig.defaultResponsive &&
-      edgeUnchanged &&
-      nextSsrBreakpoint === parentConfig.ssrBreakpoint &&
+      mergedDefaultEdge === parentConfig.defaultEdge &&
+      mergedBreakpointConfig.ssrBreakpoint === parentConfig.ssrBreakpoint &&
       nextSsrInputCapability === parentConfig.ssrInputCapability
     ) {
       return parentConfig
     }
 
     return Object.freeze({
-      breakpoints: nextBreakpoints,
+      breakpoints: mergedBreakpointConfig.breakpoints,
       defaultResponsive: nextDefaultResponsive,
-      defaultEdge: edgeUnchanged
-        ? parentConfig.defaultEdge
-        : Object.freeze({
-            drawer: nextDrawerEdge,
-            sheet: nextSheetEdge,
-          }),
-      ssrBreakpoint: nextSsrBreakpoint,
+      defaultEdge: mergedDefaultEdge,
+      ssrBreakpoint: mergedBreakpointConfig.ssrBreakpoint,
       ssrInputCapability: nextSsrInputCapability,
     })
   }, [
-    drawerEdge,
+    mergedBreakpointConfig,
+    mergedDefaultEdge,
+    nextDefaultResponsive,
+    nextSsrInputCapability,
     parentConfig,
-    sheetEdge,
-    ssrBreakpoint,
-    ssrInputCapability,
-    stableBreakpoints,
-    stableDefaultResponsive,
   ])
 
   // Run synchronously so SSR renders also surface misconfigured Breakpoints.
@@ -183,11 +208,11 @@ export function ResponsiveProvider<
     useMemo<InputCapabilityContextValue>(() => {
       const nextInputCapability =
         inputCapability ?? parentInputCapability.inputCapability
-      const nextSsrInputCapability = mergedConfig.ssrInputCapability
+      const nextSsrInputCapabilityValue = mergedConfig.ssrInputCapability
 
       if (
         nextInputCapability === parentInputCapability.inputCapability &&
-        nextSsrInputCapability === parentInputCapability.ssrInputCapability
+        nextSsrInputCapabilityValue === parentInputCapability.ssrInputCapability
       ) {
         return parentInputCapability
       }
@@ -196,10 +221,10 @@ export function ResponsiveProvider<
         nextInputCapability !== undefined
           ? {
               inputCapability: nextInputCapability,
-              ssrInputCapability: nextSsrInputCapability,
+              ssrInputCapability: nextSsrInputCapabilityValue,
             }
           : {
-              ssrInputCapability: nextSsrInputCapability,
+              ssrInputCapability: nextSsrInputCapabilityValue,
             },
       )
     }, [
@@ -210,9 +235,17 @@ export function ResponsiveProvider<
 
   return (
     <ResponsiveConfigContext value={mergedConfig}>
-      <InputCapabilityContext value={mergedInputCapabilityValue}>
-        {children}
-      </InputCapabilityContext>
+      <ResponsiveBreakpointConfigContext value={mergedBreakpointConfig}>
+        <ResponsiveDefaultEdgeContext value={mergedDefaultEdge}>
+          <ResponsiveDefaultResponsiveContext
+            value={mergedConfig.defaultResponsive}
+          >
+            <InputCapabilityContext value={mergedInputCapabilityValue}>
+              {children}
+            </InputCapabilityContext>
+          </ResponsiveDefaultResponsiveContext>
+        </ResponsiveDefaultEdgeContext>
+      </ResponsiveBreakpointConfigContext>
     </ResponsiveConfigContext>
   )
 }

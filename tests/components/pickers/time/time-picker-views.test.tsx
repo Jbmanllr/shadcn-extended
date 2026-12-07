@@ -29,7 +29,7 @@ import {
   useTimePicker,
 } from "@/components/ui/time-picker"
 import { TimePickerRootBase } from "@/components/ui/time-picker-base"
-import type { TimeValue } from "@/lib/time-grid"
+import type { TimeValue } from "@shadcn-extended/time/format"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -1566,5 +1566,197 @@ describe("TimePicker List View", () => {
     expect(document.activeElement).not.toBe(firstSlot)
 
     await view.unmount()
+  })
+
+  it("enforces disabled Columns, focusableWhenDisabled on enabled slots, external commit veto & staged Enter isolation, and coarse InputGroup framing", async () => {
+    const onDisabledChange = vi.fn()
+    const onSlotChange = vi.fn()
+    const onVetoedChange = vi.fn<(next: TimeValue) => boolean>(() => false)
+    const onStagedChange = vi.fn()
+
+    function AuditHardeningHarness() {
+      const [stagedOpen, setStagedOpen] = useState(false)
+      return (
+        <main className="flex flex-col gap-6 p-4">
+          {/* 1. Root disabled Columns */}
+          <TimePicker
+            disabled
+            defaultValue="09:00"
+            onValueChange={onDisabledChange}
+          >
+            <TimePickerPanel data-testid="disabled-cols-panel">
+              <TimePickerColumns />
+            </TimePickerPanel>
+          </TimePicker>
+
+          {/* 2. Enabled + disabled Slots with focusableWhenDisabled */}
+          <TimePicker
+            defaultValue="09:30"
+            min="09:00"
+            max="10:00"
+            minuteStep={30}
+            onValueChange={onSlotChange}
+          >
+            <TimePickerPanel>
+              <TimePickerSlots>
+                <TimePickerSlot
+                  data-testid="enabled-fwd-slot"
+                  value="09:00"
+                  focusableWhenDisabled
+                />
+                <TimePickerSlot
+                  data-testid="disabled-fwd-slot"
+                  value="11:00"
+                  focusableWhenDisabled
+                />
+              </TimePickerSlots>
+            </TimePickerPanel>
+          </TimePicker>
+
+          {/* 3. Uncontrolled external commit veto */}
+          <form data-testid="veto-form" onSubmit={(e) => e.preventDefault()}>
+            <TimePickerRootBase
+              name="vetoedTime"
+              defaultValue="09:00"
+              onValueChange={onVetoedChange}
+            >
+              <TimePickerInput aria-label="Vetoed time input" />
+            </TimePickerRootBase>
+          </form>
+
+          {/* 4. Staged overlay open + external input Enter must not leak draft to proxy */}
+          <form data-testid="staged-form" onSubmit={(e) => e.preventDefault()}>
+            <TimePicker
+              name="stagedTime"
+              defaultValue="09:00"
+              commitMode="staged"
+              open={stagedOpen}
+              onValueChange={onStagedChange}
+            >
+              <TimePickerInput aria-label="Staged external time input" />
+              <TimePickerContent data-testid="staged-time-content">
+                <TimePickerHeader>
+                  <TimePickerTitle>Staged time</TimePickerTitle>
+                </TimePickerHeader>
+                <TimePickerColumns />
+                <TimePickerFooter>
+                  <TimePickerApply />
+                </TimePickerFooter>
+              </TimePickerContent>
+            </TimePicker>
+            <button
+              type="button"
+              data-testid="open-staged-time"
+              onClick={() => setStagedOpen(true)}
+            >
+              Open staged
+            </button>
+          </form>
+        </main>
+      )
+    }
+
+    await emulateCoarseTouch(800, 900)
+    const view = await render(<AuditHardeningHarness />)
+
+    try {
+      await nextFrames(2)
+
+      // 1. Disabled Columns: group, listboxes, and all options carry aria-disabled + data-disabled + tabindex=-1
+      const disabledCols = document.querySelector<HTMLElement>(
+        '[data-testid="disabled-cols-panel"] [data-slot="time-picker-columns"]',
+      )!
+      expect(disabledCols.getAttribute("aria-disabled")).toBe("true")
+      expect(disabledCols.hasAttribute("data-disabled")).toBe(true)
+      const disabledListboxes = Array.from(
+        disabledCols.querySelectorAll<HTMLElement>('[role="listbox"]'),
+      )
+      expect(disabledListboxes.length).toBeGreaterThanOrEqual(2)
+      for (const lb of disabledListboxes) {
+        expect(lb.getAttribute("aria-disabled")).toBe("true")
+        expect(lb.getAttribute("tabindex")).toBe("-1")
+      }
+      const disabledHour10 = disabledCols.querySelector<HTMLElement>(
+        '[data-column="hour"] [data-option-key="10"]',
+      )!
+      expect(disabledHour10.getAttribute("aria-disabled")).toBe("true")
+      expect(disabledHour10.getAttribute("tabindex")).toBe("-1")
+      disabledHour10.click()
+      expect(onDisabledChange).not.toHaveBeenCalled()
+
+      // 2. Enabled slot with focusableWhenDisabled stays enabled and keyboard-activatable
+      const enabledFwdSlot = document.querySelector<HTMLButtonElement>(
+        '[data-testid="enabled-fwd-slot"]',
+      )!
+      const disabledFwdSlot = document.querySelector<HTMLButtonElement>(
+        '[data-testid="disabled-fwd-slot"]',
+      )!
+      expect(enabledFwdSlot.getAttribute("aria-disabled")).toBeNull()
+      expect(enabledFwdSlot.disabled).toBe(false)
+      expect(disabledFwdSlot.getAttribute("aria-disabled")).toBe("true")
+      expect(disabledFwdSlot.disabled).toBe(false)
+      enabledFwdSlot.focus()
+      await userEvent.keyboard("{Enter}")
+      expect(onSlotChange).toHaveBeenCalledWith("09:00")
+
+      // 3. Coarse-pointer InputGroup wraps >= 44px clock button with zero vertical overflow
+      const stagedForm = document.querySelector<HTMLFormElement>(
+        '[data-testid="staged-form"]',
+      )!
+      const stagedGroup = stagedForm.querySelector<HTMLElement>(
+        '[data-slot="time-picker-input"]',
+      )!
+      const stagedBtn = stagedForm.querySelector<HTMLElement>(
+        '[data-slot="time-picker-input-trigger"]',
+      )!
+      const groupRect = stagedGroup.getBoundingClientRect()
+      const btnRect = stagedBtn.getBoundingClientRect()
+      expect(btnRect.height).toBeGreaterThanOrEqual(44)
+      expect(btnRect.top).toBeGreaterThanOrEqual(groupRect.top)
+      expect(btnRect.bottom).toBeLessThanOrEqual(groupRect.bottom)
+
+      // 4. Vetoed external commit keeps uncontrolled state & hidden proxy intact
+      const vetoForm = document.querySelector<HTMLFormElement>(
+        '[data-testid="veto-form"]',
+      )!
+      const vetoInput = vetoForm.querySelector<HTMLInputElement>(
+        '[aria-label="Vetoed time input"]',
+      )!
+      await userEvent.click(vetoInput)
+      await userEvent.clear(vetoInput)
+      await userEvent.type(vetoInput, "11:30{Enter}")
+      await nextFrames(1)
+      expect(onVetoedChange).toHaveBeenCalledWith("11:30")
+      expect(new FormData(vetoForm).get("vetoedTime")).toBe("09:00")
+      expect(vetoInput.value).toBe("09:00")
+
+      // 5. Pressing Enter on external input while staged overlay is open keeps proxy at committedValue
+      await userEvent.click(page.getByTestId("open-staged-time"))
+      await expect
+        .poll(() =>
+          document.querySelector('[data-testid="staged-time-content"]'),
+        )
+        .not.toBeNull()
+      await nextFrames(2)
+      const stagedInput = stagedForm.querySelector<HTMLInputElement>(
+        '[aria-label="Staged external time input"]',
+      )!
+      stagedInput.focus()
+      stagedInput.select()
+      await nextFrames(1)
+      expect(document.activeElement).toBe(stagedInput)
+      expect(
+        document.querySelector('[data-testid="staged-time-content"]'),
+      ).not.toBeNull()
+      await userEvent.keyboard("14:45{Enter}")
+      await nextFrames(1)
+      expect(
+        document.querySelector('[data-testid="staged-time-content"]'),
+      ).not.toBeNull()
+      expect(onStagedChange).not.toHaveBeenCalled()
+      expect(new FormData(stagedForm).get("stagedTime")).toBe("09:00")
+    } finally {
+      await view.unmount()
+    }
   })
 })

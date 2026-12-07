@@ -32,34 +32,29 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
+  getOverlayPrimitiveHandle,
+  resolveOverlayChildren,
   ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayContent,
   ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayFooter,
   ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayRoot,
   ResponsiveAdaptedOverlayTitle,
   ResponsiveAdaptedOverlayTrigger,
-  ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
-  ResponsiveSheetContentShell,
-  resolveOverlayTriggerSurface,
+  ResponsiveSyncedOverlayText,
   useAccessibleDialogNameWarning,
-  useDetachedOverlayTrigger,
   useMergedRefs,
-  useOptionalResponsiveOverlayActions,
-  useOptionalResponsiveOverlaySurface,
-  useOverlayPrimitiveHandleBridge,
-  useOverlaySurfaceHandles,
+  useResolvedOverlayTrigger,
   useResponsiveOverlay,
-  useResponsiveOverlayController,
   useResponsiveOverlaySurface,
-  useSyncedOverlayTitleProps,
+  useUnanchoredOverlayController,
 } from "@/components/ui/responsive-overlay"
 import type { Breakpoint, ResponsiveInput } from "@/lib/responsive-engine"
-import {
-  useResponsiveOverlayHandleSurface,
-  type ResponsiveOverlayHandle,
-  type ResponsiveOverlayPayloadRenderFn,
+import type {
+  ResponsiveOverlayHandle,
+  ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
 export type ResponsiveAlertDialogSurface = "alert-dialog" | "drawer" | "sheet"
@@ -139,9 +134,11 @@ export type ResponsiveAlertDialogDescriptionProps =
 
 export type ResponsiveAlertDialogActionProps = ComponentProps<typeof Button>
 
-export type ResponsiveAlertDialogCancelProps =
-  AlertDialogPrimitive.Close.Props &
-    Pick<ComponentProps<typeof Button>, "variant" | "size">
+export type ResponsiveAlertDialogCancelProps = Omit<
+  AlertDialogPrimitive.Close.Props,
+  "className"
+> &
+  Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">
 
 interface AlertDialogFocusContextValue {
   readonly setCancelElement: (
@@ -156,6 +153,14 @@ interface AlertDialogFocusContextValue {
 
 const AlertDialogFocusContext =
   createContext<AlertDialogFocusContextValue | null>(null)
+
+function getAlertDialogPrimitiveHandle<Payload>(
+  handle: ResponsiveOverlayHandle<Payload> | undefined,
+): AlertDialogPrimitive.Handle<Payload> | undefined {
+  return getOverlayPrimitiveHandle(handle, "alert-dialog", () =>
+    AlertDialogPrimitive.createHandle<Payload>(),
+  )
+}
 
 function isResponsiveAlertDialogSurface(
   value: string | null | undefined,
@@ -200,13 +205,18 @@ function ResponsiveAlertDialog<
   defaultTriggerId,
   children,
 }: ResponsiveAlertDialogProps<Payload, TBreakpoint>) {
-  const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
-
-  const controller = useResponsiveOverlayController<
+  const {
+    controller,
+    nativeHandle: alertDialogHandle,
+    drawerHandle,
+    sheetHandle,
+  } = useUnanchoredOverlayController<
     ResponsiveAlertDialogSurface,
     ResponsiveAlertDialogChangeEventDetails,
     Payload,
-    TBreakpoint
+    TBreakpoint,
+    ResponsiveAlertDialogSurface,
+    AlertDialogPrimitive.Handle<Payload>
   >({
     responsive,
     nativeSurface: "alert-dialog",
@@ -220,25 +230,11 @@ function ResponsiveAlertDialog<
     defaultTriggerId,
     componentName: "ResponsiveAlertDialog",
     actionsRef,
-    primitiveHandleAdapter: primitiveHandleBridge.adapter,
+    getNativeHandle: getAlertDialogPrimitiveHandle,
   })
 
   const { resolved, onOpenChange: controllerOnOpenChange } = controller
-  const renderedChildren = controller.renderPayloadChildren(children)
-
-  const alertDialogHandle =
-    handle !== undefined && resolved.surface === "alert-dialog"
-      ? handle.getPrimitiveHandle("alert-dialog", () =>
-          AlertDialogPrimitive.createHandle(),
-        )
-      : undefined
-
-  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
-    handle,
-    bridge: primitiveHandleBridge,
-    surface: resolved.surface,
-    nativeHandle: alertDialogHandle,
-  })
+  const renderedChildren = resolveOverlayChildren(children, controller.payload)
 
   const guardedOnOpenChange = useCallback(
     (
@@ -274,20 +270,15 @@ function ResponsiveAlertDialog<
       ) : (
         <ResponsiveAdaptedOverlayRoot
           surface={resolved.surface}
-          open={controller.open}
+          controller={controller}
           modal={true}
-          swipeDirection={
-            resolved.surface === "drawer" ? resolved.swipeDirection : undefined
-          }
           showSwipeHandle={false}
           drawerDisablePointerDismissal={true}
           sheetDisablePointerDismissal={true}
           onOpenChange={guardedOnOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={controller.actionsRef}
           drawerHandle={drawerHandle}
           sheetHandle={sheetHandle}
-          triggerId={controller.triggerId}
           defaultTriggerId={defaultTriggerId}
         >
           {renderedChildren}
@@ -304,47 +295,26 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
   ref,
   ...props
 }: ResponsiveAlertDialogTriggerProps<Payload>) {
-  const overlaySurface = useOptionalResponsiveOverlaySurface()
-  const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
-  const {
-    triggerId: resolvedId,
-    triggerRef: mergedTriggerRef,
-    isDetached,
-  } = useDetachedOverlayTrigger<Payload, HTMLButtonElement>({
+  const { surface, edge, triggerId, triggerRef } = useResolvedOverlayTrigger<
+    ResponsiveAlertDialogSurface,
+    Payload
+  >({
     handle,
     id,
     payload,
-    overlayActions,
-    userRef: ref,
-  })
-
-  if (overlaySurface === null && handle === undefined) {
-    throw new Error(
-      "ResponsiveAlertDialogTrigger must be used within a ResponsiveAlertDialog or provided a handle prop.",
-    )
-  }
-
-  const { surface, edge } = resolveOverlayTriggerSurface({
-    isDetached,
-    overlaySurface,
-    handleSnapshot,
+    ref,
     isSurface: isResponsiveAlertDialogSurface,
     fallbackSurface: "alert-dialog",
+    missingRootMessage:
+      "ResponsiveAlertDialogTrigger must be used within a ResponsiveAlertDialog or provided a handle prop.",
   })
 
   if (surface === "alert-dialog") {
-    const alertDialogHandle =
-      handle !== undefined
-        ? handle.getPrimitiveHandle("alert-dialog", () =>
-            AlertDialogPrimitive.createHandle(),
-          )
-        : undefined
     return (
       <AlertDialogTrigger
-        ref={mergedTriggerRef}
-        id={resolvedId}
-        handle={alertDialogHandle}
+        ref={triggerRef}
+        id={triggerId}
+        handle={getAlertDialogPrimitiveHandle(handle)}
         payload={payload}
         data-surface="alert-dialog"
         {...props}
@@ -356,8 +326,8 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
     <ResponsiveAdaptedOverlayTrigger
       surface={surface}
       edge={edge}
-      ref={mergedTriggerRef}
-      id={resolvedId}
+      ref={triggerRef}
+      id={triggerId}
       handle={handle}
       payload={payload}
       {...props}
@@ -447,41 +417,21 @@ function ResponsiveAlertDialogContent({
     )
   }
 
-  if (state.resolved.surface === "drawer") {
-    return (
-      <ResponsiveDrawerContentShell
-        ref={mergedPopupRef}
-        edge={state.resolved.edge}
-        innerDataSlot="responsive-alert-dialog-inner"
-        padUnstructured
-        innerClassName={innerClassName}
-        initialFocus={resolvedInitialFocus}
-        finalFocus={finalFocus}
-        componentName="ResponsiveAlertDialog"
-        data-size={size}
-        // Suppress Base UI Drawer swipe gestures; post-spread role enforces alertdialog semantics.
-        data-base-ui-swipe-ignore=""
-        className={cn("group/alert-dialog-content", className)}
-        {...props}
-        role="alertdialog"
-      >
-        <AlertDialogFocusContext value={focusContextValue}>
-          {children}
-        </AlertDialogFocusContext>
-      </ResponsiveDrawerContentShell>
-    )
-  }
-
   return (
-    <ResponsiveSheetContentShell
-      ref={mergedPopupRef}
+    <ResponsiveAdaptedOverlayContent
+      surface={state.resolved.surface}
       edge={state.resolved.edge}
+      ref={mergedPopupRef}
       modal={true}
       showCloseButton={false}
       innerDataSlot="responsive-alert-dialog-inner"
       padUnstructured
       innerClassName={innerClassName}
       data-size={size}
+      // Suppress Base UI Drawer swipe gestures; post-spread role enforces alertdialog semantics.
+      data-base-ui-swipe-ignore={
+        state.resolved.surface === "drawer" ? "" : undefined
+      }
       initialFocus={resolvedInitialFocus}
       finalFocus={finalFocus}
       componentName="ResponsiveAlertDialog"
@@ -492,7 +442,7 @@ function ResponsiveAlertDialogContent({
       <AlertDialogFocusContext value={focusContextValue}>
         {children}
       </AlertDialogFocusContext>
-    </ResponsiveSheetContentShell>
+    </ResponsiveAdaptedOverlayContent>
   )
 }
 
@@ -560,22 +510,16 @@ function ResponsiveAlertDialogMedia({
   )
 }
 
-function ResponsiveAlertDialogTitle({
-  id,
-  render,
-  ref,
-  ...props
-}: ResponsiveAlertDialogTitleProps) {
+function ResponsiveAlertDialogTitle(props: ResponsiveAlertDialogTitleProps) {
   const { resolved } =
     useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
-  const syncedTitleProps = useSyncedOverlayTitleProps({ render, id, ref })
 
   if (resolved.surface === "alert-dialog") {
     return (
-      <AlertDialogTitle
-        data-surface="alert-dialog"
+      <ResponsiveSyncedOverlayText
+        as={AlertDialogTitle}
+        surface="alert-dialog"
         {...props}
-        {...syncedTitleProps}
       />
     )
   }
@@ -583,9 +527,6 @@ function ResponsiveAlertDialogTitle({
     <ResponsiveAdaptedOverlayTitle
       surface={resolved.surface}
       edge={resolved.edge}
-      id={id}
-      render={render}
-      ref={ref}
       {...props}
     />
   )
@@ -598,7 +539,13 @@ function ResponsiveAlertDialogDescription(
     useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
 
   if (resolved.surface === "alert-dialog") {
-    return <AlertDialogDescription data-surface="alert-dialog" {...props} />
+    return (
+      <ResponsiveSyncedOverlayText
+        as={AlertDialogDescription}
+        surface="alert-dialog"
+        {...props}
+      />
+    )
   }
   return (
     <ResponsiveAdaptedOverlayDescription
@@ -610,6 +557,8 @@ function ResponsiveAlertDialogDescription(
 }
 
 function ResponsiveAlertDialogAction({
+  className,
+  disabled,
   ref,
   ...props
 }: ResponsiveAlertDialogActionProps) {
@@ -628,13 +577,21 @@ function ResponsiveAlertDialogAction({
 
   const mergedRef = useMergedRefs(attachActionRef, ref)
   const edge = resolved.surface === "alert-dialog" ? undefined : resolved.edge
+  const resolvedClassName =
+    typeof className === "function"
+      ? className({ disabled: Boolean(disabled) })
+      : className
+  const actionClassProps =
+    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
 
   return (
     <AlertDialogAction
       ref={mergedRef}
       data-surface={resolved.surface}
       data-edge={edge}
+      disabled={disabled}
       {...props}
+      {...actionClassProps}
     />
   )
 }
@@ -661,6 +618,13 @@ function ResponsiveAlertDialogCancel({
 
   const mergedRef = useMergedRefs(attachCancelRef, ref)
 
+  const resolvedClassName =
+    typeof className === "function"
+      ? className({ disabled: Boolean(props.disabled) })
+      : className
+  const cancelClassProps =
+    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
+
   if (resolved.surface === "alert-dialog") {
     return (
       <AlertDialogCancel
@@ -668,8 +632,8 @@ function ResponsiveAlertDialogCancel({
         data-surface="alert-dialog"
         variant={variant}
         size={size}
-        className={className}
         {...props}
+        {...cancelClassProps}
       />
     )
   }
@@ -680,8 +644,8 @@ function ResponsiveAlertDialogCancel({
       edge={resolved.edge}
       ref={mergedRef}
       render={<Button variant={variant} size={size} />}
-      className={className}
       {...props}
+      {...cancelClassProps}
     />
   )
 }

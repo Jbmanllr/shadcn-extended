@@ -1,5 +1,8 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+
+import { Dialog, DialogClose } from "@/components/ui/dialog"
 
 import {
   ResponsiveDialog,
@@ -190,5 +193,160 @@ describe("ResponsiveDialog SSR", () => {
     expect(html).toContain("shrink-0")
     expect(html).toContain("flex-1")
     expect(html).toContain("overflow-y-auto")
+  })
+
+  it("renders custom closeIcon on dialog Native Surface through ResponsiveOverlayCloseButton with coarse touch target and data-non-modal", () => {
+    let capturedDialogContent: ReactElement<{
+      readonly "data-non-modal"?: string
+      readonly children?: ReactNode
+    }> | null = null
+
+    function CaptureDialogContent() {
+      const element = ResponsiveDialogContent({
+        closeIcon: <span data-custom-x="">X</span>,
+        children: <span>Dialog body</span>,
+      })
+      if (isValidElement(element)) {
+        capturedDialogContent = element as ReactElement<{
+          readonly "data-non-modal"?: string
+          readonly children?: ReactNode
+        }>
+      }
+      return null
+    }
+
+    renderToString(
+      <ResponsiveDialog responsive="base" modal={false}>
+        <CaptureDialogContent />
+      </ResponsiveDialog>,
+    )
+
+    expect(capturedDialogContent).not.toBeNull()
+    expect(capturedDialogContent!.props["data-non-modal"]).toBe("")
+    const children = capturedDialogContent!.props
+      .children as readonly ReactNode[]
+    const closeNode = children.find(
+      (child) => isValidElement(child) && child.type === DialogClose,
+    )
+    expect(isValidElement(closeNode)).toBe(true)
+
+    const closeHtml = renderToString(<Dialog>{closeNode}</Dialog>)
+    expect(closeHtml).toContain('data-slot="dialog-close"')
+    expect(closeHtml).toContain("top-2")
+    expect(closeHtml).toContain("end-2")
+    expect(closeHtml).toContain("any-pointer-coarse:after:content")
+    expect(closeHtml).toContain('data-custom-x=""')
+  })
+
+  it("applies unstructured overflow-y-auto/overscroll-contain and header pe-12 clearance on dialog Native Surface when showCloseButton is active", () => {
+    let capturedDefault: ReactElement<{
+      readonly className?: string
+      readonly children?: ReactNode
+    }> | null = null
+    let capturedNoClose: ReactElement<{
+      readonly className?: string
+      readonly children?: ReactNode
+    }> | null = null
+
+    function CaptureDefault() {
+      const element = ResponsiveDialogContent({
+        children: (
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>Long dialog title</ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
+        ),
+      })
+      if (isValidElement(element)) {
+        capturedDefault = element as ReactElement<{
+          readonly className?: string
+          readonly children?: ReactNode
+        }>
+      }
+      return null
+    }
+
+    function CaptureNoClose() {
+      const element = ResponsiveDialogContent({
+        showCloseButton: { dialog: false },
+        children: (
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>No close dialog</ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
+        ),
+      })
+      if (isValidElement(element)) {
+        capturedNoClose = element as ReactElement<{
+          readonly className?: string
+          readonly children?: ReactNode
+        }>
+      }
+      return null
+    }
+
+    renderToString(
+      <ResponsiveDialog responsive="base">
+        <CaptureDefault />
+        <CaptureNoClose />
+      </ResponsiveDialog>,
+    )
+
+    expect(capturedDefault).not.toBeNull()
+    expect(capturedDefault!.props.className).toContain(
+      "[:where(&:not(:has([data-slot=responsive-dialog-body])))]:overflow-y-auto",
+    )
+    expect(capturedDefault!.props.className).toContain(
+      "[:where(&:not(:has([data-slot=responsive-dialog-body])))]:overscroll-contain",
+    )
+
+    const defaultChildren = capturedDefault!.props
+      .children as readonly ReactNode[]
+    const defaultHeaderHtml = renderToString(
+      <ResponsiveDialog responsive="base">
+        {defaultChildren[0]}
+      </ResponsiveDialog>,
+    )
+    expect(defaultHeaderHtml).toContain('data-slot="dialog-header"')
+    expect(defaultHeaderHtml).toContain('data-has-close=""')
+    expect(defaultHeaderHtml).toContain("pe-12")
+
+    const noCloseChildren = capturedNoClose!.props
+      .children as readonly ReactNode[]
+    const noCloseHeaderHtml = renderToString(
+      <ResponsiveDialog responsive="base">
+        {noCloseChildren[0]}
+      </ResponsiveDialog>,
+    )
+    expect(noCloseHeaderHtml).toContain('data-slot="dialog-header"')
+    expect(noCloseHeaderHtml).not.toContain("data-has-close")
+    expect(noCloseHeaderHtml).not.toContain("pe-12")
+  })
+
+  it("renders coarse-pointer 44px touch-target classes on ResponsiveDialogFooter showCloseButton across all 3 Surfaces", () => {
+    const dialogHtml = renderToString(
+      <ResponsiveDialog responsive="base">
+        <ResponsiveDialogFooter showCloseButton />
+      </ResponsiveDialog>,
+    )
+    expect(dialogHtml).toContain('data-slot="dialog-footer"')
+    expect(dialogHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(dialogHtml).toContain("any-pointer-coarse:min-w-11")
+
+    const sheetHtml = renderToString(
+      <ResponsiveDialog responsive={{ base: "sheet" }}>
+        <ResponsiveDialogFooter showCloseButton />
+      </ResponsiveDialog>,
+    )
+    expect(sheetHtml).toContain('data-slot="sheet-footer"')
+    expect(sheetHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(sheetHtml).toContain("any-pointer-coarse:min-w-11")
+
+    const drawerHtml = renderToString(
+      <ResponsiveDialog responsive={{ base: "drawer" }}>
+        <ResponsiveDialogFooter showCloseButton />
+      </ResponsiveDialog>,
+    )
+    expect(drawerHtml).toContain('data-slot="drawer-footer"')
+    expect(drawerHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(drawerHtml).toContain("any-pointer-coarse:min-w-11")
   })
 })

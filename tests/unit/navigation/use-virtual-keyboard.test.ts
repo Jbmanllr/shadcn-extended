@@ -568,13 +568,16 @@ describe("createVirtualKeyboardController", () => {
     env.visualViewport!.height = 544
     env.dispatchWindow("resize")
     expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(target.attributes.get("data-keyboard-open")).toBe("")
     expect(controller.getSnapshot()).toBe(true)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Restoring innerHeight clears keyboardOpen
+    // Restoring innerHeight clears keyboardOpen and removes data-keyboard-open
     env.fakeWindow.innerHeight = 844
     env.visualViewport!.height = 844
     env.dispatchWindow("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(target.attributes.has("data-keyboard-open")).toBe(false)
     expect(controller.getSnapshot()).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(2)
 
@@ -646,5 +649,131 @@ describe("createVirtualKeyboardController", () => {
     controller.dispose()
     expect(env.activeVvListeners).toBe(0)
     expect(env.activeWinListeners).toBe(0)
+  })
+
+  it("detects virtual keyboard opening on viewports with a classic vertical scrollbar (innerWidth > visualViewport.width) without infinite width-shift bailout", () => {
+    // Classic 15px vertical scrollbar: innerWidth includes it (1280), visualViewport.width excludes it (1265).
+    const env = createFakeWindowEnv({
+      innerWidth: 1280,
+      innerHeight: 800,
+      vvWidth: 1265,
+      vvHeight: 800,
+    })
+    const target = createFakeDomTarget()
+    const controller = createVirtualKeyboardController({
+      window: env.fakeWindow as unknown as Window,
+    })
+    const onChange = vi.fn()
+    const unsub = controller.subscribe(onChange)
+
+    controller.sync({
+      enabled: true,
+      target: target as unknown as HTMLElement,
+      cssVarName: "--navbar-keyboard-inset",
+      writeCssVar: true,
+    })
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(controller.getSnapshot()).toBe(false)
+
+    // Keyboard opens by 300px while classic scrollbar offset stays constant (innerWidth=1280, vv.width=1265)
+    env.visualViewport!.height = 500
+    env.dispatchVisualViewport("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("300px")
+    expect(target.attributes.get("data-keyboard-open")).toBe("")
+    expect(controller.getSnapshot()).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // Keyboard closes cleanly
+    env.visualViewport!.height = 800
+    env.dispatchVisualViewport("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(target.attributes.has("data-keyboard-open")).toBe(false)
+    expect(controller.getSnapshot()).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Genuine viewport width resize (preserving 15px scrollbar) suppresses false keyboard positive and re-baselines cleanly
+    env.fakeWindow.innerWidth = 900
+    env.fakeWindow.innerHeight = 600
+    env.visualViewport!.width = 885
+    env.visualViewport!.height = 600
+    env.dispatchWindow("resize")
+    expect(controller.getSnapshot()).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Keyboard still opens after re-baselining on the resized scrollbar viewport
+    env.visualViewport!.height = 320
+    env.dispatchVisualViewport("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("280px")
+    expect(controller.getSnapshot()).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(3)
+
+    unsub()
+    controller.dispose()
+  })
+
+  it("synchronizes data-keyboard-open strictly with keyboardOpen and gates non-zero CSS inset writes on keyboardOpen across sub-threshold browser chrome shifts and resizes-content", () => {
+    const env = createFakeWindowEnv({ innerWidth: 390, innerHeight: 844 })
+    const target = createFakeDomTarget()
+    const controller = createVirtualKeyboardController({
+      window: env.fakeWindow as unknown as Window,
+    })
+    const onChange = vi.fn()
+    const unsub = controller.subscribe(onChange)
+
+    controller.sync({
+      enabled: true,
+      target: target as unknown as HTMLElement,
+      cssVarName: "--navbar-keyboard-inset",
+      writeCssVar: true,
+      openThreshold: 120,
+    })
+
+    // Sub-threshold mobile browser toolbar shift (56px < 120px openThreshold):
+    // keyboardOpen stays false, CSS var stays 0px, and data-keyboard-open stays absent.
+    env.visualViewport!.height = 788
+    env.dispatchVisualViewport("resize")
+    expect(controller.getSnapshot()).toBe(false)
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(target.attributes.has("data-keyboard-open")).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(0)
+
+    // Lowering openThreshold below 56px opens keyboard and writes 56px + data-keyboard-open.
+    controller.sync({
+      enabled: true,
+      target: target as unknown as HTMLElement,
+      cssVarName: "--navbar-keyboard-inset",
+      writeCssVar: true,
+      openThreshold: 40,
+    })
+    expect(controller.getSnapshot()).toBe(true)
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("56px")
+    expect(target.attributes.get("data-keyboard-open")).toBe("")
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // Raising openThreshold back above 56px closes keyboard and resets DOM state cleanly.
+    controller.sync({
+      enabled: true,
+      target: target as unknown as HTMLElement,
+      cssVarName: "--navbar-keyboard-inset",
+      writeCssVar: true,
+      openThreshold: 120,
+    })
+    expect(controller.getSnapshot()).toBe(false)
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(target.attributes.has("data-keyboard-open")).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Layout-resizing keyboard (resizes-content): innerHeight drops 200px >= 150px with vv inset === 0.
+    // data-keyboard-open is present while CSS var remains 0px (no double lift).
+    env.fakeWindow.innerHeight = 644
+    env.visualViewport!.height = 644
+    env.dispatchWindow("resize")
+    expect(controller.getSnapshot()).toBe(true)
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(target.attributes.get("data-keyboard-open")).toBe("")
+    expect(onChange).toHaveBeenCalledTimes(3)
+
+    unsub()
+    controller.dispose()
   })
 })

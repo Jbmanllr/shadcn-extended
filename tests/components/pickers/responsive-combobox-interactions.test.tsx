@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { memo, Profiler, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -29,8 +29,12 @@ import {
 } from "@/components/ui/responsive-combobox"
 import { runAxe } from "../../setup/axe"
 import {
+  emulateCoarseTouch,
+  emulateFineDesktop,
   emulateSafeAreaInsets,
   nextFrames,
+  parsePx,
+  pressTab,
   resetEmulation,
 } from "../../setup/browser-helpers"
 
@@ -385,8 +389,9 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
 
       await uncontrolledView.unmount()
 
-      // 2. Controlled inputValue: receives post-exit input-clear notification and clears controlled state.
-      cancelClearRef.current = false
+      // 2. Controlled inputValue: emits input-clear upon close completion (matches Native Surface "combobox" parity),
+      // respects cancellation, and leaves query untouched on ignored controlled closes.
+      cancelClearRef.current = true
       log.length = 0
       const controlledView = await render(<ControlledPostExitHarness />)
 
@@ -408,6 +413,36 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
         )
         .toBe("as")
 
+      // Vetoed controlled input-clear preserves "as".
+      log.length = 0
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => queryComboboxContent(), { timeout: 3000 })
+        .toBeNull()
+      await expect
+        .poll(() => log.includes("controlled-complete:false"))
+        .toBe(true)
+      expect(log).toContain("controlled-input::input-clear:true")
+      expect(
+        controlledView.getByTestId("controlled-query").element().textContent,
+      ).toBe("as")
+
+      // Reopen and close without veto -> emits input-clear and clears controlled query to "".
+      cancelClearRef.current = false
+      await userEvent.click(
+        controlledView.getByTestId("controlled-post-exit-trigger"),
+      )
+      await expect
+        .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+        .toBe(surface.name)
+      expect(
+        (
+          controlledView
+            .getByPlaceholder("Controlled filter...")
+            .element() as HTMLInputElement
+        ).value,
+      ).toBe("as")
+
       log.length = 0
       await userEvent.keyboard("{Escape}")
       await expect
@@ -426,6 +461,67 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
         .toBe("")
 
       await controlledView.unmount()
+
+      // Ignored controlled close (open stays true) leaves controlled query untouched.
+      const ignoredLog: string[] = []
+      function IgnoredControlledCloseHarness() {
+        const [query, setQuery] = useState("vi")
+        return (
+          <main className="p-4">
+            <ResponsiveCombobox
+              multiple
+              open={true}
+              onOpenChange={() => {
+                // Intentionally ignore dismissal requests
+              }}
+              items={FRAMEWORK_ITEMS}
+              inputValue={query}
+              onInputValueChange={(nextQuery, details) => {
+                ignoredLog.push(`${nextQuery}:${details.reason}`)
+                if (!details.isCanceled) {
+                  setQuery(nextQuery)
+                }
+              }}
+              responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            >
+              <ResponsiveComboboxTrigger render={<Button variant="outline" />}>
+                <ResponsiveComboboxValue placeholder="Pick" />
+              </ResponsiveComboboxTrigger>
+              <ResponsiveComboboxContent>
+                <ResponsiveComboboxHeader>
+                  <ResponsiveComboboxTitle>Pick</ResponsiveComboboxTitle>
+                </ResponsiveComboboxHeader>
+                <ResponsiveComboboxInput
+                  aria-label="Search frameworks"
+                  placeholder="Ignored close filter…"
+                />
+                <ResponsiveComboboxList>
+                  {(item: FrameworkOption) => (
+                    <ResponsiveComboboxItem key={item.id} value={item.id}>
+                      {item.name}
+                    </ResponsiveComboboxItem>
+                  )}
+                </ResponsiveComboboxList>
+              </ResponsiveComboboxContent>
+            </ResponsiveCombobox>
+            <output data-testid="ignored-controlled-query">{query}</output>
+          </main>
+        )
+      }
+
+      const ignoredView = await render(<IgnoredControlledCloseHarness />)
+      await expect
+        .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+        .toBe(surface.name)
+      await userEvent.keyboard("{Escape}")
+      await nextFrames(4)
+      expect(queryComboboxContent()).not.toBeNull()
+      expect(ignoredLog).toEqual([])
+      expect(
+        ignoredView.getByTestId("ignored-controlled-query").element()
+          .textContent,
+      ).toBe("vi")
+      await ignoredView.unmount()
     }
   })
 
@@ -1002,5 +1098,624 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
       ).paddingBottom,
     ).toBe("220px")
     await customView.unmount()
+  })
+})
+
+describe("ResponsiveCombobox Spec 3 hardening (Decision A3, IME 229, render isolation, coarse targets)", () => {
+  it("Decision A3: closed multi-select Escape clears only typed search text, never wipes committed chips, and bubbles when empty", async () => {
+    await page.viewport(1280, 800)
+    const parentEscapes: string[] = []
+    const valueChanges: Array<readonly string[]> = []
+
+    function MultiEscapeHarness() {
+      const [value, setValue] = useState<string[]>(["next"])
+      return (
+        <main
+          className="p-4"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              parentEscapes.push("parent-escape")
+            }
+          }}
+        >
+          <ResponsiveCombobox
+            multiple
+            items={FRAMEWORK_ITEMS}
+            value={value}
+            onValueChange={(next) => {
+              valueChanges.push(next)
+              setValue(next)
+            }}
+            responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          >
+            <ResponsiveComboboxChips>
+              <ResponsiveComboboxValue>
+                {(values: readonly string[]) => (
+                  <>
+                    {values.map((val) => (
+                      <ResponsiveComboboxChip key={val}>
+                        {FRAMEWORK_ITEMS.getLabel(val)}
+                      </ResponsiveComboboxChip>
+                    ))}
+                    <ResponsiveComboboxChipsInput
+                      data-testid="a3-chips-input"
+                      placeholder="Add frameworks…"
+                    />
+                  </>
+                )}
+              </ResponsiveComboboxValue>
+            </ResponsiveComboboxChips>
+            <ResponsiveComboboxContent>
+              <ResponsiveComboboxList>
+                {(item: FrameworkOption) => (
+                  <ResponsiveComboboxItem key={item.id} value={item.id}>
+                    {item.name}
+                  </ResponsiveComboboxItem>
+                )}
+              </ResponsiveComboboxList>
+            </ResponsiveComboboxContent>
+          </ResponsiveCombobox>
+          <output data-testid="a3-output">{value.join(",")}</output>
+        </main>
+      )
+    }
+
+    const view = await render(<MultiEscapeHarness />)
+    const input = view.getByTestId("a3-chips-input")
+
+    // 1. Type "vi", highlight Vite, press Enter -> selects "vite" and closes popup with focus in input.
+    await userEvent.click(input)
+    await userEvent.fill(input, "vi")
+    await expect
+      .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+      .toBe("combobox")
+    await userEvent.keyboard("{ArrowDown}{Enter}")
+    await expect.poll(() => queryComboboxContent()).toBeNull()
+    await expect
+      .poll(() => view.getByTestId("a3-output").element().textContent)
+      .toBe("next,vite")
+    expect(document.activeElement).toBe(input.element())
+
+    // Wait for popup unmount so Base UI's `!mounted && event.key === 'Escape'` path is armed.
+    await nextFrames(6)
+    parentEscapes.length = 0
+    valueChanges.length = 0
+
+    // 2. Press Escape on closed empty input -> committed chips MUST stay intact AND Escape MUST bubble!
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(2)
+    expect(view.getByTestId("a3-output").element().textContent).toBe(
+      "next,vite",
+    )
+    expect(valueChanges).toEqual([])
+    expect(parentEscapes).toEqual(["parent-escape"])
+
+    await view.unmount()
+
+    // 3. Closed multi-select with non-empty typed search text: first Escape clears ONLY search text and stops propagation;
+    // second Escape (now empty) leaves committed chips intact and bubbles!
+    const closedParentEscapes: string[] = []
+    const closedValueChanges: Array<readonly string[]> = []
+
+    function ClosedTypedEscapeHarness() {
+      const [value, setValue] = useState<string[]>(["next", "vite"])
+      return (
+        <main
+          className="p-4"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              closedParentEscapes.push("parent-escape")
+            }
+          }}
+        >
+          <ResponsiveCombobox
+            multiple
+            open={false}
+            defaultInputValue="as"
+            items={FRAMEWORK_ITEMS}
+            value={value}
+            onValueChange={(next) => {
+              closedValueChanges.push(next)
+              setValue(next)
+            }}
+            responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          >
+            <ResponsiveComboboxChips>
+              <ResponsiveComboboxValue>
+                {(values: readonly string[]) => (
+                  <>
+                    {values.map((val) => (
+                      <ResponsiveComboboxChip key={val}>
+                        {FRAMEWORK_ITEMS.getLabel(val)}
+                      </ResponsiveComboboxChip>
+                    ))}
+                    <ResponsiveComboboxChipsInput
+                      data-testid="a3-closed-input"
+                      placeholder="Add frameworks…"
+                    />
+                  </>
+                )}
+              </ResponsiveComboboxValue>
+            </ResponsiveComboboxChips>
+            <ResponsiveComboboxContent>
+              <ResponsiveComboboxList>
+                {(item: FrameworkOption) => (
+                  <ResponsiveComboboxItem key={item.id} value={item.id}>
+                    {item.name}
+                  </ResponsiveComboboxItem>
+                )}
+              </ResponsiveComboboxList>
+            </ResponsiveComboboxContent>
+          </ResponsiveCombobox>
+          <output data-testid="a3-closed-output">{value.join(",")}</output>
+        </main>
+      )
+    }
+
+    const closedView = await render(<ClosedTypedEscapeHarness />)
+    const closedInputEl = closedView
+      .getByTestId("a3-closed-input")
+      .element() as HTMLInputElement
+    expect(closedInputEl.value).toBe("as")
+    closedInputEl.focus()
+
+    // First Escape clears typed text "as", stops propagation, and preserves committed chips ["next", "vite"].
+    await userEvent.keyboard("{Escape}")
+    await expect.poll(() => closedInputEl.value).toBe("")
+    expect(
+      closedView.getByTestId("a3-closed-output").element().textContent,
+    ).toBe("next,vite")
+    expect(closedValueChanges).toEqual([])
+    expect(closedParentEscapes).toEqual([])
+
+    // Second Escape (now empty) preserves committed chips AND bubbles to parent!
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(2)
+    expect(
+      closedView.getByTestId("a3-closed-output").element().textContent,
+    ).toBe("next,vite")
+    expect(closedValueChanges).toEqual([])
+    expect(closedParentEscapes).toEqual(["parent-escape"])
+
+    await closedView.unmount()
+  })
+
+  it("guards CJK IME keyCode === 229 on Escape, Enter, and Backspace across combobox, drawer, and sheet", async () => {
+    const surfaces = [
+      { name: "combobox", width: 1280, height: 800 },
+      { name: "drawer", width: 375, height: 812 },
+      { name: "sheet", width: 700, height: 812 },
+    ] as const
+
+    for (const surface of surfaces) {
+      await page.viewport(surface.width, surface.height)
+      const onValueChange = vi.fn()
+
+      const view = await render(
+        <main className="p-4">
+          <ResponsiveCombobox
+            multiple
+            commitMode="immediate"
+            defaultValue={["next"]}
+            onValueChange={onValueChange}
+            items={FRAMEWORK_ITEMS}
+            responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          >
+            <ResponsiveComboboxChips>
+              <ResponsiveComboboxValue>
+                {(values: readonly string[]) => (
+                  <>
+                    {values.map((val) => (
+                      <ResponsiveComboboxChip key={val}>
+                        {FRAMEWORK_ITEMS.getLabel(val)}
+                      </ResponsiveComboboxChip>
+                    ))}
+                    <ResponsiveComboboxChipsInput
+                      data-testid={`ime-trigger-${surface.name}`}
+                      placeholder="Add…"
+                    />
+                  </>
+                )}
+              </ResponsiveComboboxValue>
+            </ResponsiveComboboxChips>
+            <ResponsiveComboboxContent>
+              <ResponsiveComboboxHeader>
+                <ResponsiveComboboxTitle>Frameworks</ResponsiveComboboxTitle>
+              </ResponsiveComboboxHeader>
+              <ResponsiveComboboxSearch
+                data-testid={`ime-search-${surface.name}`}
+                placeholder="Search…"
+              />
+              <ResponsiveComboboxList>
+                {(item: FrameworkOption) => (
+                  <ResponsiveComboboxItem key={item.id} value={item.id}>
+                    {item.name}
+                  </ResponsiveComboboxItem>
+                )}
+              </ResponsiveComboboxList>
+            </ResponsiveComboboxContent>
+          </ResponsiveCombobox>
+        </main>,
+      )
+
+      await userEvent.click(view.getByTestId(`ime-trigger-${surface.name}`))
+      await expect
+        .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+        .toBe(surface.name)
+
+      const activeInput = (
+        surface.name === "combobox"
+          ? view.getByTestId(`ime-trigger-${surface.name}`).element()
+          : view.getByTestId(`ime-search-${surface.name}`).element()
+      ) as HTMLInputElement
+      activeInput.focus()
+
+      // Highlight first option before IME Enter check.
+      await userEvent.keyboard("{ArrowDown}")
+
+      const dispatchIme229 = (key: string) => {
+        const evt = new KeyboardEvent("keydown", {
+          key,
+          bubbles: true,
+          cancelable: true,
+        })
+        Object.defineProperty(evt, "isComposing", { value: false })
+        Object.defineProperty(evt, "keyCode", { value: 229 })
+        activeInput.dispatchEvent(evt)
+      }
+
+      // WebKit IME Escape (isComposing=false, keyCode=229) must NOT dismiss overlay.
+      dispatchIme229("Escape")
+      await nextFrames(3)
+      expect(queryComboboxContent()).not.toBeNull()
+
+      // WebKit IME Enter (keyCode=229) must NOT commit highlighted option.
+      dispatchIme229("Enter")
+      await nextFrames(2)
+      expect(onValueChange).not.toHaveBeenCalled()
+
+      // WebKit IME Backspace (keyCode=229) must NOT delete committed chip.
+      dispatchIme229("Backspace")
+      await nextFrames(2)
+      expect(onValueChange).not.toHaveBeenCalled()
+
+      await view.unmount()
+    }
+  })
+
+  it("avoids mount callback-ref setState cascades and isolates page chips and items during Staged Draft toggles", async () => {
+    await page.viewport(1280, 800)
+
+    // 1. Pattern A single-select initial mount: page value readout commits once (zero callback-ref setState cascade).
+    let patternAValueCommits = 0
+    const ProfiledPatternAValue = memo(function ProfiledPatternAValue() {
+      return (
+        <Profiler
+          id="pattern-a-value-mount"
+          onRender={() => {
+            patternAValueCommits += 1
+          }}
+        >
+          <ResponsiveComboboxValue />
+        </Profiler>
+      )
+    })
+
+    const patternAView = await render(
+      <ResponsiveCombobox
+        items={FRAMEWORK_ITEMS}
+        defaultValue="vite"
+        responsive={{ base: "drawer", lg: "combobox" }}
+      >
+        <ProfiledPatternAValue />
+        <ResponsiveComboboxInput aria-label="Framework" placeholder="Pick…" />
+        <ResponsiveComboboxContent>
+          <ResponsiveComboboxList>
+            {(item: FrameworkOption) => (
+              <ResponsiveComboboxItem key={item.id} value={item.id}>
+                {item.name}
+              </ResponsiveComboboxItem>
+            )}
+          </ResponsiveComboboxList>
+        </ResponsiveComboboxContent>
+      </ResponsiveCombobox>,
+    )
+    await nextFrames(2)
+    expect(patternAValueCommits).toBe(1)
+    await patternAView.unmount()
+
+    // 2. Pattern B closed initial mount: value readout commits once (zero setHasPageTrigger callback-ref setState cascade).
+    let patternBValueCommits = 0
+    const ProfiledPatternBValue = memo(function ProfiledPatternBValue() {
+      return (
+        <Profiler
+          id="pattern-b-value-mount"
+          onRender={() => {
+            patternBValueCommits += 1
+          }}
+        >
+          <ResponsiveComboboxValue placeholder="Pick…" />
+        </Profiler>
+      )
+    })
+
+    const patternBView = await render(
+      <ResponsiveCombobox
+        items={FRAMEWORK_ITEMS}
+        defaultValue="remix"
+        responsive={{ base: "drawer", lg: "combobox" }}
+      >
+        <ResponsiveComboboxTrigger>
+          <ProfiledPatternBValue />
+        </ResponsiveComboboxTrigger>
+        <ResponsiveComboboxContent>
+          <ResponsiveComboboxInput aria-label="Search" placeholder="Filter…" />
+          <ResponsiveComboboxList>
+            {(item: FrameworkOption) => (
+              <ResponsiveComboboxItem key={item.id} value={item.id}>
+                {item.name}
+              </ResponsiveComboboxItem>
+            )}
+          </ResponsiveComboboxList>
+        </ResponsiveComboboxContent>
+      </ResponsiveCombobox>,
+    )
+    await nextFrames(2)
+    expect(patternBValueCommits).toBe(1)
+    await patternBView.unmount()
+
+    // 3. Staged Drawer multi-select: toggling draft options & typing must NOT re-render page chips or unrelated memoized items.
+    await page.viewport(375, 812)
+    let pageValueRenderCount = 0
+    let pageChipBodyRenders = 0
+    let pageChipTreeRenders = 0
+    let unrelatedItemRenders = 0
+
+    function PageChipLabel({ label }: { readonly label: string }) {
+      pageChipBodyRenders += 1
+      return <>{label}</>
+    }
+
+    const ProfiledPageChip = memo(function ProfiledPageChip({
+      label,
+    }: {
+      readonly label: string
+    }) {
+      return (
+        <Profiler
+          id={`page-chip-${label}`}
+          onRender={() => {
+            pageChipTreeRenders += 1
+          }}
+        >
+          <ResponsiveComboboxChip>
+            <PageChipLabel label={label} />
+          </ResponsiveComboboxChip>
+        </Profiler>
+      )
+    })
+
+    const ProfiledUnrelatedItem = memo(function ProfiledUnrelatedItem() {
+      return (
+        <Profiler
+          id="unrelated-item-remix"
+          onRender={() => {
+            unrelatedItemRenders += 1
+          }}
+        >
+          <ResponsiveComboboxItem value="remix">Remix</ResponsiveComboboxItem>
+        </Profiler>
+      )
+    })
+
+    const stagedView = await render(
+      <main className="p-4">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          defaultValue={["next"]}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxValue>
+              {(values: readonly string[]) => {
+                pageValueRenderCount += 1
+                return (
+                  <>
+                    {values.map((val) => (
+                      <ProfiledPageChip
+                        key={val}
+                        label={FRAMEWORK_ITEMS.getLabel(val)}
+                      />
+                    ))}
+                    <ResponsiveComboboxChipsInput
+                      data-testid="staged-iso-trigger"
+                      placeholder="Add…"
+                    />
+                  </>
+                )
+              }}
+            </ResponsiveComboboxValue>
+          </ResponsiveComboboxChips>
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxHeader>
+              <ResponsiveComboboxTitle>Frameworks</ResponsiveComboboxTitle>
+            </ResponsiveComboboxHeader>
+            <ResponsiveComboboxSearch placeholder="Search…" />
+            <ResponsiveComboboxList>
+              <ResponsiveComboboxItem value="next">
+                Next.js
+              </ResponsiveComboboxItem>
+              <ResponsiveComboboxItem value="vite">Vite</ResponsiveComboboxItem>
+              <ResponsiveComboboxItem value="astro">
+                Astro
+              </ResponsiveComboboxItem>
+              <ProfiledUnrelatedItem />
+            </ResponsiveComboboxList>
+            <ResponsiveComboboxFooter>
+              <ResponsiveComboboxCancel />
+              <ResponsiveComboboxApply />
+            </ResponsiveComboboxFooter>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+      </main>,
+    )
+
+    await userEvent.click(stagedView.getByTestId("staged-iso-trigger"))
+    await expect
+      .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+      .toBe("drawer")
+    await nextFrames(2)
+
+    const valueCallsBeforeToggle = pageValueRenderCount
+    const chipBodyBeforeToggle = pageChipBodyRenders
+    const itemsBeforeToggle = unrelatedItemRenders
+
+    // First toggle (clean -> dirty) and second toggle (dirty -> dirty)
+    await userEvent.click(stagedView.getByRole("option", { name: "Vite" }))
+    await userEvent.click(stagedView.getByRole("option", { name: "Astro" }))
+    await nextFrames(2)
+
+    expect(pageValueRenderCount).toBe(valueCallsBeforeToggle)
+    expect(pageChipBodyRenders).toBe(chipBodyBeforeToggle)
+    expect(unrelatedItemRenders).toBe(itemsBeforeToggle)
+
+    // Typing updates hasInputValue (false -> true) without re-rendering page chips or unrelated items
+    const chipTreeBeforeType = pageChipTreeRenders
+    const itemsBeforeType = unrelatedItemRenders
+    await userEvent.fill(stagedView.getByPlaceholder("Search…"), "e")
+    await nextFrames(2)
+    expect(pageChipTreeRenders).toBe(chipTreeBeforeType)
+    expect(unrelatedItemRenders).toBe(itemsBeforeType)
+
+    await stagedView.unmount()
+  })
+
+  it("enforces >= 44px coarse targets on native items and icon buttons, and :has(:focus-visible) ring on Chips", async () => {
+    // 1. Coarse pointer emulation on desktop "combobox" Surface
+    await emulateCoarseTouch(1280, 800)
+
+    const coarseView = await render(
+      <main className="p-8">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          defaultValue="vite"
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxInput
+            aria-label="Framework"
+            placeholder="Pick…"
+            showTrigger
+            showClear
+            data-testid="coarse-native-input"
+          />
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxList>
+              {(item: FrameworkOption) => (
+                <ResponsiveComboboxItem key={item.id} value={item.id}>
+                  {item.name}
+                </ResponsiveComboboxItem>
+              )}
+            </ResponsiveComboboxList>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+      </main>,
+    )
+
+    // Clear icon-xs button exposes >= 44x44px ::after hit box under coarse emulation
+    const clearBtn = coarseView
+      .getByRole("button", { name: "Clear selection" })
+      .element() as HTMLElement
+    const clearAfter = getComputedStyle(clearBtn, "::after")
+    expect(clearAfter.content).not.toBe("none")
+    expect(parsePx(clearAfter.width)).toBeGreaterThanOrEqual(44)
+    expect(parsePx(clearAfter.height)).toBeGreaterThanOrEqual(44)
+
+    // Clear selection so showTrigger becomes visible and check its >= 44x44px ::after hit box
+    await userEvent.click(clearBtn)
+    await nextFrames(2)
+    const triggerBtn = coarseView
+      .getByRole("button", { name: "Toggle options" })
+      .element() as HTMLElement
+    const triggerAfter = getComputedStyle(triggerBtn, "::after")
+    expect(triggerAfter.content).not.toBe("none")
+    expect(parsePx(triggerAfter.width)).toBeGreaterThanOrEqual(44)
+    expect(parsePx(triggerAfter.height)).toBeGreaterThanOrEqual(44)
+
+    // Open native popup -> ResponsiveComboboxItem measures >= 44px tall once zoom-in settles
+    await userEvent.click(triggerBtn)
+    await expect
+      .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+      .toBe("combobox")
+    const optionEl = coarseView
+      .getByRole("option", { name: "Next.js" })
+      .element() as HTMLElement
+    expect(
+      parsePx(getComputedStyle(optionEl).minHeight),
+    ).toBeGreaterThanOrEqual(44)
+    await expect
+      .poll(() => optionEl.getBoundingClientRect().height)
+      .toBeGreaterThanOrEqual(44)
+
+    await coarseView.unmount()
+
+    // 2. Fine desktop pointer on Chips: mouse click on adapted/button child does NOT paint :focus-visible ring; keyboard Tab DOES.
+    await emulateFineDesktop(375, 812)
+    const focusRingView = await render(
+      <main className="p-4">
+        <button type="button" data-testid="before-chips">
+          Before
+        </button>
+        <ResponsiveCombobox
+          multiple
+          readOnly
+          items={FRAMEWORK_ITEMS}
+          defaultValue={["next"]}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxChips data-testid="focus-ring-chips">
+            <ResponsiveComboboxValue>
+              {(values: readonly string[]) => (
+                <>
+                  {values.map((val) => (
+                    <ResponsiveComboboxChip key={val} showRemove={false}>
+                      {FRAMEWORK_ITEMS.getLabel(val)}
+                    </ResponsiveComboboxChip>
+                  ))}
+                  <ResponsiveComboboxChipsInput
+                    data-testid="focus-ring-chips-trigger"
+                    placeholder="Add…"
+                  />
+                </>
+              )}
+            </ResponsiveComboboxValue>
+          </ResponsiveComboboxChips>
+        </ResponsiveCombobox>
+      </main>,
+    )
+
+    const chipsEl = focusRingView
+      .getByTestId("focus-ring-chips")
+      .element() as HTMLElement
+    const chipsTriggerEl = focusRingView
+      .getByTestId("focus-ring-chips-trigger")
+      .element() as HTMLButtonElement
+
+    // Mouse click on the readOnly chips trigger button focuses it without :focus-visible -> no ring!
+    await userEvent.click(chipsTriggerEl)
+    await nextFrames(2)
+    expect(document.activeElement).toBe(chipsTriggerEl)
+    expect(getComputedStyle(chipsEl).boxShadow).toBe("none")
+
+    // Keyboard Tab into the chips trigger button triggers :focus-visible -> paints ring!
+    ;(
+      focusRingView.getByTestId("before-chips").element() as HTMLButtonElement
+    ).focus()
+    await pressTab()
+    await nextFrames(2)
+    expect(document.activeElement).toBe(chipsTriggerEl)
+    expect(getComputedStyle(chipsEl).boxShadow).not.toBe("none")
+
+    await focusRingView.unmount()
   })
 })

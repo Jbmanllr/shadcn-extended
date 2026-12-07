@@ -47,7 +47,7 @@ import {
   DateTimePickerTrigger,
   DateTimePickerValue,
 } from "@/components/ui/date-time-picker"
-import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 
 export function Example() {
   const [value, setValue] = useState<Date | undefined>(
@@ -222,7 +222,7 @@ export function FormExample() {
 
 ## Value Contract, SSR, Time Views, DST & Form Behavior
 
-- **Read-only `TZDate` emission & `resolveWallDateTime`**: When a valid IANA `timeZone` is configured, `onValueChange` emits a `TZDate` (`instanceof Date` with `.timeZone`); when `timeZone` is omitted, it emits a native `Date`. Treat emitted `TZDate` values as **read-only** for display, formatting, and timestamp serialization (`.getTime()` / `.toISOString()`). Never mutate them with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)` (which leak host time zone on fall-back ambiguity and invert `-00:MM` offsets); instead compose wall-clock instants with `resolveWallDateTime` from `@/lib/datetime-helpers`.
+- **Read-only `TZDate` emission & `resolveWallDateTime`**: When a valid IANA `timeZone` is configured, `onValueChange` emits a `TZDate` (`instanceof Date` with `.timeZone`); when `timeZone` is omitted, it emits a native `Date`. Treat emitted `TZDate` values as **read-only** for display, formatting, and timestamp serialization (`.getTime()` / `.toISOString()`). Never mutate them with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)` (which leak host time zone on fall-back ambiguity and invert `-00:MM` offsets); instead compose wall-clock instants with `resolveWallDateTime` from `@shadcn-extended/time/dst`.
 - **Explicit `timeZone` for deterministic SSR**: Pass an explicit IANA `timeZone` (for example `"America/New_York"` or `"UTC"`) whenever server-rendering `DateTimePicker` so server and client formatting stay identical regardless of server host time zone. Omitting `timeZone` formats in the host time zone, matching `ResponsiveDatePicker`.
 - **Day clicks, **Wall Time** preservation & **Partial Selection****: Clicking a different day preserves the full existing **Wall Time** (including out-of-grid controlled seconds); only time edits truncate to **Time Granularity** and set milliseconds to `0`. Clicking the already-selected day is a strict no-op preserving date, **Wall Time**, and any chosen second fall-back occurrence. When `defaultTime` is omitted, clicking a day with no time enters a date-only **Partial Selection** (`state.isPartial === true`, `data-incomplete=""`) and keeps the overlay open without committing until a time is chosen; set `defaultTime` (e.g. `"09:00"`) for single-click date+time entry.
 - **All four `Time*` **Time Views****:

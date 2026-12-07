@@ -15,12 +15,14 @@ import {
   ResponsiveAlertDialogTitle,
 } from "@/components/ui/responsive-alert-dialog"
 import {
-  ResponsiveCommandDialog,
-  ResponsiveCommandDialogContent,
   ResponsiveCommandInput,
   ResponsiveCommandItem,
   ResponsiveCommandList,
 } from "@/components/ui/responsive-command"
+import {
+  ResponsiveCommandDialog,
+  ResponsiveCommandDialogContent,
+} from "@/components/ui/responsive-command-dialog"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,

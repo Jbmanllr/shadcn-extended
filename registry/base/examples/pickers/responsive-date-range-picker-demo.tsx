@@ -27,6 +27,18 @@ const THREE_WAY_RESPONSIVE = {
   lg: "popover",
 } as const
 
+function resolveLast7Days(today: Date): DateRange {
+  return { from: subDays(today, 6), to: today }
+}
+
+function resolveLast30Days(today: Date): DateRange {
+  return { from: subDays(today, 29), to: today }
+}
+
+function resolveThisMonth(today: Date): DateRange {
+  return { from: startOfMonth(today), to: today }
+}
+
 export function ResponsiveDateRangePickerDemo() {
   const [range, setRange] = useState<DateRange | undefined>(undefined)
 
@@ -39,7 +51,7 @@ export function ResponsiveDateRangePickerDemo() {
       onValueChange={setRange}
     >
       <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
-        <CalendarIcon data-icon="inline-start" />
+        <CalendarIcon data-icon="inline-start" aria-hidden="true" />
         <ResponsiveDateRangePickerValue placeholder="Select date range" />
       </ResponsiveDateRangePickerTrigger>
       <ResponsiveDateRangePickerContent align="start">
@@ -52,19 +64,13 @@ export function ResponsiveDateRangePickerDemo() {
           </ResponsiveDateRangePickerDescription>
         </ResponsiveDateRangePickerHeader>
         <ResponsiveDateRangePickerPresets aria-label="Date range presets">
-          <ResponsiveDateRangePickerPreset
-            value={(today) => ({ from: subDays(today, 6), to: today })}
-          >
+          <ResponsiveDateRangePickerPreset value={resolveLast7Days}>
             Last 7 days
           </ResponsiveDateRangePickerPreset>
-          <ResponsiveDateRangePickerPreset
-            value={(today) => ({ from: subDays(today, 29), to: today })}
-          >
+          <ResponsiveDateRangePickerPreset value={resolveLast30Days}>
             Last 30 days
           </ResponsiveDateRangePickerPreset>
-          <ResponsiveDateRangePickerPreset
-            value={(today) => ({ from: startOfMonth(today), to: today })}
-          >
+          <ResponsiveDateRangePickerPreset value={resolveThisMonth}>
             This month
           </ResponsiveDateRangePickerPreset>
         </ResponsiveDateRangePickerPresets>

@@ -6,7 +6,8 @@
   "dependencies": [],
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/facet-items",
-    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
     "Jbmanllr/shadcn-extended/selection-commit-core"
   ],
   "files": [

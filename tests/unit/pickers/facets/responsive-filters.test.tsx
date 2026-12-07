@@ -1,9 +1,11 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
+import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
 import {
   ResponsiveFacetedFilter,
   ResponsiveFacetedFilterContent,
+  ResponsiveFacetedFilterHeader,
   ResponsiveFacetedFilterInput,
   ResponsiveFacetedFilterItem,
   ResponsiveFacetedFilterList,
@@ -399,5 +401,172 @@ describe("ResponsiveFilters SSR", () => {
     expect(customHtml).toContain('data-filters-part="trigger"')
     expect(customHtml).toContain('aria-disabled="true"')
     expect(customHtml).not.toContain('type="button"')
+  })
+
+  it("omits preset-overriding rounded-sm and font-normal classes on ResponsiveFiltersCount stock Badge", () => {
+    const html = renderToString(
+      <ResponsiveFilters<DemoFilters>
+        defaultValue={{
+          status: ["todo", "done"],
+          priority: "high",
+          minScore: null,
+        }}
+        responsive={{ base: "drawer" }}
+      >
+        <ResponsiveFiltersTrigger />
+      </ResponsiveFilters>,
+    )
+    const badgeTags =
+      html.match(/<span[^>]*data-filters-part="count"[^>]*>/g) ?? []
+    expect(badgeTags.length).toBe(1)
+    expect(badgeTags[0]).not.toContain("rounded-sm")
+    expect(badgeTags[0]).not.toContain("font-normal")
+    expect(badgeTags[0]).toContain("tabular-nums")
+  })
+
+  it("reads active sheet drill-down state per facet via responsive-drilldown without coupling to responsive-action-sheet", () => {
+    const html = renderToString(
+      <ResponsiveFilters<DemoFilters>
+        open
+        defaultValue={{ status: ["todo"], priority: "high", minScore: null }}
+        responsive={{ base: "sheet" }}
+      >
+        <DrilldownProvider controlledSectionId="status">
+          <ResponsiveFiltersHeader className="pe-4">
+            <ResponsiveFiltersTitle>Filters</ResponsiveFiltersTitle>
+          </ResponsiveFiltersHeader>
+          <ResponsiveFiltersHeader>
+            <ResponsiveFiltersTitle>Default clearance</ResponsiveFiltersTitle>
+          </ResponsiveFiltersHeader>
+          <ResponsiveFiltersItem<DemoFilters> name="status" title="Status">
+            <span>Status body</span>
+          </ResponsiveFiltersItem>
+          <ResponsiveFiltersItem<DemoFilters> name="priority" title="Priority">
+            <span>Priority body</span>
+          </ResponsiveFiltersItem>
+        </DrilldownProvider>
+      </ResponsiveFilters>,
+    )
+
+    const statusTrigger =
+      html.match(
+        /<button[^>]*data-slot="responsive-filters-facet-trigger"[^>]*data-facet="status"[^>]*>/,
+      )?.[0] ?? ""
+    const priorityTrigger =
+      html.match(
+        /<button[^>]*data-slot="responsive-filters-facet-trigger"[^>]*data-facet="priority"[^>]*>/,
+      )?.[0] ?? ""
+    expect(statusTrigger).toContain('aria-expanded="true"')
+    expect(priorityTrigger).toContain('aria-expanded="false"')
+
+    const headerTags =
+      html.match(/<div[^>]*data-filters-part="header"[^>]*>/g) ?? []
+    expect(headerTags).toHaveLength(2)
+    expect(headerTags[0]).toContain('data-has-close=""')
+    expect(headerTags[0]).toContain("pe-4")
+    expect(headerTags[0]).not.toContain("pe-12")
+    expect(headerTags[1]).toContain('data-has-close=""')
+    expect(headerTags[1]).toContain("pe-12")
+
+    const standaloneFacetHtml = renderToString(
+      <ResponsiveFacetedFilter
+        open
+        title="Status"
+        items={STATUS_ITEMS}
+        responsive={{ base: "sheet" }}
+      >
+        <ResponsiveFacetedFilterHeader>
+          <span>Status</span>
+        </ResponsiveFacetedFilterHeader>
+      </ResponsiveFacetedFilter>,
+    )
+    const rffHeader =
+      standaloneFacetHtml.match(
+        /<div[^>]*data-faceted-filter-part="header"[^>]*>/,
+      )?.[0] ?? ""
+    expect(rffHeader).toBeTruthy()
+    expect(rffHeader).not.toContain("pe-12")
+    expect(rffHeader).not.toContain("data-has-close")
+  })
+
+  it("uses RTL logical utilities and flips hub facet trigger chevron on adapted surfaces", () => {
+    const drawerHeaderHtml = renderToString(
+      <ResponsiveFilters
+        open
+        responsive={{ base: "drawer" }}
+        defaultValue={{ status: ["todo"], priority: [] }}
+      >
+        <ResponsiveFiltersHeader>
+          <ResponsiveFiltersTitle>Filters</ResponsiveFiltersTitle>
+        </ResponsiveFiltersHeader>
+      </ResponsiveFilters>,
+    )
+    expect(drawerHeaderHtml).toContain(
+      "group-data-[swipe-axis=y]/drawer-popup:text-start",
+    )
+    expect(drawerHeaderHtml).not.toContain(
+      "group-data-[swipe-axis=y]/drawer-popup:text-left",
+    )
+
+    const rowHtml = renderToString(
+      <ResponsiveFilters
+        open
+        responsive={{ base: "sheet" }}
+        defaultValue={{ status: ["todo"], priority: [] }}
+      >
+        <DrilldownProvider>
+          <ResponsiveFiltersItem<DemoFilters> name="status" title="Status">
+            <ResponsiveFacetedFilter title="Status" items={STATUS_ITEMS}>
+              <ResponsiveFacetedFilterTrigger />
+            </ResponsiveFacetedFilter>
+          </ResponsiveFiltersItem>
+        </DrilldownProvider>
+      </ResponsiveFilters>,
+    )
+    expect(rowHtml).toContain("text-start")
+    expect(rowHtml).toContain("ms-auto")
+    expect(rowHtml).toMatch(
+      /<svg[^>]*class="[^"]*lucide-chevron-right[^"]*\brtl:rotate-180\b[^"]*"/,
+    )
+    expect(rowHtml).not.toMatch(/\b(text-left|ml-auto)\b/)
+  })
+
+  it("skips summary evaluation on bar ResponsiveFiltersItem and uses 44x44 coarse hit pad on compact ResponsiveFiltersTrigger (#239)", () => {
+    const summarySpy = vi.fn((value: number | null) =>
+      value !== null ? `${value}+` : undefined,
+    )
+
+    renderToString(
+      <ResponsiveFilters<DemoFilters>
+        defaultValue={{ status: [], priority: null, minScore: 80 }}
+        responsive={{ base: "bar" }}
+      >
+        <ResponsiveFiltersContent>
+          <ResponsiveFiltersList>
+            <ResponsiveFiltersItem<DemoFilters, "minScore">
+              name="minScore"
+              title="Min Score"
+              emptyValue={null}
+              summary={summarySpy}
+            >
+              <InheritedMinScoreFacetBody />
+            </ResponsiveFiltersItem>
+          </ResponsiveFiltersList>
+        </ResponsiveFiltersContent>
+      </ResponsiveFilters>,
+    )
+
+    expect(summarySpy).not.toHaveBeenCalled()
+
+    const compactTriggerHtml = renderToString(
+      <ResponsiveFilters<DemoFilters>
+        defaultValue={{ status: ["todo"], priority: null, minScore: null }}
+        responsive={{ base: "drawer" }}
+      >
+        <ResponsiveFiltersTrigger size="xs" />
+      </ResponsiveFilters>,
+    )
+    expect(compactTriggerHtml).toContain("any-pointer-coarse:after:min-h-11")
+    expect(compactTriggerHtml).toContain("any-pointer-coarse:after:min-w-11")
   })
 })

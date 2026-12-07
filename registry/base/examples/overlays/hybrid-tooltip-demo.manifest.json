@@ -3,7 +3,7 @@
   "type": "registry:component",
   "title": "Hybrid Tooltip Demo",
   "description": "Runnable HybridTooltip and HybridActionTooltip demo showcasing automatic Input Capability infotips, forced dual-modality popover infotips, action button and link tooltips, and HybridTooltipProvider delay interop.",
-  "dependencies": ["cn", "lucide-react"],
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "badge",
     "button",

@@ -703,6 +703,22 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(onValueChange).toHaveBeenLastCalledWith(["banana"])
     expect(selectAll.getAttribute("aria-checked")).toBe("false")
 
+    // Genuine WAI-ARIA checkbox semantics: Space toggles, Enter does not; enclosing Label toggles too.
+    selectAll.focus()
+    await userEvent.keyboard("{Enter}")
+    await nextFrames(1)
+    expect(selectAll.getAttribute("aria-checked")).toBe("false")
+    await userEvent.keyboard(" ")
+    await nextFrames(2)
+    expect(selectAll.getAttribute("aria-checked")).toBe("true")
+    await userEvent.click(
+      screen.container.querySelector<HTMLLabelElement>(
+        '[data-slot="faceted-filter-select-all-label"]',
+      )!,
+    )
+    await nextFrames(2)
+    expect(selectAll.getAttribute("aria-checked")).toBe("false")
+
     // Clearing filter and selecting all skips disabled "avocado".
     await userEvent.clear(input)
     await nextFrames(2)
@@ -1058,6 +1074,11 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     )!
     expect(listbox.contains(errorBanner)).toBe(false)
     expect(errorBanner.textContent).toContain("503 Unavailable")
+    const alertBox = errorBanner.querySelector('[data-slot="alert"]')
+    expect(alertBox?.getAttribute("role")).toBe("presentation")
+    expect(
+      errorBanner.querySelector('[data-slot="alert-description"]')?.textContent,
+    ).toContain("503 Unavailable")
     expect(
       document.querySelector('[data-slot="faceted-filter-empty"]')?.textContent,
     ).toBe("")
@@ -1851,7 +1872,7 @@ describe("FacetedFilter & FacetedFilterInline", () => {
 
     // 3. External controlled open: true -> false resets search ONCE cleanly
     await userEvent.click(controlledView.getByTestId("outside-btn"))
-    await nextFrames(3)
+    await waitForNoEndingOverlays()
     expect(controlledReasons.filter((r) => r === "close-reset")).toHaveLength(1)
 
     await userEvent.click(controlledView.getByTestId("reopen-btn"))
@@ -1962,12 +1983,15 @@ describe("FacetedFilter & FacetedFilterInline", () => {
       .getBoundingClientRect()
     expect(itemRect.height).toBeGreaterThanOrEqual(44)
 
+    const selectAllLabel = coarseView.container.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-select-all-label"]',
+    )!
+    expect(
+      selectAllLabel.getBoundingClientRect().height,
+    ).toBeGreaterThanOrEqual(44)
     const selectAllEl = coarseView.container.querySelector<HTMLElement>(
       '[data-slot="faceted-filter-select-all"]',
     )!
-    expect(selectAllEl.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-      44,
-    )
     expect(selectAllEl.hasAttribute("data-unchecked")).toBe(true)
     expect(selectAllEl.hasAttribute("data-state")).toBe(false)
 

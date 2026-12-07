@@ -2,12 +2,13 @@
   "name": "hybrid-tooltip",
   "type": "registry:ui",
   "title": "Hybrid Tooltip",
-  "description": "Strict Input Capability Hybrid Component separating dedicated infotips (HybridTooltip: fine Tooltip vs coarse tooltip-styled dual-modality Popover with arrow) from action buttons and links (HybridActionTooltip: statically locked Tooltip with zero MediaQueryStore listeners).",
+  "description": "Strict Input Capability Hybrid Component separating dedicated infotips (HybridTooltip: fine Tooltip vs coarse compact stock dual-modality Popover) from action buttons and links (HybridActionTooltip: statically locked Tooltip with zero MediaQueryStore listeners).",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "tooltip",
     "popover",
     "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
     "Jbmanllr/shadcn-extended/use-input-capability"
   ],
   "files": [

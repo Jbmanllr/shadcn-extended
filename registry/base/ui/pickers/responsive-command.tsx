@@ -2,30 +2,20 @@
 
 import {
   createContext,
-  Fragment,
+  isValidElement,
+  memo,
   use,
-  useCallback,
   useEffect,
-  useEffectEvent,
   useId,
   useMemo,
-  useRef,
   useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react"
 import { Autocomplete } from "@base-ui/react/autocomplete"
 import { cn } from "cn"
-import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from "lucide-react"
+import { SearchIcon } from "lucide-react"
 
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
-import { Button } from "@/components/ui/button"
 import {
   InputGroup,
   InputGroupAddon,
@@ -35,478 +25,137 @@ import { Kbd } from "@/components/ui/kbd"
 import {
   ResponsiveCommand,
   ResponsiveCommandBody,
+  stringifyCommandItem,
   useCommandActions,
   useCommandFilter,
+  useCommandInternal,
+  useCommandItemsEmptyState,
   useCommandMeta,
-  useCommandNavigation,
-  useCommandPages,
+  useCommandSearch,
+  useOptionalCommandInternal,
   useResponsiveCommand,
-  type CommandNavigationSlice,
+  type CommandSearchSlice,
   type ResponsiveCommandActions,
+  type ResponsiveCommandBodyProps,
   type ResponsiveCommandContextValue,
   type ResponsiveCommandFilter,
+  type ResponsiveCommandItemGroup,
+  type ResponsiveCommandItems,
   type ResponsiveCommandMeta,
   type ResponsiveCommandProps,
+  type ResponsiveCommandStableActions,
   type ResponsiveCommandState,
   type ResponsiveCommandSurface,
+  type UseCommandSearchOptions,
 } from "@/components/ui/responsive-command-core"
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-  ResponsiveDialogTrigger,
-  type ResponsiveDialogChangeEventDetails,
-  type ResponsiveDialogContentProps,
-  type ResponsiveDialogProps,
-  type ResponsiveDialogSurface,
-  type ResponsiveDialogTriggerProps,
-} from "@/components/ui/responsive-dialog"
-import {
-  extractPlainText,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useResponsiveOverlay,
-} from "@/components/ui/responsive-overlay"
-import {
-  PICKER_FOOTER_CLASS,
-  PICKER_SCROLL_BODY_CLASS,
-  ResponsivePickerFrame,
-  useTouchSafeInitialFocus,
-} from "@/components/ui/responsive-picker-frame"
-import {
-  useCommandShortcut,
-  type CommandShortcutOptions,
-} from "@/lib/keyboard-shortcut-store"
-import {
-  getResolvedSurfaceEdge,
-  normalizeSurfaceKind,
-  type Breakpoint,
-} from "@/lib/responsive-engine"
-
-const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
-const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run..."
+import { Separator } from "@/components/ui/separator"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { subscribeNoop } from "@/lib/runtime-primitives"
 
 const COMMAND_INPUT_ELEMENT = <InputGroupInput />
+const COMMAND_SEPARATOR_ELEMENT = (
+  <Separator role="presentation" aria-hidden="true" />
+)
 const SEARCH_ICON = (
   <SearchIcon aria-hidden="true" className="shrink-0 opacity-50" />
 )
-const CHEVRON_LEFT_ICON = (
-  <ChevronLeftIcon aria-hidden="true" data-icon="inline-start" />
-)
-const CHEVRON_RIGHT_TRIGGER_ICON = (
-  <ChevronRightIcon
-    aria-hidden="true"
-    className="ml-auto text-muted-foreground"
-  />
-)
+
+// overflow-y-auto: scrollable command listbox; ResponsiveCommandGroup and ResponsiveCommandItem supply horizontal padding
+const COMMAND_SCROLL_BODY_CLASS =
+  "min-h-0 flex-1 touch-auto overflow-y-auto overscroll-contain"
 
 function getFalseServerSnapshot(): boolean {
   return false
 }
 
+const plainTextCache = new WeakMap<object, string>()
+
+function extractCommandPlainText(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") {
+    return ""
+  }
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node)
+  }
+  if (Array.isArray(node)) {
+    const cached = plainTextCache.get(node)
+    if (cached !== undefined) {
+      return cached
+    }
+    const text = node.map(extractCommandPlainText).join(" ").trim()
+    plainTextCache.set(node, text)
+    return text
+  }
+  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
+    const cached = plainTextCache.get(node)
+    if (cached !== undefined) {
+      return cached
+    }
+    const text = extractCommandPlainText(node.props.children)
+    plainTextCache.set(node, text)
+    return text
+  }
+  return ""
+}
+
 const ResponsiveCommandGroupContext = createContext<string | null>(null)
+const InsideCommandCollectionContext = createContext<boolean>(false)
+
+export function ResponsiveCommandCollection({
+  children,
+}: ComponentProps<typeof Autocomplete.Collection>) {
+  return (
+    <InsideCommandCollectionContext value={true}>
+      <Autocomplete.Collection>{children}</Autocomplete.Collection>
+    </InsideCommandCollectionContext>
+  )
+}
+
+export function useCommandFilteredItems<
+  ItemValue = unknown,
+>(): readonly ItemValue[] {
+  const internal = useOptionalCommandInternal()
+  useIsomorphicLayoutEffect(() => {
+    if (internal === null) {
+      return
+    }
+    return internal.registerFilteredItemsConsumer()
+  }, [internal])
+  return Autocomplete.useFilteredItems<ItemValue>()
+}
 
 export {
   ResponsiveCommand,
+  ResponsiveCommandBody,
+  useCommandActions,
+  useCommandMeta,
+  useCommandSearch,
   useResponsiveCommand,
+  type CommandSearchSlice,
   type ResponsiveCommandActions,
+  type ResponsiveCommandBodyProps,
   type ResponsiveCommandContextValue,
   type ResponsiveCommandFilter,
+  type ResponsiveCommandItemGroup,
+  type ResponsiveCommandItems,
   type ResponsiveCommandMeta,
   type ResponsiveCommandProps,
+  type ResponsiveCommandStableActions,
   type ResponsiveCommandState,
   type ResponsiveCommandSurface,
+  type UseCommandSearchOptions,
 }
 
-type ForwardedCommandProps = Pick<
-  ResponsiveCommandProps,
-  | "value"
-  | "defaultValue"
-  | "onValueChange"
-  | "filter"
-  | "shouldFilter"
-  | "virtualized"
-  | "autoHighlight"
-  | "highlightItemOnHover"
-  | "loopFocus"
-  | "locale"
-  | "disabled"
-  | "onItemHighlighted"
->
-
-interface ResponsiveCommandDialogMeta extends Omit<
-  ForwardedCommandProps,
-  "value" | "defaultValue" | "onValueChange"
-> {
-  readonly title: ReactNode
-  readonly description: ReactNode
-}
-
-interface ResponsiveCommandDialogContextValue {
-  readonly nav: CommandNavigationSlice
-  readonly meta: ResponsiveCommandDialogMeta
-}
-
-const ResponsiveCommandDialogContext =
-  createContext<ResponsiveCommandDialogContextValue | null>(null)
-
-export interface ResponsiveCommandDialogProps<
-  Payload = unknown,
-  TBreakpoint extends string = Breakpoint,
->
-  extends ResponsiveDialogProps<Payload, TBreakpoint>, ForwardedCommandProps {
-  /**
-   * Opt-in global keyboard shortcut (e.g. `"mod+k"` or `{ key: "mod+k", ignoreEditable: "contenteditable" }`).
-   * Defaults to `undefined` (no global listener attached unless opted in).
-   */
-  readonly shortcut?: string | CommandShortcutOptions | false | undefined
-  /**
-   * Accessible dialog title rendered inside an `sr-only` header.
-   * Defaults to `"Command Palette"`. Pass `null` to omit the default `sr-only`
-   * header when rendering a custom visible `ResponsiveDialogHeader`.
-   */
-  readonly title?: ReactNode | undefined
-  /**
-   * Accessible dialog description rendered inside an `sr-only` header.
-   * Defaults to `"Search for a command to run..."`. Pass `null` to omit.
-   */
-  readonly description?: ReactNode | undefined
-  readonly pages?: readonly string[] | undefined
-  readonly defaultPages?: readonly string[] | undefined
-  readonly onPagesChange?: ((pages: readonly string[]) => void) | undefined
-}
-
-interface ResponsiveCommandDialogBridgeProps {
-  readonly shortcut: ResponsiveCommandDialogProps["shortcut"]
-  readonly defaultValue: string
-  readonly resetPages: () => void
-  readonly setSearch: (next: string) => void
-}
-
-function ResponsiveCommandDialogBridge({
-  shortcut,
-  defaultValue,
-  resetPages,
-  setSearch,
-}: ResponsiveCommandDialogBridgeProps) {
-  const overlay = useResponsiveOverlay<ResponsiveDialogSurface>()
-  const wasOpenRef = useRef<boolean>(overlay.state.open)
-
-  const handleCloseReset = useEffectEvent(() => {
-    resetPages()
-    setSearch(defaultValue)
-  })
-
-  useEffect(() => {
-    const wasOpen = wasOpenRef.current
-    wasOpenRef.current = overlay.state.open
-    if (wasOpen && !overlay.state.open) {
-      handleCloseReset()
-    }
-  }, [overlay.state.open])
-
-  useCommandShortcut(shortcut, () => {
-    overlay.actions.setOpen(!overlay.state.open)
-  })
-
-  return null
-}
-
-export function ResponsiveCommandDialog<
-  Payload = unknown,
-  TBreakpoint extends string = Breakpoint,
->({
-  responsive,
-  open: openProp,
-  defaultOpen,
-  modal,
-  disablePointerDismissal,
-  onOpenChange: onOpenChangeProp,
-  onOpenChangeComplete,
-  actionsRef,
-  handle,
-  triggerId,
-  defaultTriggerId,
-  drawerProps,
-  sheetProps,
-  shortcut,
-  title = DEFAULT_COMMAND_DIALOG_TITLE,
-  description = DEFAULT_COMMAND_DIALOG_DESCRIPTION,
-  pages: pagesProp,
-  defaultPages,
-  onPagesChange,
-  value: valueProp,
-  defaultValue = "",
-  onValueChange,
-  filter,
-  shouldFilter,
-  virtualized,
-  autoHighlight,
-  highlightItemOnHover,
-  loopFocus,
-  locale,
-  disabled,
-  onItemHighlighted,
-  children,
-}: ResponsiveCommandDialogProps<Payload, TBreakpoint>) {
-  const nav = useCommandNavigation({
-    value: valueProp,
-    defaultValue,
-    onValueChange,
-    pages: pagesProp,
-    defaultPages,
-    onPagesChange,
-  })
-
-  const {
-    pagesRef: navPagesRef,
-    popPage: navPopPage,
-    resetPages: navResetPages,
-    setSearch: navSetSearch,
-  } = nav
-
-  const handleDialogOpenChange = useCallback(
-    (nextOpen: boolean, eventDetails: ResponsiveDialogChangeEventDetails) => {
-      // Intercept non-root Escape / Android close-watcher via details.cancel()
-      // (never React e.stopPropagation(), because Base UI useDismiss listens on document).
-      if (
-        !nextOpen &&
-        (eventDetails.reason === "escape-key" ||
-          eventDetails.reason === "close-watcher") &&
-        navPagesRef.current.length > 0
-      ) {
-        eventDetails.cancel()
-        navPopPage()
-        return
-      }
-
-      onOpenChangeProp?.(nextOpen, eventDetails)
-    },
-    [navPagesRef, navPopPage, onOpenChangeProp],
+function useCommandIsListEmpty(meta: ResponsiveCommandMeta): boolean {
+  const itemsEmptyState = useCommandItemsEmptyState()
+  const storeIsEmpty = useSyncExternalStore(
+    itemsEmptyState !== undefined
+      ? subscribeNoop
+      : meta.visibilityStore.subscribe,
+    meta.visibilityStore.getIsListEmpty,
+    getFalseServerSnapshot,
   )
-
-  const dialogNav = useMemo<CommandNavigationSlice>(
-    () => ({
-      search: nav.search,
-      pages: nav.pages,
-      pageLabels: nav.pageLabels,
-      inputRef: nav.inputRef,
-      listRef: nav.listRef,
-      setSearch: nav.setSearch,
-      handleSearchChange: nav.handleSearchChange,
-      pushPage: nav.pushPage,
-      popPage: nav.popPage,
-      goToPage: nav.goToPage,
-      resetPages: nav.resetPages,
-      resetScroll: nav.resetScroll,
-    }),
-    [
-      nav.goToPage,
-      nav.handleSearchChange,
-      nav.inputRef,
-      nav.listRef,
-      nav.pageLabels,
-      nav.pages,
-      nav.popPage,
-      nav.pushPage,
-      nav.resetPages,
-      nav.resetScroll,
-      nav.search,
-      nav.setSearch,
-    ],
-  )
-
-  const dialogMeta = useMemo<ResponsiveCommandDialogMeta>(
-    () => ({
-      title,
-      description,
-      filter,
-      shouldFilter,
-      virtualized,
-      autoHighlight,
-      highlightItemOnHover,
-      loopFocus,
-      locale,
-      disabled,
-      onItemHighlighted,
-    }),
-    [
-      autoHighlight,
-      description,
-      disabled,
-      filter,
-      highlightItemOnHover,
-      locale,
-      loopFocus,
-      onItemHighlighted,
-      shouldFilter,
-      title,
-      virtualized,
-    ],
-  )
-
-  const dialogContextValue = useMemo<ResponsiveCommandDialogContextValue>(
-    () => ({
-      nav: dialogNav,
-      meta: dialogMeta,
-    }),
-    [dialogMeta, dialogNav],
-  )
-
-  const bridgeElement = (
-    <ResponsiveCommandDialogBridge
-      shortcut={shortcut}
-      defaultValue={defaultValue}
-      resetPages={navResetPages}
-      setSearch={navSetSearch}
-    />
-  )
-
-  const dialogChildren: ResponsiveDialogProps<
-    Payload,
-    TBreakpoint
-  >["children"] =
-    typeof children === "function" ? (
-      (renderProps) => (
-        <>
-          {bridgeElement}
-          {children(renderProps)}
-        </>
-      )
-    ) : (
-      <>
-        {bridgeElement}
-        {children}
-      </>
-    )
-
-  return (
-    <ResponsiveCommandDialogContext value={dialogContextValue}>
-      <ResponsiveDialog
-        responsive={responsive}
-        open={openProp}
-        defaultOpen={defaultOpen}
-        modal={modal}
-        disablePointerDismissal={disablePointerDismissal}
-        onOpenChange={handleDialogOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={actionsRef}
-        handle={handle}
-        triggerId={triggerId}
-        defaultTriggerId={defaultTriggerId}
-        drawerProps={drawerProps}
-        sheetProps={sheetProps}
-      >
-        {dialogChildren}
-      </ResponsiveDialog>
-    </ResponsiveCommandDialogContext>
-  )
-}
-
-export type ResponsiveCommandTriggerProps<Payload = unknown> =
-  ResponsiveDialogTriggerProps<Payload>
-
-export const ResponsiveCommandTrigger = ResponsiveDialogTrigger
-
-export interface ResponsiveCommandDialogContentProps extends Omit<
-  ResponsiveDialogContentProps,
-  "title"
-> {
-  /**
-   * Optional override for the `sr-only` accessible dialog title.
-   * Pass `null` to suppress the default `sr-only` header when rendering a
-   * custom visible `ResponsiveDialogHeader` inside `children`.
-   */
-  readonly title?: ReactNode | undefined
-  /** Optional override for the `sr-only` accessible dialog description. Pass `null` to omit. */
-  readonly description?: ReactNode | undefined
-}
-
-export function ResponsiveCommandDialogContent({
-  ref,
-  title: titleProp,
-  description: descriptionProp,
-  showCloseButton = false,
-  initialFocus,
-  className,
-  innerClassName,
-  children,
-  ...props
-}: ResponsiveCommandDialogContentProps) {
-  const dialogCtx = use(ResponsiveCommandDialogContext)
-  if (dialogCtx === null) {
-    throw new Error(
-      "ResponsiveCommandDialogContent must be rendered inside <ResponsiveCommandDialog>.",
-    )
-  }
-
-  const overlay = useResponsiveOverlay<ResponsiveDialogSurface>()
-  const popupRef = useRef<HTMLDivElement | null>(null)
-  const mergedPopupRef = useMergedRefs(popupRef, ref)
-
-  const touchSafeInitialFocus = useTouchSafeInitialFocus(
-    dialogCtx.nav.inputRef,
-    popupRef,
-  )
-
-  const resolvedTitle =
-    titleProp !== undefined ? titleProp : dialogCtx.meta.title
-  const resolvedDescription =
-    descriptionProp !== undefined ? descriptionProp : dialogCtx.meta.description
-
-  return (
-    <ResponsiveDialogContent
-      ref={mergedPopupRef}
-      showCloseButton={showCloseButton}
-      initialFocus={initialFocus ?? touchSafeInitialFocus}
-      innerClassName={cn(
-        overlay.state.surface !== "dialog" && "gap-0",
-        innerClassName,
-      )}
-      className={cn(
-        overlay.state.surface === "dialog" &&
-          "flex max-h-[min(32rem,85dvh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg",
-        overlay.state.surface === "drawer" &&
-          "data-[edge=bottom]:max-h-[85dvh]",
-        className,
-      )}
-      {...props}
-    >
-      {resolvedTitle !== null ? (
-        <ResponsiveDialogHeader className="sr-only">
-          <ResponsiveDialogTitle>{resolvedTitle}</ResponsiveDialogTitle>
-          {resolvedDescription !== null ? (
-            <ResponsiveDialogDescription>
-              {resolvedDescription}
-            </ResponsiveDialogDescription>
-          ) : null}
-        </ResponsiveDialogHeader>
-      ) : null}
-      <ResponsivePickerFrame
-        surface={normalizeSurfaceKind(overlay.state.surface)}
-        edge={getResolvedSurfaceEdge(overlay.state.resolved)}
-      >
-        <ResponsiveCommandBody
-          nav={dialogCtx.nav}
-          surface={overlay.state.surface}
-          closeDialog={overlay.actions.close}
-          filter={dialogCtx.meta.filter}
-          shouldFilter={dialogCtx.meta.shouldFilter}
-          virtualized={dialogCtx.meta.virtualized}
-          autoHighlight={dialogCtx.meta.autoHighlight}
-          highlightItemOnHover={dialogCtx.meta.highlightItemOnHover}
-          loopFocus={dialogCtx.meta.loopFocus}
-          locale={dialogCtx.meta.locale}
-          disabled={dialogCtx.meta.disabled}
-          onItemHighlighted={dialogCtx.meta.onItemHighlighted}
-        >
-          {children}
-        </ResponsiveCommandBody>
-      </ResponsivePickerFrame>
-    </ResponsiveDialogContent>
-  )
+  return itemsEmptyState !== undefined ? itemsEmptyState : storeIsEmpty
 }
 
 export interface ResponsiveCommandInputProps extends Omit<
@@ -530,20 +179,16 @@ export function ResponsiveCommandInput({
   wrapperClassName,
   placeholder,
   onKeyDown,
+  render,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
+  "aria-activedescendant": ariaActiveDescendant,
   ...props
 }: ResponsiveCommandInputProps) {
   const meta = useCommandMeta()
   const actions = useCommandActions()
-  const pagesState = useCommandPages()
 
-  const isEmpty = useSyncExternalStore(
-    meta.visibilityStore.subscribe,
-    meta.visibilityStore.getIsListEmpty,
-    getFalseServerSnapshot,
-  )
-
+  const isEmpty = useCommandIsListEmpty(meta)
   const mergedRef = useMergedRefs(meta.inputRef, ref)
 
   return (
@@ -551,7 +196,7 @@ export function ResponsiveCommandInput({
       data-slot="responsive-command-input-wrapper"
       data-picker-zone="header"
       className={cn(
-        "shrink-0",
+        "shrink-0 any-pointer-coarse:[&_input]:text-base any-pointer-coarse:[&_select]:text-base",
         meta.surface === "drawer" || meta.surface === "sheet"
           ? "p-2 pb-1"
           : "p-1 pb-0",
@@ -561,47 +206,52 @@ export function ResponsiveCommandInput({
       <InputGroup>
         <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
         <Autocomplete.Input
-          ref={mergedRef}
-          render={COMMAND_INPUT_ELEMENT}
           data-base-ui-swipe-ignore=""
+          {...props}
+          ref={mergedRef}
+          render={render ?? COMMAND_INPUT_ELEMENT}
           placeholder={placeholder}
           aria-label={
             ariaLabel ??
             (ariaLabelledBy ? undefined : (placeholder ?? "Search commands"))
           }
-          aria-labelledby={ariaLabelledBy}
+          {...(ariaLabelledBy !== undefined
+            ? { "aria-labelledby": ariaLabelledBy }
+            : {})}
+          {...(isEmpty
+            ? { "aria-activedescendant": undefined }
+            : ariaActiveDescendant !== undefined
+              ? { "aria-activedescendant": ariaActiveDescendant }
+              : {})}
           onKeyDown={(event) => {
+            const isComposing =
+              event.nativeEvent.isComposing || event.keyCode === 229
+            if (isComposing) {
+              event.preventBaseUIHandler()
+            }
             onKeyDown?.(event)
-            if (event.defaultPrevented) {
+            if (isComposing || event.defaultPrevented) {
               return
             }
-            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            if (isEmpty && event.key === "Enter") {
+              event.preventBaseUIHandler()
               return
             }
             if (
               event.key === "Backspace" &&
+              !event.repeat &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey &&
               event.currentTarget.value.length === 0 &&
-              pagesState.pages.length > 0
-            ) {
-              event.preventDefault()
-              actions.popPage()
-              return
-            }
-            // In embedded mode (outside ResponsiveCommandDialog), pop one sub-page on Escape.
-            // Inside ResponsiveCommandDialog, Escape propagates to ResponsiveDialog's
-            // onOpenChange handler where `details.cancel()` + `popPage()` intercepts it.
-            if (
-              !meta.isDialog &&
-              event.key === "Escape" &&
-              pagesState.pages.length > 0
+              meta.hasActivePage &&
+              actions.popPage !== undefined
             ) {
               event.preventDefault()
               actions.popPage()
             }
           }}
           className={cn("any-pointer-coarse:text-base", className)}
-          {...props}
-          {...(isEmpty ? { "aria-activedescendant": undefined } : {})}
         />
       </InputGroup>
     </div>
@@ -624,17 +274,14 @@ export interface ResponsiveCommandListProps extends Omit<
 export function ResponsiveCommandList({
   ref,
   className,
+  onPointerMove,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   ...props
 }: ResponsiveCommandListProps) {
   const meta = useCommandMeta()
-
-  const isEmpty = useSyncExternalStore(
-    meta.visibilityStore.subscribe,
-    meta.visibilityStore.getIsListEmpty,
-    getFalseServerSnapshot,
-  )
+  const internal = useCommandInternal()
+  const isEmpty = useCommandIsListEmpty(meta)
 
   const isLoading = useSyncExternalStore(
     meta.visibilityStore.subscribe,
@@ -655,8 +302,14 @@ export function ResponsiveCommandList({
       aria-busy={isLoading ? true : undefined}
       aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : "Commands")}
       aria-labelledby={ariaLabelledBy}
+      onPointerMove={(event) => {
+        onPointerMove?.(event)
+        if (!internal.shouldHighlightItemOnHover()) {
+          event.preventBaseUIHandler()
+        }
+      }}
       className={cn(
-        PICKER_SCROLL_BODY_CLASS,
+        COMMAND_SCROLL_BODY_CLASS,
         "scroll-py-1 overflow-x-hidden outline-none data-empty:hidden",
         (meta.surface === "embedded" || meta.surface === "dialog") &&
           "max-h-72",
@@ -668,14 +321,19 @@ export function ResponsiveCommandList({
   )
 }
 
-export type ResponsiveCommandEmptyProps = ComponentProps<"div">
+export interface ResponsiveCommandEmptyProps extends Omit<
+  ComponentProps<typeof Autocomplete.Status>,
+  "className"
+> {
+  readonly className?: string | undefined
+}
 
 /**
- * Empty state rendered outside `ResponsiveCommandList` (`role="listbox"`) so
- * screen readers receive polite announcements without triggering `axe`
- * `aria-required-children` violations. Keeps the live region mounted in the
- * accessibility tree (using `empty:h-0 empty:overflow-hidden empty:p-0` rather
- * than `display: none`) so dynamic empty-state transitions announce reliably.
+ * Empty state backed by `@base-ui/react/autocomplete` `Autocomplete.Status`
+ * rendered outside `ResponsiveCommandList` (`role="listbox"`) so screen readers
+ * receive polite announcements without triggering `axe` `aria-required-children`
+ * violations. Keeps the live region mounted (`empty:h-0 empty:overflow-hidden
+ * empty:p-0`) so dynamic empty-state transitions announce reliably.
  */
 export function ResponsiveCommandEmpty({
   className,
@@ -683,21 +341,19 @@ export function ResponsiveCommandEmpty({
   ...props
 }: ResponsiveCommandEmptyProps) {
   const meta = useCommandMeta()
+  const isEmpty = useCommandIsListEmpty(meta)
 
-  const shouldShow = useSyncExternalStore(
+  const isLoading = useSyncExternalStore(
     meta.visibilityStore.subscribe,
-    () =>
-      meta.visibilityStore.getIsListEmpty() &&
-      !meta.visibilityStore.getIsLoading(),
+    meta.visibilityStore.getIsLoading,
     getFalseServerSnapshot,
   )
 
+  const shouldShow = isEmpty && !isLoading
+
   return (
-    <div
+    <Autocomplete.Status
       data-slot="responsive-command-empty"
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
       className={cn(
         "py-6 text-center text-sm text-muted-foreground empty:h-0 empty:overflow-hidden empty:p-0",
         className,
@@ -705,13 +361,17 @@ export function ResponsiveCommandEmpty({
       {...props}
     >
       {shouldShow ? children : null}
-    </div>
+    </Autocomplete.Status>
   )
 }
 
-export interface ResponsiveCommandLoadingProps extends ComponentProps<"div"> {
+export interface ResponsiveCommandLoadingProps extends Omit<
+  ComponentProps<typeof Autocomplete.Status>,
+  "className"
+> {
   readonly progress?: number | undefined
   readonly label?: string | undefined
+  readonly className?: string | undefined
 }
 
 export function ResponsiveCommandLoading({
@@ -740,7 +400,7 @@ export function ResponsiveCommandLoading({
           "py-6 text-center text-sm text-muted-foreground",
           className,
         )}
-        {...props}
+        {...(props as ComponentProps<"div">)}
       >
         {children}
       </div>
@@ -748,11 +408,10 @@ export function ResponsiveCommandLoading({
   }
 
   return (
-    <div
+    <Autocomplete.Status
       data-slot="responsive-command-loading"
-      role="status"
-      aria-live="polite"
       aria-busy="true"
+      aria-label={label}
       className={cn(
         "py-6 text-center text-sm text-muted-foreground",
         className,
@@ -760,7 +419,7 @@ export function ResponsiveCommandLoading({
       {...props}
     >
       {children}
-    </div>
+    </Autocomplete.Status>
   )
 }
 
@@ -785,7 +444,10 @@ export function ResponsiveCommandGroup({
 
   const isGroupEmpty = useSyncExternalStore(
     meta.visibilityStore.subscribe,
-    () => !forceMount && meta.visibilityStore.getIsGroupEmpty(groupId),
+    () =>
+      !forceMount &&
+      !meta.hasItemsProp &&
+      meta.visibilityStore.getIsGroupEmpty(groupId),
     getFalseServerSnapshot,
   )
 
@@ -811,13 +473,14 @@ export function ResponsiveCommandGroup({
   )
 }
 
-export interface ResponsiveCommandItemProps extends Omit<
+export interface ResponsiveCommandItemProps<ItemValue = string> extends Omit<
   ComponentProps<typeof Autocomplete.Item>,
-  "className" | "value" | "onSelect"
+  "className" | "value" | "onSelect" | "index"
 > {
-  readonly value?: string | undefined
+  readonly value?: ItemValue | undefined
+  readonly index?: number | undefined
   readonly keywords?: readonly string[] | undefined
-  readonly onSelect?: ((value: string) => void) | undefined
+  readonly onSelect?: ((value: ItemValue) => void) | undefined
   /**
    * Whether activating this item closes an enclosing `ResponsiveCommandDialog`.
    * Defaults to `true` when rendered inside a dialog overlay.
@@ -834,43 +497,82 @@ export interface ResponsiveCommandItemProps extends Omit<
  * applies `content-visibility: auto; contain-intrinsic-size: auto 44px` when
  * not `virtualized`.
  */
-export function ResponsiveCommandItem({
+function ResponsiveCommandItemInner<ItemValue = string>({
   value: valueProp,
+  index,
   keywords,
   onSelect,
   closeOnSelect,
   disabled = false,
   forceMount = false,
   onClick,
+  onMouseMove,
+  onPointerLeave,
   className,
   children,
   ...props
-}: ResponsiveCommandItemProps) {
+}: ResponsiveCommandItemProps<ItemValue>) {
   const filter = useCommandFilter()
   const actions = useCommandActions()
   const meta = useCommandMeta()
+  const internal = useCommandInternal()
   const groupId = use(ResponsiveCommandGroupContext)
+  const isInsideCollection = use(InsideCommandCollectionContext)
   const itemId = useId()
 
-  const resolvedValue = useMemo(
-    () => valueProp ?? extractPlainText(children, " "),
+  const extractedPlainText = useMemo(
+    () => (valueProp !== undefined ? "" : extractCommandPlainText(children)),
     [children, valueProp],
   )
 
+  const resolvedValue = (
+    valueProp !== undefined ? valueProp : extractedPlainText
+  ) as ItemValue
+
+  const isStaticItemOutsideCollection =
+    filter.hasItemsProp &&
+    !filter.hasExternalFilteredItems &&
+    !filter.virtualized &&
+    !isInsideCollection &&
+    index === undefined
+
+  useEffect(() => {
+    if (
+      isStaticItemOutsideCollection &&
+      filter.shouldFilter &&
+      !internal.hasFilteredItemsConsumer()
+    ) {
+      internal.warnItemsWithStaticChildren()
+    }
+  }, [filter.shouldFilter, internal, isStaticItemOutsideCollection])
+
+  const needsDeclarativeFilter =
+    !filter.hasItemsProp || isStaticItemOutsideCollection
+
   const isVisible =
+    !needsDeclarativeFilter ||
     forceMount ||
     !filter.shouldFilter ||
-    filter.matchesItem(resolvedValue, keywords)
+    filter.matchesItem(
+      stringifyCommandItem(resolvedValue, filter.itemToStringValue),
+      keywords,
+    )
 
   useIsomorphicLayoutEffect(() => {
+    if (!needsDeclarativeFilter) {
+      return
+    }
     meta.visibilityStore.setItem(itemId, groupId, isVisible)
-  }, [meta.visibilityStore, itemId, groupId, isVisible])
+  }, [needsDeclarativeFilter, meta.visibilityStore, itemId, groupId, isVisible])
 
   useIsomorphicLayoutEffect(() => {
+    if (!needsDeclarativeFilter) {
+      return
+    }
     return () => {
       meta.visibilityStore.deleteItem(itemId)
     }
-  }, [meta.visibilityStore, itemId])
+  }, [needsDeclarativeFilter, meta.visibilityStore, itemId])
 
   if (!isVisible) {
     return null
@@ -881,8 +583,25 @@ export function ResponsiveCommandItem({
   return (
     <Autocomplete.Item
       data-slot="responsive-command-item"
+      data-surface={meta.surface}
       value={resolvedValue}
+      index={index}
       disabled={disabled}
+      onMouseMove={(event) => {
+        onMouseMove?.(event)
+        if (
+          !internal.shouldHighlightItemOnHover() &&
+          !internal.isProgrammaticHighlightSync()
+        ) {
+          event.preventBaseUIHandler()
+        }
+      }}
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event)
+        if (!internal.shouldHighlightItemOnHover()) {
+          event.preventBaseUIHandler()
+        }
+      }}
       onClick={(event) => {
         onClick?.(event)
         if (disabled || event.defaultPrevented) {
@@ -894,7 +613,7 @@ export function ResponsiveCommandItem({
         }
       }}
       className={cn(
-        "group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         !filter.virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_44px]",
         className,
@@ -906,6 +625,10 @@ export function ResponsiveCommandItem({
   )
 }
 
+export const ResponsiveCommandItem = memo(
+  ResponsiveCommandItemInner,
+) as typeof ResponsiveCommandItemInner
+
 export interface ResponsiveCommandSeparatorProps extends Omit<
   ComponentProps<typeof Autocomplete.Separator>,
   "className"
@@ -915,36 +638,40 @@ export interface ResponsiveCommandSeparatorProps extends Omit<
 }
 
 /**
- * Presentational separator (`role="presentation"` via `Autocomplete.Separator`)
- * safe inside `role="listbox"` with zero `axe` violations.
+ * Presentational separator composing unmodified stock `<Separator role="presentation" aria-hidden="true" />`
+ * through `Autocomplete.Separator` so it stays safe inside `role="listbox"`
+ * with zero `axe` violations.
  */
 export function ResponsiveCommandSeparator({
   alwaysRender = false,
   className,
+  render,
   ...props
 }: ResponsiveCommandSeparatorProps) {
   const meta = useCommandMeta()
   const groupId = use(ResponsiveCommandGroupContext)
+  const isListEmpty = useCommandIsListEmpty(meta)
 
-  const isHidden = useSyncExternalStore(
+  const isGroupEmpty = useSyncExternalStore(
     meta.visibilityStore.subscribe,
-    () => {
-      if (alwaysRender) {
-        return false
-      }
-      if (meta.visibilityStore.getIsListEmpty()) {
-        return true
-      }
-      return groupId !== null && meta.visibilityStore.getIsGroupEmpty(groupId)
-    },
+    () =>
+      !meta.hasItemsProp &&
+      groupId !== null &&
+      meta.visibilityStore.getIsGroupEmpty(groupId),
     getFalseServerSnapshot,
   )
+
+  const isHidden = !alwaysRender && (isListEmpty || isGroupEmpty)
 
   return (
     <Autocomplete.Separator
       data-slot="responsive-command-separator"
       hidden={isHidden}
-      className={cn("h-px bg-border", groupId !== null && "-mx-1", className)}
+      render={render ?? COMMAND_SEPARATOR_ELEMENT}
+      className={cn(
+        groupId !== null && "-mx-1 data-horizontal:w-auto",
+        className,
+      )}
       {...props}
     />
   )
@@ -953,6 +680,7 @@ export function ResponsiveCommandSeparator({
 export type ResponsiveCommandShortcutProps = ComponentProps<typeof Kbd>
 
 export function ResponsiveCommandShortcut({
+  dir = "ltr",
   className,
   ...props
 }: ResponsiveCommandShortcutProps) {
@@ -965,8 +693,9 @@ export function ResponsiveCommandShortcut({
   return (
     <Kbd
       data-slot="responsive-command-shortcut"
+      dir={dir}
       className={cn(
-        "ml-auto bg-transparent tracking-widest text-muted-foreground group-data-highlighted/command-item:text-accent-foreground [@media(any-hover:none)]:hidden",
+        "ms-auto bg-transparent tracking-widest text-muted-foreground [unicode-bidi:isolate] group-data-highlighted/command-item:text-accent-foreground [@media(any-hover:none)]:hidden",
         className,
       )}
       {...props}
@@ -991,152 +720,10 @@ export function ResponsiveCommandFooter({
       data-slot="responsive-command-footer"
       data-picker-zone="footer"
       className={cn(
-        PICKER_FOOTER_CLASS,
-        "flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground [@media(any-hover:none)]:hidden",
+        "flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground [@media(any-hover:none)]:hidden",
         className,
       )}
       {...props}
     />
-  )
-}
-
-export interface ResponsiveCommandPageProps {
-  /**
-   * Sub-page identifier. Omit (or pass `undefined`) for the root page rendered
-   * when `pages.length === 0`.
-   */
-  readonly page?: string | undefined
-  readonly children?: ReactNode | undefined
-}
-
-export function ResponsiveCommandPage({
-  page,
-  children,
-}: ResponsiveCommandPageProps) {
-  const pagesState = useCommandPages()
-
-  if (page === undefined) {
-    return pagesState.activePage === undefined ? <>{children}</> : null
-  }
-
-  return pagesState.activePage === page ? <>{children}</> : null
-}
-
-export interface ResponsiveCommandPageTriggerProps extends Omit<
-  ResponsiveCommandItemProps,
-  "closeOnSelect"
-> {
-  readonly page: string
-  readonly pageLabel?: string | undefined
-}
-
-export function ResponsiveCommandPageTrigger({
-  page,
-  pageLabel,
-  onSelect,
-  children,
-  ...props
-}: ResponsiveCommandPageTriggerProps) {
-  const actions = useCommandActions()
-
-  return (
-    <ResponsiveCommandItem
-      data-slot="responsive-command-page-trigger"
-      closeOnSelect={false}
-      onSelect={(selectedValue) => {
-        onSelect?.(selectedValue)
-        actions.pushPage(page, pageLabel)
-      }}
-      {...props}
-    >
-      {children}
-      {CHEVRON_RIGHT_TRIGGER_ICON}
-    </ResponsiveCommandItem>
-  )
-}
-
-export interface ResponsiveCommandBreadcrumbProps extends ComponentProps<
-  typeof Breadcrumb
-> {
-  readonly backLabel?: string | undefined
-  readonly getPageLabel?: ((page: string) => ReactNode) | undefined
-}
-
-export function ResponsiveCommandBreadcrumb({
-  backLabel = "Back",
-  getPageLabel,
-  "aria-label": ariaLabel,
-  className,
-  ...props
-}: ResponsiveCommandBreadcrumbProps) {
-  const pagesState = useCommandPages()
-  const actions = useCommandActions()
-
-  if (pagesState.pages.length === 0) {
-    return null
-  }
-
-  return (
-    <Breadcrumb
-      data-slot="responsive-command-breadcrumb"
-      data-picker-zone="header"
-      data-base-ui-swipe-ignore="x"
-      aria-label={ariaLabel ?? "Command breadcrumb"}
-      className={cn(
-        "flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1 text-xs",
-        className,
-      )}
-      {...props}
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        data-slot="responsive-command-breadcrumb-back"
-        onClick={() => {
-          actions.popPage()
-        }}
-        className="min-h-11 shrink-0"
-      >
-        {CHEVRON_LEFT_ICON}
-        <span>{backLabel}</span>
-      </Button>
-      <BreadcrumbList className="min-w-0 flex-nowrap gap-1 text-xs">
-        {pagesState.pages.map((pageId, index) => {
-          const isCurrent = index === pagesState.pages.length - 1
-          const label =
-            getPageLabel?.(pageId) ?? pagesState.pageLabels[pageId] ?? pageId
-
-          return (
-            <Fragment key={`${pageId}-${index}`}>
-              <BreadcrumbSeparator className="shrink-0 opacity-50" />
-              <BreadcrumbItem className="shrink-0">
-                {isCurrent ? (
-                  <BreadcrumbPage
-                    data-slot="responsive-command-breadcrumb-current"
-                    className="px-1 font-medium"
-                  >
-                    {label}
-                  </BreadcrumbPage>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    data-slot="responsive-command-breadcrumb-segment"
-                    onClick={() => {
-                      actions.goToPage(index)
-                    }}
-                    className="min-h-11"
-                  >
-                    {label}
-                  </Button>
-                )}
-              </BreadcrumbItem>
-            </Fragment>
-          )
-        })}
-      </BreadcrumbList>
-    </Breadcrumb>
   )
 }

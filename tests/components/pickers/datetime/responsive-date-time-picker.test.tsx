@@ -29,7 +29,7 @@ import {
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
 } from "@/components/ui/responsive-date-time-picker"
-import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { Separator } from "@/components/ui/separator"
 import { ResponsiveDateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"
@@ -1186,13 +1186,75 @@ describe("ResponsiveDateTimePicker Selection Commit, focus handoff & mobile ergo
     const tabsList = landscapeDrawer.querySelector<HTMLElement>(
       '[data-slot="date-time-picker-tabs-list"]',
     )!
-    expect(tabsList.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    const tabsListRect = tabsList.getBoundingClientRect()
+    expect(tabsListRect.height).toBeGreaterThanOrEqual(44)
+    for (const tab of landscapeDrawer.querySelectorAll<HTMLElement>(
+      '[data-slot="date-time-picker-tab"]',
+    )) {
+      const tabRect = tab.getBoundingClientRect()
+      expect(tabRect.height).toBeGreaterThanOrEqual(44)
+      const topInset = tabRect.top - tabsListRect.top
+      const bottomInset = tabsListRect.bottom - tabRect.bottom
+      expect(topInset).toBeGreaterThanOrEqual(2)
+      expect(bottomInset).toBeGreaterThanOrEqual(2)
+      expect(Math.abs(topInset - bottomInset)).toBeLessThanOrEqual(1)
+    }
     const timeCols = landscapeDrawer.querySelector<HTMLElement>(
       '[data-slot="date-time-picker-time-columns"]',
     )!
     expect(timeCols.getBoundingClientRect().height).toBeGreaterThanOrEqual(100)
 
     await landscapeView.unmount()
+    await waitForNoEndingOverlays()
+
+    // 1b. Desktop fine-pointer Popover with explicit layout="tabs": compact stock h-8 track with symmetric framing
+    await emulateFineDesktop(1280, 900)
+    const popoverTabsView = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={JULY_15_0930_NY}
+        defaultOpen
+        timeZone="America/New_York"
+        locale="en-US"
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerTabs layout="tabs">
+            <ResponsiveDateTimePickerTabsList>
+              <ResponsiveDateTimePickerTab value="date" />
+              <ResponsiveDateTimePickerTab value="time" />
+            </ResponsiveDateTimePickerTabsList>
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <ResponsiveDateTimePickerCalendar />
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeColumns />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+          <ResponsiveDateTimePickerFooter />
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+    const popoverTabsPopup = await waitForPopupSettled(
+      '[data-slot="popover-content"]',
+    )
+    const popListRect = popoverTabsPopup
+      .querySelector<HTMLElement>('[data-slot="date-time-picker-tabs-list"]')!
+      .getBoundingClientRect()
+    expect(popListRect.height).toBeLessThanOrEqual(34)
+    for (const tab of popoverTabsPopup.querySelectorAll<HTMLElement>(
+      '[data-slot="date-time-picker-tab"]',
+    )) {
+      const tabRect = tab.getBoundingClientRect()
+      const topInset = tabRect.top - popListRect.top
+      const bottomInset = popListRect.bottom - tabRect.bottom
+      expect(topInset).toBeGreaterThanOrEqual(2)
+      expect(bottomInset).toBeGreaterThanOrEqual(2)
+      expect(Math.abs(topInset - bottomInset)).toBeLessThanOrEqual(1)
+    }
+    await popoverTabsView.unmount()
     await waitForNoEndingOverlays()
 
     // 2. Narrow 375x548 Drawer with layout="side-by-side": zero Calendar/TimeColumns overlap & Footer on-screen
@@ -1244,5 +1306,249 @@ describe("ResponsiveDateTimePicker Selection Commit, focus handoff & mobile ergo
     expect(footerRect.bottom).toBeLessThanOrEqual(549)
 
     await sideBySideView.unmount()
+  })
+
+  it("keeps 0x0 px Popover layout=tabs stability and 375x548 Drawer height lock", async () => {
+    // 1. Desktop Popover layout="tabs" without and with showWeekNumber -> <= 1 px shift
+    await emulateFineDesktop(1280, 900)
+    for (const showWeekNumber of [false, true]) {
+      const popView = await render(
+        <main className="p-16">
+          <ResponsiveDateTimePicker
+            responsive={{ base: "drawer", lg: "popover" }}
+            defaultValue={JULY_15_0930_NY}
+            defaultOpen
+            timeZone="America/New_York"
+            locale="en-US"
+          >
+            <ResponsiveDateTimePickerTrigger>
+              <ResponsiveDateTimePickerValue />
+            </ResponsiveDateTimePickerTrigger>
+            <ResponsiveDateTimePickerContent>
+              <ResponsiveDateTimePickerTabs layout="tabs">
+                <ResponsiveDateTimePickerTabsList>
+                  <ResponsiveDateTimePickerTab value="date" />
+                  <ResponsiveDateTimePickerTab value="time" />
+                </ResponsiveDateTimePickerTabsList>
+                <ResponsiveDateTimePickerTabPanel value="date">
+                  <ResponsiveDateTimePickerCalendar
+                    showWeekNumber={showWeekNumber}
+                  />
+                </ResponsiveDateTimePickerTabPanel>
+                <ResponsiveDateTimePickerTabPanel value="time">
+                  <ResponsiveDateTimePickerTimeColumns />
+                </ResponsiveDateTimePickerTabPanel>
+              </ResponsiveDateTimePickerTabs>
+              <ResponsiveDateTimePickerFooter />
+            </ResponsiveDateTimePickerContent>
+          </ResponsiveDateTimePicker>
+        </main>,
+      )
+
+      const popup = await waitForPopupSettled('[data-slot="popover-content"]')
+      const dateTab = popup.querySelector<HTMLElement>(
+        '[data-slot="date-time-picker-tab"][data-tab-value="date"]',
+      )!
+      const timeTab = popup.querySelector<HTMLElement>(
+        '[data-slot="date-time-picker-tab"][data-tab-value="time"]',
+      )!
+      const datePanel = popup.querySelector<HTMLElement>(
+        '[data-slot="date-time-picker-tab-panel"][data-tab-value="date"]',
+      )!
+      const timePanel = popup.querySelector<HTMLElement>(
+        '[data-slot="date-time-picker-tab-panel"][data-tab-value="time"]',
+      )!
+
+      // Both panels stay in-flow with hidden=false on desktop Popover
+      expect(datePanel.hasAttribute("hidden")).toBe(false)
+      expect(timePanel.hasAttribute("hidden")).toBe(false)
+      expect(timePanel.hasAttribute("data-hidden")).toBe(true)
+      expect(timePanel.hasAttribute("inert")).toBe(true)
+      expect(timePanel.tabIndex).toBe(-1)
+      expect(getComputedStyle(timePanel).visibility).toBe("hidden")
+      expect(getComputedStyle(timePanel).pointerEvents).toBe("none")
+      expect(getComputedStyle(timePanel).position).not.toBe("absolute")
+
+      const beforePopup = popup.getBoundingClientRect()
+      const beforeTabs = popup
+        .querySelector<HTMLElement>('[data-slot="date-time-picker-tabs-list"]')!
+        .getBoundingClientRect()
+
+      await userEvent.click(timeTab)
+      await nextFrames(3)
+
+      expect(timePanel.hasAttribute("data-hidden")).toBe(false)
+      expect(timePanel.hasAttribute("inert")).toBe(false)
+      expect(datePanel.hasAttribute("data-hidden")).toBe(true)
+      expect(datePanel.hasAttribute("inert")).toBe(true)
+
+      const afterTimePopup = popup.getBoundingClientRect()
+      const afterTimeTabs = popup
+        .querySelector<HTMLElement>('[data-slot="date-time-picker-tabs-list"]')!
+        .getBoundingClientRect()
+
+      expect(
+        Math.abs(afterTimePopup.width - beforePopup.width),
+      ).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(afterTimePopup.height - beforePopup.height),
+      ).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(afterTimePopup.top - beforePopup.top),
+      ).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(afterTimePopup.left - beforePopup.left),
+      ).toBeLessThanOrEqual(1)
+      expect(Math.abs(afterTimeTabs.top - beforeTabs.top)).toBeLessThanOrEqual(
+        1,
+      )
+
+      await userEvent.click(dateTab)
+      await nextFrames(3)
+
+      const afterDatePopup = popup.getBoundingClientRect()
+      expect(
+        Math.abs(afterDatePopup.width - beforePopup.width),
+      ).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(afterDatePopup.height - beforePopup.height),
+      ).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(afterDatePopup.top - beforePopup.top),
+      ).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(afterDatePopup.left - beforePopup.left),
+      ).toBeLessThanOrEqual(1)
+
+      await popView.unmount()
+      await waitForNoEndingOverlays()
+    }
+
+    // 2. 375x548 mobile Drawer with 96-row TimeList keeps absolute inset-0, hidden=false, 0 px shift, and zero double scroll
+    await emulateCoarseTouch(375, 548)
+    const drawerView = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={JULY_15_0930_NY}
+        defaultOpen
+        timeZone="America/New_York"
+        locale="en-US"
+        minuteStep={15}
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerHeader>
+            <ResponsiveDateTimePickerTitle>
+              Mobile 96-row list
+            </ResponsiveDateTimePickerTitle>
+          </ResponsiveDateTimePickerHeader>
+          <ResponsiveDateTimePickerTabs layout="tabs">
+            <ResponsiveDateTimePickerTabsList>
+              <ResponsiveDateTimePickerTab value="date" />
+              <ResponsiveDateTimePickerTab value="time" />
+            </ResponsiveDateTimePickerTabsList>
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <ResponsiveDateTimePickerCalendar />
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeList />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+          <ResponsiveDateTimePickerFooter />
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+
+    const drawer = await waitForPopupSettled('[data-slot="drawer-popup"]')
+    const drawerContent = drawer.querySelector<HTMLElement>(
+      '[data-slot="drawer-content"]',
+    )!
+    const drawerTabs = drawer.querySelector<HTMLElement>(
+      '[data-slot="date-time-picker-tabs"]',
+    )!
+    const drawerTimePanel = drawer.querySelector<HTMLElement>(
+      '[data-slot="date-time-picker-tab-panel"][data-tab-value="time"]',
+    )!
+    const drawerTabsList = drawer.querySelector<HTMLElement>(
+      '[data-slot="date-time-picker-tabs-list"]',
+    )!
+    const drawerTimeTab = drawer.querySelector<HTMLElement>(
+      '[data-slot="date-time-picker-tab"][data-tab-value="time"]',
+    )!
+
+    expect(drawerTimePanel.hasAttribute("hidden")).toBe(false)
+    expect(drawerTimePanel.hasAttribute("data-hidden")).toBe(true)
+    expect(drawerTimePanel.hasAttribute("inert")).toBe(true)
+    expect(getComputedStyle(drawerTimePanel).position).toBe("absolute")
+    expect(getComputedStyle(drawerTimePanel).visibility).toBe("hidden")
+    expect(getComputedStyle(drawerTimePanel).pointerEvents).toBe("none")
+
+    const beforeDrawerTabs = drawerTabsList.getBoundingClientRect()
+    const beforeDrawerHeight = drawer.getBoundingClientRect().height
+    expect(drawerContent.scrollHeight).toBeLessThanOrEqual(
+      drawerContent.clientHeight + 1,
+    )
+    expect(drawerTabs.scrollHeight).toBeLessThanOrEqual(
+      drawerTabs.clientHeight + 1,
+    )
+
+    await userEvent.click(drawerTimeTab)
+    await nextFrames(3)
+
+    const afterDrawerTabs = drawerTabsList.getBoundingClientRect()
+    expect(
+      Math.abs(afterDrawerTabs.top - beforeDrawerTabs.top),
+    ).toBeLessThanOrEqual(0.5)
+    expect(
+      Math.abs(drawer.getBoundingClientRect().height - beforeDrawerHeight),
+    ).toBeLessThanOrEqual(0.5)
+    expect(drawerContent.scrollHeight).toBeLessThanOrEqual(
+      drawerContent.clientHeight + 1,
+    )
+    expect(drawerTabs.scrollHeight).toBeLessThanOrEqual(
+      drawerTabs.clientHeight + 1,
+    )
+    expect(drawerTimePanel.scrollHeight).toBeLessThanOrEqual(
+      drawerTimePanel.clientHeight + 1,
+    )
+    expect(
+      drawer
+        .querySelector<HTMLElement>('[data-picker-zone="footer"]')!
+        .getBoundingClientRect().bottom,
+    ).toBeLessThanOrEqual(549)
+
+    await drawerView.unmount()
+    await waitForNoEndingOverlays()
+  })
+
+  it("disables ResponsiveDateTimePickerNow when current instant is out of bounds or disabled", async () => {
+    await emulateFineDesktop(1280, 900)
+    const fixedNow = new Date("2026-07-15T14:00:00.000Z")
+    const view = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultOpen
+        timeZone="UTC"
+        minDateTime={new Date("2026-07-16T09:00:00.000Z")}
+        getNow={() => fixedNow}
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue placeholder="Pick" />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerCalendar />
+          <ResponsiveDateTimePickerFooter visibility="always">
+            <ResponsiveDateTimePickerNow data-testid="responsive-now-oob" />
+          </ResponsiveDateTimePickerFooter>
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+
+    await waitForPopupSettled('[data-slot="popover-content"]')
+    await expect.element(page.getByTestId("responsive-now-oob")).toBeDisabled()
+
+    await view.unmount()
   })
 })

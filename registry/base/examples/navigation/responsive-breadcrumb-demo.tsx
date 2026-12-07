@@ -1,6 +1,12 @@
 "use client"
 
-import { useMemo, useState, type ComponentProps, type MouseEvent } from "react"
+import {
+  Fragment,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+} from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -26,6 +32,7 @@ import {
   ResponsiveBreadcrumbSeparator,
   type ResponsiveBreadcrumbSegment,
 } from "@/components/ui/responsive-breadcrumb"
+import { useResponsiveBreadcrumbCollapse } from "@/hooks/use-responsive-breadcrumb-collapse"
 
 interface DemoRouterLinkProps extends ComponentProps<"a"> {
   readonly to: string
@@ -55,6 +62,19 @@ const THREE_WAY_RESPONSIVE = {
   sm: "sheet",
   md: "dropdown",
 } as const
+
+const HOOK_COLLAPSE = {
+  base: 2,
+  sm: 3,
+  lg: Infinity,
+} as const
+
+const HOOK_NODES = [
+  { key: "org", label: "Acme", path: "/acme" },
+  { key: "cloud", label: "Cloud", path: "/acme/cloud" },
+  { key: "clusters", label: "Clusters", path: "/acme/cloud/clusters" },
+  { key: "prod", label: "us-east-1", path: "/acme/cloud/clusters/us-east-1" },
+] as const
 
 export function ResponsiveBreadcrumbDemo() {
   const [activePath, setActivePath] = useState(
@@ -100,6 +120,34 @@ export function ResponsiveBreadcrumbDemo() {
       },
     ],
     [],
+  )
+
+  const customSeparatorSegments = useMemo<
+    readonly ResponsiveBreadcrumbSegment[]
+  >(
+    () => [
+      {
+        key: "root",
+        label: "Workspace",
+        render: <DemoRouterLink to="/workspace" onNavigate={setActivePath} />,
+      },
+      {
+        key: "billing",
+        label: "Billing (Restricted)",
+        disabled: true,
+      },
+      {
+        key: "tokens",
+        label: "API Tokens",
+        href: "/workspace/tokens",
+      },
+    ],
+    [],
+  )
+
+  const hookCollapse = useResponsiveBreadcrumbCollapse(
+    HOOK_NODES,
+    HOOK_COLLAPSE,
   )
 
   return (
@@ -173,7 +221,9 @@ export function ResponsiveBreadcrumbDemo() {
             <ResponsiveBreadcrumbItem>
               <ResponsiveBreadcrumbMenu>
                 <ResponsiveBreadcrumbMenuTrigger
-                  render={<Button variant="ghost" size="sm" />}
+                  render={
+                    <Button variant="ghost" size="xs" className="-mx-1" />
+                  }
                 >
                   Components
                 </ResponsiveBreadcrumbMenuTrigger>
@@ -226,6 +276,113 @@ export function ResponsiveBreadcrumbDemo() {
         >
           <ResponsiveBreadcrumbList>
             <ResponsiveBreadcrumbItems items={declarativeSegments} />
+          </ResponsiveBreadcrumbList>
+        </ResponsiveBreadcrumb>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-xs font-medium text-muted-foreground">
+          Custom separator &amp; disabled segment
+        </p>
+        <ResponsiveBreadcrumb
+          aria-label="Custom separator breadcrumb"
+          responsive={THREE_WAY_RESPONSIVE}
+        >
+          <ResponsiveBreadcrumbList>
+            <ResponsiveBreadcrumbItems
+              collapse={Infinity}
+              separator="/"
+              items={customSeparatorSegments}
+            />
+          </ResponsiveBreadcrumbList>
+        </ResponsiveBreadcrumb>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs font-medium text-muted-foreground">
+            Direct hook (<code>useResponsiveBreadcrumbCollapse</code> —{" "}
+            {hookCollapse.isCollapsed
+              ? `${hookCollapse.collapsed.length} collapsed`
+              : "expanded"}
+            )
+          </p>
+        </div>
+        <ResponsiveBreadcrumb
+          aria-label="Hook-driven breadcrumb"
+          responsive={THREE_WAY_RESPONSIVE}
+        >
+          <ResponsiveBreadcrumbList>
+            {hookCollapse.head.map((item, index) => (
+              <Fragment key={item.key}>
+                {index > 0 ? <ResponsiveBreadcrumbSeparator /> : null}
+                <ResponsiveBreadcrumbItem>
+                  <ResponsiveBreadcrumbLink
+                    render={
+                      <DemoRouterLink
+                        to={item.path}
+                        onNavigate={setActivePath}
+                      />
+                    }
+                  >
+                    {item.label}
+                  </ResponsiveBreadcrumbLink>
+                </ResponsiveBreadcrumbItem>
+              </Fragment>
+            ))}
+            {hookCollapse.isCollapsed ? (
+              <>
+                <ResponsiveBreadcrumbSeparator />
+                <ResponsiveBreadcrumbItem>
+                  <ResponsiveBreadcrumbMenu>
+                    <ResponsiveBreadcrumbEllipsisTrigger aria-label="Show collapsed infrastructure nodes" />
+                    <ResponsiveBreadcrumbMenuContent>
+                      <ResponsiveBreadcrumbMenuGroup>
+                        {hookCollapse.collapsed.map((item) => (
+                          <ResponsiveBreadcrumbMenuItem
+                            key={item.key}
+                            render={
+                              <DemoRouterLink
+                                to={item.path}
+                                onNavigate={setActivePath}
+                              />
+                            }
+                          >
+                            {item.label}
+                          </ResponsiveBreadcrumbMenuItem>
+                        ))}
+                      </ResponsiveBreadcrumbMenuGroup>
+                    </ResponsiveBreadcrumbMenuContent>
+                  </ResponsiveBreadcrumbMenu>
+                </ResponsiveBreadcrumbItem>
+              </>
+            ) : null}
+            {hookCollapse.tail.map((item, index) => {
+              const isLast = index === hookCollapse.tail.length - 1
+              return (
+                <Fragment key={item.key}>
+                  <ResponsiveBreadcrumbSeparator />
+                  <ResponsiveBreadcrumbItem>
+                    {isLast ? (
+                      <ResponsiveBreadcrumbPage>
+                        {item.label}
+                      </ResponsiveBreadcrumbPage>
+                    ) : (
+                      <ResponsiveBreadcrumbLink
+                        render={
+                          <DemoRouterLink
+                            to={item.path}
+                            onNavigate={setActivePath}
+                          />
+                        }
+                      >
+                        {item.label}
+                      </ResponsiveBreadcrumbLink>
+                    )}
+                  </ResponsiveBreadcrumbItem>
+                </Fragment>
+              )
+            })}
           </ResponsiveBreadcrumbList>
         </ResponsiveBreadcrumb>
       </div>

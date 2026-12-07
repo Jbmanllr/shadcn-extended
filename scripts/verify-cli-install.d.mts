@@ -77,6 +77,42 @@ export function scaffoldPrecustomizedHostPrimitives(
   uiDir: string,
 ): Map<string, string>
 
+export interface PackedTimePackage {
+  readonly packageName: string
+  readonly version: string
+  readonly expectedSpecifier: string
+  readonly tarballPath: string
+  readonly fileSpecifier: string
+}
+
+export interface CommandRunResult {
+  readonly status: number | null
+  readonly stdout: string
+  readonly stderr: string
+}
+
+export function ensureAndPackTimePackage(
+  packDir: string,
+  options?: {
+    readonly rootDir?: string | undefined
+    readonly runCommand?:
+      | ((
+          command: string,
+          args: readonly string[],
+          options?: { readonly cwd?: string | undefined },
+        ) => Promise<CommandRunResult>)
+      | undefined
+  },
+): Promise<PackedTimePackage>
+
+export function injectLocalTimePackageIntoBuiltRegistry(
+  builtDir: string,
+  packedPackage: Pick<
+    PackedTimePackage,
+    "packageName" | "expectedSpecifier" | "fileSpecifier"
+  >,
+): number
+
 export function verifyBuiltCapabilityIsolation(
   builtDir: string,
   options?: {

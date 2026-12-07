@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -21,10 +21,17 @@ import {
 } from "@/components/ui/responsive-sheet"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../../setup/axe"
-import { nextFrames, parsePx } from "../../setup/browser-helpers"
+import {
+  emulateCoarseTouch,
+  nextFrames,
+  parsePx,
+  resetEmulation,
+  supportsCdp,
+} from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  await resetEmulation()
   await page.viewport(1024, 768)
 })
 
@@ -49,21 +56,33 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
       expect(warnSpy).not.toHaveBeenCalled()
 
       // Open on desktop (>= md -> right Sheet)
-      const trigger = page.getByRole("button", { name: "Edit profile" })
+      const trigger = page.getByRole("button", { name: "Edit Profile" })
       await trigger.click()
-      const sheet = page.getByRole("dialog", { name: "Edit profile" })
+      const sheet = page.getByRole("dialog", { name: "Edit Profile" })
       await expect.element(sheet).toBeVisible()
       await expect.element(sheet).toHaveAttribute("data-surface", "sheet")
       await expect.element(sheet).toHaveAttribute("data-edge", "right")
       await expect.element(sheet).toHaveAttribute("data-side", "right")
       await expect.element(sheet).toHaveAttribute("data-slot", "sheet-content")
 
+      const nameInput = page.getByLabelText("Name").element()
+      const usernameInput = page.getByLabelText("Username").element()
+      expect(nameInput.getAttribute("name")).toBe("name")
+      expect(nameInput.getAttribute("autocomplete")).toBe("name")
+      expect(nameInput.getAttribute("spellcheck")).toBe("false")
+      expect(usernameInput.getAttribute("name")).toBe("username")
+      expect(usernameInput.getAttribute("autocomplete")).toBe("username")
+      expect(usernameInput.getAttribute("spellcheck")).toBe("false")
+      await expect
+        .element(page.getByRole("button", { name: "Save Changes" }))
+        .toBeVisible()
+
       const sheetAxe = await runAxe(document.body)
       expect(sheetAxe.violations).toEqual([])
 
       // Resize to mobile (< md -> bottom Drawer)
       await page.viewport(390, 844)
-      const drawer = page.getByRole("dialog", { name: "Edit profile" })
+      const drawer = page.getByRole("dialog", { name: "Edit Profile" })
       await expect.element(drawer).toHaveAttribute("data-surface", "drawer")
       await expect.element(drawer).toHaveAttribute("data-edge", "bottom")
       await expect.element(drawer).toHaveAttribute("data-slot", "drawer-popup")
@@ -551,7 +570,11 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
     const structuredView = await render(<ModalAndScrollHarness structured />)
     const panel = page.getByRole("dialog", { name: "Scrollable Panel" })
     await expect.element(panel).toHaveAttribute("data-surface", "sheet")
-    expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
+    const hiddenSheetOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-overlay"]',
+    )
+    expect(hiddenSheetOverlay).not.toBeNull()
+    expect(getComputedStyle(hiddenSheetOverlay!).display).toBe("none")
 
     // Background button is interactive AND Sheet stays open because disablePointerDismissal=true
     await page.getByRole("button", { name: "Background action (0)" }).click()
@@ -915,5 +938,98 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
     } finally {
       await sheetView.unmount()
     }
+  })
+
+  it("pads unstructured drop-in content via padUnstructured, provides coarse 44px Footer showCloseButton parity, and supports initialFocus/closeIcon across Sheet and Drawer", async () => {
+    await page.viewport(1024, 768)
+
+    function UnstructuredSheetHarness() {
+      const inputRef = useRef<HTMLInputElement | null>(null)
+      return (
+        <ResponsiveSheet defaultOpen>
+          <ResponsiveSheetContent
+            aria-label="Unstructured Sheet Panel"
+            initialFocus={inputRef}
+            showCloseButton={{ sheet: true, drawer: true }}
+            closeIcon={<span data-sheet-custom-close="">✕</span>}
+          >
+            <input
+              ref={inputRef}
+              aria-label="Sheet initial input"
+              defaultValue="ok"
+            />
+            <p>Unstructured drop-in copy</p>
+            <ResponsiveSheetFooter showCloseButton />
+          </ResponsiveSheetContent>
+        </ResponsiveSheet>
+      )
+    }
+
+    const view = await render(<UnstructuredSheetHarness />)
+    const panel = page.getByRole("dialog", {
+      name: "Unstructured Sheet Panel",
+    })
+    await expect.element(panel).toHaveAttribute("data-surface", "sheet")
+    await nextFrames(3)
+
+    // 1. initialFocus lands on inputRef & custom closeIcon is wrapped aria-hidden="true"
+    await expect
+      .element(page.getByLabelText("Sheet initial input"))
+      .toHaveFocus()
+    const sheetCloseIcon = document.querySelector<HTMLElement>(
+      "[data-sheet-custom-close]",
+    )!
+    expect(sheetCloseIcon.parentElement?.getAttribute("aria-hidden")).toBe(
+      "true",
+    )
+
+    // 2. Unstructured drop-in children receive 16px horizontal and top padding on Sheet
+    const sheetInput = page.getByLabelText("Sheet initial input").element()
+    const sheetInputStyle = getComputedStyle(sheetInput)
+    expect(parsePx(sheetInputStyle.paddingLeft)).toBe(16)
+    expect(parsePx(sheetInputStyle.paddingTop)).toBe(16)
+
+    // 3. Coarse pointer expands Footer showCloseButton to >= 44x44px on Sheet and Drawer
+    if (supportsCdp()) {
+      await emulateCoarseTouch(1024, 768)
+      const sheetFooterClose = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-footer"] [data-slot="sheet-close"]',
+      )!
+      expect(
+        sheetFooterClose.getBoundingClientRect().height,
+      ).toBeGreaterThanOrEqual(44)
+      expect(
+        sheetFooterClose.getBoundingClientRect().width,
+      ).toBeGreaterThanOrEqual(44)
+
+      await emulateCoarseTouch(390, 844)
+      await expect.element(panel).toHaveAttribute("data-surface", "drawer")
+      const drawerFooterClose = document.querySelector<HTMLElement>(
+        '[data-slot="drawer-footer"] [data-slot="drawer-close"]',
+      )!
+      expect(
+        drawerFooterClose.getBoundingClientRect().height,
+      ).toBeGreaterThanOrEqual(44)
+      expect(
+        drawerFooterClose.getBoundingClientRect().width,
+      ).toBeGreaterThanOrEqual(44)
+      await resetEmulation()
+    } else {
+      await page.viewport(390, 844)
+      await expect.element(panel).toHaveAttribute("data-surface", "drawer")
+    }
+
+    // 4. Unstructured drop-in children also receive 16px padding on Drawer
+    const drawerInput = page.getByLabelText("Sheet initial input").element()
+    expect(parsePx(getComputedStyle(drawerInput).paddingLeft)).toBe(16)
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // 5. Footer Close button dismisses Drawer
+    const footerClose = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-footer"] [data-slot="drawer-close"]',
+    )!
+    await footerClose.click()
+    await expect.element(panel).not.toBeInTheDocument()
+    await view.unmount()
   })
 })

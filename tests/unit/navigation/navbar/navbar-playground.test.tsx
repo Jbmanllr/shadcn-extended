@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -13,11 +15,35 @@ import {
 } from "../../../../dev/navbar-playground-sections"
 
 describe("navbar playground sections, scenarios & SSR", () => {
-  it("anchors the floating control dock in a free corner opposite the active Edge Direction", () => {
+  it("anchors the floating control dock in a free corner opposite the active Edge Direction in LTR and RTL", () => {
     expect(getPlaygroundDockCorner("top")).toBe("bottom-right")
     expect(getPlaygroundDockCorner("left")).toBe("bottom-right")
     expect(getPlaygroundDockCorner("bottom")).toBe("top-right")
     expect(getPlaygroundDockCorner("right")).toBe("bottom-left")
+
+    // Inline lateral rails mirror physically across CSS Grid columns in RTL
+    expect(getPlaygroundDockCorner("left", { dir: "rtl" })).toBe("bottom-left")
+    expect(getPlaygroundDockCorner("right", { dir: "rtl" })).toBe(
+      "bottom-right",
+    )
+    expect(getPlaygroundDockCorner("top", { dir: "rtl" })).toBe("bottom-left")
+    expect(getPlaygroundDockCorner("bottom", { dir: "rtl" })).toBe("top-left")
+
+    // Window-fixed overlay lateral rails stay anchored to their physical edge in RTL
+    expect(
+      getPlaygroundDockCorner("right", { dir: "rtl", flow: "overlay" }),
+    ).toBe("bottom-left")
+    expect(
+      getPlaygroundDockCorner("left", { dir: "rtl", flow: "overlay" }),
+    ).toBe("bottom-right")
+    // Custom-container overlay lateral rails use logical grid placement and mirror in RTL
+    expect(
+      getPlaygroundDockCorner("left", {
+        dir: "rtl",
+        flow: "overlay",
+        isCustomScrollContainer: true,
+      }),
+    ).toBe("bottom-left")
   })
 
   it("defines all 14 canonical real-world scenarios from Spec #133 in order", () => {
@@ -128,6 +154,8 @@ describe("navbar playground sections, scenarios & SSR", () => {
         expect(workbenchHtml).toContain('data-slot="navbar"')
         expect(workbenchHtml).toContain('data-dock-corner="bottom-right"')
         expect(workbenchHtml).toContain("inspector-offset-top")
+        expect(workbenchHtml).not.toMatch(/placeholder="[^"]*\.\.\./)
+        expect(workbenchHtml).toContain("…")
 
         for (const scenario of SCENARIO_CATALOG) {
           const scenarioHtml = renderToString(
@@ -140,6 +168,7 @@ describe("navbar playground sections, scenarios & SSR", () => {
             </ResponsiveProvider>,
           )
           expect(scenarioHtml).toContain('data-slot="navbar"')
+          expect(scenarioHtml).not.toMatch(/placeholder="[^"]*\.\.\./)
         }
 
         expect(warnSpy).not.toHaveBeenCalled()
@@ -150,4 +179,27 @@ describe("navbar playground sections, scenarios & SSR", () => {
       }
     },
   )
+
+  it("includes favicon, meta description, and static robots.txt hygiene for the development HTML entry document", () => {
+    const repoRoot = path.resolve(import.meta.dirname, "../../../..")
+    const indexHtml = fs.readFileSync(path.join(repoRoot, "index.html"), "utf8")
+
+    expect(indexHtml).toMatch(/<meta\s+name="description"\s+content="[^"]+"/i)
+
+    const iconMatch = indexHtml.match(
+      /<link\s+[^>]*rel="icon"[^>]*href="([^"]+)"[^>]*>/i,
+    )
+    expect(iconMatch).not.toBeNull()
+    const iconHref = iconMatch![1]!
+    expect(iconHref.startsWith("/")).toBe(true)
+
+    const iconPath = path.join(repoRoot, "public", iconHref.slice(1))
+    expect(fs.existsSync(iconPath)).toBe(true)
+    const iconContent = fs.readFileSync(iconPath, "utf8")
+    expect(iconContent).toContain("<svg")
+
+    const robotsPath = path.join(repoRoot, "public", "robots.txt")
+    expect(fs.existsSync(robotsPath)).toBe(true)
+    expect(fs.readFileSync(robotsPath, "utf8")).toContain("User-agent:")
+  })
 })

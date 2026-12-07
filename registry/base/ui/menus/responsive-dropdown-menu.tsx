@@ -1,21 +1,17 @@
 "use client"
 
-import {
-  createContext,
-  use,
-  useCallback,
-  type ComponentProps,
-  type CSSProperties,
-  type ReactElement,
-  type ReactNode,
-  type Ref,
-  type RefObject,
+import type {
+  ComponentProps,
+  CSSProperties,
+  ReactElement,
+  ReactNode,
+  Ref,
+  RefObject,
 } from "react"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
-import { cn } from "cn"
 
 import {
   DropdownMenu,
@@ -36,12 +32,14 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   ActionSheetSurfaceContent,
-  ResponsiveMenuProvider,
-  useActionSheetDrilldownController,
+  ResponsiveAdaptedMenuRoot,
   useMenuAdaptedOpenChangeHandlers,
+  useResponsiveMenuDisabled,
   type ActionSheetPopupState,
 } from "@/components/ui/responsive-action-sheet"
+import { useDrilldownController } from "@/components/ui/responsive-drilldown"
 import {
+  NativeMenuContentSurface,
   createResponsiveMenuParts,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
@@ -54,14 +52,11 @@ import {
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
-  ResponsiveAdaptedOverlayRoot,
   ResponsiveAdaptedOverlayTrigger,
-  ResponsiveOverlayProvider,
   resolveOverlayTriggerSurface,
   toBooleanModal,
   useAnchoredOverlayController,
   useDetachedOverlayTrigger,
-  useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlayActions,
   useOptionalResponsiveOverlaySurface,
   useResponsiveOverlayActions,
@@ -70,6 +65,7 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import type {
   Breakpoint,
@@ -108,17 +104,24 @@ export interface ResponsiveDropdownMenuTriggerState {
   readonly open: boolean
 }
 
+/**
+ * Anchoring/positioning props applied exclusively on the `"dropdown"`
+ * **Native Surface**. **Drawer** and **Sheet** anchoring is configured via
+ * `responsive` **Edge Direction**.
+ */
 export type ResponsiveDropdownMenuPositioningProps = Pick<
   MenuPrimitive.Positioner.Props,
   "align" | "alignOffset" | "side" | "sideOffset"
 >
 
+/**
+ * Hover-open props applied exclusively on the `"dropdown"` **Native Surface**;
+ * ignored on `"drawer"` and `"sheet"`.
+ */
 export type ResponsiveDropdownMenuHoverProps = Pick<
   MenuPrimitive.Trigger.Props,
   "openOnHover" | "delay" | "closeDelay"
 >
-
-const ResponsiveDropdownMenuDisabledContext = createContext<boolean>(false)
 
 export interface ResponsiveDropdownMenuProps<
   Payload = unknown,
@@ -143,13 +146,18 @@ export interface ResponsiveDropdownMenuProps<
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   readonly loopFocus?: boolean | undefined
+  /** Applied exclusively on the `"dropdown"` **Native Surface**; ignored on `"drawer"` and `"sheet"`. */
   readonly highlightItemOnHover?: boolean | undefined
+  /** Roving orientation applied exclusively on the `"dropdown"` **Native Surface**; adapted `"drawer"` and `"sheet"` menus are always vertical. */
   readonly orientation?: MenuPrimitive.Root.Orientation | undefined
   readonly disabled?: boolean | undefined
   readonly closeParentOnEsc?: boolean | undefined
+  /** Highlight callback fired exclusively on the `"dropdown"` **Native Surface**; ignored on `"drawer"` and `"sheet"`. */
   readonly onItemHighlighted?:
     MenuPrimitive.Root.Props["onItemHighlighted"] | undefined
+  /** Options applied exclusively when resolved to the `"drawer"` **Surface**. */
   readonly drawerProps?: ResponsiveDropdownMenuDrawerProps | undefined
+  /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: ResponsiveDropdownMenuSheetProps | undefined
   readonly children?:
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
@@ -179,21 +187,7 @@ export function ResponsiveDropdownMenu<
   sheetProps,
   children,
 }: ResponsiveDropdownMenuProps<Payload, TBreakpoint>) {
-  const guardedOnOpenChange = useCallback(
-    (
-      nextOpen: boolean,
-      eventDetails: ResponsiveDropdownMenuChangeEventDetails,
-    ) => {
-      if (disabled && nextOpen) {
-        eventDetails.cancel()
-        return
-      }
-      onOpenChange?.(nextOpen, eventDetails)
-    },
-    [disabled, onOpenChange],
-  )
-
-  const drilldownController = useActionSheetDrilldownController()
+  const drilldownController = useDrilldownController()
   const {
     controller,
     nativeHandle: menuHandle,
@@ -212,8 +206,9 @@ export function ResponsiveDropdownMenu<
     responsive,
     nativeSurface: "dropdown",
     open,
-    defaultOpen: disabled ? false : defaultOpen,
-    onOpenChange: guardedOnOpenChange,
+    defaultOpen,
+    onOpenChange,
+    disabled,
     modal,
     defaultModal: true,
     handle,
@@ -231,12 +226,7 @@ export function ResponsiveDropdownMenu<
   const { resolved, onOpenChange: controllerOnOpenChange } = controller
   const closeOverlay = controller.contextValue.actions.close
 
-  useIsomorphicLayoutEffect(() => {
-    if (disabled && open === undefined && controller.open) {
-      drilldownController.reset()
-      closeOverlay()
-    }
-  }, [closeOverlay, controller.open, disabled, drilldownController, open])
+  const renderedChildren = controller.renderPayloadChildren(children)
 
   const { handleDrawerOpenChange, handleSheetOpenChange } =
     useMenuAdaptedOpenChangeHandlers<
@@ -246,96 +236,70 @@ export function ResponsiveDropdownMenu<
       disabled,
       drilldownController,
       onOpenChange: controllerOnOpenChange,
+      isOpenControlled: open !== undefined,
+      open: controller.open,
+      closeParentOnEsc,
     })
 
-  const renderedChildren = controller.renderPayloadChildren(children)
-  const effectiveDropdownOpen = disabled ? false : dropdownOpen
-  const adaptedOpen = disabled ? false : controller.open
-
   return (
-    <ResponsiveDropdownMenuDisabledContext value={disabled}>
-      <ResponsiveOverlayProvider value={controller.contextValue}>
-        <ResponsiveMenuProvider
-          surface={resolved.surface}
-          edge={resolved.surface === "dropdown" ? undefined : resolved.edge}
-          open={
-            resolved.surface === "dropdown"
-              ? effectiveDropdownOpen
-              : adaptedOpen
-          }
+    <ResponsiveAdaptedMenuRoot
+      overlayContextValue={controller.contextValue}
+      surface={resolved.surface}
+      edge={resolved.surface === "dropdown" ? undefined : resolved.edge}
+      open={resolved.surface === "dropdown" ? dropdownOpen : controller.open}
+      modal={controller.modal}
+      swipeDirection={
+        resolved.surface === "drawer" ? resolved.swipeDirection : undefined
+      }
+      loopFocus={loopFocus}
+      closeParentOnEsc={closeParentOnEsc}
+      disabled={disabled}
+      isOpenControlled={open !== undefined}
+      closeAll={closeOverlay}
+      drilldownController={drilldownController}
+      drawerProps={drawerProps}
+      sheetProps={sheetProps}
+      onDrawerOpenChange={handleDrawerOpenChange}
+      onSheetOpenChange={handleSheetOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
+      actionsRef={controller.actionsRef}
+      drawerHandle={drawerHandle}
+      sheetHandle={sheetHandle}
+      triggerId={controller.triggerId}
+      defaultTriggerId={defaultTriggerId}
+      snapPointsProps={controller.snapPointsProps}
+    >
+      {resolved.surface === "dropdown" ? (
+        <DropdownMenu
+          open={dropdownOpen}
+          modal={toBooleanModal(controller.modal)}
+          onOpenChange={controller.onOpenChange}
+          onOpenChangeComplete={onOpenChangeComplete}
+          actionsRef={controller.actionsRef}
+          handle={menuHandle}
+          triggerId={dropdownTriggerId}
+          defaultTriggerId={defaultTriggerId}
           loopFocus={loopFocus}
-          closeAll={closeOverlay}
-          drilldownController={drilldownController}
+          highlightItemOnHover={highlightItemOnHover}
+          orientation={orientation}
+          disabled={disabled}
+          closeParentOnEsc={closeParentOnEsc}
+          onItemHighlighted={onItemHighlighted}
         >
-          {resolved.surface === "dropdown" ? (
-            <DropdownMenu
-              open={effectiveDropdownOpen}
-              modal={toBooleanModal(controller.modal)}
-              onOpenChange={controller.onOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={controller.actionsRef}
-              handle={menuHandle}
-              triggerId={dropdownTriggerId}
-              defaultTriggerId={defaultTriggerId}
-              loopFocus={loopFocus}
-              highlightItemOnHover={highlightItemOnHover}
-              orientation={orientation}
-              disabled={disabled}
-              closeParentOnEsc={closeParentOnEsc}
-              onItemHighlighted={onItemHighlighted}
-            >
-              {renderedChildren}
-            </DropdownMenu>
-          ) : (
-            <ResponsiveAdaptedOverlayRoot
-              surface={resolved.surface}
-              open={adaptedOpen}
-              modal={controller.modal}
-              swipeDirection={
-                resolved.surface === "drawer"
-                  ? resolved.swipeDirection
-                  : undefined
-              }
-              showSwipeHandle={drawerProps?.showSwipeHandle}
-              drawerDisablePointerDismissal={
-                drawerProps?.disablePointerDismissal
-              }
-              sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-              onDrawerOpenChange={handleDrawerOpenChange}
-              onSheetOpenChange={handleSheetOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={controller.actionsRef}
-              drawerHandle={drawerHandle}
-              sheetHandle={sheetHandle}
-              triggerId={controller.triggerId}
-              defaultTriggerId={defaultTriggerId}
-              snapPointsProps={controller.snapPointsProps}
-            >
-              {renderedChildren}
-            </ResponsiveAdaptedOverlayRoot>
-          )}
-        </ResponsiveMenuProvider>
-      </ResponsiveOverlayProvider>
-    </ResponsiveDropdownMenuDisabledContext>
+          {renderedChildren}
+        </DropdownMenu>
+      ) : (
+        renderedChildren
+      )}
+    </ResponsiveAdaptedMenuRoot>
   )
 }
 
-export type ResponsiveDropdownMenuPortalProps = MenuPrimitive.Portal.Props
-
-export function ResponsiveDropdownMenuPortal({
-  children,
-  ...props
-}: ResponsiveDropdownMenuPortalProps) {
-  const surfaceState =
-    useResponsiveOverlaySurface<ResponsiveDropdownMenuSurface>()
-
-  if (surfaceState.surface === "dropdown") {
-    return <DropdownMenuPortal {...props}>{children}</DropdownMenuPortal>
-  }
-
-  return <>{children}</>
-}
-
+/**
+ * Props for `ResponsiveDropdownMenuTrigger`. Hover-open props (`openOnHover`,
+ * `delay`, `closeDelay`) apply exclusively on the `"dropdown"` **Native Surface**
+ * and are ignored on `"drawer"` and `"sheet"`.
+ */
 export interface ResponsiveDropdownMenuTriggerProps<Payload = unknown>
   extends
     Omit<
@@ -372,7 +336,7 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
 }: ResponsiveDropdownMenuTriggerProps<Payload>) {
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const parentDisabled = use(ResponsiveDropdownMenuDisabledContext)
+  const parentDisabled = useResponsiveMenuDisabled()
   const detachedSnapshot = useResponsiveOverlayHandleSurface(handleProp)
   const {
     triggerId: effectiveId,
@@ -443,12 +407,24 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   )
 }
 
+/**
+ * Props for `ResponsiveDropdownMenuContent`.
+ *
+ * - Positioning props (`align`, `alignOffset`, `side`, `sideOffset`) apply on
+ *   the native `"dropdown"` Surface only.
+ * - `showCloseButton` accepts a boolean or per-Surface map for adapted
+ *   `"drawer"` / `"sheet"` Surfaces (defaulting to `true` on Sheet and `false`
+ *   on Drawer); `closeIcon` customizes the adapted close button icon.
+ * - `className` is string-only per ADR-0002 unmodified stock host wrapping.
+ */
 export interface ResponsiveDropdownMenuContentProps
   extends
     Omit<ComponentProps<"div">, "className" | "style" | "ref">,
     ResponsiveDropdownMenuPositioningProps {
   readonly ref?: Ref<HTMLDivElement> | undefined
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly defaultAriaLabel?: string | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus
@@ -463,15 +439,13 @@ export interface ResponsiveDropdownMenuContentProps
     | undefined
 }
 
-const NATIVE_MENU_REDUCED_MOTION_CLASS =
-  "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0"
-
 export function ResponsiveDropdownMenuContent({
   align = "start",
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   defaultAriaLabel,
   initialFocus,
   finalFocus,
@@ -498,7 +472,8 @@ export function ResponsiveDropdownMenuContent({
 
     // `w-auto` compensates upstream shadcn-ui/ui#12330 anchor-width clamping.
     return (
-      <DropdownMenuContent
+      <NativeMenuContentSurface
+        as={DropdownMenuContent}
         ref={ref}
         align={align}
         alignOffset={alignOffset}
@@ -506,14 +481,14 @@ export function ResponsiveDropdownMenuContent({
         sideOffset={sideOffset}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="dropdown"
-        className={cn("w-auto", NATIVE_MENU_REDUCED_MOTION_CLASS, className)}
+        className={className}
         style={style}
         render={render}
         {...dropdownAriaProps}
         {...props}
       >
         {children}
-      </DropdownMenuContent>
+      </NativeMenuContentSurface>
     )
   }
 
@@ -521,6 +496,7 @@ export function ResponsiveDropdownMenuContent({
     <ActionSheetSurfaceContent
       ref={ref}
       showCloseButton={showCloseButton}
+      closeIcon={closeIcon}
       defaultAriaLabel={defaultAriaLabel}
       componentName="ResponsiveDropdownMenu"
       innerDataSlot="responsive-dropdown-menu-inner"
@@ -541,9 +517,9 @@ export function ResponsiveDropdownMenuContent({
 
 const dropdownMenuParts = createResponsiveMenuParts({
   nativeSurface: "dropdown",
-  nativeItemClassName: "pointer-coarse:min-h-11",
-  nativeSubContentClassName: NATIVE_MENU_REDUCED_MOTION_CLASS,
+  displayNamePrefix: "ResponsiveDropdownMenu",
   primitives: {
+    Portal: DropdownMenuPortal,
     Group: DropdownMenuGroup,
     Label: DropdownMenuLabel,
     Item: DropdownMenuItem,
@@ -558,6 +534,7 @@ const dropdownMenuParts = createResponsiveMenuParts({
   },
 })
 
+export const ResponsiveDropdownMenuPortal = dropdownMenuParts.Portal
 export const ResponsiveDropdownMenuGroup = dropdownMenuParts.Group
 export const ResponsiveDropdownMenuLabel = dropdownMenuParts.Label
 export const ResponsiveDropdownMenuItem = dropdownMenuParts.Item
@@ -575,6 +552,9 @@ export const ResponsiveDropdownMenuDescription = dropdownMenuParts.Description
 export const ResponsiveDropdownMenuFooter = dropdownMenuParts.Footer
 export const ResponsiveDropdownMenuClose = dropdownMenuParts.Close
 
+export type ResponsiveDropdownMenuPortalProps = ComponentProps<
+  typeof ResponsiveDropdownMenuPortal
+>
 export type ResponsiveDropdownMenuGroupProps = ComponentProps<
   typeof ResponsiveDropdownMenuGroup
 >

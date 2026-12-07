@@ -118,5 +118,5 @@ When resolved to `"drawer"`, `ResponsivePopover` unconditionally wraps host `<Dr
 - **Unmodified host wrapping**: wraps your project's host `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched.
 - **Missing stock sub-part fill (ADR-0002)**: imports `Popover.Close` directly from `@base-ui/react/popover` because stock `shadcn/ui` `Popover` does not export a close wrapper.
 - **Omitted low-level parts**: `Portal`, `Overlay`, and `Arrow` are intentionally omitted to keep host `*Content` wrappers unmodified; stock `*Content` does not forward `Portal` `container` or `keepMounted`.
-- **Non-modal Sheet exception (ADR-0002)**: when `modal={false}` resolves on **Sheet**, `ResponsiveNonModalSheetContent` omits `SheetOverlay`; when modal, unmodified host `SheetContent` renders.
+- **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015)**: **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `responsive-overlay`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on `"left"` | `"right"`.

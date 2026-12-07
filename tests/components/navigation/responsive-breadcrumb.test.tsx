@@ -1064,4 +1064,66 @@ describe("ResponsiveBreadcrumb", () => {
 
     await view.unmount()
   })
+
+  it("auto-infers nativeButton=true for collapsed native <button> render elements and supports explicit nativeButton override with zero Base UI warnings", async () => {
+    await page.viewport(1024, 768)
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const clicks: string[] = []
+
+    function CustomActionButton(
+      props: React.ComponentPropsWithoutRef<"button">,
+    ) {
+      return <button type="button" {...props} />
+    }
+
+    const segments: readonly ResponsiveBreadcrumbSegment[] = [
+      { key: "home", label: "Home", href: "/home" },
+      {
+        key: "native-btn",
+        label: "Switch Workspace",
+        render: <button type="button" data-btn-kind="intrinsic" />,
+        onClick: () => clicks.push("intrinsic"),
+      },
+      {
+        key: "custom-btn",
+        label: "Switch Org",
+        render: <CustomActionButton data-btn-kind="custom" />,
+        nativeButton: true,
+        onClick: () => clicks.push("custom"),
+      },
+      { key: "current", label: "Settings" },
+    ]
+
+    const view = await render(
+      <main className="p-8">
+        <ResponsiveBreadcrumb>
+          <ResponsiveBreadcrumbList>
+            <ResponsiveBreadcrumbItems collapse={2} items={segments} />
+          </ResponsiveBreadcrumbList>
+        </ResponsiveBreadcrumb>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Toggle breadcrumb menu" }).click()
+      const intrinsicItem = page.getByRole("menuitem", {
+        name: "Switch Workspace",
+      })
+      const customItem = page.getByRole("menuitem", { name: "Switch Org" })
+      await expect.element(intrinsicItem).toBeVisible()
+      await expect.element(customItem).toBeVisible()
+      expect(intrinsicItem.element().tagName).toBe("BUTTON")
+      expect(customItem.element().tagName).toBe("BUTTON")
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      await intrinsicItem.click()
+      expect(clicks).toEqual(["intrinsic"])
+    } finally {
+      await view.unmount()
+      errorSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
+  })
 })

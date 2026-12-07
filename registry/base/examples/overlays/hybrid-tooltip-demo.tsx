@@ -1,13 +1,21 @@
 "use client"
 
 import { useState } from "react"
+import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "cn"
-import { ArchiveIcon, ExternalLinkIcon, InfoIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  InfoIcon,
+  Share2Icon,
+} from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   HybridActionTooltip,
+  HybridActionTooltipTrigger,
   HybridTooltip,
   HybridTooltipContent,
   HybridTooltipProvider,
@@ -24,6 +32,9 @@ const DOCS_ACTION_LINK = (
 
 export function HybridTooltipDemo() {
   const [archiveCount, setArchiveCount] = useState(0)
+  const [sharedHandle] = useState(() =>
+    TooltipPrimitive.createHandle<{ readonly tip: string }>(),
+  )
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"
 
@@ -60,7 +71,7 @@ export function HybridTooltipDemo() {
                         size="icon-sm"
                         aria-label="Billing cycle details"
                         className={cn(
-                          "pointer-coarse:size-11",
+                          "any-pointer-coarse:size-11",
                           isCoarse && "size-11",
                         )}
                       />
@@ -86,23 +97,49 @@ export function HybridTooltipDemo() {
 
           <div className="flex flex-col gap-2 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <HybridTooltip surface="popover">
-                <HybridTooltipTrigger
-                  render={<Button variant="outline" size="sm" />}
-                >
-                  <InfoIcon data-icon="inline-start" aria-hidden="true" />
-                  Essential info
-                </HybridTooltipTrigger>
-                <HybridTooltipContent>
-                  Opens on both hover and tap across fine and coarse pointers.
-                </HybridTooltipContent>
-              </HybridTooltip>
+              <div className="flex flex-wrap items-center gap-2">
+                <HybridTooltip surface="popover">
+                  <HybridTooltipTrigger
+                    render={<Button variant="outline" size="sm" />}
+                  >
+                    <InfoIcon data-icon="inline-start" aria-hidden="true" />
+                    Essential info
+                  </HybridTooltipTrigger>
+                  <HybridTooltipContent>
+                    Opens on both hover and tap across fine and coarse pointers.
+                  </HybridTooltipContent>
+                </HybridTooltip>
+
+                <HybridTooltip surface="tooltip">
+                  <HybridTooltipTrigger
+                    render={<Button variant="outline" size="sm" />}
+                  >
+                    Desktop-only hint
+                  </HybridTooltipTrigger>
+                  <HybridTooltipContent side="bottom">
+                    Forced Tooltip Surface (never promotes to Popover).
+                  </HybridTooltipContent>
+                </HybridTooltip>
+
+                <HybridTooltip disabled>
+                  <HybridTooltipTrigger
+                    render={<Button variant="outline" size="sm" />}
+                  >
+                    Disabled tooltip
+                  </HybridTooltipTrigger>
+                  <HybridTooltipContent>
+                    Suppressed while disabled.
+                  </HybridTooltipContent>
+                </HybridTooltip>
+              </div>
               <Badge variant="secondary">Popover</Badge>
             </div>
             <p className="text-xs text-muted-foreground">
-              Always dual-modality (<code>surface=&quot;popover&quot;</code>):
-              opens on hover and click/tap on every device; dismisses on outside
-              tap or Escape.
+              Explicit overrides (<code>surface=&quot;popover&quot;</code>,{" "}
+              <code>surface=&quot;tooltip&quot;</code>, and{" "}
+              <code>disabled</code>): opens on hover and tap on Popover, stays
+              hover-only on Tooltip, or suppresses popup opening while keeping
+              the trigger clickable.
             </p>
           </div>
 
@@ -141,6 +178,32 @@ export function HybridTooltipDemo() {
                   <HybridTooltipContent>
                     Open the hybrid tooltip reference
                   </HybridTooltipContent>
+                </HybridActionTooltip>
+
+                <HybridActionTooltipTrigger
+                  handle={sharedHandle}
+                  payload={{ tip: "Copy permalink to clipboard" }}
+                  render={<Button variant="outline" size="sm" />}
+                >
+                  <CopyIcon data-icon="inline-start" aria-hidden="true" />
+                  Copy link
+                </HybridActionTooltipTrigger>
+
+                <HybridActionTooltipTrigger
+                  handle={sharedHandle}
+                  payload={{ tip: "Share with collaborators" }}
+                  render={<Button variant="outline" size="sm" />}
+                >
+                  <Share2Icon data-icon="inline-start" aria-hidden="true" />
+                  Share link
+                </HybridActionTooltipTrigger>
+
+                <HybridActionTooltip handle={sharedHandle}>
+                  {({ payload }) => (
+                    <HybridTooltipContent>
+                      {payload?.tip ?? "Action"}
+                    </HybridTooltipContent>
+                  )}
                 </HybridActionTooltip>
               </div>
               <Badge variant="outline">Tooltip (locked)</Badge>

@@ -92,11 +92,11 @@ jobs:
               docs_only="false"
             fi
 
-            if [[ "$file" =~ ^(registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(packages/time/|registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|\.github/workflows/) ]]; then
               registry_or_scripts="true"
             fi
 
-            if [[ "$file" =~ ^(registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard|bar-keyboard-behavior|navbar-toggleable)|registry/base/ui/pickers/(shared|time|datetime)/|registry/base/lib/pickers/|registry/base/examples/pickers/(time|datetime)/|registry/base/ui/foundation/(selection-commit|responsive-picker-frame)|registry/base/lib/selection-commit-core|tests/components/navigation/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(packages/time/|registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard|bar-keyboard-behavior|navbar-toggleable)|registry/base/ui/pickers/(shared|time|datetime)/|registry/base/lib/pickers/|registry/base/examples/pickers/(time|datetime)/|registry/base/ui/foundation/(selection-commit|responsive-picker-frame)|registry/base/lib/selection-commit-core|tests/components/navigation/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
               webkit_parity="true"
             fi
           done <<< "$CHANGED_FILES"
@@ -134,6 +134,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Build @shadcn-extended/time workspace package
+        run: pnpm time:build
 
       - name: Cache deslop-please binary
         id: cache-deslop
@@ -187,6 +190,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build @shadcn-extended/time workspace package
+        run: pnpm time:build
+
       - name: Resolve Playwright version
         id: playwright-version
         run: |
@@ -232,6 +238,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build @shadcn-extended/time workspace package
+        run: pnpm time:build
+
       - name: Build registry artifacts
         run: pnpm registry:build
 
@@ -272,6 +281,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Build @shadcn-extended/time workspace package
+        run: pnpm time:build
 
       - name: Resolve Playwright version
         id: playwright-version
@@ -322,6 +334,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Build @shadcn-extended/time workspace package
+        run: pnpm time:build
 
       - name: Verify multi-style CLI install fixtures
         run: pnpm verify:cli:multi-style

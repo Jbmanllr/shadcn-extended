@@ -5,7 +5,6 @@
   "description": "3-way responsive dialog adapting cleanly across Dialog (Native Surface), Drawer, and Sheet by Breakpoint, wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and detached handle support.",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
-    "button",
     "dialog",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/responsive-engine"

@@ -21,7 +21,10 @@ import {
   DatePickerTitleBase,
   DatePickerTriggerBase,
   DatePickerValueBase,
-  useDatePickerBase,
+  useDatePickerBaseActions,
+  useDatePickerBaseHook,
+  useDatePickerBaseMeta,
+  useDatePickerSelectionValue,
   type DatePickerActionBaseProps,
   type DatePickerCalendarSelectionProps,
   type DatePickerCloseBaseProps,
@@ -30,7 +33,9 @@ import {
   type DatePickerFooterBaseProps,
   type DatePickerFormValueFormat,
   type DatePickerHeaderBaseProps,
-  type DatePickerLocale,
+  type DatePickerHookBaseActions,
+  type DatePickerHookBaseMeta,
+  type DatePickerHookBaseState,
   type DatePickerPresetBaseProps,
   type DatePickerPresetsBaseProps,
   type DatePickerRootSharedProps,
@@ -41,62 +46,27 @@ import {
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   areDateRangesEqual,
-  useSelectionCommitContext,
-  type SelectionCommitMode,
-  type SelectionCommitSelectOptions,
 } from "@/components/ui/selection-commit"
 import {
   DATE_RANGE_DEFAULT_MONTHS,
   formatDateRangeValue,
   resolveDateRangePresetMonth,
-  type DatePickerSurface,
 } from "@/lib/date-picker-helpers"
-import { isValidDate } from "@/lib/datetime-helpers"
-import type { Breakpoint, EdgeDirection } from "@/lib/responsive-engine"
+import { isValidDate } from "@shadcn-extended/time/dst"
+import type { Breakpoint } from "@/lib/responsive-engine"
 
 export type { DatePickerFormValueFormat }
 
-export interface DateRangePickerHookState {
-  readonly value: DateRange | undefined
-  readonly committedValue: DateRange | undefined
+export interface DateRangePickerHookState extends DatePickerHookBaseState<
+  DateRange | undefined
+> {
   readonly isPartial: boolean
-  readonly open: boolean
-  readonly month: Date
-  readonly surface: DatePickerSurface
-  readonly edge: EdgeDirection | undefined
-  readonly mode: SelectionCommitMode
-  readonly isDirty: boolean
-  readonly isEmpty: boolean
-  readonly canCommit: boolean
-  readonly canClear: boolean
-  readonly canReset: boolean
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly invalid: boolean
 }
 
-export interface DateRangePickerHookActions {
-  readonly select: (
-    next: DateRange | undefined,
-    options?: SelectionCommitSelectOptions,
-  ) => void
-  readonly setValue: (next: DateRange | undefined) => void
-  readonly setMonth: (nextMonth: Date) => void
-  readonly clear: () => void
-  readonly reset: () => void
-  readonly commit: () => boolean
-  readonly discard: () => void
-  readonly cancel: () => void
-  readonly setOpen: (nextOpen: boolean) => void
-}
-
-export interface DateRangePickerHookMeta {
-  readonly id: string | undefined
-  readonly locale: DatePickerLocale
-  readonly timeZone: string | undefined
-  readonly today: Date
-}
+export type DateRangePickerHookActions = DatePickerHookBaseActions<
+  DateRange | undefined
+>
+export type DateRangePickerHookMeta = DatePickerHookBaseMeta
 
 export interface UseDateRangePickerResult {
   readonly state: DateRangePickerHookState
@@ -105,68 +75,21 @@ export interface UseDateRangePickerResult {
 }
 
 export function useDateRangePicker(): UseDateRangePickerResult {
-  const base = useDatePickerBase("range")
-  const commit = useSelectionCommitContext<DateRange | undefined>()
-
-  const activeRange = commit.state.value
+  const base = useDatePickerBaseHook("range")
+  const activeRange = base.state.value
   const isPartial =
     activeRange !== undefined &&
     isValidDate(activeRange.from) !== isValidDate(activeRange.to)
 
   const state = useMemo<DateRangePickerHookState>(
-    () => ({
-      value: commit.state.value,
-      committedValue: commit.state.committedValue,
-      isPartial,
-      open: base.state.open,
-      month: base.state.month,
-      surface: base.state.surface,
-      edge: base.state.edge,
-      mode: commit.state.mode,
-      isDirty: commit.state.isDirty,
-      isEmpty: commit.state.isEmpty,
-      canCommit: commit.state.canCommit,
-      canClear: commit.state.canClear,
-      canReset: commit.state.canReset,
-      disabled: base.state.disabled,
-      readOnly: base.state.readOnly,
-      required: base.state.required,
-      invalid: base.state.ariaInvalid,
-    }),
-    [base.state, commit.state, isPartial],
+    () => ({ ...base.state, isPartial }),
+    [base.state, isPartial],
   )
 
-  const actions = useMemo<DateRangePickerHookActions>(
-    () => ({
-      select: base.actions.select,
-      setValue: base.actions.setValue,
-      setMonth: base.actions.setMonth,
-      clear: base.actions.clear,
-      reset: base.actions.reset,
-      commit: base.actions.commit,
-      discard: base.actions.discard,
-      cancel: base.actions.cancel,
-      setOpen: base.actions.setOpen,
-    }),
-    [base.actions],
+  return useMemo(
+    () => ({ state, actions: base.actions, meta: base.meta }),
+    [base.actions, base.meta, state],
   )
-
-  const meta = useMemo<DateRangePickerHookMeta>(
-    () => ({
-      id: base.meta.id,
-      locale: base.state.locale,
-      timeZone: base.state.timeZone,
-      today: base.state.resolvedToday,
-    }),
-    [
-      base.meta.id,
-      base.state.locale,
-      base.state.resolvedToday,
-      base.state.timeZone,
-    ],
-  )
-
-  return useMemo(() => ({ state, actions, meta }), [actions, meta, state])
 }
 
 export interface ResponsiveDateRangePickerProps<
@@ -342,20 +265,21 @@ export function ResponsiveDateRangePickerCalendar({
   max,
   ...props
 }: ResponsiveDateRangePickerCalendarProps) {
-  const { state, actions } = useDatePickerBase("range")
-  const commit = useSelectionCommitContext<DateRange | undefined>()
+  const meta = useDatePickerBaseMeta("range")
+  const actions = useDatePickerBaseActions("range")
+  const selectedValue = useDatePickerSelectionValue("range")
 
-  const fromEpochMs = isValidDate(commit.state.value?.from)
-    ? commit.state.value.from.getTime()
+  const fromEpochMs = isValidDate(selectedValue?.from)
+    ? selectedValue.from.getTime()
     : undefined
-  const toEpochMs = isValidDate(commit.state.value?.to)
-    ? commit.state.value.to.getTime()
+  const toEpochMs = isValidDate(selectedValue?.to)
+    ? selectedValue.to.getTime()
     : undefined
 
   const selection = useMemo<DatePickerCalendarSelectionProps>(
     () => ({
       mode: "range",
-      required: state.required,
+      required: meta.required,
       selected:
         fromEpochMs !== undefined || toEpochMs !== undefined
           ? {
@@ -375,9 +299,9 @@ export function ResponsiveDateRangePickerCalendar({
       excludeDisabled,
       fromEpochMs,
       max,
+      meta.required,
       min,
       resetOnSelect,
-      state.required,
       toEpochMs,
     ],
   )

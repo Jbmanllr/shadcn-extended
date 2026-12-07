@@ -1,5 +1,8 @@
+import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+
+import { withMockedPopoverContent } from "../../../setup/popover-content-mock"
 
 import {
   TimeRangePicker,
@@ -37,16 +40,23 @@ import {
   TimeRangePickerRootBase,
   type UseTimeRangePickerResult,
 } from "@/components/ui/time-range-picker-base"
+import { enumerateGridTimes } from "@shadcn-extended/time/grid"
 import {
+  DEFAULT_TIME_RANGE_PICKER_LABELS,
   computeAppliedDurationRange,
   computeStickyDurationTarget,
   computeValidatedTimeRangeDuration,
   createTimeRangeGridSet,
+  deriveTimeRangeToGrid,
+  evaluateTimeRangeSlotState,
+  formatDuration,
   isCompleteTimeRangeValid,
+  parseTimeRangeParts,
   resolveBoundRangeTransition,
   resolveExternalRangeEnterAction,
+  resolveTimeRangeSlotDisplayMeta,
   resolveTwoClickSlotTransition,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/range"
 
 describe("TimeRangePicker Node SSR & contract", () => {
   it("renders Trigger, Value, Duration, dual 24h hidden proxies, and locale formatting in SSR", () => {
@@ -347,6 +357,25 @@ describe("TimeRangePicker Node SSR & contract", () => {
     const nowAnchor = nowHtml.match(/<a[^>]*href="#range-now"[^>]*>/)?.[0]
     expect(nowAnchor).toBeDefined()
     expect(nowAnchor).not.toContain('type="button"')
+
+    // Adapted TimeRangePickerNow keeps WCAG min-h-11 without overriding stock Button px-*
+    const adaptedNowHtml = renderToString(
+      <TimeRangePickerRootBase
+        defaultValue={{ from: "09:00", to: "10:00" }}
+        surface="drawer"
+        edge="bottom"
+      >
+        <TimeRangePickerPanel>
+          <TimeRangePickerNow />
+        </TimeRangePickerPanel>
+      </TimeRangePickerRootBase>,
+    )
+    const adaptedNowBtn = adaptedNowHtml.match(
+      /<button[^>]*data-slot="time-range-picker-now"[^>]*>/,
+    )?.[0]
+    expect(adaptedNowBtn).toBeDefined()
+    expect(adaptedNowBtn).toContain("min-h-11")
+    expect(adaptedNowBtn).not.toMatch(/(?<![:\w-])px-3(?![:\w-])/)
   })
 })
 
@@ -429,7 +458,6 @@ describe("TimeGrid pure range engine", () => {
       daySet.rules,
       { hour: 10, minute: 0, second: 0 },
       7200,
-      false,
     )
     expect(shifted).toEqual({ hour: 12, minute: 0, second: 0 })
 
@@ -438,7 +466,6 @@ describe("TimeGrid pure range engine", () => {
       daySet.rules,
       { hour: 16, minute: 0, second: 0 },
       7200,
-      false,
     )
     expect(clamped).toEqual({ hour: 17, minute: 0, second: 0 })
 
@@ -482,6 +509,146 @@ describe("TimeGrid pure range engine", () => {
     })
     expect(ovFree.nextRange).toEqual({ from: "12:00", to: null })
     expect(ovFree.clearedToByInvalidation).toBe(true)
+  })
+
+  it("rolls Sticky Duration across midnight (+1d) when allowOvernight is enabled, preserves same-day clamping when disabled, honors Overnight Window ceilings, and clamps maxDurationSeconds without wrap-back", () => {
+    // 1. Full-day 15m grid with allowOvernight: true -> 22:00-23:30 (5400s) -> from=23:00 rolls to 00:30 (+1d), then from=21:00 returns 22:30
+    const fullDayOvernight = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 15,
+      allowOvernight: true,
+    })
+    const rolledOver = resolveBoundRangeTransition({
+      currentRange: { from: "22:00", to: "23:30" },
+      bound: "from",
+      next: "23:00",
+      rules: fullDayOvernight.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: null,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(rolledOver.nextRange).toEqual({ from: "23:00", to: "00:30" })
+    expect(rolledOver.nextStickyDurationSeconds).toBe(5400)
+    expect(rolledOver.wasStickyShift).toBe(true)
+    expect(rolledOver.clearedToByInvalidation).toBe(false)
+
+    const backSameDay = resolveBoundRangeTransition({
+      currentRange: rolledOver.nextRange,
+      bound: "from",
+      next: "21:00",
+      rules: fullDayOvernight.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: rolledOver.nextStickyDurationSeconds,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(backSameDay.nextRange).toEqual({ from: "21:00", to: "22:30" })
+    expect(backSameDay.nextStickyDurationSeconds).toBe(5400)
+    expect(backSameDay.wasStickyShift).toBe(true)
+
+    // 2. Restoring retained stickyDurationSeconds when currentTo === null rolls across midnight
+    const restoredOvernight = resolveBoundRangeTransition({
+      currentRange: { from: "22:00", to: null },
+      bound: "from",
+      next: "23:00",
+      rules: fullDayOvernight.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: 5400,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(restoredOvernight.nextRange).toEqual({ from: "23:00", to: "00:30" })
+    expect(restoredOvernight.nextStickyDurationSeconds).toBe(5400)
+    expect(restoredOvernight.wasStickyShift).toBe(true)
+
+    // 3. Full-day 00:00..23:45 with allowOvernight: false -> clamps at 23:45 without crossing midnight and preserves target duration
+    const fullDaySameDay = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 15,
+      allowOvernight: false,
+    })
+    const clampedSameDay = resolveBoundRangeTransition({
+      currentRange: { from: "22:00", to: "23:30" },
+      bound: "from",
+      next: "23:00",
+      rules: fullDaySameDay.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: null,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(clampedSameDay.nextRange).toEqual({ from: "23:00", to: "23:45" })
+    expect(clampedSameDay.nextStickyDurationSeconds).toBe(5400)
+
+    const restoredSameDay = resolveBoundRangeTransition({
+      currentRange: clampedSameDay.nextRange,
+      bound: "from",
+      next: "21:00",
+      rules: fullDaySameDay.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: clampedSameDay.nextStickyDurationSeconds,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(restoredSameDay.nextRange).toEqual({ from: "21:00", to: "22:30" })
+    expect(restoredSameDay.nextStickyDurationSeconds).toBe(5400)
+
+    // 4. Explicit Overnight Window (22:00..02:00) crosses midnight inside window and clamps at 02:00 ceiling
+    const overnightWindow = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 30,
+      minKey: "22:00:00",
+      maxKey: "02:00:00",
+    })
+    expect(
+      computeStickyDurationTarget(
+        overnightWindow.rules,
+        { hour: 23, minute: 30, second: 0 },
+        3600,
+      ),
+    ).toEqual({ hour: 0, minute: 30, second: 0 })
+    expect(
+      computeStickyDurationTarget(
+        overnightWindow.rules,
+        { hour: 1, minute: 30, second: 0 },
+        3600,
+      ),
+    ).toEqual({ hour: 2, minute: 0, second: 0 })
+
+    // 5. allowOvernight: true + maxDurationSeconds clamps to lastEnabledTime (00:00), never wraps backward near from (23:15)
+    const overnightCapped = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 15,
+      allowOvernight: true,
+      maxDurationSeconds: 3600,
+    })
+    expect(
+      computeStickyDurationTarget(
+        overnightCapped.rules,
+        { hour: 23, minute: 0, second: 0 },
+        54_000,
+      ),
+    ).toEqual({ hour: 0, minute: 0, second: 0 })
+
+    // 6. Duration exceeding 24h ceiling clamps to lastEnabledTime instead of wrapping modulo 24h; negative/non-finite returns null
+    expect(
+      computeStickyDurationTarget(
+        fullDayOvernight.rules,
+        { hour: 23, minute: 0, second: 0 },
+        90_000,
+      ),
+    ).toEqual({ hour: 22, minute: 45, second: 0 })
+
+    for (const invalidTarget of [-1, -3600, Number.NaN, Infinity, -Infinity]) {
+      expect(
+        computeStickyDurationTarget(
+          fullDayOvernight.rules,
+          { hour: 23, minute: 0, second: 0 },
+          invalidTarget,
+        ),
+      ).toBeNull()
+    }
   })
 
   it("handles standalone 2-click Slots state machine, applyDuration, and external Enter actions", () => {
@@ -572,6 +739,170 @@ describe("TimeGrid pure range engine", () => {
     ).toEqual({ kind: "sync", from: "09:00", to: "10:30" })
   })
 
+  it("aligns standalone 2-click evaluateTimeRangeSlotState derivedDisabled with resolveTwoClickSlotTransition across all 5 grid configurations", () => {
+    const configs = [
+      {
+        name: "daytime maxDuration=2h",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 60,
+          minKey: "09:00:00",
+          maxKey: "17:00:00",
+          minDurationSeconds: 3600,
+          maxDurationSeconds: 7200,
+        },
+        openFroms: ["09:00", "13:00", "16:00"],
+      },
+      {
+        name: "daytime minDuration=2h > step=30m",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 30,
+          minKey: "09:00:00",
+          maxKey: "13:00:00",
+          minDurationSeconds: 7200,
+        },
+        openFroms: ["09:00", "10:00", "11:00"],
+      },
+      {
+        name: "full-day allowOvernight + maxDuration=4h",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 60,
+          allowOvernight: true,
+          maxDurationSeconds: 14_400,
+        },
+        openFroms: ["09:00", "22:00", "00:00"],
+      },
+      {
+        name: "overnight window 22:00..02:00 + maxDuration=2h",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 60,
+          minKey: "22:00:00",
+          maxKey: "02:00:00",
+          maxDurationSeconds: 7200,
+        },
+        openFroms: ["22:00", "23:00", "01:00"],
+      },
+      {
+        name: "daytime with base-disabled slot 11:00 + maxDuration=2h",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 60,
+          minKey: "09:00:00",
+          maxKey: "15:00:00",
+          maxDurationSeconds: 7200,
+          isTimeDisabled: (parts: { readonly hour: number }) =>
+            parts.hour === 11,
+        },
+        openFroms: ["09:00", "10:00"],
+      },
+    ]
+
+    let checked = 0
+    const mismatches: string[] = []
+
+    for (const cfg of configs) {
+      const set = createTimeRangeGridSet(cfg.opts)
+      const entries = enumerateGridTimes(set.baseGrid, {
+        includeDisabled: false,
+      })
+      for (const from of cfg.openFroms) {
+        const range = { from, to: null }
+        const rangeParts = parseTimeRangeParts(range)
+        const derivedToGrid = deriveTimeRangeToGrid(
+          set.rules,
+          rangeParts?.from ?? null,
+        )
+        for (const entry of entries) {
+          checked += 1
+          const slotState = evaluateTimeRangeSlotState({
+            value: entry.value,
+            parts: entry.parts,
+            entryIsNextDay: entry.isNextDay,
+            range,
+            rangeParts,
+            isOvernight: false,
+            derivedToGrid,
+            rules: set.rules,
+            isRangeDisabled: set.isRangeDisabled,
+            mode: "standalone",
+          })
+          const transition = resolveTwoClickSlotTransition({
+            currentRange: range,
+            clickedValue: entry.value,
+            rules: set.rules,
+            isRangeDisabled: set.isRangeDisabled,
+          })
+          if (slotState.derivedDisabled !== !transition.handled) {
+            mismatches.push(
+              `${cfg.name} from=${from} slot=${entry.value} (derivedDisabled=${String(slotState.derivedDisabled)}, handled=${String(transition.handled)})`,
+            )
+          }
+        }
+      }
+    }
+
+    expect(checked).toBe(153)
+    expect(mismatches).toEqual([])
+
+    // Explicit check on restart-only later slot (> maxDurationSeconds) vs unreachable tail slot
+    const maxSet = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 60,
+      minKey: "09:00:00",
+      maxKey: "17:00:00",
+      minDurationSeconds: 3600,
+      maxDurationSeconds: 7200,
+    })
+    const openRange = { from: "09:00", to: null }
+    const openRangeParts = parseTimeRangeParts(openRange)
+    const derivedTo = deriveTimeRangeToGrid(
+      maxSet.rules,
+      openRangeParts?.from ?? null,
+    )
+
+    const restartSlot = evaluateTimeRangeSlotState({
+      value: "12:00",
+      parts: { hour: 12, minute: 0, second: 0 },
+      entryIsNextDay: false,
+      range: openRange,
+      rangeParts: openRangeParts,
+      isOvernight: false,
+      derivedToGrid: derivedTo,
+      rules: maxSet.rules,
+      isRangeDisabled: maxSet.isRangeDisabled,
+      mode: "standalone",
+    })
+    expect(restartSlot.derivedDisabled).toBe(false)
+    expect(restartSlot.durationSeconds).toBeNull()
+    expect(
+      resolveTimeRangeSlotDisplayMeta({
+        state: restartSlot,
+        mode: "standalone",
+        granularity: "minute",
+        formatDuration,
+        labels: DEFAULT_TIME_RANGE_PICKER_LABELS,
+      }).durationLabel,
+    ).toBeNull()
+
+    const unreachableTail = evaluateTimeRangeSlotState({
+      value: "17:00",
+      parts: { hour: 17, minute: 0, second: 0 },
+      entryIsNextDay: false,
+      range: openRange,
+      rangeParts: openRangeParts,
+      isOvernight: false,
+      derivedToGrid: derivedTo,
+      rules: maxSet.rules,
+      isRangeDisabled: maxSet.isRangeDisabled,
+      mode: "standalone",
+    })
+    expect(unreachableTail.derivedDisabled).toBe(true)
+    expect(unreachableTail.durationSeconds).toBeNull()
+  })
+
   it("applies 2-row CSS grid stacking, adapted flex containment, TabsList margins, and justify-start on TimeRangePicker (QA-T1, QA-J1, QA-J2, QA-T8, QA-J11)", () => {
     const html = renderToString(
       <TimeRangePickerRootBase
@@ -656,7 +987,7 @@ describe("TimeGrid pure range engine", () => {
     const nowTag = html.match(
       /<button[^>]*data-slot="time-range-picker-now"[^>]*>/,
     )?.[0]
-    expect(nowTag).toContain('data-time-picker-discard-input=""')
+    expect(nowTag).toContain('data-selection-commit-discard-input=""')
 
     // Non-representable 90,000 s duration preset is disabled
     const preset25h = html.match(
@@ -672,5 +1003,171 @@ describe("TimeGrid pure range engine", () => {
     expect(toPanelTag).not.toMatch(/\shidden(?:=""|\s|>)/)
     expect(toPanelTag).toContain('data-hidden=""')
     expect(toPanelTag).toContain("inert")
+  })
+
+  it("prevents dual-proxy TimeRangePicker from colliding on outer Field.Root name while applying overflow-safe sr-only sizing", () => {
+    const unownedHtml = renderToString(
+      <Field.Root name="meetingRange">
+        <TimeRangePicker defaultValue={{ from: "09:00", to: "10:00" }} />
+      </Field.Root>,
+    )
+    expect(unownedHtml).not.toContain('name="meetingRange"')
+    expect(unownedHtml).not.toContain("<input")
+
+    const html = renderToString(
+      <Field.Root name="meetingRange">
+        <TimeRangePicker
+          startName="startTime"
+          endName="endTime"
+          defaultValue={{ from: "09:00", to: "10:00" }}
+        />
+      </Field.Root>,
+    )
+
+    expect(html).not.toContain('name="meetingRange"')
+    for (const slot of [
+      "time-range-picker-field-from",
+      "time-range-picker-field-to",
+    ]) {
+      const tag =
+        html.match(new RegExp(`<input[^>]*data-slot="${slot}"[^>]*>`))?.[0] ??
+        ""
+      expect(tag).toBeTruthy()
+      expect(tag).toContain("top-0 left-0 size-px border-0 p-0")
+      expect(tag).not.toMatch(/\bw-full\b/)
+    }
+  })
+
+  it("defaults type=button on native TimeRangePickerNow, omits type on custom non-button render, and recognizes aria-invalid spelling", () => {
+    const html = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "10:00" }}
+        aria-invalid="spelling"
+      >
+        <TimeRangePickerTrigger>Pick range</TimeRangePickerTrigger>
+        <TimeRangePickerPanel>
+          <TimeRangePickerNow />
+          <TimeRangePickerNow
+            render={<span data-kind="range-span" />}
+            nativeButton={false}
+          />
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    const defaultNowTag = html.match(
+      /<button[^>]*data-slot="time-range-picker-now"[^>]*>/,
+    )?.[0]
+    expect(defaultNowTag).toContain('type="button"')
+
+    const customSpanTag = html.match(
+      /<span[^>]*data-kind="range-span"[^>]*>/,
+    )?.[0]
+    expect(customSpanTag).toBeDefined()
+    expect(customSpanTag).not.toContain("type=")
+
+    const triggerTag = html.match(
+      /<button[^>]*data-time-range-picker-part="trigger"[^>]*>/,
+    )?.[0]
+    expect(triggerTag).toContain('data-invalid=""')
+    expect(triggerTag).toContain('aria-invalid="true"')
+  })
+
+  it("preserves Base UI function-form className on TimeRangePickerContent without cn() silent drop", async () => {
+    await withMockedPopoverContent(async ({ renderedPopups }) => {
+      const {
+        TimeRangePicker: IsolatedRangePicker,
+        TimeRangePickerContent: IsolatedRangeContent,
+      } = await import("@/components/ui/time-range-picker")
+      renderToString(
+        <IsolatedRangePicker defaultOpen>
+          <IsolatedRangeContent
+            className={(state) => (state.open ? "trp-fn-open" : "")}
+          >
+            Body
+          </IsolatedRangeContent>
+        </IsolatedRangePicker>,
+      )
+      expect(renderedPopups).toHaveLength(1)
+      expect(renderedPopups[0]).toContain("overflow-x-auto")
+      expect(renderedPopups[0]).toContain("trp-fn-open")
+    })
+  })
+
+  it("exposes data-required and role-gated aria-required on TimeRangePickerTrigger, forwards root ARIA props, and gives paired inline clock triggers distinct accessible names", () => {
+    const html = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "10:30" }}
+        required
+        aria-label="Working hours"
+        aria-describedby="working-hours-hint"
+      >
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue />
+        </TimeRangePickerTrigger>
+        <TimeRangePickerTrigger bound="to" role="combobox">
+          <TimeRangePickerValue bound="to" />
+        </TimeRangePickerTrigger>
+        <TimeRangePickerInput bound="from" />
+        <TimeRangePickerInput bound="to" />
+        <TimeRangePickerContent>
+          <TimeRangePickerSlots />
+        </TimeRangePickerContent>
+      </TimeRangePicker>,
+    )
+
+    // Default button trigger: data-required="", no aria-required (WAI-ARIA 1.2 / axe aria-allowed-attr)
+    const buttonTrigger = html.match(
+      /<button[^>]*data-time-range-picker-part="trigger"(?![^>]*role="combobox")[^>]*>/,
+    )?.[0]
+    expect(buttonTrigger).toBeDefined()
+    expect(buttonTrigger).toContain('data-required=""')
+    expect(buttonTrigger).not.toContain("aria-required=")
+    expect(buttonTrigger).toContain('aria-label="Working hours"')
+    expect(buttonTrigger).toContain('aria-describedby="working-hours-hint"')
+
+    // Role allowing aria-required (combobox): emits both data-required="" and aria-required="true"
+    const comboboxTrigger = html.match(/<button[^>]*role="combobox"[^>]*>/)?.[0]
+    expect(comboboxTrigger).toBeDefined()
+    expect(comboboxTrigger).toContain('data-required=""')
+    expect(comboboxTrigger).toContain('aria-required="true"')
+
+    // Paired Start and End inline clock triggers have distinct accessible names
+    const fromClockTrigger = html.match(
+      /<button[^>]*data-slot="time-range-picker-input-trigger"[^>]*data-bound="from"[^>]*>/,
+    )?.[0]
+    const toClockTrigger = html.match(
+      /<button[^>]*data-slot="time-range-picker-input-trigger"[^>]*data-bound="to"[^>]*>/,
+    )?.[0]
+    expect(fromClockTrigger).toBeDefined()
+    expect(toClockTrigger).toBeDefined()
+    expect(fromClockTrigger).toContain('aria-label="Open time picker (Start)"')
+    expect(toClockTrigger).toContain('aria-label="Open time picker (End)"')
+  })
+
+  it("renders intermediate in-range TimeRangePickerSlots with semantic primary-tinted contrast tokens and zero manual dark: overrides", () => {
+    const html = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "11:00" }}
+        min="09:00"
+        max="12:00"
+        minuteStep={60}
+      >
+        <TimeRangePickerPanel aria-label="Range slots contrast">
+          <TimeRangePickerSlots />
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    const middleSlot = html.match(
+      /<button[^>]*data-slot="time-range-picker-slot"[^>]*data-range-middle=""[^>]*>/,
+    )?.[0]
+    expect(middleSlot).toBeDefined()
+    expect(middleSlot).toContain("bg-primary/15")
+    expect(middleSlot).toContain("border-primary/25")
+    expect(middleSlot).toContain("text-foreground")
+    expect(middleSlot).toContain("hover:bg-primary/20")
+    expect(middleSlot).not.toContain("bg-muted")
+    expect(middleSlot).not.toMatch(/\bdark:(?:bg|border|text)-/)
   })
 })

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { createRef } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { ResponsiveActionBarDemo } from "../../../registry/base/examples/navigation/responsive-action-bar-demo"
 
@@ -43,7 +43,10 @@ import {
 } from "@/components/ui/responsive-action-bar"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {
+  OverlaySlotsProvider,
   ResponsiveOverlayProvider,
+  createOverlayChangeEventDetails,
+  useResponsiveOverlayActions,
   type ResponsiveOverlayContextValue,
   type ResponsiveOverlayPrimitiveActions,
 } from "@/components/ui/responsive-overlay"
@@ -82,7 +85,17 @@ describe("ResponsiveActionBar SSR", () => {
     // Wraps stock Badge (group/badge + data-variant="secondary")
     expect(html).toContain("group/badge")
     expect(html).toContain('data-variant="secondary"')
-    expect(html).toContain('role="status"')
+    // Single polite status region lives solely on the persistent root live region (CODING_STANDARDS.md §3)
+    expect(html.match(/role="status"/g)).toHaveLength(1)
+    expect(html.match(/aria-live="polite"/g)).toHaveLength(1)
+    const countTag =
+      /<span [^>]*data-slot="responsive-action-bar-count"[^>]*>/.exec(
+        html,
+      )?.[0] ?? ""
+    expect(countTag).not.toBe("")
+    expect(countTag).not.toContain('role="status"')
+    expect(countTag).not.toContain("aria-live=")
+    expect(countTag).not.toContain("aria-atomic=")
     expect(html).toContain("3 selected")
     expect(html).toContain('aria-label="Clear selection"')
     expect(html).toContain("Archive")
@@ -251,9 +264,16 @@ describe("ResponsiveActionBar SSR", () => {
     expect(closedBarHtml).toContain('aria-live="polite"')
     expect(closedBarHtml).toContain('aria-atomic="true"')
 
-    // Demo renders cleanly on SSR
+    // Demo renders cleanly on SSR with Link, Input, and aria-hidden decorative icons
     const demoHtml = renderToString(<ResponsiveActionBarDemo />)
     expect(demoHtml).toContain("Selected")
+    expect(demoHtml).toContain('data-slot="responsive-action-bar-link"')
+    expect(demoHtml).toContain('data-slot="responsive-action-bar-input"')
+    const demoSvgs = demoHtml.match(/<svg\b[^>]*>/g) ?? []
+    expect(demoSvgs.length).toBeGreaterThan(0)
+    for (const svgTag of demoSvgs) {
+      expect(svgTag).toContain('aria-hidden="true"')
+    }
   })
 
   it("propagates disabled and loopFocus on Overflow across drawer and sheet, omits redundant aria-label when aria-labelledby is set, and drops legacy computeActionBarKeyboardInset export", () => {
@@ -322,18 +342,24 @@ describe("ResponsiveActionBar SSR", () => {
     expect([validSheetProps, invalidSheetProps]).toBeDefined()
   })
 
-  it("supports announcements={false} to suppress the live region on SSR", () => {
+  it("supports announcements={false} to suppress every live region on SSR even when ResponsiveActionBarCount is rendered", () => {
     const suppressedHtml = renderToString(
       <ResponsiveActionBar open announcements={false}>
         <ResponsiveActionBarContent>
+          <ResponsiveActionBarSelection>
+            <ResponsiveActionBarCount>3 selected</ResponsiveActionBarCount>
+            <ResponsiveActionBarClear />
+          </ResponsiveActionBarSelection>
           <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
         </ResponsiveActionBarContent>
       </ResponsiveActionBar>,
     )
+    expect(suppressedHtml).toContain('data-slot="responsive-action-bar-count"')
     expect(suppressedHtml).not.toContain(
       'data-slot="responsive-action-bar-live-region"',
     )
     expect(suppressedHtml).not.toContain('role="status"')
+    expect(suppressedHtml).not.toContain("aria-live=")
   })
 
   it("guards Overflow Trigger and Content when rendered outside ResponsiveActionBarOverflow (even inside ResponsiveActionBar)", () => {
@@ -447,5 +473,239 @@ describe("ResponsiveActionBar SSR", () => {
     expect(manifest.dependencies ?? []).not.toContain(
       "class-variance-authority",
     )
+  })
+
+  it("lets consumer cn() utilities override ResponsiveActionBarContent position/anchor offsets without high-specificity data-[position]:data-[anchor] selectors", () => {
+    const html = renderToString(
+      <ResponsiveActionBar open>
+        <ResponsiveActionBarContent className="bottom-8 max-w-md">
+          <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+        </ResponsiveActionBarContent>
+      </ResponsiveActionBar>,
+    )
+
+    const barTag =
+      /<div [^>]*data-slot="responsive-action-bar-content"[^>]*>/.exec(
+        html,
+      )?.[0] ?? ""
+    expect(barTag).toContain('data-position="fixed"')
+    expect(barTag).toContain('data-anchor="bottom"')
+    expect(barTag).toContain("bottom-8")
+    expect(barTag).toContain("max-w-md")
+    expect(barTag).not.toContain("data-[position=fixed]:data-[anchor=bottom]:")
+    expect(barTag).not.toContain("bottom-[calc(")
+    expect(barTag).not.toContain("max-w-[calc(100vw-1.5rem)]")
+  })
+
+  it("wires useDrilldownController from responsive-drilldown, declares manifest deps, and avoids hardcoded pe-12/pe-8 close clearance in core", () => {
+    const repoRoot = resolve(import.meta.dirname, "../../..")
+    const manifest = JSON.parse(
+      readFileSync(
+        resolve(
+          repoRoot,
+          "registry/base/ui/navigation/responsive-action-bar.manifest.json",
+        ),
+        "utf8",
+      ),
+    ) as { readonly registryDependencies: readonly string[] }
+
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/shadcn-extended/responsive-drilldown",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/shadcn-extended/react-utils",
+    )
+
+    const barSource = readFileSync(
+      resolve(
+        repoRoot,
+        "registry/base/ui/navigation/responsive-action-bar.tsx",
+      ),
+      "utf8",
+    )
+    expect(barSource).not.toContain("useActionSheetDrilldownController")
+    expect(barSource).toContain("@/components/ui/responsive-drilldown")
+
+    const coreSource = readFileSync(
+      resolve(
+        repoRoot,
+        "registry/base/ui/navigation/responsive-action-bar-core.tsx",
+      ),
+      "utf8",
+    )
+    expect(coreSource).not.toMatch(/["']pe-(?:12|8)["']/)
+    expect(coreSource).not.toContain("ResponsiveActionBarSlotsContext")
+  })
+
+  it("renders adapted Title/Description under shared OverlaySlotsProvider and preserves standard provider error outside ResponsiveActionBar", () => {
+    const sheetLeadingHtml = renderToString(
+      <ResponsiveActionBar
+        open
+        responsive={{ base: { surface: "sheet", edge: "right" } }}
+      >
+        <OverlaySlotsProvider showCloseButton={true}>
+          <ResponsiveActionBarTitle>Selected items</ResponsiveActionBarTitle>
+          <ResponsiveActionBarDescription>
+            Choose a bulk action.
+          </ResponsiveActionBarDescription>
+        </OverlaySlotsProvider>
+      </ResponsiveActionBar>,
+    )
+    expect(sheetLeadingHtml).toContain('data-slot="sheet-title"')
+    expect(sheetLeadingHtml).toContain("Selected items")
+    expect(sheetLeadingHtml).toContain('data-slot="sheet-description"')
+    expect(sheetLeadingHtml).toContain("Choose a bulk action.")
+
+    expect(() =>
+      renderToString(
+        <ResponsiveActionBarAction>Orphan</ResponsiveActionBarAction>,
+      ),
+    ).toThrow(
+      "ResponsiveActionBar parts must be used within <ResponsiveActionBar>.",
+    )
+  })
+
+  it("forces Overflow closed when disabled (self or parent bar), vetoes open requests, threads isOpenControlled, and renders native dropdown content via NativeMenuContentSurface", () => {
+    const captured: {
+      onOpenChange:
+        | ReturnType<
+            typeof useResponsiveOverlayActions
+          >["actions"]["onOpenChange"]
+        | null
+    } = { onOpenChange: null }
+    function OverflowStateProbe({
+      capture,
+    }: {
+      readonly capture?: (
+        fn: ReturnType<
+          typeof useResponsiveOverlayActions
+        >["actions"]["onOpenChange"],
+      ) => void
+    }) {
+      const { state } = useResponsiveMenu()
+      const { actions } = useResponsiveOverlayActions()
+      capture?.(actions.onOpenChange)
+      return (
+        <output
+          data-open={String(state.open)}
+          data-controlled={String(state.isOpenControlled)}
+        />
+      )
+    }
+
+    // Controlled open + disabled on native dropdown must resolve effectiveOpen = false
+    const controlledDisabledHtml = renderToString(
+      <ResponsiveActionBar open>
+        <ResponsiveActionBarContent>
+          <ResponsiveActionBarOverflow open disabled>
+            <OverflowStateProbe />
+            <ResponsiveActionBarOverflowTrigger />
+          </ResponsiveActionBarOverflow>
+        </ResponsiveActionBarContent>
+      </ResponsiveActionBar>,
+    )
+    expect(controlledDisabledHtml).toContain(
+      'data-open="false" data-controlled="true"',
+    )
+    expect(controlledDisabledHtml).toContain('aria-expanded="false"')
+
+    // Controller receives disabled=true so imperative open requests are canceled
+    const onOpenChangeSpy = vi.fn()
+    renderToString(
+      <ResponsiveActionBar open disabled>
+        <ResponsiveActionBarContent>
+          <ResponsiveActionBarOverflow
+            defaultOpen
+            onOpenChange={onOpenChangeSpy}
+          >
+            <OverflowStateProbe
+              capture={(fn) => {
+                captured.onOpenChange = fn
+              }}
+            />
+            <ResponsiveActionBarOverflowTrigger />
+          </ResponsiveActionBarOverflow>
+        </ResponsiveActionBarContent>
+      </ResponsiveActionBar>,
+    )
+    const openDetails = createOverlayChangeEventDetails({
+      reason: "trigger-press",
+    })
+    expect(captured.onOpenChange).not.toBeNull()
+    captured.onOpenChange!(true, openDetails)
+    expect(openDetails.isCanceled).toBe(true)
+    expect(onOpenChangeSpy).not.toHaveBeenCalled()
+
+    // Uncontrolled defaultOpen with disabled parent bar starts closed
+    const inheritedDisabledHtml = renderToString(
+      <ResponsiveActionBar open disabled>
+        <ResponsiveActionBarContent>
+          <ResponsiveActionBarOverflow defaultOpen>
+            <OverflowStateProbe />
+            <ResponsiveActionBarOverflowTrigger />
+          </ResponsiveActionBarOverflow>
+        </ResponsiveActionBarContent>
+      </ResponsiveActionBar>,
+    )
+    expect(inheritedDisabledHtml).toContain(
+      'data-open="false" data-controlled="false"',
+    )
+    expect(inheritedDisabledHtml).toContain('aria-expanded="false"')
+
+    // Native dropdown Content delegates through NativeMenuContentSurface (w-auto + reduced motion)
+    let capturedContentClassName: string | undefined
+    function InspectDropdownContent() {
+      const element = ResponsiveActionBarOverflowContent({
+        className: "custom-overflow",
+        children: (
+          <ResponsiveActionBarOverflowItem>
+            Export
+          </ResponsiveActionBarOverflowItem>
+        ),
+      }) as React.ReactElement<{
+        readonly as?: unknown
+        readonly className?: string
+      }>
+      if (typeof element.type === "function") {
+        const inner = (
+          element.type as (
+            props: Record<string, unknown>,
+          ) => React.ReactElement<{
+            readonly className?: string
+          }>
+        )(element.props as Record<string, unknown>)
+        capturedContentClassName = inner.props.className
+      } else {
+        capturedContentClassName = element.props.className
+      }
+      return null
+    }
+    renderToString(
+      <ResponsiveActionBar open>
+        <ResponsiveActionBarContent>
+          <ResponsiveActionBarOverflow open>
+            <InspectDropdownContent />
+          </ResponsiveActionBarOverflow>
+        </ResponsiveActionBarContent>
+      </ResponsiveActionBar>,
+    )
+    expect(capturedContentClassName).toContain("w-auto")
+    expect(capturedContentClassName).toContain("motion-reduce:animate-none")
+    expect(capturedContentClassName).toContain("custom-overflow")
+
+    // Reuses ResponsiveAdaptedMenuRoot, NativeMenuContentSurface, and split overlay hooks on Trigger
+    const repoRoot = resolve(import.meta.dirname, "../../..")
+    const barSource = readFileSync(
+      resolve(
+        repoRoot,
+        "registry/base/ui/navigation/responsive-action-bar.tsx",
+      ),
+      "utf8",
+    )
+    expect(barSource).toContain("ResponsiveAdaptedMenuRoot")
+    expect(barSource).toContain("NativeMenuContentSurface")
+    expect(barSource).toContain("setOverflowOpen(overflowId, effectiveOpen)")
+    expect(barSource).not.toContain("<ResponsiveOverlayProvider")
+    expect(barSource).not.toContain("<ResponsiveAdaptedOverlayRoot")
   })
 })

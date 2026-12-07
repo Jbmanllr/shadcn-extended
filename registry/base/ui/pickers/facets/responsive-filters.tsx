@@ -3,9 +3,9 @@
 import {
   use,
   useCallback,
-  useId,
   useMemo,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
   type Ref,
 } from "react"
@@ -15,7 +15,7 @@ import { cn } from "cn"
 import { ListFilterIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ActionSheetDrilldownProvider } from "@/components/ui/responsive-action-sheet"
+import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
 import {
   ResponsiveFiltersContentMetaContext,
   ResponsiveFiltersTitlePresenceContext,
@@ -34,6 +34,8 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
+  useResponsiveOverlayActions,
+  useSyncedRenderElementId,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
@@ -69,6 +71,33 @@ import {
 const LIST_FILTER_ICON = (
   <ListFilterIcon aria-hidden="true" data-icon="inline-start" />
 )
+
+const FILTERS_TRIGGER_COARSE_CLASS =
+  "relative any-pointer-coarse:after:absolute any-pointer-coarse:after:top-1/2 any-pointer-coarse:after:left-1/2 any-pointer-coarse:after:size-full any-pointer-coarse:after:min-h-11 any-pointer-coarse:after:min-w-11 any-pointer-coarse:after:-translate-x-1/2 any-pointer-coarse:after:-translate-y-1/2 any-pointer-coarse:after:content-['']"
+
+type FiltersTriggerButtonVariant = ComponentProps<typeof Button>["variant"]
+type FiltersTriggerButtonSize = ComponentProps<typeof Button>["size"]
+
+const DEFAULT_FILTERS_TRIGGER_BUTTON: ReactElement = (
+  <Button type="button" variant="outline" size="lg" />
+)
+
+const FILTERS_TRIGGER_BUTTON_CACHE = new Map<string, ReactElement>([
+  ["outline:lg", DEFAULT_FILTERS_TRIGGER_BUTTON],
+])
+
+function getFiltersTriggerButton(
+  variant: FiltersTriggerButtonVariant,
+  size: FiltersTriggerButtonSize,
+): ReactElement {
+  const key = `${variant ?? ""}:${size ?? ""}`
+  let element = FILTERS_TRIGGER_BUTTON_CACHE.get(key)
+  if (element === undefined) {
+    element = <Button type="button" variant={variant} size={size} />
+    FILTERS_TRIGGER_BUTTON_CACHE.set(key, element)
+  }
+  return element
+}
 
 export {
   areFilterRecordsEqual,
@@ -149,7 +178,7 @@ export function ResponsiveFiltersCount({
       variant={variant}
       data-filters-part="count"
       data-scope={scope}
-      className={cn("rounded-sm font-normal tabular-nums", className)}
+      className={cn("tabular-nums", className)}
       {...props}
     >
       {format ? (
@@ -217,8 +246,8 @@ export function ResponsiveFiltersTrigger({
     selectTriggerSnapshot,
     areTriggerSnapshotsEqual,
   )
-  const overlayContext = useResponsiveOverlay<ResponsiveFiltersSurface>()
-  const { setTriggerElement } = overlayContext.actions
+  const { actions: overlayActions } = useResponsiveOverlayActions()
+  const { setTriggerElement } = overlayActions
 
   const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
     setTriggerElement,
@@ -260,22 +289,7 @@ export function ResponsiveFiltersTrigger({
     )
   }
 
-  const buttonElement = (
-    <Button
-      type="button"
-      variant={variant}
-      size={size}
-      disabled={disabled}
-      data-slot="responsive-filters-trigger"
-      data-surface={surface}
-      {...sharedDataAttrs}
-      className={cn(
-        "relative any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-y-1 any-pointer-coarse:after:inset-x-0",
-        className,
-      )}
-      {...props}
-    />
-  )
+  const buttonRenderElement = getFiltersTriggerButton(variant, size)
 
   return (
     <ResponsiveAdaptedOverlayTrigger
@@ -284,7 +298,11 @@ export function ResponsiveFiltersTrigger({
       edge={edge}
       disabled={disabled}
       nativeButton={nativeButton}
-      render={buttonElement}
+      data-slot="responsive-filters-trigger"
+      {...sharedDataAttrs}
+      className={cn(FILTERS_TRIGGER_COARSE_CLASS, className)}
+      render={buttonRenderElement}
+      {...props}
     >
       {content}
     </ResponsiveAdaptedOverlayTrigger>
@@ -373,8 +391,19 @@ export function ResponsiveFiltersContent({
     [resolvedShowCloseButton],
   )
 
-  const barAriaLabel =
-    ariaLabelProp ?? (ariaLabelledByProp !== undefined ? undefined : "Filters")
+  const fallbackAriaLabel =
+    ariaLabelProp ??
+    (ariaLabelledByProp !== undefined || (surface !== "bar" && hasTitle)
+      ? undefined
+      : "Filters")
+  const contentAriaProps = {
+    ...(fallbackAriaLabel !== undefined
+      ? { "aria-label": fallbackAriaLabel }
+      : {}),
+    ...(ariaLabelledByProp !== undefined
+      ? { "aria-labelledby": ariaLabelledByProp }
+      : {}),
+  }
 
   if (surface === "bar") {
     return (
@@ -382,12 +411,7 @@ export function ResponsiveFiltersContent({
         <div
           ref={ref}
           role="group"
-          {...(barAriaLabel !== undefined
-            ? { "aria-label": barAriaLabel }
-            : {})}
-          {...(ariaLabelledByProp !== undefined
-            ? { "aria-labelledby": ariaLabelledByProp }
-            : {})}
+          {...contentAriaProps}
           data-slot="responsive-filters-content"
           data-filters-content=""
           data-surface="bar"
@@ -399,18 +423,6 @@ export function ResponsiveFiltersContent({
         </div>
       </ResponsiveFiltersContentMetaContext>
     )
-  }
-
-  const adaptedFallbackAriaLabel =
-    ariaLabelProp ??
-    (ariaLabelledByProp !== undefined || hasTitle ? undefined : "Filters")
-  const adaptedAriaProps = {
-    ...(adaptedFallbackAriaLabel !== undefined
-      ? { "aria-label": adaptedFallbackAriaLabel }
-      : {}),
-    ...(ariaLabelledByProp !== undefined
-      ? { "aria-labelledby": ariaLabelledByProp }
-      : {}),
   }
 
   if (surface === "drawer") {
@@ -429,7 +441,7 @@ export function ResponsiveFiltersContent({
           warnMissingAccessibleName={false}
           innerDataSlot="responsive-filters-inner"
           innerClassName={innerClassName}
-          {...adaptedAriaProps}
+          {...contentAriaProps}
           data-filters-content=""
           data-mode={mode}
           className={cn("gap-0 overflow-hidden p-0", className)}
@@ -465,13 +477,13 @@ export function ResponsiveFiltersContent({
         warnMissingAccessibleName={false}
         innerDataSlot="responsive-filters-inner"
         innerClassName={innerClassName}
-        {...adaptedAriaProps}
+        {...contentAriaProps}
         data-filters-content=""
         data-mode={mode}
         className={cn("gap-0 overflow-hidden p-0", className)}
         {...props}
       >
-        <ActionSheetDrilldownProvider
+        <DrilldownProvider
           controlledSectionId={activeFacet}
           onRootSectionChange={internal.handleSheetRootSectionChange}
           controller={internal.drilldownController}
@@ -486,7 +498,7 @@ export function ResponsiveFiltersContent({
           >
             {children}
           </ResponsivePickerFrame>
-        </ActionSheetDrilldownProvider>
+        </DrilldownProvider>
       </ResponsiveSheetContentShell>
     </ResponsiveFiltersContentMetaContext>
   )
@@ -537,13 +549,12 @@ export function ResponsiveFiltersHeader({
     <ResponsiveAdaptedOverlayHeader
       surface={surface}
       edge={edge}
+      clearCloseButton={contentMeta.showCloseButton}
       data-filters-part="header"
-      data-has-close={contentMeta.showCloseButton ? "" : undefined}
       className={cn(
         "border-b border-border",
-        contentMeta.showCloseButton && "pe-12",
         surface === "drawer" &&
-          "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left",
+          "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-start",
         className,
       )}
       {...props}
@@ -555,6 +566,8 @@ export type ResponsiveFiltersTitleProps = DialogPrimitive.Title.Props
 
 export function ResponsiveFiltersTitle({
   id: idProp,
+  render,
+  ref,
   className,
   ...props
 }: ResponsiveFiltersTitleProps) {
@@ -563,16 +576,24 @@ export function ResponsiveFiltersTitle({
     areSurfaceEdgeSnapshotsEqual,
   )
   const { registerTitle } = useResponsiveFiltersInternal()
-  const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
   const isBar = surface === "bar"
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id: idProp,
+    ref,
+    ready: !isBar,
+  })
 
   useIsomorphicLayoutEffect(() => {
     if (isBar) {
       return
     }
-    return registerTitle(resolvedId)
-  }, [isBar, registerTitle, resolvedId])
+    return registerTitle(syncedId)
+  }, [isBar, registerTitle, syncedId])
 
   if (isBar) {
     return null
@@ -582,7 +603,9 @@ export function ResponsiveFiltersTitle({
     <ResponsiveAdaptedOverlayTitle
       surface={surface}
       edge={edge}
-      id={resolvedId}
+      ref={mergedRef}
+      id={fallbackId}
+      render={render}
       data-filters-part="title"
       className={className}
       {...props}
@@ -700,31 +723,12 @@ export interface ResponsiveFiltersItemProps<
   readonly children: ReactNode
 }
 
-interface ItemSurfaceSnapshot {
-  readonly surface: ResponsiveFiltersSurface
-  readonly edge: EdgeDirection | undefined
-}
-
-function areItemSurfaceSnapshotsEqual(
-  a: ItemSurfaceSnapshot,
-  b: ItemSurfaceSnapshot,
-): boolean {
-  return a.surface === b.surface && a.edge === b.edge
-}
-
-function selectItemSurfaceSnapshot(
-  state: ResponsiveFiltersState,
-): ItemSurfaceSnapshot {
-  return {
-    surface: state.surface,
-    edge: state.edge,
-  }
-}
-
-export function ResponsiveFiltersItem<
+function AdaptedResponsiveFiltersItem<
   TFilters extends FilterRecord = FilterRecord,
   K extends Extract<keyof TFilters, string> = Extract<keyof TFilters, string>,
 >({
+  surface,
+  edge,
   name,
   title,
   icon,
@@ -732,14 +736,12 @@ export function ResponsiveFiltersItem<
   activeCount: activeCountProp,
   summary,
   initialFocusTargetRef,
-  barContent,
   className,
   children,
-}: ResponsiveFiltersItemProps<TFilters, K>) {
-  const { surface, edge } = useResponsiveFiltersSelector(
-    selectItemSurfaceSnapshot,
-    areItemSurfaceSnapshotsEqual,
-  )
+}: Omit<ResponsiveFiltersItemProps<TFilters, K>, "barContent"> & {
+  readonly surface: "drawer" | "sheet"
+  readonly edge: EdgeDirection | undefined
+}) {
   const { HubFacetShell } = useResponsiveFiltersMeta<TFilters>()
   const sliceOptions = useMemo(
     () => (emptyValue !== undefined ? { emptyValue } : undefined),
@@ -750,24 +752,6 @@ export function ResponsiveFiltersItem<
   const resolvedCount = activeCountProp ?? countFilterSlice(sliceValue)
   const resolvedSummary =
     typeof summary === "function" ? summary(sliceValue) : summary
-
-  if (surface === "bar") {
-    return (
-      <ResponsiveFilterSliceItemProvider<TFilters[K], K>
-        name={name}
-        emptyValue={emptyValue}
-      >
-        <div
-          data-slot="responsive-filters-item"
-          data-surface="bar"
-          data-facet={name}
-          className={cn("inline-flex items-center", className)}
-        >
-          {barContent ?? children}
-        </div>
-      </ResponsiveFilterSliceItemProvider>
-    )
-  }
 
   return (
     <ResponsiveFilterSliceItemProvider<TFilters[K], K>
@@ -798,6 +782,62 @@ export function ResponsiveFiltersItem<
         </ResponsivePickerFrame>
       </HubFacetShell>
     </ResponsiveFilterSliceItemProvider>
+  )
+}
+
+export function ResponsiveFiltersItem<
+  TFilters extends FilterRecord = FilterRecord,
+  K extends Extract<keyof TFilters, string> = Extract<keyof TFilters, string>,
+>({
+  name,
+  title,
+  icon,
+  emptyValue,
+  activeCount: activeCountProp,
+  summary,
+  initialFocusTargetRef,
+  barContent,
+  className,
+  children,
+}: ResponsiveFiltersItemProps<TFilters, K>) {
+  const { surface, edge } = useResponsiveFiltersSelector(
+    selectSurfaceEdge,
+    areSurfaceEdgeSnapshotsEqual,
+  )
+
+  if (surface === "bar") {
+    return (
+      <ResponsiveFilterSliceItemProvider<TFilters[K], K>
+        name={name}
+        emptyValue={emptyValue}
+      >
+        <div
+          data-slot="responsive-filters-item"
+          data-surface="bar"
+          data-facet={name}
+          className={cn("inline-flex items-center", className)}
+        >
+          {barContent ?? children}
+        </div>
+      </ResponsiveFilterSliceItemProvider>
+    )
+  }
+
+  return (
+    <AdaptedResponsiveFiltersItem<TFilters, K>
+      surface={surface}
+      edge={edge}
+      name={name}
+      title={title}
+      icon={icon}
+      emptyValue={emptyValue}
+      activeCount={activeCountProp}
+      summary={summary}
+      initialFocusTargetRef={initialFocusTargetRef}
+      className={className}
+    >
+      {children}
+    </AdaptedResponsiveFiltersItem>
   )
 }
 

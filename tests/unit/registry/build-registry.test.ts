@@ -50,7 +50,7 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
 })
 
 describe("build-registry stale output cleanup", () => {
-  it("deterministically removes stale .json files in outputDir while preserving non-json files and creating missing directories", () => {
+  it("deterministically removes stale registry .json files in outputDir while preserving non-registry json, non-json files, and creating missing directories", () => {
     withTempDir("shadcn-extended-build-clean-", (tmpBase) => {
       const missingOut = path.join(tmpBase, "nested", "r")
       expect(cleanStaleRegistryOutputs(missingOut)).toEqual([])
@@ -58,33 +58,65 @@ describe("build-registry stale output cleanup", () => {
 
       fs.writeFileSync(
         path.join(missingOut, "stale-item-b.json"),
-        '{"name":"stale-item-b"}\n',
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"stale-item-b"}\n',
         "utf8",
       )
       fs.writeFileSync(
         path.join(missingOut, "stale-item-a.json"),
-        '{"name":"stale-item-a"}\n',
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"stale-item-a"}\n',
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(missingOut, "registry.json"),
+        '{"$schema":"https://ui.shadcn.com/schema/registry.json","name":"shadcn-extended","items":[]}\n',
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(missingOut, "unrelated.json"),
+        '{"hello":"world"}\n',
         "utf8",
       )
       fs.writeFileSync(path.join(missingOut, ".gitkeep"), "", "utf8")
       fs.mkdirSync(path.join(missingOut, "subdir.json"), { recursive: true })
 
       const removed = cleanStaleRegistryOutputs(missingOut)
-      expect(removed).toEqual(["stale-item-a.json", "stale-item-b.json"])
+      expect(removed).toEqual([
+        "registry.json",
+        "stale-item-a.json",
+        "stale-item-b.json",
+      ])
       expect(fs.existsSync(path.join(missingOut, "stale-item-a.json"))).toBe(
         false,
       )
       expect(fs.existsSync(path.join(missingOut, "stale-item-b.json"))).toBe(
         false,
       )
+      expect(fs.existsSync(path.join(missingOut, "unrelated.json"))).toBe(true)
       expect(fs.existsSync(path.join(missingOut, ".gitkeep"))).toBe(true)
       expect(fs.existsSync(path.join(missingOut, "subdir.json"))).toBe(true)
+    })
+  })
+
+  it("refuses to clean repository root, registry/base, or any directory containing project files", () => {
+    expect(() => cleanStaleRegistryOutputs(ROOT_DIR)).toThrow(/unsafe/i)
+    expect(() =>
+      cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry", "base")),
+    ).toThrow(/unsafe/i)
+
+    withTempDir("shadcn-extended-build-unsafe-", (tmpBase) => {
+      fs.writeFileSync(
+        path.join(tmpBase, "package.json"),
+        '{"name":"demo"}\n',
+        "utf8",
+      )
+      expect(() => cleanStaleRegistryOutputs(tmpBase)).toThrow(/unsafe/i)
+      expect(fs.existsSync(path.join(tmpBase, "package.json"))).toBe(true)
     })
   })
 })
 
 describe("build-registry CLI args and --no-sync mode", () => {
-  it("parses --sync-only, --no-sync, and --output flags", () => {
+  it("parses --sync-only, --no-sync, and --output flags and rejects malformed or unknown flags", () => {
     expect(parseBuildRegistryArgs([])).toEqual({
       syncOnly: false,
       noSync: false,
@@ -100,6 +132,39 @@ describe("build-registry CLI args and --no-sync mode", () => {
       syncOnly: false,
       noSync: true,
       outputDir: path.resolve(ROOT_DIR, "/tmp/custom-r"),
+    })
+    expect(
+      parseBuildRegistryArgs(["--no-sync", "--output=/tmp/custom-eq"]),
+    ).toEqual({
+      syncOnly: false,
+      noSync: true,
+      outputDir: path.resolve(ROOT_DIR, "/tmp/custom-eq"),
+    })
+    expect(() => parseBuildRegistryArgs(["--output"])).toThrow(/--output/i)
+    expect(() => parseBuildRegistryArgs(["--output", "--no-sync"])).toThrow(
+      /--output/i,
+    )
+    expect(() => parseBuildRegistryArgs(["--unknown-flag"])).toThrow(/unknown/i)
+  })
+
+  it("preserves existing built outputs when shadcn build fails", () => {
+    withTempDir("shadcn-extended-atomic-fail-", (tmpOut) => {
+      const existingFile = path.join(tmpOut, "existing.json")
+      fs.writeFileSync(
+        existingFile,
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"existing"}\n',
+        "utf8",
+      )
+
+      const exitStatus = runRegistryBuild({
+        serialized: '{"items":[]}\n',
+        outputDir: tmpOut,
+        noSync: true,
+        runCommand: () => ({ status: 1 }),
+      })
+
+      expect(exitStatus).toBe(1)
+      expect(fs.existsSync(existingFile)).toBe(true)
     })
   })
 

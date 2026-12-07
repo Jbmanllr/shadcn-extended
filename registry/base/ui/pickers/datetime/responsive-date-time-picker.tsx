@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ComponentType,
   type PointerEvent,
   type ReactNode,
   type Ref,
@@ -43,7 +44,6 @@ import {
   useDateTimePickerDisplay,
   useDateTimePickerPartial,
   type AmbiguousOccurrence,
-  type DateTimeDraft,
   type DateTimeDstState,
   type DateTimeDstStatus,
   type DateTimeFormValueFormat,
@@ -67,12 +67,12 @@ import {
   type DateTimeSelectionDraft,
   type UseDateTimePickerResult,
 } from "@/components/ui/date-time-picker-base"
-import type { PickerShellProps } from "@/components/ui/picker-shell"
 import {
   PickerTabs,
   PickerTabsList,
   PickerTabsPanel,
   PickerTabsTrigger,
+  useTabAutoAdvanceFocus,
   type PickerTabsListProps,
   type PickerTabsPanelProps,
   type PickerTabsTriggerProps,
@@ -80,16 +80,17 @@ import {
 import {
   ResponsivePickerScrollBody,
   useTouchSafeInitialFocus,
-  type PickerInteractionType,
 } from "@/components/ui/responsive-picker-frame"
 import {
-  ResponsivePickerShell,
+  ResponsivePickerShellAdapter,
+  ResponsivePickerShellAdapterProvider,
   ResponsivePickerShellClose,
   ResponsivePickerShellContent,
   ResponsivePickerShellDescription,
   ResponsivePickerShellHeader,
   ResponsivePickerShellTitle,
-  ResponsivePickerShellTrigger,
+  ResponsivePickerTriggerAdapter,
+  getTimeViewFocusSelectors,
   useResponsivePickerShell,
   type ResponsivePickerShellCloseProps,
   type ResponsivePickerShellContentProps,
@@ -114,13 +115,13 @@ import {
   type TimeSlotDescriptor,
   type TimeSlotDisabledBehavior,
 } from "@/components/ui/time-picker-base"
-import {
-  type DstDisambiguation,
-  type ResolveWallDateTimeOptions,
-  type ResolveWallDateTimeResult,
-  type WallDateParts,
-  type WallDateTimeParts,
-} from "@/lib/datetime-helpers"
+import type {
+  DstDisambiguation,
+  ResolveWallDateTimeOptions,
+  ResolveWallDateTimeResult,
+  WallDateParts,
+  WallDateTimeParts,
+} from "@shadcn-extended/time/dst"
 import { InputCapabilityContext } from "@/lib/input-capability-context"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
@@ -178,22 +179,14 @@ const DATE_FOCUS_SELECTORS: readonly string[] = [
   '[data-slot="calendar"] button:not(:disabled)',
 ]
 
-const TIME_FOCUS_SELECTORS_WITH_INPUT: readonly string[] = [
-  '[data-slot="date-time-picker-time-input"] input:not(:disabled)',
-  '[data-slot="date-time-picker-time-column-list"] [role="option"][tabindex="0"]',
-  '[data-slot="date-time-picker-time-list"] [role="option"][tabindex="0"]',
-  '[data-slot="date-time-picker-time-slots"] [data-slot="date-time-picker-time-slot"][tabindex="0"]',
-  '[data-slot="date-time-picker-time-column-list"][tabindex="0"]',
-  '[data-slot="date-time-picker-time-list"][tabindex="0"]',
-]
-
-const TIME_FOCUS_SELECTORS_NO_INPUT: readonly string[] = [
-  '[data-slot="date-time-picker-time-column-list"] [role="option"][tabindex="0"]',
-  '[data-slot="date-time-picker-time-list"] [role="option"][tabindex="0"]',
-  '[data-slot="date-time-picker-time-slots"] [data-slot="date-time-picker-time-slot"][tabindex="0"]',
-  '[data-slot="date-time-picker-time-column-list"][tabindex="0"]',
-  '[data-slot="date-time-picker-time-list"][tabindex="0"]',
-]
+const TIME_FOCUS_SELECTORS_WITH_INPUT = getTimeViewFocusSelectors(
+  "date-time-picker-time",
+  true,
+)
+const TIME_FOCUS_SELECTORS_NO_INPUT = getTimeViewFocusSelectors(
+  "date-time-picker-time",
+  false,
+)
 
 function queryFirstByPriority(
   scope: ParentNode,
@@ -254,17 +247,13 @@ function isResponsiveDateTimePickerTabValue(
 // Internal Shell & Lifted Tab Contexts
 // ---------------------------------------------------------------------------
 
-interface ResponsiveDateTimePickerShellConfig {
-  readonly responsive?: ResponsiveOverlayInput<"popover", string> | undefined
-  readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
-  readonly drawerProps?: ResponsiveDateTimePickerDrawerProps | undefined
-  readonly sheetProps?: ResponsiveDateTimePickerSheetProps | undefined
+interface ResponsiveDateTimePickerApplyGuardContextValue {
   readonly dismissPolicy: StagedDismissPolicy
   readonly hasApplyButton: () => boolean
 }
 
-const ResponsiveDateTimePickerShellConfigContext =
-  createContext<ResponsiveDateTimePickerShellConfig>({
+const ResponsiveDateTimePickerApplyGuardContext =
+  createContext<ResponsiveDateTimePickerApplyGuardContextValue>({
     dismissPolicy: "discard",
     hasApplyButton: () => false,
   })
@@ -301,49 +290,6 @@ const ResponsiveDateTimePickerTabsContext =
     layout: "side-by-side",
     surface: "popover",
   })
-
-function ResponsiveDateTimePickerTriggerAdapter({
-  handle: _handle,
-  ...props
-}: DateTimePickerTriggerBaseProps) {
-  return <ResponsivePickerShellTrigger {...props} />
-}
-
-function ResponsiveDateTimePickerShell({
-  surface: _surface,
-  edge: _edge,
-  modal: _modal,
-  renderOverlay: _renderOverlay,
-  actionsRef,
-  children,
-  ...shellRest
-}: PickerShellProps<DateTimeDraft, ResponsivePopoverChangeEventDetails>) {
-  const { responsive, modal, drawerProps, sheetProps } = use(
-    ResponsiveDateTimePickerShellConfigContext,
-  )
-  const inputCapabilityContext = use(InputCapabilityContext)
-  const isCoarseOverride = inputCapabilityContext.inputCapability === "coarse"
-
-  const getInitialFocusTarget = useCallback(
-    (popup: HTMLDivElement | null) =>
-      getResponsiveDateTimePickerInitialFocusTarget(popup, isCoarseOverride),
-    [isCoarseOverride],
-  )
-
-  return (
-    <ResponsivePickerShell<DateTimeDraft, string>
-      {...shellRest}
-      responsive={responsive}
-      modal={modal}
-      actionsRef={actionsRef}
-      drawerProps={drawerProps}
-      sheetProps={sheetProps}
-      getInitialFocusTarget={getInitialFocusTarget}
-    >
-      {children}
-    </ResponsivePickerShell>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Public Root Component
@@ -448,18 +394,23 @@ export function ResponsiveDateTimePicker<
 
   const hasApplyButton = useCallback(() => applyCountRef.current > 0, [])
 
-  const shellConfig = useMemo<ResponsiveDateTimePickerShellConfig>(
-    () => ({
-      responsive: responsive as
-        ResponsiveOverlayInput<"popover", string> | undefined,
-      modal,
-      drawerProps,
-      sheetProps,
-      dismissPolicy,
-      hasApplyButton,
-    }),
-    [dismissPolicy, drawerProps, hasApplyButton, modal, responsive, sheetProps],
+  const inputCapabilityContext = use(InputCapabilityContext)
+  const isCoarseOverride = inputCapabilityContext.inputCapability === "coarse"
+
+  const getInitialFocusTarget = useCallback(
+    (popup: HTMLDivElement | null) =>
+      getResponsiveDateTimePickerInitialFocusTarget(popup, isCoarseOverride),
+    [isCoarseOverride],
   )
+
+  const applyGuardContext =
+    useMemo<ResponsiveDateTimePickerApplyGuardContextValue>(
+      () => ({
+        dismissPolicy,
+        hasApplyButton,
+      }),
+      [dismissPolicy, hasApplyButton],
+    )
 
   const liftedTabsContext =
     useMemo<ResponsiveDateTimePickerLiftedTabsStateContextValue>(
@@ -480,27 +431,35 @@ export function ResponsiveDateTimePicker<
     )
 
   return (
-    <ResponsiveDateTimePickerShellConfigContext value={shellConfig}>
-      <ResponsiveDateTimePickerLiftedTabsActionsContext
-        value={liftedTabsActions}
-      >
-        <ResponsiveDateTimePickerLiftedTabsContext value={liftedTabsContext}>
-          <DateTimePickerRootBase<ResponsivePopoverChangeEventDetails>
-            {...rest}
-            isControlled={isControlled}
-            defaultCommitMode={STAGED_ADAPTED_COMMIT_DEFAULTS}
-            dismissPolicy={dismissPolicy}
-            closeOnSelect={closeOnSelect}
-            onDaySelect={handleDaySelect}
-            onApplyCountChange={handleApplyCountChange}
-            shellComponent={ResponsiveDateTimePickerShell}
-            scrollBodyAdapter={ResponsivePickerScrollBody}
-            triggerAdapter={ResponsiveDateTimePickerTriggerAdapter}
-            componentName="ResponsiveDateTimePicker"
-          />
-        </ResponsiveDateTimePickerLiftedTabsContext>
-      </ResponsiveDateTimePickerLiftedTabsActionsContext>
-    </ResponsiveDateTimePickerShellConfigContext>
+    <ResponsivePickerShellAdapterProvider
+      responsive={responsive}
+      modal={modal}
+      drawerProps={drawerProps}
+      sheetProps={sheetProps}
+      getInitialFocusTarget={getInitialFocusTarget}
+    >
+      <ResponsiveDateTimePickerApplyGuardContext value={applyGuardContext}>
+        <ResponsiveDateTimePickerLiftedTabsActionsContext
+          value={liftedTabsActions}
+        >
+          <ResponsiveDateTimePickerLiftedTabsContext value={liftedTabsContext}>
+            <DateTimePickerRootBase<ResponsivePopoverChangeEventDetails>
+              {...rest}
+              isControlled={isControlled}
+              defaultCommitMode={STAGED_ADAPTED_COMMIT_DEFAULTS}
+              dismissPolicy={dismissPolicy}
+              closeOnSelect={closeOnSelect}
+              onDaySelect={handleDaySelect}
+              onApplyCountChange={handleApplyCountChange}
+              shellComponent={ResponsivePickerShellAdapter}
+              scrollBodyAdapter={ResponsivePickerScrollBody}
+              triggerAdapter={ResponsivePickerTriggerAdapter}
+              componentName="ResponsiveDateTimePicker"
+            />
+          </ResponsiveDateTimePickerLiftedTabsContext>
+        </ResponsiveDateTimePickerLiftedTabsActionsContext>
+      </ResponsiveDateTimePickerApplyGuardContext>
+    </ResponsivePickerShellAdapterProvider>
   )
 }
 
@@ -512,12 +471,8 @@ export type ResponsiveDateTimePickerTriggerProps = Omit<
   DateTimePickerTriggerBaseProps,
   "handle"
 >
-
-export function ResponsiveDateTimePickerTrigger(
-  props: ResponsiveDateTimePickerTriggerProps,
-) {
-  return <DateTimePickerTriggerBase {...props} />
-}
+export const ResponsiveDateTimePickerTrigger: ComponentType<ResponsiveDateTimePickerTriggerProps> =
+  DateTimePickerTriggerBase
 
 export type ResponsiveDateTimePickerValueProps = DateTimePickerValueBaseProps
 export const ResponsiveDateTimePickerValue = DateTimePickerValueBase
@@ -526,7 +481,7 @@ function ResponsiveDateTimePickerApplyWarningGuard() {
   const config = useDateTimePickerConfig()
   const display = useDateTimePickerDisplay()
   const { dismissPolicy, hasApplyButton } = use(
-    ResponsiveDateTimePickerShellConfigContext,
+    ResponsiveDateTimePickerApplyGuardContext,
   )
 
   useEffect(() => {
@@ -559,7 +514,6 @@ export function ResponsiveDateTimePickerContent({
 
   return (
     <ResponsivePickerShellContent
-      data-date-time-picker-part="content"
       data-incomplete={isPartial ? "" : undefined}
       className={cn(
         "[@media(max-height:600px)]:data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-1rem)]",
@@ -595,8 +549,6 @@ export function ResponsiveDateTimePickerHeader({
 
   return (
     <ResponsivePickerShellHeader
-      dataSlot="date-time-picker-header"
-      data-date-time-picker-part="header"
       className={cn(
         isAdapted && "py-2.5",
         "[@media(max-height:600px)]:py-2",
@@ -608,38 +560,15 @@ export function ResponsiveDateTimePickerHeader({
 }
 
 export type ResponsiveDateTimePickerTitleProps = ResponsivePickerShellTitleProps
-
-export function ResponsiveDateTimePickerTitle(
-  props: ResponsiveDateTimePickerTitleProps,
-) {
-  return (
-    <ResponsivePickerShellTitle data-date-time-picker-part="title" {...props} />
-  )
-}
+export const ResponsiveDateTimePickerTitle = ResponsivePickerShellTitle
 
 export type ResponsiveDateTimePickerDescriptionProps =
   ResponsivePickerShellDescriptionProps
-
-export function ResponsiveDateTimePickerDescription(
-  props: ResponsiveDateTimePickerDescriptionProps,
-) {
-  return (
-    <ResponsivePickerShellDescription
-      data-date-time-picker-part="description"
-      {...props}
-    />
-  )
-}
+export const ResponsiveDateTimePickerDescription =
+  ResponsivePickerShellDescription
 
 export type ResponsiveDateTimePickerCloseProps = ResponsivePickerShellCloseProps
-
-export function ResponsiveDateTimePickerClose(
-  props: ResponsiveDateTimePickerCloseProps,
-) {
-  return (
-    <ResponsivePickerShellClose data-date-time-picker-part="close" {...props} />
-  )
-}
+export const ResponsiveDateTimePickerClose = ResponsivePickerShellClose
 
 // ---------------------------------------------------------------------------
 // Pure-CSS 0 px ResponsiveDateTimePickerTabs
@@ -683,17 +612,7 @@ export function ResponsiveDateTimePickerTabs({
 
   const tabsRef = useRef<HTMLDivElement | null>(null)
   const mergedRef = useMergedRefs(tabsRef, ref)
-  const lastInteractionTypeRef = useRef<PickerInteractionType>("")
-  const pendingAutoAdvanceRef = useRef<PickerInteractionType | null>(null)
-  const pendingAutoAdvanceTokenRef = useRef(0)
   const onValueChangeRef = useRef(onValueChange)
-
-  const clearPendingAutoAdvance = useCallback(() => {
-    pendingAutoAdvanceTokenRef.current += 1
-    pendingAutoAdvanceRef.current = null
-  }, [])
-
-  useEffect(() => clearPendingAutoAdvance, [clearPendingAutoAdvance])
 
   useIsomorphicLayoutEffect(() => {
     onValueChangeRef.current = onValueChange
@@ -731,23 +650,11 @@ export function ResponsiveDateTimePickerTabs({
     [setActiveTab, valueProp],
   )
 
-  const handleManualTabChange = useCallback(
-    (next: unknown) => {
-      clearPendingAutoAdvance()
-      handleTabChange(next)
-    },
-    [clearPendingAutoAdvance, handleTabChange],
-  )
-
   const resolveTimePanelFocusTarget = useCallback((): HTMLElement | null => {
-    const tabsEl = tabsRef.current
-    if (tabsEl === null) {
-      return null
-    }
-    const timePanel = tabsEl.querySelector<HTMLElement>(
+    const timePanel = tabsRef.current?.querySelector<HTMLElement>(
       '[data-slot="date-time-picker-tab-panel"][data-tab-value="time"]',
     )
-    if (timePanel === null) {
+    if (timePanel == null) {
       return null
     }
     return findTimeFocusTarget(timePanel, isCoarseOverride) ?? timePanel
@@ -758,53 +665,50 @@ export function ResponsiveDateTimePickerTabs({
     popupRef,
   )
 
+  const {
+    scheduleAdvance,
+    clearPending: clearPendingAutoAdvance,
+    onPointerDownCapture: trackPointerDownCapture,
+    onKeyDownCapture: trackKeyDownCapture,
+  } = useTabAutoAdvanceFocus<ResponsiveDateTimePickerTabValue>({
+    activeTab: effectiveActiveTab,
+    enabled: resolvedLayout === "tabs",
+    inputCapability: inputCapabilityContext.inputCapability,
+    getDepartingPanel: () =>
+      tabsRef.current?.querySelector<HTMLElement>(
+        '[data-slot="date-time-picker-tab-panel"][data-tab-value="date"]',
+      ),
+    getEvacuationTarget: (_nextTab, _currentTab, { interaction }) =>
+      interaction === "touch" && popupRef.current !== null
+        ? popupRef.current
+        : (tabsRef.current?.querySelector<HTMLElement>(
+            '[data-slot="date-time-picker-tab"][data-tab-value="time"]',
+          ) ?? popupRef.current),
+    getArrivalTarget: (_arrivedTab, { interaction }) => {
+      const target = resolveAutoAdvanceFocus(interaction)
+      return target instanceof HTMLElement ? target : null
+    },
+    onSwitchTab: handleTabChange,
+  })
+
+  const handleManualTabChange = useCallback(
+    (next: unknown) => {
+      clearPendingAutoAdvance()
+      handleTabChange(next)
+    },
+    [clearPendingAutoAdvance, handleTabChange],
+  )
+
   // Register Date -> Time auto-advance strictly when in "tabs" layout.
-  // Moves focus out of the departed Date panel BEFORE `inert` engages on it,
-  // then honors `useTouchSafeInitialFocus` into the Time panel once un-inerted.
   useIsomorphicLayoutEffect(() => {
     if (resolvedLayout !== "tabs" || !autoAdvanceToTime) {
       clearPendingAutoAdvance()
       return undefined
     }
     const unregister = registerDaySelectAutoAdvance(() => {
-      if (effectiveActiveTabRef.current !== "date") {
-        return
+      if (effectiveActiveTabRef.current === "date") {
+        scheduleAdvance("time")
       }
-      clearPendingAutoAdvance()
-      const tabsEl = tabsRef.current
-      const interaction: PickerInteractionType = isCoarseOverride
-        ? "touch"
-        : lastInteractionTypeRef.current
-      const datePanel = tabsEl?.querySelector<HTMLElement>(
-        '[data-slot="date-time-picker-tab-panel"][data-tab-value="date"]',
-      )
-      const activeEl =
-        typeof document !== "undefined" ? document.activeElement : null
-      if (
-        datePanel !== null &&
-        datePanel !== undefined &&
-        activeEl instanceof Node &&
-        datePanel.contains(activeEl)
-      ) {
-        if (interaction === "touch" && popupRef.current !== null) {
-          popupRef.current.focus({ preventScroll: true })
-        } else {
-          const timeTab = tabsEl?.querySelector<HTMLElement>(
-            '[data-slot="date-time-picker-tab"][data-tab-value="time"]',
-          )
-          ;(timeTab ?? popupRef.current)?.focus({ preventScroll: true })
-        }
-      }
-      const token = pendingAutoAdvanceTokenRef.current + 1
-      pendingAutoAdvanceTokenRef.current = token
-      pendingAutoAdvanceRef.current = interaction
-      handleTabChange("time")
-      // Clear immediately if a controlled activeTab owner declined the switch.
-      queueMicrotask(() => {
-        if (pendingAutoAdvanceTokenRef.current === token) {
-          pendingAutoAdvanceRef.current = null
-        }
-      })
     })
     return () => {
       unregister()
@@ -813,57 +717,24 @@ export function ResponsiveDateTimePickerTabs({
   }, [
     autoAdvanceToTime,
     clearPendingAutoAdvance,
-    handleTabChange,
-    isCoarseOverride,
-    popupRef,
     registerDaySelectAutoAdvance,
     resolvedLayout,
+    scheduleAdvance,
   ])
 
-  useIsomorphicLayoutEffect(() => {
-    if (resolvedLayout !== "tabs" || effectiveActiveTab !== "time") {
-      return
-    }
-    const interaction = pendingAutoAdvanceRef.current
-    if (interaction === null) {
-      return
-    }
-    clearPendingAutoAdvance()
-    const target = resolveAutoAdvanceFocus(interaction)
-    if (target instanceof HTMLElement) {
-      target.focus({ preventScroll: true })
-    }
-  }, [
-    clearPendingAutoAdvance,
-    effectiveActiveTab,
-    resolveAutoAdvanceFocus,
-    resolvedLayout,
-  ])
+  const handlePointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
+    trackPointerDownCapture(event)
+    onPointerDownCapture?.(event)
+  }
 
-  const handlePointerDownCapture = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      lastInteractionTypeRef.current =
-        event.pointerType === "touch"
-          ? "touch"
-          : event.pointerType === "pen"
-            ? "pen"
-            : "mouse"
-      onPointerDownCapture?.(event)
-    },
-    [onPointerDownCapture],
-  )
-
-  const handleKeyDownCapture = useCallback(
-    (
-      event: Parameters<
-        NonNullable<ComponentProps<"div">["onKeyDownCapture"]>
-      >[0],
-    ) => {
-      lastInteractionTypeRef.current = "keyboard"
-      onKeyDownCapture?.(event)
-    },
-    [onKeyDownCapture],
-  )
+  const handleKeyDownCapture = (
+    event: Parameters<
+      NonNullable<ComponentProps<"div">["onKeyDownCapture"]>
+    >[0],
+  ) => {
+    trackKeyDownCapture()
+    onKeyDownCapture?.(event)
+  }
 
   const tabsContext = useMemo<ResponsiveDateTimePickerTabsContextValue>(
     () => ({
@@ -914,7 +785,8 @@ export function ResponsiveDateTimePickerTabs({
         onPointerDownCapture={handlePointerDownCapture}
         onKeyDownCapture={handleKeyDownCapture}
         className={cn(
-          "relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(2.75rem,auto)_minmax(0,1fr)] gap-0 [@media(max-height:600px)]:[--time-picker-rows:3]",
+          "relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-0 [@media(max-height:600px)]:[--time-picker-rows:3]",
+          isAdapted && "grid-rows-[minmax(2.75rem,auto)_minmax(0,1fr)]",
           className,
         )}
         {...props}
@@ -941,7 +813,7 @@ export function ResponsiveDateTimePickerTabsList({
     <PickerTabsList
       data-slot="date-time-picker-tabs-list"
       className={cn(
-        "col-start-1 col-end-2 row-start-1 row-end-2 mx-3 my-1.5 min-h-11 w-auto shrink-0 group-data-horizontal/tabs:h-auto [@media(max-height:600px)]:my-1",
+        "col-start-1 col-end-2 row-start-1 row-end-2 mx-3 my-1.5 w-auto shrink-0 [@media(max-height:600px)]:my-1",
         className,
       )}
       {...props}
@@ -977,7 +849,7 @@ export function ResponsiveDateTimePickerTab({
       value={value}
       data-slot="date-time-picker-tab"
       data-tab-value={value}
-      className={cn("min-h-11", className)}
+      className={className}
       {...props}
     >
       {children ?? defaultLabel}
@@ -1070,6 +942,8 @@ export function ResponsiveDateTimePickerTabPanel({
     )
   }
 
+  const isAdapted = normalizeSurfaceKind(surface) !== "native"
+
   if (value === "date") {
     return (
       <PickerTabsPanel
@@ -1095,12 +969,14 @@ export function ResponsiveDateTimePickerTabPanel({
     <PickerTabsPanel
       value={value}
       keepMounted
+      hidden={false}
       data-slot="date-time-picker-tab-panel"
       data-tab-value={value}
       data-layout="tabs"
-      // overflow-y-auto: Time tab panel overlays row 2 via absolute inset-0 for pure-CSS 0 px tab-bar stability; inner Time views own horizontal padding.
+      // overflow-y-auto: Time tab panel stays in-flow on desktop Popover for 0x0 px stability and overlays row 2 via absolute inset-0 on adapted Drawer/Sheet for ADR-0014 §5 zero-double-scroll; inner Time views own horizontal padding.
       className={cn(
-        "absolute inset-0 col-start-1 col-end-2 row-start-2 row-end-3 flex min-h-0 flex-col overflow-y-auto overscroll-contain",
+        "col-start-1 col-end-2 row-start-2 row-end-3 flex min-h-0 flex-col overflow-y-auto overscroll-contain data-[hidden]:pointer-events-none data-[hidden]:invisible",
+        isAdapted && "absolute inset-0",
         className,
       )}
       {...props}

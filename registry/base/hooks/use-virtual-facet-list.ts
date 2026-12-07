@@ -3,10 +3,12 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type RefObject,
 } from "react"
 
 import {
@@ -17,24 +19,15 @@ import {
   type FacetVirtualModel,
   type FacetVirtualRow,
 } from "@/lib/facet-items"
-
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
-// requiring a global `process` polyfill.
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
+import { warnDevOnce } from "@/lib/runtime-primitives"
 
 const DEFAULT_ITEM_HEIGHT = 32
 const DEFAULT_GROUP_HEIGHT = 28
 const DEFAULT_OVERSCAN = 8
 const DEFAULT_VIEWPORT_HEIGHT = 320
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 const EMPTY_VIRTUAL_ROWS: readonly VirtualFacetRowEntry<never>[] =
   Object.freeze([])
@@ -106,22 +99,7 @@ interface VirtualFacetLayout {
   readonly totalSize: number
 }
 
-const MAX_WARNED_KEYS = 256
 const warnedInvalidOptionKeys = new Set<string>()
-
-function warnDevOnceLocal(key: string, message: string): void {
-  if (!isDevEnvironment() || warnedInvalidOptionKeys.has(key)) {
-    return
-  }
-  if (warnedInvalidOptionKeys.size >= MAX_WARNED_KEYS) {
-    const oldestKey = warnedInvalidOptionKeys.keys().next().value
-    if (oldestKey !== undefined) {
-      warnedInvalidOptionKeys.delete(oldestKey)
-    }
-  }
-  warnedInvalidOptionKeys.add(key)
-  console.warn(message)
-}
 
 function normalizePositiveHeight(
   value: number | undefined,
@@ -132,7 +110,8 @@ function normalizePositiveHeight(
     return fallback
   }
   if (!Number.isFinite(value) || value <= 0) {
-    warnDevOnceLocal(
+    warnDevOnce(
+      warnedInvalidOptionKeys,
       `${label}:${String(value)}`,
       `[useVirtualFacetList] Expected positive finite ${label}, received ${String(value)}. Falling back to ${fallback}px.`,
     )
@@ -409,14 +388,25 @@ function resolveVirtualFacetScrollOffset<
 interface VirtualViewportSnapshot {
   readonly scrollOffset: number
   readonly viewportHeight: number
+  readonly measuredItemHeight: number | null
+}
+
+interface VisibleRowBounds {
+  readonly startIndex: number
+  readonly endIndex: number
 }
 
 interface VirtualScrollStore {
   readonly subscribe: (listener: () => void) => () => void
+  readonly hasListeners: () => boolean
   readonly getSnapshot: () => VirtualViewportSnapshot
   readonly getServerSnapshot: () => VirtualViewportSnapshot
   readonly getElement: () => HTMLElement | null
-  readonly attach: (element: HTMLElement | null) => void
+  readonly attach: (
+    element: HTMLElement | null,
+    autoMeasureItemHeight: boolean,
+  ) => void
+  readonly syncOptionMeasurement: (autoMeasureItemHeight: boolean) => void
   readonly detach: () => void
   readonly setFallbackViewportHeight: (height: number) => void
   readonly syncFromProgrammaticScroll: (
@@ -425,19 +415,38 @@ interface VirtualScrollStore {
   ) => void
 }
 
+function measureOptionElement(option: HTMLElement): number | null {
+  const offsetHeight =
+    typeof option.offsetHeight === "number" ? option.offsetHeight : 0
+  const rawHeight =
+    offsetHeight > 0
+      ? offsetHeight
+      : typeof option.getBoundingClientRect === "function"
+        ? option.getBoundingClientRect().height
+        : 0
+  if (!Number.isFinite(rawHeight) || rawHeight <= 0) {
+    return null
+  }
+  return Math.ceil(Math.round(rawHeight * 100) / 100)
+}
+
 function createVirtualScrollStore(
   initialViewportHeight: number,
 ): VirtualScrollStore {
   let fallbackViewportHeight = initialViewportHeight
   let hasMeasuredDomHeight = false
+  let autoMeasureEnabled = false
   let snapshot: VirtualViewportSnapshot = Object.freeze({
     scrollOffset: 0,
     viewportHeight: initialViewportHeight,
+    measuredItemHeight: null,
   })
   let serverSnapshot: VirtualViewportSnapshot = snapshot
   const listeners = new Set<() => void>()
   let attachedElement: HTMLElement | null = null
   let detachActive: (() => void) | null = null
+  let optionObserver: ResizeObserver | null = null
+  let observedOption: HTMLElement | null = null
 
   const notify = (): void => {
     for (const listener of listeners) {
@@ -448,6 +457,7 @@ function createVirtualScrollStore(
   const updateSnapshot = (
     nextScrollOffset: number,
     nextViewportHeight: number,
+    nextMeasuredItemHeight: number | null = snapshot.measuredItemHeight,
   ): void => {
     const safeScroll = Number.isFinite(nextScrollOffset)
       ? Math.max(0, nextScrollOffset)
@@ -456,10 +466,17 @@ function createVirtualScrollStore(
       Number.isFinite(nextViewportHeight) && nextViewportHeight > 0
         ? nextViewportHeight
         : snapshot.viewportHeight
+    const safeMeasuredItemHeight =
+      nextMeasuredItemHeight !== null &&
+      Number.isFinite(nextMeasuredItemHeight) &&
+      nextMeasuredItemHeight > 0
+        ? nextMeasuredItemHeight
+        : null
 
     if (
       snapshot.scrollOffset === safeScroll &&
-      snapshot.viewportHeight === safeHeight
+      snapshot.viewportHeight === safeHeight &&
+      snapshot.measuredItemHeight === safeMeasuredItemHeight
     ) {
       return
     }
@@ -467,8 +484,71 @@ function createVirtualScrollStore(
     snapshot = Object.freeze({
       scrollOffset: safeScroll,
       viewportHeight: safeHeight,
+      measuredItemHeight: safeMeasuredItemHeight,
     })
     notify()
+  }
+
+  const disconnectOptionObserver = (): void => {
+    if (optionObserver !== null) {
+      optionObserver.disconnect()
+      optionObserver = null
+    }
+    observedOption = null
+  }
+
+  const observeOptionElement = (option: HTMLElement): number | null => {
+    observedOption = option
+    const measured = measureOptionElement(option)
+    if (typeof ResizeObserver === "function") {
+      optionObserver = new ResizeObserver(() => {
+        if (observedOption === null || !autoMeasureEnabled) {
+          return
+        }
+        const updatedHeight = measureOptionElement(observedOption)
+        if (updatedHeight !== null) {
+          updateSnapshot(
+            snapshot.scrollOffset,
+            snapshot.viewportHeight,
+            updatedHeight,
+          )
+        }
+      })
+      optionObserver.observe(option)
+    }
+    return measured
+  }
+
+  const measureAndObserveOption = (): void => {
+    if (!autoMeasureEnabled || attachedElement === null) {
+      disconnectOptionObserver()
+      return
+    }
+
+    if (
+      observedOption !== null &&
+      observedOption.isConnected &&
+      attachedElement.contains(observedOption)
+    ) {
+      const measured = measureOptionElement(observedOption)
+      if (measured !== null) {
+        updateSnapshot(snapshot.scrollOffset, snapshot.viewportHeight, measured)
+      }
+      return
+    }
+
+    disconnectOptionObserver()
+    const option =
+      typeof attachedElement.querySelector === "function"
+        ? attachedElement.querySelector<HTMLElement>('[role="option"]')
+        : null
+    if (option === null) {
+      return
+    }
+    const measured = observeOptionElement(option)
+    if (measured !== null) {
+      updateSnapshot(snapshot.scrollOffset, snapshot.viewportHeight, measured)
+    }
   }
 
   const detach = (): void => {
@@ -476,17 +556,29 @@ function createVirtualScrollStore(
       detachActive()
       detachActive = null
     }
+    disconnectOptionObserver()
     attachedElement = null
+    hasMeasuredDomHeight = false
+    autoMeasureEnabled = false
   }
 
-  const attach = (element: HTMLElement | null): void => {
+  const attach = (
+    element: HTMLElement | null,
+    autoMeasureItemHeight: boolean,
+  ): void => {
     if (element === attachedElement) {
+      autoMeasureEnabled = autoMeasureItemHeight
+      if (element !== null) {
+        measureAndObserveOption()
+      }
       return
     }
 
     detach()
+    autoMeasureEnabled = autoMeasureItemHeight
 
     if (element === null) {
+      updateSnapshot(0, fallbackViewportHeight, null)
       return
     }
 
@@ -512,6 +604,9 @@ function createVirtualScrollStore(
           hasMeasuredDomHeight = true
           updateSnapshot(element.scrollTop, measuredHeight)
         }
+        if (autoMeasureEnabled) {
+          measureAndObserveOption()
+        }
       })
       observer.observe(element)
     }
@@ -524,13 +619,44 @@ function createVirtualScrollStore(
       }
     }
 
+    let nextMeasuredItemHeight: number | null = null
+    if (autoMeasureItemHeight) {
+      const option =
+        typeof element.querySelector === "function"
+          ? element.querySelector<HTMLElement>('[role="option"]')
+          : null
+      if (option !== null) {
+        nextMeasuredItemHeight = observeOptionElement(option)
+      }
+    }
+
     const initialMeasuredHeight = element.clientHeight
     if (initialMeasuredHeight > 0) {
       hasMeasuredDomHeight = true
-      updateSnapshot(element.scrollTop, initialMeasuredHeight)
+      updateSnapshot(
+        element.scrollTop,
+        initialMeasuredHeight,
+        nextMeasuredItemHeight,
+      )
     } else {
-      updateSnapshot(element.scrollTop, snapshot.viewportHeight)
+      updateSnapshot(
+        element.scrollTop,
+        fallbackViewportHeight,
+        nextMeasuredItemHeight,
+      )
     }
+  }
+
+  const syncOptionMeasurement = (autoMeasureItemHeight: boolean): void => {
+    autoMeasureEnabled = autoMeasureItemHeight
+    if (!autoMeasureItemHeight) {
+      disconnectOptionObserver()
+      if (snapshot.measuredItemHeight !== null) {
+        updateSnapshot(snapshot.scrollOffset, snapshot.viewportHeight, null)
+      }
+      return
+    }
+    measureAndObserveOption()
   }
 
   return {
@@ -539,6 +665,9 @@ function createVirtualScrollStore(
       return () => {
         listeners.delete(listener)
       }
+    },
+    hasListeners() {
+      return listeners.size > 0
     },
     getSnapshot() {
       return snapshot
@@ -550,24 +679,55 @@ function createVirtualScrollStore(
       return attachedElement
     },
     attach,
+    syncOptionMeasurement,
     detach,
     setFallbackViewportHeight(height) {
-      if (height === fallbackViewportHeight) {
-        return
-      }
+      const changed = height !== fallbackViewportHeight
       fallbackViewportHeight = height
-      serverSnapshot = Object.freeze({
-        scrollOffset: 0,
-        viewportHeight: height,
-      })
+      if (changed) {
+        serverSnapshot = Object.freeze({
+          scrollOffset: 0,
+          viewportHeight: height,
+          measuredItemHeight: null,
+        })
+      }
       if (!hasMeasuredDomHeight) {
-        updateSnapshot(snapshot.scrollOffset, height)
+        updateSnapshot(
+          snapshot.scrollOffset,
+          height,
+          snapshot.measuredItemHeight,
+        )
       }
     },
     syncFromProgrammaticScroll(scrollOffset, viewportHeight) {
       updateSnapshot(scrollOffset, viewportHeight)
     },
   }
+}
+
+function readCachedBoundsSnapshot(
+  viewport: VirtualViewportSnapshot,
+  layout: VirtualFacetLayout,
+  overscan: number,
+  cacheRef: RefObject<VisibleRowBounds | null>,
+): VisibleRowBounds {
+  const next = computeVisibleRowBounds(
+    layout,
+    viewport.scrollOffset,
+    viewport.viewportHeight,
+    overscan,
+  )
+  const prev = cacheRef.current
+  if (
+    prev !== null &&
+    prev.startIndex === next.startIndex &&
+    prev.endIndex === next.endIndex
+  ) {
+    return prev
+  }
+  const frozen = Object.freeze(next)
+  cacheRef.current = frozen
+  return frozen
 }
 
 /**
@@ -600,46 +760,136 @@ export function useVirtualFacetList<
   const [store] = useState<VirtualScrollStore>(() =>
     createVirtualScrollStore(resolvedInitialViewportHeight),
   )
+  const [, forcePreSubscribeSync] = useState(0)
   const getScrollElementRef = useRef(getScrollElement)
+  const autoMeasureItemHeight = estimateItemHeight === undefined
 
-  const viewport = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getServerSnapshot,
+  const getMeasuredItemHeightSnapshot = useCallback(
+    (): number | null =>
+      autoMeasureItemHeight ? store.getSnapshot().measuredItemHeight : null,
+    [autoMeasureItemHeight, store],
   )
 
-  useEffect(() => {
-    store.setFallbackViewportHeight(resolvedInitialViewportHeight)
-  }, [store, resolvedInitialViewportHeight])
+  const getServerMeasuredItemHeightSnapshot = useCallback(
+    (): number | null => null,
+    [],
+  )
 
-  useEffect(() => {
-    getScrollElementRef.current = getScrollElement
-    store.attach(getScrollElement())
-  })
+  const measuredItemHeight = useSyncExternalStore(
+    store.subscribe,
+    getMeasuredItemHeightSnapshot,
+    getServerMeasuredItemHeightSnapshot,
+  )
 
-  useEffect(() => {
-    return () => {
-      store.detach()
-    }
-  }, [store])
+  const effectiveEstimateItemHeight =
+    estimateItemHeight !== undefined
+      ? estimateItemHeight
+      : (measuredItemHeight ?? undefined)
 
   const model = useMemo(() => flattenFacetVirtualRows(items), [items])
 
   const layout = useMemo(
     () =>
       createVirtualFacetLayout(model, {
-        estimateItemHeight,
+        estimateItemHeight: effectiveEstimateItemHeight,
         estimateGroupHeight,
       }),
-    [model, estimateItemHeight, estimateGroupHeight],
+    [model, effectiveEstimateItemHeight, estimateGroupHeight],
   )
 
-  const { startIndex, endIndex } = computeVisibleRowBounds(
-    layout,
-    viewport.scrollOffset,
-    viewport.viewportHeight,
-    resolvedOverscan,
+  const cachedBoundsRef = useRef<VisibleRowBounds | null>(null)
+  const cachedServerBoundsRef = useRef<VisibleRowBounds | null>(null)
+
+  const getBoundsSnapshot = useCallback(
+    (): VisibleRowBounds =>
+      readCachedBoundsSnapshot(
+        store.getSnapshot(),
+        layout,
+        resolvedOverscan,
+        cachedBoundsRef,
+      ),
+    [layout, resolvedOverscan, store],
   )
+
+  const getServerBoundsSnapshot = useCallback(
+    (): VisibleRowBounds =>
+      readCachedBoundsSnapshot(
+        store.getServerSnapshot(),
+        layout,
+        resolvedOverscan,
+        cachedServerBoundsRef,
+      ),
+    [layout, resolvedOverscan, store],
+  )
+
+  const { startIndex, endIndex } = useSyncExternalStore(
+    store.subscribe,
+    getBoundsSnapshot,
+    getServerBoundsSnapshot,
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    getScrollElementRef.current = getScrollElement
+    const element = getScrollElement()
+    if (element !== store.getElement()) {
+      store.attach(element, autoMeasureItemHeight)
+    } else {
+      store.syncOptionMeasurement(autoMeasureItemHeight)
+    }
+    store.setFallbackViewportHeight(resolvedInitialViewportHeight)
+
+    // On initial mount, `useSyncExternalStore` attaches its listener in passive
+    // `useEffect` (post-paint). Flush pre-paint when layout measurement changed
+    // the visible slice or auto-measured item height before subscription exists.
+    if (!store.hasListeners()) {
+      const liveSnapshot = store.getSnapshot()
+      const nextMeasured = autoMeasureItemHeight
+        ? liveSnapshot.measuredItemHeight
+        : null
+      const nextLayout =
+        nextMeasured !== measuredItemHeight
+          ? createVirtualFacetLayout(model, {
+              estimateItemHeight:
+                estimateItemHeight !== undefined
+                  ? estimateItemHeight
+                  : (nextMeasured ?? undefined),
+              estimateGroupHeight,
+            })
+          : layout
+      const nextBounds = computeVisibleRowBounds(
+        nextLayout,
+        liveSnapshot.scrollOffset,
+        liveSnapshot.viewportHeight,
+        resolvedOverscan,
+      )
+      if (
+        nextMeasured !== measuredItemHeight ||
+        nextBounds.startIndex !== startIndex ||
+        nextBounds.endIndex !== endIndex
+      ) {
+        forcePreSubscribeSync((tick) => tick + 1)
+      }
+    }
+  }, [
+    autoMeasureItemHeight,
+    endIndex,
+    estimateGroupHeight,
+    estimateItemHeight,
+    getScrollElement,
+    layout,
+    measuredItemHeight,
+    model,
+    resolvedInitialViewportHeight,
+    resolvedOverscan,
+    startIndex,
+    store,
+  ])
+
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      store.detach()
+    }
+  }, [store])
 
   const { virtualRows, lastRenderedLeafIndex } = useMemo(
     () => buildVirtualRowSlice(model, layout, startIndex, endIndex),

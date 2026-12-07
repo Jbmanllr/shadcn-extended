@@ -3,7 +3,6 @@
 import {
   use,
   useCallback,
-  useMemo,
   useRef,
   type CSSProperties,
   type KeyboardEvent,
@@ -18,6 +17,7 @@ import {
   MINIMIZED_SLOT_HIDE_CLASSES,
   NAVBAR_CONTENT_STATE_MAPPING,
   NavbarContentScopeContext,
+  NavbarHideLabelInCollapsedRailContext,
   NavbarMinimizedContext,
   useNavbarActions,
   useNavbarLayout,
@@ -42,10 +42,8 @@ import {
   getBarBackdropClasses,
   getNavbarSurfaceTransformClass,
 } from "@/lib/bar-backdrop"
-import {
-  useBarHidingLifecycle,
-  useIsomorphicLayoutEffect,
-} from "@/lib/bar-hiding"
+import { useBarHidingLifecycle } from "@/lib/bar-hiding"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
 type NavbarTokenStyle = CSSProperties & {
@@ -178,55 +176,43 @@ export function NavbarContent({
 
   const wasMinimizedOnPointerDownRef = useRef(false)
 
-  const handlePointerDownCapture = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      wasMinimizedOnPointerDownRef.current = scroll.minimized
-      onPointerDownCapture?.(event)
-    },
-    [onPointerDownCapture, scroll.minimized],
-  )
+  const handlePointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
+    wasMinimizedOnPointerDownRef.current = scroll.minimized
+    onPointerDownCapture?.(event)
+  }
 
-  const handlePointerCancel = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      wasMinimizedOnPointerDownRef.current = false
-      onPointerCancel?.(event)
-    },
-    [onPointerCancel],
-  )
+  const handlePointerCancel = (event: PointerEvent<HTMLDivElement>) => {
+    wasMinimizedOnPointerDownRef.current = false
+    onPointerCancel?.(event)
+  }
 
-  const handleKeyDownCapture = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      wasMinimizedOnPointerDownRef.current = false
-      onKeyDownCapture?.(event)
-    },
-    [onKeyDownCapture],
-  )
+  const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    wasMinimizedOnPointerDownRef.current = false
+    onKeyDownCapture?.(event)
+  }
 
-  const handleClickCapture = useCallback(
-    (event: MouseEvent<HTMLDivElement>) => {
-      onClickCapture?.(event)
-      const shouldIntercept =
-        wasMinimizedOnPointerDownRef.current || scroll.minimized
-      wasMinimizedOnPointerDownRef.current = false
-      if (!shouldIntercept || event.defaultPrevented) {
-        return
-      }
-      // Do not hijack clicks targeting explicit `minimizeBehavior="keep"`
-      // controls or `<NavbarClose>` buttons inside the minimized pill.
-      if (
-        event.target instanceof Element &&
-        event.target.closest(
-          '[data-minimize-behavior="keep"], [data-slot="navbar-close"]',
-        ) !== null
-      ) {
-        return
-      }
-      event.preventDefault()
-      event.stopPropagation()
-      actions.expand()
-    },
-    [actions, onClickCapture, scroll.minimized],
-  )
+  const handleClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    onClickCapture?.(event)
+    const shouldIntercept =
+      wasMinimizedOnPointerDownRef.current || scroll.minimized
+    wasMinimizedOnPointerDownRef.current = false
+    if (!shouldIntercept || event.defaultPrevented) {
+      return
+    }
+    // Do not hijack clicks targeting explicit `minimizeBehavior="keep"`
+    // controls or `<NavbarClose>` buttons inside the minimized pill.
+    if (
+      event.target instanceof Element &&
+      event.target.closest(
+        '[data-minimize-behavior="keep"], [data-slot="navbar-close"]',
+      ) !== null
+    ) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    actions.expand()
+  }
 
   const { registerContentMount, notifyContentHidingSettled } = runtime
 
@@ -240,33 +226,27 @@ export function NavbarContent({
     onTransitionComplete: notifyContentHidingSettled,
   })
 
-  const state = useMemo<NavbarContentState>(
-    () => ({
-      edge: layout.edge,
-      orientation: layout.orientation,
-      chrome: scroll.chrome,
-      fill: scroll.fill,
-      border: scroll.border,
-      shadow: scroll.shadow,
-      edgeOffset: scroll.edgeOffset,
-      density: scroll.density,
-      itemDisplay: scroll.itemDisplay,
-      railMode: layout.railMode,
-      scrolled: scroll.scrolled,
-      retracted: scroll.retracted,
-      minimized: scroll.minimized,
-      hidden: scroll.hidden,
-    }),
-    [layout, scroll],
-  )
+  const state: NavbarContentState = {
+    edge: layout.edge,
+    orientation: layout.orientation,
+    chrome: scroll.chrome,
+    fill: scroll.fill,
+    border: scroll.border,
+    shadow: scroll.shadow,
+    edgeOffset: scroll.edgeOffset,
+    density: scroll.density,
+    itemDisplay: scroll.itemDisplay,
+    railMode: layout.railMode,
+    scrolled: scroll.scrolled,
+    retracted: scroll.retracted,
+    minimized: scroll.minimized,
+    hidden: scroll.hidden,
+  }
 
-  const mergedStyle = useMemo<NavbarTokenStyle>(
-    () => ({
-      "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
-      ...style,
-    }),
-    [scroll.edgeOffset, style],
-  )
+  const mergedStyle: NavbarTokenStyle = {
+    "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
+    ...style,
+  }
 
   let radiusClass = "rounded-none"
   if (scroll.chrome === "pill" || scroll.minimized) {
@@ -457,11 +437,6 @@ function getSiblingAccessoryPlacementClass(
   placement: NavbarAccessoryPlacement,
   minimizeBehavior: NavbarMinimizeBehavior,
 ): string {
-  const inlineVerticalRailOrderClass =
-    placement !== "below"
-      ? "group-[[data-orientation=vertical][data-flow=inline]]/navbar:order-first"
-      : ""
-
   if (orientation === "vertical") {
     if (flow === "inline") {
       return placement === "below"
@@ -471,23 +446,23 @@ function getSiblingAccessoryPlacementClass(
     const lateralAlign =
       edge === "left" ? "justify-self-start" : "justify-self-end"
     if (placement === "above") {
-      return `row-start-1 col-start-2 mb-2 ${lateralAlign} ${inlineVerticalRailOrderClass}`.trim()
+      return `row-start-1 col-start-2 mb-2 ${lateralAlign}`
     }
     if (placement === "below") {
       return `row-start-3 col-start-2 mt-2 ${lateralAlign}`
     }
     if (placement === "leading") {
-      return `row-start-2 col-start-1 me-2 self-center ${inlineVerticalRailOrderClass}`.trim()
+      return "row-start-2 col-start-1 me-2 self-center"
     }
-    return `row-start-2 col-start-3 ms-2 self-center ${inlineVerticalRailOrderClass}`.trim()
+    return "row-start-2 col-start-3 ms-2 self-center"
   }
 
   // Horizontal orientation (top / bottom)
   if (placement === "leading") {
-    return `row-start-2 col-start-1 me-2 self-center ${inlineVerticalRailOrderClass}`.trim()
+    return "row-start-2 col-start-1 me-2 self-center"
   }
   if (placement === "trailing") {
-    return `row-start-2 col-start-4 ms-2 self-center ${inlineVerticalRailOrderClass}`.trim()
+    return "row-start-2 col-start-4 ms-2 self-center"
   }
   if (placement === "below") {
     return "row-start-3 col-span-full mt-2"
@@ -499,7 +474,7 @@ function getSiblingAccessoryPlacementClass(
       ? "data-[minimized]:row-start-2 data-[minimized]:col-start-3 data-[minimized]:col-end-4 data-[minimized]:mb-0 data-[minimized]:ms-2 data-[minimized]:w-auto data-[minimized]:self-center"
       : ""
 
-  return `row-start-1 col-span-full mb-2 ${inlineCollapseClass} ${inlineVerticalRailOrderClass}`.trim()
+  return `row-start-1 col-span-full mb-2 ${inlineCollapseClass}`.trim()
 }
 
 /**
@@ -526,36 +501,26 @@ function NavbarInContentAccessory({
   const layout = useNavbarLayout()
   const minimized = use(NavbarMinimizedContext)
 
-  const state = useMemo<NavbarAccessoryState>(
-    () => ({
-      edge: layout.edge,
-      orientation: layout.orientation,
-      placement,
-      minimizeBehavior,
-      inContent: true,
-      railMode: layout.railMode,
-      minimized,
-      hidden: false,
-    }),
-    [
-      layout.edge,
-      layout.orientation,
-      layout.railMode,
-      minimizeBehavior,
-      minimized,
-      placement,
-    ],
-  )
+  const state: NavbarAccessoryState = {
+    edge: layout.edge,
+    orientation: layout.orientation,
+    placement,
+    minimizeBehavior,
+    inContent: true,
+    railMode: layout.railMode,
+    minimized,
+    hidden: false,
+  }
 
   const accessoryClassName = cn(
     "flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
-    "data-[orientation=vertical]:min-w-0 data-[orientation=vertical]:max-w-full data-[rail-mode=collapsed]:[&_[data-slot=navbar-label]]:sr-only",
+    "data-[orientation=vertical]:min-w-0 data-[orientation=vertical]:max-w-full",
     "data-[rail-mode=expanded]:w-full data-[rail-mode=expanded]:justify-stretch",
     minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
     className,
   )
 
-  return useRender<NavbarAccessoryState, HTMLDivElement>({
+  const element = useRender<NavbarAccessoryState, HTMLDivElement>({
     defaultTagName: "div",
     render,
     ref,
@@ -569,6 +534,12 @@ function NavbarInContentAccessory({
       children,
     },
   })
+
+  return (
+    <NavbarHideLabelInCollapsedRailContext value={true}>
+      {element}
+    </NavbarHideLabelInCollapsedRailContext>
+  )
 }
 
 function NavbarSiblingAccessory({
@@ -610,38 +581,24 @@ function NavbarSiblingAccessory({
     elementRef: accessoryRef,
   })
 
-  const state = useMemo<NavbarAccessoryState>(
-    () => ({
-      edge: layout.edge,
-      orientation: layout.orientation,
-      placement,
-      minimizeBehavior,
-      inContent: false,
-      railMode: layout.railMode,
-      minimized: scroll.minimized,
-      hidden: siblingHidden,
-    }),
-    [
-      layout.edge,
-      layout.orientation,
-      layout.railMode,
-      minimizeBehavior,
-      placement,
-      scroll.minimized,
-      siblingHidden,
-    ],
-  )
+  const state: NavbarAccessoryState = {
+    edge: layout.edge,
+    orientation: layout.orientation,
+    placement,
+    minimizeBehavior,
+    inContent: false,
+    railMode: layout.railMode,
+    minimized: scroll.minimized,
+    hidden: siblingHidden,
+  }
 
   const refs =
     ref !== undefined ? [setAccessoryElement, ref] : setAccessoryElement
 
-  const mergedStyle = useMemo<CSSProperties>(() => {
-    const tokenStyle: NavbarTokenStyle = {
-      "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
-      ...style,
-    }
-    return tokenStyle
-  }, [scroll.edgeOffset, style])
+  const mergedStyle: NavbarTokenStyle = {
+    "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
+    ...style,
+  }
 
   const isInlineVerticalRail =
     layout.orientation === "vertical" && layout.flow === "inline"
@@ -703,7 +660,7 @@ function NavbarSiblingAccessory({
 
   const accessoryClassName = cn(
     "relative isolate flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
-    "data-[orientation=vertical]:min-w-0 data-[rail-mode=collapsed]:[&_[data-slot=navbar-label]]:sr-only",
+    "data-[orientation=vertical]:min-w-0",
     siblingHidden ? "pointer-events-none" : "pointer-events-auto",
     getSiblingAccessoryPlacementClass(
       layout.edge,
@@ -716,6 +673,9 @@ function NavbarSiblingAccessory({
     radiusClass,
     transformClass,
     transitionClass,
+    minimizeBehavior === "hide" &&
+      (placement === "above" || placement === "below") &&
+      "[--navbar-slot-max-width:100vw]",
     minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
     className,
   )
@@ -735,7 +695,7 @@ function NavbarSiblingAccessory({
     </>
   )
 
-  return useRender<NavbarAccessoryState, HTMLDivElement>({
+  const element = useRender<NavbarAccessoryState, HTMLDivElement>({
     defaultTagName: "div",
     render,
     ref: refs,
@@ -751,6 +711,12 @@ function NavbarSiblingAccessory({
       children: renderedChildren,
     },
   })
+
+  return (
+    <NavbarHideLabelInCollapsedRailContext value={true}>
+      {element}
+    </NavbarHideLabelInCollapsedRailContext>
+  )
 }
 
 export function NavbarAccessory(props: NavbarAccessoryProps) {

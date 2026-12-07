@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  cloneElement,
   createContext,
   isValidElement,
   use,
@@ -18,11 +17,20 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
+  type ReactNode,
+  type Ref,
 } from "react"
-import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
+import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { mergeProps } from "@base-ui/react/merge-props"
+import type {
+  BaseUIEvent,
+  ComponentRenderFn,
+  HTMLProps,
+} from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
@@ -31,26 +39,33 @@ import {
   type SyntheticOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { Separator } from "@/components/ui/separator"
-import { isDevEnvironment } from "@/lib/responsive-engine"
+import { isEditableEventTarget } from "@/lib/dom-utils"
 import {
-  subscribeNoop,
-  ACTION_SHEET_ROW_BASE_CLASS,
-  ACTION_SHEET_DESTRUCTIVE_CLASS,
+  createActiveOptionStore,
+  createTextTypeaheadMatcher,
+  resolveLinearRovingIndex,
+  type ActiveOptionStore,
+} from "@/lib/roving-core"
+import { isDevEnvironment, subscribeNoop } from "@/lib/runtime-primitives"
+import {
   MENU_ITEM_SELECTOR,
-  isEditableElement,
   getEnabledMenuItems,
-  handleActionSheetRowKeyDown,
   useMenuSurfaceAttrs,
   useOptionalResponsiveMenuStable,
 } from "@/components/ui/responsive-action-sheet-core"
 
+export const ACTION_SHEET_ROW_BASE_CLASS =
+  "group/action-sheet-item relative flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-start text-sm text-popover-foreground outline-hidden select-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-inset not-data-[variant=destructive]:focus:**:text-accent-foreground active:bg-accent/80 data-inset:ps-9 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+
+const ACTION_SHEET_DESTRUCTIVE_CLASS =
+  "data-[variant=destructive]:text-destructive data-[variant=destructive]:hover:bg-destructive/15 data-[variant=destructive]:hover:text-destructive data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive"
+
 const CHECK_ICON = <CheckIcon aria-hidden="true" />
-const TYPEAHEAD_RESET_MS = 500
 const EMPTY_ACTION_SHEET_STATE: Readonly<Record<string, never>> = Object.freeze(
   {},
 )
 
-function resolveActionSheetStyle<TState>(
+export function resolveActionSheetStyle<TState>(
   style:
     CSSProperties | ((state: TState) => CSSProperties | undefined) | undefined,
   state: TState,
@@ -58,157 +73,76 @@ function resolveActionSheetStyle<TState>(
   return typeof style === "function" ? style(state) : style
 }
 
+export function resolveNativeButton(
+  render: unknown,
+  nativeButton: boolean | undefined,
+): boolean {
+  if (nativeButton !== undefined) {
+    return nativeButton
+  }
+  if (!isValidElement(render)) {
+    return true
+  }
+  if (typeof render.type === "string") {
+    return render.type === "button"
+  }
+  const renderProps = render.props as {
+    readonly nativeButton?: unknown
+    readonly render?: unknown
+  } | null
+  if (typeof renderProps?.nativeButton === "boolean") {
+    return renderProps.nativeButton
+  }
+  if (render.type === Button || render.type === ButtonPrimitive) {
+    if (renderProps?.render !== undefined) {
+      return resolveNativeButton(renderProps.render, undefined)
+    }
+    return true
+  }
+  return false
+}
+
 function getItemTypeaheadLabel(item: HTMLElement): string {
   const explicitLabel = item.getAttribute("data-label")
   if (explicitLabel !== null && explicitLabel.trim().length > 0) {
-    return explicitLabel.trim().toLowerCase()
+    return explicitLabel.trim()
   }
-  return (item.textContent ?? "").trim().toLowerCase()
+  return (item.textContent ?? "").trim()
 }
 
-export interface ActionSheetRovingStore {
-  readonly getActiveId: () => string | null
-  readonly setActiveId: (id: string | null) => void
-  readonly subscribe: (listener: () => void) => () => void
-  readonly requestSync: () => void
-  readonly bindSync: (syncFn: (() => void) | null) => void
+function getOwnListTargetElement(
+  container: HTMLDivElement | null,
+  target: EventTarget | null,
+): Element | null {
+  if (
+    container === null ||
+    !(target instanceof Node) ||
+    !container.contains(target)
+  ) {
+    return null
+  }
+  const targetElement =
+    target instanceof Element ? target : target.parentElement
+  return targetElement?.closest('[role="menu"]') === container
+    ? targetElement
+    : null
 }
 
-export function resolveActionSheetButtonRenderProps<TState>(
-  render: ReactElement | ComponentRenderFn<HTMLProps, TState> | undefined,
-  nativeButton: boolean | undefined,
-  type: "button" | "submit" | "reset" | undefined,
-  disabled: boolean,
-): {
-  readonly render:
-    ReactElement | ComponentRenderFn<HTMLProps, TState> | undefined
-  readonly defaultButtonProps: Record<string, unknown>
-} {
-  if (render === undefined) {
-    return {
-      render: undefined,
-      defaultButtonProps: {
-        type: type ?? "button",
-        disabled,
-      },
-    }
+function isOwnMenuItemTarget(
+  container: HTMLDivElement | null,
+  target: EventTarget | null,
+): boolean {
+  const targetElement = getOwnListTargetElement(container, target)
+  if (targetElement === null) {
+    return false
   }
-
-  if (isValidElement(render)) {
-    const targetsNativeButton =
-      typeof render.type === "string"
-        ? render.type === "button"
-        : nativeButton === true
-    return {
-      render,
-      defaultButtonProps: targetsNativeButton
-        ? { type: type ?? "button" }
-        : type !== undefined
-          ? { type }
-          : {},
-    }
-  }
-
-  if (nativeButton === true) {
-    return {
-      render,
-      defaultButtonProps: { type: type ?? "button" },
-    }
-  }
-
-  if (nativeButton === false) {
-    return {
-      render,
-      defaultButtonProps: type !== undefined ? { type } : {},
-    }
-  }
-
-  const wrappedRender: ComponentRenderFn<HTMLProps, TState> = (
-    renderProps,
-    renderState,
-  ) => {
-    const element = render(renderProps, renderState)
-    if (
-      isValidElement<{ readonly type?: unknown }>(element) &&
-      element.type === "button" &&
-      element.props.type === undefined
-    ) {
-      return cloneElement(element, { type: type ?? "button" })
-    }
-    return element
-  }
-
-  return {
-    render: wrappedRender,
-    defaultButtonProps: type !== undefined ? { type } : {},
-  }
+  const menuItem = targetElement.closest(MENU_ITEM_SELECTOR)
+  return menuItem !== null && menuItem.closest('[role="menu"]') === container
 }
 
-export function createActionSheetRovingStore(): ActionSheetRovingStore {
-  let activeId: string | null = null
-  let syncFn: (() => void) | null = null
-  let syncScheduled = false
-  let syncGeneration = 0
-  const listeners = new Set<() => void>()
-
-  return {
-    getActiveId() {
-      return activeId
-    },
-    setActiveId(nextId: string | null) {
-      if (activeId === nextId) {
-        return
-      }
-      activeId = nextId
-      for (const listener of [...listeners]) {
-        if (listeners.has(listener)) {
-          listener()
-        }
-      }
-    },
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    requestSync() {
-      if (syncFn === null || syncScheduled) {
-        return
-      }
-      syncScheduled = true
-      const scheduledGeneration = syncGeneration
-      queueMicrotask(() => {
-        syncScheduled = false
-        if (scheduledGeneration !== syncGeneration || syncFn === null) {
-          return
-        }
-        syncFn()
-      })
-    },
-    bindSync(nextSyncFn: (() => void) | null) {
-      syncFn = nextSyncFn
-      if (nextSyncFn === null) {
-        syncGeneration += 1
-        syncScheduled = false
-      }
-    },
-  }
-}
-
-export const ActionSheetRovingContext =
-  createContext<ActionSheetRovingStore | null>(null)
-
-export function resolveActionSheetRowTabIndex(
-  tabIndex: number | undefined,
-  hasCustomRender: boolean,
-  disabled: boolean,
-): number | undefined {
-  if (tabIndex !== undefined) {
-    return tabIndex
-  }
-  return hasCustomRender && !disabled ? 0 : undefined
-}
+export const ActionSheetRovingContext = createContext<ActiveOptionStore | null>(
+  null,
+)
 
 export function useActionSheetRovingTabIndex(
   disabled: boolean,
@@ -260,12 +194,18 @@ export function useActionSheetRovingTabIndex(
 
 export type ActionSheetListState = Record<string, unknown>
 
-export interface ActionSheetListPortalRuntime {
-  readonly listElement: HTMLDivElement
-  readonly rovingStore: ActionSheetRovingStore
+export interface ActionSheetListRuntime {
+  readonly getListElement: () => HTMLDivElement | null
+  readonly rovingStore: ActiveOptionStore
   readonly handleFocus: (event: FocusEvent<HTMLDivElement>) => void
+  readonly handleBlur: (event: FocusEvent<HTMLDivElement>) => void
+  readonly handleKeyDownCapture: (event: KeyboardEvent<HTMLDivElement>) => void
+  readonly handleKeyUpCapture: (event: KeyboardEvent<HTMLDivElement>) => void
   readonly handleKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
 }
+
+export const ActionSheetListRuntimeContext =
+  createContext<ActionSheetListRuntime | null>(null)
 
 export interface ActionSheetListProps<
   TState extends ActionSheetListState = ActionSheetListState,
@@ -275,8 +215,6 @@ export interface ActionSheetListProps<
     CSSProperties | ((state: TState) => CSSProperties | undefined) | undefined
   readonly renderState?: TState | undefined
   readonly loopFocus?: boolean | undefined
-  readonly onExternalPortalReady?:
-    ((runtime: ActionSheetListPortalRuntime | null) => void) | undefined
 }
 
 export function ActionSheetList<
@@ -287,9 +225,11 @@ export function ActionSheetList<
   className,
   style,
   loopFocus: loopFocusProp,
-  onExternalPortalReady,
   onKeyDown,
+  onKeyDownCapture,
+  onKeyUpCapture,
   onFocus,
+  onBlur,
   ref,
   ...props
 }: ActionSheetListProps<TState>) {
@@ -298,14 +238,13 @@ export function ActionSheetList<
     loopFocusProp ?? menuContext?.state.loopFocus ?? true
   const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
 
-  const [rovingStore] = useState<ActionSheetRovingStore>(() =>
-    createActionSheetRovingStore(),
+  const [rovingStore] = useState<ActiveOptionStore>(() =>
+    createActiveOptionStore(),
   )
+  const [typeaheadMatcher] = useState(() => createTextTypeaheadMatcher())
   const listRef = useRef<HTMLDivElement | null>(null)
+  const suppressNextSpaceKeyUpRef = useRef(false)
   const mergedRef = useMergedRefs(listRef, ref)
-
-  const typeaheadBufferRef = useRef<string>("")
-  const typeaheadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const syncActiveItem = useCallback(() => {
     const container = listRef.current
@@ -335,28 +274,16 @@ export function ActionSheetList<
     }
   }, [rovingStore, syncActiveItem])
 
-  useEffect(() => {
-    return () => {
-      if (typeaheadTimerRef.current !== null) {
-        clearTimeout(typeaheadTimerRef.current)
-        typeaheadTimerRef.current = null
-      }
+  const focusMenuItem = (item: HTMLElement | undefined) => {
+    if (item === undefined) {
+      return
     }
-  }, [])
-
-  const focusMenuItem = useCallback(
-    (item: HTMLElement | undefined) => {
-      if (item === undefined) {
-        return
-      }
-      const itemId = item.dataset.actionSheetItemId
-      if (itemId !== undefined && itemId.length > 0) {
-        rovingStore.setActiveId(itemId)
-      }
-      item.focus()
-    },
-    [rovingStore],
-  )
+    const itemId = item.dataset.actionSheetItemId
+    if (itemId !== undefined && itemId.length > 0) {
+      rovingStore.setActiveId(itemId)
+    }
+    item.focus()
+  }
 
   const handleFocus = (event: FocusEvent<HTMLDivElement>) => {
     onFocus?.(event)
@@ -374,28 +301,43 @@ export function ActionSheetList<
     }
   }
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    onKeyDown?.(event)
-    if (event.defaultPrevented) {
+  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
+    onBlur?.(event)
+    const container = listRef.current
+    const nextTarget = event.relatedTarget
+    if (
+      container === null ||
+      !(nextTarget instanceof Node) ||
+      !container.contains(nextTarget)
+    ) {
+      suppressNextSpaceKeyUpRef.current = false
+    }
+  }
+
+  const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDownCapture?.(event)
+    if (event.key !== " ") {
+      suppressNextSpaceKeyUpRef.current = false
+      return
+    }
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    ) {
       return
     }
 
     const container = listRef.current
-    const target = event.target
     if (
       container === null ||
-      !(target instanceof Node) ||
-      !container.contains(target)
+      !isOwnMenuItemTarget(container, event.target) ||
+      isEditableEventTarget(event.target) ||
+      !typeaheadMatcher.isActive()
     ) {
-      return
-    }
-    const targetElement =
-      target instanceof Element ? target : target.parentElement
-    if (targetElement?.closest('[role="menu"]') !== container) {
-      return
-    }
-
-    if (isEditableElement(target)) {
       return
     }
 
@@ -404,140 +346,175 @@ export function ActionSheetList<
       return
     }
 
-    const active = document.activeElement
+    const active =
+      container.ownerDocument?.activeElement ??
+      (typeof document !== "undefined" ? document.activeElement : null)
+    const currentIndex =
+      active instanceof HTMLElement ? items.indexOf(active) : -1
+    const labels = items.map(getItemTypeaheadLabel)
+    const result = typeaheadMatcher.match(" ", labels, currentIndex)
+    event.preventDefault()
+    event.stopPropagation()
+    suppressNextSpaceKeyUpRef.current = true
+    if (result.matchedIndex !== -1) {
+      focusMenuItem(items[result.matchedIndex])
+    }
+  }
+
+  const handleKeyUpCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyUpCapture?.(event)
+    if (
+      event.key === " " &&
+      suppressNextSpaceKeyUpRef.current &&
+      getOwnListTargetElement(listRef.current, event.target) !== null
+    ) {
+      suppressNextSpaceKeyUpRef.current = false
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event)
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
+    ) {
+      return
+    }
+
+    const container = listRef.current
+    const target = event.target
+    if (
+      container === null ||
+      getOwnListTargetElement(container, target) === null
+    ) {
+      return
+    }
+
+    if (isEditableEventTarget(target)) {
+      return
+    }
+
+    const items = getEnabledMenuItems(container)
+    if (items.length === 0) {
+      return
+    }
+
+    const active =
+      container.ownerDocument?.activeElement ??
+      (typeof document !== "undefined" ? document.activeElement : null)
     const currentIndex =
       active instanceof HTMLElement ? items.indexOf(active) : -1
 
-    if (event.key === "Home") {
-      event.preventDefault()
-      focusMenuItem(items[0])
-      return
-    }
-    if (event.key === "End") {
-      event.preventDefault()
-      focusMenuItem(items[items.length - 1])
-      return
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault()
-      let nextIndex: number
-      if (currentIndex === -1) {
-        nextIndex = 0
-      } else if (resolvedLoopFocus) {
-        nextIndex = (currentIndex + 1) % items.length
-      } else {
-        nextIndex = Math.min(currentIndex + 1, items.length - 1)
+    if (
+      event.key === "Home" ||
+      event.key === "End" ||
+      event.key === "ArrowDown" ||
+      event.key === "ArrowUp"
+    ) {
+      const nextIndex = resolveLinearRovingIndex(
+        event.key,
+        currentIndex,
+        items.length,
+        { loop: resolvedLoopFocus },
+      )
+      if (nextIndex !== null) {
+        event.preventDefault()
+        focusMenuItem(items[nextIndex])
       }
-      focusMenuItem(items[nextIndex])
-      return
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault()
-      let prevIndex: number
-      if (currentIndex === -1) {
-        prevIndex = items.length - 1
-      } else if (resolvedLoopFocus) {
-        prevIndex = (currentIndex - 1 + items.length) % items.length
-      } else {
-        prevIndex = Math.max(currentIndex - 1, 0)
-      }
-      focusMenuItem(items[prevIndex])
       return
     }
 
-    // Printable-character typeahead (ignoring initial Space so Space activates).
+    // Printable-character NFC accent-insensitive typeahead (zero-timer).
     if (
       event.key.length === 1 &&
       !event.ctrlKey &&
       !event.metaKey &&
       !event.altKey
     ) {
-      if (event.key === " " && typeaheadBufferRef.current.length === 0) {
+      if (event.key === " " && !typeaheadMatcher.isActive()) {
         return
       }
-
-      const keyLower = event.key.toLowerCase()
-      const prevBuffer = typeaheadBufferRef.current
-      const isRepeatedSingleChar =
-        prevBuffer.length === 1 && prevBuffer === keyLower
-      const nextBuffer = isRepeatedSingleChar
-        ? keyLower
-        : `${prevBuffer}${keyLower}`
-      typeaheadBufferRef.current = nextBuffer
-
-      if (typeaheadTimerRef.current !== null) {
-        clearTimeout(typeaheadTimerRef.current)
-      }
-      typeaheadTimerRef.current = setTimeout(() => {
-        typeaheadBufferRef.current = ""
-        typeaheadTimerRef.current = null
-      }, TYPEAHEAD_RESET_MS)
-
-      const startIndex =
-        nextBuffer.length === 1 ? currentIndex + 1 : Math.max(currentIndex, 0)
-
-      let match: HTMLElement | undefined
-      for (let offset = 0; offset < items.length; offset += 1) {
-        const candidate = items[(startIndex + offset) % items.length]
-        if (
-          candidate !== undefined &&
-          getItemTypeaheadLabel(candidate).startsWith(nextBuffer)
-        ) {
-          match = candidate
-          break
-        }
-      }
-
-      if (match !== undefined) {
+      const labels = items.map(getItemTypeaheadLabel)
+      const result = typeaheadMatcher.match(event.key, labels, currentIndex)
+      if (result.matchedIndex !== -1) {
         event.preventDefault()
-        focusMenuItem(match)
+        focusMenuItem(items[result.matchedIndex])
       }
     }
   }
 
-  const handleFocusRef = useRef(handleFocus)
-  const handleKeyDownRef = useRef(handleKeyDown)
+  const handlersRef = useRef({
+    handleFocus,
+    handleBlur,
+    handleKeyDownCapture,
+    handleKeyUpCapture,
+    handleKeyDown,
+  })
   useIsomorphicLayoutEffect(() => {
-    handleFocusRef.current = handleFocus
-    handleKeyDownRef.current = handleKeyDown
+    handlersRef.current = {
+      handleFocus,
+      handleBlur,
+      handleKeyDownCapture,
+      handleKeyUpCapture,
+      handleKeyDown,
+    }
   })
 
+  const getListElement = useCallback(() => listRef.current, [])
   const dispatchPortalFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {
-      handleFocusRef.current(event)
+      handlersRef.current.handleFocus(event)
+    },
+    [],
+  )
+  const dispatchPortalBlur = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => {
+      handlersRef.current.handleBlur(event)
+    },
+    [],
+  )
+  const dispatchPortalKeyDownCapture = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      handlersRef.current.handleKeyDownCapture(event)
+    },
+    [],
+  )
+  const dispatchPortalKeyUpCapture = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      handlersRef.current.handleKeyUpCapture(event)
     },
     [],
   )
   const dispatchPortalKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      handleKeyDownRef.current(event)
+      handlersRef.current.handleKeyDown(event)
     },
     [],
   )
 
-  useIsomorphicLayoutEffect(() => {
-    if (onExternalPortalReady === undefined) {
-      return
-    }
-    const listElement = listRef.current
-    if (listElement === null) {
-      return
-    }
-    onExternalPortalReady({
-      listElement,
+  const listRuntime = useMemo<ActionSheetListRuntime>(
+    () => ({
+      getListElement,
       rovingStore,
       handleFocus: dispatchPortalFocus,
+      handleBlur: dispatchPortalBlur,
+      handleKeyDownCapture: dispatchPortalKeyDownCapture,
+      handleKeyUpCapture: dispatchPortalKeyUpCapture,
       handleKeyDown: dispatchPortalKeyDown,
-    })
-    return () => {
-      onExternalPortalReady(null)
-    }
-  }, [
-    dispatchPortalFocus,
-    dispatchPortalKeyDown,
-    onExternalPortalReady,
-    rovingStore,
-  ])
+    }),
+    [
+      dispatchPortalBlur,
+      dispatchPortalFocus,
+      dispatchPortalKeyDown,
+      dispatchPortalKeyDownCapture,
+      dispatchPortalKeyUpCapture,
+      getListElement,
+      rovingStore,
+    ],
+  )
 
   const resolvedRenderState =
     renderState ?? (EMPTY_ACTION_SHEET_STATE as TState)
@@ -550,9 +527,15 @@ export function ActionSheetList<
       role: "menu",
       "data-slot": "action-sheet-list",
       ...surfaceAttrs,
-      className: cn("flex w-full flex-col gap-0.5 p-1 outline-none", className),
+      className: cn(
+        "flex w-full flex-col gap-0.5 p-1 outline-hidden",
+        className,
+      ),
       style: resolveActionSheetStyle(style, resolvedRenderState),
       onFocus: handleFocus,
+      onBlur: handleBlur,
+      onKeyDownCapture: handleKeyDownCapture,
+      onKeyUpCapture: handleKeyUpCapture,
       onKeyDown: handleKeyDown,
       ...props,
     },
@@ -560,7 +543,9 @@ export function ActionSheetList<
 
   return (
     <ActionSheetRovingContext value={rovingStore}>
-      {listElement}
+      <ActionSheetListRuntimeContext value={listRuntime}>
+        {listElement}
+      </ActionSheetListRuntimeContext>
     </ActionSheetRovingContext>
   )
 }
@@ -694,7 +679,7 @@ export function ActionSheetLabel({
       ...surfaceAttrs,
       "data-inset": inset ? "" : undefined,
       className: cn(
-        "px-3 py-2 text-xs font-medium text-muted-foreground data-inset:pl-9",
+        "px-3 py-2 text-xs font-medium text-muted-foreground data-inset:ps-9",
         className,
       ),
       style: resolveActionSheetStyle(style, EMPTY_ACTION_SHEET_STATE),
@@ -703,27 +688,149 @@ export function ActionSheetLabel({
   })
 }
 
+export interface ActionSheetRowProps<TState> {
+  readonly render:
+    ReactElement | ComponentRenderFn<HTMLProps, TState> | undefined
+  readonly state: TState
+  readonly ref?: Ref<HTMLElement> | undefined
+  readonly role: string
+  readonly dataSlot: string
+  readonly disabled: boolean
+  readonly inset: boolean
+  readonly nativeButton?: boolean | undefined
+  readonly type?: "button" | "submit" | "reset" | undefined
+  readonly tabIndex?: number | undefined
+  readonly className?: string | undefined
+  readonly rowClassName?: string | undefined
+  readonly style?:
+    CSSProperties | ((state: TState) => CSSProperties | undefined) | undefined
+  readonly rowAttrs?: Record<string, unknown> | undefined
+  readonly onActivate?: ((event: MouseEvent<HTMLElement>) => void) | undefined
+  readonly onRowKeyDown?:
+    ((event: BaseUIEvent<KeyboardEvent<HTMLElement>>) => void) | undefined
+  readonly onClick?:
+    ((event: BaseUIEvent<MouseEvent<HTMLButtonElement>>) => void) | undefined
+  readonly onKeyDown?:
+    ((event: BaseUIEvent<KeyboardEvent<HTMLButtonElement>>) => void) | undefined
+  readonly restProps?: Record<string, unknown> | undefined
+  readonly children?: ReactNode | undefined
+}
+
+export function ActionSheetRow<TState>({
+  render,
+  state,
+  ref,
+  role,
+  dataSlot,
+  disabled,
+  inset,
+  nativeButton,
+  type,
+  tabIndex: tabIndexProp,
+  className,
+  rowClassName,
+  style,
+  rowAttrs,
+  onActivate,
+  onRowKeyDown,
+  onClick,
+  onKeyDown,
+  restProps,
+  children,
+}: ActionSheetRowProps<TState>) {
+  const menuContext = useOptionalResponsiveMenuStable()
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
+  const { itemId, tabIndex } = useActionSheetRovingTabIndex(
+    disabled,
+    tabIndexProp,
+  )
+  const resolvedNativeButton = resolveNativeButton(render, nativeButton)
+
+  const internalProps: HTMLProps & Record<string, unknown> = {
+    role,
+    "data-slot": dataSlot,
+    "data-action-sheet-item-id": itemId,
+    ...surfaceAttrs,
+    "data-inset": inset ? "" : undefined,
+    ...(disabled ? { "aria-disabled": "true" as const } : {}),
+    ...(tabIndex !== undefined ? { tabIndex } : {}),
+    ...(type !== undefined ? { type } : {}),
+    ...rowAttrs,
+    onClick(event: MouseEvent<HTMLElement>) {
+      if (
+        !(event.target instanceof Node) ||
+        !event.currentTarget.contains(event.target)
+      ) {
+        return
+      }
+      if (disabled) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      onActivate?.(event)
+    },
+    ...(onRowKeyDown !== undefined ? { onKeyDown: onRowKeyDown } : {}),
+  }
+
+  const guardedConsumerOnClick =
+    onClick !== undefined
+      ? (event: BaseUIEvent<MouseEvent<HTMLElement>>) => {
+          if (
+            !(event.target instanceof Node) ||
+            !event.currentTarget.contains(event.target)
+          ) {
+            event.preventBaseUIHandler()
+            return
+          }
+          onClick(event as BaseUIEvent<MouseEvent<HTMLButtonElement>>)
+        }
+      : undefined
+
+  const consumerProps: HTMLProps = {
+    ...(restProps as HTMLProps | undefined),
+    ...(guardedConsumerOnClick !== undefined
+      ? { onClick: guardedConsumerOnClick }
+      : {}),
+    ...(onKeyDown !== undefined
+      ? { onKeyDown: onKeyDown as HTMLProps["onKeyDown"] }
+      : {}),
+  }
+
+  const resolvedStyle = resolveActionSheetStyle(style, state)
+  const mergedProps = mergeProps(
+    internalProps,
+    consumerProps,
+    resolvedStyle !== undefined ? { style: resolvedStyle } : undefined,
+  )
+  const resolvedRender =
+    typeof render === "function"
+      ? (buttonProps: HTMLProps) => render(buttonProps, state)
+      : render
+  const childrenProps = children !== undefined ? { children } : {}
+
+  return (
+    <ButtonPrimitive
+      {...(mergedProps as ComponentProps<typeof ButtonPrimitive>)}
+      ref={ref}
+      disabled={disabled}
+      nativeButton={resolvedNativeButton}
+      render={resolvedRender}
+      className={cn(ACTION_SHEET_ROW_BASE_CLASS, rowClassName, className)}
+      {...childrenProps}
+    />
+  )
+}
+
 export type ActionSheetItemState = {
   readonly disabled: boolean
   readonly variant: "default" | "destructive"
   readonly inset: boolean
 }
 
-const ACTION_SHEET_ITEM_STATE_MAPPING = {
-  disabled(value: boolean) {
-    return value ? { "data-disabled": "" } : null
-  },
-  variant(value: "default" | "destructive") {
-    return { "data-variant": value }
-  },
-  inset(value: boolean) {
-    return value ? { "data-inset": "" } : null
-  },
-}
-
 export interface ActionSheetItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetItemState>,
-  "disabled" | "className" | "style"
+  "disabled" | "className" | "style" | "onClick" | "onKeyDown"
 > {
   readonly className?: string | undefined
   readonly style?:
@@ -735,6 +842,10 @@ export interface ActionSheetItemProps extends Omit<
   readonly disabled?: boolean | undefined
   readonly closeOnClick?: boolean | undefined
   readonly nativeButton?: boolean | undefined
+  readonly onClick?:
+    ((event: BaseUIEvent<MouseEvent<HTMLButtonElement>>) => void) | undefined
+  readonly onKeyDown?:
+    ((event: BaseUIEvent<KeyboardEvent<HTMLButtonElement>>) => void) | undefined
 }
 
 export function ActionSheetItem({
@@ -749,81 +860,49 @@ export function ActionSheetItem({
   onClick,
   onKeyDown,
   type,
+  role: roleProp,
   tabIndex: tabIndexProp,
   ref,
+  children,
   ...props
 }: ActionSheetItemProps) {
   const menuContext = useOptionalResponsiveMenuStable()
-  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
-  const { itemId, tabIndex } = useActionSheetRovingTabIndex(
-    disabled,
-    tabIndexProp,
-  )
-
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (
-      !(event.target instanceof Node) ||
-      !event.currentTarget.contains(event.target)
-    ) {
-      return
-    }
-    if (disabled) {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-    onClick?.(event)
-    if (closeOnClick) {
-      menuContext?.actions.closeAll()
-    }
-  }
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    onKeyDown?.(event)
-    if (event.defaultPrevented) {
-      return
-    }
-    handleActionSheetRowKeyDown(event, disabled)
-  }
-
   const state: ActionSheetItemState = {
     disabled,
     variant,
     inset,
   }
 
-  const { render: resolvedRender, defaultButtonProps } =
-    resolveActionSheetButtonRenderProps(render, nativeButton, type, disabled)
-
-  return useRender<ActionSheetItemState, HTMLElement>({
-    defaultTagName: "button",
-    render: resolvedRender,
-    ref,
-    state,
-    stateAttributesMapping: ACTION_SHEET_ITEM_STATE_MAPPING,
-    props: {
-      role: "menuitem",
-      "data-slot": "action-sheet-item",
-      "data-action-sheet-item-id": itemId,
-      ...surfaceAttrs,
-      "aria-disabled": disabled ? "true" : undefined,
-      tabIndex: resolveActionSheetRowTabIndex(
-        tabIndex,
-        render !== undefined,
-        disabled,
-      ),
-      className: cn(
-        ACTION_SHEET_ROW_BASE_CLASS,
-        ACTION_SHEET_DESTRUCTIVE_CLASS,
-        className,
-      ),
-      style: resolveActionSheetStyle(style, state),
-      ...defaultButtonProps,
-      ...props,
-      onClick: handleClick,
-      onKeyDown: handleKeyDown,
-    },
-  })
+  return (
+    <ActionSheetRow
+      render={render}
+      state={state}
+      ref={ref as Ref<HTMLElement> | undefined}
+      role={roleProp ?? "menuitem"}
+      dataSlot="action-sheet-item"
+      disabled={disabled}
+      inset={inset}
+      nativeButton={nativeButton}
+      type={type}
+      tabIndex={tabIndexProp}
+      className={className}
+      rowClassName={ACTION_SHEET_DESTRUCTIVE_CLASS}
+      style={style}
+      rowAttrs={{ "data-variant": variant }}
+      onActivate={
+        closeOnClick
+          ? () => {
+              menuContext?.actions.closeAll()
+            }
+          : undefined
+      }
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      restProps={props}
+    >
+      {children}
+    </ActionSheetRow>
+  )
 }
 
 export type ActionSheetSelectableItemState = {
@@ -832,21 +911,9 @@ export type ActionSheetSelectableItemState = {
   readonly inset: boolean
 }
 
-const ACTION_SHEET_SELECTABLE_STATE_MAPPING = {
-  checked(value: boolean): Record<string, string> {
-    return value ? { "data-checked": "" } : { "data-unchecked": "" }
-  },
-  disabled(value: boolean): Record<string, string> | null {
-    return value ? { "data-disabled": "" } : null
-  },
-  inset(value: boolean): Record<string, string> | null {
-    return value ? { "data-inset": "" } : null
-  },
-}
-
 interface ActionSheetSelectableRowProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "disabled" | "className" | "style"
+  "disabled" | "className" | "style" | "onClick" | "onKeyDown"
 > {
   readonly className?: string | undefined
   readonly style?:
@@ -860,7 +927,11 @@ interface ActionSheetSelectableRowProps extends Omit<
   readonly disabled: boolean
   readonly inset: boolean
   readonly nativeButton?: boolean | undefined
-  readonly onActivate: (event: MouseEvent<HTMLButtonElement>) => void
+  readonly onActivate: (event: MouseEvent<HTMLElement>) => void
+  readonly onClick?:
+    ((event: BaseUIEvent<MouseEvent<HTMLButtonElement>>) => void) | undefined
+  readonly onKeyDown?:
+    ((event: BaseUIEvent<KeyboardEvent<HTMLButtonElement>>) => void) | undefined
 }
 
 function ActionSheetSelectableRow({
@@ -884,83 +955,46 @@ function ActionSheetSelectableRow({
   ref,
   ...props
 }: ActionSheetSelectableRowProps) {
-  const menuContext = useOptionalResponsiveMenuStable()
-  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
-  const { itemId, tabIndex } = useActionSheetRovingTabIndex(
-    disabled,
-    tabIndexProp,
-  )
-
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (
-      !(event.target instanceof Node) ||
-      !event.currentTarget.contains(event.target)
-    ) {
-      return
-    }
-    if (disabled) {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-    onClick?.(event)
-    onActivate(event)
-  }
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    onKeyDown?.(event)
-    if (event.defaultPrevented) {
-      return
-    }
-    handleActionSheetRowKeyDown(event, disabled)
-  }
-
   const state: ActionSheetSelectableItemState = {
     checked,
     disabled,
     inset,
   }
 
-  const { render: resolvedRender, defaultButtonProps } =
-    resolveActionSheetButtonRenderProps(render, nativeButton, type, disabled)
-
-  return useRender<ActionSheetSelectableItemState, HTMLElement>({
-    defaultTagName: "button",
-    render: resolvedRender,
-    ref,
-    state,
-    stateAttributesMapping: ACTION_SHEET_SELECTABLE_STATE_MAPPING,
-    props: {
-      role: roleProp ?? itemRole,
-      "aria-checked": checked,
-      "aria-disabled": disabled ? "true" : undefined,
-      "data-slot": dataSlot,
-      "data-action-sheet-item-id": itemId,
-      ...surfaceAttrs,
-      tabIndex: resolveActionSheetRowTabIndex(
-        tabIndex,
-        render !== undefined,
-        disabled,
-      ),
-      className: cn(ACTION_SHEET_ROW_BASE_CLASS, "pr-10", className),
-      style: resolveActionSheetStyle(style, state),
-      ...defaultButtonProps,
-      ...props,
-      onClick: handleClick,
-      onKeyDown: handleKeyDown,
-      children: (
-        <>
-          <span
-            data-slot={indicatorSlot}
-            className="pointer-events-none absolute right-3 flex items-center justify-center"
-          >
-            {checked ? CHECK_ICON : null}
-          </span>
-          {children}
-        </>
-      ),
-    },
-  })
+  return (
+    <ActionSheetRow
+      render={render}
+      state={state}
+      ref={ref as Ref<HTMLElement> | undefined}
+      role={roleProp ?? itemRole}
+      dataSlot={dataSlot}
+      disabled={disabled}
+      inset={inset}
+      nativeButton={nativeButton}
+      type={type}
+      tabIndex={tabIndexProp}
+      className={className}
+      rowClassName="pe-10"
+      style={style}
+      rowAttrs={{
+        "aria-checked": checked,
+        "data-checked": checked ? "" : undefined,
+        "data-unchecked": !checked ? "" : undefined,
+      }}
+      onActivate={onActivate}
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      restProps={props}
+    >
+      <span
+        data-slot={indicatorSlot}
+        className="pointer-events-none absolute end-3 flex items-center justify-center"
+      >
+        {checked ? CHECK_ICON : null}
+      </span>
+      {children}
+    </ActionSheetRow>
+  )
 }
 
 export type ActionSheetItemChangeEventDetails =
@@ -968,7 +1002,7 @@ export type ActionSheetItemChangeEventDetails =
 
 export interface ActionSheetCheckboxItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "disabled" | "className" | "style"
+  "disabled" | "className" | "style" | "onClick" | "onKeyDown"
 > {
   readonly className?: string | undefined
   readonly style?:
@@ -987,6 +1021,10 @@ export interface ActionSheetCheckboxItemProps extends Omit<
   readonly disabled?: boolean | undefined
   readonly inset?: boolean | undefined
   readonly nativeButton?: boolean | undefined
+  readonly onClick?:
+    ((event: BaseUIEvent<MouseEvent<HTMLButtonElement>>) => void) | undefined
+  readonly onKeyDown?:
+    ((event: BaseUIEvent<KeyboardEvent<HTMLButtonElement>>) => void) | undefined
 }
 
 export function ActionSheetCheckboxItem({
@@ -1007,7 +1045,7 @@ export function ActionSheetCheckboxItem({
     useState<boolean>(defaultChecked)
   const isChecked = isControlled ? checkedProp : uncontrolledChecked
 
-  const handleActivate = (event: MouseEvent<HTMLButtonElement>) => {
+  const handleActivate = (event: MouseEvent<HTMLElement>) => {
     const nextChecked = !isChecked
     const eventDetails = createOverlayChangeEventDetails({
       reason: "item-press",
@@ -1183,7 +1221,7 @@ export function ActionSheetRadioGroup<TValue = unknown>({
 
 export interface ActionSheetRadioItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "value" | "disabled" | "className" | "style"
+  "value" | "disabled" | "className" | "style" | "onClick" | "onKeyDown"
 > {
   readonly className?: string | undefined
   readonly style?:
@@ -1195,6 +1233,10 @@ export interface ActionSheetRadioItemProps extends Omit<
   readonly disabled?: boolean | undefined
   readonly inset?: boolean | undefined
   readonly nativeButton?: boolean | undefined
+  readonly onClick?:
+    ((event: BaseUIEvent<MouseEvent<HTMLButtonElement>>) => void) | undefined
+  readonly onKeyDown?:
+    ((event: BaseUIEvent<KeyboardEvent<HTMLButtonElement>>) => void) | undefined
 }
 
 export function ActionSheetRadioItem({
@@ -1213,7 +1255,7 @@ export function ActionSheetRadioItem({
   const isDisabled = disabled || Boolean(radioState?.disabled)
   const isChecked = radioState !== null && Object.is(radioState.value, value)
 
-  const handleActivate = (event: MouseEvent<HTMLButtonElement>) => {
+  const handleActivate = (event: MouseEvent<HTMLElement>) => {
     const eventDetails = createOverlayChangeEventDetails({
       reason: "item-press",
       event: event.nativeEvent,
@@ -1285,7 +1327,7 @@ export function ActionSheetShortcut({
       data-slot="action-sheet-shortcut"
       {...surfaceAttrs}
       className={cn(
-        "ml-auto text-xs tracking-widest text-muted-foreground group-hover/action-sheet-item:text-accent-foreground group-focus-visible/action-sheet-item:text-accent-foreground group-data-[variant=destructive]/action-sheet-item:text-destructive [@media(any-hover:none)]:hidden",
+        "ms-auto text-xs tracking-widest text-muted-foreground group-hover/action-sheet-item:text-accent-foreground group-focus/action-sheet-item:text-accent-foreground group-data-[variant=destructive]/action-sheet-item:text-destructive [@media(any-hover:none)]:hidden",
         className,
       )}
       {...props}

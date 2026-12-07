@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
@@ -52,6 +52,13 @@ function CustomIndicatorLeaf({ store }: { readonly store: NavIndicatorStore }) {
     />
   )
 }
+
+beforeEach(async () => {
+  await page.viewport(1280, 800)
+  // Park the virtual pointer in the top-left padding corner before render so a
+  // prior test file's final click/hover cannot land on a newly mounted nav link.
+  await userEvent.hover(document.body, { position: { x: 0, y: 0 } })
+})
 
 afterEach(async () => {
   await resetEmulation()
@@ -754,5 +761,143 @@ describe("useNavIndicator in Chromium", () => {
     expect(getComputedStyle(list, "::before").transitionProperty).toBe("none")
     await nextFrames(3)
     expect(getComputedStyle(list, "::before").transitionProperty).toBe("none")
+  })
+
+  it("retargets measureContainerRef and writeCssVars dynamically in place without tearing down observers or listeners", async () => {
+    const resizeDisconnectSpy = vi.spyOn(ResizeObserver.prototype, "disconnect")
+    const mutationDisconnectSpy = vi.spyOn(
+      MutationObserver.prototype,
+      "disconnect",
+    )
+
+    function DynamicTargetDemo() {
+      const navRef = useRef<HTMLElement | null>(null)
+      const listRef = useRef<HTMLUListElement | null>(null)
+      const [useOuterContainer, setUseOuterContainer] = useState(false)
+      const [writeCssVars, setWriteCssVars] = useState(true)
+
+      const indicator = useNavIndicator({
+        listRef,
+        measureContainerRef: useOuterContainer ? navRef : undefined,
+        activePolicy: "rest",
+        writeCssVars,
+      })
+
+      return (
+        <div className="p-8">
+          <button
+            type="button"
+            data-testid="toggle-container"
+            onClick={() => setUseOuterContainer((v) => !v)}
+          >
+            Toggle Container
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-css-vars"
+            onClick={() => setWriteCssVars((v) => !v)}
+          >
+            Toggle CSS Vars
+          </button>
+          <nav
+            ref={navRef}
+            data-testid="dynamic-nav"
+            aria-label="Dynamic indicator nav"
+            className="relative mt-4 pl-10"
+          >
+            <CustomIndicatorLeaf store={indicator.store} />
+            <ul
+              ref={listRef}
+              data-testid="dynamic-list"
+              className={`flex items-center gap-2 ${NAV_INDICATOR_PSEUDO_CLASS}`}
+            >
+              <li className="relative">
+                <a
+                  href="#home"
+                  aria-current="page"
+                  className="inline-flex h-9 items-center px-3 text-sm"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  Home
+                </a>
+              </li>
+              <li className="relative">
+                <a
+                  href="#settings"
+                  className="inline-flex h-9 items-center px-3 text-sm"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  Settings
+                </a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      )
+    }
+
+    try {
+      const view = await render(<DynamicTargetDemo />)
+      const nav = view.getByTestId("dynamic-nav").element() as HTMLElement
+      const list = view.getByTestId("dynamic-list").element() as HTMLElement
+      const leaf = view.getByTestId("custom-indicator").element() as HTMLElement
+      const homeLink = view
+        .getByRole("link", { name: "Home" })
+        .element() as HTMLElement
+
+      // Initial mount writes CSS vars onto <ul>
+      await expect
+        .poll(() => list.hasAttribute("data-indicator-visible"))
+        .toBe(true)
+      expect(nav.hasAttribute("data-indicator-visible")).toBe(false)
+
+      const removeListenerSpy = vi.spyOn(list, "removeEventListener")
+      resizeDisconnectSpy.mockClear()
+      mutationDisconnectSpy.mockClear()
+
+      // Switch measureContainerRef -> navRef in place: migrates CSS vars from <ul> to <nav>
+      await userEvent.click(view.getByTestId("toggle-container"))
+      await expect
+        .poll(() => nav.hasAttribute("data-indicator-visible"))
+        .toBe(true)
+      expect(list.hasAttribute("data-indicator-visible")).toBe(false)
+      expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
+
+      const expectedNavX = Math.round(
+        homeLink.getBoundingClientRect().left -
+          nav.getBoundingClientRect().left,
+      )
+      expect(Number(leaf.getAttribute("data-x"))).toBeCloseTo(expectedNavX, 0)
+      expect(
+        parsePx(nav.style.getPropertyValue("--nav-indicator-x")),
+      ).toBeCloseTo(expectedNavX, 0)
+
+      // Toggle writeCssVars -> false: clears CSS vars & attributes from <nav> while keeping store active
+      await userEvent.click(view.getByTestId("toggle-css-vars"))
+      await expect
+        .poll(() => nav.hasAttribute("data-indicator-visible"))
+        .toBe(false)
+      expect(nav.style.getPropertyValue("--nav-indicator-x")).toBe("")
+      expect(leaf.hasAttribute("data-visible")).toBe(true)
+
+      // Toggle writeCssVars -> true: restores CSS vars & attributes on <nav>
+      await userEvent.click(view.getByTestId("toggle-css-vars"))
+      await expect
+        .poll(() => nav.hasAttribute("data-indicator-visible"))
+        .toBe(true)
+      expect(
+        parsePx(nav.style.getPropertyValue("--nav-indicator-x")),
+      ).toBeCloseTo(expectedNavX, 0)
+
+      // Observers and pointer/focus listeners were NEVER torn down across any dynamic update
+      expect(resizeDisconnectSpy).not.toHaveBeenCalled()
+      expect(mutationDisconnectSpy).not.toHaveBeenCalled()
+      expect(
+        removeListenerSpy.mock.calls.filter(([type]) => type !== "scroll"),
+      ).toHaveLength(0)
+    } finally {
+      resizeDisconnectSpy.mockRestore()
+      mutationDisconnectSpy.mockRestore()
+    }
   })
 })

@@ -1,3 +1,4 @@
+import { isValidElement, type ReactElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -13,6 +14,7 @@ import {
   ResponsiveSheetTitle,
   ResponsiveSheetTrigger,
   type ResponsiveSheetContentProps,
+  type ResponsiveSheetFooterProps,
   type ResponsiveSheetProps,
 } from "@/components/ui/responsive-sheet"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
@@ -108,7 +110,59 @@ describe("ResponsiveSheet SSR and type contracts", () => {
     const second = renderToString(<ResponsiveSheetDemo />)
     expect(first).toBe(second)
     expect(first).toContain('data-slot="sheet-trigger"')
-    expect(first).toContain("Edit profile")
+    expect(first).toContain("Edit Profile")
+  })
+
+  it("forwards padUnstructured on ResponsiveSheetContent and supports coarse 44px showCloseButton on ResponsiveSheetFooter across Sheet and Drawer", () => {
+    let capturedSheetContent: ReactElement<{
+      readonly padUnstructured?: boolean
+      readonly innerClassName?: string
+    }> | null = null
+
+    function CaptureSheetContent() {
+      const element = ResponsiveSheetContent({
+        innerClassName: "custom-inner",
+        children: <div>Drop-in content</div>,
+      })
+      if (isValidElement(element)) {
+        capturedSheetContent = element as ReactElement<{
+          readonly padUnstructured?: boolean
+          readonly innerClassName?: string
+        }>
+      }
+      return null
+    }
+
+    renderToString(
+      <ResponsiveSheet responsive={{ base: "drawer" }}>
+        <CaptureSheetContent />
+      </ResponsiveSheet>,
+    )
+
+    expect(capturedSheetContent).not.toBeNull()
+    expect(capturedSheetContent!.props.padUnstructured).toBe(true)
+    expect(capturedSheetContent!.props.innerClassName).toBe("custom-inner")
+
+    const sheetFooterHtml = renderToString(
+      <ResponsiveSheet responsive={{ base: "sheet" }}>
+        <ResponsiveSheetFooter showCloseButton />
+      </ResponsiveSheet>,
+    )
+    expect(sheetFooterHtml).toContain('data-slot="sheet-footer"')
+    expect(sheetFooterHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(sheetFooterHtml).toContain("any-pointer-coarse:min-w-11")
+
+    const drawerFooterHtml = renderToString(
+      <ResponsiveSheet responsive={{ base: "drawer" }}>
+        <ResponsiveSheetFooter showCloseButton />
+      </ResponsiveSheet>,
+    )
+    expect(drawerFooterHtml).toContain('data-slot="drawer-footer"')
+    expect(drawerFooterHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(drawerFooterHtml).toContain("any-pointer-coarse:min-w-11")
+
+    const footerProps: ResponsiveSheetFooterProps = { showCloseButton: true }
+    expect(footerProps.showCloseButton).toBe(true)
   })
 
   it("enforces 2-way surface union, omits side from Content, and narrows harmonized showCloseButton to sheet | drawer", () => {

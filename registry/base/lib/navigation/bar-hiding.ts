@@ -3,7 +3,6 @@
 import {
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -14,6 +13,7 @@ import {
   getMediaQuerySnapshot,
   subscribeMediaQuery,
 } from "@/lib/media-query-store"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 interface BarHidingElementRef {
   readonly current: HTMLElement | null
@@ -41,9 +41,6 @@ interface InternalHidingState extends BarHidingLifecycleState {
   readonly prevHidden: boolean
   readonly entering: boolean
 }
-
-export const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 const FALLBACK_PADDING_MS = 80
 const MAX_FALLBACK_TIMEOUT_MS = 1200

@@ -1,15 +1,12 @@
 "use client"
 
 import {
-  cloneElement,
-  isValidElement,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
-  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -29,13 +26,18 @@ import {
   useFacetedFilter,
   useFacetedFilterActions,
   useFacetedFilterBridge,
+  useFacetedFilterHasTitle,
   useFacetedFilterMeta,
   useFacetedFilterQueryState,
+  useFacetedFilterSelection,
+  useFacetedFilterSelectionFlag,
   useFacetedFilterState,
+  useFacetedFilterTitleId,
   type FacetedFilterActions,
   type FacetedFilterCoreActions,
   type FacetedFilterOpenChangeDetails,
   type FacetedFilterRenderAdapter,
+  type FacetedFilterSharedProps,
 } from "@/components/ui/faceted-filter-core"
 import {
   FacetedFilterClear,
@@ -104,6 +106,7 @@ import {
 } from "@/lib/faceted-filter-helpers"
 import {
   useIsomorphicLayoutEffect,
+  useSyncedFallbackRender,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
 import {
@@ -197,6 +200,7 @@ export {
   type FacetedFilterSelectionLimitReason,
   type FacetedFilterSelectionMode,
   type FacetedFilterSeparatorProps,
+  type FacetedFilterSharedProps,
   type FacetedFilterStatusProps,
   type FacetedFilterSurfaceKind,
   type FacetedFilterViewportProps,
@@ -211,63 +215,49 @@ const PLUS_CIRCLE_ICON = (
   <PlusCircleIcon aria-hidden="true" data-icon="inline-start" />
 )
 const CLEAR_ICON = <XIcon aria-hidden="true" />
+const selectCanClear = (snapshot: { readonly canClear: boolean }) =>
+  snapshot.canClear
+const selectHasCommittedSelection = (snapshot: {
+  readonly committedValues: readonly string[]
+}) => snapshot.committedValues.length > 0
 
 type ButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
 >[0]
 
-export interface FacetedFilterSharedProps<
-  TItem extends FacetOption<string> = FacetOption<string>,
-> {
-  /** Display title used on the default trigger button and accessible popup/region name. */
-  readonly title?: ReactNode | undefined
-  /** Optional decorative icon rendered on the default trigger button. */
-  readonly icon?: ReactNode | undefined
-  /** Pre-indexed `createFacetItems(...)` collection or raw flat/grouped array of options. */
-  readonly items?:
-    | readonly TItem[]
-    | readonly FacetGroup<TItem>[]
-    | FacetItemCollection<TItem, string>
-    | undefined
-  /** Custom filter predicate or `null` to disable client-side filtering for controlled async search. */
-  readonly filter?: null | ((item: TItem, query: string) => boolean) | undefined
-  readonly inputValue?: string | undefined
-  readonly defaultInputValue?: string | undefined
-  readonly onInputValueChange?:
-    ((value: string, details: FacetInputChangeDetails) => void) | undefined
-  readonly locale?: Intl.LocalesArgument | undefined
-  readonly disabled?: boolean | undefined
-  readonly isLoading?: boolean | undefined
-  readonly error?: unknown
-  readonly onRetry?: (() => void) | undefined
-  /** Known option metadata for selected values that may fall outside the current async window. */
-  readonly selectedOptions?: readonly FacetOption<string>[] | undefined
-  /** Fallback O(1)/lazy option lookup for out-of-window selected values. */
-  readonly resolveOption?:
-    ((value: string) => FacetOption<string> | undefined) | undefined
-  /** Fallback string formatter for out-of-window selected values. */
-  readonly formatSelectedLabel?: ((value: string) => string) | undefined
-  /** Ordering mode for selected items (`"natural"`, `"pinned-on-open"`, or `"pinned-unmatched"`). */
-  readonly selectedOrder?: FacetedFilterSelectedOrder | undefined
-  /** Heading for the synthetic pinned group when `selectedOrder` pins out-of-window items on grouped sources. */
-  readonly selectedGroupLabel?: ReactNode | undefined
-  readonly onSelectionLimit?:
-    ((event: FacetedFilterSelectionLimitEvent) => void) | undefined
-  readonly formatSelectionLimit?:
-    ((event: FacetedFilterSelectionLimitEvent) => string) | undefined
-  /** Disables `content-visibility: auto` on items when using an external virtualizer. */
-  readonly virtualized?: boolean | undefined
-  readonly onItemHighlighted?:
-    | ((value: string | undefined, details: FacetHighlightDetails) => void)
-    | undefined
-  readonly totalCount?: number | undefined
-  readonly hasMore?: boolean | undefined
-  readonly isLoadingMore?: boolean | undefined
-  readonly loadMoreError?: unknown
-  readonly onLoadMore?: (() => void) | undefined
-  readonly onRetryLoadMore?: (() => void) | undefined
-  readonly children?: ReactNode | undefined
-}
+export type FacetedFilterMultipleModeProps<
+  TBase,
+  TMultipleExtra = object,
+> = TBase & {
+  readonly selectionMode?: "multiple" | undefined
+  readonly value?: readonly string[] | undefined
+  readonly defaultValue?: readonly string[] | undefined
+  readonly resetValue?: readonly string[] | undefined
+  readonly onValueChange?: ((value: string[]) => void) | undefined
+  readonly minSelection?: number | undefined
+  readonly maxSelection?: number | undefined
+} & TMultipleExtra
+
+export type FacetedFilterSingleModeProps<
+  TBase,
+  TSingleExtra = object,
+> = TBase & {
+  readonly selectionMode: "single"
+  readonly value?: string | null | undefined
+  readonly defaultValue?: string | null | undefined
+  readonly resetValue?: string | null | undefined
+  readonly onValueChange?: ((value: string | null) => void) | undefined
+  readonly minSelection?: 0 | 1 | undefined
+  readonly maxSelection?: never
+} & TSingleExtra
+
+export type FacetedFilterModeProps<
+  TBase,
+  TSingleExtra = object,
+  TMultipleExtra = object,
+> =
+  | FacetedFilterMultipleModeProps<TBase, TMultipleExtra>
+  | FacetedFilterSingleModeProps<TBase, TSingleExtra>
 
 export interface FacetedFilterOverlayProps {
   readonly open?: boolean | undefined
@@ -282,38 +272,39 @@ export interface FacetedFilterOverlayProps {
   readonly resetInputOnClose?: boolean | undefined
 }
 
-export interface FacetedFilterMultipleProps<
-  TItem extends FacetOption<string> = FacetOption<string>,
->
-  extends FacetedFilterSharedProps<TItem>, FacetedFilterOverlayProps {
-  readonly selectionMode?: "multiple" | undefined
-  readonly value?: readonly string[] | undefined
-  readonly defaultValue?: readonly string[] | undefined
-  readonly resetValue?: readonly string[] | undefined
-  readonly onValueChange?: ((value: string[]) => void) | undefined
-  readonly minSelection?: number | undefined
-  readonly maxSelection?: number | undefined
+interface FacetedFilterPopoverMultipleExtra {
   readonly closeOnSelect?: never
 }
 
-export interface FacetedFilterSingleProps<
-  TItem extends FacetOption<string> = FacetOption<string>,
->
-  extends FacetedFilterSharedProps<TItem>, FacetedFilterOverlayProps {
-  readonly selectionMode: "single"
-  readonly value?: string | null | undefined
-  readonly defaultValue?: string | null | undefined
-  readonly resetValue?: string | null | undefined
-  readonly onValueChange?: ((value: string | null) => void) | undefined
-  readonly minSelection?: 0 | 1 | undefined
-  readonly maxSelection?: never
+interface FacetedFilterPopoverSingleExtra {
   /** Automatically close popover after single-mode selection (default `true`). */
   readonly closeOnSelect?: boolean | undefined
 }
 
+type FacetedFilterPopoverBaseProps<TItem extends FacetOption<string>> =
+  FacetedFilterSharedProps<TItem> & FacetedFilterOverlayProps
+
+export type FacetedFilterMultipleProps<
+  TItem extends FacetOption<string> = FacetOption<string>,
+> = FacetedFilterMultipleModeProps<
+  FacetedFilterPopoverBaseProps<TItem>,
+  FacetedFilterPopoverMultipleExtra
+>
+
+export type FacetedFilterSingleProps<
+  TItem extends FacetOption<string> = FacetOption<string>,
+> = FacetedFilterSingleModeProps<
+  FacetedFilterPopoverBaseProps<TItem>,
+  FacetedFilterPopoverSingleExtra
+>
+
 export type FacetedFilterProps<
   TItem extends FacetOption<string> = FacetOption<string>,
-> = FacetedFilterMultipleProps<TItem> | FacetedFilterSingleProps<TItem>
+> = FacetedFilterModeProps<
+  FacetedFilterPopoverBaseProps<TItem>,
+  FacetedFilterPopoverSingleExtra,
+  FacetedFilterPopoverMultipleExtra
+>
 
 interface FacetedFilterDisallowedOverlayProps {
   readonly open?: never
@@ -334,43 +325,22 @@ export interface FacetedFilterInlineContainerProps {
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-export interface FacetedFilterInlineMultipleProps<
-  TItem extends FacetOption<string> = FacetOption<string>,
->
-  extends
-    FacetedFilterSharedProps<TItem>,
-    FacetedFilterInlineContainerProps,
-    FacetedFilterDisallowedOverlayProps {
-  readonly selectionMode?: "multiple" | undefined
-  readonly value?: readonly string[] | undefined
-  readonly defaultValue?: readonly string[] | undefined
-  readonly resetValue?: readonly string[] | undefined
-  readonly onValueChange?: ((value: string[]) => void) | undefined
-  readonly minSelection?: number | undefined
-  readonly maxSelection?: number | undefined
-}
+type FacetedFilterInlineBaseProps<TItem extends FacetOption<string>> =
+  FacetedFilterSharedProps<TItem> &
+    FacetedFilterInlineContainerProps &
+    FacetedFilterDisallowedOverlayProps
 
-export interface FacetedFilterInlineSingleProps<
+export type FacetedFilterInlineMultipleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
->
-  extends
-    FacetedFilterSharedProps<TItem>,
-    FacetedFilterInlineContainerProps,
-    FacetedFilterDisallowedOverlayProps {
-  readonly selectionMode: "single"
-  readonly value?: string | null | undefined
-  readonly defaultValue?: string | null | undefined
-  readonly resetValue?: string | null | undefined
-  readonly onValueChange?: ((value: string | null) => void) | undefined
-  readonly minSelection?: 0 | 1 | undefined
-  readonly maxSelection?: never
-}
+> = FacetedFilterMultipleModeProps<FacetedFilterInlineBaseProps<TItem>>
+
+export type FacetedFilterInlineSingleProps<
+  TItem extends FacetOption<string> = FacetOption<string>,
+> = FacetedFilterSingleModeProps<FacetedFilterInlineBaseProps<TItem>>
 
 export type FacetedFilterInlineProps<
   TItem extends FacetOption<string> = FacetOption<string>,
-> =
-  | FacetedFilterInlineMultipleProps<TItem>
-  | FacetedFilterInlineSingleProps<TItem>
+> = FacetedFilterModeProps<FacetedFilterInlineBaseProps<TItem>>
 
 type FacetedFilterModeChangeProps =
   | {
@@ -412,6 +382,16 @@ const INLINE_RENDER_ADAPTER: FacetedFilterRenderAdapter = Object.freeze({
   pickerSurface: "native",
 })
 
+function isImeDismissEvent(event: unknown): boolean {
+  if (event === null || typeof event !== "object") {
+    return false
+  }
+  return (
+    ("isComposing" in event && event.isComposing === true) ||
+    ("keyCode" in event && event.keyCode === 229)
+  )
+}
+
 /**
  * Standalone, non-responsive Popover faceted filter built on host `Popover`
  * and `<Combobox.Root multiple inline open>` with zero responsive/Drawer/Sheet/
@@ -428,11 +408,16 @@ export function FacetedFilter<
     actionsRef,
     modal,
     resetInputOnClose = true,
+    selectionMode: selectionModeProp,
+    onValueChange: _onValueChange,
+    maxSelection: maxSelectionProp,
+    closeOnSelect: closeOnSelectProp,
     children,
+    ...sharedCoreProps
   } = props
 
   const selectionMode: FacetedFilterSelectionMode =
-    props.selectionMode ?? "multiple"
+    selectionModeProp ?? "multiple"
 
   const isOpenControlled = openProp !== undefined
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
@@ -442,13 +427,26 @@ export function FacetedFilter<
   const effectiveActionsRef = actionsRef ?? internalActionsRef
   const effectiveActionsRefHolder = useRef(effectiveActionsRef)
   const coreActionsRef = useRef<FacetedFilterCoreActions | null>(null)
+  const isOpenRef = useRef(isOpen)
 
   useIsomorphicLayoutEffect(() => {
     effectiveActionsRefHolder.current = effectiveActionsRef
   }, [effectiveActionsRef])
 
+  useIsomorphicLayoutEffect(() => {
+    isOpenRef.current = isOpen
+  }, [isOpen])
+
   const handleOpenChange = useCallback(
     (nextOpen: boolean, details: FacetedFilterOpenChangeDetails) => {
+      if (
+        !nextOpen &&
+        details.reason === "escape-key" &&
+        isImeDismissEvent(details.event)
+      ) {
+        details.cancel()
+        return
+      }
       onOpenChange?.(nextOpen, details)
       if (details.isCanceled) {
         return
@@ -461,6 +459,16 @@ export function FacetedFilter<
       }
     },
     [isOpenControlled, onOpenChange],
+  )
+
+  const handleOpenChangeComplete = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen && !isOpenRef.current) {
+        coreActionsRef.current?.resetInputOnClose()
+      }
+      onOpenChangeComplete?.(nextOpen)
+    },
+    [onOpenChangeComplete],
   )
 
   const handleRequestClose = useCallback(() => {
@@ -479,46 +487,14 @@ export function FacetedFilter<
 
   return (
     <FacetedFilterCore<TItem>
-      title={props.title}
-      icon={props.icon}
+      {...sharedCoreProps}
       selectionMode={selectionMode}
-      items={props.items}
-      value={props.value}
-      defaultValue={props.defaultValue}
-      resetValue={props.resetValue}
       onValueChange={handleCoreValueChange}
-      minSelection={props.minSelection}
-      maxSelection={
-        props.selectionMode === "single" ? undefined : props.maxSelection
-      }
+      maxSelection={selectionMode === "single" ? undefined : maxSelectionProp}
       closeOnSelect={
-        props.selectionMode === "single" ? (props.closeOnSelect ?? true) : false
+        selectionMode === "single" ? (closeOnSelectProp ?? true) : false
       }
-      onSelectionLimit={props.onSelectionLimit}
-      formatSelectionLimit={props.formatSelectionLimit}
-      filter={props.filter}
-      inputValue={props.inputValue}
-      defaultInputValue={props.defaultInputValue}
-      onInputValueChange={props.onInputValueChange}
       resetInputOnClose={resetInputOnClose}
-      locale={props.locale}
-      disabled={props.disabled}
-      isLoading={props.isLoading}
-      error={props.error}
-      onRetry={props.onRetry}
-      selectedOptions={props.selectedOptions}
-      resolveOption={props.resolveOption}
-      formatSelectedLabel={props.formatSelectedLabel}
-      selectedOrder={props.selectedOrder}
-      selectedGroupLabel={props.selectedGroupLabel}
-      virtualized={props.virtualized}
-      onItemHighlighted={props.onItemHighlighted}
-      totalCount={props.totalCount}
-      hasMore={props.hasMore}
-      isLoadingMore={props.isLoadingMore}
-      loadMoreError={props.loadMoreError}
-      onLoadMore={props.onLoadMore}
-      onRetryLoadMore={props.onRetryLoadMore}
       open={isOpen}
       commitMode="immediate"
       onRequestClose={handleRequestClose}
@@ -528,7 +504,7 @@ export function FacetedFilter<
       <Popover
         open={isOpen}
         onOpenChange={handleOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
+        onOpenChangeComplete={handleOpenChangeComplete}
         actionsRef={effectiveActionsRef}
         modal={modal}
       >
@@ -547,16 +523,14 @@ function FacetedFilterInlinePanel({
   children,
 }: FacetedFilterInlineContainerProps & { readonly children?: ReactNode }) {
   const state = useFacetedFilterState()
-
-  const resolvedAriaLabelledBy =
-    ariaLabelledByProp ?? (state.titleId !== null ? state.titleId : undefined)
-  let resolvedAriaLabel: string | undefined = ariaLabelProp
-  if (resolvedAriaLabel === undefined && resolvedAriaLabelledBy === undefined) {
-    resolvedAriaLabel =
-      typeof state.title === "string" && state.title.length > 0
-        ? state.title
-        : "Filter options"
-  }
+  const titleId = useFacetedFilterTitleId()
+  const panelAriaProps = resolveFacetContentAriaProps({
+    ariaLabel: ariaLabelProp,
+    ariaLabelledBy: ariaLabelledByProp ?? titleId ?? undefined,
+    hasTitle: false,
+    title: state.title,
+    name: undefined,
+  })
 
   return (
     <div
@@ -564,8 +538,7 @@ function FacetedFilterInlinePanel({
       id={id}
       role="region"
       data-slot="faceted-filter-inline"
-      aria-label={resolvedAriaLabel}
-      aria-labelledby={resolvedAriaLabelledBy}
+      {...panelAriaProps}
       className={cn(
         "flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-popover text-sm text-popover-foreground",
         className,
@@ -583,93 +556,41 @@ function FacetedFilterInlinePanel({
  */
 export function FacetedFilterInline<
   TItem extends FacetOption<string> = FacetOption<string>,
->({
-  id,
-  className,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-  ref,
-  title,
-  icon,
-  items,
-  value,
-  defaultValue,
-  resetValue,
-  minSelection,
-  onSelectionLimit,
-  formatSelectionLimit,
-  filter,
-  inputValue,
-  defaultInputValue,
-  onInputValueChange,
-  locale,
-  disabled,
-  isLoading,
-  error,
-  onRetry,
-  selectedOptions,
-  resolveOption,
-  formatSelectedLabel,
-  selectedOrder,
-  selectedGroupLabel,
-  virtualized,
-  onItemHighlighted,
-  totalCount,
-  hasMore,
-  isLoadingMore,
-  loadMoreError,
-  onLoadMore,
-  onRetryLoadMore,
-  children,
-  ...modeProps
-}: FacetedFilterInlineProps<TItem>) {
-  const selectionMode: FacetedFilterSelectionMode =
-    modeProps.selectionMode ?? "multiple"
+>(props: FacetedFilterInlineProps<TItem>) {
+  const {
+    id,
+    className,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    ref,
+    selectionMode: selectionModeProp,
+    onValueChange: _onValueChange,
+    maxSelection: maxSelectionProp,
+    open: _open,
+    defaultOpen: _defaultOpen,
+    onOpenChange: _onOpenChange,
+    onOpenChangeComplete: _onOpenChangeComplete,
+    actionsRef: _actionsRef,
+    modal: _modal,
+    resetInputOnClose: _resetInputOnClose,
+    closeOnSelect: _closeOnSelect,
+    children,
+    ...sharedCoreProps
+  } = props
 
-  const handleCoreValueChange = useFacetedFilterModeValueChange(modeProps)
+  const selectionMode: FacetedFilterSelectionMode =
+    selectionModeProp ?? "multiple"
+
+  const handleCoreValueChange = useFacetedFilterModeValueChange(props)
 
   return (
     <FacetedFilterCore<TItem>
-      title={title}
-      icon={icon}
+      {...sharedCoreProps}
       selectionMode={selectionMode}
-      items={items}
-      value={value}
-      defaultValue={defaultValue}
-      resetValue={resetValue}
       onValueChange={handleCoreValueChange}
-      minSelection={minSelection}
-      maxSelection={
-        modeProps.selectionMode === "single"
-          ? undefined
-          : modeProps.maxSelection
-      }
+      maxSelection={selectionMode === "single" ? undefined : maxSelectionProp}
       closeOnSelect={false}
-      onSelectionLimit={onSelectionLimit}
-      formatSelectionLimit={formatSelectionLimit}
-      filter={filter}
-      inputValue={inputValue}
-      defaultInputValue={defaultInputValue}
-      onInputValueChange={onInputValueChange}
       resetInputOnClose={false}
-      locale={locale}
-      disabled={disabled}
-      isLoading={isLoading}
-      error={error}
-      onRetry={onRetry}
-      selectedOptions={selectedOptions}
-      resolveOption={resolveOption}
-      formatSelectedLabel={formatSelectedLabel}
-      selectedOrder={selectedOrder}
-      selectedGroupLabel={selectedGroupLabel}
-      virtualized={virtualized}
-      onItemHighlighted={onItemHighlighted}
-      totalCount={totalCount}
-      hasMore={hasMore}
-      isLoadingMore={isLoadingMore}
-      loadMoreError={loadMoreError}
-      onLoadMore={onLoadMore}
-      onRetryLoadMore={onRetryLoadMore}
       open
       commitMode="immediate"
       adapter={INLINE_RENDER_ADAPTER}
@@ -707,7 +628,7 @@ export function FacetedFilterTriggerGroup({
     <div
       data-slot="faceted-filter-trigger-group"
       className={cn(
-        "inline-flex items-center [&>[data-faceted-filter-part=trigger]:has(+[data-slot=faceted-filter-trigger-clear])]:rounded-r-none [&>[data-faceted-filter-part=trigger]:has(+[data-slot=faceted-filter-trigger-clear])]:border-r-0",
+        "inline-flex items-center [&>[data-faceted-filter-part=trigger]:has(+[data-slot=faceted-filter-trigger-clear])]:rounded-e-none [&>[data-faceted-filter-part=trigger]:has(+[data-slot=faceted-filter-trigger-clear])]:border-e-0",
         className,
       )}
       {...props}
@@ -737,9 +658,10 @@ export function FacetedFilterTriggerClear({
   ...props
 }: FacetedFilterTriggerClearProps) {
   const state = useFacetedFilterState()
+  const canClear = useFacetedFilterSelectionFlag(selectCanClear)
   const actions = useFacetedFilterActions()
 
-  if (!state.canClear || state.disabled || state.isHubAdapted) {
+  if (!canClear || state.disabled || state.isHubAdapted) {
     return null
   }
 
@@ -778,7 +700,7 @@ export function FacetedFilterTriggerClear({
       aria-label={resolvedAriaLabel}
       onClick={handleClick}
       className={cn(
-        "relative rounded-l-none border-dashed any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-2.5",
+        "relative rounded-s-none border-dashed any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-y-2.5 any-pointer-coarse:after:start-0 any-pointer-coarse:after:min-h-11 any-pointer-coarse:after:min-w-11",
         className,
       )}
       {...props}
@@ -810,7 +732,8 @@ export function FacetedFilterTriggerBadges({
   className,
 }: FacetedFilterTriggerBadgesProps) {
   const state = useFacetedFilterState()
-  const committed = state.committedValues
+  const selection = useFacetedFilterSelection()
+  const committed = selection.committedValues
   const count = committed.length
 
   if (count === 0) {
@@ -836,8 +759,8 @@ export function FacetedFilterTriggerBadges({
           data-slot="faceted-filter-trigger-badges"
           className={cn("inline-flex items-center gap-1", className)}
         >
-          <Badge variant="secondary" className="rounded-sm font-normal">
-            {state.resolveLabel(singleValue)}
+          <Badge variant="secondary">
+            {selection.resolveLabel(singleValue)}
           </Badge>
         </span>
       </>
@@ -855,7 +778,7 @@ export function FacetedFilterTriggerBadges({
       <Badge
         variant="secondary"
         data-faceted-filter-part="count-mobile"
-        className="rounded-sm font-normal tabular-nums lg:hidden"
+        className="tabular-nums lg:hidden"
       >
         <span aria-hidden="true">{count}</span>
         <span className="sr-only">{formattedCount}</span>
@@ -865,17 +788,11 @@ export function FacetedFilterTriggerBadges({
         className={cn("hidden items-center gap-1 lg:inline-flex", className)}
       >
         {count > maxBadges ? (
-          <Badge variant="secondary" className="rounded-sm font-normal">
-            {formattedCount}
-          </Badge>
+          <Badge variant="secondary">{formattedCount}</Badge>
         ) : (
           committed.map((val) => (
-            <Badge
-              key={val}
-              variant="secondary"
-              className="rounded-sm font-normal"
-            >
-              {state.resolveLabel(val)}
+            <Badge key={val} variant="secondary">
+              {selection.resolveLabel(val)}
             </Badge>
           ))
         )}
@@ -913,18 +830,28 @@ export function FacetedFilterTrigger({
   ...props
 }: FacetedFilterTriggerProps) {
   const state = useFacetedFilterState()
+  const isActive = useFacetedFilterSelectionFlag(selectHasCommittedSelection)
   const meta = useFacetedFilterMeta()
 
   if (state.isHubAdapted) {
     return null
   }
 
-  const count = state.committedValues.length
   const resolvedDisabled = Boolean(disabledProp) || state.disabled
 
   const defaultContent = (
     <>
-      {state.icon ?? PLUS_CIRCLE_ICON}
+      {state.icon ? (
+        <span
+          aria-hidden="true"
+          data-icon="inline-start"
+          className="inline-flex shrink-0 items-center"
+        >
+          {state.icon}
+        </span>
+      ) : (
+        PLUS_CIRCLE_ICON
+      )}
       <span>{state.title ?? state.name ?? "Filter"}</span>
       <FacetedFilterTriggerBadges
         maxBadges={maxBadges}
@@ -933,7 +860,6 @@ export function FacetedFilterTrigger({
     </>
   )
 
-  const isActive = count > 0
   const hasCustomRender = render !== undefined
 
   const resolvedRender = render ?? (
@@ -1006,6 +932,7 @@ export function FacetedFilterContent({
   ...props
 }: FacetedFilterContentProps) {
   const state = useFacetedFilterState()
+  const hasTitle = useFacetedFilterHasTitle()
   const meta = useFacetedFilterMeta()
 
   const defaultInitialFocus = useCallback(
@@ -1016,7 +943,7 @@ export function FacetedFilterContent({
   const contentAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
     ariaLabelledBy: ariaLabelledByProp,
-    hasTitle: state.hasTitle,
+    hasTitle,
     title: state.title,
     name: state.name,
   })
@@ -1041,9 +968,7 @@ export function FacetedFilterContent({
   )
 }
 
-export interface FacetedFilterHeaderProps extends ComponentProps<"div"> {
-  readonly className?: string | undefined
-}
+export type FacetedFilterHeaderProps = ComponentProps<"div">
 
 export function FacetedFilterHeader({
   className,
@@ -1052,6 +977,9 @@ export function FacetedFilterHeader({
   const meta = useFacetedFilterMeta()
   if (meta.adapter.isHubAdapted) {
     return null
+  }
+  if (meta.adapter.renderHeaderPrimitive !== undefined) {
+    return meta.adapter.renderHeaderPrimitive({ className, ...props })
   }
   if (meta.adapter.surface === "inline") {
     return (
@@ -1077,11 +1005,14 @@ export function FacetedFilterHeader({
 
 const EMPTY_INLINE_TEXT_STATE: Record<string, never> = Object.freeze({})
 
-export interface FacetedFilterTitleProps extends Omit<
-  PopoverPrimitive.Title.Props,
-  "className"
-> {
-  readonly className?: string | undefined
+export type FacetedFilterTitleProps = PopoverPrimitive.Title.Props
+
+function resolveEmptyPopoverTextClassName<TState extends object>(
+  className: string | ((state: TState) => string | undefined) | undefined,
+): string | undefined {
+  return typeof className === "function"
+    ? className(EMPTY_INLINE_TEXT_STATE as TState)
+    : className
 }
 
 function FacetedFilterInlineTitle({
@@ -1092,6 +1023,7 @@ function FacetedFilterInlineTitle({
   ref,
   ...props
 }: FacetedFilterTitleProps & { readonly id: string }) {
+  const resolvedClassName = resolveEmptyPopoverTextClassName(className)
   const resolvedStyle =
     typeof style === "function" ? style(EMPTY_INLINE_TEXT_STATE) : style
 
@@ -1106,7 +1038,7 @@ function FacetedFilterInlineTitle({
       ...mergeProps<"h2">(
         {
           id,
-          className: cn("font-medium", className),
+          className: cn("font-medium", resolvedClassName),
           ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         },
         props,
@@ -1136,6 +1068,11 @@ export function FacetedFilterTitle({
     ref,
     ready: !isHubAdapted,
   })
+  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
+  const attachTitle = useCallback(
+    (element: HTMLHeadingElement | null) => mergedRef(element),
+    [mergedRef],
+  )
 
   useIsomorphicLayoutEffect(() => {
     if (isHubAdapted) {
@@ -1146,6 +1083,15 @@ export function FacetedFilterTitle({
 
   if (isHubAdapted) {
     return null
+  }
+  if (meta.adapter.renderTitlePrimitive !== undefined) {
+    return meta.adapter.renderTitlePrimitive({
+      id: fallbackId,
+      titleRef: attachTitle,
+      render,
+      className,
+      ...props,
+    })
   }
   if (isInline) {
     return (
@@ -1159,37 +1105,23 @@ export function FacetedFilterTitle({
     )
   }
 
-  let effectiveRender: FacetedFilterTitleProps["render"] = render
-  if (syncedId !== fallbackId) {
-    if (typeof render === "function") {
-      effectiveRender = (renderProps, state) =>
-        render({ ...renderProps, id: fallbackId }, state)
-    } else if (isValidElement(render)) {
-      effectiveRender = cloneElement(
-        render as ReactElement<{ readonly id?: string | undefined }>,
-        { id: fallbackId },
-      )
-    }
-  }
+  const resolvedClassName = resolveEmptyPopoverTextClassName(className)
+  const titleClassProps =
+    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
 
   return (
     <PopoverTitle
       ref={mergedRef}
       id={syncedId}
       data-faceted-filter-part="title"
-      className={className}
       render={effectiveRender}
       {...props}
+      {...titleClassProps}
     />
   )
 }
 
-export interface FacetedFilterDescriptionProps extends Omit<
-  PopoverPrimitive.Description.Props,
-  "className"
-> {
-  readonly className?: string | undefined
-}
+export type FacetedFilterDescriptionProps = PopoverPrimitive.Description.Props
 
 function FacetedFilterInlineDescription({
   className,
@@ -1198,6 +1130,7 @@ function FacetedFilterInlineDescription({
   ref,
   ...props
 }: FacetedFilterDescriptionProps) {
+  const resolvedClassName = resolveEmptyPopoverTextClassName(className)
   const resolvedStyle =
     typeof style === "function" ? style(EMPTY_INLINE_TEXT_STATE) : style
 
@@ -1211,7 +1144,7 @@ function FacetedFilterInlineDescription({
       "data-faceted-filter-part": "description",
       ...mergeProps<"p">(
         {
-          className: cn("text-muted-foreground", className),
+          className: cn("text-muted-foreground", resolvedClassName),
           ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         },
         props,
@@ -1229,6 +1162,13 @@ export function FacetedFilterDescription({
   if (meta.adapter.isHubAdapted) {
     return null
   }
+  if (meta.adapter.renderDescriptionPrimitive !== undefined) {
+    return meta.adapter.renderDescriptionPrimitive({
+      className,
+      render,
+      ...props,
+    })
+  }
   if (meta.adapter.surface === "inline") {
     return (
       <FacetedFilterInlineDescription
@@ -1238,12 +1178,16 @@ export function FacetedFilterDescription({
       />
     )
   }
+  const resolvedClassName = resolveEmptyPopoverTextClassName(className)
+  const descriptionClassProps =
+    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
+
   return (
     <PopoverDescription
       data-faceted-filter-part="description"
-      className={className}
       render={render}
       {...props}
+      {...descriptionClassProps}
     />
   )
 }

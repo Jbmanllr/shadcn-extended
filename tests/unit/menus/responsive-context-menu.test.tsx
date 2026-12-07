@@ -1,5 +1,6 @@
+import { useState, type ReactElement } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { ResponsiveContextMenuDemo } from "../../../registry/base/examples/menus/responsive-context-menu-demo"
 import { Button } from "@/components/ui/button"
@@ -26,6 +27,7 @@ import {
   ResponsiveContextMenuSubTrigger,
   ResponsiveContextMenuTitle,
   ResponsiveContextMenuTrigger,
+  type ResponsiveContextMenuMobileTriggerProps,
   type ResponsiveContextMenuProps,
   type ResponsiveContextMenuSurface,
 } from "@/components/ui/responsive-context-menu"
@@ -239,10 +241,12 @@ describe("ResponsiveContextMenu SSR", () => {
     expect(html).toContain('data-slot="context-menu-trigger"')
     expect(html).toContain('data-surface="context-menu"')
     expect(html).toContain("select-auto")
-    expect(html).toContain('data-slot="button"')
+    expect(html).toContain('data-slot="context-menu-mobile-trigger"')
     expect(html).toContain('data-context-menu-part="mobile-trigger"')
     expect(html).toContain('aria-label="Open menu"')
-    expect(html).toContain("size-11")
+    expect(html).toContain("after:min-h-11")
+    expect(html).toContain("after:min-w-11")
+    expect(html).not.toContain("size-11")
     expect(html).toContain("hidden")
     expect(html).toContain("any-pointer-coarse:inline-flex")
   })
@@ -314,14 +318,18 @@ describe("ResponsiveContextMenu SSR", () => {
     expect(coarseTabletHtml).toContain('data-edge="right"')
   })
 
-  it("renders ResponsiveContextMenuDemo deterministically on the server", () => {
+  it("renders ResponsiveContextMenuDemo deterministically on the server with coarseSurface, visibility, custom-render MobileTrigger, controlled open, disabled, and actionsRef controls", () => {
     const html = renderToString(<ResponsiveContextMenuDemo />)
 
     expect(html).toContain('data-slot="context-menu-trigger"')
     expect(html).toContain("select-auto")
-    expect(html).toContain('data-slot="button"')
+    expect(html).toContain('data-slot="context-menu-mobile-trigger"')
     expect(html).toContain('data-context-menu-part="mobile-trigger"')
+    expect(html).toContain('data-visibility="always"')
     expect(html).toContain("Invoice #2048")
+    expect(html).toContain("Invoice #2049")
+    expect(html).toContain("Open controlled")
+    expect(html).toContain("Disable menu")
   })
 
   it("returns referentially stable frozen singletons across repeated renders", () => {
@@ -372,9 +380,10 @@ describe("ResponsiveContextMenu SSR", () => {
       </ResponsiveProvider>,
     )
 
-    expect(textTriggerHtml).toContain('data-slot="button"')
+    expect(textTriggerHtml).toContain('data-slot="context-menu-mobile-trigger"')
     expect(textTriggerHtml).toContain('data-context-menu-part="mobile-trigger"')
-    expect(textTriggerHtml).toContain("min-h-11 min-w-11")
+    expect(textTriggerHtml).toContain("after:min-h-11")
+    expect(textTriggerHtml).toContain("after:min-w-11")
     expect(textTriggerHtml).not.toContain("size-11")
     expect(textTriggerHtml).toContain('aria-expanded="true"')
     expect(textTriggerHtml).not.toContain('aria-label="Open menu"')
@@ -513,5 +522,279 @@ describe("ResponsiveContextMenu SSR", () => {
     expect(html).toContain('data-disabled=""')
     expect(html).not.toContain('data-slot="drawer-popup"')
     expect(html).not.toContain('data-slot="action-sheet-list"')
+  })
+
+  it("neutralizes Base UI -webkit-touch-callout:none with inline -webkit-touch-callout:default on native Trigger for both object and function styles", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg" inputCapability="fine">
+        <ResponsiveContextMenu
+          responsive={{ base: "drawer", lg: "context-menu" }}
+        >
+          <ResponsiveContextMenuTrigger
+            data-testid="default-style-trigger"
+            style={{ opacity: 0.95 }}
+          >
+            <span>Object style target</span>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuTrigger
+            data-testid="fn-style-trigger"
+            style={(state) => ({ opacity: state.open ? 0.5 : 1 })}
+          >
+            <span>Function style target</span>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+
+    const objectStyleTag =
+      /<div [^>]*data-testid="default-style-trigger"[^>]*>/.exec(html)?.[0] ??
+      ""
+    expect(objectStyleTag).toContain("-webkit-touch-callout:default")
+    expect(objectStyleTag).toContain("opacity:0.95")
+
+    const fnStyleTag =
+      /<div [^>]*data-testid="fn-style-trigger"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(fnStyleTag).toContain("-webkit-touch-callout:default")
+    expect(fnStyleTag).toContain("opacity:1")
+  })
+
+  it("preserves stock Button sizing without unconditional min-h-11 on MobileTrigger, stamps data-slot and coarse 44x44px hit targets on both default and custom render branches, and dispatches Portal via openSource", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveContextMenu open>
+          <ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuMobileTrigger data-testid="icon-btn" />
+            <ResponsiveContextMenuMobileTrigger data-testid="text-btn">
+              More
+            </ResponsiveContextMenuMobileTrigger>
+            <ResponsiveContextMenuMobileTrigger
+              data-testid="custom-btn"
+              render={<button className="h-7 px-2" />}
+            >
+              Tiny
+            </ResponsiveContextMenuMobileTrigger>
+            <ResponsiveContextMenuMobileTrigger
+              data-testid="custom-fn-btn"
+              render={(props, state) => (
+                <button
+                  {...props}
+                  data-state-open={String(state.open)}
+                  className="h-7 px-2"
+                />
+              )}
+            >
+              Fn Tiny
+            </ResponsiveContextMenuMobileTrigger>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuPortal>
+            <span data-testid="adapted-portal-child">Portaled</span>
+          </ResponsiveContextMenuPortal>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+
+    const iconTag =
+      /<button [^>]*data-testid="icon-btn"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(iconTag).toContain('data-slot="context-menu-mobile-trigger"')
+    expect(iconTag).toContain("any-pointer-coarse:min-h-11")
+    expect(iconTag).toContain("any-pointer-coarse:min-w-11")
+    expect(iconTag).toContain("after:min-h-11")
+    expect(iconTag).toContain("after:min-w-11")
+    expect(iconTag).not.toMatch(/(?:^|[\s"])(?:size-11|min-h-11)(?=$|[\s"])/)
+
+    const textTag =
+      /<button [^>]*data-testid="text-btn"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(textTag).toContain('data-slot="context-menu-mobile-trigger"')
+    expect(textTag).toContain("any-pointer-coarse:min-h-11")
+    expect(textTag).toContain("any-pointer-coarse:min-w-11")
+    expect(textTag).toContain("after:min-h-11")
+    expect(textTag).toContain("after:min-w-11")
+    expect(textTag).not.toMatch(/(?:^|[\s"])(?:size-11|min-h-11)(?=$|[\s"])/)
+
+    const customTag =
+      /<button [^>]*data-testid="custom-btn"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(customTag).toContain('data-slot="context-menu-mobile-trigger"')
+    expect(customTag).toContain("h-7 px-2")
+    expect(customTag).toContain("any-pointer-coarse:min-h-11")
+    expect(customTag).toContain("any-pointer-coarse:min-w-11")
+    expect(customTag).toContain("after:min-h-11")
+    expect(customTag).toContain("after:min-w-11")
+    expect(customTag).not.toMatch(/(?:^|[\s"])(?:size-11|min-h-11)(?=$|[\s"])/)
+
+    const customFnTag =
+      /<button [^>]*data-testid="custom-fn-btn"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(customFnTag).toContain('data-slot="context-menu-mobile-trigger"')
+    expect(customFnTag).toContain('data-state-open="true"')
+    expect(html).toContain('data-testid="adapted-portal-child"')
+
+    // Controlled open on native "context-menu" starts with openSource="adapted-context-menu",
+    // so Portal passes children through without mounting ContextMenuPortal.
+    const fallbackPortalHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
+        <ResponsiveContextMenu open>
+          <ResponsiveContextMenuPortal>
+            <span data-testid="fallback-portal-child">Fallback</span>
+          </ResponsiveContextMenuPortal>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackPortalHtml).toContain('data-testid="fallback-portal-child"')
+  })
+
+  it("keeps actions and meta referentially stable across open toggles for both primary and fallback contexts and threads isOpenControlled", () => {
+    interface CapturedSnapshot {
+      readonly open: boolean
+      readonly actions: unknown
+      readonly meta: unknown
+      readonly fallbackOpen: boolean
+      readonly fallbackActions: unknown
+      readonly fallbackMeta: unknown
+    }
+
+    type ProviderElement = ReactElement<{
+      readonly value?: Record<string, unknown>
+      readonly overlayContextValue?: ResponsiveOverlayContextValue<ResponsiveContextMenuSurface>
+      readonly children?: ProviderElement
+    }>
+
+    function unwrapProviders(element: ProviderElement): CapturedSnapshot {
+      // ConfigContext -> InternalActionsContext -> OpenSourceContext -> InternalStateContext -> ResponsiveAdaptedMenuRoot
+      const internalStateEl =
+        element.props.children!.props.children!.props.children!
+      const internalState = internalStateEl.props.value as {
+        readonly fallbackOverlayContextValue: ResponsiveOverlayContextValue<ResponsiveContextMenuSurface>
+      }
+      const adaptedRootEl = internalStateEl.props.children!
+      const primary = adaptedRootEl.props.overlayContextValue!
+      const fallback = internalState.fallbackOverlayContextValue
+      return {
+        open: primary.state.open,
+        actions: primary.actions,
+        meta: primary.meta,
+        fallbackOpen: fallback.state.open,
+        fallbackActions: fallback.actions,
+        fallbackMeta: fallback.meta,
+      }
+    }
+
+    const snapshots: CapturedSnapshot[] = []
+    function ToggleHarness() {
+      const [open, setOpen] = useState(false)
+      const rendered = ResponsiveContextMenu({
+        open,
+        responsive: { base: "drawer", md: "context-menu" },
+      }) as ProviderElement
+      snapshots.push(unwrapProviders(rendered))
+      if (!open) {
+        setOpen(true)
+      }
+      return rendered
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
+        <ToggleHarness />
+      </ResponsiveProvider>,
+    )
+
+    const closed = snapshots.find((s) => !s.open)
+    const opened = snapshots.find((s) => s.open && s.fallbackOpen)
+    expect(closed).toBeDefined()
+    expect(opened).toBeDefined()
+    expect(opened!.actions).toBe(closed!.actions)
+    expect(opened!.meta).toBe(closed!.meta)
+    expect(opened!.fallbackActions).toBe(closed!.fallbackActions)
+    expect(opened!.fallbackMeta).toBe(closed!.fallbackMeta)
+
+    function ControlledProbe() {
+      return (
+        <output
+          data-controlled={String(useResponsiveMenu().state.isOpenControlled)}
+        />
+      )
+    }
+
+    expect(
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveContextMenu open>
+            <ControlledProbe />
+          </ResponsiveContextMenu>
+        </ResponsiveProvider>,
+      ),
+    ).toContain('data-controlled="true"')
+
+    expect(
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveContextMenu>
+            <ControlledProbe />
+          </ResponsiveContextMenu>
+        </ResponsiveProvider>,
+      ),
+    ).toContain('data-controlled="false"')
+  })
+
+  it("keeps custom function-form MobileTrigger render wrapper referentially stable across re-renders when state is unchanged", () => {
+    const capturedRenderFns: unknown[] = []
+    const stableRender: NonNullable<
+      ResponsiveContextMenuMobileTriggerProps["render"]
+    > = (props, state) => (
+      <button {...props} data-open-state={String(state.open)} />
+    )
+
+    function RerenderProbe() {
+      const [tick, setTick] = useState(0)
+      const rendered = ResponsiveContextMenuMobileTrigger({
+        visibility: "always",
+        render: stableRender,
+        children: `Open ${tick}`,
+      }) as ReactElement<{ readonly render?: unknown }>
+      capturedRenderFns.push(rendered.props.render)
+      if (tick === 0) {
+        setTick(1)
+      }
+      return rendered
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveContextMenu>
+          <RerenderProbe />
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(capturedRenderFns).toHaveLength(2)
+    expect(typeof capturedRenderFns[0]).toBe("function")
+    expect(capturedRenderFns[1]).toBe(capturedRenderFns[0])
+  })
+
+  it("does not emit render-time dev warnings during SSR when orientation='horizontal' is passed (deferred to client effect)", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveContextMenu orientation="horizontal">
+            <ResponsiveContextMenuTrigger>Drawer</ResponsiveContextMenuTrigger>
+          </ResponsiveContextMenu>
+        </ResponsiveProvider>,
+      )
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
+          <ResponsiveContextMenu open orientation="horizontal">
+            <ResponsiveContextMenuTrigger>
+              Fallback
+            </ResponsiveContextMenuTrigger>
+          </ResponsiveContextMenu>
+        </ResponsiveProvider>,
+      )
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

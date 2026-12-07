@@ -129,7 +129,7 @@ An ordered start-to-end **Wall Time** pair (`from` and `to`), emitted only when 
 _Avoid_: Time span, time interval, duration range
 
 **Sticky Duration**:
-An opt-in **Time Range** editing policy (`durationPolicy="preserve"`) that shifts `to` alongside `from` to preserve the active duration, clamping within the permitted window without silently crossing midnight.
+An opt-in **Time Range** editing policy (`durationPolicy="preserve"`) that shifts `to` alongside `from` to preserve the active duration—rolling `to` across midnight (`+1d`) when overnight ranges are enabled (`allowOvernight`) outside a bounded **Overnight Window**, and clamping within the permitted window without silently crossing midnight when overnight ranges are disallowed (or at the `max` ceiling of an explicit **Overnight Window**).
 _Avoid_: Locked duration, auto-shift, linked end time
 
 **Overnight Window**:

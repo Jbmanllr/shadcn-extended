@@ -2,8 +2,8 @@
   "name": "responsive-combobox-demo",
   "type": "registry:component",
   "title": "Responsive Combobox Demo",
-  "description": "Runnable ResponsiveCombobox demo showcasing Pattern A single-select with showClear, Pattern A multi-select chips with Staged Draft footer and horizontal summary rail, and Pattern B button trigger + panel input with async status ergonomics across Drawer, Sheet, and Combobox.",
-  "dependencies": [],
+  "description": "Runnable ResponsiveCombobox demo showcasing Pattern A single-select with custom filter and Field.Root form integration, multi-select chips with Staged Draft resetValue/Reset footer, Pattern B trigger with filteredItems and virtualized region list, plus readOnly and disabled states across Drawer, Sheet, and Combobox.",
+  "dependencies": ["@base-ui/react"],
   "registryDependencies": [
     "button",
     "field",

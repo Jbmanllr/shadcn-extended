@@ -60,6 +60,65 @@ describe("PickerTabs", () => {
     expect(sheetHtml).toContain("min-h-11")
     expect(sheetHtml).toContain("min-h-0")
     expect(drawerHtml).toContain("min-h-0")
+    expect(drawerHtml).toContain("group-data-horizontal/tabs:h-auto")
+    expect(drawerHtml).not.toContain("group-data-horizontal/tabs:h-8")
+    expect(drawerHtml).not.toContain("h-[calc(100%-1px)]")
+    expect(drawerHtml).toContain("self-stretch")
+    expect(sheetHtml).toContain("group-data-horizontal/tabs:h-auto")
+    expect(sheetHtml).not.toContain("group-data-horizontal/tabs:h-8")
+    expect(sheetHtml).not.toContain("h-[calc(100%-1px)]")
+
+    const nativeHtml = renderToString(
+      <PickerTabs defaultValue="start" surface="native">
+        <PickerTabsList>
+          <PickerTabsTrigger value="start">Start</PickerTabsTrigger>
+        </PickerTabsList>
+        <PickerTabsPanel value="start">Native panel</PickerTabsPanel>
+      </PickerTabs>,
+    )
+    expect(nativeHtml).toContain("group-data-horizontal/tabs:h-8")
+    expect(nativeHtml).toContain("h-[calc(100%-1px)]")
+    expect(nativeHtml).toContain("any-pointer-coarse:h-auto")
+    expect(nativeHtml).toContain(
+      "any-pointer-coarse:group-data-horizontal/tabs:h-auto",
+    )
+    expect(nativeHtml).toContain("any-pointer-coarse:self-stretch")
+  })
+
+  it("excludes tabindex=-1, hidden inputs, hidden, inert, disabled, and aria-disabled controls in DEFAULT_FOCUSABLE_IN_PANEL_SELECTOR", () => {
+    const capturedSelectors: string[] = []
+    const fallbackPanel = {
+      querySelector: vi.fn((selector: string) => {
+        capturedSelectors.push(selector)
+        return null
+      }),
+    } as unknown as HTMLElement
+    const container = {
+      querySelector: vi.fn((selector: string) =>
+        selector.includes('[role="tabpanel"]') ? fallbackPanel : null,
+      ),
+    } as unknown as HTMLElement
+
+    expect(findPickerTabsInitialFocusTarget(container)).toBe(fallbackPanel)
+    expect(capturedSelectors).toHaveLength(1)
+
+    const branches = capturedSelectors[0]!
+      .split(",")
+      .map((branch) => branch.trim())
+    expect(branches.length).toBeGreaterThanOrEqual(6)
+
+    for (const branch of branches) {
+      expect(branch).toContain(":not([disabled])")
+      expect(branch).toContain(':not([aria-disabled="true"])')
+      expect(branch).toContain(":not([hidden])")
+      expect(branch).toContain(":not([inert])")
+      if (!branch.startsWith('[tabindex="0"]')) {
+        expect(branch).toContain(':not([tabindex="-1"])')
+      }
+      if (branch.startsWith("input")) {
+        expect(branch).toContain(':not([type="hidden"])')
+      }
+    }
   })
 
   it("bounds initialFocus strictly to [role=tabpanel]:not([hidden])", () => {

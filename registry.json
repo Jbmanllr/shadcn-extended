@@ -33,10 +33,11 @@
       "title": "Calendar Date Helpers",
       "description": "Acyclic neutral calendar date helper library exporting FULL_DATE_FORMAT_OPTIONS, bounded-cache getCachedDateTimeFormat (MAX_FORMATTER_CACHE_SIZE = 64), formatDateValue, getTodayInTimeZone, and startOfMonthInTimeZone with TimeClip and IANA/ISO timezone guards.",
       "dependencies": [
+        "@shadcn-extended/time@^0.1.0",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/datetime-helpers"
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -50,35 +51,34 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `datetime-helpers` and `react-day-picker` (`TZDate`) with zero direct `date-fns`, responsive-engine, or UI imports.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `@shadcn-extended/time/dst`, `runtime-primitives`, and `react-day-picker` (`TZDate`) with zero direct `date-fns`, responsive-engine, or UI imports.",
       "meta": {
         "base": "base",
         "tier": 2
       }
     },
     {
-      "name": "datetime-helpers",
+      "name": "dom-utils",
       "type": "registry:lib",
-      "title": "Date Time Helpers",
-      "description": "Zero-dependency, RSC-safe pure temporal library exporting isValidDate, normalizeTimeZone, getWallDateTimeParts, TC39 Temporal-aligned DST Disambiguation resolver (resolveWallDateTime), and bounded-cache spring-forward gap detector (getDstGapsForDay) with bit-identical results across host time zones.",
+      "title": "DOM Editable & Direction Utilities",
+      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), and SSR-safe isRtlElement.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/pickers/datetime-helpers.ts",
+          "path": "registry/base/lib/runtime/dom-utils.ts",
           "type": "registry:lib",
-          "target": "@lib/datetime-helpers.ts"
+          "target": "@lib/dom-utils.ts"
         }
       ],
       "categories": [
         "responsive",
-        "picker",
         "foundation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure, RSC-safe, zero-dependency `registry:lib` temporal module providing TimeClip validation, bounded-cache IANA/ISO timezone normalization, Intl h23 wall-clock reading, hardened ±24 h DST Disambiguation (`resolveWallDateTime`), and envelope spring-forward gap detection (`getDstGapsForDay`).",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe DOM inspection utilities shared across keyboard shortcuts, virtual keyboard tracking, navigation focus guards, and adapted menus/pickers.",
       "meta": {
         "base": "base",
-        "tier": 2
+        "tier": 1
       }
     },
     {
@@ -111,7 +111,9 @@
       "title": "Input Capability Context",
       "description": "Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.",
       "dependencies": [],
-      "registryDependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-config"
+      ],
       "files": [
         {
           "path": "registry/base/lib/runtime/input-capability-context.ts",
@@ -133,9 +135,12 @@
       "name": "keyboard-shortcut-store",
       "type": "registry:lib",
       "title": "Keyboard Shortcut Store",
-      "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy) plus useCommandShortcut hook with zero dependencies.",
+      "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy via dom-utils) plus useCommandShortcut hook with zero npm dependencies.",
       "dependencies": [],
-      "registryDependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
+      ],
       "files": [
         {
           "path": "registry/base/lib/runtime/keyboard-shortcut-store.ts",
@@ -182,9 +187,11 @@
       "name": "picker-roving-navigation",
       "type": "registry:lib",
       "title": "Picker Roving Navigation",
-      "description": "Zero-dependency pure roving navigation, typeahead, and scroll-overflow library (ActiveOptionStore, 1D/2D roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and adapted select listboxes.",
+      "description": "Zero-npm-dependency pure roving navigation, typeahead, and scroll-overflow library building on roving-core (ActiveOptionStore, 1D/2D O(N log N) roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and adapted select listboxes.",
       "dependencies": [],
-      "registryDependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/roving-core"
+      ],
       "files": [
         {
           "path": "registry/base/lib/pickers/picker-roving-navigation.ts",
@@ -196,7 +203,33 @@
         "picker",
         "foundation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational library powering 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker`, `TimeRangePicker`, and `ResponsiveSelect`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-npm-dependency foundational library composing `roving-core` to power 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker`, `TimeRangePicker`, and `ResponsiveSelect`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "picker-value-utils",
+      "type": "registry:lib",
+      "title": "Picker Value Utilities",
+      "description": "Zero-dependency pure RSC-safe item-shape and value-serialization helpers (isReadonlyArray, hasLabelProp, hasValueProp, flattenLabeledItems, serializePickerValue, stringifyPickerValue, serializeCommittedPickerValues, isPickerOpenTriggerKey, createBlockedTriggerHandlers) shared across choice pickers and embedded ResponsiveCommand.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/pickers/picker-value-utils.ts",
+          "type": "registry:lib",
+          "target": "@lib/picker-value-utils.ts"
+        }
+      ],
+      "categories": [
+        "picker",
+        "select",
+        "combobox",
+        "command"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf shared across `responsive-select`, `responsive-combobox`, and `responsive-command`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -206,7 +239,7 @@
       "name": "react-utils",
       "type": "registry:lib",
       "title": "React Ref & Layout Effect Utilities",
-      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, and title-registry utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistry) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
+      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, title-registry, slot-portal, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistry, renderInOptionalSlot, useSlotRegistrationCounter, useRequiredContext) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -227,20 +260,40 @@
       }
     },
     {
+      "name": "responsive-config",
+      "type": "registry:lib",
+      "title": "Responsive Config",
+      "description": "Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/runtime/responsive-config.ts",
+          "type": "registry:lib",
+          "target": "@lib/responsive-config.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit `lib/responsive-config.ts` directly to customize Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, or SSR Breakpoint / Input Capability fallback defaults.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "responsive-engine",
       "type": "registry:lib",
       "title": "Responsive Engine",
       "description": "Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for shadcn-extended Base UI components.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/input-capability-context"
+        "Jbmanllr/shadcn-extended/responsive-config",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
-        {
-          "path": "registry/base/lib/runtime/responsive-config.ts",
-          "type": "registry:lib",
-          "target": "@lib/responsive-config.ts"
-        },
         {
           "path": "registry/base/lib/responsive-engine.ts",
           "type": "registry:lib"
@@ -264,7 +317,8 @@
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/facet-items",
-        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/selection-commit-core"
       ],
       "files": [
@@ -285,13 +339,61 @@
       }
     },
     {
+      "name": "roving-core",
+      "type": "registry:lib",
+      "title": "Roving Focus Core",
+      "description": "Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/runtime/roving-core.ts",
+          "type": "registry:lib",
+          "target": "@lib/roving-core.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation shared across ActionSheet menus and pickers.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "runtime-primitives",
+      "type": "registry:lib",
+      "title": "Runtime Primitives",
+      "description": "Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/runtime/runtime-primitives.ts",
+          "type": "registry:lib",
+          "target": "@lib/runtime-primitives.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe runtime leaf shared across responsive engine, selection commit, and shortcut stores.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "selection-commit-core",
       "type": "registry:lib",
       "title": "Selection Commit Core",
       "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators shared between selection-commit and responsive-filters-context.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/responsive-engine"
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -311,53 +413,15 @@
       }
     },
     {
-      "name": "time-grid",
-      "type": "registry:lib",
-      "title": "Time Grid",
-      "description": "Zero-dependency pure TypeScript wall-time grid engine with 00:00:00-anchored steps, O(1) enablement, overnight windows, tolerant localized input parsing, range/duration math, and SSR-safe Intl formatting.",
-      "dependencies": [],
-      "registryDependencies": [],
-      "files": [
-        {
-          "path": "registry/base/lib/pickers/time-grid.ts",
-          "type": "registry:lib",
-          "target": "@lib/time-grid.ts"
-        },
-        {
-          "path": "registry/base/lib/pickers/time-grid-engine.ts",
-          "type": "registry:lib",
-          "target": "@lib/time-grid-engine.ts"
-        },
-        {
-          "path": "registry/base/lib/pickers/time-grid-range.ts",
-          "type": "registry:lib",
-          "target": "@lib/time-grid-range.ts"
-        },
-        {
-          "path": "registry/base/lib/pickers/time-grid-format.ts",
-          "type": "registry:lib",
-          "target": "@lib/time-grid-format.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "picker",
-        "foundation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency `registry:lib` wall-time engine with no React, DOM, `date-fns`, or `react-day-picker` imports.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "use-async-facet-items",
       "type": "registry:hook",
       "title": "useAsyncFacetItems Hook",
       "description": "Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter, FacetedFilterInline, and ResponsiveFacetedFilter featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/facet-items"
+        "Jbmanllr/shadcn-extended/facet-items",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -370,7 +434,7 @@
         "picker",
         "hooks"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency opt-in async search and pagination hook depending only on `facet-items` with zero UI, overlay, `@base-ui/react`, icon library, `@tanstack/*`, or `swr` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency opt-in async search and pagination hook depending only on `facet-items`, `react-utils`, and `runtime-primitives` with zero UI, overlay, `@base-ui/react`, icon library, `@tanstack/*`, or `swr` dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -438,6 +502,7 @@
       "description": "SSR-safe Breakpoint surface resolution hook (useResponsiveSurface) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
       "dependencies": [],
       "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-config",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/media-query-store",
         "Jbmanllr/shadcn-extended/input-capability-context"
@@ -509,7 +574,8 @@
       "description": "Zero-dependency opt-in virtualization hook for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, ResizeObserver, passive scroll listeners, and @tanstack/react-virtual-compatible ergonomics.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/facet-items"
+        "Jbmanllr/shadcn-extended/facet-items",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -522,7 +588,7 @@
         "picker",
         "hooks"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency opt-in virtualization hook depending only on `facet-items` with zero UI, overlay, `@base-ui/react`, icon library, `@tanstack/*`, or `swr` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency opt-in virtualization hook depending only on `facet-items` and `runtime-primitives` with zero UI, overlay, `@base-ui/react`, icon library, `@tanstack/*`, or `swr` dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -532,9 +598,11 @@
       "name": "use-virtual-keyboard",
       "type": "registry:hook",
       "title": "useVirtualKeyboard Hook",
-      "description": "Standalone, zero-dependency virtual-keyboard tracking hook and pure helper with pinch-zoom and orientation-change guards, configurable CSS custom property writes with zero React re-renders, editable-target detection, and opt-in discrete keyboardOpen state.",
+      "description": "Standalone, zero-npm-dependency virtual-keyboard tracking hook and pure helper with pinch-zoom and orientation-change guards, configurable CSS custom property writes with zero React re-renders, editable-target detection via dom-utils, and opt-in discrete keyboardOpen state.",
       "dependencies": [],
-      "registryDependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/dom-utils"
+      ],
       "files": [
         {
           "path": "registry/base/lib/navigation/virtual-keyboard.ts",
@@ -551,7 +619,7 @@
         "hooks",
         "navigation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useVirtualKeyboard`, `computeKeyboardInset`, `isVirtualKeyboardEditableTarget`, and `VisualViewportLike` with zero npm dependencies beyond React and zero registry dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useVirtualKeyboard`, `computeKeyboardInset`, `isVirtualKeyboardEditableTarget`, and `VisualViewportLike` with zero npm dependencies beyond React and only the pure `dom-utils` leaf.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -563,8 +631,8 @@
       "title": "Calendar Adapter",
       "description": "Props-driven internal wrapper around unmodified host Calendar (react-day-picker v10) exporting module-level hoisted STABLE_CALENDAR_COMPONENTS, DatePickerCalendarBaseProps, uniform 44 px adapted mobile cells, cardinal WCAG day labels, and timezone-guarded dropdown year bounds.",
       "dependencies": [
+        "@shadcn-extended/time@^0.1.0",
         "cn",
-        "date-fns",
         "lucide-react",
         "react-day-picker@^10.0.0"
       ],
@@ -572,7 +640,6 @@
         "button",
         "calendar",
         "Jbmanllr/shadcn-extended/calendar-date-helpers",
-        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
@@ -599,19 +666,19 @@
       "title": "Date Picker Base",
       "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, PickerShell, and ResponsivePickerShell with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
       "dependencies": [
-        "date-fns@^4.0.0",
+        "@shadcn-extended/time@^0.1.0",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/calendar-adapter",
         "Jbmanllr/shadcn-extended/calendar-date-helpers",
-        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/picker-shell",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
         "Jbmanllr/shadcn-extended/responsive-picker-shell",
         "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/selection-commit"
       ],
       "files": [
@@ -631,7 +698,7 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, `PickerShell`, and `ResponsivePickerShell` using subpath `date-fns/*` imports only.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, `PickerShell`, and `ResponsivePickerShell` with zero direct `date-fns` imports.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -644,19 +711,17 @@
       "description": "Internal shared DateTimePickerBase foundation encapsulating wall-intent DST Disambiguation drafts, CalendarAdapter integration, all four Time* views, pure Presets, Now, bounds intersection, atomic Clear/Reset, and single-proxy native HTML form integration without responsive overlay or tab dependencies.",
       "dependencies": [
         "@base-ui/react",
+        "@shadcn-extended/time@^0.1.0",
         "cn",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
-        "button",
         "Jbmanllr/shadcn-extended/calendar-adapter",
         "Jbmanllr/shadcn-extended/calendar-date-helpers",
-        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/picker-shell",
         "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/time-grid",
         "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
@@ -741,13 +806,17 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "alert",
         "badge",
         "button",
         "input-group",
+        "label",
         "popover",
         "separator",
+        "spinner",
         "Jbmanllr/shadcn-extended/facet-items",
-        "Jbmanllr/shadcn-extended/react-utils"
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -785,7 +854,7 @@
       "name": "hybrid-tooltip",
       "type": "registry:ui",
       "title": "Hybrid Tooltip",
-      "description": "Strict Input Capability Hybrid Component separating dedicated infotips (HybridTooltip: fine Tooltip vs coarse tooltip-styled dual-modality Popover with arrow) from action buttons and links (HybridActionTooltip: statically locked Tooltip with zero MediaQueryStore listeners).",
+      "description": "Strict Input Capability Hybrid Component separating dedicated infotips (HybridTooltip: fine Tooltip vs coarse compact stock dual-modality Popover) from action buttons and links (HybridActionTooltip: statically locked Tooltip with zero MediaQueryStore listeners).",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -794,6 +863,7 @@
         "tooltip",
         "popover",
         "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/use-input-capability"
       ],
       "files": [
@@ -824,6 +894,12 @@
         "cn"
       ],
       "registryDependencies": [
+        "button",
+        "separator",
+        "badge",
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/responsive-config",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/media-query-store",
         "Jbmanllr/shadcn-extended/use-responsive-surface",
@@ -833,6 +909,24 @@
         "Jbmanllr/shadcn-extended/use-virtual-keyboard",
         "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
       ],
+      "css": {
+        ":where([data-slot=\"navbar-list\"][data-minimized]:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"]))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:has(:is([data-active], [aria-current]:not([aria-current=\"false\"]))))), :where([data-slot=\"navbar-list\"][data-minimized]:not(:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"])))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:nth-child(1 of [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"])))": {
+          "display": "none"
+        },
+        "@supports not (interpolate-size: allow-keywords)": {
+          ":where([data-slot=\"navbar-list\"][data-minimized])": {
+            "gap": "0px"
+          },
+          ":where([data-slot=\"navbar-list\"][data-minimized]:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"]))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:has(:is([data-active], [aria-current]:not([aria-current=\"false\"]))))), :where([data-slot=\"navbar-list\"][data-minimized]:not(:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"])))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:nth-child(1 of [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"])))": {
+            "display": "flex",
+            "max-width": "0px",
+            "opacity": "0",
+            "visibility": "hidden",
+            "overflow": "hidden",
+            "pointer-events": "none"
+          }
+        }
+      },
       "files": [
         {
           "path": "registry/base/lib/navigation/bar-axis-engine.ts",
@@ -904,6 +998,35 @@
       }
     },
     {
+      "name": "picker-form-field",
+      "type": "registry:ui",
+      "title": "Picker Form Field",
+      "description": "Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation and bridging primitives for Tier 2 pickers.",
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "input",
+        "Jbmanllr/shadcn-extended/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/shared/picker-form-field.tsx",
+          "type": "registry:ui",
+          "target": "@ui/picker-form-field.tsx"
+        }
+      ],
+      "categories": [
+        "picker",
+        "form"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared form-proxy and `<Field.Root>` bridging primitive wrapping unmodified stock `Input` with zero overlay or responsive runtime dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "picker-shell",
       "type": "registry:ui",
       "title": "Picker Shell Foundation",
@@ -915,20 +1038,21 @@
       "registryDependencies": [
         "button",
         "popover",
+        "Jbmanllr/shadcn-extended/picker-form-field",
         "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/selection-commit"
       ],
       "files": [
         {
+          "path": "registry/base/ui/pickers/shared/picker-shell-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/picker-shell-core.tsx"
+        },
+        {
           "path": "registry/base/ui/pickers/shared/picker-shell.tsx",
           "type": "registry:ui",
           "target": "@ui/picker-shell.tsx"
-        },
-        {
-          "path": "registry/base/ui/pickers/shared/picker-form-field.tsx",
-          "type": "registry:ui",
-          "target": "@ui/picker-form-field.tsx"
         }
       ],
       "categories": [
@@ -950,7 +1074,8 @@
         "cn"
       ],
       "registryDependencies": [
-        "tabs"
+        "tabs",
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -987,7 +1112,9 @@
         "sheet",
         "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
         "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-drilldown",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/use-virtual-keyboard"
@@ -1030,9 +1157,15 @@
         "button",
         "drawer",
         "separator",
+        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-drilldown",
         "Jbmanllr/shadcn-extended/responsive-engine",
-        "Jbmanllr/shadcn-extended/use-responsive-surface"
+        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/roving-core",
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -1118,6 +1251,7 @@
         "breadcrumb",
         "button",
         "Jbmanllr/shadcn-extended/responsive-dropdown-menu",
+        "Jbmanllr/shadcn-extended/responsive-config",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
@@ -1156,6 +1290,10 @@
       "registryDependencies": [
         "input-group",
         "button",
+        "badge",
+        "separator",
+        "Jbmanllr/shadcn-extended/picker-form-field",
+        "Jbmanllr/shadcn-extended/picker-value-utils",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
@@ -1188,26 +1326,62 @@
       }
     },
     {
-      "name": "responsive-command",
+      "name": "responsive-command-dialog",
       "type": "registry:ui",
-      "title": "Responsive Command",
-      "description": "Embedded ResponsiveCommand core and 3-way ResponsiveCommandDialog overlay built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero selection-commit, zero host Command collision) with opt-in deduplicated keyboard shortcuts, in-place nested sub-pages, touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling.",
+      "title": "Responsive Command Dialog",
+      "description": "3-way modal command palette overlay (Dialog, Drawer, Sheet) composing responsive-command and Tier 1 responsive-dialog with opt-in deduplicated keyboard shortcuts (keyboard-shortcut-store), in-place nested sub-pages (ResponsiveCommandPage*, ResponsiveCommandBreadcrumb), touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling (zero cmdk, zero @radix-ui/*, zero selection-commit).",
       "dependencies": [
-        "@base-ui/react",
         "cn",
         "lucide-react"
       ],
       "registryDependencies": [
         "breadcrumb",
         "button",
+        "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/responsive-command",
+        "Jbmanllr/shadcn-extended/responsive-dialog",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/use-input-capability"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/responsive-command-dialog.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-command-dialog.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "command",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `responsive-command` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with Tier 1 `ResponsiveDialog`, `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages across Dialog, Drawer, and Sheet Surfaces.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-command",
+      "type": "registry:ui",
+      "title": "Responsive Command",
+      "description": "Standalone embedded ResponsiveCommand core built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero overlay/dialog/responsive-engine deps, zero selection-commit, zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
         "input-group",
         "kbd",
-        "Jbmanllr/shadcn-extended/responsive-dialog",
-        "Jbmanllr/shadcn-extended/use-input-capability",
-        "Jbmanllr/shadcn-extended/responsive-picker-frame",
-        "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
-        "Jbmanllr/shadcn-extended/responsive-engine",
-        "Jbmanllr/shadcn-extended/responsive-overlay"
+        "separator",
+        "Jbmanllr/shadcn-extended/picker-value-utils",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -1222,11 +1396,10 @@
         }
       ],
       "categories": [
-        "responsive",
         "command",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit` dependency, and zero host `command.tsx` collision. Composes `ResponsiveDialog`, `ResponsivePickerFrame`, `useInputCapability`, and `keyboard-shortcut-store` for 3-way command palettes and nested sub-pages.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, zero `selection-commit` dependency, and zero host `command.tsx` collision. Install `responsive-command-dialog` when you need a 3-way modal command palette (`Dialog`/`Drawer`/`Sheet`), global shortcuts, or nested sub-pages.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1246,6 +1419,7 @@
         "context-menu",
         "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-drilldown",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -1264,7 +1438,7 @@
         "menu",
         "context-menu"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, `Sheet`, and `Button` primitives while reusing `responsive-action-sheet` with zero `dropdown-menu`, `selection-commit`, or `motion/react` dependencies. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()` + `select-auto`), preserves right-click across all three Surfaces, provides a CSS-first `ResponsiveContextMenuMobileTrigger` (`>= 44x44px`) that opens a non-remounting Action Sheet portal on `context-menu`, defaults `modal` to `true`, and hides `ResponsiveContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, `Sheet`, and `Button` primitives while reusing `responsive-action-sheet` with zero `dropdown-menu`, `selection-commit`, or `motion/react` dependencies. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()`, `WebkitTouchCallout: \"default\"`, `select-auto`, and touch `contextmenu` guard), preserves right-click across all three Surfaces, provides a CSS-first `ResponsiveContextMenuMobileTrigger` (`>= 44x44px` touch hit area) that opens a non-remounting Action Sheet portal on `context-menu`, keeps `context-menu` unconditionally modal per Base UI while `modal` governs adapted `drawer` and `sheet` Surfaces (default `true`), and hides `ResponsiveContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1275,12 +1449,13 @@
       "type": "registry:ui",
       "title": "Responsive Date Picker",
       "description": "3-way responsive single-date picker (Date | undefined) composing Tier 1 ResponsivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
-      "dependencies": [],
+      "dependencies": [
+        "@shadcn-extended/time@^0.1.0"
+      ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/calendar-adapter",
         "Jbmanllr/shadcn-extended/calendar-date-helpers",
         "Jbmanllr/shadcn-extended/date-picker-base",
-        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -1309,12 +1484,12 @@
       "title": "Responsive Date Range Picker",
       "description": "3-way responsive date-range picker (DateRange | undefined) composing Tier 1 ResponsivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
       "dependencies": [
+        "@shadcn-extended/time@^0.1.0",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/calendar-adapter",
         "Jbmanllr/shadcn-extended/date-picker-base",
-        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -1344,14 +1519,13 @@
       "title": "Responsive Date Time Picker",
       "description": "3-Surface responsive Date & Time picker (Date | undefined, read-only TZDate with timeZone) adapting across Popover (Native Surface), Drawer, and Sheet via Resolution Cascade with pure-CSS 0 px ResponsiveDateTimePickerTabs (auto side-by-side on Popover, tabs on Drawer/Sheet), uniform 44 px adapted CalendarAdapter cells, all four Time* views, STAGED_ADAPTED_COMMIT_DEFAULTS, wall-intent DST Disambiguation, focus-safe Date -> Time auto-advance, Presets, Now, native HTML form integration, and useDateTimePicker() with zero date-picker-base or use-input-capability dependencies.",
       "dependencies": [
-        "cn",
-        "@base-ui/react"
+        "@base-ui/react",
+        "@shadcn-extended/time@^0.1.0",
+        "cn"
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/date-time-picker-base",
-        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/input-capability-context",
-        "Jbmanllr/shadcn-extended/picker-shell",
         "Jbmanllr/shadcn-extended/picker-tabs",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -1390,7 +1564,6 @@
         "cn"
       ],
       "registryDependencies": [
-        "button",
         "dialog",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine"
@@ -1414,17 +1587,52 @@
       }
     },
     {
+      "name": "responsive-drilldown",
+      "type": "registry:ui",
+      "title": "Responsive Drilldown",
+      "description": "Lean Tier 1 single-portal Sheet drill-down store (useSyncExternalStore selector isolation), Escape / CloseWatcher level-pop controller, nested Drawer finalFocus resolver, and stock-first DrilldownSubHeader.",
+      "dependencies": [
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "drawer",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/foundation/responsive-drilldown.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-drilldown.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "navigation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared drill-down runtime providing an external selector store, Sheet Escape level-pop controller, nested Drawer finalFocus helper, and DrilldownSubHeader without pulling menu or separator primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "responsive-dropdown-menu",
       "type": "registry:ui",
       "title": "Responsive Dropdown Menu",
       "description": "3-way responsive dropdown menu adapting across DropdownMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support.",
       "dependencies": [
-        "@base-ui/react",
-        "cn"
+        "@base-ui/react"
       ],
       "registryDependencies": [
         "dropdown-menu",
         "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-drilldown",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -1490,7 +1698,7 @@
       "name": "responsive-filters",
       "type": "registry:ui",
       "title": "Responsive Filters",
-      "description": "State-agnostic multi-facet filter hub adapting between an inline bar of locked popovers, React-tree-nested Base UI Drawers, and single-portal Sheet drill-down via ActionSheetDrilldownProvider with atomic Staged Draft commits, slice DI for ResponsiveFacetedFilter and custom ResponsiveFiltersItem facets, and zero motion/react.",
+      "description": "State-agnostic multi-facet filter hub adapting between an inline bar of locked popovers, React-tree-nested Base UI Drawers, and single-portal Sheet drill-down via DrilldownProvider with atomic Staged Draft commits, slice DI for ResponsiveFacetedFilter and custom ResponsiveFiltersItem facets, and zero motion/react.",
       "dependencies": [
         "@base-ui/react",
         "cn",
@@ -1502,7 +1710,7 @@
         "drawer",
         "separator",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/responsive-drilldown",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/selection-commit-core",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
@@ -1547,10 +1755,16 @@
         "popover",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/responsive-config",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
+        {
+          "path": "registry/base/ui/overlays/responsive-hover-card-trigger.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-hover-card-trigger.tsx"
+        },
         {
           "path": "registry/base/ui/overlays/responsive-hover-card.tsx",
           "type": "registry:ui",
@@ -1572,15 +1786,16 @@
       "name": "responsive-inspector",
       "type": "registry:ui",
       "title": "Responsive Inspector",
-      "description": "9-part persistent companion workspace and useResponsiveInspector() hook adapting across inline docked aside panel (Native Surface), non-modal snap-point Drawer, and zero-backdrop non-modal or modal Sheet, with dismissible vs peek-locked dismissal, lifted snap-point persistence, direct Drawer.Popup dynamic snap-point padding, and detached handle support.",
+      "description": "9-part persistent companion workspace with useResponsiveInspector() and useResponsiveInspectorActions() hooks adapting across inline docked aside panel (Native Surface), non-modal snap-point Drawer, and zero-backdrop non-modal or modal Sheet, with dismissible vs peek-locked dismissal, lifted snap-point persistence, direct Drawer.Popup dynamic snap-point padding, and detached handle support.",
       "dependencies": [
         "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
-        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/responsive-engine"
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -1599,7 +1814,7 @@
         "overlay",
         "inspector"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`ResponsiveInspector`, `ResponsiveInspectorTrigger`, `ResponsiveInspectorContent`, `ResponsiveInspectorHeader`, `ResponsiveInspectorTitle`, `ResponsiveInspectorDescription`, `ResponsiveInspectorBody`, `ResponsiveInspectorFooter`, `ResponsiveInspectorClose`) and `useResponsiveInspector()`. Defaults to `responsive=\"md\"` (`< md` non-modal bottom Drawer with `snapPoints=[0.3, 0.6, 1]`, `md+` and SSR inline `<aside>` panel) with zero extra root wrapper DOM. Set `data-base-ui-swipe-ignore=\"\"` selectively on inner drag controls such as `<Slider>`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`ResponsiveInspector`, `ResponsiveInspectorTrigger`, `ResponsiveInspectorContent`, `ResponsiveInspectorHeader`, `ResponsiveInspectorTitle`, `ResponsiveInspectorDescription`, `ResponsiveInspectorBody`, `ResponsiveInspectorFooter`, `ResponsiveInspectorClose`), `useResponsiveInspector()`, and `useResponsiveInspectorActions()`. Defaults to `responsive=\"md\"` (`< md` non-modal bottom Drawer with `snapPoints=[0.3, 0.6, 1]`, `md+` and SSR inline `<aside>` panel) with zero extra root wrapper DOM. Set `data-base-ui-swipe-ignore=\"\"` selectively on inner drag controls such as `<Slider>`.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -1619,8 +1834,11 @@
         "menubar",
         "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-drilldown",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
-        "Jbmanllr/shadcn-extended/responsive-engine"
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -1654,9 +1872,11 @@
       "registryDependencies": [
         "navigation-menu",
         "accordion",
+        "button",
         "drawer",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/responsive-drilldown",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
@@ -1684,7 +1904,7 @@
         "navigation",
         "navigation-menu"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Stage 1 Breakpoint-only 3-way navigation menu (`\"navigation-menu\"` | Drawer | Sheet) with zero `use-input-capability` and zero `motion/react`. Default `<ResponsiveNavigationMenu>` renders unmodified host `Accordion` (`multiple={false}`, `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces; explicit `<ResponsiveNavigationMenuDrilldown>` renders React-tree-nested host Drawers on Drawer and single-portal `ActionSheetDrilldownProvider` on Sheet.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Stage 1 Breakpoint-only 3-way navigation menu (`\"navigation-menu\"` | Drawer | Sheet) with zero `use-input-capability` and zero `motion/react`. Default `<ResponsiveNavigationMenu>` renders unmodified host `Accordion` (`multiple={false}`, `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces; explicit `<ResponsiveNavigationMenuDrilldown>` renders React-tree-nested host Drawers on Drawer and single-portal `DrilldownProvider` on Sheet.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -1694,7 +1914,7 @@
       "name": "responsive-overlay",
       "type": "registry:ui",
       "title": "Responsive Overlay Runtime",
-      "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, ResponsiveNonModalSheetContent, and shared modal/snapPoints/accessible-name guards.",
+      "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -1704,13 +1924,59 @@
         "sheet",
         "button",
         "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
+      "css": {
+        "[data-slot=\"sheet-overlay\"]:has(~ [data-slot=\"sheet-content\"][data-non-modal]), [data-slot=\"dialog-overlay\"]:has(~ [data-slot=\"dialog-content\"][data-non-modal])": {
+          "display": "none"
+        },
+        "[data-slot=\"drawer-popup\"][data-ending-style]": {
+          "transition-property": "transform, opacity, filter"
+        },
+        "@media (any-pointer: coarse)": {
+          ":where([data-slot=\"sheet-content\"] > [data-slot=\"sheet-close\"])::after": {
+            "content": "\"\"",
+            "position": "absolute",
+            "top": "50%",
+            "left": "50%",
+            "width": "100%",
+            "height": "100%",
+            "min-width": "2.75rem",
+            "min-height": "2.75rem",
+            "transform": "translate(-50%, -50%)"
+          },
+          ":where([data-slot=\"dialog-content\"] > [data-slot=\"dialog-close\"])::after": {
+            "content": "\"\"",
+            "position": "absolute",
+            "top": "50%",
+            "left": "50%",
+            "width": "100%",
+            "height": "100%",
+            "min-width": "2.75rem",
+            "min-height": "2.75rem",
+            "transform": "translate(-50%, -50%)"
+          }
+        },
+        "@media (prefers-reduced-motion: reduce)": {
+          "[data-slot=\"dialog-overlay\"]": {
+            "animation": "none",
+            "animation-duration": "0s",
+            "transition": "none",
+            "transition-duration": "0s"
+          }
+        }
+      },
       "files": [
         {
           "path": "registry/base/lib/responsive-overlay-helpers.ts",
           "type": "registry:lib"
+        },
+        {
+          "path": "registry/base/ui/foundation/responsive-overlay-controller.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-overlay-controller.tsx"
         },
         {
           "path": "registry/base/ui/foundation/responsive-overlay.tsx",
@@ -1727,7 +1993,7 @@
         "responsive",
         "overlay"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Add `[data-slot=\"drawer-popup\"][data-ending-style] { transition-property: transform, opacity, filter; }` to your global stylesheet so Drawer close animations and `onOpenChangeComplete` never hang (upstream shadcn-ui/ui#12665).",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` and `DialogContent` close buttons (WCAG 2.5.8), and `prefers-reduced-motion: reduce` zero-duration suppression on stock `DialogOverlay`.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -1747,7 +2013,8 @@
       "files": [
         {
           "path": "registry/base/lib/responsive-picker-focus.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/responsive-picker-focus.ts"
         },
         {
           "path": "registry/base/ui/foundation/responsive-picker-frame.tsx",
@@ -1843,10 +2110,12 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "button",
         "select",
-        "drawer",
-        "sheet",
         "separator",
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/picker-form-field",
+        "Jbmanllr/shadcn-extended/picker-value-utils",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
@@ -1882,8 +2151,7 @@
       "title": "Responsive Sheet",
       "description": "2-way responsive side panel ('sheet' Native Surface | 'drawer') defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
       "dependencies": [
-        "@base-ui/react",
-        "cn"
+        "@base-ui/react"
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/responsive-overlay",
@@ -1919,7 +2187,6 @@
         "Jbmanllr/shadcn-extended/responsive-picker-shell",
         "Jbmanllr/shadcn-extended/responsive-popover",
         "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/time-grid",
         "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
@@ -1946,15 +2213,17 @@
       "type": "registry:ui",
       "title": "Responsive Time Range Picker",
       "description": "3-Surface responsive Wall Time range picker (CompleteTimeRange | null) adapting across Popover (Native Surface), Drawer, and Sheet via Resolution Cascade with STAGED_ADAPTED_COMMIT_DEFAULTS, PickerTabs, multi-trigger triggerId and finalFocus coordination, duration and Overnight Window (+1d) rules, Sticky Duration, List duration hints, Presets, DurationPreset, Now, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero date-library dependencies.",
-      "dependencies": [],
+      "dependencies": [
+        "@shadcn-extended/time@^0.1.0"
+      ],
       "registryDependencies": [
+        "Jbmanllr/shadcn-extended/input-capability-context",
         "Jbmanllr/shadcn-extended/picker-tabs",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
         "Jbmanllr/shadcn-extended/responsive-picker-shell",
         "Jbmanllr/shadcn-extended/responsive-popover",
         "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/time-grid",
         "Jbmanllr/shadcn-extended/time-range-picker-base"
       ],
       "files": [
@@ -1986,6 +2255,7 @@
         "cn"
       ],
       "registryDependencies": [
+        "button",
         "Jbmanllr/shadcn-extended/use-scroll-state"
       ],
       "files": [
@@ -2017,7 +2287,7 @@
       "registryDependencies": [
         "button",
         "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/selection-commit-core"
       ],
       "files": [
@@ -2045,18 +2315,19 @@
       "description": "Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.",
       "dependencies": [
         "@base-ui/react",
+        "@shadcn-extended/time@^0.1.0",
         "cn",
         "lucide-react"
       ],
       "registryDependencies": [
         "button",
         "input-group",
+        "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/picker-roving-navigation",
         "Jbmanllr/shadcn-extended/picker-shell",
         "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/responsive-engine",
-        "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/time-grid"
+        "Jbmanllr/shadcn-extended/runtime-primitives",
+        "Jbmanllr/shadcn-extended/selection-commit"
       ],
       "files": [
         {
@@ -2126,17 +2397,15 @@
       "description": "Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.",
       "dependencies": [
         "@base-ui/react",
+        "@shadcn-extended/time@^0.1.0",
         "cn"
       ],
       "registryDependencies": [
-        "button",
-        "Jbmanllr/shadcn-extended/input-capability-context",
         "Jbmanllr/shadcn-extended/picker-shell",
         "Jbmanllr/shadcn-extended/picker-tabs",
         "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/time-grid",
         "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
@@ -2194,14 +2463,16 @@
       "name": "date-time-picker-demo",
       "type": "registry:component",
       "title": "Date Time Picker Demo",
-      "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, and native HTML form submission (\"iso-utc\").",
+      "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, native HTML form submission (\"iso-utc\" and \"iso-offset\"), Base UI Field.Root, and defaultTime.",
       "dependencies": [
+        "@base-ui/react",
+        "@shadcn-extended/time@^0.1.0",
         "lucide-react"
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/shadcn-extended/date-time-picker",
-        "Jbmanllr/shadcn-extended/datetime-helpers"
+        "field",
+        "Jbmanllr/shadcn-extended/date-time-picker"
       ],
       "files": [
         {
@@ -2258,6 +2529,7 @@
       "title": "Hybrid Tooltip Demo",
       "description": "Runnable HybridTooltip and HybridActionTooltip demo showcasing automatic Input Capability infotips, forced dual-modality popover infotips, action button and link tooltips, and HybridTooltipProvider delay interop.",
       "dependencies": [
+        "@base-ui/react",
         "cn",
         "lucide-react"
       ],
@@ -2419,8 +2691,10 @@
       "name": "responsive-combobox-demo",
       "type": "registry:component",
       "title": "Responsive Combobox Demo",
-      "description": "Runnable ResponsiveCombobox demo showcasing Pattern A single-select with showClear, Pattern A multi-select chips with Staged Draft footer and horizontal summary rail, and Pattern B button trigger + panel input with async status ergonomics across Drawer, Sheet, and Combobox.",
-      "dependencies": [],
+      "description": "Runnable ResponsiveCombobox demo showcasing Pattern A single-select with custom filter and Field.Root form integration, multi-select chips with Staged Draft resetValue/Reset footer, Pattern B trigger with filteredItems and virtualized region list, plus readOnly and disabled states across Drawer, Sheet, and Combobox.",
+      "dependencies": [
+        "@base-ui/react"
+      ],
       "registryDependencies": [
         "button",
         "field",
@@ -2449,7 +2723,7 @@
       "name": "responsive-command-demo",
       "type": "registry:component",
       "title": "Responsive Command Demo",
-      "description": "Runnable demo showcasing embedded ResponsiveCommand and 3-way ⌘K ResponsiveCommandDialog with in-place nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
+      "description": "Runnable demo showcasing standalone embedded ResponsiveCommand with grouped filtering, keyboard shortcuts, and zero overlay dependencies.",
       "dependencies": [
         "lucide-react"
       ],
@@ -2464,12 +2738,44 @@
         }
       ],
       "categories": [
-        "responsive",
         "command",
         "picker",
         "demo"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing embedded `ResponsiveCommand` and `⌘K` `ResponsiveCommandDialog` with nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing standalone embedded `ResponsiveCommand` with grouped client-side filtering and zero overlay dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-command-dialog-demo",
+      "type": "registry:component",
+      "title": "Responsive Command Dialog Demo",
+      "description": "Runnable demo showcasing 3-way ⌘K ResponsiveCommandDialog with in-place nested sub-pages and breadcrumbs across Dialog, Sheet, and Drawer Surfaces.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "kbd",
+        "Jbmanllr/shadcn-extended/responsive-command",
+        "Jbmanllr/shadcn-extended/responsive-command-dialog"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/pickers/responsive-command-dialog-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "command",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `⌘K` `ResponsiveCommandDialog` with nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2484,7 +2790,9 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "badge",
         "button",
+        "card",
         "Jbmanllr/shadcn-extended/responsive-context-menu"
       ],
       "files": [
@@ -2578,11 +2886,11 @@
       "title": "Responsive Date Time Picker Demo",
       "description": "Runnable ResponsiveDateTimePicker demo showcasing 3-Surface ResponsiveDateTimePickerTabs (layout=\"auto\"), America/New_York DST ambiguity disambiguation (earlier/later), minDateTime/maxDateTime bounds, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
       "dependencies": [
+        "@shadcn-extended/time@^0.1.0",
         "lucide-react"
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/responsive-date-time-picker"
       ],
       "files": [
@@ -2675,7 +2983,9 @@
         "lucide-react"
       ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/responsive-faceted-filter"
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+        "Jbmanllr/shadcn-extended/use-virtual-facet-list"
       ],
       "files": [
         {
@@ -2706,6 +3016,8 @@
       ],
       "registryDependencies": [
         "badge",
+        "button",
+        "field",
         "toggle-group",
         "Jbmanllr/shadcn-extended/responsive-faceted-filter",
         "Jbmanllr/shadcn-extended/responsive-filters"
@@ -2739,6 +3051,7 @@
         "badge",
         "button",
         "Jbmanllr/shadcn-extended/responsive-hover-card",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
@@ -2765,7 +3078,10 @@
       "type": "registry:component",
       "title": "Responsive Inspector Demo",
       "description": "Runnable canvas workspace demo of ResponsiveInspector adapting across docked aside panel, non-modal snap-point bottom Drawer, and zero-backdrop Sheet with detached node switching, keyboard cycleSnapPoint(), dismissible vs peek-locked modes, and an inner swipe-ignored Slider.",
-      "dependencies": [],
+      "dependencies": [
+        "cn",
+        "lucide-react"
+      ],
       "registryDependencies": [
         "badge",
         "button",
@@ -2888,6 +3204,7 @@
       "title": "Responsive Select Demo",
       "description": "Runnable demo showcasing ResponsiveSelect with long-list rich rows (icon + subtitle), single and multiple selection, and native HTML form submission and reset integration across Drawer, Sheet, and Select Native Surface.",
       "dependencies": [
+        "@base-ui/react",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -2947,13 +3264,13 @@
       "name": "responsive-time-picker-demo",
       "type": "registry:component",
       "title": "Responsive Time Picker Demo",
-      "description": "Runnable ResponsiveTimePicker demo showcasing 3-Surface staged Columns with Footer, Presets, and Now alongside footerless immediate List (minuteStep={15}).",
+      "description": "Runnable ResponsiveTimePicker demo showcasing 3-Surface staged Columns with Footer, Presets, and Now, footerless immediate List (minuteStep={15}), and staged dismissPolicy commit/prevent examples.",
       "dependencies": [
+        "@shadcn-extended/time@^0.1.0",
         "lucide-react"
       ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/responsive-time-picker",
-        "Jbmanllr/shadcn-extended/time-grid"
+        "Jbmanllr/shadcn-extended/responsive-time-picker"
       ],
       "files": [
         {
@@ -2981,11 +3298,11 @@
       "title": "Responsive Time Range Picker Demo",
       "description": "Runnable ResponsiveTimeRangePicker demo showcasing 3-Surface PickerTabs, List duration hints, allowOvernight +1d multi-trigger coordination, Presets rail, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
       "dependencies": [
+        "@shadcn-extended/time@^0.1.0",
         "lucide-react"
       ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/responsive-time-range-picker",
-        "Jbmanllr/shadcn-extended/time-grid"
+        "Jbmanllr/shadcn-extended/responsive-time-range-picker"
       ],
       "files": [
         {
@@ -3013,6 +3330,7 @@
       "title": "Scroll Progress Demo",
       "description": "Interactive demo of ScrollProgress composing 4-edge ScrollProgressBar (top, bottom, left, right), circular ScrollProgressRing with ScrollProgressValue and Back-to-Top button, and segmented ScrollProgressSegments.",
       "dependencies": [
+        "cn",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -3041,13 +3359,15 @@
       "name": "time-picker-demo",
       "type": "registry:component",
       "title": "Time Picker Demo",
-      "description": "Runnable TimePicker demo showcasing Columns Popover, 2D Slots inline TimePickerPanel, and tolerant external Input with native HTML form submit/reset.",
+      "description": "Runnable TimePicker demo showcasing Columns Popover, granularity hour/second with hourStep, Base UI Field.Root integration, 2D Slots inline TimePickerPanel with disabledBehavior focusable and custom TimePickerSlot render prop, and tolerant external Input with native HTML form submit/reset.",
       "dependencies": [
+        "@base-ui/react",
+        "@shadcn-extended/time@^0.1.0",
         "lucide-react"
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/shadcn-extended/time-grid",
+        "field",
         "Jbmanllr/shadcn-extended/time-picker"
       ],
       "files": [
@@ -3073,13 +3393,14 @@
       "name": "time-range-picker-demo",
       "type": "registry:component",
       "title": "Time Range Picker Demo",
-      "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots.",
+      "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots with minDurationSeconds/maxDurationSeconds.",
       "dependencies": [
+        "@shadcn-extended/time@^0.1.0",
         "lucide-react"
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/shadcn-extended/time-grid",
+        "field",
         "Jbmanllr/shadcn-extended/time-range-picker"
       ],
       "files": [

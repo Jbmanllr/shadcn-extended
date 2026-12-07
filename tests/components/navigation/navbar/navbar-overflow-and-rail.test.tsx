@@ -9,6 +9,7 @@ import { NavbarPlayground } from "../../../../dev/navbar-playground"
 import {
   Navbar,
   NavbarActions,
+  NavbarBadge,
   NavbarBrand,
   NavbarContent,
   NavbarIndicator,
@@ -20,9 +21,11 @@ import {
   NavbarList,
   NavbarNav,
   NavbarProvider,
+  NavbarSeparator,
   type BarDensity,
   type BarRailMode,
 } from "@/components/ui/navbar"
+import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,
   emulateFineDesktop,
@@ -217,6 +220,8 @@ describe("Navbar overflow & collapsed rail", () => {
       .toBe(true)
     const scrolledLastRect = lastLink.getBoundingClientRect()
     const customIndRect = customIndicator.getBoundingClientRect()
+    expect(getComputedStyle(navEl).overflowX).toBe("hidden")
+    expect(getComputedStyle(navEl).overflowY).toBe("hidden")
     expect(
       Math.abs(customIndRect.left - scrolledLastRect.left),
     ).toBeLessThanOrEqual(1.5)
@@ -670,5 +675,506 @@ describe("Navbar overflow & collapsed rail", () => {
     expect(s11Trigger.contains(hitAtTrigger)).toBe(true)
 
     assertNoHorizontalLinkOverlap(s11BottomNavbar)
+  })
+
+  it("preserves square host <Button size='icon-sm'> inside density NavbarActions and spans full viewport height on vertical overlay chrome='full' Navigation Rails", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    const { unmount } = await render(
+      <>
+        <Navbar edge="top" density="md" aria-label="Density bar">
+          <NavbarContent>
+            <NavbarBrand>Acme</NavbarBrand>
+            <NavbarActions>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                data-testid="density-icon-btn"
+                aria-label="Settings"
+              >
+                <svg width="16" height="16" aria-hidden="true" />
+              </Button>
+            </NavbarActions>
+          </NavbarContent>
+        </Navbar>
+
+        <Navbar
+          edge="left"
+          flow="overlay"
+          chrome="full"
+          aria-label="Overlay full rail"
+        >
+          <NavbarContent data-testid="overlay-full-rail-content">
+            <NavbarBrand>Rail</NavbarBrand>
+          </NavbarContent>
+        </Navbar>
+      </>,
+    )
+    await nextFrames(3)
+
+    // Square stock <Button size="icon-sm"> stays 28x28 with 0 horizontal padding under density="md"
+    const iconBtn = page
+      .getByTestId("density-icon-btn")
+      .element() as HTMLElement
+    const btnRect = iconBtn.getBoundingClientRect()
+    const btnStyle = getComputedStyle(iconBtn)
+    expect(Math.round(btnRect.width)).toBe(28)
+    expect(Math.round(btnRect.height)).toBe(28)
+    expect(parsePx(btnStyle.paddingLeft)).toBe(0)
+    expect(parsePx(btnStyle.paddingRight)).toBe(0)
+
+    // Vertical overlay chrome="full" spans the viewport height instead of collapsing to content height
+    const railContent = page
+      .getByTestId("overlay-full-rail-content")
+      .element() as HTMLElement
+    expect(Math.round(railContent.getBoundingClientRect().height)).toBe(
+      window.innerHeight,
+    )
+
+    await unmount()
+  })
+
+  it("stacks NavbarLink and NavbarSeparator vertically inside vertical rail NavbarItem without crushing labels or overflowing", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    function RailSeparatorHarness({
+      railMode,
+    }: {
+      readonly railMode: BarRailMode
+    }) {
+      return (
+        <NavbarProvider
+          preset="rail"
+          flow="inline"
+          railMode={railMode}
+          landmark="navigation"
+          safeArea={false}
+        >
+          <NavbarLayout>
+            <Navbar data-testid="sep-rail-navbar" aria-label="Workspace rail">
+              <NavbarContent data-testid="sep-rail-content">
+                <NavbarBrand>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    className="size-4 shrink-0"
+                  />
+                  <NavbarLabel>Workspace</NavbarLabel>
+                </NavbarBrand>
+                <NavbarNav>
+                  <NavbarList data-testid="sep-rail-list">
+                    {OVERFLOW_LINKS.slice(0, 4).map((item, idx) => (
+                      <NavbarItem
+                        key={item.id}
+                        data-testid={`sep-rail-item-${item.id}`}
+                      >
+                        <NavbarLink
+                          data-testid={`sep-rail-link-${item.id}`}
+                          href={`#${item.id}`}
+                          active={idx === 0}
+                          onClick={(event) => event.preventDefault()}
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 16 16"
+                            className="size-4 shrink-0"
+                          />
+                          <NavbarLabel
+                            data-testid={`sep-rail-label-${item.id}`}
+                          >
+                            {item.label}
+                          </NavbarLabel>
+                        </NavbarLink>
+                        {idx === 2 ? (
+                          <NavbarSeparator data-testid="sep-rail-divider" />
+                        ) : null}
+                      </NavbarItem>
+                    ))}
+                  </NavbarList>
+                </NavbarNav>
+              </NavbarContent>
+            </Navbar>
+            <NavbarInset>
+              <main className="p-6">
+                <h1>Vertical rail separator harness</h1>
+              </main>
+            </NavbarInset>
+          </NavbarLayout>
+        </NavbarProvider>
+      )
+    }
+
+    const { rerender, unmount } = await render(
+      <RailSeparatorHarness railMode="expanded" />,
+    )
+    await nextFrames(3)
+
+    const navbarEl = page
+      .getByTestId("sep-rail-navbar")
+      .element() as HTMLElement
+    const listEl = page.getByTestId("sep-rail-list").element() as HTMLElement
+    const dividerEl = page
+      .getByTestId("sep-rail-divider")
+      .element() as HTMLElement
+    const pairedLinkEl = page
+      .getByTestId("sep-rail-link-components")
+      .element() as HTMLElement
+    const pairedLabelEl = page
+      .getByTestId("sep-rail-label-components")
+      .element() as HTMLElement
+
+    // Expanded 240px rail: destination label stays readable (> 0px) and separator stacks below link with zero overflow
+    expect(Math.round(navbarEl.getBoundingClientRect().width)).toBe(240)
+    expect(pairedLabelEl.getBoundingClientRect().width).toBeGreaterThan(40)
+    expect(dividerEl.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      pairedLinkEl.getBoundingClientRect().bottom - 1,
+    )
+    expect(listEl.scrollWidth).toBeLessThanOrEqual(listEl.clientWidth + 1)
+    expect(navbarEl.scrollWidth).toBeLessThanOrEqual(navbarEl.clientWidth + 1)
+
+    const axeExpanded = await runAxe(document.body)
+    expect(axeExpanded.violations).toEqual([])
+
+    // Collapsed and icon modes center links horizontally while stacking the horizontal separator below
+    for (const compactMode of ["collapsed", "icon"] as const) {
+      await rerender(<RailSeparatorHarness railMode={compactMode} />)
+      await nextFrames(3)
+
+      const itemRect = page
+        .getByTestId("sep-rail-item-components")
+        .element()
+        .getBoundingClientRect()
+      const linkRect = pairedLinkEl.getBoundingClientRect()
+      const sepRect = dividerEl.getBoundingClientRect()
+
+      const itemCenterX = itemRect.left + itemRect.width / 2
+      const linkCenterX = linkRect.left + linkRect.width / 2
+      expect(Math.abs(linkCenterX - itemCenterX)).toBeLessThanOrEqual(2)
+      expect(sepRect.top).toBeGreaterThanOrEqual(linkRect.bottom - 1)
+      expect(listEl.scrollWidth).toBeLessThanOrEqual(listEl.clientWidth + 1)
+    }
+
+    await unmount()
+  })
+
+  it("contains 390px mobile bottom floating-pill links, badges, and actions without overlap and clips custom NavbarIndicator on horizontal scroll", async () => {
+    await page.viewport(390, 844)
+    await nextFrames(2)
+
+    const { unmount } = await render(
+      <NavbarProvider
+        edge="bottom"
+        preset="floating-pill"
+        landmark="navigation"
+        safeArea={false}
+      >
+        <NavbarLayout>
+          <Navbar data-testid="pill390-navbar" aria-label="Mobile bottom pill">
+            <NavbarContent data-testid="pill390-content">
+              <NavbarBrand data-testid="pill390-brand">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  className="size-4 shrink-0"
+                />
+                <NavbarLabel>Acme</NavbarLabel>
+              </NavbarBrand>
+              <NavbarNav data-testid="pill390-nav">
+                <NavbarList data-testid="pill390-list">
+                  <NavbarItem>
+                    <NavbarLink
+                      data-testid="pill390-link-0"
+                      href="#home"
+                      active
+                      onClick={(event) => event.preventDefault()}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        className="size-4 shrink-0"
+                      />
+                      <NavbarLabel>Home</NavbarLabel>
+                    </NavbarLink>
+                  </NavbarItem>
+                  <NavbarItem>
+                    <NavbarLink
+                      data-testid="pill390-link-1"
+                      href="#explore"
+                      onClick={(event) => event.preventDefault()}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        className="size-4 shrink-0"
+                      />
+                      <NavbarLabel>Explore</NavbarLabel>
+                    </NavbarLink>
+                  </NavbarItem>
+                  <NavbarItem>
+                    <NavbarLink
+                      data-testid="pill390-link-2"
+                      href="#projects"
+                      onClick={(event) => event.preventDefault()}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        className="size-4 shrink-0"
+                      />
+                      <NavbarLabel>Projects</NavbarLabel>
+                      <NavbarBadge
+                        data-testid="pill390-badge-dot"
+                        dot
+                        srLabel="Updated projects"
+                      />
+                    </NavbarLink>
+                  </NavbarItem>
+                  <NavbarItem>
+                    <NavbarLink
+                      data-testid="pill390-link-3"
+                      href="#inbox"
+                      onClick={(event) => event.preventDefault()}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        className="size-4 shrink-0"
+                      />
+                      <NavbarLabel>Inbox</NavbarLabel>
+                      <NavbarBadge
+                        data-testid="pill390-badge-count"
+                        count={12}
+                        srLabel="12 unread messages"
+                      />
+                    </NavbarLink>
+                  </NavbarItem>
+                </NavbarList>
+              </NavbarNav>
+              <NavbarActions data-testid="pill390-actions">
+                <NavbarSeparator />
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  data-testid="pill390-action-btn"
+                  aria-label="New item"
+                >
+                  +
+                </Button>
+              </NavbarActions>
+            </NavbarContent>
+          </Navbar>
+          <NavbarInset>
+            <main className="p-4">
+              <h1>390px Bottom Pill</h1>
+            </main>
+          </NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+    await nextFrames(3)
+
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth,
+    )
+
+    const contentEl = page
+      .getByTestId("pill390-content")
+      .element() as HTMLElement
+    const brandEl = page.getByTestId("pill390-brand").element() as HTMLElement
+    const navEl = page.getByTestId("pill390-nav").element() as HTMLElement
+    const actionsEl = page
+      .getByTestId("pill390-actions")
+      .element() as HTMLElement
+    const actionBtn = page
+      .getByTestId("pill390-action-btn")
+      .element() as HTMLElement
+
+    const navStyle = getComputedStyle(navEl)
+    expect(navStyle.overflowX).toBe("hidden")
+    expect(navStyle.overflowY).toBe("hidden")
+
+    const contentRect = contentEl.getBoundingClientRect()
+    const brandRect = brandEl.getBoundingClientRect()
+    const navRect = navEl.getBoundingClientRect()
+    const actionsRect = actionsEl.getBoundingClientRect()
+
+    // Slots share pill width cleanly without collision
+    expect(brandRect.right).toBeLessThanOrEqual(navRect.left + 1)
+    expect(navRect.right).toBeLessThanOrEqual(actionsRect.left + 1)
+    expect(actionsRect.right).toBeLessThanOrEqual(contentRect.right + 1)
+
+    // Links and badges stay within NavbarNav & pill bounds without overlapping each other or NavbarActions
+    const links = [0, 1, 2, 3].map(
+      (idx) => page.getByTestId(`pill390-link-${idx}`).element() as HTMLElement,
+    )
+    for (let i = 0; i < links.length; i += 1) {
+      const linkRect = links[i]!.getBoundingClientRect()
+      expect(linkRect.left).toBeGreaterThanOrEqual(navRect.left - 1)
+      expect(linkRect.right).toBeLessThanOrEqual(navRect.right + 1)
+      expect(linkRect.right).toBeLessThanOrEqual(actionsRect.left + 1)
+      if (i > 0) {
+        const prevRect = links[i - 1]!.getBoundingClientRect()
+        expect(prevRect.right).toBeLessThanOrEqual(linkRect.left + 1)
+      }
+    }
+
+    for (const badgeId of ["pill390-badge-dot", "pill390-badge-count"]) {
+      const badgeRect = page
+        .getByTestId(badgeId)
+        .element()
+        .getBoundingClientRect()
+      expect(badgeRect.left).toBeGreaterThanOrEqual(contentRect.left - 1)
+      expect(badgeRect.right).toBeLessThanOrEqual(contentRect.right + 1)
+      expect(badgeRect.right).toBeLessThanOrEqual(actionsRect.left + 1)
+    }
+
+    const actionRect = actionBtn.getBoundingClientRect()
+    const hitAtAction = document.elementFromPoint(
+      actionRect.left + actionRect.width / 2,
+      actionRect.top + actionRect.height / 2,
+    )
+    expect(actionsEl.contains(hitAtAction)).toBe(true)
+
+    const pillAxe = await runAxe(document.body)
+    expect(pillAxe.violations).toEqual([])
+
+    await unmount()
+  })
+
+  it("mounts custom NavbarIndicator with a single NavIndicatorController without rebuilding observers or doubling layout reads", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    const OriginalResizeObserver = window.ResizeObserver
+    let resizeObserverConstructs = 0
+    let resizeObserverDisconnects = 0
+    let activeLinkRectReads = 0
+
+    const origGetBoundingClientRect = Element.prototype.getBoundingClientRect
+    const rectSpy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        if (this.getAttribute("data-testid") === "single-ctrl-link-0") {
+          activeLinkRectReads += 1
+        }
+        return origGetBoundingClientRect.call(this)
+      })
+
+    class CountingResizeObserver extends OriginalResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        super(callback)
+        resizeObserverConstructs += 1
+      }
+      override disconnect(): void {
+        resizeObserverDisconnects += 1
+        super.disconnect()
+      }
+    }
+
+    window.ResizeObserver = CountingResizeObserver
+
+    try {
+      function SingleControllerHarness({
+        showCustomIndicator,
+      }: {
+        readonly showCustomIndicator: boolean
+      }) {
+        return (
+          <NavbarProvider
+            edge="top"
+            preset="solid"
+            landmark="navigation"
+            safeArea={false}
+          >
+            <Navbar aria-label="Single controller nav">
+              <NavbarContent>
+                <NavbarNav
+                  data-testid="single-ctrl-nav"
+                  indicatorActivePolicy="rest"
+                >
+                  {showCustomIndicator ? (
+                    <NavbarIndicator data-testid="single-ctrl-indicator" />
+                  ) : null}
+                  <NavbarList data-testid="single-ctrl-list">
+                    <NavbarItem>
+                      <NavbarLink
+                        data-testid="single-ctrl-link-0"
+                        href="#one"
+                        active
+                        onClick={(event) => event.preventDefault()}
+                      >
+                        <NavbarLabel>Overview</NavbarLabel>
+                      </NavbarLink>
+                    </NavbarItem>
+                    <NavbarItem>
+                      <NavbarLink
+                        href="#two"
+                        onClick={(event) => event.preventDefault()}
+                      >
+                        <NavbarLabel>Billing</NavbarLabel>
+                      </NavbarLink>
+                    </NavbarItem>
+                  </NavbarList>
+                </NavbarNav>
+              </NavbarContent>
+            </Navbar>
+          </NavbarProvider>
+        )
+      }
+
+      // Measure baseline mount geometry reads without custom NavbarIndicator
+      const { unmount: unmountBaseline } = await render(
+        <SingleControllerHarness showCustomIndicator={false} />,
+      )
+      const baselineMountRectReads = activeLinkRectReads
+      await unmountBaseline()
+
+      resizeObserverConstructs = 0
+      resizeObserverDisconnects = 0
+      activeLinkRectReads = 0
+
+      const { rerender, unmount } = await render(
+        <SingleControllerHarness showCustomIndicator={true} />,
+      )
+      const customMountRectReads = activeLinkRectReads
+      await nextFrames(3)
+
+      const navEl = page.getByTestId("single-ctrl-nav").element() as HTMLElement
+      const listEl = page
+        .getByTestId("single-ctrl-list")
+        .element() as HTMLElement
+      const indicatorEl = page
+        .getByTestId("single-ctrl-indicator")
+        .element() as HTMLElement
+
+      // Single controller constructed on mount with zero teardown/rebuilds and zero extra geometry reads vs default ::before mode
+      expect(resizeObserverConstructs).toBe(1)
+      expect(resizeObserverDisconnects).toBe(0)
+      expect(customMountRectReads).toBeGreaterThan(0)
+      expect(customMountRectReads).toBeLessThanOrEqual(baselineMountRectReads)
+      expect(navEl.hasAttribute("data-indicator-visible")).toBe(true)
+      expect(listEl.hasAttribute("data-indicator-visible")).toBe(false)
+      expect(indicatorEl.hasAttribute("data-visible")).toBe(true)
+
+      // Toggling custom NavbarIndicator off and back on retargets the same controller in place
+      await rerender(<SingleControllerHarness showCustomIndicator={false} />)
+      await nextFrames(2)
+      expect(resizeObserverConstructs).toBe(1)
+      expect(resizeObserverDisconnects).toBe(0)
+      expect(listEl.hasAttribute("data-indicator-visible")).toBe(true)
+      expect(navEl.hasAttribute("data-indicator-visible")).toBe(false)
+
+      await rerender(<SingleControllerHarness showCustomIndicator={true} />)
+      await nextFrames(2)
+      expect(resizeObserverConstructs).toBe(1)
+      expect(resizeObserverDisconnects).toBe(0)
+      expect(navEl.hasAttribute("data-indicator-visible")).toBe(true)
+      expect(listEl.hasAttribute("data-indicator-visible")).toBe(false)
+
+      await unmount()
+      expect(resizeObserverDisconnects).toBe(1)
+    } finally {
+      rectSpy.mockRestore()
+      window.ResizeObserver = OriginalResizeObserver
+    }
   })
 })

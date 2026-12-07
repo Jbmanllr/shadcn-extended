@@ -1,3 +1,5 @@
+import { isEditableEventTarget } from "@/lib/dom-utils"
+
 const PINCH_ZOOM_SCALE_THRESHOLD = 1.01
 const WIDTH_SHIFT_TOLERANCE_PX = 1
 const DEFAULT_KEYBOARD_OPEN_INSET_THRESHOLD = 120
@@ -5,19 +7,6 @@ const DEFAULT_INNER_HEIGHT_REDUCTION_THRESHOLD = 150
 const DEFAULT_ORIENTATION_SETTLE_MS = 300
 
 export const DEFAULT_VIRTUAL_KEYBOARD_CSS_VAR = "--virtual-keyboard-inset"
-
-const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
-  "button",
-  "checkbox",
-  "color",
-  "file",
-  "hidden",
-  "image",
-  "radio",
-  "range",
-  "reset",
-  "submit",
-])
 
 export interface VisualViewportLike {
   readonly width?: number | undefined
@@ -88,48 +77,8 @@ interface VirtualKeyboardApiLike {
     ((type: string, listener: EventListener) => void) | undefined
 }
 
-interface EditableElementLike {
-  readonly tagName?: unknown
-  readonly type?: unknown
-  readonly disabled?: unknown
-  readonly readOnly?: unknown
-  readonly isContentEditable?: unknown
-  readonly parentElement?: unknown
-  readonly getAttribute?: ((name: string) => string | null) | undefined
-  readonly closest?: ((selector: string) => unknown) | undefined
-}
-
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
-}
-
-function isEditableElementLike(value: unknown): value is EditableElementLike {
-  return isObjectRecord(value)
-}
-
-function readAttributeLower(
-  element: EditableElementLike,
-  name: string,
-): string | null {
-  if (typeof element.getAttribute !== "function") {
-    return null
-  }
-  const value: unknown = element.getAttribute(name)
-  return typeof value === "string" ? value.toLowerCase() : null
-}
-
-function hasBooleanPropOrAttr(
-  element: EditableElementLike,
-  prop: "disabled" | "readOnly",
-  attrName: string,
-): boolean {
-  if (element[prop] === true) {
-    return true
-  }
-  if (typeof element.getAttribute === "function") {
-    return element.getAttribute(attrName) !== null
-  }
-  return false
 }
 
 /**
@@ -199,70 +148,19 @@ export function computeKeyboardInset(
 /**
  * Determines whether an `EventTarget` is a text-editable control capable of
  * invoking a mobile virtual keyboard (text-entry `<input>`, `<textarea>`, or
- * `contenteditable` element). Named distinctly from `ResponsiveActionSheet`'s
- * `isEditableElement` export.
+ * `contenteditable` element), delegating to shared `isEditableEventTarget`.
  */
 export function isVirtualKeyboardEditableTarget(
   target: EventTarget | null | undefined,
 ): boolean {
-  if (!isEditableElementLike(target)) {
-    return false
-  }
-
-  const tagName =
-    typeof target.tagName === "string" ? target.tagName.toUpperCase() : ""
-
-  if (tagName === "TEXTAREA") {
-    return (
-      !hasBooleanPropOrAttr(target, "disabled", "disabled") &&
-      !hasBooleanPropOrAttr(target, "readOnly", "readonly")
-    )
-  }
-
-  if (tagName === "INPUT") {
-    if (
-      hasBooleanPropOrAttr(target, "disabled", "disabled") ||
-      hasBooleanPropOrAttr(target, "readOnly", "readonly")
-    ) {
-      return false
-    }
-    const rawType =
-      typeof target.type === "string" && target.type.length > 0
-        ? target.type.toLowerCase()
-        : (readAttributeLower(target, "type") ?? "text")
-    return !NON_TEXT_INPUT_TYPES.has(rawType)
-  }
-
-  let current: unknown = target
-  let walkedParent = false
-  while (isEditableElementLike(current)) {
-    if (current.isContentEditable === true) {
-      return true
-    }
-    const attr = readAttributeLower(current, "contenteditable")
-    if (attr === "false") {
-      return false
-    }
-    if (attr === "" || attr === "true" || attr === "plaintext-only") {
-      return true
-    }
-    if (current.isContentEditable === false) {
-      return false
-    }
-    if (current.parentElement !== undefined) {
-      walkedParent = true
-    }
-    current = current.parentElement
-  }
-
-  if (!walkedParent && typeof target.closest === "function") {
-    return (
-      target.closest('[contenteditable]:not([contenteditable="false"])') !==
-      null
-    )
-  }
-
-  return false
+  return isEditableEventTarget(target, {
+    policy: "all",
+    includeAllInputs: false,
+    includeSelect: false,
+    ignoreDisabledOrReadOnly: true,
+    ariaRoles: false,
+    walkAncestors: false,
+  })
 }
 
 function getVirtualKeyboardApi(win: Window): VirtualKeyboardApiLike | null {
@@ -284,6 +182,14 @@ function readVirtualKeyboardHeight(vk: VirtualKeyboardApiLike | null): number {
     : 0
 }
 
+function readVisualViewportWidth(vv: VisualViewport | null): number | null {
+  return vv !== null &&
+    typeof vv.width === "number" &&
+    Number.isFinite(vv.width)
+    ? Math.round(vv.width)
+    : null
+}
+
 function getServerKeyboardOpenSnapshot(): boolean {
   return SSR_VIRTUAL_KEYBOARD_SNAPSHOT.keyboardOpen
 }
@@ -303,11 +209,12 @@ function writeTargetDomState(
   target: VirtualKeyboardDomTarget | null,
   cssVarName: string,
   inset: number,
+  open: boolean,
 ): void {
   if (target === null) {
     return
   }
-  if (inset > 0) {
+  if (open) {
     target.style.setProperty(cssVarName, `${inset}px`)
     target.setAttribute("data-keyboard-open", "")
   } else {
@@ -342,8 +249,8 @@ export function createVirtualKeyboardController(
   let innerHeightReductionThreshold = DEFAULT_INNER_HEIGHT_REDUCTION_THRESHOLD
 
   let keyboardOpen = false
-  let lastInset = 0
-  let lastWidth: number | null = null
+  let lastInnerWidth: number | null = null
+  let lastVisualViewportWidth: number | null = null
   let baselineInnerHeight: number | null = null
   let orientationChanging = false
   let orientationTimer: ReturnType<typeof globalThis.setTimeout> | null = null
@@ -383,9 +290,8 @@ export function createVirtualKeyboardController(
   }
 
   function applyMeasuredState(inset: number, nextOpen: boolean): void {
-    lastInset = inset
     if (writeCssVar) {
-      writeTargetDomState(target, cssVarName, inset)
+      writeTargetDomState(target, cssVarName, nextOpen ? inset : 0, nextOpen)
     }
     setKeyboardOpen(nextOpen)
   }
@@ -413,30 +319,30 @@ export function createVirtualKeyboardController(
 
     const currentInnerWidth = win.innerWidth
     const currentInnerHeight = win.innerHeight
-    const vvWidth =
-      vv !== null && typeof vv.width === "number" && Number.isFinite(vv.width)
-        ? Math.round(vv.width)
-        : undefined
-    const effectiveWidth =
-      vvWidth !== undefined &&
-      lastWidth !== null &&
-      Math.abs(vvWidth - lastWidth) > WIDTH_SHIFT_TOLERANCE_PX
-        ? vvWidth
-        : currentInnerWidth
+    const currentVvWidth = readVisualViewportWidth(vv)
 
-    const widthShifted =
-      lastWidth !== null &&
-      Math.abs(effectiveWidth - lastWidth) > WIDTH_SHIFT_TOLERANCE_PX
+    const innerWidthShifted =
+      lastInnerWidth !== null &&
+      Math.abs(currentInnerWidth - lastInnerWidth) > WIDTH_SHIFT_TOLERANCE_PX
+    const vvWidthShifted =
+      currentVvWidth !== null &&
+      lastVisualViewportWidth !== null &&
+      Math.abs(currentVvWidth - lastVisualViewportWidth) >
+        WIDTH_SHIFT_TOLERANCE_PX
 
-    if (widthShifted) {
-      lastWidth = currentInnerWidth
+    if (innerWidthShifted || vvWidthShifted) {
+      lastInnerWidth = currentInnerWidth
+      lastVisualViewportWidth = currentVvWidth
       baselineInnerHeight = currentInnerHeight
       applyMeasuredState(0, false)
       return
     }
 
-    if (lastWidth === null) {
-      lastWidth = currentInnerWidth
+    if (lastInnerWidth === null) {
+      lastInnerWidth = currentInnerWidth
+    }
+    if (lastVisualViewportWidth === null && currentVvWidth !== null) {
+      lastVisualViewportWidth = currentVvWidth
     }
 
     if (
@@ -448,7 +354,7 @@ export function createVirtualKeyboardController(
 
     const vkHeight = readVirtualKeyboardHeight(getVirtualKeyboardApi(win))
     const inset = computeKeyboardInset(currentInnerHeight, vv, {
-      previousWidth: lastWidth,
+      previousWidth: lastInnerWidth,
       currentWidth: currentInnerWidth,
       orientationChanging: false,
       virtualKeyboardHeight: vkHeight,
@@ -485,7 +391,10 @@ export function createVirtualKeyboardController(
       if (!attached || attachedWindow === null) {
         return
       }
-      lastWidth = attachedWindow.innerWidth
+      lastInnerWidth = attachedWindow.innerWidth
+      lastVisualViewportWidth = readVisualViewportWidth(
+        attachedWindow.visualViewport ?? null,
+      )
       baselineInnerHeight = attachedWindow.innerHeight
       measure()
     }, orientationSettleMs)
@@ -502,7 +411,10 @@ export function createVirtualKeyboardController(
 
     attached = true
     attachedWindow = win
-    lastWidth = win.innerWidth
+    lastInnerWidth = win.innerWidth
+    lastVisualViewportWidth = readVisualViewportWidth(
+      win.visualViewport ?? null,
+    )
     baselineInnerHeight = win.innerHeight
     orientationChanging = false
 
@@ -558,9 +470,9 @@ export function createVirtualKeyboardController(
     }
 
     attached = false
-    lastWidth = null
+    lastInnerWidth = null
+    lastVisualViewportWidth = null
     baselineInnerHeight = null
-    lastInset = 0
   }
 
   return {
@@ -631,9 +543,6 @@ export function createVirtualKeyboardController(
         return
       }
 
-      if (writeCssVar && target !== null) {
-        writeTargetDomState(target, cssVarName, lastInset)
-      }
       measure()
     },
 
