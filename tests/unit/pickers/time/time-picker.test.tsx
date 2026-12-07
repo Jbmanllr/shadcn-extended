@@ -626,7 +626,10 @@ describe("TimePicker Node SSR & contract", () => {
     )?.[0]
     expect(rangeMiddleSlot).toBeDefined()
     expect(rangeMiddleSlot).toContain("h-9")
-    expect(rangeMiddleSlot).toContain("bg-muted")
+    expect(rangeMiddleSlot).toContain("bg-primary/15")
+    expect(rangeMiddleSlot).toContain("border-primary/25")
+    expect(rangeMiddleSlot).toContain("text-foreground")
+    expect(rangeMiddleSlot).toContain("hover:bg-primary/20")
 
     // Coarse-pointer TimePickerInput framing (h-auto + min-h-11 + addon py-0)
     const inputHtml = renderToString(

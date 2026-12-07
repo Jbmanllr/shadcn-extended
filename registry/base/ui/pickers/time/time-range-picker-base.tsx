@@ -8,6 +8,7 @@ import {
   useId,
   useMemo,
   useRef,
+  useSyncExternalStore,
   type ComponentProps,
   type ComponentType,
   type ReactNode,
@@ -163,6 +164,24 @@ const NON_INPUT_FOCUSABLE_SELECTOR = [
   `button:not([tabindex="-1"])${FOCUSABLE_EXCLUSION_GUARD}`,
 ].join(", ")
 
+const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
+  "checkbox",
+  "columnheader",
+  "combobox",
+  "gridcell",
+  "listbox",
+  "radiogroup",
+  "rowheader",
+  "searchbox",
+  "spinbutton",
+  "switch",
+  "textbox",
+  "tree",
+  "treegrid",
+])
+const NOOP_SUBSCRIBE = () => NOOP
+const RETURN_FALSE = () => false
+
 export interface TimeRangePickerTriggerBaseProps extends PickerShellTriggerProps {
   readonly bound?: TimeRangeBound | undefined
 }
@@ -171,6 +190,10 @@ export function TimeRangePickerTriggerBase({
   id: idProp,
   bound,
   "aria-invalid": ariaInvalidProp,
+  "aria-required": ariaRequiredProp,
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
   ref,
   ...props
 }: TimeRangePickerTriggerBaseProps) {
@@ -194,17 +217,43 @@ export function TimeRangePickerTriggerBase({
   )
   const mergedRef = useMergedRefs(registerRef, ref)
 
+  // WAI-ARIA 1.2 / axe-core (`aria-allowed-attr`, WCAG 4.1.2) forbids
+  // `aria-required` on `role="button"` triggers; auto-emit it only when the
+  // trigger carries a role that permits `aria-required` (native `required`
+  // lives on the committed-value `PickerFormField` proxies, and `data-required`
+  // is always stamped on the trigger).
+  const roleAllowsAriaRequired =
+    typeof props.role === "string" &&
+    ARIA_REQUIRED_ALLOWED_ROLES.has(props.role)
+  const resolvedAriaRequired =
+    ariaRequiredProp ??
+    (config.required && roleAllowsAriaRequired ? true : undefined)
+  const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
+  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
+  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
+
   return (
     <PickerTriggerButton
       skipFocusRegistration
       ref={mergedRef}
       id={triggerId}
       data-bound={bound}
+      data-required={config.required ? "" : undefined}
       data-incomplete={committed.isPartial ? "" : undefined}
+      aria-required={resolvedAriaRequired}
       aria-invalid={
         ariaInvalidProp ??
         (config.ariaInvalid || committed.partialBlurError ? true : undefined)
       }
+      {...(resolvedAriaLabel !== undefined
+        ? { "aria-label": resolvedAriaLabel }
+        : {})}
+      {...(resolvedAriaLabelledBy !== undefined
+        ? { "aria-labelledby": resolvedAriaLabelledBy }
+        : {})}
+      {...(resolvedAriaDescribedBy !== undefined
+        ? { "aria-describedby": resolvedAriaDescribedBy }
+        : {})}
       {...props}
     />
   )
@@ -292,12 +341,14 @@ export function TimeRangePickerValueBase({
       {...props}
     >
       {content}
-      <SlotNextDayBadge
-        isNextDay={showNextDay}
-        nextDayLabel={config.labels.nextDay}
-        nextDayAnnouncement={config.labels.nextDayAnnouncement}
-        className="text-xs font-normal"
-      />
+      {showNextDay ? (
+        <SlotNextDayBadge
+          isNextDay={showNextDay}
+          nextDayLabel={config.labels.nextDay}
+          nextDayAnnouncement={config.labels.nextDayAnnouncement}
+          className="text-xs font-normal"
+        />
+      ) : null}
     </span>
   )
 }
@@ -394,12 +445,25 @@ export type TimeRangePickerPanelBaseProps = Omit<
 >
 
 export function TimeRangePickerPanelBase({
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
   className,
   children,
   ...props
 }: TimeRangePickerPanelBaseProps) {
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
+  const actions = useTimeRangeActions()
+  const hasTrigger = useSyncExternalStore(
+    actions.subscribeTriggerPresence,
+    actions.getTriggerPresenceSnapshot,
+    RETURN_FALSE,
+  )
+  const resolvedAriaLabel =
+    ariaLabelProp ?? (!hasTrigger ? config.ariaLabel : undefined)
+  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
+  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerShellPanel
@@ -407,6 +471,15 @@ export function TimeRangePickerPanelBase({
       data-invalid={
         config.ariaInvalid || display.partialBlurError ? "" : undefined
       }
+      {...(resolvedAriaLabel !== undefined
+        ? { "aria-label": resolvedAriaLabel }
+        : {})}
+      {...(resolvedAriaLabelledBy !== undefined
+        ? { "aria-labelledby": resolvedAriaLabelledBy }
+        : {})}
+      {...(resolvedAriaDescribedBy !== undefined
+        ? { "aria-describedby": resolvedAriaDescribedBy }
+        : {})}
       className={cn(
         "sm:has-[>[data-presets-layout=side]]:grid sm:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
@@ -657,12 +730,14 @@ export function TimeRangePickerTabBase({
           {boundVal !== null ? (
             <span className="font-normal">{config.format(boundVal)}</span>
           ) : null}
-          <SlotNextDayBadge
-            isNextDay={isNextDay}
-            nextDayLabel={config.labels.nextDay}
-            nextDayAnnouncement={config.labels.nextDayAnnouncement}
-            className="text-xs font-normal"
-          />
+          {isNextDay ? (
+            <SlotNextDayBadge
+              isNextDay={isNextDay}
+              nextDayLabel={config.labels.nextDay}
+              nextDayAnnouncement={config.labels.nextDayAnnouncement}
+              className="text-xs font-normal"
+            />
+          ) : null}
         </>
       )}
     </PickerTabsTrigger>
@@ -754,6 +829,7 @@ function TimeRangeBoundBridge({
         bound === "from"
           ? config.labels.startInputLabel
           : config.labels.endInputLabel,
+      openPicker: `${config.labels.openPicker} (${bound === "from" ? config.labels.start : config.labels.end})`,
     }),
     [bound, config.labels],
   )
@@ -767,7 +843,10 @@ function TimeRangeBoundBridge({
       ? (display.committedValue?.from ?? null)
       : (display.committedValue?.to ?? null)
   const isExternalBound = container === "external"
-  const effectiveExternalVal = isExternalBound ? boundVal : committedBoundVal
+  const isExternalStagedOpen =
+    isExternalBound && display.open && display.mode === "staged"
+  const effectiveExternalVal =
+    isExternalBound && !isExternalStagedOpen ? boundVal : committedBoundVal
   const effectiveExternalParts = useMemo(
     () => parseTimeValue(effectiveExternalVal),
     [effectiveExternalVal],
@@ -777,12 +856,15 @@ function TimeRangeBoundBridge({
     display.isFormPartial &&
     (boundVal === null ||
       (bound === "to" && display.value?.from != null && !display.isComplete))
-  const canOwnInputValidity =
+  const canOwnInputValidity = useSyncExternalStore(
+    container === "overlay" ? NOOP_SUBSCRIBE : actions.subscribeBoundValidity,
     container === "overlay"
-      ? false
+      ? RETURN_FALSE
       : bound === "from"
-        ? display.canOwnFromInputValidity
-        : display.canOwnToInputValidity
+        ? actions.getFromValiditySnapshot
+        : actions.getToValiditySnapshot,
+    RETURN_FALSE,
+  )
 
   const boundConfig = useMemo<TimePickerConfigContextValue>(
     () => ({
@@ -796,7 +878,7 @@ function TimeRangeBoundBridge({
       closeOnSelect: bound === "from" ? false : config.closeOnSelect,
       dataSlotPrefix: "time-range-picker",
       bound,
-      incomplete: display.isPartial,
+      incomplete: isExternalStagedOpen ? false : display.isPartial,
       inputTriggerId:
         bound === "from"
           ? config.defaultFromInputTriggerId
@@ -814,6 +896,7 @@ function TimeRangeBoundBridge({
       display.isPartial,
       display.partialBlurError,
       firstEnabled,
+      isExternalStagedOpen,
       isMissingThisBound,
       resolvedGrid,
     ],
@@ -956,10 +1039,14 @@ export function TimeRangePickerInputBase({
     ? (bound ?? "from")
     : (bound ?? panelBound ?? display.activeBound)
 
+  const effectiveFromForExternal =
+    display.open && display.mode === "staged"
+      ? display.committedValue?.from
+      : display.value?.from
   const gridOverride =
     isExternal &&
     (resolvedBound === "from" ||
-      (resolvedBound === "to" && display.value?.from == null))
+      (resolvedBound === "to" && effectiveFromForExternal == null))
       ? config.baseGrid
       : undefined
 

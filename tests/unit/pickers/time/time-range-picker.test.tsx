@@ -1093,4 +1093,81 @@ describe("TimeGrid pure range engine", () => {
       expect(renderedPopups[0]).toContain("trp-fn-open")
     })
   })
+
+  it("exposes data-required and role-gated aria-required on TimeRangePickerTrigger, forwards root ARIA props, and gives paired inline clock triggers distinct accessible names", () => {
+    const html = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "10:30" }}
+        required
+        aria-label="Working hours"
+        aria-describedby="working-hours-hint"
+      >
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue />
+        </TimeRangePickerTrigger>
+        <TimeRangePickerTrigger bound="to" role="combobox">
+          <TimeRangePickerValue bound="to" />
+        </TimeRangePickerTrigger>
+        <TimeRangePickerInput bound="from" />
+        <TimeRangePickerInput bound="to" />
+        <TimeRangePickerContent>
+          <TimeRangePickerSlots />
+        </TimeRangePickerContent>
+      </TimeRangePicker>,
+    )
+
+    // Default button trigger: data-required="", no aria-required (WAI-ARIA 1.2 / axe aria-allowed-attr)
+    const buttonTrigger = html.match(
+      /<button[^>]*data-time-range-picker-part="trigger"(?![^>]*role="combobox")[^>]*>/,
+    )?.[0]
+    expect(buttonTrigger).toBeDefined()
+    expect(buttonTrigger).toContain('data-required=""')
+    expect(buttonTrigger).not.toContain("aria-required=")
+    expect(buttonTrigger).toContain('aria-label="Working hours"')
+    expect(buttonTrigger).toContain('aria-describedby="working-hours-hint"')
+
+    // Role allowing aria-required (combobox): emits both data-required="" and aria-required="true"
+    const comboboxTrigger = html.match(/<button[^>]*role="combobox"[^>]*>/)?.[0]
+    expect(comboboxTrigger).toBeDefined()
+    expect(comboboxTrigger).toContain('data-required=""')
+    expect(comboboxTrigger).toContain('aria-required="true"')
+
+    // Paired Start and End inline clock triggers have distinct accessible names
+    const fromClockTrigger = html.match(
+      /<button[^>]*data-slot="time-range-picker-input-trigger"[^>]*data-bound="from"[^>]*>/,
+    )?.[0]
+    const toClockTrigger = html.match(
+      /<button[^>]*data-slot="time-range-picker-input-trigger"[^>]*data-bound="to"[^>]*>/,
+    )?.[0]
+    expect(fromClockTrigger).toBeDefined()
+    expect(toClockTrigger).toBeDefined()
+    expect(fromClockTrigger).toContain('aria-label="Open time picker (Start)"')
+    expect(toClockTrigger).toContain('aria-label="Open time picker (End)"')
+  })
+
+  it("renders intermediate in-range TimeRangePickerSlots with semantic primary-tinted contrast tokens and zero manual dark: overrides", () => {
+    const html = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "11:00" }}
+        min="09:00"
+        max="12:00"
+        minuteStep={60}
+      >
+        <TimeRangePickerPanel aria-label="Range slots contrast">
+          <TimeRangePickerSlots />
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    const middleSlot = html.match(
+      /<button[^>]*data-slot="time-range-picker-slot"[^>]*data-range-middle=""[^>]*>/,
+    )?.[0]
+    expect(middleSlot).toBeDefined()
+    expect(middleSlot).toContain("bg-primary/15")
+    expect(middleSlot).toContain("border-primary/25")
+    expect(middleSlot).toContain("text-foreground")
+    expect(middleSlot).toContain("hover:bg-primary/20")
+    expect(middleSlot).not.toContain("bg-muted")
+    expect(middleSlot).not.toMatch(/\bdark:(?:bg|border|text)-/)
+  })
 })

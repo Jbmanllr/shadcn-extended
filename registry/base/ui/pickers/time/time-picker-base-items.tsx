@@ -515,7 +515,8 @@ function TimeSlotButtonView({
       data-next-day={isNextDay ? "" : undefined}
       className={cn(
         "tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
-        isRangeMiddle && "bg-muted text-foreground hover:bg-muted/80",
+        isRangeMiddle &&
+          "border-primary/25 bg-primary/15 text-foreground hover:bg-primary/20",
         className,
       )}
       {...props}
