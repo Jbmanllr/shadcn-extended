@@ -3,7 +3,6 @@
 import {
   createContext,
   use,
-  useCallback,
   useRef,
   type ComponentProps,
   type CSSProperties,
@@ -41,12 +40,14 @@ import {
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveOverlayBody,
   ResponsiveOverlayCloseButton,
+  ResponsiveOverlayFooterCloseButton,
   ResponsiveOverlayProvider,
   ResponsiveSyncedOverlayText,
   useAccessibleDialogNameWarning,
   useMergedRefs,
   useResolvedOverlayTrigger,
-  useResponsiveOverlay,
+  useResponsiveOverlayActions,
+  useResponsiveOverlayOpen,
   useResponsiveOverlaySurface,
   useTrapFocusOutsideDismiss,
   useUnanchoredOverlayController,
@@ -96,7 +97,9 @@ export interface ResponsiveDialogProps<
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
+  /** Options applied exclusively when resolved to the `"drawer"` **Surface**. */
   readonly drawerProps?: ResponsiveDialogDrawerProps | undefined
+  /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: ResponsiveDialogSheetProps | undefined
   readonly children?:
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
@@ -120,10 +123,25 @@ export interface ResponsiveDialogContentProps extends Omit<
   DialogPrimitive.Popup.Props,
   "className" | "render" | "style"
 > {
+  /**
+   * Controls corner close-button visibility per **Surface** (`true` on `"dialog"`
+   * and `"sheet"`, `false` on `"drawer"` by default).
+   */
   readonly showCloseButton?:
     ResponsiveShowCloseButton<ResponsiveDialogSurface> | undefined
+  /** Custom icon rendered inside the corner close button across all **Surfaces**. */
   readonly closeIcon?: ReactNode | undefined
+  /**
+   * String-only CSS classes forwarded to unmodified stock `DialogContent`,
+   * `DrawerContent`, or `SheetContent` (ADR-0002; function-form `className` is
+   * intentionally omitted to avoid forking host primitives).
+   */
   readonly className?: string | undefined
+  /**
+   * CSS classes applied exclusively to the adapted **Drawer** and **Sheet**
+   * inner layout shell (`[data-slot="responsive-dialog-inner"]`); ignored on
+   * the `"dialog"` **Native Surface**.
+   */
   readonly innerClassName?: string | undefined
   readonly style?:
     | CSSProperties
@@ -140,6 +158,10 @@ export type ResponsiveDialogHeaderProps = ComponentProps<"div">
 export type ResponsiveDialogBodyProps = ComponentProps<"div">
 
 export interface ResponsiveDialogFooterProps extends ComponentProps<"div"> {
+  /**
+   * Renders a built-in `"Close"` action button with `>= 44×44 px` coarse-pointer
+   * touch-target sizing across all **Surfaces**. Defaults to `false`.
+   */
   readonly showCloseButton?: boolean | undefined
 }
 
@@ -152,7 +174,12 @@ export type ResponsiveDialogCloseProps = DialogPrimitive.Close.Props
 const DIALOG_RTL_CLOSE_FLIP_CLASS =
   "rtl:[&>:where([data-slot=dialog-close].right-2)]:right-auto rtl:[&>:where([data-slot=dialog-close].right-2)]:left-2 rtl:[&>:where([data-slot=dialog-close].right-4)]:right-auto rtl:[&>:where([data-slot=dialog-close].right-4)]:left-4"
 
+// overflow-y-auto: unstructured DialogContent inherits p-4 horizontal padding from unmodified stock DialogContent
+const DIALOG_UNSTRUCTURED_SCROLL_CLASS =
+  "[&:not(:has([data-slot=responsive-dialog-body]))]:overflow-y-auto [&:not(:has([data-slot=responsive-dialog-body]))]:overscroll-contain"
+
 const DialogDisablePointerDismissalContext = createContext<boolean>(false)
+const DialogShowCloseButtonContext = createContext<boolean>(false)
 
 function getDialogPrimitiveHandle<Payload>(
   handle: ResponsiveOverlayHandle<Payload> | undefined,
@@ -319,34 +346,31 @@ function ResponsiveDialogContent({
   ref,
   ...props
 }: ResponsiveDialogContentProps) {
-  const { state, actions, meta } =
-    useResponsiveOverlay<ResponsiveDialogSurface>()
+  const { resolved, modal } =
+    useResponsiveOverlaySurface<ResponsiveDialogSurface>()
+  const { actions, meta } = useResponsiveOverlayActions()
+  const open = useResponsiveOverlayOpen()
   const disablePointerDismissal = use(DialogDisablePointerDismissalContext)
   const dialogPopupRef = useRef<HTMLDivElement | null>(null)
   const mergedDialogRef = useMergedRefs(dialogPopupRef, ref)
 
   useAccessibleDialogNameWarning({
-    open: state.open && state.resolved.surface === "dialog",
+    open: open && resolved.surface === "dialog",
     popupRef: dialogPopupRef,
     componentName: "ResponsiveDialog",
   })
 
-  const getDialogTriggerElement = useCallback(
-    () => resolveOverlayDismissTriggerElement(meta, state.activeTriggerId),
-    [meta, state.activeTriggerId],
-  )
-
   useTrapFocusOutsideDismiss({
-    open: state.open && state.resolved.surface === "dialog",
-    modal: state.modal,
+    open: open && resolved.surface === "dialog",
+    modal,
     popupRef: dialogPopupRef,
     disablePointerDismissal,
     onOpenChange: actions.onOpenChange,
     handle: meta.handle,
-    getTriggerElement: getDialogTriggerElement,
+    getTriggerElement: () => resolveOverlayDismissTriggerElement(meta),
   })
 
-  if (state.resolved.surface === "dialog") {
+  if (resolved.surface === "dialog") {
     const resolvedDialogShowClose = resolveOverlayShowCloseButton(
       showCloseButton,
       "dialog",
@@ -356,19 +380,22 @@ function ResponsiveDialogContent({
       <DialogContent
         ref={mergedDialogRef}
         data-surface="dialog"
-        data-non-modal={state.modal !== true ? "" : undefined}
+        data-non-modal={modal !== true ? "" : undefined}
         showCloseButton={
           hasCustomCloseControl ? false : resolvedDialogShowClose
         }
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         className={cn(
           "flex max-h-[calc(100dvh-2rem)] flex-col motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          DIALOG_UNSTRUCTURED_SCROLL_CLASS,
           !hasCustomCloseControl && DIALOG_RTL_CLOSE_FLIP_CLASS,
           className,
         )}
         {...props}
       >
-        {children}
+        <DialogShowCloseButtonContext value={resolvedDialogShowClose}>
+          {children}
+        </DialogShowCloseButtonContext>
         {hasCustomCloseControl && resolvedDialogShowClose ? (
           <DialogClose
             render={
@@ -385,9 +412,9 @@ function ResponsiveDialogContent({
 
   return (
     <ResponsiveAdaptedOverlayContent
-      surface={state.resolved.surface}
-      edge={state.resolved.edge}
-      modal={state.modal}
+      surface={resolved.surface}
+      edge={resolved.edge}
+      modal={modal}
       ref={ref}
       showCloseButton={showCloseButton}
       closeIcon={closeIcon}
@@ -409,12 +436,14 @@ function ResponsiveDialogHeader({
   ...props
 }: ResponsiveDialogHeaderProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsiveDialogSurface>()
+  const dialogShowClose = use(DialogShowCloseButtonContext)
 
   if (resolved.surface === "dialog") {
     return (
       <DialogHeader
         data-surface="dialog"
-        className={cn("shrink-0", className)}
+        data-has-close={dialogShowClose ? "" : undefined}
+        className={cn("shrink-0", dialogShowClose && "pe-12", className)}
         {...props}
       />
     )
@@ -472,11 +501,15 @@ function ResponsiveDialogFooter({
     return (
       <DialogFooter
         data-surface="dialog"
-        showCloseButton={showCloseButton}
         className={cn("shrink-0", className)}
         {...props}
       >
         {children}
+        {showCloseButton ? (
+          <DialogClose render={<ResponsiveOverlayFooterCloseButton />}>
+            Close
+          </DialogClose>
+        ) : null}
       </DialogFooter>
     )
   }

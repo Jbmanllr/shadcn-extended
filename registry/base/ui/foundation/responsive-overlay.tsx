@@ -1109,6 +1109,23 @@ export function ResponsiveAdaptedOverlayDescription({
   )
 }
 
+const OVERLAY_FOOTER_CLOSE_BUTTON_CLASS =
+  "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
+
+export function ResponsiveOverlayFooterCloseButton({
+  className,
+  variant = "outline",
+  ...props
+}: ComponentProps<typeof Button>) {
+  return (
+    <Button
+      variant={variant}
+      className={cn(OVERLAY_FOOTER_CLOSE_BUTTON_CLASS, className)}
+      {...props}
+    />
+  )
+}
+
 export function ResponsiveAdaptedOverlayFooter({
   surface,
   edge,
@@ -1131,7 +1148,9 @@ export function ResponsiveAdaptedOverlayFooter({
     >
       {children}
       {showCloseButton ? (
-        <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>
+        <DrawerClose render={<ResponsiveOverlayFooterCloseButton />}>
+          Close
+        </DrawerClose>
       ) : null}
     </DrawerFooter>
   ) : (
@@ -1143,7 +1162,9 @@ export function ResponsiveAdaptedOverlayFooter({
     >
       {children}
       {showCloseButton ? (
-        <SheetClose render={<Button variant="outline" />}>Close</SheetClose>
+        <SheetClose render={<ResponsiveOverlayFooterCloseButton />}>
+          Close
+        </SheetClose>
       ) : null}
     </SheetFooter>
   )

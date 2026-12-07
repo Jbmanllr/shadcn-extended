@@ -34,13 +34,16 @@ import {
   ResponsiveAdaptedOverlayTitle,
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveOverlayBody,
+  ResponsiveOverlayFooterCloseButton,
   ResponsiveOverlayProvider,
   ResponsiveSyncedOverlayText,
+  useAccessibleDialogNameWarning,
   useAnchoredOverlayController,
   useDevModalPopoverCloseWarning,
   useMergedRefs,
   useResolvedOverlayTrigger,
-  useResponsiveOverlay,
+  useResponsiveOverlayActions,
+  useResponsiveOverlayOpen,
   useResponsiveOverlaySurface,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayPrimitiveActions,
@@ -100,6 +103,11 @@ export type ResponsivePopoverPopupState = Pick<
 
 export type ResponsivePopoverTriggerState = PopoverPrimitive.Trigger.State
 
+/**
+ * Anchoring/positioning props applied exclusively on the `"popover"`
+ * **Native Surface**. **Drawer** and **Sheet** anchoring is configured via
+ * `responsive` **Edge Direction**.
+ */
 export type ResponsivePopoverPositioningProps = Pick<
   PopoverPrimitive.Positioner.Props,
   "align" | "alignOffset" | "side" | "sideOffset"
@@ -121,11 +129,16 @@ export interface ResponsivePopoverProps<
     | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly actionsRef?: RefObject<ResponsivePopoverActions | null> | undefined
+  /**
+   * Modal behavior per **Surface**. Defaults to `{ popover: false, drawer: true, sheet: true }`.
+   */
   readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
+  /** Options applied exclusively when resolved to the `"drawer"` **Surface**. */
   readonly drawerProps?: ResponsivePopoverDrawerProps | undefined
+  /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: ResponsivePopoverSheetProps | undefined
   readonly children?:
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
@@ -217,6 +230,11 @@ export function ResponsivePopover<
   )
 }
 
+/**
+ * Props for `ResponsivePopoverTrigger`. Hover-open props (`openOnHover`,
+ * `delay`, `closeDelay`) apply exclusively on the `"popover"` **Native Surface**
+ * and are ignored on `"drawer"` and `"sheet"`.
+ */
 export interface ResponsivePopoverTriggerProps<Payload = unknown> extends Omit<
   PopoverPrimitive.Trigger.Props<Payload>,
   "handle"
@@ -281,10 +299,29 @@ export interface ResponsivePopoverContentProps
   extends
     Omit<PopoverPrimitive.Popup.Props, "className" | "style" | "render">,
     ResponsivePopoverPositioningProps {
+  /**
+   * Controls corner close-button visibility exclusively on adapted `"drawer"`
+   * and `"sheet"` **Surfaces** (`true` on `"sheet"`, `false` on `"drawer"` by
+   * default); ignored on `"popover"`.
+   */
   readonly showCloseButton?:
     ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  /**
+   * Custom icon rendered inside the corner close button on adapted `"drawer"`
+   * and `"sheet"` **Surfaces**; ignored on `"popover"`.
+   */
   readonly closeIcon?: ReactNode | undefined
+  /**
+   * String-only CSS classes forwarded to unmodified stock `PopoverContent`,
+   * `DrawerContent`, or `SheetContent` (ADR-0002; function-form `className` is
+   * intentionally omitted to avoid forking host primitives).
+   */
   readonly className?: string | undefined
+  /**
+   * CSS classes applied exclusively to the adapted **Drawer** and **Sheet**
+   * inner layout shell (`[data-slot="responsive-popover-inner"]`); ignored on
+   * the `"popover"` **Native Surface**.
+   */
   readonly innerClassName?: string | undefined
   readonly style?:
     | CSSProperties
@@ -313,21 +350,30 @@ export function ResponsivePopoverContent({
   children,
   ...props
 }: ResponsivePopoverContentProps) {
-  const { state, meta } = useResponsiveOverlay<ResponsivePopoverSurface>()
+  const { resolved, surface, modal } =
+    useResponsiveOverlaySurface<ResponsivePopoverSurface>()
+  const { meta } = useResponsiveOverlayActions()
+  const open = useResponsiveOverlayOpen()
   const popoverPopupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopoverRef = useMergedRefs(popoverPopupRef, ref)
 
   useDevModalPopoverCloseWarning({
-    open: state.open,
-    surface: state.surface,
-    modal: state.modal,
+    open,
+    surface,
+    modal,
     popupRef: popoverPopupRef,
     componentName: "ResponsivePopover",
     closeComponentName: "ResponsivePopoverClose",
     contentComponentName: "ResponsivePopoverContent",
   })
 
-  if (state.resolved.surface === "popover") {
+  useAccessibleDialogNameWarning({
+    open: open && surface === "popover" && modal !== false,
+    popupRef: popoverPopupRef,
+    componentName: "ResponsivePopover",
+  })
+
+  if (resolved.surface === "popover") {
     return (
       <PopoverContent
         ref={mergedPopoverRef}
@@ -339,7 +385,7 @@ export function ResponsivePopoverContent({
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="popover"
         className={cn(
-          "motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          "max-h-(--available-height) motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
           className,
         )}
         style={style}
@@ -353,9 +399,9 @@ export function ResponsivePopoverContent({
 
   return (
     <ResponsiveAdaptedOverlayContent
-      surface={state.resolved.surface}
-      edge={state.resolved.edge}
-      modal={state.modal}
+      surface={resolved.surface}
+      edge={resolved.edge}
+      modal={modal}
       ref={ref}
       showCloseButton={showCloseButton}
       closeIcon={closeIcon}
@@ -483,10 +529,18 @@ export function ResponsivePopoverBody({
   )
 }
 
-export type ResponsivePopoverFooterProps = ComponentProps<"div">
+export interface ResponsivePopoverFooterProps extends ComponentProps<"div"> {
+  /**
+   * Renders a built-in `"Close"` action button with `>= 44×44 px` coarse-pointer
+   * touch-target sizing across all **Surfaces**. Defaults to `false`.
+   */
+  readonly showCloseButton?: boolean | undefined
+}
 
 export function ResponsivePopoverFooter({
+  showCloseButton = false,
   className,
+  children,
   ...props
 }: ResponsivePopoverFooterProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsivePopoverSurface>()
@@ -496,9 +550,23 @@ export function ResponsivePopoverFooter({
       <div
         data-slot="responsive-popover-footer"
         data-surface="popover"
-        className={cn("flex items-center justify-end gap-2 pt-2", className)}
+        className={cn(
+          "flex shrink-0 items-center justify-end gap-2 pt-2",
+          className,
+        )}
         {...props}
-      />
+      >
+        {children}
+        {showCloseButton ? (
+          <PopoverPrimitive.Close
+            data-slot="popover-close"
+            data-surface="popover"
+            render={<ResponsiveOverlayFooterCloseButton />}
+          >
+            Close
+          </PopoverPrimitive.Close>
+        ) : null}
+      </div>
     )
   }
 
@@ -506,9 +574,12 @@ export function ResponsivePopoverFooter({
     <ResponsiveAdaptedOverlayFooter
       surface={resolved.surface}
       edge={resolved.edge}
+      showCloseButton={showCloseButton}
       className={className}
       {...props}
-    />
+    >
+      {children}
+    </ResponsiveAdaptedOverlayFooter>
   )
 }
 

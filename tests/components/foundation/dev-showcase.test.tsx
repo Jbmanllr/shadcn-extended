@@ -75,11 +75,11 @@ describe("Vite dev harness showcase", () => {
     const dialogSection = page.getByRole("region", { name: "ResponsiveDialog" })
     await dialogSection.getByRole("button", { name: "Edit Profile" }).click()
     await expect
-      .element(page.getByRole("dialog", { name: "Edit profile" }))
+      .element(page.getByRole("dialog", { name: "Edit Profile" }))
       .toHaveAttribute("data-surface", "dialog")
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect
-      .element(page.getByRole("dialog", { name: "Edit profile" }))
+      .element(page.getByRole("dialog", { name: "Edit Profile" }))
       .not.toBeInTheDocument()
 
     const commandSection = page.getByRole("region", {
@@ -136,16 +136,16 @@ describe("Vite dev harness showcase", () => {
     await page.getByRole("option", { name: "Top Drawer / Left Sheet" }).click()
 
     const sheetSection = page.getByRole("region", { name: "ResponsiveSheet" })
-    await sheetSection.getByRole("button", { name: "Edit profile" }).click()
-    const leftSheet = page.getByRole("dialog", { name: "Edit profile" })
+    await sheetSection.getByRole("button", { name: "Edit Profile" }).click()
+    const leftSheet = page.getByRole("dialog", { name: "Edit Profile" })
     await expect.element(leftSheet).toHaveAttribute("data-surface", "sheet")
     await expect.element(leftSheet).toHaveAttribute("data-edge", "left")
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect.element(leftSheet).not.toBeInTheDocument()
 
     await page.viewport(390, 844)
-    await sheetSection.getByRole("button", { name: "Edit profile" }).click()
-    const topDrawer = page.getByRole("dialog", { name: "Edit profile" })
+    await sheetSection.getByRole("button", { name: "Edit Profile" }).click()
+    const topDrawer = page.getByRole("dialog", { name: "Edit Profile" })
     await expect.element(topDrawer).toHaveAttribute("data-surface", "drawer")
     await expect.element(topDrawer).toHaveAttribute("data-edge", "top")
 

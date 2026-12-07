@@ -1943,6 +1943,25 @@
             "min-width": "2.75rem",
             "min-height": "2.75rem",
             "transform": "translate(-50%, -50%)"
+          },
+          ":where([data-slot=\"dialog-content\"] > [data-slot=\"dialog-close\"])::after": {
+            "content": "\"\"",
+            "position": "absolute",
+            "top": "50%",
+            "left": "50%",
+            "width": "100%",
+            "height": "100%",
+            "min-width": "2.75rem",
+            "min-height": "2.75rem",
+            "transform": "translate(-50%, -50%)"
+          }
+        },
+        "@media (prefers-reduced-motion: reduce)": {
+          "[data-slot=\"dialog-overlay\"]": {
+            "animation": "none",
+            "animation-duration": "0s",
+            "transition": "none",
+            "transition-duration": "0s"
           }
         }
       },
@@ -1971,7 +1990,7 @@
         "responsive",
         "overlay"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs three narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), and the coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` close buttons (WCAG 2.5.8).",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` and `DialogContent` close buttons (WCAG 2.5.8), and `prefers-reduced-motion: reduce` zero-duration suppression on stock `DialogOverlay`.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -2129,8 +2148,7 @@
       "title": "Responsive Sheet",
       "description": "2-way responsive side panel ('sheet' Native Surface | 'drawer') defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
       "dependencies": [
-        "@base-ui/react",
-        "cn"
+        "@base-ui/react"
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/responsive-overlay",

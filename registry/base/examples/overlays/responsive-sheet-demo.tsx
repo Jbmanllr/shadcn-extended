@@ -25,11 +25,11 @@ export function ResponsiveSheetDemo() {
   return (
     <ResponsiveSheet>
       <ResponsiveSheetTrigger render={<Button variant="outline" />}>
-        Edit profile
+        Edit Profile
       </ResponsiveSheetTrigger>
       <ResponsiveSheetContent>
         <ResponsiveSheetHeader>
-          <ResponsiveSheetTitle>Edit profile</ResponsiveSheetTitle>
+          <ResponsiveSheetTitle>Edit Profile</ResponsiveSheetTitle>
           <ResponsiveSheetDescription>
             Renders as a bottom Drawer below md and a right Sheet at md and
             above.
@@ -41,6 +41,9 @@ export function ResponsiveSheetDemo() {
               <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
               <Input
                 id={`${id}-name`}
+                name="name"
+                autoComplete="name"
+                spellCheck={false}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
@@ -49,6 +52,9 @@ export function ResponsiveSheetDemo() {
               <FieldLabel htmlFor={`${id}-username`}>Username</FieldLabel>
               <Input
                 id={`${id}-username`}
+                name="username"
+                autoComplete="username"
+                spellCheck={false}
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
               />
@@ -57,7 +63,7 @@ export function ResponsiveSheetDemo() {
         </ResponsiveSheetBody>
         <ResponsiveSheetFooter>
           <ResponsiveSheetClose render={<Button />}>
-            Save changes
+            Save Changes
           </ResponsiveSheetClose>
           <ResponsiveSheetClose render={<Button variant="outline" />}>
             Cancel

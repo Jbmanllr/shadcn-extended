@@ -51,6 +51,9 @@ export function ResponsivePopoverDemo() {
               <FieldLabel htmlFor={`${id}-width`}>Width</FieldLabel>
               <Input
                 id={`${id}-width`}
+                name="width"
+                autoComplete="off"
+                spellCheck={false}
                 value={width}
                 onChange={(event) => setWidth(event.target.value)}
               />
@@ -59,6 +62,9 @@ export function ResponsivePopoverDemo() {
               <FieldLabel htmlFor={`${id}-height`}>Height</FieldLabel>
               <Input
                 id={`${id}-height`}
+                name="height"
+                autoComplete="off"
+                spellCheck={false}
                 value={height}
                 onChange={(event) => setHeight(event.target.value)}
               />

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { memo, Profiler, useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -22,10 +22,17 @@ import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../../setup/axe"
-import { nextFrames } from "../../setup/browser-helpers"
+import {
+  emulateCoarseTouch,
+  nextFrames,
+  resetEmulation,
+  supportsCdp,
+  waitForSettledOpacity,
+} from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  await resetEmulation()
   await page.viewport(1024, 768)
 })
 
@@ -745,6 +752,13 @@ describe("ResponsivePopover in Playwright Chromium", () => {
 
     // Edit input and resize to tablet Sheet and phone Drawer
     const widthInput = page.getByLabelText("Width")
+    const heightInput = page.getByLabelText("Height")
+    expect(widthInput.element().getAttribute("name")).toBe("width")
+    expect(widthInput.element().getAttribute("autocomplete")).toBe("off")
+    expect(widthInput.element().getAttribute("spellcheck")).toBe("false")
+    expect(heightInput.element().getAttribute("name")).toBe("height")
+    expect(heightInput.element().getAttribute("autocomplete")).toBe("off")
+    expect(heightInput.element().getAttribute("spellcheck")).toBe("false")
     await userEvent.fill(widthInput, "320px")
     await expect.element(widthInput).toHaveValue("320px")
 
@@ -976,5 +990,204 @@ describe("ResponsivePopover in Playwright Chromium", () => {
 
     expect(errorSpy).not.toHaveBeenCalled()
     await view.unmount()
+  })
+
+  it("constrains popover to --available-height with non-shrinking Footer, warns on unlabeled modal popover, and provides coarse 44px Footer showCloseButton parity", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await page.viewport(1200, 420)
+
+    function HardenedPopoverHarness() {
+      const inputRef = useRef<HTMLInputElement | null>(null)
+      const finalFocusRef = useRef<HTMLButtonElement | null>(null)
+      return (
+        <div className="p-4">
+          <Button ref={finalFocusRef} type="button">
+            After close
+          </Button>
+          <ResponsivePopover
+            responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+            modal={{ popover: true, drawer: true, sheet: true }}
+          >
+            <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+              Open tall modal popover
+            </ResponsivePopoverTrigger>
+            <ResponsivePopoverContent
+              initialFocus={inputRef}
+              finalFocus={finalFocusRef}
+            >
+              <ResponsivePopoverHeader>
+                <ResponsivePopoverTitle>Tall Popover</ResponsivePopoverTitle>
+              </ResponsivePopoverHeader>
+              <ResponsivePopoverBody data-testid="tall-popover-body">
+                <input
+                  ref={inputRef}
+                  aria-label="Popover focus input"
+                  defaultValue="ready"
+                />
+                <div style={{ height: "900px" }}>Very tall popover body</div>
+              </ResponsivePopoverBody>
+              <ResponsivePopoverFooter showCloseButton />
+            </ResponsivePopoverContent>
+          </ResponsivePopover>
+        </div>
+      )
+    }
+
+    const tallView = await render(<HardenedPopoverHarness />)
+    await page.getByRole("button", { name: "Open tall modal popover" }).click()
+    const popoverDialog = page.getByRole("dialog", { name: "Tall Popover" })
+    await expect
+      .element(popoverDialog)
+      .toHaveAttribute("data-surface", "popover")
+    await waitForSettledOpacity('[data-slot="popover-content"]')
+    await nextFrames(2)
+
+    // 1. initialFocus lands on inputRef; modal popover with Title + Footer showCloseButton emits zero warnings
+    await expect
+      .element(page.getByLabelText("Popover focus input"))
+      .toHaveFocus()
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // 2. PopoverContent constrains height to --available-height, Body scrolls, Footer does not shrink
+    const popoverEl = document.querySelector<HTMLElement>(
+      '[data-slot="popover-content"]',
+    )!
+    const bodyEl = document.querySelector<HTMLElement>(
+      '[data-testid="tall-popover-body"]',
+    )!
+    const footerEl = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-footer"]',
+    )!
+    const footerCloseBtn = footerEl.querySelector<HTMLElement>(
+      '[data-slot="popover-close"]',
+    )!
+    expect(popoverEl.getBoundingClientRect().height).toBeLessThanOrEqual(420)
+    expect(bodyEl.scrollHeight).toBeGreaterThan(bodyEl.clientHeight)
+    bodyEl.scrollTop = 120
+    expect(bodyEl.scrollTop).toBeGreaterThan(0)
+    expect(getComputedStyle(footerEl).flexShrink).toBe("0")
+    expect(footerCloseBtn).not.toBeNull()
+
+    // 3. Coarse pointer expands Footer showCloseButton to >= 44x44px across Popover, Sheet, and Drawer
+    if (supportsCdp()) {
+      await emulateCoarseTouch(1200, 420)
+      const popoverCloseRect = footerCloseBtn.getBoundingClientRect()
+      expect(popoverCloseRect.height).toBeGreaterThanOrEqual(44)
+      expect(popoverCloseRect.width).toBeGreaterThanOrEqual(44)
+
+      await emulateCoarseTouch(720, 600)
+      await expect
+        .element(popoverDialog)
+        .toHaveAttribute("data-surface", "sheet")
+      const sheetFooterClose = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-footer"] [data-slot="sheet-close"]',
+      )!
+      expect(
+        sheetFooterClose.getBoundingClientRect().height,
+      ).toBeGreaterThanOrEqual(44)
+
+      await emulateCoarseTouch(390, 700)
+      await expect
+        .element(popoverDialog)
+        .toHaveAttribute("data-surface", "drawer")
+      const drawerFooterClose = document.querySelector<HTMLElement>(
+        '[data-slot="drawer-footer"] [data-slot="drawer-close"]',
+      )!
+      expect(
+        drawerFooterClose.getBoundingClientRect().height,
+      ).toBeGreaterThanOrEqual(44)
+      await resetEmulation()
+      await page.viewport(1200, 420)
+      await expect
+        .element(popoverDialog)
+        .toHaveAttribute("data-surface", "popover")
+    }
+
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // 4. Footer close button dismisses and restores focus to finalFocusRef
+    await page.getByRole("button", { name: "Close" }).click()
+    await expect.element(popoverDialog).not.toBeInTheDocument()
+    await expect
+      .element(page.getByRole("button", { name: "After close" }))
+      .toHaveFocus()
+    await tallView.unmount()
+
+    // 5. Modal popover WITHOUT Title / aria-label / aria-labelledby emits dev accessible-name warning
+    await page.viewport(1200, 800)
+    const unlabeledModalView = await render(
+      <ResponsivePopover responsive="md" defaultOpen modal={{ popover: true }}>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Unlabeled modal trigger
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent>
+          <p>Missing accessible name</p>
+          <ResponsivePopoverFooter showCloseButton />
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+    await nextFrames(3)
+    const nameWarnings = warnSpy.mock.calls.filter(([msg]) =>
+      String(msg).includes("accessible name"),
+    )
+    expect(nameWarnings).toHaveLength(1)
+    await unlabeledModalView.unmount()
+
+    // 6. Split overlay contexts isolate ResponsivePopoverContent from detached handle payload updates
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    let contentRenders = 0
+    const StaticPopoverContent = memo(function StaticPopoverContent() {
+      return (
+        <Profiler
+          id="popover-content-split-context"
+          onRender={() => {
+            contentRenders += 1
+          }}
+        >
+          <ResponsivePopoverContent>
+            <ResponsivePopoverHeader>
+              <ResponsivePopoverTitle>
+                Split context popover
+              </ResponsivePopoverTitle>
+            </ResponsivePopoverHeader>
+            <p>Static popover content</p>
+          </ResponsivePopoverContent>
+        </Profiler>
+      )
+    })
+
+    const splitView = await render(
+      <div>
+        <ResponsivePopoverTrigger
+          handle={handle}
+          id="pop-split-a"
+          payload={{ label: "A" }}
+          render={<Button variant="outline" />}
+        >
+          Popover A
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverTrigger
+          handle={handle}
+          id="pop-split-b"
+          payload={{ label: "B" }}
+          render={<Button variant="outline" />}
+        >
+          Popover B
+        </ResponsivePopoverTrigger>
+        <ResponsivePopover handle={handle} responsive={{ base: "sheet" }}>
+          <StaticPopoverContent />
+        </ResponsivePopover>
+      </div>,
+    )
+    await page.getByRole("button", { name: "Popover A" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Split context popover" }))
+      .toBeVisible()
+    await nextFrames(2)
+    const rendersAfterOpen = contentRenders
+    handle.openWithPayload({ label: "B" })
+    await nextFrames(2)
+    expect(contentRenders).toBe(rendersAfterOpen)
+    await splitView.unmount()
   })
 })
