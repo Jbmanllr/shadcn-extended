@@ -1,7 +1,12 @@
 import fs from "node:fs"
 import path from "node:path"
 import { renderToString } from "react-dom/server"
-import { TZDate, getDefaultClassNames, type ClassNames } from "react-day-picker"
+import {
+  CalendarDay,
+  TZDate,
+  getDefaultClassNames,
+  type ClassNames,
+} from "react-day-picker"
 import { fr } from "react-day-picker/locale"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
@@ -36,7 +41,9 @@ describe("CalendarAdapter", () => {
     expect(html).not.toContain('data-slot="date-picker-calendar"')
     expect(html).not.toContain('data-responsive-overlay-body=""')
     expect(html).not.toContain("dark:hover:text-foreground")
-    expect(STABLE_CALENDAR_COMPONENTS.DayButton).toBeTypeOf("function")
+    expect(STABLE_CALENDAR_COMPONENTS.DayButton).toBeDefined()
+    expect(Object.isFrozen(STABLE_CALENDAR_COMPONENTS)).toBe(true)
+    expect(typeof STABLE_CALENDAR_COMPONENTS.DayButton).toBe("object")
   })
 
   it("emits uniform 44 px adapted day_button classes and branches left selection radius on showWeekNumber while preserving aspect-square on Native Surface", () => {
@@ -356,5 +363,79 @@ describe("CalendarAdapter", () => {
     )
     expect(frHtml.toLowerCase()).toContain("juillet 2026")
     expect(frHtml.toLowerCase()).toContain("15 juillet 2026")
+  })
+
+  it("decouples StableCalendarDayButton from useDayPicker and formats data-day identically to toLocaleDateString via cached Intl.DateTimeFormat", () => {
+    const adapterSource = fs.readFileSync(
+      path.join(
+        ROOT_DIR,
+        "registry/base/ui/pickers/shared/calendar-adapter.tsx",
+      ),
+      "utf8",
+    )
+    // StableCalendarDayButton must render without DayPickerProvider context (proving zero useDayPicker() subscription)
+    const DayButton = STABLE_CALENDAR_COMPONENTS.DayButton!
+    const sampleDate = new TZDate(2026, 6, 15, "Asia/Tokyo")
+    const expectedEnUs = sampleDate.toLocaleDateString("en-US")
+    const expectedFr = sampleDate.toLocaleDateString("fr-FR")
+
+    const toLocaleSpy = vi.spyOn(Date.prototype, "toLocaleDateString")
+
+    expect(() =>
+      renderToString(
+        <DayButton
+          day={
+            new CalendarDay(sampleDate, new TZDate(2026, 6, 1, "Asia/Tokyo"))
+          }
+          modifiers={{}}
+        >
+          15
+        </DayButton>,
+      ),
+    ).not.toThrow()
+
+    const enHtml = renderToString(
+      <CalendarAdapter
+        month={new TZDate(2026, 6, 1, "Asia/Tokyo")}
+        timeZone="Asia/Tokyo"
+        locale={{ code: "en-US" }}
+        selection={{
+          mode: "single",
+          required: false,
+          selected: sampleDate,
+          onSelect: () => {},
+        }}
+      />,
+    )
+    expect(enHtml).toContain(`data-day="${expectedEnUs}"`)
+
+    const frHtml = renderToString(
+      <CalendarAdapter
+        month={new TZDate(2026, 6, 1, "Asia/Tokyo")}
+        timeZone="Asia/Tokyo"
+        locale={{ code: "fr-FR" }}
+        selection={{
+          mode: "single",
+          required: false,
+          selected: sampleDate,
+          onSelect: () => {},
+        }}
+      />,
+    )
+    expect(frHtml).toContain(`data-day="${expectedFr}"`)
+    expect(toLocaleSpy).not.toHaveBeenCalled()
+
+    // Ensure only StableCalendarDropdown (not StableCalendarDayButton) references useDayPicker
+    const dayButtonStart = adapterSource.indexOf(
+      "function StableCalendarDayButton",
+    )
+    const dayButtonEnd = adapterSource.indexOf(
+      "function StableCalendarWeekNumber",
+    )
+    expect(dayButtonStart).toBeGreaterThan(-1)
+    expect(dayButtonEnd).toBeGreaterThan(dayButtonStart)
+    expect(adapterSource.slice(dayButtonStart, dayButtonEnd)).not.toContain(
+      "useDayPicker",
+    )
   })
 })
