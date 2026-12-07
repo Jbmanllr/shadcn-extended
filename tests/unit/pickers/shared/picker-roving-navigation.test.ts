@@ -1278,4 +1278,69 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
     expect(downRes.index).toBe(2)
     expect(rectCount).toBeGreaterThan(0)
   })
+
+  it("ignores IME composition events (isComposing or keyCode === 229) in handleRovingKeyDown and handlePopupEntryKeyDown without polluting typeahead", () => {
+    const items = [
+      createMockItem({ id: "opt-a", text: "Alpha" }),
+      createMockItem({ id: "opt-b", text: "Bravo" }),
+      createMockItem({ id: "opt-c", text: "Charlie" }),
+    ]
+    const container = createMockContainer(() => items)
+    const store = createActiveOptionStore("opt-a")
+    const matcher = createTypeaheadMatcher({ mode: "text" })
+
+    const imeEvents: Array<RovingKeyboardEventLike & { prevented: boolean }> = [
+      { ...createMockKeyEvent("b"), isComposing: true },
+      { ...createMockKeyEvent("Enter"), isComposing: true },
+      { ...createMockKeyEvent("ArrowDown"), isComposing: true },
+      { ...createMockKeyEvent("b"), keyCode: 229 },
+      { ...createMockKeyEvent("Enter"), keyCode: 229 },
+      { ...createMockKeyEvent("ArrowDown"), keyCode: 229 },
+      { ...createMockKeyEvent("c"), nativeEvent: { isComposing: true } },
+      { ...createMockKeyEvent("c"), nativeEvent: { keyCode: 229 } },
+    ]
+
+    for (const ev of imeEvents) {
+      const res = handleRovingKeyDown(ev, {
+        container,
+        store,
+        typeahead: matcher,
+        getActiveElement: () => items[0],
+      })
+      expect(res.handled).toBe(false)
+      expect(res.kind).toBe("ignored")
+      expect(ev.prevented).toBe(false)
+    }
+
+    expect(store.getActiveId()).toBe("opt-a")
+    expect(items[0]!.clickCount).toBe(0)
+    expect(matcher.getBuffer()).toBe("")
+
+    // Popup entry also ignores IME composition events
+    for (const ev of [
+      { ...createMockKeyEvent("ArrowDown"), isComposing: true },
+      { ...createMockKeyEvent("ArrowDown"), keyCode: 229 },
+      {
+        ...createMockKeyEvent("ArrowUp"),
+        nativeEvent: { isComposing: true },
+      },
+    ]) {
+      const target = handlePopupEntryKeyDown(ev, { container, store })
+      expect(target).toBeNull()
+      expect(ev.prevented).toBe(false)
+    }
+
+    // Normal non-IME typeahead still works cleanly right afterwards
+    const normalEv = createMockKeyEvent("b")
+    const normalRes = handleRovingKeyDown(normalEv, {
+      container,
+      store,
+      typeahead: matcher,
+      getActiveElement: () => items[0],
+    })
+    expect(normalRes.handled).toBe(true)
+    expect(normalRes.kind).toBe("typeahead")
+    expect(normalRes.index).toBe(1)
+    expect(store.getActiveId()).toBe("opt-b")
+  })
 })

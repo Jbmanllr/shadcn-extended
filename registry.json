@@ -2087,6 +2087,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "button",
         "select",
         "separator",
         "Jbmanllr/shadcn-extended/dom-utils",
@@ -3172,6 +3173,7 @@
       "title": "Responsive Select Demo",
       "description": "Runnable demo showcasing ResponsiveSelect with long-list rich rows (icon + subtitle), single and multiple selection, and native HTML form submission and reset integration across Drawer, Sheet, and Select Native Surface.",
       "dependencies": [
+        "@base-ui/react",
         "lucide-react"
       ],
       "registryDependencies": [

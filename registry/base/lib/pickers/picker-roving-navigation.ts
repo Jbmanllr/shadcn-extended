@@ -448,6 +448,14 @@ export interface RovingKeyboardEventLike {
   readonly ctrlKey?: boolean | undefined
   readonly metaKey?: boolean | undefined
   readonly altKey?: boolean | undefined
+  readonly isComposing?: boolean | undefined
+  readonly keyCode?: number | undefined
+  readonly nativeEvent?:
+    | {
+        readonly isComposing?: boolean | undefined
+        readonly keyCode?: number | undefined
+      }
+    | undefined
   readonly defaultPrevented?: boolean | undefined
   readonly preventDefault: () => void
 }
@@ -929,6 +937,15 @@ function resolveGridNonVerticalIndex(
   return null
 }
 
+function isImeComposingEvent(event: RovingKeyboardEventLike): boolean {
+  return (
+    event.isComposing === true ||
+    event.nativeEvent?.isComposing === true ||
+    event.keyCode === 229 ||
+    event.nativeEvent?.keyCode === 229
+  )
+}
+
 /**
  * Duck-typed keyboard roving handler unifying 1D linear roving, 2D spatial
  * grid roving, horizontal key policies, activation (`Enter`/`Space`), and
@@ -944,7 +961,8 @@ export function handleRovingKeyDown<
     event.defaultPrevented === true ||
     event.ctrlKey === true ||
     event.metaKey === true ||
-    event.altKey === true
+    event.altKey === true ||
+    isImeComposingEvent(event)
   ) {
     return IGNORED_KEY_RESULT
   }
@@ -1198,7 +1216,8 @@ export function handlePopupEntryKeyDown<
     event.defaultPrevented === true ||
     event.ctrlKey === true ||
     event.metaKey === true ||
-    event.altKey === true
+    event.altKey === true ||
+    isImeComposingEvent(event)
   ) {
     return null
   }

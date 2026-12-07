@@ -1,6 +1,7 @@
 "use client"
 
 import { Fragment, useId, useState } from "react"
+import { Field as BaseField } from "@base-ui/react/field"
 import {
   CloudIcon,
   GlobeIcon,
@@ -96,6 +97,19 @@ const REGION_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
   REGIONS.map((region) => [region.value, region.label]),
 )
 
+const FAILOVER_TIERS: Readonly<Record<string, string>> = {
+  hot: "Hot standby (zero RPO)",
+  warm: "Warm standby (sub-minute RTO)",
+  cold: "Cold archive (on-demand restore)",
+  pilot: "Pilot light (core database only)",
+  regional: "Regional burst (auto-provisioned)",
+  local: "Single-AZ local snapshot",
+}
+
+const FAILOVER_TIER_ENTRIES = Object.entries(FAILOVER_TIERS)
+
+const CUSTOM_TRIGGER_BUTTON = <Button variant="secondary" size="sm" />
+
 const REGION_GROUPS = ["Americas", "Europe", "Asia Pacific"] as const
 
 function renderRegionIcon(group: RegionOption["group"]) {
@@ -119,13 +133,15 @@ export function ResponsiveSelectDemo() {
         const formData = new FormData(event.currentTarget)
         const primary = String(formData.get("primary_region") ?? "")
         const replicas = formData.getAll("replica_regions").map(String)
+        const failover = String(formData.get("failover_tier") ?? "")
         const primaryLabel = REGION_LABELS[primary] ?? "None"
         const replicaSummary =
           replicas.length > 0
-            ? replicas.map((id) => REGION_LABELS[id] ?? id).join(", ")
+            ? replicas.map((entry) => REGION_LABELS[entry] ?? entry).join(", ")
             : "None"
+        const failoverLabel = FAILOVER_TIERS[failover] ?? "None"
         setSubmittedSummary(
-          `Primary: ${primaryLabel} · Replicas: ${replicaSummary}`,
+          `Primary: ${primaryLabel} · Replicas: ${replicaSummary} · Failover: ${failoverLabel}`,
         )
       }}
       onReset={() => {
@@ -244,6 +260,126 @@ export function ResponsiveSelectDemo() {
             </ResponsiveSelectContent>
           </ResponsiveSelect>
         </Field>
+
+        <BaseField.Root name="failover_tier" className="flex flex-col gap-2">
+          <BaseField.Label className="text-sm leading-snug font-medium">
+            Failover tier
+          </BaseField.Label>
+          <ResponsiveSelect
+            responsive={THREE_WAY_RESPONSIVE}
+            items={FAILOVER_TIERS}
+            defaultValue="warm"
+          >
+            <ResponsiveSelectTrigger size="sm" className="w-full">
+              <ResponsiveSelectValue placeholder="Choose failover tier" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent showCloseButton={false}>
+              <ResponsiveSelectHeader>
+                <ResponsiveSelectTitle>Failover tier</ResponsiveSelectTitle>
+                <ResponsiveSelectDescription>
+                  Record-backed items with compact trigger and clean header.
+                </ResponsiveSelectDescription>
+              </ResponsiveSelectHeader>
+              <ResponsiveSelectGroup>
+                {FAILOVER_TIER_ENTRIES.map(([tierValue, tierLabel]) => (
+                  <ResponsiveSelectItem
+                    key={tierValue}
+                    value={tierValue}
+                    label={tierLabel}
+                  >
+                    {tierLabel}
+                  </ResponsiveSelectItem>
+                ))}
+              </ResponsiveSelectGroup>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </BaseField.Root>
+
+        <Field>
+          <FieldLabel htmlFor={`${id}-custom-trigger-region`}>
+            Canary routing (custom trigger)
+          </FieldLabel>
+          <ResponsiveSelect
+            id={`${id}-custom-trigger-region`}
+            responsive={THREE_WAY_RESPONSIVE}
+            items={REGION_LABELS}
+            defaultValue="us-east-1"
+          >
+            <ResponsiveSelectTrigger
+              size="sm"
+              render={CUSTOM_TRIGGER_BUTTON}
+              className="w-full"
+            >
+              <ResponsiveSelectValue placeholder="Choose canary region" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectHeader>
+                <ResponsiveSelectTitle>Canary region</ResponsiveSelectTitle>
+              </ResponsiveSelectHeader>
+              <ResponsiveSelectGroup>
+                {REGIONS.map((region) => (
+                  <ResponsiveSelectItem
+                    key={region.value}
+                    value={region.value}
+                    label={region.label}
+                  >
+                    {region.label}
+                  </ResponsiveSelectItem>
+                ))}
+              </ResponsiveSelectGroup>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </Field>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor={`${id}-readonly-region`}>
+              Compliance lock (read-only)
+            </FieldLabel>
+            <ResponsiveSelect
+              id={`${id}-readonly-region`}
+              responsive={THREE_WAY_RESPONSIVE}
+              items={REGION_LABELS}
+              defaultValue="eu-central-1"
+              readOnly
+            >
+              <ResponsiveSelectTrigger size="sm" className="w-full">
+                <ResponsiveSelectValue placeholder="Locked region" />
+              </ResponsiveSelectTrigger>
+              <ResponsiveSelectContent>
+                <ResponsiveSelectGroup>
+                  <ResponsiveSelectItem value="eu-central-1">
+                    EU Central (Frankfurt)
+                  </ResponsiveSelectItem>
+                </ResponsiveSelectGroup>
+              </ResponsiveSelectContent>
+            </ResponsiveSelect>
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor={`${id}-disabled-region`}>
+              Dedicated hardware (disabled)
+            </FieldLabel>
+            <ResponsiveSelect
+              id={`${id}-disabled-region`}
+              responsive={THREE_WAY_RESPONSIVE}
+              items={REGION_LABELS}
+              defaultValue="us-west-2"
+              disabled
+            >
+              <ResponsiveSelectTrigger size="sm" className="w-full">
+                <ResponsiveSelectValue placeholder="Unavailable" />
+              </ResponsiveSelectTrigger>
+              <ResponsiveSelectContent>
+                <ResponsiveSelectGroup>
+                  <ResponsiveSelectItem value="us-west-2">
+                    US West (Oregon)
+                  </ResponsiveSelectItem>
+                </ResponsiveSelectGroup>
+              </ResponsiveSelectContent>
+            </ResponsiveSelect>
+          </Field>
+        </div>
       </FieldGroup>
 
       <div className="flex items-center gap-2">
