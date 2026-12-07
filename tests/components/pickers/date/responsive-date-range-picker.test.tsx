@@ -10,6 +10,13 @@ import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
+  ResponsiveDatePicker,
+  ResponsiveDatePickerCalendar,
+  ResponsiveDatePickerContent,
+  ResponsiveDatePickerTrigger,
+  ResponsiveDatePickerValue,
+} from "@/components/ui/responsive-date-picker"
+import {
   ResponsiveDateRangePicker,
   ResponsiveDateRangePickerApply,
   ResponsiveDateRangePickerCalendar,
@@ -57,6 +64,44 @@ async function waitForPopupOpacity(selector: string): Promise<void> {
       return el ? getComputedStyle(el).opacity : "0"
     })
     .toBe("1")
+}
+
+function spyOnDayDataFormatCalls() {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(
+    Intl.DateTimeFormat.prototype,
+    "format",
+  )!
+  const formatGetter = originalDescriptor.get!
+  let count = 0
+  Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+    configurable: true,
+    enumerable: originalDescriptor.enumerable,
+    get(this: Intl.DateTimeFormat) {
+      const bound = formatGetter.call(this) as (date?: Date | number) => string
+      if (this.resolvedOptions().dateStyle === undefined) {
+        return (date?: Date | number) => {
+          count += 1
+          return bound(date)
+        }
+      }
+      return bound
+    },
+  })
+  return {
+    get count() {
+      return count
+    },
+    reset() {
+      count = 0
+    },
+    restore() {
+      Object.defineProperty(
+        Intl.DateTimeFormat.prototype,
+        "format",
+        originalDescriptor,
+      )
+    },
+  }
 }
 
 afterEach(async () => {
@@ -1541,6 +1586,195 @@ describe("ResponsiveDateRangePicker", () => {
     } finally {
       document.documentElement.dir = ""
       await rangeHardeningView.unmount()
+    }
+  })
+
+  it("skips unchanged StableCalendarDayButton re-renders on ArrowRight/ArrowLeft in 1-month and 2-month calendars while keeping multi-click range and single-date toggle closures fresh", async () => {
+    await page.viewport(1280, 800)
+
+    const toLocaleSpy = vi.spyOn(Date.prototype, "toLocaleDateString")
+    const dayDataFormats = spyOnDayDataFormatCalls()
+
+    try {
+      // 1. 2-month ResponsiveDateRangePicker: arrow nav skips unchanged cells & multi-click range stays fresh
+      const onRangeChange = vi.fn<(next: DateRange | undefined) => void>()
+      const rangeView = await render(
+        <ResponsiveDateRangePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          defaultOpen
+          defaultMonth={new Date(2026, 6, 1)}
+          commitMode="immediate"
+          closeOnSelect={false}
+          onValueChange={onRangeChange}
+        >
+          <ResponsiveDateRangePickerTrigger
+            render={<Button variant="outline" />}
+          >
+            <ResponsiveDateRangePickerValue placeholder="Pick range" />
+          </ResponsiveDateRangePickerTrigger>
+          <ResponsiveDateRangePickerContent>
+            <ResponsiveDateRangePickerCalendar />
+          </ResponsiveDateRangePickerContent>
+        </ResponsiveDateRangePicker>,
+      )
+
+      try {
+        await expect
+          .poll(() => document.querySelectorAll(".rdp-month").length)
+          .toBe(2)
+        await waitForPopupOpacity('[data-slot="popover-content"]')
+
+        const jul10 = findDayButton("10", 0)!
+        jul10.focus()
+        await expect
+          .poll(() => document.activeElement === findDayButton("10", 0))
+          .toBe(true)
+        await nextFrames(2)
+
+        dayDataFormats.reset()
+        await userEvent.keyboard("{ArrowRight}")
+        await expect
+          .poll(() => document.activeElement === findDayButton("11", 0))
+          .toBe(true)
+        expect(dayDataFormats.count).toBeGreaterThan(0)
+        expect(dayDataFormats.count).toBeLessThanOrEqual(4)
+
+        dayDataFormats.reset()
+        await userEvent.keyboard("{ArrowLeft}")
+        await expect
+          .poll(() => document.activeElement === findDayButton("10", 0))
+          .toBe(true)
+        expect(dayDataFormats.count).toBeGreaterThan(0)
+        expect(dayDataFormats.count).toBeLessThanOrEqual(4)
+
+        // First click starts half-range on Jul 10
+        await userEvent.click(findDayButton("10", 0)!)
+        await expect
+          .poll(() =>
+            findDayButton("10", 0)?.getAttribute("data-selected-single"),
+          )
+          .toBe("true")
+
+        // ArrowRight across 2 cells still skips unchanged cells
+        dayDataFormats.reset()
+        await userEvent.keyboard("{ArrowRight}{ArrowRight}")
+        await expect
+          .poll(() => document.activeElement === findDayButton("12", 0))
+          .toBe(true)
+        expect(dayDataFormats.count).toBeLessThanOrEqual(8)
+
+        // Second click on Jul 15 must execute a fresh useRange closure and complete [Jul 10, Jul 15]
+        await userEvent.click(findDayButton("15", 0)!)
+        await expect
+          .poll(() => findDayButton("15", 0)?.getAttribute("data-range-end"))
+          .toBe("true")
+        expect(findDayButton("10", 0)?.getAttribute("data-range-start")).toBe(
+          "true",
+        )
+        expect(onRangeChange).toHaveBeenCalledTimes(1)
+        expect(onRangeChange.mock.calls[0]?.[0]?.from?.getDate()).toBe(10)
+        expect(onRangeChange.mock.calls[0]?.[0]?.to?.getDate()).toBe(15)
+
+        // Third & fourth click reset and complete a brand-new range [Jul 20, Jul 25]
+        await userEvent.click(findDayButton("20", 0)!)
+        await expect
+          .poll(() =>
+            findDayButton("20", 0)?.getAttribute("data-selected-single"),
+          )
+          .toBe("true")
+        await userEvent.click(findDayButton("25", 0)!)
+        await expect
+          .poll(() => findDayButton("25", 0)?.getAttribute("data-range-end"))
+          .toBe("true")
+        expect(onRangeChange).toHaveBeenCalledTimes(2)
+        expect(onRangeChange.mock.calls[1]?.[0]?.from?.getDate()).toBe(20)
+        expect(onRangeChange.mock.calls[1]?.[0]?.to?.getDate()).toBe(25)
+      } finally {
+        await rangeView.unmount()
+      }
+
+      // 2. 1-month ResponsiveDatePicker: arrow nav skips unchanged cells & single-date toggle stays fresh
+      const onSingleChange = vi.fn<(next: Date | undefined) => void>()
+      const singleView = await render(
+        <ResponsiveDatePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          defaultOpen
+          defaultMonth={new Date(2026, 6, 1)}
+          closeOnSelect={false}
+          onValueChange={onSingleChange}
+        >
+          <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+            <ResponsiveDatePickerValue placeholder="Pick date" />
+          </ResponsiveDatePickerTrigger>
+          <ResponsiveDatePickerContent>
+            <ResponsiveDatePickerCalendar />
+          </ResponsiveDatePickerContent>
+        </ResponsiveDatePicker>,
+      )
+
+      try {
+        await expect
+          .poll(() => document.querySelectorAll(".rdp-month").length)
+          .toBe(1)
+        await waitForPopupOpacity('[data-slot="popover-content"]')
+
+        const jul10 = findDayButton("10", 0)!
+        jul10.focus()
+        await expect
+          .poll(() => document.activeElement === findDayButton("10", 0))
+          .toBe(true)
+        await nextFrames(2)
+
+        dayDataFormats.reset()
+        await userEvent.keyboard("{ArrowRight}")
+        await expect
+          .poll(() => document.activeElement === findDayButton("11", 0))
+          .toBe(true)
+        expect(dayDataFormats.count).toBeGreaterThan(0)
+        expect(dayDataFormats.count).toBeLessThanOrEqual(4)
+
+        dayDataFormats.reset()
+        await userEvent.keyboard("{ArrowLeft}")
+        await expect
+          .poll(() => document.activeElement === findDayButton("10", 0))
+          .toBe(true)
+        expect(dayDataFormats.count).toBeGreaterThan(0)
+        expect(dayDataFormats.count).toBeLessThanOrEqual(4)
+
+        // Select -> deselect -> re-select Jul 15 proves zero stale useSingle closures
+        await userEvent.click(findDayButton("15", 0)!)
+        await expect
+          .poll(() =>
+            findDayButton("15", 0)?.getAttribute("data-selected-single"),
+          )
+          .toBe("true")
+        expect(onSingleChange).toHaveBeenCalledTimes(1)
+        expect(onSingleChange.mock.calls[0]?.[0]?.getDate()).toBe(15)
+
+        await userEvent.click(findDayButton("15", 0)!)
+        await expect
+          .poll(() =>
+            findDayButton("15", 0)?.getAttribute("data-selected-single"),
+          )
+          .not.toBe("true")
+        expect(onSingleChange).toHaveBeenCalledTimes(2)
+        expect(onSingleChange.mock.calls[1]?.[0]).toBeUndefined()
+
+        await userEvent.click(findDayButton("15", 0)!)
+        await expect
+          .poll(() =>
+            findDayButton("15", 0)?.getAttribute("data-selected-single"),
+          )
+          .toBe("true")
+        expect(onSingleChange).toHaveBeenCalledTimes(3)
+        expect(onSingleChange.mock.calls[2]?.[0]?.getDate()).toBe(15)
+
+        expect(toLocaleSpy).not.toHaveBeenCalled()
+      } finally {
+        await singleView.unmount()
+      }
+    } finally {
+      dayDataFormats.restore()
     }
   })
 })

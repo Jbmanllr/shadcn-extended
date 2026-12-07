@@ -20,8 +20,10 @@ import {
   DatePickerTitleBase,
   DatePickerTriggerBase,
   DatePickerValueBase,
-  useDatePickerBase,
+  useDatePickerBaseActions,
   useDatePickerBaseHook,
+  useDatePickerBaseMeta,
+  useDatePickerSelectionValue,
   type DatePickerActionBaseProps,
   type DatePickerCalendarSelectionProps,
   type DatePickerCloseBaseProps,
@@ -44,7 +46,6 @@ import {
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
   areDatesEqual,
-  useSelectionCommitContext,
 } from "@/components/ui/selection-commit"
 import { formatDateValue } from "@/lib/calendar-date-helpers"
 import {
@@ -206,22 +207,23 @@ export type ResponsiveDatePickerCalendarProps = DatePickerCalendarBaseProps
 export function ResponsiveDatePickerCalendar({
   ...props
 }: ResponsiveDatePickerCalendarProps) {
-  const { state, actions } = useDatePickerBase("single")
-  const commit = useSelectionCommitContext<Date | undefined>()
+  const meta = useDatePickerBaseMeta("single")
+  const actions = useDatePickerBaseActions("single")
+  const selectedValue = useDatePickerSelectionValue("single")
 
-  const selectedEpochMs = isValidDate(commit.state.value)
-    ? commit.state.value.getTime()
+  const selectedEpochMs = isValidDate(selectedValue)
+    ? selectedValue.getTime()
     : undefined
 
   const selection = useMemo<DatePickerCalendarSelectionProps>(
     () => ({
       mode: "single",
-      required: state.required,
+      required: meta.required,
       selected:
         selectedEpochMs !== undefined ? new Date(selectedEpochMs) : undefined,
       onSelect: actions.select,
     }),
-    [actions.select, selectedEpochMs, state.required],
+    [actions.select, meta.required, selectedEpochMs],
   )
 
   return <DatePickerCalendarAdapter {...props} selection={selection} />

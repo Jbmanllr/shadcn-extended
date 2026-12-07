@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
@@ -29,7 +29,9 @@ import {
   areSetValuesEqual,
   useSelectionCommit,
   useSelectionCommitContext,
+  type PendingInputController,
   type SelectionCommitInput,
+  type SelectionCommitInputGuard,
   type SelectionCommitOpenChangeDetails,
   type SelectionDateRange,
   type StagedDismissPolicy,
@@ -1006,5 +1008,345 @@ describe("selection-commit in real Chromium", () => {
     expect(onValueChange).not.toHaveBeenCalled()
 
     await view.unmount()
+  })
+
+  it("registers pending inputs with zero root re-renders, zero inputGuard identity changes, and zero Apply subscription while guarding Clear/Reset/Cancel", async () => {
+    await page.viewport(390, 844)
+    const renderedGuards: SelectionCommitInputGuard[] = []
+
+    function RegisteredInput({
+      registerPendingInput,
+      label,
+    }: {
+      readonly registerPendingInput: (
+        controller: PendingInputController,
+      ) => () => void
+      readonly label: string
+    }) {
+      useLayoutEffect(
+        () =>
+          registerPendingInput({
+            flushPendingInput: () => true,
+            discardPendingInput: () => {},
+          }),
+        [registerPendingInput],
+      )
+      return <input aria-label={label} defaultValue="09:00" />
+    }
+
+    function ChildInputHost({
+      registerPendingInput,
+    }: {
+      readonly registerPendingInput: (
+        controller: PendingInputController,
+      ) => () => void
+    }) {
+      const [showFirst, setShowFirst] = useState(true)
+      const [showSecond, setShowSecond] = useState(false)
+
+      return (
+        <div>
+          {showFirst ? (
+            <RegisteredInput
+              registerPendingInput={registerPendingInput}
+              label="Start time"
+            />
+          ) : null}
+          {showSecond ? (
+            <RegisteredInput
+              registerPendingInput={registerPendingInput}
+              label="End time"
+            />
+          ) : null}
+          <button
+            type="button"
+            data-testid="toggle-first-input"
+            onClick={() => {
+              setShowFirst((prev) => !prev)
+            }}
+          >
+            Toggle first
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-second-input"
+            onClick={() => {
+              setShowSecond((prev) => !prev)
+            }}
+          >
+            Toggle second
+          </button>
+        </div>
+      )
+    }
+
+    function ZeroCascadePickerRoot() {
+      const commit = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        resetValue: "08:00",
+        emptyValue: null,
+        surface: "drawer",
+        edge: "bottom",
+        commitMode: "staged",
+      })
+      renderedGuards.push(commit.inputGuard)
+
+      return (
+        <SelectionCommitProvider
+          value={commit.contextValue}
+          inputGuard={commit.inputGuard}
+        >
+          <ChildInputHost registerPendingInput={commit.registerPendingInput} />
+          <SelectionCommitFooter>
+            <SelectionCommitClear />
+            <SelectionCommitReset />
+            <SelectionCommitCancel />
+            <SelectionCommitApply />
+          </SelectionCommitFooter>
+        </SelectionCommitProvider>
+      )
+    }
+
+    const view = await render(<ZeroCascadePickerRoot />)
+    await nextFrames(2)
+
+    const clearBtn = document.querySelector(
+      '[data-slot="selection-commit-clear"]',
+    ) as HTMLButtonElement
+    const resetBtn = document.querySelector(
+      '[data-slot="selection-commit-reset"]',
+    ) as HTMLButtonElement
+    const cancelBtn = document.querySelector(
+      '[data-slot="selection-commit-cancel"]',
+    ) as HTMLButtonElement
+    const applyBtn = document.querySelector(
+      '[data-slot="selection-commit-apply"]',
+    ) as HTMLButtonElement
+
+    // Initial mount with 1 registered input: ZERO extra root re-renders, stable inputGuard!
+    expect(renderedGuards).toHaveLength(1)
+    expect(new Set(renderedGuards).size).toBe(1)
+    expect(clearBtn.getAttribute("data-selection-commit-discard-input")).toBe(
+      "",
+    )
+    expect(resetBtn.getAttribute("data-selection-commit-discard-input")).toBe(
+      "",
+    )
+    expect(cancelBtn.getAttribute("data-selection-commit-discard-input")).toBe(
+      "",
+    )
+    expect(
+      applyBtn.getAttribute("data-selection-commit-discard-input"),
+    ).toBeNull()
+
+    // mousedown on Clear prevents default while pending inputs are registered (blur-before-click guard)
+    const mouseDownEvent = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+    })
+    clearBtn.dispatchEvent(mouseDownEvent)
+    expect(mouseDownEvent.defaultPrevented).toBe(true)
+
+    // Registering a 2nd input (1 -> 2) triggers zero root re-renders
+    await page.getByTestId("toggle-second-input").click()
+    await nextFrames(2)
+    expect(renderedGuards).toHaveLength(1)
+    expect(clearBtn.getAttribute("data-selection-commit-discard-input")).toBe(
+      "",
+    )
+
+    // Unmounting 1st input (2 -> 1) keeps discard attribute intact with zero root re-renders
+    await page.getByTestId("toggle-first-input").click()
+    await nextFrames(2)
+    expect(renderedGuards).toHaveLength(1)
+    expect(clearBtn.getAttribute("data-selection-commit-discard-input")).toBe(
+      "",
+    )
+
+    // Unmounting 2nd input (1 -> 0) clears discard attribute on Clear/Reset/Cancel with ZERO root re-renders
+    await page.getByTestId("toggle-second-input").click()
+    await nextFrames(2)
+    expect(renderedGuards).toHaveLength(1)
+    expect(new Set(renderedGuards).size).toBe(1)
+    expect(
+      clearBtn.getAttribute("data-selection-commit-discard-input"),
+    ).toBeNull()
+    expect(
+      resetBtn.getAttribute("data-selection-commit-discard-input"),
+    ).toBeNull()
+    expect(
+      cancelBtn.getAttribute("data-selection-commit-discard-input"),
+    ).toBeNull()
+
+    await view.unmount()
+
+    // Verify SelectionCommitApply incurs zero subscription on inputGuard
+    const subscribeSpy = vi.fn(() => () => {})
+    const spyGuard: SelectionCommitInputGuard = {
+      subscribe: subscribeSpy,
+      getSnapshot: () => true,
+      getServerSnapshot: () => false,
+      hasRegisteredPendingInputs: () => true,
+    }
+
+    function ApplyOnlyProbe() {
+      const commit = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        surface: "drawer",
+        commitMode: "staged",
+      })
+      return (
+        <SelectionCommitProvider
+          value={commit.contextValue}
+          inputGuard={spyGuard}
+        >
+          <SelectionCommitApply />
+        </SelectionCommitProvider>
+      )
+    }
+
+    const applyView = await render(<ApplyOnlyProbe />)
+    await nextFrames(2)
+    expect(subscribeSpy).not.toHaveBeenCalled()
+    await applyView.unmount()
+  })
+
+  it("preserves dirty pending inputs on forbidden clear() and resynchronizes visible input text on vetoed dismissPolicy=commit", async () => {
+    await page.viewport(390, 844)
+    const onValueChange = vi.fn((_next: string | null) => false as const)
+
+    function PendingInputContractHarness({
+      defaultValue,
+      canClear,
+      isDraftValid,
+    }: {
+      readonly defaultValue: string | null
+      readonly canClear?: boolean | undefined
+      readonly isDraftValid?: ((value: string | null) => boolean) | undefined
+    }) {
+      const commit = useSelectionCommit<string | null>({
+        defaultValue,
+        emptyValue: null,
+        canClear,
+        isDraftValid,
+        onValueChange,
+        surface: "drawer",
+        commitMode: "staged",
+        dismissPolicy: "commit",
+      })
+
+      const { actions, registerPendingInput } = commit
+      const [draftText, setDraftText] = useState<string | null>(null)
+      const draftTextRef = useRef<string | null>(null)
+
+      useLayoutEffect(
+        () =>
+          registerPendingInput({
+            flushPendingInput: () => {
+              if (draftTextRef.current !== null) {
+                actions.select(draftTextRef.current, { close: false })
+              }
+              return true
+            },
+            discardPendingInput: () => {
+              draftTextRef.current = null
+              setDraftText(null)
+            },
+            hasDirtyPendingInput: () => draftTextRef.current !== null,
+          }),
+        [actions, registerPendingInput],
+      )
+
+      const visibleText = draftText ?? commit.state.value ?? ""
+
+      return (
+        <div>
+          <input
+            aria-label="Time value"
+            data-testid="pending-time-input"
+            value={visibleText}
+            onChange={(event) => {
+              draftTextRef.current = event.target.value
+              setDraftText(event.target.value)
+            }}
+          />
+          <button
+            type="button"
+            data-testid="invoke-clear"
+            onClick={() => {
+              commit.actions.clear()
+            }}
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            data-testid="invoke-dismiss"
+            onClick={() => {
+              let canceled = false
+              commit.handleOpenChange(false, {
+                reason: "outside-press",
+                get isCanceled() {
+                  return canceled
+                },
+                cancel() {
+                  canceled = true
+                },
+              })
+            }}
+          >
+            Dismiss
+          </button>
+        </div>
+      )
+    }
+
+    // 1. Forbidden clear (canClear: false) leaves dirty pending input untouched
+    const disabledView = await render(
+      <PendingInputContractHarness defaultValue="09:00" canClear={false} />,
+    )
+    const disabledInput = page.getByTestId("pending-time-input")
+    await disabledInput.fill("15:30")
+    await expect.element(disabledInput).toHaveValue("15:30")
+    await page.getByTestId("invoke-clear").click()
+    await expect.element(disabledInput).toHaveValue("15:30")
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Vetoed dismissPolicy="commit" flushes "15:30" -> onValueChange returns false -> input resyncs back to "09:00"
+    await page.getByTestId("invoke-dismiss").click()
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith("15:30")
+    await expect.element(disabledInput).toHaveValue("09:00")
+    await disabledView.unmount()
+
+    // 2. Forbidden clear (emptyValue fails isDraftValid) leaves dirty pending input untouched
+    onValueChange.mockClear()
+    const invalidEmptyView = await render(
+      <PendingInputContractHarness
+        defaultValue="09:00"
+        isDraftValid={(value) => value !== null}
+      />,
+    )
+    const invalidEmptyInput = page.getByTestId("pending-time-input")
+    await invalidEmptyInput.fill("16:45")
+    await page.getByTestId("invoke-clear").click()
+    await expect.element(invalidEmptyInput).toHaveValue("16:45")
+    expect(onValueChange).not.toHaveBeenCalled()
+    await invalidEmptyView.unmount()
+
+    // 3. Permitted clear on already-empty value discards dirty pending input back to ""
+    onValueChange.mockClear()
+    const emptyPermittedView = await render(
+      <PendingInputContractHarness defaultValue={null} />,
+    )
+    const emptyInput = page.getByTestId("pending-time-input")
+    await emptyInput.fill("17:00")
+    await expect.element(emptyInput).toHaveValue("17:00")
+    await page.getByTestId("invoke-clear").click()
+    await expect.element(emptyInput).toHaveValue("")
+    expect(onValueChange).not.toHaveBeenCalled()
+    await emptyPermittedView.unmount()
   })
 })

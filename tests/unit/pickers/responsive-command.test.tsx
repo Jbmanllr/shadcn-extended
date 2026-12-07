@@ -420,11 +420,45 @@ describe("ResponsiveCommand embedded core SSR, isolation, and virtualization", (
     const demoHtml = renderToString(<ResponsiveCommandDemo />)
     expect(demoHtml).toContain('data-slot="responsive-command"')
     expect(demoHtml).toContain("Quick Actions")
-    expect(demoHtml).toMatch(
-      /<kbd[^>]*data-slot="responsive-command-shortcut"[^>]*class="[^"]*\bms-auto\b[^"]*"/,
+    const shortcutTag =
+      demoHtml.match(
+        /<kbd[^>]*data-slot="responsive-command-shortcut"[^>]*>/,
+      )?.[0] ?? ""
+    expect(shortcutTag).toContain('dir="ltr"')
+    expect(shortcutTag).toContain("[unicode-bidi:isolate]")
+    expect(shortcutTag).toMatch(/\bms-auto\b/)
+    expect(shortcutTag).not.toMatch(/\bml-auto\b/)
+  })
+
+  it("stamps data-surface with 44px Drawer/Sheet row classes and preserves aria-activedescendant spread precedence", () => {
+    const html = renderToString(
+      <ResponsiveCommand>
+        <ResponsiveCommandInput
+          placeholder="Search…"
+          aria-activedescendant={undefined}
+        />
+        <ResponsiveCommandList>
+          <ResponsiveCommandItem value="alpha">
+            Alpha
+            <ResponsiveCommandShortcut>⌘A</ResponsiveCommandShortcut>
+          </ResponsiveCommandItem>
+        </ResponsiveCommandList>
+      </ResponsiveCommand>,
     )
-    expect(demoHtml).not.toMatch(
-      /<kbd[^>]*data-slot="responsive-command-shortcut"[^>]*class="[^"]*\bml-auto\b[^"]*"/,
+
+    expect(html).toMatch(
+      /data-slot="responsive-command-item"[^>]*data-surface="embedded"/,
     )
+    expect(html).toContain("data-[surface=drawer]:min-h-11")
+    expect(html).toContain("data-[surface=sheet]:min-h-11")
+    expect(html).toMatch(
+      /<kbd[^>]*data-slot="responsive-command-shortcut"[^>]*dir="ltr"/,
+    )
+    expect(html).toContain("[unicode-bidi:isolate]")
+  })
+
+  it("exports useCommandActions and useCommandMeta from the public responsive-command entrypoint", () => {
+    expect(typeof ResponsiveCommandModule.useCommandActions).toBe("function")
+    expect(typeof ResponsiveCommandModule.useCommandMeta).toBe("function")
   })
 })

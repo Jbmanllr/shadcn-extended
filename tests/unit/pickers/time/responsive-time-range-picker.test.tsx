@@ -259,4 +259,55 @@ describe("ResponsiveTimeRangePicker Node SSR & contract", () => {
     expect(html).toContain("+1d")
     expect(html).not.toContain("data-testid")
   })
+
+  it("exposes data-required, role-gated aria-required, root ARIA forwarding, and distinct Start/End inline trigger names on ResponsiveTimeRangePicker", () => {
+    const html = renderToString(
+      <ResponsiveTimeRangePicker
+        defaultValue={{ from: "09:00", to: "10:30" }}
+        required
+        aria-label="Shift window"
+        aria-labelledby="shift-label"
+      >
+        <ResponsiveTimeRangePickerTrigger>
+          <ResponsiveTimeRangePickerValue />
+        </ResponsiveTimeRangePickerTrigger>
+        <ResponsiveTimeRangePickerTrigger
+          bound="to"
+          role="combobox"
+          aria-label="Custom end trigger"
+        >
+          <ResponsiveTimeRangePickerValue bound="to" />
+        </ResponsiveTimeRangePickerTrigger>
+        <ResponsiveTimeRangePickerInput bound="from" />
+        <ResponsiveTimeRangePickerInput bound="to" />
+        <ResponsiveTimeRangePickerContent>
+          <ResponsiveTimeRangePickerSlots />
+        </ResponsiveTimeRangePickerContent>
+      </ResponsiveTimeRangePicker>,
+    )
+
+    const defaultTrigger = html.match(
+      /<button[^>]*data-time-range-picker-part="trigger"(?![^>]*role="combobox")[^>]*>/,
+    )?.[0]
+    expect(defaultTrigger).toBeDefined()
+    expect(defaultTrigger).toContain('data-required=""')
+    expect(defaultTrigger).not.toContain("aria-required=")
+    expect(defaultTrigger).toContain('aria-label="Shift window"')
+    expect(defaultTrigger).toContain('aria-labelledby="shift-label"')
+
+    const comboboxTrigger = html.match(/<button[^>]*role="combobox"[^>]*>/)?.[0]
+    expect(comboboxTrigger).toBeDefined()
+    expect(comboboxTrigger).toContain('data-required=""')
+    expect(comboboxTrigger).toContain('aria-required="true"')
+    expect(comboboxTrigger).toContain('aria-label="Custom end trigger"')
+
+    const fromClockTrigger = html.match(
+      /<button[^>]*data-slot="time-range-picker-input-trigger"[^>]*data-bound="from"[^>]*>/,
+    )?.[0]
+    const toClockTrigger = html.match(
+      /<button[^>]*data-slot="time-range-picker-input-trigger"[^>]*data-bound="to"[^>]*>/,
+    )?.[0]
+    expect(fromClockTrigger).toContain('aria-label="Open time picker (Start)"')
+    expect(toClockTrigger).toContain('aria-label="Open time picker (End)"')
+  })
 })

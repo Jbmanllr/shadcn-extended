@@ -173,6 +173,8 @@ export function getCachedDateTimeFormat(
 
   const cached = DATE_TIME_FORMAT_CACHE.get(cacheKey)
   if (cached !== undefined) {
+    DATE_TIME_FORMAT_CACHE.delete(cacheKey)
+    DATE_TIME_FORMAT_CACHE.set(cacheKey, cached)
     return cached
   }
 

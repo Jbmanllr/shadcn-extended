@@ -15,6 +15,7 @@ import {
   ResponsiveInspectorTitle,
   ResponsiveInspectorTrigger,
   useResponsiveInspector,
+  useResponsiveInspectorActions,
   type InspectorDismissBehavior,
   type ResponsiveInspectorContentProps,
   type ResponsiveInspectorDrawerProps,
@@ -601,7 +602,7 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
       </ResponsiveOverlayProvider>,
     )
     expect(verticalDrawerWithClose).toContain('data-has-close=""')
-    expect(verticalDrawerWithClose).toMatch(/\bpe-12\b/)
+    expect(verticalDrawerWithClose).toMatch(/\bpx-12\b/)
     expect(verticalDrawerWithClose).toMatch(/\bmax-md:ps-12\b/)
 
     const horizontalDrawerWithClose = renderToString(
@@ -646,6 +647,16 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
       renderToString(<Orphan />)
     }).toThrow(
       "useResponsiveInspector must be used within a ResponsiveInspector.",
+    )
+
+    expect(() => {
+      function OrphanActions() {
+        useResponsiveInspectorActions()
+        return null
+      }
+      renderToString(<OrphanActions />)
+    }).toThrow(
+      "useResponsiveInspectorActions must be used within a ResponsiveInspector.",
     )
   })
 })

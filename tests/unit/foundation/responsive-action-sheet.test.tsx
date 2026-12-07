@@ -806,11 +806,16 @@ describe("responsive-action-sheet unit contract", () => {
     const nativeHtml = renderToString(
       <ResponsiveOverlayProvider value={nativeOverlayCtx}>
         <parts.Item>Native Item</parts.Item>
+        <parts.CheckboxItem>Native Checkbox</parts.CheckboxItem>
+        <parts.RadioItem value="a">Native Radio</parts.RadioItem>
+        <parts.SubTrigger>Native SubTrigger</parts.SubTrigger>
         <parts.SubContent>Native SubContent</parts.SubContent>
       </ResponsiveOverlayProvider>,
     )
 
-    expect(nativeHtml).toContain("pointer-coarse:min-h-11")
+    expect(nativeHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(nativeHtml).not.toMatch(/(?:^|[\s"])pointer-coarse:min-h-11/)
+    expect(nativeHtml.match(/any-pointer-coarse:min-h-11/g)).toHaveLength(4)
     expect(nativeHtml).toContain("shadow-lg")
     expect(nativeHtml).toContain("motion-reduce:animate-none")
   })
@@ -1694,7 +1699,8 @@ describe("responsive-action-sheet unit contract", () => {
       ),
     ).toBe("<span>passthrough</span>")
 
-    // Portal with custom useIsNative override (e.g. ResponsiveContextMenu openSource)
+    // Portal with custom useIsNative override avoids double-portaling on Native Surface
+    // and passes children through on both native and adapted sessions
     let isNativeSession = true
     const withPortal = createResponsiveMenuParts({
       nativeSurface: "context-menu",
@@ -1702,13 +1708,14 @@ describe("responsive-action-sheet unit contract", () => {
       primitives: { ...basePrimitives, Portal: StubPortal },
     })
 
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const nativePortalHtml = renderToString(
       <withPortal.Portal container="body">
         <span>inside</span>
       </withPortal.Portal>,
     )
-    expect(nativePortalHtml).toContain('data-stub-portal=""')
-    expect(nativePortalHtml).toContain('data-container="body"')
+    expect(nativePortalHtml).toBe("<span>inside</span>")
+    expect(warnSpy).toHaveBeenCalledTimes(1)
 
     isNativeSession = false
     const fallbackPortalHtml = renderToString(
@@ -1717,6 +1724,8 @@ describe("responsive-action-sheet unit contract", () => {
       </withPortal.Portal>,
     )
     expect(fallbackPortalHtml).toBe("<span>inside</span>")
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+    warnSpy.mockRestore()
 
     // Adapted Item maps label -> data-label; SubTrigger strips hover-only keys
     const adaptedHtml = renderToString(

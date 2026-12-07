@@ -93,7 +93,8 @@ export interface DateTimePickerRootBaseProps<
   readonly defaultValue?: Date | undefined
   readonly resetValue?: Date | undefined
   readonly isControlled?: boolean | undefined
-  readonly onValueChange?: ((value: Date | undefined) => void) | undefined
+  readonly onValueChange?:
+    ((value: Date | undefined) => boolean | void) | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -510,8 +511,12 @@ export function DateTimePickerRootBase<
     [required],
   )
 
+  const valueChangeVetoedRef = useRef(false)
+
   const handleDraftValueChange = useCallback((nextDraft: DateTimeDraft) => {
-    callbackRefs.current.onValueChange?.(nextDraft.resolvedDate)
+    const result = callbackRefs.current.onValueChange?.(nextDraft.resolvedDate)
+    valueChangeVetoedRef.current = result === false
+    return result
   }, [])
 
   const handleDraftCancel = useCallback(
@@ -569,8 +574,6 @@ export function DateTimePickerRootBase<
       format: formatDateTime,
       formatTime: timeFmt.format,
       formatSegment: timeFmt.formatSegment,
-      getNow,
-      onInvalidInput,
       scrollBodyAdapter,
       triggerAdapter,
       componentName,
@@ -587,7 +590,6 @@ export function DateTimePickerRootBase<
       dstDisambiguation,
       formValueFormat,
       formatDateTime,
-      getNow,
       granularity,
       hourStep,
       id,
@@ -597,7 +599,6 @@ export function DateTimePickerRootBase<
       minDateTime,
       minTime,
       minuteStep,
-      onInvalidInput,
       readOnly,
       required,
       resolvedTimeZone,
@@ -651,27 +652,24 @@ export function DateTimePickerRootBase<
     >
       <DateTimePickerBaseInner
         staticConfig={staticConfig}
-        monthState={{
-          month: activeMonth,
-          defaultMonth,
-          setMonth: handleMonthChange,
-        }}
-        formConfig={{
-          isControlled,
-          defaultValueDraft: defaultValueDraft ?? EMPTY_DATETIME_DRAFT,
-          onValueChange,
-          name,
-          form,
-          inputRef,
-        }}
-        lifecycle={{
-          onDaySelect,
-          onApplyCountChange,
-          setOpenImperative: openState.setOpenImperative,
-          setIntentMemory,
-          bindFlushOnOpen,
-          bindResetColumnGoal,
-        }}
+        getNow={getNow}
+        onInvalidInput={onInvalidInput}
+        month={activeMonth}
+        defaultMonth={defaultMonth}
+        setMonth={handleMonthChange}
+        isControlled={isControlled}
+        defaultValueDraft={defaultValueDraft ?? EMPTY_DATETIME_DRAFT}
+        onValueChange={onValueChange}
+        valueChangeVetoedRef={valueChangeVetoedRef}
+        name={name}
+        form={form}
+        inputRef={inputRef}
+        onDaySelect={onDaySelect}
+        onApplyCountChange={onApplyCountChange}
+        setOpenImperative={openState.setOpenImperative}
+        setIntentMemory={setIntentMemory}
+        bindFlushOnOpen={bindFlushOnOpen}
+        bindResetColumnGoal={bindResetColumnGoal}
       >
         {children}
       </DateTimePickerBaseInner>

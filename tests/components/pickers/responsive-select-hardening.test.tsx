@@ -1,5 +1,6 @@
-import { useRef, useState } from "react"
+import { Profiler, useRef, useState } from "react"
 import { Field } from "@base-ui/react/field"
+import type { Select as SelectPrimitive } from "@base-ui/react/select"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -673,5 +674,484 @@ describe("ResponsiveSelect hardening (#212)", () => {
 
       await view.unmount()
     }
+  })
+
+  it("paints an opaque bg-popover background on native desktop staged ResponsiveSelectFooter (#236)", async () => {
+    await page.viewport(1280, 800)
+    const manyItems = Array.from({ length: 24 }, (_, idx) => ({
+      value: `region-${idx}`,
+      label: `Cluster Region ${idx + 1}`,
+    }))
+
+    const view = await render(
+      <main className="p-8">
+        <ResponsiveSelect
+          responsive={THREE_WAY_MAP}
+          commitMode="staged"
+          multiple
+          items={manyItems}
+          defaultValue={["region-0"]}
+        >
+          <ResponsiveSelectTrigger
+            data-testid="opaque-footer-trigger"
+            aria-label="Clusters"
+          >
+            <ResponsiveSelectValue placeholder="Choose clusters" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectGroup>
+              {manyItems.map((item) => (
+                <ResponsiveSelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </ResponsiveSelectItem>
+              ))}
+            </ResponsiveSelectGroup>
+            <ResponsiveSelectFooter>
+              <ResponsiveSelectCancel />
+              <ResponsiveSelectApply />
+            </ResponsiveSelectFooter>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </main>,
+    )
+
+    const trigger = page.getByTestId("opaque-footer-trigger")
+    await expect.element(trigger).toHaveAttribute("data-surface", "select")
+    await trigger.click()
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+
+    const popup = document.querySelector<HTMLElement>(
+      '[data-slot="select-content"]',
+    )!
+    const footer = document.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-footer"]',
+    )!
+    expect(popup).not.toBeNull()
+    expect(footer).not.toBeNull()
+
+    const popupBg = getComputedStyle(popup).backgroundColor
+    const footerBg = getComputedStyle(footer).backgroundColor
+    expect(footerBg).not.toBe("rgba(0, 0, 0, 0)")
+    expect(footerBg).not.toBe("transparent")
+    expect(footerBg).toBe(popupBg)
+    expect(getComputedStyle(footer).position).toBe("sticky")
+
+    await view.unmount()
+  })
+
+  it("maintains 0px adapted trigger geometry parity with native SelectTrigger across Breakpoints and sizes, and aligns SelectTriggerState on Drawer/Sheet (#236)", async () => {
+    const view = await render(
+      <main className="flex flex-col gap-4 p-8">
+        <ResponsiveSelect
+          responsive={THREE_WAY_MAP}
+          items={REGIONS}
+          defaultValue="eu-west"
+        >
+          <ResponsiveSelectTrigger
+            data-testid="geo-default"
+            size="default"
+            aria-label="Default trigger"
+          >
+            <ResponsiveSelectValue placeholder="Choose region" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectGroup>
+              {REGIONS.map((item) => (
+                <ResponsiveSelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </ResponsiveSelectItem>
+              ))}
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+
+        <ResponsiveSelect
+          responsive={THREE_WAY_MAP}
+          items={REGIONS}
+          defaultValue="eu-west"
+        >
+          <ResponsiveSelectTrigger
+            data-testid="geo-sm"
+            size="sm"
+            aria-label="Small trigger"
+          >
+            <ResponsiveSelectValue placeholder="Choose region" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectGroup>
+              {REGIONS.map((item) => (
+                <ResponsiveSelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </ResponsiveSelectItem>
+              ))}
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </main>,
+    )
+
+    const measure = async (width: number, surface: string) => {
+      await page.viewport(width, 800)
+      const defEl = page.getByTestId("geo-default")
+      const smEl = page.getByTestId("geo-sm")
+      await expect.element(defEl).toHaveAttribute("data-surface", surface)
+      await expect.element(smEl).toHaveAttribute("data-surface", surface)
+      await nextFrames(2)
+      const defRect = defEl.element().getBoundingClientRect()
+      const smRect = smEl.element().getBoundingClientRect()
+      return {
+        def: { width: defRect.width, height: defRect.height },
+        sm: { width: smRect.width, height: smRect.height },
+      }
+    }
+
+    const nativeGeo = await measure(1280, "select")
+    const sheetGeo = await measure(700, "sheet")
+    const drawerGeo = await measure(390, "drawer")
+
+    for (const adapted of [sheetGeo, drawerGeo]) {
+      expect(Math.abs(adapted.def.height - nativeGeo.def.height)).toBe(0)
+      expect(Math.abs(adapted.def.width - nativeGeo.def.width)).toBe(0)
+      expect(Math.abs(adapted.sm.height - nativeGeo.sm.height)).toBe(0)
+      expect(Math.abs(adapted.sm.width - nativeGeo.sm.width)).toBe(0)
+    }
+    await view.unmount()
+
+    // SelectTriggerState parity on Drawer and Sheet for style(state) and render(props, state)
+    for (const { width, surface } of [
+      { width: 390, surface: "drawer" },
+      { width: 700, surface: "sheet" },
+    ] as const) {
+      await page.viewport(width, 800)
+      const styleStates: SelectPrimitive.Trigger.State[] = []
+      const renderStates: SelectPrimitive.Trigger.State[] = []
+
+      const stateView = await render(
+        <main className="p-6">
+          <ResponsiveSelect
+            responsive={THREE_WAY_MAP}
+            items={REGIONS}
+            defaultValue="eu-west"
+          >
+            <ResponsiveSelectTrigger
+              data-testid={`state-trigger-${surface}`}
+              aria-label="State trigger"
+              style={(state) => {
+                styleStates.push(state)
+                return { outlineOffset: state.open ? "4px" : "2px" }
+              }}
+              render={(props, state) => {
+                renderStates.push(state)
+                return <button {...props} />
+              }}
+            >
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectGroup>
+                {REGIONS.map((item) => (
+                  <ResponsiveSelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </ResponsiveSelectItem>
+                ))}
+              </ResponsiveSelectGroup>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </main>,
+      )
+
+      const trigger = page.getByTestId(`state-trigger-${surface}`)
+      await expect.element(trigger).toHaveAttribute("data-surface", surface)
+
+      const closedStyle = styleStates.at(-1)!
+      const closedRender = renderStates.at(-1)!
+      expect(closedStyle).toEqual({
+        open: false,
+        disabled: false,
+        readOnly: false,
+        popupSide: null,
+        value: "eu-west",
+        placeholder: false,
+        valid: null,
+        touched: false,
+        dirty: false,
+        filled: true,
+        focused: false,
+      })
+      expect(closedRender).toEqual(closedStyle)
+      expect((trigger.element() as HTMLElement).style.outlineOffset).toBe("2px")
+
+      await trigger.click()
+      await expect.element(page.getByRole("listbox")).toBeVisible()
+      const openStyle = styleStates.at(-1)!
+      const openRender = renderStates.at(-1)!
+      expect(openStyle.open).toBe(true)
+      expect(openStyle.popupSide).toBeNull()
+      expect(openStyle.value).toBe("eu-west")
+      expect(openRender).toEqual(openStyle)
+      expect((trigger.element() as HTMLElement).style.outlineOffset).toBe("4px")
+
+      await userEvent.keyboard("{Escape}")
+      await stateView.unmount()
+    }
+  })
+
+  it("re-renders only affected AdaptedSelectItem rows when toggling staged selections on Drawer and Sheet (#236)", async () => {
+    const items = Array.from({ length: 8 }, (_, idx) => ({
+      value: `opt-${idx}`,
+      label: `Option ${idx}`,
+    }))
+
+    for (const { width, surface } of [
+      { width: 390, surface: "drawer" },
+      { width: 700, surface: "sheet" },
+    ] as const) {
+      await page.viewport(width, 844)
+      const renderCounts = new Map<string, number>()
+
+      const view = await render(
+        <main className="p-4">
+          <ResponsiveSelect
+            responsive={THREE_WAY_MAP}
+            multiple
+            commitMode="staged"
+            items={items}
+            defaultValue={["opt-0"]}
+          >
+            <ResponsiveSelectTrigger
+              data-testid={`memo-trigger-${surface}`}
+              aria-label="Options"
+            >
+              <ResponsiveSelectValue placeholder="Choose options" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectGroup>
+                {items.map((item) => (
+                  <Profiler
+                    key={item.value}
+                    id={item.value}
+                    onRender={(id) => {
+                      renderCounts.set(id, (renderCounts.get(id) ?? 0) + 1)
+                    }}
+                  >
+                    <ResponsiveSelectItem value={item.value}>
+                      {item.label}
+                    </ResponsiveSelectItem>
+                  </Profiler>
+                ))}
+              </ResponsiveSelectGroup>
+              <ResponsiveSelectFooter>
+                <ResponsiveSelectCancel />
+                <ResponsiveSelectApply />
+              </ResponsiveSelectFooter>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </main>,
+      )
+
+      const trigger = page.getByTestId(`memo-trigger-${surface}`)
+      await expect.element(trigger).toHaveAttribute("data-surface", surface)
+      await trigger.click()
+      await expect.element(page.getByRole("listbox")).toBeVisible()
+      await nextFrames(2)
+
+      // Click opt-4 once so it is active, then reset counters and toggle opt-4 again
+      await page.getByRole("option", { name: "Option 4" }).click()
+      await nextFrames(2)
+      renderCounts.clear()
+
+      await page.getByRole("option", { name: "Option 4" }).click()
+      await nextFrames(2)
+      expect(renderCounts.get("opt-4") ?? 0).toBeGreaterThanOrEqual(1)
+      for (const item of items) {
+        if (item.value !== "opt-4") {
+          expect(renderCounts.get(item.value) ?? 0).toBe(0)
+        }
+      }
+
+      // Now click opt-2 (opt-4 loses active highlight, opt-2 gains active + selection) -> other 6 stay untouched
+      renderCounts.clear()
+      await page.getByRole("option", { name: "Option 2" }).click()
+      await nextFrames(2)
+      expect(renderCounts.get("opt-2") ?? 0).toBeGreaterThanOrEqual(1)
+      for (const item of items) {
+        if (item.value !== "opt-2" && item.value !== "opt-4") {
+          expect(renderCounts.get(item.value) ?? 0).toBe(0)
+        }
+      }
+
+      await view.unmount()
+    }
+  })
+
+  it("handles explicit empty-string option, Record object values, conditional Sheet header pe-8, and AdaptedListbox IME guards (#236)", async () => {
+    // 1. Conditional Sheet header pe-8 based on showCloseButton
+    await page.viewport(700, 844)
+    for (const showCloseButton of [true, false] as const) {
+      const sheetView = await render(
+        <main className="p-4">
+          <ResponsiveSelect
+            responsive={THREE_WAY_MAP}
+            defaultOpen
+            items={REGIONS}
+            defaultValue="eu-west"
+          >
+            <ResponsiveSelectTrigger aria-label="Region">
+              <ResponsiveSelectValue placeholder="Choose" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent showCloseButton={showCloseButton}>
+              <ResponsiveSelectHeader data-testid="sheet-hdr">
+                <ResponsiveSelectTitle>Choose region</ResponsiveSelectTitle>
+              </ResponsiveSelectHeader>
+              <ResponsiveSelectGroup>
+                {REGIONS.map((item) => (
+                  <ResponsiveSelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </ResponsiveSelectItem>
+                ))}
+              </ResponsiveSelectGroup>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </main>,
+      )
+
+      const header = page.getByTestId("sheet-hdr").element() as HTMLElement
+      const innerWrapper = header.firstElementChild as HTMLElement
+      expect(innerWrapper).not.toBeNull()
+      if (showCloseButton) {
+        expect(innerWrapper.className).toContain("pe-8")
+      } else {
+        expect(innerWrapper.className).not.toContain("pe-8")
+      }
+      await sheetView.unmount()
+    }
+
+    // 2. Explicit "" option and Record object value lookup in browser
+    const emptyItems = [
+      { value: "", label: "All regions" },
+      { value: "eu-west", label: "EU West" },
+    ] as const
+    await page.viewport(1280, 800)
+    const valView = await render(
+      <main className="flex flex-col gap-4 p-4">
+        <ResponsiveSelect
+          responsive={THREE_WAY_MAP}
+          items={emptyItems}
+          defaultValue=""
+        >
+          <ResponsiveSelectTrigger
+            data-testid="empty-str-trigger"
+            aria-label="Empty value select"
+          >
+            <ResponsiveSelectValue placeholder="Choose region" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectGroup>
+              {emptyItems.map((item) => (
+                <ResponsiveSelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </ResponsiveSelectItem>
+              ))}
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+
+        <ResponsiveSelect<{ value: string }>
+          responsive={{ base: "drawer" }}
+          items={{ "eu-west": "EU West" }}
+          defaultValue={{ value: "eu-west" }}
+        >
+          <ResponsiveSelectTrigger
+            data-testid="record-obj-trigger"
+            aria-label="Record object select"
+          >
+            <ResponsiveSelectValue placeholder="Choose region" />
+          </ResponsiveSelectTrigger>
+        </ResponsiveSelect>
+      </main>,
+    )
+
+    const emptyTrigger = page.getByTestId("empty-str-trigger").element()
+    expect(
+      emptyTrigger.querySelector('[data-slot="select-value"]')?.textContent,
+    ).toBe("All regions")
+    expect(emptyTrigger.hasAttribute("data-placeholder")).toBe(false)
+
+    const recordObjTrigger = page.getByTestId("record-obj-trigger").element()
+    expect(
+      recordObjTrigger.querySelector('[data-slot="select-value"]')?.textContent,
+    ).toBe("EU West")
+    await valView.unmount()
+
+    // 3. AdaptedListbox IME composition guard (isComposing and keyCode === 229)
+    await page.viewport(390, 844)
+    const onValueChange = vi.fn()
+    const imeView = await render(
+      <main className="p-4">
+        <ResponsiveSelect
+          responsive={THREE_WAY_MAP}
+          items={REGIONS}
+          defaultValue="us-east"
+          onValueChange={onValueChange}
+        >
+          <ResponsiveSelectTrigger
+            data-testid="ime-trigger"
+            aria-label="IME region"
+          >
+            <ResponsiveSelectValue placeholder="Choose region" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectGroup>
+              {REGIONS.map((item) => (
+                <ResponsiveSelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </ResponsiveSelectItem>
+              ))}
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </main>,
+    )
+
+    const imeTrigger = page.getByTestId("ime-trigger").element() as HTMLElement
+    imeTrigger.focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+    await expect
+      .poll(() => document.activeElement?.textContent?.trim(), {
+        timeout: 2000,
+      })
+      .toBe("US East")
+
+    const activeOption = document.activeElement as HTMLElement
+    const composingTypeahead = new KeyboardEvent("keydown", {
+      key: "t",
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    })
+    activeOption.dispatchEvent(composingTypeahead)
+    expect(composingTypeahead.defaultPrevented).toBe(false)
+    expect(document.activeElement?.textContent?.trim()).toBe("US East")
+
+    const keyCode229Enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(keyCode229Enter, "keyCode", { value: 229 })
+    activeOption.dispatchEvent(keyCode229Enter)
+    expect(keyCode229Enter.defaultPrevented).toBe(false)
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Normal non-IME typeahead still moves focus to Tokyo
+    await userEvent.keyboard("t")
+    await expect
+      .poll(() => document.activeElement?.textContent?.trim(), {
+        timeout: 2000,
+      })
+      .toBe("Tokyo")
+
+    await imeView.unmount()
   })
 })

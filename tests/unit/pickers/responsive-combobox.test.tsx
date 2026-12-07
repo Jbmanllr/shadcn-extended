@@ -152,7 +152,12 @@ describe("ResponsiveCombobox SSR", () => {
 
   it("renders ResponsiveComboboxDemo cleanly on the server", () => {
     const html = renderToString(<ResponsiveComboboxDemo />)
+    expect(html).toContain("<form")
     expect(html).toContain("Next.js")
+    expect(html).toContain("EU Central (Frankfurt)")
+    expect(html).toContain("Production lock (read-only)")
+    expect(html).toContain("Legacy target (disabled)")
+    expect(html).not.toContain("...")
   })
 })
 
@@ -546,7 +551,7 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(html).toContain('aria-label="Frameworks: Add frameworks..."')
   })
 
-  it("forwards aria-required and data-required across triggers and inputs including staged native mode", () => {
+  it("emits data-required across all triggers/inputs and role-gates aria-required on button triggers (native input keeps aria-required)", () => {
     for (const surface of ["combobox", "drawer", "sheet"] as const) {
       const inputHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
@@ -562,8 +567,12 @@ describe("ResponsiveCombobox audit fixes", () => {
         </ResponsiveProvider>,
       )
 
-      expect(inputHtml).toContain('aria-required="true"')
       expect(inputHtml).toContain('data-required=""')
+      if (surface === "combobox") {
+        expect(inputHtml).toContain('aria-required="true"')
+      } else {
+        expect(inputHtml).not.toContain("aria-required=")
+      }
 
       const triggerHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
@@ -581,8 +590,8 @@ describe("ResponsiveCombobox audit fixes", () => {
         </ResponsiveProvider>,
       )
 
-      expect(triggerHtml).toContain('aria-required="true"')
       expect(triggerHtml).toContain('data-required=""')
+      expect(triggerHtml).not.toContain("aria-required=")
 
       const chipsHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
@@ -601,9 +610,70 @@ describe("ResponsiveCombobox audit fixes", () => {
         </ResponsiveProvider>,
       )
 
-      expect(chipsHtml).toContain('aria-required="true"')
       expect(chipsHtml).toContain('data-required=""')
+      if (surface === "combobox") {
+        expect(chipsHtml).toContain('aria-required="true"')
+      } else {
+        expect(chipsHtml).not.toContain("aria-required=")
+      }
     }
+
+    // Allowed WAI-ARIA role (`combobox`) or explicit `aria-required` opt-in emits `aria-required="true"` on button triggers
+    const roleGatedTriggerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          required
+          name="framework"
+          responsive={{ base: "drawer" }}
+        >
+          <ResponsiveComboboxTrigger role="combobox">
+            <ResponsiveComboboxValue placeholder="Pick" />
+          </ResponsiveComboboxTrigger>
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(roleGatedTriggerHtml).toContain('aria-required="true"')
+    expect(roleGatedTriggerHtml).toContain('data-required=""')
+
+    const explicitInputTriggerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          required
+          name="framework"
+          responsive={{ base: "drawer" }}
+        >
+          <ResponsiveComboboxInput
+            placeholder="Pick framework"
+            aria-required={true}
+          />
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(explicitInputTriggerHtml).toContain('aria-required="true"')
+    expect(explicitInputTriggerHtml).toContain('data-required=""')
+
+    const roleGatedChipsHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          required
+          name="frameworks"
+          responsive={{ base: "sheet" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxChipsInput
+              placeholder="Add..."
+              role="combobox"
+            />
+          </ResponsiveComboboxChips>
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(roleGatedChipsHtml).toContain('aria-required="true"')
+    expect(roleGatedChipsHtml).toContain('data-required=""')
   })
 
   it("inherits Field.Root name, disabled, invalid, and label on adapted and staged surfaces with stock PickerCommittedFormProxy and isolated InputGroupInput", () => {
@@ -959,5 +1029,133 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(html).not.toMatch(
       /\b(text-left|pr-8|pr-9|right-2|pr-0\.5)\b|-ml-0\.5/,
     )
+  })
+
+  it("cancels escape-key onOpenChange when underlying event reports isComposing or keyCode === 229", () => {
+    const onOpenChange = vi.fn()
+    const holder: {
+      onOpenChange:
+        | ReturnType<typeof useResponsiveOverlay>["actions"]["onOpenChange"]
+        | null
+    } = { onOpenChange: null }
+
+    function Probe() {
+      const overlay = useResponsiveOverlay()
+      holder.onOpenChange = overlay.actions.onOpenChange
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          open={true}
+          onOpenChange={onOpenChange}
+          responsive={{ base: "drawer" }}
+        >
+          <Probe />
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+
+    // WebKit CJK IME gap: isComposing === false, keyCode === 229
+    const webkitImeDetails = createOverlayChangeEventDetails({
+      reason: "escape-key",
+      event: { isComposing: false, keyCode: 229 } as unknown as Event,
+    })
+    holder.onOpenChange?.(false, webkitImeDetails)
+    expect(webkitImeDetails.isCanceled).toBe(true)
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // Standard IME: isComposing === true
+    const composingDetails = createOverlayChangeEventDetails({
+      reason: "escape-key",
+      event: { isComposing: true, keyCode: 27 } as unknown as Event,
+    })
+    holder.onOpenChange?.(false, composingDetails)
+    expect(composingDetails.isCanceled).toBe(true)
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // Normal Escape passes through
+    const normalEscapeDetails = createOverlayChangeEventDetails({
+      reason: "escape-key",
+      event: { isComposing: false, keyCode: 27 } as unknown as Event,
+    })
+    holder.onOpenChange?.(false, normalEscapeDetails)
+    expect(normalEscapeDetails.isCanceled).toBe(false)
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+  })
+
+  it("uses Unicode ellipsis placeholders, coarse 44px classes on native items and icon buttons, and :has(:focus-visible) on Chips", () => {
+    const adaptedHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          responsive={{ base: "drawer" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxChipsInput />
+          </ResponsiveComboboxChips>
+          <ResponsiveComboboxSearch />
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(adaptedHtml).toContain('placeholder="Search…"')
+    expect(adaptedHtml).toContain("Add…")
+    expect(adaptedHtml).not.toContain('placeholder="Search..."')
+    expect(adaptedHtml).not.toContain("Add...")
+
+    const nativeHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          defaultValue="vite"
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxInput showTrigger showClear />
+          <ResponsiveComboboxList>
+            <ResponsiveComboboxItem value="vite">Vite</ResponsiveComboboxItem>
+          </ResponsiveComboboxList>
+        </ResponsiveCombobox>
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          defaultValue={["vite"]}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxChipsInput />
+          </ResponsiveComboboxChips>
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+
+    const itemTag =
+      nativeHtml.match(/<div[^>]*data-slot="combobox-item"[^>]*>/)?.[0] ?? ""
+    expect(itemTag).toContain("any-pointer-coarse:min-h-11")
+
+    const triggerBtnTag =
+      nativeHtml.match(/<button[^>]*aria-label="Toggle options"[^>]*>/)?.[0] ??
+      ""
+    expect(triggerBtnTag).toContain("after:min-h-11")
+    expect(triggerBtnTag).toContain("after:min-w-11")
+    expect(triggerBtnTag).toContain(
+      "any-pointer-coarse:after:content-[&#x27;&#x27;]",
+    )
+
+    const clearBtnTag =
+      nativeHtml.match(/<button[^>]*data-slot="combobox-clear"[^>]*>/)?.[0] ??
+      ""
+    expect(clearBtnTag).toContain("after:min-h-11")
+    expect(clearBtnTag).toContain("after:min-w-11")
+    expect(clearBtnTag).toContain(
+      "any-pointer-coarse:after:content-[&#x27;&#x27;]",
+    )
+
+    const chipsTag =
+      nativeHtml.match(/<div[^>]*data-slot="combobox-chips"[^>]*>/)?.[0] ?? ""
+    expect(chipsTag).toContain("has-focus-visible:ring-3")
+    expect(chipsTag).not.toContain("focus-within:ring-3")
   })
 })

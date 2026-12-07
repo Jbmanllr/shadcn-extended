@@ -16,11 +16,13 @@ import {
   ResponsiveNavigationMenuDrilldown,
   ResponsiveNavigationMenuFooter,
   ResponsiveNavigationMenuHeader,
+  ResponsiveNavigationMenuIndicator,
   ResponsiveNavigationMenuItem,
   ResponsiveNavigationMenuLink,
   ResponsiveNavigationMenuList,
   ResponsiveNavigationMenuMobileTrigger,
   ResponsiveNavigationMenuPanel,
+  ResponsiveNavigationMenuPositioner,
   ResponsiveNavigationMenuTitle,
   ResponsiveNavigationMenuTrigger,
 } from "@/components/ui/responsive-navigation-menu"
@@ -101,11 +103,12 @@ export function ResponsiveNavigationMenuDemo() {
                 Explore product areas, guides, and pricing.
               </ResponsiveNavigationMenuDescription>
             </ResponsiveNavigationMenuHeader>
-            <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuList indicator>
               <ResponsiveNavigationMenuItem value="products">
                 <ResponsiveNavigationMenuTrigger>
                   Products
                 </ResponsiveNavigationMenuTrigger>
+                <ResponsiveNavigationMenuIndicator />
                 <ResponsiveNavigationMenuContent>
                   <div className="grid w-full gap-2 p-2 md:w-80">
                     <DemoMenuRouteLink
@@ -166,6 +169,7 @@ export function ResponsiveNavigationMenuDemo() {
               </Button>
             </ResponsiveNavigationMenuFooter>
           </ResponsiveNavigationMenuPanel>
+          <ResponsiveNavigationMenuPositioner align="start" sideOffset={8} />
         </ResponsiveNavigationMenu>
       </div>
 
@@ -254,6 +258,63 @@ export function ResponsiveNavigationMenuDemo() {
             </ResponsiveNavigationMenuFooter>
           </ResponsiveNavigationMenuPanel>
         </ResponsiveNavigationMenuDrilldown>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <p className="text-xs font-medium text-muted-foreground">
+          Vertical orientation (stacked items on desktop with custom positioner
+          viewport)
+        </p>
+        <ResponsiveNavigationMenu
+          aria-label="Vertical sections"
+          orientation="vertical"
+          responsive={THREE_WAY_RESPONSIVE}
+          className="md:max-w-56"
+        >
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" size="sm" />}
+          >
+            <MenuIcon data-icon="inline-start" aria-hidden="true" />
+            Vertical Menu
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuPanel>
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem value="guides">
+                <ResponsiveNavigationMenuTrigger>
+                  Guides
+                </ResponsiveNavigationMenuTrigger>
+                <ResponsiveNavigationMenuContent>
+                  <div className="flex w-full flex-col gap-1 p-2 md:w-64">
+                    <DemoMenuRouteLink
+                      to="/guides/getting-started"
+                      activeRoute={activeRoute}
+                      onNavigate={setActiveRoute}
+                    >
+                      Getting Started
+                    </DemoMenuRouteLink>
+                    <DemoMenuRouteLink
+                      to="/guides/theming"
+                      activeRoute={activeRoute}
+                      onNavigate={setActiveRoute}
+                    >
+                      Theming
+                    </DemoMenuRouteLink>
+                  </div>
+                </ResponsiveNavigationMenuContent>
+              </ResponsiveNavigationMenuItem>
+              <ResponsiveNavigationMenuItem>
+                <DemoMenuRouteLink
+                  to="/guides/accessibility"
+                  activeRoute={activeRoute}
+                  onNavigate={setActiveRoute}
+                >
+                  Accessibility
+                </DemoMenuRouteLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenuPanel>
+          <ResponsiveNavigationMenuPositioner side="right" align="start" />
+        </ResponsiveNavigationMenu>
       </div>
 
       <p className="text-xs text-muted-foreground">

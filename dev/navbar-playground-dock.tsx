@@ -4,6 +4,7 @@ import {
   useCallback,
   useId,
   useMemo,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react"
@@ -413,6 +414,54 @@ export interface PlaygroundControlDockProps {
   readonly onResetCounters: () => void
 }
 
+function getDocumentDirectionSnapshot(): "ltr" | "rtl" {
+  if (typeof document === "undefined") {
+    return "ltr"
+  }
+  const attr =
+    document.body?.getAttribute("dir") ??
+    document.documentElement.getAttribute("dir")
+  if (attr === "rtl") {
+    return "rtl"
+  }
+  if (attr === "ltr") {
+    return "ltr"
+  }
+  if (typeof window !== "undefined") {
+    return window.getComputedStyle(document.documentElement).direction === "rtl"
+      ? "rtl"
+      : "ltr"
+  }
+  return "ltr"
+}
+
+function getDocumentDirectionServerSnapshot(): "ltr" | "rtl" {
+  return "ltr"
+}
+
+function subscribeDocumentDirection(onStoreChange: () => void): () => void {
+  if (
+    typeof document === "undefined" ||
+    typeof MutationObserver === "undefined"
+  ) {
+    return () => {}
+  }
+  const observer = new MutationObserver(onStoreChange)
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["dir"],
+  })
+  if (document.body !== null) {
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["dir"],
+    })
+  }
+  return () => {
+    observer.disconnect()
+  }
+}
+
 export function PlaygroundControlDock({
   mode,
   onModeChange,
@@ -435,7 +484,16 @@ export function PlaygroundControlDock({
 }: PlaygroundControlDockProps) {
   const dockPanelId = useId()
   const layout = useNavbarLayout()
-  const corner = getPlaygroundDockCorner(layout.edge)
+  const dir = useSyncExternalStore(
+    subscribeDocumentDirection,
+    getDocumentDirectionSnapshot,
+    getDocumentDirectionServerSnapshot,
+  )
+  const corner = getPlaygroundDockCorner(layout.edge, {
+    dir,
+    flow: layout.flow,
+    isCustomScrollContainer: layout.isCustomScrollContainer,
+  })
   const scenarioOptions = useMemo(
     () =>
       scenarioCatalog.map((item) => ({ value: item.id, label: item.title })),
@@ -484,6 +542,8 @@ export function PlaygroundControlDock({
         corner === "top-right" &&
           "top-[calc(1rem+var(--navbar-offset-top,0px))] right-4 flex-col-reverse items-end",
         corner === "bottom-left" && "bottom-4 left-4 flex-col items-start",
+        corner === "top-left" &&
+          "top-[calc(1rem+var(--navbar-offset-top,0px))] left-4 flex-col-reverse items-start",
       )}
     >
       {dockOpen ? (

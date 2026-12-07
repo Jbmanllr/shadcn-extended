@@ -405,12 +405,135 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(clampedHigh).toContain('data-segments="24"')
   })
 
+  it("falls back to safe defaults when given NaN or infinite strokeWidth or segments", () => {
+    for (const invalid of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      const ringHtml = renderToString(
+        <ScrollProgressRing strokeWidth={invalid} />,
+      )
+      expect(ringHtml).not.toContain("NaN")
+      expect(ringHtml).not.toContain("Infinity")
+      expect(ringHtml).toContain('stroke-width="3"')
+      expect(ringHtml).toContain('r="18.5"')
+
+      const segmentsHtml = renderToString(
+        <ScrollProgressSegments segments={invalid} />,
+      )
+      expect(segmentsHtml).toContain('data-segments="5"')
+      expect(
+        segmentsHtml.match(/data-slot="scroll-progress-segment"/g),
+      ).toHaveLength(5)
+    }
+  })
+
+  it("applies edge-appropriate safe-area insets on fixed ScrollProgressBar and ScrollProgressSegments while preserving className overrides", () => {
+    const expectedByEdge = {
+      top: [
+        "top-[env(safe-area-inset-top,0px)]",
+        "left-[env(safe-area-inset-left,0px)]",
+        "right-[env(safe-area-inset-right,0px)]",
+      ],
+      bottom: [
+        "bottom-[env(safe-area-inset-bottom,0px)]",
+        "left-[env(safe-area-inset-left,0px)]",
+        "right-[env(safe-area-inset-right,0px)]",
+      ],
+      left: [
+        "left-[env(safe-area-inset-left,0px)]",
+        "top-[env(safe-area-inset-top,0px)]",
+        "bottom-[env(safe-area-inset-bottom,0px)]",
+      ],
+      right: [
+        "right-[env(safe-area-inset-right,0px)]",
+        "top-[env(safe-area-inset-top,0px)]",
+        "bottom-[env(safe-area-inset-bottom,0px)]",
+      ],
+    } as const
+
+    for (const edge of ["top", "bottom", "left", "right"] as const) {
+      const barHtml = renderToString(
+        <ScrollProgressBar edge={edge} position="fixed" />,
+      )
+      const segmentsHtml = renderToString(
+        <ScrollProgressSegments edge={edge} position="fixed" />,
+      )
+      for (const token of expectedByEdge[edge]) {
+        expect(barHtml).toContain(token)
+        expect(segmentsHtml).toContain(token)
+      }
+    }
+
+    // Consumer className override replaces the default safe-area edge offset cleanly via cn()
+    const overriddenBar = renderToString(
+      <ScrollProgressBar edge="top" position="fixed" className="top-14" />,
+    )
+    expect(overriddenBar).toContain("top-14")
+    expect(overriddenBar).not.toContain("top-[env(safe-area-inset-top,0px)]")
+
+    const overriddenSegments = renderToString(
+      <ScrollProgressSegments
+        edge="bottom"
+        position="fixed"
+        className="inset-x-4 bottom-6"
+      />,
+    )
+    expect(overriddenSegments).toContain("bottom-6")
+    expect(overriddenSegments).toContain("inset-x-4")
+    expect(overriddenSegments).not.toContain(
+      "bottom-[env(safe-area-inset-bottom,0px)]",
+    )
+    expect(overriddenSegments).not.toContain(
+      "left-[env(safe-area-inset-left,0px)]",
+    )
+    expect(overriddenSegments).not.toContain(
+      "right-[env(safe-area-inset-right,0px)]",
+    )
+  })
+
+  it("applies touch-manipulation and coarse-pointer 44x44 hit-area expansion only on interactive ScrollProgressRing while preserving visual diameter", () => {
+    const interactiveSmallHtml = renderToString(
+      <ScrollProgressRing size="sm" onClick={() => {}} aria-label="Back to top">
+        Top
+      </ScrollProgressRing>,
+    )
+    const interactiveRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        interactiveSmallHtml,
+      )?.[0]
+    expect(interactiveRoot).toBeDefined()
+    expect(interactiveRoot).toContain("size-9")
+    expect(interactiveRoot).toContain("touch-manipulation")
+    expect(interactiveRoot).toContain("pointer-coarse:after:min-h-11")
+    expect(interactiveRoot).toContain("pointer-coarse:after:min-w-11")
+
+    const passiveSmallHtml = renderToString(
+      <ScrollProgressRing size="sm" aria-label="Reading ring" />,
+    )
+    const passiveRoot = /<div [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+      passiveSmallHtml,
+    )?.[0]
+    expect(passiveRoot).toBeDefined()
+    expect(passiveRoot).toContain("size-9")
+    expect(passiveRoot).not.toContain("touch-manipulation")
+    expect(passiveRoot).not.toContain("pointer-coarse:after:min-h-11")
+  })
+
   it("renders ScrollProgressDemo deterministically on SSR", () => {
     const html = renderToString(<ScrollProgressDemo />)
     expect(html).toContain('data-slot="scroll-progress-bar"')
     expect(html).toContain('data-slot="scroll-progress-ring"')
     expect(html).toContain('data-slot="scroll-progress-segments"')
     expect(html).toContain('data-slot="scroll-progress-value"')
+    expect(html).toContain('aria-label="Scroll progress edge"')
+    expect(html).toContain('aria-label="Scroll progress semantics"')
+    expect(html).toContain('aria-label="Scroll progress range"')
+    expect(html).toContain('aria-label="Scroll progress format"')
+    expect(html).toContain('data-slot="scroll-progress-demo-telemetry"')
+    expect(html).toContain("<h4")
+    expect(html).not.toMatch(/<h[1-3][\s>]/)
     const backToTopBtn =
       /<button [^>]*aria-label="Scroll preview to top"[^>]*>/.exec(html)?.[0]
     expect(backToTopBtn).toBeDefined()

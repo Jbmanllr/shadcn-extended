@@ -228,6 +228,12 @@ interface FakeEnvironment {
   readonly getObservedResizeTargets: () => readonly unknown[]
   readonly getLastMutationOptions: () => MutationObserverInit | null
   readonly getPendingRafCount: () => number
+  readonly getObserverCounts: () => {
+    readonly resizeConstructed: number
+    readonly resizeDisconnected: number
+    readonly mutationConstructed: number
+    readonly mutationDisconnected: number
+  }
 }
 
 function installFakeDomEnvironment(): FakeEnvironment {
@@ -237,6 +243,10 @@ function installFakeDomEnvironment(): FakeEnvironment {
   const mutationCallbacks: Array<() => void> = []
   const observedResizeTargets = new Set<unknown>()
   let lastMutationOptions: MutationObserverInit | null = null
+  let resizeConstructed = 0
+  let resizeDisconnected = 0
+  let mutationConstructed = 0
+  let mutationDisconnected = 0
 
   let resolveFontsPromise: (() => void) | null = null
   const fontsReady = new Promise<void>((resolve) => {
@@ -262,6 +272,7 @@ function installFakeDomEnvironment(): FakeEnvironment {
   class FakeResizeObserver {
     private readonly callback: () => void
     constructor(callback: () => void) {
+      resizeConstructed += 1
       this.callback = callback
       resizeCallbacks.push(callback)
     }
@@ -272,6 +283,7 @@ function installFakeDomEnvironment(): FakeEnvironment {
       observedResizeTargets.delete(target)
     }
     disconnect(): void {
+      resizeDisconnected += 1
       observedResizeTargets.clear()
       const idx = resizeCallbacks.indexOf(this.callback)
       if (idx !== -1) {
@@ -283,6 +295,7 @@ function installFakeDomEnvironment(): FakeEnvironment {
   class FakeMutationObserver {
     private readonly callback: () => void
     constructor(callback: () => void) {
+      mutationConstructed += 1
       this.callback = callback
       mutationCallbacks.push(callback)
     }
@@ -290,6 +303,7 @@ function installFakeDomEnvironment(): FakeEnvironment {
       lastMutationOptions = options ?? null
     }
     disconnect(): void {
+      mutationDisconnected += 1
       const idx = mutationCallbacks.indexOf(this.callback)
       if (idx !== -1) {
         mutationCallbacks.splice(idx, 1)
@@ -331,6 +345,14 @@ function installFakeDomEnvironment(): FakeEnvironment {
     },
     getPendingRafCount() {
       return rafQueue.size
+    },
+    getObserverCounts() {
+      return {
+        resizeConstructed,
+        resizeDisconnected,
+        mutationConstructed,
+        mutationDisconnected,
+      }
     },
   }
 }
@@ -1003,6 +1025,139 @@ describe("createNavIndicatorController", () => {
     // Destroy cleanly removes the passive scroll listener from listElement.
     railController.destroy()
     expect(railList.listeners.get("scroll")?.size ?? 0).toBe(0)
+  })
+
+  it("updates measureContainer and writeCssVars dynamically in place without tearing down observers or pointer/focus listeners and with at most one re-measurement", () => {
+    const env = installFakeDomEnvironment()
+    const nav = new FakeElement("nav", {
+      left: 40,
+      top: 10,
+      width: 600,
+      height: 56,
+    })
+    const list = nav.appendChild(
+      new FakeElement("ul", { left: 100, top: 18, width: 400, height: 40 }),
+    )
+    const itemA = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 120, top: 20, width: 70, height: 36 },
+        { href: "#a", "aria-current": "page" },
+      ),
+    )
+    const itemB = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 210, top: 20, width: 90, height: 36 },
+        { href: "#b" },
+      ),
+    )
+
+    const addSpy = vi.spyOn(list, "addEventListener")
+    const removeSpy = vi.spyOn(list, "removeEventListener")
+    const itemARectSpy = vi.spyOn(itemA, "getBoundingClientRect")
+
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      activePolicy: "rest",
+      writeCssVars: true,
+    })
+
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("20px")
+    expect(list.hasAttribute("data-indicator-visible")).toBe(true)
+    expect(list.listeners.get("scroll")?.size ?? 0).toBe(0)
+    expect(env.getObserverCounts()).toEqual({
+      resizeConstructed: 1,
+      resizeDisconnected: 0,
+      mutationConstructed: 1,
+      mutationDisconnected: 0,
+    })
+
+    const initialPointerAdds = addSpy.mock.calls.filter(
+      ([type]) => type !== "scroll",
+    ).length
+    env.flushRaf()
+    env.flushRaf()
+    itemARectSpy.mockClear()
+
+    // 1. Retarget measureContainer in place from list -> nav (simulating custom NavbarIndicator mount)
+    controller.update({ measureContainer: nav as unknown as HTMLElement })
+
+    expect(itemARectSpy).toHaveBeenCalledTimes(1)
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(list.hasAttribute("data-indicator-visible")).toBe(false)
+    expect(list.hasAttribute("data-indicator-instant")).toBe(false)
+    expect(nav.style.getPropertyValue("--nav-indicator-x")).toBe("80px")
+    expect(nav.hasAttribute("data-indicator-visible")).toBe(true)
+    expect(nav.hasAttribute("data-indicator-instant")).toBe(true)
+    expect(controller.getSnapshot().rect).toEqual({
+      x: 80,
+      y: 10,
+      width: 70,
+      height: 36,
+    })
+    expect(env.getObservedResizeTargets().includes(nav)).toBe(true)
+    expect(list.listeners.get("scroll")?.size).toBe(1)
+    expect(env.getObserverCounts()).toEqual({
+      resizeConstructed: 1,
+      resizeDisconnected: 0,
+      mutationConstructed: 1,
+      mutationDisconnected: 0,
+    })
+    expect(addSpy.mock.calls.filter(([type]) => type !== "scroll").length).toBe(
+      initialPointerAdds,
+    )
+    expect(
+      removeSpy.mock.calls.filter(([type]) => type !== "scroll").length,
+    ).toBe(0)
+
+    // 2. Toggle writeCssVars -> false without changing measureContainer: cleans nav DOM with 0 layout reads
+    itemARectSpy.mockClear()
+    controller.update({ writeCssVars: false })
+
+    expect(itemARectSpy).toHaveBeenCalledTimes(0)
+    expect(nav.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(nav.hasAttribute("data-indicator-visible")).toBe(false)
+    expect(nav.hasAttribute("data-indicator-instant")).toBe(false)
+    expect(controller.getSnapshot().visible).toBe(true)
+
+    // Store still tracks hover while writeCssVars is false (zero DOM writes)
+    list.dispatch("pointerover", { pointerType: "mouse", target: itemB })
+    expect(controller.getSnapshot().rect).toEqual({
+      x: 170,
+      y: 10,
+      width: 90,
+      height: 36,
+    })
+    expect(nav.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    list.dispatch("pointerleave", { pointerType: "mouse" })
+
+    // 3. Batch-update BOTH measureContainer (back to null -> list) and writeCssVars -> true in one call:
+    // at most 1 re-measurement, unobserves nav, removes scroll listener, writes list-relative CSS vars.
+    itemARectSpy.mockClear()
+    controller.update({ measureContainer: null, writeCssVars: true })
+
+    expect(itemARectSpy).toHaveBeenCalledTimes(1)
+    expect(env.getObservedResizeTargets().includes(nav)).toBe(false)
+    expect(list.listeners.get("scroll")?.size ?? 0).toBe(0)
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("20px")
+    expect(list.hasAttribute("data-indicator-visible")).toBe(true)
+    expect(env.getObserverCounts()).toEqual({
+      resizeConstructed: 1,
+      resizeDisconnected: 0,
+      mutationConstructed: 1,
+      mutationDisconnected: 0,
+    })
+
+    // 4. Updating measureContainer while hidden keeps indicator hidden with 0 re-measurements
+    controller.hide()
+    itemARectSpy.mockClear()
+    controller.update({ measureContainer: nav as unknown as HTMLElement })
+    expect(itemARectSpy).toHaveBeenCalledTimes(0)
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
+
+    controller.destroy()
   })
 })
 

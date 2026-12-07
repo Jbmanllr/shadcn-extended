@@ -21,8 +21,10 @@ import {
   DatePickerTitleBase,
   DatePickerTriggerBase,
   DatePickerValueBase,
-  useDatePickerBase,
+  useDatePickerBaseActions,
   useDatePickerBaseHook,
+  useDatePickerBaseMeta,
+  useDatePickerSelectionValue,
   type DatePickerActionBaseProps,
   type DatePickerCalendarSelectionProps,
   type DatePickerCloseBaseProps,
@@ -44,7 +46,6 @@ import {
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   areDateRangesEqual,
-  useSelectionCommitContext,
 } from "@/components/ui/selection-commit"
 import {
   DATE_RANGE_DEFAULT_MONTHS,
@@ -264,20 +265,21 @@ export function ResponsiveDateRangePickerCalendar({
   max,
   ...props
 }: ResponsiveDateRangePickerCalendarProps) {
-  const { state, actions } = useDatePickerBase("range")
-  const commit = useSelectionCommitContext<DateRange | undefined>()
+  const meta = useDatePickerBaseMeta("range")
+  const actions = useDatePickerBaseActions("range")
+  const selectedValue = useDatePickerSelectionValue("range")
 
-  const fromEpochMs = isValidDate(commit.state.value?.from)
-    ? commit.state.value.from.getTime()
+  const fromEpochMs = isValidDate(selectedValue?.from)
+    ? selectedValue.from.getTime()
     : undefined
-  const toEpochMs = isValidDate(commit.state.value?.to)
-    ? commit.state.value.to.getTime()
+  const toEpochMs = isValidDate(selectedValue?.to)
+    ? selectedValue.to.getTime()
     : undefined
 
   const selection = useMemo<DatePickerCalendarSelectionProps>(
     () => ({
       mode: "range",
-      required: state.required,
+      required: meta.required,
       selected:
         fromEpochMs !== undefined || toEpochMs !== undefined
           ? {
@@ -297,9 +299,9 @@ export function ResponsiveDateRangePickerCalendar({
       excludeDisabled,
       fromEpochMs,
       max,
+      meta.required,
       min,
       resetOnSelect,
-      state.required,
       toEpochMs,
     ],
   )

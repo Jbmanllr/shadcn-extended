@@ -50,7 +50,7 @@ export function ResponsiveDialogDemo() {
       </ResponsiveDialogTrigger>
       <ResponsiveDialogContent>
         <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>Edit profile</ResponsiveDialogTitle>
+          <ResponsiveDialogTitle>Edit Profile</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
             Changes adapt from a Drawer on phones to a Sheet on tablets and a
             centered Dialog on desktop.
@@ -63,6 +63,9 @@ export function ResponsiveDialogDemo() {
                 <FieldLabel htmlFor={`${id}-name`}>Display name</FieldLabel>
                 <Input
                   id={`${id}-name`}
+                  name="name"
+                  autoComplete="name"
+                  spellCheck={false}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                 />
@@ -71,7 +74,10 @@ export function ResponsiveDialogDemo() {
                 <FieldLabel htmlFor={`${id}-email`}>Email address</FieldLabel>
                 <Input
                   id={`${id}-email`}
+                  name="email"
                   type="email"
+                  autoComplete="email"
+                  spellCheck={false}
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                 />
@@ -84,7 +90,7 @@ export function ResponsiveDialogDemo() {
             Cancel
           </ResponsiveDialogClose>
           <Button type="submit" form={`${id}-form`}>
-            Save changes
+            Save Changes
           </Button>
         </ResponsiveDialogFooter>
       </ResponsiveDialogContent>

@@ -5,7 +5,7 @@
   "description": "Runnable ResponsiveDateTimePicker demo showcasing 3-Surface ResponsiveDateTimePickerTabs (layout=\"auto\"), America/New_York DST ambiguity disambiguation (earlier/later), minDateTime/maxDateTime bounds, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
   "dependencies": ["@shadcn-extended/time@^0.1.0", "lucide-react"],
   "registryDependencies": [
-    "toggle-group",
+    "button",
     "Jbmanllr/shadcn-extended/responsive-date-time-picker"
   ],
   "files": [

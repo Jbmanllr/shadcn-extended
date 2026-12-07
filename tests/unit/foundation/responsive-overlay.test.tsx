@@ -55,7 +55,9 @@ import {
   useNonModalFocusRestoration,
   useOptionalResponsiveOverlayOpen,
   useOverlayPrimitiveHandleBridge,
-  useOverlaySlots,
+  useOverlayShowCloseButton,
+  useOverlaySlotActions,
+  useOverlaySlotElements,
   useOverlaySurfaceHandles,
   useResolvedAdaptedEdge,
   useResolvedOverlayTrigger,
@@ -66,7 +68,8 @@ import {
   useResponsiveOverlaySurface,
   useTitleRegistry,
   useUnanchoredOverlayController,
-  type OverlaySlotsContextValue,
+  type OverlaySlotActionsContextValue,
+  type OverlaySlotElementsContextValue,
   type ResponsiveDrawerContentShellProps,
   type ResponsiveOverlayContextValue,
   type ResponsiveOverlayPrimitiveActions,
@@ -1360,34 +1363,33 @@ describe("ResponsiveOverlayProvider split contexts, controller options, OverlayS
     expect(desktopControlledHtml).toContain('data-open="true"')
   })
 
-  it("provides OverlaySlotsProvider/useOverlaySlots and drives shared Sheet header close-clearance with consumer cn() precedence", () => {
+  it("provides OverlaySlotsProvider split contexts and drives shared Sheet header close-clearance with consumer cn() precedence", () => {
+    interface SlotsReading {
+      readonly elements: OverlaySlotElementsContextValue | null
+      readonly showCloseButton: boolean | null
+      readonly actions: OverlaySlotActionsContextValue | null
+    }
     const slotSnapshots: {
-      outside: OverlaySlotsContextValue | null
-      props: OverlaySlotsContextValue | null
-      value: OverlaySlotsContextValue | null
+      outside: SlotsReading | null
+      shown: SlotsReading | null
+      hidden: SlotsReading | null
     } = {
-      outside: {
-        leadingSlot: null,
-        trailingSlot: null,
-        showCloseButton: false,
-      },
-      props: null,
-      value: null,
+      outside: null,
+      shown: null,
+      hidden: null,
     }
     const registerLeading = vi.fn(() => () => {})
-    const explicitValue: OverlaySlotsContextValue = {
-      leadingSlot: null,
-      trailingSlot: null,
-      showCloseButton: false,
-      registerLeading,
-    }
 
     function SlotsProbe({
       onRead,
     }: {
-      readonly onRead: (slots: OverlaySlotsContextValue | null) => void
+      readonly onRead: (slots: SlotsReading) => void
     }) {
-      onRead(useOverlaySlots())
+      onRead({
+        elements: useOverlaySlotElements(),
+        showCloseButton: useOverlayShowCloseButton(),
+        actions: useOverlaySlotActions(),
+      })
       return null
     }
 
@@ -1404,7 +1406,7 @@ describe("ResponsiveOverlayProvider split contexts, controller options, OverlayS
         >
           <SlotsProbe
             onRead={(slots) => {
-              slotSnapshots.props = slots
+              slotSnapshots.shown = slots
             }}
           />
           <ResponsiveAdaptedOverlayHeader
@@ -1431,10 +1433,13 @@ describe("ResponsiveOverlayProvider split contexts, controller options, OverlayS
             No close
           </ResponsiveAdaptedOverlayHeader>
         </OverlaySlotsProvider>
-        <OverlaySlotsProvider value={explicitValue}>
+        <OverlaySlotsProvider
+          showCloseButton={false}
+          registerLeading={registerLeading}
+        >
           <SlotsProbe
             onRead={(slots) => {
-              slotSnapshots.value = slots
+              slotSnapshots.hidden = slots
             }}
           />
           <ResponsiveAdaptedOverlayHeader
@@ -1448,11 +1453,29 @@ describe("ResponsiveOverlayProvider split contexts, controller options, OverlayS
       </>,
     )
 
-    expect(slotSnapshots.outside).toBeNull()
-    expect(slotSnapshots.props).not.toBeNull()
-    expect(slotSnapshots.props!.showCloseButton).toBe(true)
-    expect(slotSnapshots.props!.registerLeading).toBe(registerLeading)
-    expect(slotSnapshots.value).toBe(explicitValue)
+    expect(slotSnapshots.outside).toEqual({
+      elements: null,
+      showCloseButton: null,
+      actions: null,
+    })
+    expect(slotSnapshots.shown).toEqual({
+      elements: { leadingSlot: null, trailingSlot: null },
+      showCloseButton: true,
+      actions: {
+        registerTitle: undefined,
+        registerLeading,
+        registerTrailing: undefined,
+      },
+    })
+    expect(slotSnapshots.hidden).toEqual({
+      elements: { leadingSlot: null, trailingSlot: null },
+      showCloseButton: false,
+      actions: {
+        registerTitle: undefined,
+        registerLeading,
+        registerTrailing: undefined,
+      },
+    })
 
     const defaultHeader =
       /<div[^>]*data-testid="sheet-header-default-clear"[^>]*>/.exec(html)?.[0]

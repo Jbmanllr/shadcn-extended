@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { memo, useState } from "react"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import type { HTMLProps } from "@base-ui/react/types"
 import { hydrateRoot, type Root } from "react-dom/client"
@@ -1212,6 +1212,42 @@ describe("HybridTooltip & HybridActionTooltip", () => {
       } finally {
         await view.unmount()
       }
+    }
+  })
+
+  it("avoids Pass-2 root commit for explicit static trigger id on Popover Surface while preserving aria-labelledby wiring", async () => {
+    let rootChildRenders = 0
+    const RootRenderProbe = memo(function RootRenderProbe() {
+      rootChildRenders += 1
+      return null
+    })
+
+    const view = await render(
+      <main className="p-24">
+        <HybridTooltip surface="popover">
+          <RootRenderProbe />
+          <HybridTooltipTrigger
+            id="static-trigger-id"
+            render={<Button variant="outline" />}
+          >
+            Static info
+          </HybridTooltipTrigger>
+          <HybridTooltipContent>Static popover details</HybridTooltipContent>
+        </HybridTooltip>
+      </main>,
+    )
+
+    try {
+      await nextFrames(3)
+      expect(rootChildRenders).toBe(1)
+      await page.getByRole("button", { name: "Static info" }).click()
+      const popup = page.getByRole("dialog", { name: "Static info" })
+      await expect.element(popup).toBeVisible()
+      await expect
+        .element(popup)
+        .toHaveAttribute("aria-labelledby", "static-trigger-id")
+    } finally {
+      await view.unmount()
     }
   })
 })

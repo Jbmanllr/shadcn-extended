@@ -146,30 +146,18 @@ export function NavbarLayout({
 }: NavbarLayoutProps) {
   const layout = useNavbarLayout()
 
-  const state = useMemo<NavbarLayoutState>(
-    () => ({
-      edge: layout.edge,
-      orientation: layout.orientation,
-      behavior: layout.behavior,
-      flow: layout.flow,
-      railMode: layout.railMode,
-    }),
-    [
-      layout.behavior,
-      layout.edge,
-      layout.flow,
-      layout.orientation,
-      layout.railMode,
-    ],
-  )
+  const state: NavbarLayoutState = {
+    edge: layout.edge,
+    orientation: layout.orientation,
+    behavior: layout.behavior,
+    flow: layout.flow,
+    railMode: layout.railMode,
+  }
 
-  const mergedStyle = useMemo<CSSProperties>(
-    () => ({
-      ...getNavbarOffsetTokenStyle(layout),
-      ...style,
-    }),
-    [layout, style],
-  )
+  const mergedStyle: CSSProperties = {
+    ...getNavbarOffsetTokenStyle(layout),
+    ...style,
+  }
 
   const element = useRender<NavbarLayoutState, HTMLDivElement>({
     defaultTagName: "div",
@@ -229,23 +217,17 @@ export function NavbarInset({
 }: NavbarInsetProps) {
   const layout = useNavbarLayout()
 
-  const state = useMemo<NavbarInsetState>(
-    () => ({
-      edge: layout.edge,
-      orientation: layout.orientation,
-      behavior: layout.behavior,
-      flow: layout.flow,
-    }),
-    [layout.behavior, layout.edge, layout.flow, layout.orientation],
-  )
+  const state: NavbarInsetState = {
+    edge: layout.edge,
+    orientation: layout.orientation,
+    behavior: layout.behavior,
+    flow: layout.flow,
+  }
 
-  const mergedStyle = useMemo<CSSProperties>(
-    () => ({
-      ...getNavbarOffsetTokenStyle(layout),
-      ...style,
-    }),
-    [layout, style],
-  )
+  const mergedStyle: CSSProperties = {
+    ...getNavbarOffsetTokenStyle(layout),
+    ...style,
+  }
 
   const insetPlacementClass =
     layout.flow === "overlay"
@@ -302,7 +284,7 @@ export function NavbarBrand({
   ...props
 }: NavbarBrandProps) {
   const minimized = use(NavbarMinimizedContext)
-  const state = useMemo<NavbarBrandState>(() => ({ minimized }), [minimized])
+  const state: NavbarBrandState = { minimized }
 
   const element = useRender<NavbarBrandState, HTMLDivElement>({
     defaultTagName: "div",
@@ -400,6 +382,8 @@ export function NavbarNav({
 
   const navRef = useRef<HTMLElement | null>(null)
   const listRef = useRef<HTMLUListElement | null>(null)
+  const measureContainerRef = useRef<HTMLElement | null>(null)
+  const customIndicatorCountRef = useRef(0)
   const mountedRef = useRef(false)
   const [, setElementVersion] = useState(0)
   const [customIndicatorCount, setCustomIndicatorCount] = useState(0)
@@ -416,6 +400,8 @@ export function NavbarNav({
       return
     }
     navRef.current = element
+    measureContainerRef.current =
+      customIndicatorCountRef.current > 0 ? element : null
     if (mountedRef.current) {
       setElementVersion((v) => v + 1)
     }
@@ -432,14 +418,22 @@ export function NavbarNav({
   }, [])
 
   const registerCustomIndicator = useCallback(() => {
-    setCustomIndicatorCount((count) => count + 1)
+    customIndicatorCountRef.current += 1
+    measureContainerRef.current = navRef.current
+    setCustomIndicatorCount(customIndicatorCountRef.current)
     let released = false
     return () => {
       if (released) {
         return
       }
       released = true
-      setCustomIndicatorCount((count) => Math.max(0, count - 1))
+      customIndicatorCountRef.current = Math.max(
+        0,
+        customIndicatorCountRef.current - 1,
+      )
+      measureContainerRef.current =
+        customIndicatorCountRef.current > 0 ? navRef.current : null
+      setCustomIndicatorCount(customIndicatorCountRef.current)
     }
   }, [])
 
@@ -447,7 +441,7 @@ export function NavbarNav({
 
   const indicatorHandle = useNavIndicator({
     listRef,
-    measureContainerRef: hasCustomIndicator ? navRef : undefined,
+    measureContainerRef,
     enabled: indicator && !navState.minimized,
     activePolicy: resolvedActivePolicy,
     syncKey: indicatorSyncKey,
@@ -527,13 +521,10 @@ export function NavbarNav({
     ],
   )
 
-  const state = useMemo<NavbarNavState>(
-    () => ({
-      indicator,
-      orientation: layout.orientation,
-    }),
-    [indicator, layout.orientation],
-  )
+  const state: NavbarNavState = {
+    indicator,
+    orientation: layout.orientation,
+  }
 
   const hasExplicitLabel =
     (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
@@ -560,12 +551,12 @@ export function NavbarNav({
         "relative isolate flex",
         layout.orientation === "vertical"
           ? "min-h-0 w-full flex-1 flex-col items-stretch"
-          : "min-w-0 items-center",
+          : "min-w-0 items-center overflow-hidden",
         layout.orientation === "vertical" &&
           hasCustomIndicator &&
           "overflow-hidden",
         layout.edge === "bottom" &&
-          "w-full justify-center group-data-[minimized]/navbar:w-auto",
+          "flex-1 justify-center group-data-[minimized]/navbar:flex-none group-data-[minimized]/navbar:w-auto",
         className,
       ),
       ...props,
@@ -621,10 +612,10 @@ export function NavbarList({
       ref !== undefined ? [navCtx.setListElement, ref] : navCtx.setListElement
   }
 
-  const state = useMemo<NavbarListState>(
-    () => ({ orientation: layout.orientation, minimized }),
-    [layout.orientation, minimized],
-  )
+  const state: NavbarListState = {
+    orientation: layout.orientation,
+    minimized,
+  }
 
   return useRender<NavbarListState, HTMLUListElement>({
     defaultTagName: "ul",
@@ -639,8 +630,8 @@ export function NavbarList({
         layout.orientation === "vertical"
           ? "min-h-0 w-full flex-1 flex-col overflow-y-auto scroll-py-1 px-1.5 py-1"
           : layout.edge === "top"
-            ? "min-w-0 max-w-[calc(100%+var(--spacing)*2)] items-center overflow-x-auto scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 -my-1 px-1 py-1 group-data-[density=sm]/navbar:-my-1.5 group-data-[density=sm]/navbar:py-1.5 group-data-[density=xs]/navbar:-my-2 group-data-[density=xs]/navbar:py-2"
-            : "items-center p-0",
+            ? "min-w-0 max-w-full items-center overflow-x-auto scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-1 py-1 group-data-[density=sm]/navbar:py-1.5 group-data-[density=xs]/navbar:py-2"
+            : "min-w-0 items-center p-1",
         layout.edge === "bottom" &&
           "w-full justify-around group-data-[minimized]/navbar:w-auto group-data-[minimized]/navbar:justify-center",
         usePseudoIndicator && NAV_INDICATOR_PSEUDO_CLASS,
@@ -676,7 +667,7 @@ export function NavbarItem({
   ...props
 }: NavbarItemProps) {
   const minimized = use(NavbarMinimizedContext)
-  const state = useMemo<NavbarItemState>(() => ({ minimized }), [minimized])
+  const state: NavbarItemState = { minimized }
 
   return useRender<NavbarItemState, HTMLLIElement>({
     defaultTagName: "li",
@@ -688,7 +679,7 @@ export function NavbarItem({
       "data-slot": "navbar-item",
       "data-minimize-behavior": minimizeBehavior,
       className: cn(
-        "relative flex min-w-0 items-center group-data-[orientation=horizontal]/navbar:shrink-0 group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:justify-center group-data-[rail-mode=expanded]/navbar:justify-stretch",
+        "relative flex min-w-0 items-center group-data-[edge=top]/navbar:shrink-0 group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:flex-col group-data-[rail-mode=expanded]/navbar:items-stretch",
         minimizeBehavior === "auto" &&
           "group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:max-w-(--navbar-slot-max-width,24rem) group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:transition-[max-width,opacity,visibility] group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:duration-300 group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:ease-out group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none",
         minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
@@ -786,10 +777,7 @@ export function NavbarLink({
     }
   }, [hasExplicitName, href, children])
 
-  const state = useMemo<NavbarLinkState>(
-    () => ({ active: isActive }),
-    [isActive],
-  )
+  const state: NavbarLinkState = { active: isActive }
 
   const refs = ref !== undefined ? [setLinkElement, ref] : setLinkElement
 
@@ -814,7 +802,7 @@ export function NavbarLink({
         "group-data-[item-display=icon]/navbar:px-2.5",
         "group-[[data-minimized][data-item-display=stacked]]/navbar:h-(--navbar-control-h,calc(var(--spacing)*9)) group-[[data-minimized][data-item-display=stacked]]/navbar:flex-row group-[[data-minimized][data-item-display=stacked]]/navbar:px-2.5 group-[[data-minimized][data-item-display=stacked]]/navbar:py-0",
         "group-[[data-minimized][data-item-display=icon-label]]/navbar:px-2.5",
-        "group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full",
+        "group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full group-data-[edge=bottom]/navbar:min-w-0 group-data-[edge=bottom]/navbar:max-w-full",
         "group-data-[rail-mode=expanded]/navbar:w-full group-data-[rail-mode=expanded]/navbar:justify-start",
         NAVBAR_COARSE_HIT_AREA_CLASS,
         className,
@@ -969,7 +957,7 @@ export function NavbarActions({
   ...props
 }: NavbarActionsProps) {
   const minimized = use(NavbarMinimizedContext)
-  const state = useMemo<NavbarActionsState>(() => ({ minimized }), [minimized])
+  const state: NavbarActionsState = { minimized }
 
   const element = useRender<NavbarActionsState, HTMLDivElement>({
     defaultTagName: "div",
@@ -1133,7 +1121,7 @@ export function NavbarBadge({
     visualContent
   )
 
-  const state = useMemo<NavbarBadgeState>(() => ({ dot }), [dot])
+  const state: NavbarBadgeState = { dot }
 
   if (dot) {
     return (
@@ -1340,63 +1328,54 @@ function NavbarDisclosureControl({
   const lastPointerTypeRef = useRef<"mouse" | "touch" | null>(null)
   const lastKeyboardTriggerRef = useRef(false)
 
-  const state = useMemo<NavbarTriggerState>(
-    () => ({ open: isOpen, toggleable: isToggleable }),
-    [isOpen, isToggleable],
-  )
+  const state: NavbarTriggerState = {
+    open: isOpen,
+    toggleable: isToggleable,
+  }
 
-  const handlePointerDown = useCallback(
-    (event: PointerEvent<HTMLButtonElement>) => {
-      if (kind === "trigger") {
-        lastKeyboardTriggerRef.current = false
-        lastPointerTypeRef.current =
-          event.pointerType === "touch" ? "touch" : "mouse"
-      }
-      onPointerDown?.(event)
-    },
-    [kind, onPointerDown],
-  )
-
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLButtonElement>) => {
-      if (
-        kind === "trigger" &&
-        !disabled &&
-        (event.key === "Enter" || event.key === " ")
-      ) {
-        lastKeyboardTriggerRef.current = true
-        lastPointerTypeRef.current = null
-      }
-      onKeyDown?.(event)
-    },
-    [disabled, kind, onKeyDown],
-  )
-
-  const handleClick = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
-      onClick?.(event)
-      const wasKeyboard = lastKeyboardTriggerRef.current
-      const pointerType = lastPointerTypeRef.current
+  const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (kind === "trigger") {
       lastKeyboardTriggerRef.current = false
+      lastPointerTypeRef.current =
+        event.pointerType === "touch" ? "touch" : "mouse"
+    }
+    onPointerDown?.(event)
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (
+      kind === "trigger" &&
+      !disabled &&
+      (event.key === "Enter" || event.key === " ")
+    ) {
+      lastKeyboardTriggerRef.current = true
       lastPointerTypeRef.current = null
-      if (event.defaultPrevented || disabled) {
-        return
-      }
-      const modality: BarOpenInteractionModality =
-        kind === "trigger"
-          ? wasKeyboard ||
-            (pointerType === null &&
-              event.nativeEvent.isTrusted &&
-              event.detail === 0)
-            ? "keyboard"
-            : pointerType === "touch"
-              ? "touch"
-              : "mouse"
-          : "mouse"
-      onActivate(event.currentTarget, event.nativeEvent, modality)
-    },
-    [disabled, kind, onActivate, onClick],
-  )
+    }
+    onKeyDown?.(event)
+  }
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    onClick?.(event)
+    const wasKeyboard = lastKeyboardTriggerRef.current
+    const pointerType = lastPointerTypeRef.current
+    lastKeyboardTriggerRef.current = false
+    lastPointerTypeRef.current = null
+    if (event.defaultPrevented || disabled) {
+      return
+    }
+    const modality: BarOpenInteractionModality =
+      kind === "trigger"
+        ? wasKeyboard ||
+          (pointerType === null &&
+            event.nativeEvent.isTrusted &&
+            event.detail === 0)
+          ? "keyboard"
+          : pointerType === "touch"
+            ? "touch"
+            : "mouse"
+        : "mouse"
+    onActivate(event.currentTarget, event.nativeEvent, modality)
+  }
 
   if (!isDetached && !isToggleable) {
     return null
@@ -1481,16 +1460,13 @@ function NavbarDetachedTrigger({
   ...props
 }: NavbarDisclosureInternalProps & { readonly handle: NavbarHandle }) {
   const handleSnapshot = useNavbarHandleSnapshot(handle)
-  const activate = useCallback(
-    (
-      triggerEl: HTMLElement | null,
-      nativeEvent: Event,
-      modality: BarOpenInteractionModality,
-    ) => {
-      dispatchNavbarHandleTriggerPress(handle, triggerEl, nativeEvent, modality)
-    },
-    [handle],
-  )
+  const activate = (
+    triggerEl: HTMLElement | null,
+    nativeEvent: Event,
+    modality: BarOpenInteractionModality,
+  ) => {
+    dispatchNavbarHandleTriggerPress(handle, triggerEl, nativeEvent, modality)
+  }
   return (
     <NavbarDisclosureControl
       kind="trigger"
@@ -1556,12 +1532,9 @@ function NavbarDetachedClose({
   ...props
 }: NavbarDisclosureInternalProps & { readonly handle: NavbarHandle }) {
   const handleSnapshot = useNavbarHandleSnapshot(handle)
-  const activate = useCallback(
-    (_el: HTMLElement | null, nativeEvent: Event) => {
-      dispatchNavbarHandleClosePress(handle, nativeEvent)
-    },
-    [handle],
-  )
+  const activate = (_el: HTMLElement | null, nativeEvent: Event) => {
+    dispatchNavbarHandleClosePress(handle, nativeEvent)
+  }
   return (
     <NavbarDisclosureControl
       kind="close"
@@ -1591,12 +1564,9 @@ function NavbarAmbientClose(props: NavbarDisclosureInternalProps) {
   }
 
   const { dispatchClosePress } = ambientRuntime
-  const activate = useCallback(
-    (_el: HTMLElement | null, nativeEvent: Event) => {
-      dispatchClosePress(nativeEvent)
-    },
-    [dispatchClosePress],
-  )
+  const activate = (_el: HTMLElement | null, nativeEvent: Event) => {
+    dispatchClosePress(nativeEvent)
+  }
 
   return (
     <NavbarDisclosureControl

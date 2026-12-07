@@ -584,4 +584,67 @@ describe("ResponsiveDatePicker SSR", () => {
     expect(westHtml).toContain("June 2026")
     expect(westHtml).not.toContain("May 2026")
   })
+
+  it("emits data-required on button Trigger (avoiding invalid aria-required on role=button), emits aria-required on combobox-role Trigger, forwards root ARIA attributes with trigger precedence, and accepts cancelable onValueChange", () => {
+    const requiredButtonHtml = renderToString(
+      <ResponsiveDatePicker
+        required
+        aria-label="Appointment date"
+        aria-labelledby="appt-label"
+        aria-describedby="appt-hint"
+        onValueChange={() => false}
+      >
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="Pick date" />
+        </ResponsiveDatePickerTrigger>
+      </ResponsiveDatePicker>,
+    )
+
+    expect(requiredButtonHtml).toContain('data-required=""')
+    expect(requiredButtonHtml).not.toContain('aria-required="true"')
+    expect(requiredButtonHtml).toContain('aria-label="Appointment date"')
+    expect(requiredButtonHtml).toContain('aria-labelledby="appt-label"')
+    expect(requiredButtonHtml).toContain('aria-describedby="appt-hint"')
+
+    const comboboxRoleHtml = renderToString(
+      <ResponsiveDatePicker required>
+        <ResponsiveDatePickerTrigger
+          role="combobox"
+          render={<Button variant="outline" />}
+        >
+          <ResponsiveDatePickerValue placeholder="Pick date" />
+        </ResponsiveDatePickerTrigger>
+      </ResponsiveDatePicker>,
+    )
+
+    expect(comboboxRoleHtml).toContain('aria-required="true"')
+    expect(comboboxRoleHtml).toContain('data-required=""')
+
+    const overrideHtml = renderToString(
+      <ResponsiveDatePicker
+        required
+        aria-label="Root label"
+        aria-labelledby="root-labelled"
+        aria-describedby="root-described"
+      >
+        <ResponsiveDatePickerTrigger
+          role="combobox"
+          render={<Button variant="outline" />}
+          aria-required={false}
+          aria-label="Trigger label"
+          aria-labelledby="trigger-labelled"
+          aria-describedby="trigger-described"
+        >
+          <ResponsiveDatePickerValue placeholder="Pick date" />
+        </ResponsiveDatePickerTrigger>
+      </ResponsiveDatePicker>,
+    )
+
+    expect(overrideHtml).toContain('aria-required="false"')
+    expect(overrideHtml).toContain('data-required=""')
+    expect(overrideHtml).toContain('aria-label="Trigger label"')
+    expect(overrideHtml).toContain('aria-labelledby="trigger-labelled"')
+    expect(overrideHtml).toContain('aria-describedby="trigger-described"')
+    expect(overrideHtml).not.toContain("Root label")
+  })
 })

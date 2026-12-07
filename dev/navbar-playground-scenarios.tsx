@@ -1,6 +1,12 @@
 "use client"
 
-import { Profiler, useState, type ReactNode, type RefObject } from "react"
+import {
+  Profiler,
+  useMemo,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import {
   BellIcon,
   BookmarkIcon,
@@ -198,6 +204,12 @@ const SCENARIO_RAIL_MODE_OPTIONS: readonly OptionGroupItem<BarRailMode>[] = [
   { value: "expanded", label: "expanded" },
 ]
 
+const SCENARIO_11_HEADER_SLOT = (
+  <Badge variant="outline">
+    Merged --navbar-offset-top + --navbar-offset-bottom
+  </Badge>
+)
+
 const RAIL_EXTRA_ITEMS = [
   { id: "saved", label: "Saved", Icon: BookmarkIcon },
   { id: "projects", label: "Projects", Icon: FolderIcon },
@@ -383,6 +395,31 @@ function StockSidebarCompositionBody({
       ? "scenario-sidebar-more-navbar"
       : "scenario-sidebar-bottom-navbar"
 
+  const headerSlot = useMemo(
+    () =>
+      isToggleable ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <SidebarTrigger
+            className="hidden md:inline-flex"
+            data-testid="scenario-desktop-sidebar-trigger"
+          />
+          <NavbarTrigger
+            handle={mobileHandle}
+            className="md:hidden"
+            data-testid="scenario-mobile-navbar-trigger"
+            render={<Button type="button" variant="outline" size="sm" />}
+          >
+            <MenuIcon aria-hidden="true" data-icon="inline-start" />
+            Mobile Nav
+          </NavbarTrigger>
+          <Badge variant="outline">
+            Desktop SidebarTrigger (Cmd/Ctrl+B) · Mobile NavbarTrigger
+          </Badge>
+        </div>
+      ) : undefined,
+    [isToggleable, mobileHandle],
+  )
+
   return (
     <SidebarInset>
       <NavbarProvider
@@ -436,26 +473,7 @@ function StockSidebarCompositionBody({
         </Profiler>
         {renderInset({
           asMain: false,
-          headerSlot: isToggleable ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <SidebarTrigger
-                className="hidden md:inline-flex"
-                data-testid="scenario-desktop-sidebar-trigger"
-              />
-              <NavbarTrigger
-                handle={mobileHandle}
-                className="md:hidden"
-                data-testid="scenario-mobile-navbar-trigger"
-                render={<Button type="button" variant="outline" size="sm" />}
-              >
-                <MenuIcon aria-hidden="true" data-icon="inline-start" />
-                Mobile Nav
-              </NavbarTrigger>
-              <Badge variant="outline">
-                Desktop SidebarTrigger (Cmd/Ctrl+B) · Mobile NavbarTrigger
-              </Badge>
-            </div>
-          ) : undefined,
+          headerSlot,
         })}
         {dockSlot}
       </NavbarProvider>
@@ -493,6 +511,30 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
   const [toggleEdge, setToggleEdge] = useState<EdgeDirection>("bottom")
   const [dualBottomHandle] = useState(createNavbarHandle)
   const [sidebarMobileHandle] = useState(createNavbarHandle)
+
+  const scenario6HeaderSlot = useMemo(
+    () => (
+      <OptionGroup
+        ariaLabel="Toggleable edge"
+        value={toggleEdge}
+        options={TOGGLE_EDGE_OPTIONS}
+        onValueChange={setToggleEdge}
+      />
+    ),
+    [toggleEdge],
+  )
+
+  const scenario8HeaderSlot = useMemo(
+    () => (
+      <OptionGroup
+        ariaLabel="Scenario railMode"
+        value={railMode}
+        options={SCENARIO_RAIL_MODE_OPTIONS}
+        onValueChange={setRailMode}
+      />
+    ),
+    [railMode],
+  )
 
   const entry =
     SCENARIO_CATALOG.find((item) => item.id === scenarioId) ??
@@ -615,7 +657,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
               <Input
                 ref={internalInputRef}
                 aria-label="Media search"
-                placeholder="Search..."
+                placeholder="Search…"
                 className="w-20 sm:w-24"
               />
               <SearchIcon aria-hidden="true" className="size-4" />
@@ -679,14 +721,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
       },
       ariaLabel: "On-demand",
       showAmbientTrigger: true,
-      headerSlot: (
-        <OptionGroup
-          ariaLabel="Toggleable edge"
-          value={toggleEdge}
-          options={TOGGLE_EDGE_OPTIONS}
-          onValueChange={setToggleEdge}
-        />
-      ),
+      headerSlot: scenario6HeaderSlot,
       content: (
         <>
           <NavbarNav>
@@ -714,14 +749,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
         landmark: "navigation",
       },
       ariaLabel: "Workspace",
-      headerSlot: (
-        <OptionGroup
-          ariaLabel="Scenario railMode"
-          value={railMode}
-          options={SCENARIO_RAIL_MODE_OPTIONS}
-          onValueChange={setRailMode}
-        />
-      ),
+      headerSlot: scenario8HeaderSlot,
       content: (
         <>
           <NavbarBrand>
@@ -831,11 +859,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
               </Navbar>
             </Profiler>
             {renderInset({
-              headerSlot: (
-                <Badge variant="outline">
-                  Merged --navbar-offset-top + --navbar-offset-bottom
-                </Badge>
-              ),
+              headerSlot: SCENARIO_11_HEADER_SLOT,
             })}
           </NavbarLayout>
           {dockSlot}

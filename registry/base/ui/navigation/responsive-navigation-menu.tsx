@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type MouseEvent,
   type ReactNode,
   type Ref,
@@ -36,7 +37,7 @@ import {
   ResponsiveOverlayBody,
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useOverlaySlots,
+  useOverlayShowCloseButton,
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { useRequiredContext } from "@/lib/react-utils"
@@ -131,9 +132,53 @@ interface NavigationDrilldownItemStateValue {
   readonly isActive: boolean
 }
 
+interface TriggerLabelStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getLabel: () => string
+  readonly setLabel: (nextLabel: string) => void
+}
+
+const NOOP = () => {}
+
+function subscribeNoop(): () => void {
+  return NOOP
+}
+
+function getEmptyString(): string {
+  return ""
+}
+
+function createTriggerLabelStore(): TriggerLabelStore {
+  let label = ""
+  const listeners = new Set<() => void>()
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getLabel() {
+      return label
+    },
+    setLabel(nextLabel) {
+      if (nextLabel === label) {
+        return
+      }
+      label = nextLabel
+      for (const listener of [...listeners]) {
+        if (listeners.has(listener)) {
+          listener()
+        }
+      }
+    },
+  }
+}
+
 interface NavigationDrilldownItemActionsValue {
   readonly setTriggerElement: (element: HTMLElement | null) => void
   readonly getTriggerElement: () => HTMLElement | null
+  readonly triggerLabelStore: TriggerLabelStore
 }
 
 const NavigationDrilldownItemStateContext =
@@ -284,14 +329,21 @@ function NavigationDrilldownItem({
   const drilldownRemove = drilldownStore?.actions.remove
   const drilldownSetTrigger = drilldownStore?.meta.setTriggerElement
   const triggerElementRef = useRef<HTMLElement | null>(null)
+  const [triggerLabelStore] = useState(createTriggerLabelStore)
   const setTriggerElement = useCallback(
     (el: HTMLElement | null) => {
       triggerElementRef.current = el
+      if (el !== null) {
+        const text = el.textContent?.trim() ?? ""
+        if (text.length > 0) {
+          triggerLabelStore.setLabel(text)
+        }
+      }
       if (surface === "sheet") {
         drilldownSetTrigger?.(stackEntryId, el)
       }
     },
-    [drilldownSetTrigger, stackEntryId, surface],
+    [drilldownSetTrigger, stackEntryId, surface, triggerLabelStore],
   )
   const getTriggerElement = useCallback(() => triggerElementRef.current, [])
 
@@ -353,8 +405,8 @@ function NavigationDrilldownItem({
   )
 
   const itemActionsValue = useMemo<NavigationDrilldownItemActionsValue>(
-    () => ({ setTriggerElement, getTriggerElement }),
-    [getTriggerElement, setTriggerElement],
+    () => ({ setTriggerElement, getTriggerElement, triggerLabelStore }),
+    [getTriggerElement, setTriggerElement, triggerLabelStore],
   )
 
   const content =
@@ -437,6 +489,9 @@ function NavigationDrilldownTrigger({
       return
     }
     const label = event.currentTarget.textContent?.trim() ?? ""
+    if (label.length > 0) {
+      itemActions.triggerLabelStore.setLabel(label)
+    }
     onClick?.(event)
     if (event.defaultPrevented) {
       return
@@ -552,7 +607,7 @@ function NavigationDrilldownContent({
     "ResponsiveNavigationMenuItem",
   )
   const drilldownStore = useOptionalDrilldownStore()
-  const showCloseButton = useOverlaySlots()?.showCloseButton ?? true
+  const showCloseButton = useOverlayShowCloseButton() ?? true
   const titleId = useId()
 
   const selectContentSlice = useCallback(
@@ -576,9 +631,14 @@ function NavigationDrilldownContent({
   )
   const hasStackTitle = stackTitle.length > 0
 
-  const [lazyFallbackTitle, setLazyFallbackTitle] = useState<string>("")
   const needsFallbackTitle =
     itemState.isOpen && titleProp === undefined && !hasStackTitle
+  const { triggerLabelStore } = itemActions
+  const lazyFallbackTitle = useSyncExternalStore(
+    needsFallbackTitle ? triggerLabelStore.subscribe : subscribeNoop,
+    needsFallbackTitle ? triggerLabelStore.getLabel : getEmptyString,
+    getEmptyString,
+  )
 
   useIsomorphicLayoutEffect(() => {
     if (!needsFallbackTitle) {
@@ -586,9 +646,9 @@ function NavigationDrilldownContent({
     }
     const label = itemActions.getTriggerElement()?.textContent?.trim() ?? ""
     if (label.length > 0) {
-      setLazyFallbackTitle(label)
+      triggerLabelStore.setLabel(label)
     }
-  }, [itemActions, needsFallbackTitle])
+  }, [itemActions, needsFallbackTitle, triggerLabelStore])
 
   let resolvedTitle: ReactNode | undefined = titleProp
   if (resolvedTitle === undefined) {
@@ -665,6 +725,7 @@ function NavigationDrilldownContent({
       >
         <DrilldownSubHeader
           surface="drawer"
+          edge={itemState.edge}
           title={resolvedTitle}
           titleId={titleId}
           backLabel={backLabel}

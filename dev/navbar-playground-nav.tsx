@@ -1,6 +1,6 @@
 "use client"
 
-import type { MouseEvent, ReactNode } from "react"
+import { Fragment, type MouseEvent, type ReactNode } from "react"
 import { BookmarkIcon, MenuIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -60,26 +60,32 @@ export function PlaygroundNavList({
   return (
     <NavbarList>
       {SECTION_LINKS.map((item, idx) => (
-        <NavbarItem key={item.value}>
-          <NavbarLink
-            href={`#${item.value}`}
-            active={activeSection === item.value}
-            onClick={onLink(item.value)}
-          >
-            <item.Icon aria-hidden="true" />
-            <NavbarLabel>{item.label}</NavbarLabel>
-            {item.badgeCount !== undefined ? (
-              <NavbarBadge
-                count={item.badgeCount}
-                srLabel={item.badgeSrLabel}
-              />
-            ) : null}
-            {item.badgeDot === true ? (
-              <NavbarBadge dot srLabel={item.badgeSrLabel} />
-            ) : null}
-          </NavbarLink>
-          {includeSeparator && idx === 2 ? <NavbarSeparator /> : null}
-        </NavbarItem>
+        <Fragment key={item.value}>
+          <NavbarItem>
+            <NavbarLink
+              href={`#${item.value}`}
+              active={activeSection === item.value}
+              onClick={onLink(item.value)}
+            >
+              <item.Icon aria-hidden="true" />
+              <NavbarLabel>{item.label}</NavbarLabel>
+              {item.badgeCount !== undefined ? (
+                <NavbarBadge
+                  count={item.badgeCount}
+                  srLabel={item.badgeSrLabel}
+                />
+              ) : null}
+              {item.badgeDot === true ? (
+                <NavbarBadge dot srLabel={item.badgeSrLabel} />
+              ) : null}
+            </NavbarLink>
+          </NavbarItem>
+          {includeSeparator && idx === 2 ? (
+            <NavbarItem aria-hidden="true" minimizeBehavior="hide">
+              <NavbarSeparator />
+            </NavbarItem>
+          ) : null}
+        </Fragment>
       ))}
       {includeFifthItem ? (
         <NavbarItem>

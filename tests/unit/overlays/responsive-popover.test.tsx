@@ -1,3 +1,4 @@
+import { isValidElement, type ReactElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -12,6 +13,9 @@ import {
   ResponsivePopoverHeader,
   ResponsivePopoverTitle,
   ResponsivePopoverTrigger,
+  type ResponsivePopoverContentProps,
+  type ResponsivePopoverFooterProps,
+  type ResponsivePopoverProps,
 } from "@/components/ui/responsive-popover"
 import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
@@ -157,5 +161,86 @@ describe("ResponsivePopover SSR", () => {
     expect(html).toContain('id="row-1"')
     expect(html).toContain('data-slot="popover-trigger"')
     expect(html).toContain("Inspect row")
+  })
+
+  it("applies default max-h-(--available-height) on popover Content and shrink-0 plus coarse 44px showCloseButton on Footer across all 3 Surfaces", () => {
+    let capturedContent: ReactElement<{
+      readonly className?: string
+    }> | null = null
+
+    function CapturePopoverContent() {
+      const element = ResponsivePopoverContent({
+        children: <span>Popover body</span>,
+      })
+      if (isValidElement(element)) {
+        capturedContent = element as ReactElement<{
+          readonly className?: string
+        }>
+      }
+      return null
+    }
+
+    renderToString(
+      <ResponsivePopover responsive="base">
+        <CapturePopoverContent />
+      </ResponsivePopover>,
+    )
+
+    expect(capturedContent).not.toBeNull()
+    expect(capturedContent!.props.className).toContain(
+      "max-h-(--available-height)",
+    )
+
+    const popoverFooterHtml = renderToString(
+      <ResponsivePopover responsive="base">
+        <ResponsivePopoverFooter showCloseButton />
+      </ResponsivePopover>,
+    )
+    expect(popoverFooterHtml).toContain('data-slot="responsive-popover-footer"')
+    expect(popoverFooterHtml).toContain("shrink-0")
+    expect(popoverFooterHtml).toContain('data-slot="popover-close"')
+    expect(popoverFooterHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(popoverFooterHtml).toContain("any-pointer-coarse:min-w-11")
+
+    const sheetFooterHtml = renderToString(
+      <ResponsivePopover responsive={{ base: "sheet" }}>
+        <ResponsivePopoverFooter showCloseButton />
+      </ResponsivePopover>,
+    )
+    expect(sheetFooterHtml).toContain('data-slot="sheet-footer"')
+    expect(sheetFooterHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(sheetFooterHtml).toContain("any-pointer-coarse:min-w-11")
+
+    const drawerFooterHtml = renderToString(
+      <ResponsivePopover responsive={{ base: "drawer" }}>
+        <ResponsivePopoverFooter showCloseButton />
+      </ResponsivePopover>,
+    )
+    expect(drawerFooterHtml).toContain('data-slot="drawer-footer"')
+    expect(drawerFooterHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(drawerFooterHtml).toContain("any-pointer-coarse:min-w-11")
+  })
+
+  it("enforces ResponsivePopover API prop contracts (defaultOpen, modal, showCloseButton, closeIcon, focus, handle/payload)", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const rootProps: ResponsivePopoverProps<{ readonly id: string }> = {
+      defaultOpen: true,
+      modal: { popover: true, drawer: true, sheet: "trap-focus" },
+      handle,
+      defaultTriggerId: "row-1",
+    }
+    const contentProps: ResponsivePopoverContentProps = {
+      showCloseButton: { drawer: true, sheet: false },
+      closeIcon: <span aria-hidden="true">×</span>,
+      innerClassName: "gap-2",
+      initialFocus: false,
+      finalFocus: false,
+    }
+    const footerProps: ResponsivePopoverFooterProps = {
+      showCloseButton: true,
+    }
+    expect(rootProps.defaultOpen).toBe(true)
+    expect(contentProps.showCloseButton).toEqual({ drawer: true, sheet: false })
+    expect(footerProps.showCloseButton).toBe(true)
   })
 })

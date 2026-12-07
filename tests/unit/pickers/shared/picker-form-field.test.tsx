@@ -1,3 +1,4 @@
+import { createRef } from "react"
 import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -258,6 +259,82 @@ describe("PickerFieldBoundary & PickerCommittedFormProxy", () => {
       </Field.Root>,
     )
     expect(dualDirectHtml).not.toContain('name="range"')
+  })
+
+  it("emits zero sr-only input nodes when unowned while preserving direct Field.Root inheritance and explicit ownership triggers", () => {
+    const internalProxyRef = createRef<HTMLInputElement>()
+    const consumerInputRef = createRef<HTMLInputElement>()
+
+    // Unowned single proxy (even with disabled or internal proxyRef) emits zero <input>
+    expect(
+      renderToString(
+        <PickerFormField value="09:00" disabled proxyRef={internalProxyRef} />,
+      ),
+    ).not.toContain("<input")
+
+    // Unowned dual proxy (inheritFieldName={false}) emits zero <input> even inside Field.Root
+    expect(
+      renderToString(
+        <Field.Root name="range" invalid disabled>
+          <PickerFormField
+            value="09:00"
+            inheritFieldName={false}
+            proxyRef={internalProxyRef}
+          />
+        </Field.Root>,
+      ),
+    ).not.toContain("<input")
+
+    // Direct Field.Root name + invalid inheritance on single proxy
+    const directInvalidHtml = renderToString(
+      <Field.Root name="meetingTime" invalid>
+        <PickerFormField value="09:00" proxyRef={internalProxyRef} />
+      </Field.Root>,
+    )
+    const directInvalidTag =
+      directInvalidHtml.match(
+        /<input[^>]*data-slot="picker-form-field"[^>]*>/,
+      )?.[0] ?? ""
+    expect(directInvalidTag).toContain('name="meetingTime"')
+    expect(directInvalidTag).toContain('aria-invalid="true"')
+    expect(directInvalidTag).toContain('data-invalid=""')
+    expect(directInvalidTag).toContain('value="09:00"')
+
+    // Direct Field.Root disabled inheritance on single proxy
+    const directDisabledHtml = renderToString(
+      <Field.Root name="meetingTime" disabled>
+        <PickerFormField value="09:00" />
+      </Field.Root>,
+    )
+    const directDisabledTag =
+      directDisabledHtml.match(
+        /<input[^>]*data-slot="picker-form-field"[^>]*>/,
+      )?.[0] ?? ""
+    expect(directDisabledTag).toContain('name="meetingTime"')
+    expect(directDisabledTag).toContain('disabled=""')
+    expect(directDisabledTag).toContain('data-disabled=""')
+
+    // Explicit consumer inputRef, required, form, or hasPartialValidityNeed still mount proxy
+    expect(
+      renderToString(
+        <PickerFormField value="09:00" inputRef={consumerInputRef} />,
+      ),
+    ).toContain('data-slot="picker-form-field"')
+    expect(
+      renderToString(<PickerFormField value="09:00" required />),
+    ).toContain('data-slot="picker-form-field"')
+    expect(
+      renderToString(<PickerFormField value="09:00" form="f1" />),
+    ).toContain('data-slot="picker-form-field"')
+    expect(
+      renderToString(
+        <PickerFormField
+          value=""
+          inheritFieldName={false}
+          hasPartialValidityNeed
+        />,
+      ),
+    ).toContain('data-slot="picker-form-field"')
   })
 })
 

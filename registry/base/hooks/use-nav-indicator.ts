@@ -271,12 +271,21 @@ export function useNavIndicator(
     if (
       prev.controller !== null &&
       prev.listElement === listElement &&
-      prev.measureContainer === measureContainer &&
       prev.itemSelector === itemSelector &&
       prev.activeSelector === activeSelector &&
-      prev.activePolicy === activePolicy &&
-      prev.writeCssVars === writeCssVars
+      prev.activePolicy === activePolicy
     ) {
+      if (
+        prev.measureContainer !== measureContainer ||
+        prev.writeCssVars !== writeCssVars
+      ) {
+        prev.controller.update({ measureContainer, writeCssVars })
+        attachmentRef.current = {
+          ...prev,
+          measureContainer,
+          writeCssVars,
+        }
+      }
       return
     }
 

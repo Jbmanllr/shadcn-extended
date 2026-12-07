@@ -17,10 +17,11 @@ import {
   ResponsiveCommandLoading,
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
+  useCommandActions,
   useCommandFilteredItems,
+  useCommandMeta,
   useResponsiveCommand,
 } from "@/components/ui/responsive-command"
-import { useCommandActions } from "@/components/ui/responsive-command-core"
 import {
   ResponsiveCommandBreadcrumb,
   ResponsiveCommandDialog,
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui/responsive-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
+import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -1222,6 +1224,235 @@ describe("ResponsiveCommand", () => {
     await expect
       .element(loadingEl)
       .toHaveAttribute("aria-label", "Fetching items")
+
+    await view.unmount()
+  })
+
+  it("blocks Base UI Enter during IME isComposing, guards Enter when empty, warns on items+static JSX, and isolates actions/meta/memoized items", async () => {
+    // 1. IME isComposing (with keyCode=13, not 229) calls preventBaseUIHandler() so Enter never selects highlighted item.
+    const imeSelected: string[] = []
+    const imeView = await render(
+      <EmbeddedCommandHarness
+        onSelect={(val) => {
+          imeSelected.push(val)
+        }}
+      />,
+    )
+    await nextFrames(3)
+
+    const imeInput = page
+      .getByTestId("command-input")
+      .element() as HTMLInputElement
+    await userEvent.click(page.getByTestId("command-input"))
+    await userEvent.type(page.getByTestId("command-input"), "cal")
+    await expect
+      .element(page.getByTestId("item-calendar"))
+      .toHaveAttribute("data-highlighted", "")
+
+    const composingEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 13,
+      which: 13,
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(composingEnter, "isComposing", { value: true })
+    imeInput.dispatchEvent(composingEnter)
+    await nextFrames(2)
+    expect(imeSelected).toEqual([])
+
+    // Empty filtered list strips aria-activedescendant and guards Enter from triggering stale selection.
+    await userEvent.type(page.getByTestId("command-input"), "zzz-no-match")
+    await expect
+      .element(page.getByTestId("command-list"))
+      .toHaveAttribute("data-empty", "")
+    expect(imeInput.getAttribute("aria-activedescendant")).toBeNull()
+    await userEvent.keyboard("{Enter}")
+    await nextFrames(2)
+    expect(imeSelected).toEqual([])
+    await imeView.unmount()
+
+    // 2. Passing `items` alongside static JSX ResponsiveCommandItem without ResponsiveCommandCollection emits dev warning & still filters.
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const staticItemsView = await render(
+      <main className="w-96 p-4">
+        <ResponsiveCommand items={["Calendar", "Settings"]}>
+          <ResponsiveCommandInput
+            data-testid="static-items-input"
+            placeholder="Search…"
+          />
+          <ResponsiveCommandList>
+            <ResponsiveCommandItem
+              data-testid="static-item-cal"
+              value="Calendar"
+            >
+              Calendar
+            </ResponsiveCommandItem>
+            <ResponsiveCommandItem
+              data-testid="static-item-set"
+              value="Settings"
+            >
+              Settings
+            </ResponsiveCommandItem>
+          </ResponsiveCommandList>
+        </ResponsiveCommand>
+      </main>,
+    )
+    await nextFrames(3)
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("ResponsiveCommandCollection"),
+    )
+    await userEvent.click(page.getByTestId("static-items-input"))
+    await userEvent.type(page.getByTestId("static-items-input"), "set")
+    await expect.element(page.getByTestId("static-item-set")).toBeVisible()
+    expect(document.querySelector('[data-testid="static-item-cal"]')).toBeNull()
+    await staticItemsView.unmount()
+
+    // 3. Typing does NOT re-render useCommandActions / useCommandMeta consumers or memoized items when shouldFilter={false}.
+    const commitCounts = { actions: 0, meta: 0, child: 0 }
+
+    function ActionsOnlyConsumer() {
+      useCommandActions()
+      useEffect(() => {
+        commitCounts.actions += 1
+      })
+      return null
+    }
+    function MetaOnlyConsumer() {
+      useCommandMeta()
+      useEffect(() => {
+        commitCounts.meta += 1
+      })
+      return null
+    }
+    function ItemLabelProbe({ text }: { readonly text: string }) {
+      useEffect(() => {
+        commitCounts.child += 1
+      })
+      return <span>{text}</span>
+    }
+
+    const isoView = await render(
+      <main className="w-96 p-4">
+        <ResponsiveCommand shouldFilter={false}>
+          <ActionsOnlyConsumer />
+          <MetaOnlyConsumer />
+          <ResponsiveCommandInput
+            data-testid="iso-cmd-input"
+            placeholder="Search…"
+          />
+          <ResponsiveCommandList>
+            <ResponsiveCommandItem value="alpha">
+              <ItemLabelProbe text="Alpha" />
+            </ResponsiveCommandItem>
+          </ResponsiveCommandList>
+        </ResponsiveCommand>
+      </main>,
+    )
+    await nextFrames(3)
+
+    const actionsBefore = commitCounts.actions
+    const metaBefore = commitCounts.meta
+    const childBefore = commitCounts.child
+    await userEvent.click(page.getByTestId("iso-cmd-input"))
+    await userEvent.type(page.getByTestId("iso-cmd-input"), "xyz")
+    await nextFrames(2)
+    expect(commitCounts.actions).toBe(actionsBefore)
+    expect(commitCounts.meta).toBe(metaBefore)
+    expect(commitCounts.child).toBe(childBefore)
+    await isoView.unmount()
+
+    // 4. Coarse pointer shorter sub-page switch resyncs activeIndex to 0 without open ping-pong or input blur.
+    await emulateCoarseTouch(390, 844, {
+      setViewport: false,
+      settleFrames: 0,
+    })
+    const coarseSelected: string[] = []
+    const coarseSubpageView = await render(
+      <ResponsiveProvider inputCapability="coarse">
+        <ResponsiveCommandDialog defaultOpen responsive={{ base: "dialog" }}>
+          <ResponsiveCommandDialogContent>
+            <ResponsiveCommandInput
+              data-testid="coarse-sub-input"
+              placeholder="Search…"
+            />
+            <ResponsiveCommandList>
+              <ResponsiveCommandPage>
+                <ResponsiveCommandItem value="r0">Root 0</ResponsiveCommandItem>
+                <ResponsiveCommandItem value="r1">Root 1</ResponsiveCommandItem>
+                <ResponsiveCommandPageTrigger
+                  data-testid="coarse-open-short"
+                  page="short"
+                  value="short"
+                >
+                  Open Short
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandPage>
+              <ResponsiveCommandPage page="short">
+                <ResponsiveCommandItem
+                  data-testid="coarse-short-0"
+                  value="short-0"
+                  closeOnSelect={false}
+                  onSelect={(val) => coarseSelected.push(val)}
+                >
+                  Short 0
+                </ResponsiveCommandItem>
+              </ResponsiveCommandPage>
+            </ResponsiveCommandList>
+          </ResponsiveCommandDialogContent>
+        </ResponsiveCommandDialog>
+      </ResponsiveProvider>,
+    )
+    await nextFrames(3)
+
+    const coarseInput = page
+      .getByTestId("coarse-sub-input")
+      .element() as HTMLInputElement
+    coarseInput.focus()
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}")
+    await expect.element(page.getByTestId("coarse-short-0")).toBeVisible()
+    await nextFrames(2)
+
+    // Input stayed focused, aria-activedescendant points to mounted option 0, ArrowDown + Enter selects short-0.
+    expect(document.activeElement).toBe(coarseInput)
+    const activeId = coarseInput.getAttribute("aria-activedescendant")
+    expect(activeId).not.toBeNull()
+    expect(document.getElementById(activeId!)).toBe(
+      page.getByTestId("coarse-short-0").element(),
+    )
+    await userEvent.keyboard("{ArrowDown}{Enter}")
+    await nextFrames(2)
+    expect(coarseSelected).toEqual(["short-0"])
+    await coarseSubpageView.unmount()
+  })
+
+  it("renders expanded ResponsiveCommandDemo with loading, custom filter, and virtualized collection axe-clean", async () => {
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveCommandDemo />
+      </main>,
+    )
+    await nextFrames(3)
+
+    expect((await runAxe(document.body)).violations).toEqual([])
+    await userEvent.click(page.getByRole("button", { name: /Loading: idle/i }))
+    await expect
+      .element(page.getByRole("button", { name: /Loading: indeterminate/i }))
+      .toBeVisible()
+    await userEvent.click(
+      page.getByRole("button", { name: /Loading: indeterminate/i }),
+    )
+    await expect
+      .element(
+        page.getByRole("progressbar", { name: "Indexing inline commands" }),
+      )
+      .toBeVisible()
+    await userEvent.click(page.getByRole("button", { name: /Mode: items/i }))
+    await expect
+      .element(page.getByRole("button", { name: /Mode: filteredItems/i }))
+      .toBeVisible()
+    expect((await runAxe(document.body)).violations).toEqual([])
 
     await view.unmount()
   })

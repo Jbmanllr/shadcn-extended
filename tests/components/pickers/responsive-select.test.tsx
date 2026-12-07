@@ -976,7 +976,7 @@ describe("ResponsiveSelect in real Chromium", () => {
     await expect
       .element(page.getByRole("status"))
       .toHaveTextContent(
-        "Primary: EU West (Dublin) · Replicas: US East (N. Virginia), Asia Pacific (Tokyo)",
+        "Primary: EU West (Dublin) · Replicas: US East (N. Virginia), Asia Pacific (Tokyo) · Failover: Warm standby (sub-minute RTO)",
       )
 
     await view.unmount()

@@ -1,13 +1,17 @@
 "use client"
 
 import {
+  createContext,
   memo,
+  use,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   type ComponentProps,
+  type CSSProperties,
   type Ref,
+  type RefObject,
 } from "react"
 import { cn } from "cn"
 import {
@@ -39,6 +43,7 @@ import { Calendar } from "@/components/ui/calendar"
 import {
   FULL_DATE_FORMAT_OPTIONS,
   formatDateValue,
+  getCachedDateTimeFormat,
   getTodayInTimeZone,
   resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
@@ -52,6 +57,104 @@ import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 const DEFAULT_CALENDAR_CLASS_NAMES = getDefaultClassNames()
 const DEFAULT_DROPDOWN_FUTURE_YEARS = 10
+const DAY_DATA_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = Object.freeze({})
+
+interface CalendarDayButtonContextValue {
+  readonly localeCode: string | undefined
+  readonly timeZone: string | undefined
+  readonly propsVersion: object
+}
+
+const DEFAULT_CALENDAR_DAY_BUTTON_CONTEXT: CalendarDayButtonContextValue =
+  Object.freeze({
+    localeCode: undefined,
+    timeZone: undefined,
+    propsVersion: Object.freeze({}),
+  })
+
+const CalendarDayButtonContext = createContext<CalendarDayButtonContextValue>(
+  DEFAULT_CALENDAR_DAY_BUTTON_CONTEXT,
+)
+
+function buildCalendarDayButtonContext(
+  localeCode: string | undefined,
+  timeZone: string | undefined,
+  ..._versionDeps: readonly unknown[]
+): CalendarDayButtonContextValue {
+  return {
+    localeCode,
+    timeZone,
+    propsVersion: {},
+  }
+}
+
+const VOLATILE_DAY_BUTTON_HANDLER_KEYS = new Set<string>([
+  "onClick",
+  "onBlur",
+  "onFocus",
+  "onKeyDown",
+  "onMouseEnter",
+  "onMouseLeave",
+])
+
+function areModifiersEqual(
+  prev: DayButtonProps["modifiers"],
+  next: DayButtonProps["modifiers"],
+): boolean {
+  if (prev === next) {
+    return true
+  }
+  const prevKeys = Object.keys(prev)
+  const nextKeys = Object.keys(next)
+  if (prevKeys.length !== nextKeys.length) {
+    return false
+  }
+  for (const key of prevKeys) {
+    if (!Object.hasOwn(next, key) || prev[key] !== next[key]) {
+      return false
+    }
+  }
+  return true
+}
+
+function areFlatStylesEqual(
+  prev: CSSProperties | undefined,
+  next: CSSProperties | undefined,
+): boolean {
+  if (prev === next) {
+    return true
+  }
+  if (prev === undefined || next === undefined) {
+    return false
+  }
+  const prevRecord = prev as Record<string, unknown>
+  const nextRecord = next as Record<string, unknown>
+  const prevKeys = Object.keys(prevRecord)
+  const nextKeys = Object.keys(nextRecord)
+  if (prevKeys.length !== nextKeys.length) {
+    return false
+  }
+  for (const key of prevKeys) {
+    if (
+      !Object.hasOwn(nextRecord, key) ||
+      !Object.is(prevRecord[key], nextRecord[key])
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+function DayButtonFocusActivator({
+  buttonRef,
+}: {
+  readonly buttonRef: RefObject<HTMLButtonElement | null>
+}) {
+  useEffect(() => {
+    buttonRef.current?.focus()
+  }, [buttonRef])
+  return null
+}
 
 function StableCalendarRoot({ className, rootRef, ...props }: RootProps) {
   return (
@@ -79,60 +182,116 @@ function StableCalendarChevron({
 }
 
 /**
- * Hoisted `DayButton` override fixing upstream host `Calendar` defects without
- * forking: merges external `ref` with the internal focus ref (`shadcn-ui/ui#9401`),
- * reads `locale` from `useDayPicker()`, and omits `dark:hover:text-foreground`.
+ * Hoisted memoized `DayButton` override fixing upstream host `Calendar` defects
+ * without forking: merges external `ref` with the internal focus ref
+ * (`shadcn-ui/ui#9401`), subscribes only to narrow `CalendarDayButtonContext`
+ * (never `DayPicker`'s volatile context), formats `data-day` via cached
+ * `Intl.DateTimeFormat`, mounts a focus effect strictly when `modifiers.focused`
+ * is `true`, and omits `dark:hover:text-foreground`.
  */
 type StableCalendarDayButtonProps = DayButtonProps & {
   readonly ref?: Ref<HTMLButtonElement> | undefined
 }
 
-function StableCalendarDayButton({
+function areCalendarDayButtonPropsEqual(
+  prev: StableCalendarDayButtonProps,
+  next: StableCalendarDayButtonProps,
+): boolean {
+  const prevRecord = prev as unknown as Record<string, unknown>
+  const nextRecord = next as unknown as Record<string, unknown>
+  const prevKeys = Object.keys(prevRecord)
+  const nextKeys = Object.keys(nextRecord)
+  if (prevKeys.length !== nextKeys.length) {
+    return false
+  }
+  for (const key of prevKeys) {
+    if (!Object.hasOwn(nextRecord, key)) {
+      return false
+    }
+    if (VOLATILE_DAY_BUTTON_HANDLER_KEYS.has(key)) {
+      if (Boolean(prevRecord[key]) !== Boolean(nextRecord[key])) {
+        return false
+      }
+      continue
+    }
+    if (key === "day") {
+      if (
+        prev.day.isoDate !== next.day.isoDate ||
+        prev.day.displayMonthId !== next.day.displayMonthId ||
+        prev.day.outside !== next.day.outside ||
+        !Object.is(prev.day.date.getTime(), next.day.date.getTime())
+      ) {
+        return false
+      }
+      continue
+    }
+    if (key === "modifiers") {
+      if (!areModifiersEqual(prev.modifiers, next.modifiers)) {
+        return false
+      }
+      continue
+    }
+    if (key === "style") {
+      if (!areFlatStylesEqual(prev.style, next.style)) {
+        return false
+      }
+      continue
+    }
+    if (!Object.is(prevRecord[key], nextRecord[key])) {
+      return false
+    }
+  }
+  return true
+}
+
+const StableCalendarDayButton = memo(function StableCalendarDayButton({
   className,
   day,
   modifiers,
   ref: externalRef,
   ...props
 }: StableCalendarDayButtonProps) {
-  const { dayPickerProps } = useDayPicker()
-  const locale = dayPickerProps.locale
+  const { localeCode, timeZone } = use(CalendarDayButtonContext)
 
   const ref = useRef<HTMLButtonElement>(null)
   const mergedRef = useMergedRefs(ref, externalRef)
 
-  useEffect(() => {
-    if (modifiers.focused) {
-      ref.current?.focus()
-    }
-  }, [modifiers.focused])
+  const dayTimeZone =
+    timeZone ?? (day.date instanceof TZDate ? day.date.timeZone : undefined)
+  const formattedDay = isValidDate(day.date)
+    ? getCachedDateTimeFormat(
+        localeCode,
+        dayTimeZone,
+        DAY_DATA_FORMAT_OPTIONS,
+      ).format(day.date)
+    : undefined
 
   return (
-    <Button
-      {...props}
-      ref={mergedRef}
-      variant="ghost"
-      size="icon"
-      data-day={
-        isValidDate(day.date)
-          ? day.date.toLocaleDateString(locale?.code)
-          : undefined
-      }
-      data-selected-single={
-        modifiers.selected &&
-        !modifiers.range_start &&
-        !modifiers.range_end &&
-        !modifiers.range_middle
-      }
-      data-range-start={modifiers.range_start}
-      data-range-end={modifiers.range_end}
-      data-range-middle={modifiers.range_middle}
-      className={cn(
-        "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-3 group-data-[focused=true]/day:ring-ring/50 data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-muted data-[range-middle=true]:text-foreground data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground [&>span]:text-xs [&>span]:opacity-70",
-        className,
-      )}
-    />
+    <>
+      <Button
+        {...props}
+        ref={mergedRef}
+        variant="ghost"
+        size="icon"
+        data-day={formattedDay}
+        data-selected-single={
+          modifiers.selected &&
+          !modifiers.range_start &&
+          !modifiers.range_end &&
+          !modifiers.range_middle
+        }
+        data-range-start={modifiers.range_start}
+        data-range-end={modifiers.range_end}
+        data-range-middle={modifiers.range_middle}
+        className={cn(
+          "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-3 group-data-[focused=true]/day:ring-ring/50 data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-muted data-[range-middle=true]:text-foreground data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground [&>span]:text-xs [&>span]:opacity-70",
+          className,
+        )}
+      />
+      {modifiers.focused ? <DayButtonFocusActivator buttonRef={ref} /> : null}
+    </>
   )
-}
+}, areCalendarDayButtonPropsEqual)
 
 /** Renders a semantic `<th>` and strips DayPicker's `week` object from DOM props. */
 function StableCalendarWeekNumber({
@@ -192,7 +351,11 @@ export const STABLE_CALENDAR_COMPONENTS: Partial<CustomComponents> =
   Object.freeze({
     Root: StableCalendarRoot,
     Chevron: StableCalendarChevron,
-    DayButton: StableCalendarDayButton,
+    // `react-day-picker` v10 types `CustomComponents["DayButton"]` as a plain
+    // function returning `JSX.Element`, while rendering it via
+    // `React.createElement(components.DayButton, ...)`, which supports `memo`.
+    DayButton:
+      StableCalendarDayButton as unknown as CustomComponents["DayButton"],
     WeekNumber: StableCalendarWeekNumber,
     Dropdown: StableCalendarDropdown,
   })
@@ -614,53 +777,142 @@ export const CalendarAdapter = memo(function CalendarAdapter({
     return from !== undefined || to !== undefined ? { from, to } : undefined
   }, [rangeFromEpochMs, rangeToEpochMs, resolvedTimeZone, selectionMode])
 
-  if (selectionMode === "single") {
-    return selectionRequired ? (
+  const localeCode = locale?.code
+  const resolvedEndMonth = validEndMonth ?? defaultEndMonth
+  const dayButtonContextValue = useMemo<CalendarDayButtonContextValue>(
+    () =>
+      buildCalendarDayButtonContext(
+        localeCode,
+        resolvedTimeZone,
+        selectionMode,
+        selectionRequired,
+        singleSelectedEpochMs,
+        rangeFromEpochMs,
+        rangeToEpochMs,
+        rangeExcludeDisabled,
+        rangeResetOnSelect,
+        rangeMin,
+        rangeMax,
+        validMonth,
+        validStartMonth,
+        resolvedEndMonth,
+        validToday,
+        numberOfMonths,
+        fixedWeeksProp,
+        mergedDateLib,
+        props.disabled,
+        props.hidden,
+        props.modifiers,
+        props.onDayClick,
+        props.onDayKeyDown,
+        props.onDayFocus,
+        props.onDayBlur,
+        props.onDayMouseEnter,
+        props.onDayMouseLeave,
+        props.dir,
+        props.disableNavigation,
+        props.hideNavigation,
+        props.showOutsideDays,
+        props.labels,
+        props.formatters,
+        props.weekStartsOn,
+        props.ISOWeek,
+        props.broadcastCalendar,
+        props.reverseMonths,
+      ),
+    [
+      fixedWeeksProp,
+      localeCode,
+      mergedDateLib,
+      numberOfMonths,
+      props.ISOWeek,
+      props.broadcastCalendar,
+      props.dir,
+      props.disableNavigation,
+      props.disabled,
+      props.formatters,
+      props.hidden,
+      props.hideNavigation,
+      props.labels,
+      props.modifiers,
+      props.onDayBlur,
+      props.onDayClick,
+      props.onDayFocus,
+      props.onDayKeyDown,
+      props.onDayMouseEnter,
+      props.onDayMouseLeave,
+      props.reverseMonths,
+      props.showOutsideDays,
+      props.weekStartsOn,
+      rangeExcludeDisabled,
+      rangeFromEpochMs,
+      rangeMax,
+      rangeMin,
+      rangeResetOnSelect,
+      rangeToEpochMs,
+      resolvedEndMonth,
+      resolvedTimeZone,
+      selectionMode,
+      selectionRequired,
+      singleSelectedEpochMs,
+      validMonth,
+      validStartMonth,
+      validToday,
+    ],
+  )
+
+  const calendarElement =
+    selectionMode === "single" ? (
+      selectionRequired ? (
+        <Calendar
+          {...sharedCalendarProps}
+          mode="single"
+          required
+          selected={selectedSingle}
+          onSelect={handleSingleSelect}
+          className={calendarClassName}
+        />
+      ) : (
+        <Calendar
+          {...sharedCalendarProps}
+          mode="single"
+          required={false}
+          selected={selectedSingle}
+          onSelect={handleSingleSelect}
+          className={calendarClassName}
+        />
+      )
+    ) : selectionRequired ? (
       <Calendar
         {...sharedCalendarProps}
-        mode="single"
+        mode="range"
         required
-        selected={selectedSingle}
-        onSelect={handleSingleSelect}
+        selected={selectedRange}
+        onSelect={handleRangeSelect}
+        excludeDisabled={rangeExcludeDisabled}
+        resetOnSelect={rangeResetOnSelect}
+        min={rangeMin}
+        max={rangeMax}
         className={calendarClassName}
       />
     ) : (
       <Calendar
         {...sharedCalendarProps}
-        mode="single"
+        mode="range"
         required={false}
-        selected={selectedSingle}
-        onSelect={handleSingleSelect}
+        selected={selectedRange}
+        onSelect={handleRangeSelect}
+        excludeDisabled={rangeExcludeDisabled}
+        resetOnSelect={rangeResetOnSelect}
+        min={rangeMin}
+        max={rangeMax}
         className={calendarClassName}
       />
     )
-  }
 
-  return selectionRequired ? (
-    <Calendar
-      {...sharedCalendarProps}
-      mode="range"
-      required
-      selected={selectedRange}
-      onSelect={handleRangeSelect}
-      excludeDisabled={rangeExcludeDisabled}
-      resetOnSelect={rangeResetOnSelect}
-      min={rangeMin}
-      max={rangeMax}
-      className={calendarClassName}
-    />
-  ) : (
-    <Calendar
-      {...sharedCalendarProps}
-      mode="range"
-      required={false}
-      selected={selectedRange}
-      onSelect={handleRangeSelect}
-      excludeDisabled={rangeExcludeDisabled}
-      resetOnSelect={rangeResetOnSelect}
-      min={rangeMin}
-      max={rangeMax}
-      className={calendarClassName}
-    />
+  return (
+    <CalendarDayButtonContext value={dayButtonContextValue}>
+      {calendarElement}
+    </CalendarDayButtonContext>
   )
 })

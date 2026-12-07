@@ -1,0 +1,673 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { page, userEvent } from "vitest/browser"
+
+import { TimePickersPlayground } from "../../../../dev/time-pickers-playground"
+import { runAxe } from "../../../setup/axe"
+import {
+  emulateCoarseTouch,
+  emulateFineDesktop,
+  nextFrames,
+  resetEmulation,
+  supportsLayoutShiftObserver,
+  waitForNoEndingOverlays,
+} from "../../../setup/browser-helpers"
+
+async function waitForPopupSettled(
+  selector = '[data-slot="drawer-popup"], [data-slot="sheet-content"], [data-slot="popover-content"]',
+): Promise<HTMLElement> {
+  await expect
+    .poll(() => document.querySelector<HTMLElement>(selector))
+    .not.toBeNull()
+  const popup = document.querySelector<HTMLElement>(selector)!
+  await expect
+    .poll(() => {
+      if (
+        !popup.isConnected ||
+        popup.hasAttribute("data-starting-style") ||
+        popup.hasAttribute("data-ending-style")
+      ) {
+        return false
+      }
+      const style = getComputedStyle(popup)
+      return style.opacity === "1" && popup.getBoundingClientRect().height > 0
+    })
+    .toBe(true)
+  return popup
+}
+
+function getDocumentTop(element: Element): number {
+  return element.getBoundingClientRect().top + window.scrollY
+}
+
+function getDocumentLeft(element: Element): number {
+  return element.getBoundingClientRect().left + window.scrollX
+}
+
+afterEach(async () => {
+  document.documentElement.removeAttribute("dir")
+  document.documentElement.classList.remove("dark")
+  await resetEmulation()
+})
+
+describe("TimePickersPlayground workbench (#246)", () => {
+  it("keeps CLS <= 0.001 and zero section shift when canceling a staged ResponsiveTimeRangePicker edit", async () => {
+    await page.viewport(1280, 900)
+    await emulateFineDesktop()
+
+    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+
+    // Switch to ResponsiveTimeRangePicker + Staged + Allow overnight (+1d)
+    const familyGroup = page.getByRole("group", {
+      name: "Time Pickers Playground picker family",
+    })
+    await userEvent.click(
+      familyGroup.getByRole("button", { name: "ResponsiveTimeRangePicker" }),
+    )
+
+    const commitGroup = page.getByRole("group", {
+      name: "Time Pickers Playground commit mode",
+    })
+    await userEvent.click(commitGroup.getByRole("button", { name: "Staged" }))
+
+    const overnightGroup = page.getByRole("group", {
+      name: "Time Pickers Playground allow overnight",
+    })
+    await userEvent.click(
+      overnightGroup.getByRole("button", { name: "Allow overnight (+1d)" }),
+    )
+
+    await nextFrames(3)
+
+    const datetimeStage = document.querySelector<HTMLElement>(
+      '[data-testid="datetime-playground-stage"]',
+    )!
+    const liveReadout = document.querySelector<HTMLElement>(
+      '[data-testid="time-range-playground-live-state"]',
+    )!
+    expect(datetimeStage).not.toBeNull()
+    expect(liveReadout).not.toBeNull()
+
+    const baselineTop = getDocumentTop(datetimeStage)
+    const baselineReadoutLeft = getDocumentLeft(liveReadout)
+    const baselineReadoutTop = getDocumentTop(liveReadout)
+
+    // Open ResponsiveTimeRangePicker popover
+    const stage = page.getByTestId("time-playground-stage")
+    const trigger = stage.getByRole("button").first()
+    await userEvent.click(trigger)
+    const popupEl = await waitForPopupSettled('[data-slot="popover-content"]')
+
+    // Stage Clear (empties duration readout) and then overnight preset (lengthens status badge)
+    const clearBtn = Array.from(
+      popupEl.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "Clear")
+    expect(clearBtn).toBeDefined()
+    await userEvent.click(clearBtn!)
+    await nextFrames(2)
+    const afterClearTop = getDocumentTop(datetimeStage)
+    const afterClearReadoutLeft = getDocumentLeft(liveReadout)
+    const afterClearReadoutTop = getDocumentTop(liveReadout)
+
+    const overnightBtn = Array.from(
+      popupEl.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => /\+1d/i.test(btn.textContent ?? ""))
+    expect(overnightBtn).toBeDefined()
+    await userEvent.click(overnightBtn!)
+    await nextFrames(2)
+    const afterStageTop = getDocumentTop(datetimeStage)
+    const afterStageReadoutTop = getDocumentTop(liveReadout)
+
+    // Observe CLS while closing via Cancel
+    let clsScore = 0
+    let observer: PerformanceObserver | undefined
+    if (supportsLayoutShiftObserver()) {
+      observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const shift = entry as PerformanceEntry & {
+            readonly value?: number
+          }
+          if (typeof shift.value === "number") {
+            clsScore += shift.value
+          }
+        }
+      })
+      observer.observe({ type: "layout-shift", buffered: false })
+    }
+
+    const cancelBtn = Array.from(
+      popupEl.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "Cancel")
+    expect(cancelBtn).toBeDefined()
+    await userEvent.click(cancelBtn!)
+    await waitForNoEndingOverlays()
+    await nextFrames(4)
+    observer?.disconnect()
+
+    const afterCancelTop = getDocumentTop(datetimeStage)
+    const afterCancelReadoutLeft = getDocumentLeft(liveReadout)
+
+    expect(Math.abs(afterClearTop - baselineTop)).toBeLessThanOrEqual(0.5)
+    expect(
+      Math.abs(afterClearReadoutLeft - baselineReadoutLeft),
+    ).toBeLessThanOrEqual(0.5)
+    expect(
+      Math.abs(afterClearReadoutTop - baselineReadoutTop),
+    ).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(afterStageTop - baselineTop)).toBeLessThanOrEqual(0.5)
+    expect(
+      Math.abs(afterStageReadoutTop - baselineReadoutTop),
+    ).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(afterCancelTop - baselineTop)).toBeLessThanOrEqual(0.5)
+    expect(
+      Math.abs(afterCancelReadoutLeft - baselineReadoutLeft),
+    ).toBeLessThanOrEqual(0.5)
+    expect(clsScore).toBeLessThanOrEqual(0.001)
+  })
+
+  it("wraps 4-column second + 12h Popover header cleanly without excess right whitespace and formats presets by Hour Cycle", async () => {
+    await page.viewport(1280, 900)
+    await emulateFineDesktop()
+
+    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+
+    // Switch granularity to "second" (Hour Cycle defaults to 12h)
+    const granularityGroup = page.getByRole("group", {
+      name: "Time Pickers Playground time granularity",
+    })
+    await userEvent.click(
+      granularityGroup.getByRole("button", { name: "second" }),
+    )
+    await nextFrames(2)
+
+    const stage = page.getByTestId("time-playground-stage")
+    await userEvent.click(stage.getByRole("button").first())
+    const popupEl = await waitForPopupSettled('[data-slot="popover-content"]')
+
+    // Measure empty whitespace to the right of the Period column inside the 4-column Popover
+    const columnListboxes = Array.from(
+      popupEl.querySelectorAll<HTMLElement>('[role="listbox"]'),
+    )
+    expect(columnListboxes).toHaveLength(4)
+    const periodRect = columnListboxes[3]!.getBoundingClientRect()
+    const popupRect = popupEl.getBoundingClientRect()
+    const rightGapPx = popupRect.right - periodRect.right
+    // Header description must not stretch empty whitespace beside Period
+    expect(rightGapPx).toBeLessThanOrEqual(36)
+
+    // Presets must display 12-hour labels while Hour Cycle is 12h
+    const presetsGroup12 = popupEl.querySelector<HTMLElement>(
+      '[aria-label="Time Pickers Playground ResponsiveTimePicker presets"]',
+    )!
+    expect(presetsGroup12).not.toBeNull()
+    const presetButtons12 = Array.from(
+      presetsGroup12.querySelectorAll<HTMLButtonElement>("button"),
+    ).map((btn) => btn.textContent?.trim())
+    expect(presetButtons12).toEqual(["08:00 AM", "12:30 PM", "05:45 PM"])
+
+    // Close popover, switch Hour Cycle to 24h, reopen, and verify 24h preset labels
+    await userEvent.keyboard("{Escape}")
+    await waitForNoEndingOverlays()
+
+    const hourCycleGroup = page.getByRole("group", {
+      name: "Time Pickers Playground hour cycle",
+    })
+    await userEvent.click(hourCycleGroup.getByRole("button", { name: "24h" }))
+    await nextFrames(2)
+
+    await userEvent.click(stage.getByRole("button").first())
+    const popupEl24 = await waitForPopupSettled('[data-slot="popover-content"]')
+    const presetsGroup24 = popupEl24.querySelector<HTMLElement>(
+      '[aria-label="Time Pickers Playground ResponsiveTimePicker presets"]',
+    )!
+    const presetButtons24 = Array.from(
+      presetsGroup24.querySelectorAll<HTMLButtonElement>("button"),
+    ).map((btn) => btn.textContent?.trim())
+    expect(presetButtons24).toEqual(["08:00", "12:30", "17:45"])
+  })
+
+  it("has 0 px horizontal overflow in RTL across desktop and compact mobile viewports", async () => {
+    document.documentElement.dir = "rtl"
+    await page.viewport(1024, 900)
+    await emulateFineDesktop()
+
+    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await nextFrames(3)
+
+    const desktopOverflow =
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+    expect(desktopOverflow).toBe(0)
+
+    await page.viewport(375, 812)
+    await nextFrames(3)
+
+    const mobileOverflow =
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+    expect(mobileOverflow).toBe(0)
+  })
+
+  it("sizes DateTimeDstInspector Earlier/Later buttons >= 44 px on coarse pointers and adapted Surfaces with semantic active contrast in Light and Dark themes", async () => {
+    await page.viewport(375, 812)
+    await emulateCoarseTouch(375, 812)
+
+    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await nextFrames(3)
+
+    const inspector = document.querySelector<HTMLElement>(
+      '[data-testid="datetime-playground-dst-inspector"]',
+    )!
+    expect(inspector).not.toBeNull()
+
+    const earlierBtn = Array.from(
+      inspector.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "Earlier")!
+    const laterBtn = Array.from(
+      inspector.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "Later")!
+    expect(earlierBtn).toBeDefined()
+    expect(laterBtn).toBeDefined()
+
+    // Coarse / adapted Drawer surface touch target >= 44x44 px
+    const earlierRect = earlierBtn.getBoundingClientRect()
+    const laterRect = laterBtn.getBoundingClientRect()
+    expect(earlierRect.height).toBeGreaterThanOrEqual(44)
+    expect(earlierRect.width).toBeGreaterThanOrEqual(44)
+    expect(laterRect.height).toBeGreaterThanOrEqual(44)
+    expect(laterRect.width).toBeGreaterThanOrEqual(44)
+
+    // Semantic aria-pressed state + Light-mode contrast distinction
+    expect(earlierBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(laterBtn.getAttribute("aria-pressed")).toBe("false")
+    const lightActiveBg = getComputedStyle(earlierBtn).backgroundColor
+    const lightInactiveBg = getComputedStyle(laterBtn).backgroundColor
+    expect(lightActiveBg).not.toBe(lightInactiveBg)
+
+    // Toggle to Later in Dark mode and verify high-contrast active background
+    document.documentElement.classList.add("dark")
+    await userEvent.click(laterBtn)
+    await nextFrames(2)
+
+    expect(earlierBtn.getAttribute("aria-pressed")).toBe("false")
+    expect(laterBtn.getAttribute("aria-pressed")).toBe("true")
+    const darkActiveBg = getComputedStyle(laterBtn).backgroundColor
+    const darkInactiveBg = getComputedStyle(earlierBtn).backgroundColor
+    expect(darkActiveBg).not.toBe(darkInactiveBg)
+
+    // Sheet Surface (640px, fine pointer) also keeps >= 44 px height on adapted Surface
+    document.documentElement.classList.remove("dark")
+    await emulateFineDesktop(640, 812)
+    await nextFrames(3)
+
+    const sheetInspector = document.querySelector<HTMLElement>(
+      '[data-testid="datetime-playground-dst-inspector"]',
+    )!
+    expect(sheetInspector.textContent).toContain("Surface: sheet")
+    const sheetEarlierBtn = Array.from(
+      sheetInspector.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "Earlier")!
+    const sheetLaterBtn = Array.from(
+      sheetInspector.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "Later")!
+    expect(
+      sheetEarlierBtn.getBoundingClientRect().height,
+    ).toBeGreaterThanOrEqual(44)
+    expect(sheetLaterBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      44,
+    )
+  })
+
+  it("uses typographic → arrows instead of ASCII -> across workbench descriptions", async () => {
+    await page.viewport(1280, 900)
+    await emulateFineDesktop()
+
+    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await nextFrames(2)
+
+    const root = document.querySelector<HTMLElement>(
+      '[data-testid="time-pickers-playground-root"]',
+    )!
+    expect(root.textContent).not.toContain("->")
+    expect(root.textContent).toContain("→")
+
+    // Cycle through representative zones to confirm every zone note uses →
+    const zoneGroup = page.getByRole("group", {
+      name: "Time Pickers Playground time zone",
+    })
+    for (const zone of [
+      "Europe/Paris",
+      "Australia/Lord_Howe",
+      "America/Havana",
+      "Pacific/Apia",
+    ]) {
+      await userEvent.click(zoneGroup.getByRole("button", { name: zone }))
+      await nextFrames(1)
+      expect(root.textContent).not.toContain("->")
+    }
+  })
+
+  it("exposes hourStep, isTimeDisabled, and disabledBehavior='focusable' controls in the Time workbench", async () => {
+    await page.viewport(1280, 900)
+    await emulateFineDesktop()
+
+    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground time view" })
+        .getByRole("button", { name: "Slots" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground hour cycle" })
+        .getByRole("button", { name: "24h" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground minute step" })
+        .getByRole("button", { name: "30 min" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground hour step" })
+        .getByRole("button", { name: "2h" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground isTimeDisabled" })
+        .getByRole("button", { name: "Block 12:00–13:00" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", {
+          name: "Time Pickers Playground disabledBehavior",
+        })
+        .getByRole("button", { name: "focusable" }),
+    )
+
+    const stage = page.getByTestId("time-playground-stage")
+    await userEvent.click(stage.getByRole("button").first())
+    const popupEl = await waitForPopupSettled('[data-slot="popover-content"]')
+
+    const slots = Array.from(
+      popupEl.querySelectorAll<HTMLButtonElement>('[data-slot*="slot"]'),
+    )
+    const labels = slots.map((s) => s.textContent?.trim())
+
+    // hourStep=2 omits odd hours (e.g. 01:00, 11:00) and includes even hours (10:00, 12:00)
+    expect(labels).toContain("10:00")
+    expect(labels).toContain("12:00")
+    expect(labels).not.toContain("11:00")
+
+    // isTimeDisabled blocks 12:00 and disabledBehavior="focusable" keeps it focusable (aria-disabled, not native disabled)
+    const noonSlot = slots.find((s) => s.textContent?.trim() === "12:00")!
+    expect(noonSlot).toBeDefined()
+    expect(noonSlot.getAttribute("aria-disabled")).toBe("true")
+    expect(noonSlot.disabled).toBe(false)
+  })
+
+  it("verifies minDurationSeconds/maxDurationSeconds 2-click restart and Sticky Duration overnight +1d rollover", async () => {
+    await page.viewport(1280, 900)
+    await emulateFineDesktop()
+
+    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+
+    // Switch to TimeRangePicker (mounts inline 2-click TimeRangePickerSlots panel)
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground picker family" })
+        .getByRole("button", { name: "TimeRangePicker" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground hour cycle" })
+        .getByRole("button", { name: "24h" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground minute step" })
+        .getByRole("button", { name: "30 min" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground duration bounds" })
+        .getByRole("button", { name: "30m – 2h" }),
+    )
+    await nextFrames(2)
+
+    // In inline 2-click panel, click 09:00 then 13:00 (4h > maxDurationSeconds 2h) -> Spec 1 restarts partial range from 13:00
+    const inlinePanel = document.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-panel"]',
+    )!
+    expect(inlinePanel).not.toBeNull()
+    const findInlineSlot = (value: string) =>
+      inlinePanel.querySelector<HTMLButtonElement>(
+        `button[data-slot-value="${value}"]`,
+      )!
+
+    await userEvent.click(findInlineSlot("09:00"))
+    await nextFrames(1)
+    await userEvent.click(findInlineSlot("13:00"))
+    await nextFrames(1)
+    // Now click 14:30 (1h 30m within 30m – 2h) -> commits 13:00 – 14:30
+    await userEvent.click(findInlineSlot("14:30"))
+    await nextFrames(2)
+
+    const readout = document.querySelector<HTMLElement>(
+      '[data-testid="time-range-playground-live-state"]',
+    )!
+    expect(readout.textContent).toContain("Committed: 13:00 – 14:30")
+
+    // Verify Sticky Duration (preserve) + allowOvernight (+1d) rollover:
+    // Switch Duration bounds back to Unbounded, enable Allow overnight (+1d), open popover, select Start = 23:00 -> End rolls over to 00:30 (+1d)
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground duration bounds" })
+        .getByRole("button", { name: "Unbounded" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground allow overnight" })
+        .getByRole("button", { name: "Allow overnight (+1d)" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground time view" })
+        .getByRole("button", { name: "Slots" }),
+    )
+    await nextFrames(2)
+
+    const stage = page.getByTestId("time-playground-stage")
+    await userEvent.click(stage.getByRole("button").first())
+    const popupEl = await waitForPopupSettled('[data-slot="popover-content"]')
+
+    const slot2300 = popupEl.querySelector<HTMLButtonElement>(
+      'button[data-slot-value="23:00"]',
+    )!
+    expect(slot2300).toBeDefined()
+    await userEvent.click(slot2300)
+    await nextFrames(2)
+
+    expect(readout.textContent).toContain("Committed: 23:00 – 00:30")
+    expect(readout.textContent).toContain("Overnight (+1d)")
+  })
+
+  it("exposes dismissPolicy='prevent' and dismissPolicy='commit' for staged edits", async () => {
+    await page.viewport(1280, 900)
+    await emulateFineDesktop()
+
+    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground commit mode" })
+        .getByRole("button", { name: "Staged" }),
+    )
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground dismissPolicy" })
+        .getByRole("button", { name: "prevent" }),
+    )
+
+    const stage = page.getByTestId("time-playground-stage")
+    await userEvent.click(stage.getByRole("button").first())
+    const popupEl = await waitForPopupSettled('[data-slot="popover-content"]')
+
+    // Make draft dirty via preset 08:00 AM
+    const presetBtn = Array.from(
+      popupEl.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "08:00 AM")!
+    await userEvent.click(presetBtn)
+    await nextFrames(1)
+
+    // Escape should be prevented when draft is dirty
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(2)
+    expect(
+      document.querySelector('[data-slot="popover-content"]'),
+    ).not.toBeNull()
+
+    // Cancel explicitly closes
+    const cancelBtn = Array.from(
+      popupEl.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "Cancel")!
+    await userEvent.click(cancelBtn)
+    await waitForNoEndingOverlays()
+
+    // Switch dismissPolicy to "commit"
+    await userEvent.click(
+      page
+        .getByRole("group", { name: "Time Pickers Playground dismissPolicy" })
+        .getByRole("button", { name: "commit" }),
+    )
+    await userEvent.click(stage.getByRole("button").first())
+    const popupCommitEl = await waitForPopupSettled(
+      '[data-slot="popover-content"]',
+    )
+    const presetCommitBtn = Array.from(
+      popupCommitEl.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "05:45 PM")!
+    await userEvent.click(presetCommitBtn)
+    await nextFrames(1)
+
+    // Escape commits dirty draft under dismissPolicy="commit"
+    await userEvent.keyboard("{Escape}")
+    await waitForNoEndingOverlays()
+
+    const liveState = document.querySelector<HTMLElement>(
+      '[data-testid="time-playground-live-state"]',
+    )!
+    expect(liveState.textContent).toContain("Committed: 17:45")
+  })
+
+  it("exposes formValueFormat='iso-offset', defaultTime, and Base UI Field.Root form integration with zero axe violations and zero console warnings", async () => {
+    await page.viewport(1280, 900)
+    await emulateFineDesktop()
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    try {
+      render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+      await nextFrames(2)
+
+      // 1. Time workbench Base UI Field.Root mode submits committed value
+      await userEvent.click(
+        page
+          .getByRole("group", {
+            name: "Time Pickers Playground Field.Root mode",
+          })
+          .getByRole("button", { name: "Field.Root" }),
+      )
+      await nextFrames(2)
+
+      await userEvent.click(
+        page.getByRole("button", { name: "Submit Time Form" }),
+      )
+      await nextFrames(1)
+      const timeFormOutput = document.querySelector<HTMLElement>(
+        '[data-testid="time-playground-form-output"]',
+      )!
+      expect(timeFormOutput.textContent).toContain("playgroundTime=09:30")
+
+      // Confirm Field.Root mode has 0 px RTL horizontal overflow too
+      document.documentElement.dir = "rtl"
+      await nextFrames(2)
+      expect(
+        document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ).toBe(0)
+      document.documentElement.removeAttribute("dir")
+
+      // 2. DateTime workbench formValueFormat="iso-offset" + Field.Root
+      await userEvent.click(
+        page
+          .getByRole("group", {
+            name: "Time Pickers Playground formValueFormat",
+          })
+          .getByRole("button", { name: "iso-offset" }),
+      )
+      await userEvent.click(
+        page
+          .getByRole("group", {
+            name: "Time Pickers Playground datetime Field.Root mode",
+          })
+          .getByRole("button", { name: "Field.Root" }),
+      )
+      await nextFrames(2)
+
+      await userEvent.click(
+        page.getByRole("button", { name: "Submit DateTime Form" }),
+      )
+      await nextFrames(1)
+      const dtFormOutput = document.querySelector<HTMLElement>(
+        '[data-testid="datetime-playground-form-output"]',
+      )!
+      // Fall-back earlier occurrence in America/New_York (Nov 1 2026 01:30 EDT = -04:00)
+      expect(dtFormOutput.textContent).toContain(
+        "scheduledAt=2026-11-01T01:30:00-04:00",
+      )
+
+      // 3. defaultTime seeds time when selecting a day from an empty value
+      await userEvent.click(
+        page
+          .getByRole("group", {
+            name: "Time Pickers Playground defaultTime",
+          })
+          .getByRole("button", { name: "02:30 PM" }),
+      )
+      await userEvent.click(page.getByRole("button", { name: "Clear value" }))
+      await nextFrames(2)
+
+      const dtStage = page.getByTestId("datetime-playground-stage")
+      await userEvent.click(
+        dtStage.getByRole("button", { name: /Pick date & time/i }),
+      )
+      const dtPopup = await waitForPopupSettled('[data-slot="popover-content"]')
+      const day15Btn = Array.from(
+        dtPopup.querySelectorAll<HTMLButtonElement>("button"),
+      ).find((btn) => btn.textContent?.trim() === "15" && !btn.disabled)!
+      expect(day15Btn).toBeDefined()
+      await userEvent.click(day15Btn)
+      await nextFrames(2)
+
+      expect(
+        document.querySelector('[data-testid="datetime-playground-stage"]')
+          ?.textContent,
+      ).toContain("14:30")
+
+      await userEvent.keyboard("{Escape}")
+      await waitForNoEndingOverlays()
+
+      // 4. Zero axe violations & zero console errors/warnings
+      const results = await runAxe(document.body)
+      expect(results.violations).toEqual([])
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      errorSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
+  })
+})

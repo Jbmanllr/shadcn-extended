@@ -45,7 +45,7 @@ import {
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import { isEditableEventTarget } from "@/lib/dom-utils"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP, type EdgeDirection } from "@/lib/runtime-primitives"
 import {
   areFlatRecordsEqual,
@@ -158,6 +158,9 @@ export interface TimePickerConfigContextValue {
   readonly readOnly: boolean
   readonly required: boolean
   readonly ariaInvalid: boolean
+  readonly ariaLabel?: AriaAttributes["aria-label"]
+  readonly ariaLabelledBy?: AriaAttributes["aria-labelledby"]
+  readonly ariaDescribedBy?: AriaAttributes["aria-describedby"]
   readonly closeOnSelect: boolean
   readonly format: TimePickerFormatFn
   readonly formatSegment: TimePickerSegmentFormatFn
@@ -226,6 +229,9 @@ export interface TimePickerActionsContextValue {
   readonly getOverlayDraftText?: ((key: string) => string | null) | undefined
   readonly setOverlayDraftText?:
     ((key: string, text: string | null) => void) | undefined
+  readonly subscribeTriggerPresence?:
+    ((listener: () => void) => () => void) | undefined
+  readonly getTriggerPresenceSnapshot?: (() => boolean) | undefined
 }
 
 export interface TimePickerCommittedContextValue {
@@ -364,6 +370,9 @@ export interface TimePickerRootBaseProps<
   readonly disabled?: boolean | undefined
   readonly readOnly?: boolean | undefined
   readonly required?: boolean | undefined
+  readonly "aria-label"?: AriaAttributes["aria-label"]
+  readonly "aria-labelledby"?: AriaAttributes["aria-labelledby"]
+  readonly "aria-describedby"?: AriaAttributes["aria-describedby"]
   readonly "aria-invalid"?: AriaAttributes["aria-invalid"]
   readonly surface?: string | undefined
   readonly edge?: EdgeDirection | undefined
@@ -379,6 +388,33 @@ export interface TimePickerRootBaseProps<
 
 function isTimeEmpty(value: TimeValue): boolean {
   return value === null || value === ""
+}
+
+interface TriggerPresenceStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly setPresent: (nextPresent: boolean) => void
+}
+
+function createTriggerPresenceStore(): TriggerPresenceStore {
+  let present = false
+  const listeners = new Set<() => void>()
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot: () => present,
+    setPresent(nextPresent: boolean) {
+      if (present === nextPresent) return
+      present = nextPresent
+      for (const listener of [...listeners]) {
+        listener()
+      }
+    },
+  }
 }
 
 export function useStabilizedFlatRecord<T extends object>(
@@ -557,10 +593,7 @@ export function useTimeLocaleFormatting({
   readonly formatSegment: TimePickerSegmentFormatFn
 } {
   const localeCode = normalizeTimeLocaleCode(localeProp)
-  const locale = useMemo<TimeLocale | undefined>(
-    () => (localeCode !== undefined ? localeCode : undefined),
-    [localeCode],
-  )
+  const locale: TimeLocale | undefined = localeCode
   const resolved = useMemo(
     () => resolveLocaleTimeFormat(locale, hourCycleProp),
     [hourCycleProp, locale],
@@ -628,35 +661,41 @@ type TimePickerStaticConfig = Omit<
   | "getNow"
   | "onInvalidInput"
   | "onResolveTypedWallTime"
-> & {
-  readonly getNow: (() => TimeParts | TimeValue) | undefined
-  readonly onInvalidInput: ((rawText: string) => void) | undefined
-  readonly onResolveTypedWallTime: TimePickerResolveTypedWallTimeFn | undefined
-}
+>
 
 interface TimePickerBaseInnerProps {
   readonly staticConfig: TimePickerStaticConfig
-  readonly formConfig: {
-    readonly isControlled: boolean
-    readonly defaultValue: TimeValue
-    readonly onValueChange: ((value: TimeValue) => boolean | void) | undefined
-    readonly name: string | undefined
-    readonly form: string | undefined
-    readonly inputRef: Ref<HTMLInputElement> | undefined
-  }
-  readonly lifecycle: {
-    readonly setOpenImperative: (nextOpen: boolean) => void
-    readonly bindFlushOnOpen: (fn: () => boolean) => void
-    readonly bindResetColumnGoal: (fn: () => void) => void
-    readonly overlayDraftsRef: RefObject<Map<string, string>>
-  }
+  readonly getNow: (() => TimeParts | TimeValue) | undefined
+  readonly onInvalidInput: ((rawText: string) => void) | undefined
+  readonly onResolveTypedWallTime: TimePickerResolveTypedWallTimeFn | undefined
+  readonly isControlled: boolean
+  readonly defaultValue: TimeValue
+  readonly onValueChange: ((value: TimeValue) => boolean | void) | undefined
+  readonly name: string | undefined
+  readonly form: string | undefined
+  readonly inputRef: Ref<HTMLInputElement> | undefined
+  readonly setOpenImperative: (nextOpen: boolean) => void
+  readonly bindFlushOnOpen: (fn: () => boolean) => void
+  readonly bindResetColumnGoal: (fn: () => void) => void
+  readonly overlayDraftsRef: RefObject<Map<string, string>>
   readonly children: ReactNode | undefined
 }
 
 function TimePickerBaseInner({
   staticConfig,
-  formConfig,
-  lifecycle,
+  getNow,
+  onInvalidInput,
+  onResolveTypedWallTime,
+  isControlled,
+  defaultValue,
+  onValueChange,
+  name,
+  form,
+  inputRef,
+  setOpenImperative,
+  bindFlushOnOpen,
+  bindResetColumnGoal,
+  overlayDraftsRef,
   children,
 }: TimePickerBaseInnerProps) {
   const {
@@ -668,19 +707,8 @@ function TimePickerBaseInner({
     grid,
     firstEnabled,
     closeOnSelect,
-    getNow,
-    onInvalidInput,
-    onResolveTypedWallTime,
     triggerAdapter,
   } = staticConfig
-  const { isControlled, defaultValue, onValueChange, name, form, inputRef } =
-    formConfig
-  const {
-    setOpenImperative,
-    bindFlushOnOpen,
-    bindResetColumnGoal,
-    overlayDraftsRef,
-  } = lifecycle
   const shell = usePickerShell<TimeValue>()
   const { commit } = shell
 
@@ -696,11 +724,15 @@ function TimePickerBaseInner({
     panel: null,
   })
   const focusTargetRef = useRef<HTMLElement | null>(null)
+  const mountedTriggersRef = useRef<Set<HTMLElement>>(new Set())
+  const [triggerPresenceStore] = useState(createTriggerPresenceStore)
+  const refreshFormTargetRef = useRef<() => void>(NOOP)
 
   const syncResolvedFocusTarget = useCallback(() => {
     const targets = focusTargetsRef.current
     focusTargetRef.current =
       targets["external-input"] ?? targets.trigger ?? targets.panel
+    refreshFormTargetRef.current()
   }, [])
 
   const registerFocusTarget = useCallback(
@@ -712,15 +744,26 @@ function TimePickerBaseInner({
         return NOOP
       }
       focusTargetsRef.current[role] = element
+      if (role === "trigger") {
+        mountedTriggersRef.current.add(element)
+        triggerPresenceStore.setPresent(true)
+      }
       syncResolvedFocusTarget()
       return () => {
+        if (role === "trigger") {
+          mountedTriggersRef.current.delete(element)
+          triggerPresenceStore.setPresent(mountedTriggersRef.current.size > 0)
+        }
         if (focusTargetsRef.current[role] === element) {
-          focusTargetsRef.current[role] = null
+          focusTargetsRef.current[role] =
+            role === "trigger"
+              ? (mountedTriggersRef.current.values().next().value ?? null)
+              : null
           syncResolvedFocusTarget()
         }
       }
     },
-    [syncResolvedFocusTarget],
+    [syncResolvedFocusTarget, triggerPresenceStore],
   )
 
   const getOverlayDraftText = useCallback(
@@ -978,7 +1021,9 @@ function TimePickerBaseInner({
     },
   })
 
-  const mergedProxyRef = useMergedRefs(proxyInputRef, inputRef)
+  useIsomorphicLayoutEffect(() => {
+    refreshFormTargetRef.current = formController.refreshFormTarget
+  }, [formController.refreshFormTarget])
 
   const configValue = useMemo<TimePickerConfigContextValue>(
     () => ({
@@ -1059,6 +1104,8 @@ function TimePickerBaseInner({
       syncProxyDomValue,
       getOverlayDraftText,
       setOverlayDraftText,
+      subscribeTriggerPresence: triggerPresenceStore.subscribe,
+      getTriggerPresenceSnapshot: triggerPresenceStore.getSnapshot,
     }),
     [
       cancel,
@@ -1084,6 +1131,7 @@ function TimePickerBaseInner({
       shell.actions.registerPendingInput,
       shell.actions.requestClose,
       syncProxyDomValue,
+      triggerPresenceStore,
     ],
   )
 
@@ -1146,7 +1194,8 @@ function TimePickerBaseInner({
                   readOnly={readOnly}
                   required={required}
                   inheritFieldName
-                  inputRef={mergedProxyRef}
+                  proxyRef={proxyInputRef}
+                  inputRef={inputRef}
                   focusTargetRef={focusTargetRef}
                   dataSlot="time-picker-field"
                 />
@@ -1207,6 +1256,9 @@ export function TimePickerRootBase<
     disabled = false,
     readOnly = false,
     required = false,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    "aria-describedby": ariaDescribedBy,
     "aria-invalid": ariaInvalidProp,
     surface = "popover",
     edge,
@@ -1320,31 +1372,31 @@ export function TimePickerRootBase<
       readOnly,
       required,
       ariaInvalid,
+      ariaLabel,
+      ariaLabelledBy,
+      ariaDescribedBy,
       closeOnSelect,
       format: fmt.format,
       formatSegment: fmt.formatSegment,
-      getNow,
-      onInvalidInput,
-      onResolveTypedWallTime,
       scrollBodyAdapter,
       triggerAdapter,
       componentName,
       form,
     }),
     [
+      ariaDescribedBy,
       ariaInvalid,
+      ariaLabel,
+      ariaLabelledBy,
       closeOnSelect,
       componentName,
       disabled,
       firstEnabled,
       fmt,
       form,
-      getNow,
       granularity,
       grid,
       id,
-      onInvalidInput,
-      onResolveTypedWallTime,
       readOnly,
       required,
       scrollBodyAdapter,
@@ -1356,20 +1408,19 @@ export function TimePickerRootBase<
   const innerTree = (
     <TimePickerBaseInner
       staticConfig={staticConfig}
-      formConfig={{
-        isControlled,
-        defaultValue,
-        onValueChange,
-        name,
-        form,
-        inputRef,
-      }}
-      lifecycle={{
-        setOpenImperative: openState.setOpenImperative,
-        bindFlushOnOpen,
-        bindResetColumnGoal,
-        overlayDraftsRef,
-      }}
+      getNow={getNow}
+      onInvalidInput={onInvalidInput}
+      onResolveTypedWallTime={onResolveTypedWallTime}
+      isControlled={isControlled}
+      defaultValue={defaultValue}
+      onValueChange={onValueChange}
+      name={name}
+      form={form}
+      inputRef={inputRef}
+      setOpenImperative={openState.setOpenImperative}
+      bindFlushOnOpen={bindFlushOnOpen}
+      bindResetColumnGoal={bindResetColumnGoal}
+      overlayDraftsRef={overlayDraftsRef}
     >
       {children}
     </TimePickerBaseInner>

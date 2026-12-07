@@ -147,6 +147,18 @@ export default defineConfig(
     },
   },
   {
+    // `ActionSheetSubContent` narrows Sheet drill-down transitions explicitly to `translate,opacity`.
+    files: ["registry/base/ui/foundation/responsive-action-sheet.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: ["layout", "transition-[translate,opacity]"],
+        },
+      ],
+    },
+  },
+  {
     // `Navbar` content preserves safe-area padding expressions alongside both
     // orientation-scoped morphing transition lists (ADR-0012).
     files: ["registry/base/ui/navigation/navbar-content.tsx"],

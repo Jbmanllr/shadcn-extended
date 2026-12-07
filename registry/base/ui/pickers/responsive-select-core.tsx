@@ -23,11 +23,12 @@ import type { Select as SelectPrimitive } from "@base-ui/react/select"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+import { ChevronDownIcon } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import {
   PickerCommittedFormProxy,
   PickerFieldBoundary,
-  PickerFieldIsolation,
   computeCommittedProxyValue,
   usePickerFormField,
   type PickerFieldContextValue,
@@ -160,6 +161,7 @@ function hasSelectValue<Value = unknown>(
   value: Value | readonly Value[] | null | undefined,
   multiple: boolean | undefined,
   itemToStringValue?: ((itemValue: Value) => string) | undefined,
+  hasEmptyStringItemLabel?: boolean | undefined,
 ): boolean {
   if (value == null) {
     return false
@@ -167,7 +169,32 @@ function hasSelectValue<Value = unknown>(
   if (multiple && isReadonlyArray(value)) {
     return value.length > 0
   }
-  return stringifyPickerValue(value as Value, itemToStringValue) !== ""
+  if (stringifyPickerValue(value as Value, itemToStringValue) !== "") {
+    return true
+  }
+  return hasEmptyStringItemLabel === true
+}
+
+function hasEmptyStringSelectItemLabel(
+  items: ResponsiveSelectItems | undefined,
+  itemsIndex?: ReadonlyMap<unknown, ReactNode> | undefined,
+): boolean {
+  if (itemsIndex !== undefined) {
+    return itemsIndex.has("")
+  }
+  if (items == null) {
+    return false
+  }
+  if (!isReadonlyArray(items)) {
+    return Object.hasOwn(items, "") && items[""] != null
+  }
+  const flat = flattenLabeledItems(items)
+  for (const item of flat) {
+    if (item != null && item.value === "" && item.label != null) {
+      return true
+    }
+  }
+  return false
 }
 
 function hasNullSelectItemLabel(
@@ -253,6 +280,7 @@ function resolveSingleSelectLabel<Value>(
   items: ResponsiveSelectItems | undefined,
   itemsIndex: ReadonlyMap<unknown, ReactNode> | undefined,
   itemToStringLabel: ((v: Value) => string) | undefined,
+  itemToStringValue: ((v: Value) => string) | undefined,
   isItemEqualToValue: ((a: Value, b: Value) => boolean) | undefined,
 ): ReactNode {
   if (itemToStringLabel !== undefined && itemValue != null) {
@@ -264,7 +292,14 @@ function resolveSingleSelectLabel<Value>(
   }
 
   if (items !== undefined && !isReadonlyArray(items)) {
-    const key = String(itemValue)
+    const key =
+      itemValue == null
+        ? String(itemValue)
+        : itemToStringValue !== undefined
+          ? itemToStringValue(itemValue)
+          : hasValueProp(itemValue)
+            ? String(itemValue.value)
+            : String(itemValue)
     if (Object.hasOwn(items, key)) {
       const label = items[key]
       if (label != null) {
@@ -349,7 +384,12 @@ export function resolveSelectValueLabel<Value = unknown>({
     return children
   }
 
-  const hasSelected = hasSelectValue(value, multiple, itemToStringValue)
+  const hasSelected = hasSelectValue(
+    value,
+    multiple,
+    itemToStringValue,
+    hasEmptyStringSelectItemLabel(items, itemsIndex),
+  )
   if (
     !hasSelected &&
     placeholder != null &&
@@ -369,6 +409,7 @@ export function resolveSelectValueLabel<Value = unknown>({
         items,
         effectiveIndex,
         itemToStringLabel,
+        itemToStringValue,
         isItemEqualToValue,
       ),
     )
@@ -390,6 +431,7 @@ export function resolveSelectValueLabel<Value = unknown>({
     items,
     itemsIndex,
     itemToStringLabel,
+    itemToStringValue,
     isItemEqualToValue,
   )
 }
@@ -471,6 +513,7 @@ export interface ResponsiveSelectMeta<Value = unknown> {
   readonly items: ResponsiveSelectItems | undefined
   readonly itemsIndex: ReadonlyMap<unknown, ReactNode> | undefined
   readonly hasNullItemLabel: boolean
+  readonly hasEmptyStringItemLabel: boolean
   readonly itemToStringLabel: ((itemValue: Value) => string) | undefined
   readonly itemToStringValue: ((itemValue: Value) => string) | undefined
   readonly isItemEqualToValue:
@@ -505,7 +548,6 @@ const ResponsiveSelectStructureContext =
 
 const ResponsiveSelectCommittedValueContext = createContext<unknown>(undefined)
 const ResponsiveSelectOpenContext = createContext<boolean>(false)
-const InsideSelectRootContext = createContext<boolean>(false)
 
 export function useResponsiveSelect<
   Value = unknown,
@@ -671,9 +713,10 @@ export function ResponsiveSelect<
       : undefined
 
   const itemsIndex = useMemo(() => buildSelectItemsIndex(items), [items])
-  const hasNullItemLabel = useMemo(
-    () => hasNullSelectItemLabel(items, itemsIndex),
-    [items, itemsIndex],
+  const hasNullItemLabel = hasNullSelectItemLabel(items, itemsIndex)
+  const hasEmptyStringItemLabel = hasEmptyStringSelectItemLabel(
+    items,
+    itemsIndex,
   )
 
   const requestCloseRef = useRef<() => void>(NOOP)
@@ -689,6 +732,18 @@ export function ResponsiveSelect<
       if (nextOpen && fieldDisabledRef.current) {
         details.cancel()
         return
+      }
+      if (!nextOpen && details.reason === "escape-key") {
+        const rawEvent = (details as { readonly event?: unknown }).event
+        if (
+          rawEvent !== null &&
+          typeof rawEvent === "object" &&
+          (("isComposing" in rawEvent && rawEvent.isComposing === true) ||
+            ("keyCode" in rawEvent && rawEvent.keyCode === 229))
+        ) {
+          details.cancel()
+          return
+        }
       }
       onOverlayOpenChange(nextOpen, details)
     },
@@ -732,8 +787,13 @@ export function ResponsiveSelect<
 
   const isValueEmpty = useCallback(
     (val: Value | readonly Value[] | null): boolean =>
-      !hasSelectValue(val, multiple, itemToStringValue),
-    [itemToStringValue, multiple],
+      !hasSelectValue(
+        val,
+        multiple,
+        itemToStringValue,
+        hasEmptyStringItemLabel,
+      ),
+    [hasEmptyStringItemLabel, itemToStringValue, multiple],
   )
 
   const handleCommitValueChange = useCallback(
@@ -785,23 +845,11 @@ export function ResponsiveSelect<
   })
 
   const closeOverlay = controller.contextValue.actions.close
-  const openRef = useRef(controller.open)
-  const modeRef = useRef(commit.state.mode)
 
   useIsomorphicLayoutEffect(() => {
-    openRef.current = controller.open
-    modeRef.current = commit.state.mode
     bindCommitOpenChange(commit.handleOpenChange)
-    requestCloseRef.current = () => {
-      closeOverlay()
-    }
-  }, [
-    bindCommitOpenChange,
-    closeOverlay,
-    commit.handleOpenChange,
-    commit.state.mode,
-    controller.open,
-  ])
+    requestCloseRef.current = closeOverlay
+  }, [bindCommitOpenChange, closeOverlay, commit.handleOpenChange])
 
   const selectOption = useCallback(
     (itemValue: Value) => {
@@ -839,13 +887,13 @@ export function ResponsiveSelect<
       }
       // Guard Base UI closed-trigger typeahead on staged Native Surface so
       // typing on the closed trigger never mutates an invisible Staged Draft.
-      if (!openRef.current && modeRef.current === "staged") {
+      if (!controller.open && commit.state.mode === "staged") {
         eventDetails?.cancel?.()
         return
       }
       commit.actions.select(nextValue)
     },
-    [commit.actions, disabled, readOnly],
+    [commit.actions, commit.state.mode, controller.open, disabled, readOnly],
   )
 
   // When adapted OR staged on Native Surface, ResponsiveSelect owns committed
@@ -865,15 +913,10 @@ export function ResponsiveSelect<
     [commit.state.committedValue, itemToStringValue, multiple],
   )
 
-  const proxyInputValue = useMemo(
-    () => computeCommittedProxyValue(serializedCommittedValues, multiple),
-    [multiple, serializedCommittedValues],
+  const proxyInputValue = computeCommittedProxyValue(
+    serializedCommittedValues,
+    multiple,
   )
-  const proxyInputValueRef = useRef(proxyInputValue)
-
-  useIsomorphicLayoutEffect(() => {
-    proxyInputValueRef.current = proxyInputValue
-  }, [proxyInputValue])
 
   const { setCommittedValue, actions: commitActions } = commit
   const handleNativeFormReset = useCallback(() => {
@@ -886,7 +929,7 @@ export function ResponsiveSelect<
 
   const getResetProxyValue = useCallback((): string => {
     if (isControlled) {
-      return proxyInputValueRef.current
+      return proxyInputValue
     }
     return computeCommittedProxyValue(
       serializeCommittedPickerValues(
@@ -896,7 +939,7 @@ export function ResponsiveSelect<
       ),
       multiple,
     )
-  }, [isControlled, itemToStringValue, multiple])
+  }, [isControlled, itemToStringValue, multiple, proxyInputValue])
 
   return (
     <PickerFieldBoundary
@@ -935,6 +978,7 @@ export function ResponsiveSelect<
           items={items}
           itemsIndex={itemsIndex}
           hasNullItemLabel={hasNullItemLabel}
+          hasEmptyStringItemLabel={hasEmptyStringItemLabel}
           itemToStringLabel={itemToStringLabel}
           itemToStringValue={itemToStringValue}
           isItemEqualToValue={isItemEqualToValue}
@@ -1005,6 +1049,7 @@ interface ResponsiveSelectSurfaceTreeProps<Value> {
   readonly items: ResponsiveSelectItems<Value> | undefined
   readonly itemsIndex: ReadonlyMap<unknown, ReactNode> | undefined
   readonly hasNullItemLabel: boolean
+  readonly hasEmptyStringItemLabel: boolean
   readonly itemToStringLabel: ((itemValue: Value) => string) | undefined
   readonly itemToStringValue: ((itemValue: Value) => string) | undefined
   readonly isItemEqualToValue:
@@ -1052,6 +1097,7 @@ function ResponsiveSelectSurfaceTree<Value>({
   items,
   itemsIndex,
   hasNullItemLabel,
+  hasEmptyStringItemLabel,
   itemToStringLabel,
   itemToStringValue,
   isItemEqualToValue,
@@ -1163,6 +1209,7 @@ function ResponsiveSelectSurfaceTree<Value>({
       items,
       itemsIndex,
       hasNullItemLabel,
+      hasEmptyStringItemLabel,
       itemToStringLabel,
       itemToStringValue,
       isItemEqualToValue,
@@ -1173,6 +1220,7 @@ function ResponsiveSelectSurfaceTree<Value>({
       effectiveId,
       fieldContext.ariaDescribedBy,
       fieldContext.ariaLabelledBy,
+      hasEmptyStringItemLabel,
       hasNullItemLabel,
       highlightItemOnHover,
       isItemEqualToValue,
@@ -1313,10 +1361,45 @@ function ResponsiveSelectSurfaceTree<Value>({
   )
 }
 
-export type ResponsiveSelectTriggerState = Pick<
-  SelectPrimitive.Trigger.State,
-  "open" | "disabled"
->
+export type ResponsiveSelectTriggerState = SelectPrimitive.Trigger.State
+
+const ADAPTED_TRIGGER_BUTTON_DEFAULT = (
+  <Button variant="outline" size="default" />
+)
+const ADAPTED_TRIGGER_BUTTON_SM = <Button variant="outline" size="sm" />
+const ADAPTED_TRIGGER_CHEVRON = (
+  <ChevronDownIcon
+    aria-hidden="true"
+    className="pointer-events-none size-4 text-muted-foreground"
+  />
+)
+const ADAPTED_TRIGGER_CLASS =
+  "flex w-fit justify-between gap-1.5 py-2 ps-2.5 pe-2 text-sm font-normal data-placeholder:text-muted-foreground *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5"
+
+function resolveAdaptedTriggerRender(
+  render: ResponsiveSelectTriggerProps["render"],
+  size: "sm" | "default",
+  nativeButton: boolean,
+  triggerState: ResponsiveSelectTriggerState,
+): DrawerPrimitive.Trigger.Props["render"] {
+  if (render === undefined) {
+    return size === "sm"
+      ? ADAPTED_TRIGGER_BUTTON_SM
+      : ADAPTED_TRIGGER_BUTTON_DEFAULT
+  }
+  const innerRender: ComponentProps<typeof Button>["render"] =
+    typeof render === "function"
+      ? (htmlProps) => render(htmlProps, triggerState)
+      : render
+  return (
+    <Button
+      variant="outline"
+      size={size}
+      nativeButton={nativeButton}
+      render={innerRender}
+    />
+  )
+}
 
 export interface ResponsiveSelectTriggerProps extends Omit<
   ComponentProps<typeof SelectTrigger>,
@@ -1335,11 +1418,12 @@ export interface ResponsiveSelectTriggerProps extends Omit<
 
 /**
  * Trigger button for `ResponsiveSelect`.
- * Delegates to unmodified host `SelectTrigger` across all three Surfaces
- * (wrapped in an isolated inert `<Select>` + `<ResponsiveAdaptedOverlayTrigger>`
- * on Drawer/Sheet so preset trigger styling and chevron icon stay synced with
- * host `SelectTrigger` with zero class forks), exposing `role="combobox"`,
- * `aria-haspopup="listbox"`, `aria-expanded`, and `aria-controls`.
+ * - On `"select"` (Native Surface), delegates to unmodified host `SelectTrigger`.
+ * - On `"drawer"` and `"sheet"`, composes unmodified stock `Button`
+ *   (`variant="outline"`, matching `size`) via `ResponsiveAdaptedOverlayTrigger`
+ *   plus a hoisted chevron icon (zero inert `<Select>` shell, zero `dark:` or
+ *   `base-nova` class forks), exposing `role="combobox"`, `aria-haspopup="listbox"`,
+ *   `aria-expanded`, `aria-controls`, and Base UI `SelectTriggerState` parity.
  */
 export function ResponsiveSelectTrigger({
   className,
@@ -1383,6 +1467,7 @@ export function ResponsiveSelectTrigger({
     committedValue,
     structure.multiple,
     structure.meta.itemToStringValue,
+    structure.meta.hasEmptyStringItemLabel,
   )
   const showPlaceholder =
     isCommittedEmpty && (structure.multiple || !structure.meta.hasNullItemLabel)
@@ -1474,67 +1559,65 @@ export function ResponsiveSelectTrigger({
   }
 
   const adaptedSurface = structure.surface
+  const triggerState: ResponsiveSelectTriggerState = {
+    open: isOpen,
+    disabled: isDisabled,
+    readOnly: isReadOnly,
+    popupSide: null,
+    value: committedValue,
+    placeholder: showPlaceholder,
+    valid: isInvalid ? false : null,
+    touched: false,
+    dirty: false,
+    filled: !isCommittedEmpty,
+    focused: false,
+  }
+  const resolvedStyle =
+    typeof style === "function" ? style(triggerState) : style
+  const resolvedRender = resolveAdaptedTriggerRender(
+    render,
+    size,
+    nativeButton,
+    triggerState,
+  )
 
   return (
-    <PickerFieldIsolation>
-      <Select
-        open={false}
-        readOnly={isReadOnly}
-        modal={false}
-        form=""
-        required={false}
-        onOpenChange={NOOP}
-        onValueChange={NOOP}
-        disabled={isDisabled}
-        value={showPlaceholder ? null : "__selected__"}
-      >
-        <InsideSelectRootContext value={true}>
-          <SelectTrigger
-            size={size}
-            className={className}
-            render={(triggerProps) => (
-              <ResponsiveAdaptedOverlayTrigger
-                surface={adaptedSurface}
-                edge={structure.edge}
-                ref={mergedTriggerRef}
-                id={resolvedId}
-                disabled={isDisabled}
-                nativeButton={nativeButton}
-                render={render}
-                style={style}
-                role="combobox"
-                aria-haspopup="listbox"
-                aria-expanded={isOpen}
-                aria-controls={isOpen ? structure.meta.listboxId : undefined}
-                aria-labelledby={resolvedAriaLabelledBy}
-                aria-describedby={resolvedAriaDescribedBy}
-                aria-readonly={isReadOnly || undefined}
-                aria-required={structure.required || undefined}
-                aria-disabled={isDisabled || undefined}
-                aria-invalid={resolvedAriaInvalid}
-                data-slot="select-trigger"
-                data-size={size}
-                data-placeholder={showPlaceholder ? "" : undefined}
-                data-readonly={isReadOnly ? "" : undefined}
-                data-required={structure.required ? "" : undefined}
-                data-invalid={isInvalid ? "" : undefined}
-                onMouseDown={handleAdaptedMouseDown}
-                onClick={handleAdaptedClick}
-                onKeyDown={handleAdaptedKeyDown}
-                onFocus={onFocus}
-                onBlur={onBlur}
-                className={triggerProps.className}
-                {...props}
-              >
-                {triggerProps.children}
-              </ResponsiveAdaptedOverlayTrigger>
-            )}
-          >
-            {children}
-          </SelectTrigger>
-        </InsideSelectRootContext>
-      </Select>
-    </PickerFieldIsolation>
+    <ResponsiveAdaptedOverlayTrigger
+      surface={adaptedSurface}
+      edge={structure.edge}
+      ref={mergedTriggerRef}
+      id={resolvedId}
+      disabled={isDisabled}
+      nativeButton={nativeButton}
+      render={resolvedRender}
+      {...(resolvedStyle !== undefined ? { style: resolvedStyle } : {})}
+      role="combobox"
+      aria-haspopup="listbox"
+      aria-expanded={isOpen}
+      aria-controls={isOpen ? structure.meta.listboxId : undefined}
+      aria-labelledby={resolvedAriaLabelledBy}
+      aria-describedby={resolvedAriaDescribedBy}
+      aria-readonly={isReadOnly || undefined}
+      aria-required={structure.required || undefined}
+      aria-disabled={isDisabled || undefined}
+      aria-invalid={resolvedAriaInvalid}
+      data-slot="select-trigger"
+      data-size={size}
+      data-placeholder={showPlaceholder ? "" : undefined}
+      data-readonly={isReadOnly ? "" : undefined}
+      data-required={structure.required ? "" : undefined}
+      data-invalid={isInvalid ? "" : undefined}
+      onMouseDown={handleAdaptedMouseDown}
+      onClick={handleAdaptedClick}
+      onKeyDown={handleAdaptedKeyDown}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      className={cn(ADAPTED_TRIGGER_CLASS, className)}
+      {...props}
+    >
+      {children}
+      {ADAPTED_TRIGGER_CHEVRON}
+    </ResponsiveAdaptedOverlayTrigger>
   )
 }
 
@@ -1550,10 +1633,9 @@ export interface ResponsiveSelectValueProps extends Omit<
 
 /**
  * Stateless value readout mirroring Base UI's 7-tier `Select.Value` precedence,
- * delegating to unmodified host `SelectValue` on the Native Surface and inside
- * adapted `ResponsiveSelectTrigger` (with a `useRender` span fallback when
- * rendered outside `ResponsiveSelectTrigger` on Drawer/Sheet) and always
- * reading `committedValue` (never an uncommitted Staged Draft) with zero DOM
+ * delegating to unmodified host `SelectValue` on the Native Surface and using a
+ * lightweight `useRender` span on adapted Drawer/Sheet Surfaces, always reading
+ * `committedValue` (never an uncommitted Staged Draft) with zero DOM
  * registration and zero `keepMounted`.
  */
 export function ResponsiveSelectValue({
@@ -1566,7 +1648,6 @@ export function ResponsiveSelectValue({
 }: ResponsiveSelectValueProps) {
   const structure = useResponsiveSelectStructure()
   const committedValue = useResponsiveSelectCommittedValue()
-  const isInsideSelectRoot = use(InsideSelectRootContext)
 
   const shouldWarn = shouldWarnMissingSelectLabelSource({
     value: committedValue,
@@ -1604,11 +1685,11 @@ export function ResponsiveSelectValue({
     committedValue,
     structure.multiple,
     structure.meta.itemToStringValue,
+    structure.meta.hasEmptyStringItemLabel,
   )
   const showPlaceholder =
     isCommittedEmpty && (structure.multiple || !structure.meta.hasNullItemLabel)
-  const useHostSelectValue =
-    structure.surface === "select" || isInsideSelectRoot
+  const useHostSelectValue = structure.surface === "select"
 
   const fallbackElement = useRender({
     defaultTagName: "span",

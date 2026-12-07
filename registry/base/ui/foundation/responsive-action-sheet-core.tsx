@@ -16,6 +16,8 @@ import {
   type DrilldownController,
 } from "@/components/ui/responsive-drilldown"
 import {
+  createOverlayChangeEventDetails,
+  resolveEmptyStateClassName,
   useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlayActions,
   useOptionalResponsiveOverlayOpen,
@@ -23,7 +25,7 @@ import {
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { useRequiredContext } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   getResolvedSurfaceEdge,
   resolveSurfaceEdge,
@@ -60,7 +62,13 @@ export function isVisuallyHiddenActionSheetChrome(
         !element.classList.contains("not-sr-only"))
     )
   }
-  if (hasSrOnlyClassString(className)) {
+  const resolvedClassName = resolveEmptyStateClassName(
+    className as
+      | string
+      | ((state: Record<string, never>) => string | undefined)
+      | undefined,
+  )
+  if (hasSrOnlyClassString(resolvedClassName)) {
     return true
   }
   if (
@@ -72,7 +80,13 @@ export function isVisuallyHiddenActionSheetChrome(
     if (render.props.hidden === true) {
       return true
     }
-    if (hasSrOnlyClassString(render.props.className)) {
+    const resolvedRenderClassName = resolveEmptyStateClassName(
+      render.props.className as
+        | string
+        | ((state: Record<string, never>) => string | undefined)
+        | undefined,
+    )
+    if (hasSrOnlyClassString(resolvedRenderClassName)) {
       return true
     }
   }
@@ -166,7 +180,7 @@ export function useMenuSurfaceAttrs(
   readonly "data-surface"?: string | undefined
   readonly "data-edge"?: EdgeDirection | undefined
 } {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   return resolveMenuSurfaceAttrs(menuContext, defaultEdge)
 }
 
@@ -182,13 +196,16 @@ export interface UseMenuAdaptedOpenChangeHandlersOptions<
   ) => void
   readonly isOpenControlled?: boolean | undefined
   readonly open?: boolean | undefined
+  readonly closeParentOnEsc?: boolean | undefined
 }
 
 /**
  * Shared Drawer & Sheet `onOpenChange` guards for menu overlays:
  * - Blocks opens when `disabled` is true via `eventDetails.cancel()`.
  * - Intercepts `Escape` / `close-watcher` on Sheet to pop one Action Sheet
- *   drill-down level before allowing the root Sheet to dismiss.
+ *   drill-down level before allowing the root Sheet to dismiss (unless
+ *   `closeParentOnEsc` is `true`, in which case `Escape` dismisses the entire
+ *   menu stack cleanly).
  * - Preserves Sheet drill-down depth on ignored controlled dismissal requests
  *   and silently resets drill-down once when controlled `open` transitions
  *   `true -> false` or `disabled` transitions `false -> true`.
@@ -202,6 +219,7 @@ export function useMenuAdaptedOpenChangeHandlers<
   onOpenChange,
   isOpenControlled,
   open,
+  closeParentOnEsc = false,
 }: UseMenuAdaptedOpenChangeHandlersOptions<TDrawerDetails, TSheetDetails>) {
   const prevControlledOpenRef = useRef<boolean | undefined>(open)
   const prevDisabledRef = useRef<boolean>(disabled)
@@ -236,6 +254,24 @@ export function useMenuAdaptedOpenChangeHandlers<
         eventDetails.cancel()
         return
       }
+      if (
+        closeParentOnEsc &&
+        !nextOpen &&
+        (eventDetails.reason === "escape-key" ||
+          eventDetails.reason === "close-watcher")
+      ) {
+        onOpenChange(nextOpen, eventDetails)
+        if (!eventDetails.isCanceled && isOpenControlled !== true) {
+          drilldownController.reset(
+            createOverlayChangeEventDetails({
+              reason: eventDetails.reason,
+              event: eventDetails.event,
+              trigger: eventDetails.trigger,
+            }),
+          )
+        }
+        return
+      }
       drilldownController.handleSheetOpenChange(
         nextOpen,
         eventDetails,
@@ -243,7 +279,13 @@ export function useMenuAdaptedOpenChangeHandlers<
         { isOpenControlled: isOpenControlled === true },
       )
     },
-    [disabled, drilldownController, isOpenControlled, onOpenChange],
+    [
+      closeParentOnEsc,
+      disabled,
+      drilldownController,
+      isOpenControlled,
+      onOpenChange,
+    ],
   )
 
   return { handleDrawerOpenChange, handleSheetOpenChange }
@@ -254,6 +296,7 @@ export interface ResponsiveMenuStableState<S extends string = string> {
   readonly edge: EdgeDirection | undefined
   readonly isSubmenu: boolean
   readonly loopFocus: boolean
+  readonly closeParentOnEsc: boolean
   readonly isOpenControlled: boolean
 }
 
@@ -322,6 +365,7 @@ export interface ResponsiveMenuProviderProps<S extends string = string> {
   readonly isOpenControlled?: boolean | undefined
   readonly isSubmenu?: boolean | undefined
   readonly loopFocus?: boolean | undefined
+  readonly closeParentOnEsc?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly closeAll?: (() => boolean | void) | undefined
   readonly closeCurrent?: (() => void) | undefined
@@ -336,13 +380,14 @@ export function ResponsiveMenuProvider<S extends string = string>({
   isOpenControlled: isOpenControlledProp,
   isSubmenu: isSubmenuProp,
   loopFocus: loopFocusProp,
+  closeParentOnEsc: closeParentOnEscProp,
   disabled: disabledProp,
   closeAll: closeAllProp,
   closeCurrent: closeCurrentProp,
   drilldownController: drilldownControllerProp,
   children,
 }: ResponsiveMenuProviderProps<S>) {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
   const overlayOpen = useOptionalResponsiveOverlayOpen()
@@ -371,6 +416,8 @@ export function ResponsiveMenuProvider<S extends string = string>({
     isSubmenuProp ?? parentMenuStable?.state.isSubmenu ?? false
   const resolvedLoopFocus =
     loopFocusProp ?? parentMenuStable?.state.loopFocus ?? true
+  const resolvedCloseParentOnEsc =
+    closeParentOnEscProp ?? parentMenuStable?.state.closeParentOnEsc ?? false
   const resolvedIsOpenControlled =
     isOpenControlledProp ?? parentMenuStable?.state.isOpenControlled ?? false
   const resolvedDisabled = parentDisabled || Boolean(disabledProp)
@@ -400,12 +447,14 @@ export function ResponsiveMenuProvider<S extends string = string>({
         edge: resolvedEdge,
         isSubmenu: resolvedIsSubmenu,
         loopFocus: resolvedLoopFocus,
+        closeParentOnEsc: resolvedCloseParentOnEsc,
         isOpenControlled: resolvedIsOpenControlled,
       },
       actions: actionsValue,
     }),
     [
       actionsValue,
+      resolvedCloseParentOnEsc,
       resolvedEdge,
       resolvedIsOpenControlled,
       resolvedIsSubmenu,

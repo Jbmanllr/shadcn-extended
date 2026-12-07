@@ -374,4 +374,89 @@ describe("createResponsiveOverlayHandle", () => {
     cleanupEager()
     unsubState()
   })
+
+  it("isolates trigger-metadata slice notifications from open, surface, and triggerCount updates", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly id: number }>()
+    const triggerMetaListener = vi.fn()
+    const stateListener = vi.fn()
+
+    const unsubTriggerMeta = handle.subscribeTriggerMeta(triggerMetaListener)
+    const unsubState = handle.subscribeState(stateListener)
+
+    const initialMeta = handle.getTriggerMetaSnapshot()
+    const serverMeta = handle.getServerTriggerMetaSnapshot()
+    expect(initialMeta).toEqual({
+      payload: undefined,
+      activeTriggerId: null,
+      openedWithoutTrigger: false,
+    })
+    expect(serverMeta).toEqual(initialMeta)
+    expect(Object.isFrozen(initialMeta)).toBe(true)
+    expect(Object.isFrozen(serverMeta)).toBe(true)
+
+    const cleanupRow1 = handle.registerTrigger("row-1", { payload: { id: 1 } })
+    const cleanupRow2 = handle.registerTrigger("row-2", { payload: { id: 2 } })
+    handle.setActiveSurface("dialog")
+
+    // Pure open echo via syncState({ open }) must NOT notify trigger-meta listeners
+    handle.syncState({ open: true })
+    handle.syncState({ open: false })
+    expect(triggerMetaListener).toHaveBeenCalledTimes(0)
+    expect(handle.getTriggerMetaSnapshot()).toBe(initialMeta)
+    expect(stateListener).toHaveBeenCalledTimes(2)
+
+    // Opening via trigger updates payload + activeTriggerId -> notifies trigger-meta once
+    handle.open("row-1")
+    expect(triggerMetaListener).toHaveBeenCalledTimes(1)
+    const row1Meta = handle.getTriggerMetaSnapshot()
+    expect(row1Meta).toEqual({
+      payload: { id: 1 },
+      activeTriggerId: "row-1",
+      openedWithoutTrigger: false,
+    })
+    expect(Object.isFrozen(row1Meta)).toBe(true)
+
+    // Closing only changes open -> zero trigger-meta notifications, snapshot identity preserved
+    handle.close()
+    expect(triggerMetaListener).toHaveBeenCalledTimes(1)
+    expect(handle.getTriggerMetaSnapshot()).toBe(row1Meta)
+
+    // Switching trigger updates activeTriggerId & payload -> notifies trigger-meta
+    handle.open("row-2")
+    expect(triggerMetaListener).toHaveBeenCalledTimes(2)
+    expect(handle.getTriggerMetaSnapshot()).toEqual({
+      payload: { id: 2 },
+      activeTriggerId: "row-2",
+      openedWithoutTrigger: false,
+    })
+
+    // Updating registered payload of active trigger live notifies trigger-meta
+    const cleanupRow2Updated = handle.registerTrigger("row-2", {
+      payload: { id: 20 },
+    })
+    expect(triggerMetaListener).toHaveBeenCalledTimes(3)
+    expect(handle.getTriggerMetaSnapshot().payload).toEqual({ id: 20 })
+
+    // Opening with explicit payload sets openedWithoutTrigger -> notifies trigger-meta
+    handle.openWithPayload({ id: 99 })
+    expect(triggerMetaListener).toHaveBeenCalledTimes(4)
+    expect(handle.getTriggerMetaSnapshot()).toEqual({
+      payload: { id: 99 },
+      activeTriggerId: null,
+      openedWithoutTrigger: true,
+    })
+
+    // Server snapshot stays clean
+    expect(handle.getServerTriggerMetaSnapshot()).toEqual({
+      payload: undefined,
+      activeTriggerId: null,
+      openedWithoutTrigger: false,
+    })
+
+    cleanupRow1()
+    cleanupRow2()
+    cleanupRow2Updated()
+    unsubTriggerMeta()
+    unsubState()
+  })
 })

@@ -43,9 +43,12 @@ import {
   useResponsiveOverlaySurface,
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
+import { warnDevOnce } from "@/lib/runtime-primitives"
+
+const warnedDroppedPortalProps = new Set<string>()
 
 const NATIVE_SHORTCUT_HIDE_CLASS = "[@media(any-hover:none)]:hidden"
-const DEFAULT_NATIVE_MENU_ITEM_CLASS = "pointer-coarse:min-h-11"
+const DEFAULT_NATIVE_MENU_ITEM_CLASS = "any-pointer-coarse:min-h-11"
 const SUB_TRIGGER_NATIVE_ONLY_KEYS = ["openOnHover", "delay", "closeDelay"]
 const SUB_CONTENT_NATIVE_ONLY_KEYS = [
   "align",
@@ -87,8 +90,8 @@ function mergeOptionalClassName(
 /**
  * Shared wrapper for host native menu Content surfaces (`ContextMenuContent`,
  * `DropdownMenuContent`, `MenubarContent`) applying the `w-auto` upstream
- * `shadcn-ui/ui#12330` anchor-width fix and reduced-motion classes from one
- * static site.
+ * `shadcn-ui/ui#12330` anchor-width fix, `overscroll-contain` scroll-chaining
+ * containment, and reduced-motion classes from one static site.
  */
 export function NativeMenuContentSurface<TProps extends object>({
   as: NativeContent,
@@ -100,7 +103,7 @@ export function NativeMenuContentSurface<TProps extends object>({
 }) {
   const nextProps = cloneProps(props)
   nextProps.className = cn(
-    "w-auto",
+    "w-auto overscroll-contain",
     NATIVE_MENU_REDUCED_MOTION_CLASS,
     className,
   )
@@ -327,6 +330,7 @@ export interface CreateResponsiveMenuPartsOptions<
 > {
   readonly nativeSurface: TNativeSurface
   readonly primitives: TPrimitives
+  readonly displayNamePrefix?: string | undefined
   readonly useIsNative?: (() => boolean) | undefined
   readonly nativeItemClassName?: string | undefined
   readonly nativeSubContentClassName?: string | undefined
@@ -340,12 +344,20 @@ type DisabledRowPartConfig = {
   readonly nativeOnlyKeys?: readonly string[] | undefined
 }
 
+const EMPTY_DISABLED_ROW_CONFIG: DisabledRowPartConfig = Object.freeze({})
+
 /**
  * Factory producing the 17 canonical surface-dispatching menu sub-components
  * (`Portal`, `Group`, `Label`, `Item`, `CheckboxItem`, `RadioGroup`,
  * `RadioItem`, `Separator`, `Shortcut`, `Sub`, `SubTrigger`, `SubContent`,
  * `Header`, `Title`, `Description`, `Footer`, `Close`) backed by host menu
  * primitives on the Native Surface and `ActionSheet*` primitives on Drawer/Sheet.
+ *
+ * `Portal` renders as a `<Fragment>` passthrough on both Native Surface (because
+ * unmodified stock `*Content` already mounts its own Base UI portal, preventing
+ * double-portaling) and adapted Drawer/Sheet surfaces (where `DrawerContent` and
+ * `SheetContent` own their own portals), warning once in development if
+ * unsupported portal-only props (`container`, `keepMounted`) are dropped.
  */
 export function createResponsiveMenuParts<
   TNativeSurface extends string,
@@ -353,6 +365,7 @@ export function createResponsiveMenuParts<
 >({
   nativeSurface,
   primitives,
+  displayNamePrefix = "ResponsiveMenu",
   useIsNative: useIsNativeOverride,
   nativeItemClassName = DEFAULT_NATIVE_MENU_ITEM_CLASS,
   nativeSubContentClassName,
@@ -363,142 +376,200 @@ export function createResponsiveMenuParts<
   }
   const useIsNative = useIsNativeOverride ?? useDefaultIsNative
 
+  function withDisplayName<TComponent extends (...args: never[]) => ReactNode>(
+    partName: string,
+    component: TComponent,
+  ): TComponent & { displayName?: string } {
+    const named = component as TComponent & { displayName?: string }
+    named.displayName = `${displayNamePrefix}${partName}`
+    return named
+  }
+
   function createPassthroughPart<TProps extends object>(
+    partName: string,
     nativeComponent: MenuPrimitiveComponent,
     adaptedComponent: unknown,
     nativeClassName?: string,
   ) {
-    return function PassthroughPart(rawProps: TProps): ReactNode {
-      const nextProps = cloneProps(rawProps)
-      if (!useIsNative()) {
-        return renderDynamic(adaptedComponent, nextProps)
-      }
-      nextProps["data-surface"] = nativeSurface
-      nextProps.className = mergeOptionalClassName(
-        nativeClassName,
-        nextProps.className,
-      )
-      return renderDynamic(nativeComponent, nextProps)
-    }
-  }
-
-  function createDisabledRowPart<TProps extends object>(
-    nativeComponent: MenuPrimitiveComponent,
-    adaptedComponent: unknown,
-    config: DisabledRowPartConfig = {},
-  ) {
-    return function DisabledRowPart(rawProps: TProps): ReactNode {
-      const isNative = useIsNative()
-      const parentDisabled = useResponsiveMenuDisabled()
-      const nextProps = cloneProps(rawProps)
-      nextProps.disabled = parentDisabled ? true : nextProps.disabled
-      if (
-        config.defaultVariant !== undefined &&
-        nextProps.variant === undefined
-      ) {
-        nextProps.variant = config.defaultVariant
-      }
-      if (isNative) {
+    return withDisplayName(
+      partName,
+      function PassthroughPart(rawProps: TProps): ReactNode {
+        const nextProps = cloneProps(rawProps)
+        if (!useIsNative()) {
+          return renderDynamic(adaptedComponent, nextProps)
+        }
         nextProps["data-surface"] = nativeSurface
         nextProps.className = mergeOptionalClassName(
-          config.nativeClassName,
+          nativeClassName,
           nextProps.className,
         )
         return renderDynamic(nativeComponent, nextProps)
-      }
-      if (config.mapLabelToDataAttr) {
-        const label = nextProps.label
-        delete nextProps.label
-        if (nextProps["data-label"] === undefined && label !== undefined) {
-          nextProps["data-label"] = label
+      },
+    )
+  }
+
+  function createDisabledRowPart<TProps extends object>(
+    partName: string,
+    nativeComponent: MenuPrimitiveComponent,
+    adaptedComponent: unknown,
+    config: DisabledRowPartConfig = EMPTY_DISABLED_ROW_CONFIG,
+  ) {
+    return withDisplayName(
+      partName,
+      function DisabledRowPart(rawProps: TProps): ReactNode {
+        const isNative = useIsNative()
+        const parentDisabled = useResponsiveMenuDisabled()
+        const nextProps = cloneProps(rawProps)
+        nextProps.disabled = parentDisabled ? true : nextProps.disabled
+        if (
+          config.defaultVariant !== undefined &&
+          nextProps.variant === undefined
+        ) {
+          nextProps.variant = config.defaultVariant
         }
-      }
-      for (const key of config.nativeOnlyKeys ?? []) {
-        delete nextProps[key]
-      }
-      return renderDynamic(adaptedComponent, nextProps)
-    }
+        if (isNative) {
+          nextProps["data-surface"] = nativeSurface
+          nextProps.className = mergeOptionalClassName(
+            config.nativeClassName,
+            nextProps.className,
+          )
+          return renderDynamic(nativeComponent, nextProps)
+        }
+        if (config.mapLabelToDataAttr) {
+          const label = nextProps.label
+          delete nextProps.label
+          if (nextProps["data-label"] === undefined && label !== undefined) {
+            nextProps["data-label"] = label
+          }
+        }
+        if (config.nativeOnlyKeys !== undefined) {
+          for (const key of config.nativeOnlyKeys) {
+            delete nextProps[key]
+          }
+        }
+        return renderDynamic(adaptedComponent, nextProps)
+      },
+    )
   }
 
   function createAdaptedOnlyPart<TProps extends object>(
+    partName: string,
     AdaptedComponent: ComponentType<TProps>,
   ) {
-    return function AdaptedOnlyPart(props: TProps): ReactNode {
-      return useIsNative() ? null : <AdaptedComponent {...props} />
-    }
+    return withDisplayName(
+      partName,
+      function AdaptedOnlyPart(props: TProps): ReactNode {
+        return useIsNative() ? null : <AdaptedComponent {...props} />
+      },
+    )
   }
 
-  function Portal(rawProps: ResponsiveMenuPortalProps<TPrimitives>): ReactNode {
-    const isNative = useIsNative()
-    const nextProps = cloneProps(rawProps)
-    return primitives.Portal !== undefined && isNative
-      ? renderDynamic(primitives.Portal, nextProps)
-      : renderDynamic(Fragment, { children: nextProps.children })
-  }
+  const Portal = withDisplayName(
+    "Portal",
+    function Portal(
+      rawProps: ResponsiveMenuPortalProps<TPrimitives>,
+    ): ReactNode {
+      const isNative = useIsNative()
+      const nextProps = cloneProps(rawProps)
+      const droppedProps: string[] = []
+      if (nextProps.container !== undefined) {
+        droppedProps.push("container")
+      }
+      if (nextProps.keepMounted !== undefined) {
+        droppedProps.push("keepMounted")
+      }
+      if (droppedProps.length > 0) {
+        const portalName = `${displayNamePrefix}Portal`
+        const surfaceLabel = isNative
+          ? `native "${nativeSurface}"`
+          : "adapted Drawer/Sheet"
+        warnDevOnce(
+          warnedDroppedPortalProps,
+          `${portalName}:${isNative ? nativeSurface : "adapted"}:${droppedProps.join(",")}`,
+          `[shadcn-extended] <${portalName}> ignores \`${droppedProps.join("`, `")}\` on ${surfaceLabel} because stock Content and adapted Drawer/Sheet shells own their own portals.`,
+        )
+      }
+      return renderDynamic(Fragment, { children: nextProps.children })
+    },
+  )
 
-  function Sub(rawProps: ResponsiveMenuSubProps<TPrimitives>): ReactNode {
-    const isNative = useIsNative()
-    const menuContext = useOptionalResponsiveMenuStable()
-    const parentDisabled = useResponsiveMenuDisabled()
-    const nextProps = cloneProps(rawProps)
-    const effectiveDisabled = parentDisabled || Boolean(nextProps.disabled)
-    const effectiveLoopFocus =
-      nextProps.loopFocus ?? menuContext?.state.loopFocus
-    const content = renderDynamic(ResponsiveMenuDisabledContext, {
-      value: effectiveDisabled,
-      children: nextProps.children,
-    })
+  const Sub = withDisplayName(
+    "Sub",
+    function Sub(rawProps: ResponsiveMenuSubProps<TPrimitives>): ReactNode {
+      const isNative = useIsNative()
+      const menuContext = useOptionalResponsiveMenuStable()
+      const parentDisabled = useResponsiveMenuDisabled()
+      const nextProps = cloneProps(rawProps)
+      const effectiveDisabled = parentDisabled || Boolean(nextProps.disabled)
+      const effectiveLoopFocus =
+        nextProps.loopFocus ?? menuContext?.state.loopFocus
+      const effectiveCloseParentOnEsc =
+        nextProps.closeParentOnEsc ?? menuContext?.state.closeParentOnEsc
+      const content = renderDynamic(ResponsiveMenuDisabledContext, {
+        value: effectiveDisabled,
+        children: nextProps.children,
+      })
 
-    if (isNative) {
-      for (const key of SUB_ADAPTED_ONLY_KEYS) {
+      if (isNative) {
+        for (const key of SUB_ADAPTED_ONLY_KEYS) {
+          delete nextProps[key]
+        }
+        nextProps.disabled = effectiveDisabled
+        nextProps.loopFocus = effectiveLoopFocus
+        if (effectiveCloseParentOnEsc !== undefined) {
+          nextProps.closeParentOnEsc = effectiveCloseParentOnEsc
+        }
+        nextProps.children = content
+        return renderDynamic(primitives.Sub, nextProps)
+      }
+
+      return renderDynamic(ActionSheetSub, {
+        id: nextProps.id,
+        title: nextProps.title,
+        open: nextProps.open,
+        defaultOpen: nextProps.defaultOpen,
+        disabled: effectiveDisabled,
+        loopFocus: effectiveLoopFocus,
+        closeParentOnEsc: effectiveCloseParentOnEsc,
+        onOpenChange: nextProps.onOpenChange,
+        onOpenChangeComplete: nextProps.onOpenChangeComplete,
+        actionsRef: nextProps.actionsRef,
+        children: content,
+      })
+    },
+  )
+
+  const SubContent = withDisplayName(
+    "SubContent",
+    function SubContent(
+      rawProps: ResponsiveMenuSubContentProps<TPrimitives>,
+    ): ReactNode {
+      const nextProps = cloneProps(rawProps)
+      if (useIsNative()) {
+        for (const key of SUB_CONTENT_ADAPTED_ONLY_KEYS) {
+          delete nextProps[key]
+        }
+        nextProps["data-surface"] = nativeSurface
+        nextProps.align ??= "start"
+        nextProps.alignOffset ??= defaultSubContentAlignOffset
+        nextProps.side ??= "inline-end"
+        nextProps.sideOffset ??= 0
+        nextProps.className = cn(
+          NATIVE_MENU_REDUCED_MOTION_CLASS,
+          nativeSubContentClassName,
+          typeof nextProps.className === "string"
+            ? nextProps.className
+            : undefined,
+        )
+        return renderDynamic(primitives.SubContent, nextProps)
+      }
+
+      for (const key of SUB_CONTENT_NATIVE_ONLY_KEYS) {
         delete nextProps[key]
       }
-      nextProps.disabled = effectiveDisabled
-      nextProps.loopFocus = effectiveLoopFocus
-      nextProps.children = content
-      return renderDynamic(primitives.Sub, nextProps)
-    }
-
-    return renderDynamic(ActionSheetSub, {
-      id: nextProps.id,
-      title: nextProps.title,
-      open: nextProps.open,
-      defaultOpen: nextProps.defaultOpen,
-      disabled: effectiveDisabled,
-      loopFocus: effectiveLoopFocus,
-      onOpenChange: nextProps.onOpenChange,
-      children: content,
-    })
-  }
-
-  function SubContent(
-    rawProps: ResponsiveMenuSubContentProps<TPrimitives>,
-  ): ReactNode {
-    const nextProps = cloneProps(rawProps)
-    if (useIsNative()) {
-      for (const key of SUB_CONTENT_ADAPTED_ONLY_KEYS) {
-        delete nextProps[key]
-      }
-      nextProps["data-surface"] = nativeSurface
-      nextProps.align ??= "start"
-      nextProps.alignOffset ??= defaultSubContentAlignOffset
-      nextProps.side ??= "right"
-      nextProps.sideOffset ??= 0
-      nextProps.className = cn(
-        NATIVE_MENU_REDUCED_MOTION_CLASS,
-        nativeSubContentClassName,
-        typeof nextProps.className === "string"
-          ? nextProps.className
-          : undefined,
-      )
-      return renderDynamic(primitives.SubContent, nextProps)
-    }
-
-    for (const key of SUB_CONTENT_NATIVE_ONLY_KEYS) {
-      delete nextProps[key]
-    }
-    return renderDynamic(ActionSheetSubContent, nextProps)
-  }
+      return renderDynamic(ActionSheetSubContent, nextProps)
+    },
+  )
 
   const labeledRow: DisabledRowPartConfig = {
     nativeClassName: nativeItemClassName,
@@ -508,34 +579,45 @@ export function createResponsiveMenuParts<
   return {
     Portal,
     Group: createPassthroughPart<ResponsiveMenuGroupProps<TPrimitives>>(
+      "Group",
       primitives.Group,
       ActionSheetGroup,
     ),
     Label: createPassthroughPart<ResponsiveMenuLabelProps<TPrimitives>>(
+      "Label",
       primitives.Label,
       ActionSheetLabel,
     ),
     Item: createDisabledRowPart<ResponsiveMenuItemProps<TPrimitives>>(
+      "Item",
       primitives.Item,
       ActionSheetItem,
       { ...labeledRow, defaultVariant: "default" },
     ),
     CheckboxItem: createDisabledRowPart<
       ResponsiveMenuCheckboxItemProps<TPrimitives>
-    >(primitives.CheckboxItem, ActionSheetCheckboxItem, labeledRow),
+    >(
+      "CheckboxItem",
+      primitives.CheckboxItem,
+      ActionSheetCheckboxItem,
+      labeledRow,
+    ),
     RadioGroup: createDisabledRowPart<
       ResponsiveMenuRadioGroupProps<TPrimitives>
-    >(primitives.RadioGroup, ActionSheetRadioGroup),
+    >("RadioGroup", primitives.RadioGroup, ActionSheetRadioGroup),
     RadioItem: createDisabledRowPart<ResponsiveMenuRadioItemProps<TPrimitives>>(
+      "RadioItem",
       primitives.RadioItem,
       ActionSheetRadioItem,
       labeledRow,
     ),
     Separator: createPassthroughPart<ResponsiveMenuSeparatorProps<TPrimitives>>(
+      "Separator",
       primitives.Separator,
       ActionSheetSeparator,
     ),
     Shortcut: createPassthroughPart<ResponsiveMenuShortcutProps<TPrimitives>>(
+      "Shortcut",
       primitives.Shortcut,
       ActionSheetShortcut,
       NATIVE_SHORTCUT_HIDE_CLASS,
@@ -543,15 +625,15 @@ export function createResponsiveMenuParts<
     Sub,
     SubTrigger: createDisabledRowPart<
       ResponsiveMenuSubTriggerProps<TPrimitives>
-    >(primitives.SubTrigger, ActionSheetSubTrigger, {
+    >("SubTrigger", primitives.SubTrigger, ActionSheetSubTrigger, {
       ...labeledRow,
       nativeOnlyKeys: SUB_TRIGGER_NATIVE_ONLY_KEYS,
     }),
     SubContent,
-    Header: createAdaptedOnlyPart(ActionSheetHeader),
-    Title: createAdaptedOnlyPart(ActionSheetTitle),
-    Description: createAdaptedOnlyPart(ActionSheetDescription),
-    Footer: createAdaptedOnlyPart(ActionSheetFooter),
-    Close: createAdaptedOnlyPart(ActionSheetClose),
+    Header: createAdaptedOnlyPart("Header", ActionSheetHeader),
+    Title: createAdaptedOnlyPart("Title", ActionSheetTitle),
+    Description: createAdaptedOnlyPart("Description", ActionSheetDescription),
+    Footer: createAdaptedOnlyPart("Footer", ActionSheetFooter),
+    Close: createAdaptedOnlyPart("Close", ActionSheetClose),
   }
 }

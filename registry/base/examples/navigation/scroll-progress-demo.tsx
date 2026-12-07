@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { cn } from "cn"
 import { ArrowUpIcon } from "lucide-react"
 
@@ -11,10 +11,17 @@ import {
   ScrollProgressSegments,
   ScrollProgressValue,
   type ScrollProgressEdge,
+  type ScrollProgressProps,
 } from "@/components/ui/scroll-progress"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const EDGES: readonly ScrollProgressEdge[] = ["top", "bottom", "left", "right"]
+
+type DemoSemanticsMode = "progressbar" | "decorative"
+type DemoRangeMode = "full" | "intro"
+type DemoFormatMode = "percent" | "chapters"
+
+const INTRO_RANGE = Object.freeze({ start: 0, end: 160 })
 
 const DEMO_CHAPTERS = [
   {
@@ -35,17 +42,50 @@ const DEMO_CHAPTERS = [
   },
 ] as const
 
+function formatChapterProgress(progress: number): string {
+  return `${Math.round(progress * DEMO_CHAPTERS.length)}/${DEMO_CHAPTERS.length}`
+}
+
 export function ScrollProgressDemo() {
   const [edge, setEdge] = useState<ScrollProgressEdge>("top")
+  const [semantics, setSemantics] = useState<DemoSemanticsMode>("progressbar")
+  const [rangeMode, setRangeMode] = useState<DemoRangeMode>("full")
+  const [formatMode, setFormatMode] = useState<DemoFormatMode>("percent")
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const telemetryRef = useRef<HTMLSpanElement | null>(null)
   const isVertical = edge === "left" || edge === "right"
+  const isDecorative = semantics === "decorative"
 
   const scrollToTop = () => {
     containerRef.current?.scrollTo({ top: 0, behavior: "smooth" })
   }
 
+  const handleProgress = useCallback<
+    NonNullable<ScrollProgressProps["onProgress"]>
+  >((metrics) => {
+    const el = telemetryRef.current
+    if (el !== null) {
+      el.textContent = `y: ${Math.round(metrics.y)}px · ${Math.round(metrics.progress * 100)}%`
+    }
+  }, [])
+
+  const barSemanticsProps = isDecorative
+    ? ({ role: "presentation", "aria-hidden": true } as const)
+    : ({
+        role: "progressbar",
+        "aria-label": isVertical
+          ? "Vertical reading progress"
+          : edge === "top"
+            ? "Top sticky reading progress"
+            : "Bottom sticky reading progress",
+      } as const)
+
   return (
-    <ScrollProgress container={containerRef}>
+    <ScrollProgress
+      container={containerRef}
+      range={rangeMode === "intro" ? INTRO_RANGE : undefined}
+      onProgress={handleProgress}
+    >
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <ToggleGroup
@@ -70,7 +110,11 @@ export function ScrollProgressDemo() {
 
           <div className="flex items-center gap-2">
             <ScrollProgressRing size="sm" aria-label="Container reading ring">
-              <ScrollProgressValue />
+              <ScrollProgressValue
+                format={
+                  formatMode === "chapters" ? formatChapterProgress : undefined
+                }
+              />
             </ScrollProgressRing>
             <ScrollProgressRing
               size="sm"
@@ -80,6 +124,69 @@ export function ScrollProgressDemo() {
               <ArrowUpIcon aria-hidden="true" />
             </ScrollProgressRing>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              variant="outline"
+              size="sm"
+              aria-label="Scroll progress semantics"
+              className="max-w-full flex-wrap"
+              value={[semantics]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (picked === "progressbar" || picked === "decorative") {
+                  setSemantics(picked)
+                }
+              }}
+            >
+              <ToggleGroupItem value="progressbar">Progressbar</ToggleGroupItem>
+              <ToggleGroupItem value="decorative">Decorative</ToggleGroupItem>
+            </ToggleGroup>
+
+            <ToggleGroup
+              variant="outline"
+              size="sm"
+              aria-label="Scroll progress range"
+              className="max-w-full flex-wrap"
+              value={[rangeMode]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (picked === "full" || picked === "intro") {
+                  setRangeMode(picked)
+                }
+              }}
+            >
+              <ToggleGroupItem value="full">Full range</ToggleGroupItem>
+              <ToggleGroupItem value="intro">0–160px</ToggleGroupItem>
+            </ToggleGroup>
+
+            <ToggleGroup
+              variant="outline"
+              size="sm"
+              aria-label="Scroll progress format"
+              className="max-w-full flex-wrap"
+              value={[formatMode]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (picked === "percent" || picked === "chapters") {
+                  setFormatMode(picked)
+                }
+              }}
+            >
+              <ToggleGroupItem value="percent">Percent</ToggleGroupItem>
+              <ToggleGroupItem value="chapters">Chapters</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+
+          <span
+            ref={telemetryRef}
+            data-slot="scroll-progress-demo-telemetry"
+            className="font-mono text-xs text-muted-foreground tabular-nums"
+          >
+            y: 0px · 0%
+          </span>
         </div>
 
         <ScrollProgressSegments
@@ -99,7 +206,7 @@ export function ScrollProgressDemo() {
                 "absolute inset-y-0 z-10",
                 edge === "left" ? "left-0" : "right-0",
               )}
-              aria-label="Vertical reading progress"
+              {...barSemanticsProps}
             />
           ) : null}
 
@@ -115,7 +222,7 @@ export function ScrollProgressDemo() {
                 edge="top"
                 position="sticky"
                 size="sm"
-                aria-label="Top sticky reading progress"
+                {...barSemanticsProps}
               />
             ) : null}
 
@@ -140,7 +247,7 @@ export function ScrollProgressDemo() {
                 edge="bottom"
                 position="sticky"
                 size="sm"
-                aria-label="Bottom sticky reading progress"
+                {...barSemanticsProps}
               />
             ) : null}
           </div>

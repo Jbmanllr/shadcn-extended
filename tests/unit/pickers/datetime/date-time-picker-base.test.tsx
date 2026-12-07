@@ -7,6 +7,7 @@ import {
   applyDateTimeTimeEdit,
   applyDateTimeAmbiguousOccurrence,
   areDateTimeDraftsEqual,
+  areMatchersStructurallyEqual,
   buildDateTimeDayGrid,
   computeDateTimeDstState,
   createDateTimeDraftFromDate,
@@ -19,8 +20,10 @@ import {
   isDateTimeDraftPartial,
   isDateTimeWithinBounds,
   resolveBoundedWallDateTime,
+  resolveDateTimeNowCandidate,
   resolveDateTimePickerLabels,
   serializeMatcherSignature,
+  stepDateTimeWallTime,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base"
 import { getWallDateTimeParts } from "@shadcn-extended/time/dst"
@@ -1019,5 +1022,126 @@ describe("DateTimePickerBase draft invariants and DST state machine", () => {
         disabledDates: fromOnlyMatcher,
       }),
     ).toBe(true)
+  })
+
+  it("treats object matchers with identical keys in different insertion order as structurally equal", () => {
+    const d1 = new Date("2026-06-10T12:00:00.000Z")
+    const d2 = new Date("2026-06-20T12:00:00.000Z")
+    const d1Clone = new Date(d1.getTime())
+    const d2Clone = new Date(d2.getTime())
+
+    expect(
+      areMatchersStructurallyEqual(
+        { before: d1, after: d2 },
+        { after: d2Clone, before: d1Clone },
+      ),
+    ).toBe(true)
+    expect(
+      areMatchersStructurallyEqual(
+        [{ from: d1, to: d2 }],
+        [{ to: d2Clone, from: d1Clone }],
+      ),
+    ).toBe(true)
+    expect(
+      areMatchersStructurallyEqual(
+        { before: d1, after: undefined },
+        { before: d1, extra: undefined },
+      ),
+    ).toBe(false)
+    expect(
+      areMatchersStructurallyEqual(
+        { before: d1, after: d2 },
+        { before: d1, after: new Date("2026-06-21T12:00:00.000Z") },
+      ),
+    ).toBe(false)
+  })
+
+  it("resolves Now candidates strictly within minDateTime/maxDateTime, disabledDates, minTime/maxTime, and isTimeDisabled", () => {
+    const currentInstant = new Date("2026-07-15T14:07:32.000Z")
+
+    const validNow = resolveDateTimeNowCandidate(currentInstant, {
+      timeZone: "UTC",
+      minuteStep: 15,
+      minDateTime: new Date("2026-07-15T10:00:00.000Z"),
+      maxDateTime: new Date("2026-07-15T18:00:00.000Z"),
+    })
+    expect(toUtcIso(validNow?.resolvedDate)).toBe("2026-07-15T14:00:00.000Z")
+
+    // Before minDateTime (same day and future day)
+    expect(
+      resolveDateTimeNowCandidate(currentInstant, {
+        timeZone: "UTC",
+        minuteStep: 15,
+        minDateTime: new Date("2026-07-15T15:00:00.000Z"),
+      }),
+    ).toBeNull()
+    expect(
+      resolveDateTimeNowCandidate(currentInstant, {
+        timeZone: "UTC",
+        minuteStep: 15,
+        minDateTime: new Date("2026-07-16T00:00:00.000Z"),
+      }),
+    ).toBeNull()
+
+    // After maxDateTime
+    expect(
+      resolveDateTimeNowCandidate(currentInstant, {
+        timeZone: "UTC",
+        minuteStep: 15,
+        maxDateTime: new Date("2026-07-15T14:00:00.000Z"),
+      }),
+    ).toBeNull()
+
+    // Disabled by disabledDates
+    expect(
+      resolveDateTimeNowCandidate(currentInstant, {
+        timeZone: "UTC",
+        minuteStep: 15,
+        disabledDates: new Date("2026-07-15T00:00:00.000Z"),
+      }),
+    ).toBeNull()
+
+    // Disabled by isTimeDisabled
+    expect(
+      resolveDateTimeNowCandidate(currentInstant, {
+        timeZone: "UTC",
+        minuteStep: 15,
+        isTimeDisabled: (parts) => parts.hour === 14,
+      }),
+    ).toBeNull()
+  })
+
+  it("steps wall time cleanly across spring-forward DST gaps under dstDisambiguation=reject", () => {
+    const gapYmd = { year: 2026, month: 3, day: 8 }
+    const { grid } = buildDateTimeDayGrid({
+      ymd: gapYmd,
+      timeZone: "America/New_York",
+      granularity: "minute",
+      minuteStep: 15,
+    })
+
+    const forward = stepDateTimeWallTime(
+      grid,
+      { hour: 1, minute: 45, second: 0 },
+      1,
+      {
+        ymd: gapYmd,
+        timeZone: "America/New_York",
+        disambiguation: "reject",
+      },
+    )
+    expect(forward).toEqual({ hour: 3, minute: 0, second: 0 })
+
+    const backward = stepDateTimeWallTime(
+      grid,
+      { hour: 3, minute: 0, second: 0 },
+      -1,
+      {
+        ymd: gapYmd,
+        timeZone: "America/New_York",
+        disambiguation: "reject",
+      },
+    )
+    expect(backward).toEqual({ hour: 1, minute: 45, second: 0 })
   })
 })

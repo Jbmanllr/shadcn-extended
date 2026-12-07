@@ -34,12 +34,12 @@ import {
 } from "@/components/ui/time-picker-base-core"
 import { isRtlElement } from "@/lib/dom-utils"
 import {
-  computeCenterScrollTop,
   createActiveOptionStore,
   createPlainFocusStrategy,
   ensureValidActiveOption,
   getRovingItems,
   handleRovingKeyDown,
+  scheduleCenteredScrollBatch,
   syncScrollOverflowAttributes,
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
@@ -89,23 +89,12 @@ export function useIsActiveOption(
   )
 }
 
-export function useSyncScrollOverflowOnResize(
-  getScroller: () => HTMLDivElement | null,
-  count: number,
-) {
-  useEffect(() => {
-    const scroller = getScroller()
-    if (scroller === null) return
-    syncScrollOverflowAttributes(scroller)
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(() => {
-      syncScrollOverflowAttributes(scroller)
-    })
-    observer.observe(scroller)
-    return () => {
-      observer.disconnect()
-    }
-  }, [count, getScroller])
+export function syncScrollOverflowBatched(scroller: HTMLElement): () => void {
+  return scheduleCenteredScrollBatch(scroller, { syncOverflow: true })
+}
+
+function handleSlotsOverflowScroll(event: UIEvent<HTMLDivElement>) {
+  syncScrollOverflowAttributes(event.currentTarget)
 }
 
 export interface CommonDecoratedItemProps {
@@ -526,7 +515,8 @@ function TimeSlotButtonView({
       data-next-day={isNextDay ? "" : undefined}
       className={cn(
         "tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
-        isRangeMiddle && "bg-muted text-foreground hover:bg-muted/80",
+        isRangeMiddle &&
+          "border-primary/25 bg-primary/15 text-foreground hover:bg-primary/20",
         className,
       )}
       {...props}
@@ -534,11 +524,13 @@ function TimeSlotButtonView({
       {children}
       {showBadges ? (
         <>
-          <SlotNextDayBadge
-            isNextDay={isNextDay}
-            nextDayLabel={nextDayLabel}
-            nextDayAnnouncement={nextDayAnnouncement}
-          />
+          {isNextDay && nextDayLabel !== undefined ? (
+            <SlotNextDayBadge
+              isNextDay={isNextDay}
+              nextDayLabel={nextDayLabel}
+              nextDayAnnouncement={nextDayAnnouncement}
+            />
+          ) : null}
           {srOnlySuffix !== undefined ? (
             <span className="sr-only"> ({srOnlySuffix})</span>
           ) : null}
@@ -1077,34 +1069,31 @@ export function TimePickerSlotsBase({
     onSelectSlot,
   )
 
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      onKeyDown?.(event)
-      if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) {
-        return
-      }
-      if (event.altKey && event.key === "ArrowUp") {
-        event.preventDefault()
-        actions.requestClose()
-        return
-      }
-      const groupEl = groupRef.current
-      const dir = isRtlElement(groupEl) ? "rtl" : "ltr"
-      handleRovingKeyDown<HTMLElement>(event, {
-        container: groupEl,
-        store,
-        mode: "grid",
-        itemSelector,
-        loop: false,
-        dir,
-        fallbackToStoreActiveId: true,
-        focusItem: PLAIN_SLOT_FOCUS,
-        activateOnEnter: false,
-        activateOnSpace: false,
-      })
-    },
-    [actions, itemSelector, onKeyDown, store],
-  )
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event)
+    if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) {
+      return
+    }
+    if (event.altKey && event.key === "ArrowUp") {
+      event.preventDefault()
+      actions.requestClose()
+      return
+    }
+    const groupEl = groupRef.current
+    const dir = isRtlElement(groupEl) ? "rtl" : "ltr"
+    handleRovingKeyDown<HTMLElement>(event, {
+      container: groupEl,
+      store,
+      mode: "grid",
+      itemSelector,
+      loop: false,
+      dir,
+      fallbackToStoreActiveId: true,
+      focusItem: PLAIN_SLOT_FOCUS,
+      activateOnEnter: false,
+      activateOnSpace: false,
+    })
+  }
 
   const slotsContextValue = useMemo<TimePickerSlotsContextValue>(
     () => ({
@@ -1146,28 +1135,24 @@ export function TimePickerSlotsBase({
     const groupEl = groupRef.current
     const scroller = getSlotsScroller()
     if (groupEl === null || scroller === null) return
-    const targetEl =
-      groupEl.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-      (targetActiveValue !== null
-        ? groupEl.querySelector<HTMLElement>(
-            `[data-slot-value="${targetActiveValue}"]`,
-          )
-        : null)
-    if (targetEl !== null && scroller.scrollHeight > scroller.clientHeight) {
-      scroller.scrollTo({
-        top: computeCenterScrollTop(scroller, targetEl),
-        behavior: "auto",
-      })
-    }
-    syncScrollOverflowAttributes(scroller)
+    return scheduleCenteredScrollBatch(scroller, {
+      getTarget: () =>
+        groupEl.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+        (targetActiveValue !== null
+          ? groupEl.querySelector<HTMLElement>(
+              `[data-slot-value="${targetActiveValue}"]`,
+            )
+          : null),
+      onlyIfScrollable: true,
+      syncOverflow: true,
+    })
   }, [getSlotsScroller, targetActiveValue])
 
-  usePickerContainerActivation(scrollSelectedSlotIntoView, groupRef)
-  useSyncScrollOverflowOnResize(getSlotsScroller, decoratedItems.length)
-
-  const handleSlotsScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-    syncScrollOverflowAttributes(event.currentTarget)
-  }, [])
+  usePickerContainerActivation(scrollSelectedSlotIntoView, groupRef, {
+    getElement: getSlotsScroller,
+    onResize: syncScrollOverflowBatched,
+    contentKey: decoratedItems.length,
+  })
 
   const resolvedAriaLabel =
     ariaLabelProp ??
@@ -1212,7 +1197,7 @@ export function TimePickerSlotsBase({
         data-disabled={config.disabled ? "" : undefined}
         aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledByProp}
-        onScroll={!isAdapted ? handleSlotsScroll : undefined}
+        onScroll={!isAdapted ? handleSlotsOverflowScroll : undefined}
         onKeyDown={handleKeyDown}
         className={cn(
           "grid grid-cols-1 gap-1.5 px-3 py-2 tabular-nums",
@@ -1234,7 +1219,7 @@ export function TimePickerSlotsBase({
     const ScrollBody = config.scrollBodyAdapter
     return (
       <ScrollBody
-        onScroll={handleSlotsScroll}
+        onScroll={handleSlotsOverflowScroll}
         className={cn(
           "[--time-picker-fade-size:2rem]",
           OVERFLOW_FADE_MASK_CLASS,

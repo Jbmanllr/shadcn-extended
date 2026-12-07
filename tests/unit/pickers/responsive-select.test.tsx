@@ -1,4 +1,5 @@
 import { Field } from "@base-ui/react/field"
+import type { Select as SelectPrimitive } from "@base-ui/react/select"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
@@ -455,8 +456,13 @@ describe("ResponsiveSelect SSR", () => {
     const html = renderToString(<ResponsiveSelectDemo />)
     expect(html).toContain("EU West (Dublin)")
     expect(html).toContain("US East (N. Virginia), Asia Pacific (Tokyo)")
+    expect(html).toContain("Warm standby (sub-minute RTO)")
     expect(html).toContain('name="primary_region"')
     expect(html).toContain('name="replica_regions"')
+    expect(html).toContain('name="failover_tier"')
+    expect(html).toContain('data-size="sm"')
+    expect(html).toContain('aria-readonly="true"')
+    expect(html).toContain('disabled=""')
   })
 })
 
@@ -596,15 +602,16 @@ describe("ResponsiveSelect audit fixes", () => {
           <ResponsiveSelectTrigger
             aria-label="Custom trigger"
             render={(props, state) => {
-              expectTypeOf(state).toEqualTypeOf<{
-                open: boolean
-                disabled: boolean
-              }>()
+              expectTypeOf(state).toEqualTypeOf<SelectPrimitive.Trigger.State>()
               return (
                 <button
                   {...props}
                   data-open-state={String(state.open)}
                   data-disabled-state={String(state.disabled)}
+                  data-readonly-state={String(state.readOnly)}
+                  data-popup-side={String(state.popupSide)}
+                  data-value-state={String(state.value)}
+                  data-placeholder-state={String(state.placeholder)}
                 />
               )
             }}
@@ -632,6 +639,10 @@ describe("ResponsiveSelect audit fixes", () => {
 
     expect(html).toContain('data-open-state="false"')
     expect(html).toContain('data-disabled-state="false"')
+    expect(html).toContain('data-readonly-state="false"')
+    expect(html).toContain('data-popup-side="null"')
+    expect(html).toContain('data-value-state="a"')
+    expect(html).toContain('data-placeholder-state="false"')
   })
 
   it("forwards normalized resetValue to SelectionCommit and exposes resetValue, canClear, canReset, and discard on select context", () => {
@@ -773,6 +784,40 @@ describe("ResponsiveSelect audit fixes", () => {
     expect(html).not.toContain("nativeButton")
     expect(html).not.toContain("nativebutton")
     expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it("forwards nativeButton={false} into adapted ResponsiveSelectTrigger custom render on Drawer and Sheet", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    for (const surface of ["drawer", "sheet"] as const) {
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: surface }}
+            items={[{ value: "us-east", label: "US East" }]}
+          >
+            <ResponsiveSelectTrigger
+              nativeButton={false}
+              render={<div data-custom-trigger={surface} />}
+            >
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toContain(`<div`)
+      expect(html).toContain(`data-custom-trigger="${surface}"`)
+      expect(html).toContain('role="combobox"')
+      expect(html).toContain('tabindex="0"')
+      expect(html).not.toContain('type="button"')
+      expect(html).not.toContain("nativeButton")
+      expect(html).not.toContain("nativebutton")
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 
   it("keeps data-placeholder on empty multiple-select even when items include a null-valued option", () => {
@@ -1030,5 +1075,159 @@ describe("ResponsiveSelect audit fixes", () => {
     expect(html).toContain("ps-3 pe-9")
     expect(html).toContain("text-start")
     expect(html).not.toMatch(/\b(pr-9|pl-3|right-3|text-left)\b/)
+  })
+
+  it("treats explicit empty-string option values as valid selections across Record, array, and grouped items without data-placeholder", () => {
+    const arrayItems = [
+      { value: "", label: "All categories" },
+      { value: "books", label: "Books" },
+    ] as const
+    const groupedItems = [
+      {
+        value: "Default",
+        items: [{ value: "", label: "All categories" }],
+      },
+      {
+        value: "Catalog",
+        items: [{ value: "books", label: "Books" }],
+      },
+    ] as const
+    const recordItems = {
+      "": "All categories",
+      books: "Books",
+    } as const
+
+    for (const items of [arrayItems, groupedItems, recordItems]) {
+      expect(
+        resolveSelectValueLabel({
+          value: "",
+          items,
+          placeholder: "Pick a category",
+        }),
+      ).toBe("All categories")
+
+      // null still falls back to placeholder when only "" (not null) is defined
+      expect(
+        resolveSelectValueLabel({
+          value: null,
+          items,
+          placeholder: "Pick a category",
+        }),
+      ).toBe("Pick a category")
+    }
+
+    // Without an explicit "" option, "" still shows placeholder
+    expect(
+      resolveSelectValueLabel({
+        value: "",
+        items: [{ value: "books", label: "Books" }],
+        placeholder: "Pick a category",
+      }),
+    ).toBe("Pick a category")
+
+    for (const surface of ["select", "drawer", "sheet"] as const) {
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: surface }}
+            items={arrayItems}
+            defaultValue=""
+          >
+            <ResponsiveSelectTrigger aria-label="Category">
+              <ResponsiveSelectValue placeholder="Pick a category" />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toContain("All categories")
+      expect(html).not.toContain('data-placeholder=""')
+    }
+  })
+
+  it("resolves Record items for object values lacking .label via itemToStringValue or .value", () => {
+    const recordItems = {
+      us: "United States",
+      fr: "France",
+    } as const
+
+    expect(
+      resolveSelectValueLabel({
+        value: { value: "us" },
+        items: recordItems,
+      }),
+    ).toBe("United States")
+
+    expect(
+      resolveSelectValueLabel({
+        value: { code: "fr" },
+        items: recordItems,
+        itemToStringValue: (v) => v.code,
+      }),
+    ).toBe("France")
+
+    expect(
+      resolveSelectValueLabel({
+        value: [{ value: "us" }, { value: "fr" }],
+        multiple: true,
+        items: recordItems,
+      }),
+    ).toBe("United States, France")
+  })
+
+  it("passes full Base UI SelectTriggerState to function-form style and render identically on Drawer and Sheet without mounting an inert Select shell", () => {
+    for (const surface of ["drawer", "sheet"] as const) {
+      let capturedStyleState: SelectPrimitive.Trigger.State | null = null
+      let capturedRenderState: SelectPrimitive.Trigger.State | null = null
+
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: surface }}
+            defaultValue="eu-west"
+            readOnly
+            aria-invalid="true"
+            items={[{ value: "eu-west", label: "EU West" }]}
+          >
+            <ResponsiveSelectTrigger
+              aria-label="Region"
+              style={(state) => {
+                capturedStyleState = state
+                return {
+                  opacity: state.readOnly ? 0.85 : 1,
+                }
+              }}
+              render={(props, state) => {
+                capturedRenderState = state
+                return <button {...props} data-custom-trigger="yes" />
+              }}
+            >
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      const expectedState: SelectPrimitive.Trigger.State = {
+        open: false,
+        disabled: false,
+        readOnly: true,
+        popupSide: null,
+        value: "eu-west",
+        placeholder: false,
+        valid: false,
+        touched: false,
+        dirty: false,
+        filled: true,
+        focused: false,
+      }
+      expect(capturedStyleState).toEqual(expectedState)
+      expect(capturedRenderState).toEqual(expectedState)
+      expect(html).toContain("opacity:0.85")
+      expect(html).toContain('data-custom-trigger="yes"')
+      // Only the single PickerCommittedFormProxy validation input (zero inert Select hidden input)
+      const inputs = html.match(/<input\b/g) ?? []
+      expect(inputs).toHaveLength(1)
+    }
   })
 })

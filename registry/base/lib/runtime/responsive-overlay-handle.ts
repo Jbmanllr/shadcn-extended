@@ -26,6 +26,12 @@ export interface ResponsiveOverlayHandleStateSnapshot<Payload = unknown> {
   readonly openedWithoutTrigger: boolean
 }
 
+export interface ResponsiveOverlayHandleTriggerMetaSnapshot<Payload = unknown> {
+  readonly payload: Payload | undefined
+  readonly activeTriggerId: string | null
+  readonly openedWithoutTrigger: boolean
+}
+
 export interface ResponsiveOverlayTriggerEntry<Payload = unknown> {
   readonly payload: Payload | undefined
   readonly element: HTMLElement | null
@@ -61,6 +67,9 @@ export interface ResponsiveOverlayHandle<Payload = unknown> {
   subscribeState(listener: () => void): () => void
   getStateSnapshot(): ResponsiveOverlayHandleStateSnapshot<Payload>
   getServerStateSnapshot(): ResponsiveOverlayHandleStateSnapshot<Payload>
+  subscribeTriggerMeta(listener: () => void): () => void
+  getTriggerMetaSnapshot(): ResponsiveOverlayHandleTriggerMetaSnapshot<Payload>
+  getServerTriggerMetaSnapshot(): ResponsiveOverlayHandleTriggerMetaSnapshot<Payload>
   /** Lazily caches a per-Surface primitive handle so this module stays free of static Base UI imports. */
   getPrimitiveHandle<THandle>(key: string, factory: () => THandle): THandle
   setActiveSurface(surface: string | null, edge?: EdgeDirection | null): void
@@ -112,6 +121,13 @@ const EMPTY_STATE_SNAPSHOT: ResponsiveOverlayHandleStateSnapshot<never> =
     openedWithoutTrigger: false,
   })
 
+const EMPTY_TRIGGER_META_SNAPSHOT: ResponsiveOverlayHandleTriggerMetaSnapshot<never> =
+  Object.freeze({
+    payload: undefined,
+    activeTriggerId: null,
+    openedWithoutTrigger: false,
+  })
+
 function noop(): void {}
 
 function noopSubscribe(): () => void {
@@ -130,6 +146,12 @@ function getEmptyStateSnapshot<
   Payload,
 >(): ResponsiveOverlayHandleStateSnapshot<Payload> {
   return EMPTY_STATE_SNAPSHOT
+}
+
+function getEmptyTriggerMetaSnapshot<
+  Payload,
+>(): ResponsiveOverlayHandleTriggerMetaSnapshot<Payload> {
+  return EMPTY_TRIGGER_META_SNAPSHOT
 }
 
 function snapshotsEqual<Payload>(
@@ -156,15 +178,20 @@ export function createResponsiveOverlayHandle<
     EMPTY_SURFACE_SNAPSHOT
   const serverStateSnapshot: ResponsiveOverlayHandleStateSnapshot<Payload> =
     EMPTY_STATE_SNAPSHOT
+  const serverTriggerMetaSnapshot: ResponsiveOverlayHandleTriggerMetaSnapshot<Payload> =
+    EMPTY_TRIGGER_META_SNAPSHOT
 
   let snapshot: ResponsiveOverlayHandleSnapshot<Payload> = serverSnapshot
   let surfaceSnapshot: ResponsiveOverlayHandleSurfaceSnapshot =
     serverSurfaceSnapshot
   let stateSnapshot: ResponsiveOverlayHandleStateSnapshot<Payload> =
     serverStateSnapshot
+  let triggerMetaSnapshot: ResponsiveOverlayHandleTriggerMetaSnapshot<Payload> =
+    serverTriggerMetaSnapshot
   const listeners = new Set<() => void>()
   const surfaceListeners = new Set<() => void>()
   const stateListeners = new Set<() => void>()
+  const triggerMetaListeners = new Set<() => void>()
   const primitiveHandles = new Map<string, unknown>()
   const triggers = new Map<string, ResponsiveOverlayTriggerEntry<Payload>>()
   const attachedRoots: ResponsiveOverlayHandleRootBridge<Payload>[] = []
@@ -211,11 +238,11 @@ export function createResponsiveOverlayHandle<
     const surfaceChanged =
       next.activeSurface !== snapshot.activeSurface ||
       next.activeEdge !== snapshot.activeEdge
-    const stateChanged =
-      next.open !== snapshot.open ||
+    const triggerMetaChanged =
       !Object.is(next.payload, snapshot.payload) ||
       next.activeTriggerId !== snapshot.activeTriggerId ||
       next.openedWithoutTrigger !== snapshot.openedWithoutTrigger
+    const stateChanged = next.open !== snapshot.open || triggerMetaChanged
 
     snapshot = next
 
@@ -235,12 +262,23 @@ export function createResponsiveOverlayHandle<
       })
     }
 
+    if (triggerMetaChanged) {
+      triggerMetaSnapshot = Object.freeze({
+        payload: next.payload,
+        activeTriggerId: next.activeTriggerId,
+        openedWithoutTrigger: next.openedWithoutTrigger,
+      })
+    }
+
     notifyListeners(listeners)
     if (surfaceChanged) {
       notifyListeners(surfaceListeners)
     }
     if (stateChanged) {
       notifyListeners(stateListeners)
+    }
+    if (triggerMetaChanged) {
+      notifyListeners(triggerMetaListeners)
     }
   }
 
@@ -366,6 +404,21 @@ export function createResponsiveOverlayHandle<
 
     getServerStateSnapshot(): ResponsiveOverlayHandleStateSnapshot<Payload> {
       return serverStateSnapshot
+    },
+
+    subscribeTriggerMeta(listener: () => void): () => void {
+      triggerMetaListeners.add(listener)
+      return () => {
+        triggerMetaListeners.delete(listener)
+      }
+    },
+
+    getTriggerMetaSnapshot(): ResponsiveOverlayHandleTriggerMetaSnapshot<Payload> {
+      return triggerMetaSnapshot
+    },
+
+    getServerTriggerMetaSnapshot(): ResponsiveOverlayHandleTriggerMetaSnapshot<Payload> {
+      return serverTriggerMetaSnapshot
     },
 
     getPrimitiveHandle<THandle>(key: string, factory: () => THandle): THandle {
@@ -524,5 +577,24 @@ export function useResponsiveOverlayHandleState<Payload = unknown>(
     handle !== undefined
       ? handle.getServerStateSnapshot
       : getEmptyStateSnapshot<Payload>,
+  )
+}
+
+/**
+ * Subscribes a controlled overlay root strictly to `{ payload, activeTriggerId,
+ * openedWithoutTrigger }` (excluding `open`) so echoing controlled `open` into
+ * `handle.syncState({ open })` never triggers a redundant self-re-render commit.
+ */
+export function useResponsiveOverlayHandleTriggerMeta<Payload = unknown>(
+  handle: ResponsiveOverlayHandle<Payload> | undefined,
+): ResponsiveOverlayHandleTriggerMetaSnapshot<Payload> {
+  return useSyncExternalStore(
+    handle !== undefined ? handle.subscribeTriggerMeta : noopSubscribe,
+    handle !== undefined
+      ? handle.getTriggerMetaSnapshot
+      : getEmptyTriggerMetaSnapshot<Payload>,
+    handle !== undefined
+      ? handle.getServerTriggerMetaSnapshot
+      : getEmptyTriggerMetaSnapshot<Payload>,
   )
 }

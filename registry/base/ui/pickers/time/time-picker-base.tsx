@@ -67,6 +67,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ComponentType,
   type KeyboardEvent,
@@ -130,12 +131,12 @@ import {
   decorateGeneratedEntries,
   findNearestValueInCandidates,
   getCommonDecoratedProps,
+  syncScrollOverflowBatched,
   toSlotDescriptor,
   useGeneratedTimeEntries,
   useInlinePanelRootId,
   useIsActiveOption,
   usePickTimeItem,
-  useSyncScrollOverflowOnResize,
   type CommonDecoratedItemProps,
   type TimeListDisabledBehavior,
   type TimeSlotDescriptor,
@@ -143,16 +144,17 @@ import {
 } from "@/components/ui/time-picker-base-items"
 import {
   DEFAULT_OPTION_SELECTOR,
-  computeCenterScrollTop,
   createActiveOptionStore,
   createCenteredOffsetTopFocusStrategy,
   createTypeaheadMatcher,
   handleRovingKeyDown,
+  scheduleCenteredScrollBatch,
   syncScrollOverflowAttributes,
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
+  NOOP,
   normalizeSurfaceKind,
   type EdgeDirection,
 } from "@/lib/runtime-primitives"
@@ -373,11 +375,13 @@ const TimeListOption = memo(function TimeListOption({
               {secondaryLabel}
             </span>
           ) : null}
-          <SlotNextDayBadge
-            isNextDay={isNextDay}
-            nextDayLabel={nextDayLabel}
-            nextDayAnnouncement={nextDayAnnouncement}
-          />
+          {isNextDay && nextDayLabel !== undefined ? (
+            <SlotNextDayBadge
+              isNextDay={isNextDay}
+              nextDayLabel={nextDayLabel}
+              nextDayAnnouncement={nextDayAnnouncement}
+            />
+          ) : null}
         </span>
       )}
       {selected ? (
@@ -521,23 +525,21 @@ export function TimePickerListBase({
       items.some((item) => item.value === display.displayValue)
         ? display.displayValue
         : targetActiveValue
-    if (valueToCenter !== null) {
-      const targetEl = scroller.querySelector<HTMLElement>(
-        `[data-list-value="${valueToCenter}"]`,
-      )
-      if (targetEl !== null) {
-        scroller.scrollTo({
-          top: computeCenterScrollTop(scroller, targetEl),
-          behavior: "auto",
-        })
-      }
-    }
-    syncScrollOverflowAttributes(scroller)
+    return scheduleCenteredScrollBatch(scroller, {
+      getTarget: () =>
+        valueToCenter !== null
+          ? scroller.querySelector<HTMLElement>(
+              `[data-list-value="${valueToCenter}"]`,
+            )
+          : null,
+      syncOverflow: true,
+    })
   }, [display.displayValue, items, targetActiveValue])
 
-  const getListScroller = useCallback(() => listRef.current, [])
-  usePickerContainerActivation(centerTargetOption, listRef)
-  useSyncScrollOverflowOnResize(getListScroller, items.length)
+  usePickerContainerActivation(centerTargetOption, listRef, {
+    onResize: syncScrollOverflowBatched,
+    contentKey: items.length,
+  })
 
   const selectOption = usePickTimeItem(
     store,
@@ -548,44 +550,38 @@ export function TimePickerListBase({
     onSelectOption,
   )
 
-  const handleScroll = useCallback(
-    (event: UIEvent<HTMLDivElement>) => {
-      onScroll?.(event)
-      syncScrollOverflowAttributes(event.currentTarget)
-    },
-    [onScroll],
-  )
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    onScroll?.(event)
+    syncScrollOverflowAttributes(event.currentTarget)
+  }
 
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      onKeyDown?.(event)
-      if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) return
-      if (event.altKey && event.key === "ArrowUp") {
-        event.preventDefault()
-        actions.requestClose()
-        return
-      }
-      handleRovingKeyDown<HTMLElement>(event, {
-        container: listRef.current,
-        store,
-        mode: "linear",
-        itemSelector: DEFAULT_OPTION_SELECTOR,
-        loop: false,
-        pageStep: 10,
-        horizontalKeys: "ignore",
-        typeahead,
-        fallbackToStoreActiveId: true,
-        focusItem: CENTERED_LIST_FOCUS,
-        activateOnEnter: true,
-        activateOnSpace: true,
-        onActivate: (item) => {
-          const pickedValue = item.getAttribute("data-list-value")
-          if (pickedValue !== null) selectOption(pickedValue, item.id)
-        },
-      })
-    },
-    [actions, onKeyDown, selectOption, store, typeahead],
-  )
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event)
+    if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) return
+    if (event.altKey && event.key === "ArrowUp") {
+      event.preventDefault()
+      actions.requestClose()
+      return
+    }
+    handleRovingKeyDown<HTMLElement>(event, {
+      container: listRef.current,
+      store,
+      mode: "linear",
+      itemSelector: DEFAULT_OPTION_SELECTOR,
+      loop: false,
+      pageStep: 10,
+      horizontalKeys: "ignore",
+      typeahead,
+      fallbackToStoreActiveId: true,
+      focusItem: CENTERED_LIST_FOCUS,
+      activateOnEnter: true,
+      activateOnSpace: true,
+      onActivate: (item) => {
+        const pickedValue = item.getAttribute("data-list-value")
+        if (pickedValue !== null) selectOption(pickedValue, item.id)
+      },
+    })
+  }
 
   const resolvedAriaLabel =
     ariaLabelProp ??
@@ -651,6 +647,9 @@ export function TimePickerListBase({
   return listNode
 }
 
+const SUBSCRIBE_NOOP = () => NOOP
+const RETURN_FALSE = () => false
+
 function hasTimeValue(value: TimeValue): value is string {
   return typeof value === "string" && value.length > 0
 }
@@ -658,13 +657,27 @@ function hasTimeValue(value: TimeValue): value is string {
 export type TimePickerTriggerBaseProps = PickerShellTriggerProps
 
 export function TimePickerTriggerBase({
-  "aria-required": ariaRequiredProp,
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
   ...props
 }: TimePickerTriggerBaseProps) {
   const config = useTimePickerConfig()
+  const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
+  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
+  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
   return (
     <PickerTriggerButton
-      aria-required={ariaRequiredProp ?? (config.required ? true : undefined)}
+      required={config.required}
+      {...(resolvedAriaLabel !== undefined
+        ? { "aria-label": resolvedAriaLabel }
+        : {})}
+      {...(resolvedAriaLabelledBy !== undefined
+        ? { "aria-labelledby": resolvedAriaLabelledBy }
+        : {})}
+      {...(resolvedAriaDescribedBy !== undefined
+        ? { "aria-describedby": resolvedAriaDescribedBy }
+        : {})}
       {...props}
     />
   )
@@ -724,14 +737,42 @@ export function TimePickerContentBase({
 export type TimePickerPanelBaseProps = Omit<PickerShellPanelProps, "dataSlot">
 
 export function TimePickerPanelBase({
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
   className,
   children,
   ...props
 }: TimePickerPanelBaseProps) {
-  useTimePickerConfig()
+  const config = useTimePickerConfig()
+  const actions = useTimePickerActions()
+  const needsRootAriaLabelGuard =
+    ariaLabelProp === undefined && config.ariaLabel !== undefined
+  const hasTrigger = useSyncExternalStore(
+    needsRootAriaLabelGuard && actions.subscribeTriggerPresence !== undefined
+      ? actions.subscribeTriggerPresence
+      : SUBSCRIBE_NOOP,
+    needsRootAriaLabelGuard && actions.getTriggerPresenceSnapshot !== undefined
+      ? actions.getTriggerPresenceSnapshot
+      : RETURN_FALSE,
+    RETURN_FALSE,
+  )
+  const resolvedAriaLabel =
+    ariaLabelProp ?? (!hasTrigger ? config.ariaLabel : undefined)
+  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
+  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerShellPanel
+      {...(resolvedAriaLabel !== undefined
+        ? { "aria-label": resolvedAriaLabel }
+        : {})}
+      {...(resolvedAriaLabelledBy !== undefined
+        ? { "aria-labelledby": resolvedAriaLabelledBy }
+        : {})}
+      {...(resolvedAriaDescribedBy !== undefined
+        ? { "aria-describedby": resolvedAriaDescribedBy }
+        : {})}
       className={cn(
         "sm:has-[>[data-presets-layout=side]]:grid sm:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,

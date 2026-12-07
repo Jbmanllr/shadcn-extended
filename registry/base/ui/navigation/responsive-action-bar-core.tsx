@@ -3,6 +3,7 @@
 import {
   createContext,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -38,7 +39,8 @@ import {
   useMergedRefs,
   useNativeOverlayLifecycle,
   useNonModalFocusRestoration,
-  useOverlaySlots,
+  useOverlaySlotActions,
+  useOverlaySlotElements,
   useResponsiveOverlayController,
   useSyncedRenderElementId,
   useTitleRegistry,
@@ -59,7 +61,7 @@ import {
   useRequiredContext,
   useSlotRegistrationCounter,
 } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   resolveSurfaceEdge,
   type Breakpoint,
@@ -156,6 +158,7 @@ interface ResponsiveActionBarActionsValue {
   ) => boolean
   readonly setOverflowOpen: (overflowId: string, open: boolean) => void
   readonly hasOpenOverflow: () => boolean
+  readonly announceSelectionCount: (message: string) => void
 }
 
 const ResponsiveActionBarOpenContext = createContext<boolean | null>(null)
@@ -275,8 +278,10 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
   const edge = "edge" in resolved ? resolved.edge : undefined
   const resolvedModal = surface === "bar" ? false : controller.modal
 
-  // Persistent live-region announcements for 0 <-> N bar transitions (render-time
-  // state sync keeps SSR deterministic and avoids colliding with visible count text).
+  // Single persistent polite live region for all bar transitions (open,
+  // selection-count updates while open, and close) coalesced to at most one
+  // status mutation per commit (CODING_STANDARDS.md §3).
+  const announcementsEnabled = announcements !== false
   const openedAnnouncement =
     announcements === false
       ? ""
@@ -285,16 +290,57 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
     announcements === false
       ? ""
       : (announcements?.closed ?? DEFAULT_CLOSED_ANNOUNCEMENT)
-  const [prevOpenForLiveRegion, setPrevOpenForLiveRegion] = useState(
+  const liveRegionRef = useRef<HTMLSpanElement | null>(null)
+  const lastOpenRef = useRef(controller.open)
+  const openTransitionedRef = useRef(false)
+  const announcementsEnabledRef = useRef(announcementsEnabled)
+
+  useIsomorphicLayoutEffect(() => {
+    announcementsEnabledRef.current = announcementsEnabled
+    const prevOpen = lastOpenRef.current
+    lastOpenRef.current = controller.open
+
+    if (!announcementsEnabled) {
+      openTransitionedRef.current = false
+      return
+    }
+
+    if (prevOpen !== controller.open) {
+      openTransitionedRef.current = true
+      const liveRegion = liveRegionRef.current
+      if (liveRegion !== null) {
+        liveRegion.textContent = controller.open
+          ? openedAnnouncement
+          : closedAnnouncement
+      }
+    } else {
+      openTransitionedRef.current = false
+    }
+  }, [
+    announcementsEnabled,
+    closedAnnouncement,
     controller.open,
-  )
-  const [liveAnnouncement, setLiveAnnouncement] = useState("")
-  if (prevOpenForLiveRegion !== controller.open) {
-    setPrevOpenForLiveRegion(controller.open)
-    setLiveAnnouncement(
-      controller.open ? openedAnnouncement : closedAnnouncement,
-    )
-  }
+    openedAnnouncement,
+  ])
+
+  useEffect(() => {
+    openTransitionedRef.current = false
+  }, [controller.open])
+
+  const announceSelectionCount = useCallback((message: string) => {
+    if (
+      !announcementsEnabledRef.current ||
+      !lastOpenRef.current ||
+      openTransitionedRef.current ||
+      message.length === 0
+    ) {
+      return
+    }
+    const liveRegion = liveRegionRef.current
+    if (liveRegion !== null && liveRegion.textContent !== message) {
+      liveRegion.textContent = message
+    }
+  }, [])
 
   const openOverflowIdsRef = useRef<Set<string>>(new Set())
 
@@ -351,8 +397,13 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
   )
 
   const actionsValue = useMemo<ResponsiveActionBarActionsValue>(
-    () => ({ dismiss, setOverflowOpen, hasOpenOverflow }),
-    [dismiss, hasOpenOverflow, setOverflowOpen],
+    () => ({
+      dismiss,
+      setOverflowOpen,
+      hasOpenOverflow,
+      announceSelectionCount,
+    }),
+    [announceSelectionCount, dismiss, hasOpenOverflow, setOverflowOpen],
   )
 
   const {
@@ -370,16 +421,15 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
       <ResponsiveActionBarConfigContext value={configValue}>
         <ResponsiveActionBarOpenContext value={controller.open}>
           <ResponsiveOverlayProvider value={controller.contextValue}>
-            {announcements !== false ? (
+            {announcementsEnabled ? (
               <span
+                ref={liveRegionRef}
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
                 data-slot="responsive-action-bar-live-region"
                 className="sr-only"
-              >
-                {liveAnnouncement}
-              </span>
+              />
             ) : null}
             {surface === "bar" ? (
               children
@@ -457,7 +507,7 @@ export function ResponsiveActionBarContent({
   const isOpen = useResponsiveActionBarOpen()
   const config = useResponsiveActionBarConfig()
   const actions = useResponsiveActionBarActions()
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const barElementRef = useRef<HTMLDivElement | null>(null)
   const mergedContentRef = useMergedRefs<HTMLDivElement>(barElementRef, ref)
   const titleRegistry = useTitleRegistry()
@@ -697,13 +747,37 @@ export type ResponsiveActionBarCountProps = ComponentProps<typeof Badge>
 export function ResponsiveActionBarCount({
   className,
   variant = "secondary",
+  ref,
   ...props
 }: ResponsiveActionBarCountProps) {
+  const actions = useResponsiveActionBarActions()
+  const countRef = useRef<HTMLSpanElement | null>(null)
+  const mergedRef = useMergedRefs<HTMLSpanElement>(countRef, ref)
+  const prevTextRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      prevTextRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const element = countRef.current
+    const ariaLabel = element?.getAttribute("aria-label")?.trim()
+    const nextText =
+      ariaLabel !== undefined && ariaLabel.length > 0
+        ? ariaLabel
+        : (element?.textContent?.trim() ?? "")
+    const prevText = prevTextRef.current
+    prevTextRef.current = nextText
+    if (prevText !== null && nextText !== prevText && nextText.length > 0) {
+      actions.announceSelectionCount(nextText)
+    }
+  })
+
   return (
     <Badge
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
+      ref={mergedRef}
       data-slot="responsive-action-bar-count"
       variant={variant}
       className={cn("tabular-nums", className)}
@@ -917,9 +991,11 @@ export function ResponsiveActionBarTitle({
   ...props
 }: ResponsiveActionBarTitleProps) {
   const config = useResponsiveActionBarConfig()
-  const slots = useOverlaySlots()
   const isAdapted = config.surface !== "bar"
-  const canRender = isAdapted && (slots === null || slots.leadingSlot !== null)
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted)
+  const canRender =
+    isAdapted && (slotElements === null || slotElements.leadingSlot !== null)
   const {
     fallbackId,
     syncedId,
@@ -930,8 +1006,8 @@ export function ResponsiveActionBarTitle({
     ref,
     ready: canRender,
   })
-  const registerTitle = slots?.registerTitle
-  const registerLeading = slots?.registerLeading
+  const registerTitle = slotActions?.registerTitle
+  const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (
@@ -961,8 +1037,8 @@ export function ResponsiveActionBarTitle({
       render={render}
       {...props}
     />,
-    slots !== null,
-    slots?.leadingSlot,
+    slotElements !== null,
+    slotElements?.leadingSlot,
   )
 }
 
@@ -977,9 +1053,10 @@ export function ResponsiveActionBarDescription(
   props: ResponsiveActionBarDescriptionProps,
 ) {
   const config = useResponsiveActionBarConfig()
-  const slots = useOverlaySlots()
   const isAdapted = config.surface !== "bar"
-  const registerLeading = slots?.registerLeading
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted)
+  const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (!isAdapted || registerLeading === undefined) {
@@ -997,7 +1074,7 @@ export function ResponsiveActionBarDescription(
       edge={config.edge}
       {...props}
     />,
-    slots !== null,
-    slots?.leadingSlot,
+    slotElements !== null,
+    slotElements?.leadingSlot,
   )
 }

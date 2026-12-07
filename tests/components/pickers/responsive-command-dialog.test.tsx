@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { startTransition, useCallback, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -779,6 +779,15 @@ describe("ResponsiveCommandDialog", () => {
     await expect.element(dialog).not.toBeInTheDocument()
     await expect.element(page.getByText("Theme: Dark")).toBeVisible()
 
+    // Controlled Pages dialog (shortcut={false}, description={null}, actionsRef close)
+    await page.viewport(1200, 800)
+    await page.getByRole("button", { name: /Controlled Pages/i }).click()
+    await expect.element(dialog).toBeVisible()
+    expect((await runAxe(document.body)).violations).toEqual([])
+    await page.getByText("Close via actionsRef").click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.element(page.getByText("Closed via actionsRef")).toBeVisible()
+
     await view.unmount()
   })
 
@@ -1549,5 +1558,317 @@ describe("ResponsiveCommandDialog", () => {
     dispatchModK()
     await expect.element(page.getByTestId("detached-push")).toBeVisible()
     await controlledView.unmount()
+  })
+
+  it("isolates dialog shell from keystrokes, defers close reset past exit, and supports startTransition controlled pages", async () => {
+    await page.viewport(390, 844)
+    let shellRenders = 0
+    const completeCalls: boolean[] = []
+
+    function DeferredCloseAndIsolationHarness() {
+      const [open, setOpen] = useState(true)
+      const renderDialogShell = useCallback(
+        (props: React.ComponentProps<"div">) => {
+          shellRenders += 1
+          return <div {...props} />
+        },
+        [],
+      )
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="iso-close"
+            onClick={() => setOpen(false)}
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            data-testid="iso-open"
+            onClick={() => setOpen(true)}
+          >
+            Open
+          </button>
+          <ResponsiveCommandDialog
+            open={open}
+            onOpenChange={setOpen}
+            onOpenChangeComplete={(next) => {
+              completeCalls.push(next)
+            }}
+            responsive={{ base: "drawer" }}
+          >
+            <ResponsiveCommandDialogContent render={renderDialogShell}>
+              <ResponsiveCommandInput
+                data-testid="iso-input"
+                placeholder="Search…"
+              />
+              <ResponsiveCommandBreadcrumb data-testid="iso-breadcrumb" />
+              <ResponsiveCommandList>
+                <ResponsiveCommandPage>
+                  <ResponsiveCommandItem
+                    data-testid="iso-root-item"
+                    value="root-alpha"
+                  >
+                    Root Alpha
+                  </ResponsiveCommandItem>
+                  <ResponsiveCommandPageTrigger
+                    data-testid="iso-push-theme"
+                    page="theme"
+                    pageLabel="Theme"
+                    value="theme"
+                  >
+                    Theme
+                  </ResponsiveCommandPageTrigger>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandItem
+                    data-testid="iso-theme-dark"
+                    value="dark"
+                  >
+                    Dark
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
+        </main>
+      )
+    }
+
+    const view = await render(<DeferredCloseAndIsolationHarness />)
+    await expect.element(page.getByTestId("iso-input")).toBeVisible()
+    await expect
+      .poll(() => completeCalls.includes(true), { timeout: 2000 })
+      .toBe(true)
+
+    // 1. Typing keystrokes must NOT re-render the dialog content shell.
+    const input = page.getByTestId("iso-input")
+    await userEvent.click(input)
+    await userEvent.type(input, "th")
+    await nextFrames(3)
+    const rendersBeforeTyping = shellRenders
+    await userEvent.type(input, "eme")
+    await nextFrames(2)
+    expect(shellRenders).toBe(rendersBeforeTyping)
+
+    // 2. Navigate to sub-page, type search, then trigger close -> sub-page & search stay intact mid-exit and reset on onOpenChangeComplete(false).
+    await page.getByTestId("iso-push-theme").click()
+    await expect.element(page.getByTestId("iso-theme-dark")).toBeVisible()
+    await userEvent.type(input, "da")
+    await expect.element(input).toHaveValue("da")
+
+    ;(page.getByTestId("iso-close").element() as HTMLButtonElement).click()
+    await nextFrames(1)
+    // Mid-exit (Drawer duration-450): sub-page item and query must NOT snap back to root yet!
+    expect(
+      document.querySelector('[data-testid="iso-theme-dark"]'),
+    ).not.toBeNull()
+    expect(
+      (
+        document.querySelector(
+          '[data-testid="iso-input"]',
+        ) as HTMLInputElement | null
+      )?.value,
+    ).toBe("da")
+
+    await expect
+      .poll(() => completeCalls.includes(false), { timeout: 2000 })
+      .toBe(true)
+
+    // Reopen -> lands cleanly at root with empty search.
+    ;(page.getByTestId("iso-open").element() as HTMLButtonElement).click()
+    await expect.element(page.getByTestId("iso-root-item")).toBeVisible()
+    await expect.element(page.getByTestId("iso-input")).toHaveValue("")
+    await view.unmount()
+
+    // 3. Controlled pages wrapped in React 19 startTransition completes search reset, scroll reset, label pruning, and refocus.
+    await page.viewport(1200, 800)
+    function TransitionPagesHarness() {
+      const [pages, setPages] = useState<readonly string[]>([])
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="shrink-pages-external"
+            onClick={() => setPages([])}
+          >
+            Reset External
+          </button>
+          <ResponsiveCommandDialog
+            defaultOpen
+            responsive={{ base: "dialog" }}
+            pages={pages}
+            onPagesChange={(next) => {
+              startTransition(() => {
+                setPages(next)
+              })
+            }}
+          >
+            <ResponsiveCommandDialogContent>
+              <ResponsiveCommandInput
+                data-testid="tr-input"
+                placeholder="Search…"
+              />
+              <ResponsiveCommandBreadcrumb data-testid="tr-breadcrumb" />
+              <ResponsiveCommandList data-testid="tr-list">
+                <ResponsiveCommandPage>
+                  <ResponsiveCommandPageTrigger
+                    data-testid="tr-push-theme"
+                    page="theme"
+                    pageLabel="Theme Label"
+                    value="theme"
+                  >
+                    Theme
+                  </ResponsiveCommandPageTrigger>
+                  {LONG_ITEMS.map((item) => (
+                    <ResponsiveCommandItem key={item} value={item}>
+                      {item}
+                    </ResponsiveCommandItem>
+                  ))}
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandItem data-testid="tr-dark" value="dark">
+                    Dark
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
+        </main>
+      )
+    }
+
+    const trView = await render(<TransitionPagesHarness />)
+    const trInput = page.getByTestId("tr-input")
+    await expect.element(trInput).toBeVisible()
+    const trList = page.getByTestId("tr-list").element() as HTMLElement
+    trList.scrollTop = 160
+    await userEvent.click(trInput)
+    await userEvent.type(trInput, "theme")
+    await page.getByTestId("tr-push-theme").click()
+
+    await expect.element(page.getByTestId("tr-dark")).toBeVisible()
+    await expect.element(trInput).toHaveValue("")
+    expect(trList.scrollTop).toBe(0)
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("tr-input")
+    expect(
+      document.querySelector(
+        '[data-slot="responsive-command-breadcrumb-current"]',
+      )?.textContent,
+    ).toBe("Theme Label")
+
+    // External shrink to [] prunes breadcrumb/labels cleanly on render.
+    ;(
+      page.getByTestId("shrink-pages-external").element() as HTMLButtonElement
+    ).click()
+    await expect.element(page.getByTestId("tr-push-theme")).toBeVisible()
+    expect(
+      document.querySelector('[data-slot="responsive-command-breadcrumb"]'),
+    ).toBeNull()
+    await trView.unmount()
+  })
+
+  it("isolates RTL shortcuts as LTR, uses Unicode ellipsis, enforces 44px Drawer/Sheet rows & breadcrumbs, and caps top Drawer at 85dvh", async () => {
+    // 1. RTL shortcut isolation + Unicode ellipsis default description on Dialog
+    await page.viewport(1200, 800)
+    const rtlView = await render(
+      <div dir="rtl">
+        <ResponsiveCommandDialog defaultOpen responsive={{ base: "dialog" }}>
+          <ResponsiveCommandDialogContent>
+            <ResponsiveCommandInput placeholder="Search…" />
+            <ResponsiveCommandList>
+              <ResponsiveCommandItem value="cal">
+                <span>Calendar</span>
+                <ResponsiveCommandShortcut data-testid="rtl-shortcut">
+                  ⌘C
+                </ResponsiveCommandShortcut>
+              </ResponsiveCommandItem>
+            </ResponsiveCommandList>
+          </ResponsiveCommandDialogContent>
+        </ResponsiveCommandDialog>
+      </div>,
+    )
+    await nextFrames(3)
+
+    const shortcutEl = page.getByTestId("rtl-shortcut").element() as HTMLElement
+    expect(shortcutEl.getAttribute("dir")).toBe("ltr")
+    const shortcutStyle = getComputedStyle(shortcutEl)
+    expect(shortcutStyle.direction).toBe("ltr")
+    expect(shortcutStyle.unicodeBidi).toBe("isolate")
+
+    const descEl = document.querySelector('[data-slot="dialog-description"]')
+    expect(descEl?.textContent).toBe("Search for a command to run…")
+    await rtlView.unmount()
+
+    // 2. Sheet & Drawer (fine pointer): 44px item rows & >=44x44px breadcrumb controls
+    for (const { width, surface } of [
+      { width: 720, surface: "sheet" },
+      { width: 390, surface: "drawer" },
+    ] as const) {
+      await page.viewport(width, 800)
+      const targetView = await render(
+        <ResponsiveCommandDialog
+          defaultOpen
+          defaultPages={["theme", "accent"]}
+          responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
+        >
+          <ResponsiveCommandDialogContent>
+            <ResponsiveCommandInput placeholder="Search…" />
+            <ResponsiveCommandBreadcrumb />
+            <ResponsiveCommandList>
+              <ResponsiveCommandPage page="accent">
+                <ResponsiveCommandItem
+                  data-testid={`target-item-${surface}`}
+                  value="slate"
+                >
+                  Slate
+                </ResponsiveCommandItem>
+              </ResponsiveCommandPage>
+            </ResponsiveCommandList>
+          </ResponsiveCommandDialogContent>
+        </ResponsiveCommandDialog>,
+      )
+      await nextFrames(4)
+
+      const itemEl = page
+        .getByTestId(`target-item-${surface}`)
+        .element() as HTMLElement
+      expect(itemEl.getAttribute("data-surface")).toBe(surface)
+      expect(itemEl.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+
+      const backBtn = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-command-breadcrumb-back"]',
+      )!
+      const segBtn = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-command-breadcrumb-segment"]',
+      )!
+      expect(backBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      expect(backBtn.getBoundingClientRect().width).toBeGreaterThanOrEqual(44)
+      expect(segBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      expect(segBtn.getBoundingClientRect().width).toBeGreaterThanOrEqual(44)
+
+      await targetView.unmount()
+    }
+
+    // 3. Top-edge Drawer caps height at <= 85dvh even with a long list
+    await page.viewport(390, 700)
+    const topDrawerView = await render(
+      <PaletteHarness
+        defaultOpen
+        includeLongList
+        responsive={{ base: { surface: "drawer", edge: "top" } }}
+      />,
+    )
+    await nextFrames(4)
+    const popup = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-popup"]',
+    )!
+    expect(popup).not.toBeNull()
+    expect(popup.getAttribute("data-edge")).toBe("top")
+    expect(popup.getBoundingClientRect().height).toBeLessThanOrEqual(
+      700 * 0.85 + 2,
+    )
+    await topDrawerView.unmount()
   })
 })

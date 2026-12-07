@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  memo,
   use,
   useCallback,
   useEffect,
@@ -32,8 +33,12 @@ import {
   useFacetedFilterActions,
   useFacetedFilterBridge,
   useFacetedFilterFilteredCount,
+  useFacetedFilterHasInput,
+  useFacetedFilterItemLock,
   useFacetedFilterMeta,
   useFacetedFilterQueryState,
+  useFacetedFilterSelection,
+  useFacetedFilterSelectionFlag,
   useFacetedFilterState,
   type FacetedFilterRenderAdapter,
 } from "@/components/ui/faceted-filter-core"
@@ -53,7 +58,6 @@ import {
   findCyclicTypeaheadMatchIndex,
   isDevEnvironment,
   resolveFacetContentAriaProps,
-  resolveFacetItemLock,
   scheduleFacetSyncFrames,
 } from "@/lib/faceted-filter-helpers"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
@@ -61,6 +65,7 @@ import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 const SEARCH_ICON = <SearchIcon aria-hidden="true" />
 const CLEAR_ICON = <XIcon aria-hidden="true" />
+const FACETED_FILTER_INPUT_ELEMENT = <InputGroupInput />
 const MULTIPLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-3" />
 const MULTIPLE_MINUS_ICON = <MinusIcon aria-hidden="true" className="size-3" />
 const SINGLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-4" />
@@ -118,7 +123,7 @@ export interface FacetedFilterInputProps extends Omit<
  * 2-step `Escape` (clear non-empty query first, bubble on empty).
  */
 export function FacetedFilterInput({
-  placeholder = "Search...",
+  placeholder = "Search…",
   clearLabel = "Clear search",
   disabled: disabledProp,
   onKeyDown,
@@ -144,7 +149,15 @@ export function FacetedFilterInput({
     if (event.defaultPrevented) {
       return
     }
-    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+    if (
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      event.preventBaseUIHandler()
+      if (event.key === "Escape") {
+        event.stopPropagation()
+      }
       return
     }
     if (event.key === "Escape" && queryState.inputValue.length > 0) {
@@ -170,7 +183,7 @@ export function FacetedFilterInput({
         onKeyDown={handleKeyDown}
         data-faceted-filter-part="input"
         className={className}
-        render={render ?? <InputGroupInput />}
+        render={render ?? FACETED_FILTER_INPUT_ELEMENT}
       />
       {queryState.inputValue.length > 0 ? (
         <InputGroupAddon align="inline-end">
@@ -216,59 +229,6 @@ export interface FacetedFilterListProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-function dispatchSyntheticListKey(element: HTMLElement, key: string): void {
-  element.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key,
-      bubbles: true,
-      cancelable: true,
-    }),
-  )
-}
-
-function navigateListToIndex(
-  listElement: HTMLElement,
-  currentIndex: number,
-  targetIndex: number,
-  totalCount: number,
-): void {
-  if (
-    targetIndex < 0 ||
-    targetIndex >= totalCount ||
-    targetIndex === currentIndex
-  ) {
-    return
-  }
-
-  const distFromStart = targetIndex
-  const distFromEnd = totalCount - 1 - targetIndex
-  const distFromCurrent =
-    currentIndex >= 0
-      ? Math.abs(targetIndex - currentIndex)
-      : Number.POSITIVE_INFINITY
-
-  if (distFromCurrent <= distFromStart && distFromCurrent <= distFromEnd) {
-    const key = targetIndex > currentIndex ? "ArrowDown" : "ArrowUp"
-    for (let step = 0; step < distFromCurrent; step += 1) {
-      dispatchSyntheticListKey(listElement, key)
-    }
-    return
-  }
-
-  if (distFromStart <= distFromEnd) {
-    dispatchSyntheticListKey(listElement, "Home")
-    for (let step = 0; step < distFromStart; step += 1) {
-      dispatchSyntheticListKey(listElement, "ArrowDown")
-    }
-    return
-  }
-
-  dispatchSyntheticListKey(listElement, "End")
-  for (let step = 0; step < distFromEnd; step += 1) {
-    dispatchSyntheticListKey(listElement, "ArrowUp")
-  }
-}
-
 /**
  * Zone 2 listbox built on `<Combobox.List>`. Exposes `tabIndex={0}` when no
  * search input is mounted and provides Space toggle + 500 ms `Intl.Collator`
@@ -287,6 +247,7 @@ export function FacetedFilterList({
 }: FacetedFilterListProps) {
   const state = useFacetedFilterState()
   const meta = useFacetedFilterMeta()
+  const hasInput = useFacetedFilterHasInput()
   const isInsideViewport = use(FacetedFilterViewportContext)
   const { attachList, attachScrollContainer } = meta
   const mergedListRef = useMergedRefs(attachList, ref)
@@ -319,6 +280,14 @@ export function FacetedFilterList({
     if (event.defaultPrevented || state.disabled) {
       return
     }
+    if (
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      event.preventBaseUIHandler()
+      return
+    }
 
     if (event.target !== event.currentTarget) {
       return
@@ -342,7 +311,7 @@ export function FacetedFilterList({
     }
 
     if (
-      !state.hasInput &&
+      !meta.inputSlotStore.getHasRegistered() &&
       event.key.length === 1 &&
       !event.ctrlKey &&
       !event.metaKey &&
@@ -387,12 +356,17 @@ export function FacetedFilterList({
       )
 
       if (matchIndex !== -1) {
-        navigateListToIndex(
-          event.currentTarget,
-          currentIndex,
-          matchIndex,
-          options.length,
-        )
+        meta.syncActiveIndex(matchIndex, {
+          reason: "keyboard",
+          suppressAutoScroll: false,
+        })
+        const matchedOption = options[matchIndex]
+        if (
+          matchedOption !== undefined &&
+          typeof matchedOption.scrollIntoView === "function"
+        ) {
+          matchedOption.scrollIntoView({ block: "nearest" })
+        }
       }
     }
   }
@@ -408,7 +382,7 @@ export function FacetedFilterList({
     <Combobox.List
       ref={mergedListRef}
       data-slot="faceted-filter-list"
-      tabIndex={tabIndex ?? (state.hasInput ? -1 : 0)}
+      tabIndex={tabIndex ?? (hasInput ? -1 : 0)}
       {...listAriaProps}
       aria-multiselectable={
         state.selectionMode === "multiple" ? "true" : undefined
@@ -483,15 +457,7 @@ function FacetedFilterItemBase({
     state.isInline ? inlineScrollGuardRef : undefined,
   )
 
-  const isSelected = state.draftValueSet.has(value)
-  const selectionLock = resolveFacetItemLock({
-    selectionMode: state.selectionMode,
-    minSelection: state.minSelection,
-    maxSelection: state.maxSelection,
-    isExactCountMultiple: state.isExactCountMultiple,
-    selectedCount: state.draftValues.length,
-    isSelected,
-  })
+  const selectionLock = useFacetedFilterItemLock(value)
   const isSingleMinLock =
     selectionLock === "min" && state.selectionMode === "single"
   const isBoundDisabled = selectionLock !== undefined && !isSingleMinLock
@@ -626,12 +592,14 @@ function FacetedFilterIndexedItem(
   )
 }
 
-export function FacetedFilterItem(props: FacetedFilterItemProps) {
+export const FacetedFilterItem = memo(function FacetedFilterItem(
+  props: FacetedFilterItemProps,
+) {
   if (props.index !== undefined) {
     return <FacetedFilterIndexedItem {...props} index={props.index} />
   }
   return <FacetedFilterItemBase {...props} />
-}
+})
 
 const EMPTY_GROUP_LABEL_RENDER_STATE: Record<string, never> = Object.freeze({})
 
@@ -859,7 +827,7 @@ export interface FacetedFilterLoadingProps extends Omit<
  */
 export function FacetedFilterLoading({
   className,
-  children = "Loading...",
+  children = "Loading…",
   ...props
 }: FacetedFilterLoadingProps) {
   const queryState = useFacetedFilterQueryState()
@@ -1048,6 +1016,7 @@ export function FacetedFilterSelectAll({
   ...props
 }: FacetedFilterSelectAllProps) {
   const state = useFacetedFilterState()
+  const selection = useFacetedFilterSelection()
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
   const rawFiltered = Combobox.useFilteredItems<
@@ -1069,7 +1038,7 @@ export function FacetedFilterSelectAll({
   const selectableSet = new Set(selectableValues)
   let selectedInFilterCount = 0
   for (const val of selectableValues) {
-    if (state.draftValueSet.has(val)) {
+    if (selection.draftValueSet.has(val)) {
       selectedInFilterCount += 1
     }
   }
@@ -1079,7 +1048,7 @@ export function FacetedFilterSelectAll({
     selectedInFilterCount === selectableValues.length
   const someSelected = selectedInFilterCount > 0 && !allSelected
 
-  const preservedValues = state.draftValues.filter(
+  const preservedValues = selection.draftValues.filter(
     (val) => !selectableSet.has(val),
   )
   const targetValues = allSelected
@@ -1218,16 +1187,21 @@ export interface FacetedFilterClearProps extends Omit<
  * Empties selection without closing the overlay. Moves focus synchronously to
  * `inputRef ?? listRef` when activating disables the focused button.
  */
+const selectCanClear = (snapshot: { readonly canClear: boolean }) =>
+  snapshot.canClear
+const selectCanReset = (snapshot: { readonly canReset: boolean }) =>
+  snapshot.canReset
+
 export function FacetedFilterClear({
   children = "Clear",
   ...props
 }: FacetedFilterClearProps) {
-  const state = useFacetedFilterState()
+  const canClear = useFacetedFilterSelectionFlag(selectCanClear)
   const actions = useFacetedFilterActions()
   return (
     <FacetedFilterFooterActionButton
       dataSlot="faceted-filter-clear"
-      canAct={state.canClear}
+      canAct={canClear}
       onAction={actions.clear}
       {...props}
     >
@@ -1252,12 +1226,12 @@ export function FacetedFilterReset({
   children = "Reset",
   ...props
 }: FacetedFilterResetProps) {
-  const state = useFacetedFilterState()
+  const canReset = useFacetedFilterSelectionFlag(selectCanReset)
   const actions = useFacetedFilterActions()
   return (
     <FacetedFilterFooterActionButton
       dataSlot="faceted-filter-reset"
-      canAct={state.canReset}
+      canAct={canReset}
       onAction={actions.reset}
       {...props}
     >
@@ -1383,7 +1357,7 @@ export interface FacetedFilterLoadMoreProps extends Omit<
   readonly mode?: FacetedFilterLoadMoreMode | undefined
   /** Label shown on the button when idle. Defaults to `"Load more"`. */
   readonly label?: ReactNode | undefined
-  /** Label shown while `isLoadingMore` is true. Defaults to `"Loading more..."`. */
+  /** Label shown while `isLoadingMore` is true. Defaults to `"Loading more…"`. */
   readonly loadingLabel?: ReactNode | undefined
   /** Error message shown when `loadMoreError` is present. */
   readonly errorLabel?: ReactNode | ((error: unknown) => ReactNode) | undefined
@@ -1419,7 +1393,7 @@ export interface FacetedFilterLoadMoreProps extends Omit<
 export function FacetedFilterLoadMore({
   mode = "load-more",
   label = "Load more",
-  loadingLabel = "Loading more...",
+  loadingLabel = "Loading more…",
   errorLabel = "Failed to load more options.",
   retryLabel = "Retry",
   threshold = DEFAULT_LOAD_MORE_THRESHOLD,
@@ -1432,6 +1406,7 @@ export function FacetedFilterLoadMore({
   const state = useFacetedFilterState()
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
+  const meta = useFacetedFilterMeta()
   const bridge = useFacetedFilterBridge()
   const { loadMore, registerHighlightListener } = actions
   const isInsideViewport = use(FacetedFilterViewportContext)
@@ -1560,7 +1535,7 @@ export function FacetedFilterLoadMore({
       const firstNewIndex = pending.prevLeafCount
       pendingKeyboardTransferRef.current = null
 
-      const focusHost = state.hasInput
+      const focusHost = meta.inputSlotStore.getHasRegistered()
         ? (bridge.getInputElement() ?? bridge.getListElement())
         : (bridge.getListElement() ?? bridge.getInputElement())
       if (focusHost !== null && focusHost.isConnected) {
@@ -1599,11 +1574,11 @@ export function FacetedFilterLoadMore({
   }, [
     bridge,
     currentLeafCount,
+    meta.inputSlotStore,
     queryState.hasLoadMoreError,
     queryState.hasMore,
     queryState.inputValue,
     queryState.isLoadingMore,
-    state.hasInput,
   ])
 
   const triggerAutoLoad = useCallback(
@@ -1641,41 +1616,46 @@ export function FacetedFilterLoadMore({
       state.virtualized ||
       !queryState.hasMore ||
       queryState.hasLoadMoreError ||
-      state.disabled
-    ) {
-      return
-    }
-    const rootElement = queryState.scrollContainerElement
-    const sentinel = sentinelRef.current
-    if (
-      rootElement === null ||
-      sentinel === null ||
+      state.disabled ||
       typeof IntersectionObserver !== "function"
     ) {
       return
     }
+    let observer: IntersectionObserver | null = null
+    const setupObserver = () => {
+      observer?.disconnect()
+      observer = null
+      const rootElement = bridge.getScrollElement()
+      const sentinel = sentinelRef.current
+      if (rootElement === null || sentinel === null) {
+        return
+      }
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            triggerAutoLoad(liveStateRef.current.leafCount)
+          }
+        },
+        {
+          root: rootElement,
+          rootMargin,
+        },
+      )
+      observer.observe(sentinel)
+    }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          triggerAutoLoad(liveStateRef.current.leafCount)
-        }
-      },
-      {
-        root: rootElement,
-        rootMargin,
-      },
-    )
-    observer.observe(sentinel)
+    setupObserver()
+    const unsubscribe = bridge.subscribeScrollContainer(setupObserver)
 
     return () => {
-      observer.disconnect()
+      unsubscribe()
+      observer?.disconnect()
     }
   }, [
+    bridge,
     effectiveMode,
     queryState.hasLoadMoreError,
     queryState.hasMore,
-    queryState.scrollContainerElement,
     rootMargin,
     state.disabled,
     state.virtualized,

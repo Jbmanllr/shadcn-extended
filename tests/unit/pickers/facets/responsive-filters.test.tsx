@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
 import {
@@ -529,5 +529,44 @@ describe("ResponsiveFilters SSR", () => {
       /<svg[^>]*class="[^"]*lucide-chevron-right[^"]*\brtl:rotate-180\b[^"]*"/,
     )
     expect(rowHtml).not.toMatch(/\b(text-left|ml-auto)\b/)
+  })
+
+  it("skips summary evaluation on bar ResponsiveFiltersItem and uses 44x44 coarse hit pad on compact ResponsiveFiltersTrigger (#239)", () => {
+    const summarySpy = vi.fn((value: number | null) =>
+      value !== null ? `${value}+` : undefined,
+    )
+
+    renderToString(
+      <ResponsiveFilters<DemoFilters>
+        defaultValue={{ status: [], priority: null, minScore: 80 }}
+        responsive={{ base: "bar" }}
+      >
+        <ResponsiveFiltersContent>
+          <ResponsiveFiltersList>
+            <ResponsiveFiltersItem<DemoFilters, "minScore">
+              name="minScore"
+              title="Min Score"
+              emptyValue={null}
+              summary={summarySpy}
+            >
+              <InheritedMinScoreFacetBody />
+            </ResponsiveFiltersItem>
+          </ResponsiveFiltersList>
+        </ResponsiveFiltersContent>
+      </ResponsiveFilters>,
+    )
+
+    expect(summarySpy).not.toHaveBeenCalled()
+
+    const compactTriggerHtml = renderToString(
+      <ResponsiveFilters<DemoFilters>
+        defaultValue={{ status: ["todo"], priority: null, minScore: null }}
+        responsive={{ base: "drawer" }}
+      >
+        <ResponsiveFiltersTrigger size="xs" />
+      </ResponsiveFilters>,
+    )
+    expect(compactTriggerHtml).toContain("any-pointer-coarse:after:min-h-11")
+    expect(compactTriggerHtml).toContain("any-pointer-coarse:after:min-w-11")
   })
 })

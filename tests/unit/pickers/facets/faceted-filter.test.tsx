@@ -19,6 +19,7 @@ import {
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
+  FacetedFilterLoadMore,
   FacetedFilterLoading,
   FacetedFilterReset,
   FacetedFilterRetry,
@@ -567,6 +568,10 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(html).toContain("Feature")
     expect(html).toContain("Priority")
     expect(html).toContain("Medium")
+    expect(html).toContain("Owner")
+    expect(html).toContain("Pat (Archived)")
+    expect(html).toContain("Region")
+    expect(html).toContain("US East")
     expect(html).toContain('data-slot="faceted-filter-inline"')
     expect(html).toContain("Embedded Environment Filter")
     expect(html).toContain('data-slot="faceted-filter-select-all"')
@@ -1151,5 +1156,51 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     )
     expect(html).toContain("tracking-tight")
     expect(html).toContain("italic")
+  })
+
+  it("uses typographic Unicode ellipsis in default search, loading, and load-more copy and keeps coarse TriggerClear hit expansion flush at inline-start", () => {
+    const inlineHtml = renderToString(
+      <FacetedFilterInline
+        title="Status"
+        items={STATUS_ITEMS}
+        isLoading
+        hasMore
+        isLoadingMore
+      >
+        <FacetedFilterInput />
+        <FacetedFilterLoading />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+        <FacetedFilterLoadMore />
+      </FacetedFilterInline>,
+    )
+
+    expect(inlineHtml).toContain('placeholder="Search…"')
+    expect(inlineHtml).toContain("Loading…")
+    expect(inlineHtml).toContain("Loading more…")
+    expect(inlineHtml).not.toContain('placeholder="Search..."')
+    expect(inlineHtml).not.toContain(">Loading...<")
+    expect(inlineHtml).not.toContain(">Loading more...<")
+
+    const triggerHtml = renderToString(
+      <FacetedFilter
+        title="Status"
+        items={STATUS_ITEMS}
+        value={["todo"]}
+        onValueChange={() => {}}
+      >
+        <FacetedFilterTriggerGroup>
+          <FacetedFilterTrigger />
+          <FacetedFilterTriggerClear />
+        </FacetedFilterTriggerGroup>
+      </FacetedFilter>,
+    )
+    expect(triggerHtml).toContain("any-pointer-coarse:after:start-0")
+    expect(triggerHtml).not.toContain("any-pointer-coarse:after:-inset-2.5")
   })
 })

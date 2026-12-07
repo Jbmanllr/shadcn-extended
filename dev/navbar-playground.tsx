@@ -151,7 +151,9 @@ function WorkbenchBarSurface({
             "max-w-3xl",
         )}
       >
-        <NavbarBrand>
+        <NavbarBrand
+          className={layout.edge === "bottom" ? "hidden sm:flex" : undefined}
+        >
           <CompassIcon aria-hidden="true" />
           <NavbarLabel>shadcn-extended</NavbarLabel>
         </NavbarBrand>
@@ -323,11 +325,20 @@ function WorkbenchBarSurface({
           </NavigationMenu>
         ) : null}
 
-        <NavbarActions>
+        <NavbarActions
+          className={
+            layout.edge === "bottom"
+              ? "hidden group-data-[behavior=toggleable]/navbar:flex sm:flex"
+              : undefined
+          }
+        >
           <Button
             type="button"
             variant="ghost"
             size="sm"
+            className={
+              layout.edge === "bottom" ? "hidden sm:inline-flex" : undefined
+            }
             onClick={() => onJumpToSection("features")}
           >
             <BookOpenIcon aria-hidden="true" data-icon="inline-start" />
@@ -336,6 +347,9 @@ function WorkbenchBarSurface({
           <Button
             type="button"
             size="sm"
+            className={
+              layout.edge === "bottom" ? "hidden sm:inline-flex" : undefined
+            }
             onClick={() => onJumpToSection("pricing")}
           >
             <SparklesIcon aria-hidden="true" data-icon="inline-start" />
@@ -364,7 +378,7 @@ function WorkbenchBarSurface({
               <Input
                 ref={internalInputRef}
                 aria-label="Accessory quick filter"
-                placeholder="Filter..."
+                placeholder="Filter…"
                 className="w-28"
               />
             </div>
@@ -373,7 +387,7 @@ function WorkbenchBarSurface({
               <Input
                 ref={internalInputRef}
                 aria-label="Accessory quick filter"
-                placeholder="Search..."
+                placeholder="Search…"
                 className="w-28"
               />
               <Button

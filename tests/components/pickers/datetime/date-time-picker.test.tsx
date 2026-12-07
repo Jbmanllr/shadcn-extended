@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react"
+import { memo, useState, type FormEvent } from "react"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { TZDate } from "react-day-picker"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
@@ -33,6 +35,10 @@ import {
   useDateTimePicker,
   type UseDateTimePickerResult,
 } from "@/components/ui/date-time-picker"
+import {
+  useDateTimePickerConfig,
+  type DateTimePickerConfigContextValue,
+} from "@/components/ui/date-time-picker-base"
 import { Separator } from "@/components/ui/separator"
 import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 import { DateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/date-time-picker-demo"
@@ -1486,5 +1492,443 @@ describe("DateTimePicker computed CSS invariants, Demo & axe", () => {
         ?.textContent,
     ).toBe("Committed 2026-06-15T16:30:00.000Z")
     await view2.unmount()
+  })
+
+  it("avoids mount validity/calendar cascades, keeps config stable across inline callbacks, and preserves partial validity", async () => {
+    const configSnapshots: DateTimePickerConfigContextValue[] = []
+    let configRenderCount = 0
+
+    const ConfigObserver = memo(function ConfigObserver() {
+      const cfg = useDateTimePickerConfig()
+      configRenderCount += 1
+      configSnapshots.push(cfg)
+      return null
+    })
+
+    function Harness() {
+      const [tick, setTick] = useState(0)
+      const [showTimeInput, setShowTimeInput] = useState(true)
+      return (
+        <main>
+          <button
+            type="button"
+            data-testid="rerender-inline-cbs"
+            onClick={() => setTick((t) => t + 1)}
+          >
+            Re-render {tick}
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-validity-input"
+            onClick={() => setShowTimeInput((s) => !s)}
+          >
+            Toggle input
+          </button>
+          <form data-testid="cascade-form">
+            <DateTimePicker
+              name="cascadeSlot"
+              timeZone="UTC"
+              locale="en-US"
+              hourCycle={24}
+              defaultMonth={new Date("2026-06-01T12:00:00.000Z")}
+              getNow={() => new Date("2026-06-15T12:00:00.000Z")}
+              onInvalidInput={() => {
+                // inline callback identity intentionally recreated per render
+              }}
+            >
+              <ConfigObserver />
+              <DateTimePickerPanel aria-label="Cascade panel">
+                <DateTimePickerCalendar />
+                {showTimeInput ? (
+                  <DateTimePickerTimeInput aria-label="Cascade time input" />
+                ) : null}
+              </DateTimePickerPanel>
+            </DateTimePicker>
+          </form>
+        </main>
+      )
+    }
+
+    const view = await render(<Harness />)
+    await nextFrames(2)
+
+    // Mounting inline Panel with 42-day Calendar + TimeInput + form proxy must not cascade root config re-renders
+    expect(configRenderCount).toBe(1)
+    const initialConfig = configSnapshots[0]!
+
+    // Re-rendering with fresh inline getNow and onInvalidInput must not invalidate DateTimePickerConfigContext
+    await page.getByTestId("rerender-inline-cbs").click()
+    await nextFrames(1)
+    expect(configRenderCount).toBe(1)
+    expect(configSnapshots.at(-1)).toBe(initialConfig)
+
+    // Trigger Partial Selection (date-only) -> visible TimeInput owns setCustomValidity, proxy stays empty
+    await userEvent.click(getCalendarDayButton(15))
+    await nextFrames(1)
+    const visibleInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Cascade time input"]',
+    )!
+    const proxyInput = document.querySelector<HTMLInputElement>(
+      '[data-slot="date-time-picker-field"]',
+    )!
+    expect(visibleInput.validationMessage).toBe("Select both date and time")
+    expect(proxyInput.validationMessage).toBe("")
+
+    // Unmount visible TimeInput -> falls back to proxy without re-rendering DateTimePickerConfigContext
+    const rendersBeforeToggle = configRenderCount
+    await page.getByTestId("toggle-validity-input").click()
+    await nextFrames(1)
+    expect(configRenderCount).toBe(rendersBeforeToggle)
+    expect(proxyInput.validationMessage).toBe("Select both date and time")
+
+    await view.unmount()
+  })
+
+  it("steps DateTimePickerTimeInput across spring-forward DST gaps under dstDisambiguation=reject with ArrowUp and ArrowDown", async () => {
+    const preGap = new Date(
+      resolveWallDateTime(
+        { year: 2026, month: 3, day: 8, hour: 1, minute: 45, second: 0 },
+        { timeZone: "America/New_York" },
+      ).epochMs!,
+    )
+    const probeRef: { current: UseDateTimePickerResult | null } = {
+      current: null,
+    }
+    function Probe() {
+      probeRef.current = useDateTimePicker()
+      return null
+    }
+
+    const view = await render(
+      <main>
+        <DateTimePicker
+          defaultValue={preGap}
+          timeZone="America/New_York"
+          dstDisambiguation="reject"
+          locale="en-US"
+          hourCycle={12}
+          minuteStep={15}
+        >
+          <Probe />
+          <DateTimePickerPanel aria-label="DST stepping panel">
+            <DateTimePickerTimeInput aria-label="DST gap time input" />
+          </DateTimePickerPanel>
+        </DateTimePicker>
+      </main>,
+    )
+    await nextFrames(1)
+
+    const input = document.querySelector<HTMLInputElement>(
+      '[aria-label="DST gap time input"]',
+    )!
+    expect(input.value).toBe("01:45 AM")
+
+    input.focus()
+    await userEvent.keyboard("{ArrowUp}")
+    await nextFrames(1)
+    expect(input.value).toBe("03:00 AM")
+    expect(probeRef.current?.state.dst.status).toBe("unique")
+    expect(
+      Date.prototype.toISOString.call(probeRef.current?.state.value as Date),
+    ).toBe("2026-03-08T07:00:00.000Z")
+
+    await userEvent.keyboard("{ArrowDown}")
+    await nextFrames(1)
+    expect(input.value).toBe("01:45 AM")
+    expect(
+      Date.prototype.toISOString.call(probeRef.current?.state.value as Date),
+    ).toBe("2026-03-08T06:45:00.000Z")
+
+    await view.unmount()
+  })
+
+  it("disables DateTimePickerNow whenever current instant is outside [minDateTime, maxDateTime] or disabled by disabledDates/isTimeDisabled", async () => {
+    const fixedNow = new Date("2026-07-15T14:00:00.000Z")
+    const view = await render(
+      <main>
+        <DateTimePicker
+          timeZone="UTC"
+          minDateTime={new Date("2026-07-15T16:00:00.000Z")}
+          getNow={() => fixedNow}
+        >
+          <DateTimePickerPanel aria-label="Before min now panel">
+            <DateTimePickerNow data-testid="now-before-min" />
+          </DateTimePickerPanel>
+        </DateTimePicker>
+
+        <DateTimePicker
+          timeZone="UTC"
+          maxDateTime={new Date("2026-07-15T13:00:00.000Z")}
+          getNow={() => fixedNow}
+        >
+          <DateTimePickerPanel aria-label="After max now panel">
+            <DateTimePickerNow data-testid="now-after-max" />
+          </DateTimePickerPanel>
+        </DateTimePicker>
+
+        <DateTimePicker
+          timeZone="UTC"
+          disabledDates={new Date("2026-07-15T00:00:00.000Z")}
+          getNow={() => fixedNow}
+        >
+          <DateTimePickerPanel aria-label="Disabled date now panel">
+            <DateTimePickerNow data-testid="now-disabled-date" />
+          </DateTimePickerPanel>
+        </DateTimePicker>
+
+        <DateTimePicker
+          timeZone="UTC"
+          isTimeDisabled={(parts) => parts.hour === 14}
+          getNow={() => fixedNow}
+        >
+          <DateTimePickerPanel aria-label="Disabled time now panel">
+            <DateTimePickerNow data-testid="now-disabled-time" />
+          </DateTimePickerPanel>
+        </DateTimePicker>
+
+        <DateTimePicker
+          timeZone="UTC"
+          minDateTime={new Date("2026-07-15T10:00:00.000Z")}
+          maxDateTime={new Date("2026-07-15T18:00:00.000Z")}
+          getNow={() => fixedNow}
+        >
+          <DateTimePickerPanel aria-label="Allowed now panel">
+            <DateTimePickerNow data-testid="now-allowed" />
+          </DateTimePickerPanel>
+        </DateTimePicker>
+      </main>,
+    )
+    await nextFrames(1)
+
+    await expect.element(page.getByTestId("now-before-min")).toBeDisabled()
+    await expect.element(page.getByTestId("now-after-max")).toBeDisabled()
+    await expect.element(page.getByTestId("now-disabled-date")).toBeDisabled()
+    await expect.element(page.getByTestId("now-disabled-time")).toBeDisabled()
+    await expect.element(page.getByTestId("now-allowed")).toBeEnabled()
+
+    await view.unmount()
+  })
+
+  it("honors cancelable onValueChange veto (return false) and suppresses duplicated root aria-label across co-mounted Trigger and Panel", async () => {
+    const initial = new Date("2026-06-15T10:00:00.000Z")
+    const presetTarget = new Date("2026-06-16T12:00:00.000Z")
+    const vetoSpy = vi.fn(() => false as const)
+    const probeRef: { current: UseDateTimePickerResult | null } = {
+      current: null,
+    }
+    function Probe() {
+      probeRef.current = useDateTimePicker()
+      return null
+    }
+
+    const view = await render(
+      <main>
+        <DateTimePicker
+          defaultValue={initial}
+          onValueChange={vetoSpy}
+          timeZone="UTC"
+          locale="en-US"
+          hourCycle={24}
+          required
+          aria-label="Appointment schedule"
+          getNow={() => new Date("2026-06-18T14:00:00.000Z")}
+        >
+          <Probe />
+          <DateTimePickerTrigger data-testid="co-trigger">
+            Appointment
+          </DateTimePickerTrigger>
+          <DateTimePickerPanel data-testid="co-panel">
+            <DateTimePickerPresets aria-label="Veto presets">
+              <DateTimePickerPreset value={presetTarget}>
+                Jun 16 noon
+              </DateTimePickerPreset>
+            </DateTimePickerPresets>
+            <DateTimePickerCalendar />
+            <DateTimePickerTimeSlots>
+              <DateTimePickerTimeSlot value="11:00" />
+            </DateTimePickerTimeSlots>
+            <DateTimePickerFooter visibility="always">
+              <DateTimePickerNow data-testid="veto-now" />
+            </DateTimePickerFooter>
+          </DateTimePickerPanel>
+        </DateTimePicker>
+
+        <DateTimePicker timeZone="UTC" aria-label="Solo inline panel">
+          <DateTimePickerPanel data-testid="solo-panel">
+            <DateTimePickerTimeSlots>
+              <DateTimePickerTimeSlot value="09:00" />
+            </DateTimePickerTimeSlots>
+          </DateTimePickerPanel>
+        </DateTimePicker>
+      </main>,
+    )
+    await nextFrames(2)
+
+    const coTrigger = document.querySelector<HTMLButtonElement>(
+      '[data-testid="co-trigger"]',
+    )!
+    const coPanel = document.querySelector<HTMLElement>(
+      '[data-testid="co-panel"]',
+    )!
+    const soloPanel = document.querySelector<HTMLElement>(
+      '[data-testid="solo-panel"]',
+    )!
+
+    // Co-mounted Trigger keeps root aria-label; Panel must not duplicate it
+    expect(coTrigger.getAttribute("aria-label")).toBe("Appointment schedule")
+    expect(coTrigger.hasAttribute("data-required")).toBe(true)
+    expect(coTrigger.hasAttribute("aria-required")).toBe(false)
+    expect(coPanel.getAttribute("aria-label")).toBeNull()
+    expect(soloPanel.getAttribute("aria-label")).toBe("Solo inline panel")
+
+    const axeResults = await runAxe(document.body)
+    expect(axeResults.violations).toEqual([])
+
+    // Cancelable onValueChange veto prevents uncontrolled mutation across slot, preset, now, and setValue
+    await userEvent.click(
+      coPanel.querySelector<HTMLButtonElement>('[data-slot-value="11:00"]')!,
+    )
+    await nextFrames(1)
+    expect(vetoSpy).toHaveBeenCalledTimes(1)
+    expect(
+      Date.prototype.toISOString.call(probeRef.current?.state.value as Date),
+    ).toBe("2026-06-15T10:00:00.000Z")
+
+    await page.getByRole("button", { name: "Jun 16 noon" }).click()
+    await nextFrames(1)
+    expect(vetoSpy).toHaveBeenCalledTimes(2)
+    expect(
+      Date.prototype.toISOString.call(probeRef.current?.state.value as Date),
+    ).toBe("2026-06-15T10:00:00.000Z")
+
+    await page.getByTestId("veto-now").click()
+    await nextFrames(1)
+    expect(vetoSpy).toHaveBeenCalledTimes(3)
+    expect(
+      Date.prototype.toISOString.call(probeRef.current?.state.value as Date),
+    ).toBe("2026-06-15T10:00:00.000Z")
+
+    probeRef.current?.actions.setValue(presetTarget)
+    await nextFrames(1)
+    expect(vetoSpy).toHaveBeenCalledTimes(4)
+    expect(
+      Date.prototype.toISOString.call(probeRef.current?.state.value as Date),
+    ).toBe("2026-06-15T10:00:00.000Z")
+
+    await view.unmount()
+  })
+
+  it("hydrates inline DateTimePickerNow without SSR disabled mismatch and keeps inline getNow stable across unrelated rerenders", async () => {
+    const minBound = new Date("2026-06-20T00:00:00.000Z")
+    const outOfBoundsNow = new Date("2026-06-15T10:00:00.000Z")
+    let ssrGetNowCalls = 0
+
+    const buildInlineTree = (onGetNow: () => Date) => (
+      <DateTimePicker timeZone="UTC" minDateTime={minBound} getNow={onGetNow}>
+        <DateTimePickerPanel>
+          <DateTimePickerFooter visibility="always">
+            <DateTimePickerNow data-testid="hydrated-now" />
+          </DateTimePickerFooter>
+        </DateTimePickerPanel>
+      </DateTimePicker>
+    )
+
+    const ssrHtml = renderToString(
+      buildInlineTree(() => {
+        ssrGetNowCalls += 1
+        return outOfBoundsNow
+      }),
+    )
+    // SSR must stay pure (no getNow call) and render enabled Now button so client hydration matches
+    expect(ssrGetNowCalls).toBe(0)
+    const ssrNowTag =
+      ssrHtml.match(/<button[^>]*data-testid="hydrated-now"[^>]*>/)?.[0] ?? ""
+    expect(ssrNowTag).not.toMatch(/\sdisabled(?:=|[\s/>])/)
+
+    const container = document.createElement("div")
+    container.innerHTML = ssrHtml
+    document.body.appendChild(container)
+    const consoleErrorSpy = vi.spyOn(console, "error")
+    const recoverableErrors: unknown[] = []
+    let clientGetNowCalls = 0
+    const root = hydrateRoot(
+      container,
+      buildInlineTree(() => {
+        clientGetNowCalls += 1
+        return outOfBoundsNow
+      }),
+      {
+        onRecoverableError: (err) => {
+          recoverableErrors.push(err)
+        },
+      },
+    )
+
+    try {
+      await nextFrames(3)
+      expect(recoverableErrors).toEqual([])
+      expect(consoleErrorSpy).not.toHaveBeenCalled()
+      expect(clientGetNowCalls).toBeGreaterThan(0)
+      const nowBtn = container.querySelector<HTMLButtonElement>(
+        '[data-testid="hydrated-now"]',
+      )!
+      expect(nowBtn.disabled).toBe(true)
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+
+    // Inline getNow identity changes must not bust nowDisabled / buildDateTimeDayGrid memo on unrelated rerenders
+    let memoGetNowCalls = 0
+    function StableGetNowHarness() {
+      const [tick, setTick] = useState(0)
+      return (
+        <main>
+          <DateTimePicker
+            timeZone="UTC"
+            minDateTime={minBound}
+            getNow={() => {
+              memoGetNowCalls += 1
+              return outOfBoundsNow
+            }}
+          >
+            <DateTimePickerPanel>
+              <DateTimePickerFooter visibility="always">
+                <DateTimePickerNow data-testid="stable-now" />
+              </DateTimePickerFooter>
+            </DateTimePickerPanel>
+          </DateTimePicker>
+          <button
+            type="button"
+            data-testid="bump-tick"
+            onClick={() => {
+              setTick((prev) => prev + 1)
+            }}
+          >
+            Tick {tick}
+          </button>
+        </main>
+      )
+    }
+
+    const memoView = await render(<StableGetNowHarness />)
+    try {
+      await nextFrames(2)
+      const callsAfterMount = memoGetNowCalls
+      expect(callsAfterMount).toBeGreaterThan(0)
+      const nowBtn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="stable-now"]',
+      )!
+      expect(nowBtn.disabled).toBe(true)
+
+      const bumpBtn = page.getByTestId("bump-tick")
+      await bumpBtn.click()
+      await bumpBtn.click()
+      await bumpBtn.click()
+      await nextFrames(2)
+      expect(memoGetNowCalls).toBe(callsAfterMount)
+    } finally {
+      await memoView.unmount()
+    }
   })
 })

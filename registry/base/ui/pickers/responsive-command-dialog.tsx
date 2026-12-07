@@ -3,9 +3,9 @@
 import {
   createContext,
   Fragment,
+  memo,
   useCallback,
   useEffect,
-  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -49,8 +49,8 @@ import {
   type ResponsiveDialogTriggerProps,
 } from "@/components/ui/responsive-dialog"
 import {
-  useResponsiveOverlay,
   useResponsiveOverlayActions,
+  useResponsiveOverlayOpen,
   useResponsiveOverlaySurface,
 } from "@/components/ui/responsive-overlay"
 import {
@@ -63,6 +63,7 @@ import {
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
 import {
+  scheduleDoubleAnimationFrame,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useRequiredContext,
@@ -74,7 +75,7 @@ import {
 } from "@/lib/responsive-engine"
 
 const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
-const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run..."
+const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run…"
 
 const EMPTY_PAGES: readonly string[] = Object.freeze([])
 const EMPTY_PAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({})
@@ -199,9 +200,13 @@ export function useCommandNavigation({
   )
   const pages = isPagesControlled ? pagesProp : internalPages
   const activePage = pages.length > 0 ? pages[pages.length - 1] : undefined
-  const [pageLabels, setPageLabels] = useState<
+  const [rawPageLabels, setRawPageLabels] = useState<
     Readonly<Record<string, string>>
   >(() => EMPTY_PAGE_LABELS)
+  const pageLabels = useMemo(
+    () => prunePageLabels(rawPageLabels, pages),
+    [pages, rawPageLabels],
+  )
 
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"
@@ -220,7 +225,7 @@ export function useCommandNavigation({
       nextPages: readonly string[],
       label?: { readonly page: string; readonly text: string } | undefined,
     ) => {
-      setPageLabels((prev) => prunePageLabels(prev, nextPages, label))
+      setRawPageLabels((prev) => prunePageLabels(prev, nextPages, label))
       setSearch("")
       resetScroll()
       refocusCommandInputIfTouchSafe(inputRef.current, isCoarseRef.current)
@@ -234,6 +239,14 @@ export function useCommandNavigation({
     readonly label?:
       { readonly page: string; readonly text: string } | undefined
   } | null>(null)
+  const cancelPendingControlledNavRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      cancelPendingControlledNavRef.current?.()
+      cancelPendingControlledNavRef.current = null
+    }
+  }, [])
 
   useIsomorphicLayoutEffect(() => {
     const prevPages = prevControlledPagesRef.current
@@ -243,10 +256,10 @@ export function useCommandNavigation({
     }
     const pending = pendingControlledNavRef.current
     pendingControlledNavRef.current = null
+    cancelPendingControlledNavRef.current?.()
+    cancelPendingControlledNavRef.current = null
     if (pending !== null && arePagesEqual(pending.expectedPages, pages)) {
       applyPostPageTransition(pages, pending.label)
-    } else {
-      setPageLabels((prev) => prunePageLabels(prev, pages))
     }
   }, [applyPostPageTransition, isPagesControlled, pages])
 
@@ -256,14 +269,18 @@ export function useCommandNavigation({
       label?: { readonly page: string; readonly text: string } | undefined,
     ) => {
       if (isPagesControlled) {
+        cancelPendingControlledNavRef.current?.()
         const pending = { expectedPages: next, label }
         pendingControlledNavRef.current = pending
         onPagesChangeRef.current?.(next)
-        queueMicrotask(() => {
-          if (pendingControlledNavRef.current === pending) {
-            pendingControlledNavRef.current = null
-          }
-        })
+        cancelPendingControlledNavRef.current = scheduleDoubleAnimationFrame(
+          () => {
+            if (pendingControlledNavRef.current === pending) {
+              pendingControlledNavRef.current = null
+              cancelPendingControlledNavRef.current = null
+            }
+          },
+        )
         return
       }
       pagesRef.current = next
@@ -310,7 +327,7 @@ export function useCommandNavigation({
       onPagesChangeRef.current?.(EMPTY_PAGES)
     }
     if (!isPagesControlled) {
-      setPageLabels((prev) =>
+      setRawPageLabels((prev) =>
         Object.keys(prev).length > 0 ? EMPTY_PAGE_LABELS : prev,
       )
     }
@@ -379,8 +396,10 @@ type DialogCommandProps = Omit<
 >
 
 interface ResponsiveCommandDialogContextValue {
-  readonly nav: CommandNavigationSlice
+  readonly inputRef: RefObject<HTMLInputElement | null>
   readonly pagesKey: string
+  readonly hasActivePage: boolean
+  readonly popPage: () => void
   readonly isCoarse: boolean
   readonly title: ReactNode
   readonly description: ReactNode
@@ -389,6 +408,9 @@ interface ResponsiveCommandDialogContextValue {
 
 const ResponsiveCommandDialogContext =
   createContext<ResponsiveCommandDialogContextValue | null>(null)
+
+const ResponsiveCommandDialogSearchContext =
+  createContext<CommandSearchSlice | null>(null)
 
 const ResponsiveCommandPagesContext =
   createContext<ResponsiveCommandPagesState | null>(null)
@@ -433,7 +455,7 @@ export interface ResponsiveCommandDialogProps<
   readonly title?: ReactNode | undefined
   /**
    * Accessible dialog description rendered inside an `sr-only` header.
-   * Defaults to `"Search for a command to run..."`. Pass `null` to omit.
+   * Defaults to `"Search for a command to run…"`. Pass `null` to omit.
    */
   readonly description?: ReactNode | undefined
   readonly pages?: readonly string[] | undefined
@@ -443,35 +465,35 @@ export interface ResponsiveCommandDialogProps<
 
 interface ResponsiveCommandDialogBridgeProps {
   readonly shortcut: ResponsiveCommandDialogProps["shortcut"]
-  readonly defaultValue: string
-  readonly resetPages: () => void
-  readonly setSearch: (next: string) => void
+  readonly openRef: RefObject<boolean>
+  readonly pendingCloseResetRef: RefObject<boolean>
+  readonly onFlushPendingCloseReset: () => void
 }
 
 function ResponsiveCommandDialogBridge({
   shortcut,
-  defaultValue,
-  resetPages,
-  setSearch,
+  openRef,
+  pendingCloseResetRef,
+  onFlushPendingCloseReset,
 }: ResponsiveCommandDialogBridgeProps) {
-  const overlay = useResponsiveOverlay<ResponsiveDialogSurface>()
-  const wasOpenRef = useRef<boolean>(overlay.state.open)
+  const isOpen = useResponsiveOverlayOpen()
+  const overlayActions = useResponsiveOverlayActions()
+  const wasOpenRef = useRef<boolean>(isOpen)
 
-  const handleCloseReset = useEffectEvent(() => {
-    resetPages()
-    setSearch(defaultValue)
-  })
-
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const wasOpen = wasOpenRef.current
-    wasOpenRef.current = overlay.state.open
-    if (wasOpen && !overlay.state.open) {
-      handleCloseReset()
+    wasOpenRef.current = isOpen
+    openRef.current = isOpen
+    if (wasOpen && !isOpen) {
+      pendingCloseResetRef.current = true
+    } else if (!wasOpen && isOpen && pendingCloseResetRef.current) {
+      pendingCloseResetRef.current = false
+      onFlushPendingCloseReset()
     }
-  }, [overlay.state.open])
+  }, [isOpen, onFlushPendingCloseReset, openRef, pendingCloseResetRef])
 
   useCommandShortcut(shortcut, () => {
-    overlay.actions.setOpen(!overlay.state.open)
+    overlayActions.actions.setOpen(!openRef.current)
   })
 
   return null
@@ -540,8 +562,35 @@ export function ResponsiveCommandDialog<
   })
 
   const { popPage: navPopPage, resetPages: navResetPages } = pagesActions
-  const { setSearch: navSetSearch } = navSlice.search
+  const { setSearch: navSetSearch, inputRef: navInputRef } = navSlice.search
   const pagesKey = pagesState.pages.join("\0")
+  const hasActivePage = pagesState.pages.length > 0
+
+  const openRef = useRef<boolean>(openProp ?? defaultOpen ?? false)
+  const pendingCloseResetRef = useRef<boolean>(false)
+  const defaultValueRef = useRef<string>(defaultValue)
+  const onOpenChangeCompleteRef = useRef(onOpenChangeComplete)
+
+  useIsomorphicLayoutEffect(() => {
+    defaultValueRef.current = defaultValue
+    onOpenChangeCompleteRef.current = onOpenChangeComplete
+  }, [defaultValue, onOpenChangeComplete])
+
+  const performCloseReset = useCallback(() => {
+    navResetPages()
+    navSetSearch(defaultValueRef.current)
+  }, [navResetPages, navSetSearch])
+
+  const handleOpenChangeComplete = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen && !openRef.current) {
+        pendingCloseResetRef.current = false
+        performCloseReset()
+      }
+      onOpenChangeCompleteRef.current?.(nextOpen)
+    },
+    [performCloseReset],
+  )
 
   const handleDialogOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: ResponsiveDialogChangeEventDetails) => {
@@ -611,30 +660,39 @@ export function ResponsiveCommandDialog<
 
   const dialogContextValue = useMemo<ResponsiveCommandDialogContextValue>(
     () => ({
-      nav: navSlice,
+      inputRef: navInputRef,
       pagesKey,
+      hasActivePage,
+      popPage: navPopPage,
       isCoarse,
       title,
       description,
       commandProps,
     }),
-    [commandProps, description, isCoarse, navSlice, pagesKey, title],
+    [
+      commandProps,
+      description,
+      hasActivePage,
+      isCoarse,
+      navInputRef,
+      navPopPage,
+      pagesKey,
+      title,
+    ],
   )
 
-  const bridgeElement = (
-    <ResponsiveCommandDialogBridge
-      shortcut={shortcut}
-      defaultValue={defaultValue}
-      resetPages={navResetPages}
-      setSearch={navSetSearch}
-    />
-  )
-
-  const dialogChildren: ResponsiveDialogProps<
-    Payload,
-    TBreakpoint
-  >["children"] =
-    typeof children === "function" ? (
+  const dialogChildren = useMemo<
+    ResponsiveDialogProps<Payload, TBreakpoint>["children"]
+  >(() => {
+    const bridgeElement = (
+      <ResponsiveCommandDialogBridge
+        shortcut={shortcut}
+        openRef={openRef}
+        pendingCloseResetRef={pendingCloseResetRef}
+        onFlushPendingCloseReset={performCloseReset}
+      />
+    )
+    return typeof children === "function" ? (
       (renderProps) => (
         <>
           {bridgeElement}
@@ -647,30 +705,33 @@ export function ResponsiveCommandDialog<
         {children}
       </>
     )
+  }, [children, performCloseReset, shortcut])
 
   return (
     <ResponsiveCommandDialogContext value={dialogContextValue}>
-      <ResponsiveCommandPagesContext value={pagesState}>
-        <ResponsiveCommandPagesActionsContext value={pagesActions}>
-          <ResponsiveDialog
-            responsive={responsive}
-            open={openProp}
-            defaultOpen={defaultOpen}
-            modal={modal}
-            disablePointerDismissal={disablePointerDismissal}
-            onOpenChange={handleDialogOpenChange}
-            onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={actionsRef}
-            handle={handle}
-            triggerId={triggerId}
-            defaultTriggerId={defaultTriggerId}
-            drawerProps={drawerProps}
-            sheetProps={sheetProps}
-          >
-            {dialogChildren}
-          </ResponsiveDialog>
-        </ResponsiveCommandPagesActionsContext>
-      </ResponsiveCommandPagesContext>
+      <ResponsiveCommandDialogSearchContext value={navSlice.search}>
+        <ResponsiveCommandPagesContext value={pagesState}>
+          <ResponsiveCommandPagesActionsContext value={pagesActions}>
+            <ResponsiveDialog
+              responsive={responsive}
+              open={openProp}
+              defaultOpen={defaultOpen}
+              modal={modal}
+              disablePointerDismissal={disablePointerDismissal}
+              onOpenChange={handleDialogOpenChange}
+              onOpenChangeComplete={handleOpenChangeComplete}
+              actionsRef={actionsRef}
+              handle={handle}
+              triggerId={triggerId}
+              defaultTriggerId={defaultTriggerId}
+              drawerProps={drawerProps}
+              sheetProps={sheetProps}
+            >
+              {dialogChildren}
+            </ResponsiveDialog>
+          </ResponsiveCommandPagesActionsContext>
+        </ResponsiveCommandPagesContext>
+      </ResponsiveCommandDialogSearchContext>
     </ResponsiveCommandDialogContext>
   )
 }
@@ -694,6 +755,40 @@ export interface ResponsiveCommandDialogContentProps extends Omit<
   readonly description?: ReactNode | undefined
 }
 
+function ResponsiveCommandDialogBody({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  const dialogCtx = useRequiredContext(
+    ResponsiveCommandDialogContext,
+    "ResponsiveCommandDialogContent",
+    "<ResponsiveCommandDialog>",
+  )
+  const searchSlice = useRequiredContext(
+    ResponsiveCommandDialogSearchContext,
+    "ResponsiveCommandDialogContent",
+    "<ResponsiveCommandDialog>",
+  )
+  const overlaySurface = useResponsiveOverlaySurface<ResponsiveDialogSurface>()
+  const overlayActions = useResponsiveOverlayActions()
+
+  return (
+    <ResponsiveCommandBody
+      {...dialogCtx.commandProps}
+      nav={searchSlice}
+      surface={overlaySurface.surface}
+      isCoarse={dialogCtx.isCoarse}
+      pageKey={dialogCtx.pagesKey}
+      hasActivePage={dialogCtx.hasActivePage}
+      onPopPage={dialogCtx.popPage}
+      closeDialog={overlayActions.actions.close}
+    >
+      {children}
+    </ResponsiveCommandBody>
+  )
+}
+
 export function ResponsiveCommandDialogContent({
   ref,
   title: titleProp,
@@ -712,12 +807,11 @@ export function ResponsiveCommandDialogContent({
   )
 
   const overlaySurface = useResponsiveOverlaySurface<ResponsiveDialogSurface>()
-  const overlayActions = useResponsiveOverlayActions()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
 
   const touchSafeInitialFocus = useTouchSafeInitialFocus(
-    dialogCtx.nav.search.inputRef,
+    dialogCtx.inputRef,
     popupRef,
   )
 
@@ -738,7 +832,7 @@ export function ResponsiveCommandDialogContent({
         overlaySurface.surface === "dialog" &&
           "flex max-h-[min(32rem,85dvh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg",
         overlaySurface.surface === "drawer" &&
-          "data-[edge=bottom]:max-h-[85dvh]",
+          "data-[edge=bottom]:max-h-[85dvh] data-[edge=top]:max-h-[85dvh]",
         className,
       )}
       {...props}
@@ -757,18 +851,7 @@ export function ResponsiveCommandDialogContent({
         surface={normalizeSurfaceKind(overlaySurface.surface)}
         edge={getResolvedSurfaceEdge(overlaySurface.resolved)}
       >
-        <ResponsiveCommandBody
-          {...dialogCtx.commandProps}
-          nav={dialogCtx.nav.search}
-          surface={overlaySurface.surface}
-          isCoarse={dialogCtx.isCoarse}
-          pageKey={dialogCtx.pagesKey}
-          hasActivePage={dialogCtx.nav.pages.length > 0}
-          onPopPage={dialogCtx.nav.popPage}
-          closeDialog={overlayActions.actions.close}
-        >
-          {children}
-        </ResponsiveCommandBody>
+        <ResponsiveCommandDialogBody>{children}</ResponsiveCommandDialogBody>
       </ResponsivePickerFrame>
     </ResponsiveDialogContent>
   )
@@ -804,30 +887,37 @@ export interface ResponsiveCommandPageTriggerProps extends Omit<
   readonly pageLabel?: string | undefined
 }
 
-export function ResponsiveCommandPageTrigger({
-  page,
-  pageLabel,
-  onSelect,
-  children,
-  ...props
-}: ResponsiveCommandPageTriggerProps) {
-  const actions = useCommandPagesActions()
+export const ResponsiveCommandPageTrigger = memo(
+  function ResponsiveCommandPageTrigger({
+    page,
+    pageLabel,
+    onSelect,
+    children,
+    ...props
+  }: ResponsiveCommandPageTriggerProps) {
+    const actions = useCommandPagesActions()
 
-  return (
-    <ResponsiveCommandItem
-      data-slot="responsive-command-page-trigger"
-      closeOnSelect={false}
-      onSelect={(selectedValue) => {
+    const handleSelect = useCallback(
+      (selectedValue: string) => {
         onSelect?.(selectedValue)
         actions.pushPage(page, pageLabel)
-      }}
-      {...props}
-    >
-      {children}
-      {CHEVRON_RIGHT_TRIGGER_ICON}
-    </ResponsiveCommandItem>
-  )
-}
+      },
+      [actions, onSelect, page, pageLabel],
+    )
+
+    return (
+      <ResponsiveCommandItem
+        data-slot="responsive-command-page-trigger"
+        closeOnSelect={false}
+        onSelect={handleSelect}
+        {...props}
+      >
+        {children}
+        {CHEVRON_RIGHT_TRIGGER_ICON}
+      </ResponsiveCommandItem>
+    )
+  },
+)
 
 export interface ResponsiveCommandBreadcrumbProps extends ComponentProps<
   typeof Breadcrumb
@@ -872,7 +962,7 @@ export function ResponsiveCommandBreadcrumb({
         onClick={() => {
           actions.popPage()
         }}
-        className="shrink-0 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11"
+        className="shrink-0 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 data-[surface=drawer]:min-h-11 data-[surface=drawer]:min-w-11 data-[surface=sheet]:min-h-11 data-[surface=sheet]:min-w-11"
       >
         {CHEVRON_LEFT_ICON}
         <span>{backLabel}</span>
@@ -904,7 +994,7 @@ export function ResponsiveCommandBreadcrumb({
                     onClick={() => {
                       actions.goToPage(index)
                     }}
-                    className="any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11"
+                    className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 data-[surface=drawer]:min-h-11 data-[surface=drawer]:min-w-11 data-[surface=sheet]:min-h-11 data-[surface=sheet]:min-w-11"
                   >
                     {label}
                   </Button>

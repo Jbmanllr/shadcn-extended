@@ -1,6 +1,8 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
+import { Field as BaseField } from "@base-ui/react/field"
+import { cn } from "cn"
 import { CalendarClockIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -34,6 +36,7 @@ import {
   DateTimePickerTitle,
   DateTimePickerTrigger,
   DateTimePickerValue,
+  type DateTimeFormValueFormat,
 } from "@/components/ui/date-time-picker"
 import {
   ResponsiveDateTimePicker,
@@ -61,6 +64,7 @@ import {
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
   useDateTimePicker,
+  type ResponsiveDateTimePickerProps,
   type ResponsiveDateTimePickerTabsLayout,
 } from "@/components/ui/responsive-date-time-picker"
 import {
@@ -70,12 +74,22 @@ import {
   type DstDisambiguation,
   type WallDateParts,
 } from "@shadcn-extended/time/dst"
+import { formatDisplayTime, type TimeValue } from "@shadcn-extended/time/format"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 type DateTimeFamily = "responsive-datetime" | "datetime"
+type StagedDismissPolicy = NonNullable<
+  ResponsiveDateTimePickerProps["dismissPolicy"]
+>
 type DateTimeViewChoice = "columns" | "slots" | "list" | "input"
 type ToggleChoice = "off" | "on"
+type FormValueFormatChoice = Extract<
+  DateTimeFormValueFormat,
+  "iso-utc" | "iso-offset"
+>
+type DefaultTimeChoice = "none" | "09:00" | "14:30"
+type DateTimeFieldModeChoice = "off" | "valid" | "invalid"
 
 type RepresentativeZone =
   | "America/New_York"
@@ -100,7 +114,7 @@ const ZONE_PRESETS: readonly ZoneDstPreset[] = [
     zone: "America/New_York",
     shortLabel: "America/New_York",
     notes:
-      "Spring-forward 02:00->03:00 (Mar 8 2026); fall-back 01:00–02:00 (Nov 1 2026).",
+      "Spring-forward 02:00→03:00 (Mar 8 2026); fall-back 01:00–02:00 (Nov 1 2026).",
     springForwardDay: { year: 2026, month: 3, day: 8 },
     fallBackDay: { year: 2026, month: 11, day: 1 },
     fallBackHour: 1,
@@ -111,7 +125,7 @@ const ZONE_PRESETS: readonly ZoneDstPreset[] = [
     zone: "Europe/Paris",
     shortLabel: "Europe/Paris",
     notes:
-      "Spring-forward 02:00->03:00 (Mar 29 2026); fall-back 02:00–03:00 (Oct 25 2026).",
+      "Spring-forward 02:00→03:00 (Mar 29 2026); fall-back 02:00–03:00 (Oct 25 2026).",
     springForwardDay: { year: 2026, month: 3, day: 29 },
     fallBackDay: { year: 2026, month: 10, day: 25 },
     fallBackHour: 2,
@@ -122,7 +136,7 @@ const ZONE_PRESETS: readonly ZoneDstPreset[] = [
     zone: "Australia/Lord_Howe",
     shortLabel: "Australia/Lord_Howe",
     notes:
-      "Partial-hour +30 min jump 02:00->02:30 (Oct 4 2026); fall-back 01:30–02:00 (Apr 5 2026).",
+      "Partial-hour +30 min jump 02:00→02:30 (Oct 4 2026); fall-back 01:30–02:00 (Apr 5 2026).",
     springForwardDay: { year: 2026, month: 10, day: 4 },
     fallBackDay: { year: 2026, month: 4, day: 5 },
     fallBackHour: 1,
@@ -133,7 +147,7 @@ const ZONE_PRESETS: readonly ZoneDstPreset[] = [
     zone: "America/Havana",
     shortLabel: "America/Havana",
     notes:
-      "Midnight spring-forward 00:00->01:00 (Mar 8 2026); fall-back 00:00–01:00 (Nov 2 2025).",
+      "Midnight spring-forward 00:00→01:00 (Mar 8 2026); fall-back 00:00–01:00 (Nov 2 2025).",
     springForwardDay: { year: 2026, month: 3, day: 8 },
     fallBackDay: { year: 2025, month: 11, day: 2 },
     fallBackHour: 0,
@@ -198,11 +212,48 @@ const WEEK_NUMBER_OPTIONS: readonly OptionGroupItem<ToggleChoice>[] = [
   { value: "on", label: "showWeekNumber" },
 ]
 
+const FORM_VALUE_FORMAT_OPTIONS: readonly OptionGroupItem<FormValueFormatChoice>[] =
+  [
+    { value: "iso-utc", label: "iso-utc" },
+    { value: "iso-offset", label: "iso-offset" },
+  ]
+
+const DEFAULT_TIME_OPTIONS: readonly OptionGroupItem<DefaultTimeChoice>[] = [
+  { value: "none", label: "None" },
+  {
+    value: "09:00",
+    label: formatDisplayTime("09:00", { hourCycle: 12, locale: "en-US" }),
+  },
+  {
+    value: "14:30",
+    label: formatDisplayTime("14:30", { hourCycle: 12, locale: "en-US" }),
+  },
+]
+
+const DISMISS_POLICY_OPTIONS: readonly OptionGroupItem<StagedDismissPolicy>[] =
+  [
+    { value: "discard", label: "discard" },
+    { value: "commit", label: "commit" },
+    { value: "prevent", label: "prevent" },
+  ]
+
+const FIELD_MODE_OPTIONS: readonly OptionGroupItem<DateTimeFieldModeChoice>[] =
+  [
+    { value: "off", label: "Standalone" },
+    { value: "valid", label: "Field.Root" },
+    { value: "invalid", label: "Field.Root (invalid)" },
+  ]
+
 const RESPONSIVE_MAP = {
   base: "drawer",
   sm: "sheet",
   lg: "popover",
 } as const
+
+const DRAWER_PROPS = { showSwipeHandle: true } as const
+
+const MORNING_PRESET_LABEL = `Today ${formatDisplayTime("09:00", { hourCycle: 12, locale: "en-US" })}`
+const EVENING_PRESET_LABEL = `Today ${formatDisplayTime("17:00", { hourCycle: 12, locale: "en-US" })}`
 
 function buildInstant(
   ymd: WallDateParts,
@@ -241,6 +292,15 @@ function DateTimeDstInspector() {
   const { state, actions } = useDateTimePicker()
   const candidates = state.dst.ambiguousCandidates
   const currentMs = state.value?.getTime()
+  const isAdapted = state.surface === "drawer" || state.surface === "sheet"
+  const isEarlier =
+    candidates !== undefined && currentMs === candidates[0].getTime()
+  const isLater =
+    candidates !== undefined && currentMs === candidates[1].getTime()
+  const occurrenceButtonClassName = cn(
+    "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11",
+    isAdapted && "min-h-11 min-w-11",
+  )
 
   return (
     <div
@@ -257,9 +317,9 @@ function DateTimeDstInspector() {
           <Button
             type="button"
             size="sm"
-            variant={
-              currentMs === candidates[0].getTime() ? "default" : "outline"
-            }
+            variant={isEarlier ? "default" : "outline"}
+            aria-pressed={isEarlier}
+            className={occurrenceButtonClassName}
             onClick={() => actions.setAmbiguousOccurrence("earlier")}
           >
             Earlier
@@ -267,9 +327,9 @@ function DateTimeDstInspector() {
           <Button
             type="button"
             size="sm"
-            variant={
-              currentMs === candidates[1].getTime() ? "default" : "outline"
-            }
+            variant={isLater ? "default" : "outline"}
+            aria-pressed={isLater}
+            className={occurrenceButtonClassName}
             onClick={() => actions.setAmbiguousOccurrence("later")}
           >
             Later
@@ -297,6 +357,15 @@ export function DateTimeWorkbenchSection({
     useState<RepresentativeZone>("America/New_York")
   const [boundsChoice, setBoundsChoice] = useState<ToggleChoice>("off")
   const [weekNumberChoice, setWeekNumberChoice] = useState<ToggleChoice>("off")
+  const [formValueFormat, setFormValueFormat] =
+    useState<FormValueFormatChoice>("iso-utc")
+  const [defaultTimeChoice, setDefaultTimeChoice] =
+    useState<DefaultTimeChoice>("none")
+  const [dismissPolicy, setDismissPolicy] =
+    useState<StagedDismissPolicy>("discard")
+  const [fieldMode, setFieldMode] = useState<DateTimeFieldModeChoice>("off")
+  const [submittedFormOutput, setSubmittedFormOutput] =
+    useState<string>("Not submitted")
 
   const zonePreset = ZONE_PRESET_BY_ID.get(timeZone) ?? ZONE_PRESETS[0]
 
@@ -312,6 +381,9 @@ export function DateTimeWorkbenchSection({
 
   const showWeekNumber = weekNumberChoice === "on"
   const boundsEnabled = boundsChoice === "on"
+  const defaultTime: TimeValue | undefined =
+    defaultTimeChoice === "none" ? undefined : defaultTimeChoice
+  const isFieldModeActive = fieldMode !== "off"
 
   const { minDateTime, maxDateTime } = useMemo(() => {
     if (!boundsEnabled) {
@@ -564,6 +636,55 @@ export function DateTimeWorkbenchSection({
                   onValueChange={setWeekNumberChoice}
                 />
               </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  formValueFormat
+                </span>
+                <OptionGroup
+                  ariaLabel="Time Pickers Playground formValueFormat"
+                  value={formValueFormat}
+                  options={FORM_VALUE_FORMAT_OPTIONS}
+                  onValueChange={setFormValueFormat}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  defaultTime
+                </span>
+                <OptionGroup
+                  ariaLabel="Time Pickers Playground defaultTime"
+                  value={defaultTimeChoice}
+                  options={DEFAULT_TIME_OPTIONS}
+                  onValueChange={setDefaultTimeChoice}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  dismissPolicy
+                </span>
+                <OptionGroup
+                  ariaLabel="Time Pickers Playground datetime dismissPolicy"
+                  value={dismissPolicy}
+                  options={DISMISS_POLICY_OPTIONS}
+                  onValueChange={setDismissPolicy}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Base UI Field.Root
+                </span>
+                <OptionGroup
+                  ariaLabel="Time Pickers Playground datetime Field.Root mode"
+                  value={fieldMode}
+                  options={FIELD_MODE_OPTIONS}
+                  wrap
+                  onValueChange={setFieldMode}
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -597,6 +718,14 @@ export function DateTimeWorkbenchSection({
                 onClick={jumpToStandardDay}
               >
                 Standard day (2026-06-15)
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setValue(undefined)}
+              >
+                Clear value
               </Button>
             </div>
 
@@ -637,190 +766,263 @@ export function DateTimeWorkbenchSection({
                 ) : null}
               </div>
 
-              {family === "responsive-datetime" ? (
-                <ResponsiveDateTimePicker
-                  key={`${timeZone}-${layout}`}
-                  responsive={RESPONSIVE_MAP}
-                  value={value}
-                  onValueChange={setValue}
-                  timeZone={timeZone}
-                  dstDisambiguation={dstDisambiguation}
-                  minDateTime={minDateTime}
-                  maxDateTime={maxDateTime}
-                  locale="en-US"
-                  hourCycle={12}
-                  minuteStep={15}
-                  drawerProps={{ showSwipeHandle: true }}
-                >
-                  <div className="flex flex-wrap items-center gap-3">
-                    <ResponsiveDateTimePickerTrigger className="w-72 max-w-full">
-                      <CalendarClockIcon
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />
-                      <ResponsiveDateTimePickerValue placeholder="Pick date & time" />
-                    </ResponsiveDateTimePickerTrigger>
-                    <DateTimeDstInspector />
-                  </div>
-                  <ResponsiveDateTimePickerContent align="start">
-                    <ResponsiveDateTimePickerHeader>
-                      <ResponsiveDateTimePickerTitle>
-                        ResponsiveDateTimePicker DST Bench
-                      </ResponsiveDateTimePickerTitle>
-                      <ResponsiveDateTimePickerDescription>
-                        {timeZone} · layout=&quot;{layout}&quot; ·
-                        dstDisambiguation=&quot;{dstDisambiguation}&quot;
-                      </ResponsiveDateTimePickerDescription>
-                    </ResponsiveDateTimePickerHeader>
-                    <div className="col-span-full px-3">
-                      <DateTimeDstInspector />
-                    </div>
-                    <ResponsiveDateTimePickerPresets aria-label="Time Pickers Playground ResponsiveDateTimePicker presets">
-                      <ResponsiveDateTimePickerPreset
-                        resolveOnSelect={({ todayParts, timeZone: tz }) =>
-                          buildInstant(todayParts, 9, 0, tz ?? timeZone)
-                        }
+              <form
+                className="relative flex flex-col gap-4"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const entries = Array.from(
+                    new FormData(event.currentTarget).entries(),
+                  ).map(([k, v]) => `${k}=${String(v)}`)
+                  setSubmittedFormOutput(
+                    entries.length > 0 ? entries.join(" & ") : "(empty)",
+                  )
+                }}
+              >
+                {(() => {
+                  const wrapPrimaryPicker = (pickerNode: ReactNode) => {
+                    if (!isFieldModeActive) {
+                      return pickerNode
+                    }
+                    return (
+                      <BaseField.Root
+                        name="scheduledAt"
+                        invalid={fieldMode === "invalid"}
+                        className="relative flex flex-col gap-2"
                       >
-                        Today 09:00
-                      </ResponsiveDateTimePickerPreset>
-                      <ResponsiveDateTimePickerPreset
-                        resolveOnSelect={({ todayParts, timeZone: tz }) =>
-                          buildInstant(todayParts, 17, 0, tz ?? timeZone)
-                        }
-                      >
-                        Today 17:00
-                      </ResponsiveDateTimePickerPreset>
-                    </ResponsiveDateTimePickerPresets>
-                    <ResponsiveDateTimePickerTabs layout={layout}>
-                      <ResponsiveDateTimePickerTabsList>
-                        <ResponsiveDateTimePickerTab value="date">
-                          Date
-                        </ResponsiveDateTimePickerTab>
-                        <ResponsiveDateTimePickerTab value="time">
-                          Time
-                        </ResponsiveDateTimePickerTab>
-                      </ResponsiveDateTimePickerTabsList>
-                      <ResponsiveDateTimePickerTabPanel value="date">
-                        <ResponsiveDateTimePickerCalendar
-                          showWeekNumber={showWeekNumber}
-                        />
-                      </ResponsiveDateTimePickerTabPanel>
-                      <ResponsiveDateTimePickerTabPanel value="time">
-                        {renderResponsiveTimeView()}
-                      </ResponsiveDateTimePickerTabPanel>
-                    </ResponsiveDateTimePickerTabs>
-                    <ResponsiveDateTimePickerFooter visibility="always">
-                      <ResponsiveDateTimePickerNow className="me-auto" />
-                      <ResponsiveDateTimePickerClear />
-                      <ResponsiveDateTimePickerReset />
-                      <ResponsiveDateTimePickerCancel />
-                      <ResponsiveDateTimePickerApply />
-                    </ResponsiveDateTimePickerFooter>
-                  </ResponsiveDateTimePickerContent>
-                </ResponsiveDateTimePicker>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                  <DateTimePicker
-                    key={`dtp-${timeZone}`}
-                    value={value}
-                    onValueChange={setValue}
-                    timeZone={timeZone}
-                    dstDisambiguation={dstDisambiguation}
-                    minDateTime={minDateTime}
-                    maxDateTime={maxDateTime}
-                    locale="en-US"
-                    hourCycle={12}
-                    minuteStep={15}
-                  >
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <DateTimePickerTrigger className="w-72 max-w-full">
-                          <CalendarClockIcon
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />
-                          <DateTimePickerValue placeholder="Pick date & time" />
-                        </DateTimePickerTrigger>
-                      </div>
-                      <DateTimeDstInspector />
-                    </div>
-                    <DateTimePickerContent align="start">
-                      <DateTimePickerHeader>
-                        <DateTimePickerTitle>
-                          DateTimePicker DST Popover
-                        </DateTimePickerTitle>
-                        <DateTimePickerDescription>
-                          {timeZone} · dstDisambiguation=&quot;
-                          {dstDisambiguation}
-                          &quot;
-                        </DateTimePickerDescription>
-                      </DateTimePickerHeader>
-                      <div className="col-span-full px-3">
-                        <DateTimeDstInspector />
-                      </div>
-                      <DateTimePickerPresets aria-label="Time Pickers Playground DateTimePicker presets">
-                        <DateTimePickerPreset
-                          resolveOnSelect={({ todayParts, timeZone: tz }) =>
-                            buildInstant(todayParts, 9, 0, tz ?? timeZone)
-                          }
-                        >
-                          Today 09:00
-                        </DateTimePickerPreset>
-                        <DateTimePickerPreset
-                          resolveOnSelect={({ todayParts, timeZone: tz }) =>
-                            buildInstant(todayParts, 17, 0, tz ?? timeZone)
-                          }
-                        >
-                          Today 17:00
-                        </DateTimePickerPreset>
-                      </DateTimePickerPresets>
-                      <div className="flex flex-col gap-2 md:flex-row">
-                        <DateTimePickerCalendar
-                          showWeekNumber={showWeekNumber}
-                        />
-                        {renderNonResponsiveTimeView()}
-                      </div>
-                      <DateTimePickerFooter visibility="always">
-                        <DateTimePickerNow className="me-auto" />
-                        <DateTimePickerClear />
-                        <DateTimePickerReset />
-                        <DateTimePickerCancel />
-                        <DateTimePickerApply />
-                      </DateTimePickerFooter>
-                    </DateTimePickerContent>
-                  </DateTimePicker>
+                        <BaseField.Label className="text-xs font-medium text-foreground">
+                          Scheduled appointment (Base UI Field.Root)
+                        </BaseField.Label>
+                        {pickerNode}
+                        <BaseField.Description className="text-xs text-muted-foreground">
+                          Serializes using formValueFormat=&quot;
+                          {formValueFormat}&quot; via Base UI Field.Root.
+                        </BaseField.Description>
+                      </BaseField.Root>
+                    )
+                  }
 
-                  <DateTimePicker
-                    key={`dtp-inline-${timeZone}`}
-                    value={value}
-                    onValueChange={setValue}
-                    timeZone={timeZone}
-                    dstDisambiguation={dstDisambiguation}
-                    minDateTime={minDateTime}
-                    maxDateTime={maxDateTime}
-                    locale="en-US"
-                    hourCycle={12}
-                    minuteStep={15}
+                  return family === "responsive-datetime" ? (
+                    wrapPrimaryPicker(
+                      <ResponsiveDateTimePicker
+                        key={`${timeZone}-${layout}`}
+                        responsive={RESPONSIVE_MAP}
+                        value={value}
+                        onValueChange={setValue}
+                        name={isFieldModeActive ? undefined : "scheduledAt"}
+                        formValueFormat={formValueFormat}
+                        defaultTime={defaultTime}
+                        dismissPolicy={dismissPolicy}
+                        timeZone={timeZone}
+                        dstDisambiguation={dstDisambiguation}
+                        minDateTime={minDateTime}
+                        maxDateTime={maxDateTime}
+                        locale="en-US"
+                        hourCycle={12}
+                        minuteStep={15}
+                        drawerProps={DRAWER_PROPS}
+                      >
+                        <div className="flex flex-wrap items-center gap-3">
+                          <ResponsiveDateTimePickerTrigger className="w-72 max-w-full">
+                            <CalendarClockIcon
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            <ResponsiveDateTimePickerValue placeholder="Pick date & time" />
+                          </ResponsiveDateTimePickerTrigger>
+                          <DateTimeDstInspector />
+                        </div>
+                        <ResponsiveDateTimePickerContent align="start">
+                          <ResponsiveDateTimePickerHeader>
+                            <ResponsiveDateTimePickerTitle>
+                              ResponsiveDateTimePicker DST Bench
+                            </ResponsiveDateTimePickerTitle>
+                            <ResponsiveDateTimePickerDescription className="max-w-72">
+                              {timeZone} · layout=&quot;{layout}&quot; ·
+                              dstDisambiguation=&quot;{dstDisambiguation}&quot;
+                            </ResponsiveDateTimePickerDescription>
+                          </ResponsiveDateTimePickerHeader>
+                          <div className="col-span-full px-3">
+                            <DateTimeDstInspector />
+                          </div>
+                          <ResponsiveDateTimePickerPresets aria-label="Time Pickers Playground ResponsiveDateTimePicker presets">
+                            <ResponsiveDateTimePickerPreset
+                              resolveOnSelect={({ todayParts, timeZone: tz }) =>
+                                buildInstant(todayParts, 9, 0, tz ?? timeZone)
+                              }
+                            >
+                              {MORNING_PRESET_LABEL}
+                            </ResponsiveDateTimePickerPreset>
+                            <ResponsiveDateTimePickerPreset
+                              resolveOnSelect={({ todayParts, timeZone: tz }) =>
+                                buildInstant(todayParts, 17, 0, tz ?? timeZone)
+                              }
+                            >
+                              {EVENING_PRESET_LABEL}
+                            </ResponsiveDateTimePickerPreset>
+                          </ResponsiveDateTimePickerPresets>
+                          <ResponsiveDateTimePickerTabs layout={layout}>
+                            <ResponsiveDateTimePickerTabsList>
+                              <ResponsiveDateTimePickerTab value="date">
+                                Date
+                              </ResponsiveDateTimePickerTab>
+                              <ResponsiveDateTimePickerTab value="time">
+                                Time
+                              </ResponsiveDateTimePickerTab>
+                            </ResponsiveDateTimePickerTabsList>
+                            <ResponsiveDateTimePickerTabPanel value="date">
+                              <ResponsiveDateTimePickerCalendar
+                                showWeekNumber={showWeekNumber}
+                              />
+                            </ResponsiveDateTimePickerTabPanel>
+                            <ResponsiveDateTimePickerTabPanel value="time">
+                              {renderResponsiveTimeView()}
+                            </ResponsiveDateTimePickerTabPanel>
+                          </ResponsiveDateTimePickerTabs>
+                          <ResponsiveDateTimePickerFooter visibility="always">
+                            <ResponsiveDateTimePickerNow className="me-auto" />
+                            <ResponsiveDateTimePickerClear />
+                            <ResponsiveDateTimePickerReset />
+                            <ResponsiveDateTimePickerCancel />
+                            <ResponsiveDateTimePickerApply />
+                          </ResponsiveDateTimePickerFooter>
+                        </ResponsiveDateTimePickerContent>
+                      </ResponsiveDateTimePicker>,
+                    )
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                      {wrapPrimaryPicker(
+                        <DateTimePicker
+                          key={`dtp-${timeZone}`}
+                          value={value}
+                          onValueChange={setValue}
+                          name={isFieldModeActive ? undefined : "scheduledAt"}
+                          formValueFormat={formValueFormat}
+                          defaultTime={defaultTime}
+                          dismissPolicy={dismissPolicy}
+                          timeZone={timeZone}
+                          dstDisambiguation={dstDisambiguation}
+                          minDateTime={minDateTime}
+                          maxDateTime={maxDateTime}
+                          locale="en-US"
+                          hourCycle={12}
+                          minuteStep={15}
+                        >
+                          <div className="flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
+                              <DateTimePickerTrigger className="w-72 max-w-full">
+                                <CalendarClockIcon
+                                  data-icon="inline-start"
+                                  aria-hidden="true"
+                                />
+                                <DateTimePickerValue placeholder="Pick date & time" />
+                              </DateTimePickerTrigger>
+                            </div>
+                            <DateTimeDstInspector />
+                          </div>
+                          <DateTimePickerContent align="start">
+                            <DateTimePickerHeader>
+                              <DateTimePickerTitle>
+                                DateTimePicker DST Popover
+                              </DateTimePickerTitle>
+                              <DateTimePickerDescription className="max-w-72">
+                                {timeZone} · dstDisambiguation=&quot;
+                                {dstDisambiguation}
+                                &quot;
+                              </DateTimePickerDescription>
+                            </DateTimePickerHeader>
+                            <div className="col-span-full px-3">
+                              <DateTimeDstInspector />
+                            </div>
+                            <DateTimePickerPresets aria-label="Time Pickers Playground DateTimePicker presets">
+                              <DateTimePickerPreset
+                                resolveOnSelect={({
+                                  todayParts,
+                                  timeZone: tz,
+                                }) =>
+                                  buildInstant(todayParts, 9, 0, tz ?? timeZone)
+                                }
+                              >
+                                {MORNING_PRESET_LABEL}
+                              </DateTimePickerPreset>
+                              <DateTimePickerPreset
+                                resolveOnSelect={({
+                                  todayParts,
+                                  timeZone: tz,
+                                }) =>
+                                  buildInstant(
+                                    todayParts,
+                                    17,
+                                    0,
+                                    tz ?? timeZone,
+                                  )
+                                }
+                              >
+                                {EVENING_PRESET_LABEL}
+                              </DateTimePickerPreset>
+                            </DateTimePickerPresets>
+                            <div className="flex flex-col gap-2 md:flex-row">
+                              <DateTimePickerCalendar
+                                showWeekNumber={showWeekNumber}
+                              />
+                              {renderNonResponsiveTimeView()}
+                            </div>
+                            <DateTimePickerFooter visibility="always">
+                              <DateTimePickerNow className="me-auto" />
+                              <DateTimePickerClear />
+                              <DateTimePickerReset />
+                              <DateTimePickerCancel />
+                              <DateTimePickerApply />
+                            </DateTimePickerFooter>
+                          </DateTimePickerContent>
+                        </DateTimePicker>,
+                      )}
+
+                      <DateTimePicker
+                        key={`dtp-inline-${timeZone}`}
+                        value={value}
+                        onValueChange={setValue}
+                        defaultTime={defaultTime}
+                        timeZone={timeZone}
+                        dstDisambiguation={dstDisambiguation}
+                        minDateTime={minDateTime}
+                        maxDateTime={maxDateTime}
+                        locale="en-US"
+                        hourCycle={12}
+                        minuteStep={15}
+                      >
+                        <DateTimePickerPanel className="min-w-0 max-w-full overflow-x-auto">
+                          <DateTimePickerHeader>
+                            <DateTimePickerTitle render={<h4 />}>
+                              Inline DateTimePickerPanel
+                            </DateTimePickerTitle>
+                            <DateTimePickerDescription>
+                              Embedded panel sharing the active zone and DST
+                              policy.
+                            </DateTimePickerDescription>
+                          </DateTimePickerHeader>
+                          <div className="flex min-w-0 flex-col gap-2 overflow-x-auto sm:flex-row">
+                            <DateTimePickerCalendar
+                              showWeekNumber={showWeekNumber}
+                            />
+                            {renderNonResponsiveTimeView()}
+                          </div>
+                        </DateTimePickerPanel>
+                      </DateTimePicker>
+                    </div>
+                  )
+                })()}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="submit" size="sm" variant="outline">
+                    Submit DateTime Form
+                  </Button>
+                  <Badge
+                    variant="secondary"
+                    data-testid="datetime-playground-form-output"
                   >
-                    <DateTimePickerPanel className="min-w-0 max-w-full overflow-x-auto">
-                      <DateTimePickerHeader>
-                        <DateTimePickerTitle render={<h4 />}>
-                          Inline DateTimePickerPanel
-                        </DateTimePickerTitle>
-                        <DateTimePickerDescription>
-                          Embedded panel sharing the active zone and DST policy.
-                        </DateTimePickerDescription>
-                      </DateTimePickerHeader>
-                      <div className="flex min-w-0 flex-col gap-2 overflow-x-auto sm:flex-row">
-                        <DateTimePickerCalendar
-                          showWeekNumber={showWeekNumber}
-                        />
-                        {renderNonResponsiveTimeView()}
-                      </div>
-                    </DateTimePickerPanel>
-                  </DateTimePicker>
+                    <span className="tabular-nums">{submittedFormOutput}</span>
+                  </Badge>
                 </div>
-              )}
+              </form>
             </div>
           </div>
         </CardContent>

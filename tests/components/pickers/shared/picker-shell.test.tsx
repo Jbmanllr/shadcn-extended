@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useState } from "react"
+import { Field } from "@base-ui/react/field"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
@@ -25,6 +26,7 @@ import {
   usePickerRootIdOwner,
   usePickerShell,
   usePickerShellChrome,
+  usePickerShellOpen,
 } from "@/components/ui/picker-shell"
 import { useSelectionCommitContext } from "@/components/ui/selection-commit"
 import {
@@ -45,6 +47,12 @@ import {
   ResponsiveTimePickerTrigger,
   ResponsiveTimePickerValue,
 } from "@/components/ui/responsive-time-picker"
+import {
+  TimePicker,
+  TimePickerPreset,
+  TimePickerTrigger,
+  TimePickerValue,
+} from "@/components/ui/time-picker"
 import { runAxe } from "../../../setup/axe"
 
 afterEach(async () => {
@@ -727,6 +735,305 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
       expect(computed.columnGap).toBe("0px")
     } finally {
       await screen.unmount()
+    }
+  })
+
+  it("mounts inline PickerShellPanel and sole usePickerRootIdOwner with zero post-mount re-renders and isolates chrome from open toggles", async () => {
+    let panelBodyRenders = 0
+    let soleOwnerRenders = 0
+    let chromeRenders = 0
+    let openObserverValue: boolean | null = null
+
+    const MemoPanelChild = memo(function MemoPanelChild() {
+      panelBodyRenders += 1
+      return <span data-testid="panel-child">Body</span>
+    })
+
+    const MemoChromeOnly = memo(function MemoChromeOnly() {
+      usePickerShellChrome()
+      chromeRenders += 1
+      return <span data-testid="chrome-only">Chrome</span>
+    })
+
+    function OpenObserver() {
+      openObserverValue = usePickerShellOpen()
+      return <span data-testid="open-state">{String(openObserverValue)}</span>
+    }
+
+    function SoleIdClaimant() {
+      soleOwnerRenders += 1
+      const id = usePickerRootIdOwner("external-input")
+      return <input id={id} data-testid="sole-claimant" aria-label="Sole" />
+    }
+
+    function Harness() {
+      const [open, setOpen] = useState(false)
+      const [showDesc, setShowDesc] = useState(true)
+      const [explicitLabelledBy, setExplicitLabelledBy] = useState<
+        string | undefined
+      >(undefined)
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="toggle-open"
+            onClick={() => setOpen((prev) => !prev)}
+          >
+            Toggle Open
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-desc"
+            onClick={() => setShowDesc((prev) => !prev)}
+          >
+            Toggle Desc
+          </button>
+          <button
+            type="button"
+            data-testid="set-explicit-label"
+            onClick={() =>
+              setExplicitLabelledBy((prev) =>
+                prev === undefined ? "custom-ext-label" : undefined,
+              )
+            }
+          >
+            Toggle Explicit Label
+          </button>
+          <span id="custom-ext-label">External Label</span>
+          <PickerShell<string | null>
+            id="sole-root-id"
+            surface="popover"
+            emptyValue={null}
+            defaultValue="09:00"
+            open={open}
+            onOpenChange={setOpen}
+            renderOverlay={({ children }) => <>{children}</>}
+          >
+            <SoleIdClaimant />
+            <MemoChromeOnly />
+            <OpenObserver />
+            <PickerShellPanel aria-labelledby={explicitLabelledBy}>
+              <PickerShellHeader>
+                <PickerShellTitle id="inline-panel-title">
+                  Inline Heading
+                </PickerShellTitle>
+                {showDesc ? (
+                  <PickerShellDescription id="inline-panel-desc">
+                    Inline Description
+                  </PickerShellDescription>
+                ) : null}
+              </PickerShellHeader>
+              <MemoPanelChild />
+            </PickerShellPanel>
+          </PickerShell>
+        </div>
+      )
+    }
+
+    const screen = await render(<Harness />)
+    try {
+      const panelEl = screen.container.querySelector(
+        '[data-slot="picker-panel"]',
+      )!
+      expect(panelEl.getAttribute("aria-labelledby")).toBe("inline-panel-title")
+      expect(panelEl.getAttribute("aria-describedby")).toBe("inline-panel-desc")
+      expect(
+        (screen.getByTestId("sole-claimant").element() as HTMLInputElement).id,
+      ).toBe("sole-root-id")
+      // Zero synchronous post-mount setState re-renders
+      expect(panelBodyRenders).toBe(1)
+      expect(soleOwnerRenders).toBe(1)
+
+      // Toggling open does not re-render PickerShellChromeContext-only consumers
+      const chromeBeforeOpen = chromeRenders
+      await userEvent.click(screen.getByTestId("toggle-open"))
+      await expect
+        .element(screen.getByTestId("open-state"))
+        .toHaveTextContent("true")
+      expect(chromeRenders).toBe(chromeBeforeOpen)
+
+      // Explicit aria-labelledby takes precedence and restores registered title on removal
+      await userEvent.click(screen.getByTestId("set-explicit-label"))
+      expect(panelEl.getAttribute("aria-labelledby")).toBe("custom-ext-label")
+      await userEvent.click(screen.getByTestId("set-explicit-label"))
+      expect(panelEl.getAttribute("aria-labelledby")).toBe("inline-panel-title")
+
+      // Unmounting Description removes aria-describedby cleanly
+      await userEvent.click(screen.getByTestId("toggle-desc"))
+      expect(panelEl.hasAttribute("aria-describedby")).toBe(false)
+    } finally {
+      await screen.unmount()
+    }
+  })
+
+  it("elides unowned sr-only inputs while preserving nameless form reset and direct Field.Root inheritance", async () => {
+    const screen = await render(
+      <div>
+        <form data-testid="nameless-form">
+          <TimePicker defaultValue="14:30">
+            <TimePickerTrigger data-testid="nameless-trigger">
+              <TimePickerValue />
+            </TimePickerTrigger>
+            <TimePickerPreset value="09:00" data-testid="preset-09">
+              09:00
+            </TimePickerPreset>
+          </TimePicker>
+          <button type="reset">Reset Nameless</button>
+        </form>
+        <Field.Root name="meetingTime" invalid>
+          <TimePicker defaultValue="10:15">
+            <TimePickerTrigger data-testid="field-trigger">
+              <TimePickerValue />
+            </TimePickerTrigger>
+          </TimePicker>
+        </Field.Root>
+      </div>,
+    )
+    try {
+      const formEl = screen.getByTestId("nameless-form").element()
+      // Unowned TimePicker emits ZERO sr-only <input> DOM nodes
+      expect(formEl.querySelectorAll("input")).toHaveLength(0)
+
+      // Mutating then resetting the enclosing <form> restores defaultValue via fallbackElementRef
+      await userEvent.click(screen.getByTestId("preset-09"))
+      await expect
+        .element(screen.getByTestId("nameless-trigger"))
+        .toHaveTextContent("09:00")
+      await userEvent.click(
+        screen.getByRole("button", { name: "Reset Nameless" }),
+      )
+      await waitForTick()
+      await expect
+        .element(screen.getByTestId("nameless-trigger"))
+        .toHaveTextContent("14:30")
+
+      // Direct Field.Root inherits name and invalid onto stock Input proxy
+      const fieldInput = screen.container.querySelector<HTMLInputElement>(
+        'input[name="meetingTime"]',
+      )
+      expect(fieldInput).not.toBeNull()
+      expect(fieldInput?.value).toBe("10:15")
+      expect(fieldInput?.getAttribute("aria-invalid")).toBe("true")
+      expect(fieldInput?.hasAttribute("data-invalid")).toBe(true)
+    } finally {
+      await screen.unmount()
+    }
+  })
+
+  it("attaches at most one ResizeObserver per scrollable column with zero getBoundingClientRect calls on resize ticks and settles batched scroll centering", async () => {
+    await page.viewport(1280, 800)
+
+    const OriginalResizeObserver = window.ResizeObserver
+    const observerRecords: Array<{
+      readonly callback: ResizeObserverCallback
+      readonly observed: Element[]
+      disconnected: boolean
+    }> = []
+
+    class TrackingResizeObserver implements ResizeObserver {
+      private readonly record: {
+        readonly callback: ResizeObserverCallback
+        readonly observed: Element[]
+        disconnected: boolean
+      }
+      constructor(callback: ResizeObserverCallback) {
+        this.record = { callback, observed: [], disconnected: false }
+        observerRecords.push(this.record)
+      }
+      observe(target: Element) {
+        this.record.observed.push(target)
+      }
+      unobserve(target: Element) {
+        const idx = this.record.observed.indexOf(target)
+        if (idx !== -1) this.record.observed.splice(idx, 1)
+      }
+      disconnect() {
+        this.record.disconnected = true
+      }
+    }
+
+    window.ResizeObserver = TrackingResizeObserver
+    const screen = await render(
+      <ResponsiveTimePicker
+        responsive={{ base: "popover" }}
+        granularity="second"
+        hourCycle={12}
+        locale="en-US"
+        defaultValue="14:30:45"
+        defaultOpen
+      >
+        <ResponsiveTimePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveTimePickerValue placeholder="Pick time" />
+        </ResponsiveTimePickerTrigger>
+        <ResponsiveTimePickerContent>
+          <ResponsiveTimePickerHeader>
+            <ResponsiveTimePickerTitle>Pick time</ResponsiveTimePickerTitle>
+          </ResponsiveTimePickerHeader>
+          <ResponsiveTimePickerColumns />
+        </ResponsiveTimePickerContent>
+      </ResponsiveTimePicker>,
+    )
+
+    try {
+      await expect.element(page.getByRole("dialog")).toBeVisible()
+      // Wait 1 frame for batched centering to settle
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => resolve(undefined)),
+      )
+
+      const columnLists = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[data-slot="time-picker-column-list"]',
+        ),
+      )
+      expect(columnLists).toHaveLength(4)
+
+      // Each scrollable column attaches AT MOST ONE ResizeObserver
+      for (const list of columnLists) {
+        const matchingObservers = observerRecords.filter((rec) =>
+          rec.observed.includes(list),
+        )
+        expect(matchingObservers).toHaveLength(1)
+      }
+
+      // Multi-column scrollTop and overflow attributes settled cleanly
+      expect(columnLists[0]!.scrollTop).toBeGreaterThan(0)
+      expect(columnLists[1]!.scrollTop).toBeGreaterThan(0)
+      expect(columnLists[2]!.scrollTop).toBeGreaterThan(0)
+      expect(columnLists[1]!.hasAttribute("data-overflow-start")).toBe(true)
+      expect(columnLists[1]!.hasAttribute("data-overflow-end")).toBe(true)
+
+      // ResizeObserver ticks read entry.contentRect.height with ZERO getBoundingClientRect() calls
+      const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      for (const list of columnLists) {
+        const rec = observerRecords.find((r) => r.observed.includes(list))!
+        rec.callback(
+          [
+            {
+              target: list,
+              contentRect: { height: 220 } as DOMRectReadOnly,
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        )
+      }
+      await Promise.resolve()
+      expect(rectSpy).not.toHaveBeenCalled()
+      rectSpy.mockRestore()
+    } finally {
+      await screen.unmount()
+      window.ResizeObserver = OriginalResizeObserver
+    }
+
+    // All observers disconnected cleanly on unmount
+    const columnObservers = observerRecords.filter((rec) =>
+      rec.observed.some(
+        (el) => el.getAttribute("data-slot") === "time-picker-column-list",
+      ),
+    )
+    expect(columnObservers).toHaveLength(4)
+    for (const rec of columnObservers) {
+      expect(rec.disconnected).toBe(true)
     }
   })
 })

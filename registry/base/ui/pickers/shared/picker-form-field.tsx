@@ -497,11 +497,82 @@ export interface PickerFormFieldProps {
   readonly isolateField?: boolean | undefined
   readonly inheritFieldName?: boolean | undefined
   readonly inputRef?: Ref<HTMLInputElement> | undefined
+  readonly proxyRef?: Ref<HTMLInputElement> | undefined
+  readonly hasPartialValidityNeed?: boolean | undefined
   readonly focusTargetRef?: RefObject<HTMLElement | null> | undefined
   readonly dataSlot?: string | undefined
   readonly onInvalid?:
     ((event: FormEvent<HTMLInputElement>) => void) | undefined
   readonly onFocus?: ((event: FocusEvent<HTMLInputElement>) => void) | undefined
+}
+
+interface PickerFormFieldProbeInputProps {
+  readonly controlRef: Ref<HTMLInputElement> | undefined
+  readonly mergedRef: Ref<HTMLInputElement>
+  readonly id: string | undefined
+  readonly name: string | undefined
+  readonly disabled: boolean
+  readonly readOnly: boolean | undefined
+  readonly value: string
+  readonly dataSlot: string
+  readonly ariaInvalid: ComponentProps<"input">["aria-invalid"]
+  readonly invalid: boolean
+  readonly ariaLabelledBy: string | undefined
+  readonly ariaDescribedBy: string | undefined
+  readonly onInvalid: (event: FormEvent<HTMLInputElement>) => void
+  readonly onFocus: (event: FocusEvent<HTMLInputElement>) => void
+}
+
+function PickerFormFieldProbeInput({
+  controlRef,
+  mergedRef,
+  id,
+  name,
+  disabled,
+  readOnly,
+  value,
+  dataSlot,
+  ariaInvalid,
+  invalid,
+  ariaLabelledBy,
+  ariaDescribedBy,
+  onInvalid,
+  onFocus,
+}: PickerFormFieldProbeInputProps) {
+  const combinedRef = useMergedRefs<HTMLInputElement>(controlRef, mergedRef)
+  return (
+    <PickerFieldIsolation>
+      <Input
+        ref={combinedRef}
+        id={id}
+        type="text"
+        data-slot={dataSlot}
+        name={name}
+        value={value}
+        onChange={NOOP}
+        disabled={disabled}
+        readOnly={readOnly}
+        tabIndex={-1}
+        aria-hidden="true"
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        {...(invalid
+          ? {
+              ...(ariaInvalid !== undefined
+                ? { "aria-invalid": ariaInvalid }
+                : !disabled
+                  ? { "aria-invalid": true }
+                  : {}),
+              "data-invalid": "",
+            }
+          : {})}
+        autoComplete="off"
+        className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
+        onInvalid={onInvalid}
+        onFocus={onFocus}
+      />
+    </PickerFieldIsolation>
+  )
 }
 
 export function PickerFormField({
@@ -515,6 +586,8 @@ export function PickerFormField({
   isolateField,
   inheritFieldName,
   inputRef,
+  proxyRef,
+  hasPartialValidityNeed,
   focusTargetRef,
   dataSlot = "picker-form-field",
   onInvalid,
@@ -540,6 +613,7 @@ export function PickerFormField({
   const mergedRef = useMergedRefs<HTMLInputElement>(
     shouldInheritFieldName ? fieldCtx.validationInputRef : undefined,
     proxyCallbackRef,
+    proxyRef,
     inputRef,
   )
   const resolvedForm = form ?? controller?.form
@@ -556,6 +630,60 @@ export function PickerFormField({
     if (!event.defaultPrevented) {
       focusTargetRef?.current?.focus()
     }
+  }
+
+  const hasExplicitOwnership =
+    effectiveName !== undefined ||
+    resolvedForm !== undefined ||
+    Boolean(required) ||
+    fieldCtx.active ||
+    Boolean(hasPartialValidityNeed) ||
+    inputRef !== undefined
+
+  if (!hasExplicitOwnership) {
+    if (inheritFieldName === false) {
+      return null
+    }
+    return (
+      <Field.Control
+        value={value}
+        render={(controlProps, fieldState) => {
+          const inputControlProps = controlProps as ComponentProps<"input">
+          const isFieldInvalid =
+            fieldState.valid === false ||
+            inputControlProps["aria-invalid"] === true ||
+            inputControlProps["aria-invalid"] === "true"
+          const hasOuterField =
+            inputControlProps.name !== undefined ||
+            Boolean(inputControlProps.disabled) ||
+            isFieldInvalid ||
+            inputControlProps["aria-labelledby"] !== undefined
+          if (!hasOuterField) {
+            return <></>
+          }
+          return (
+            <PickerFormFieldProbeInput
+              controlRef={controlProps.ref as Ref<HTMLInputElement> | undefined}
+              mergedRef={mergedRef}
+              id={inputControlProps.id}
+              name={inputControlProps.name}
+              disabled={
+                Boolean(inputControlProps.disabled) || effectiveDisabled
+              }
+              readOnly={readOnly}
+              value={value}
+              dataSlot={dataSlot}
+              ariaInvalid={inputControlProps["aria-invalid"]}
+              invalid={isFieldInvalid}
+              ariaLabelledBy={inputControlProps["aria-labelledby"]}
+              ariaDescribedBy={inputControlProps["aria-describedby"]}
+              onInvalid={handleInvalid}
+              onFocus={handleFocus}
+            />
+          )
+        }}
+      />
+    )
   }
 
   const inputElement = (
@@ -579,7 +707,7 @@ export function PickerFormField({
           }
         : {})}
       autoComplete="off"
-      className="pointer-events-none sr-only top-0 left-0 size-px border-0 p-0"
+      className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
       onInvalid={handleInvalid}
       onFocus={handleFocus}
     />
@@ -619,7 +747,7 @@ export interface PickerCommittedFormProxyProps {
 /**
  * Unified committed-value `<form>` proxy supporting both single and `multiple`
  * choice pickers:
- * - Renders unmodified stock `<Input type="text" className="pointer-events-none sr-only top-0 left-0 size-px border-0 p-0" />`
+ * - Renders unmodified stock `<Input type="text" className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0" />`
  *   (nameless, isolated from duplicate `Field.Control` registration) for HTML
  *   `required` / `checkValidity()` / `onInvalid` / `onFocus` and outer
  *   `<Field.Root>` `validation.inputRef` integration.
@@ -704,7 +832,7 @@ export function PickerCommittedFormProxy({
       required={required}
       tabIndex={-1}
       aria-hidden="true"
-      className="pointer-events-none sr-only top-0 left-0 size-px border-0 p-0"
+      className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
       onInvalid={handleInvalid}
       onFocus={handleFocus}
     />

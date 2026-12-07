@@ -139,9 +139,9 @@ export function createSelectionEquality<TValue>(
 }
 
 /**
- * Length-first O(n) order-insensitive comparator for multi-select arrays.
- * Uses `Set` when no custom item predicate is supplied, or matched-index
- * comparison when a custom `isItemEqual` predicate is provided.
+ * Length-first O(n) order-insensitive multiset comparator for multi-select arrays.
+ * Uses `Map` frequency counting when no custom item predicate is supplied, or
+ * matched-index comparison when a custom `isItemEqual` predicate is provided.
  */
 export function areSetValuesEqual<T>(
   a: readonly T[],
@@ -168,17 +168,22 @@ export function areSetValuesEqual<T>(
   }
 
   if (isItemEqual === undefined) {
-    const setA = new Set<T>(a)
-    const setB = new Set<T>(b)
-    if (setA.size !== setB.size) {
-      return false
+    const counts = new Map<T, number>()
+    for (const item of a) {
+      counts.set(item, (counts.get(item) ?? 0) + 1)
     }
-    for (const item of setA) {
-      if (!setB.has(item)) {
+    for (const item of b) {
+      const remaining = counts.get(item)
+      if (remaining === undefined || remaining === 0) {
         return false
       }
+      if (remaining === 1) {
+        counts.delete(item)
+      } else {
+        counts.set(item, remaining - 1)
+      }
     }
-    return true
+    return counts.size === 0
   }
 
   const matched = new Uint8Array(b.length)

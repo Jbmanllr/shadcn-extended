@@ -1,7 +1,12 @@
 import fs from "node:fs"
 import path from "node:path"
 import { renderToString } from "react-dom/server"
-import { TZDate, getDefaultClassNames, type ClassNames } from "react-day-picker"
+import {
+  CalendarDay,
+  TZDate,
+  getDefaultClassNames,
+  type ClassNames,
+} from "react-day-picker"
 import { fr } from "react-day-picker/locale"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
@@ -36,7 +41,9 @@ describe("CalendarAdapter", () => {
     expect(html).not.toContain('data-slot="date-picker-calendar"')
     expect(html).not.toContain('data-responsive-overlay-body=""')
     expect(html).not.toContain("dark:hover:text-foreground")
-    expect(STABLE_CALENDAR_COMPONENTS.DayButton).toBeTypeOf("function")
+    expect(STABLE_CALENDAR_COMPONENTS.DayButton).toBeDefined()
+    expect(Object.isFrozen(STABLE_CALENDAR_COMPONENTS)).toBe(true)
+    expect(typeof STABLE_CALENDAR_COMPONENTS.DayButton).toBe("object")
   })
 
   it("emits uniform 44 px adapted day_button classes and branches left selection radius on showWeekNumber while preserving aspect-square on Native Surface", () => {
@@ -356,5 +363,102 @@ describe("CalendarAdapter", () => {
     )
     expect(frHtml.toLowerCase()).toContain("juillet 2026")
     expect(frHtml.toLowerCase()).toContain("15 juillet 2026")
+  })
+
+  it("decouples StableCalendarDayButton from useDayPicker, preserves memo stability across volatile handlers, and formats data-day identically to toLocaleDateString via cached Intl.DateTimeFormat", () => {
+    // StableCalendarDayButton must render without DayPickerProvider context (proving zero useDayPicker() subscription),
+    // whereas StableCalendarDropdown intentionally reads DayPicker context and throws when rendered standalone.
+    const DayButton = STABLE_CALENDAR_COMPONENTS.DayButton!
+    const Dropdown = STABLE_CALENDAR_COMPONENTS.Dropdown!
+    const sampleDate = new TZDate(2026, 6, 15, "Asia/Tokyo")
+    const displayMonth = new TZDate(2026, 6, 1, "Asia/Tokyo")
+    const expectedEnUs = sampleDate.toLocaleDateString("en-US")
+    const expectedFr = sampleDate.toLocaleDateString("fr-FR")
+
+    const toLocaleSpy = vi.spyOn(Date.prototype, "toLocaleDateString")
+
+    let standaloneHtml = ""
+    expect(() => {
+      standaloneHtml = renderToString(
+        <DayButton
+          day={new CalendarDay(sampleDate, displayMonth)}
+          modifiers={{}}
+        >
+          15
+        </DayButton>,
+      )
+    }).not.toThrow()
+    expect(standaloneHtml).toContain("data-day=")
+    expect(() => renderToString(<Dropdown options={[]} />)).toThrow()
+
+    // Custom memo comparator skips re-renders when only volatile event handler identities change,
+    // while invalidating on semantic day or modifier changes.
+    const memoCompare = (
+      DayButton as unknown as {
+        readonly compare?: (
+          prev: Record<string, unknown>,
+          next: Record<string, unknown>,
+        ) => boolean
+      }
+    ).compare
+    expect(typeof memoCompare).toBe("function")
+    const baseDayA = new CalendarDay(sampleDate, displayMonth)
+    const baseDayB = new CalendarDay(
+      new TZDate(2026, 6, 15, "Asia/Tokyo"),
+      displayMonth,
+    )
+    const otherDay = new CalendarDay(
+      new TZDate(2026, 6, 16, "Asia/Tokyo"),
+      displayMonth,
+    )
+    expect(
+      memoCompare!(
+        { day: baseDayA, modifiers: { selected: false }, onClick: () => {} },
+        { day: baseDayB, modifiers: { selected: false }, onClick: () => {} },
+      ),
+    ).toBe(true)
+    expect(
+      memoCompare!(
+        { day: baseDayA, modifiers: { selected: false }, onClick: () => {} },
+        { day: baseDayB, modifiers: { selected: true }, onClick: () => {} },
+      ),
+    ).toBe(false)
+    expect(
+      memoCompare!(
+        { day: baseDayA, modifiers: { selected: false }, onClick: () => {} },
+        { day: otherDay, modifiers: { selected: false }, onClick: () => {} },
+      ),
+    ).toBe(false)
+
+    const enHtml = renderToString(
+      <CalendarAdapter
+        month={displayMonth}
+        timeZone="Asia/Tokyo"
+        locale={{ code: "en-US" }}
+        selection={{
+          mode: "single",
+          required: false,
+          selected: sampleDate,
+          onSelect: () => {},
+        }}
+      />,
+    )
+    expect(enHtml).toContain(`data-day="${expectedEnUs}"`)
+
+    const frHtml = renderToString(
+      <CalendarAdapter
+        month={displayMonth}
+        timeZone="Asia/Tokyo"
+        locale={{ code: "fr-FR" }}
+        selection={{
+          mode: "single",
+          required: false,
+          selected: sampleDate,
+          onSelect: () => {},
+        }}
+      />,
+    )
+    expect(frHtml).toContain(`data-day="${expectedFr}"`)
+    expect(toLocaleSpy).not.toHaveBeenCalled()
   })
 })

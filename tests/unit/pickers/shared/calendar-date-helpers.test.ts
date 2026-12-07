@@ -72,6 +72,55 @@ describe("calendar-date-helpers", () => {
     expect(recreated).not.toBe(first)
   })
 
+  it("refreshes hit entries in DATE_TIME_FORMAT_CACHE (true LRU eviction) while preserving capacity", () => {
+    const first = getCachedDateTimeFormat("en-US", "UTC", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+    const second = getCachedDateTimeFormat("en-US", "UTC", {
+      year: "2-digit",
+      month: "2-digit",
+      day: "2-digit",
+    })
+
+    // Fill the remaining capacity minus the two entries above so `first` is oldest and `second` is second-oldest.
+    for (let i = 0; i < MAX_FORMATTER_CACHE_SIZE - 2; i += 1) {
+      const hourOffset = String(Math.floor(i / 6)).padStart(2, "0")
+      const minuteOffset = String((i % 6) * 10).padStart(2, "0")
+      getCachedDateTimeFormat("de-DE", `+${hourOffset}:${minuteOffset}`, {
+        dateStyle: "short",
+      })
+    }
+
+    // Touch `first` so it becomes most-recently-used and `second` becomes least-recently-used.
+    expect(
+      getCachedDateTimeFormat("en-US", "UTC", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }),
+    ).toBe(first)
+
+    // Inserting one more unique entry must evict `second`, NOT the recently refreshed `first`.
+    getCachedDateTimeFormat("fr-FR", "UTC", { dateStyle: "long" })
+
+    expect(
+      getCachedDateTimeFormat("en-US", "UTC", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }),
+    ).toBe(first)
+    expect(
+      getCachedDateTimeFormat("en-US", "UTC", {
+        year: "2-digit",
+        month: "2-digit",
+        day: "2-digit",
+      }),
+    ).not.toBe(second)
+  })
+
   it("does not return a stale formatter when caller mutates formatOptions in place (S6)", () => {
     const sample = new Date("2026-07-15T12:00:00.000Z")
     const opts: Intl.DateTimeFormatOptions = {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState, type CSSProperties } from "react"
+import { memo, useCallback, useState, type CSSProperties } from "react"
 import { RefreshCwIcon, SparklesIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -57,15 +57,48 @@ import {
   type AsyncFacetFetchParams,
   type AsyncFacetPage,
 } from "@/hooks/use-async-facet-items"
+import { useHasCoarsePointer } from "@/hooks/use-input-capability"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 
 import { FacetedFilterDemo } from "../registry/base/examples/pickers/faceted-filter-demo"
-import { OptionGroup } from "./option-group"
+import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 type AsyncSourceMode = "live" | "local"
 type VirtualDatasetMode = "flat" | "grouped"
 type BoundsSurfaceMode = "immediate" | "staged"
 type BoundsPreset = "exact-2" | "range-1-3" | "unbounded"
+
+const ASYNC_SOURCE_OPTIONS: readonly OptionGroupItem<AsyncSourceMode>[] = [
+  { value: "live", label: "Live API (dummyjson.com)" },
+  { value: "local", label: "Local Simulated API" },
+]
+
+const ASYNC_PAGINATION_OPTIONS: readonly OptionGroupItem<FacetedFilterLoadMoreMode>[] =
+  [
+    { value: "load-more", label: "Load More" },
+    { value: "infinite", label: "Infinite Scroll" },
+  ]
+
+const VIRTUAL_DATASET_OPTIONS: readonly OptionGroupItem<VirtualDatasetMode>[] =
+  [
+    { value: "flat", label: "Flat (1,200)" },
+    { value: "grouped", label: "Grouped (1,000)" },
+  ]
+
+const BOUNDS_SURFACE_OPTIONS: readonly OptionGroupItem<BoundsSurfaceMode>[] = [
+  { value: "immediate", label: "Immediate (FacetedFilter)" },
+  { value: "staged", label: "Staged (ResponsiveFacetedFilter)" },
+]
+
+const BOUNDS_PRESET_OPTIONS: readonly OptionGroupItem<BoundsPreset>[] = [
+  { value: "exact-2", label: "Exact 2 (min=2, max=2)" },
+  { value: "range-1-3", label: "Range 1–3" },
+  { value: "unbounded", label: "Unbounded" },
+]
+
+const REFRESH_ICON = (
+  <RefreshCwIcon aria-hidden="true" data-icon="inline-start" />
+)
 
 const ASYNC_PAGE_SIZE = 10
 
@@ -270,8 +303,11 @@ function VirtualFacetBody({
 }) {
   const { state, meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
+  const isCoarse = useHasCoarsePointer()
   const itemHeight =
-    state.surface === "drawer" || state.surface === "sheet" ? 44 : 32
+    state.surface === "drawer" || state.surface === "sheet" || isCoarse
+      ? 44
+      : 32
   const virtual = useVirtualFacetList({
     items: filteredItems,
     getScrollElement: meta.getScrollElement,
@@ -336,6 +372,73 @@ function VirtualFacetBody({
   )
 }
 
+interface AsyncShowcaseControlsProps {
+  readonly source: AsyncSourceMode
+  readonly onSourceChange: (next: AsyncSourceMode) => void
+  readonly paginationMode: FacetedFilterLoadMoreMode
+  readonly onPaginationModeChange: (next: FacetedFilterLoadMoreMode) => void
+  readonly injectSearchError: boolean
+  readonly onInjectSearchErrorChange: (next: boolean) => void
+  readonly injectPageError: boolean
+  readonly onInjectPageErrorChange: (next: boolean) => void
+  readonly onClearCache: () => void
+}
+
+const AsyncShowcaseControls = memo(function AsyncShowcaseControls({
+  source,
+  onSourceChange,
+  paginationMode,
+  onPaginationModeChange,
+  injectSearchError,
+  onInjectSearchErrorChange,
+  injectPageError,
+  onInjectPageErrorChange,
+  onClearCache,
+}: AsyncShowcaseControlsProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <OptionGroup
+        ariaLabel="Async data source"
+        value={source}
+        wrap
+        options={ASYNC_SOURCE_OPTIONS}
+        onValueChange={onSourceChange}
+      />
+
+      <OptionGroup
+        ariaLabel="Pagination mode"
+        value={paginationMode}
+        wrap
+        options={ASYNC_PAGINATION_OPTIONS}
+        onValueChange={onPaginationModeChange}
+      />
+
+      <Toggle
+        variant="outline"
+        size="sm"
+        pressed={injectSearchError}
+        onPressedChange={onInjectSearchErrorChange}
+      >
+        Simulate search error
+      </Toggle>
+
+      <Toggle
+        variant="outline"
+        size="sm"
+        pressed={injectPageError}
+        onPressedChange={onInjectPageErrorChange}
+      >
+        Simulate page-2 error
+      </Toggle>
+
+      <Button type="button" variant="outline" size="sm" onClick={onClearCache}>
+        {REFRESH_ICON}
+        Clear Cache
+      </Button>
+    </div>
+  )
+})
+
 function AsyncRemoteSearchShowcase() {
   const [open, setOpen] = useState(false)
   const [source, setSource] = useState<AsyncSourceMode>("live")
@@ -381,10 +484,14 @@ function AsyncRemoteSearchShowcase() {
             Live Async Remote Search &amp; Pagination
           </h4>
           <Badge variant="secondary">useAsyncFacetItems</Badge>
-          <Badge variant="outline">Status: {asyncFacet.status}</Badge>
+          <Badge variant="outline" className="min-w-40 justify-center">
+            Status: {asyncFacet.status}
+          </Badge>
           {asyncFacet.totalCount !== undefined ? (
-            <Badge variant="outline">
-              Loaded {asyncFacet.items.size} / {asyncFacet.totalCount}
+            <Badge variant="outline" className="min-w-28 justify-center">
+              <span className="tabular-nums">
+                Loaded {asyncFacet.items.size} / {asyncFacet.totalCount}
+              </span>
             </Badge>
           ) : null}
         </div>
@@ -396,57 +503,17 @@ function AsyncRemoteSearchShowcase() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <OptionGroup
-          ariaLabel="Async data source"
-          value={source}
-          wrap
-          options={[
-            { value: "live", label: "Live API (dummyjson.com)" },
-            { value: "local", label: "Local Simulated API" },
-          ]}
-          onValueChange={setSource}
-        />
-
-        <OptionGroup
-          ariaLabel="Pagination mode"
-          value={paginationMode}
-          wrap
-          options={[
-            { value: "load-more", label: "Load More" },
-            { value: "infinite", label: "Infinite Scroll" },
-          ]}
-          onValueChange={setPaginationMode}
-        />
-
-        <Toggle
-          variant="outline"
-          size="sm"
-          pressed={injectSearchError}
-          onPressedChange={setInjectSearchError}
-        >
-          Simulate search error
-        </Toggle>
-
-        <Toggle
-          variant="outline"
-          size="sm"
-          pressed={injectPageError}
-          onPressedChange={setInjectPageError}
-        >
-          Simulate page-2 error
-        </Toggle>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={asyncFacet.clearCache}
-        >
-          <RefreshCwIcon aria-hidden="true" data-icon="inline-start" />
-          Clear Cache
-        </Button>
-      </div>
+      <AsyncShowcaseControls
+        source={source}
+        onSourceChange={setSource}
+        paginationMode={paginationMode}
+        onPaginationModeChange={setPaginationMode}
+        injectSearchError={injectSearchError}
+        onInjectSearchErrorChange={setInjectSearchError}
+        injectPageError={injectPageError}
+        onInjectPageErrorChange={setInjectPageError}
+        onClearCache={asyncFacet.clearCache}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <FacetedFilter
@@ -472,10 +539,10 @@ function AsyncRemoteSearchShowcase() {
                   : "Deterministic local simulated catalog (45 items)."}
               </FacetedFilterDescription>
             </FacetedFilterHeader>
-            <FacetedFilterInput placeholder="Search products (e.g. phone, watch)..." />
+            <FacetedFilterInput placeholder="Search products (e.g. phone, watch)…" />
             <FacetedFilterStatus>
               {asyncFacet.isRefetching
-                ? "Refreshing results..."
+                ? "Refreshing results…"
                 : asyncFacet.totalCount !== undefined
                   ? `Showing ${asyncFacet.items.size} of ${asyncFacet.totalCount} results`
                   : null}
@@ -492,7 +559,7 @@ function AsyncRemoteSearchShowcase() {
                 </div>
               )}
             </FacetedFilterError>
-            <FacetedFilterLoading>Loading products...</FacetedFilterLoading>
+            <FacetedFilterLoading>Loading products…</FacetedFilterLoading>
             <FacetedFilterViewport className="max-h-64">
               <FacetedFilterList>
                 {(item, index) => (
@@ -562,10 +629,7 @@ function VirtualizationShowcase() {
           ariaLabel="Virtualized dataset shape"
           value={dataset}
           wrap
-          options={[
-            { value: "flat", label: "Flat (1,200)" },
-            { value: "grouped", label: "Grouped (1,000)" },
-          ]}
+          options={VIRTUAL_DATASET_OPTIONS}
           onValueChange={(picked) => {
             setDataset(picked)
             setStandaloneSelected([])
@@ -593,7 +657,7 @@ function VirtualizationShowcase() {
                 Standalone Virtualized List
               </FacetedFilterTitle>
             </FacetedFilterHeader>
-            <FacetedFilterInput placeholder="Filter 1,000+ items..." />
+            <FacetedFilterInput placeholder="Filter 1,000+ items…" />
             <VirtualFacetBody viewportClassName="h-64" />
             <FacetedFilterEmpty>No matching items.</FacetedFilterEmpty>
             <FacetedFilterFooter />
@@ -619,7 +683,7 @@ function VirtualizationShowcase() {
                 Single-scroll Drawer body with sticky SelectionCommitFooter.
               </ResponsiveFacetedFilterDescription>
             </ResponsiveFacetedFilterHeader>
-            <ResponsiveFacetedFilterInput placeholder="Filter 1,000+ items..." />
+            <ResponsiveFacetedFilterInput placeholder="Filter 1,000+ items…" />
             <VirtualFacetBody />
             <ResponsiveFacetedFilterEmpty>
               No matching items.
@@ -682,10 +746,7 @@ function SelectionBoundsShowcase() {
           ariaLabel="Selection commit mode"
           value={surfaceMode}
           wrap
-          options={[
-            { value: "immediate", label: "Immediate (FacetedFilter)" },
-            { value: "staged", label: "Staged (ResponsiveFacetedFilter)" },
-          ]}
+          options={BOUNDS_SURFACE_OPTIONS}
           onValueChange={setSurfaceMode}
         />
 
@@ -693,11 +754,7 @@ function SelectionBoundsShowcase() {
           ariaLabel="Selection bounds preset"
           value={preset}
           wrap
-          options={[
-            { value: "exact-2", label: "Exact 2 (min=2, max=2)" },
-            { value: "range-1-3", label: "Range 1–3" },
-            { value: "unbounded", label: "Unbounded" },
-          ]}
+          options={BOUNDS_PRESET_OPTIONS}
           onValueChange={(picked) => {
             setPreset(picked)
             setLastLimitNote(null)

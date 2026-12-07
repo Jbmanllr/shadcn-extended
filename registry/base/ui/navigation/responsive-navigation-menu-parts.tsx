@@ -71,7 +71,8 @@ import {
   ResponsiveSheetContentShell,
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useOverlaySlots,
+  useOverlaySlotActions,
+  useOverlaySlotElements,
   useTitleRegistry,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
@@ -388,9 +389,10 @@ export function ResponsiveNavigationMenuHeader({
   ...props
 }: ResponsiveNavigationMenuHeaderProps) {
   const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuHeader")
-  const slots = useOverlaySlots()
   const isAdapted = chrome !== null
-  const registerLeading = slots?.registerLeading
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted)
+  const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (!isAdapted || registerLeading === undefined) {
@@ -415,7 +417,11 @@ export function ResponsiveNavigationMenuHeader({
     </NavigationInsideHeaderContext>
   )
 
-  return renderInOptionalSlot(content, slots !== null, slots?.leadingSlot)
+  return renderInOptionalSlot(
+    content,
+    slotElements !== null,
+    slotElements?.leadingSlot,
+  )
 }
 
 export type ResponsiveNavigationMenuTitleProps = Omit<
@@ -431,8 +437,10 @@ export function ResponsiveNavigationMenuTitle({
   ...props
 }: ResponsiveNavigationMenuTitleProps) {
   const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuTitle")
-  const slots = useOverlaySlots()
   const insideHeader = use(NavigationInsideHeaderContext)
+  const isAdapted = chrome !== null
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted && !insideHeader)
   const generatedId = useId()
   const titleElementRef = useRef<HTMLHeadingElement | null>(null)
   const registeredTitleRef = useRef<{
@@ -442,13 +450,12 @@ export function ResponsiveNavigationMenuTitle({
   } | null>(null)
   const mergedRef = useMergedRefs<HTMLHeadingElement>(titleElementRef, ref)
 
-  const isAdapted = chrome !== null
-  const needsSlotPortal = !insideHeader && slots !== null
-  const portalTarget = needsSlotPortal ? slots.leadingSlot : null
+  const needsSlotPortal = !insideHeader && slotElements !== null
+  const portalTarget = needsSlotPortal ? slotElements.leadingSlot : null
   const baseId = id ?? generatedId
   const fallbackId = getRenderElementId(render) ?? baseId
-  const registerTitle = slots?.registerTitle
-  const registerLeading = slots?.registerLeading
+  const registerTitle = slotActions?.registerTitle
+  const registerLeading = slotActions?.registerLeading
   const isHiddenChrome = isVisuallyHiddenChrome(className, props.hidden)
 
   useIsomorphicLayoutEffect(() => {
@@ -520,7 +527,11 @@ export function ResponsiveNavigationMenuTitle({
     />
   )
 
-  return renderInOptionalSlot(content, needsSlotPortal, slots?.leadingSlot)
+  return renderInOptionalSlot(
+    content,
+    needsSlotPortal,
+    slotElements?.leadingSlot,
+  )
 }
 
 export type ResponsiveNavigationMenuDescriptionProps = Omit<
@@ -533,10 +544,11 @@ export function ResponsiveNavigationMenuDescription({
   ...props
 }: ResponsiveNavigationMenuDescriptionProps) {
   const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuDescription")
-  const slots = useOverlaySlots()
   const insideHeader = use(NavigationInsideHeaderContext)
   const isAdapted = chrome !== null
-  const registerLeading = slots?.registerLeading
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted && !insideHeader)
+  const registerLeading = slotActions?.registerLeading
   const isHiddenChrome = isVisuallyHiddenChrome(className, props.hidden)
 
   useIsomorphicLayoutEffect(() => {
@@ -565,8 +577,8 @@ export function ResponsiveNavigationMenuDescription({
 
   return renderInOptionalSlot(
     content,
-    !insideHeader && slots !== null,
-    slots?.leadingSlot,
+    !insideHeader && slotElements !== null,
+    slotElements?.leadingSlot,
   )
 }
 
@@ -575,7 +587,7 @@ export function ResponsiveNavigationMenuFooter(
   props: ResponsiveNavigationMenuFooterProps,
 ) {
   const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuFooter")
-  const slots = useOverlaySlots()
+  const slotElements = useOverlaySlotElements(chrome !== null)
 
   if (chrome === null) {
     return null
@@ -583,7 +595,11 @@ export function ResponsiveNavigationMenuFooter(
 
   const content = <ResponsiveAdaptedOverlayFooter {...chrome} {...props} />
 
-  return renderInOptionalSlot(content, slots !== null, slots?.trailingSlot)
+  return renderInOptionalSlot(
+    content,
+    slotElements !== null,
+    slotElements?.trailingSlot,
+  )
 }
 
 export interface ResponsiveNavigationMenuListProps extends Omit<
@@ -656,6 +672,7 @@ export function ResponsiveNavigationMenuList({
       <NativeNavigationMenuList
         listRef={mergedListRef}
         render={render}
+        isNested={staticCtx.isNested}
         isVertical={staticCtx.orientation === "vertical"}
         indicatorActive={indicatorActive}
         resetRestActiveBg={resetRestActiveBg}

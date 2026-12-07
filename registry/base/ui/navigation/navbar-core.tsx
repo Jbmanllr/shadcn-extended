@@ -902,20 +902,20 @@ function NavbarProviderCore({
     readonly signature: string
   }>({ active: false, signature: "" })
 
-  const scrollSnapshotRef = useRef<{
-    readonly reveal: () => void
-    readonly retract: () => void
-  } | null>(null)
-  const scrollSignatureRef = useRef("")
+  const latestScrollRef = useRef<{
+    readonly reveal: (() => void) | null
+    readonly retract: (() => void) | null
+    readonly signature: string
+  }>({ reveal: null, retract: null, signature: "" })
 
   const revealScrollAction = useCallback(() => {
-    scrollSnapshotRef.current?.reveal()
+    latestScrollRef.current.reveal?.()
   }, [])
 
   const revealAction = useCallback(() => {
-    scrollSnapshotRef.current?.reveal()
+    latestScrollRef.current.reveal?.()
     setManualRevealState((prev) => {
-      const signature = scrollSignatureRef.current
+      const { signature } = latestScrollRef.current
       return prev.active && prev.signature === signature
         ? prev
         : { active: true, signature }
@@ -924,12 +924,12 @@ function NavbarProviderCore({
 
   const retractAction = useCallback(() => {
     setManualRevealState((prev) => {
-      const signature = scrollSignatureRef.current
+      const { signature } = latestScrollRef.current
       return !prev.active && prev.signature === signature
         ? prev
         : { active: false, signature }
     })
-    scrollSnapshotRef.current?.retract()
+    latestScrollRef.current.retract?.()
   }, [])
 
   const toggleable = tier.behavior === "toggleable"
@@ -994,10 +994,6 @@ function NavbarProviderCore({
     onProgress: onScrollProgress,
   })
 
-  useIsomorphicLayoutEffect(() => {
-    scrollSnapshotRef.current = scrollSnapshot
-  }, [scrollSnapshot])
-
   const scrollSignature = getScrollSignature(
     scrollSnapshot.scrolled,
     scrollSnapshot.direction,
@@ -1027,8 +1023,12 @@ function NavbarProviderCore({
   }
 
   useIsomorphicLayoutEffect(() => {
-    scrollSignatureRef.current = scrollSignature
-  }, [scrollSignature])
+    latestScrollRef.current = {
+      reveal: scrollSnapshot.reveal,
+      retract: scrollSnapshot.retract,
+      signature: scrollSignature,
+    }
+  }, [scrollSignature, scrollSnapshot.retract, scrollSnapshot.reveal])
 
   const visualAxes = useMemo(
     () =>
@@ -1555,66 +1555,51 @@ function NavbarLandmarkShell({
     }
   }, [clearFocusWithin])
 
-  const handlePointerDownCapture = useCallback(
-    (event: PointerEvent<HTMLElement>) => {
-      focusGuard.onPointerDownCapture()
-      onPointerDownCapture?.(event)
-    },
-    [focusGuard, onPointerDownCapture],
-  )
+  const handlePointerDownCapture = (event: PointerEvent<HTMLElement>) => {
+    focusGuard.onPointerDownCapture()
+    onPointerDownCapture?.(event)
+  }
 
-  const handleKeyDownCapture = useCallback(
-    (event: KeyboardEvent<HTMLElement>) => {
-      focusGuard.onKeyDownCapture()
-      onKeyDownCapture?.(event)
-    },
-    [focusGuard, onKeyDownCapture],
-  )
+  const handleKeyDownCapture = (event: KeyboardEvent<HTMLElement>) => {
+    focusGuard.onKeyDownCapture()
+    onKeyDownCapture?.(event)
+  }
 
-  const handleFocus = useCallback(
-    (event: FocusEvent<HTMLElement>) => {
-      focusGuard.onFocus(event)
-      onFocus?.(event)
-    },
-    [focusGuard, onFocus],
-  )
+  const handleFocus = (event: FocusEvent<HTMLElement>) => {
+    focusGuard.onFocus(event)
+    onFocus?.(event)
+  }
 
-  const handleBlur = useCallback(
-    (event: FocusEvent<HTMLElement>) => {
-      focusGuard.onBlur(event)
-      onBlur?.(event)
-    },
-    [focusGuard, onBlur],
-  )
+  const handleBlur = (event: FocusEvent<HTMLElement>) => {
+    focusGuard.onBlur(event)
+    onBlur?.(event)
+  }
 
-  const state = useMemo<NavbarState>(
-    () => ({
-      edge: layout.edge,
-      orientation: layout.orientation,
-      preset: scroll.preset,
-      behavior: layout.behavior,
-      flow: layout.flow,
-      keyboardBehavior:
-        layout.edge === "bottom" ? layout.keyboardBehavior : undefined,
-      chrome: scroll.chrome,
-      fill: scroll.fill,
-      border: scroll.border,
-      shadow: scroll.shadow,
-      edgeOffset: scroll.edgeOffset,
-      density: scroll.density,
-      itemDisplay: scroll.itemDisplay,
-      railMode: layout.railMode,
-      visibility: scroll.visibility,
-      landmark: scroll.activeLandmark,
-      open: disclosure.open,
-      scrolled: scroll.scrolled,
-      retracted: scroll.retracted,
-      minimized: scroll.minimized,
-      hidden: scroll.hidden,
-      locked: scroll.locked,
-    }),
-    [disclosure.open, layout, scroll],
-  )
+  const state: NavbarState = {
+    edge: layout.edge,
+    orientation: layout.orientation,
+    preset: scroll.preset,
+    behavior: layout.behavior,
+    flow: layout.flow,
+    keyboardBehavior:
+      layout.edge === "bottom" ? layout.keyboardBehavior : undefined,
+    chrome: scroll.chrome,
+    fill: scroll.fill,
+    border: scroll.border,
+    shadow: scroll.shadow,
+    edgeOffset: scroll.edgeOffset,
+    density: scroll.density,
+    itemDisplay: scroll.itemDisplay,
+    railMode: layout.railMode,
+    visibility: scroll.visibility,
+    landmark: scroll.activeLandmark,
+    open: disclosure.open,
+    scrolled: scroll.scrolled,
+    retracted: scroll.retracted,
+    minimized: scroll.minimized,
+    hidden: scroll.hidden,
+    locked: scroll.locked,
+  }
 
   const scrollportSyncRef = useRef<{
     navEl: HTMLElement | null
@@ -1672,13 +1657,10 @@ function NavbarLandmarkShell({
     }
   }, [])
 
-  const mergedStyle = useMemo<CSSProperties>(
-    () => ({
-      ...getNavbarTrackTokenStyle(layout, inNavbarLayout),
-      ...style,
-    }),
-    [inNavbarLayout, layout, style],
-  )
+  const mergedStyle: CSSProperties = {
+    ...getNavbarTrackTokenStyle(layout, inNavbarLayout),
+    ...style,
+  }
 
   const defaultTagName: "nav" | "header" | "div" =
     layout.landmark === "navigation"

@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -94,15 +95,19 @@ import {
   useAccessibleDialogNameWarning,
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useOverlaySlots,
+  useOverlayShowCloseButton,
+  useOverlaySlotActions,
+  useOverlaySlotElements,
   useResponsiveOverlayActions,
   useResponsiveOverlayController,
   useResponsiveOverlaySurface,
-  type OverlaySlotsContextValue,
+  type OverlaySlotActionsContextValue,
+  type OverlaySlotElementsContextValue,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import { useSlotRegistrationCounter } from "@/lib/react-utils"
 import type {
@@ -134,7 +139,7 @@ const DEFAULT_ICON_MOBILE_TRIGGER_BUTTON = (
   <Button variant="outline" size="icon" />
 )
 const DEFAULT_MOBILE_TRIGGER_TOUCH_CLASS =
-  "relative any-pointer-coarse:min-h-11 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
+  "relative any-pointer-coarse:min-h-11 any-pointer-coarse:after:absolute any-pointer-coarse:after:top-1/2 any-pointer-coarse:after:left-1/2 any-pointer-coarse:after:size-full any-pointer-coarse:after:min-h-11 any-pointer-coarse:after:min-w-11 any-pointer-coarse:after:-translate-x-1/2 any-pointer-coarse:after:-translate-y-1/2 any-pointer-coarse:after:content-['']"
 
 interface ResponsiveMenubarMenuLabelContextValue {
   readonly label: string
@@ -153,40 +158,117 @@ const ResponsiveMenubarMenuLabelContext =
   )
 interface MenubarActionSheetBridgeValue {
   readonly listRuntime: ActionSheetListRuntime
-  readonly slots: OverlaySlotsContextValue
+  readonly slotElements: OverlaySlotElementsContextValue
+  readonly slotActions: OverlaySlotActionsContextValue
+  readonly showCloseButton: boolean
   readonly drilldownStore: DrilldownStore | null
 }
 
+interface MenubarActionSheetBridgeStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => MenubarActionSheetBridgeValue | null
+  readonly getServerSnapshot: () => MenubarActionSheetBridgeValue | null
+  readonly setValue: (next: MenubarActionSheetBridgeValue | null) => void
+}
+
+function getNullBridge(): MenubarActionSheetBridgeValue | null {
+  return null
+}
+
+function getUndefinedBridge():
+  MenubarActionSheetBridgeValue | null | undefined {
+  return undefined
+}
+
+function areBridgeValuesEqual(
+  a: MenubarActionSheetBridgeValue | null,
+  b: MenubarActionSheetBridgeValue | null,
+): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (a === null || b === null) {
+    return false
+  }
+  return (
+    a.listRuntime === b.listRuntime &&
+    a.slotElements === b.slotElements &&
+    a.slotActions === b.slotActions &&
+    a.showCloseButton === b.showCloseButton &&
+    a.drilldownStore === b.drilldownStore
+  )
+}
+
+function createMenubarActionSheetBridgeStore(): MenubarActionSheetBridgeStore {
+  let snapshot: MenubarActionSheetBridgeValue | null = null
+  const listeners = new Set<() => void>()
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot() {
+      return snapshot
+    },
+    getServerSnapshot: getNullBridge,
+    setValue(next) {
+      if (areBridgeValuesEqual(snapshot, next)) {
+        return
+      }
+      snapshot = next
+      for (const listener of [...listeners]) {
+        if (listeners.has(listener)) {
+          listener()
+        }
+      }
+    },
+  }
+}
+
 function MenubarActionSheetBridge({
-  onBridgeChange,
+  store,
 }: {
-  readonly onBridgeChange: (value: MenubarActionSheetBridgeValue | null) => void
+  readonly store: MenubarActionSheetBridgeStore
 }) {
   const listRuntime = use(ActionSheetListRuntimeContext)
-  const slots = useOverlaySlots()
+  const slotElements = useOverlaySlotElements()
+  const slotActions = useOverlaySlotActions()
+  const showCloseButton = useOverlayShowCloseButton()
   const drilldownStore = useOptionalDrilldownStore()
-  const onBridgeChangeRef = useRef(onBridgeChange)
 
   useIsomorphicLayoutEffect(() => {
-    onBridgeChangeRef.current = onBridgeChange
-  }, [onBridgeChange])
-
-  useIsomorphicLayoutEffect(() => {
-    if (listRuntime === null || slots === null) {
+    if (
+      listRuntime === null ||
+      slotElements === null ||
+      slotActions === null ||
+      showCloseButton === null
+    ) {
       return
     }
-    onBridgeChangeRef.current({
+    store.setValue({
       listRuntime,
-      slots,
+      slotElements,
+      slotActions,
+      showCloseButton,
       drilldownStore,
     })
-  }, [drilldownStore, listRuntime, slots])
+  }, [
+    drilldownStore,
+    listRuntime,
+    showCloseButton,
+    slotActions,
+    slotElements,
+    store,
+  ])
 
   useIsomorphicLayoutEffect(() => {
     return () => {
-      onBridgeChangeRef.current(null)
+      store.setValue(null)
     }
-  }, [])
+  }, [store])
 
   return null
 }
@@ -199,7 +281,14 @@ function MenubarPortalContextProvider({
   readonly children: ReactNode
 }) {
   return (
-    <OverlaySlotsProvider value={bridge.slots}>
+    <OverlaySlotsProvider
+      leadingSlot={bridge.slotElements.leadingSlot}
+      trailingSlot={bridge.slotElements.trailingSlot}
+      showCloseButton={bridge.showCloseButton}
+      registerTitle={bridge.slotActions.registerTitle}
+      registerLeading={bridge.slotActions.registerLeading}
+      registerTrailing={bridge.slotActions.registerTrailing}
+    >
       <ActionSheetRovingContext value={bridge.listRuntime.rovingStore}>
         <DrilldownStoreContext value={bridge.drilldownStore}>
           {children}
@@ -213,8 +302,20 @@ const ResponsiveMenubarTriggerRegistryContext = createContext<
   (() => () => void) | null
 >(null)
 const ResponsiveMenubarAdaptedHostContext = createContext<
-  MenubarActionSheetBridgeValue | null | undefined
+  MenubarActionSheetBridgeStore | undefined
 >(undefined)
+
+function useAdaptedHostBridge():
+  MenubarActionSheetBridgeValue | null | undefined {
+  const bridgeStore = use(ResponsiveMenubarAdaptedHostContext)
+  return useSyncExternalStore(
+    bridgeStore !== undefined ? bridgeStore.subscribe : subscribeNoop,
+    bridgeStore !== undefined ? bridgeStore.getSnapshot : getUndefinedBridge,
+    bridgeStore !== undefined
+      ? bridgeStore.getServerSnapshot
+      : getUndefinedBridge,
+  )
+}
 
 interface MenubarMenuOrderRegistry {
   readonly registerMarker: (id: string, marker: HTMLSpanElement | null) => void
@@ -398,7 +499,7 @@ interface ResponsiveMenubarAdaptedContainerProps extends Omit<
   readonly edge: EdgeDirection
   readonly disabled: boolean
   readonly menubarState: AdaptedMenubarRenderState
-  readonly bridge: MenubarActionSheetBridgeValue | null
+  readonly bridgeStore: MenubarActionSheetBridgeStore
   readonly className?: string | undefined
 }
 
@@ -408,7 +509,7 @@ function ResponsiveMenubarAdaptedContainer({
   edge,
   disabled,
   menubarState,
-  bridge,
+  bridgeStore,
   render,
   style,
   className,
@@ -430,6 +531,7 @@ function ResponsiveMenubarAdaptedContainer({
     runtimeHandler: (runtime: ActionSheetListRuntime, event: TEvent) => void,
     consumerHandler: ((event: TEvent) => void) | undefined,
   ) => {
+    const bridge = bridgeStore.getSnapshot()
     const listElement = bridge?.listRuntime.getListElement() ?? null
     if (
       bridge !== null &&
@@ -539,7 +641,9 @@ export interface ResponsiveMenubarProps<
   readonly actionsRef?: RefObject<ResponsiveMenubarActions | null> | undefined
   readonly modal?: ResponsiveModalProp<ResponsiveMenubarSurface> | undefined
   readonly menuLabel?: string | undefined
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly className?: string | undefined
   readonly overlayClassName?: string | undefined
   readonly drawerProps?: ResponsiveMenubarDrawerProps | undefined
@@ -560,7 +664,8 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   loopFocus = true,
   orientation,
   menuLabel = "Menu",
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   className,
   overlayClassName,
   style,
@@ -584,9 +689,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   )
   const { count: customTriggerCount, register: registerCustomTrigger } =
     useSlotRegistrationCounter()
-  const [bridge, setBridge] = useState<MenubarActionSheetBridgeValue | null>(
-    null,
-  )
+  const [bridgeStore] = useState(createMenubarActionSheetBridgeStore)
   const markersRef = useRef<Map<string, HTMLSpanElement>>(new Map())
   const slotsRef = useRef<Map<string, HTMLDivElement>>(new Map())
   const slotListenersRef = useRef<Set<() => void>>(new Set())
@@ -691,7 +794,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   const surface = resolved.surface
   const adaptedOpen = disabled ? false : controller.open
 
-  useIsomorphicLayoutEffect(() => {
+  useEffect(() => {
     if (surface === "menubar" || typeof MutationObserver === "undefined") {
       return
     }
@@ -702,7 +805,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
     const observer = new MutationObserver(() => {
       syncMenuOrder()
     })
-    observer.observe(container, { childList: true, subtree: true })
+    observer.observe(container, { childList: true })
     return () => {
       observer.disconnect()
     }
@@ -751,19 +854,17 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       : {}),
   }
 
-  const adaptedMenubarState = useMemo<AdaptedMenubarRenderState>(
-    () => ({
-      orientation: orientation ?? "horizontal",
-      modal: toBooleanModal(controller.modal),
-      hasSubmenuOpen: adaptedOpen,
-    }),
-    [adaptedOpen, controller.modal, orientation],
-  )
+  const adaptedMenubarState: AdaptedMenubarRenderState = {
+    orientation: orientation ?? "horizontal",
+    modal: toBooleanModal(controller.modal),
+    hasSubmenuOpen: adaptedOpen,
+  }
 
   const actionSheetContent = (
     <ActionSheetSurfaceContent
       ref={popupRef}
       showCloseButton={showCloseButton}
+      closeIcon={closeIcon}
       defaultAriaLabel={hasMenuLabel ? trimmedMenuLabel : undefined}
       loopFocus={loopFocus}
       componentName="ResponsiveMenubar"
@@ -775,7 +876,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       aria-labelledby={ariaLabelledBy}
       className={overlayClassName}
     >
-      <MenubarActionSheetBridge onBridgeChange={setBridge} />
+      <MenubarActionSheetBridge store={bridgeStore} />
       {orderedMenuIds.map((menuId) => (
         <MenubarMenuSlot key={menuId} id={menuId} setSlot={setMenuSlot} />
       ))}
@@ -830,14 +931,14 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
             value={registerCustomTrigger}
           >
             <ResponsiveMenubarMenuOrderContext value={menuOrderRegistry}>
-              <ResponsiveMenubarAdaptedHostContext value={bridge}>
+              <ResponsiveMenubarAdaptedHostContext value={bridgeStore}>
                 <ResponsiveMenubarAdaptedContainer
                   ref={mergedAdaptedContainerRef}
                   surface={resolved.surface}
                   edge={resolved.edge}
                   disabled={disabled}
                   menubarState={adaptedMenubarState}
-                  bridge={bridge}
+                  bridgeStore={bridgeStore}
                   style={style}
                   render={render}
                   className={className}
@@ -904,17 +1005,22 @@ export function ResponsiveMenubarMenu({
 }: ResponsiveMenubarMenuProps) {
   const surfaceState = useResponsiveOverlaySurface<ResponsiveMenubarSurface>()
   const menuContext = useOptionalResponsiveMenuStable()
-  const adaptedHost = use(ResponsiveMenubarAdaptedHostContext)
+  const adaptedHost = useAdaptedHostBridge()
   const orderRegistry = use(ResponsiveMenubarMenuOrderContext)
   const parentDisabled = useResponsiveMenuDisabled()
   const menuOrderId = useId()
   const effectiveDisabled = parentDisabled || Boolean(disabled)
   const effectiveLoopFocus = loopFocus ?? menuContext?.state.loopFocus ?? true
 
-  const menuSlot = useSyncExternalStore(
-    orderRegistry !== null ? orderRegistry.subscribe : subscribeNoop,
+  const getMenuSlotSnapshot = useCallback(
     () =>
       orderRegistry !== null ? orderRegistry.getSlotElement(menuOrderId) : null,
+    [menuOrderId, orderRegistry],
+  )
+
+  const menuSlot = useSyncExternalStore(
+    orderRegistry !== null ? orderRegistry.subscribe : subscribeNoop,
+    getMenuSlotSnapshot,
     getNullSlot,
   )
 
@@ -962,7 +1068,10 @@ export function ResponsiveMenubarMenu({
         defaultOpen={defaultOpen}
         disabled={effectiveDisabled}
         loopFocus={effectiveLoopFocus}
+        closeParentOnEsc={closeParentOnEsc}
         onOpenChange={onOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={actionsRef}
       >
         {children}
       </ActionSheetSub>
@@ -1168,6 +1277,7 @@ export function ResponsiveMenubarContent({
 
 const menubarParts = createResponsiveMenuParts({
   nativeSurface: "menubar",
+  displayNamePrefix: "ResponsiveMenubar",
   primitives: {
     Portal: MenubarPortal,
     Group: MenubarGroup,
@@ -1201,7 +1311,7 @@ function MenubarAdaptedChromePortal({
 }: {
   readonly children: ReactNode
 }) {
-  const adaptedHost = use(ResponsiveMenubarAdaptedHostContext)
+  const adaptedHost = useAdaptedHostBridge()
   if (adaptedHost === null) {
     return null
   }

@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type ComponentProps,
   type FocusEvent,
@@ -30,8 +31,10 @@ import {
 import {
   PickerShellTrigger,
   usePickerContainerActivation,
+  usePickerContainerScope,
   usePickerExternalInputTriggerGuard,
   usePickerRootIdOwner,
+  usePickerShellChrome,
 } from "@/components/ui/picker-shell"
 import {
   shouldIgnorePickerKeyEvent,
@@ -43,8 +46,8 @@ import {
 } from "@/components/ui/time-picker-base-core"
 import {
   OVERFLOW_FADE_MASK_CLASS,
+  syncScrollOverflowBatched,
   useIsActiveOption,
-  useSyncScrollOverflowOnResize,
 } from "@/components/ui/time-picker-base-items"
 import {
   DEFAULT_OPTION_SELECTOR,
@@ -53,6 +56,7 @@ import {
   createCenteredOffsetTopFocusStrategy,
   createTypeaheadMatcher,
   handleRovingKeyDown,
+  scheduleCenteredScrollBatch,
   syncScrollOverflowAttributes,
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
@@ -293,20 +297,30 @@ function isColumnOptionNonexistent(
   return sawAny
 }
 
+function handleOverflowScroll(event: UIEvent<HTMLDivElement>) {
+  syncScrollOverflowAttributes(event.currentTarget)
+}
+
 interface TimeColumnOptionProps {
   readonly id: string
   readonly slotPrefix: string
-  readonly item: ColumnOptionItem
+  readonly optionKey: string
+  readonly label: string
+  readonly disabled: boolean
+  readonly nonexistent: boolean
   readonly selected: boolean
   readonly store: ActiveOptionStore
-  readonly onPick: (item: ColumnOptionItem) => void
+  readonly onPick: (optionKey: string) => void
   readonly onFocusOption: (id: string) => void
 }
 
 const TimeColumnOption = memo(function TimeColumnOption({
   id,
   slotPrefix,
-  item,
+  optionKey,
+  label,
+  disabled,
+  nonexistent,
   selected,
   store,
   onPick,
@@ -319,30 +333,30 @@ const TimeColumnOption = memo(function TimeColumnOption({
       id={id}
       role="option"
       data-slot={`${slotPrefix}-option`}
-      data-option-key={item.key}
+      data-option-key={optionKey}
       aria-selected={selected}
-      aria-disabled={item.disabled || undefined}
+      aria-disabled={disabled || undefined}
       data-selected={selected ? "" : undefined}
       data-highlighted={isActive ? "" : undefined}
-      data-disabled={item.disabled ? "" : undefined}
-      data-dst-nonexistent={item.nonexistent ? "" : undefined}
-      tabIndex={isActive && !item.disabled ? 0 : -1}
+      data-disabled={disabled ? "" : undefined}
+      data-dst-nonexistent={nonexistent ? "" : undefined}
+      tabIndex={isActive && !disabled ? 0 : -1}
       onClick={
-        item.disabled
+        disabled
           ? undefined
           : () => {
               onFocusOption(id)
-              onPick(item)
+              onPick(optionKey)
             }
       }
       onFocus={() => {
-        if (!item.disabled) {
+        if (!disabled) {
           onFocusOption(id)
         }
       }}
       className="flex h-(--time-picker-option-height) min-w-14 shrink-0 snap-center cursor-default items-center justify-center rounded-md px-2 text-sm tabular-nums outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover aria-disabled:pointer-events-none aria-disabled:opacity-40 aria-selected:bg-primary aria-selected:font-medium aria-selected:text-primary-foreground aria-selected:hover:bg-primary aria-selected:hover:text-primary-foreground"
     >
-      {item.label}
+      {label}
     </div>
   )
 })
@@ -364,11 +378,14 @@ export function TimePickerColumnBase({
   const actions = useTimePickerActions()
   const display = useTimePickerDisplay()
   const container = useTimePickerContainer()
+  const { isContainerVisible } = usePickerContainerScope()
   const group = use(TimePickerColumnsGroupContext)
 
   const baseId = useId()
   const labelId = `${baseId}-label`
   const listRef = useRef<HTMLDivElement | null>(null)
+  const prevSelectedKeyRef = useRef<string | null | undefined>(undefined)
+  const directClickKeyRef = useRef<string | null>(null)
 
   const isVisibleColumn =
     type === "hour" ||
@@ -641,22 +658,50 @@ export function TimePickerColumnBase({
       return
     }
     const keyToCenter = selectedKey ?? targetActiveKey
-    if (keyToCenter !== null) {
-      const targetEl = scroller.querySelector<HTMLElement>(
-        `[data-option-key="${keyToCenter}"]`,
-      )
-      if (targetEl !== null) {
-        const top = computeCenterScrollTop(scroller, targetEl)
-        scroller.scrollTo({ top, behavior: "auto" })
-      }
-    }
-    syncScrollOverflowAttributes(scroller)
+    return scheduleCenteredScrollBatch(scroller, {
+      getTarget: () =>
+        keyToCenter !== null
+          ? scroller.querySelector<HTMLElement>(
+              `[data-option-key="${keyToCenter}"]`,
+            )
+          : null,
+      syncOverflow: true,
+    })
   }, [selectedKey, targetActiveKey])
 
-  usePickerContainerActivation(centerTargetOption, listRef)
+  usePickerContainerActivation(centerTargetOption, listRef, {
+    onResize: syncScrollOverflowBatched,
+    contentKey: options.length,
+  })
 
-  const getListScroller = useCallback(() => listRef.current, [])
-  useSyncScrollOverflowOnResize(getListScroller, options.length)
+  useIsomorphicLayoutEffect(() => {
+    const prevSelectedKey = prevSelectedKeyRef.current
+    prevSelectedKeyRef.current = selectedKey
+    const clickedKey = directClickKeyRef.current
+    directClickKeyRef.current = null
+
+    if (
+      prevSelectedKey === undefined ||
+      !isContainerVisible ||
+      !isVisibleColumn ||
+      selectedKey === null ||
+      selectedKey === prevSelectedKey ||
+      clickedKey === selectedKey
+    ) {
+      return
+    }
+    const scroller = listRef.current
+    if (scroller === null) {
+      return
+    }
+    return scheduleCenteredScrollBatch(scroller, {
+      getTarget: () =>
+        scroller.querySelector<HTMLElement>(
+          `[data-option-key="${selectedKey}"]`,
+        ),
+      syncOverflow: true,
+    })
+  }, [isContainerVisible, isVisibleColumn, selectedKey])
 
   const optionsByKey = useMemo(() => {
     const map = new Map<string, ColumnOptionItem>()
@@ -665,6 +710,11 @@ export function TimePickerColumnBase({
     }
     return map
   }, [options])
+
+  const optionsByKeyRef = useRef(optionsByKey)
+  useIsomorphicLayoutEffect(() => {
+    optionsByKeyRef.current = optionsByKey
+  }, [optionsByKey])
 
   const commitPick = useCallback(
     (
@@ -696,8 +746,17 @@ export function TimePickerColumnBase({
   )
 
   const handleOptionClick = useCallback(
-    (item: ColumnOptionItem) => {
-      commitPick(item, { suppressAnnouncement: false })
+    (optionKey: string) => {
+      const option = optionsByKeyRef.current.get(optionKey)
+      if (option !== undefined) {
+        directClickKeyRef.current = optionKey
+        commitPick(option, { suppressAnnouncement: false })
+        queueMicrotask(() => {
+          if (directClickKeyRef.current === optionKey) {
+            directClickKeyRef.current = null
+          }
+        })
+      }
     },
     [commitPick],
   )
@@ -709,85 +768,67 @@ export function TimePickerColumnBase({
     [store],
   )
 
-  const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-    syncScrollOverflowAttributes(event.currentTarget)
-  }, [])
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (shouldIgnorePickerKeyEvent(event)) {
+      return
+    }
+    if (event.altKey && event.key === "ArrowUp") {
+      event.preventDefault()
+      actions.requestClose()
+      return
+    }
+    if (config.disabled) {
+      return
+    }
 
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      if (shouldIgnorePickerKeyEvent(event)) {
-        return
-      }
-      if (event.altKey && event.key === "ArrowUp") {
-        event.preventDefault()
-        actions.requestClose()
-        return
-      }
-      if (config.disabled) {
-        return
-      }
-
-      handleRovingKeyDown<HTMLElement>(event, {
-        container: listRef.current,
-        store,
-        mode: "linear",
-        itemSelector: DEFAULT_OPTION_SELECTOR,
-        loop: false,
-        pageStep: 5,
-        dir: "ltr",
-        horizontalKeys: "callback",
-        onHorizontalNavigate: (delta) => {
-          group?.shiftColumn(listRef.current, delta)
-        },
-        typeahead,
-        fallbackToStoreActiveId: true,
-        focusItem: CENTERED_COLUMN_FOCUS,
-        activateOnEnter: true,
-        activateOnSpace: true,
-        onMove: (item) => {
-          const key = item.getAttribute("data-option-key")
-          if (key === null) {
+    handleRovingKeyDown<HTMLElement>(event, {
+      container: listRef.current,
+      store,
+      mode: "linear",
+      itemSelector: DEFAULT_OPTION_SELECTOR,
+      loop: false,
+      pageStep: 5,
+      dir: "ltr",
+      horizontalKeys: "callback",
+      onHorizontalNavigate: (delta) => {
+        group?.shiftColumn(listRef.current, delta)
+      },
+      typeahead,
+      fallbackToStoreActiveId: true,
+      focusItem: CENTERED_COLUMN_FOCUS,
+      activateOnEnter: true,
+      activateOnSpace: true,
+      onMove: (item) => {
+        const key = item.getAttribute("data-option-key")
+        if (key === null) {
+          return
+        }
+        const option = optionsByKey.get(key)
+        if (option !== undefined) {
+          commitPick(option, { suppressAnnouncement: true })
+        }
+      },
+      onActivate: (item, _index, key) => {
+        const optionKey = item.getAttribute("data-option-key")
+        if (optionKey !== null) {
+          const option = optionsByKey.get(optionKey)
+          if (option !== undefined) {
+            commitPick(option, { suppressAnnouncement: false })
+          }
+        }
+        if (key === "Enter" && !config.disabled && !config.readOnly) {
+          if (actions.onConfirm?.() === true) {
             return
           }
-          const option = optionsByKey.get(key)
-          if (option !== undefined) {
-            commitPick(option, { suppressAnnouncement: true })
+          if (display.mode === "staged") {
+            actions.commit()
+          } else if (container === "overlay") {
+            actions.requestClose()
           }
-        },
-        onActivate: (item, _index, key) => {
-          const optionKey = item.getAttribute("data-option-key")
-          if (optionKey !== null) {
-            const option = optionsByKey.get(optionKey)
-            if (option !== undefined) {
-              commitPick(option, { suppressAnnouncement: false })
-            }
-          }
-          if (key === "Enter" && !config.disabled && !config.readOnly) {
-            if (actions.onConfirm?.() === true) {
-              return
-            }
-            if (display.mode === "staged") {
-              actions.commit()
-            } else if (container === "overlay") {
-              actions.requestClose()
-            }
-          }
-        },
-      })
-    },
-    [
-      actions,
-      commitPick,
-      config.disabled,
-      config.readOnly,
-      container,
-      display.mode,
-      group,
-      optionsByKey,
-      store,
-      typeahead,
-    ],
-  )
+        }
+      },
+    })
+  }
 
   if (!isVisibleColumn) {
     return null
@@ -810,7 +851,7 @@ export function TimePickerColumnBase({
       data-slot={`${slotPrefix}-column`}
       data-column={type}
       className={cn(
-        "flex max-h-full min-h-0 flex-col items-center gap-1",
+        "flex max-h-full min-h-0 flex-col items-center gap-1.5",
         className,
       )}
       {...props}
@@ -833,10 +874,10 @@ export function TimePickerColumnBase({
         data-disabled={config.disabled ? "" : undefined}
         data-readonly={config.readOnly ? "" : undefined}
         tabIndex={hasEnabledOptions || config.disabled ? -1 : 0}
-        onScroll={handleScroll}
+        onScroll={handleOverflowScroll}
         onKeyDown={handleKeyDown}
         className={cn(
-          "relative flex min-h-0 flex-1 max-h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))] flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y px-2 py-1 outline-none",
+          "relative flex min-h-0 flex-1 max-h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))] flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y px-2 py-1.5 outline-none",
           "[scroll-snap-type:var(--time-picker-scroll-snap,none)] motion-reduce:[--time-picker-scroll-snap:none] motion-reduce:snap-none",
           OVERFLOW_FADE_MASK_CLASS,
           listClassName,
@@ -847,7 +888,10 @@ export function TimePickerColumnBase({
             key={item.key}
             id={resolveOptionId(item.key)}
             slotPrefix={slotPrefix}
-            item={item}
+            optionKey={item.key}
+            label={item.label}
+            disabled={item.disabled}
+            nonexistent={item.nonexistent}
             selected={selectedKey === item.key}
             store={store}
             onPick={handleOptionClick}
@@ -966,7 +1010,7 @@ export function TimePickerColumnsBase({
         aria-labelledby={ariaLabelledByProp}
         className={cn(
           "flex items-start justify-center gap-2 overflow-hidden px-3 py-2",
-          "[--time-picker-option-height:2rem] [--time-picker-fade-size:calc(var(--time-picker-option-height)*0.65)]",
+          "[--time-picker-option-height:2rem] [--time-picker-fade-size:calc(var(--time-picker-option-height)*0.85)]",
           "any-pointer-coarse:[--time-picker-option-height:2.75rem]",
           "data-[surface=drawer]:min-h-0 data-[surface=drawer]:flex-1 data-[surface=drawer]:[--time-picker-option-height:2.75rem] data-[surface=sheet]:min-h-0 data-[surface=sheet]:[--time-picker-option-height:2.75rem]",
           className,
@@ -980,6 +1024,47 @@ export function TimePickerColumnsBase({
       </div>
     </TimePickerColumnsGroupContext>
   )
+}
+
+function isSameWallTime(a: TimeParts, b: TimeParts): boolean {
+  return a.hour === b.hour && a.minute === b.minute && a.second === b.second
+}
+
+function resolveSteppedWallTime(
+  grid: TimeGrid,
+  baseParts: TimeParts | null,
+  direction: 1 | -1,
+  onResolveTypedWallTime:
+    | ((parts: TimeParts, rawText: string) => TimeParts | null | "reject")
+    | undefined,
+): TimeParts | null {
+  const firstCandidate = stepEnabledTime(grid, baseParts, direction)
+  if (firstCandidate === null) {
+    return null
+  }
+  if (onResolveTypedWallTime === undefined) {
+    return firstCandidate
+  }
+  const maxAttempts =
+    grid.hours.length * grid.minutes.length * grid.seconds.length + 1
+  let candidate: TimeParts | null = firstCandidate
+  for (
+    let attempt = 0;
+    attempt < maxAttempts && candidate !== null;
+    attempt += 1
+  ) {
+    const rawCandidate = formatTimeValue(candidate, grid.granularity)
+    const customResult = onResolveTypedWallTime(candidate, rawCandidate)
+    if (customResult !== "reject") {
+      return customResult ?? candidate
+    }
+    const nextCandidate = stepEnabledTime(grid, candidate, direction)
+    if (nextCandidate === null || isSameWallTime(nextCandidate, candidate)) {
+      return null
+    }
+    candidate = nextCandidate
+  }
+  return null
 }
 
 // ---------------------------------------------------------------------------
@@ -1039,6 +1124,13 @@ export function TimePickerInputBase({
     componentName: config.componentName,
     enabled: isExternal && trigger !== null,
   })
+  const overlayContentStore = usePickerShellChrome().meta.overlayContentStore
+  const hasOverlayContent = useSyncExternalStore(
+    overlayContentStore.subscribe,
+    overlayContentStore.getSnapshot,
+    overlayContentStore.getServerSnapshot,
+  )
+  const canOpenOverlay = isExternal && hasOverlayContent && !committed.open
 
   const overlayDraftKey =
     container === "overlay" ? (config.bound ?? "default") : null
@@ -1049,7 +1141,6 @@ export function TimePickerInputBase({
       : null,
   )
   const [localInvalid, setLocalInvalid] = useState(false)
-  const [hasExternalLabel, setHasExternalLabel] = useState(false)
   const editTextRef = useRef<string | null>(editText)
   const localInvalidRef = useRef(false)
   const lastFlushedInvalidRef = useRef<string | null>(null)
@@ -1290,24 +1381,49 @@ export function TimePickerInputBase({
     resolvedForm,
   ])
 
+  const fallbackAriaLabel =
+    ariaLabelProp === undefined && ariaLabelledByProp === undefined
+      ? config.labels.input
+      : undefined
+  const resolvedAriaLabel = ariaLabelProp ?? fallbackAriaLabel
+
   useIsomorphicLayoutEffect(() => {
-    if (
-      !isExternal ||
-      ariaLabelProp !== undefined ||
-      ariaLabelledByProp !== undefined
-    ) {
-      setHasExternalLabel(false)
+    const inputEl = inputElRef.current
+    if (inputEl === null || !isExternal) {
       return
     }
-    const inputEl = inputElRef.current
-    const labels = inputEl?.labels
+    if (ariaLabelProp !== undefined) {
+      if (inputEl.getAttribute("aria-label") !== ariaLabelProp) {
+        inputEl.setAttribute("aria-label", ariaLabelProp)
+      }
+      return
+    }
+    if (ariaLabelledByProp !== undefined) {
+      return
+    }
+    const labels = inputEl.labels
     const hasAssociated =
       labels != null &&
       Array.from(labels).some(
         (label) => (label.textContent ?? "").trim().length > 0,
       )
-    setHasExternalLabel(hasAssociated)
-  }, [ariaLabelProp, ariaLabelledByProp, isExternal, resolvedId])
+    if (hasAssociated) {
+      if (inputEl.hasAttribute("aria-label")) {
+        inputEl.removeAttribute("aria-label")
+      }
+    } else if (
+      fallbackAriaLabel !== undefined &&
+      inputEl.getAttribute("aria-label") !== fallbackAriaLabel
+    ) {
+      inputEl.setAttribute("aria-label", fallbackAriaLabel)
+    }
+  }, [
+    ariaLabelProp,
+    ariaLabelledByProp,
+    fallbackAriaLabel,
+    isExternal,
+    resolvedId,
+  ])
 
   const registerExternalFocusRef = useCallback(
     (node: HTMLInputElement | null) => {
@@ -1378,6 +1494,9 @@ export function TimePickerInputBase({
     }
 
     if (event.altKey && event.key === "ArrowDown") {
+      if (!canOpenOverlay) {
+        return
+      }
       event.preventDefault()
       if (!isDisabled && !isReadOnly) {
         flushPendingInput()
@@ -1416,10 +1535,11 @@ export function TimePickerInputBase({
             })
           : null
       const baseParts = typedBase ?? activeParts
-      const stepped = stepEnabledTime(
+      const stepped = resolveSteppedWallTime(
         config.grid,
         baseParts,
         event.key === "ArrowUp" ? 1 : -1,
+        config.onResolveTypedWallTime,
       )
       if (stepped !== null) {
         const nextCanonical = formatTimeValue(stepped, config.grid.granularity)
@@ -1506,12 +1626,6 @@ export function TimePickerInputBase({
         ? "HH:mm"
         : "hh:mm AM"
 
-  const resolvedAriaLabel =
-    ariaLabelProp ??
-    (ariaLabelledByProp === undefined && !(isExternal && hasExternalLabel)
-      ? config.labels.input
-      : undefined)
-
   const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
   const slotPrefix = config.dataSlotPrefix ?? "time-picker"
 
@@ -1544,14 +1658,14 @@ export function TimePickerInputBase({
         value={displayedText}
         disabled={isDisabled}
         readOnly={isReadOnly}
-        required={isRequired}
         data-bound={config.bound}
         data-incomplete={config.incomplete ? "" : undefined}
+        data-required={isRequired ? "" : undefined}
         aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledByProp}
         aria-invalid={isInvalid ? "true" : undefined}
         aria-required={ariaRequiredProp ?? (isRequired ? true : undefined)}
-        aria-keyshortcuts="Alt+ArrowDown"
+        aria-keyshortcuts={canOpenOverlay ? "Alt+ArrowDown" : undefined}
         onChange={handleChange}
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}

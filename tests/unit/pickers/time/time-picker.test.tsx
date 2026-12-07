@@ -66,7 +66,12 @@ describe("TimePicker Node SSR & contract", () => {
     expect(html24).not.toContain('aria-live="polite"')
 
     const html12 = renderToString(
-      <TimePicker defaultValue="14:30" locale="en-US" hourCycle={12}>
+      <TimePicker
+        name="meeting"
+        defaultValue="14:30"
+        locale="en-US"
+        hourCycle={12}
+      >
         <TimePickerTrigger>
           <TimePickerValue />
         </TimePickerTrigger>
@@ -76,6 +81,17 @@ describe("TimePicker Node SSR & contract", () => {
     expect(html12).toContain("02:30 PM")
     // Hidden proxy always keeps canonical 24h wall time regardless of hourCycle
     expect(html12).toContain('value="14:30"')
+
+    // Unowned TimePicker emits zero sr-only <input> DOM nodes
+    const unownedHtml = renderToString(
+      <TimePicker defaultValue="14:30" locale="en-US" hourCycle={12}>
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+      </TimePicker>,
+    )
+    expect(unownedHtml).toContain("02:30 PM")
+    expect(unownedHtml).not.toContain("<input")
   })
 
   it("renders empty Value as placeholder ?? null with data-placeholder", () => {
@@ -87,7 +103,17 @@ describe("TimePicker Node SSR & contract", () => {
       </TimePicker>,
     )
     expect(emptyNoPlaceholder).toContain('data-placeholder=""')
-    expect(emptyNoPlaceholder).toContain('value=""')
+    expect(emptyNoPlaceholder).not.toContain("<input")
+
+    const emptyNamed = renderToString(
+      <TimePicker name="emptyTime" defaultValue={null}>
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+      </TimePicker>,
+    )
+    expect(emptyNamed).toContain('data-placeholder=""')
+    expect(emptyNamed).toContain('value=""')
 
     const emptyWithPlaceholder = renderToString(
       <TimePicker defaultValue={null}>
@@ -600,7 +626,10 @@ describe("TimePicker Node SSR & contract", () => {
     )?.[0]
     expect(rangeMiddleSlot).toBeDefined()
     expect(rangeMiddleSlot).toContain("h-9")
-    expect(rangeMiddleSlot).toContain("bg-muted")
+    expect(rangeMiddleSlot).toContain("bg-primary/15")
+    expect(rangeMiddleSlot).toContain("border-primary/25")
+    expect(rangeMiddleSlot).toContain("text-foreground")
+    expect(rangeMiddleSlot).toContain("hover:bg-primary/20")
 
     // Coarse-pointer TimePickerInput framing (h-auto + min-h-11 + addon py-0)
     const inputHtml = renderToString(
@@ -906,5 +935,129 @@ describe("TimePicker Node SSR & contract", () => {
       expect(renderedPopups[0]).toContain("overflow-x-auto")
       expect(renderedPopups[0]).toContain("tp-fn-open")
     })
+  })
+
+  it("keeps PickerFormField as sole native required owner while role-gating aria-required on Trigger, forwarding root ARIA attributes, and preserving aria-required on Input", () => {
+    const html = renderToString(
+      <TimePicker
+        name="meeting"
+        defaultValue="09:00"
+        required
+        aria-label="Meeting time"
+        aria-describedby="meeting-hint"
+      >
+        <TimePickerTrigger data-case="default-trigger">
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerTrigger role="combobox" data-case="combobox-trigger">
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerTrigger
+          aria-required={true}
+          aria-label="Custom trigger label"
+          data-case="override-trigger"
+        >
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerInput aria-label="Meeting time input" />
+      </TimePicker>,
+    )
+
+    const defaultTriggerTag = html.match(
+      /<button[^>]*data-case="default-trigger"[^>]*>/,
+    )?.[0]
+    expect(defaultTriggerTag).toBeDefined()
+    expect(defaultTriggerTag).toContain('data-required=""')
+    expect(defaultTriggerTag).not.toContain("aria-required=")
+    expect(defaultTriggerTag).toContain('aria-label="Meeting time"')
+    expect(defaultTriggerTag).toContain('aria-describedby="meeting-hint"')
+
+    const comboboxTriggerTag = html.match(
+      /<button[^>]*data-case="combobox-trigger"[^>]*>/,
+    )?.[0]
+    expect(comboboxTriggerTag).toBeDefined()
+    expect(comboboxTriggerTag).toContain('data-required=""')
+    expect(comboboxTriggerTag).toContain('aria-required="true"')
+
+    const overrideTriggerTag = html.match(
+      /<button[^>]*data-case="override-trigger"[^>]*>/,
+    )?.[0]
+    expect(overrideTriggerTag).toBeDefined()
+    expect(overrideTriggerTag).toContain('aria-required="true"')
+    expect(overrideTriggerTag).toContain('aria-label="Custom trigger label"')
+
+    const visibleInputTag = html.match(
+      /<input[^>]*aria-label="Meeting time input"[^>]*>/,
+    )?.[0]
+    expect(visibleInputTag).toBeDefined()
+    expect(visibleInputTag).toContain('aria-required="true"')
+    expect(visibleInputTag).toContain('data-required=""')
+    expect(visibleInputTag).not.toMatch(/\srequired(?:=|[\s/>])/)
+
+    const proxyFieldTag = html.match(
+      /<input[^>]*data-slot="time-picker-field"[^>]*>/,
+    )?.[0]
+    expect(proxyFieldTag).toBeDefined()
+    expect(proxyFieldTag).toMatch(/\srequired(?:=|[\s/>])/)
+
+    // Standalone inline TimePickerPanel receives root ARIA attributes
+    const panelHtml = renderToString(
+      <TimePicker
+        defaultValue="09:00"
+        aria-label="Inline schedule time"
+        aria-labelledby="inline-heading"
+        aria-describedby="inline-hint"
+      >
+        <TimePickerPanel>
+          <TimePickerColumns />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const panelTag = panelHtml.match(
+      /<div[^>]*data-slot="time-picker-panel"[^>]*>/,
+    )?.[0]
+    expect(panelTag).toContain('aria-label="Inline schedule time"')
+    expect(panelTag).toContain('aria-labelledby="inline-heading"')
+    expect(panelTag).toContain('aria-describedby="inline-hint"')
+  })
+
+  it("gates aria-keyshortcuts=Alt+ArrowDown strictly to closed external TimePickerInput", () => {
+    const closedExternalHtml = renderToString(
+      <TimePicker defaultValue="09:00">
+        <TimePickerInput aria-label="Closed external" />
+        <TimePickerContent>
+          <TimePickerColumns />
+        </TimePickerContent>
+      </TimePicker>,
+    )
+    const closedExternalTag = closedExternalHtml.match(
+      /<input[^>]*aria-label="Closed external"[^>]*>/,
+    )?.[0]
+    expect(closedExternalTag).toContain('aria-keyshortcuts="Alt+ArrowDown"')
+
+    const openExternalHtml = renderToString(
+      <TimePicker defaultValue="09:00" defaultOpen>
+        <TimePickerInput aria-label="Open external" />
+        <TimePickerContent>
+          <TimePickerColumns />
+        </TimePickerContent>
+      </TimePicker>,
+    )
+    const openExternalTag = openExternalHtml.match(
+      /<input[^>]*aria-label="Open external"[^>]*>/,
+    )?.[0]
+    expect(openExternalTag).not.toContain("aria-keyshortcuts")
+
+    const inlineHtml = renderToString(
+      <TimePicker defaultValue="09:00">
+        <TimePickerPanel>
+          <TimePickerInput aria-label="Inline input" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const inlineTag = inlineHtml.match(
+      /<input[^>]*aria-label="Inline input"[^>]*>/,
+    )?.[0]
+    expect(inlineTag).not.toContain("aria-keyshortcuts")
   })
 })

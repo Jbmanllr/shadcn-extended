@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it } from "vitest"
 
+import { ResponsiveAlertDialogDemo } from "../../../registry/base/examples/overlays/responsive-alert-dialog-demo"
 import {
   ResponsiveAlertDialog,
   ResponsiveAlertDialogAction,
@@ -210,5 +211,30 @@ describe("ResponsiveAlertDialog SSR & manifest invariants", () => {
 
     expect(html).toContain("tracking-tight")
     expect(html).toContain("tracking-widest")
+  })
+
+  it("aligns ResponsiveAlertDialogCancel className typing and runtime with ResponsiveAlertDialogAction and updates demo copy/coverage", () => {
+    // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity on Cancel
+    const cancelClassName = (state: { readonly disabled: boolean }) =>
+      state.disabled ? "tracking-widest" : "tracking-tight"
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md">
+        <ResponsiveAlertDialog>
+          <ResponsiveAlertDialogCancel className={cancelClassName}>
+            Keep
+          </ResponsiveAlertDialogCancel>
+          <ResponsiveAlertDialogCancel disabled className={cancelClassName}>
+            Locked cancel
+          </ResponsiveAlertDialogCancel>
+        </ResponsiveAlertDialog>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain("tracking-tight")
+    expect(html).toContain("tracking-widest")
+
+    const demoHtml = renderToString(<ResponsiveAlertDialogDemo />)
+    expect(demoHtml).not.toContain("Deleting...")
+    expect(demoHtml).toContain("Compact confirm")
   })
 })

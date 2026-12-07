@@ -3,8 +3,11 @@
 import {
   createContext,
   isValidElement,
+  memo,
   use,
+  useEffect,
   useId,
+  useMemo,
   useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
@@ -22,10 +25,14 @@ import { Kbd } from "@/components/ui/kbd"
 import {
   ResponsiveCommand,
   ResponsiveCommandBody,
+  stringifyCommandItem,
   useCommandActions,
   useCommandFilter,
+  useCommandInternal,
+  useCommandItemsEmptyState,
   useCommandMeta,
   useCommandSearch,
+  useOptionalCommandInternal,
   useResponsiveCommand,
   type CommandSearchSlice,
   type ResponsiveCommandActions,
@@ -36,12 +43,14 @@ import {
   type ResponsiveCommandItems,
   type ResponsiveCommandMeta,
   type ResponsiveCommandProps,
+  type ResponsiveCommandStableActions,
   type ResponsiveCommandState,
   type ResponsiveCommandSurface,
   type UseCommandSearchOptions,
 } from "@/components/ui/responsive-command-core"
 import { Separator } from "@/components/ui/separator"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { subscribeNoop } from "@/lib/runtime-primitives"
 
 const COMMAND_INPUT_ELEMENT = <InputGroupInput />
 const COMMAND_SEPARATOR_ELEMENT = (
@@ -59,6 +68,8 @@ function getFalseServerSnapshot(): boolean {
   return false
 }
 
+const plainTextCache = new WeakMap<object, string>()
+
 function extractCommandPlainText(node: ReactNode): string {
   if (node === null || node === undefined || typeof node === "boolean") {
     return ""
@@ -67,22 +78,57 @@ function extractCommandPlainText(node: ReactNode): string {
     return String(node)
   }
   if (Array.isArray(node)) {
-    return node.map(extractCommandPlainText).join(" ").trim()
+    const cached = plainTextCache.get(node)
+    if (cached !== undefined) {
+      return cached
+    }
+    const text = node.map(extractCommandPlainText).join(" ").trim()
+    plainTextCache.set(node, text)
+    return text
   }
   if (isValidElement<{ readonly children?: ReactNode }>(node)) {
-    return extractCommandPlainText(node.props.children)
+    const cached = plainTextCache.get(node)
+    if (cached !== undefined) {
+      return cached
+    }
+    const text = extractCommandPlainText(node.props.children)
+    plainTextCache.set(node, text)
+    return text
   }
   return ""
 }
 
 const ResponsiveCommandGroupContext = createContext<string | null>(null)
+const InsideCommandCollectionContext = createContext<boolean>(false)
 
-export const ResponsiveCommandCollection = Autocomplete.Collection
-export const useCommandFilteredItems = Autocomplete.useFilteredItems
+export function ResponsiveCommandCollection({
+  children,
+}: ComponentProps<typeof Autocomplete.Collection>) {
+  return (
+    <InsideCommandCollectionContext value={true}>
+      <Autocomplete.Collection>{children}</Autocomplete.Collection>
+    </InsideCommandCollectionContext>
+  )
+}
+
+export function useCommandFilteredItems<
+  ItemValue = unknown,
+>(): readonly ItemValue[] {
+  const internal = useOptionalCommandInternal()
+  useIsomorphicLayoutEffect(() => {
+    if (internal === null) {
+      return
+    }
+    return internal.registerFilteredItemsConsumer()
+  }, [internal])
+  return Autocomplete.useFilteredItems<ItemValue>()
+}
 
 export {
   ResponsiveCommand,
   ResponsiveCommandBody,
+  useCommandActions,
+  useCommandMeta,
   useCommandSearch,
   useResponsiveCommand,
   type CommandSearchSlice,
@@ -94,20 +140,22 @@ export {
   type ResponsiveCommandItems,
   type ResponsiveCommandMeta,
   type ResponsiveCommandProps,
+  type ResponsiveCommandStableActions,
   type ResponsiveCommandState,
   type ResponsiveCommandSurface,
   type UseCommandSearchOptions,
 }
 
 function useCommandIsListEmpty(meta: ResponsiveCommandMeta): boolean {
+  const itemsEmptyState = useCommandItemsEmptyState()
   const storeIsEmpty = useSyncExternalStore(
-    meta.visibilityStore.subscribe,
+    itemsEmptyState !== undefined
+      ? subscribeNoop
+      : meta.visibilityStore.subscribe,
     meta.visibilityStore.getIsListEmpty,
     getFalseServerSnapshot,
   )
-  return meta.itemsEmptyState !== undefined
-    ? meta.itemsEmptyState
-    : storeIsEmpty
+  return itemsEmptyState !== undefined ? itemsEmptyState : storeIsEmpty
 }
 
 export interface ResponsiveCommandInputProps extends Omit<
@@ -131,8 +179,10 @@ export function ResponsiveCommandInput({
   wrapperClassName,
   placeholder,
   onKeyDown,
+  render,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
+  "aria-activedescendant": ariaActiveDescendant,
   ...props
 }: ResponsiveCommandInputProps) {
   const meta = useCommandMeta()
@@ -156,21 +206,35 @@ export function ResponsiveCommandInput({
       <InputGroup>
         <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
         <Autocomplete.Input
-          ref={mergedRef}
-          render={COMMAND_INPUT_ELEMENT}
           data-base-ui-swipe-ignore=""
+          {...props}
+          ref={mergedRef}
+          render={render ?? COMMAND_INPUT_ELEMENT}
           placeholder={placeholder}
           aria-label={
             ariaLabel ??
             (ariaLabelledBy ? undefined : (placeholder ?? "Search commands"))
           }
-          aria-labelledby={ariaLabelledBy}
+          {...(ariaLabelledBy !== undefined
+            ? { "aria-labelledby": ariaLabelledBy }
+            : {})}
+          {...(isEmpty
+            ? { "aria-activedescendant": undefined }
+            : ariaActiveDescendant !== undefined
+              ? { "aria-activedescendant": ariaActiveDescendant }
+              : {})}
           onKeyDown={(event) => {
+            const isComposing =
+              event.nativeEvent.isComposing || event.keyCode === 229
+            if (isComposing) {
+              event.preventBaseUIHandler()
+            }
             onKeyDown?.(event)
-            if (event.defaultPrevented) {
+            if (isComposing || event.defaultPrevented) {
               return
             }
-            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            if (isEmpty && event.key === "Enter") {
+              event.preventBaseUIHandler()
               return
             }
             if (
@@ -188,8 +252,6 @@ export function ResponsiveCommandInput({
             }
           }}
           className={cn("any-pointer-coarse:text-base", className)}
-          {...props}
-          {...(isEmpty ? { "aria-activedescendant": undefined } : {})}
         />
       </InputGroup>
     </div>
@@ -212,11 +274,13 @@ export interface ResponsiveCommandListProps extends Omit<
 export function ResponsiveCommandList({
   ref,
   className,
+  onPointerMove,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   ...props
 }: ResponsiveCommandListProps) {
   const meta = useCommandMeta()
+  const internal = useCommandInternal()
   const isEmpty = useCommandIsListEmpty(meta)
 
   const isLoading = useSyncExternalStore(
@@ -238,6 +302,12 @@ export function ResponsiveCommandList({
       aria-busy={isLoading ? true : undefined}
       aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : "Commands")}
       aria-labelledby={ariaLabelledBy}
+      onPointerMove={(event) => {
+        onPointerMove?.(event)
+        if (!internal.shouldHighlightItemOnHover()) {
+          event.preventBaseUIHandler()
+        }
+      }}
       className={cn(
         COMMAND_SCROLL_BODY_CLASS,
         "scroll-py-1 overflow-x-hidden outline-none data-empty:hidden",
@@ -427,7 +497,7 @@ export interface ResponsiveCommandItemProps<ItemValue = string> extends Omit<
  * applies `content-visibility: auto; contain-intrinsic-size: auto 44px` when
  * not `virtualized`.
  */
-export function ResponsiveCommandItem<ItemValue = string>({
+function ResponsiveCommandItemInner<ItemValue = string>({
   value: valueProp,
   index,
   keywords,
@@ -436,6 +506,8 @@ export function ResponsiveCommandItem<ItemValue = string>({
   disabled = false,
   forceMount = false,
   onClick,
+  onMouseMove,
+  onPointerLeave,
   className,
   children,
   ...props
@@ -443,39 +515,64 @@ export function ResponsiveCommandItem<ItemValue = string>({
   const filter = useCommandFilter()
   const actions = useCommandActions()
   const meta = useCommandMeta()
+  const internal = useCommandInternal()
   const groupId = use(ResponsiveCommandGroupContext)
+  const isInsideCollection = use(InsideCommandCollectionContext)
   const itemId = useId()
 
+  const extractedPlainText = useMemo(
+    () => (valueProp !== undefined ? "" : extractCommandPlainText(children)),
+    [children, valueProp],
+  )
+
   const resolvedValue = (
-    valueProp !== undefined ? valueProp : extractCommandPlainText(children)
+    valueProp !== undefined ? valueProp : extractedPlainText
   ) as ItemValue
 
+  const isStaticItemOutsideCollection =
+    filter.hasItemsProp &&
+    !filter.hasExternalFilteredItems &&
+    !filter.virtualized &&
+    !isInsideCollection &&
+    index === undefined
+
+  useEffect(() => {
+    if (
+      isStaticItemOutsideCollection &&
+      filter.shouldFilter &&
+      !internal.hasFilteredItemsConsumer()
+    ) {
+      internal.warnItemsWithStaticChildren()
+    }
+  }, [filter.shouldFilter, internal, isStaticItemOutsideCollection])
+
+  const needsDeclarativeFilter =
+    !filter.hasItemsProp || isStaticItemOutsideCollection
+
   const isVisible =
-    filter.hasItemsProp ||
+    !needsDeclarativeFilter ||
     forceMount ||
     !filter.shouldFilter ||
     filter.matchesItem(
-      typeof resolvedValue === "string"
-        ? resolvedValue
-        : String(resolvedValue ?? ""),
+      stringifyCommandItem(resolvedValue, filter.itemToStringValue),
       keywords,
     )
 
   useIsomorphicLayoutEffect(() => {
-    if (filter.hasItemsProp) {
+    if (!needsDeclarativeFilter) {
       return
     }
     meta.visibilityStore.setItem(itemId, groupId, isVisible)
-  }, [filter.hasItemsProp, meta.visibilityStore, itemId, groupId, isVisible])
+  }, [needsDeclarativeFilter, meta.visibilityStore, itemId, groupId, isVisible])
 
   useIsomorphicLayoutEffect(() => {
-    if (filter.hasItemsProp) {
+    if (!needsDeclarativeFilter) {
       return
     }
     return () => {
       meta.visibilityStore.deleteItem(itemId)
     }
-  }, [filter.hasItemsProp, meta.visibilityStore, itemId])
+  }, [needsDeclarativeFilter, meta.visibilityStore, itemId])
 
   if (!isVisible) {
     return null
@@ -486,9 +583,25 @@ export function ResponsiveCommandItem<ItemValue = string>({
   return (
     <Autocomplete.Item
       data-slot="responsive-command-item"
+      data-surface={meta.surface}
       value={resolvedValue}
       index={index}
       disabled={disabled}
+      onMouseMove={(event) => {
+        onMouseMove?.(event)
+        if (
+          !internal.shouldHighlightItemOnHover() &&
+          !internal.isProgrammaticHighlightSync()
+        ) {
+          event.preventBaseUIHandler()
+        }
+      }}
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event)
+        if (!internal.shouldHighlightItemOnHover()) {
+          event.preventBaseUIHandler()
+        }
+      }}
       onClick={(event) => {
         onClick?.(event)
         if (disabled || event.defaultPrevented) {
@@ -500,7 +613,7 @@ export function ResponsiveCommandItem<ItemValue = string>({
         }
       }}
       className={cn(
-        "group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         !filter.virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_44px]",
         className,
@@ -511,6 +624,10 @@ export function ResponsiveCommandItem<ItemValue = string>({
     </Autocomplete.Item>
   )
 }
+
+export const ResponsiveCommandItem = memo(
+  ResponsiveCommandItemInner,
+) as typeof ResponsiveCommandItemInner
 
 export interface ResponsiveCommandSeparatorProps extends Omit<
   ComponentProps<typeof Autocomplete.Separator>,
@@ -563,6 +680,7 @@ export function ResponsiveCommandSeparator({
 export type ResponsiveCommandShortcutProps = ComponentProps<typeof Kbd>
 
 export function ResponsiveCommandShortcut({
+  dir = "ltr",
   className,
   ...props
 }: ResponsiveCommandShortcutProps) {
@@ -575,8 +693,9 @@ export function ResponsiveCommandShortcut({
   return (
     <Kbd
       data-slot="responsive-command-shortcut"
+      dir={dir}
       className={cn(
-        "ms-auto bg-transparent tracking-widest text-muted-foreground group-data-highlighted/command-item:text-accent-foreground [@media(any-hover:none)]:hidden",
+        "ms-auto bg-transparent tracking-widest text-muted-foreground [unicode-bidi:isolate] group-data-highlighted/command-item:text-accent-foreground [@media(any-hover:none)]:hidden",
         className,
       )}
       {...props}

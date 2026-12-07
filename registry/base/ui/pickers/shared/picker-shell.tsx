@@ -6,7 +6,8 @@ import {
   isValidElement,
   use,
   useCallback,
-  useState,
+  useRef,
+  type AriaAttributes,
   type ComponentProps,
   type ComponentType,
   type ReactElement,
@@ -25,6 +26,7 @@ import {
   getPickerShellPartProps,
   isAriaInvalidActive,
   useOptionalPickerShellChrome,
+  useOptionalPickerShellOpen,
   usePickerContainerScope,
   usePickerRootIdOwner,
   usePickerShellChrome,
@@ -71,6 +73,45 @@ const PICKER_TRIGGER_BUTTON_BASE_CLASS =
   "justify-start font-normal tabular-nums"
 const PICKER_SHELL_CONTENT_BASE_CLASS =
   "w-auto gap-0 p-0 motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none"
+
+const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
+  "checkbox",
+  "columnheader",
+  "combobox",
+  "gridcell",
+  "listbox",
+  "radiogroup",
+  "rowheader",
+  "searchbox",
+  "spinbutton",
+  "switch",
+  "textbox",
+  "tree",
+  "treegrid",
+])
+
+/**
+ * WAI-ARIA 1.2 / axe-core (`aria-allowed-attr`, WCAG 4.1.2) forbids
+ * `aria-required` on `role="button"` triggers; auto-emit it only when the
+ * trigger carries a role that permits `aria-required` (native `required`
+ * lives on the committed-value `PickerFormField` proxy, and `data-required`
+ * is always stamped on the trigger). Explicit consumer `aria-required`
+ * overrides are always forwarded verbatim.
+ */
+export function resolveTriggerAriaRequired(
+  required: boolean | undefined,
+  role: string | undefined,
+  ariaRequiredProp: AriaAttributes["aria-required"],
+): AriaAttributes["aria-required"] {
+  if (ariaRequiredProp !== undefined) {
+    return ariaRequiredProp
+  }
+  return required &&
+    typeof role === "string" &&
+    ARIA_REQUIRED_ALLOWED_ROLES.has(role)
+    ? true
+    : undefined
+}
 
 /**
  * Merges a static base class string with a Base UI `className` prop without
@@ -126,6 +167,7 @@ export function PickerShellTrigger({
 
 export interface PickerTriggerButtonProps extends PickerShellTriggerProps {
   readonly skipFocusRegistration?: boolean | undefined
+  readonly required?: boolean | undefined
 }
 
 export function PickerTriggerButton({
@@ -133,7 +175,9 @@ export function PickerTriggerButton({
   render,
   nativeButton,
   disabled: disabledProp,
+  required: requiredProp,
   "aria-invalid": ariaInvalidProp,
+  "aria-required": ariaRequiredProp,
   className,
   ref,
   ...props
@@ -152,6 +196,12 @@ export function PickerTriggerButton({
   const mergedRef = useMergedRefs(registerTriggerRef, ref)
 
   const resolvedDisabled = disabledProp ?? family?.disabled
+  const resolvedRequired = Boolean(requiredProp)
+  const resolvedAriaRequired = resolveTriggerAriaRequired(
+    resolvedRequired,
+    props.role,
+    ariaRequiredProp,
+  )
   const resolvedAriaInvalid =
     ariaInvalidProp ??
     (isAriaInvalidActive(family?.ariaInvalid) ? true : undefined)
@@ -162,8 +212,10 @@ export function PickerTriggerButton({
       ref={mergedRef}
       {...getPickerShellPartProps(family, "trigger")}
       data-readonly={family?.readOnly ? "" : undefined}
+      data-required={resolvedRequired ? "" : undefined}
       data-invalid={isInvalid ? "" : undefined}
       disabled={resolvedDisabled}
+      aria-required={resolvedAriaRequired}
       aria-invalid={resolvedAriaInvalid}
       render={render ?? DEFAULT_TRIGGER_BUTTON_RENDER}
       nativeButton={nativeButton ?? (render === undefined ? true : undefined)}
@@ -190,6 +242,7 @@ export function PickerShellContent({
   const chrome = useOptionalPickerShellChrome()
   if (chrome === null)
     throw new Error("PickerShell parts must be used within a PickerShell root.")
+  const isOpen = useOptionalPickerShellOpen() ?? false
   useRegisterPickerOverlayContent()
 
   const isFnClassName = typeof className === "function"
@@ -217,10 +270,7 @@ export function PickerShellContent({
       render={resolvedRender}
       {...props}
     >
-      <PickerContainerScopeProvider
-        container="overlay"
-        isVisible={chrome.state.open}
-      >
+      <PickerContainerScopeProvider container="overlay" isVisible={isOpen}>
         {children}
       </PickerContainerScopeProvider>
     </PopoverContent>
@@ -229,6 +279,25 @@ export function PickerShellContent({
 
 export interface PickerShellPanelProps extends ComponentProps<"div"> {
   readonly dataSlot?: string | undefined
+}
+
+function syncPanelAriaAttribute(
+  element: HTMLElement | null,
+  attribute: "aria-labelledby" | "aria-describedby",
+  explicitValue: string | undefined,
+  registeredValue: string | undefined,
+): void {
+  if (element === null) return
+  const effective = explicitValue ?? registeredValue
+  if (effective !== undefined) {
+    if (element.getAttribute(attribute) !== effective) {
+      element.setAttribute(attribute, effective)
+    }
+    return
+  }
+  if (element.hasAttribute(attribute)) {
+    element.removeAttribute(attribute)
+  }
 }
 
 export function PickerShellPanel({
@@ -244,6 +313,70 @@ export function PickerShellPanel({
   const shell = useOptionalPickerShellChrome()
   const family = shell?.family
   const registerFocusTarget = family?.registerFocusTarget
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const registeredTitleIdRef = useRef<string | undefined>(undefined)
+  const registeredDescriptionIdRef = useRef<string | undefined>(undefined)
+  const explicitLabelledByRef = useRef(ariaLabelledByProp)
+  const explicitDescribedByRef = useRef(ariaDescribedByProp)
+
+  const handleTitleIdChange = useCallback((nextId: string | undefined) => {
+    registeredTitleIdRef.current = nextId
+    syncPanelAriaAttribute(
+      panelRef.current,
+      "aria-labelledby",
+      explicitLabelledByRef.current,
+      nextId,
+    )
+  }, [])
+
+  const handleDescriptionIdChange = useCallback(
+    (nextId: string | undefined) => {
+      registeredDescriptionIdRef.current = nextId
+      syncPanelAriaAttribute(
+        panelRef.current,
+        "aria-describedby",
+        explicitDescribedByRef.current,
+        nextId,
+      )
+    },
+    [],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    explicitLabelledByRef.current = ariaLabelledByProp
+    explicitDescribedByRef.current = ariaDescribedByProp
+    syncPanelAriaAttribute(
+      panelRef.current,
+      "aria-labelledby",
+      ariaLabelledByProp,
+      registeredTitleIdRef.current,
+    )
+    syncPanelAriaAttribute(
+      panelRef.current,
+      "aria-describedby",
+      ariaDescribedByProp,
+      registeredDescriptionIdRef.current,
+    )
+  }, [ariaDescribedByProp, ariaLabelledByProp])
+
+  const attachPanelRef = useCallback((node: HTMLDivElement | null) => {
+    panelRef.current = node
+    if (node !== null) {
+      syncPanelAriaAttribute(
+        node,
+        "aria-labelledby",
+        explicitLabelledByRef.current,
+        registeredTitleIdRef.current,
+      )
+      syncPanelAriaAttribute(
+        node,
+        "aria-describedby",
+        explicitDescribedByRef.current,
+        registeredDescriptionIdRef.current,
+      )
+    }
+  }, [])
+
   const registerPanelRef = useCallback(
     (node: HTMLDivElement | null) =>
       registerFocusTarget !== undefined
@@ -251,16 +384,10 @@ export function PickerShellPanel({
         : NOOP,
     [registerFocusTarget],
   )
-  const mergedRef = useMergedRefs(registerPanelRef, ref)
-  const [titleId, setTitleId] = useState<string | undefined>(undefined)
-  const [descriptionId, setDescriptionId] = useState<string | undefined>(
-    undefined,
-  )
+  const mergedRef = useMergedRefs(attachPanelRef, registerPanelRef, ref)
 
   // Never permit landmark `role="region"` on inline PickerShellPanel.
   const effectiveRole = role === "region" ? "group" : role
-  const effectiveAriaLabelledBy = ariaLabelledByProp ?? titleId
-  const effectiveAriaDescribedBy = ariaDescribedByProp ?? descriptionId
   const resolvedDataSlot =
     dataSlot ??
     (family !== undefined ? `${family.slotPrefix}-panel` : "picker-panel")
@@ -269,8 +396,8 @@ export function PickerShellPanel({
     <PickerContainerScopeProvider
       container="inline"
       isVisible
-      onTitleIdChange={setTitleId}
-      onDescriptionIdChange={setDescriptionId}
+      onTitleIdChange={handleTitleIdChange}
+      onDescriptionIdChange={handleDescriptionIdChange}
     >
       <div
         ref={mergedRef}
@@ -280,11 +407,11 @@ export function PickerShellPanel({
         data-disabled={family?.disabled ? "" : undefined}
         data-invalid={isAriaInvalidActive(family?.ariaInvalid) ? "" : undefined}
         role={effectiveRole}
-        {...(effectiveAriaLabelledBy !== undefined
-          ? { "aria-labelledby": effectiveAriaLabelledBy }
+        {...(ariaLabelledByProp !== undefined
+          ? { "aria-labelledby": ariaLabelledByProp }
           : {})}
-        {...(effectiveAriaDescribedBy !== undefined
-          ? { "aria-describedby": effectiveAriaDescribedBy }
+        {...(ariaDescribedByProp !== undefined
+          ? { "aria-describedby": ariaDescribedByProp }
           : {})}
         className={cn(
           "flex flex-col rounded-lg border border-border bg-popover text-popover-foreground",
@@ -661,14 +788,13 @@ function PickerValueFromCommit<TValue, TFormatted = NonNullable<TValue>>({
   )
 }
 
-export function PickerValue<TValue, TFormatted = NonNullable<TValue>>({
+function PickerValueResolved<TValue, TFormatted = NonNullable<TValue>>({
   value: valueProp,
-  open: openProp,
+  isOpen,
   ...props
-}: PickerValueProps<TValue, TFormatted>) {
-  const shell = useOptionalPickerShellChrome<TValue>()
-  const isOpen = openProp ?? shell?.state.open ?? false
-
+}: Omit<PickerValueProps<TValue, TFormatted>, "open"> & {
+  readonly isOpen: boolean
+}) {
   if (valueProp !== undefined) {
     return (
       <PickerValueDisplay<TValue, TFormatted>
@@ -682,6 +808,31 @@ export function PickerValue<TValue, TFormatted = NonNullable<TValue>>({
   return (
     <PickerValueFromCommit<TValue, TFormatted> isOpen={isOpen} {...props} />
   )
+}
+
+function PickerValueWithShellOpen<TValue, TFormatted = NonNullable<TValue>>(
+  props: Omit<PickerValueProps<TValue, TFormatted>, "open">,
+) {
+  const shellOpen = useOptionalPickerShellOpen()
+  return (
+    <PickerValueResolved<TValue, TFormatted>
+      isOpen={shellOpen ?? false}
+      {...props}
+    />
+  )
+}
+
+export function PickerValue<TValue, TFormatted = NonNullable<TValue>>({
+  open: openProp,
+  ...props
+}: PickerValueProps<TValue, TFormatted>) {
+  if (openProp !== undefined) {
+    return (
+      <PickerValueResolved<TValue, TFormatted> isOpen={openProp} {...props} />
+    )
+  }
+
+  return <PickerValueWithShellOpen<TValue, TFormatted> {...props} />
 }
 
 export type PickerPresetsLayout = "auto" | "side" | "bottom" | "rail" | "wrap"
@@ -850,7 +1001,6 @@ function PickerPresetButton<TValue>({
       data-slot={dataSlot}
       data-surface={activeSurface}
       data-active={isActive ? "true" : undefined}
-      data-selection-commit-discard-input=""
       variant={resolvedVariant}
       size={size ?? (isAdapted ? "default" : "sm")}
       aria-current={isActive ? "true" : undefined}
@@ -880,6 +1030,7 @@ function PickerPresetButton<TValue>({
         className,
       )}
       {...props}
+      data-selection-commit-discard-input=""
     />
   )
 }
@@ -973,8 +1124,6 @@ export function PickerNow({
   onNow,
   variant = "ghost",
   size,
-  type: typeProp,
-  render,
   disabled: disabledProp,
   onClick,
   onMouseDown,
@@ -985,12 +1134,6 @@ export function PickerNow({
   const shell = usePickerShellChrome()
   const family = shell.family
   const isAdapted = shell.state.normalizedSurface !== "native"
-  const resolvedType =
-    typeProp ??
-    (render === undefined ||
-    (isValidElement(render) && render.type === "button")
-      ? "button"
-      : undefined)
 
   return (
     <Button
@@ -999,8 +1142,6 @@ export function PickerNow({
         (family !== undefined ? `${family.slotPrefix}-now` : "picker-now")
       }
       data-surface={shell.state.surface}
-      {...(resolvedType !== undefined ? { type: resolvedType } : {})}
-      render={render}
       variant={variant}
       size={size ?? (isAdapted ? "default" : "sm")}
       disabled={
@@ -1160,6 +1301,8 @@ export {
   usePickerRootIdOwner,
   usePickerShell,
   usePickerShellChrome,
+  usePickerShellOpen,
+  useOptionalPickerShellOpen,
   useRegisterPickerOverlayContent,
   type PickerAnnouncementState,
   type PickerContainerKind,
@@ -1177,5 +1320,7 @@ export {
   type PickerShellPartKind,
   type PickerShellProps,
   type PickerShellState,
+  type PickerShellStaticState,
   type PickerShellTriggerProps,
+  type UsePickerContainerActivationOptions,
 } from "@/components/ui/picker-shell-core"

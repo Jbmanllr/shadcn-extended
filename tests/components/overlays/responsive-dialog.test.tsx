@@ -1,4 +1,4 @@
-import { createElement, useState } from "react"
+import { createElement, memo, Profiler, useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -23,12 +23,20 @@ import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { ResponsiveDialogDemo } from "../../../registry/base/examples/overlays/responsive-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
+  emulateCoarseTouch,
+  emulateReducedMotion,
   expectFocusRingUnclipped,
   nextFrames,
+  parsePx,
+  resetEmulation,
+  supportsCdp,
+  waitForSettledOpacity,
 } from "../../setup/browser-helpers"
 
 afterEach(async () => {
+  document.documentElement.dir = "ltr"
   vi.restoreAllMocks()
+  await resetEmulation()
   await page.viewport(1024, 768)
 })
 
@@ -785,9 +793,18 @@ describe("ResponsiveDialog", () => {
     const trigger = page.getByRole("button", { name: "Edit Profile" })
     await trigger.click()
 
-    const dialog = page.getByRole("dialog", { name: "Edit profile" })
+    const dialog = page.getByRole("dialog", { name: "Edit Profile" })
     await expect.element(dialog).toHaveAttribute("data-surface", "dialog")
     expect((await runAxe(document.body)).violations).toEqual([])
+
+    const nameInput = page.getByLabelText("Display name").element()
+    const emailInput = page.getByLabelText("Email address").element()
+    expect(nameInput.getAttribute("name")).toBe("name")
+    expect(nameInput.getAttribute("autocomplete")).toBe("name")
+    expect(nameInput.getAttribute("spellcheck")).toBe("false")
+    expect(emailInput.getAttribute("name")).toBe("email")
+    expect(emailInput.getAttribute("autocomplete")).toBe("email")
+    expect(emailInput.getAttribute("spellcheck")).toBe("false")
 
     // Verify scrollable body preserves focus-ring clearance (>= 3px for ring-3) on all 3 Surfaces
     const assertBodyFocusRingClearance = () => {
@@ -812,7 +829,7 @@ describe("ResponsiveDialog", () => {
     expect((await runAxe(document.body)).violations).toEqual([])
     assertBodyFocusRingClearance()
 
-    await page.getByRole("button", { name: "Save changes" }).click()
+    await page.getByRole("button", { name: "Save Changes" }).click()
     await expect.element(dialog).not.toBeInTheDocument()
   })
 
@@ -829,7 +846,7 @@ describe("ResponsiveDialog", () => {
 
     try {
       await page.getByRole("button", { name: "Edit Profile" }).click()
-      const dialog = page.getByRole("dialog", { name: "Edit profile" })
+      const dialog = page.getByRole("dialog", { name: "Edit Profile" })
       await expect.element(dialog).toHaveAttribute("data-surface", "drawer")
       await expect.element(dialog).toHaveAttribute("data-edge", "top")
 
@@ -1002,5 +1019,199 @@ describe("ResponsiveDialog", () => {
       .toBeVisible()
     await expect.element(trapDialog).not.toBeInTheDocument()
     await trapFocusView.unmount()
+  })
+
+  it("hardens unstructured dialog scroll, header pe-12, coarse 44px targets, reduced-motion backdrop, focus, and split context", async () => {
+    await page.viewport(1024, 520)
+
+    function FocusAndScrollHarness() {
+      const inputRef = useRef<HTMLInputElement | null>(null)
+      const finalFocusRef = useRef<HTMLButtonElement | null>(null)
+      return (
+        <div>
+          <Button ref={finalFocusRef} type="button">
+            Restore target
+          </Button>
+          <ResponsiveDialog
+            responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
+          >
+            <ResponsiveDialogTrigger render={<Button variant="outline" />}>
+              Open hardened dialog
+            </ResponsiveDialogTrigger>
+            <ResponsiveDialogContent
+              initialFocus={inputRef}
+              finalFocus={finalFocusRef}
+            >
+              <ResponsiveDialogHeader>
+                <ResponsiveDialogTitle>
+                  A very long ResponsiveDialog title that must clear the corner
+                  close button
+                </ResponsiveDialogTitle>
+              </ResponsiveDialogHeader>
+              <input
+                ref={inputRef}
+                aria-label="Focused dialog input"
+                defaultValue="initial"
+              />
+              <div style={{ minHeight: "1200px" }}>
+                Tall unstructured content
+              </div>
+              <ResponsiveDialogFooter showCloseButton />
+            </ResponsiveDialogContent>
+          </ResponsiveDialog>
+        </div>
+      )
+    }
+
+    const view = await render(<FocusAndScrollHarness />)
+    await page.getByRole("button", { name: "Open hardened dialog" }).click()
+    await waitForSettledOpacity('[data-slot="dialog-content"]')
+
+    const dialogEl = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-content"]',
+    )!
+    const headerEl = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-header"]',
+    )!
+    const titleEl = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-title"]',
+    )!
+    const cornerClose = dialogEl.querySelector<HTMLElement>(
+      ':scope > [data-slot="dialog-close"]',
+    )!
+    const footerClose = dialogEl.querySelector<HTMLElement>(
+      '[data-slot="dialog-footer"] [data-slot="dialog-close"]',
+    )!
+
+    // 1. initialFocus lands on inputRef
+    await expect
+      .element(page.getByLabelText("Focused dialog input"))
+      .toHaveFocus()
+
+    // 2. Unstructured dialog scrolls with overflow-y: auto & overscroll-behavior-y: contain
+    expect(getComputedStyle(dialogEl).overflowY).toBe("auto")
+    expect(getComputedStyle(dialogEl).overscrollBehaviorY).toBe("contain")
+    expect(dialogEl.scrollHeight).toBeGreaterThan(dialogEl.clientHeight)
+    dialogEl.scrollTop = 200
+    expect(dialogEl.scrollTop).toBeGreaterThan(0)
+
+    // 3. Header reserves 48px inline-end clearance (pe-12) so title clears corner close button
+    expect(headerEl.hasAttribute("data-has-close")).toBe(true)
+    expect(parsePx(getComputedStyle(headerEl).paddingRight)).toBe(48)
+    expect(titleEl.getBoundingClientRect().right).toBeLessThanOrEqual(
+      cornerClose.getBoundingClientRect().left + 1,
+    )
+
+    // 4. Coarse pointer expands stock dialog-close::after AND footer showCloseButton to >= 44x44px
+    //    and prefers-reduced-motion zeroes dialog-overlay motion
+    if (supportsCdp()) {
+      await emulateCoarseTouch(1024, 520)
+      const cornerAfter = getComputedStyle(cornerClose, "::after")
+      expect(cornerAfter.content).not.toBe("none")
+      expect(parsePx(cornerAfter.width)).toBeGreaterThanOrEqual(44)
+      expect(parsePx(cornerAfter.height)).toBeGreaterThanOrEqual(44)
+
+      const footerRect = footerClose.getBoundingClientRect()
+      expect(footerRect.height).toBeGreaterThanOrEqual(44)
+      expect(footerRect.width).toBeGreaterThanOrEqual(44)
+
+      await emulateReducedMotion("reduce")
+      const overlayEl = document.querySelector<HTMLElement>(
+        '[data-slot="dialog-overlay"]',
+      )!
+      const overlayStyle = getComputedStyle(overlayEl)
+      expect(overlayStyle.animationName).toBe("none")
+      expect(overlayStyle.animationDuration).toBe("0s")
+      expect(overlayStyle.transitionProperty).toBe("none")
+      expect(overlayStyle.transitionDuration).toBe("0s")
+      await resetEmulation()
+    }
+
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // 5. Closing via footer close restores focus to custom finalFocusRef
+    await footerClose.click()
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await expect
+      .element(page.getByRole("button", { name: "Restore target" }))
+      .toHaveFocus()
+
+    await view.unmount()
+
+    // 6. Header omits pe-12 when showCloseButton is disabled on dialog
+    const noCloseView = await render(
+      <ResponsiveDialog defaultOpen responsive="base">
+        <ResponsiveDialogContent showCloseButton={{ dialog: false }}>
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>No corner close</ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
+          <p>Body</p>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>,
+    )
+    await waitForSettledOpacity('[data-slot="dialog-content"]')
+    const noCloseHeader = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-header"]',
+    )!
+    expect(noCloseHeader.hasAttribute("data-has-close")).toBe(false)
+    expect(parsePx(getComputedStyle(noCloseHeader).paddingRight)).toBe(0)
+    await noCloseView.unmount()
+
+    // 7. Split overlay contexts isolate ResponsiveDialogContent from unrelated detached handle payload updates
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    let contentRenders = 0
+    const StaticDialogContent = memo(function StaticDialogContent() {
+      return (
+        <Profiler
+          id="dialog-content-split-context"
+          onRender={() => {
+            contentRenders += 1
+          }}
+        >
+          <ResponsiveDialogContent>
+            <ResponsiveDialogHeader>
+              <ResponsiveDialogTitle>
+                Split context dialog
+              </ResponsiveDialogTitle>
+            </ResponsiveDialogHeader>
+            <p>Static dialog content</p>
+          </ResponsiveDialogContent>
+        </Profiler>
+      )
+    })
+
+    const splitView = await render(
+      <div>
+        <ResponsiveDialogTrigger
+          handle={handle}
+          id="split-a"
+          payload={{ label: "A" }}
+          render={<Button variant="outline" />}
+        >
+          Trigger A
+        </ResponsiveDialogTrigger>
+        <ResponsiveDialogTrigger
+          handle={handle}
+          id="split-b"
+          payload={{ label: "B" }}
+          render={<Button variant="outline" />}
+        >
+          Trigger B
+        </ResponsiveDialogTrigger>
+        <ResponsiveDialog handle={handle} responsive="base">
+          <StaticDialogContent />
+        </ResponsiveDialog>
+      </div>,
+    )
+    await page.getByRole("button", { name: "Trigger A" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Split context dialog" }))
+      .toBeVisible()
+    await nextFrames(2)
+    const rendersAfterOpen = contentRenders
+    handle.openWithPayload({ label: "B" })
+    await nextFrames(2)
+    expect(contentRenders).toBe(rendersAfterOpen)
+    await splitView.unmount()
   })
 })

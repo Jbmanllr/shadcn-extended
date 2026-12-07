@@ -1,6 +1,6 @@
 "use client"
 
-import { use, useSyncExternalStore } from "react"
+import { use, useCallback, useSyncExternalStore } from "react"
 
 import {
   InputCapabilityContext,
@@ -45,15 +45,17 @@ function useBooleanMediaQuery(
   const subscribe =
     inputCapability !== undefined ? subscribeNoop : subscribeQuery
 
-  const getSnapshot = (): boolean => {
+  const getSnapshot = useCallback((): boolean => {
     if (inputCapability !== undefined) {
       return inputCapability === matchCapability
     }
     return getMediaQuerySnapshot(query, ssrInputCapability === matchCapability)
-  }
+  }, [inputCapability, matchCapability, query, ssrInputCapability])
 
-  const getServerSnapshot = (): boolean =>
-    (inputCapability ?? ssrInputCapability) === matchCapability
+  const getServerSnapshot = useCallback(
+    (): boolean => (inputCapability ?? ssrInputCapability) === matchCapability,
+    [inputCapability, matchCapability, ssrInputCapability],
+  )
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
@@ -61,7 +63,14 @@ function useBooleanMediaQuery(
 /**
  * Observes the primary pointing device's Input Capability (`"fine"` vs `"coarse"`)
  * via `(hover: hover) and (pointer: fine)`.
- * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability` during SSR.
+ *
+ * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability`
+ * during SSR. Note that `inputCapability` is a single-axis provider override
+ * (`"fine"` or `"coarse"`) applied uniformly across `useInputCapability`,
+ * `useHasCoarsePointer`, and `useHasAnyHover` (forcing coarse/hover mutually
+ * exclusive while active); without an override, live media queries on hybrid
+ * devices (such as touch laptops or tablets with a mouse) evaluate each axis
+ * independently.
  */
 export function useInputCapability(): InputCapability {
   return useBooleanMediaQuery(FINE_POINTER_QUERY, subscribeFinePointer, "fine")
@@ -71,7 +80,12 @@ export function useInputCapability(): InputCapability {
 
 /**
  * Reports whether any available pointing device is coarse (`(any-pointer: coarse)`).
- * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability` during SSR.
+ *
+ * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability`
+ * during SSR. When `inputCapability` is explicitly set on `ResponsiveProvider`,
+ * this hook resolves from that single-axis override (`true` for `"coarse"`,
+ * `false` for `"fine"`) rather than modeling hybrid devices that expose both a
+ * coarse touchscreen and a hover-capable fine pointer simultaneously.
  */
 export function useHasCoarsePointer(): boolean {
   return useBooleanMediaQuery(
@@ -83,7 +97,12 @@ export function useHasCoarsePointer(): boolean {
 
 /**
  * Reports whether any available pointing device supports hover (`(any-hover: hover)`).
- * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability` during SSR.
+ *
+ * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability`
+ * during SSR. When `inputCapability` is explicitly set on `ResponsiveProvider`,
+ * this hook resolves from that single-axis override (`true` for `"fine"`,
+ * `false` for `"coarse"`) rather than modeling hybrid devices where both
+ * `(any-pointer: coarse)` and `(any-hover: hover)` match concurrently.
  */
 export function useHasAnyHover(): boolean {
   return useBooleanMediaQuery(ANY_HOVER_QUERY, subscribeAnyHover, "fine")

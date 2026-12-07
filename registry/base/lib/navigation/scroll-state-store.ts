@@ -965,11 +965,9 @@ export function subscribeScrollProgress(
     },
   }
 
-  const unsubscribe = subscribeContainerProgress(resolved, entry)
-
-  if (options?.immediate === true) {
-    onProgress(readScrollMetrics(resolved, range))
-  }
-
-  return unsubscribe
+  return subscribeContainerProgress(
+    resolved,
+    entry,
+    options?.immediate === true,
+  )
 }

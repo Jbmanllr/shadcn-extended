@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  memo,
   use,
   useCallback,
   useId,
@@ -161,17 +162,101 @@ export interface ResponsiveSelectContentProps extends Omit<
 interface ResponsiveSelectContentSlotsContextValue {
   readonly headerSlot: HTMLDivElement | null
   readonly footerSlot: HTMLDivElement | null
+  readonly showCloseButton: boolean
   readonly registerTitle: (id?: string) => () => void
 }
 
 const ResponsiveSelectContentSlotsContext =
   createContext<ResponsiveSelectContentSlotsContextValue | null>(null)
 
+interface SelectSelectionStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly isSelected: (itemValue: unknown) => boolean
+  readonly update: (
+    value: unknown,
+    multiple: boolean,
+    isItemEqualToValue:
+      ((itemValue: unknown, value: unknown) => boolean) | undefined,
+  ) => void
+}
+
+function buildSelectionValueSet(
+  value: unknown,
+  multiple: boolean,
+  isItemEqualToValue:
+    ((itemValue: unknown, value: unknown) => boolean) | undefined,
+): ReadonlySet<unknown> | null {
+  if (!multiple || isItemEqualToValue !== undefined) {
+    return null
+  }
+  return Array.isArray(value) ? new Set<unknown>(value) : EMPTY_VALUE_SET
+}
+
+function createSelectSelectionStore(
+  initialValue: unknown,
+  initialMultiple: boolean,
+  initialIsItemEqualToValue:
+    ((itemValue: unknown, value: unknown) => boolean) | undefined,
+): SelectSelectionStore {
+  let value = initialValue
+  let multiple = initialMultiple
+  let isItemEqualToValue = initialIsItemEqualToValue
+  let valueSet = buildSelectionValueSet(
+    initialValue,
+    initialMultiple,
+    initialIsItemEqualToValue,
+  )
+  const listeners = new Set<() => void>()
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    isSelected(itemValue) {
+      if (valueSet !== null) {
+        return valueSet.has(itemValue)
+      }
+      if (multiple) {
+        return (
+          Array.isArray(value) &&
+          value.some((entry) =>
+            itemsMatch(itemValue, entry, isItemEqualToValue),
+          )
+        )
+      }
+      return itemsMatch(itemValue, value, isItemEqualToValue)
+    },
+    update(nextValue, nextMultiple, nextIsItemEqualToValue) {
+      if (
+        Object.is(value, nextValue) &&
+        multiple === nextMultiple &&
+        isItemEqualToValue === nextIsItemEqualToValue
+      ) {
+        return
+      }
+      value = nextValue
+      multiple = nextMultiple
+      isItemEqualToValue = nextIsItemEqualToValue
+      valueSet = buildSelectionValueSet(
+        nextValue,
+        nextMultiple,
+        nextIsItemEqualToValue,
+      )
+      for (const listener of listeners) {
+        listener()
+      }
+    },
+  }
+}
+
 interface AdaptedListboxContextValue {
   readonly activeOptionStore: ActiveOptionStore
+  readonly selectionStore: SelectSelectionStore
   readonly ensureValidActiveOption: (invalidId: string) => void
   readonly selectOption: (itemValue: unknown) => void
-  readonly isSelected: (itemValue: unknown) => boolean
   readonly highlightItemOnHover: boolean
 }
 
@@ -217,9 +302,11 @@ function AdaptedListbox({
   )
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Ignore React synthetic events bubbling across createPortal from
-    // ResponsiveSelectHeader/Footer or originating inside editable descendants.
+    // Ignore active IME composition, React synthetic events bubbling across
+    // createPortal from ResponsiveSelectHeader/Footer, or editable descendants.
     if (
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
       !(event.target instanceof Node) ||
       !event.currentTarget.contains(event.target) ||
       isEditableEventTarget(event.target)
@@ -395,60 +482,41 @@ export function ResponsiveSelectContent({
     [activeOptionStore, typeaheadMatcher],
   )
 
-  const selectedValueSet = useMemo<ReadonlySet<unknown> | null>(() => {
-    if (
-      !select.state.multiple ||
-      select.meta.isItemEqualToValue !== undefined
-    ) {
-      return null
-    }
-    return Array.isArray(select.state.value)
-      ? new Set<unknown>(select.state.value)
-      : EMPTY_VALUE_SET
+  const [selectionStore] = useState(() =>
+    createSelectSelectionStore(
+      select.state.value,
+      select.state.multiple,
+      select.meta.isItemEqualToValue,
+    ),
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    selectionStore.update(
+      select.state.value,
+      select.state.multiple,
+      select.meta.isItemEqualToValue,
+    )
   }, [
     select.meta.isItemEqualToValue,
     select.state.multiple,
     select.state.value,
+    selectionStore,
   ])
-
-  const isSelected = useCallback(
-    (itemValue: unknown): boolean => {
-      if (selectedValueSet !== null) {
-        return selectedValueSet.has(itemValue)
-      }
-      const current = select.state.value
-      if (select.state.multiple) {
-        return (
-          Array.isArray(current) &&
-          current.some((entry) =>
-            itemsMatch(itemValue, entry, select.meta.isItemEqualToValue),
-          )
-        )
-      }
-      return itemsMatch(itemValue, current, select.meta.isItemEqualToValue)
-    },
-    [
-      select.meta.isItemEqualToValue,
-      select.state.multiple,
-      select.state.value,
-      selectedValueSet,
-    ],
-  )
 
   const adaptedListboxContextValue = useMemo<AdaptedListboxContextValue>(
     () => ({
       activeOptionStore,
+      selectionStore,
       ensureValidActiveOption,
       selectOption: select.actions.selectOption,
-      isSelected,
       highlightItemOnHover: select.meta.highlightItemOnHover,
     }),
     [
       activeOptionStore,
       ensureValidActiveOption,
-      isSelected,
       select.actions.selectOption,
       select.meta.highlightItemOnHover,
+      selectionStore,
     ],
   )
 
@@ -457,6 +525,7 @@ export function ResponsiveSelectContent({
       headerSlot,
       footerSlot:
         select.state.surface === "select" ? nativePopupElement : footerSlot,
+      showCloseButton,
       registerTitle,
     }),
     [
@@ -465,6 +534,7 @@ export function ResponsiveSelectContent({
       nativePopupElement,
       registerTitle,
       select.state.surface,
+      showCloseButton,
     ],
   )
 
@@ -844,10 +914,25 @@ function AdaptedSelectItem<Value = unknown>({
 }: AdaptedSelectItemProps<Value>) {
   const listbox = use(AdaptedListboxContext)
   const optionId = useId()
-  const isSelected = listbox?.isSelected(value) ?? false
 
   const activeOptionStore = listbox?.activeOptionStore
+  const selectionStore = listbox?.selectionStore
   const ensureValidActiveOption = listbox?.ensureValidActiveOption
+
+  const subscribeSelection = useCallback(
+    (listener: () => void) =>
+      selectionStore ? selectionStore.subscribe(listener) : NOOP,
+    [selectionStore],
+  )
+  const getIsSelectedSnapshot = useCallback(
+    () => (selectionStore ? selectionStore.isSelected(value) : false),
+    [selectionStore, value],
+  )
+  const isSelected = useSyncExternalStore(
+    subscribeSelection,
+    getIsSelectedSnapshot,
+    getIsSelectedSnapshot,
+  )
 
   const subscribeActive = useCallback(
     (listener: () => void) =>
@@ -865,9 +950,7 @@ function AdaptedSelectItem<Value = unknown>({
     () => false,
   )
 
-  const isActiveRef = useRef(isActive)
   useIsomorphicLayoutEffect(() => {
-    isActiveRef.current = isActive
     if (isActive && isItemDisabled) {
       ensureValidActiveOption?.(optionId)
     }
@@ -875,9 +958,7 @@ function AdaptedSelectItem<Value = unknown>({
 
   useIsomorphicLayoutEffect(
     () => () => {
-      if (isActiveRef.current) {
-        ensureValidActiveOption?.(optionId)
-      }
+      ensureValidActiveOption?.(optionId)
     },
     [ensureValidActiveOption, optionId],
   )
@@ -930,7 +1011,7 @@ function AdaptedSelectItem<Value = unknown>({
       {
         id: optionId,
         role: "option",
-        "aria-selected": isSelected,
+        "aria-selected": Boolean(isSelected),
         ...(isItemDisabled ? { "aria-disabled": true } : {}),
         tabIndex: isActive && !isItemDisabled ? 0 : -1,
         onClick: handleClick,
@@ -955,6 +1036,10 @@ function AdaptedSelectItem<Value = unknown>({
     ),
   })
 }
+
+const MemoizedAdaptedSelectItem = memo(
+  AdaptedSelectItem,
+) as typeof AdaptedSelectItem
 
 export interface ResponsiveSelectItemProps<Value = unknown> extends Omit<
   ComponentProps<typeof SelectItem>,
@@ -1007,7 +1092,7 @@ export function ResponsiveSelectItem<Value = unknown>({
   }
 
   return (
-    <AdaptedSelectItem
+    <MemoizedAdaptedSelectItem
       value={value}
       label={label}
       disabled={structure.disabled || disabledProp}
@@ -1024,7 +1109,7 @@ export function ResponsiveSelectItem<Value = unknown>({
       {...(props as Omit<ComponentProps<"div">, "style">)}
     >
       {children}
-    </AdaptedSelectItem>
+    </MemoizedAdaptedSelectItem>
   )
 }
 
@@ -1117,7 +1202,11 @@ export function ResponsiveSelectHeader({
       {...props}
     >
       {structure.surface === "sheet" ? (
-        <div className="flex flex-col gap-1 pe-8">{children}</div>
+        <div
+          className={cn("flex flex-col gap-1", slots.showCloseButton && "pe-8")}
+        >
+          {children}
+        </div>
       ) : (
         children
       )}
@@ -1364,7 +1453,10 @@ export function ResponsiveSelectFooter({
   return createPortal(
     <SelectionCommitFooter
       onKeyDown={handleFooterKeyDown}
-      className={cn(isNativeSelect && "sticky bottom-0", className)}
+      className={cn(
+        isNativeSelect && "sticky bottom-0 z-10 bg-popover",
+        className,
+      )}
       {...props}
     />,
     slots.footerSlot,

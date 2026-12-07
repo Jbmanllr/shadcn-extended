@@ -3,7 +3,6 @@
 import {
   createContext,
   use,
-  useCallback,
   useMemo,
   useRef,
   type ComponentProps,
@@ -48,7 +47,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { useMergedRefs } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   resolveSurfaceEdge,
   type DrawerSwipeDirection,
@@ -58,6 +57,7 @@ import {
 } from "@/lib/responsive-engine"
 import type { ResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import {
+  isVerticalEdge,
   resolveOverlayShowCloseButton,
   useAccessibleDialogNameWarning,
   useSyncedOverlayElementIdProps,
@@ -144,90 +144,90 @@ export {
   type SyntheticOverlayChangeEventDetails,
 } from "@/lib/responsive-overlay-helpers"
 
-export interface OverlaySlotsContextValue {
+export interface OverlaySlotElementsContextValue {
   readonly leadingSlot: HTMLDivElement | null
   readonly trailingSlot: HTMLDivElement | null
-  readonly showCloseButton: boolean
+}
+
+export interface OverlaySlotActionsContextValue {
   readonly registerTitle?: ((id?: string) => () => void) | undefined
   readonly registerLeading?: (() => () => void) | undefined
   readonly registerTrailing?: (() => () => void) | undefined
 }
 
-const OverlaySlotsContext = createContext<OverlaySlotsContextValue | null>(null)
+const OverlaySlotElementsContext =
+  createContext<OverlaySlotElementsContextValue | null>(null)
+const OverlaySlotShowCloseContext = createContext<boolean | null>(null)
+const OverlaySlotActionsContext =
+  createContext<OverlaySlotActionsContextValue | null>(null)
 const OverlayShellCloseContext = createContext<boolean | null>(null)
 
-export type OverlaySlotsProviderProps =
-  | {
-      readonly value: OverlaySlotsContextValue
-      readonly children: ReactNode
-    }
-  | {
-      readonly value?: undefined
-      readonly leadingSlot?: HTMLDivElement | null | undefined
-      readonly trailingSlot?: HTMLDivElement | null | undefined
-      readonly showCloseButton?: boolean | undefined
-      readonly registerTitle?: ((id?: string) => () => void) | undefined
-      readonly registerLeading?: (() => () => void) | undefined
-      readonly registerTrailing?: (() => () => void) | undefined
-      readonly children: ReactNode
-    }
+export interface OverlaySlotsProviderProps {
+  readonly leadingSlot?: HTMLDivElement | null | undefined
+  readonly trailingSlot?: HTMLDivElement | null | undefined
+  readonly showCloseButton?: boolean | undefined
+  readonly registerTitle?: ((id?: string) => () => void) | undefined
+  readonly registerLeading?: (() => () => void) | undefined
+  readonly registerTrailing?: (() => () => void) | undefined
+  readonly children: ReactNode
+}
 
 /**
  * Shared leading/trailing portal slot and `showCloseButton` context for
  * adapted overlay containers (`ActionSheet`, `ResponsiveNavigationMenu`,
- * `ResponsiveInspector`, and `ResponsiveActionBar`).
+ * `ResponsiveInspector`, and `ResponsiveActionBar`). Splits element slots,
+ * close-button config, and stable registration actions into separate contexts
+ * so config-only and action-only readers never re-render when slot DOM nodes attach.
  */
-export function OverlaySlotsProvider(props: OverlaySlotsProviderProps) {
-  const { children } = props
-  const explicitValue = props.value
-  const leadingSlot =
-    explicitValue === undefined ? (props.leadingSlot ?? null) : null
-  const trailingSlot =
-    explicitValue === undefined ? (props.trailingSlot ?? null) : null
-  const showCloseButton =
-    explicitValue === undefined ? (props.showCloseButton ?? true) : true
-  const registerTitle =
-    explicitValue === undefined ? props.registerTitle : undefined
-  const registerLeading =
-    explicitValue === undefined ? props.registerLeading : undefined
-  const registerTrailing =
-    explicitValue === undefined ? props.registerTrailing : undefined
+export function OverlaySlotsProvider({
+  leadingSlot = null,
+  trailingSlot = null,
+  showCloseButton = true,
+  registerTitle,
+  registerLeading,
+  registerTrailing,
+  children,
+}: OverlaySlotsProviderProps) {
+  const elementsValue = useMemo<OverlaySlotElementsContextValue>(
+    () => ({ leadingSlot, trailingSlot }),
+    [leadingSlot, trailingSlot],
+  )
 
-  const memoizedValue = useMemo<OverlaySlotsContextValue>(
-    () =>
-      explicitValue ?? {
-        leadingSlot,
-        trailingSlot,
-        showCloseButton,
-        registerTitle,
-        registerLeading,
-        registerTrailing,
-      },
-    [
-      explicitValue,
-      leadingSlot,
-      registerLeading,
-      registerTitle,
-      registerTrailing,
-      showCloseButton,
-      trailingSlot,
-    ],
+  const actionsValue = useMemo<OverlaySlotActionsContextValue>(
+    () => ({ registerTitle, registerLeading, registerTrailing }),
+    [registerLeading, registerTitle, registerTrailing],
   )
 
   return (
-    <OverlaySlotsContext value={memoizedValue}>{children}</OverlaySlotsContext>
+    <OverlaySlotActionsContext value={actionsValue}>
+      <OverlaySlotShowCloseContext value={showCloseButton}>
+        <OverlaySlotElementsContext value={elementsValue}>
+          {children}
+        </OverlaySlotElementsContext>
+      </OverlaySlotShowCloseContext>
+    </OverlaySlotActionsContext>
   )
 }
 
-export function useOverlaySlots(): OverlaySlotsContextValue | null {
-  return use(OverlaySlotsContext)
+export function useOverlaySlotElements(
+  enabled = true,
+): OverlaySlotElementsContextValue | null {
+  return enabled ? use(OverlaySlotElementsContext) : null
+}
+
+export function useOverlayShowCloseButton(): boolean | null {
+  return use(OverlaySlotShowCloseContext)
+}
+
+export function useOverlaySlotActions(): OverlaySlotActionsContextValue | null {
+  return use(OverlaySlotActionsContext)
 }
 
 export function useResolvedAdaptedEdge(
   surface: "drawer" | "sheet",
   edge: EdgeDirection | undefined,
 ): EdgeDirection {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   return resolveSurfaceEdge(surface, edge, defaultEdge)
 }
 
@@ -382,6 +382,7 @@ export function ResponsiveDrawerContentShell({
         finalFocus={resolvedFinalFocus}
         className={cn(
           "motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none motion-reduce:data-ending-style:duration-0",
+          "[&>[data-slot=drawer-swipe-handle]]:after:bg-muted-foreground/25",
           "data-[edge=bottom]:data-snap-points:pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
           "data-[edge=top]:data-snap-points:pt-[max(0px,calc(-1*var(--drawer-snap-point-offset,0px)-var(--drawer-swipe-movement-y,0px)))]",
           className,
@@ -465,7 +466,13 @@ export function ResponsiveOverlayCloseButton({
   )
   const content = children ?? (
     <>
-      {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
+      {closeIcon !== undefined ? (
+        <span aria-hidden="true" className="contents">
+          {closeIcon}
+        </span>
+      ) : (
+        DEFAULT_OVERLAY_CLOSE_ICON
+      )}
       <span className="sr-only">Close</span>
     </>
   )
@@ -599,11 +606,6 @@ export function ResponsiveSheetContentShell({
     componentName,
   })
 
-  const getTriggerElement = useCallback(
-    () => resolveOverlayDismissTriggerElement(overlayActions?.meta),
-    [overlayActions],
-  )
-
   useTrapFocusOutsideDismiss({
     open: resolvedOpen,
     modal: resolvedModal,
@@ -611,7 +613,9 @@ export function ResponsiveSheetContentShell({
     disablePointerDismissal: resolvedDisablePointerDismissal,
     onOpenChange:
       sheetDismissContext?.onOpenChange ?? overlayActions?.actions.onOpenChange,
-    getTriggerElement,
+    handle: overlayActions?.meta.handle,
+    getTriggerElement: () =>
+      resolveOverlayDismissTriggerElement(overlayActions?.meta),
   })
 
   return (
@@ -888,7 +892,7 @@ export function ResponsiveAdaptedOverlayHeader({
   readonly clearCloseButton?: boolean | undefined
 }) {
   const resolvedEdge = useResolvedAdaptedEdge(surface, edge)
-  const slots = useOverlaySlots()
+  const slotsShowClose = useOverlayShowCloseButton()
   const shellHasClose = use(OverlayShellCloseContext)
   const hasExplicitDataAttr = Object.hasOwn(props, "data-has-close")
   const explicitDataHasClose = (
@@ -902,14 +906,22 @@ export function ResponsiveAdaptedOverlayHeader({
           explicitDataHasClose !== false &&
           explicitDataHasClose !== "false"
         : surface === "sheet"
-          ? (slots?.showCloseButton ?? shellHasClose ?? false)
+          ? (slotsShowClose ?? shellHasClose ?? false)
           : (shellHasClose ?? false)
+
+  const drawerCloseClearanceClass = !hasClose
+    ? undefined
+    : isVerticalEdge(resolvedEdge)
+      ? "px-12"
+      : resolvedEdge === "left"
+        ? "pe-14"
+        : OVERLAY_CLOSE_CLEARANCE_CLASS
 
   return surface === "drawer" ? (
     <DrawerHeader
       data-surface="drawer"
       data-edge={resolvedEdge}
-      className={cn(hasClose && OVERLAY_CLOSE_CLEARANCE_CLASS, className)}
+      className={cn("md:text-start", drawerCloseClearanceClass, className)}
       {...props}
       data-has-close={hasClose ? "" : undefined}
     />
@@ -1039,6 +1051,23 @@ export function ResponsiveAdaptedOverlayDescription({
   )
 }
 
+const OVERLAY_FOOTER_CLOSE_BUTTON_CLASS =
+  "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
+
+export function ResponsiveOverlayFooterCloseButton({
+  className,
+  variant = "outline",
+  ...props
+}: ComponentProps<typeof Button>) {
+  return (
+    <Button
+      variant={variant}
+      className={cn(OVERLAY_FOOTER_CLOSE_BUTTON_CLASS, className)}
+      {...props}
+    />
+  )
+}
+
 export function ResponsiveAdaptedOverlayFooter({
   surface,
   edge,
@@ -1061,7 +1090,9 @@ export function ResponsiveAdaptedOverlayFooter({
     >
       {children}
       {showCloseButton ? (
-        <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>
+        <DrawerClose render={<ResponsiveOverlayFooterCloseButton />}>
+          Close
+        </DrawerClose>
       ) : null}
     </DrawerFooter>
   ) : (
@@ -1073,7 +1104,9 @@ export function ResponsiveAdaptedOverlayFooter({
     >
       {children}
       {showCloseButton ? (
-        <SheetClose render={<Button variant="outline" />}>Close</SheetClose>
+        <SheetClose render={<ResponsiveOverlayFooterCloseButton />}>
+          Close
+        </SheetClose>
       ) : null}
     </SheetFooter>
   )

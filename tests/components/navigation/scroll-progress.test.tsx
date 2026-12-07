@@ -15,7 +15,14 @@ import {
 
 import { ScrollProgressDemo } from "../../../registry/base/examples/navigation/scroll-progress-demo"
 import { runAxe } from "../../setup/axe"
-import { nextFrames } from "../../setup/browser-helpers"
+import {
+  emulateCoarseTouch,
+  emulateSafeAreaInsets,
+  nextFrames,
+  parsePx,
+  resetEmulation,
+  scrollWindowTo,
+} from "../../setup/browser-helpers"
 
 function ScopedScrollHarness({ onRender }: { readonly onRender: () => void }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -138,7 +145,7 @@ describe("ScrollProgress browser behavior", () => {
     expect(axeResult.violations).toEqual([])
   })
 
-  it("renders ScrollProgressDemo cleanly with interactive edge switching and zero axe violations", async () => {
+  it("renders ScrollProgressDemo cleanly with interactive edge switching, semantics, custom range, custom format, onProgress telemetry, and zero axe violations", async () => {
     await page.viewport(1024, 768)
     await render(
       <main className="p-6">
@@ -150,7 +157,10 @@ describe("ScrollProgress browser behavior", () => {
     const scroller = page
       .getByRole("region", { name: "Scrollable reading preview" })
       .element()
-    scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight
+    const maxScroll = scroller.scrollHeight - scroller.clientHeight
+    expect(maxScroll).toBeGreaterThan(100)
+
+    scroller.scrollTop = maxScroll
     scroller.dispatchEvent(new Event("scroll"))
     await nextFrames(2)
 
@@ -159,14 +169,59 @@ describe("ScrollProgress browser behavior", () => {
     )!
     expect(valueEl.textContent).toBe("100%")
 
-    // Switch edge in demo to right and bottom
-    await page.getByRole("button", { name: "right" }).click()
+    // onProgress callback telemetry updates imperatively
+    const telemetryEl = document.querySelector<HTMLElement>(
+      '[data-slot="scroll-progress-demo-telemetry"]',
+    )!
+    expect(telemetryEl.textContent).toContain("100%")
+
+    // Switch through all remaining edges (bottom, left, right)
+    for (const edge of ["bottom", "left", "right"] as const) {
+      await page.getByRole("button", { name: edge, exact: true }).click()
+      await nextFrames(2)
+      expect(
+        document
+          .querySelector('[data-slot="scroll-progress-bar"]')
+          ?.getAttribute("data-edge"),
+      ).toBe(edge)
+    }
+
+    // Switch presentation from explicit progressbar to decorative (role="presentation" aria-hidden="true")
+    expect(
+      document
+        .querySelector('[data-slot="scroll-progress-bar"]')
+        ?.getAttribute("role"),
+    ).toBe("progressbar")
+    await page.getByRole("button", { name: "Decorative" }).click()
+    await nextFrames(2)
+    const decorativeBar = document.querySelector(
+      '[data-slot="scroll-progress-bar"]',
+    )
+    expect(decorativeBar?.getAttribute("role")).toBe("presentation")
+    expect(decorativeBar?.getAttribute("aria-hidden")).toBe("true")
+    await page.getByRole("button", { name: "Progressbar" }).click()
     await nextFrames(2)
     expect(
       document
         .querySelector('[data-slot="scroll-progress-bar"]')
-        ?.getAttribute("data-edge"),
-    ).toBe("right")
+        ?.getAttribute("role"),
+    ).toBe("progressbar")
+
+    // Switch format while scrolled to bottom: updates cleanly to custom chapter readout
+    await page.getByRole("button", { name: "Chapters" }).click()
+    await nextFrames(2)
+    expect(valueEl.textContent).toBe("4/4")
+    await page.getByRole("button", { name: "Percent" }).click()
+    await nextFrames(2)
+    expect(valueEl.textContent).toBe("100%")
+
+    // Switch scroll range to custom Intro (0..160px) while scrolled partway
+    scroller.scrollTop = 80
+    scroller.dispatchEvent(new Event("scroll"))
+    await nextFrames(2)
+    await page.getByRole("button", { name: "0–160px" }).click()
+    await nextFrames(2)
+    expect(valueEl.textContent).toBe("50%")
 
     const axeResult = await runAxe(document.body)
     expect(axeResult.violations).toEqual([])
@@ -665,6 +720,383 @@ describe("ScrollProgress browser behavior", () => {
       const axeResult = await runAxe(document.body)
       expect(axeResult.violations).toEqual([])
     } finally {
+      await view.unmount()
+    }
+  })
+
+  it("updates ScrollProgressValue cleanly when format changes on an already-scrolled container without flashing zero-progress text", async () => {
+    await page.viewport(1024, 768)
+
+    function DynamicFormatHarness() {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      const [mode, setMode] = useState<"percent" | "steps">("percent")
+      const format =
+        mode === "steps"
+          ? (p: number) => `Step ${Math.round(p * 10)}`
+          : undefined
+
+      return (
+        <main className="flex flex-col gap-3 p-4">
+          <button
+            type="button"
+            onClick={() =>
+              setMode((current) =>
+                current === "percent" ? "steps" : "percent",
+              )
+            }
+          >
+            Switch format
+          </button>
+          <ScrollProgress container={containerRef}>
+            <ScrollProgressValue
+              format={format}
+              data-testid="dynamic-format-value"
+            />
+            <div
+              ref={containerRef}
+              data-testid="dynamic-format-scroller"
+              className="h-40 overflow-y-auto border"
+            >
+              <div className="h-[560px]" />
+            </div>
+          </ScrollProgress>
+        </main>
+      )
+    }
+
+    const view = await render(<DynamicFormatHarness />)
+    try {
+      await nextFrames(2)
+      const scroller = document.querySelector<HTMLDivElement>(
+        '[data-testid="dynamic-format-scroller"]',
+      )!
+      const valueEl = document.querySelector<HTMLElement>(
+        '[data-testid="dynamic-format-value"]',
+      )!
+
+      // Scroll to 50% (200 / 400)
+      scroller.scrollTop = 200
+      scroller.dispatchEvent(new Event("scroll"))
+      await nextFrames(2)
+      expect(valueEl.textContent).toBe("50%")
+
+      const observedTexts: string[] = []
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.oldValue !== null) {
+            observedTexts.push(record.oldValue)
+          }
+          for (const node of record.addedNodes) {
+            observedTexts.push(node.textContent ?? "")
+          }
+          for (const node of record.removedNodes) {
+            observedTexts.push(node.textContent ?? "")
+          }
+        }
+      })
+      observer.observe(valueEl, {
+        characterData: true,
+        characterDataOldValue: true,
+        childList: true,
+        subtree: true,
+      })
+
+      try {
+        await page.getByRole("button", { name: "Switch format" }).click()
+        await nextFrames(2)
+
+        expect(valueEl.textContent).toBe("Step 5")
+        expect(observedTexts).not.toContain("Step 0")
+        expect(observedTexts).not.toContain("0%")
+      } finally {
+        observer.disconnect()
+      }
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("caches ScrollProgressSegments fill elements once on mount without double DOM queries", async () => {
+    await page.viewport(1024, 768)
+    const originalQsa = Element.prototype.querySelectorAll
+    let segmentQueryCount = 0
+    const qsaSpy = vi
+      .spyOn(Element.prototype, "querySelectorAll")
+      .mockImplementation(function (this: Element, selectors: string) {
+        if (selectors === '[data-slot="scroll-progress-segment-indicator"]') {
+          segmentQueryCount += 1
+        }
+        return originalQsa.call(this, selectors)
+      })
+
+    function SegmentsCacheHarness() {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      return (
+        <main className="p-4">
+          <ScrollProgress container={containerRef}>
+            <ScrollProgressSegments
+              segments={4}
+              position="static"
+              data-testid="cached-segments"
+            />
+            <div
+              ref={containerRef}
+              data-testid="cached-segments-scroller"
+              className="h-40 overflow-y-auto border"
+            >
+              <div className="h-[560px]" />
+            </div>
+          </ScrollProgress>
+        </main>
+      )
+    }
+
+    const view = await render(<SegmentsCacheHarness />)
+    try {
+      await nextFrames(2)
+      expect(segmentQueryCount).toBe(1)
+
+      const scroller = document.querySelector<HTMLDivElement>(
+        '[data-testid="cached-segments-scroller"]',
+      )!
+      scroller.scrollTop = 200
+      scroller.dispatchEvent(new Event("scroll"))
+      await nextFrames(2)
+
+      // Zero extra DOM queries during scroll
+      expect(segmentQueryCount).toBe(1)
+    } finally {
+      qsaSpy.mockRestore()
+      await view.unmount()
+    }
+  })
+
+  it("exposes >= 44x44px coarse-pointer hit area and touch-action: manipulation on interactive small ScrollProgressRing without altering visual diameter", async () => {
+    let clicks = 0
+    const view = await render(
+      <main className="flex items-center gap-6 p-12">
+        <ScrollProgressRing
+          size="sm"
+          onClick={() => {
+            clicks += 1
+          }}
+          data-testid="coarse-small-ring"
+          aria-label="Scroll to top"
+        >
+          Top
+        </ScrollProgressRing>
+        <ScrollProgressRing
+          size="sm"
+          data-testid="passive-small-ring"
+          aria-label="Passive reading progress"
+        >
+          <ScrollProgressValue />
+        </ScrollProgressRing>
+      </main>,
+    )
+
+    try {
+      await page.viewport(1024, 768)
+      await nextFrames(2)
+
+      const ringEl = document.querySelector<HTMLElement>(
+        '[data-testid="coarse-small-ring"]',
+      )!
+      const passiveEl = document.querySelector<HTMLElement>(
+        '[data-testid="passive-small-ring"]',
+      )!
+
+      expect(getComputedStyle(ringEl).touchAction).toBe("manipulation")
+      expect(getComputedStyle(passiveEl).pointerEvents).toBe("none")
+
+      // Visual ring stays compact 36x36px (size-9)
+      const fineRect = ringEl.getBoundingClientRect()
+      expect(Math.round(fineRect.width)).toBe(36)
+      expect(Math.round(fineRect.height)).toBe(36)
+
+      const hasCdp = await emulateCoarseTouch(390, 844)
+      if (hasCdp) {
+        expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
+
+        // Visual diameter stays 36x36px while ::after expands to >= 44x44px
+        const coarseRect = ringEl.getBoundingClientRect()
+        expect(Math.round(coarseRect.width)).toBe(36)
+        expect(Math.round(coarseRect.height)).toBe(36)
+
+        const afterStyle = getComputedStyle(ringEl, "::after")
+        expect(afterStyle.position).toBe("absolute")
+        expect(parsePx(afterStyle.width)).toBeGreaterThanOrEqual(44)
+        expect(parsePx(afterStyle.height)).toBeGreaterThanOrEqual(44)
+
+        // Hit-testing outside the 36px visual ring but inside the 44px ::after band hits the button
+        const hitOutsideVisualBox = document.elementFromPoint(
+          coarseRect.left - 3,
+          coarseRect.top + coarseRect.height / 2,
+        )
+        expect(hitOutsideVisualBox).toBe(ringEl)
+
+        // Passive ring keeps ::after inactive
+        expect(getComputedStyle(passiveEl, "::after").content).toBe("none")
+
+        await page.getByTestId("coarse-small-ring").click()
+        expect(clicks).toBe(1)
+      }
+    } finally {
+      await resetEmulation()
+      await view.unmount()
+    }
+  })
+
+  it("offsets fixed ScrollProgressBar and ScrollProgressSegments by env(safe-area-inset-*) per edge while honoring className overrides", async () => {
+    const view = await render(
+      <main>
+        <ScrollProgressBar edge="top" position="fixed" data-testid="sa-top" />
+        <ScrollProgressBar
+          edge="bottom"
+          position="fixed"
+          data-testid="sa-bottom"
+        />
+        <ScrollProgressBar edge="left" position="fixed" data-testid="sa-left" />
+        <ScrollProgressBar
+          edge="right"
+          position="fixed"
+          data-testid="sa-right"
+        />
+        <ScrollProgressBar
+          edge="top"
+          position="fixed"
+          className="top-14"
+          data-testid="sa-top-override"
+        />
+        <ScrollProgressSegments
+          edge="bottom"
+          position="fixed"
+          segments={4}
+          data-testid="sa-seg-bottom"
+        />
+      </main>,
+    )
+
+    try {
+      await page.viewport(390, 844)
+      const hasCdp = await emulateSafeAreaInsets({
+        top: 44,
+        right: 20,
+        bottom: 34,
+        left: 20,
+      })
+      if (hasCdp) {
+        const topEl = document.querySelector<HTMLElement>(
+          '[data-testid="sa-top"]',
+        )!
+        const bottomEl = document.querySelector<HTMLElement>(
+          '[data-testid="sa-bottom"]',
+        )!
+        const leftEl = document.querySelector<HTMLElement>(
+          '[data-testid="sa-left"]',
+        )!
+        const rightEl = document.querySelector<HTMLElement>(
+          '[data-testid="sa-right"]',
+        )!
+        const overrideEl = document.querySelector<HTMLElement>(
+          '[data-testid="sa-top-override"]',
+        )!
+        const segBottomEl = document.querySelector<HTMLElement>(
+          '[data-testid="sa-seg-bottom"]',
+        )!
+
+        expect(parsePx(getComputedStyle(topEl).top)).toBe(44)
+        expect(parsePx(getComputedStyle(topEl).left)).toBe(20)
+        expect(parsePx(getComputedStyle(topEl).right)).toBe(20)
+
+        expect(parsePx(getComputedStyle(bottomEl).bottom)).toBe(34)
+        expect(parsePx(getComputedStyle(bottomEl).left)).toBe(20)
+        expect(parsePx(getComputedStyle(bottomEl).right)).toBe(20)
+
+        expect(parsePx(getComputedStyle(leftEl).left)).toBe(20)
+        expect(parsePx(getComputedStyle(leftEl).top)).toBe(44)
+        expect(parsePx(getComputedStyle(leftEl).bottom)).toBe(34)
+
+        expect(parsePx(getComputedStyle(rightEl).right)).toBe(20)
+        expect(parsePx(getComputedStyle(rightEl).top)).toBe(44)
+        expect(parsePx(getComputedStyle(rightEl).bottom)).toBe(34)
+
+        // Consumer className="top-14" (56px) overrides safe-area-inset-top (44px)
+        expect(parsePx(getComputedStyle(overrideEl).top)).toBe(56)
+
+        // Fixed ScrollProgressSegments shares the same safe-area inset offsets
+        expect(parsePx(getComputedStyle(segBottomEl).bottom)).toBe(34)
+        expect(parsePx(getComputedStyle(segBottomEl).left)).toBe(20)
+        expect(parsePx(getComputedStyle(segBottomEl).right)).toBe(20)
+      }
+    } finally {
+      await resetEmulation()
+      await view.unmount()
+    }
+  })
+
+  it("recalculates window-scoped ScrollProgress immediately when document.body grows under a height:100% document root", async () => {
+    await page.viewport(1024, 600)
+    const prevHtmlHeight = document.documentElement.style.height
+    document.documentElement.style.height = "100%"
+
+    function WindowBodyGrowthHarness() {
+      const [expanded, setExpanded] = useState(false)
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="grow-window-body"
+            onClick={() => setExpanded(true)}
+            className="fixed top-2 left-2 z-50"
+          >
+            Expand body
+          </button>
+          <ScrollProgress>
+            <ScrollProgressBar
+              position="fixed"
+              data-testid="window-growth-bar"
+              aria-label="Window document progress"
+            />
+            <ScrollProgressValue
+              data-testid="window-growth-value"
+              className="fixed top-2 right-2 z-50"
+            />
+          </ScrollProgress>
+          <div style={{ height: 1200 }} />
+          {expanded ? <div style={{ height: 1800 }} /> : null}
+        </div>
+      )
+    }
+
+    const view = await render(<WindowBodyGrowthHarness />)
+    try {
+      await scrollWindowTo(0, 2)
+      const initialMaxScroll =
+        document.documentElement.scrollHeight - window.innerHeight
+      expect(initialMaxScroll).toBeGreaterThan(400)
+
+      // Scroll to 50% of initial document height
+      const targetY = Math.round(initialMaxScroll * 0.5)
+      await scrollWindowTo(targetY, 3)
+
+      const bar = page.getByTestId("window-growth-bar")
+      const valueEl = document.querySelector<HTMLElement>(
+        '[data-testid="window-growth-value"]',
+      )!
+      await expect.element(bar).toHaveAttribute("aria-valuenow", "50")
+      expect(valueEl.textContent).toBe("50%")
+
+      // Grow document.body without scrolling: progress ratio must drop immediately
+      await page.getByTestId("grow-window-body").click()
+      await expect
+        .poll(() =>
+          Number(bar.element().getAttribute("aria-valuenow") ?? "100"),
+        )
+        .toBeLessThan(30)
+    } finally {
+      document.documentElement.style.height = prevHtmlHeight
+      await scrollWindowTo(0, 1)
       await view.unmount()
     }
   })

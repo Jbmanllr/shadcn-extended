@@ -1,6 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
+import { cn } from "cn"
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -45,11 +46,18 @@ interface WorkspaceNode {
   readonly opacity: number
 }
 
+type DemoSurfaceSelection = "inherit" | "sheet"
+type DemoPanelSide = "right" | "left"
+
 const SURFACE_LABELS: Readonly<Record<ResponsiveInspectorSurface, string>> = {
   panel: "Panel",
   drawer: "Drawer",
   sheet: "Sheet",
 }
+
+const SHEET_SURFACE_RESPONSIVE = {
+  base: { surface: "sheet", edge: "right" },
+} as const
 
 const INITIAL_NODES: readonly [WorkspaceNode, ...WorkspaceNode[]] = [
   {
@@ -289,9 +297,21 @@ const INITIAL_NODES: readonly [WorkspaceNode, ...WorkspaceNode[]] = [
 ]
 
 function CanvasControlsToolbar({
+  surfaceSelection,
+  onSurfaceSelectionChange,
+  panelSide,
+  onPanelSideChange,
+  keepMounted,
+  onKeepMountedChange,
   dismissBehavior,
   onDismissBehaviorChange,
 }: {
+  readonly surfaceSelection: DemoSurfaceSelection
+  readonly onSurfaceSelectionChange: (next: DemoSurfaceSelection) => void
+  readonly panelSide: DemoPanelSide
+  readonly onPanelSideChange: (next: DemoPanelSide) => void
+  readonly keepMounted: boolean
+  readonly onKeepMountedChange: (next: boolean) => void
   readonly dismissBehavior: InspectorDismissBehavior
   readonly onDismissBehaviorChange: (next: InspectorDismissBehavior) => void
 }) {
@@ -303,6 +323,46 @@ function CanvasControlsToolbar({
       <Badge variant="secondary">
         Surface: {SURFACE_LABELS[state.surface]}
       </Badge>
+      <ToggleGroup
+        aria-label="Surface selection"
+        variant="outline"
+        size="sm"
+        className="max-w-full flex-wrap"
+        value={[surfaceSelection]}
+        onValueChange={(nextValues) => {
+          const selected = nextValues[0]
+          if (selected === "inherit" || selected === "sheet") {
+            onSurfaceSelectionChange(selected)
+          }
+        }}
+      >
+        <ToggleGroupItem value="inherit">Inherit</ToggleGroupItem>
+        <ToggleGroupItem value="sheet">Sheet</ToggleGroupItem>
+      </ToggleGroup>
+      <ToggleGroup
+        aria-label="Panel side"
+        variant="outline"
+        size="sm"
+        className="max-w-full flex-wrap"
+        value={[panelSide]}
+        onValueChange={(nextValues) => {
+          const selected = nextValues[0]
+          if (selected === "right" || selected === "left") {
+            onPanelSideChange(selected)
+          }
+        }}
+      >
+        <ToggleGroupItem value="right">Right</ToggleGroupItem>
+        <ToggleGroupItem value="left">Left</ToggleGroupItem>
+      </ToggleGroup>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-pressed={keepMounted}
+        onClick={() => onKeepMountedChange(!keepMounted)}
+      >
+        Keep mounted: {keepMounted ? "On" : "Off"}
+      </Button>
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup
           aria-label="Dismiss behavior"
@@ -398,8 +458,8 @@ function NodeInspectorControls({
   const opacityLabelId = useId()
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2.5">
         <div className="grid grid-cols-3 gap-2">
           <div className="flex flex-col gap-0.5 rounded-md border border-border bg-muted/30 px-2.5 py-2">
             <span className="text-xs text-muted-foreground">Traffic</span>
@@ -420,36 +480,40 @@ function NodeInspectorControls({
             </span>
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">{node.summary}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {node.summary}
+        </p>
       </div>
 
-      <FieldGroup>
-        <Field>
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <FieldLabel id={opacityLabelId}>Layer opacity</FieldLabel>
-            <span className="tabular-nums text-muted-foreground">
-              {node.opacity}%
-            </span>
-          </div>
-          {/* Remount Slider across surface/node changes so Base UI re-measures track width in the new portal. */}
-          <Slider
-            key={`${state.surface}-${node.id}`}
-            aria-labelledby={opacityLabelId}
-            data-base-ui-swipe-ignore=""
-            value={[node.opacity]}
-            min={0}
-            max={100}
-            onValueChange={(nextValue) => {
-              const numeric = Array.isArray(nextValue)
-                ? nextValue[0]
-                : nextValue
-              if (typeof numeric === "number") {
-                onOpacityChange(node.id, numeric)
-              }
-            }}
-          />
-        </Field>
-      </FieldGroup>
+      <div className="border-t border-border pt-4">
+        <FieldGroup>
+          <Field>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <FieldLabel id={opacityLabelId}>Layer opacity</FieldLabel>
+              <span className="tabular-nums text-muted-foreground">
+                {node.opacity}%
+              </span>
+            </div>
+            {/* Remount Slider across surface/node changes so Base UI re-measures track width in the new portal. */}
+            <Slider
+              key={`${state.surface}-${node.id}`}
+              aria-labelledby={opacityLabelId}
+              data-base-ui-swipe-ignore=""
+              value={[node.opacity]}
+              min={0}
+              max={100}
+              onValueChange={(nextValue) => {
+                const numeric = Array.isArray(nextValue)
+                  ? nextValue[0]
+                  : nextValue
+                if (typeof numeric === "number") {
+                  onOpacityChange(node.id, numeric)
+                }
+              }}
+            />
+          </Field>
+        </FieldGroup>
+      </div>
 
       <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/20 p-3">
         <div className="flex flex-wrap items-center justify-between gap-1">
@@ -477,13 +541,19 @@ function NodeInspectorControls({
               key={event.id}
               className="flex items-center justify-between gap-2 px-2.5 py-2"
             >
-              <span className="min-w-0 truncate text-foreground">
-                <span className="me-1.5 font-mono text-xs text-muted-foreground">
+              <div
+                dir="ltr"
+                className="flex min-w-0 items-baseline gap-2 text-foreground"
+              >
+                <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                   {event.time}
                 </span>
-                {event.message}
-              </span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                <span className="min-w-0 truncate">{event.message}</span>
+              </div>
+              <span
+                dir="ltr"
+                className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+              >
                 {event.duration}
               </span>
             </li>
@@ -527,6 +597,10 @@ function InspectorAdaptiveFooter() {
 
 export function ResponsiveInspectorDemo() {
   const [nodes, setNodes] = useState<readonly WorkspaceNode[]>(INITIAL_NODES)
+  const [surfaceSelection, setSurfaceSelection] =
+    useState<DemoSurfaceSelection>("inherit")
+  const [panelSide, setPanelSide] = useState<DemoPanelSide>("right")
+  const [keepMounted, setKeepMounted] = useState(false)
   const [dismissBehavior, setDismissBehavior] =
     useState<InspectorDismissBehavior>("dismissible")
   const [inspectorHandle] = useState(() =>
@@ -541,83 +615,126 @@ export function ResponsiveInspectorDemo() {
     )
   }
 
+  const detachedNode =
+    nodes.find((item) => item.id === "node-worker") ??
+    nodes[0] ??
+    INITIAL_NODES[0]
+
   return (
-    <div className="flex min-h-96 overflow-hidden rounded-lg border border-border bg-background">
-      <ResponsiveInspector
-        handle={inspectorHandle}
-        dismissBehavior={dismissBehavior}
+    <div className="flex flex-col gap-3">
+      <section
+        aria-label="Detached Inspector Trigger"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2"
       >
-        {({ payload }) => {
-          const activeNode =
-            (payload !== undefined
-              ? nodes.find((item) => item.id === payload.id)
-              : undefined) ??
-            nodes[0] ??
-            INITIAL_NODES[0]
+        <span className="text-xs text-muted-foreground">
+          Outside-root detached handle trigger
+        </span>
+        <ResponsiveInspectorTrigger
+          handle={inspectorHandle}
+          id="detached-node-worker"
+          payload={detachedNode}
+          render={<Button variant="outline" size="sm" />}
+        >
+          Quick inspect {detachedNode.name}
+        </ResponsiveInspectorTrigger>
+      </section>
 
-          return (
-            <>
-              <section
-                aria-label="Topology Canvas"
-                className="flex min-w-0 flex-1 flex-col gap-4 p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-col gap-0.5">
-                    <p className="font-heading text-base font-medium text-foreground">
-                      Topology Canvas
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      Select a node to inspect without blocking canvas
-                      interaction.
-                    </p>
-                  </div>
-                  <CanvasControlsToolbar
-                    dismissBehavior={dismissBehavior}
-                    onDismissBehaviorChange={setDismissBehavior}
-                  />
-                </div>
+      <div
+        className={cn(
+          "flex min-h-96 overflow-hidden rounded-lg border border-border bg-background md:h-112",
+          panelSide === "left" && "flex-row-reverse",
+        )}
+      >
+        <ResponsiveInspector
+          handle={inspectorHandle}
+          responsive={
+            surfaceSelection === "sheet" ? SHEET_SURFACE_RESPONSIVE : undefined
+          }
+          panelProps={{
+            side: panelSide,
+            keepMounted,
+            className: "max-h-112",
+          }}
+          dismissBehavior={dismissBehavior}
+        >
+          {({ payload }) => {
+            const activeNode =
+              (payload !== undefined
+                ? nodes.find((item) => item.id === payload.id)
+                : undefined) ??
+              nodes[0] ??
+              INITIAL_NODES[0]
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {nodes.map((node) => (
-                    <div
-                      key={node.id}
-                      className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3"
-                    >
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm font-medium text-foreground">
-                          {node.name}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {node.region} · {node.opacity}%
-                        </span>
-                      </div>
-                      <ResponsiveInspectorTrigger
-                        handle={inspectorHandle}
-                        id={node.id}
-                        payload={node}
-                        render={<Button variant="outline" size="sm" />}
-                      >
-                        Inspect {node.name}
-                      </ResponsiveInspectorTrigger>
+            return (
+              <>
+                <section
+                  aria-label="Topology Canvas"
+                  className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-col gap-0.5">
+                      <p className="font-heading text-base font-medium text-foreground">
+                        Topology Canvas
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        Select a node to inspect without blocking canvas
+                        interaction.
+                      </p>
                     </div>
-                  ))}
-                </div>
-              </section>
+                    <CanvasControlsToolbar
+                      surfaceSelection={surfaceSelection}
+                      onSurfaceSelectionChange={setSurfaceSelection}
+                      panelSide={panelSide}
+                      onPanelSideChange={setPanelSide}
+                      keepMounted={keepMounted}
+                      onKeepMountedChange={setKeepMounted}
+                      dismissBehavior={dismissBehavior}
+                      onDismissBehaviorChange={setDismissBehavior}
+                    />
+                  </div>
 
-              <ResponsiveInspectorContent>
-                <InspectorPinnedHeader node={activeNode} />
-                <ResponsiveInspectorBody>
-                  <NodeInspectorControls
-                    node={activeNode}
-                    onOpacityChange={handleOpacityChange}
-                  />
-                </ResponsiveInspectorBody>
-                <InspectorAdaptiveFooter />
-              </ResponsiveInspectorContent>
-            </>
-          )
-        }}
-      </ResponsiveInspector>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {nodes.map((node) => (
+                      <div
+                        key={node.id}
+                        className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3"
+                      >
+                        <div className="flex flex-col gap-1">
+                          <span className="text-sm font-medium text-foreground">
+                            {node.name}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {node.region} · {node.opacity}%
+                          </span>
+                        </div>
+                        <ResponsiveInspectorTrigger
+                          handle={inspectorHandle}
+                          id={node.id}
+                          payload={node}
+                          render={<Button variant="outline" size="sm" />}
+                        >
+                          Inspect {node.name}
+                        </ResponsiveInspectorTrigger>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <ResponsiveInspectorContent>
+                  <InspectorPinnedHeader node={activeNode} />
+                  <ResponsiveInspectorBody>
+                    <NodeInspectorControls
+                      node={activeNode}
+                      onOpacityChange={handleOpacityChange}
+                    />
+                  </ResponsiveInspectorBody>
+                  <InspectorAdaptiveFooter />
+                </ResponsiveInspectorContent>
+              </>
+            )
+          }}
+        </ResponsiveInspector>
+      </div>
     </div>
   )
 }

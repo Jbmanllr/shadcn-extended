@@ -69,6 +69,7 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import { SheetTrigger } from "@/components/ui/sheet"
 import { useRequiredContext } from "@/lib/react-utils"
@@ -479,7 +480,9 @@ export interface ResponsiveActionBarOverflowContentProps
     | ReactElement
     | ComponentRenderFn<HTMLProps, ResponsiveActionBarOverflowPopupState>
     | undefined
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus
 }
@@ -489,7 +492,8 @@ export function ResponsiveActionBarOverflowContent({
   align = "end",
   sideOffset = 4,
   alignOffset = 0,
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   initialFocus,
   finalFocus,
   "aria-label": ariaLabel,
@@ -550,6 +554,7 @@ export function ResponsiveActionBarOverflowContent({
       open={menuState.open}
       modal={state.modal}
       showCloseButton={showCloseButton}
+      closeIcon={closeIcon}
       defaultAriaLabel="More actions"
       loopFocus={menuState.loopFocus}
       componentName="ResponsiveActionBarOverflow"
@@ -572,6 +577,7 @@ export function ResponsiveActionBarOverflowContent({
 
 const actionBarOverflowMenuParts = createResponsiveMenuParts({
   nativeSurface: "dropdown",
+  displayNamePrefix: "ResponsiveActionBarOverflow",
   defaultSubContentAlignOffset: -3,
   primitives: {
     Group: DropdownMenuGroup,

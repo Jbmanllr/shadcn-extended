@@ -58,6 +58,19 @@ export type ResponsiveInspectorSurface = "panel" | "drawer" | "sheet"
 
 export type InspectorSnapPoint = number | string
 
+/**
+ * Dismissal policy for `ResponsiveInspector`.
+ *
+ * - `"dismissible"` (default): swiping past the lowest snap point or pressing
+ *   `Escape` closes the inspector.
+ * - `"peek-locked"`: applies specifically to vertical snap-point **Drawer**
+ *   **Surfaces** (`edge="bottom"` or `"top"` with configured `snapPoints`),
+ *   preventing swipe-to-dismiss below the minimum peek point and stepping back
+ *   to the minimum peek point on `Escape` while still allowing explicit
+ *   `<ResponsiveInspectorClose>` and controlled `open={false}` dismissal. On
+ *   **Panel**, **Sheet**, and horizontal **Drawer** **Surfaces**,
+ *   `"peek-locked"` has no peek-locking effect and standard dismissal applies.
+ */
 export type InspectorDismissBehavior = "dismissible" | "peek-locked"
 
 export type ResponsiveInspectorChangeEventDetails =
@@ -137,6 +150,14 @@ export interface ResponsiveInspectorProps<
   readonly onSnapPointChange?:
     DrawerPrimitive.Root.Props["onSnapPointChange"] | undefined
   readonly snapToSequentialPoints?: boolean | undefined
+  /**
+   * Controls whether swiping past the minimum snap point or pressing `Escape`
+   * dismisses the inspector or locks it at the minimum peek point.
+   * `"peek-locked"` applies specifically to vertical snap-point **Drawer**
+   * **Surfaces** (`edge="bottom"` or `"top"`); **Panel**, **Sheet**, and
+   * horizontal **Drawer** **Surfaces** dismiss normally.
+   * @default "dismissible"
+   */
   readonly dismissBehavior?: InspectorDismissBehavior | undefined
   readonly actionsRef?:
     RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
@@ -184,6 +205,47 @@ function isValidInspectorSnapPoint(value: InspectorSnapPoint): boolean {
   }
   const numeric = Number.parseFloat(trimmed)
   return Number.isFinite(numeric) && numeric > 0
+}
+
+/**
+ * Serializes `snapPoints` into a collision-free, type-tagged primitive key
+ * (distinguishing numeric entries like `0.3` from string entries like `"0.3"`)
+ * so inline array literals with unchanged values preserve memoized references.
+ */
+function getSnapPointsSignature(
+  snapPoints: readonly InspectorSnapPoint[],
+): string {
+  let signature = ""
+  for (let i = 0; i < snapPoints.length; i += 1) {
+    const point = snapPoints[i]
+    if (i > 0) {
+      signature += "\0"
+    }
+    signature +=
+      typeof point === "number"
+        ? `n:${Object.is(point, -0) ? "-0" : String(point)}`
+        : `s:${JSON.stringify(point)}`
+  }
+  return signature
+}
+
+/**
+ * Reconstructs `snapPoints` entries from a type-tagged signature produced by
+ * `getSnapPointsSignature`, preserving exact string whitespace and numeric
+ * values (including `NaN`, `-0`, and `Infinity`) for validation and warnings.
+ */
+function parseSnapPointsSignature(
+  signature: string,
+): readonly InspectorSnapPoint[] {
+  if (signature.length === 0) {
+    return []
+  }
+  return signature.split("\0").map((token) => {
+    if (token.startsWith("n:")) {
+      return Number(token.slice(2))
+    }
+    return JSON.parse(token.slice(2)) as string
+  })
 }
 
 /**
@@ -304,8 +366,10 @@ export interface ResponsiveInspectorAdaptedRootValue {
   readonly snapPointsProps: DrawerSnapPointsConfig
 }
 
-const ResponsiveInspectorContext =
-  createContext<ResponsiveInspectorContextValue | null>(null)
+const ResponsiveInspectorStateContext =
+  createContext<ResponsiveInspectorState | null>(null)
+const ResponsiveInspectorActionsContext =
+  createContext<ResponsiveInspectorActions | null>(null)
 export const ResponsiveInspectorInternalActionsContext =
   createContext<ResponsiveInspectorInternalActionsValue | null>(null)
 export const ResponsiveInspectorPanelMetaContext =
@@ -339,12 +403,31 @@ export function useResponsiveInspectorPanelMeta(): ResponsiveInspectorPanelMetaV
   )
 }
 
-export function useResponsiveInspector(): ResponsiveInspectorContextValue {
+/**
+ * Subscribes only to stable `ResponsiveInspector` actions (`setOpen`,
+ * `setSnapPoint`, `cycleSnapPoint`) without re-rendering when volatile `open`,
+ * `surface`, or `activeSnapPoint` state changes.
+ */
+export function useResponsiveInspectorActions(): ResponsiveInspectorActions {
   return useRequiredContext(
-    ResponsiveInspectorContext,
+    ResponsiveInspectorActionsContext,
+    "useResponsiveInspectorActions",
+    "a ResponsiveInspector",
+  )
+}
+
+export function useResponsiveInspector(): ResponsiveInspectorContextValue {
+  const state = useRequiredContext(
+    ResponsiveInspectorStateContext,
     "useResponsiveInspector",
     "a ResponsiveInspector",
   )
+  const actions = useRequiredContext(
+    ResponsiveInspectorActionsContext,
+    "useResponsiveInspector",
+    "a ResponsiveInspector",
+  )
+  return useMemo(() => ({ state, actions }), [actions, state])
 }
 
 function createSnapPointChangeEventDetails(
@@ -358,7 +441,6 @@ function createSnapPointChangeEventDetails(
 }
 
 interface InspectorLatestSnapshot {
-  readonly surface: ResponsiveInspectorSurface
   readonly open: boolean
   readonly isOpenControlled: boolean
   readonly onOpenChange:
@@ -373,7 +455,6 @@ interface InspectorLatestSnapshot {
   readonly isSnapPointControlled: boolean
   readonly effectiveSnapPoints: readonly InspectorSnapPoint[]
   readonly activeSnapPoint: InspectorSnapPoint | null
-  readonly initialSnapPoint: InspectorSnapPoint | null
   readonly isVerticalSnapActive: boolean
 }
 
@@ -407,9 +488,13 @@ export function ResponsiveInspector<
   const panelIdRegistry = useTitleRegistry()
 
   const rawSnapPoints = snapPointsProp ?? DEFAULT_INSPECTOR_SNAP_POINTS
+  const snapPointsSignature = getSnapPointsSignature(rawSnapPoints)
   const snapValidation = useMemo(
-    () => validateInspectorSnapPoints(rawSnapPoints),
-    [rawSnapPoints],
+    () =>
+      validateInspectorSnapPoints(
+        parseSnapPointsSignature(snapPointsSignature),
+      ),
+    [snapPointsSignature],
   )
   const effectiveSnapPoints = snapValidation.valid
 
@@ -477,7 +562,6 @@ export function ResponsiveInspector<
   const suppressCloseSnapResetRef = useRef<boolean>(false)
 
   const latestRef = useRef<InspectorLatestSnapshot>({
-    surface: "panel",
     open: false,
     isOpenControlled,
     onOpenChange,
@@ -486,7 +570,6 @@ export function ResponsiveInspector<
     isSnapPointControlled,
     effectiveSnapPoints,
     activeSnapPoint,
-    initialSnapPoint,
     isVerticalSnapActive: false,
   })
 
@@ -752,7 +835,6 @@ export function ResponsiveInspector<
 
   useIsomorphicLayoutEffect(() => {
     latestRef.current = {
-      surface: resolved.surface,
       open: controller.open,
       isOpenControlled,
       onOpenChange,
@@ -761,7 +843,6 @@ export function ResponsiveInspector<
       isSnapPointControlled,
       effectiveSnapPoints,
       activeSnapPoint,
-      initialSnapPoint,
       isVerticalSnapActive,
     }
   }, [
@@ -769,13 +850,11 @@ export function ResponsiveInspector<
     controller.open,
     dismissBehavior,
     effectiveSnapPoints,
-    initialSnapPoint,
     isOpenControlled,
     isSnapPointControlled,
     isVerticalSnapActive,
     onOpenChange,
     onSnapPointChangeProp,
-    resolved.surface,
   ])
 
   useNativeOverlayLifecycle({
@@ -941,31 +1020,23 @@ export function ResponsiveInspector<
     ],
   )
 
-  const inspectorContextValue = useMemo<ResponsiveInspectorContextValue>(
+  const inspectorStateValue = useMemo<ResponsiveInspectorState>(
     () => ({
-      state: {
-        open: controller.open,
-        surface: resolved.surface,
-        edge,
-        resolvedModal: controller.modal,
-        dismissBehavior,
-        snapPoints: effectiveSnapPoints,
-        activeSnapPoint,
-        isVerticalSnapActive,
-        isExpanded,
-        isAtMinSnapPoint,
-      },
-      actions: {
-        setOpen: setOpenAction,
-        setSnapPoint: setSnapPointAction,
-        cycleSnapPoint: cycleSnapPointAction,
-      },
+      open: controller.open,
+      surface: resolved.surface,
+      edge,
+      resolvedModal: controller.modal,
+      dismissBehavior,
+      snapPoints: effectiveSnapPoints,
+      activeSnapPoint,
+      isVerticalSnapActive,
+      isExpanded,
+      isAtMinSnapPoint,
     }),
     [
       activeSnapPoint,
       controller.modal,
       controller.open,
-      cycleSnapPointAction,
       dismissBehavior,
       edge,
       effectiveSnapPoints,
@@ -973,9 +1044,16 @@ export function ResponsiveInspector<
       isExpanded,
       isVerticalSnapActive,
       resolved.surface,
-      setOpenAction,
-      setSnapPointAction,
     ],
+  )
+
+  const inspectorActionsValue = useMemo<ResponsiveInspectorActions>(
+    () => ({
+      setOpen: setOpenAction,
+      setSnapPoint: setSnapPointAction,
+      cycleSnapPoint: cycleSnapPointAction,
+    }),
+    [cycleSnapPointAction, setOpenAction, setSnapPointAction],
   )
 
   const renderedChildren = controller.renderPayloadChildren(children)
@@ -999,6 +1077,13 @@ export function ResponsiveInspector<
   const swipeDirection: DrawerSwipeDirection | undefined =
     resolved.surface === "drawer" ? resolved.swipeDirection : undefined
 
+  const {
+    snapPoints: guardedSnapPoints,
+    defaultSnapPoint: guardedDefaultSnapPoint,
+    onSnapPointChange: guardedOnSnapPointChange,
+    snapToSequentialPoints: guardedSnapToSequentialPoints,
+  } = guardedSnapPointsProps
+
   const adaptedRootValue = useMemo<ResponsiveInspectorAdaptedRootValue>(
     () => ({
       open: controller.open,
@@ -1017,7 +1102,18 @@ export function ResponsiveInspector<
       triggerId: controller.triggerId,
       defaultTriggerId,
       snapPointsProps: {
-        ...guardedSnapPointsProps,
+        ...(guardedSnapPoints !== undefined
+          ? { snapPoints: guardedSnapPoints }
+          : {}),
+        ...(guardedDefaultSnapPoint !== undefined
+          ? { defaultSnapPoint: guardedDefaultSnapPoint }
+          : {}),
+        ...(guardedOnSnapPointChange !== undefined
+          ? { onSnapPointChange: guardedOnSnapPointChange }
+          : {}),
+        ...(guardedSnapToSequentialPoints !== undefined
+          ? { snapToSequentialPoints: guardedSnapToSequentialPoints }
+          : {}),
         snapPoint: drawerControlledSnapPoint,
       },
     }),
@@ -1031,7 +1127,10 @@ export function ResponsiveInspector<
       drawerControlledSnapPoint,
       effectiveDrawerHandle,
       effectiveSheetHandle,
-      guardedSnapPointsProps,
+      guardedDefaultSnapPoint,
+      guardedOnSnapPointChange,
+      guardedSnapPoints,
+      guardedSnapToSequentialPoints,
       onOpenChangeComplete,
       resolvedDrawerDisablePointerDismissal,
       resolvedSheetDisablePointerDismissal,
@@ -1053,9 +1152,11 @@ export function ResponsiveInspector<
             value={effectiveAdaptedHandle as ResponsiveOverlayHandle<unknown>}
           >
             <ResponsiveInspectorAdaptedRootContext value={adaptedRootValue}>
-              <ResponsiveInspectorContext value={inspectorContextValue}>
-                {renderedChildren}
-              </ResponsiveInspectorContext>
+              <ResponsiveInspectorActionsContext value={inspectorActionsValue}>
+                <ResponsiveInspectorStateContext value={inspectorStateValue}>
+                  {renderedChildren}
+                </ResponsiveInspectorStateContext>
+              </ResponsiveInspectorActionsContext>
             </ResponsiveInspectorAdaptedRootContext>
           </ResponsiveInspectorAdaptedTriggerHandleContext>
         </ResponsiveInspectorPanelMetaContext>

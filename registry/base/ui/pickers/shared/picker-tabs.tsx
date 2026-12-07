@@ -5,7 +5,6 @@ import {
   use,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   type ComponentProps,
   type PointerEvent,
@@ -13,9 +12,7 @@ import {
 import { cn } from "cn"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-
-const useSafeLayoutEffect =
-  typeof document !== "undefined" ? useLayoutEffect : useEffect
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 export type PickerTabInteractionType =
   "" | "mouse" | "touch" | "pen" | "keyboard"
@@ -72,11 +69,11 @@ export function useTabAutoAdvanceFocus<TTab extends string>({
     onSwitchTab,
   })
 
-  useSafeLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     activeTabRef.current = activeTab
   }, [activeTab])
 
-  useSafeLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     callbacksRef.current = {
       getDepartingPanel,
       getEvacuationTarget,
@@ -135,7 +132,7 @@ export function useTabAutoAdvanceFocus<TTab extends string>({
     [clearPending, inputCapability],
   )
 
-  useSafeLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!enabled) {
       clearPending()
       return

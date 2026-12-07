@@ -1,6 +1,12 @@
 "use client"
 
-import { useCallback, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import type { Matcher } from "react-day-picker"
 
 import {
@@ -13,6 +19,7 @@ import {
   DateTimePickerSelectedDayContext,
   type DateTimePickerActionsContextValue,
   type DateTimePickerBaseInnerProps,
+  type DateTimePickerBooleanStore,
   type DateTimePickerCommittedContextValue,
   type DateTimePickerConfigContextValue,
   type DateTimePickerDisplayContextValue,
@@ -34,7 +41,7 @@ import {
   isDateTimeAllowedForConfig,
   isDateTimeDraftPartial,
   readCurrentDateInstant,
-  resolveBoundedWallDateTime,
+  resolveDateTimeNowCandidate,
   toPublicSelectionDraft,
   type AmbiguousOccurrence,
   type DateTimeDraft,
@@ -69,28 +76,73 @@ import {
   resolveWallDateTime,
   type WallDateParts,
 } from "@shadcn-extended/time/dst"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP } from "@/lib/runtime-primitives"
 import {
   formatTimeValue,
-  truncateTimeParts,
   type TimeParts,
   type TimeValue,
 } from "@shadcn-extended/time/format"
 import {
   firstEnabledTime,
   isTimeInWindow,
-  nearestEnabledTime,
   type ColumnGoal,
 } from "@shadcn-extended/time/grid"
 
 export type { DateTimePickerBaseInnerProps, IntentMemory }
 
+interface MutableBooleanStore extends DateTimePickerBooleanStore {
+  readonly set: (next: boolean) => void
+}
+
+function createBooleanStore(): MutableBooleanStore {
+  let current = false
+  const listeners = new Set<() => void>()
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot() {
+      return current
+    },
+    getServerSnapshot() {
+      return false
+    },
+    set(next) {
+      if (current === next) {
+        return
+      }
+      current = next
+      for (const listener of listeners) {
+        listener()
+      }
+    },
+  }
+}
+
 export function DateTimePickerBaseInner({
   staticConfig,
-  monthState,
-  formConfig,
-  lifecycle,
+  getNow,
+  onInvalidInput,
+  month,
+  defaultMonth,
+  setMonth,
+  isControlled,
+  defaultValueDraft,
+  onValueChange,
+  valueChangeVetoedRef,
+  name,
+  form,
+  inputRef,
+  onDaySelect,
+  onApplyCountChange,
+  setOpenImperative,
+  setIntentMemory,
+  bindFlushOnOpen,
+  bindResetColumnGoal,
   children,
 }: DateTimePickerBaseInnerProps) {
   const {
@@ -122,29 +174,10 @@ export function DateTimePickerBaseInner({
     formValueFormat,
     formatTime,
     formatSegment,
-    getNow,
-    onInvalidInput,
     scrollBodyAdapter,
     triggerAdapter,
     componentName,
   } = staticConfig
-  const { month, defaultMonth, setMonth } = monthState
-  const {
-    isControlled,
-    defaultValueDraft,
-    onValueChange,
-    name,
-    form,
-    inputRef,
-  } = formConfig
-  const {
-    onDaySelect,
-    onApplyCountChange,
-    setOpenImperative,
-    setIntentMemory,
-    bindFlushOnOpen,
-    bindResetColumnGoal,
-  } = lifecycle
   const shell = usePickerShell<DateTimeDraft>()
   const { commit } = shell
 
@@ -158,6 +191,7 @@ export function DateTimePickerBaseInner({
     panel: null,
   })
   const inlineHostRef = useRef<HTMLElement | null>(null)
+  const refreshFormTargetRef = useRef<() => void>(NOOP)
   const invalidFocusTargetRef = useRef<HTMLElement | null>(null)
 
   const visibleTimeInputsRef = useRef<
@@ -165,8 +199,13 @@ export function DateTimePickerBaseInner({
   >(new Map())
   const openRef = useRef(shell.state.open)
   const liveDisplayDraftRef = useRef<DateTimeDraft>(commit.state.value)
-  const [validityInputsVersion, setValidityInputsVersion] = useState(0)
-  const [canOwnInputValidity, setCanOwnInputValidity] = useState(false)
+  const liveCommittedValueRef = useRef<Date | undefined>(
+    commit.state.committedValue.resolvedDate,
+  )
+  const setValueSeqRef = useRef(0)
+  const [validityOwnershipStore] = useState(createBooleanStore)
+  const [hasTriggerStore] = useState(createBooleanStore)
+  const [nowDisabledStore] = useState(createBooleanStore)
 
   const calendarDisabledMapRef = useRef<Map<string, Matcher | Matcher[]>>(
     new Map(),
@@ -206,8 +245,11 @@ export function DateTimePickerBaseInner({
   const setCalendarDisabled = useCallback(
     (calendarId: string, matcher: Matcher | Matcher[] | undefined) => {
       const map = calendarDisabledMapRef.current
+      if (!map.has(calendarId) && matcher === undefined) {
+        return
+      }
       const prev = map.get(calendarId)
-      if (areMatchersStructurallyEqual(prev, matcher)) {
+      if (map.has(calendarId) && areMatchersStructurallyEqual(prev, matcher)) {
         return
       }
       if (matcher === undefined) {
@@ -255,6 +297,7 @@ export function DateTimePickerBaseInner({
     }
     invalidFocusTargetRef.current =
       activeFocusableVisibleInput ?? targets.trigger ?? targets.panel
+    refreshFormTargetRef.current()
   }, [])
 
   const registerFocusTarget = useCallback(
@@ -263,15 +306,21 @@ export function DateTimePickerBaseInner({
         return NOOP
       }
       focusTargetsRef.current[role] = element
+      if (role === "trigger") {
+        hasTriggerStore.set(true)
+      }
       syncResolvedFocusTarget()
       return () => {
         if (focusTargetsRef.current[role] === element) {
           focusTargetsRef.current[role] = null
+          if (role === "trigger") {
+            hasTriggerStore.set(false)
+          }
           syncResolvedFocusTarget()
         }
       }
     },
-    [syncResolvedFocusTarget],
+    [hasTriggerStore, syncResolvedFocusTarget],
   )
 
   const resetColumnGoal = useCallback(() => {
@@ -382,6 +431,7 @@ export function DateTimePickerBaseInner({
     onDaySelect,
     isControlled,
     isPartial,
+    isFormPartial,
     open: shell.state.open,
     incompleteDateTimeError: labels.incompleteDateTimeError,
     committedDraft,
@@ -404,6 +454,7 @@ export function DateTimePickerBaseInner({
   useIsomorphicLayoutEffect(() => {
     openRef.current = shell.state.open
     liveDisplayDraftRef.current = displayDraft
+    liveCommittedValueRef.current = committedDraft.resolvedDate
     const latest = latestRef.current
     latest.disabled = disabled
     latest.readOnly = readOnly
@@ -429,6 +480,7 @@ export function DateTimePickerBaseInner({
     latest.onDaySelect = onDaySelect
     latest.isControlled = isControlled
     latest.isPartial = isPartial
+    latest.isFormPartial = isFormPartial
     latest.open = shell.state.open
     latest.incompleteDateTimeError = labels.incompleteDateTimeError
     latest.committedDraft = committedDraft
@@ -460,17 +512,18 @@ export function DateTimePickerBaseInner({
 
   // W2 partial-validity form ownership (Coding Standards §8, ADR-0014 §6):
   // Delegate to a visible TimeInput ONLY when connected, active, not hidden/inert,
-  // and `canDelegatePartialValidity(visibleInput, proxy)` holds. Otherwise keep
-  // partial validity on the form-owning sr-only PickerFormField proxy without
-  // clobbering TimeInput's own invalidTimeError.
-  useIsomorphicLayoutEffect(() => {
+  // and `canDelegatePartialValidity(visibleInput, proxy)` holds. Update both the
+  // proxy `setCustomValidity` and the narrow external store imperatively so
+  // mounting inputs or proxies never triggers root React state cascades.
+  const syncValidityOwnership = useCallback(() => {
     syncResolvedFocusTarget()
     const proxy = proxyInputRef.current
+    const latest = latestRef.current
     let canDelegate = false
     for (const [el, container] of visibleTimeInputsRef.current) {
       if (
         (container === "inline" ||
-          (container === "overlay" && shell.state.open)) &&
+          (container === "overlay" && openRef.current)) &&
         el.closest("[hidden], [inert]") === null &&
         canDelegatePartialValidity(el, proxy)
       ) {
@@ -478,14 +531,18 @@ export function DateTimePickerBaseInner({
         break
       }
     }
-    setCanOwnInputValidity((prev) =>
-      prev === canDelegate ? prev : canDelegate,
-    )
+    validityOwnershipStore.set(canDelegate)
     if (proxy !== null) {
       proxy.setCustomValidity(
-        isFormPartial && !canDelegate ? labels.incompleteDateTimeError : "",
+        latest.isFormPartial && !canDelegate
+          ? latest.incompleteDateTimeError
+          : "",
       )
     }
+  }, [syncResolvedFocusTarget, validityOwnershipStore])
+
+  useIsomorphicLayoutEffect(() => {
+    syncValidityOwnership()
   }, [
     disabled,
     form,
@@ -493,16 +550,18 @@ export function DateTimePickerBaseInner({
     labels.incompleteDateTimeError,
     readOnly,
     shell.state.open,
-    syncResolvedFocusTarget,
-    validityInputsVersion,
+    syncValidityOwnership,
   ])
 
-  const handleProxyInputRef = useCallback((node: HTMLInputElement | null) => {
-    if (proxyInputRef.current !== node) {
-      proxyInputRef.current = node
-      setValidityInputsVersion((v) => v + 1)
-    }
-  }, [])
+  const handleProxyInputRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      if (proxyInputRef.current !== node) {
+        proxyInputRef.current = node
+        syncValidityOwnership()
+      }
+    },
+    [syncValidityOwnership],
+  )
 
   const registerVisibleTimeInput = useCallback(
     (element: HTMLInputElement | null, container: PickerContainerKind) => {
@@ -511,16 +570,14 @@ export function DateTimePickerBaseInner({
       }
       const map = visibleTimeInputsRef.current
       map.set(element, container)
-      syncResolvedFocusTarget()
-      setValidityInputsVersion((v) => v + 1)
+      syncValidityOwnership()
       return () => {
         if (map.delete(element)) {
-          syncResolvedFocusTarget()
-          setValidityInputsVersion((v) => v + 1)
+          syncValidityOwnership()
         }
       }
     },
-    [syncResolvedFocusTarget],
+    [syncValidityOwnership],
   )
 
   const recordIntentFromDraft = useCallback((nextDraft: DateTimeDraft) => {
@@ -592,8 +649,12 @@ export function DateTimePickerBaseInner({
       }
       columnGoalRef.current = null
       shell.actions.discardPendingInputs()
-      recordIntentFromDraft(nextDraft)
+      valueChangeVetoedRef.current = false
       commit.actions.select(nextDraft, { close: false })
+      if (valueChangeVetoedRef.current) {
+        return
+      }
+      recordIntentFromDraft(nextDraft)
       if (isValidDate(nextDraft.resolvedDate)) {
         shell.actions.announceValue(nextDraft)
       }
@@ -601,7 +662,12 @@ export function DateTimePickerBaseInner({
         latest.onDaySelect?.(nextDraft.ymd)
       }
     },
-    [commit.actions, recordIntentFromDraft, shell.actions],
+    [
+      commit.actions,
+      recordIntentFromDraft,
+      shell.actions,
+      valueChangeVetoedRef,
+    ],
   )
 
   const selectTime = useCallback(
@@ -636,14 +702,23 @@ export function DateTimePickerBaseInner({
         options.container !== "inline" &&
         latest.closeOnSelect
       const changed = !areDateTimeDraftsEqual(nextDraft, latest.displayDraft)
+      valueChangeVetoedRef.current = false
+      commit.actions.select(nextDraft, { close: shouldClose })
+      if (valueChangeVetoedRef.current) {
+        return
+      }
       liveDisplayDraftRef.current = nextDraft
       recordIntentFromDraft(nextDraft)
-      commit.actions.select(nextDraft, { close: shouldClose })
       if (changed && isComplete && options?.suppressAnnouncement !== true) {
         shell.actions.announceValue(nextDraft)
       }
     },
-    [commit.actions, recordIntentFromDraft, shell.actions],
+    [
+      commit.actions,
+      recordIntentFromDraft,
+      shell.actions,
+      valueChangeVetoedRef,
+    ],
   )
 
   const select = useCallback(
@@ -659,6 +734,13 @@ export function DateTimePickerBaseInner({
       const nextDraft = isValidDate(next)
         ? createDateTimeDraftFromDate(next, latest.timeZone)
         : EMPTY_DATETIME_DRAFT
+      const changed = !areDateTimeDraftsEqual(nextDraft, latest.displayDraft)
+      valueChangeVetoedRef.current = false
+      commit.actions.select(nextDraft, { close: options?.close ?? false })
+      if (valueChangeVetoedRef.current) {
+        return
+      }
+      latest.setIntentMemory(null)
       if (isValidDate(nextDraft.resolvedDate)) {
         const aligned = startOfMonthInTimeZone(
           nextDraft.resolvedDate,
@@ -668,14 +750,11 @@ export function DateTimePickerBaseInner({
           latest.setMonth(aligned)
         }
       }
-      const changed = !areDateTimeDraftsEqual(nextDraft, latest.displayDraft)
-      latest.setIntentMemory(null)
-      commit.actions.select(nextDraft, { close: options?.close ?? false })
       if (changed && options?.suppressAnnouncement !== true) {
         shell.actions.announceValue(nextDraft)
       }
     },
-    [commit.actions, shell.actions],
+    [commit.actions, shell.actions, valueChangeVetoedRef],
   )
 
   const selectPreset = useCallback(
@@ -693,6 +772,15 @@ export function DateTimePickerBaseInner({
       columnGoalRef.current = null
       shell.actions.discardPendingInputs()
       const nextDraft = createDateTimeDraftFromDate(next, latest.timeZone)
+      const shouldClose =
+        options?.container !== "inline" && latest.closeOnSelect
+      const changed = !areDateTimeDraftsEqual(nextDraft, latest.displayDraft)
+      valueChangeVetoedRef.current = false
+      commit.actions.select(nextDraft, { close: shouldClose })
+      if (valueChangeVetoedRef.current) {
+        return
+      }
+      latest.setIntentMemory(null)
       if (isValidDate(nextDraft.resolvedDate)) {
         const aligned = startOfMonthInTimeZone(
           nextDraft.resolvedDate,
@@ -702,16 +790,11 @@ export function DateTimePickerBaseInner({
           latest.setMonth(aligned)
         }
       }
-      const shouldClose =
-        options?.container !== "inline" && latest.closeOnSelect
-      const changed = !areDateTimeDraftsEqual(nextDraft, latest.displayDraft)
-      latest.setIntentMemory(null)
-      commit.actions.select(nextDraft, { close: shouldClose })
       if (changed) {
         shell.actions.announceValue(nextDraft)
       }
     },
-    [commit.actions, isDateTimeAllowed, shell.actions],
+    [commit.actions, isDateTimeAllowed, shell.actions, valueChangeVetoedRef],
   )
 
   /**
@@ -727,15 +810,21 @@ export function DateTimePickerBaseInner({
         if (latest.required) {
           return
         }
+        const changed = !areDatesEqual(undefined, liveCommittedValueRef.current)
+        if (changed) {
+          const seq = ++setValueSeqRef.current
+          const vetoResult = latest.onValueChange?.(undefined)
+          if (vetoResult === false || setValueSeqRef.current !== seq) {
+            return
+          }
+        }
         columnGoalRef.current = null
         latest.setIntentMemory(null)
-        const changed = !areDatesEqual(
-          undefined,
-          latest.committedDraft.resolvedDate,
-        )
         shell.actions.setCommittedValue(EMPTY_DATETIME_DRAFT)
+        if (!latest.isControlled) {
+          liveCommittedValueRef.current = undefined
+        }
         if (changed) {
-          latest.onValueChange?.(undefined)
           shell.actions.announceValue(EMPTY_DATETIME_DRAFT)
         }
         return
@@ -743,15 +832,22 @@ export function DateTimePickerBaseInner({
       if (!isValidDate(next)) {
         return
       }
-      columnGoalRef.current = null
-      latest.setIntentMemory(null)
       const nextDraft = createDateTimeDraftFromDate(next, latest.timeZone)
       const emitted = nextDraft.resolvedDate
-      const changed = !areDatesEqual(
-        emitted,
-        latest.committedDraft.resolvedDate,
-      )
+      const changed = !areDatesEqual(emitted, liveCommittedValueRef.current)
+      if (changed) {
+        const seq = ++setValueSeqRef.current
+        const vetoResult = latest.onValueChange?.(emitted)
+        if (vetoResult === false || setValueSeqRef.current !== seq) {
+          return
+        }
+      }
+      columnGoalRef.current = null
+      latest.setIntentMemory(null)
       shell.actions.setCommittedValue(nextDraft)
+      if (!latest.isControlled) {
+        liveCommittedValueRef.current = emitted
+      }
       if (isValidDate(emitted)) {
         const aligned = startOfMonthInTimeZone(emitted, latest.timeZone)
         if (aligned !== undefined) {
@@ -759,7 +855,6 @@ export function DateTimePickerBaseInner({
         }
       }
       if (changed) {
-        latest.onValueChange?.(emitted)
         shell.actions.announceValue(nextDraft)
       }
     },
@@ -786,12 +881,21 @@ export function DateTimePickerBaseInner({
       }
       columnGoalRef.current = null
       shell.actions.discardPendingInputs()
+      valueChangeVetoedRef.current = false
+      commit.actions.select(nextDraft, { close: false })
+      if (valueChangeVetoedRef.current) {
+        return
+      }
       liveDisplayDraftRef.current = nextDraft
       recordIntentFromDraft(nextDraft)
-      commit.actions.select(nextDraft, { close: false })
       shell.actions.announceValue(nextDraft)
     },
-    [commit.actions, recordIntentFromDraft, shell.actions],
+    [
+      commit.actions,
+      recordIntentFromDraft,
+      shell.actions,
+      valueChangeVetoedRef,
+    ],
   )
 
   const now = useCallback(() => {
@@ -800,19 +904,10 @@ export function DateTimePickerBaseInner({
       return
     }
     const nowInstant = readCurrentDateInstant(latest.getNow)
-    const wall = getWallDateTimeParts(nowInstant, latest.timeZone)
-    if (wall === undefined) {
-      return
-    }
-    const todayYmd: WallDateParts = Object.freeze({
-      year: wall.year,
-      month: wall.month,
-      day: wall.day,
-    })
-    const { grid: todayGrid, dayFullyDisabled } = buildDateTimeDayGrid({
-      ymd: todayYmd,
+    const nextDraft = resolveDateTimeNowCandidate(nowInstant, {
       timeZone: latest.timeZone,
       granularity: latest.granularity,
+      disambiguation: latest.dstDisambiguation,
       hourStep: latest.hourStep,
       minuteStep: latest.minuteStep,
       secondStep: latest.secondStep,
@@ -823,57 +918,34 @@ export function DateTimePickerBaseInner({
       isTimeDisabled: latest.isTimeDisabled,
       disabledDates: latest.effectiveDisabledDates,
     })
-    if (dayFullyDisabled) {
+    if (nextDraft === null || !isValidDate(nextDraft.resolvedDate)) {
       return
     }
-    const truncated = truncateTimeParts(
-      { hour: wall.hour, minute: wall.minute, second: wall.second },
-      latest.granularity,
-    )
-    const snapped = nearestEnabledTime(todayGrid, truncated)
-    if (snapped === null) {
-      return
-    }
-    const bounded = resolveBoundedWallDateTime(
-      {
-        year: todayYmd.year,
-        month: todayYmd.month,
-        day: todayYmd.day,
-        hour: snapped.hour,
-        minute: snapped.minute,
-        second: snapped.second,
-        millisecond: 0,
-      },
-      {
-        timeZone: latest.timeZone,
-        disambiguation: latest.dstDisambiguation,
-        minDateTime: latest.minDateTime,
-        maxDateTime: latest.maxDateTime,
-      },
-    )
-    if (bounded.epochMs === undefined) {
-      return
-    }
-    const emitted = createEmittedDate(bounded.epochMs, latest.timeZone)
-    const nextDraft: DateTimeDraft = Object.freeze({
-      ymd: todayYmd,
-      wallTime: Object.freeze(snapped),
-      occurrencePreference: bounded.occurrencePreference,
-      resolvedDate: emitted,
-    })
     columnGoalRef.current = null
     shell.actions.discardPendingInputs()
+    const changed = !areDateTimeDraftsEqual(nextDraft, latest.displayDraft)
+    valueChangeVetoedRef.current = false
+    commit.actions.select(nextDraft, { close: false })
+    if (valueChangeVetoedRef.current) {
+      return
+    }
     recordIntentFromDraft(nextDraft)
-    const aligned = startOfMonthInTimeZone(emitted, latest.timeZone)
+    const aligned = startOfMonthInTimeZone(
+      nextDraft.resolvedDate,
+      latest.timeZone,
+    )
     if (aligned !== undefined) {
       latest.setMonth(aligned)
     }
-    const changed = !areDateTimeDraftsEqual(nextDraft, latest.displayDraft)
-    commit.actions.select(nextDraft, { close: false })
     if (changed) {
       shell.actions.announceValue(nextDraft)
     }
-  }, [commit.actions, recordIntentFromDraft, shell.actions])
+  }, [
+    commit.actions,
+    recordIntentFromDraft,
+    shell.actions,
+    valueChangeVetoedRef,
+  ])
 
   const clear = useCallback(() => {
     const latest = latestRef.current
@@ -881,13 +953,17 @@ export function DateTimePickerBaseInner({
       return
     }
     columnGoalRef.current = null
-    latest.setIntentMemory(null)
     const willClear = latest.canClear
+    valueChangeVetoedRef.current = false
     commit.actions.clear()
+    if (valueChangeVetoedRef.current) {
+      return
+    }
+    latest.setIntentMemory(null)
     if (willClear) {
       shell.actions.announceValue(EMPTY_DATETIME_DRAFT)
     }
-  }, [commit.actions, shell.actions])
+  }, [commit.actions, shell.actions, valueChangeVetoedRef])
 
   const reset = useCallback(() => {
     const latest = latestRef.current
@@ -895,10 +971,14 @@ export function DateTimePickerBaseInner({
       return
     }
     columnGoalRef.current = null
-    latest.setIntentMemory(null)
     const willReset = latest.canReset
     const target = latest.resetDraft
+    valueChangeVetoedRef.current = false
     commit.actions.reset()
+    if (valueChangeVetoedRef.current) {
+      return
+    }
+    latest.setIntentMemory(null)
     const targetMonth =
       startOfMonthInTimeZone(target.resolvedDate, latest.timeZone) ??
       startOfMonthInTimeZone(latest.defaultMonth, latest.timeZone) ??
@@ -909,7 +989,7 @@ export function DateTimePickerBaseInner({
     if (willReset) {
       shell.actions.announceValue(target)
     }
-  }, [commit.actions, shell.actions])
+  }, [commit.actions, shell.actions, valueChangeVetoedRef])
 
   const commitAction = useCallback((): boolean => {
     const latest = latestRef.current
@@ -991,7 +1071,9 @@ export function DateTimePickerBaseInner({
     },
   })
 
-  const mergedProxyRef = useMergedRefs(handleProxyInputRef, inputRef)
+  useIsomorphicLayoutEffect(() => {
+    refreshFormTargetRef.current = formController.refreshFormTarget
+  }, [formController.refreshFormTarget])
 
   const formattedCommittedFormValue = formatDateTimeFormValue(
     committedDraft.resolvedDate,
@@ -1023,21 +1105,86 @@ export function DateTimePickerBaseInner({
     () => ({
       ...staticConfig,
       disabledDates: effectiveDisabledDates,
+      rootDisabledDates,
       surface: shell.state.surface,
       edge: shell.state.edge,
       getNow: stableGetNow,
       onInvalidInput: stableOnInvalidInput,
       hasLiveRegion: shell.meta.hasLiveRegion,
+      validityOwnershipStore,
+      hasTriggerStore,
     }),
     [
       effectiveDisabledDates,
+      hasTriggerStore,
+      rootDisabledDates,
       shell.meta.hasLiveRegion,
       shell.state.edge,
       shell.state.surface,
       stableGetNow,
       stableOnInvalidInput,
       staticConfig,
+      validityOwnershipStore,
     ],
+  )
+
+  const hasNowConstraints =
+    minDateTime !== undefined ||
+    maxDateTime !== undefined ||
+    effectiveDisabledDates !== undefined ||
+    minTime !== undefined ||
+    maxTime !== undefined ||
+    isTimeDisabled !== undefined
+
+  useIsomorphicLayoutEffect(() => {
+    if (!hasNowConstraints) {
+      nowDisabledStore.set(false)
+      return
+    }
+    // Re-evaluate whenever open transitions or constraints change; keep SSR
+    // and the initial hydration pass free of clock/getNow invocations so inline
+    // `DateTimePickerNow` hydrates without disabled-attribute mismatch.
+    void shell.state.open
+    const nowInstant = readCurrentDateInstant(stableGetNow)
+    nowDisabledStore.set(
+      resolveDateTimeNowCandidate(nowInstant, {
+        timeZone,
+        granularity,
+        disambiguation: dstDisambiguation,
+        hourStep,
+        minuteStep,
+        secondStep,
+        minTime,
+        maxTime,
+        minDateTime,
+        maxDateTime,
+        isTimeDisabled,
+        disabledDates: effectiveDisabledDates,
+      }) === null,
+    )
+  }, [
+    dstDisambiguation,
+    effectiveDisabledDates,
+    granularity,
+    hasNowConstraints,
+    hourStep,
+    isTimeDisabled,
+    maxDateTime,
+    maxTime,
+    minDateTime,
+    minTime,
+    minuteStep,
+    nowDisabledStore,
+    secondStep,
+    shell.state.open,
+    stableGetNow,
+    timeZone,
+  ])
+
+  const nowDisabled = useSyncExternalStore(
+    nowDisabledStore.subscribe,
+    nowDisabledStore.getSnapshot,
+    nowDisabledStore.getServerSnapshot,
   )
 
   const familyConfig = useMemo<PickerShellFamilyConfig>(
@@ -1046,6 +1193,7 @@ export function DateTimePickerBaseInner({
       partAttrName: "data-date-time-picker-part",
       disabled,
       readOnly,
+      nowDisabled,
       ariaInvalid,
       labels,
       onApply: commitAction,
@@ -1065,6 +1213,7 @@ export function DateTimePickerBaseInner({
       disabled,
       labels,
       now,
+      nowDisabled,
       readOnly,
       registerApplyButton,
       registerFocusTarget,
@@ -1285,11 +1434,10 @@ export function DateTimePickerBaseInner({
         ? labels.incompleteDateTimeError
         : undefined,
       form,
-      canOwnInputValidity,
+      canOwnInputValidity: false,
     }),
     [
       ariaInvalid,
-      canOwnInputValidity,
       closeOnSelect,
       componentName,
       dayGrid,
@@ -1454,7 +1602,9 @@ export function DateTimePickerBaseInner({
                                 disabled={disabled}
                                 readOnly={readOnly}
                                 required={required}
-                                inputRef={mergedProxyRef}
+                                proxyRef={handleProxyInputRef}
+                                inputRef={inputRef}
+                                hasPartialValidityNeed={isFormPartial}
                                 focusTargetRef={invalidFocusTargetRef}
                                 onInvalid={syncResolvedFocusTarget}
                                 onFocus={syncResolvedFocusTarget}

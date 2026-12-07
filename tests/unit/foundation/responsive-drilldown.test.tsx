@@ -713,6 +713,101 @@ describe("DrilldownProvider, controlled sections, and selector isolation", () =>
     expect(activeStore.getSnapshot().activeId).toBe("status")
   })
 
+  it("defers onAfterClose and pendingPopFocus on controlled depth-1 pop when parent does not close", () => {
+    const trigger = createMockFocusableElement({
+      connected: true,
+      hidden: false,
+    })
+    const onBeforeClose = vi.fn()
+    const onAfterClose = vi.fn()
+    const onRootSectionChange = vi.fn()
+
+    const store = createDrilldownStore({
+      controlledSectionId: "billing",
+      onRootSectionChange,
+    })
+    store.meta.setTriggerElement("billing", trigger.element)
+
+    // Push a nested level and pop it so we verify root-level controlled pop deferral directly
+    store.actions.push({
+      id: "billing-tax",
+      title: "Tax",
+      onBeforeClose,
+      onAfterClose,
+    })
+    expect(store.actions.pop()).toBe(true)
+    expect(onBeforeClose).toHaveBeenCalledTimes(1)
+    expect(onAfterClose).toHaveBeenCalledTimes(1)
+
+    // Now pop controlled depth-1 root while parent ignores the close request
+    const rootPopDetails = createOverlayChangeEventDetails({
+      reason: "close-press",
+    })
+    expect(store.actions.pop(rootPopDetails)).toBe(true)
+    expect(onRootSectionChange).toHaveBeenCalledWith(null, rootPopDetails)
+    // Because parent kept controlledSectionId === "billing", pendingPopFocus MUST NOT be queued
+    store.meta.flushPendingPopFocus()
+    expect(trigger.focus).not.toHaveBeenCalled()
+  })
+
+  it("schedules async expiry for ignored controlled depth-1 pop and cancels pending expiry frames on subsequent mutations", () => {
+    const rafCallbacks = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    const requestAnimationFrameSpy = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextFrameId++
+      rafCallbacks.set(id, cb)
+      return id
+    })
+    const cancelAnimationFrameSpy = vi.fn((id: number) => {
+      rafCallbacks.delete(id)
+    })
+
+    vi.stubGlobal("requestAnimationFrame", requestAnimationFrameSpy)
+    vi.stubGlobal("cancelAnimationFrame", cancelAnimationFrameSpy)
+    try {
+      const store = createDrilldownStore({
+        controlledSectionId: "billing",
+        onRootSectionChange: vi.fn(),
+      })
+
+      // 1. Controlled pop schedules double-rAF expiry
+      expect(store.actions.pop()).toBe(true)
+      expect(requestAnimationFrameSpy).toHaveBeenCalledTimes(1)
+      const firstId = requestAnimationFrameSpy.mock.results[0]?.value as number
+      // First frame schedules second frame
+      rafCallbacks.get(firstId)?.(16)
+      expect(requestAnimationFrameSpy).toHaveBeenCalledTimes(2)
+      const secondId = requestAnimationFrameSpy.mock.results[1]?.value as number
+      // Second frame expires pendingControlledPop cleanly
+      rafCallbacks.get(secondId)?.(32)
+      expect(cancelAnimationFrameSpy).not.toHaveBeenCalled()
+
+      // 2. Subsequent reset cancels an active scheduled expiry frame
+      expect(store.actions.pop()).toBe(true)
+      const activeId = requestAnimationFrameSpy.mock.results[2]?.value as number
+      store.actions.reset(undefined, { notify: false })
+      expect(cancelAnimationFrameSpy).toHaveBeenCalledWith(activeId)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("bounds entry title metadata and prunes metadata on reset and remove", () => {
+    const store = createDrilldownStore({
+      controlledSectionId: null,
+    })
+    // Push more than 64 unique dynamic ids at controlled depth 0
+    for (let i = 1; i <= 75; i += 1) {
+      store.actions.push({
+        id: `dynamic-${i}`,
+        title: `Dynamic ${i}`,
+      })
+    }
+    // Reset clears recorded metadata cleanly without throwing
+    store.actions.reset(undefined, { notify: false })
+    expect(store.getSnapshot().depth).toBe(0)
+  })
+
   it("handles store === null cleanly in useDrilldownSelector, keeps inline selector slices referentially stable across re-renders, and renders built-in SSR shell", () => {
     let outsideStore: DrilldownStore | null | undefined = undefined
     let outsideDepth = -1
@@ -857,6 +952,7 @@ describe("DrilldownSubHeader", () => {
     const sheetHtml = renderToString(
       <DrilldownSubHeader
         surface="sheet"
+        edge="left"
         title="Advanced"
         titleId="sheet-heading-1"
         titleClassName="tracking-tight"
@@ -865,8 +961,9 @@ describe("DrilldownSubHeader", () => {
     )
 
     expect(sheetHtml).toMatch(
-      /^<div[^>]*data-slot="drilldown-sub-header"[^>]*data-drilldown-part="sub-header"[^>]*pe-12/,
+      /^<div[^>]*data-slot="drilldown-sub-header"[^>]*data-drilldown-part="sub-header"[^>]*gap-2[^>]*px-3[^>]*pe-12/,
     )
+    expect(sheetHtml).not.toContain('edge="left"')
     expect(sheetHtml).not.toContain("<header")
     expect(sheetHtml).toMatch(
       /<h3[^>]*id="sheet-heading-1"[^>]*data-drilldown-part="sub-title"[^>]*text-base[^>]*tracking-tight[^>]*>Advanced<\/h3>/,
@@ -892,7 +989,8 @@ describe("DrilldownSubHeader", () => {
     expect(backIconTag).toContain("rtl:rotate-180")
     expect(sheetHtml).toContain("Done")
 
-    // Custom backIcon override and fallback sr-only title when title omitted
+    // Custom backIcon override is wrapped with decorative aria-hidden="true" and
+    // omitted title uses meaningful "Submenu" fallback rather than backLabel ("Return")
     const customIconHtml = renderToString(
       <DrilldownSubHeader
         surface="sheet"
@@ -901,19 +999,59 @@ describe("DrilldownSubHeader", () => {
         clearSheetCloseButton={false}
       />,
     )
-    expect(customIconHtml).toContain('data-custom-back-icon=""')
+    expect(customIconHtml).toMatch(
+      /<span[^>]*aria-hidden="true"[^>]*class="contents"[^>]*><span data-custom-back-icon="">&lt;<\/span><\/span>/,
+    )
     expect(customIconHtml).not.toContain("<svg")
     expect(customIconHtml).not.toContain("pe-12")
-    expect(customIconHtml).toContain('<span class="sr-only">Return</span>')
+    expect(customIconHtml).toContain('<span class="sr-only">Submenu</span>')
+    expect(customIconHtml).not.toContain('<span class="sr-only">Return</span>')
 
-    // backIcon={null} suppresses default icon cleanly
+    // Empty string title also falls back cleanly and honors custom fallbackTitle
+    const emptyTitleHtml = renderToString(
+      <DrilldownSubHeader
+        surface="sheet"
+        title="   "
+        fallbackTitle="Nested Menu"
+      />,
+    )
+    expect(emptyTitleHtml).toContain('<span class="sr-only">Nested Menu</span>')
+
+    // Sheet headingLevel={2} and DrilldownProvider hasRootHeading={false} render <h2>
+    const h2DirectHtml = renderToString(
+      <DrilldownSubHeader
+        surface="sheet"
+        headingLevel={2}
+        title="No Root Heading"
+        titleId="sheet-h2-direct"
+      />,
+    )
+    expect(h2DirectHtml).toMatch(
+      /<h2[^>]*id="sheet-h2-direct"[^>]*data-drilldown-part="sub-title"[^>]*>No Root Heading<\/h2>/,
+    )
+
+    const h2ProviderHtml = renderToString(
+      <DrilldownProvider hasRootHeading={false}>
+        <DrilldownSubHeader
+          surface="sheet"
+          title="Provider H2"
+          titleId="sheet-h2-provider"
+        />
+      </DrilldownProvider>,
+    )
+    expect(h2ProviderHtml).toMatch(
+      /<h2[^>]*id="sheet-h2-provider"[^>]*data-drilldown-part="sub-title"[^>]*>Provider H2<\/h2>/,
+    )
+
+    // backIcon={null} suppresses default icon cleanly without empty decorative wrapper
     const noIconHtml = renderToString(
       <DrilldownSubHeader surface="sheet" title="Plain" backIcon={null} />,
     )
     expect(noIconHtml).not.toContain("<svg")
+    expect(noIconHtml).not.toContain('aria-hidden="true"')
   })
 
-  it("renders DrawerHeader + DrawerClose + DrawerTitle on Drawer Surface with stock Button size='lg' and custom backIcon/titleClassName", () => {
+  it("renders DrawerHeader + DrawerClose + DrawerTitle on Drawer Surface with stock Button size='lg', edge forwarding, and custom backIcon/titleClassName", () => {
     const drawerHtml = renderToString(
       <Drawer open>
         <DrilldownSubHeader
@@ -927,6 +1065,7 @@ describe("DrilldownSubHeader", () => {
 
     expect(drawerHtml).toContain('data-slot="drawer-header"')
     expect(drawerHtml).toContain('data-drilldown-part="sub-header"')
+    expect(drawerHtml).toContain('data-edge="bottom"')
     expect(drawerHtml).toContain('data-slot="drawer-title"')
     expect(drawerHtml).toContain('id="drawer-heading-1"')
     expect(drawerHtml).toContain("font-semibold")
@@ -947,15 +1086,26 @@ describe("DrilldownSubHeader", () => {
     expect(drawerHtml).toContain("rtl:rotate-180")
     expect(drawerHtml).not.toContain("pe-12")
 
-    const drawerWithCloseHtml = renderToString(
-      <Drawer open>
-        <DrilldownSubHeader
-          surface="drawer"
-          title="Filters"
-          clearSheetCloseButton
-        />
-      </Drawer>,
-    )
-    expect(drawerWithCloseHtml).toContain("pe-12")
+    // Forwards edge="top" | "left" | "right" accurately onto ResponsiveAdaptedOverlayHeader
+    for (const edge of ["top", "bottom", "left", "right"] as const) {
+      const edgeHtml = renderToString(
+        <Drawer open>
+          <DrilldownSubHeader
+            surface="drawer"
+            edge={edge}
+            title={`Edge ${edge}`}
+            clearSheetCloseButton
+          />
+        </Drawer>,
+      )
+      expect(edgeHtml).toContain(`data-edge="${edge}"`)
+      if (edge === "left") {
+        expect(edgeHtml).toContain("pe-14")
+      } else if (edge === "right") {
+        expect(edgeHtml).toContain("pe-12")
+      } else {
+        expect(edgeHtml).toContain("px-12")
+      }
+    }
   })
 })

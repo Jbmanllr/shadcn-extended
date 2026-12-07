@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type AriaAttributes,
   type ComponentType,
   type FocusEvent,
   type Ref,
@@ -49,7 +50,7 @@ import {
   type TimePickerSelectOptions,
   type TimeSlotDescriptor,
 } from "@/components/ui/time-picker-base"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
   isDevEnvironment,
   warnDevOnce,
@@ -139,7 +140,67 @@ function formatBoundKey(raw: Parameters<typeof resolveTimeParts>[0]) {
 }
 
 function useNormalizedTimeRange(value: TimeRangeValue | undefined) {
-  return useMemo(() => normalizeTimeRangeValue(value), [value])
+  const from = value?.from ?? null
+  const to = value?.to ?? null
+  return useMemo(() => normalizeTimeRangeValue({ from, to }), [from, to])
+}
+
+interface BoundValidityOwnershipStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getFromSnapshot: () => boolean
+  readonly getToSnapshot: () => boolean
+  readonly set: (from: boolean, to: boolean) => void
+}
+
+function createBoundValidityOwnershipStore(): BoundValidityOwnershipStore {
+  let from = false
+  let to = false
+  const listeners = new Set<() => void>()
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getFromSnapshot: () => from,
+    getToSnapshot: () => to,
+    set(nextFrom: boolean, nextTo: boolean) {
+      if (from === nextFrom && to === nextTo) return
+      from = nextFrom
+      to = nextTo
+      for (const listener of [...listeners]) {
+        listener()
+      }
+    },
+  }
+}
+
+interface TriggerPresenceStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly setPresent: (present: boolean) => void
+}
+
+function createTriggerPresenceStore(): TriggerPresenceStore {
+  let present = false
+  const listeners = new Set<() => void>()
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot: () => present,
+    setPresent(nextPresent: boolean) {
+      if (present === nextPresent) return
+      present = nextPresent
+      for (const listener of [...listeners]) {
+        listener()
+      }
+    },
+  }
 }
 
 export interface TimeRangePickerConfigContextValue
@@ -159,6 +220,9 @@ export interface TimeRangePickerConfigContextValue
       | "inputValidityMessage"
     > {
   readonly labels: Readonly<Required<TimeRangePickerLabels>>
+  readonly ariaLabel: AriaAttributes["aria-label"]
+  readonly ariaLabelledBy: AriaAttributes["aria-labelledby"]
+  readonly ariaDescribedBy: AriaAttributes["aria-describedby"]
   readonly durationPolicy: TimeRangeDurationPolicy
   readonly dismissPolicy: StagedDismissPolicy
   readonly formatDuration: TimeRangeFormatDurationFn
@@ -208,8 +272,6 @@ export interface TimeRangePickerDisplayContextValue extends Omit<
   readonly canReset: boolean
   readonly derivedToGrid: TimeGrid
   readonly isFormPartial: boolean
-  readonly canOwnFromInputValidity: boolean
-  readonly canOwnToInputValidity: boolean
 }
 
 export interface TimeRangePickerActionsContextValue extends Pick<
@@ -237,7 +299,7 @@ export interface TimeRangePickerActionsContextValue extends Pick<
       readonly source?: "overlay" | "external" | "inline" | undefined
       readonly autoAdvance?: boolean | undefined
     },
-  ) => void
+  ) => boolean
   readonly setActiveBound: (bound: TimeRangeBound) => void
   readonly advanceToBound: (bound: TimeRangeBound) => void
   readonly applyDuration: (
@@ -283,6 +345,11 @@ export interface TimeRangePickerActionsContextValue extends Pick<
   ) => () => void
   readonly getOverlayDraftText: (key: string) => string | null
   readonly setOverlayDraftText: (key: string, text: string | null) => void
+  readonly subscribeBoundValidity: (listener: () => void) => () => void
+  readonly getFromValiditySnapshot: () => boolean
+  readonly getToValiditySnapshot: () => boolean
+  readonly subscribeTriggerPresence: (listener: () => void) => () => void
+  readonly getTriggerPresenceSnapshot: () => boolean
 }
 
 const TimeRangePickerConfigContext =
@@ -338,10 +405,7 @@ export const useTimeRangeActions = () =>
 
 export interface TimeRangePickerHookState extends Omit<
   TimeRangePickerDisplayContextValue,
-  | "partialBlurError"
-  | "derivedToGrid"
-  | "canOwnFromInputValidity"
-  | "canOwnToInputValidity"
+  "partialBlurError" | "derivedToGrid"
 > {
   readonly surface: string
   readonly edge: EdgeDirection | undefined
@@ -481,7 +545,7 @@ export interface TimeRangePickerRootBaseProps<
   readonly defaultValue?: TimeRangeValue | undefined
   readonly resetValue?: TimeRangeValue | undefined
   readonly onValueChange?:
-    ((value: CompleteTimeRange | null) => void) | undefined
+    ((value: CompleteTimeRange | null) => boolean | void) | undefined
   readonly activeBound?: TimeRangeBound | undefined
   readonly defaultActiveBound?: TimeRangeBound | undefined
   readonly onActiveBoundChange?: ((bound: TimeRangeBound) => void) | undefined
@@ -503,6 +567,9 @@ export interface TimeRangePickerRootBaseProps<
   readonly endName?: string | undefined
   readonly startInputRef?: Ref<HTMLInputElement> | undefined
   readonly endInputRef?: Ref<HTMLInputElement> | undefined
+  readonly "aria-label"?: AriaAttributes["aria-label"]
+  readonly "aria-labelledby"?: AriaAttributes["aria-labelledby"]
+  readonly "aria-describedby"?: AriaAttributes["aria-describedby"]
   readonly shellComponent?:
     ComponentType<TimeRangePickerShellRenderProps<TDetails>> | undefined
 }
@@ -525,6 +592,7 @@ interface TimeRangePickerBaseInnerProps<
   readonly setOpenImperative: (nextOpen: boolean) => void
   readonly lifecycleHooksRef: React.RefObject<TimeRangeLifecycleHooks | null>
   readonly overlayDraftsRef: React.RefObject<Map<string, string>>
+  readonly shellVetoedRef: React.RefObject<boolean>
 }
 
 function TimeRangePickerBaseInner<
@@ -540,6 +608,7 @@ function TimeRangePickerBaseInner<
   setOpenImperative,
   lifecycleHooksRef,
   overlayDraftsRef,
+  shellVetoedRef,
 }: TimeRangePickerBaseInnerProps<TDetails>) {
   const {
     onValueChange: onStrictValueChange,
@@ -569,11 +638,8 @@ function TimeRangePickerBaseInner<
     readonly baseFrom: string | null
     readonly baseTo: string | null
   } | null>(null)
-  const [boundInputsVersion, setBoundInputsVersion] = useState(0)
-  const [boundValidityOwnership, setBoundValidityOwnership] = useState<{
-    readonly from: boolean
-    readonly to: boolean
-  }>({ from: false, to: false })
+  const [boundValidityStore] = useState(createBoundValidityOwnershipStore)
+  const [triggerPresenceStore] = useState(createTriggerPresenceStore)
 
   const regsRef = useRef({
     stickyDurationSeconds: null as number | null,
@@ -617,6 +683,7 @@ function TimeRangePickerBaseInner<
   const endProxyRef = useRef<HTMLInputElement | null>(null)
   const startFocusTargetRef = useRef<HTMLElement | null>(null)
   const endFocusTargetRef = useRef<HTMLElement | null>(null)
+  const refreshFormTargetRef = useRef<() => void>(NOOP)
 
   const committedRange = useNormalizedTimeRange(commit.state.committedValue)
   const committedFrom = committedRange?.from ?? null
@@ -713,17 +780,23 @@ function TimeRangePickerBaseInner<
     onStrictValueChange,
     effectiveRange,
     committedRange,
+    isComplete,
+    isFormPartial,
     activeBound,
     defaultActiveBound,
     open: shell.state.open,
+    hasLiveRegion: shell.meta.hasLiveRegion,
     commitState: commit.state,
     controlledTriggerId,
     setOpenImperative,
     setActiveBound,
   }
   const latestRef = useRef(latestSnapshot)
+  const liveCommittedRangeRef = useRef<TimeRangeValue>(committedRange)
+  const externalCommitSeqRef = useRef(0)
   useIsomorphicLayoutEffect(() => {
     latestRef.current = latestSnapshot
+    liveCommittedRangeRef.current = committedRange
     externalPartialRef.current = externalPartial
   })
 
@@ -766,7 +839,7 @@ function TimeRangePickerBaseInner<
     staticConfig,
   ])
 
-  useIsomorphicLayoutEffect(() => {
+  const syncBoundValidity = useCallback(() => {
     const startProxy = startProxyRef.current
     const endProxy = endProxyRef.current
     let canDelegateFrom = false
@@ -784,22 +857,40 @@ function TimeRangePickerBaseInner<
       }
     }
 
-    setBoundValidityOwnership((prev) =>
-      prev.from === canDelegateFrom && prev.to === canDelegateTo
-        ? prev
-        : { from: canDelegateFrom, to: canDelegateTo },
-    )
+    boundValidityStore.set(canDelegateFrom, canDelegateTo)
 
-    const missingFrom = isFormPartial && effectiveRange?.from == null
+    const {
+      effectiveRange: range,
+      isComplete: complete,
+      isFormPartial: formPartial,
+      cfg,
+    } = latestRef.current
+    const missingFrom = formPartial && range?.from == null
     const missingTo =
-      isFormPartial &&
-      (effectiveRange?.to == null ||
-        (effectiveRange?.from != null && !isComplete))
-    const msg = staticConfig.labels.incompleteRangeError
+      formPartial && (range?.to == null || (range?.from != null && !complete))
+    const msg = cfg.labels.incompleteRangeError
     startProxy?.setCustomValidity(missingFrom && !canDelegateFrom ? msg : "")
     endProxy?.setCustomValidity(missingTo && !canDelegateTo ? msg : "")
+  }, [boundValidityStore])
+
+  const handleStartProxyRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      startProxyRef.current = node
+      syncBoundValidity()
+    },
+    [syncBoundValidity],
+  )
+  const handleEndProxyRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      endProxyRef.current = node
+      syncBoundValidity()
+    },
+    [syncBoundValidity],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    syncBoundValidity()
   }, [
-    boundInputsVersion,
     effectiveRange,
     form,
     isComplete,
@@ -807,6 +898,7 @@ function TimeRangePickerBaseInner<
     staticConfig.disabled,
     staticConfig.labels.incompleteRangeError,
     staticConfig.readOnly,
+    syncBoundValidity,
   ])
 
   useIsomorphicLayoutEffect(() => {
@@ -814,6 +906,9 @@ function TimeRangePickerBaseInner<
       onBeforeOpen: (triggerId) => {
         shell.actions.flushPendingInputs()
         resetColumnGoal()
+        if (shell.meta.overlayContentCountRef.current > 0) {
+          setPartialBlurErrorState(null)
+        }
         if (triggerId !== undefined) regsRef.current.lastTriggerId = triggerId
         const matchedBound =
           triggerId === defaultFromTriggerId ||
@@ -852,12 +947,55 @@ function TimeRangePickerBaseInner<
     overlayDraftsRef,
     resetColumnGoal,
     shell.actions,
+    shell.meta.overlayContentCountRef,
   ])
 
   const syncProxies = useCallback((from: string, to: string) => {
     if (startProxyRef.current !== null) startProxyRef.current.value = from
     if (endProxyRef.current !== null) endProxyRef.current.value = to
   }, [])
+
+  const announceRange = useCallback(
+    (nextRange: TimeRangeValue) => {
+      const { cfg, hasLiveRegion } = latestRef.current
+      if (cfg.getSelectionAnnouncement !== undefined) {
+        shell.actions.announceValue(nextRange)
+        return
+      }
+      if (!hasLiveRegion) {
+        return
+      }
+      const norm = normalizeTimeRangeValue(nextRange)
+      if (norm === null) {
+        shell.actions.announceText("")
+        return
+      }
+      if (norm.from !== null && norm.to !== null) {
+        shell.actions.announceText(
+          formatStickyShiftAnnouncement({
+            nextRange: { from: norm.from, to: norm.to },
+            rules: cfg.rules,
+            granularity: cfg.granularity,
+            format: cfg.format,
+            formatDuration: cfg.formatDuration,
+            rangeSeparator: cfg.labels.rangeSeparator,
+            nextDayAnnouncement: cfg.labels.nextDayAnnouncement,
+          }),
+        )
+        return
+      }
+      if (norm.from !== null) {
+        shell.actions.announceText(
+          `${cfg.labels.start}: ${cfg.format(norm.from)}`,
+        )
+        return
+      }
+      if (norm.to !== null) {
+        shell.actions.announceText(`${cfg.labels.end}: ${cfg.format(norm.to)}`)
+      }
+    },
+    [shell.actions],
+  )
 
   const actionsValue = useMemo<TimeRangePickerActionsContextValue>(() => {
     const isLocked = () =>
@@ -883,29 +1021,9 @@ function TimeRangePickerBaseInner<
         t.panel ??
         t.inputs.from ??
         t.triggers.from
+      refreshFormTargetRef.current()
     }
-    const announceStickyShift = (nextRange: CompleteTimeRange) => {
-      const { cfg } = latestRef.current
-      if (cfg.getSelectionAnnouncement !== undefined) {
-        shell.actions.announceValue(nextRange)
-        return
-      }
-      shell.actions.announceText(
-        formatStickyShiftAnnouncement({
-          nextRange,
-          rules: cfg.rules,
-          granularity: cfg.granularity,
-          format: cfg.format,
-          formatDuration: cfg.formatDuration,
-          rangeSeparator: cfg.labels.rangeSeparator,
-          nextDayAnnouncement: cfg.labels.nextDayAnnouncement,
-        }),
-      )
-    }
-    const commitExternal = (
-      nextRange: TimeRangeValue,
-      wasStickyShift: boolean,
-    ) => {
+    const commitExternal = (nextRange: TimeRangeValue): boolean => {
       const l = latestRef.current
       const norm = normalizeTimeRangeValue(nextRange)
       const strictNext: CompleteTimeRange | null =
@@ -916,18 +1034,32 @@ function TimeRangePickerBaseInner<
             : null
       if (norm !== null && strictNext === null) {
         updateExternalPartial(norm)
-        return
+        return true
       }
-      if (strictNext === null && l.cfg.required) return
-      updateExternalPartial(null)
-      const changed = !areTimeRangesEqual(strictNext, l.committedRange)
-      shell.actions.setCommittedValue(strictNext)
+      if (strictNext === null && l.cfg.required) return false
+      const changed = !areTimeRangesEqual(
+        strictNext,
+        liveCommittedRangeRef.current,
+      )
       if (changed) {
-        l.onStrictValueChange?.(strictNext)
-        if (wasStickyShift && strictNext !== null)
-          announceStickyShift(strictNext)
-        else if (!wasStickyShift) shell.actions.announceValue(strictNext)
+        const seq = ++externalCommitSeqRef.current
+        const vetoResult = l.onStrictValueChange?.(strictNext)
+        if (vetoResult === false) {
+          return false
+        }
+        if (externalCommitSeqRef.current !== seq) {
+          return true
+        }
       }
+      updateExternalPartial(null)
+      shell.actions.setCommittedValue(strictNext)
+      if (!l.isControlled) {
+        liveCommittedRangeRef.current = strictNext
+      }
+      if (changed) {
+        announceRange(strictNext)
+      }
+      return true
     }
     const advanceToBound = (bound: TimeRangeBound) => {
       if (regsRef.current.tabsAdvanceHandler !== null) {
@@ -943,7 +1075,7 @@ function TimeRangePickerBaseInner<
     ) => {
       const l = latestRef.current
       const { cfg } = l
-      if (cfg.disabled || cfg.readOnly) return
+      if (cfg.disabled || cfg.readOnly) return false
       if (options?.preserveColumnGoal !== true) resetColumnGoal(bound)
       const source = options?.source ?? (l.open ? "overlay" : "inline")
       if (source !== "external") shell.actions.discardPendingInputs()
@@ -958,29 +1090,33 @@ function TimeRangePickerBaseInner<
         granularity: cfg.granularity,
         source,
       })
-      regsRef.current.stickyDurationSeconds = res.nextStickyDurationSeconds
 
       if (source === "external" && !l.open) {
-        commitExternal(res.nextRange, res.wasStickyShift)
-        return
+        const applied = commitExternal(res.nextRange)
+        if (applied) {
+          regsRef.current.stickyDurationSeconds = res.nextStickyDurationSeconds
+        }
+        return applied
       }
+      const changed = !areTimeRangesEqual(res.nextRange, l.effectiveRange)
+      shellVetoedRef.current = false
+      commit.actions.select(res.nextRange, {
+        close: bound === "from" ? false : (options?.close ?? false),
+      })
+      if (shellVetoedRef.current) return false
+      regsRef.current.stickyDurationSeconds = res.nextStickyDurationSeconds
       if (
         res.nextRange === null ||
         isCompleteTimeRangeValid(cfg.rules, res.nextRange)
       )
         updateExternalPartial(null)
-      const changed = !areTimeRangesEqual(res.nextRange, l.effectiveRange)
-      commit.actions.select(res.nextRange, {
-        close: bound === "from" ? false : (options?.close ?? false),
-      })
       if (
-        res.wasStickyShift &&
-        res.nextRange?.from != null &&
-        res.nextRange.to != null
+        (res.wasStickyShift &&
+          res.nextRange?.from != null &&
+          res.nextRange.to != null) ||
+        (changed && options?.suppressAnnouncement !== true)
       ) {
-        announceStickyShift({ from: res.nextRange.from, to: res.nextRange.to })
-      } else if (changed && options?.suppressAnnouncement !== true) {
-        shell.actions.announceValue(res.nextRange)
+        announceRange(res.nextRange)
       }
       if (
         bound === "from" &&
@@ -990,6 +1126,7 @@ function TimeRangePickerBaseInner<
       ) {
         advanceToBound("to")
       }
+      return true
     }
 
     return {
@@ -999,16 +1136,19 @@ function TimeRangePickerBaseInner<
         const norm = normalizeTimeRangeValue(next)
         resetColumnGoal()
         shell.actions.discardPendingInputs()
+        overlayDraftsRef.current.clear()
+        const changed = !areTimeRangesEqual(norm, l.effectiveRange)
+        shellVetoedRef.current = false
+        commit.actions.select(norm, { close: options?.close ?? false })
+        if (shellVetoedRef.current) return
         if (norm === null || isCompleteTimeRangeValid(l.cfg.rules, norm))
           updateExternalPartial(null)
-        const changed = !areTimeRangesEqual(norm, l.effectiveRange)
-        commit.actions.select(norm, { close: options?.close ?? false })
-        if (changed) shell.actions.announceValue(norm)
+        if (changed) announceRange(norm)
       },
       setValue: (next) => {
         if (isLocked()) return
         resetColumnGoal()
-        commitExternal(next, false)
+        commitExternal(next)
       },
       selectBound,
       setActiveBound: (bound) => latestRef.current.setActiveBound(bound),
@@ -1024,22 +1164,28 @@ function TimeRangePickerBaseInner<
           granularity: cfg.granularity,
         })
         if (nextRange === null) return false
-        regsRef.current.stickyDurationSeconds = targetDur
         resetColumnGoal()
         shell.actions.discardPendingInputs()
-        updateExternalPartial(null)
+        overlayDraftsRef.current.clear()
         if (
           !l.open &&
           !l.commitState.isDirty &&
           l.commitState.mode === "immediate"
         ) {
-          commitExternal(nextRange, false)
-          return true
+          const applied = commitExternal(nextRange)
+          if (applied) {
+            regsRef.current.stickyDurationSeconds = targetDur
+          }
+          return applied
         }
+        shellVetoedRef.current = false
         commit.actions.select(nextRange, {
           close: options?.close ?? cfg.closeOnSelect,
         })
-        shell.actions.announceValue(nextRange)
+        if (shellVetoedRef.current) return false
+        regsRef.current.stickyDurationSeconds = targetDur
+        updateExternalPartial(null)
+        announceRange(nextRange)
         return true
       },
       handleTwoClickSlot: (clickedValue) => {
@@ -1052,12 +1198,19 @@ function TimeRangePickerBaseInner<
           isRangeDisabled: l.cfg.isRangeDisabled,
         })
         if (!res.handled) return
-        if (res.resetStickyDuration)
-          regsRef.current.stickyDurationSeconds = null
-        if (res.completed || res.nextRange === null) updateExternalPartial(null)
+        resetColumnGoal()
+        shell.actions.discardPendingInputs()
+        overlayDraftsRef.current.clear()
+        const changed = !areTimeRangesEqual(res.nextRange, l.effectiveRange)
+        shellVetoedRef.current = false
         commit.actions.select(res.nextRange, {
           close: res.completed ? l.cfg.closeOnSelect : false,
         })
+        if (shellVetoedRef.current) return
+        if (res.resetStickyDuration)
+          regsRef.current.stickyDurationSeconds = null
+        if (res.completed || res.nextRange === null) updateExternalPartial(null)
+        if (changed) announceRange(res.nextRange)
       },
       now: (bound) => {
         if (isLocked()) return
@@ -1083,21 +1236,24 @@ function TimeRangePickerBaseInner<
       clear: () => {
         if (isLocked()) return
         const l = latestRef.current
-        clearTransients()
         const hadPartial = externalPartialRef.current !== null
-        updateExternalPartial(null)
+        shellVetoedRef.current = false
         commit.actions.clear()
-        if (l.commitState.canClear || hadPartial)
-          shell.actions.announceValue(null)
+        if (shellVetoedRef.current) return
+        clearTransients()
+        updateExternalPartial(null)
+        if (l.commitState.canClear || hadPartial) announceRange(null)
       },
       reset: () => {
         if (isLocked()) return
         const l = latestRef.current
+        const { canReset, resetValue } = l.commitState
+        shellVetoedRef.current = false
+        commit.actions.reset()
+        if (shellVetoedRef.current) return
         clearTransients()
         updateExternalPartial(null)
-        const { canReset, resetValue } = l.commitState
-        commit.actions.reset()
-        if (canReset) shell.actions.announceValue(resetValue)
+        if (canReset) announceRange(resetValue)
       },
       commit: () => {
         if (isLocked()) return false
@@ -1109,8 +1265,7 @@ function TimeRangePickerBaseInner<
           resetColumnGoal()
           overlayDraftsRef.current.clear()
           updateExternalPartial(null)
-          if (committedValue !== undefined)
-            shell.actions.announceValue(committedValue)
+          if (committedValue !== undefined) announceRange(committedValue)
         }
         return ok
       },
@@ -1170,8 +1325,12 @@ function TimeRangePickerBaseInner<
         if (el === null) return NOOP
         const map = regsRef.current.triggers
         map.set(triggerId, { bound, element: el })
+        triggerPresenceStore.setPresent(map.size > 0)
         return () => {
-          if (map.get(triggerId)?.element === el) map.delete(triggerId)
+          if (map.get(triggerId)?.element === el) {
+            map.delete(triggerId)
+            triggerPresenceStore.setPresent(map.size > 0)
+          }
         }
       },
       getLastTriggerElement: () => {
@@ -1191,7 +1350,7 @@ function TimeRangePickerBaseInner<
           regsRef.current.externalInputs[bound] = el
         }
         regsRef.current.boundInputs[bound].add(el)
-        setBoundInputsVersion((v) => v + 1)
+        syncBoundValidity()
         return () => {
           if (
             container === "external" &&
@@ -1200,7 +1359,7 @@ function TimeRangePickerBaseInner<
             regsRef.current.externalInputs[bound] = null
           }
           if (regsRef.current.boundInputs[bound].delete(el)) {
-            setBoundInputsVersion((v) => v + 1)
+            syncBoundValidity()
           }
         }
       },
@@ -1289,13 +1448,23 @@ function TimeRangePickerBaseInner<
         if (text === null) overlayDraftsRef.current.delete(key)
         else overlayDraftsRef.current.set(key, text)
       },
+      subscribeBoundValidity: boundValidityStore.subscribe,
+      getFromValiditySnapshot: boundValidityStore.getFromSnapshot,
+      getToValiditySnapshot: boundValidityStore.getToSnapshot,
+      subscribeTriggerPresence: triggerPresenceStore.subscribe,
+      getTriggerPresenceSnapshot: triggerPresenceStore.getSnapshot,
     }
   }, [
+    announceRange,
+    boundValidityStore,
     commit.actions,
     overlayDraftsRef,
     resetColumnGoal,
     shell.actions,
+    shellVetoedRef,
+    syncBoundValidity,
     syncProxies,
+    triggerPresenceStore,
     updateExternalPartial,
   ])
 
@@ -1318,11 +1487,13 @@ function TimeRangePickerBaseInner<
         : initialDefaultValue
       const ok = isCompleteTimeRangeValid(latestRef.current.cfg.rules, target)
       syncProxies(ok ? (target?.from ?? "") : "", ok ? (target?.to ?? "") : "")
+      announceRange(ok ? target : null)
     },
   })
 
-  const mergedStartProxyRef = useMergedRefs(startProxyRef, startInputRef)
-  const mergedEndProxyRef = useMergedRefs(endProxyRef, endInputRef)
+  useIsomorphicLayoutEffect(() => {
+    refreshFormTargetRef.current = formController.refreshFormTarget
+  }, [formController.refreshFormTarget])
   const submittedComplete =
     externalPartial === null &&
     isCompleteTimeRangeValid(staticConfig.rules, committedRange)
@@ -1352,7 +1523,11 @@ function TimeRangePickerBaseInner<
     ],
   )
 
-  const triggerRange = shell.state.open ? committedRange : effectiveRange
+  const triggerRange = shell.state.open
+    ? committedRange
+    : commit.state.mode === "staged"
+      ? (externalPartial ?? committedRange)
+      : effectiveRange
   const committedContextValue = useMemo<TimeRangePickerCommittedContextValue>(
     () => ({
       committedValue: committedRange,
@@ -1398,13 +1573,9 @@ function TimeRangePickerBaseInner<
       canReset: commit.state.canReset,
       derivedToGrid,
       isFormPartial,
-      canOwnFromInputValidity: boundValidityOwnership.from,
-      canOwnToInputValidity: boundValidityOwnership.to,
     }),
     [
       activeBound,
-      boundValidityOwnership.from,
-      boundValidityOwnership.to,
       commit.state,
       committedParts,
       committedRange,
@@ -1464,7 +1635,9 @@ function TimeRangePickerBaseInner<
                   name={startName}
                   value={submittedComplete?.from ?? ""}
                   inheritFieldName={false}
-                  inputRef={mergedStartProxyRef}
+                  proxyRef={handleStartProxyRef}
+                  inputRef={startInputRef}
+                  hasPartialValidityNeed={isFormPartial}
                   focusTargetRef={startFocusTargetRef}
                   dataSlot="time-range-picker-field-from"
                 />
@@ -1473,7 +1646,9 @@ function TimeRangePickerBaseInner<
                   name={endName}
                   value={submittedComplete?.to ?? ""}
                   inheritFieldName={false}
-                  inputRef={mergedEndProxyRef}
+                  proxyRef={handleEndProxyRef}
+                  inputRef={endInputRef}
+                  hasPartialValidityNeed={isFormPartial}
                   focusTargetRef={endFocusTargetRef}
                   dataSlot="time-range-picker-field-to"
                 />
@@ -1504,6 +1679,9 @@ export function TimeRangePickerRootBase<
     scrollBodyAdapter = DefaultScrollBodyAdapter,
     componentName = "TimeRangePicker",
     onValueChange: onStrictValueChange,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    "aria-describedby": ariaDescribedBy,
   } = props
   const ariaInvalid = isAriaInvalidActive(props["aria-invalid"])
 
@@ -1593,6 +1771,9 @@ export function TimeRangePickerRootBase<
       readOnly,
       required,
       ariaInvalid,
+      ariaLabel,
+      ariaLabelledBy,
+      ariaDescribedBy,
       closeOnSelect,
       dismissPolicy,
       formatDuration: formatDurationProp,
@@ -1605,7 +1786,10 @@ export function TimeRangePickerRootBase<
       form: props.form,
     }),
     [
+      ariaDescribedBy,
       ariaInvalid,
+      ariaLabel,
+      ariaLabelledBy,
       closeOnSelect,
       componentName,
       disabled,
@@ -1642,16 +1826,34 @@ export function TimeRangePickerRootBase<
     },
     [required, rules],
   )
+  const stableOnStrictValueChange = useLatestCallback(onStrictValueChange)
+  const shellVetoedRef = useRef(false)
   const handleShellValueChange = useCallback(
-    (next: TimeRangeValue) => {
+    (next: TimeRangeValue): boolean | void => {
       const norm = normalizeTimeRangeValue(next)
       if (norm === null) {
-        if (!required) onStrictValueChange?.(null)
-      } else if (isCompleteTimeRangeValid(rules, norm)) {
-        onStrictValueChange?.({ from: norm.from, to: norm.to })
+        if (required) return false
+        const result = stableOnStrictValueChange?.(null)
+        if (result === false) {
+          shellVetoedRef.current = true
+          return false
+        }
+        return result
       }
+      if (isCompleteTimeRangeValid(rules, norm)) {
+        const result = stableOnStrictValueChange?.({
+          from: norm.from,
+          to: norm.to,
+        })
+        if (result === false) {
+          shellVetoedRef.current = true
+          return false
+        }
+        return result
+      }
+      return false
     },
-    [onStrictValueChange, required, rules],
+    [required, rules, stableOnStrictValueChange],
   )
 
   const Shell = props.shellComponent ?? PickerShell
@@ -1706,6 +1908,7 @@ export function TimeRangePickerRootBase<
         setOpenImperative={openState.setOpenImperative}
         lifecycleHooksRef={lifecycleHooksRef}
         overlayDraftsRef={overlayDraftsRef}
+        shellVetoedRef={shellVetoedRef}
       />
     </Shell>
   )

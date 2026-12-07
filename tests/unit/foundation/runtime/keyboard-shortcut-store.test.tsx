@@ -894,4 +894,149 @@ describe("keyboard-shortcut-store", () => {
       unsubModK()
     }
   })
+
+  it("parses literal trailing plus shortcuts (mod++, ctrl+shift++, bare +) and dispatches matching events", () => {
+    expect(normalizeShortcutKey("mod++", true)).toBe("meta++")
+    expect(normalizeShortcutKey("mod++", false)).toBe("ctrl++")
+    expect(normalizeShortcutKey("mod + +", true)).toBe("meta++")
+    expect(normalizeShortcutKey("ctrl+shift++", true)).toBe("ctrl+shift++")
+    expect(normalizeShortcutKey("Shift+Mod++", true)).toBe("meta+shift++")
+    expect(normalizeShortcutKey("Shift+Mod++", false)).toBe("ctrl+shift++")
+    expect(normalizeShortcutKey("+", true)).toBe("+")
+    expect(normalizeShortcutKey(" + ", false)).toBe("+")
+    expect(normalizeShortcutKey("mod+", true)).toBe("")
+
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const modPlusHandler = vi.fn()
+    const barePlusHandler = vi.fn()
+    const unsubModPlus = subscribeCommandShortcut("mod++", modPlusHandler)
+    const unsubBarePlus = subscribeCommandShortcut("+", barePlusHandler)
+
+    try {
+      // Shifted Equal producing "+" with Meta matches "mod++"
+      fake.dispatchKeyDown({
+        key: "+",
+        code: "Equal",
+        metaKey: true,
+        shiftKey: true,
+      })
+      expect(modPlusHandler).toHaveBeenCalledTimes(1)
+      expect(barePlusHandler).not.toHaveBeenCalled()
+
+      // Direct "+" key with Meta (e.g. numpad or German/JIS layout) matches "mod++"
+      fake.dispatchKeyDown({
+        key: "+",
+        code: "NumpadAdd",
+        metaKey: true,
+      })
+      expect(modPlusHandler).toHaveBeenCalledTimes(2)
+
+      // Bare "+" matches outside editable inputs, ignored inside <input>
+      fake.dispatchKeyDown({
+        key: "+",
+        code: "Equal",
+        shiftKey: true,
+        target: createFakeElement({ tagName: "INPUT" }),
+      })
+      expect(barePlusHandler).not.toHaveBeenCalled()
+
+      fake.dispatchKeyDown({
+        key: "+",
+        code: "Equal",
+        shiftKey: true,
+        target: createFakeElement({ tagName: "BUTTON" }),
+      })
+      expect(barePlusHandler).toHaveBeenCalledTimes(1)
+    } finally {
+      unsubModPlus()
+      unsubBarePlus()
+    }
+    expect(fake.activeListenerCount).toBe(0)
+  })
+
+  it("dispatches cross-alias shortcuts (shift+/ vs ? and mod+shift+= vs mod++) in true global LIFO order", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const calls: string[] = []
+    const uShiftSlash = subscribeCommandShortcut("shift+/", () => {
+      calls.push("shift+/")
+    })
+    const uQuestion = subscribeCommandShortcut("?", () => {
+      calls.push("?")
+    })
+    const uShiftQuestion = subscribeCommandShortcut("shift+?", () => {
+      calls.push("shift+?")
+    })
+
+    try {
+      // Most recently registered alias ("shift+?") runs first
+      fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })
+      expect(calls).toEqual(["shift+?"])
+
+      // Unsubscribing "shift+?" restores newer "?" ahead of older "shift+/"
+      uShiftQuestion()
+      calls.length = 0
+      fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })
+      expect(calls).toEqual(["?"])
+
+      // Unsubscribing "?" restores oldest "shift+/"
+      uQuestion()
+      calls.length = 0
+      fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })
+      expect(calls).toEqual(["shift+/"])
+    } finally {
+      uShiftQuestion()
+      uQuestion()
+      uShiftSlash()
+    }
+
+    // Reverse registration order ("?" first, then "shift+/") dispatches "shift+/" first
+    calls.length = 0
+    const uOlderQuestion = subscribeCommandShortcut("?", () => {
+      calls.push("older:?")
+    })
+    const uNewerShiftSlash = subscribeCommandShortcut("shift+/", () => {
+      calls.push("newer:shift+/")
+    })
+    try {
+      fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })
+      expect(calls).toEqual(["newer:shift+/"])
+
+      uNewerShiftSlash()
+      calls.length = 0
+      fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })
+      expect(calls).toEqual(["older:?"])
+    } finally {
+      uNewerShiftSlash()
+      uOlderQuestion()
+    }
+
+    // Cross-alias LIFO also applies to "mod+shift+=" vs "mod++"
+    calls.length = 0
+    const uModShiftEq = subscribeCommandShortcut("mod+shift+=", () => {
+      calls.push("mod+shift+=")
+    })
+    const uModPlus = subscribeCommandShortcut("mod++", () => {
+      calls.push("mod++")
+    })
+    try {
+      fake.dispatchKeyDown({
+        key: "+",
+        code: "Equal",
+        metaKey: true,
+        shiftKey: true,
+      })
+      expect(calls).toEqual(["mod++"])
+    } finally {
+      uModPlus()
+      uModShiftEq()
+    }
+
+    expect(fake.activeListenerCount).toBe(0)
+  })
 })

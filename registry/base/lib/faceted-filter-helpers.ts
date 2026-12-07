@@ -4,7 +4,6 @@ import {
   useCallback,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
   type RefObject,
 } from "react"
@@ -866,6 +865,7 @@ export interface FacetedFilterInternalBridge {
   readonly attachInput: (element: HTMLInputElement | null) => void
   readonly attachList: (element: HTMLDivElement | null) => void
   readonly attachScrollContainer: (element: HTMLDivElement | null) => void
+  readonly subscribeScrollContainer: (listener: () => void) => () => void
   readonly getInputElement: () => HTMLInputElement | null
   readonly getListElement: () => HTMLDivElement | null
   readonly getInitialFocusTarget: () => HTMLElement | null
@@ -913,7 +913,6 @@ export interface FacetedFilterInternalBridge {
 
 export interface FacetedFilterBridgeControllerResult {
   readonly bridgeValue: FacetedFilterInternalBridge
-  readonly scrollContainerElement: HTMLDivElement | null
   readonly registerHighlightListener: (
     listener: FacetedFilterHighlightListener,
   ) => () => void
@@ -931,8 +930,7 @@ export function useFacetedFilterBridgeController(
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-  const [scrollContainerElement, setScrollContainerElement] =
-    useState<HTMLDivElement | null>(null)
+  const scrollContainerListenersRef = useRef<Set<() => void>>(new Set())
   const activeIndexRef = useRef<number>(-1)
   const programmaticHighlightRef = useRef<{
     readonly reason: FacetHighlightReason
@@ -958,7 +956,7 @@ export function useFacetedFilterBridgeController(
 
   useIsomorphicLayoutEffect(() => {
     getOnItemHighlightedRef.current = getOnItemHighlighted
-  })
+  }, [getOnItemHighlighted])
 
   const attachInput = useCallback((element: HTMLInputElement | null) => {
     inputRef.current = element
@@ -970,11 +968,23 @@ export function useFacetedFilterBridgeController(
 
   const attachScrollContainer = useCallback(
     (element: HTMLDivElement | null) => {
+      if (scrollContainerRef.current === element) {
+        return
+      }
       scrollContainerRef.current = element
-      setScrollContainerElement((prev) => (prev === element ? prev : element))
+      for (const listener of scrollContainerListenersRef.current) {
+        listener()
+      }
     },
     [],
   )
+
+  const subscribeScrollContainer = useCallback((listener: () => void) => {
+    scrollContainerListenersRef.current.add(listener)
+    return () => {
+      scrollContainerListenersRef.current.delete(listener)
+    }
+  }, [])
 
   const getInputElement = useCallback(() => inputRef.current, [])
   const getListElement = useCallback(() => listRef.current, [])
@@ -1221,6 +1231,7 @@ export function useFacetedFilterBridgeController(
       attachInput,
       attachList,
       attachScrollContainer,
+      subscribeScrollContainer,
       getInputElement,
       getListElement,
       getInitialFocusTarget,
@@ -1259,13 +1270,13 @@ export function useFacetedFilterBridgeController(
       runSearchlessTypeahead,
       runVirtualKeyDown,
       scrollToLeafIndex,
+      subscribeScrollContainer,
       syncActiveIndex,
     ],
   )
 
   return {
     bridgeValue,
-    scrollContainerElement,
     registerHighlightListener,
     emitItemHighlight,
   }

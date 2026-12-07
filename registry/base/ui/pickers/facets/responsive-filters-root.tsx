@@ -4,8 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
-  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -20,6 +18,7 @@ import {
 import { createPortal } from "react-dom"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { cn } from "cn"
 import { ChevronRightIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -77,6 +76,7 @@ import {
   countActiveFilters,
   createResponsiveFiltersStore,
   deriveEmptyFilters,
+  extractDeclarativeSliceConstraints,
   isDateRangeLike,
   resolveSliceEmptyValue,
   useResponsiveFiltersActions,
@@ -122,8 +122,35 @@ const CHEVRON_RIGHT_ICON = (
 const HUB_FACET_TRIGGER_ROW_CLASS =
   "h-auto min-h-11 w-full justify-start gap-2.5 px-3 py-2 text-start font-normal"
 
+const HUB_FACET_TRIGGER_ROW_BUTTON = (
+  <Button
+    type="button"
+    variant="ghost"
+    className={HUB_FACET_TRIGGER_ROW_CLASS}
+  />
+)
+
 const HUB_FACET_HEADER_ACTION_CLASS =
   "relative shrink-0 px-2.5 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
+
+const HUB_FACET_DONE_BUTTON = (
+  <Button
+    type="button"
+    variant="ghost"
+    size="lg"
+    className={HUB_FACET_HEADER_ACTION_CLASS}
+  />
+)
+
+function isImeDismissEvent(event: unknown): boolean {
+  if (event === null || typeof event !== "object") {
+    return false
+  }
+  return (
+    ("isComposing" in event && event.isComposing === true) ||
+    ("keyCode" in event && event.keyCode === 229)
+  )
+}
 
 export interface ResponsiveFiltersInternalContextValue {
   readonly backLabel: string
@@ -230,6 +257,7 @@ interface HubFacetTriggerRowProps {
   readonly title: ReactNode
   readonly summary?: ReactNode | undefined
   readonly activeCount: number
+  readonly disabled?: boolean | undefined
   readonly isActive?: boolean | undefined
   readonly buttonRef: Ref<HTMLButtonElement>
   readonly onPointerDown?:
@@ -247,6 +275,7 @@ function HubFacetTriggerRow({
   title,
   summary,
   activeCount,
+  disabled = false,
   isActive = false,
   buttonRef,
   onPointerDown,
@@ -266,17 +295,12 @@ function HubFacetTriggerRow({
     return (
       <DrawerTrigger
         ref={buttonRef}
+        disabled={disabled}
         data-slot="responsive-filters-facet-trigger"
         data-facet={name}
         data-surface="drawer"
         data-active={activeCount > 0 ? "" : undefined}
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            className={HUB_FACET_TRIGGER_ROW_CLASS}
-          />
-        }
+        render={HUB_FACET_TRIGGER_ROW_BUTTON}
       >
         {content}
       </DrawerTrigger>
@@ -288,6 +312,7 @@ function HubFacetTriggerRow({
       ref={buttonRef}
       type="button"
       variant="ghost"
+      disabled={disabled}
       data-slot="responsive-filters-facet-trigger"
       data-facet={name}
       data-surface="sheet"
@@ -354,14 +379,7 @@ function HubFacetTrailingActions({
       {surface === "drawer" ? (
         <DrawerClose
           data-filters-part="facet-done"
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="lg"
-              className={HUB_FACET_HEADER_ACTION_CLASS}
-            />
-          }
+          render={HUB_FACET_DONE_BUTTON}
         >
           {doneLabel}
         </DrawerClose>
@@ -406,9 +424,17 @@ function DrawerHubFacetShell({
   icon,
   activeCount,
   summary,
+  disabled = false,
   canClear = false,
   onClear,
   initialFocusTargetRef,
+  initialFocus,
+  contentRef,
+  contentClassName,
+  contentInnerClassName,
+  contentAriaLabel,
+  contentAriaLabelledBy,
+  contentProps,
   children,
 }: HubFacetShellProps) {
   const selectDrawerState = useCallback(
@@ -420,10 +446,15 @@ function DrawerHubFacetShell({
     }),
     [name],
   )
-  const { isOpen, hubOpen, edge } = useResponsiveFiltersSelector(
+  const {
+    isOpen: rawIsOpen,
+    hubOpen,
+    edge,
+  } = useResponsiveFiltersSelector(
     selectDrawerState,
     areDrawerFacetSnapshotsEqual,
   )
+  const isOpen = !disabled && rawIsOpen
   const { openFacet, closeFacet } = useResponsiveFiltersActions()
   const internal = useResponsiveFiltersInternal()
   const { registerMountedFacet } = internal
@@ -436,6 +467,7 @@ function DrawerHubFacetShell({
   const rowButtonRef = useRef<HTMLButtonElement | null>(null)
   const backButtonRef = useRef<HTMLButtonElement | null>(null)
   const nestedPopupRef = useRef<HTMLDivElement | null>(null)
+  const mergedNestedPopupRef = useMergedRefs(nestedPopupRef, contentRef)
   const isOpenRef = useRef(isOpen)
   const initialFocusTargetHolderRef = useRef(initialFocusTargetRef)
 
@@ -466,15 +498,41 @@ function DrawerHubFacetShell({
   })
 
   const handleNestedOpenChange = useCallback(
-    (nextOpen: boolean) => {
+    (nextOpen: boolean, details: DrawerPrimitive.Root.ChangeEventDetails) => {
+      if (
+        !nextOpen &&
+        details.reason === "escape-key" &&
+        isImeDismissEvent(details.event)
+      ) {
+        details.cancel()
+        return
+      }
       if (nextOpen) {
+        if (disabled) {
+          details.cancel()
+          return
+        }
         openFacet(name)
       } else if (isOpenRef.current) {
         closeFacet()
       }
     },
-    [closeFacet, name, openFacet],
+    [closeFacet, disabled, name, openFacet],
   )
+
+  const drawerAriaProps = {
+    ...(contentAriaLabel !== undefined
+      ? {
+          "aria-label": contentAriaLabel,
+          ...(contentAriaLabelledBy === undefined
+            ? { "aria-labelledby": undefined }
+            : {}),
+        }
+      : {}),
+    ...(contentAriaLabelledBy !== undefined
+      ? { "aria-labelledby": contentAriaLabelledBy }
+      : {}),
+  }
 
   return (
     <Drawer
@@ -492,23 +550,32 @@ function DrawerHubFacetShell({
         title={title}
         summary={summary}
         activeCount={activeCount}
+        disabled={disabled}
         buttonRef={rowButtonRef}
       />
 
       <ResponsiveDrawerContentShell
-        ref={nestedPopupRef}
+        {...contentProps}
+        ref={mergedNestedPopupRef}
         edge={edge}
         open={isOpen}
-        initialFocus={nestedInitialFocus}
+        initialFocus={
+          initialFocus !== undefined
+            ? (initialFocus as DrawerPrimitive.Popup.Props["initialFocus"])
+            : nestedInitialFocus
+        }
         finalFocus={nestedFinalFocus}
         componentName="ResponsiveFiltersFacet"
         innerDataSlot="responsive-filters-facet-inner"
+        innerClassName={contentInnerClassName}
+        {...drawerAriaProps}
         data-filters-part="facet-content"
         data-facet={name}
-        className="gap-0 overflow-hidden p-0"
+        className={cn("gap-0 overflow-hidden p-0", contentClassName)}
       >
         <DrilldownSubHeader
           surface="drawer"
+          edge={edge}
           title={title}
           backLabel={internal.backLabel}
           backButtonRef={backButtonRef}
@@ -580,9 +647,16 @@ function SheetHubFacetShell({
   icon,
   activeCount,
   summary,
+  disabled = false,
   canClear = false,
   onClear,
   initialFocusTargetRef,
+  initialFocus,
+  contentRef,
+  contentClassName,
+  contentAriaLabel,
+  contentAriaLabelledBy,
+  contentProps,
   children,
 }: HubFacetShellProps) {
   const drilldownStore = useOptionalDrilldownStore()
@@ -627,7 +701,9 @@ function SheetHubFacetShell({
   )
 
   const isActive =
-    isSheetOpen && (drilldownStore !== null ? isDrilldownActive : isStoreActive)
+    !disabled &&
+    isSheetOpen &&
+    (drilldownStore !== null ? isDrilldownActive : isStoreActive)
   const isPanelMounted = isActive && slotElement !== null
 
   const rowButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -635,6 +711,7 @@ function SheetHubFacetShell({
   const prevPanelMountedRef = useRef<boolean>(false)
   const rowInteractionTypeRef = useRef<PickerInteractionType>("")
   const initialFocusTargetHolderRef = useRef(initialFocusTargetRef)
+  const initialFocusHolderRef = useRef(initialFocus)
 
   const setDrilldownTrigger = drilldownStore?.meta.setTriggerElement
 
@@ -649,7 +726,8 @@ function SheetHubFacetShell({
 
   useIsomorphicLayoutEffect(() => {
     initialFocusTargetHolderRef.current = initialFocusTargetRef
-  }, [initialFocusTargetRef])
+    initialFocusHolderRef.current = initialFocus
+  }, [initialFocus, initialFocusTargetRef])
 
   useIsomorphicLayoutEffect(() => {
     const wasPanelMounted = prevPanelMountedRef.current
@@ -658,12 +736,32 @@ function SheetHubFacetShell({
     if (isPanelMounted && !wasPanelMounted) {
       const interactionType = rowInteractionTypeRef.current
       rowInteractionTypeRef.current = ""
-      const resolveFocus = createTouchSafeInitialFocus(
+      const explicitInitialFocus = initialFocusHolderRef.current
+      const resolveDefaultFocus = createTouchSafeInitialFocus(
         () => resolveTargetElement(initialFocusTargetHolderRef.current),
         backButtonRef,
       )
-      const target = resolveFocus(interactionType)
-      if (target instanceof HTMLElement && target.isConnected) {
+      let target: HTMLElement | null = null
+      if (explicitInitialFocus === false) {
+        target = null
+      } else if (typeof explicitInitialFocus === "function") {
+        const result = explicitInitialFocus(interactionType)
+        if (result instanceof HTMLElement) {
+          target = result
+        } else if (result === true || result === undefined) {
+          const fallback = resolveDefaultFocus(interactionType)
+          target = fallback instanceof HTMLElement ? fallback : null
+        }
+      } else if (
+        explicitInitialFocus !== undefined &&
+        explicitInitialFocus !== true
+      ) {
+        target = explicitInitialFocus.current
+      } else {
+        const fallback = resolveDefaultFocus(interactionType)
+        target = fallback instanceof HTMLElement ? fallback : null
+      }
+      if (target !== null && target.isConnected) {
         target.focus()
       }
       return
@@ -710,6 +808,9 @@ function SheetHubFacetShell({
   }
 
   const handleRowClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (disabled) {
+      return
+    }
     const label =
       typeof title === "string" && title.length > 0
         ? title
@@ -743,6 +844,7 @@ function SheetHubFacetShell({
         title={title}
         summary={summary}
         activeCount={activeCount}
+        disabled={disabled}
         isActive={isActive}
         buttonRef={mergedRowButtonRef}
         onPointerDown={handleRowPointerDown}
@@ -753,13 +855,22 @@ function SheetHubFacetShell({
       {isPanelMounted
         ? createPortal(
             <div
+              {...contentProps}
+              ref={contentRef}
               role="region"
-              aria-labelledby={headingId}
+              aria-label={contentAriaLabel}
+              aria-labelledby={
+                contentAriaLabelledBy ??
+                (contentAriaLabel === undefined ? headingId : undefined)
+              }
               data-slot="responsive-filters-facet-content"
               data-filters-part="facet-content"
               data-facet={name}
               data-surface="sheet"
-              className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
+              className={cn(
+                "flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0",
+                contentClassName,
+              )}
             >
               <DrilldownSubHeader
                 surface="sheet"
@@ -850,9 +961,9 @@ function useActiveFacetState(
   const isMountedRef = useRef<boolean>(false)
   const mountedFacetCountsRef = useRef<Map<string, number>>(new Map())
   const lastNotifiedFacetRef = useRef<string | null>(activeFacet)
-  const pendingUnmountResetRef = useRef<boolean>(false)
   const onActiveFacetChangeRef = useRef(onActiveFacetChange)
   const onActiveFacetUnmountRef = useRef(onActiveFacetUnmount)
+
   useIsomorphicLayoutEffect(() => {
     activeFacetRef.current = activeFacet
     openRef.current = open
@@ -861,43 +972,22 @@ function useActiveFacetState(
   }, [activeFacet, onActiveFacetChange, onActiveFacetUnmount, open])
 
   useIsomorphicLayoutEffect(() => {
+    if (activeFacet === null && lastNotifiedFacetRef.current !== null) {
+      lastNotifiedFacetRef.current = null
+      onActiveFacetChangeRef.current?.(null)
+    }
+  }, [activeFacet])
+
+  useIsomorphicLayoutEffect(() => {
     isMountedRef.current = true
     return () => {
       isMountedRef.current = false
     }
   }, [])
 
-  const notifyFacetReset = useEffectEvent(() => {
-    onActiveFacetChange?.(null)
-  })
-
-  const prevStateRef = useRef<{
-    readonly surface: ResponsiveFiltersSurface
-    readonly open: boolean
-    readonly facet: string | null
-  }>({ surface, open, facet: activeFacet })
-
-  useEffect(() => {
-    const prev = prevStateRef.current
-    const wasUnmountReset = pendingUnmountResetRef.current
-    pendingUnmountResetRef.current = false
-    prevStateRef.current = { surface, open, facet: activeFacet }
-    if (
-      activeFacet === null &&
-      lastNotifiedFacetRef.current !== null &&
-      (wasUnmountReset ||
-        (prev.facet !== null &&
-          (prev.surface !== surface || (prev.open && !open))))
-    ) {
-      lastNotifiedFacetRef.current = null
-      notifyFacetReset()
-    }
-  }, [activeFacet, open, surface])
-
   const setActiveFacet = useCallback((nextEntry: ActiveFacetEntry | null) => {
     const nextFacetId = nextEntry?.facetId ?? null
     const changed = activeFacetRef.current !== nextFacetId
-    pendingUnmountResetRef.current = false
     activeFacetRef.current = nextFacetId
     setActiveFacetEntry(nextEntry)
     if (changed) {
@@ -928,10 +1018,13 @@ function useActiveFacetState(
             activeFacetRef.current === facetId &&
             openRef.current
           ) {
-            pendingUnmountResetRef.current = true
             activeFacetRef.current = null
             onActiveFacetUnmountRef.current()
             setActiveFacetEntry(null)
+            if (lastNotifiedFacetRef.current !== null) {
+              lastNotifiedFacetRef.current = null
+              onActiveFacetChangeRef.current?.(null)
+            }
           }
         })
       }
@@ -1106,10 +1199,6 @@ export function ResponsiveFilters<
 
   const controllerOpenRef = useRef(controllerOpen)
 
-  useIsomorphicLayoutEffect(() => {
-    controllerOpenRef.current = controllerOpen
-  }, [controllerOpen])
-
   const { hasMountedTitle: hasTitle, registerTitle } = useTitleRegistry()
 
   // Stabilize derived empty filters on the filter record's key+shape signature
@@ -1140,9 +1229,6 @@ export function ResponsiveFilters<
   ) as TFilters
 
   const resolvedEmptyValueRef = useRef<TFilters>(resolvedEmptyValue)
-  useIsomorphicLayoutEffect(() => {
-    resolvedEmptyValueRef.current = resolvedEmptyValue
-  }, [resolvedEmptyValue])
 
   const isFiltersEmpty = useCallback(
     (filters: TFilters) => countActiveFilters(filters) === 0,
@@ -1156,17 +1242,32 @@ export function ResponsiveFilters<
     }
   }, [applyActiveFacet, closeOverlay, drilldownController, isOpenControlled])
 
-  const [sliceConstraints, setSliceConstraints] = useState<
+  const extractedDeclarativeConstraints = useMemo(
+    () => extractDeclarativeSliceConstraints(children),
+    [children],
+  )
+  const [declarativeConstraintsCache, setDeclarativeConstraintsCache] =
+    useState(() => extractedDeclarativeConstraints)
+
+  if (
+    declarativeConstraintsCache.signature !==
+    extractedDeclarativeConstraints.signature
+  ) {
+    setDeclarativeConstraintsCache(extractedDeclarativeConstraints)
+  }
+  const declarativeConstraints = declarativeConstraintsCache.constraints
+
+  const [registeredSliceConstraints, setRegisteredSliceConstraints] = useState<
     ReadonlyMap<string, FilterSliceConstraint>
   >(() => new Map())
-  const sliceConstraintsRef = useRef<Map<string, FilterSliceConstraint>>(
+  const registeredConstraintsRef = useRef<Map<string, FilterSliceConstraint>>(
     new Map(),
   )
 
   const registerSliceConstraint = useCallback(
     (name: string, constraint: FilterSliceConstraint): (() => void) => {
-      sliceConstraintsRef.current.set(name, constraint)
-      setSliceConstraints((prev) => {
+      registeredConstraintsRef.current.set(name, constraint)
+      setRegisteredSliceConstraints((prev) => {
         if (prev.get(name) === constraint) {
           return prev
         }
@@ -1175,10 +1276,10 @@ export function ResponsiveFilters<
         return next
       })
       return () => {
-        if (sliceConstraintsRef.current.get(name) === constraint) {
-          sliceConstraintsRef.current.delete(name)
+        if (registeredConstraintsRef.current.get(name) === constraint) {
+          registeredConstraintsRef.current.delete(name)
         }
-        setSliceConstraints((prev) => {
+        setRegisteredSliceConstraints((prev) => {
           if (prev.get(name) !== constraint) {
             return prev
           }
@@ -1190,6 +1291,23 @@ export function ResponsiveFilters<
     },
     [],
   )
+
+  const sliceConstraints = useMemo<
+    ReadonlyMap<string, FilterSliceConstraint>
+  >(() => {
+    if (declarativeConstraints.size === 0) {
+      return registeredSliceConstraints
+    }
+    if (registeredSliceConstraints.size === 0) {
+      return declarativeConstraints
+    }
+    const merged = new Map(declarativeConstraints)
+    for (const [key, value] of registeredSliceConstraints) {
+      merged.set(key, value)
+    }
+    return merged
+  }, [declarativeConstraints, registeredSliceConstraints])
+  const declarativeConstraintsRef = useRef(declarativeConstraints)
 
   const combinedIsDraftValid = useMemo(() => {
     if (isDraftValid === undefined && sliceConstraints.size === 0) {
@@ -1208,14 +1326,13 @@ export function ResponsiveFilters<
     }
   }, [isDraftValid, sliceConstraints])
 
-  const allSlicesCanClearEmpty = useMemo(() => {
-    for (const constraint of sliceConstraints.values()) {
-      if (!constraint.canClearEmpty) {
-        return false
-      }
+  let allSlicesCanClearEmpty = true
+  for (const constraint of sliceConstraints.values()) {
+    if (!constraint.canClearEmpty) {
+      allSlicesCanClearEmpty = false
+      break
     }
-    return true
-  }, [sliceConstraints])
+  }
 
   const selectionCommit = useSelectionCommit<TFilters>({
     value: valueProp,
@@ -1250,6 +1367,14 @@ export function ResponsiveFilters<
 
   const handleRootOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsiveFiltersChangeEventDetails) => {
+      if (
+        !nextOpen &&
+        details.reason === "escape-key" &&
+        isImeDismissEvent(details.event)
+      ) {
+        details.cancel()
+        return
+      }
       handleControllerOpenChange(nextOpen, details)
       if (!isOpenControlled && !details.isCanceled && !nextOpen) {
         applyActiveFacet(null)
@@ -1260,6 +1385,14 @@ export function ResponsiveFilters<
 
   const handleSheetOpenChange = useCallback(
     (nextOpen: boolean, details: DialogPrimitive.Root.ChangeEventDetails) => {
+      if (
+        !nextOpen &&
+        details.reason === "escape-key" &&
+        isImeDismissEvent(details.event)
+      ) {
+        details.cancel()
+        return
+      }
       drilldownController.handleSheetOpenChange(
         nextOpen,
         details,
@@ -1315,9 +1448,18 @@ export function ResponsiveFilters<
   const committedFiltersRef = useRef<TFilters>(committedFilters)
   const resolvedResetFiltersRef = useRef<TFilters>(resolvedResetFilters)
   useIsomorphicLayoutEffect(() => {
+    controllerOpenRef.current = controllerOpen
+    resolvedEmptyValueRef.current = resolvedEmptyValue
+    declarativeConstraintsRef.current = declarativeConstraints
     committedFiltersRef.current = committedFilters
     resolvedResetFiltersRef.current = resolvedResetFilters
-  }, [committedFilters, resolvedResetFilters])
+  }, [
+    committedFilters,
+    controllerOpen,
+    declarativeConstraints,
+    resolvedEmptyValue,
+    resolvedResetFilters,
+  ])
 
   const setFilter = useCallback(
     <K extends keyof TFilters>(
@@ -1351,7 +1493,9 @@ export function ResponsiveFilters<
           sliceEmpty !== undefined
             ? sliceEmpty
             : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
-        const constraint = sliceConstraintsRef.current.get(String(name))
+        const constraint =
+          registeredConstraintsRef.current.get(String(name)) ??
+          declarativeConstraintsRef.current.get(String(name))
         if (
           constraint !== undefined &&
           (!constraint.canClearEmpty || !constraint.isValid(nextSlice))
@@ -1388,7 +1532,9 @@ export function ResponsiveFilters<
           rawResetSlice !== undefined
             ? rawResetSlice
             : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
-        const constraint = sliceConstraintsRef.current.get(String(name))
+        const constraint =
+          registeredConstraintsRef.current.get(String(name)) ??
+          declarativeConstraintsRef.current.get(String(name))
         if (constraint !== undefined && !constraint.isValid(nextSlice)) {
           return prev
         }
@@ -1420,16 +1566,12 @@ export function ResponsiveFilters<
     [selectFilters],
   )
 
-  const activeCount = useMemo(
-    () => countActiveFilters(selectionCommit.state.value, { mode: countMode }),
-    [countMode, selectionCommit.state.value],
-  )
-  const committedActiveCount = useMemo(
-    () =>
-      countActiveFilters(selectionCommit.state.committedValue, {
-        mode: countMode,
-      }),
-    [countMode, selectionCommit.state.committedValue],
+  const activeCount = countActiveFilters(selectionCommit.state.value, {
+    mode: countMode,
+  })
+  const committedActiveCount = countActiveFilters(
+    selectionCommit.state.committedValue,
+    { mode: countMode },
   )
 
   const hasHubState =

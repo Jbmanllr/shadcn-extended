@@ -46,7 +46,8 @@ import {
 import { Separator } from "@/components/ui/separator"
 import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
 
-export type PlaygroundDockCorner = "bottom-right" | "top-right" | "bottom-left"
+export type PlaygroundDockCorner =
+  "bottom-right" | "top-right" | "bottom-left" | "top-left"
 export type PlaygroundLandmark = "hero" | "pricing"
 export type ScrollContainerChoice = "window" | "custom"
 export type SectionId = "hero" | "features" | "pricing" | "footer"
@@ -79,16 +80,29 @@ export interface ScenarioCatalogEntry {
   readonly badge: string
 }
 
+export interface PlaygroundDockCornerOptions {
+  readonly dir?: "ltr" | "rtl"
+  readonly flow?: BarFlow
+  readonly isCustomScrollContainer?: boolean
+}
+
 export function getPlaygroundDockCorner(
   edge: EdgeDirection,
+  options?: PlaygroundDockCornerOptions,
 ): PlaygroundDockCorner {
+  const isRtl = options?.dir === "rtl"
   if (edge === "bottom") {
-    return "top-right"
+    return isRtl ? "top-left" : "top-right"
   }
-  if (edge === "right") {
-    return "bottom-left"
+  if (edge === "top") {
+    return isRtl ? "bottom-left" : "bottom-right"
   }
-  return "bottom-right"
+  const mirrorsInRtl =
+    (options?.flow ?? "inline") === "inline" ||
+    options?.isCustomScrollContainer === true
+  const physicalEdge =
+    isRtl && mirrorsInRtl ? (edge === "left" ? "right" : "left") : edge
+  return physicalEdge === "right" ? "bottom-left" : "bottom-right"
 }
 
 export type PlaygroundMode = "workbench" | "scenarios"
@@ -159,6 +173,11 @@ const SCROLL_MORPH_DENSITY = {
 const WORKBENCH_TOP_AUTO_ITEM_DISPLAY = {
   base: "icon",
   md: "icon-label",
+} as const
+
+const WORKBENCH_BOTTOM_AUTO_ITEM_DISPLAY = {
+  base: "icon",
+  sm: "stacked",
 } as const
 
 export const DEFAULT_OVERRIDES: AxisOverrides = {
@@ -365,7 +384,11 @@ export function buildWorkbenchProviderProps(
     density,
     itemDisplay:
       itemDisplay ??
-      (edge === "top" ? WORKBENCH_TOP_AUTO_ITEM_DISPLAY : undefined),
+      (edge === "top"
+        ? WORKBENCH_TOP_AUTO_ITEM_DISPLAY
+        : edge === "bottom"
+          ? WORKBENCH_BOTTOM_AUTO_ITEM_DISPLAY
+          : undefined),
     railMode:
       isLateral && config.railMode !== "auto" ? config.railMode : undefined,
     visibility,
@@ -664,7 +687,7 @@ export const PlaygroundPageSections = memo(function PlaygroundPageSections({
                   ref={externalInputRef}
                   data-testid="playground-external-input"
                   aria-label="External page note"
-                  placeholder="Type a note to test bottom keyboardBehavior..."
+                  placeholder="Type a note to test bottom keyboardBehavior…"
                 />
               </div>
             </CardContent>

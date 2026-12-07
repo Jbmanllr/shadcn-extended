@@ -10,7 +10,6 @@ import {
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
-import { cn } from "cn"
 
 import {
   resolveOverlayChildren,
@@ -78,7 +77,9 @@ export interface ResponsiveSheetProps<
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
+  /** Options applied exclusively when resolved to the `"drawer"` **Surface**. */
   readonly drawerProps?: ResponsiveSheetDrawerProps | undefined
+  /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: ResponsiveSheetSheetProps | undefined
   readonly children?:
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
@@ -95,10 +96,24 @@ export interface ResponsiveSheetContentProps extends Omit<
   DialogPrimitive.Popup.Props,
   "className" | "style" | "render"
 > {
+  /**
+   * Controls corner close-button visibility per **Surface** (`true` on `"sheet"`,
+   * `false` on `"drawer"` by default).
+   */
   readonly showCloseButton?:
     ResponsiveShowCloseButton<ResponsiveSheetSurface> | undefined
+  /** Custom icon rendered inside the corner close button on `"sheet"` and `"drawer"`. */
   readonly closeIcon?: ReactNode | undefined
+  /**
+   * String-only CSS classes forwarded to unmodified stock `SheetContent` or
+   * `DrawerContent` (ADR-0002; function-form `className` is intentionally
+   * omitted to avoid forking host primitives).
+   */
   readonly className?: string | undefined
+  /**
+   * CSS classes applied to the adapted inner layout shell
+   * (`[data-slot="responsive-sheet-inner"]`) on `"sheet"` and `"drawer"`.
+   */
   readonly innerClassName?: string | undefined
   readonly style?:
     | CSSProperties
@@ -111,7 +126,13 @@ export type ResponsiveSheetHeaderProps = ComponentProps<"div">
 export type ResponsiveSheetTitleProps = DialogPrimitive.Title.Props
 export type ResponsiveSheetDescriptionProps = DialogPrimitive.Description.Props
 export type ResponsiveSheetBodyProps = ComponentProps<"div">
-export type ResponsiveSheetFooterProps = ComponentProps<"div">
+export interface ResponsiveSheetFooterProps extends ComponentProps<"div"> {
+  /**
+   * Renders a built-in `"Close"` action button with `>= 44×44 px` coarse-pointer
+   * touch-target sizing on both `"sheet"` and `"drawer"`. Defaults to `false`.
+   */
+  readonly showCloseButton?: boolean | undefined
+}
 export type ResponsiveSheetCloseProps = DialogPrimitive.Close.Props
 
 function isResponsiveSheetSurface(
@@ -239,14 +260,8 @@ export function ResponsiveSheetContent({
       showCloseButton={showCloseButton}
       closeIcon={closeIcon}
       innerDataSlot="responsive-sheet-inner"
-      innerClassName={
-        resolved.surface === "drawer"
-          ? cn(
-              "[:where(&:not(:has([data-responsive-overlay-body])))]:gap-4",
-              innerClassName,
-            )
-          : innerClassName
-      }
+      padUnstructured
+      innerClassName={innerClassName}
       componentName="ResponsiveSheet"
       className={className}
       {...props}
@@ -316,7 +331,9 @@ export function ResponsiveSheetBody({
 }
 
 export function ResponsiveSheetFooter({
+  showCloseButton = false,
   className,
+  children,
   ...props
 }: ResponsiveSheetFooterProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsiveSheetSurface>()
@@ -325,9 +342,12 @@ export function ResponsiveSheetFooter({
     <ResponsiveAdaptedOverlayFooter
       surface={resolved.surface}
       edge={resolved.edge}
+      showCloseButton={showCloseButton}
       className={className}
       {...props}
-    />
+    >
+      {children}
+    </ResponsiveAdaptedOverlayFooter>
   )
 }
 
