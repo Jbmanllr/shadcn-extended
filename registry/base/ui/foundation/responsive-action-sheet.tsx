@@ -522,10 +522,6 @@ export function ActionSheetSub({
       if (nextOpen) {
         closingAllRef.current = false
       }
-      onOpenChangeRef.current?.(nextOpen, eventDetails)
-      if (eventDetails.isCanceled) {
-        return
-      }
       if (
         !nextOpen &&
         closeParentOnEscRef.current &&
@@ -538,6 +534,10 @@ export function ActionSheetSub({
           return
         }
         closingAllRef.current = true
+      }
+      onOpenChangeRef.current?.(nextOpen, eventDetails)
+      if (eventDetails.isCanceled) {
+        return
       }
       if (!isControlled) {
         setUncontrolledDrawerOpen(nextOpen)
@@ -1320,7 +1320,7 @@ export function ActionSheetSubContent({
       event.stopPropagation()
       closeSub(
         createOverlayChangeEventDetails({
-          reason: "escape-key",
+          reason: "none",
           event: event.nativeEvent,
         }),
       )

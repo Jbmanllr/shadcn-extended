@@ -43,7 +43,7 @@ import {
   type ResponsiveHoverCardTriggerState,
 } from "@/components/ui/responsive-hover-card-trigger"
 import {
-  resolveAndFocusTarget,
+  resolveFinalFocusTarget,
   resolveEmptyStateClassName,
   resolveOverlayChildren,
   ResponsiveAdaptedOverlayClose,
@@ -277,6 +277,20 @@ function ResponsiveHoverCardRoot<
 
   const contentFinalFocusOwnerRef = useRef<symbol | null>(null)
   const contentFinalFocusRef = useRef<ResponsiveOverlayFinalFocus>(undefined)
+  const suppressedTriggerFocusRef = useRef<{
+    readonly target: HTMLElement
+    readonly cleanup: () => void
+  } | null>(null)
+
+  const clearSuppressedTriggerFocus = useCallback(() => {
+    const active = suppressedTriggerFocusRef.current
+    if (active !== null) {
+      active.cleanup()
+      suppressedTriggerFocusRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearSuppressedTriggerFocus, [clearSuppressedTriggerFocus])
 
   const transformResolved = useCallback(
     (stage1: ResolvedSurfaceVariant<ResponsiveHoverCardStage1Surface>) =>
@@ -375,9 +389,30 @@ function ResponsiveHoverCardRoot<
     )
     const fallbackTrigger = controllerGetTriggerElement?.() ?? null
     const restore = () => {
-      resolveAndFocusTarget(resolvedFinalFocus, fallbackTrigger, {
-        interactionType: "keyboard",
-      })
+      const target = resolveFinalFocusTarget(
+        resolvedFinalFocus,
+        fallbackTrigger,
+        "keyboard",
+      )
+      if (typeof target === "boolean" || !target.isConnected) {
+        return
+      }
+      if (document.activeElement !== target) {
+        clearSuppressedTriggerFocus()
+        const onBlur = () => {
+          if (suppressedTriggerFocusRef.current?.target === target) {
+            suppressedTriggerFocusRef.current = null
+          }
+        }
+        target.addEventListener("blur", onBlur, { once: true })
+        suppressedTriggerFocusRef.current = {
+          target,
+          cleanup: () => {
+            target.removeEventListener("blur", onBlur)
+          },
+        }
+      }
+      target.focus()
     }
     // Base UI PreviewCard.Popup has no `finalFocus` prop; defer restoration until after close commit.
     if (typeof queueMicrotask === "function") {
@@ -385,7 +420,11 @@ function ResponsiveHoverCardRoot<
     } else {
       restore()
     }
-  }, [controllerGetTriggerElement, controllerResolveFinalFocus])
+  }, [
+    clearSuppressedTriggerFocus,
+    controllerGetTriggerElement,
+    controllerResolveFinalFocus,
+  ])
 
   const handleHoverCardOpenChange = useCallback(
     (
@@ -396,6 +435,19 @@ function ResponsiveHoverCardRoot<
         eventDetails.cancel()
         return
       }
+      if (
+        nextOpen &&
+        eventDetails.reason === "trigger-focus" &&
+        suppressedTriggerFocusRef.current !== null &&
+        eventDetails.trigger === suppressedTriggerFocusRef.current.target
+      ) {
+        clearSuppressedTriggerFocus()
+        eventDetails.cancel()
+        return
+      }
+      if (nextOpen) {
+        clearSuppressedTriggerFocus()
+      }
       const shouldRestoreFocus =
         !nextOpen &&
         (eventDetails.reason === "escape-key" ||
@@ -405,7 +457,11 @@ function ResponsiveHoverCardRoot<
         restoreHoverCardFocus()
       }
     },
-    [controllerOnOpenChange, restoreHoverCardFocus],
+    [
+      clearSuppressedTriggerFocus,
+      controllerOnOpenChange,
+      restoreHoverCardFocus,
+    ],
   )
 
   const registerContentFinalFocus = useCallback(

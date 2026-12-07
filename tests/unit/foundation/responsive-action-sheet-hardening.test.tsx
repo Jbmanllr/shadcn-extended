@@ -23,16 +23,21 @@ import {
   ActionSheetItem,
   ActionSheetList,
   ActionSheetSub,
+  ActionSheetSubContent,
   ActionSheetSubTrigger,
-  ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
   resolveNativeButton,
+  useResponsiveMenu,
 } from "@/components/ui/responsive-action-sheet"
-import { ACTION_SHEET_ROW_BASE_CLASS } from "@/components/ui/responsive-action-sheet-items"
 import { Drawer } from "@/components/ui/drawer"
 import { Sheet } from "@/components/ui/sheet"
-import { OverlaySlotsProvider } from "@/components/ui/responsive-overlay"
+import {
+  OverlaySlotsProvider,
+  ResponsiveOverlayCloseButton,
+  createOverlayChangeEventDetails,
+  resolveOverlayShowCloseButton,
+} from "@/components/ui/responsive-overlay"
 import {
   ResponsiveContextMenuCheckboxItem,
   ResponsiveContextMenuClose,
@@ -431,10 +436,24 @@ describe("ActionSheet hardening (unit)", () => {
     }
   })
 
-  it("harmonizes showCloseButton defaults (Sheet true, Drawer false), forwards closeIcon, stamps explicit leading/trailing chrome attributes, evaluates Pass-1 function sr-only className, and includes visible keyboard focus ring on ActionSheetRow", () => {
-    // 1. ActionSheetRow base class includes focus-visible ring
-    expect(ACTION_SHEET_ROW_BASE_CLASS).toContain("focus-visible:ring-2")
-    expect(ACTION_SHEET_ROW_BASE_CLASS).toContain("focus-visible:ring-ring/50")
+  it("harmonizes showCloseButton defaults (Sheet true, Drawer false), forwards closeIcon, stamps explicit leading/trailing chrome attributes, evaluates Pass-1 function sr-only className, and includes high-contrast keyboard focus ring on rendered ActionSheetRow", () => {
+    // 1. Rendered ActionSheetItem carries high-contrast semantic keyboard focus ring (no ring-ring/50)
+    const renderedItemHtml = renderToString(
+      <ResponsiveMenuProvider surface="drawer" edge="bottom" open>
+        <ActionSheetList aria-label="Row contrast check">
+          <ActionSheetItem data-testid="focus-row">Edit</ActionSheetItem>
+        </ActionSheetList>
+      </ResponsiveMenuProvider>,
+    )
+    const rowTag =
+      /<button [^>]*data-testid="focus-row"[^>]*>/.exec(
+        renderedItemHtml,
+      )?.[0] ?? ""
+    expect(rowTag).toContain('role="menuitem"')
+    expect(rowTag).toContain('data-slot="action-sheet-item"')
+    expect(rowTag).toContain("focus-visible:ring-2")
+    expect(rowTag).toContain("focus-visible:ring-foreground/60")
+    expect(rowTag).not.toContain("focus-visible:ring-ring/50")
 
     // 2. ActionSheetHeader clears close button on Drawer when showCloseButton is true in OverlaySlotsProvider
     const drawerHeaderWithCloseHtml = renderToString(
@@ -496,30 +515,178 @@ describe("ActionSheet hardening (unit)", () => {
     expect(visibleChromeHtml).toContain('data-action-sheet-leading=""')
     expect(visibleChromeHtml).toContain('data-action-sheet-trailing=""')
 
-    // 5. ActionSheetSurfaceContent accepts ResponsiveShowCloseButton map & closeIcon without throwing on SSR
-    const sheetDrawerMapHtml = renderToString(
-      <ResponsiveMenuProvider surface="drawer" edge="bottom" open>
-        <Drawer open>
-          <ActionSheetSurfaceContent
-            showCloseButton={{ drawer: true, sheet: false }}
-            closeIcon={<span data-testid="custom-x">X</span>}
-          >
-            <ActionSheetItem>One</ActionSheetItem>
-          </ActionSheetSurfaceContent>
-        </Drawer>
-      </ResponsiveMenuProvider>,
-    )
-    expect(sheetDrawerMapHtml).toBeDefined()
+    // 5. showCloseButton defaults (Sheet true, Drawer false), per-surface map, and decorative closeIcon wrapping
+    expect(resolveOverlayShowCloseButton(undefined, "sheet")).toBe(true)
+    expect(resolveOverlayShowCloseButton(undefined, "drawer")).toBe(false)
+    const closeButtonMap = { drawer: true, sheet: false }
+    expect(
+      resolveOverlayShowCloseButton<"drawer" | "sheet">(
+        closeButtonMap,
+        "drawer",
+      ),
+    ).toBe(true)
+    expect(
+      resolveOverlayShowCloseButton<"drawer" | "sheet">(
+        closeButtonMap,
+        "sheet",
+      ),
+    ).toBe(false)
 
-    const sheetDefaultHtml = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
-        <Sheet open>
-          <ActionSheetSurfaceContent>
-            <ActionSheetItem>One</ActionSheetItem>
-          </ActionSheetSurfaceContent>
-        </Sheet>
+    const closeButtonHtml = renderToString(
+      <Drawer open>
+        <ResponsiveOverlayCloseButton
+          surface="drawer"
+          closeIcon={<span data-testid="custom-x">X</span>}
+        />
+      </Drawer>,
+    )
+    expect(closeButtonHtml).toContain('data-slot="drawer-close"')
+    expect(closeButtonHtml).toMatch(
+      /<span[^>]*aria-hidden="true"[^>]*class="contents"[^>]*><span data-testid="custom-x">X<\/span><\/span>/,
+    )
+    expect(closeButtonHtml).toContain('<span class="sr-only">Close</span>')
+  })
+
+  it("pops only 1 submenu level on ArrowLeft under closeParentOnEsc and checks parent veto before exposing uncanceled false on Drawer Escape", () => {
+    const closeAll = vi.fn(() => false)
+    const subOnOpenChange = vi.fn()
+    const captured: {
+      closeCurrent:
+        | ((
+            eventDetails?: ReturnType<typeof createOverlayChangeEventDetails>,
+          ) => void)
+        | null
+      panelOnKeyDown: ((event: unknown) => void) | null
+    } = {
+      closeCurrent: null,
+      panelOnKeyDown: null,
+    }
+
+    function SubMenuCapture({
+      onCapture,
+    }: {
+      readonly onCapture: (
+        closeCurrent: (
+          eventDetails?: ReturnType<typeof createOverlayChangeEventDetails>,
+        ) => void,
+      ) => void
+    }) {
+      onCapture(useResponsiveMenu().actions.closeCurrent)
+      return null
+    }
+
+    function InlineDrawerSubContent({
+      onCaptureKeyDown,
+      ...props
+    }: React.ComponentProps<typeof ActionSheetSubContent> & {
+      readonly onCaptureKeyDown: (
+        handler: ((event: unknown) => void) | null,
+      ) => void
+    }) {
+      const shell = ActionSheetSubContent(props) as {
+        readonly props?: {
+          readonly children?: {
+            readonly props?: {
+              readonly children?: {
+                readonly props?: {
+                  readonly onKeyDown?: (event: unknown) => void
+                }
+              }
+            }
+          }
+        }
+      } | null
+      const menuProvider = shell?.props?.children
+      const panel = menuProvider?.props?.children
+      onCaptureKeyDown(panel?.props?.onKeyDown ?? null)
+      return (menuProvider as React.ReactNode) ?? null
+    }
+
+    renderToString(
+      <ResponsiveMenuProvider
+        surface="drawer"
+        edge="bottom"
+        open
+        closeParentOnEsc
+        closeAll={closeAll}
+      >
+        <ActionSheetSub id="sub-esc" defaultOpen onOpenChange={subOnOpenChange}>
+          <InlineDrawerSubContent
+            onCaptureKeyDown={(handler) => {
+              captured.panelOnKeyDown = handler
+            }}
+          >
+            <SubMenuCapture
+              onCapture={(closeCurrent) => {
+                captured.closeCurrent = closeCurrent
+              }}
+            />
+          </InlineDrawerSubContent>
+        </ActionSheetSub>
       </ResponsiveMenuProvider>,
     )
-    expect(sheetDefaultHtml).toBeDefined()
+
+    expect(captured.closeCurrent).not.toBeNull()
+    expect(captured.panelOnKeyDown).not.toBeNull()
+
+    // 1. Escape on Drawer with closeParentOnEsc checks parent closeAll veto BEFORE exposing uncanceled false to sub onOpenChange
+    const vetoedEscape = createOverlayChangeEventDetails({
+      reason: "escape-key",
+    })
+    captured.closeCurrent!(vetoedEscape)
+    expect(closeAll).toHaveBeenCalledTimes(1)
+    expect(vetoedEscape.isCanceled).toBe(true)
+    expect(subOnOpenChange).not.toHaveBeenCalled()
+
+    // 2. When parent allows closeAll, Escape notifies sub onOpenChange with uncanceled false
+    closeAll.mockReturnValueOnce(true)
+    const allowedEscape = createOverlayChangeEventDetails({
+      reason: "escape-key",
+    })
+    captured.closeCurrent!(allowedEscape)
+    expect(closeAll).toHaveBeenCalledTimes(2)
+    expect(allowedEscape.isCanceled).toBe(false)
+    expect(subOnOpenChange).toHaveBeenCalledTimes(1)
+    expect(subOnOpenChange).toHaveBeenCalledWith(false, allowedEscape)
+
+    // 3. ArrowLeft inside submenu under closeParentOnEsc pops only 1 level with non-escape reason ("none") and NEVER calls closeAll
+    closeAll.mockClear()
+    subOnOpenChange.mockClear()
+
+    class FakeNode {}
+    vi.stubGlobal("Node", FakeNode)
+    try {
+      const targetNode = new FakeNode()
+      const currentTarget = {
+        contains: (node: unknown) => node === targetNode,
+        closest: () => null,
+      }
+      const preventDefault = vi.fn()
+      const stopPropagation = vi.fn()
+
+      captured.panelOnKeyDown!({
+        key: "ArrowLeft",
+        defaultPrevented: false,
+        target: targetNode,
+        currentTarget,
+        nativeEvent: new Event("keydown"),
+        preventDefault,
+        stopPropagation,
+      })
+
+      expect(preventDefault).toHaveBeenCalledTimes(1)
+      expect(stopPropagation).toHaveBeenCalledTimes(1)
+      expect(closeAll).not.toHaveBeenCalled()
+      expect(subOnOpenChange).toHaveBeenCalledTimes(1)
+      const [nextOpen, arrowDetails] = subOnOpenChange.mock.calls[0] as [
+        boolean,
+        ReturnType<typeof createOverlayChangeEventDetails>,
+      ]
+      expect(nextOpen).toBe(false)
+      expect(arrowDetails.reason).toBe("none")
+      expect(arrowDetails.isCanceled).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

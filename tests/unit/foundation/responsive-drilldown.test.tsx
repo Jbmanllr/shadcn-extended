@@ -750,6 +750,48 @@ describe("DrilldownProvider, controlled sections, and selector isolation", () =>
     expect(trigger.focus).not.toHaveBeenCalled()
   })
 
+  it("schedules async expiry for ignored controlled depth-1 pop and cancels pending expiry frames on subsequent mutations", () => {
+    const rafCallbacks = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    const requestAnimationFrameSpy = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextFrameId++
+      rafCallbacks.set(id, cb)
+      return id
+    })
+    const cancelAnimationFrameSpy = vi.fn((id: number) => {
+      rafCallbacks.delete(id)
+    })
+
+    vi.stubGlobal("requestAnimationFrame", requestAnimationFrameSpy)
+    vi.stubGlobal("cancelAnimationFrame", cancelAnimationFrameSpy)
+    try {
+      const store = createDrilldownStore({
+        controlledSectionId: "billing",
+        onRootSectionChange: vi.fn(),
+      })
+
+      // 1. Controlled pop schedules double-rAF expiry
+      expect(store.actions.pop()).toBe(true)
+      expect(requestAnimationFrameSpy).toHaveBeenCalledTimes(1)
+      const firstId = requestAnimationFrameSpy.mock.results[0]?.value as number
+      // First frame schedules second frame
+      rafCallbacks.get(firstId)?.(16)
+      expect(requestAnimationFrameSpy).toHaveBeenCalledTimes(2)
+      const secondId = requestAnimationFrameSpy.mock.results[1]?.value as number
+      // Second frame expires pendingControlledPop cleanly
+      rafCallbacks.get(secondId)?.(32)
+      expect(cancelAnimationFrameSpy).not.toHaveBeenCalled()
+
+      // 2. Subsequent reset cancels an active scheduled expiry frame
+      expect(store.actions.pop()).toBe(true)
+      const activeId = requestAnimationFrameSpy.mock.results[2]?.value as number
+      store.actions.reset(undefined, { notify: false })
+      expect(cancelAnimationFrameSpy).toHaveBeenCalledWith(activeId)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("bounds entry title metadata and prunes metadata on reset and remove", () => {
     const store = createDrilldownStore({
       controlledSectionId: null,

@@ -68,13 +68,13 @@ const ActionSheetInsideHeaderContext = createContext<boolean>(false)
 const ActionSheetInsideFooterContext = createContext<boolean>(false)
 
 const DRAWER_ACTION_SHEET_TRAILING_CLASS =
-  "[&:not(:has(>[data-slot=action-sheet-trailing-slot]_[data-action-sheet-trailing]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list]]:pb-4"
+  "[:where(&:not(:has(>[data-slot=action-sheet-trailing-slot]_[data-action-sheet-trailing]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:pb-4"
 
 const DRAWER_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS =
-  "[&:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list]]:pt-12"
+  "[:where(&:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:pt-12"
 
 const SHEET_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS =
-  "[&>[data-slot=drilldown-root]:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list]]:pt-12"
+  "[:where(&>[data-slot=drilldown-root]:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:pt-12"
 
 export interface ActionSheetPopupState {
   readonly open: boolean

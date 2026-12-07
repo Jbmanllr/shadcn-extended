@@ -61,7 +61,7 @@ import {
   useRequiredContext,
   useSlotRegistrationCounter,
 } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   resolveSurfaceEdge,
   type Breakpoint,
@@ -507,7 +507,7 @@ export function ResponsiveActionBarContent({
   const isOpen = useResponsiveActionBarOpen()
   const config = useResponsiveActionBarConfig()
   const actions = useResponsiveActionBarActions()
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const barElementRef = useRef<HTMLDivElement | null>(null)
   const mergedContentRef = useMergedRefs<HTMLDivElement>(barElementRef, ref)
   const titleRegistry = useTitleRegistry()

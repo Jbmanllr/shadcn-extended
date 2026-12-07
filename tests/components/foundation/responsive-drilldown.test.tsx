@@ -220,7 +220,25 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
       document.querySelector('[data-testid="open-billing"]'),
     )
 
-    // 2. Now allow parent to accept the close request -> onAfterClose runs post-transition & focus restores
+    // After ignored Back expires across frames, an external Force Close (controlledSectionId={null})
+    // MUST NOT fire stale entry.onAfterClose or hijack focus back to the trigger
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => resolve())
+        })
+      })
+    })
+    await userEvent.click(page.getByTestId("force-close"))
+    await expect.element(page.getByTestId("open-billing")).toBeVisible()
+    expect(onAfterClose).not.toHaveBeenCalled()
+    expect(document.activeElement).not.toBe(
+      document.querySelector('[data-testid="open-billing"]'),
+    )
+
+    // Re-open Billing, then allow parent to accept the close request -> onAfterClose runs post-transition & focus restores
+    await userEvent.click(page.getByTestId("open-billing"))
+    await expect.element(page.getByTestId("active-panel")).toBeVisible()
     allowParentClose = true
     await userEvent.click(page.getByRole("button", { name: "Back" }))
     await expect.element(page.getByTestId("open-billing")).toBeVisible()

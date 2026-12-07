@@ -292,10 +292,10 @@ describe("ResponsiveDialog SSR", () => {
 
     expect(capturedDefault).not.toBeNull()
     expect(capturedDefault!.props.className).toContain(
-      "[&:not(:has([data-slot=responsive-dialog-body]))]:overflow-y-auto",
+      "[:where(&:not(:has([data-slot=responsive-dialog-body])))]:overflow-y-auto",
     )
     expect(capturedDefault!.props.className).toContain(
-      "[&:not(:has([data-slot=responsive-dialog-body]))]:overscroll-contain",
+      "[:where(&:not(:has([data-slot=responsive-dialog-body])))]:overscroll-contain",
     )
 
     const defaultChildren = capturedDefault!.props

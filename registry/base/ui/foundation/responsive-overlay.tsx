@@ -47,7 +47,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { useMergedRefs } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   resolveSurfaceEdge,
   type DrawerSwipeDirection,
@@ -155,12 +155,6 @@ export interface OverlaySlotActionsContextValue {
   readonly registerTrailing?: (() => () => void) | undefined
 }
 
-export interface OverlaySlotsContextValue
-  extends OverlaySlotElementsContextValue, OverlaySlotActionsContextValue {
-  readonly showCloseButton: boolean
-}
-
-const OverlaySlotsContext = createContext<OverlaySlotsContextValue | null>(null)
 const OverlaySlotElementsContext =
   createContext<OverlaySlotElementsContextValue | null>(null)
 const OverlaySlotShowCloseContext = createContext<boolean | null>(null)
@@ -168,21 +162,15 @@ const OverlaySlotActionsContext =
   createContext<OverlaySlotActionsContextValue | null>(null)
 const OverlayShellCloseContext = createContext<boolean | null>(null)
 
-export type OverlaySlotsProviderProps =
-  | {
-      readonly value: OverlaySlotsContextValue
-      readonly children: ReactNode
-    }
-  | {
-      readonly value?: undefined
-      readonly leadingSlot?: HTMLDivElement | null | undefined
-      readonly trailingSlot?: HTMLDivElement | null | undefined
-      readonly showCloseButton?: boolean | undefined
-      readonly registerTitle?: ((id?: string) => () => void) | undefined
-      readonly registerLeading?: (() => () => void) | undefined
-      readonly registerTrailing?: (() => () => void) | undefined
-      readonly children: ReactNode
-    }
+export interface OverlaySlotsProviderProps {
+  readonly leadingSlot?: HTMLDivElement | null | undefined
+  readonly trailingSlot?: HTMLDivElement | null | undefined
+  readonly showCloseButton?: boolean | undefined
+  readonly registerTitle?: ((id?: string) => () => void) | undefined
+  readonly registerLeading?: (() => () => void) | undefined
+  readonly registerTrailing?: (() => () => void) | undefined
+  readonly children: ReactNode
+}
 
 /**
  * Shared leading/trailing portal slot and `showCloseButton` context for
@@ -191,34 +179,15 @@ export type OverlaySlotsProviderProps =
  * close-button config, and stable registration actions into separate contexts
  * so config-only and action-only readers never re-render when slot DOM nodes attach.
  */
-export function OverlaySlotsProvider(props: OverlaySlotsProviderProps) {
-  const { children } = props
-  const explicitValue = props.value
-  const leadingSlot =
-    explicitValue !== undefined
-      ? explicitValue.leadingSlot
-      : (props.leadingSlot ?? null)
-  const trailingSlot =
-    explicitValue !== undefined
-      ? explicitValue.trailingSlot
-      : (props.trailingSlot ?? null)
-  const showCloseButton =
-    explicitValue !== undefined
-      ? explicitValue.showCloseButton
-      : (props.showCloseButton ?? true)
-  const registerTitle =
-    explicitValue !== undefined
-      ? explicitValue.registerTitle
-      : props.registerTitle
-  const registerLeading =
-    explicitValue !== undefined
-      ? explicitValue.registerLeading
-      : props.registerLeading
-  const registerTrailing =
-    explicitValue !== undefined
-      ? explicitValue.registerTrailing
-      : props.registerTrailing
-
+export function OverlaySlotsProvider({
+  leadingSlot = null,
+  trailingSlot = null,
+  showCloseButton = true,
+  registerTitle,
+  registerLeading,
+  registerTrailing,
+  children,
+}: OverlaySlotsProviderProps) {
   const elementsValue = useMemo<OverlaySlotElementsContextValue>(
     () => ({ leadingSlot, trailingSlot }),
     [leadingSlot, trailingSlot],
@@ -229,42 +198,15 @@ export function OverlaySlotsProvider(props: OverlaySlotsProviderProps) {
     [registerLeading, registerTitle, registerTrailing],
   )
 
-  const memoizedValue = useMemo<OverlaySlotsContextValue>(
-    () =>
-      explicitValue ?? {
-        leadingSlot,
-        trailingSlot,
-        showCloseButton,
-        registerTitle,
-        registerLeading,
-        registerTrailing,
-      },
-    [
-      explicitValue,
-      leadingSlot,
-      registerLeading,
-      registerTitle,
-      registerTrailing,
-      showCloseButton,
-      trailingSlot,
-    ],
-  )
-
   return (
     <OverlaySlotActionsContext value={actionsValue}>
       <OverlaySlotShowCloseContext value={showCloseButton}>
         <OverlaySlotElementsContext value={elementsValue}>
-          <OverlaySlotsContext value={memoizedValue}>
-            {children}
-          </OverlaySlotsContext>
+          {children}
         </OverlaySlotElementsContext>
       </OverlaySlotShowCloseContext>
     </OverlaySlotActionsContext>
   )
-}
-
-export function useOverlaySlots(): OverlaySlotsContextValue | null {
-  return use(OverlaySlotsContext)
 }
 
 export function useOverlaySlotElements(
@@ -285,7 +227,7 @@ export function useResolvedAdaptedEdge(
   surface: "drawer" | "sheet",
   edge: EdgeDirection | undefined,
 ): EdgeDirection {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   return resolveSurfaceEdge(surface, edge, defaultEdge)
 }
 

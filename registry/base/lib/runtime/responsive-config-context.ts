@@ -65,7 +65,3 @@ export function useResponsiveBreakpointConfig(): ResponsiveBreakpointConfig {
 export function useResponsiveDefaultEdge(): ResponsiveDefaultEdge {
   return use(ResponsiveDefaultEdgeContext)
 }
-
-export function useResponsiveDefaultResponsive(): DefaultResponsiveInput<string> {
-  return use(ResponsiveDefaultResponsiveContext)
-}

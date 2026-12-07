@@ -1,3 +1,4 @@
+import { use } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -16,9 +17,9 @@ import {
 } from "@/hooks/use-responsive-surface"
 import { responsiveConfig } from "@/lib/responsive-config"
 import {
+  ResponsiveDefaultResponsiveContext,
   useResponsiveBreakpointConfig,
   useResponsiveDefaultEdge,
-  useResponsiveDefaultResponsive,
 } from "@/lib/responsive-config-context"
 import {
   compileBreakpointCascade,
@@ -372,13 +373,13 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     const snapshots: Array<{
       readonly bp: ReturnType<typeof useResponsiveBreakpointConfig>
       readonly edge: ReturnType<typeof useResponsiveDefaultEdge>
-      readonly defResp: ReturnType<typeof useResponsiveDefaultResponsive>
+      readonly defResp: unknown
     }> = []
 
     function NarrowSliceProbe() {
       const bp = useResponsiveBreakpointConfig()
       const edge = useResponsiveDefaultEdge()
-      const defResp = useResponsiveDefaultResponsive()
+      const defResp = use(ResponsiveDefaultResponsiveContext)
       snapshots.push({ bp, edge, defResp })
       return (
         <output

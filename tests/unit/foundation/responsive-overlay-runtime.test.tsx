@@ -8,11 +8,9 @@ import {
   useOverlayShowCloseButton,
   useOverlaySlotActions,
   useOverlaySlotElements,
-  useOverlaySlots,
   useResponsiveOverlayController,
   type OverlaySlotActionsContextValue,
   type OverlaySlotElementsContextValue,
-  type OverlaySlotsContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
@@ -50,25 +48,14 @@ describe("OverlaySlotsProvider split contexts", () => {
       actions: null,
     }
 
-    const fromValue: {
+    const fromHiddenClose: {
       elements: OverlaySlotElementsContextValue | null
       showClose: boolean | null
       actions: OverlaySlotActionsContextValue | null
-      combined: OverlaySlotsContextValue | null
     } = {
       elements: null,
       showClose: null,
       actions: null,
-      combined: null,
-    }
-
-    const explicitValue: OverlaySlotsContextValue = {
-      leadingSlot: null,
-      trailingSlot: null,
-      showCloseButton: false,
-      registerTitle,
-      registerLeading,
-      registerTrailing,
     }
 
     function Probe({
@@ -79,7 +66,6 @@ describe("OverlaySlotsProvider split contexts", () => {
         readonly disabledElements: OverlaySlotElementsContextValue | null
         readonly showClose: boolean | null
         readonly actions: OverlaySlotActionsContextValue | null
-        readonly combined: OverlaySlotsContextValue | null
       }) => void
     }) {
       onRead({
@@ -87,7 +73,6 @@ describe("OverlaySlotsProvider split contexts", () => {
         disabledElements: useOverlaySlotElements(false),
         showClose: useOverlayShowCloseButton(),
         actions: useOverlaySlotActions(),
-        combined: useOverlaySlots(),
       })
       return null
     }
@@ -116,13 +101,17 @@ describe("OverlaySlotsProvider split contexts", () => {
             }}
           />
         </OverlaySlotsProvider>
-        <OverlaySlotsProvider value={explicitValue}>
+        <OverlaySlotsProvider
+          showCloseButton={false}
+          registerTitle={registerTitle}
+          registerLeading={registerLeading}
+          registerTrailing={registerTrailing}
+        >
           <Probe
             onRead={(r) => {
-              fromValue.elements = r.elements
-              fromValue.showClose = r.showClose
-              fromValue.actions = r.actions
-              fromValue.combined = r.combined
+              fromHiddenClose.elements = r.elements
+              fromHiddenClose.showClose = r.showClose
+              fromHiddenClose.actions = r.actions
             }}
           />
         </OverlaySlotsProvider>
@@ -145,17 +134,16 @@ describe("OverlaySlotsProvider split contexts", () => {
       registerTrailing,
     })
 
-    expect(fromValue.elements).toEqual({
+    expect(fromHiddenClose.elements).toEqual({
       leadingSlot: null,
       trailingSlot: null,
     })
-    expect(fromValue.showClose).toBe(false)
-    expect(fromValue.actions).toEqual({
+    expect(fromHiddenClose.showClose).toBe(false)
+    expect(fromHiddenClose.actions).toEqual({
       registerTitle,
       registerLeading,
       registerTrailing,
     })
-    expect(fromValue.combined).toBe(explicitValue)
   })
 })
 

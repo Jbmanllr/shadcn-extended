@@ -176,7 +176,7 @@ const DIALOG_RTL_CLOSE_FLIP_CLASS =
 
 // overflow-y-auto: unstructured DialogContent inherits p-4 horizontal padding from unmodified stock DialogContent
 const DIALOG_UNSTRUCTURED_SCROLL_CLASS =
-  "[&:not(:has([data-slot=responsive-dialog-body]))]:overflow-y-auto [&:not(:has([data-slot=responsive-dialog-body]))]:overscroll-contain"
+  "[:where(&:not(:has([data-slot=responsive-dialog-body])))]:overflow-y-auto [:where(&:not(:has([data-slot=responsive-dialog-body])))]:overscroll-contain"
 
 const DialogDisablePointerDismissalContext = createContext<boolean>(false)
 const DialogShowCloseButtonContext = createContext<boolean>(false)

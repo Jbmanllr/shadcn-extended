@@ -20,7 +20,11 @@ import {
   scheduleDoubleAnimationFrame,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import {
+  ResponsiveDefaultResponsiveContext,
+  useResponsiveBreakpointConfig,
+  useResponsiveDefaultEdge,
+} from "@/lib/responsive-config-context"
 import {
   compileResponsiveTable,
   getResolvedSurfaceEdge,
@@ -294,6 +298,11 @@ export function ResponsiveOverlayProvider<
   )
 }
 
+interface PendingControlledOpenRecord extends ResponsiveOverlayPendingOpenIntent<unknown> {
+  readonly triggerElement: HTMLElement | null
+  cancel: () => void
+}
+
 type OverlayOpenChangeCallback<
   TEventDetails extends ResponsiveOverlayChangeEventDetails =
     ResponsiveOverlayChangeEventDetails,
@@ -430,12 +439,24 @@ export function useResponsiveOverlayController({
   unknown,
   string
 > {
-  const config = useResponsiveConfig()
+  const breakpointConfig = useResponsiveBreakpointConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
+  const defaultResponsive =
+    responsive === undefined
+      ? use(ResponsiveDefaultResponsiveContext)
+      : undefined
   const compiled = compileResponsiveTable<
     string,
     Readonly<Record<string, string>>
-  >(responsive, nativeSurface, config)
-  const stage1Resolved = useCompiledResponsiveSurface(compiled)
+  >(responsive, nativeSurface, {
+    breakpoints: breakpointConfig.breakpoints,
+    defaultEdge,
+    defaultResponsive,
+    ssrBreakpoint: breakpointConfig.ssrBreakpoint,
+  })
+  const stage1Resolved = useCompiledResponsiveSurface(compiled, {
+    breakpointConfig,
+  })
   const resolved =
     transformResolved !== undefined
       ? transformResolved(stage1Resolved)
@@ -495,9 +516,13 @@ export function useResponsiveOverlayController({
         : undefined,
     )
 
+  const [pendingControlledOpen, setPendingControlledOpen] =
+    useState<PendingControlledOpenRecord | null>(null)
+
   const [prevHandle, setPrevHandle] = useState(handle)
   if (prevHandle !== handle) {
     setPrevHandle(handle)
+    setPendingControlledOpen(null)
     setUninitializedDefaultOpenHandle(
       !isControlled &&
         !suppressInitialUncontrolledOpen &&
@@ -591,28 +616,46 @@ export function useResponsiveOverlayController({
     effectiveOpen = uncontrolledOpen
   }
 
+  const activePendingControlledOpen =
+    isControlled && openProp && !disabled ? pendingControlledOpen : null
+
+  const effectiveOpenedWithoutTrigger =
+    handle !== undefined
+      ? activePendingControlledOpen !== null
+        ? activePendingControlledOpen.openedWithoutTrigger
+        : handleTriggerMeta.openedWithoutTrigger
+      : false
+
   const effectivePayload =
     handle !== undefined
-      ? handleTriggerMeta.payload !== undefined ||
-        handleTriggerMeta.activeTriggerId !== null ||
-        handleTriggerMeta.openedWithoutTrigger
-        ? handleTriggerMeta.payload
-        : isPendingDefaultOpen && normalizedDefaultTriggerId !== null
-          ? handle.getTrigger(normalizedDefaultTriggerId)?.payload
-          : undefined
+      ? activePendingControlledOpen !== null
+        ? activePendingControlledOpen.payload
+        : handleTriggerMeta.payload !== undefined ||
+            handleTriggerMeta.activeTriggerId !== null ||
+            handleTriggerMeta.openedWithoutTrigger
+          ? handleTriggerMeta.payload
+          : isPendingDefaultOpen && normalizedDefaultTriggerId !== null
+            ? handle.getTrigger(normalizedDefaultTriggerId)?.payload
+            : undefined
       : undefined
 
   const effectiveActiveTriggerId =
     handle !== undefined
-      ? (handleTriggerMeta.activeTriggerId ??
-        (isPendingDefaultOpen ? normalizedDefaultTriggerId : null))
+      ? activePendingControlledOpen !== null
+        ? activePendingControlledOpen.activeTriggerId
+        : (handleTriggerMeta.activeTriggerId ??
+          (isPendingDefaultOpen ? normalizedDefaultTriggerId : null))
       : null
 
   let effectiveTriggerId: string | null | undefined
   if (triggerIdProp !== undefined) {
     effectiveTriggerId = triggerIdProp
   } else if (handle !== undefined) {
-    if (handleTriggerMeta.openedWithoutTrigger) {
+    if (activePendingControlledOpen !== null) {
+      effectiveTriggerId = activePendingControlledOpen.openedWithoutTrigger
+        ? null
+        : activePendingControlledOpen.activeTriggerId
+    } else if (handleTriggerMeta.openedWithoutTrigger) {
       effectiveTriggerId = null
     } else if (handleTriggerMeta.activeTriggerId !== null) {
       effectiveTriggerId = handleTriggerMeta.activeTriggerId
@@ -641,13 +684,9 @@ export function useResponsiveOverlayController({
   const lastOpenCanceledRef = useRef<boolean>(false)
   const lastCloseCanceledRef = useRef<boolean>(false)
   const commitGenRef = useRef<number>(0)
-  const pendingControlledOpenRef = useRef<
-    | (ResponsiveOverlayPendingOpenIntent<unknown> & {
-        readonly triggerElement: HTMLElement | null
-        cancel: () => void
-      })
-    | null
-  >(null)
+  const pendingControlledOpenRef = useRef<PendingControlledOpenRecord | null>(
+    null,
+  )
   const initializedHandleRef = useRef<
     ResponsiveOverlayHandle<unknown> | undefined
   >(undefined)
@@ -665,16 +704,21 @@ export function useResponsiveOverlayController({
       pending.cancel()
       pendingControlledOpenRef.current = null
     }
+    setPendingControlledOpen((current) => (current !== null ? null : current))
   }, [])
 
   useIsomorphicLayoutEffect(
     () => () => {
       clearScheduledTriggerCleanup()
-      clearPendingControlledOpen()
+      const pending = pendingControlledOpenRef.current
+      if (pending !== null) {
+        pending.cancel()
+        pendingControlledOpenRef.current = null
+      }
       lastOpenTriggerRef.current = null
       swappedWhileOpenRef.current = false
     },
-    [clearPendingControlledOpen, clearScheduledTriggerCleanup],
+    [clearScheduledTriggerCleanup],
   )
 
   const internalActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
@@ -957,22 +1001,24 @@ export function useResponsiveOverlayController({
 
           // Controlled overlay is currently `open={false}`: defer committing
           // trigger metadata until the parent actually transitions `open` to
-          // `true`, so ignored open requests never mutate handle state.
+          // `true`, so ignored open requests never mutate handle state while
+          // accepted opens derive trigger/payload immediately on Commit 1.
           clearPendingControlledOpen()
           const scheduledAtCommitGen = commitGenRef.current
-          const record: ResponsiveOverlayPendingOpenIntent<unknown> & {
-            readonly triggerElement: HTMLElement | null
-            cancel: () => void
-          } = {
+          const record: PendingControlledOpenRecord = {
             ...nextMeta,
             triggerElement,
             cancel: () => {},
           }
           pendingControlledOpenRef.current = record
+          setPendingControlledOpen(record)
           record.cancel = scheduleDoubleAnimationFrame(
             () => {
               if (pendingControlledOpenRef.current === record) {
                 pendingControlledOpenRef.current = null
+                setPendingControlledOpen((current) =>
+                  current === record ? null : current,
+                )
               }
             },
             () => commitGenRef.current > scheduledAtCommitGen,
@@ -1240,8 +1286,7 @@ export function useResponsiveOverlayController({
         modal: resolvedModal,
         payload: effectivePayload,
         activeTriggerId: effectiveActiveTriggerId,
-        openedWithoutTrigger:
-          handle !== undefined ? handleTriggerMeta.openedWithoutTrigger : false,
+        openedWithoutTrigger: effectiveOpenedWithoutTrigger,
       },
       actions: overlayActions,
       meta: overlayMeta,
@@ -1249,9 +1294,8 @@ export function useResponsiveOverlayController({
     [
       effectiveActiveTriggerId,
       effectiveOpen,
+      effectiveOpenedWithoutTrigger,
       effectivePayload,
-      handle,
-      handleTriggerMeta.openedWithoutTrigger,
       overlayActions,
       overlayMeta,
       resolved,

@@ -104,11 +104,20 @@ export interface ResponsiveDropdownMenuTriggerState {
   readonly open: boolean
 }
 
+/**
+ * Anchoring/positioning props applied exclusively on the `"dropdown"`
+ * **Native Surface**. **Drawer** and **Sheet** anchoring is configured via
+ * `responsive` **Edge Direction**.
+ */
 export type ResponsiveDropdownMenuPositioningProps = Pick<
   MenuPrimitive.Positioner.Props,
   "align" | "alignOffset" | "side" | "sideOffset"
 >
 
+/**
+ * Hover-open props applied exclusively on the `"dropdown"` **Native Surface**;
+ * ignored on `"drawer"` and `"sheet"`.
+ */
 export type ResponsiveDropdownMenuHoverProps = Pick<
   MenuPrimitive.Trigger.Props,
   "openOnHover" | "delay" | "closeDelay"
@@ -137,13 +146,18 @@ export interface ResponsiveDropdownMenuProps<
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   readonly loopFocus?: boolean | undefined
+  /** Applied exclusively on the `"dropdown"` **Native Surface**; ignored on `"drawer"` and `"sheet"`. */
   readonly highlightItemOnHover?: boolean | undefined
+  /** Roving orientation applied exclusively on the `"dropdown"` **Native Surface**; adapted `"drawer"` and `"sheet"` menus are always vertical. */
   readonly orientation?: MenuPrimitive.Root.Orientation | undefined
   readonly disabled?: boolean | undefined
   readonly closeParentOnEsc?: boolean | undefined
+  /** Highlight callback fired exclusively on the `"dropdown"` **Native Surface**; ignored on `"drawer"` and `"sheet"`. */
   readonly onItemHighlighted?:
     MenuPrimitive.Root.Props["onItemHighlighted"] | undefined
+  /** Options applied exclusively when resolved to the `"drawer"` **Surface**. */
   readonly drawerProps?: ResponsiveDropdownMenuDrawerProps | undefined
+  /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: ResponsiveDropdownMenuSheetProps | undefined
   readonly children?:
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
@@ -281,6 +295,11 @@ export function ResponsiveDropdownMenu<
   )
 }
 
+/**
+ * Props for `ResponsiveDropdownMenuTrigger`. Hover-open props (`openOnHover`,
+ * `delay`, `closeDelay`) apply exclusively on the `"dropdown"` **Native Surface**
+ * and are ignored on `"drawer"` and `"sheet"`.
+ */
 export interface ResponsiveDropdownMenuTriggerProps<Payload = unknown>
   extends
     Omit<

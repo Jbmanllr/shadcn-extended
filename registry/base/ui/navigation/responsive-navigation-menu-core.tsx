@@ -51,7 +51,7 @@ import {
   type BarOrientation,
 } from "@/lib/bar-retraction-lock-context"
 import { useRequiredContext } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   isDevEnvironment,
   resolveSurfaceEdge,
@@ -305,7 +305,7 @@ export function normalizeScalarValue(value: unknown): string | null {
 export function useAdaptedSurfaceEdge(
   resolved: ResolvedSurfaceVariant<ResponsiveNavigationMenuSurface>,
 ): { readonly surface: "drawer" | "sheet"; readonly edge: EdgeDirection } {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const surface: "drawer" | "sheet" =
     resolved.surface === "sheet" ? "sheet" : "drawer"
   const edge = resolveSurfaceEdge(

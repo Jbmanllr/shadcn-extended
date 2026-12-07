@@ -29,6 +29,7 @@ import {
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
 import {
+  scheduleDoubleAnimationFrame,
   useCachedStoreSelector,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
@@ -246,11 +247,19 @@ export function createDrilldownStore(
   let pendingPopFocus: HTMLElement | null = null
   let pendingPushFocusId: string | null = null
   let pendingControlledPop: PendingControlledPop | null = null
+  let cancelPendingControlledPop: (() => void) | null = null
+  let configSyncGen = 0
   let cachedRootEntry: DrilldownEntry | null = null
   let cachedRootPath: readonly DrilldownEntry[] = EMPTY_DRILLDOWN_PATH
   let cachedProjectedPath: readonly DrilldownEntry[] | null = null
   let cachedProjectedSlot: HTMLDivElement | null = null
   let cachedProjectedSnapshot: DrilldownSnapshot | null = null
+
+  function clearPendingControlledPop(): void {
+    cancelPendingControlledPop?.()
+    cancelPendingControlledPop = null
+    pendingControlledPop = null
+  }
 
   function clearProjectedSnapshotCache(): void {
     cachedProjectedPath = null
@@ -387,7 +396,7 @@ export function createDrilldownStore(
     const currentPath = snapshot.path
     if (currentPath[currentPath.length - 1]?.id === entry.id) return
     pendingPopFocus = null
-    pendingControlledPop = null
+    clearPendingControlledPop()
     if (entry.triggerElement != null) {
       triggerElements.set(entry.id, entry.triggerElement)
     }
@@ -425,21 +434,37 @@ export function createDrilldownStore(
     if (popped?.onBeforeClose !== undefined) {
       popped.onBeforeClose(details)
       if (details.isCanceled) {
-        pendingControlledPop = null
+        clearPendingControlledPop()
         return false
       }
     }
     if (currentPath.length === 1) {
       onRootSectionChange?.(null, details)
       if (details.isCanceled) {
-        pendingControlledPop = null
+        clearPendingControlledPop()
         return false
       }
       const focusTarget =
         popped !== undefined ? (triggerElements.get(popped.id) ?? null) : null
       if (isControlled) {
-        pendingControlledPop =
-          popped !== undefined ? { entry: popped, details, focusTarget } : null
+        clearPendingControlledPop()
+        if (popped !== undefined) {
+          const record: PendingControlledPop = {
+            entry: popped,
+            details,
+            focusTarget,
+          }
+          const scheduledAtSyncGen = configSyncGen
+          pendingControlledPop = record
+          cancelPendingControlledPop = scheduleDoubleAnimationFrame(
+            () => {
+              if (pendingControlledPop === record) {
+                clearPendingControlledPop()
+              }
+            },
+            () => configSyncGen > scheduledAtSyncGen,
+          )
+        }
         return true
       }
       pendingPopFocus = focusTarget
@@ -466,7 +491,7 @@ export function createDrilldownStore(
     if (index === -1) return false
     const removed = currentPath[index]
     const removedEntries = currentPath.slice(index)
-    pendingControlledPop = null
+    clearPendingControlledPop()
     for (const entry of removedEntries) {
       entryMeta.delete(entry.id)
       if (cachedRootEntry?.id === entry.id) {
@@ -500,7 +525,7 @@ export function createDrilldownStore(
     const currentPath = snapshot.path
     pendingPopFocus = null
     pendingPushFocusId = null
-    pendingControlledPop = null
+    clearPendingControlledPop()
     if (!isControlled || controlledSectionId == null) {
       entryMeta.clear()
       cachedRootEntry = null
@@ -544,6 +569,7 @@ export function createDrilldownStore(
 
   storeInternals.set(store, {
     syncExternalConfig(config) {
+      configSyncGen += 1
       if ("onRootSectionChange" in config) {
         onRootSectionChange = config.onRootSectionChange
       }
@@ -559,12 +585,12 @@ export function createDrilldownStore(
           pendingControlledPop.entry.id === prevControlled
         ) {
           completedControlledPop = pendingControlledPop
-          pendingControlledPop = null
+          clearPendingControlledPop()
           pendingPopFocus =
             triggerElements.get(completedControlledPop.entry.id) ??
             completedControlledPop.focusTarget
         } else {
-          pendingControlledPop = null
+          clearPendingControlledPop()
         }
       }
       isControlled = nextIsControlled
@@ -629,7 +655,7 @@ export function createDrilldownStore(
         detectedRootHeading = null
         pendingPopFocus = null
         pendingPushFocusId = null
-        pendingControlledPop = null
+        clearPendingControlledPop()
       }
     },
     projectSnapshot(baseSnapshot, projectedControlledId) {
