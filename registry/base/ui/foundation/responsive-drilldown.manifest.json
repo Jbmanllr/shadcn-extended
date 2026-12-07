@@ -8,6 +8,7 @@
     "button",
     "drawer",
     "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/runtime-primitives"
   ],

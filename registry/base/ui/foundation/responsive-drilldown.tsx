@@ -4,7 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -33,6 +32,7 @@ import {
   useCachedStoreSelector,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
+import type { EdgeDirection } from "@/lib/responsive-engine"
 import { subscribeNoop } from "@/lib/runtime-primitives"
 
 export interface DrilldownMutationOptions {
@@ -107,17 +107,66 @@ export interface CreateDrilldownStoreOptions {
 
 interface DrilldownStoreSyncConfig {
   readonly controlledSectionId: string | null | undefined
-  readonly onRootSectionChange: RootSectionChangeHandler | undefined
+  readonly onRootSectionChange?: RootSectionChangeHandler | undefined
 }
 
 interface DrilldownStoreInternals {
   readonly syncExternalConfig: (config: DrilldownStoreSyncConfig) => void
+  readonly setOnRootSectionChange: (
+    handler: RootSectionChangeHandler | undefined,
+  ) => void
+  readonly setInternalRootElement: (element: HTMLDivElement | null) => void
   readonly setInternalSlotElement: (element: HTMLDivElement | null) => void
   readonly setMounted: (nextMounted: boolean) => void
   readonly syncFocusOnCommit: () => void
+  readonly syncRootHeading: () => void
+  readonly projectSnapshot: (
+    baseSnapshot: DrilldownSnapshot,
+    projectedControlledId: string | null | undefined,
+  ) => DrilldownSnapshot
+  readonly getDetectedRootHeading: () => boolean | null
 }
 
+interface StoredEntryMetadata {
+  readonly title: string
+  readonly onRequestClose?: DrilldownEntry["onRequestClose"]
+  readonly onBeforeClose?: DrilldownEntry["onBeforeClose"]
+  readonly onAfterClose?: DrilldownEntry["onAfterClose"]
+}
+
+interface PendingControlledPop {
+  readonly entry: DrilldownEntry
+  readonly details: ResponsiveOverlayChangeEventDetails
+  readonly focusTarget: HTMLElement | null
+}
+
+const MAX_ENTRY_METADATA = 64
+const ROOT_HEADING_SELECTOR =
+  'h1, h2, [role="heading"][aria-level="1"], [role="heading"][aria-level="2"]'
+const NO_CONTROLLED_PROJECTION = Symbol("NO_CONTROLLED_PROJECTION")
 const EMPTY_DRILLDOWN_PATH: readonly DrilldownEntry[] = Object.freeze([])
+
+function detectRootHeadingOutsideSlot(
+  rootElement: HTMLDivElement | null,
+  slotElement: HTMLDivElement | null,
+): boolean | null {
+  if (rootElement === null) return null
+  if (rootElement.querySelector(ROOT_HEADING_SELECTOR) !== null) {
+    return true
+  }
+  const dialog = rootElement.closest(
+    '[role="dialog"], [data-slot="sheet-content"]',
+  )
+  if (dialog !== null) {
+    const headings = dialog.querySelectorAll(ROOT_HEADING_SELECTOR)
+    for (const heading of headings) {
+      if (slotElement === null || !slotElement.contains(heading)) {
+        return true
+      }
+    }
+  }
+  return false
+}
 const EMPTY_DRILLDOWN_SNAPSHOT: DrilldownSnapshot = Object.freeze({
   path: EMPTY_DRILLDOWN_PATH,
   depth: 0,
@@ -173,7 +222,9 @@ export function createDrilldownStore(
   let isControlled = options.controlledSectionId !== undefined
   let controlledSectionId = options.controlledSectionId
   let onRootSectionChange = options.onRootSectionChange
+  let internalRoot: HTMLDivElement | null = null
   let internalSlot: HTMLDivElement | null = null
+  let detectedRootHeading: boolean | null = null
   let mounted = true
   let internalPath: readonly DrilldownEntry[] =
     !isControlled &&
@@ -187,38 +238,104 @@ export function createDrilldownStore(
         ])
       : EMPTY_DRILLDOWN_PATH
 
-  const entryTitles = new Map<string, string>()
+  const entryMeta = new Map<string, StoredEntryMetadata>()
   const triggerElements = new Map<string, HTMLElement>()
   const backButtons = new Map<string, HTMLButtonElement>()
   const listeners = new Set<() => void>()
 
   let pendingPopFocus: HTMLElement | null = null
   let pendingPushFocusId: string | null = null
+  let pendingControlledPop: PendingControlledPop | null = null
   let cachedRootEntry: DrilldownEntry | null = null
   let cachedRootPath: readonly DrilldownEntry[] = EMPTY_DRILLDOWN_PATH
+  let cachedProjectedPath: readonly DrilldownEntry[] | null = null
+  let cachedProjectedSlot: HTMLDivElement | null = null
+  let cachedProjectedSnapshot: DrilldownSnapshot | null = null
 
-  function computePath(): readonly DrilldownEntry[] {
-    if (!isControlled) return internalPath
-    if (controlledSectionId == null) return EMPTY_DRILLDOWN_PATH
-    if (internalPath[0]?.id === controlledSectionId) return internalPath
-    const title = entryTitles.get(controlledSectionId) ?? ""
+  function clearProjectedSnapshotCache(): void {
+    cachedProjectedPath = null
+    cachedProjectedSlot = null
+    cachedProjectedSnapshot = null
+  }
+
+  function refreshDetectedRootHeading(): void {
+    detectedRootHeading = detectRootHeadingOutsideSlot(
+      internalRoot,
+      internalSlot,
+    )
+  }
+
+  function recordEntryMetadata(entry: DrilldownEntry): void {
+    const prev = entryMeta.get(entry.id)
+    const title = entry.title.length > 0 ? entry.title : (prev?.title ?? "")
+    if (prev !== undefined) {
+      entryMeta.delete(entry.id)
+    }
+    entryMeta.set(entry.id, {
+      title,
+      onRequestClose: entry.onRequestClose,
+      onBeforeClose: entry.onBeforeClose,
+      onAfterClose: entry.onAfterClose,
+    })
+    if (entryMeta.size > MAX_ENTRY_METADATA) {
+      const activeIds = new Set(snapshot.path.map((item) => item.id))
+      if (controlledSectionId != null) {
+        activeIds.add(controlledSectionId)
+      }
+      for (const key of entryMeta.keys()) {
+        if (entryMeta.size <= MAX_ENTRY_METADATA) break
+        if (!activeIds.has(key)) {
+          entryMeta.delete(key)
+        }
+      }
+    }
+  }
+
+  function computePathFor(
+    controlled: boolean,
+    sectionId: string | null | undefined,
+  ): readonly DrilldownEntry[] {
+    if (!controlled) return internalPath
+    if (sectionId == null) return EMPTY_DRILLDOWN_PATH
+    if (internalPath[0]?.id === sectionId) return internalPath
+    const meta = entryMeta.get(sectionId)
+    const title = meta?.title ?? ""
+    const onRequestClose = meta?.onRequestClose
+    const onBeforeClose = meta?.onBeforeClose
+    const onAfterClose = meta?.onAfterClose
     if (
-      cachedRootEntry?.id === controlledSectionId &&
-      cachedRootEntry.title === title
+      cachedRootEntry?.id === sectionId &&
+      cachedRootEntry.title === title &&
+      cachedRootEntry.onRequestClose === onRequestClose &&
+      cachedRootEntry.onBeforeClose === onBeforeClose &&
+      cachedRootEntry.onAfterClose === onAfterClose
     ) {
       return cachedRootPath
     }
     cachedRootEntry = Object.freeze({
-      id: controlledSectionId,
+      id: sectionId,
       title,
+      onRequestClose,
+      onBeforeClose,
+      onAfterClose,
     })
     cachedRootPath = Object.freeze([cachedRootEntry])
     return cachedRootPath
   }
 
+  function computePath(): readonly DrilldownEntry[] {
+    return computePathFor(isControlled, controlledSectionId)
+  }
+
   const serverSnapshot = buildSnapshot(computePath(), internalSlot)
   let snapshot = serverSnapshot
   let prevCommittedPath: readonly DrilldownEntry[] = EMPTY_DRILLDOWN_PATH
+
+  function notifyListeners(): void {
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) listener()
+    }
+  }
 
   function commit(): void {
     const nextPath = computePath()
@@ -229,9 +346,7 @@ export function createDrilldownStore(
       return
     }
     snapshot = buildSnapshot(nextPath, internalSlot)
-    for (const listener of [...listeners]) {
-      if (listeners.has(listener)) listener()
-    }
+    notifyListeners()
   }
 
   const flushPendingPopFocus = () => {
@@ -272,11 +387,9 @@ export function createDrilldownStore(
     const currentPath = snapshot.path
     if (currentPath[currentPath.length - 1]?.id === entry.id) return
     pendingPopFocus = null
+    pendingControlledPop = null
     if (entry.triggerElement != null) {
       triggerElements.set(entry.id, entry.triggerElement)
-    }
-    if (entry.title.length > 0) {
-      entryTitles.set(entry.id, entry.title)
     }
     const stored: DrilldownEntry = Object.freeze({
       id: entry.id,
@@ -285,7 +398,9 @@ export function createDrilldownStore(
       onBeforeClose: entry.onBeforeClose,
       onAfterClose: entry.onAfterClose,
     })
+    recordEntryMetadata(stored)
     if (currentPath.length === 0) {
+      refreshDetectedRootHeading()
       if (!isControlled) {
         internalPath = Object.freeze([stored])
         commit()
@@ -309,17 +424,27 @@ export function createDrilldownStore(
     }
     if (popped?.onBeforeClose !== undefined) {
       popped.onBeforeClose(details)
-      if (details.isCanceled) return false
+      if (details.isCanceled) {
+        pendingControlledPop = null
+        return false
+      }
     }
     if (currentPath.length === 1) {
       onRootSectionChange?.(null, details)
-      if (details.isCanceled) return false
-      pendingPopFocus =
-        popped !== undefined ? (triggerElements.get(popped.id) ?? null) : null
-      if (!isControlled) {
-        internalPath = EMPTY_DRILLDOWN_PATH
-        commit()
+      if (details.isCanceled) {
+        pendingControlledPop = null
+        return false
       }
+      const focusTarget =
+        popped !== undefined ? (triggerElements.get(popped.id) ?? null) : null
+      if (isControlled) {
+        pendingControlledPop =
+          popped !== undefined ? { entry: popped, details, focusTarget } : null
+        return true
+      }
+      pendingPopFocus = focusTarget
+      internalPath = EMPTY_DRILLDOWN_PATH
+      commit()
       popped?.onAfterClose?.(details)
       return true
     }
@@ -341,6 +466,14 @@ export function createDrilldownStore(
     if (index === -1) return false
     const removed = currentPath[index]
     const removedEntries = currentPath.slice(index)
+    pendingControlledPop = null
+    for (const entry of removedEntries) {
+      entryMeta.delete(entry.id)
+      if (cachedRootEntry?.id === entry.id) {
+        cachedRootEntry = null
+        cachedRootPath = EMPTY_DRILLDOWN_PATH
+      }
+    }
     pendingPopFocus =
       removed !== undefined ? (triggerElements.get(removed.id) ?? null) : null
     if (index === 0) {
@@ -367,6 +500,18 @@ export function createDrilldownStore(
     const currentPath = snapshot.path
     pendingPopFocus = null
     pendingPushFocusId = null
+    pendingControlledPop = null
+    if (!isControlled || controlledSectionId == null) {
+      entryMeta.clear()
+      cachedRootEntry = null
+      cachedRootPath = EMPTY_DRILLDOWN_PATH
+    } else {
+      for (const key of entryMeta.keys()) {
+        if (key !== controlledSectionId) {
+          entryMeta.delete(key)
+        }
+      }
+    }
     if (internalPath.length > 0) {
       internalPath = EMPTY_DRILLDOWN_PATH
       commit()
@@ -399,9 +544,29 @@ export function createDrilldownStore(
 
   storeInternals.set(store, {
     syncExternalConfig(config) {
-      onRootSectionChange = config.onRootSectionChange
+      if ("onRootSectionChange" in config) {
+        onRootSectionChange = config.onRootSectionChange
+      }
       const nextIsControlled = config.controlledSectionId !== undefined
       const prevControlled = controlledSectionId
+      let completedControlledPop: PendingControlledPop | null = null
+      if (prevControlled !== config.controlledSectionId) {
+        if (
+          nextIsControlled &&
+          config.controlledSectionId === null &&
+          prevControlled != null &&
+          pendingControlledPop !== null &&
+          pendingControlledPop.entry.id === prevControlled
+        ) {
+          completedControlledPop = pendingControlledPop
+          pendingControlledPop = null
+          pendingPopFocus =
+            triggerElements.get(completedControlledPop.entry.id) ??
+            completedControlledPop.focusTarget
+        } else {
+          pendingControlledPop = null
+        }
+      }
       isControlled = nextIsControlled
       controlledSectionId = config.controlledSectionId
       if (
@@ -412,11 +577,43 @@ export function createDrilldownStore(
       ) {
         internalPath = EMPTY_DRILLDOWN_PATH
       }
+      if (nextIsControlled && config.controlledSectionId != null) {
+        refreshDetectedRootHeading()
+      }
+      clearProjectedSnapshotCache()
       commit()
+      if (completedControlledPop !== null) {
+        completedControlledPop.entry.onAfterClose?.(
+          completedControlledPop.details,
+        )
+      }
+    },
+    setOnRootSectionChange(handler) {
+      onRootSectionChange = handler
+    },
+    setInternalRootElement(element) {
+      if (Object.is(internalRoot, element)) return
+      internalRoot = element
+      refreshDetectedRootHeading()
     },
     setInternalSlotElement(element) {
       if (Object.is(internalSlot, element)) return
       internalSlot = element
+      if (element === null) {
+        clearProjectedSnapshotCache()
+      } else {
+        refreshDetectedRootHeading()
+        if (
+          pendingPushFocusId !== null &&
+          snapshot.activeId === pendingPushFocusId
+        ) {
+          const backButton = backButtons.get(pendingPushFocusId)
+          if (backButton?.isConnected) {
+            pendingPushFocusId = null
+            backButton.focus()
+          }
+        }
+      }
       commit()
     },
     setMounted(nextMounted) {
@@ -424,6 +621,55 @@ export function createDrilldownStore(
       if (!nextMounted) {
         backButtons.clear()
         triggerElements.clear()
+        entryMeta.clear()
+        cachedRootEntry = null
+        cachedRootPath = EMPTY_DRILLDOWN_PATH
+        clearProjectedSnapshotCache()
+        internalRoot = null
+        detectedRootHeading = null
+        pendingPopFocus = null
+        pendingPushFocusId = null
+        pendingControlledPop = null
+      }
+    },
+    projectSnapshot(baseSnapshot, projectedControlledId) {
+      const projectedIsControlled = projectedControlledId !== undefined
+      if (
+        projectedIsControlled === isControlled &&
+        Object.is(projectedControlledId, controlledSectionId)
+      ) {
+        return baseSnapshot
+      }
+      const nextPath = computePathFor(
+        projectedIsControlled,
+        projectedControlledId,
+      )
+      if (Object.is(nextPath, baseSnapshot.path)) {
+        return baseSnapshot
+      }
+      if (
+        cachedProjectedSnapshot !== null &&
+        Object.is(cachedProjectedPath, nextPath) &&
+        Object.is(cachedProjectedSlot, baseSnapshot.slotElement)
+      ) {
+        return cachedProjectedSnapshot
+      }
+      cachedProjectedPath = nextPath
+      cachedProjectedSlot = baseSnapshot.slotElement
+      cachedProjectedSnapshot = buildSnapshot(
+        nextPath,
+        baseSnapshot.slotElement,
+      )
+      return cachedProjectedSnapshot
+    },
+    getDetectedRootHeading() {
+      return detectedRootHeading
+    },
+    syncRootHeading() {
+      const prevDetected = detectedRootHeading
+      refreshDetectedRootHeading()
+      if (detectedRootHeading !== prevDetected) {
+        notifyListeners()
       }
     },
     syncFocusOnCommit() {
@@ -589,10 +835,15 @@ function createDrilldownController(): DrilldownController {
  * to a `<DrilldownProvider>` mounted inside `<SheetContent>`.
  */
 export function useDrilldownController(): DrilldownController {
-  return useMemo(() => createDrilldownController(), [])
+  const [controller] = useState(createDrilldownController)
+  return controller
 }
 
 export const DrilldownStoreContext = createContext<DrilldownStore | null>(null)
+const DrilldownControlledSectionContext = createContext<
+  string | null | undefined | typeof NO_CONTROLLED_PROJECTION
+>(NO_CONTROLLED_PROJECTION)
+const DrilldownRootHeadingContext = createContext<boolean | null>(null)
 
 /** Returns the stable `DrilldownStore` (or `null`) without subscribing to changes. */
 export function useOptionalDrilldownStore(): DrilldownStore | null {
@@ -605,33 +856,80 @@ export function useDrilldownSelector<TSelected>(
   isEqual: (a: TSelected, b: TSelected) => boolean = Object.is,
 ): TSelected {
   const store = use(DrilldownStoreContext)
+  const projectedControlledSectionId = use(DrilldownControlledSectionContext)
+  const internals = store !== null ? storeInternals.get(store) : undefined
+  const getProjectedSnapshot = useCallback(() => {
+    if (store === null) return EMPTY_DRILLDOWN_SNAPSHOT
+    const base = store.getSnapshot()
+    if (
+      internals === undefined ||
+      projectedControlledSectionId === NO_CONTROLLED_PROJECTION
+    ) {
+      return base
+    }
+    return internals.projectSnapshot(base, projectedControlledSectionId)
+  }, [internals, projectedControlledSectionId, store])
   return useCachedStoreSelector(
     store === null ? subscribeNoop : store.subscribe,
-    store === null ? getEmptySnapshot : store.getSnapshot,
+    getProjectedSnapshot,
     store === null ? getEmptySnapshot : store.getServerSnapshot,
     selector,
     isEqual,
   )
 }
 
+interface DrilldownShellSlice {
+  readonly depth: number
+  readonly path: readonly DrilldownEntry[]
+}
+
+function selectShellSlice(snapshot: DrilldownSnapshot): DrilldownShellSlice {
+  return {
+    depth: snapshot.depth,
+    path: snapshot.path,
+  }
+}
+
+function areShellSlicesEqual(
+  a: DrilldownShellSlice,
+  b: DrilldownShellSlice,
+): boolean {
+  return a.depth === b.depth && Object.is(a.path, b.path)
+}
+
 function DrilldownBuiltInShell({
   store,
+  controlledSectionId,
   className,
   children,
 }: {
   readonly store: DrilldownStore
+  readonly controlledSectionId: string | null | undefined
   readonly className: string | undefined
   readonly children: ReactNode
 }) {
-  const { depth, path, slotElement } = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getServerSnapshot,
+  const { depth, path } = useDrilldownSelector(
+    selectShellSlice,
+    areShellSlicesEqual,
   )
   const internals = storeInternals.get(store)
   useIsomorphicLayoutEffect(() => {
+    internals?.syncExternalConfig({ controlledSectionId })
+  }, [controlledSectionId, internals])
+  useIsomorphicLayoutEffect(() => {
     internals?.syncFocusOnCommit()
-  }, [internals, path, slotElement])
+  }, [internals, path])
+  useIsomorphicLayoutEffect(() => {
+    if (depth > 0) {
+      internals?.syncRootHeading()
+    }
+  }, [children, depth, internals])
+  const attachRoot = useCallback(
+    (node: HTMLDivElement | null) => {
+      internals?.setInternalRootElement(node)
+    },
+    [internals],
+  )
   const attachSlot = useCallback(
     (node: HTMLDivElement | null) => {
       internals?.setInternalSlotElement(node)
@@ -645,6 +943,7 @@ function DrilldownBuiltInShell({
       className={cn("relative flex min-h-0 flex-1 flex-col", className)}
     >
       <div
+        ref={attachRoot}
         data-slot="drilldown-root"
         hidden={depth > 0}
         className="flex min-h-0 flex-1 flex-col"
@@ -666,6 +965,7 @@ export interface DrilldownProviderProps {
   readonly controlledSectionId?: string | null | undefined
   readonly initialSectionId?: string | null | undefined
   readonly onRootSectionChange?: RootSectionChangeHandler | undefined
+  readonly hasRootHeading?: boolean | undefined
   readonly className?: string | undefined
   readonly children: ReactNode
 }
@@ -675,6 +975,7 @@ export function DrilldownProvider({
   controlledSectionId,
   initialSectionId,
   onRootSectionChange,
+  hasRootHeading,
   className,
   children,
 }: DrilldownProviderProps) {
@@ -689,19 +990,16 @@ export function DrilldownProvider({
   )
 
   useIsomorphicLayoutEffect(() => {
+    storeInternals.get(store)?.setOnRootSectionChange(onRootSectionChange)
+  }, [onRootSectionChange, store])
+
+  useIsomorphicLayoutEffect(() => {
     const internals = storeInternals.get(store)
     internals?.setMounted(true)
     return () => {
       internals?.setMounted(false)
     }
   }, [store])
-
-  useIsomorphicLayoutEffect(() => {
-    storeInternals.get(store)?.syncExternalConfig({
-      controlledSectionId,
-      onRootSectionChange,
-    })
-  }, [controlledSectionId, onRootSectionChange, store])
 
   useIsomorphicLayoutEffect(() => {
     if (resolvedController === null) return
@@ -714,9 +1012,17 @@ export function DrilldownProvider({
 
   return (
     <DrilldownStoreContext value={store}>
-      <DrilldownBuiltInShell store={store} className={className}>
-        {children}
-      </DrilldownBuiltInShell>
+      <DrilldownControlledSectionContext value={controlledSectionId}>
+        <DrilldownRootHeadingContext value={hasRootHeading ?? null}>
+          <DrilldownBuiltInShell
+            store={store}
+            controlledSectionId={controlledSectionId}
+            className={className}
+          >
+            {children}
+          </DrilldownBuiltInShell>
+        </DrilldownRootHeadingContext>
+      </DrilldownControlledSectionContext>
     </DrilldownStoreContext>
   )
 }
@@ -779,14 +1085,23 @@ const DEFAULT_BACK_ICON = (
 const SUB_BACK_BUTTON_CLASS =
   "relative shrink-0 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
 
+function getNullDetectedRootHeading(): boolean | null {
+  return null
+}
+
+const DEFAULT_FALLBACK_SUBMENU_TITLE = "Submenu"
+
 export interface DrilldownSubHeaderProps extends Omit<
   HTMLAttributes<HTMLDivElement>,
   "title"
 > {
   readonly surface: "drawer" | "sheet"
+  readonly edge?: EdgeDirection | undefined
   readonly title?: ReactNode | undefined
   readonly titleId?: string | undefined
   readonly titleClassName?: string | undefined
+  readonly fallbackTitle?: string | undefined
+  readonly headingLevel?: 2 | 3 | undefined
   readonly backLabel?: string | undefined
   readonly backIcon?: ReactNode | undefined
   readonly onBack?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
@@ -798,14 +1113,17 @@ export interface DrilldownSubHeaderProps extends Omit<
 /**
  * Unified drill-down Back header composing stock `<Button variant="ghost" size="lg">`
  * (`<DrawerHeader>` + `<DrawerClose>` + `<DrawerTitle>` on Drawer; non-landmark
- * `<div>` + `<h3>` on Sheet so portaled sheets never emit a nested `banner`
- * landmark) with a >= 44px touch hit target and RTL-safe Back icon.
+ * `<div>` + `<h2>`/`<h3>` on Sheet so portaled sheets never emit a nested `banner`
+ * landmark or skip heading levels) with a >= 44px touch hit target and RTL-safe Back icon.
  */
 export function DrilldownSubHeader({
   surface,
+  edge,
   title,
   titleId,
   titleClassName,
+  fallbackTitle = DEFAULT_FALLBACK_SUBMENU_TITLE,
+  headingLevel,
   backLabel = "Back",
   backIcon,
   onBack,
@@ -815,19 +1133,52 @@ export function DrilldownSubHeader({
   className,
   ...props
 }: DrilldownSubHeaderProps) {
+  const store = use(DrilldownStoreContext)
+  const providerHasRootHeading = use(DrilldownRootHeadingContext)
+  const internals = store !== null ? storeInternals.get(store) : undefined
+  const getDetectedRootHeading = useCallback(
+    () => internals?.getDetectedRootHeading() ?? null,
+    [internals],
+  )
+  const detectedRootHeading = useSyncExternalStore(
+    store === null ? subscribeNoop : store.subscribe,
+    getDetectedRootHeading,
+    getNullDetectedRootHeading,
+  )
+
+  const resolvedBackIcon =
+    backIcon === undefined ? (
+      DEFAULT_BACK_ICON
+    ) : backIcon === null || backIcon === false ? null : (
+      <span aria-hidden="true" className="contents">
+        {backIcon}
+      </span>
+    )
   const backContent = (
     <>
-      {backIcon !== undefined ? backIcon : DEFAULT_BACK_ICON}
+      {resolvedBackIcon}
       <span>{backLabel}</span>
     </>
   )
-  const titleContent = title ?? <span className="sr-only">{backLabel}</span>
+  const hasVisibleTitle =
+    title !== undefined &&
+    title !== null &&
+    (typeof title !== "string" || title.trim().length > 0)
+  const resolvedFallbackTitle =
+    fallbackTitle.trim().length > 0
+      ? fallbackTitle
+      : DEFAULT_FALLBACK_SUBMENU_TITLE
+  const titleContent = hasVisibleTitle ? (
+    title
+  ) : (
+    <span className="sr-only">{resolvedFallbackTitle}</span>
+  )
 
   if (surface === "drawer") {
     return (
       <ResponsiveAdaptedOverlayHeader
         surface="drawer"
-        edge={undefined}
+        edge={edge}
         clearCloseButton={clearSheetCloseButton}
         data-drilldown-part="sub-header"
         className={cn(
@@ -865,6 +1216,11 @@ export function DrilldownSubHeader({
     )
   }
 
+  const effectiveHasRootHeading = providerHasRootHeading ?? detectedRootHeading
+  const resolvedHeadingLevel: 2 | 3 =
+    headingLevel ?? (effectiveHasRootHeading === false ? 2 : 3)
+  const HeadingTag = resolvedHeadingLevel === 2 ? "h2" : "h3"
+
   return (
     <div
       data-slot="drilldown-sub-header"
@@ -888,7 +1244,7 @@ export function DrilldownSubHeader({
       >
         {backContent}
       </Button>
-      <h3
+      <HeadingTag
         id={titleId}
         data-slot="drilldown-sub-title"
         data-drilldown-part="sub-title"
@@ -898,7 +1254,7 @@ export function DrilldownSubHeader({
         )}
       >
         {titleContent}
-      </h3>
+      </HeadingTag>
       {trailingActions}
     </div>
   )

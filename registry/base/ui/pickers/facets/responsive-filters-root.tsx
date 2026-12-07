@@ -509,6 +509,7 @@ function DrawerHubFacetShell({
       >
         <DrilldownSubHeader
           surface="drawer"
+          edge={edge}
           title={title}
           backLabel={internal.backLabel}
           backButtonRef={backButtonRef}

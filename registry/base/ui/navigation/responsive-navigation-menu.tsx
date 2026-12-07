@@ -665,6 +665,7 @@ function NavigationDrilldownContent({
       >
         <DrilldownSubHeader
           surface="drawer"
+          edge={itemState.edge}
           title={resolvedTitle}
           titleId={titleId}
           backLabel={backLabel}

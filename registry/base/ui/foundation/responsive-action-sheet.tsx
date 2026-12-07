@@ -1238,6 +1238,7 @@ export function ActionSheetSubContent({
           >
             <DrilldownSubHeader
               surface="drawer"
+              edge={subEdge}
               title={resolvedTitle}
               titleId={titleId}
               backLabel={backLabel}
