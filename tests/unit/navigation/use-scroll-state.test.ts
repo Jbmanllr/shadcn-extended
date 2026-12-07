@@ -582,20 +582,24 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
       },
     })
 
-    // Scroll down to 100 slowly: delta = 100 over 1000ms -> 0.1 px/ms (< 0.5 minVelocity) -> does not retract.
+    // Scroll down to 100 slowly across consecutive frames: 4px per 16ms -> 0.25 px/ms (< 0.5 minVelocity) -> does not retract.
     win.scrollY = 0
     win.dispatchScroll()
     raf.flushNext(1000)
 
-    win.scrollY = 100
-    win.dispatchScroll()
-    raf.flushNext(2000)
+    let t = 1000
+    for (let y = 4; y <= 100; y += 4) {
+      t += 16
+      win.scrollY = y
+      win.dispatchScroll()
+      raf.flushNext(t)
+    }
     expect(controller.getSnapshot().retracted).toBe(false)
 
     // Scroll down by 16px over 16ms -> 1.0 px/ms (>= 0.5) and delta >= 12 -> retracts!
     win.scrollY = 116
     win.dispatchScroll()
-    raf.flushNext(2016)
+    raf.flushNext(t + 16)
     expect(controller.getSnapshot().retracted).toBe(true)
     expect(dateNowSpy).not.toHaveBeenCalled()
 
@@ -705,6 +709,75 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     win.scrollY = 40
     win.dispatchScroll()
     raf.flushNext(2202)
+    expect(controller.getSnapshot().retracted).toBe(false)
+
+    controller.dispose()
+  })
+
+  it("bounds elapsed dt across scroll idle gaps so post-pause fast flicks trigger minVelocity on the first gesture while slow multi-frame scrolling and zero-displacement frames stay accurate", () => {
+    const { win, raf } = createFakeWindow({
+      scrollY: 0,
+      scrollHeight: 2000,
+      innerHeight: 800,
+    })
+
+    const received: ScrollMetrics[] = []
+    const controller = createScrollStateController(
+      createInitialScrollSnapshot([], []),
+    )
+    controller.sync({
+      enabled: true,
+      threshold: false,
+      retract: {
+        threshold: 80,
+        revealAtTop: 40,
+        hideDelta: 12,
+        showDelta: 8,
+        minVelocity: 0.5, // px/ms
+        showOnScrollUp: true,
+      },
+      onProgress: (metrics) => received.push(metrics),
+    })
+
+    // Initial sync reports velocity === 0.
+    expect(received[0]?.velocity).toBe(0)
+
+    // Scroll slowly down to y = 100 across 16ms frames (4px/frame = 0.25 px/ms < 0.5) -> stays revealed.
+    let t = 100
+    for (let y = 4; y <= 100; y += 4) {
+      t += 16
+      win.scrollY = y
+      win.dispatchScroll()
+      raf.flushNext(t)
+    }
+    expect(controller.getSnapshot().retracted).toBe(false)
+
+    // Zero-displacement frame reports velocity === 0.
+    t += 16
+    win.dispatchScroll()
+    raf.flushNext(t)
+    expect(received[received.length - 1]?.velocity).toBe(0)
+
+    // Pause reading for 1500ms, then execute a single fast downward flick of 120px ->
+    // bounded dt produces realistic velocity (>= 0.5 px/ms) and retracts on the FIRST gesture!
+    t += 1500
+    win.scrollY = 220
+    win.dispatchScroll()
+    raf.flushNext(t)
+    expect(received[received.length - 1]?.velocity).toBeGreaterThanOrEqual(5)
+    expect(controller.getSnapshot().retracted).toBe(true)
+
+    // Reveal again, pause 1500ms, then scroll slowly (2px/frame over 16ms = 0.125 px/ms < 0.5) -> stays revealed.
+    controller.getSnapshot().reveal()
+    expect(controller.getSnapshot().retracted).toBe(false)
+
+    t += 1500
+    for (let step = 1; step <= 10; step += 1) {
+      win.scrollY = 220 + step * 2
+      win.dispatchScroll()
+      raf.flushNext(t)
+      t += 16
+    }
     expect(controller.getSnapshot().retracted).toBe(false)
 
     controller.dispose()
@@ -1800,5 +1873,102 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     expect(onProgress.mock.calls.length).toBe(progressCallsBefore)
 
     controller.dispose()
+  })
+
+  it("observes both documentElement and document.body for window progress ResizeObserver updates and disconnects cleanly", () => {
+    const { win, raf } = createFakeWindow({
+      scrollY: 300,
+      scrollHeight: 1400,
+      innerHeight: 800,
+    })
+    const fakeBody = { id: "doc-body" } as unknown as HTMLElement
+    ;(win.document as unknown as { body: HTMLElement | null }).body = fakeBody
+
+    const observed = new Set<unknown>()
+    let disconnected = false
+    const resizeCallbacks: ResizeObserverCallback[] = []
+    class FakeResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        resizeCallbacks.push(cb)
+      }
+      observe(target: Element) {
+        observed.add(target)
+      }
+      unobserve(target: Element) {
+        observed.delete(target)
+      }
+      disconnect() {
+        observed.clear()
+        disconnected = true
+      }
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+
+    const received: ScrollMetrics[] = []
+    const unsubscribe = subscribeScrollProgress((m) => received.push(m))
+
+    expect(observed.has(win.document.documentElement)).toBe(true)
+    expect(observed.has(fakeBody)).toBe(true)
+
+    // Document body grows under full-height root styling -> scrollHeight increases from 1400 to 2000 (maxScroll 600 -> 1200)
+    win.document.documentElement.scrollHeight = 2000
+    for (const cb of resizeCallbacks) {
+      cb([], {} as ResizeObserver)
+    }
+    raf.flushNext(16)
+
+    expect(received).toHaveLength(1)
+    expect(received[0]).toMatchObject({
+      y: 300,
+      maxScroll: 1200,
+      progress: 0.25,
+    })
+
+    unsubscribe()
+    expect(disconnected).toBe(true)
+    expect(observed.size).toBe(0)
+  })
+
+  it("reuses the acquired container store initial position and maxScroll in subscribeScrollProgress({ immediate: true }) without a duplicate layout read", () => {
+    createFakeWindow()
+    let scrollHeightReads = 0
+    const baseEl = createFakeScrollElement({
+      scrollTop: 250,
+      scrollHeight: 1500,
+      clientHeight: 500,
+    })
+    Object.defineProperty(baseEl, "scrollHeight", {
+      get() {
+        scrollHeightReads += 1
+        return 1500
+      },
+      configurable: true,
+    })
+
+    const receivedA: ScrollMetrics[] = []
+    const unsubA = subscribeScrollProgress((m) => receivedA.push(m), {
+      container: baseEl as unknown as HTMLElement,
+      immediate: true,
+    })
+
+    expect(scrollHeightReads).toBe(1)
+    expect(receivedA).toEqual([
+      { y: 250, maxScroll: 1000, progress: 0.25, velocity: 0 },
+    ])
+
+    const receivedB: ScrollMetrics[] = []
+    const unsubB = subscribeScrollProgress((m) => receivedB.push(m), {
+      container: baseEl as unknown as HTMLElement,
+      range: { start: 0, end: 500 },
+      immediate: true,
+    })
+
+    expect(scrollHeightReads).toBe(1)
+    expect(receivedB).toEqual([
+      { y: 250, maxScroll: 1000, progress: 0.5, velocity: 0 },
+    ])
+
+    unsubA()
+    unsubB()
   })
 })

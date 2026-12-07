@@ -209,11 +209,12 @@ function writeTargetDomState(
   target: VirtualKeyboardDomTarget | null,
   cssVarName: string,
   inset: number,
+  open: boolean,
 ): void {
   if (target === null) {
     return
   }
-  if (inset > 0) {
+  if (open) {
     target.style.setProperty(cssVarName, `${inset}px`)
     target.setAttribute("data-keyboard-open", "")
   } else {
@@ -248,7 +249,6 @@ export function createVirtualKeyboardController(
   let innerHeightReductionThreshold = DEFAULT_INNER_HEIGHT_REDUCTION_THRESHOLD
 
   let keyboardOpen = false
-  let lastInset = 0
   let lastInnerWidth: number | null = null
   let lastVisualViewportWidth: number | null = null
   let baselineInnerHeight: number | null = null
@@ -290,9 +290,8 @@ export function createVirtualKeyboardController(
   }
 
   function applyMeasuredState(inset: number, nextOpen: boolean): void {
-    lastInset = inset
     if (writeCssVar) {
-      writeTargetDomState(target, cssVarName, inset)
+      writeTargetDomState(target, cssVarName, nextOpen ? inset : 0, nextOpen)
     }
     setKeyboardOpen(nextOpen)
   }
@@ -474,7 +473,6 @@ export function createVirtualKeyboardController(
     lastInnerWidth = null
     lastVisualViewportWidth = null
     baselineInnerHeight = null
-    lastInset = 0
   }
 
   return {
@@ -545,9 +543,6 @@ export function createVirtualKeyboardController(
         return
       }
 
-      if (writeCssVar && target !== null) {
-        writeTargetDomState(target, cssVarName, lastInset)
-      }
       measure()
     },
 

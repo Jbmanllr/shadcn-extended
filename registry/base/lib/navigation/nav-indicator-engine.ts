@@ -27,8 +27,14 @@ export interface NavIndicatorSyncOptions {
   readonly instant?: boolean | undefined
 }
 
+export interface NavIndicatorControllerUpdateOptions {
+  readonly measureContainer?: HTMLElement | null | undefined
+  readonly writeCssVars?: boolean | undefined
+}
+
 export interface NavIndicatorController extends NavIndicatorStore {
   readonly sync: (options?: NavIndicatorSyncOptions) => void
+  readonly update: (options: NavIndicatorControllerUpdateOptions) => void
   readonly hide: () => void
   readonly destroy: () => void
 }
@@ -318,11 +324,12 @@ export function createNavIndicatorController(
     itemSelector = DEFAULT_NAV_INDICATOR_ITEM_SELECTOR,
     activeSelector = DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR,
     activePolicy = "separate",
-    writeCssVars = true,
+    writeCssVars: initialWriteCssVars = true,
     onIndicatorChange,
   } = options
 
-  const measureElement = measureContainer ?? listElement
+  let measureElement = measureContainer ?? listElement
+  let shouldWriteCssVars = initialWriteCssVars
   const listeners = new Set<() => void>()
 
   let destroyed = false
@@ -380,8 +387,20 @@ export function createNavIndicatorController(
     }
   }
 
+  function clearDomState(element: HTMLElement): void {
+    if (wroteDomState) {
+      for (const prop of CSS_VAR_PROPS) {
+        element.style.removeProperty(prop)
+      }
+      element.removeAttribute(ATTR_VISIBLE)
+      element.removeAttribute(ATTR_INSTANT)
+    }
+    writtenCssVars.clear()
+    wroteDomState = false
+  }
+
   function applyDomRect(rect: NavIndicatorRect): void {
-    if (!writeCssVars) {
+    if (!shouldWriteCssVars) {
       return
     }
     setCssVar(CSS_VAR_X, `${rect.x}px`)
@@ -392,7 +411,7 @@ export function createNavIndicatorController(
   }
 
   function applyDomAttributes(visible: boolean, instant: boolean): void {
-    if (!writeCssVars) {
+    if (!shouldWriteCssVars) {
       return
     }
     setBoolAttribute(ATTR_INSTANT, instant)
@@ -403,7 +422,7 @@ export function createNavIndicatorController(
     if (destroyed || !state.instant) {
       return
     }
-    if (writeCssVars && measureElement.hasAttribute(ATTR_INSTANT)) {
+    if (shouldWriteCssVars && measureElement.hasAttribute(ATTR_INSTANT)) {
       measureElement.removeAttribute(ATTR_INSTANT)
     }
     emitState(
@@ -744,6 +763,71 @@ export function createNavIndicatorController(
       }
       evaluate(syncOptions?.instant ?? false)
     },
+    update(updateOptions: NavIndicatorControllerUpdateOptions): void {
+      if (destroyed) {
+        return
+      }
+      const nextMeasureElement =
+        "measureContainer" in updateOptions
+          ? (updateOptions.measureContainer ?? listElement)
+          : measureElement
+      const nextWriteCssVars =
+        updateOptions.writeCssVars !== undefined
+          ? updateOptions.writeCssVars
+          : shouldWriteCssVars
+
+      const measureElementChanged = nextMeasureElement !== measureElement
+      const writeCssVarsChanged = nextWriteCssVars !== shouldWriteCssVars
+      if (!measureElementChanged && !writeCssVarsChanged) {
+        return
+      }
+
+      const prevMeasureElement = measureElement
+      if (measureElementChanged || !nextWriteCssVars) {
+        clearDomState(prevMeasureElement)
+      }
+
+      shouldWriteCssVars = nextWriteCssVars
+
+      if (measureElementChanged) {
+        if (resizeObserver !== null) {
+          if (
+            prevMeasureElement !== listElement &&
+            prevMeasureElement !== observedItem
+          ) {
+            resizeObserver.unobserve(prevMeasureElement)
+          }
+          if (
+            nextMeasureElement !== listElement &&
+            nextMeasureElement !== observedItem
+          ) {
+            resizeObserver.observe(nextMeasureElement)
+          }
+        }
+        const hadScrollListener = prevMeasureElement !== listElement
+        const needsScrollListener = nextMeasureElement !== listElement
+        if (hadScrollListener && !needsScrollListener) {
+          cancelPendingScrollSync()
+          listElement.removeEventListener("scroll", handleListScroll)
+        } else if (!hadScrollListener && needsScrollListener) {
+          listElement.addEventListener("scroll", handleListScroll, {
+            passive: true,
+          })
+        }
+        measureElement = nextMeasureElement
+      }
+
+      if (!state.visible) {
+        if (measureElementChanged && state.rect !== null) {
+          emitState(IDLE_NAV_INDICATOR_STATE)
+        }
+        return
+      }
+
+      if (measureElementChanged || shouldWriteCssVars) {
+        evaluate(true)
+      }
+    },
     hide(): void {
       if (destroyed) {
         return
@@ -789,16 +873,7 @@ export function createNavIndicatorController(
       pointerItem = null
       focusItem = null
 
-      if (writeCssVars && wroteDomState) {
-        for (const prop of CSS_VAR_PROPS) {
-          measureElement.style.removeProperty(prop)
-        }
-        measureElement.removeAttribute(ATTR_VISIBLE)
-        measureElement.removeAttribute(ATTR_INSTANT)
-      }
-
-      writtenCssVars.clear()
-      wroteDomState = false
+      clearDomState(measureElement)
       listeners.clear()
       state = IDLE_NAV_INDICATOR_STATE
     },
