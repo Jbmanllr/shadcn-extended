@@ -2,6 +2,8 @@ import {
   Fragment,
   Suspense,
   lazy,
+  memo,
+  startTransition,
   useState,
   useSyncExternalStore,
   type ComponentType,
@@ -568,17 +570,17 @@ interface DemoCardProps {
   readonly surfaces: string
   readonly fullWidth?: boolean
   readonly action?: ReactNode
-  readonly children: ReactNode
+  readonly Demo: ComponentType
 }
 
-function DemoCard({
+const DemoCard = memo(function DemoCard({
   id,
   title,
   description,
   surfaces,
   fullWidth = false,
   action,
-  children,
+  Demo,
 }: DemoCardProps) {
   const headingId = `${id}-heading`
 
@@ -606,13 +608,62 @@ function DemoCard({
           <div
             className={cn("w-full", !fullWidth && "flex items-center gap-2")}
           >
-            {children}
+            <Demo />
           </div>
         </CardContent>
       </Card>
     </section>
   )
-}
+})
+
+const ShowcaseCatalog = memo(function ShowcaseCatalog() {
+  return (
+    <>
+      {SHOWCASE_TIERS.map((tier, index) => (
+        <Fragment key={tier.id}>
+          {index > 0 ? <Separator /> : null}
+          <section aria-labelledby={tier.id} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <h2
+                id={tier.id}
+                className="text-lg font-semibold tracking-tight text-foreground"
+              >
+                {tier.heading}
+              </h2>
+              {tier.subtitle !== undefined ? (
+                <p className="text-xs text-muted-foreground">{tier.subtitle}</p>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {tier.demos.map(
+                ({
+                  id,
+                  title,
+                  description,
+                  surfaces,
+                  fullWidth,
+                  action,
+                  Demo,
+                }) => (
+                  <DemoCard
+                    key={id}
+                    id={id}
+                    title={title}
+                    description={description}
+                    surfaces={surfaces}
+                    fullWidth={fullWidth}
+                    action={action}
+                    Demo={Demo}
+                  />
+                ),
+              )}
+            </div>
+          </section>
+        </Fragment>
+      ))}
+    </>
+  )
+})
 
 export function App() {
   const route = useSyncExternalStore(
@@ -652,7 +703,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-dvh">
+    <div className="relative min-h-dvh overflow-x-clip">
       <ScrollProgressBar
         edge="top"
         position="sticky"
@@ -697,7 +748,9 @@ export function App() {
                 items={PRESET_LABELS}
                 onValueChange={(next) => {
                   if (isPresetId(next)) {
-                    setPresetId(next)
+                    startTransition(() => {
+                      setPresetId(next)
+                    })
                   }
                 }}
               >
@@ -723,54 +776,7 @@ export function App() {
             <div className="flex flex-col gap-6">
               <ShowcaseStatusBar />
 
-              {SHOWCASE_TIERS.map((tier, index) => (
-                <Fragment key={tier.id}>
-                  {index > 0 ? <Separator /> : null}
-                  <section
-                    aria-labelledby={tier.id}
-                    className="flex flex-col gap-4"
-                  >
-                    <div className="flex flex-col gap-1">
-                      <h2
-                        id={tier.id}
-                        className="text-lg font-semibold tracking-tight text-foreground"
-                      >
-                        {tier.heading}
-                      </h2>
-                      {tier.subtitle !== undefined ? (
-                        <p className="text-xs text-muted-foreground">
-                          {tier.subtitle}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      {tier.demos.map(
-                        ({
-                          id,
-                          title,
-                          description,
-                          surfaces,
-                          fullWidth,
-                          action,
-                          Demo,
-                        }) => (
-                          <DemoCard
-                            key={id}
-                            id={id}
-                            title={title}
-                            description={description}
-                            surfaces={surfaces}
-                            fullWidth={fullWidth}
-                            action={action}
-                          >
-                            <Demo />
-                          </DemoCard>
-                        ),
-                      )}
-                    </div>
-                  </section>
-                </Fragment>
-              ))}
+              <ShowcaseCatalog />
             </div>
           </ResponsiveProvider>
         </main>
