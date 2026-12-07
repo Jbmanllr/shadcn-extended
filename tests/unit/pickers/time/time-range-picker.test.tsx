@@ -458,7 +458,6 @@ describe("TimeGrid pure range engine", () => {
       daySet.rules,
       { hour: 10, minute: 0, second: 0 },
       7200,
-      false,
     )
     expect(shifted).toEqual({ hour: 12, minute: 0, second: 0 })
 
@@ -467,7 +466,6 @@ describe("TimeGrid pure range engine", () => {
       daySet.rules,
       { hour: 16, minute: 0, second: 0 },
       7200,
-      false,
     )
     expect(clamped).toEqual({ hour: 17, minute: 0, second: 0 })
 
@@ -511,6 +509,146 @@ describe("TimeGrid pure range engine", () => {
     })
     expect(ovFree.nextRange).toEqual({ from: "12:00", to: null })
     expect(ovFree.clearedToByInvalidation).toBe(true)
+  })
+
+  it("rolls Sticky Duration across midnight (+1d) when allowOvernight is enabled, preserves same-day clamping when disabled, honors Overnight Window ceilings, and clamps maxDurationSeconds without wrap-back", () => {
+    // 1. Full-day 15m grid with allowOvernight: true -> 22:00-23:30 (5400s) -> from=23:00 rolls to 00:30 (+1d), then from=21:00 returns 22:30
+    const fullDayOvernight = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 15,
+      allowOvernight: true,
+    })
+    const rolledOver = resolveBoundRangeTransition({
+      currentRange: { from: "22:00", to: "23:30" },
+      bound: "from",
+      next: "23:00",
+      rules: fullDayOvernight.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: null,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(rolledOver.nextRange).toEqual({ from: "23:00", to: "00:30" })
+    expect(rolledOver.nextStickyDurationSeconds).toBe(5400)
+    expect(rolledOver.wasStickyShift).toBe(true)
+    expect(rolledOver.clearedToByInvalidation).toBe(false)
+
+    const backSameDay = resolveBoundRangeTransition({
+      currentRange: rolledOver.nextRange,
+      bound: "from",
+      next: "21:00",
+      rules: fullDayOvernight.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: rolledOver.nextStickyDurationSeconds,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(backSameDay.nextRange).toEqual({ from: "21:00", to: "22:30" })
+    expect(backSameDay.nextStickyDurationSeconds).toBe(5400)
+    expect(backSameDay.wasStickyShift).toBe(true)
+
+    // 2. Restoring retained stickyDurationSeconds when currentTo === null rolls across midnight
+    const restoredOvernight = resolveBoundRangeTransition({
+      currentRange: { from: "22:00", to: null },
+      bound: "from",
+      next: "23:00",
+      rules: fullDayOvernight.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: 5400,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(restoredOvernight.nextRange).toEqual({ from: "23:00", to: "00:30" })
+    expect(restoredOvernight.nextStickyDurationSeconds).toBe(5400)
+    expect(restoredOvernight.wasStickyShift).toBe(true)
+
+    // 3. Full-day 00:00..23:45 with allowOvernight: false -> clamps at 23:45 without crossing midnight and preserves target duration
+    const fullDaySameDay = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 15,
+      allowOvernight: false,
+    })
+    const clampedSameDay = resolveBoundRangeTransition({
+      currentRange: { from: "22:00", to: "23:30" },
+      bound: "from",
+      next: "23:00",
+      rules: fullDaySameDay.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: null,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(clampedSameDay.nextRange).toEqual({ from: "23:00", to: "23:45" })
+    expect(clampedSameDay.nextStickyDurationSeconds).toBe(5400)
+
+    const restoredSameDay = resolveBoundRangeTransition({
+      currentRange: clampedSameDay.nextRange,
+      bound: "from",
+      next: "21:00",
+      rules: fullDaySameDay.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: clampedSameDay.nextStickyDurationSeconds,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(restoredSameDay.nextRange).toEqual({ from: "21:00", to: "22:30" })
+    expect(restoredSameDay.nextStickyDurationSeconds).toBe(5400)
+
+    // 4. Explicit Overnight Window (22:00..02:00) crosses midnight inside window and clamps at 02:00 ceiling
+    const overnightWindow = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 30,
+      minKey: "22:00:00",
+      maxKey: "02:00:00",
+    })
+    expect(
+      computeStickyDurationTarget(
+        overnightWindow.rules,
+        { hour: 23, minute: 30, second: 0 },
+        3600,
+      ),
+    ).toEqual({ hour: 0, minute: 30, second: 0 })
+    expect(
+      computeStickyDurationTarget(
+        overnightWindow.rules,
+        { hour: 1, minute: 30, second: 0 },
+        3600,
+      ),
+    ).toEqual({ hour: 2, minute: 0, second: 0 })
+
+    // 5. allowOvernight: true + maxDurationSeconds clamps to lastEnabledTime (00:00), never wraps backward near from (23:15)
+    const overnightCapped = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 15,
+      allowOvernight: true,
+      maxDurationSeconds: 3600,
+    })
+    expect(
+      computeStickyDurationTarget(
+        overnightCapped.rules,
+        { hour: 23, minute: 0, second: 0 },
+        54_000,
+      ),
+    ).toEqual({ hour: 0, minute: 0, second: 0 })
+
+    // 6. Duration exceeding 24h ceiling clamps to lastEnabledTime instead of wrapping modulo 24h; negative/non-finite returns null
+    expect(
+      computeStickyDurationTarget(
+        fullDayOvernight.rules,
+        { hour: 23, minute: 0, second: 0 },
+        90_000,
+      ),
+    ).toEqual({ hour: 22, minute: 45, second: 0 })
+
+    for (const invalidTarget of [-1, -3600, Number.NaN, Infinity, -Infinity]) {
+      expect(
+        computeStickyDurationTarget(
+          fullDayOvernight.rules,
+          { hour: 23, minute: 0, second: 0 },
+          invalidTarget,
+        ),
+      ).toBeNull()
+    }
   })
 
   it("handles standalone 2-click Slots state machine, applyDuration, and external Enter actions", () => {

@@ -16,6 +16,7 @@ import {
 } from "./format.js"
 import {
   createTimeGrid,
+  firstEnabledTime,
   hasEnabledTime,
   isOvernightWindow,
   isTimeEnabled,
@@ -453,11 +454,24 @@ export function computeStickyDurationTarget(
   rules: TimeRangeValidationRules,
   newFromParts: TimeParts,
   targetDurationSeconds: number,
-  wasOvernight: boolean,
 ): TimeParts | null {
+  if (!Number.isFinite(targetDurationSeconds) || targetDurationSeconds < 0) {
+    return null
+  }
   const { baseGrid } = rules
-  const keepSameDay = !baseGrid.isOvernight && !wasOvernight
+  const keepSameDay = !baseGrid.isOvernight && !rules.effectiveAllowOvernight
   const targetGrid = deriveTimeRangeToGrid(rules, newFromParts, keepSameDay)
+  const maxAllowed =
+    rules.maxDurationSeconds !== undefined
+      ? Math.min(rules.maxDurationSeconds, SECONDS_PER_DAY - 1)
+      : SECONDS_PER_DAY - 1
+
+  if (targetDurationSeconds < rules.minDurationSeconds) {
+    return firstEnabledTime(targetGrid)
+  }
+  if (targetDurationSeconds > maxAllowed) {
+    return lastEnabledTime(targetGrid)
+  }
 
   if (baseGrid.isOvernight || keepSameDay) {
     if (
@@ -586,8 +600,6 @@ export function resolveBoundRangeTransition(params: {
               rules,
               nextFromParts,
               nextSticky,
-              currentFrom !== null &&
-                isOvernightTimeRange(currentFrom, currentTo),
             )
             if (shiftedTo !== null) {
               const formattedTo = formatTimeValue(shiftedTo, granularity)
@@ -621,7 +633,6 @@ export function resolveBoundRangeTransition(params: {
           rules,
           nextFromParts,
           nextSticky,
-          false,
         )
         if (shiftedTo !== null) {
           nextTo = formatTimeValue(shiftedTo, granularity)

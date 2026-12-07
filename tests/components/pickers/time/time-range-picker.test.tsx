@@ -333,6 +333,133 @@ describe("TimeRangePicker browser behavior", () => {
       .toContain("09:00 – 11:00")
   })
 
+  it("rolls Sticky Duration into +1d with next-day aria-live announcement when allowOvernight is enabled while keeping same-day clamping when disabled", async () => {
+    const onOvernightChange = vi.fn()
+    const onSameDayChange = vi.fn()
+
+    const view = await render(
+      <main>
+        <section aria-label="Overnight sticky preserve">
+          <TimeRangePicker
+            defaultValue={{ from: "22:00", to: "23:30" }}
+            minuteStep={15}
+            allowOvernight
+            durationPolicy="preserve"
+            onValueChange={onOvernightChange}
+          >
+            <TimeRangePickerTrigger aria-label="Overnight preserve summary">
+              <TimeRangePickerValue />
+              <TimeRangePickerDuration />
+            </TimeRangePickerTrigger>
+            <TimeRangePickerPanel>
+              <TimeRangePickerList
+                bound="from"
+                aria-label="Overnight preserve from list"
+              />
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+        </section>
+
+        <section aria-label="Same-day sticky preserve">
+          <TimeRangePicker
+            defaultValue={{ from: "22:00", to: "23:30" }}
+            minuteStep={15}
+            allowOvernight={false}
+            durationPolicy="preserve"
+            onValueChange={onSameDayChange}
+          >
+            <TimeRangePickerTrigger aria-label="Same-day preserve summary">
+              <TimeRangePickerValue />
+              <TimeRangePickerDuration />
+            </TimeRangePickerTrigger>
+            <TimeRangePickerPanel>
+              <TimeRangePickerList
+                bound="from"
+                aria-label="Same-day preserve from list"
+              />
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+        </section>
+      </main>,
+    )
+
+    try {
+      const overnightSummary = page.getByRole("button", {
+        name: /Overnight preserve summary/i,
+      })
+      const overnightFromList = page.getByRole("listbox", {
+        name: "Overnight preserve from list",
+      })
+      const overnightSection = document.querySelector<HTMLElement>(
+        'section[aria-label="Overnight sticky preserve"]',
+      )!
+
+      // Shifting from 22:00 -> 23:00 with allowOvernight rolls to 00:30 (+1d) and announces next day
+      await overnightFromList.getByRole("option", { name: "23:00" }).click()
+      await expect
+        .poll(() => overnightSummary.element().textContent)
+        .toContain("23:00 – 00:30")
+      expect(overnightSummary.element().textContent).toContain("+1d")
+      expect(overnightSummary.element().textContent).toContain("1 h 30 min")
+      expect(
+        overnightSummary.element().querySelector('[data-next-day=""]'),
+      ).not.toBeNull()
+      expect(onOvernightChange).toHaveBeenLastCalledWith({
+        from: "23:00",
+        to: "00:30",
+      })
+
+      const overnightLive = overnightSection.querySelector<HTMLElement>(
+        '[data-slot="time-range-picker-live-region"]',
+      )!
+      expect(overnightLive.getAttribute("aria-live")).toBe("polite")
+      expect(overnightLive.textContent).toContain("23:00")
+      expect(overnightLive.textContent).toContain("00:30")
+      expect(overnightLive.textContent).toContain("next day")
+      expect(overnightLive.textContent).toContain("1 h 30 min")
+
+      // Shifting from back to 21:00 returns to same day 22:30 without +1d
+      await overnightFromList.getByRole("option", { name: "21:00" }).click()
+      await expect
+        .poll(() => overnightSummary.element().textContent)
+        .toContain("21:00 – 22:30")
+      expect(overnightSummary.element().textContent).not.toContain("+1d")
+      expect(onOvernightChange).toHaveBeenLastCalledWith({
+        from: "21:00",
+        to: "22:30",
+      })
+
+      // With allowOvernight={false}, shifting from 22:00 -> 23:00 clamps at 23:45 without +1d
+      const sameDaySummary = page.getByRole("button", {
+        name: /Same-day preserve summary/i,
+      })
+      const sameDayFromList = page.getByRole("listbox", {
+        name: "Same-day preserve from list",
+      })
+      await sameDayFromList.getByRole("option", { name: "23:00" }).click()
+      await expect
+        .poll(() => sameDaySummary.element().textContent)
+        .toContain("23:00 – 23:45")
+      expect(sameDaySummary.element().textContent).not.toContain("+1d")
+      expect(onSameDayChange).toHaveBeenLastCalledWith({
+        from: "23:00",
+        to: "23:45",
+      })
+
+      // Moving from back to 21:00 restores original 1 h 30 min target -> 22:30
+      await sameDayFromList.getByRole("option", { name: "21:00" }).click()
+      await expect
+        .poll(() => sameDaySummary.element().textContent)
+        .toContain("21:00 – 22:30")
+      expect(onSameDayChange).toHaveBeenLastCalledWith({
+        from: "21:00",
+        to: "22:30",
+      })
+    } finally {
+      await view.unmount()
+    }
+  })
+
   it("supports multi-trigger finalFocus, 2 keepMounted TabPanels, 1 dynamic TabPanel, and focus-before-hidden auto-advance", async () => {
     const openDetails: Array<string | undefined> = []
 
