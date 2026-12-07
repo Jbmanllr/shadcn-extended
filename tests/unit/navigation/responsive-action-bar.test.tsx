@@ -85,7 +85,17 @@ describe("ResponsiveActionBar SSR", () => {
     // Wraps stock Badge (group/badge + data-variant="secondary")
     expect(html).toContain("group/badge")
     expect(html).toContain('data-variant="secondary"')
-    expect(html).toContain('role="status"')
+    // Single polite status region lives solely on the persistent root live region (CODING_STANDARDS.md §3)
+    expect(html.match(/role="status"/g)).toHaveLength(1)
+    expect(html.match(/aria-live="polite"/g)).toHaveLength(1)
+    const countTag =
+      /<span [^>]*data-slot="responsive-action-bar-count"[^>]*>/.exec(
+        html,
+      )?.[0] ?? ""
+    expect(countTag).not.toBe("")
+    expect(countTag).not.toContain('role="status"')
+    expect(countTag).not.toContain("aria-live=")
+    expect(countTag).not.toContain("aria-atomic=")
     expect(html).toContain("3 selected")
     expect(html).toContain('aria-label="Clear selection"')
     expect(html).toContain("Archive")
@@ -254,9 +264,16 @@ describe("ResponsiveActionBar SSR", () => {
     expect(closedBarHtml).toContain('aria-live="polite"')
     expect(closedBarHtml).toContain('aria-atomic="true"')
 
-    // Demo renders cleanly on SSR
+    // Demo renders cleanly on SSR with Link, Input, and aria-hidden decorative icons
     const demoHtml = renderToString(<ResponsiveActionBarDemo />)
     expect(demoHtml).toContain("Selected")
+    expect(demoHtml).toContain('data-slot="responsive-action-bar-link"')
+    expect(demoHtml).toContain('data-slot="responsive-action-bar-input"')
+    const demoSvgs = demoHtml.match(/<svg\b[^>]*>/g) ?? []
+    expect(demoSvgs.length).toBeGreaterThan(0)
+    for (const svgTag of demoSvgs) {
+      expect(svgTag).toContain('aria-hidden="true"')
+    }
   })
 
   it("propagates disabled and loopFocus on Overflow across drawer and sheet, omits redundant aria-label when aria-labelledby is set, and drops legacy computeActionBarKeyboardInset export", () => {
@@ -325,18 +342,24 @@ describe("ResponsiveActionBar SSR", () => {
     expect([validSheetProps, invalidSheetProps]).toBeDefined()
   })
 
-  it("supports announcements={false} to suppress the live region on SSR", () => {
+  it("supports announcements={false} to suppress every live region on SSR even when ResponsiveActionBarCount is rendered", () => {
     const suppressedHtml = renderToString(
       <ResponsiveActionBar open announcements={false}>
         <ResponsiveActionBarContent>
+          <ResponsiveActionBarSelection>
+            <ResponsiveActionBarCount>3 selected</ResponsiveActionBarCount>
+            <ResponsiveActionBarClear />
+          </ResponsiveActionBarSelection>
           <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
         </ResponsiveActionBarContent>
       </ResponsiveActionBar>,
     )
+    expect(suppressedHtml).toContain('data-slot="responsive-action-bar-count"')
     expect(suppressedHtml).not.toContain(
       'data-slot="responsive-action-bar-live-region"',
     )
     expect(suppressedHtml).not.toContain('role="status"')
+    expect(suppressedHtml).not.toContain("aria-live=")
   })
 
   it("guards Overflow Trigger and Content when rendered outside ResponsiveActionBarOverflow (even inside ResponsiveActionBar)", () => {
