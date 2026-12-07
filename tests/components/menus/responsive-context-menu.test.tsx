@@ -100,7 +100,9 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       '[data-context-menu-part="mobile-trigger"]',
     )
     expect(desktopMobileBtn).not.toBeNull()
-    expect(desktopMobileBtn?.getAttribute("data-slot")).toBe("button")
+    expect(desktopMobileBtn?.getAttribute("data-slot")).toBe(
+      "context-menu-mobile-trigger",
+    )
     expect(window.getComputedStyle(desktopMobileBtn!).display).toBe("none")
 
     const desktopTrigger = desktopContainer.querySelector<HTMLElement>(
@@ -1499,7 +1501,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     await emulateFineDesktop(1200, 800)
 
     // 1. Native context-menu: WebkitTouchCallout="default", state.modal === true even with modal={false},
-    // touch pointerType contextmenu blocked, reduced-motion + pointer-coarse:min-h-11 present
+    // touch pointerType contextmenu blocked, reduced-motion + any-pointer-coarse:min-h-11 present
     function ModalProbe() {
       const { state } = useResponsiveOverlay()
       return (
@@ -1557,7 +1559,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
         document.querySelector('[data-slot="context-menu-content"]'),
       ).toBeNull()
 
-      // Fine right-click opens native context-menu with reduced-motion + pointer-coarse:min-h-11
+      // Fine right-click opens native context-menu with reduced-motion + any-pointer-coarse:min-h-11
       await rightClickElement(triggerEl)
       const contentEl = document.querySelector<HTMLElement>(
         '[data-slot="context-menu-content"]',
@@ -1566,7 +1568,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       expect(contentEl.className).toContain("motion-reduce:animate-none")
       expect(
         page.getByRole("menuitem", { name: "Rename" }).element().className,
-      ).toContain("pointer-coarse:min-h-11")
+      ).toContain("any-pointer-coarse:min-h-11")
       await userEvent.keyboard("{Escape}")
       await expect
         .poll(() =>

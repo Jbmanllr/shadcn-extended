@@ -48,7 +48,7 @@ import { warnDevOnce } from "@/lib/runtime-primitives"
 const warnedDroppedPortalProps = new Set<string>()
 
 const NATIVE_SHORTCUT_HIDE_CLASS = "[@media(any-hover:none)]:hidden"
-const DEFAULT_NATIVE_MENU_ITEM_CLASS = "pointer-coarse:min-h-11"
+const DEFAULT_NATIVE_MENU_ITEM_CLASS = "any-pointer-coarse:min-h-11"
 const SUB_TRIGGER_NATIVE_ONLY_KEYS = ["openOnHover", "delay", "closeDelay"]
 const SUB_CONTENT_NATIVE_ONLY_KEYS = [
   "align",
@@ -344,6 +344,8 @@ type DisabledRowPartConfig = {
   readonly nativeOnlyKeys?: readonly string[] | undefined
 }
 
+const EMPTY_DISABLED_ROW_CONFIG: DisabledRowPartConfig = Object.freeze({})
+
 /**
  * Factory producing the 17 canonical surface-dispatching menu sub-components
  * (`Portal`, `Group`, `Label`, `Item`, `CheckboxItem`, `RadioGroup`,
@@ -410,7 +412,7 @@ export function createResponsiveMenuParts<
     partName: string,
     nativeComponent: MenuPrimitiveComponent,
     adaptedComponent: unknown,
-    config: DisabledRowPartConfig = {},
+    config: DisabledRowPartConfig = EMPTY_DISABLED_ROW_CONFIG,
   ) {
     return withDisplayName(
       partName,
@@ -440,8 +442,10 @@ export function createResponsiveMenuParts<
             nextProps["data-label"] = label
           }
         }
-        for (const key of config.nativeOnlyKeys ?? []) {
-          delete nextProps[key]
+        if (config.nativeOnlyKeys !== undefined) {
+          for (const key of config.nativeOnlyKeys) {
+            delete nextProps[key]
+          }
         }
         return renderDynamic(adaptedComponent, nextProps)
       },

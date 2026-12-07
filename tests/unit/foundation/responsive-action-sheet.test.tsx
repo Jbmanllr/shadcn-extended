@@ -806,11 +806,16 @@ describe("responsive-action-sheet unit contract", () => {
     const nativeHtml = renderToString(
       <ResponsiveOverlayProvider value={nativeOverlayCtx}>
         <parts.Item>Native Item</parts.Item>
+        <parts.CheckboxItem>Native Checkbox</parts.CheckboxItem>
+        <parts.RadioItem value="a">Native Radio</parts.RadioItem>
+        <parts.SubTrigger>Native SubTrigger</parts.SubTrigger>
         <parts.SubContent>Native SubContent</parts.SubContent>
       </ResponsiveOverlayProvider>,
     )
 
-    expect(nativeHtml).toContain("pointer-coarse:min-h-11")
+    expect(nativeHtml).toContain("any-pointer-coarse:min-h-11")
+    expect(nativeHtml).not.toMatch(/(?:^|[\s"])pointer-coarse:min-h-11/)
+    expect(nativeHtml.match(/any-pointer-coarse:min-h-11/g)).toHaveLength(4)
     expect(nativeHtml).toContain("shadow-lg")
     expect(nativeHtml).toContain("motion-reduce:animate-none")
   })
