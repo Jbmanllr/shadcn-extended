@@ -108,6 +108,24 @@ function AsyncFacetHarness({
       </button>
       <button
         type="button"
+        data-testid={`${testId}-escape`}
+        onClick={() =>
+          result.filterProps.onInputValueChange("", { reason: "escape" })
+        }
+      >
+        Escape Clear
+      </button>
+      <button
+        type="button"
+        data-testid={`${testId}-close-reset`}
+        onClick={() =>
+          result.filterProps.onInputValueChange("", { reason: "close-reset" })
+        }
+      >
+        Close Reset
+      </button>
+      <button
+        type="button"
         data-testid={`${testId}-retry`}
         onClick={() => result.filterProps.onRetry()}
       >
@@ -1065,7 +1083,7 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-items", "org-3-item")
   })
 
-  it("resets aborted refetching queries to idle on disable instead of reporting success with stale pages", async () => {
+  it("preserves previously loaded pages when disabled mid-refetch with keepPreviousData=true while still resetting loading/keepPreviousData=false to idle", async () => {
     const pendingByQuery = new Map<
       string,
       Deferred<AsyncFacetFetchResult<FacetOption<string>, string>>[]
@@ -1131,15 +1149,18 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-status", "refetching")
     await expect.element(root).toHaveAttribute("data-items", "root-a")
 
-    // Disable before "xyz" resolves: aborts in-flight refetch and resets cleanly to "idle"
-    // (never fabricating status="success" with root-a stamped under "xyz").
+    // Disable before "xyz" resolves: aborts in-flight refetch and settles cleanly to "success"
+    // while preserving previously loaded pages and pagination metadata.
     await screen.getByTestId("toggle-refetch-enabled").click()
     expect(signalsByQuery.get("xyz")?.at(-1)?.aborted).toBe(true)
-    await expect.element(root).toHaveAttribute("data-status", "idle")
-    await expect.element(root).toHaveAttribute("data-items", "")
-    await expect.element(root).toHaveAttribute("data-size", "0")
-    await expect.element(root).toHaveAttribute("data-has-more", "false")
-    await expect.element(root).toHaveAttribute("data-next-cursor", "")
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-loading", "false")
+    await expect.element(root).toHaveAttribute("data-refetching", "false")
+    await expect.element(root).toHaveAttribute("data-items", "root-a")
+    await expect.element(root).toHaveAttribute("data-size", "1")
+    await expect.element(root).toHaveAttribute("data-has-more", "true")
+    await expect.element(root).toHaveAttribute("data-next-cursor", "root-c1")
+    await expect.element(root).toHaveAttribute("data-total-count", "20")
 
     // Late resolution of aborted "xyz" request must be ignored.
     pendingByQuery
@@ -1147,17 +1168,171 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
       ?.at(-1)
       ?.resolve({ items: [makeOption("aborted-late")] })
     await waitMs(20)
-    await expect.element(root).toHaveAttribute("data-status", "idle")
-    await expect.element(root).toHaveAttribute("data-items", "")
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "root-a")
 
-    // Re-enabling cleanly loads "xyz" from "loading" to "success".
+    // Re-enabling enters "refetching" (keeping prior items visible) and resolves to "xyz-fresh".
     await screen.getByTestId("toggle-refetch-enabled").click()
-    await expect.element(root).toHaveAttribute("data-status", "loading")
+    await expect.element(root).toHaveAttribute("data-status", "refetching")
+    await expect.element(root).toHaveAttribute("data-items", "root-a")
     pendingByQuery
       .get("xyz")
       ?.at(-1)
       ?.resolve({ items: [makeOption("xyz-fresh")] })
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-items", "xyz-fresh")
+  })
+
+  it("bypasses debounceMs on escape, close-reset, and fresh LRU cache hits while still debouncing stale revalidations", async () => {
+    const uncachedCalls: string[] = []
+    const uncachedScreen = await render(
+      <AsyncFacetHarness
+        testId="immediate-reasons"
+        options={{
+          debounceMs: 200,
+          maxCacheEntries: 0,
+          fetcher: async ({ query }) => {
+            uncachedCalls.push(query)
+            return [makeOption(`${query || "root"}-${uncachedCalls.length}`)]
+          },
+        }}
+      />,
+    )
+    const uncachedRoot = uncachedScreen.getByTestId("immediate-reasons")
+    await expect.element(uncachedRoot).toHaveAttribute("data-items", "root-1")
+
+    const uncachedInput = uncachedRoot.getByRole("textbox", {
+      name: "Search options",
+    })
+    await uncachedInput.fill("foo")
+    await expect.element(uncachedRoot).toHaveAttribute("data-items", "foo-2")
+
+    // "escape" reason bypasses 200ms debounce immediately
+    const callsBeforeEscape = uncachedCalls.length
+    await uncachedScreen.getByTestId("immediate-reasons-escape").click()
+    await waitMs(40)
+    expect(uncachedCalls.length).toBe(callsBeforeEscape + 1)
+    expect(uncachedCalls.at(-1)).toBe("")
+    await expect.element(uncachedRoot).toHaveAttribute("data-items", "root-3")
+
+    await uncachedInput.fill("bar")
+    await expect.element(uncachedRoot).toHaveAttribute("data-items", "bar-4")
+
+    // "close-reset" reason bypasses 200ms debounce immediately
+    const callsBeforeCloseReset = uncachedCalls.length
+    await uncachedScreen.getByTestId("immediate-reasons-close-reset").click()
+    await waitMs(40)
+    expect(uncachedCalls.length).toBe(callsBeforeCloseReset + 1)
+    expect(uncachedCalls.at(-1)).toBe("")
+    await expect.element(uncachedRoot).toHaveAttribute("data-items", "root-5")
+
+    // Fresh LRU cache hits resolve immediately without waiting for debounceMs (200ms),
+    // while expired entries still wait for debounceMs before revalidating.
+    const cachedCalls: string[] = []
+    const cachedScreen = await render(
+      <AsyncFacetHarness
+        testId="cached-immediate"
+        options={{
+          debounceMs: 200,
+          cacheTtlMs: 300,
+          fetcher: async ({ query }) => {
+            cachedCalls.push(query)
+            return [makeOption(`${query || "all"}-${cachedCalls.length}`)]
+          },
+        }}
+      />,
+    )
+    const cachedRoot = cachedScreen.getByTestId("cached-immediate")
+    await expect.element(cachedRoot).toHaveAttribute("data-items", "all-1")
+
+    const cachedInput = cachedRoot.getByRole("textbox", {
+      name: "Search options",
+    })
+    await cachedInput.fill("alpha")
+    await expect.element(cachedRoot).toHaveAttribute("data-items", "alpha-2")
+    expect(cachedCalls).toEqual(["", "alpha"])
+
+    // Backspace/change back to fresh cached "" via normal input-change -> immediate (< 50ms), zero network call!
+    await cachedInput.fill("")
+    await waitMs(40)
+    await expect.element(cachedRoot).toHaveAttribute("data-items", "all-1")
+    expect(cachedCalls).toEqual(["", "alpha"])
+
+    // Wait past TTL (300ms) -> "alpha" is now stale, so typing "alpha" must debounce (no immediate fetch at 40ms)
+    await waitMs(330)
+    await cachedInput.fill("alpha")
+    await waitMs(40)
+    expect(cachedCalls).toEqual(["", "alpha"])
+    await expect.element(cachedRoot).toHaveAttribute("data-items", "alpha-3")
+    expect(cachedCalls).toEqual(["", "alpha", "alpha"])
+  })
+
+  it("prevents an in-flight loadMore response from repopulating the LRU cache after clearCache()", async () => {
+    const fetchCalls: { query: string; page: number }[] = []
+    let page1Deferred:
+      Deferred<AsyncFacetFetchResult<FacetOption<string>, string>> | undefined
+
+    const screen = await render(
+      <AsyncFacetHarness
+        testId="clear-cache-race"
+        options={{
+          debounceMs: 0,
+          cacheTtlMs: 30_000,
+          fetcher: ({ query, page }) => {
+            fetchCalls.push({ query, page })
+            if (query === "other") {
+              return Promise.resolve({
+                items: [makeOption("other-1")],
+                hasMore: false,
+              })
+            }
+            if (page === 0) {
+              return Promise.resolve({
+                items: [makeOption(`p0-${fetchCalls.length}`)],
+                nextCursor: "c1",
+                hasMore: true,
+              })
+            }
+            page1Deferred =
+              createDeferred<
+                AsyncFacetFetchResult<FacetOption<string>, string>
+              >()
+            return page1Deferred.promise
+          },
+        }}
+      />,
+    )
+
+    const root = screen.getByTestId("clear-cache-race")
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "p0-1")
+
+    // Start loadMore (page 1 in flight), then call clearCache() before it resolves
+    await screen.getByTestId("clear-cache-race-load-more").click()
+    await expect.element(root).toHaveAttribute("data-loading-more", "true")
+    expect(page1Deferred).toBeDefined()
+
+    await screen.getByTestId("clear-cache-race-clear-cache").click()
+
+    // Resolve page 1 -> updates active UI cleanly, but MUST NOT repopulate the cleared cache
+    page1Deferred?.resolve({
+      items: [makeOption("p1-late")],
+      nextCursor: null,
+      hasMore: false,
+    })
+    await expect.element(root).toHaveAttribute("data-items", "p0-1,p1-late")
+    await expect.element(root).toHaveAttribute("data-loading-more", "false")
+
+    // Navigate away to "other" and back to "" -> must fetch "" fresh instead of hitting stale cache
+    const input = root.getByRole("textbox", { name: "Search options" })
+    await input.fill("other")
+    await expect.element(root).toHaveAttribute("data-items", "other-1")
+
+    const callsBeforeReturn = fetchCalls.length
+    await screen.getByTestId("clear-cache-race-clear").click()
+    await expect
+      .element(root)
+      .toHaveAttribute("data-items", `p0-${callsBeforeReturn + 1}`)
+    expect(fetchCalls.length).toBe(callsBeforeReturn + 1)
   })
 })

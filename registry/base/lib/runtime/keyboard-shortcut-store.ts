@@ -31,6 +31,8 @@ export interface CommandShortcutOptions extends ShortcutSubscriptionOptions {
 }
 
 interface HandlerEntry {
+  readonly sequence: number
+  readonly normalizedKey: string
   readonly handler: (event: KeyboardEvent) => void
   readonly preventDefault: boolean
   readonly ignoreEditable: IgnoreEditablePolicy
@@ -40,6 +42,7 @@ interface HandlerEntry {
 interface ClientShortcutStore {
   readonly registry: Map<string, HandlerEntry[]>
   totalSubscribers: number
+  nextSequence: number
   handleKeyDown: ((event: KeyboardEvent) => void) | null
 }
 
@@ -160,7 +163,19 @@ export function normalizeShortcutKey(
   let shift = false
   let key = ""
 
-  for (const rawPart of trimmed.split("+")) {
+  const rawParts = trimmed.split("+")
+  let hasTrailingLiteralPlus = false
+  if (
+    rawParts.length >= 2 &&
+    rawParts[rawParts.length - 1]?.trim().length === 0 &&
+    rawParts[rawParts.length - 2]?.trim().length === 0
+  ) {
+    rawParts.pop()
+    rawParts.pop()
+    hasTrailingLiteralPlus = true
+  }
+
+  for (const rawPart of rawParts) {
     const token = rawPart.trim().toLowerCase()
     if (token.length === 0) {
       continue
@@ -182,6 +197,10 @@ export function normalizeShortcutKey(
     } else {
       key = KEY_ALIASES[token] ?? token
     }
+  }
+
+  if (hasTrailingLiteralPlus) {
+    key = "+"
   }
 
   if (key.length === 0) {
@@ -313,38 +332,57 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
     return
   }
 
+  let singleBucket: HandlerEntry[] | null = null
+  let matchedBuckets: HandlerEntry[][] | null = null
+
   for (const normalized of candidates) {
     const entries = store.registry.get(normalized)
     if (entries === undefined || entries.length === 0) {
       continue
     }
+    if (singleBucket === null) {
+      singleBucket = entries
+    } else {
+      if (matchedBuckets === null) {
+        matchedBuckets = [singleBucket]
+      }
+      matchedBuckets.push(entries)
+    }
+  }
 
-    const snapshot = [...entries]
-    for (let i = snapshot.length - 1; i >= 0; i -= 1) {
-      const entry = snapshot[i]
-      if (entry === undefined || !entries.includes(entry)) {
-        continue
-      }
-      if (event.repeat && !entry.allowRepeat) {
-        continue
-      }
-      if (
-        isDomEditableKeyboardEvent(event, {
-          policy: entry.ignoreEditable,
-          ariaRoles: SHORTCUT_EDITABLE_ARIA_ROLES,
-        })
-      ) {
-        continue
-      }
-      if (entry.preventDefault) {
-        event.preventDefault()
-        entry.handler(event)
-        return
-      }
+  if (singleBucket === null) {
+    return
+  }
+
+  const orderedEntries: HandlerEntry[] =
+    matchedBuckets === null
+      ? [...singleBucket].reverse()
+      : matchedBuckets.flat().sort((a, b) => b.sequence - a.sequence)
+
+  for (const entry of orderedEntries) {
+    const liveBucket = store.registry.get(entry.normalizedKey)
+    if (liveBucket === undefined || !liveBucket.includes(entry)) {
+      continue
+    }
+    if (event.repeat && !entry.allowRepeat) {
+      continue
+    }
+    if (
+      isDomEditableKeyboardEvent(event, {
+        policy: entry.ignoreEditable,
+        ariaRoles: SHORTCUT_EDITABLE_ARIA_ROLES,
+      })
+    ) {
+      continue
+    }
+    if (entry.preventDefault) {
+      event.preventDefault()
       entry.handler(event)
-      if (normalized !== "escape" || event.defaultPrevented) {
-        return
-      }
+      return
+    }
+    entry.handler(event)
+    if (entry.normalizedKey !== "escape" || event.defaultPrevented) {
+      return
     }
   }
 }
@@ -372,6 +410,7 @@ export function subscribeCommandShortcut(
     clientStore = {
       registry: new Map(),
       totalSubscribers: 0,
+      nextSequence: 0,
       handleKeyDown: null,
     }
   }
@@ -382,7 +421,10 @@ export function subscribeCommandShortcut(
   )
     ? "contenteditable"
     : "all"
+  activeStore.nextSequence += 1
   const entry: HandlerEntry = {
+    sequence: activeStore.nextSequence,
+    normalizedKey,
     handler,
     preventDefault: options?.preventDefault ?? true,
     ignoreEditable: options?.ignoreEditable ?? defaultIgnoreEditable,

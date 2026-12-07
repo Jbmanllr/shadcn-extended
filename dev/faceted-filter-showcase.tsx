@@ -57,6 +57,7 @@ import {
   type AsyncFacetFetchParams,
   type AsyncFacetPage,
 } from "@/hooks/use-async-facet-items"
+import { useHasCoarsePointer } from "@/hooks/use-input-capability"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 
 import { FacetedFilterDemo } from "../registry/base/examples/pickers/faceted-filter-demo"
@@ -270,8 +271,11 @@ function VirtualFacetBody({
 }) {
   const { state, meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
+  const isCoarse = useHasCoarsePointer()
   const itemHeight =
-    state.surface === "drawer" || state.surface === "sheet" ? 44 : 32
+    state.surface === "drawer" || state.surface === "sheet" || isCoarse
+      ? 44
+      : 32
   const virtual = useVirtualFacetList({
     items: filteredItems,
     getScrollElement: meta.getScrollElement,

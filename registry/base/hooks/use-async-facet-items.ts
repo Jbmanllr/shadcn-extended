@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useReducer,
   useRef,
@@ -227,6 +228,9 @@ interface AsyncFacetCache<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 > {
+  readonly peek: (
+    key: string,
+  ) => AsyncFacetCacheEntry<TItem, TCursor> | undefined
   readonly get: (
     key: string,
   ) => AsyncFacetCacheEntry<TItem, TCursor> | undefined
@@ -335,6 +339,12 @@ function createAsyncFacetCache<
   }
 
   return {
+    peek(key) {
+      if (maxEntries === 0) {
+        return undefined
+      }
+      return entries.get(key)
+    },
     get(key) {
       if (maxEntries === 0) {
         return undefined
@@ -483,6 +493,7 @@ type AsyncFacetAction<
     }
   | {
       readonly type: "DISABLE"
+      readonly keepPreviousData: boolean
     }
   | {
       readonly type: "RESET_IDLE"
@@ -687,7 +698,24 @@ function reduceAsyncFacetState<
     }
 
     case "DISABLE": {
-      if (state.status === "loading" || state.status === "refetching") {
+      if (state.status === "loading") {
+        return createInitialAsyncFacetState<TItem, TCursor>()
+      }
+      if (state.status === "refetching") {
+        if (action.keepPreviousData && state.pages.length > 0) {
+          return {
+            status: hasAnyLeafItems(state.pages) ? "success" : "empty",
+            pages: state.pages,
+            error: null,
+            hasMore: state.hasMore,
+            nextCursor: state.nextCursor,
+            totalCount: state.totalCount,
+            isLoadingMore: false,
+            loadMoreError: null,
+            activeQuery: state.activeQuery,
+            activeRawQuery: state.activeRawQuery,
+          }
+        }
         return createInitialAsyncFacetState<TItem, TCursor>()
       }
       if (
@@ -729,6 +757,14 @@ function reduceAsyncFacetState<
 }
 
 type FetchTriggerMode = "debounced" | "immediate" | "force"
+
+function isImmediateInputChangeReason(
+  reason: FacetInputChangeDetails["reason"] | undefined,
+): boolean {
+  return (
+    reason === "clear-button" || reason === "escape" || reason === "close-reset"
+  )
+}
 
 interface QueryTriggerState {
   readonly inputValue: string
@@ -832,21 +868,10 @@ export function useAsyncFacetItems<
     trimQuery,
   )
 
-  const latestRef = useRef({
-    fetcher,
-    enabled,
-    trimQuery,
-    debounceMs: resolvedDebounceMs,
-    minQueryLength: resolvedMinQueryLength,
-    keepPreviousData,
-    cacheTtlMs: resolvedCacheTtlMs,
-    inputValue: trigger.inputValue,
-    normalizedQuery,
-    state,
-  })
-
+  const fetcherRef = useRef(fetcher)
   const requestIdRef = useRef(0)
   const loadMoreRequestIdRef = useRef(0)
+  const cacheGenerationRef = useRef(0)
   const primaryAbortRef = useRef<AbortController | null>(null)
   const loadMoreAbortRef = useRef<AbortController | null>(null)
   const loadMoreInFlightRef = useRef(false)
@@ -854,18 +879,16 @@ export function useAsyncFacetItems<
   const appliedCacheRevisionRef = useRef(0)
 
   useIsomorphicLayoutEffect(() => {
-    const latest = latestRef.current
-    latest.fetcher = fetcher
-    latest.enabled = enabled
-    latest.trimQuery = trimQuery
-    latest.debounceMs = resolvedDebounceMs
-    latest.minQueryLength = resolvedMinQueryLength
-    latest.keepPreviousData = keepPreviousData
-    latest.cacheTtlMs = resolvedCacheTtlMs
-    latest.inputValue = trigger.inputValue
-    latest.normalizedQuery = normalizedQuery
-    latest.state = state
-  })
+    fetcherRef.current = fetcher
+  }, [fetcher])
+
+  const readEffectConfig = useEffectEvent(() => ({
+    rawQuery: trigger.inputValue,
+    debounceMs: resolvedDebounceMs,
+    keepPreviousData,
+    cacheTtlMs: resolvedCacheTtlMs,
+    isLoadingMore: state.isLoadingMore,
+  }))
 
   useEffect(() => {
     cache.setMaxEntries(resolvedMaxCacheEntries)
@@ -896,6 +919,7 @@ export function useAsyncFacetItems<
 
     const cacheInvalidated = appliedCacheRevisionRef.current !== cacheRevision
     if (cacheInvalidated) {
+      cacheGenerationRef.current += 1
       cache.clear()
       appliedCacheRevisionRef.current = cacheRevision
       dispatch({ type: "CACHE_INVALIDATE" })
@@ -903,7 +927,10 @@ export function useAsyncFacetItems<
 
     if (!enabled) {
       cancelAllPending()
-      dispatch({ type: "DISABLE" })
+      dispatch({
+        type: "DISABLE",
+        keepPreviousData: readEffectConfig().keepPreviousData,
+      })
       return cancelAllPending
     }
 
@@ -913,13 +940,13 @@ export function useAsyncFacetItems<
       return cancelAllPending
     }
 
-    if (!cacheInvalidated && latestRef.current.state.isLoadingMore) {
+    if (!cacheInvalidated && readEffectConfig().isLoadingMore) {
       dispatch({ type: "CANCEL_LOAD_MORE" })
     }
 
     const executePrimaryFetch = (): void => {
-      const cfg = latestRef.current
-      const rawQuery = cfg.inputValue
+      const cfg = readEffectConfig()
+      const rawQuery = cfg.rawQuery
       const isForce = trigger.mode === "force"
       const cached = cache.get(normalizedQuery)
 
@@ -944,6 +971,7 @@ export function useAsyncFacetItems<
 
       abortInFlightRequests()
       const currentRequestId = requestIdRef.current
+      const startCacheGeneration = cacheGenerationRef.current
 
       const controller = new AbortController()
       primaryAbortRef.current = controller
@@ -959,7 +987,7 @@ export function useAsyncFacetItems<
       let pending: Promise<AsyncFacetFetchResult<TItem, TCursor>>
       try {
         pending = Promise.resolve(
-          cfg.fetcher({
+          fetcherRef.current({
             query: normalizedQuery,
             rawQuery,
             signal: controller.signal,
@@ -986,13 +1014,15 @@ export function useAsyncFacetItems<
           const normalizedPage = normalizeAsyncFacetPage(rawResult)
           const nextPages = Object.freeze([normalizedPage.items])
 
-          cache.set(normalizedQuery, {
-            pages: nextPages,
-            hasMore: normalizedPage.hasMore,
-            nextCursor: normalizedPage.nextCursor,
-            totalCount: normalizedPage.totalCount,
-            cachedAt: Date.now(),
-          })
+          if (cacheGenerationRef.current === startCacheGeneration) {
+            cache.set(normalizedQuery, {
+              pages: nextPages,
+              hasMore: normalizedPage.hasMore,
+              nextCursor: normalizedPage.nextCursor,
+              totalCount: normalizedPage.totalCount,
+              cachedAt: Date.now(),
+            })
+          }
 
           dispatch({
             type: "FETCH_SUCCESS",
@@ -1018,16 +1048,24 @@ export function useAsyncFacetItems<
           dispatch({
             type: "FETCH_ERROR",
             error,
-            keepPreviousData: latestRef.current.keepPreviousData,
+            keepPreviousData: readEffectConfig().keepPreviousData,
           })
         },
       )
     }
 
+    const initialCfg = readEffectConfig()
+    const cachedPeek =
+      trigger.mode !== "force" ? cache.peek(normalizedQuery) : undefined
+    const hasFreshCacheHit =
+      cachedPeek !== undefined &&
+      cache.isFresh(cachedPeek, initialCfg.cacheTtlMs)
+
     const shouldBypassDebounce =
       trigger.mode === "immediate" ||
       trigger.mode === "force" ||
-      latestRef.current.debounceMs === 0
+      initialCfg.debounceMs === 0 ||
+      hasFreshCacheHit
 
     if (shouldBypassDebounce) {
       executePrimaryFetch()
@@ -1035,7 +1073,7 @@ export function useAsyncFacetItems<
       debounceTimerRef.current = setTimeout(() => {
         debounceTimerRef.current = null
         executePrimaryFetch()
-      }, latestRef.current.debounceMs)
+      }, initialCfg.debounceMs)
     }
 
     return cancelAllPending
@@ -1051,7 +1089,6 @@ export function useAsyncFacetItems<
 
   const setInputValue = useCallback(
     (nextValue: string, details?: FacetInputChangeDetails): void => {
-      const shouldTrim = latestRef.current.trimQuery
       setTrigger((prev) => {
         if (
           prev.inputValue === nextValue &&
@@ -1061,9 +1098,9 @@ export function useAsyncFacetItems<
         }
         const prevNormalized = normalizeAsyncFacetQuery(
           prev.inputValue,
-          shouldTrim,
+          trimQuery,
         )
-        const nextNormalized = normalizeAsyncFacetQuery(nextValue, shouldTrim)
+        const nextNormalized = normalizeAsyncFacetQuery(nextValue, trimQuery)
 
         if (prevNormalized === nextNormalized) {
           if (prev.inputValue === nextValue) {
@@ -1077,8 +1114,11 @@ export function useAsyncFacetItems<
           }
         }
 
-        const nextMode: FetchTriggerMode =
-          details?.reason === "clear-button" ? "immediate" : "debounced"
+        const nextMode: FetchTriggerMode = isImmediateInputChangeReason(
+          details?.reason,
+        )
+          ? "immediate"
+          : "debounced"
 
         return {
           inputValue: nextValue,
@@ -1087,12 +1127,11 @@ export function useAsyncFacetItems<
         }
       })
     },
-    [],
+    [trimQuery],
   )
 
   const retry = useCallback((): void => {
-    const cfg = latestRef.current
-    if (!cfg.enabled || cfg.normalizedQuery.length < cfg.minQueryLength) {
+    if (!enabled || normalizedQuery.length < resolvedMinQueryLength) {
       return
     }
     setTrigger((prev) => ({
@@ -1100,17 +1139,15 @@ export function useAsyncFacetItems<
       mode: "force",
       revision: prev.revision + 1,
     }))
-  }, [])
+  }, [enabled, normalizedQuery, resolvedMinQueryLength])
 
   const loadMore = useCallback((): void => {
-    const cfg = latestRef.current
-    const currentState = cfg.state
     if (
-      !cfg.enabled ||
+      !enabled ||
       loadMoreInFlightRef.current ||
-      !currentState.hasMore ||
-      (currentState.status !== "success" && currentState.status !== "empty") ||
-      currentState.isLoadingMore
+      !state.hasMore ||
+      (state.status !== "success" && state.status !== "empty") ||
+      state.isLoadingMore
     ) {
       return
     }
@@ -1119,23 +1156,24 @@ export function useAsyncFacetItems<
     const currentLoadMoreId = loadMoreRequestIdRef.current + 1
     loadMoreRequestIdRef.current = currentLoadMoreId
     loadMoreInFlightRef.current = true
+    const startCacheGeneration = cacheGenerationRef.current
 
     const controller = new AbortController()
     loadMoreAbortRef.current = controller
 
-    const queryForPage = currentState.activeQuery
-    const rawQueryForPage = currentState.activeRawQuery
-    const cursor = currentState.nextCursor ?? undefined
-    const pageIndex = currentState.pages.length
-    const existingPages = currentState.pages
-    const previousTotalCount = currentState.totalCount
+    const queryForPage = state.activeQuery
+    const rawQueryForPage = state.activeRawQuery
+    const cursor = state.nextCursor ?? undefined
+    const pageIndex = state.pages.length
+    const existingPages = state.pages
+    const previousTotalCount = state.totalCount
 
     dispatch({ type: "LOAD_MORE_START" })
 
     let pending: Promise<AsyncFacetFetchResult<TItem, TCursor>>
     try {
       pending = Promise.resolve(
-        cfg.fetcher({
+        fetcherRef.current({
           query: queryForPage,
           rawQuery: rawQueryForPage,
           signal: controller.signal,
@@ -1168,13 +1206,15 @@ export function useAsyncFacetItems<
         ])
         const nextTotalCount = normalizedPage.totalCount ?? previousTotalCount
 
-        cache.set(queryForPage, {
-          pages: nextPages,
-          hasMore: normalizedPage.hasMore,
-          nextCursor: normalizedPage.nextCursor,
-          totalCount: nextTotalCount,
-          cachedAt: Date.now(),
-        })
+        if (cacheGenerationRef.current === startCacheGeneration) {
+          cache.set(queryForPage, {
+            pages: nextPages,
+            hasMore: normalizedPage.hasMore,
+            nextCursor: normalizedPage.nextCursor,
+            totalCount: nextTotalCount,
+            cachedAt: Date.now(),
+          })
+        }
 
         dispatch({
           type: "LOAD_MORE_SUCCESS",
@@ -1203,11 +1243,12 @@ export function useAsyncFacetItems<
         })
       },
     )
-  }, [cache])
+  }, [cache, enabled, state])
 
   const retryLoadMore = loadMore
 
   const clearCache = useCallback((): void => {
+    cacheGenerationRef.current += 1
     cache.clear()
   }, [cache])
 
