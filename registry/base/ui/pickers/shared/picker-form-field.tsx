@@ -567,7 +567,7 @@ function PickerFormFieldProbeInput({
             }
           : {})}
         autoComplete="off"
-        className="pointer-events-none sr-only top-0 left-0 size-px border-0 p-0"
+        className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
         onInvalid={onInvalid}
         onFocus={onFocus}
       />
@@ -707,7 +707,7 @@ export function PickerFormField({
           }
         : {})}
       autoComplete="off"
-      className="pointer-events-none sr-only top-0 left-0 size-px border-0 p-0"
+      className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
       onInvalid={handleInvalid}
       onFocus={handleFocus}
     />
@@ -747,7 +747,7 @@ export interface PickerCommittedFormProxyProps {
 /**
  * Unified committed-value `<form>` proxy supporting both single and `multiple`
  * choice pickers:
- * - Renders unmodified stock `<Input type="text" className="pointer-events-none sr-only top-0 left-0 size-px border-0 p-0" />`
+ * - Renders unmodified stock `<Input type="text" className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0" />`
  *   (nameless, isolated from duplicate `Field.Control` registration) for HTML
  *   `required` / `checkValidity()` / `onInvalid` / `onFocus` and outer
  *   `<Field.Root>` `validation.inputRef` integration.
@@ -832,7 +832,7 @@ export function PickerCommittedFormProxy({
       required={required}
       tabIndex={-1}
       aria-hidden="true"
-      className="pointer-events-none sr-only top-0 left-0 size-px border-0 p-0"
+      className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
       onInvalid={handleInvalid}
       onFocus={handleFocus}
     />

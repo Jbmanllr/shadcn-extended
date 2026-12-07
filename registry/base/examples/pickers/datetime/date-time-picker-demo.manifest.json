@@ -2,8 +2,12 @@
   "name": "date-time-picker-demo",
   "type": "registry:component",
   "title": "Date Time Picker Demo",
-  "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, and native HTML form submission (\"iso-utc\").",
-  "dependencies": ["@shadcn-extended/time@^0.1.0", "lucide-react"],
+  "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, native HTML form submission (\"iso-utc\" and \"iso-offset\"), Base UI Field.Root, and defaultTime.",
+  "dependencies": [
+    "@base-ui/react",
+    "@shadcn-extended/time@^0.1.0",
+    "lucide-react"
+  ],
   "registryDependencies": [
     "button",
     "field",

@@ -2463,8 +2463,9 @@
       "name": "date-time-picker-demo",
       "type": "registry:component",
       "title": "Date Time Picker Demo",
-      "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, and native HTML form submission (\"iso-utc\").",
+      "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, native HTML form submission (\"iso-utc\" and \"iso-offset\"), Base UI Field.Root, and defaultTime.",
       "dependencies": [
+        "@base-ui/react",
         "@shadcn-extended/time@^0.1.0",
         "lucide-react"
       ],
@@ -2888,7 +2889,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
-        "toggle-group",
+        "button",
         "Jbmanllr/shadcn-extended/responsive-date-time-picker"
       ],
       "files": [
@@ -3261,7 +3262,7 @@
       "name": "responsive-time-picker-demo",
       "type": "registry:component",
       "title": "Responsive Time Picker Demo",
-      "description": "Runnable ResponsiveTimePicker demo showcasing 3-Surface staged Columns with Footer, Presets, and Now alongside footerless immediate List (minuteStep={15}).",
+      "description": "Runnable ResponsiveTimePicker demo showcasing 3-Surface staged Columns with Footer, Presets, and Now, footerless immediate List (minuteStep={15}), and staged dismissPolicy commit/prevent examples.",
       "dependencies": [
         "@shadcn-extended/time@^0.1.0",
         "lucide-react"
@@ -3356,8 +3357,9 @@
       "name": "time-picker-demo",
       "type": "registry:component",
       "title": "Time Picker Demo",
-      "description": "Runnable TimePicker demo showcasing Columns Popover, 2D Slots inline TimePickerPanel, and tolerant external Input with native HTML form submit/reset.",
+      "description": "Runnable TimePicker demo showcasing Columns Popover, granularity hour/second with hourStep, Base UI Field.Root integration, 2D Slots inline TimePickerPanel with disabledBehavior focusable and custom TimePickerSlot render prop, and tolerant external Input with native HTML form submit/reset.",
       "dependencies": [
+        "@base-ui/react",
         "@shadcn-extended/time@^0.1.0",
         "lucide-react"
       ],
@@ -3389,7 +3391,7 @@
       "name": "time-range-picker-demo",
       "type": "registry:component",
       "title": "Time Range Picker Demo",
-      "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots.",
+      "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots with minDurationSeconds/maxDurationSeconds.",
       "dependencies": [
         "@shadcn-extended/time@^0.1.0",
         "lucide-react"
