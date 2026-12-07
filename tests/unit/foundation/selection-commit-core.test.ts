@@ -58,6 +58,10 @@ describe("selection-commit-core", () => {
 
     expect(areSetValuesEqual(["a", "b"], ["b", "a"])).toBe(true)
     expect(areSetValuesEqual(["a", "a"], ["a", "b"])).toBe(false)
+    expect(areSetValuesEqual([1, 1, 2], [1, 2, 2])).toBe(false)
+    expect(areSetValuesEqual([1, 1, 2], [1, 2, 2], Object.is)).toBe(false)
+    expect(areSetValuesEqual([1, 2, 1], [1, 1, 2])).toBe(true)
+    expect(areSetValuesEqual([1, 2, 1], [1, 1, 2], Object.is)).toBe(true)
     expect(
       areSetValuesEqual(
         [{ id: 1 }, { id: 2 }],

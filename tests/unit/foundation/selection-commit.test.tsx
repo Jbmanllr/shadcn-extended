@@ -666,12 +666,15 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     )
     expect(noGuardHtml).not.toContain("data-selection-commit-discard-input")
 
+    const getServerSnapshotSpy = vi.fn(() => true)
     const guardedHtml = renderToString(
       <SelectionCommitProvider
         value={createContext("staged")}
         inputGuard={{
+          subscribe: () => () => {},
+          getSnapshot: () => true,
+          getServerSnapshot: getServerSnapshotSpy,
           hasRegisteredPendingInputs: () => true,
-          hasPendingInputRegistrations: true,
         }}
       >
         <SelectionCommitFooter>
@@ -682,10 +685,11 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
         </SelectionCommitFooter>
       </SelectionCommitProvider>,
     )
-    // Clear, Reset, and Cancel receive data-selection-commit-discard-input; Apply does not.
+    // Clear, Reset, and Cancel receive data-selection-commit-discard-input; Apply does not subscribe.
     expect(
       guardedHtml.match(/data-selection-commit-discard-input=""/g),
     ).toHaveLength(3)
+    expect(getServerSnapshotSpy).toHaveBeenCalledTimes(3)
 
     // dismissPolicy="commit" checks !details.isCanceled BEFORE flushing pending inputs
     const onValueChange = vi.fn()
@@ -1076,5 +1080,230 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       vi.unstubAllGlobals()
       setTimeoutSpy.mockRestore()
     }
+  })
+
+  it("treats actions.clear() as a strict no-op when clearing is forbidden and discards dirty pending inputs when permitted on an already-empty value", () => {
+    const onValueChangeDisabled = vi.fn()
+    const onValueChangeInvalid = vi.fn()
+    const onValueChangeEmpty = vi.fn()
+    let disabledCommit: UseSelectionCommitResult<string | null> | null = null
+    let invalidEmptyCommit: UseSelectionCommitResult<string | null> | null =
+      null
+    let permittedEmptyCommit: UseSelectionCommitResult<string | null> | null =
+      null
+
+    function Probe() {
+      disabledCommit = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        canClear: false,
+        onValueChange: onValueChangeDisabled,
+        surface: "popover",
+      })
+      invalidEmptyCommit = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        isDraftValid: (draft) => draft !== null,
+        onValueChange: onValueChangeInvalid,
+        surface: "popover",
+      })
+      permittedEmptyCommit = useSelectionCommit<string | null>({
+        defaultValue: null,
+        emptyValue: null,
+        onValueChange: onValueChangeEmpty,
+        surface: "popover",
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+
+    const discardDisabled = vi.fn()
+    disabledCommit!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: discardDisabled,
+      hasDirtyPendingInput: () => true,
+    })
+
+    const discardInvalid = vi.fn()
+    invalidEmptyCommit!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: discardInvalid,
+      hasDirtyPendingInput: () => true,
+    })
+
+    const discardPermitted = vi.fn()
+    permittedEmptyCommit!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: discardPermitted,
+      hasDirtyPendingInput: () => true,
+    })
+
+    // 1. canClear: false -> strict no-op (never discards dirty pending inputs or emits change)
+    disabledCommit!.actions.clear()
+    expect(discardDisabled).not.toHaveBeenCalled()
+    expect(onValueChangeDisabled).not.toHaveBeenCalled()
+
+    // 2. emptyValue fails isDraftValid -> strict no-op (never discards dirty pending inputs or emits change)
+    invalidEmptyCommit!.actions.clear()
+    expect(discardInvalid).not.toHaveBeenCalled()
+    expect(onValueChangeInvalid).not.toHaveBeenCalled()
+
+    // 3. Clearing permitted & value already empty -> discards dirty pending inputs without emitting value change
+    permittedEmptyCommit!.actions.clear()
+    expect(discardPermitted).toHaveBeenCalledTimes(1)
+    expect(onValueChangeEmpty).not.toHaveBeenCalled()
+  })
+
+  it("discards flushed pending inputs when dismissPolicy=commit is vetoed by onValueChange returning false", () => {
+    const onValueChange = vi.fn(() => false as const)
+    const onCancel = vi.fn()
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    function Probe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        onValueChange,
+        onCancel,
+        surface: "drawer",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+        dismissPolicy: "commit",
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+
+    let pendingText: string | null = "15:00"
+    const discardPendingInput = vi.fn(() => {
+      pendingText = null
+    })
+    const flushPendingInput = vi.fn(() => {
+      if (pendingText !== null) {
+        captured!.actions.select(pendingText, { close: false })
+      }
+      return true
+    })
+    captured!.registerPendingInput({
+      flushPendingInput,
+      discardPendingInput,
+      hasDirtyPendingInput: () => pendingText !== null,
+    })
+
+    const dismissDetails = {
+      reason: "outside-press",
+      isCanceled: false,
+      cancel() {
+        this.isCanceled = true
+      },
+    }
+    captured!.handleOpenChange(false, dismissDetails, () => {})
+
+    expect(flushPendingInput).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith("15:00")
+    expect(discardPendingInput).toHaveBeenCalledTimes(1)
+    expect(pendingText).toBeNull()
+    expect(onCancel).not.toHaveBeenCalled()
+
+    // Committed value remains "09:00": selecting "09:00" and committing is a no-op.
+    onValueChange.mockClear()
+    captured!.actions.select("09:00", { close: false })
+    expect(captured!.actions.commit()).toBe(true)
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it("exposes an external-store SelectionCommitInputGuard notifying strictly on 0 <-> >0 transitions without root hasPendingInputRegistrations state", () => {
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    function Probe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        surface: "drawer",
+        edge: "bottom",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+    expect(captured).not.toBeNull()
+    expect("hasPendingInputRegistrations" in captured!).toBe(false)
+    expect("hasPendingInputRegistrations" in captured!.inputGuard).toBe(false)
+    expect(Object.keys(captured!.meta)).toEqual(["activeSurface", "edge"])
+
+    const guard = captured!.inputGuard
+    expect(guard.getServerSnapshot()).toBe(false)
+    expect(guard.getSnapshot()).toBe(false)
+    expect(guard.hasRegisteredPendingInputs()).toBe(false)
+
+    const listener = vi.fn()
+    const unsubscribe = guard.subscribe(listener)
+
+    // 0 -> 1 notifies once
+    const unregister1 = captured!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: () => {},
+    })
+    expect(guard.getSnapshot()).toBe(true)
+    expect(guard.hasRegisteredPendingInputs()).toBe(true)
+    expect(guard.getServerSnapshot()).toBe(false)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    // 1 -> 2 does NOT notify
+    const unregister2 = captured!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: () => {},
+    })
+    expect(guard.getSnapshot()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    // 2 -> 1 does NOT notify
+    unregister1()
+    expect(guard.getSnapshot()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    // 1 -> 0 notifies once
+    unregister2()
+    expect(guard.getSnapshot()).toBe(false)
+    expect(guard.hasRegisteredPendingInputs()).toBe(false)
+    expect(listener).toHaveBeenCalledTimes(2)
+
+    // Idempotent duplicate unregister does NOT notify
+    unregister2()
+    expect(listener).toHaveBeenCalledTimes(2)
+
+    // Unsubscribed listener receives no further notifications
+    unsubscribe()
+    const unregister3 = captured!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: () => {},
+    })
+    expect(guard.getSnapshot()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(2)
+    unregister3()
+    expect(guard.getSnapshot()).toBe(false)
+    expect(listener).toHaveBeenCalledTimes(2)
+
+    // Raw SelectionCommitContext fallback renders all action buttons cleanly without SelectionCommitInputGuardContext
+    const fallbackHtml = renderToString(
+      <SelectionCommitContext
+        value={createContext("staged") as SelectionCommitContextValue}
+      >
+        <SelectionCommitFooter>
+          <SelectionCommitClear />
+          <SelectionCommitReset />
+          <SelectionCommitCancel />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
+      </SelectionCommitContext>,
+    )
+    expect(fallbackHtml).toContain('data-slot="selection-commit-clear"')
+    expect(fallbackHtml).toContain('data-slot="selection-commit-reset"')
+    expect(fallbackHtml).toContain('data-slot="selection-commit-cancel"')
+    expect(fallbackHtml).toContain('data-slot="selection-commit-apply"')
+    expect(fallbackHtml).not.toContain("data-selection-commit-discard-input")
   })
 })

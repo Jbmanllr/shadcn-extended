@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react"
@@ -69,6 +70,18 @@ export {
 }
 
 const INACTIVE_DRAFT: DraftBuffer<never> = Object.freeze({ active: false })
+
+function subscribeNoop(): () => void {
+  return NOOP
+}
+
+function getFalseSnapshot(): boolean {
+  return false
+}
+
+interface PendingInputGuardListener {
+  readonly callback: () => void
+}
 
 const PREVENTABLE_DISMISS_REASONS = new Set<string>([
   "outside-press",
@@ -200,8 +213,10 @@ export function useSelectionCommitOpenChangeBridge<
 }
 
 export interface SelectionCommitInputGuard {
+  readonly subscribe: (onStoreChange: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly getServerSnapshot: () => boolean
   readonly hasRegisteredPendingInputs: () => boolean
-  readonly hasPendingInputRegistrations: boolean
 }
 
 export interface UseSelectionCommitResult<
@@ -222,7 +237,6 @@ export interface UseSelectionCommitResult<
   readonly discardPendingInputs: () => void
   readonly hasDirtyPendingInputs: () => boolean
   readonly hasRegisteredPendingInputs: () => boolean
-  readonly hasPendingInputRegistrations: boolean
   readonly inputGuard: SelectionCommitInputGuard
 }
 
@@ -255,12 +269,22 @@ function deriveCommitSnapshot<T>({
   const canCommit = isDraftValid ? isDraftValid(value) : true
   const isEmptyValid = isDraftValid ? isDraftValid(emptyValue) : true
   const isResetValid = isDraftValid ? isDraftValid(resetValue) : true
-  const canClear = (canClearOption ?? true) && !isEmpty && isEmptyValid
+  const isClearAllowed = (canClearOption ?? true) && isEmptyValid
+  const canClear = isClearAllowed && !isEmpty
   const canReset = !isEqual(value, resetValue) && isResetValid
   const mode: SelectionCommitMode =
     draft.active && draft.staged && isDirty ? "staged" : resolvedMode
 
-  return { value, isDirty, isEmpty, canCommit, canClear, canReset, mode }
+  return {
+    value,
+    isDirty,
+    isEmpty,
+    canCommit,
+    canClear,
+    isClearAllowed,
+    canReset,
+    mode,
+  }
 }
 
 /**
@@ -330,9 +354,9 @@ export function useSelectionCommit<T>({
     readonly explicit: boolean
     cancel: () => void
   } | null>(null)
-  const pendingInputsRef = useRef<Set<PendingInputController>>(new Set())
-  const [hasPendingInputRegistrations, setHasPendingInputRegistrations] =
-    useState(false)
+  const pendingInputsRef = useRef<Set<PendingInputController> | null>(null)
+  const pendingInputListenersRef =
+    useRef<Set<PendingInputGuardListener> | null>(null)
 
   const controlledCommittedValue: T =
     isControlled && valueProp !== undefined ? valueProp : emptyValue
@@ -553,34 +577,70 @@ export function useSelectionCommit<T>({
     ],
   )
 
+  const notifyPendingInputListeners = useCallback(() => {
+    const listeners = pendingInputListenersRef.current
+    if (listeners === null || listeners.size === 0) {
+      return
+    }
+    for (const registration of [...listeners]) {
+      if (listeners.has(registration)) {
+        registration.callback()
+      }
+    }
+  }, [])
+
+  const subscribePendingInputs = useCallback((listener: () => void) => {
+    let listeners = pendingInputListenersRef.current
+    if (listeners === null) {
+      listeners = new Set()
+      pendingInputListenersRef.current = listeners
+    }
+    const registration: PendingInputGuardListener = { callback: listener }
+    listeners.add(registration)
+    let unsubscribed = false
+    return () => {
+      if (unsubscribed) {
+        return
+      }
+      unsubscribed = true
+      listeners.delete(registration)
+    }
+  }, [])
+
   const registerPendingInput = useCallback(
     (controller: PendingInputController) => {
-      const registry = pendingInputsRef.current
+      let registry = pendingInputsRef.current
+      if (registry === null) {
+        registry = new Set()
+        pendingInputsRef.current = registry
+      }
       const wasEmpty = registry.size === 0
       registry.add(controller)
       if (wasEmpty && registry.size > 0) {
-        setHasPendingInputRegistrations(true)
+        notifyPendingInputListeners()
       }
       return () => {
         if (registry.delete(controller) && registry.size === 0) {
-          setHasPendingInputRegistrations(false)
+          notifyPendingInputListeners()
         }
       }
     },
-    [],
+    [notifyPendingInputListeners],
   )
 
   const hasRegisteredPendingInputs = useCallback(
-    () => pendingInputsRef.current.size > 0,
+    () =>
+      pendingInputsRef.current !== null && pendingInputsRef.current.size > 0,
     [],
   )
 
   const flushPendingInputs = useCallback((): boolean => {
-    if (pendingInputsRef.current.size === 0) {
+    const registry = pendingInputsRef.current
+    if (registry === null || registry.size === 0) {
       return true
     }
     let allValid = true
-    for (const controller of [...pendingInputsRef.current]) {
+    for (const controller of [...registry]) {
       if (!controller.flushPendingInput()) {
         allValid = false
       }
@@ -589,19 +649,21 @@ export function useSelectionCommit<T>({
   }, [])
 
   const discardPendingInputs = useCallback(() => {
-    if (pendingInputsRef.current.size === 0) {
+    const registry = pendingInputsRef.current
+    if (registry === null || registry.size === 0) {
       return
     }
-    for (const controller of [...pendingInputsRef.current]) {
+    for (const controller of [...registry]) {
       controller.discardPendingInput()
     }
   }, [])
 
   const hasDirtyPendingInputs = useCallback((): boolean => {
-    if (pendingInputsRef.current.size === 0) {
+    const registry = pendingInputsRef.current
+    if (registry === null || registry.size === 0) {
       return false
     }
-    for (const controller of pendingInputsRef.current) {
+    for (const controller of registry) {
       if (controller.hasDirtyPendingInput?.() === true) {
         return true
       }
@@ -682,14 +744,18 @@ export function useSelectionCommit<T>({
   )
 
   const clear = useCallback(() => {
-    clearPendingControlledClose()
     const { config, snapshot } = readCurrentSnapshot()
+    if (!snapshot.isClearAllowed) {
+      return
+    }
     if (!snapshot.canClear) {
       if (hasDirtyPendingInputs()) {
+        clearPendingControlledClose()
         discardPendingInputs()
       }
       return
     }
+    clearPendingControlledClose()
     discardPendingInputs()
     applyValueTransition(config.emptyValue, false)
   }, [
@@ -776,7 +842,9 @@ export function useSelectionCommit<T>({
           const vetoResult = postFlush.config.onValueChange?.(
             postFlush.snapshot.value,
           )
-          if (vetoResult !== false && transitionSeqRef.current === seq) {
+          if (vetoResult === false) {
+            discardPendingInputs()
+          } else if (transitionSeqRef.current === seq) {
             if (!postFlush.config.isControlled) {
               updateUncontrolledValue(postFlush.snapshot.value)
             }
@@ -785,7 +853,7 @@ export function useSelectionCommit<T>({
           if (postFlush.snapshot.isDirty) {
             postFlush.config.onCancel?.(postFlush.snapshot.value, details)
           }
-          if (!flushed) {
+          if (!flushed || !postFlush.snapshot.canCommit) {
             discardPendingInputs()
           }
         }
@@ -960,10 +1028,12 @@ export function useSelectionCommit<T>({
 
   const inputGuard = useMemo<SelectionCommitInputGuard>(
     () => ({
+      subscribe: subscribePendingInputs,
+      getSnapshot: hasRegisteredPendingInputs,
+      getServerSnapshot: getFalseSnapshot,
       hasRegisteredPendingInputs,
-      hasPendingInputRegistrations,
     }),
-    [hasPendingInputRegistrations, hasRegisteredPendingInputs],
+    [hasRegisteredPendingInputs, subscribePendingInputs],
   )
 
   return useMemo(
@@ -979,7 +1049,6 @@ export function useSelectionCommit<T>({
       discardPendingInputs,
       hasDirtyPendingInputs,
       hasRegisteredPendingInputs,
-      hasPendingInputRegistrations,
       inputGuard,
     }),
     [
@@ -989,7 +1058,6 @@ export function useSelectionCommit<T>({
       flushPendingInputs,
       handleOpenChange,
       hasDirtyPendingInputs,
-      hasPendingInputRegistrations,
       hasRegisteredPendingInputs,
       inputGuard,
       meta,
@@ -1217,33 +1285,18 @@ interface InternalSelectionCommitActionButtonProps extends SelectionCommitAction
   readonly slot: string
   readonly surface: SelectionCommitSurfaceKind
   readonly onAction: () => void
-  readonly discardInputGuard?: boolean | undefined
+  readonly discardInputAttr?: "" | undefined
 }
 
 function SelectionCommitActionButton({
   slot,
   surface,
   onAction,
-  discardInputGuard = false,
+  discardInputAttr,
   onClick,
-  onMouseDown,
   className,
   ...props
 }: InternalSelectionCommitActionButtonProps) {
-  const inputGuard = use(SelectionCommitInputGuardContext)
-
-  const handleMouseDown = (event: ActionButtonMouseDownEvent) => {
-    onMouseDown?.(event)
-    if (
-      !event.defaultPrevented &&
-      discardInputGuard &&
-      event.button === 0 &&
-      inputGuard?.hasRegisteredPendingInputs()
-    ) {
-      event.preventDefault()
-    }
-  }
-
   const handleClick = (event: ActionButtonClickEvent) => {
     onClick?.(event)
     if (!event.defaultPrevented) {
@@ -1255,14 +1308,40 @@ function SelectionCommitActionButton({
     <Button
       data-slot={slot}
       data-surface={surface}
-      data-selection-commit-discard-input={
-        discardInputGuard && inputGuard?.hasPendingInputRegistrations
-          ? ""
-          : undefined
-      }
-      onMouseDown={handleMouseDown}
+      data-selection-commit-discard-input={discardInputAttr}
       onClick={handleClick}
       className={cn(SELECTION_COMMIT_ACTION_BUTTON_CLASS, className)}
+      {...props}
+    />
+  )
+}
+
+function SelectionCommitDiscardActionButton({
+  onMouseDown,
+  ...props
+}: Omit<InternalSelectionCommitActionButtonProps, "discardInputAttr">) {
+  const inputGuard = use(SelectionCommitInputGuardContext)
+  const hasPendingInputRegistrations = useSyncExternalStore(
+    inputGuard !== null ? inputGuard.subscribe : subscribeNoop,
+    inputGuard !== null ? inputGuard.getSnapshot : getFalseSnapshot,
+    inputGuard !== null ? inputGuard.getServerSnapshot : getFalseSnapshot,
+  )
+
+  const handleMouseDown = (event: ActionButtonMouseDownEvent) => {
+    onMouseDown?.(event)
+    if (
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      inputGuard?.hasRegisteredPendingInputs()
+    ) {
+      event.preventDefault()
+    }
+  }
+
+  return (
+    <SelectionCommitActionButton
+      discardInputAttr={hasPendingInputRegistrations ? "" : undefined}
+      onMouseDown={handleMouseDown}
       {...props}
     />
   )
@@ -1307,17 +1386,16 @@ export function SelectionCommitClear({
   const meta = useSelectionCommitMeta()
 
   return (
-    <SelectionCommitActionButton
+    <SelectionCommitDiscardActionButton
       slot="selection-commit-clear"
       surface={meta.activeSurface}
-      discardInputGuard
       variant={variant}
       disabled={disabledProp ?? !flags.canClear}
       onAction={actions.clear}
       {...props}
     >
       {children}
-    </SelectionCommitActionButton>
+    </SelectionCommitDiscardActionButton>
   )
 }
 
@@ -1332,17 +1410,16 @@ export function SelectionCommitReset({
   const meta = useSelectionCommitMeta()
 
   return (
-    <SelectionCommitActionButton
+    <SelectionCommitDiscardActionButton
       slot="selection-commit-reset"
       surface={meta.activeSurface}
-      discardInputGuard
       variant={variant}
       disabled={disabledProp ?? !flags.canReset}
       onAction={actions.reset}
       {...props}
     >
       {children}
-    </SelectionCommitActionButton>
+    </SelectionCommitDiscardActionButton>
   )
 }
 
@@ -1361,16 +1438,15 @@ export function SelectionCommitCancel({
   }
 
   return (
-    <SelectionCommitActionButton
+    <SelectionCommitDiscardActionButton
       slot="selection-commit-cancel"
       surface={meta.activeSurface}
-      discardInputGuard
       variant={variant}
       disabled={disabled}
       onAction={actions.cancel}
       {...props}
     >
       {children}
-    </SelectionCommitActionButton>
+    </SelectionCommitDiscardActionButton>
   )
 }
