@@ -1,9 +1,11 @@
+import { memo, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
 import { ResponsiveInspectorDemo } from "../../../registry/base/examples/navigation/responsive-inspector-demo"
 import { Button } from "@/components/ui/button"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   ResponsiveInspector,
   ResponsiveInspectorBody,
@@ -14,6 +16,8 @@ import {
   ResponsiveInspectorHeader,
   ResponsiveInspectorTitle,
   useResponsiveInspector,
+  useResponsiveInspectorActions,
+  type InspectorSnapPoint,
 } from "@/components/ui/responsive-inspector"
 import { runAxe } from "../../setup/axe"
 import { nextFrames, parsePx } from "../../setup/browser-helpers"
@@ -99,6 +103,25 @@ describe("ResponsiveInspectorDemo 3-stage peek", () => {
       expect(
         opacityTile.element().getBoundingClientRect().bottom,
       ).toBeLessThanOrEqual(footerRect.top + 1)
+
+      // Layer opacity slider thumb must never be clipped mid-circle above the sticky footer at 0.3
+      const peekBodyEl = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-inspector-body"]',
+      )
+      const peekSliderThumb = document.querySelector<HTMLElement>(
+        '[data-slot="slider-thumb"]',
+      )
+      expect(peekBodyEl).not.toBeNull()
+      expect(peekSliderThumb).not.toBeNull()
+      const peekClipBottom = Math.min(
+        peekBodyEl!.getBoundingClientRect().bottom,
+        footerRect.top,
+      )
+      const peekThumbRect = peekSliderThumb!.getBoundingClientRect()
+      expect(
+        peekThumbRect.bottom <= peekClipBottom + 1 ||
+          peekThumbRect.top >= peekClipBottom - 1,
+      ).toBe(true)
 
       // Tapping sibling canvas node updates peek header & KPI tiles live
       await page.getByRole("button", { name: "Inspect Session Cache" }).click()
@@ -372,6 +395,290 @@ describe("ResponsiveInspectorDemo 3-stage peek", () => {
       } finally {
         await sideView.unmount()
       }
+    }
+  })
+})
+
+describe("ResponsiveInspector hardening", () => {
+  it("stabilizes inline snapPoints and isolates action-only controls", async () => {
+    await page.viewport(390, 844)
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    let stateConsumerRenders = 0
+    let actionOnlyRenders = 0
+    const observedSnapPointRefs: Array<readonly InspectorSnapPoint[]> = []
+    const observedActionRefs: Array<
+      ReturnType<typeof useResponsiveInspectorActions>
+    > = []
+
+    const MemoStateConsumer = memo(function MemoStateConsumer() {
+      stateConsumerRenders += 1
+      const { state } = useResponsiveInspector()
+      observedSnapPointRefs.push(state.snapPoints)
+      return (
+        <span data-testid="memo-state-readout">
+          {`${String(state.open)}:${String(state.activeSnapPoint)}:${JSON.stringify(state.snapPoints)}`}
+        </span>
+      )
+    })
+
+    const MemoActionOnlyControl = memo(function MemoActionOnlyControl() {
+      actionOnlyRenders += 1
+      const actions = useResponsiveInspectorActions()
+      observedActionRefs.push(actions)
+      return (
+        <div className="flex gap-1">
+          <Button
+            data-testid="action-open"
+            size="sm"
+            onClick={() => actions.setOpen(true)}
+          >
+            Open
+          </Button>
+          <Button
+            data-testid="action-snap-mid"
+            size="sm"
+            onClick={() => actions.setSnapPoint(0.6)}
+          >
+            Snap 0.6
+          </Button>
+          <Button
+            data-testid="action-cycle"
+            size="sm"
+            onClick={() => actions.cycleSnapPoint()}
+          >
+            Cycle
+          </Button>
+          <Button
+            data-testid="action-close"
+            size="sm"
+            onClick={() => actions.setOpen(false)}
+          >
+            Close action
+          </Button>
+        </div>
+      )
+    })
+
+    function StabilityFixture() {
+      const [parentTick, setParentTick] = useState(0)
+      const [useStringFirst, setUseStringFirst] = useState(false)
+
+      // Intentionally inline array literal created fresh on every render
+      const inlineSnapPoints: readonly InspectorSnapPoint[] = useStringFirst
+        ? ["0.3", 0.6, 1]
+        : [0.3, 0.6, 1]
+
+      return (
+        <div>
+          <Button
+            data-testid="bump-parent"
+            onClick={() => setParentTick((t) => t + 1)}
+          >
+            Parent tick: {parentTick}
+          </Button>
+          <Button
+            data-testid="toggle-string-snap"
+            onClick={() => setUseStringFirst((prev) => !prev)}
+          >
+            Toggle string snap
+          </Button>
+          <ResponsiveInspector
+            snapPoints={inlineSnapPoints}
+            responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+          >
+            <MemoStateConsumer />
+            <MemoActionOnlyControl />
+            <ResponsiveInspectorContent>
+              <ResponsiveInspectorHeader>
+                <ResponsiveInspectorTitle>
+                  Stability Inspector
+                </ResponsiveInspectorTitle>
+              </ResponsiveInspectorHeader>
+              <ResponsiveInspectorBody>
+                <p>Body</p>
+              </ResponsiveInspectorBody>
+            </ResponsiveInspectorContent>
+          </ResponsiveInspector>
+        </div>
+      )
+    }
+
+    const view = await render(<StabilityFixture />)
+    try {
+      await expect
+        .element(page.getByTestId("memo-state-readout"))
+        .toHaveTextContent("false:0.3:[0.3,0.6,1]")
+
+      const initialStateRenders = stateConsumerRenders
+      const initialActionRenders = actionOnlyRenders
+      const firstSnapPointsRef = observedSnapPointRefs.at(-1)
+      const firstActionsRef = observedActionRefs.at(-1)
+
+      // Re-render parent multiple times with fresh inline [0.3, 0.6, 1] literals ->
+      // ZERO re-renders of both MemoStateConsumer and MemoActionOnlyControl!
+      await page.getByTestId("bump-parent").click()
+      await page.getByTestId("bump-parent").click()
+      await expect
+        .element(page.getByTestId("bump-parent"))
+        .toHaveTextContent("Parent tick: 2")
+
+      expect(stateConsumerRenders).toBe(initialStateRenders)
+      expect(actionOnlyRenders).toBe(initialActionRenders)
+
+      // Open -> setSnapPoint(0.6) -> cycleSnapPoint() -> close:
+      // MemoStateConsumer updates, while MemoActionOnlyControl incurs ZERO re-renders!
+      await page.getByTestId("action-open").click()
+      await expect
+        .element(page.getByTestId("memo-state-readout"))
+        .toHaveTextContent("true:0.3:[0.3,0.6,1]")
+      expect(observedSnapPointRefs.at(-1)).toBe(firstSnapPointsRef)
+      expect(actionOnlyRenders).toBe(initialActionRenders)
+
+      await page.getByTestId("action-snap-mid").click()
+      await expect
+        .element(page.getByTestId("memo-state-readout"))
+        .toHaveTextContent("true:0.6:[0.3,0.6,1]")
+      expect(observedSnapPointRefs.at(-1)).toBe(firstSnapPointsRef)
+      expect(actionOnlyRenders).toBe(initialActionRenders)
+
+      await page.getByTestId("action-cycle").click()
+      await expect
+        .element(page.getByTestId("memo-state-readout"))
+        .toHaveTextContent("true:1:[0.3,0.6,1]")
+      expect(observedSnapPointRefs.at(-1)).toBe(firstSnapPointsRef)
+      expect(actionOnlyRenders).toBe(initialActionRenders)
+
+      await page.getByTestId("action-close").click()
+      await expect
+        .element(page.getByTestId("memo-state-readout"))
+        .toHaveTextContent("false:0.3:[0.3,0.6,1]")
+      expect(actionOnlyRenders).toBe(initialActionRenders)
+      expect(observedActionRefs.at(-1)).toBe(firstActionsRef)
+
+      // Type-tagged signature distinguishes 0.3 (number, valid) from "0.3" (string, invalid unit)
+      await page.getByTestId("toggle-string-snap").click()
+      await expect
+        .element(page.getByTestId("memo-state-readout"))
+        .toHaveTextContent("false:0.6:[0.6,1]")
+      expect(observedSnapPointRefs.at(-1)).not.toBe(firstSnapPointsRef)
+      expect(actionOnlyRenders).toBe(initialActionRenders)
+      expect(warnSpy).toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("bounds panel height, isolates RTL telemetry, and covers Sheet/left/keepMounted/detached", async () => {
+    await page.viewport(1280, 800)
+
+    // 1. Inherits ResponsiveProvider defaultResponsive by default
+    const inheritedView = await render(
+      <ResponsiveProvider defaultResponsive="2xl">
+        <main className="p-4">
+          <ResponsiveInspectorDemo />
+        </main>
+      </ResponsiveProvider>,
+    )
+    try {
+      await expect.element(page.getByText(/Surface: Drawer/i)).toBeVisible()
+    } finally {
+      await inheritedView.unmount()
+    }
+
+    // 2. Desktop panel bounded max-h (zero open vertical CLS), panelProps.side="left", keepMounted, Sheet toggle, and outside-root detached trigger
+    const desktopView = await render(
+      <main className="p-4">
+        <ResponsiveInspectorDemo />
+      </main>,
+    )
+    try {
+      const canvas = page
+        .getByRole("region", { name: "Topology Canvas" })
+        .element() as HTMLElement
+      const workspaceShell = canvas.parentElement as HTMLElement
+      const closedHeight = workspaceShell.getBoundingClientRect().height
+
+      // Outside-root detached trigger opens Index Worker directly
+      await page
+        .getByRole("button", { name: "Quick inspect Index Worker" })
+        .click()
+      const panel = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-inspector-panel"]',
+      )
+      expect(panel).not.toBeNull()
+      await expect
+        .element(page.getByRole("heading", { level: 4, name: "Index Worker" }))
+        .toBeVisible()
+
+      // Bounded max-h prevents vertical stretching and open CLS; body scrolls cleanly
+      const openHeight = workspaceShell.getBoundingClientRect().height
+      expect(Math.abs(openHeight - closedHeight)).toBeLessThanOrEqual(2)
+      expect(panel!.getBoundingClientRect().height).toBeLessThanOrEqual(520)
+      const panelBody = panel!.querySelector<HTMLElement>(
+        '[data-slot="responsive-inspector-body"]',
+      )
+      expect(panelBody).not.toBeNull()
+      expect(panelBody!.scrollHeight).toBeGreaterThan(panelBody!.clientHeight)
+
+      // panelProps.side="left" sets data-side="left" and visually docks panel on the left of canvas
+      await page.getByRole("button", { name: "Left" }).click()
+      expect(panel!.getAttribute("data-side")).toBe("left")
+      expect(panel!.getBoundingClientRect().right).toBeLessThanOrEqual(
+        canvas.getBoundingClientRect().left + 2,
+      )
+
+      // panelProps.keepMounted keeps closed <aside> mounted and hidden in the DOM
+      await page.getByRole("button", { name: /Keep mounted/i }).click()
+      await page.getByRole("button", { name: "Close inspector" }).click()
+      const keptPanel = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-inspector-panel"]',
+      )
+      expect(keptPanel).not.toBeNull()
+      expect(keptPanel!.hidden).toBe(true)
+      expect(keptPanel!.getAttribute("aria-hidden")).toBe("true")
+
+      // Sheet Surface mode updates live Surface badge and opens Sheet dialog
+      await page.getByRole("button", { name: "Sheet" }).click()
+      await expect.element(page.getByText(/Surface: Sheet/i)).toBeVisible()
+      await page.getByRole("button", { name: "Inspect Edge Gateway" }).click()
+      const sheetDialog = page.getByRole("dialog", { name: "Edge Gateway" })
+      await expect.element(sheetDialog).toBeVisible()
+      await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
+
+      expect((await runAxe(document.body)).violations).toEqual([])
+    } finally {
+      await desktopView.unmount()
+    }
+
+    // 3. RTL telemetry rows isolate timestamps from status codes (dir="ltr" + visual horizontal gap)
+    const rtlView = await render(
+      <div dir="rtl">
+        <main className="p-4">
+          <ResponsiveInspectorDemo />
+        </main>
+      </div>,
+    )
+    try {
+      await page.getByRole("button", { name: "Inspect Edge Gateway" }).click()
+      const timeEl = page.getByText("14:22:18").element() as HTMLElement
+      const messageEl = page
+        .getByText("200 GET /v2/edge/health")
+        .first()
+        .element() as HTMLElement
+      const durationEl = page.getByText("12ms").element() as HTMLElement
+
+      expect(getComputedStyle(timeEl).direction).toBe("ltr")
+      expect(getComputedStyle(messageEl).direction).toBe("ltr")
+      expect(getComputedStyle(durationEl).direction).toBe("ltr")
+
+      const timeRect = timeEl.getBoundingClientRect()
+      const messageRect = messageEl.getBoundingClientRect()
+      expect(messageRect.left).toBeGreaterThanOrEqual(timeRect.right + 4)
+
+      expect((await runAxe(document.body)).violations).toEqual([])
+    } finally {
+      await rtlView.unmount()
     }
   })
 })

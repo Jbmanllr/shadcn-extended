@@ -81,6 +81,7 @@ export {
   type ResponsiveInspectorSheetProps,
   type ResponsiveInspectorProps,
   useResponsiveInspector,
+  useResponsiveInspectorActions,
 } from "@/components/ui/responsive-inspector-root"
 
 export interface ResponsiveInspectorTriggerProps<
@@ -486,15 +487,12 @@ function ResponsiveInspectorPanelContent({
       "[shadcn-extended] ResponsiveInspector: Open panel `<aside>` is missing an accessible name. Render `<ResponsiveInspectorTitle>` or provide `aria-label` / `aria-labelledby` on `<ResponsiveInspectorContent>`.",
   })
 
-  const handlePanelCloseClick = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
-      if (event.defaultPrevented || !getOpen()) {
-        return
-      }
-      setOpen(false, "close-press", event.nativeEvent)
-    },
-    [getOpen, setOpen],
-  )
+  const handlePanelCloseClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (event.defaultPrevented || !getOpen()) {
+      return
+    }
+    setOpen(false, "close-press", event.nativeEvent)
+  }
 
   const panelState: ResponsiveInspectorContentState = {
     open: isOpen,

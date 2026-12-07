@@ -15,6 +15,7 @@ import {
   ResponsiveInspectorTitle,
   ResponsiveInspectorTrigger,
   useResponsiveInspector,
+  useResponsiveInspectorActions,
   type InspectorDismissBehavior,
   type ResponsiveInspectorContentProps,
   type ResponsiveInspectorDrawerProps,
@@ -646,6 +647,16 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
       renderToString(<Orphan />)
     }).toThrow(
       "useResponsiveInspector must be used within a ResponsiveInspector.",
+    )
+
+    expect(() => {
+      function OrphanActions() {
+        useResponsiveInspectorActions()
+        return null
+      }
+      renderToString(<OrphanActions />)
+    }).toThrow(
+      "useResponsiveInspectorActions must be used within a ResponsiveInspector.",
     )
   })
 })
