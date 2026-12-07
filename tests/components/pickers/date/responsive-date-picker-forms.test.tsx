@@ -874,10 +874,14 @@ describe("DatePicker form & control parity", () => {
       shouldVeto = false
       await userEvent.click(page.getByRole("button", { name: /July 15, 2026/ }))
       await expect.element(singleTrigger).not.toHaveTextContent("No date")
+      await expect.element(page.getByText("July 2026")).not.toBeInTheDocument()
 
       // Staged range Apply honors veto first, then commits cleanly when allowed
       shouldVeto = true
       await rangeTrigger.click()
+      await expect
+        .element(page.getByRole("button", { name: "Apply" }))
+        .toBeVisible()
       await expect.element(page.getByText("July 2026")).toBeVisible()
       await userEvent.click(page.getByRole("button", { name: /July 10, 2026/ }))
       await userEvent.click(page.getByRole("button", { name: /July 15, 2026/ }))
