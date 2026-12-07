@@ -480,8 +480,8 @@ describe("ResponsiveContextMenu hardening (#237)", () => {
         )
         .toBe(true)
 
-      const renameItem = page.getByRole("button", { name: "Rename" })
-      const archiveItem = page.getByRole("button", { name: "Archive" })
+      const renameItem = page.getByRole("menuitem", { name: "Rename" })
+      const archiveItem = page.getByRole("menuitem", { name: "Archive" })
       await expect.element(renameItem).toBeVisible()
       await expect.element(archiveItem).toBeVisible()
 

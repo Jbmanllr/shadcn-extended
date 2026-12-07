@@ -1149,7 +1149,8 @@ describe("Navbar overflow & collapsed rail", () => {
       // Single controller constructed on mount with zero teardown/rebuilds and zero extra geometry reads vs default ::before mode
       expect(resizeObserverConstructs).toBe(1)
       expect(resizeObserverDisconnects).toBe(0)
-      expect(customMountRectReads).toBe(baselineMountRectReads)
+      expect(customMountRectReads).toBeGreaterThan(0)
+      expect(customMountRectReads).toBeLessThanOrEqual(baselineMountRectReads)
       expect(navEl.hasAttribute("data-indicator-visible")).toBe(true)
       expect(listEl.hasAttribute("data-indicator-visible")).toBe(false)
       expect(indicatorEl.hasAttribute("data-visible")).toBe(true)

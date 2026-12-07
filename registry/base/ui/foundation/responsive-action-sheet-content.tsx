@@ -68,13 +68,13 @@ const ActionSheetInsideHeaderContext = createContext<boolean>(false)
 const ActionSheetInsideFooterContext = createContext<boolean>(false)
 
 const DRAWER_ACTION_SHEET_TRAILING_CLASS =
-  "[:where(&:not(:has(>[data-slot=action-sheet-trailing-slot]_[data-action-sheet-trailing]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:pb-4"
+  "[:where(&:not(:has(>[data-slot=action-sheet-trailing-slot]_[data-action-sheet-trailing]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:[--action-sheet-list-pb:1rem]"
 
 const DRAWER_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS =
-  "[:where(&:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:pt-12"
+  "[:where(&:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:[--action-sheet-list-pt:3rem]"
 
 const SHEET_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS =
-  "[:where(&>[data-slot=drilldown-root]:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:pt-12"
+  "[:where(&>[data-slot=drilldown-root]:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:[--action-sheet-list-pt:3rem]"
 
 export interface ActionSheetPopupState {
   readonly open: boolean
@@ -288,7 +288,7 @@ export function ActionSheetSurfaceContent({
               ref={listRef}
               loopFocus={resolvedLoopFocus}
               {...listAriaProps}
-              className="p-2"
+              className="p-2 pt-(--action-sheet-list-pt,0.5rem) pb-(--action-sheet-list-pb,0.5rem)"
             >
               {children}
             </ActionSheetList>
@@ -337,7 +337,7 @@ export function ActionSheetSurfaceContent({
               ref={listRef}
               loopFocus={resolvedLoopFocus}
               {...listAriaProps}
-              className="p-2"
+              className="p-2 pt-(--action-sheet-list-pt,0.5rem) pb-(--action-sheet-list-pb,0.5rem)"
             >
               {children}
             </ActionSheetList>

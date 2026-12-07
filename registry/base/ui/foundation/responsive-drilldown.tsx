@@ -706,12 +706,16 @@ export function createDrilldownStore(
         pendingPushFocusId = null
         const popped = prevPath[prevPath.length - 1]
         if (pendingPopFocus === null && popped !== undefined) {
-          const fallback = triggerElements.get(popped.id) ?? null
-          if (
-            fallback !== null &&
-            (typeof document === "undefined" ||
-              document.activeElement !== fallback)
-          ) {
+          const activeEl =
+            typeof document === "undefined" ? null : document.activeElement
+          const focusWasInsideClosingPanel =
+            activeEl === null ||
+            activeEl === document.body ||
+            (internalSlot !== null && internalSlot.contains(activeEl))
+          const fallback = focusWasInsideClosingPanel
+            ? (triggerElements.get(popped.id) ?? null)
+            : null
+          if (fallback !== null && activeEl !== fallback) {
             pendingPopFocus = fallback
           }
         }

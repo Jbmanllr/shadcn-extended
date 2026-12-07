@@ -158,7 +158,7 @@ describe("Vite dev harness showcase", () => {
     const filtersSection = page.getByRole("region", {
       name: "ResponsiveFilters",
     })
-    await filtersSection.getByRole("button", { name: /Filters/i }).click()
+    await filtersSection.getByRole("button", { name: /^Filters\b/i }).click()
     const filtersDrawer = page.getByRole("dialog", { name: "Filters" })
     await expect
       .element(filtersDrawer)
