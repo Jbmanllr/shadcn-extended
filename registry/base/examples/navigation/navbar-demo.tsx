@@ -46,9 +46,11 @@ import {
   NavbarProvider,
   NavbarSeparator,
   NavbarTrigger,
+  useNavbarDisclosure,
   useNavbarLayout,
   useNavbarScroll,
   type BarRailMode,
+  type BarToggleableScrollBehavior,
 } from "@/components/ui/navbar"
 import {
   ResponsiveNavigationMenu,
@@ -220,6 +222,14 @@ const LATERAL_LANDMARK_VISIBILITY = {
   },
 } as const
 
+const DEMO_SCROLL_RANGE = {
+  start: 0,
+  end: 240,
+} as const
+
+type TopDemoPreset = "minimal" | "glass" | "solid"
+type ReadingKeyboardBehavior = "hide" | "lift"
+
 interface PreviewSection {
   readonly id: string
   readonly badge: string
@@ -281,6 +291,24 @@ function isRailMode(value: unknown): value is BarRailMode {
   return value === "icon" || value === "collapsed" || value === "expanded"
 }
 
+function isTopDemoPreset(value: unknown): value is TopDemoPreset {
+  return value === "minimal" || value === "glass" || value === "solid"
+}
+
+function isReadingKeyboardBehavior(
+  value: unknown,
+): value is ReadingKeyboardBehavior {
+  return value === "hide" || value === "lift"
+}
+
+function isToggleableScrollBehavior(
+  value: unknown,
+): value is BarToggleableScrollBehavior {
+  return (
+    value === "pinned" || value === "retractable" || value === "minimizable"
+  )
+}
+
 function resolveViewForScenario(scenario: NavbarDemoScenario): NavbarDemoView {
   for (const view of DEMO_VIEWS) {
     if (view.scenarios.some((entry) => entry.id === scenario)) {
@@ -323,11 +351,14 @@ function DemoSectionAnchor({
 function NavbarLiveStatusStrip({
   scenario,
   activeSection,
+  progressOutputRef,
 }: {
   readonly scenario: NavbarDemoScenario
   readonly activeSection: string
+  readonly progressOutputRef?: { current: HTMLSpanElement | null } | undefined
 }) {
   const layout = useNavbarLayout()
+  const disclosure = useNavbarDisclosure()
   const scroll = useNavbarScroll()
 
   return (
@@ -337,6 +368,16 @@ function NavbarLiveStatusStrip({
         <Badge variant="outline">Edge: {layout.edge}</Badge>
         <Badge variant="outline">Chrome: {scroll.chrome}</Badge>
         <Badge variant="outline">Behavior: {layout.behavior}</Badge>
+        {disclosure.toggleable ? (
+          <Badge variant="outline">
+            Disclosure: {disclosure.open ? "Open" : "Closed"}
+          </Badge>
+        ) : null}
+        {progressOutputRef !== undefined ? (
+          <Badge variant="outline">
+            Progress: <span ref={progressOutputRef}>0%</span>
+          </Badge>
+        ) : null}
         {scroll.minimized ? <Badge>Minimized</Badge> : null}
         {scroll.retracted ? <Badge variant="outline">Retracted</Badge> : null}
       </div>
@@ -446,6 +487,7 @@ interface DemoScenarioShellProps {
   readonly afterContent?: ReactNode
   readonly headerSlot?: ReactNode
   readonly padTopForOverlay?: boolean
+  readonly progressOutputRef?: { current: HTMLSpanElement | null } | undefined
   readonly children?: ReactNode
 }
 
@@ -461,6 +503,7 @@ function DemoScenarioShell({
   afterContent,
   headerSlot,
   padTopForOverlay,
+  progressOutputRef,
   children,
 }: DemoScenarioShellProps) {
   return (
@@ -486,6 +529,7 @@ function DemoScenarioShell({
           shared={shared}
           headerSlot={headerSlot}
           padTopForOverlay={padTopForOverlay}
+          progressOutputRef={progressOutputRef}
         />
       </NavbarInset>
     </NavbarLayout>
@@ -497,11 +541,13 @@ function DemoScrollableFeed({
   shared,
   headerSlot,
   padTopForOverlay = false,
+  progressOutputRef,
 }: {
   readonly scenario: NavbarDemoScenario
   readonly shared: DemoSharedState
   readonly headerSlot?: ReactNode
   readonly padTopForOverlay?: boolean
+  readonly progressOutputRef?: { current: HTMLSpanElement | null } | undefined
 }) {
   return (
     <div className="flex flex-col">
@@ -509,6 +555,7 @@ function DemoScrollableFeed({
       <NavbarLiveStatusStrip
         scenario={scenario}
         activeSection={shared.activeSection}
+        progressOutputRef={progressOutputRef}
       />
       {headerSlot !== undefined ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
@@ -663,11 +710,23 @@ export function NavbarDemo({
   const [activeView, setActiveView] = useState<NavbarDemoView>(initialView)
   const [scenario, setScenario] = useState<NavbarDemoScenario>(initialScenario)
   const [railMode, setRailMode] = useState<BarRailMode>("collapsed")
+  const [topPreset, setTopPreset] = useState<TopDemoPreset>("minimal")
+  const [readingKeyboardBehavior, setReadingKeyboardBehavior] =
+    useState<ReadingKeyboardBehavior>("hide")
+  const [toggleScrollBehavior, setToggleScrollBehavior] =
+    useState<BarToggleableScrollBehavior>("pinned")
   const [activeSection, setActiveSection] = useState("overview")
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const landmarkRef = useRef<HTMLDivElement>(null)
+  const progressOutputRef = useRef<HTMLSpanElement>(null)
   const dualBottomHandle = useMemo(() => createNavbarHandle(), [])
+
+  const handleScrollProgress = (metrics: { readonly progress: number }) => {
+    if (progressOutputRef.current !== null) {
+      progressOutputRef.current.textContent = `${Math.round(metrics.progress * 100)}%`
+    }
+  }
 
   const landmarksMap = useMemo(
     () => ({
@@ -794,12 +853,15 @@ export function NavbarDemo({
             density={MORPH_DENSITY}
             itemDisplay={RESPONSIVE_TOP_ITEM_DISPLAY}
             landmarks={landmarksMap}
+            range={DEMO_SCROLL_RANGE}
+            onScrollProgress={handleScrollProgress}
           >
             <DemoScenarioShell
               scenario={1}
               shared={shared}
               navAriaLabel="Primary"
               padTopForOverlay
+              progressOutputRef={progressOutputRef}
               brand={
                 <NavbarBrand>
                   <LayersIcon aria-hidden="true" />
@@ -825,12 +887,37 @@ export function NavbarDemo({
           <NavbarProvider
             container={scrollContainerRef}
             edge="top"
+            preset={topPreset}
             behavior="retractable"
             landmark="banner"
           >
             <DemoScenarioShell
               scenario={2}
               shared={shared}
+              headerSlot={
+                <>
+                  <span className="text-xs text-muted-foreground">
+                    Top BarPreset (minimal, glass, solid):
+                  </span>
+                  <ToggleGroup
+                    aria-label="Top bar preset"
+                    variant="outline"
+                    size="sm"
+                    className="max-w-full flex-wrap"
+                    value={[topPreset]}
+                    onValueChange={(values) => {
+                      const next = values[0]
+                      if (isTopDemoPreset(next)) {
+                        setTopPreset(next)
+                      }
+                    }}
+                  >
+                    <ToggleGroupItem value="minimal">Minimal</ToggleGroupItem>
+                    <ToggleGroupItem value="glass">Glass</ToggleGroupItem>
+                    <ToggleGroupItem value="solid">Solid</ToggleGroupItem>
+                  </ToggleGroup>
+                </>
+              }
               brand={
                 <NavbarBrand>
                   <LayersIcon aria-hidden="true" />
@@ -879,13 +966,36 @@ export function NavbarDemo({
             chrome="pill"
             fill="glass"
             edgeOffset="sm"
-            keyboardBehavior="hide"
+            keyboardBehavior={readingKeyboardBehavior}
             landmark="navigation"
           >
             <DemoScenarioShell
               scenario={4}
               shared={shared}
               navbarAriaLabel="Reading destinations"
+              headerSlot={
+                <>
+                  <span className="text-xs text-muted-foreground">
+                    Virtual-keyboard behavior on mobile inputs:
+                  </span>
+                  <ToggleGroup
+                    aria-label="Bottom keyboard behavior"
+                    variant="outline"
+                    size="sm"
+                    className="max-w-full flex-wrap"
+                    value={[readingKeyboardBehavior]}
+                    onValueChange={(values) => {
+                      const next = values[0]
+                      if (isReadingKeyboardBehavior(next)) {
+                        setReadingKeyboardBehavior(next)
+                      }
+                    }}
+                  >
+                    <ToggleGroupItem value="hide">Hide</ToggleGroupItem>
+                    <ToggleGroupItem value="lift">Lift</ToggleGroupItem>
+                  </ToggleGroup>
+                </>
+              }
             />
           </NavbarProvider>
         ) : null}
@@ -945,6 +1055,7 @@ export function NavbarDemo({
             edge="bottom"
             preset="floating-pill"
             behavior="toggleable"
+            scrollBehavior={toggleScrollBehavior}
             defaultOpen={false}
             shortcut="mod+shift+k"
             landmark="navigation"
@@ -955,9 +1066,27 @@ export function NavbarDemo({
               navbarAriaLabel="On-demand workspace dock"
               headerSlot={
                 <>
-                  <span className="text-xs text-muted-foreground">
-                    Toggle the overlay dock with the trigger or Escape:
-                  </span>
+                  <ToggleGroup
+                    aria-label="Toggleable scroll behavior"
+                    variant="outline"
+                    size="sm"
+                    className="max-w-full flex-wrap"
+                    value={[toggleScrollBehavior]}
+                    onValueChange={(values) => {
+                      const next = values[0]
+                      if (isToggleableScrollBehavior(next)) {
+                        setToggleScrollBehavior(next)
+                      }
+                    }}
+                  >
+                    <ToggleGroupItem value="pinned">Pinned</ToggleGroupItem>
+                    <ToggleGroupItem value="retractable">
+                      Retractable
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="minimizable">
+                      Minimizable
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                   <NavbarTrigger
                     render={<Button variant="outline" size="sm" />}
                   >

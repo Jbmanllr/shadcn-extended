@@ -50,8 +50,21 @@ export function useBarKeyboardBehavior({
     useState<EditableFocusScope>("none")
   const editableFocusScopeRef = useRef<EditableFocusScope>("none")
 
+  const virtualKeyboard = useVirtualKeyboard({
+    enabled: keyboardBehavior !== "none",
+    targetRef: navbarElementRef,
+    cssVarName: "--navbar-keyboard-inset",
+    writeCssVar:
+      keyboardBehavior === "lift" ||
+      (keyboardBehavior === "hide" && editableFocusScope === "internal"),
+    subscribeKeyboardOpen: keyboardBehavior === "hide",
+  })
+
+  const trackEditableFocus =
+    keyboardBehavior === "hide" && virtualKeyboard.keyboardOpen
+
   useEffect(() => {
-    if (keyboardBehavior !== "hide" || typeof document === "undefined") {
+    if (!trackEditableFocus || typeof document === "undefined") {
       return
     }
     let cancelled = false
@@ -89,24 +102,12 @@ export function useBarKeyboardBehavior({
       cancelled = true
       document.removeEventListener("focusin", handleFocusIn, true)
       document.removeEventListener("focusout", handleFocusOut, true)
+      if (editableFocusScopeRef.current !== "none") {
+        editableFocusScopeRef.current = "none"
+        setEditableFocusScope("none")
+      }
     }
-  }, [accessoryElementsRef, keyboardBehavior, navbarElementRef])
+  }, [accessoryElementsRef, navbarElementRef, trackEditableFocus])
 
-  const activeFocusScope: EditableFocusScope =
-    keyboardBehavior === "hide" ? editableFocusScope : "none"
-  const virtualKeyboard = useVirtualKeyboard({
-    enabled: keyboardBehavior !== "none",
-    targetRef: navbarElementRef,
-    cssVarName: "--navbar-keyboard-inset",
-    writeCssVar:
-      keyboardBehavior === "lift" ||
-      (keyboardBehavior === "hide" && activeFocusScope === "internal"),
-    subscribeKeyboardOpen: keyboardBehavior === "hide",
-  })
-
-  return (
-    keyboardBehavior === "hide" &&
-    virtualKeyboard.keyboardOpen &&
-    activeFocusScope === "external"
-  )
+  return trackEditableFocus && editableFocusScope === "external"
 }

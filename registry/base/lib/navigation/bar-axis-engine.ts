@@ -1000,6 +1000,7 @@ function normalizeChromeForEdge(
 
 function normalizeVisibilityForEdgeFlow(
   edge: EdgeDirection,
+  behavior: BarBehavior,
   flow: BarFlow,
   visibility: BarVisibility,
   isExplicit: boolean,
@@ -1026,11 +1027,25 @@ function normalizeVisibilityForEdgeFlow(
     }
     return "visible"
   }
+  if (
+    visibility === "retracted" &&
+    behavior === "static" &&
+    flow === "inline"
+  ) {
+    if (isExplicit) {
+      warnConfigMismatch(
+        `visibility:retracted:static:inline:${edge}`,
+        `Navbar normalized \`visibility="retracted"\` to \`"visible"\` because \`behavior="static"\` with \`flow="inline"\` cannot retract without leaving an empty inline track gap. Use \`flow="overlay"\` or \`behavior="retractable"\`.`,
+      )
+    }
+    return "visible"
+  }
   return visibility
 }
 
 function normalizeBarVisualState(params: {
   readonly edge: EdgeDirection
+  readonly behavior: BarBehavior
   readonly flow: BarFlow
   readonly railMode: BarRailMode | undefined
   readonly chrome: BarChrome
@@ -1048,6 +1063,7 @@ function normalizeBarVisualState(params: {
 }): ResolvedBarVisualAxes {
   const {
     edge,
+    behavior,
     flow,
     railMode,
     fill,
@@ -1084,6 +1100,7 @@ function normalizeBarVisualState(params: {
 
   const visibility = normalizeVisibilityForEdgeFlow(
     edge,
+    behavior,
     flow,
     params.visibility,
     hasExplicitVisibility,
@@ -1227,6 +1244,7 @@ function buildCompiledBarTier(params: {
   readonly scrollBehaviorOverride: BarToggleableScrollBehavior | undefined
   readonly keyboardBehaviorOverride: BarKeyboardBehavior | undefined
   readonly hasAnyBottomTier: boolean
+  readonly hasAnyLateralTier: boolean
   readonly hasAnyToggleableTier: boolean
   readonly visual: VisualAxisOverrides
 }): CompiledBarTier {
@@ -1350,6 +1368,16 @@ function buildCompiledBarTier(params: {
           ? "icon"
           : (baseDef.defaultRailMode ?? "collapsed")))
       : undefined
+  if (
+    railMode === undefined &&
+    params.railModeOverride !== undefined &&
+    !params.hasAnyLateralTier
+  ) {
+    warnConfigMismatch(
+      `railMode:non-lateral:${edge}:${params.railModeOverride}`,
+      `Navbar ignored \`railMode="${params.railModeOverride}"\` because \`railMode\` applies only on \`edge="left"\` or \`"right"\` (received \`edge="${edge}"\`).`,
+    )
+  }
 
   const resolvePhase = (
     phase: "atTop" | "scrolled",
@@ -1366,6 +1394,7 @@ function buildCompiledBarTier(params: {
     })
     const state = normalizeBarVisualState({
       edge,
+      behavior,
       flow,
       railMode,
       chrome: visual.chrome?.[phase] ?? presetDefaults.chrome,
@@ -1586,6 +1615,7 @@ export function compileBarTable(
 
   const cacheParts = [input.scrollBehavior ?? "", input.keyboardBehavior ?? ""]
   let hasAnyBottomTier = false
+  let hasAnyLateralTier = false
   let hasAnyToggleableTier = false
   for (const tier of allTiers) {
     const tierPreset = resolveValidBarPreset(presetByTier.get(tier) ?? "solid")
@@ -1595,6 +1625,8 @@ export function compileBarTable(
       "top"
     if (effectiveTierEdge === "bottom") {
       hasAnyBottomTier = true
+    } else if (effectiveTierEdge === "left" || effectiveTierEdge === "right") {
+      hasAnyLateralTier = true
     }
     const effectiveTierBehavior =
       behaviorByTier.get(tier) ?? BAR_PRESET_DEFINITIONS[tierPreset].behavior
@@ -1632,6 +1664,7 @@ export function compileBarTable(
       scrollBehaviorOverride: input.scrollBehavior,
       keyboardBehaviorOverride: input.keyboardBehavior,
       hasAnyBottomTier,
+      hasAnyLateralTier,
       hasAnyToggleableTier,
       visual: {
         chrome: visualByTier.chrome.get(tier),
@@ -1833,6 +1866,7 @@ export function resolveBarVisualAxes(
 
   return normalizeBarVisualState({
     edge: tier.edge,
+    behavior: tier.behavior,
     flow: tier.flow,
     railMode: tier.railMode,
     chrome: overrideChrome ?? baseState.chrome,
