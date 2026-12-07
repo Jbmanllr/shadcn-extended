@@ -10,6 +10,8 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  createSlotRegistrationStore,
+  createTitleRegistryStore,
   getRenderElementId,
   mergeRefs,
   renderInOptionalSlot,
@@ -18,10 +20,15 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useRequiredContext,
+  useSlotPresence,
   useSlotRegistrationCounter,
+  useSlotRegistrationStore,
   useSyncedFallbackRender,
   useSyncedRenderElementId,
   useTitleRegistry,
+  useTitleRegistrySelector,
+  useTitleRegistrySnapshot,
+  useTitleRegistryStore,
   type SlotRegistrationCounterResult,
   type SyncedRenderElementIdResult,
   type TitleRegistryResult,
@@ -296,20 +303,174 @@ describe("ReactUtils", () => {
       expect(observedEls[3]!.props.id).toBe("fb-2")
     })
 
-    it("initializes useTitleRegistry cleanly during SSR", () => {
-      let captured: TitleRegistryResult | null = null
+    it("initializes useTitleRegistry cleanly during SSR and memoizes its returned object across unchanged re-renders", () => {
+      const captured: TitleRegistryResult[] = []
 
       function RegistryProbe() {
-        captured = useTitleRegistry()
-        return <span>{String(captured.hasMountedTitle)}</span>
+        const [step, setStep] = useState(0)
+        const registry = useTitleRegistry()
+        captured.push(registry)
+        if (step === 0) {
+          setStep(1)
+        }
+        return <span>{String(registry.hasMountedTitle)}</span>
       }
 
       const html = renderToString(<RegistryProbe />)
       expect(html).toContain("false")
-      expect(captured!.titleIds).toEqual([])
-      expect(captured!.titleId).toBeNull()
-      expect(captured!.hasMountedTitle).toBe(false)
-      expect(typeof captured!.registerTitle).toBe("function")
+      expect(captured).toHaveLength(2)
+      expect(captured[0]!.titleIds).toEqual([])
+      expect(captured[0]!.titleId).toBeNull()
+      expect(captured[0]!.hasMountedTitle).toBe(false)
+      expect(typeof captured[0]!.registerTitle).toBe("function")
+      expect(captured[1]).toBe(captured[0])
+    })
+
+    it("initializes store-backed title and slot primitives cleanly during SSR", () => {
+      let observedTitleId: string | null = "unset"
+      let observedHasTitle = true
+      let observedHasSlot = true
+
+      function StorePrimitivesProbe() {
+        const titleStore = useTitleRegistryStore()
+        const snapshot = useTitleRegistrySnapshot(titleStore)
+        observedTitleId = useTitleRegistrySelector(
+          titleStore,
+          (state) => state.titleId,
+        )
+        observedHasTitle = snapshot.hasMountedTitle
+
+        const slotStore = useSlotRegistrationStore()
+        observedHasSlot = useSlotPresence(slotStore)
+        return (
+          <span>{`${String(observedHasTitle)}:${String(observedHasSlot)}`}</span>
+        )
+      }
+
+      const html = renderToString(<StorePrimitivesProbe />)
+      expect(html).toContain("false:false")
+      expect(observedTitleId).toBeNull()
+      expect(observedHasTitle).toBe(false)
+      expect(observedHasSlot).toBe(false)
+    })
+  })
+
+  describe("createTitleRegistryStore and createSlotRegistrationStore", () => {
+    it("notifies title subscribers only on meaningful snapshot transitions and survives same-ID handovers", () => {
+      const store = createTitleRegistryStore()
+      const listener = vi.fn()
+      const unsubscribe = store.subscribe(listener)
+
+      expect(store.getSnapshot()).toEqual({
+        titleIds: [],
+        titleId: null,
+        hasMountedTitle: false,
+      })
+      expect(store.getServerSnapshot()).toBe(store.getSnapshot())
+
+      // Anonymous title 1 -> notifies (hasMountedTitle: false -> true)
+      const releaseAnonA = store.registerTitle()
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(store.getSnapshot()).toEqual({
+        titleIds: [],
+        titleId: null,
+        hasMountedTitle: true,
+      })
+
+      // Anonymous title 2 -> ZERO notifications (snapshot unchanged)
+      const snapAfterAnonA = store.getSnapshot()
+      const releaseAnonB = store.registerTitle()
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(store.getSnapshot()).toBe(snapAfterAnonA)
+
+      // Release anonymous 1 while anonymous 2 remains -> ZERO notifications
+      releaseAnonA()
+      releaseAnonA() // idempotent
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(store.getSnapshot().hasMountedTitle).toBe(true)
+
+      // Release anonymous 2 -> notifies back to empty
+      releaseAnonB()
+      expect(listener).toHaveBeenCalledTimes(2)
+      expect(store.getSnapshot().hasMountedTitle).toBe(false)
+
+      // Same-ID two-owner handover
+      const releaseOwnerA = store.registerTitle("shared-id")
+      expect(listener).toHaveBeenCalledTimes(3)
+      expect(store.getSnapshot()).toEqual({
+        titleIds: ["shared-id"],
+        titleId: "shared-id",
+        hasMountedTitle: true,
+      })
+      const snapWithShared = store.getSnapshot()
+
+      const releaseOwnerB = store.registerTitle("shared-id")
+      expect(listener).toHaveBeenCalledTimes(3)
+      expect(store.getSnapshot()).toBe(snapWithShared)
+
+      releaseOwnerA()
+      expect(listener).toHaveBeenCalledTimes(3)
+      expect(store.getSnapshot()).toBe(snapWithShared)
+
+      // Second distinct ID notifies and preserves primary order
+      const releaseSecond = store.registerTitle("secondary-id")
+      expect(listener).toHaveBeenCalledTimes(4)
+      expect(store.getSnapshot()).toEqual({
+        titleIds: ["shared-id", "secondary-id"],
+        titleId: "shared-id",
+        hasMountedTitle: true,
+      })
+
+      releaseOwnerB()
+      expect(listener).toHaveBeenCalledTimes(5)
+      expect(store.getSnapshot()).toEqual({
+        titleIds: ["secondary-id"],
+        titleId: "secondary-id",
+        hasMountedTitle: true,
+      })
+
+      releaseSecond()
+      expect(listener).toHaveBeenCalledTimes(6)
+      expect(store.getSnapshot()).toEqual({
+        titleIds: [],
+        titleId: null,
+        hasMountedTitle: false,
+      })
+
+      unsubscribe()
+    })
+
+    it("notifies slot presence subscribers only on 0 <-> >0 transitions with zero count-above-one churn", () => {
+      const store = createSlotRegistrationStore()
+      const listener = vi.fn()
+      const unsubscribe = store.subscribePresence(listener)
+
+      expect(store.getHasRegistered()).toBe(false)
+      expect(store.getServerHasRegistered()).toBe(false)
+
+      // 0 -> 1 notifies
+      const release1 = store.register()
+      expect(store.getHasRegistered()).toBe(true)
+      expect(listener).toHaveBeenCalledTimes(1)
+
+      // 1 -> 2 -> 3 -> 2 -> 1 fires ZERO notifications
+      const release2 = store.register()
+      const release3 = store.register()
+      expect(store.getHasRegistered()).toBe(true)
+      expect(listener).toHaveBeenCalledTimes(1)
+
+      release1()
+      release1() // idempotent double cleanup
+      release2()
+      expect(store.getHasRegistered()).toBe(true)
+      expect(listener).toHaveBeenCalledTimes(1)
+
+      // 1 -> 0 notifies
+      release3()
+      expect(store.getHasRegistered()).toBe(false)
+      expect(listener).toHaveBeenCalledTimes(2)
+
+      unsubscribe()
     })
   })
 
@@ -342,18 +503,26 @@ describe("ReactUtils", () => {
       expect(portal.children).toBe(content)
     })
 
-    it("initializes useSlotRegistrationCounter cleanly during SSR", () => {
-      let captured: SlotRegistrationCounterResult | null = null
+    it("initializes useSlotRegistrationCounter cleanly during SSR and memoizes its returned object", () => {
+      const captured: SlotRegistrationCounterResult[] = []
 
       function SlotCounterProbe() {
-        captured = useSlotRegistrationCounter()
-        return <span>{captured.count}</span>
+        const [step, setStep] = useState(0)
+        const counter = useSlotRegistrationCounter()
+        captured.push(counter)
+        if (step === 0) {
+          setStep(1)
+        }
+        return <span>{counter.count}</span>
       }
 
       const html = renderToString(<SlotCounterProbe />)
       expect(html).toContain("0")
-      expect(captured!.count).toBe(0)
-      expect(typeof captured!.register).toBe("function")
+      expect(captured).toHaveLength(2)
+      expect(captured[0]!.count).toBe(0)
+      expect(captured[0]!.hasRegistered).toBe(false)
+      expect(typeof captured[0]!.register).toBe("function")
+      expect(captured[1]).toBe(captured[0])
     })
 
     it("reads provided context in useRequiredContext and throws a clear error naming componentName when missing", () => {

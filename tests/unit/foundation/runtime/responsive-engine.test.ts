@@ -511,6 +511,112 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
     ])
     expect(getComputedStyle).toHaveBeenCalledTimes(2)
   })
+
+  it("ignores unrelated scroll-lock inline styles on :root while invalidating on --breakpoint-*, className, and stylesheet count changes", () => {
+    const cssVars: Record<string, string> = { "--breakpoint-md": "500px" }
+    const inlineProps = new Map<string, string>([["--breakpoint-md", "500px"]])
+
+    const buildStyleMock = (): CSSStyleDeclaration => {
+      const entries = [...inlineProps.keys()]
+      const styleObj: Record<number | string, unknown> = {
+        get length() {
+          return entries.length
+        },
+        getPropertyValue: (prop: string) => inlineProps.get(prop) ?? "",
+      }
+      entries.forEach((key, index) => {
+        styleObj[index] = key
+      })
+      return styleObj as unknown as CSSStyleDeclaration
+    }
+
+    const fakeRoot = {
+      className: "",
+      style: buildStyleMock(),
+    } as unknown as HTMLElement
+
+    const styleSheets = { length: 1 }
+    const getPropertyValue = vi.fn((prop: string) => cssVars[prop] ?? "")
+    const getComputedStyle = vi.fn(
+      () => ({ getPropertyValue }) as unknown as CSSStyleDeclaration,
+    )
+
+    vi.stubGlobal("window", { getComputedStyle })
+    vi.stubGlobal("document", {
+      documentElement: fakeRoot,
+      styleSheets,
+    })
+
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 500px)" },
+    ])
+    expect(getComputedStyle).toHaveBeenCalledTimes(1)
+
+    // Scroll-lock mutations (overflow, padding-right) must NOT bust the cache.
+    inlineProps.set("overflow", "hidden")
+    inlineProps.set("padding-right", "15px")
+    ;(fakeRoot as { style: CSSStyleDeclaration }).style = buildStyleMock()
+
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 500px)" },
+    ])
+    expect(getComputedStyle).toHaveBeenCalledTimes(1)
+
+    // Root className change MUST invalidate immediately.
+    cssVars["--breakpoint-md"] = "560px"
+    ;(fakeRoot as { className: string }).className = "theme-compact"
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 560px)" },
+    ])
+    expect(getComputedStyle).toHaveBeenCalledTimes(2)
+
+    // Stylesheet count change MUST invalidate immediately.
+    cssVars["--breakpoint-md"] = "620px"
+    styleSheets.length = 2
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 620px)" },
+    ])
+    expect(getComputedStyle).toHaveBeenCalledTimes(3)
+
+    // Updating a --breakpoint-* inline property MUST invalidate immediately.
+    cssVars["--breakpoint-md"] = "700px"
+    inlineProps.set("--breakpoint-md", "700px")
+    ;(fakeRoot as { style: CSSStyleDeclaration }).style = buildStyleMock()
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 700px)" },
+    ])
+    expect(getComputedStyle).toHaveBeenCalledTimes(4)
+  })
+
+  it("ignores unrelated scroll-lock declarations in cssText-only mocks", () => {
+    const cssVars: Record<string, string> = { "--breakpoint-md": "520px" }
+    const rootStyleObj = { cssText: "--breakpoint-md: 520px;" }
+    const fakeRoot = { style: rootStyleObj } as unknown as HTMLElement
+
+    const getPropertyValue = vi.fn((prop: string) => cssVars[prop] ?? "")
+    const getComputedStyle = vi.fn(
+      () => ({ getPropertyValue }) as unknown as CSSStyleDeclaration,
+    )
+
+    vi.stubGlobal("window", { getComputedStyle })
+    vi.stubGlobal("document", {
+      documentElement: fakeRoot,
+      styleSheets: { length: 1 },
+    })
+
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 520px)" },
+    ])
+    expect(getComputedStyle).toHaveBeenCalledTimes(1)
+
+    // Scroll-lock declarations appended to cssText must NOT invalidate cache.
+    rootStyleObj.cssText =
+      "--breakpoint-md: 520px; overflow: hidden; padding-right: 16px;"
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 520px)" },
+    ])
+    expect(getComputedStyle).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("dev-only unknown Breakpoint diagnostics", () => {
@@ -621,6 +727,114 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
       "dialog",
     )
     expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it("emits deduplicated dev warnings when custom breakpoints are not strictly ascending", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const descendingConfig: ResponsiveConfig<{
+      readonly md: string
+      readonly sm: string
+    }> = {
+      breakpoints: { md: "48rem", sm: "40rem" },
+      defaultResponsive: "md",
+      defaultEdge: { drawer: "bottom", sheet: "right" },
+      ssrBreakpoint: "md",
+      ssrInputCapability: "fine",
+    }
+
+    compileResponsiveTable("md", "dialog", descendingConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("ascending")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("md")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("sm")
+
+    // Deduplicated on repeat calls
+    compileResponsiveTable("sm", "dialog", descendingConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // Equal mixed units (640px === 40rem) also trigger a warning
+    const equalMixedConfig: ResponsiveConfig<{
+      readonly a: string
+      readonly b: string
+    }> = {
+      breakpoints: { a: "640px", b: "40rem" },
+      defaultResponsive: "a",
+      defaultEdge: { drawer: "bottom", sheet: "right" },
+      ssrBreakpoint: "a",
+      ssrInputCapability: "fine",
+    }
+    compileResponsiveTable("a", "dialog", equalMixedConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+
+    // Non-comparable calc() value between ascending px/rem tiers does not cause false positives
+    const withNonComparableConfig: ResponsiveConfig<{
+      readonly sm: string
+      readonly custom: string
+      readonly lg: string
+    }> = {
+      breakpoints: { sm: "40rem", custom: "calc(50vw + 2rem)", lg: "1024px" },
+      defaultResponsive: "lg",
+      defaultEdge: { drawer: "bottom", sheet: "right" },
+      ssrBreakpoint: "lg",
+      ssrInputCapability: "fine",
+    }
+    compileResponsiveTable("lg", "dialog", withNonComparableConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+
+    // Production mode suppresses non-ascending breakpoint warnings
+    vi.stubEnv("NODE_ENV", "production")
+    compileResponsiveTable("a", "dialog", {
+      breakpoints: { a: "900px", b: "300px" },
+      defaultResponsive: "a",
+      defaultEdge: { drawer: "bottom", sheet: "right" },
+      ssrBreakpoint: "a",
+      ssrInputCapability: "fine",
+    })
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it("emits deduplicated dev warnings when compileResponsiveTable receives an unknown Surface string", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    compileResponsiveTable(
+      {
+        base: "drawer",
+        md: "modal" as unknown as "dialog",
+      },
+      "dialog",
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("modal")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("dialog")
+
+    // Deduplicated on repeat call
+    compileResponsiveTable(
+      {
+        base: "drawer",
+        md: "modal" as unknown as "dialog",
+      },
+      "dialog",
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // Object-form unknown surface also warns
+    compileResponsiveTable(
+      {
+        sm: { surface: "slideover" } as unknown as "sheet",
+      },
+      "popover",
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+    expect(String(warnSpy.mock.calls[1]?.[0])).toContain("slideover")
+
+    // Production mode suppresses unknown Surface warnings
+    vi.stubEnv("NODE_ENV", "production")
+    compileResponsiveTable(
+      { md: "prod-invalid-surface" as unknown as "dialog" },
+      "dialog",
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(2)
   })
 })
 

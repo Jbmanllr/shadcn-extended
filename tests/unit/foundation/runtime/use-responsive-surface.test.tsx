@@ -10,11 +10,20 @@ import {
   useHasCoarsePointer,
   useInputCapability,
 } from "@/hooks/use-input-capability"
-import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+import {
+  useCompiledBreakpointValue,
+  useResponsiveSurface,
+} from "@/hooks/use-responsive-surface"
 import { responsiveConfig } from "@/lib/responsive-config"
-import type {
-  ResponsiveInput,
-  ResponsiveOverlayInput,
+import {
+  useResponsiveBreakpointConfig,
+  useResponsiveDefaultEdge,
+  useResponsiveDefaultResponsive,
+} from "@/lib/responsive-config-context"
+import {
+  compileBreakpointCascade,
+  type ResponsiveInput,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
 function DialogSurfaceProbe({
@@ -302,5 +311,131 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
       </ResponsiveProvider>,
     )
     expect(lgHtml).toContain('data-surface="dialog"')
+  })
+
+  it("returns undefined from useCompiledBreakpointValue when disabled is true and disabledValue is explicitly undefined", () => {
+    const compiled = compileBreakpointCascade<string | undefined>({
+      allTiers: ["base", "sm", "md", "lg", "xl", "2xl"],
+      fallbackValue: "mobile",
+      getExplicitValue: (tier) => (tier === "md" ? "desktop" : undefined),
+      getValueKey: (value) => String(value),
+    })
+
+    const observed: {
+      disabled: string | undefined
+      enabled: string | undefined
+    } = {
+      disabled: "sentinel",
+      enabled: "sentinel",
+    }
+
+    function DisabledProbe({
+      onObserve,
+    }: {
+      readonly onObserve: (
+        disabledVal: string | undefined,
+        enabledVal: string | undefined,
+      ) => void
+    }) {
+      const disabledVal = useCompiledBreakpointValue(compiled, {
+        disabled: true,
+        disabledValue: undefined,
+      })
+      const enabledVal = useCompiledBreakpointValue(compiled, {
+        disabled: false,
+        disabledValue: undefined,
+      })
+      onObserve(disabledVal, enabledVal)
+      return (
+        <output
+          data-disabled={String(disabledVal)}
+          data-enabled={String(enabledVal)}
+        />
+      )
+    }
+
+    const html = renderToString(
+      <DisabledProbe
+        onObserve={(disabledVal, enabledVal) => {
+          observed.disabled = disabledVal
+          observed.enabled = enabledVal
+        }}
+      />,
+    )
+    expect(observed.disabled).toBeUndefined()
+    expect(observed.enabled).toBe("desktop")
+    expect(html).toContain('data-disabled="undefined"')
+    expect(html).toContain('data-enabled="desktop"')
+  })
+
+  it("exposes narrow config contexts on ResponsiveProvider with shared stabilized references across defaultResponsive overrides", () => {
+    const snapshots: Array<{
+      readonly bp: ReturnType<typeof useResponsiveBreakpointConfig>
+      readonly edge: ReturnType<typeof useResponsiveDefaultEdge>
+      readonly defResp: ReturnType<typeof useResponsiveDefaultResponsive>
+    }> = []
+
+    function NarrowSliceProbe() {
+      const bp = useResponsiveBreakpointConfig()
+      const edge = useResponsiveDefaultEdge()
+      const defResp = useResponsiveDefaultResponsive()
+      snapshots.push({ bp, edge, defResp })
+      return (
+        <output
+          data-ssr={bp.ssrBreakpoint}
+          data-drawer-edge={edge.drawer}
+          data-default-responsive={String(defResp)}
+        />
+      )
+    }
+
+    const html = renderToString(
+      <ResponsiveProvider
+        breakpoints={{ xs: "30rem", md: "48rem" } as const}
+        defaultEdge={{ drawer: "top", sheet: "left" }}
+        defaultResponsive="md"
+        ssrBreakpoint="xs"
+      >
+        <NarrowSliceProbe />
+        <ResponsiveProvider defaultResponsive="xs">
+          <NarrowSliceProbe />
+        </ResponsiveProvider>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('data-ssr="xs"')
+    expect(html).toContain('data-drawer-edge="top"')
+    expect(snapshots).toHaveLength(2)
+    expect(snapshots[1]!.bp).toBe(snapshots[0]!.bp)
+    expect(snapshots[1]!.edge).toBe(snapshots[0]!.edge)
+    expect(snapshots[0]!.defResp).toBe("md")
+    expect(snapshots[1]!.defResp).toBe("xs")
+  })
+
+  it("emits deduplicated dev warning when ResponsiveProvider custom breakpoints are out of order", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ wide: "90rem", narrow: "24rem" } as const}
+        defaultResponsive="wide"
+        ssrBreakpoint="narrow"
+      >
+        <span />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("ascending")
+
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ wide: "90rem", narrow: "24rem" } as const}
+        defaultResponsive="wide"
+        ssrBreakpoint="narrow"
+      >
+        <span />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
   })
 })

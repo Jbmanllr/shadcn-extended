@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { memo, useEffect, useState, type ReactNode } from "react"
 import type { HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { createPortal } from "react-dom"
@@ -33,16 +33,31 @@ import {
   ResponsiveSheetContent,
   ResponsiveSheetTitle,
 } from "@/components/ui/responsive-sheet"
-import { useSyncedRenderElementId, useTitleRegistry } from "@/lib/react-utils"
+import {
+  useSlotPresence,
+  useSlotRegistrationCounter,
+  useSlotRegistrationStore,
+  useSyncedRenderElementId,
+  useTitleRegistry,
+  useTitleRegistrySelector,
+  useTitleRegistryStore,
+} from "@/lib/react-utils"
 import {
   useHasAnyHover,
   useHasCoarsePointer,
   useInputCapability,
 } from "@/hooks/use-input-capability"
-import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
-import type {
-  ResolvedSurfaceVariant,
-  ResponsiveOverlayInput,
+import {
+  useCompiledBreakpointValue,
+  useResponsiveSurface,
+} from "@/hooks/use-responsive-surface"
+import { responsiveBreakpoints } from "@/lib/responsive-config"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
+import {
+  buildTransitionQueries,
+  compileBreakpointCascade,
+  type ResolvedSurfaceVariant,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
   emulateCoarseTouch,
@@ -848,5 +863,356 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
       ),
       '[data-slot="popover-content"]',
     )
+  })
+
+  it("isolates explicit-map, compiled-breakpoint, and edge-only consumers from ResponsiveProvider defaultResponsive updates", async () => {
+    await page.viewport(820, 844)
+
+    const compiledTier = compileBreakpointCascade<string>({
+      allTiers: ["base", "sm", "md", "lg", "xl", "2xl"],
+      fallbackValue: "compact",
+      getExplicitValue: (tier) => (tier === "md" ? "wide" : undefined),
+      getValueKey: (value) => value,
+    })
+    const explicitMap: ResponsiveOverlayInput<"dialog"> = {
+      base: "drawer",
+      md: "dialog",
+    }
+
+    const explicitRenderSpy = vi.fn()
+    const compiledRenderSpy = vi.fn()
+    const edgeRenderSpy = vi.fn()
+    const inheritingRenderSpy = vi.fn()
+
+    const ExplicitMapConsumer = memo(function ExplicitMapConsumer() {
+      const resolved = useResponsiveSurface(explicitMap, "dialog")
+      useEffect(() => {
+        explicitRenderSpy()
+      })
+      return <output data-testid="explicit-surface">{resolved.surface}</output>
+    })
+
+    const CompiledBreakpointConsumer = memo(
+      function CompiledBreakpointConsumer() {
+        const tier = useCompiledBreakpointValue(compiledTier)
+        useEffect(() => {
+          compiledRenderSpy()
+        })
+        return <output data-testid="compiled-tier">{tier}</output>
+      },
+    )
+
+    const EdgeOnlyConsumer = memo(function EdgeOnlyConsumer() {
+      const defaultEdge = useResponsiveDefaultEdge()
+      useEffect(() => {
+        edgeRenderSpy()
+      })
+      return <output data-testid="edge-only">{defaultEdge.drawer}</output>
+    })
+
+    const DefaultInheritingConsumer = memo(
+      function DefaultInheritingConsumer() {
+        const resolved = useResponsiveSurface(undefined, "dialog")
+        useEffect(() => {
+          inheritingRenderSpy()
+        })
+        return (
+          <output data-testid="inheriting-surface">{resolved.surface}</output>
+        )
+      },
+    )
+
+    function ProviderToggleHarness() {
+      const [defaultResponsive, setDefaultResponsive] = useState<
+        "md" | "lg" | "base"
+      >("md")
+
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="switch-lg"
+            onClick={() => setDefaultResponsive("lg")}
+          >
+            Switch lg
+          </button>
+          <button
+            type="button"
+            data-testid="switch-base"
+            onClick={() => setDefaultResponsive("base")}
+          >
+            Switch base
+          </button>
+          <ResponsiveProvider defaultResponsive={defaultResponsive}>
+            <ExplicitMapConsumer />
+            <CompiledBreakpointConsumer />
+            <EdgeOnlyConsumer />
+            <DefaultInheritingConsumer />
+          </ResponsiveProvider>
+        </div>
+      )
+    }
+
+    await render(<ProviderToggleHarness />)
+    await expect
+      .element(page.getByTestId("inheriting-surface"))
+      .toHaveTextContent("dialog")
+    await expect
+      .element(page.getByTestId("explicit-surface"))
+      .toHaveTextContent("dialog")
+    await expect
+      .element(page.getByTestId("compiled-tier"))
+      .toHaveTextContent("wide")
+    await expect
+      .element(page.getByTestId("edge-only"))
+      .toHaveTextContent("bottom")
+
+    const initialExplicit = explicitRenderSpy.mock.calls.length
+    const initialCompiled = compiledRenderSpy.mock.calls.length
+    const initialEdge = edgeRenderSpy.mock.calls.length
+    const initialInheriting = inheritingRenderSpy.mock.calls.length
+
+    await page.getByTestId("switch-lg").click()
+    await expect
+      .element(page.getByTestId("inheriting-surface"))
+      .toHaveTextContent("drawer")
+
+    await page.getByTestId("switch-base").click()
+    await expect
+      .element(page.getByTestId("inheriting-surface"))
+      .toHaveTextContent("dialog")
+
+    expect(inheritingRenderSpy.mock.calls.length).toBeGreaterThan(
+      initialInheriting,
+    )
+    expect(explicitRenderSpy.mock.calls.length).toBe(initialExplicit)
+    expect(compiledRenderSpy.mock.calls.length).toBe(initialCompiled)
+    expect(edgeRenderSpy.mock.calls.length).toBe(initialEdge)
+  })
+
+  it("skips matchMedia subscriptions in useCompiledBreakpointValue when disabled with disabledValue: undefined", async () => {
+    await page.viewport(900, 844)
+    const matchMediaSpy = vi.spyOn(window, "matchMedia")
+
+    const compiled = compileBreakpointCascade<string | undefined>({
+      allTiers: ["base", "sm", "md", "lg", "xl", "2xl"],
+      fallbackValue: "small",
+      getExplicitValue: (tier) => (tier === "md" ? "medium" : undefined),
+      getValueKey: (value) => String(value),
+    })
+
+    function DisabledBreakpointProbe({
+      disabled,
+    }: {
+      readonly disabled: boolean
+    }) {
+      const value = useCompiledBreakpointValue(compiled, {
+        disabled,
+        disabledValue: undefined,
+      })
+      return <output data-testid="disabled-bp-value">{String(value)}</output>
+    }
+
+    const view = await render(<DisabledBreakpointProbe disabled={true} />)
+    await expect
+      .element(page.getByTestId("disabled-bp-value"))
+      .toHaveTextContent("undefined")
+    expect(matchMediaSpy).not.toHaveBeenCalled()
+
+    await view.rerender(<DisabledBreakpointProbe disabled={false} />)
+    await expect
+      .element(page.getByTestId("disabled-bp-value"))
+      .toHaveTextContent("medium")
+    expect(matchMediaSpy).toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it("keeps :root --breakpoint-* cache warm across scroll-lock inline styles and invalidates on breakpoint, className, and stylesheet mutations", async () => {
+    const rootStyle = document.documentElement.style
+    const injectedStyle = document.createElement("style")
+    const getComputedStyleSpy = vi.spyOn(window, "getComputedStyle")
+
+    try {
+      rootStyle.setProperty("--breakpoint-md", "500px")
+      expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+        { tier: "md", query: "(min-width: 500px)" },
+      ])
+      const callsAfterFirstRead = getComputedStyleSpy.mock.calls.length
+      expect(callsAfterFirstRead).toBe(1)
+
+      // Mutating unrelated scroll-lock inline styles must NOT bust the cache.
+      rootStyle.overflow = "hidden"
+      rootStyle.paddingRight = "15px"
+      expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+        { tier: "md", query: "(min-width: 500px)" },
+      ])
+      expect(getComputedStyleSpy.mock.calls.length).toBe(callsAfterFirstRead)
+
+      // Toggling a class on :root MUST invalidate immediately.
+      document.documentElement.classList.add("bp-cache-test")
+      expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+        { tier: "md", query: "(min-width: 500px)" },
+      ])
+      expect(getComputedStyleSpy.mock.calls.length).toBe(
+        callsAfterFirstRead + 1,
+      )
+
+      // Changing --breakpoint-md inline value MUST invalidate immediately.
+      rootStyle.setProperty("--breakpoint-md", "540px")
+      expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+        { tier: "md", query: "(min-width: 540px)" },
+      ])
+      expect(getComputedStyleSpy.mock.calls.length).toBe(
+        callsAfterFirstRead + 2,
+      )
+
+      // Adding a stylesheet MUST invalidate immediately.
+      injectedStyle.textContent = ":root { --breakpoint-lg: 900px; }"
+      document.head.appendChild(injectedStyle)
+      expect(buildTransitionQueries(["lg"], responsiveBreakpoints)).toEqual([
+        { tier: "lg", query: "(min-width: 900px)" },
+      ])
+      expect(getComputedStyleSpy.mock.calls.length).toBe(
+        callsAfterFirstRead + 3,
+      )
+    } finally {
+      injectedStyle.remove()
+      document.documentElement.classList.remove("bp-cache-test")
+      rootStyle.removeProperty("overflow")
+      rootStyle.removeProperty("padding-right")
+      rootStyle.removeProperty("--breakpoint-md")
+      rootStyle.removeProperty("--breakpoint-lg")
+    }
+  })
+
+  it("avoids root mount cascades with store-backed title/slot primitives and suppresses 1<->2+ churn in useSlotRegistrationCounter", async () => {
+    const storeRootRenderSpy = vi.fn()
+    const slotCounterRenderSpy = vi.fn()
+
+    function TitleRegistrant({
+      registerTitle,
+      id,
+    }: {
+      readonly registerTitle: (id?: string) => () => void
+      readonly id: string
+    }) {
+      useEffect(() => registerTitle(id), [id, registerTitle])
+      return null
+    }
+
+    function SlotRegistrant({
+      register,
+    }: {
+      readonly register: () => () => void
+    }) {
+      useEffect(() => register(), [register])
+      return null
+    }
+
+    function LeafTitleObserver({
+      store,
+    }: {
+      readonly store: ReturnType<typeof useTitleRegistryStore>
+    }) {
+      const titleId = useTitleRegistrySelector(store, (s) => s.titleId)
+      return <output data-testid="leaf-title-id">{titleId ?? "none"}</output>
+    }
+
+    function LeafSlotObserver({
+      store,
+    }: {
+      readonly store: ReturnType<typeof useSlotRegistrationStore>
+    }) {
+      const hasRegistered = useSlotPresence(store)
+      return (
+        <output data-testid="leaf-slot-presence">
+          {String(hasRegistered)}
+        </output>
+      )
+    }
+
+    function StoreRootHarness() {
+      const titleStore = useTitleRegistryStore()
+      const slotStore = useSlotRegistrationStore()
+      useEffect(() => {
+        storeRootRenderSpy()
+      })
+      return (
+        <div>
+          <TitleRegistrant
+            registerTitle={titleStore.registerTitle}
+            id="heading-1"
+          />
+          <SlotRegistrant register={slotStore.register} />
+          <LeafTitleObserver store={titleStore} />
+          <LeafSlotObserver store={slotStore} />
+        </div>
+      )
+    }
+
+    const storeView = await render(<StoreRootHarness />)
+    await expect
+      .element(page.getByTestId("leaf-title-id"))
+      .toHaveTextContent("heading-1")
+    await expect
+      .element(page.getByTestId("leaf-slot-presence"))
+      .toHaveTextContent("true")
+    expect(storeRootRenderSpy).toHaveBeenCalledTimes(1)
+    await storeView.unmount()
+
+    function SlotCounterChurnHarness({ count }: { readonly count: number }) {
+      const {
+        count: activeCount,
+        hasRegistered,
+        register,
+      } = useSlotRegistrationCounter()
+      useEffect(() => {
+        slotCounterRenderSpy()
+      })
+      return (
+        <div>
+          <output
+            data-testid="slot-counter-output"
+            data-count={String(activeCount)}
+            data-registered={String(hasRegistered)}
+          >
+            {`${activeCount}:${String(hasRegistered)}`}
+          </output>
+          {Array.from({ length: count }, (_, index) => (
+            <SlotRegistrant key={index} register={register} />
+          ))}
+        </div>
+      )
+    }
+
+    const counterView = await render(<SlotCounterChurnHarness count={1} />)
+    await expect
+      .element(page.getByTestId("slot-counter-output"))
+      .toHaveTextContent("1:true")
+
+    const rendersAtOne = slotCounterRenderSpy.mock.calls.length
+    // Increasing from 1 -> 2 -> 3 registrants triggers only the explicit rerender, ZERO extra store notifications.
+    await counterView.rerender(<SlotCounterChurnHarness count={2} />)
+    await nextFrames(2)
+    expect(slotCounterRenderSpy.mock.calls.length).toBe(rendersAtOne + 1)
+
+    await counterView.rerender(<SlotCounterChurnHarness count={3} />)
+    await nextFrames(2)
+    expect(slotCounterRenderSpy.mock.calls.length).toBe(rendersAtOne + 2)
+
+    // Dropping from 3 -> 1 triggers only the explicit rerender, ZERO extra store notifications.
+    await counterView.rerender(<SlotCounterChurnHarness count={1} />)
+    await nextFrames(2)
+    expect(slotCounterRenderSpy.mock.calls.length).toBe(rendersAtOne + 3)
+    await expect
+      .element(page.getByTestId("slot-counter-output"))
+      .toHaveTextContent("1:true")
+
+    // Dropping from 1 -> 0 updates presence cleanly back to 0:false.
+    await counterView.rerender(<SlotCounterChurnHarness count={0} />)
+    await expect
+      .element(page.getByTestId("slot-counter-output"))
+      .toHaveTextContent("0:false")
+    await counterView.unmount()
   })
 })

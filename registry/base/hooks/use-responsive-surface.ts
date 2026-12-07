@@ -6,7 +6,12 @@ import {
   getMediaQuerySnapshot,
   subscribeMediaQuery,
 } from "@/lib/media-query-store"
-import { ResponsiveConfigContext } from "@/lib/responsive-config-context"
+import {
+  ResponsiveBreakpointConfigContext,
+  ResponsiveDefaultEdgeContext,
+  ResponsiveDefaultResponsiveContext,
+  type ResponsiveBreakpointConfig,
+} from "@/lib/responsive-config-context"
 import {
   buildTransitionQueries,
   compileResponsiveTable,
@@ -25,23 +30,31 @@ export interface UseCompiledBreakpointValueOptions<TValue> {
   /** When true, skips all media-query subscriptions and returns `disabledValue` on both client and server. */
   readonly disabled?: boolean | undefined
   readonly disabledValue?: TValue | undefined
+  /** Optional pre-read Breakpoint/SSR config so callers already holding it avoid a duplicate context read. */
+  readonly breakpointConfig?: ResponsiveBreakpointConfig | undefined
 }
 
 export function useCompiledBreakpointValue<TValue>(
   compiled: CompiledBreakpointTable<TValue, Readonly<Record<string, string>>>,
   options?: UseCompiledBreakpointValueOptions<TValue>,
 ): TValue {
-  const config = use(ResponsiveConfigContext)
-  const disabledValue =
-    options?.disabled === true ? options.disabledValue : undefined
-  const isDisabled = disabledValue !== undefined
+  const breakpointConfig =
+    options?.breakpointConfig ?? use(ResponsiveBreakpointConfigContext)
+  const isDisabled =
+    options !== undefined &&
+    options.disabled === true &&
+    "disabledValue" in options
+  const disabledValue = isDisabled
+    ? (options.disabledValue as TValue)
+    : undefined
   const activeTransitions = isDisabled
     ? EMPTY_TRANSITIONS
     : compiled.transitions
 
   const transitionQueries = useMemo(
-    () => buildTransitionQueries(activeTransitions, config.breakpoints),
-    [activeTransitions, config.breakpoints],
+    () =>
+      buildTransitionQueries(activeTransitions, breakpointConfig.breakpoints),
+    [activeTransitions, breakpointConfig.breakpoints],
   )
 
   const subscribe = useCallback(
@@ -64,8 +77,8 @@ export function useCompiledBreakpointValue<TValue>(
   )
 
   const getSnapshot = useCallback((): TValue => {
-    if (disabledValue !== undefined) {
-      return disabledValue
+    if (isDisabled) {
+      return disabledValue as TValue
     }
     for (let i = transitionQueries.length - 1; i >= 0; i -= 1) {
       const entry = transitionQueries[i]
@@ -77,22 +90,26 @@ export function useCompiledBreakpointValue<TValue>(
       }
     }
     return compiled.table.base
-  }, [compiled, disabledValue, transitionQueries])
+  }, [compiled, disabledValue, isDisabled, transitionQueries])
 
   const getServerSnapshot = useCallback((): TValue => {
-    if (disabledValue !== undefined) {
-      return disabledValue
+    if (isDisabled) {
+      return disabledValue as TValue
     }
-    return compiled.table[config.ssrBreakpoint] ?? compiled.table.base
-  }, [compiled, config.ssrBreakpoint, disabledValue])
+    return compiled.table[breakpointConfig.ssrBreakpoint] ?? compiled.table.base
+  }, [breakpointConfig.ssrBreakpoint, compiled, disabledValue, isDisabled])
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
 export function useCompiledResponsiveSurface<S extends string>(
   compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
+  options?: Pick<
+    UseCompiledBreakpointValueOptions<ResolvedSurfaceVariant<S>>,
+    "breakpointConfig"
+  >,
 ): ResolvedSurfaceVariant<S> {
-  return useCompiledBreakpointValue(compiled)
+  return useCompiledBreakpointValue(compiled, options)
 }
 
 /**
@@ -125,13 +142,21 @@ export function useResponsiveSurface<
   input: ResponsiveInput<S, TBreakpoint> | undefined,
   nativeSurface: S,
 ): ResolvedSurfaceVariant<S | "drawer" | "sheet"> {
-  const config = use(ResponsiveConfigContext)
+  const breakpointConfig = use(ResponsiveBreakpointConfigContext)
+  const defaultEdge = use(ResponsiveDefaultEdgeContext)
+  const defaultResponsive =
+    input === undefined ? use(ResponsiveDefaultResponsiveContext) : undefined
 
   const compiled = compileResponsiveTable<S, Readonly<Record<string, string>>>(
     input,
     nativeSurface,
-    config,
+    {
+      breakpoints: breakpointConfig.breakpoints,
+      defaultEdge,
+      defaultResponsive,
+      ssrBreakpoint: breakpointConfig.ssrBreakpoint,
+    },
   )
 
-  return useCompiledResponsiveSurface(compiled)
+  return useCompiledResponsiveSurface(compiled, { breakpointConfig })
 }
