@@ -152,7 +152,12 @@ describe("ResponsiveCombobox SSR", () => {
 
   it("renders ResponsiveComboboxDemo cleanly on the server", () => {
     const html = renderToString(<ResponsiveComboboxDemo />)
+    expect(html).toContain("<form")
     expect(html).toContain("Next.js")
+    expect(html).toContain("EU Central (Frankfurt)")
+    expect(html).toContain("Production lock (read-only)")
+    expect(html).toContain("Legacy target (disabled)")
+    expect(html).not.toContain("...")
   })
 })
 
@@ -959,5 +964,133 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(html).not.toMatch(
       /\b(text-left|pr-8|pr-9|right-2|pr-0\.5)\b|-ml-0\.5/,
     )
+  })
+
+  it("cancels escape-key onOpenChange when underlying event reports isComposing or keyCode === 229", () => {
+    const onOpenChange = vi.fn()
+    const holder: {
+      onOpenChange:
+        | ReturnType<typeof useResponsiveOverlay>["actions"]["onOpenChange"]
+        | null
+    } = { onOpenChange: null }
+
+    function Probe() {
+      const overlay = useResponsiveOverlay()
+      holder.onOpenChange = overlay.actions.onOpenChange
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          open={true}
+          onOpenChange={onOpenChange}
+          responsive={{ base: "drawer" }}
+        >
+          <Probe />
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+
+    // WebKit CJK IME gap: isComposing === false, keyCode === 229
+    const webkitImeDetails = createOverlayChangeEventDetails({
+      reason: "escape-key",
+      event: { isComposing: false, keyCode: 229 } as unknown as Event,
+    })
+    holder.onOpenChange?.(false, webkitImeDetails)
+    expect(webkitImeDetails.isCanceled).toBe(true)
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // Standard IME: isComposing === true
+    const composingDetails = createOverlayChangeEventDetails({
+      reason: "escape-key",
+      event: { isComposing: true, keyCode: 27 } as unknown as Event,
+    })
+    holder.onOpenChange?.(false, composingDetails)
+    expect(composingDetails.isCanceled).toBe(true)
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // Normal Escape passes through
+    const normalEscapeDetails = createOverlayChangeEventDetails({
+      reason: "escape-key",
+      event: { isComposing: false, keyCode: 27 } as unknown as Event,
+    })
+    holder.onOpenChange?.(false, normalEscapeDetails)
+    expect(normalEscapeDetails.isCanceled).toBe(false)
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+  })
+
+  it("uses Unicode ellipsis placeholders, coarse 44px classes on native items and icon buttons, and :has(:focus-visible) on Chips", () => {
+    const adaptedHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          responsive={{ base: "drawer" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxChipsInput />
+          </ResponsiveComboboxChips>
+          <ResponsiveComboboxSearch />
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(adaptedHtml).toContain('placeholder="Search…"')
+    expect(adaptedHtml).toContain("Add…")
+    expect(adaptedHtml).not.toContain('placeholder="Search..."')
+    expect(adaptedHtml).not.toContain("Add...")
+
+    const nativeHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          defaultValue="vite"
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxInput showTrigger showClear />
+          <ResponsiveComboboxList>
+            <ResponsiveComboboxItem value="vite">Vite</ResponsiveComboboxItem>
+          </ResponsiveComboboxList>
+        </ResponsiveCombobox>
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          defaultValue={["vite"]}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxChipsInput />
+          </ResponsiveComboboxChips>
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+
+    const itemTag =
+      nativeHtml.match(/<div[^>]*data-slot="combobox-item"[^>]*>/)?.[0] ?? ""
+    expect(itemTag).toContain("any-pointer-coarse:min-h-11")
+
+    const triggerBtnTag =
+      nativeHtml.match(/<button[^>]*aria-label="Toggle options"[^>]*>/)?.[0] ??
+      ""
+    expect(triggerBtnTag).toContain("after:min-h-11")
+    expect(triggerBtnTag).toContain("after:min-w-11")
+    expect(triggerBtnTag).toContain(
+      "any-pointer-coarse:after:content-[&#x27;&#x27;]",
+    )
+
+    const clearBtnTag =
+      nativeHtml.match(/<button[^>]*data-slot="combobox-clear"[^>]*>/)?.[0] ??
+      ""
+    expect(clearBtnTag).toContain("after:min-h-11")
+    expect(clearBtnTag).toContain("after:min-w-11")
+    expect(clearBtnTag).toContain(
+      "any-pointer-coarse:after:content-[&#x27;&#x27;]",
+    )
+
+    const chipsTag =
+      nativeHtml.match(/<div[^>]*data-slot="combobox-chips"[^>]*>/)?.[0] ?? ""
+    expect(chipsTag).toContain("has-focus-visible:ring-3")
+    expect(chipsTag).not.toContain("focus-within:ring-3")
   })
 })

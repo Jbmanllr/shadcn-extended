@@ -1177,14 +1177,17 @@ describe("ResponsiveCombobox Wave 0E P0 hardening", () => {
     await nextFrames(2)
     expect(document.querySelector("[data-combobox-content]")).not.toBeNull()
 
-    // Real Escape closes Drawer, and controlled inputValue "vi" is NOT wiped
+    // Real Escape closes Drawer and emits close-time input-clear for controlled inputValue (Native Surface parity)
     await userEvent.keyboard("{Escape}")
     await expect
       .poll(() => document.querySelector("[data-combobox-content]"))
       .toBeNull()
-    expect(
-      drawerView.getByTestId("p0-controlled-query").element().textContent,
-    ).toBe("vi")
+    await expect
+      .poll(
+        () =>
+          drawerView.getByTestId("p0-controlled-query").element().textContent,
+      )
+      .toBe("")
 
     await drawerView.unmount()
 
