@@ -19,7 +19,6 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import {
-  readScrollMetrics,
   resolveScrollContainer,
   subscribeScrollProgress,
   type ResolvedScrollContainer,
@@ -226,13 +225,11 @@ function useStandaloneScrollProgress({
         ? { start: rangeStart, end: rangeEnd }
         : undefined
 
-    const initial = readScrollMetrics(resolved, effectiveRange)
-    onMetricsEvent(initial, true)
     sub.cleanup = subscribeScrollProgress(
       (metrics) => {
         onMetricsEvent(metrics, true)
       },
-      { container: resolved, range: effectiveRange, immediate: false },
+      { container: resolved, range: effectiveRange, immediate: true },
     )
   })
 
@@ -554,15 +551,15 @@ function getEdgeProgressPlacementClasses(
   }
   if (position === "fixed") {
     if (edge === "top") {
-      return "fixed inset-x-0 top-0 z-40"
+      return "fixed top-[env(safe-area-inset-top,0px)] right-[env(safe-area-inset-right,0px)] left-[env(safe-area-inset-left,0px)] z-40"
     }
     if (edge === "bottom") {
-      return "fixed inset-x-0 bottom-0 z-40"
+      return "fixed right-[env(safe-area-inset-right,0px)] bottom-[env(safe-area-inset-bottom,0px)] left-[env(safe-area-inset-left,0px)] z-40"
     }
     if (edge === "left") {
-      return "fixed inset-y-0 left-0 z-40"
+      return "fixed top-[env(safe-area-inset-top,0px)] bottom-[env(safe-area-inset-bottom,0px)] left-[env(safe-area-inset-left,0px)] z-40"
     }
-    return "fixed inset-y-0 right-0 z-40"
+    return "fixed top-[env(safe-area-inset-top,0px)] right-[env(safe-area-inset-right,0px)] bottom-[env(safe-area-inset-bottom,0px)] z-40"
   }
   if (edge === "top") {
     return "sticky top-0 z-40 w-full"
@@ -626,10 +623,7 @@ export function ScrollProgressBar({
     ? BAR_VERTICAL_SIZE_CLASSES[size]
     : BAR_HORIZONTAL_SIZE_CLASSES[size]
 
-  const state = useMemo<ScrollProgressBarState>(
-    () => ({ edge, orientation, position, size }),
-    [edge, orientation, position, size],
-  )
+  const state: ScrollProgressBarState = { edge, orientation, position, size }
 
   const refs = ref !== undefined ? [setRootElement, ref] : setRootElement
 
@@ -712,6 +706,9 @@ const RING_SIZE_CLASSES: Readonly<Record<ScrollProgressRingSize, string>> =
     lg: "size-14 text-sm",
   })
 
+const RING_INTERACTIVE_TOUCH_CLASS =
+  "touch-manipulation pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 pointer-coarse:after:content-['']"
+
 const RING_PLACEMENT_CLASSES: Readonly<
   Record<ScrollProgressRingPlacement, string>
 > = Object.freeze({
@@ -781,13 +778,11 @@ export function ScrollProgressRing({
       applyVisual,
     })
 
-  const clampedStroke = Math.min(6, Math.max(1, strokeWidth))
+  const normalizedStroke = Number.isFinite(strokeWidth) ? strokeWidth : 3
+  const clampedStroke = Math.min(6, Math.max(1, normalizedStroke))
   const radius = 20 - clampedStroke / 2
 
-  const state = useMemo<ScrollProgressRingState>(
-    () => ({ size, placement }),
-    [placement, size],
-  )
+  const state: ScrollProgressRingState = { size, placement }
 
   const refs = ref !== undefined ? [setRootElement, ref] : setRootElement
   const effectiveRender =
@@ -812,7 +807,10 @@ export function ScrollProgressRing({
       className: cn(
         "inline-flex shrink-0 items-center justify-center rounded-full bg-background/80 font-medium text-foreground shadow-sm backdrop-blur-md contrast-more:bg-background contrast-more:backdrop-blur-none forced-colors:backdrop-blur-none [@media(prefers-reduced-transparency:reduce)]:bg-background [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none",
         isInteractive
-          ? "cursor-pointer transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          ? cn(
+              "cursor-pointer transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              RING_INTERACTIVE_TOUCH_CLASS,
+            )
           : "pointer-events-none",
         RING_SIZE_CLASSES[size],
         RING_PLACEMENT_CLASSES[placement],
@@ -938,11 +936,16 @@ export function ScrollProgressSegments({
   ref,
   ...props
 }: ScrollProgressSegmentsProps) {
-  const segmentCount = Math.min(24, Math.max(2, Math.round(rawSegments)))
+  const normalizedSegments = Number.isFinite(rawSegments) ? rawSegments : 5
+  const segmentCount = Math.min(24, Math.max(2, Math.round(normalizedSegments)))
   const orientation = getEdgeOrientation(edge)
   const position = resolveDefaultPosition(edge, positionProp)
   const isVertical = orientation === "vertical"
   const segmentNodesRef = useRef<HTMLElement[]>([])
+  const segmentCacheRef = useRef<{
+    root: HTMLDivElement | null
+    count: number
+  }>({ root: null, count: 0 })
 
   const applyVisual = useCallback(
     (progress: number) => {
@@ -959,17 +962,28 @@ export function ScrollProgressSegments({
     [isVertical, segmentCount],
   )
 
-  const refreshSegmentNodes = useCallback((root: HTMLDivElement | null) => {
-    if (root === null) {
-      segmentNodesRef.current = []
-      return
-    }
-    segmentNodesRef.current = Array.from(
-      root.querySelectorAll<HTMLElement>(
-        '[data-slot="scroll-progress-segment-indicator"]',
-      ),
-    )
-  }, [])
+  const refreshSegmentNodes = useCallback(
+    (root: HTMLDivElement | null) => {
+      if (root === null) {
+        segmentCacheRef.current = { root: null, count: 0 }
+        segmentNodesRef.current = []
+        return
+      }
+      if (
+        segmentCacheRef.current.root === root &&
+        segmentCacheRef.current.count === segmentCount
+      ) {
+        return
+      }
+      segmentCacheRef.current = { root, count: segmentCount }
+      segmentNodesRef.current = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          '[data-slot="scroll-progress-segment-indicator"]',
+        ),
+      )
+    },
+    [segmentCount],
+  )
 
   const { setRootElement, progressbarProps } = useScrollProgressTarget({
     role,
@@ -981,10 +995,13 @@ export function ScrollProgressSegments({
     onRootChange: refreshSegmentNodes,
   })
 
-  const state = useMemo<ScrollProgressSegmentsState>(
-    () => ({ edge, orientation, position, size, segments: segmentCount }),
-    [edge, orientation, position, segmentCount, size],
-  )
+  const state: ScrollProgressSegmentsState = {
+    edge,
+    orientation,
+    position,
+    size,
+    segments: segmentCount,
+  }
 
   const segmentIndices = useMemo(
     () => Array.from({ length: segmentCount }, (_, idx) => idx),
@@ -1079,6 +1096,7 @@ export function ScrollProgressValue({
   ...props
 }: ScrollProgressValueProps) {
   const insideProgressbar = use(ScrollProgressInsideProgressbarContext)
+  const [initialText] = useState(() => format(0))
   const spanRef = useRef<HTMLSpanElement | null>(null)
   const lastTextRef = useRef<string>("")
   const formatRef = useRef(format)
@@ -1128,7 +1146,7 @@ export function ScrollProgressValue({
       "aria-hidden": ariaHiddenProp ?? (insideProgressbar ? true : undefined),
       className: cn("font-mono tabular-nums", className),
       ...props,
-      children: format(0),
+      children: initialText,
     },
   })
 }
