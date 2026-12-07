@@ -6,6 +6,7 @@
  */
 
 import {
+  getLruMapEntry,
   MAX_FORMATTER_CACHE_SIZE,
   setBoundedMapEntry,
 } from "./_internal/cache.js"
@@ -202,10 +203,8 @@ function warnDevOnce(key: string, message: string): void {
 function getOrCreateTimeZoneFormatter(
   timeZone: string,
 ): Intl.DateTimeFormat | null {
-  if (wallPartsFormatterCache.has(timeZone)) {
-    const cached = wallPartsFormatterCache.get(timeZone) ?? null
-    wallPartsFormatterCache.delete(timeZone)
-    wallPartsFormatterCache.set(timeZone, cached)
+  const cached = getLruMapEntry(wallPartsFormatterCache, timeZone)
+  if (cached !== undefined) {
     return cached
   }
 
@@ -769,10 +768,8 @@ function getDstEnvelopeForDay(
     cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone}`
   }
 
-  const cached = dstDayEnvelopeCache.get(cacheKey)
+  const cached = getLruMapEntry(dstDayEnvelopeCache, cacheKey)
   if (cached !== undefined) {
-    dstDayEnvelopeCache.delete(cacheKey)
-    dstDayEnvelopeCache.set(cacheKey, cached)
     return cached
   }
 

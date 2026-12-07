@@ -1031,6 +1031,11 @@ export function evaluateTimeRangeSlotState(params: {
           )
         : false)
 
+  const durationSeconds =
+    fromParts !== null && (mode === "to" || mode === "standalone")
+      ? computeValidatedTimeRangeDuration(rules, fromParts, parts, true)
+      : null
+
   let derivedDisabled = false
   if (mode === "from") {
     derivedDisabled = isRangeDisabled(parts, value)
@@ -1041,29 +1046,10 @@ export function evaluateTimeRangeSlotState(params: {
     if (!hasOpenStartOnly) {
       derivedDisabled = isRangeDisabled(parts, value)
     } else if (value !== fromVal) {
-      const clickedBeforeFrom = rules.baseGrid.isOvernight
-        ? (offsetInWindow(rules.baseGrid, parts) ?? -1) <
-          (offsetInWindow(rules.baseGrid, fromParts) ?? -1)
-        : timePartsToSeconds(parts) < timePartsToSeconds(fromParts)
-      if (clickedBeforeFrom) {
-        const canOvernight =
-          !rules.baseGrid.isOvernight &&
-          rules.effectiveAllowOvernight &&
-          computeValidatedTimeRangeDuration(rules, fromParts, parts, true) !==
-            null
-        derivedDisabled = !canOvernight && isRangeDisabled(parts, value)
-      } else {
-        derivedDisabled =
-          computeValidatedTimeRangeDuration(rules, fromParts, parts, true) ===
-            null && isRangeDisabled(parts, value)
-      }
+      derivedDisabled =
+        durationSeconds === null && isRangeDisabled(parts, value)
     }
   }
-
-  const durationSeconds =
-    fromParts !== null && (mode === "to" || mode === "standalone")
-      ? computeValidatedTimeRangeDuration(rules, fromParts, parts, true)
-      : null
   const selected =
     mode === "from"
       ? isRangeStart
