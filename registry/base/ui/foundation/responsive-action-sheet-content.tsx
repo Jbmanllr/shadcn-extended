@@ -16,6 +16,7 @@ import {
 } from "react"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
+import { DrawerTitle } from "@/components/ui/drawer"
 import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
 import {
   OverlaySlotsProvider,
@@ -23,10 +24,11 @@ import {
   ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayFooter,
   ResponsiveAdaptedOverlayHeader,
-  ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveSheetContentShell,
+  resolveEmptyStateClassName,
+  resolveOverlayShowCloseButton,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useOptionalResponsiveOverlayOpen,
@@ -35,14 +37,16 @@ import {
   useOverlaySlotActions,
   useOverlaySlotElements,
   useSyncedRenderElementId,
-  useTitleRegistry,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
+import { SheetTitle } from "@/components/ui/sheet"
 import {
   renderInOptionalSlot,
-  useSlotRegistrationCounter,
+  useSyncedFallbackRender,
+  useTitleRegistryStore,
 } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   getResolvedSurfaceEdge,
   resolveSurfaceEdge,
@@ -63,6 +67,15 @@ import {
 const ActionSheetInsideHeaderContext = createContext<boolean>(false)
 const ActionSheetInsideFooterContext = createContext<boolean>(false)
 
+const DRAWER_ACTION_SHEET_TRAILING_CLASS =
+  "[&:not(:has(>[data-slot=action-sheet-trailing-slot]_[data-action-sheet-trailing]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list]]:pb-4"
+
+const DRAWER_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS =
+  "[&:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list]]:pt-12"
+
+const SHEET_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS =
+  "[&>[data-slot=drilldown-root]:not(:has(>[data-slot=action-sheet-leading-slot]_[data-action-sheet-leading]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list]]:pt-12"
+
 export interface ActionSheetPopupState {
   readonly open: boolean
   readonly transitionStatus: DrawerPrimitive.Popup.State["transitionStatus"]
@@ -77,7 +90,8 @@ export interface ActionSheetSurfaceContentProps extends Omit<
   readonly edge?: EdgeDirection | undefined
   readonly open?: boolean | undefined
   readonly modal?: OverlayModalMode | undefined
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
   readonly closeIcon?: ReactNode | undefined
   readonly defaultAriaLabel?: string | undefined
   readonly loopFocus?: boolean | undefined
@@ -105,7 +119,7 @@ export function ActionSheetSurfaceContent({
   edge: edgeProp,
   open: openProp,
   modal: modalProp,
-  showCloseButton = true,
+  showCloseButton,
   closeIcon,
   defaultAriaLabel = "Menu",
   loopFocus: loopFocusProp,
@@ -133,12 +147,15 @@ export function ActionSheetSurfaceContent({
   const resolvedModal = modalProp ?? overlaySurface?.modal ?? true
   const resolvedLoopFocus =
     loopFocusProp ?? menuContext?.state.loopFocus ?? true
+  const resolvedShowCloseButton = resolveOverlayShowCloseButton(
+    showCloseButton,
+    resolvedSurface,
+  )
 
-  const titleRegistry = useTitleRegistry()
-  const { count: leadingCount, register: registerLeading } =
-    useSlotRegistrationCounter()
-  const { count: trailingCount, register: registerTrailing } =
-    useSlotRegistrationCounter()
+  const titleStore = useTitleRegistryStore()
+  const popupRef = useRef<HTMLDivElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const mergedPopupRef = useMergedRefs<HTMLDivElement>(popupRef, ref)
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
   const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
 
@@ -147,17 +164,57 @@ export function ActionSheetSurfaceContent({
       ? defaultAriaLabel
       : undefined
 
-  let resolvedPopupAriaLabel: string | undefined = ariaLabel
-  if (
-    resolvedPopupAriaLabel === undefined &&
-    ariaLabelledBy === undefined &&
-    !titleRegistry.hasMountedTitle
-  ) {
-    resolvedPopupAriaLabel = fallbackAriaLabel
-  }
+  useIsomorphicLayoutEffect(() => {
+    const syncTitleAria = () => {
+      const snapshot = titleStore.getSnapshot()
+      const popup = popupRef.current
+      if (
+        popup !== null &&
+        ariaLabel === undefined &&
+        ariaLabelledBy === undefined
+      ) {
+        if (snapshot.hasMountedTitle || fallbackAriaLabel === undefined) {
+          popup.removeAttribute("aria-label")
+        } else {
+          popup.setAttribute("aria-label", fallbackAriaLabel)
+        }
+      }
+      const list = listRef.current
+      if (
+        list !== null &&
+        ariaLabel === undefined &&
+        ariaLabelledBy === undefined
+      ) {
+        if (snapshot.titleId !== null) {
+          list.setAttribute("aria-labelledby", snapshot.titleId)
+          list.removeAttribute("aria-label")
+        } else {
+          list.removeAttribute("aria-labelledby")
+          if (fallbackAriaLabel !== undefined) {
+            list.setAttribute("aria-label", fallbackAriaLabel)
+          } else {
+            list.removeAttribute("aria-label")
+          }
+        }
+      }
+    }
+
+    syncTitleAria()
+    return titleStore.subscribe(syncTitleAria)
+  }, [
+    ariaLabel,
+    ariaLabelledBy,
+    fallbackAriaLabel,
+    resolvedOpen,
+    resolvedSurface,
+    titleStore,
+  ])
+
+  const initialPopupAriaLabel =
+    ariaLabel ?? (ariaLabelledBy === undefined ? fallbackAriaLabel : undefined)
   const popupAriaProps = {
-    ...(resolvedPopupAriaLabel !== undefined
-      ? { "aria-label": resolvedPopupAriaLabel }
+    ...(initialPopupAriaLabel !== undefined
+      ? { "aria-label": initialPopupAriaLabel }
       : {}),
     ...(ariaLabelledBy !== undefined
       ? { "aria-labelledby": ariaLabelledBy }
@@ -175,8 +232,6 @@ export function ActionSheetSurfaceContent({
     }
   } else if (ariaLabel !== undefined) {
     listAriaProps = { "aria-label": ariaLabel }
-  } else if (titleRegistry.titleId !== null) {
-    listAriaProps = { "aria-labelledby": titleRegistry.titleId }
   } else if (fallbackAriaLabel !== undefined) {
     listAriaProps = { "aria-label": fallbackAriaLabel }
   }
@@ -202,18 +257,23 @@ export function ActionSheetSurfaceContent({
       <OverlaySlotsProvider
         leadingSlot={leadingSlot}
         trailingSlot={trailingSlot}
-        showCloseButton={showCloseButton}
-        registerTitle={titleRegistry.registerTitle}
-        registerLeading={registerLeading}
-        registerTrailing={registerTrailing}
+        showCloseButton={resolvedShowCloseButton}
+        registerTitle={titleStore.registerTitle}
       >
         <ResponsiveDrawerContentShell
-          ref={ref}
+          ref={mergedPopupRef}
           edge={resolvedEdge}
           open={resolvedOpen}
+          showCloseButton={resolvedShowCloseButton}
+          closeIcon={closeIcon}
           componentName={componentName}
           warnMissingAccessibleName={false}
           innerDataSlot={innerDataSlot}
+          innerClassName={cn(
+            DRAWER_ACTION_SHEET_TRAILING_CLASS,
+            resolvedShowCloseButton &&
+              DRAWER_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS,
+          )}
           initialFocus={initialFocus}
           finalFocus={finalFocus}
           className={className}
@@ -225,9 +285,10 @@ export function ActionSheetSurfaceContent({
           {leadingSlotNode}
           <ResponsiveOverlayBody dataSlot={bodyDataSlot}>
             <ActionSheetList
+              ref={listRef}
               loopFocus={resolvedLoopFocus}
               {...listAriaProps}
-              className={cn("p-2", trailingCount === 0 && "pb-4")}
+              className="p-2"
             >
               {children}
             </ActionSheetList>
@@ -238,22 +299,18 @@ export function ActionSheetSurfaceContent({
     )
   }
 
-  const needsSheetCloseClearance = leadingCount === 0 && showCloseButton
-
   return (
     <OverlaySlotsProvider
       leadingSlot={leadingSlot}
       trailingSlot={trailingSlot}
-      showCloseButton={showCloseButton}
-      registerTitle={titleRegistry.registerTitle}
-      registerLeading={registerLeading}
-      registerTrailing={registerTrailing}
+      showCloseButton={resolvedShowCloseButton}
+      registerTitle={titleStore.registerTitle}
     >
       <ResponsiveSheetContentShell
-        ref={ref}
+        ref={mergedPopupRef}
         edge={resolvedEdge}
         modal={resolvedModal}
-        showCloseButton={showCloseButton}
+        showCloseButton={resolvedShowCloseButton}
         closeIcon={closeIcon}
         open={resolvedOpen}
         componentName={componentName}
@@ -267,13 +324,20 @@ export function ActionSheetSurfaceContent({
         {...popupAriaProps}
         {...props}
       >
-        <DrilldownProvider>
+        <DrilldownProvider
+          className={
+            resolvedShowCloseButton
+              ? SHEET_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS
+              : undefined
+          }
+        >
           {leadingSlotNode}
           <ResponsiveOverlayBody dataSlot={bodyDataSlot}>
             <ActionSheetList
+              ref={listRef}
               loopFocus={resolvedLoopFocus}
               {...listAriaProps}
-              className={cn("p-2", needsSheetCloseClearance && "pt-12")}
+              className="p-2"
             >
               {children}
             </ActionSheetList>
@@ -292,7 +356,7 @@ function useResolvedActionSheetChromeSurface(
   readonly surface: "drawer" | "sheet"
   readonly edge: EdgeDirection
 } {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const menuContext = useOptionalResponsiveMenuStable()
   const overlaySurface = useOptionalResponsiveOverlaySurface()
 
@@ -344,7 +408,7 @@ export function ActionSheetHeader({
   const clearCloseButton =
     surface === "sheet"
       ? (clearSheetCloseButtonProp ?? slotShowClose ?? true)
-      : false
+      : (clearSheetCloseButtonProp ?? slotShowClose ?? undefined)
 
   const content = (
     <ActionSheetInsideHeaderContext value={true}>
@@ -352,6 +416,7 @@ export function ActionSheetHeader({
         surface={surface}
         edge={edge}
         clearCloseButton={clearCloseButton}
+        data-action-sheet-leading=""
         className={className}
         {...props}
       >
@@ -405,6 +470,16 @@ export function ActionSheetTitle({
     ready: canRender,
   })
   const mergedRef = useMergedRefs<HTMLHeadingElement>(localRef, syncedRef)
+  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
+  const resolvedClassName = resolveEmptyStateClassName(className)
+  const isStandaloneVisuallyHidden =
+    !insideHeader &&
+    isVisuallyHiddenActionSheetChrome(
+      null,
+      resolvedClassName,
+      props.hidden,
+      render,
+    )
 
   useIsomorphicLayoutEffect(() => {
     if (registerTitle === undefined) {
@@ -414,26 +489,34 @@ export function ActionSheetTitle({
   }, [registerTitle, syncedId])
 
   useIsomorphicLayoutEffect(() => {
-    if (
-      insideHeader ||
-      registerLeading === undefined ||
-      isVisuallyHiddenActionSheetChrome(
-        localRef.current,
-        className,
-        props.hidden,
-        render,
-      )
-    ) {
+    if (insideHeader || !canRender) {
+      return
+    }
+    const element = localRef.current
+    const hiddenChrome = isVisuallyHiddenActionSheetChrome(
+      element,
+      resolvedClassName,
+      props.hidden,
+      render,
+    )
+    if (element !== null) {
+      if (hiddenChrome) {
+        element.removeAttribute("data-action-sheet-leading")
+      } else {
+        element.setAttribute("data-action-sheet-leading", "")
+      }
+    }
+    if (registerLeading === undefined || hiddenChrome) {
       return
     }
     return registerLeading()
   }, [
     canRender,
-    className,
     insideHeader,
     props.hidden,
     registerLeading,
     render,
+    resolvedClassName,
   ])
 
   useWarnStandaloneActionSheetChrome(
@@ -441,20 +524,29 @@ export function ActionSheetTitle({
     insideHeader,
     canRender,
     localRef,
-    className,
+    resolvedClassName,
   )
 
-  const content = (
-    <ResponsiveAdaptedOverlayTitle
-      ref={mergedRef}
-      surface={surface}
-      edge={edge}
-      id={fallbackId}
-      render={render}
-      className={className}
-      {...props}
-    />
-  )
+  const leadingAttr =
+    !insideHeader && !isStandaloneVisuallyHidden ? "" : undefined
+  const titleProps = {
+    ref: mergedRef,
+    id: render === undefined ? fallbackId : syncedId,
+    render: effectiveRender,
+    ...(resolvedClassName !== undefined
+      ? { className: resolvedClassName }
+      : {}),
+    "data-surface": surface,
+    "data-edge": edge,
+    "data-action-sheet-leading": leadingAttr,
+    ...props,
+  }
+  const content =
+    surface === "drawer" ? (
+      <DrawerTitle {...titleProps} />
+    ) : (
+      <SheetTitle {...titleProps} />
+    )
 
   return renderInOptionalSlot(
     content,
@@ -489,28 +581,45 @@ export function ActionSheetDescription({
   const registerLeading = slotActions?.registerLeading
   const needsSlotPortal = !insideHeader && slotElements !== null
   const canRender = !needsSlotPortal || slotElements.leadingSlot !== null
+  const resolvedClassName = resolveEmptyStateClassName(className)
+  const isStandaloneVisuallyHidden =
+    !insideHeader &&
+    isVisuallyHiddenActionSheetChrome(
+      null,
+      resolvedClassName,
+      props.hidden,
+      render,
+    )
 
   useIsomorphicLayoutEffect(() => {
-    if (
-      insideHeader ||
-      registerLeading === undefined ||
-      isVisuallyHiddenActionSheetChrome(
-        localRef.current,
-        className,
-        props.hidden,
-        render,
-      )
-    ) {
+    if (insideHeader || !canRender) {
+      return
+    }
+    const element = localRef.current
+    const hiddenChrome = isVisuallyHiddenActionSheetChrome(
+      element,
+      resolvedClassName,
+      props.hidden,
+      render,
+    )
+    if (element !== null) {
+      if (hiddenChrome) {
+        element.removeAttribute("data-action-sheet-leading")
+      } else {
+        element.setAttribute("data-action-sheet-leading", "")
+      }
+    }
+    if (registerLeading === undefined || hiddenChrome) {
       return
     }
     return registerLeading()
   }, [
     canRender,
-    className,
     insideHeader,
     props.hidden,
     registerLeading,
     render,
+    resolvedClassName,
   ])
 
   useWarnStandaloneActionSheetChrome(
@@ -518,7 +627,7 @@ export function ActionSheetDescription({
     insideHeader,
     canRender,
     localRef,
-    className,
+    resolvedClassName,
   )
 
   const content = (
@@ -528,6 +637,9 @@ export function ActionSheetDescription({
       edge={edge}
       render={render}
       className={className}
+      data-action-sheet-leading={
+        !insideHeader && !isStandaloneVisuallyHidden ? "" : undefined
+      }
       {...props}
     />
   )
@@ -571,6 +683,7 @@ export function ActionSheetFooter({
       <ResponsiveAdaptedOverlayFooter
         surface={surface}
         edge={edge}
+        data-action-sheet-trailing=""
         className={className}
         {...props}
       >
@@ -617,7 +730,7 @@ export function ActionSheetClose({
   ref,
   ...props
 }: ActionSheetCloseProps) {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const menuContext = useOptionalResponsiveMenuStable()
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const insideHeader = use(ActionSheetInsideHeaderContext)

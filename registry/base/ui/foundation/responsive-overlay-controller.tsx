@@ -579,13 +579,14 @@ export function useResponsiveOverlayController({
       : null
 
   let effectiveOpen: boolean
-  if (isControlled) {
+  if (disabled) {
+    effectiveOpen = false
+  } else if (isControlled) {
     effectiveOpen = openProp
   } else if (handle !== undefined) {
-    effectiveOpen =
-      disabled || suppressHandleOpenUntilClose
-        ? false
-        : uncontrolledHandleState.open || isPendingDefaultOpen
+    effectiveOpen = suppressHandleOpenUntilClose
+      ? false
+      : uncontrolledHandleState.open || isPendingDefaultOpen
   } else {
     effectiveOpen = uncontrolledOpen
   }
@@ -830,7 +831,7 @@ export function useResponsiveOverlayController({
       clearPendingControlledOpen()
       return
     }
-    if (openProp) {
+    if (openProp && !disabled) {
       const pending = pendingControlledOpenRef.current
       if (pending !== null) {
         clearPendingControlledOpen()
@@ -851,7 +852,7 @@ export function useResponsiveOverlayController({
     } else {
       handle?.syncState({ open: false })
     }
-  }, [clearPendingControlledOpen, handle, isControlled, openProp])
+  }, [clearPendingControlledOpen, disabled, handle, isControlled, openProp])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: ResponsiveOverlayChangeEventDetails) => {

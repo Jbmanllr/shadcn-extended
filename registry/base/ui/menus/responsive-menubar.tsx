@@ -106,6 +106,7 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import { useSlotRegistrationCounter } from "@/lib/react-utils"
 import type {
@@ -560,7 +561,9 @@ export interface ResponsiveMenubarProps<
   readonly actionsRef?: RefObject<ResponsiveMenubarActions | null> | undefined
   readonly modal?: ResponsiveModalProp<ResponsiveMenubarSurface> | undefined
   readonly menuLabel?: string | undefined
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly className?: string | undefined
   readonly overlayClassName?: string | undefined
   readonly drawerProps?: ResponsiveMenubarDrawerProps | undefined
@@ -581,7 +584,8 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   loopFocus = true,
   orientation,
   menuLabel = "Menu",
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   className,
   overlayClassName,
   style,
@@ -785,6 +789,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
     <ActionSheetSurfaceContent
       ref={popupRef}
       showCloseButton={showCloseButton}
+      closeIcon={closeIcon}
       defaultAriaLabel={hasMenuLabel ? trimmedMenuLabel : undefined}
       loopFocus={loopFocus}
       componentName="ResponsiveMenubar"
@@ -983,7 +988,10 @@ export function ResponsiveMenubarMenu({
         defaultOpen={defaultOpen}
         disabled={effectiveDisabled}
         loopFocus={effectiveLoopFocus}
+        closeParentOnEsc={closeParentOnEsc}
         onOpenChange={onOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={actionsRef}
       >
         {children}
       </ActionSheetSub>
@@ -1189,6 +1197,7 @@ export function ResponsiveMenubarContent({
 
 const menubarParts = createResponsiveMenuParts({
   nativeSurface: "menubar",
+  displayNamePrefix: "ResponsiveMenubar",
   primitives: {
     Portal: MenubarPortal,
     Group: MenubarGroup,

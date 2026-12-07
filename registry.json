@@ -1154,8 +1154,10 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "button",
         "drawer",
         "separator",
+        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-drilldown",
         "Jbmanllr/shadcn-extended/responsive-engine",

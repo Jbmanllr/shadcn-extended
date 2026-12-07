@@ -91,6 +91,7 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
@@ -1326,7 +1327,9 @@ export interface ResponsiveContextMenuContentProps
     Omit<ComponentProps<"div">, "className" | "style" | "ref">,
     ResponsiveContextMenuPositioningProps {
   readonly ref?: Ref<HTMLDivElement> | undefined
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly defaultAriaLabel?: string | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus
@@ -1343,6 +1346,7 @@ export interface ResponsiveContextMenuContentProps
 
 function ResponsiveContextMenuFallbackContent({
   showCloseButton,
+  closeIcon,
   defaultAriaLabel,
   initialFocus,
   finalFocus,
@@ -1397,6 +1401,7 @@ function ResponsiveContextMenuFallbackContent({
         open={fallbackOpen}
         modal={internalState.fallbackModal}
         showCloseButton={showCloseButton}
+        closeIcon={closeIcon}
         defaultAriaLabel={defaultAriaLabel}
         componentName="ResponsiveContextMenu"
         innerDataSlot="responsive-context-menu-inner"
@@ -1429,7 +1434,8 @@ export function ResponsiveContextMenuContent({
   alignOffset = 4,
   side = "right",
   sideOffset = 0,
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   defaultAriaLabel,
   initialFocus,
   finalFocus,
@@ -1486,6 +1492,7 @@ export function ResponsiveContextMenuContent({
       <ResponsiveContextMenuFallbackContent
         ref={ref}
         showCloseButton={showCloseButton}
+        closeIcon={closeIcon}
         defaultAriaLabel={defaultAriaLabel}
         initialFocus={initialFocus}
         finalFocus={finalFocus}
@@ -1505,6 +1512,7 @@ export function ResponsiveContextMenuContent({
     <ActionSheetSurfaceContent
       ref={ref}
       showCloseButton={showCloseButton}
+      closeIcon={closeIcon}
       defaultAriaLabel={defaultAriaLabel}
       componentName="ResponsiveContextMenu"
       innerDataSlot="responsive-context-menu-inner"
@@ -1534,6 +1542,7 @@ function useIsNativeContextMenu(): boolean {
 
 const contextMenuParts = createResponsiveMenuParts({
   nativeSurface: "context-menu",
+  displayNamePrefix: "ResponsiveContextMenu",
   useIsNative: useIsNativeContextMenu,
   defaultSubContentAlignOffset: 4,
   nativeSubContentClassName: "shadow-lg",

@@ -3,6 +3,7 @@
 import {
   createContext,
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -51,7 +52,7 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { isEditableEventTarget, isRtlElement } from "@/lib/dom-utils"
 import { useRequiredContext } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   resolveSurfaceEdge,
   toDrawerSwipeDirection,
@@ -59,6 +60,7 @@ import {
   type EdgeDirection,
   type OverlayModalMode,
 } from "@/lib/responsive-engine"
+import { NOOP } from "@/lib/runtime-primitives"
 import {
   getEnabledMenuItems,
   useMenuSurfaceAttrs,
@@ -153,6 +155,7 @@ export interface ResponsiveAdaptedMenuRootProps<
   readonly modal?: OverlayModalMode | undefined
   readonly swipeDirection?: DrawerSwipeDirection | undefined
   readonly loopFocus?: boolean | undefined
+  readonly closeParentOnEsc?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly closeAll?: (() => boolean | void) | undefined
   readonly drilldownController: DrilldownController
@@ -199,6 +202,7 @@ export function ResponsiveAdaptedMenuRoot<
   modal,
   swipeDirection,
   loopFocus,
+  closeParentOnEsc,
   disabled,
   closeAll,
   drilldownController,
@@ -226,6 +230,7 @@ export function ResponsiveAdaptedMenuRoot<
         open={open}
         isOpenControlled={isOpenControlled}
         loopFocus={loopFocus}
+        closeParentOnEsc={closeParentOnEsc}
         disabled={disabled}
         closeAll={closeAll}
         drilldownController={drilldownController}
@@ -322,6 +327,8 @@ interface ActionSheetSubActionsValue {
   readonly setCapturedTitle: (title: string) => void
   readonly setTriggerElement: (element: HTMLElement | null) => void
   readonly getTriggerElement: () => HTMLElement | null
+  readonly closingAllRef: RefObject<boolean>
+  readonly markClosingAll: () => void
   readonly openSub: (
     capturedLabel: string,
     triggerElement: HTMLElement | null,
@@ -335,6 +342,7 @@ interface ActionSheetSubMetaValue {
   readonly surface: "drawer" | "sheet"
   readonly edge: EdgeDirection
   readonly loopFocus: boolean | undefined
+  readonly closeParentOnEsc: boolean
 }
 
 const ActionSheetSubStateContext =
@@ -376,9 +384,13 @@ export interface ActionSheetSubProps {
   readonly defaultOpen?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly loopFocus?: boolean | undefined
+  readonly closeParentOnEsc?: boolean | undefined
   readonly onOpenChange?:
     | ((open: boolean, eventDetails: ActionSheetSubChangeEventDetails) => void)
     | undefined
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly actionsRef?:
+    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
   readonly children: ReactNode
 }
 
@@ -389,14 +401,19 @@ export function ActionSheetSub({
   defaultOpen = false,
   disabled = false,
   loopFocus,
+  closeParentOnEsc: closeParentOnEscProp,
   onOpenChange,
+  onOpenChangeComplete,
+  actionsRef,
   children,
 }: ActionSheetSubProps) {
-  const { defaultEdge } = useResponsiveConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
   const menuContext = useOptionalResponsiveMenuStable()
   const drilldownStore = useOptionalDrilldownStore()
   const generatedId = useId()
   const subId = idProp ?? generatedId
+  const resolvedCloseParentOnEsc =
+    closeParentOnEscProp ?? menuContext?.state.closeParentOnEsc ?? false
 
   const resolvedSurface: "drawer" | "sheet" =
     menuContext?.state.surface === "sheet" ||
@@ -434,21 +451,52 @@ export function ActionSheetSub({
   const [uncontrolledDrawerOpen, setUncontrolledDrawerOpen] = useState<boolean>(
     () => defaultOpen && !disabled,
   )
-  const [sheetDefaultDismissed, setSheetDefaultDismissed] =
-    useState<boolean>(false)
+  const [sheetDefaultDismissed, setSheetDefaultDismissed] = useState<boolean>(
+    () => disabled,
+  )
+  const [prevDisabled, setPrevDisabled] = useState<boolean>(disabled)
+  if (prevDisabled !== disabled) {
+    setPrevDisabled(disabled)
+    if (disabled && !isControlled) {
+      if (uncontrolledDrawerOpen) {
+        setUncontrolledDrawerOpen(false)
+      }
+      if (!sheetDefaultDismissed) {
+        setSheetDefaultDismissed(true)
+      }
+    }
+  }
   const drawerOpen = isControlled ? openProp : uncontrolledDrawerOpen
 
   const [capturedTitle, setCapturedTitle] = useState<string>("")
   const triggerElementRef = useRef<HTMLElement | null>(null)
+  const closingAllRef = useRef(false)
   const onOpenChangeRef = useRef(onOpenChange)
+  const onOpenChangeCompleteRef = useRef(onOpenChangeComplete)
   const titleRef = useRef(title)
   const capturedTitleRef = useRef(capturedTitle)
+  const closeAllRef = useRef(menuContext?.actions.closeAll)
+  const closeParentOnEscRef = useRef(resolvedCloseParentOnEsc)
 
   useIsomorphicLayoutEffect(() => {
     onOpenChangeRef.current = onOpenChange
+    onOpenChangeCompleteRef.current = onOpenChangeComplete
     titleRef.current = title
     capturedTitleRef.current = capturedTitle
-  }, [capturedTitle, onOpenChange, title])
+    closeAllRef.current = menuContext?.actions.closeAll
+    closeParentOnEscRef.current = resolvedCloseParentOnEsc
+  }, [
+    capturedTitle,
+    menuContext?.actions.closeAll,
+    onOpenChange,
+    onOpenChangeComplete,
+    resolvedCloseParentOnEsc,
+    title,
+  ])
+
+  const markClosingAll = useCallback(() => {
+    closingAllRef.current = true
+  }, [])
 
   const drilldownSetTrigger = drilldownStore?.meta.setTriggerElement
   const drilldownPush = drilldownStore?.actions.push
@@ -471,9 +519,25 @@ export function ActionSheetSub({
         eventDetails.cancel()
         return
       }
+      if (nextOpen) {
+        closingAllRef.current = false
+      }
       onOpenChangeRef.current?.(nextOpen, eventDetails)
       if (eventDetails.isCanceled) {
         return
+      }
+      if (
+        !nextOpen &&
+        closeParentOnEscRef.current &&
+        (eventDetails.reason === "escape-key" ||
+          eventDetails.reason === "close-watcher")
+      ) {
+        const closedRoot = closeAllRef.current?.()
+        if (closedRoot === false) {
+          eventDetails.cancel()
+          return
+        }
+        closingAllRef.current = true
       }
       if (!isControlled) {
         setUncontrolledDrawerOpen(nextOpen)
@@ -481,6 +545,13 @@ export function ActionSheetSub({
     },
     [disabled, isControlled],
   )
+
+  const handleDrawerOpenChangeComplete = useCallback((nextOpen: boolean) => {
+    if (!nextOpen) {
+      closingAllRef.current = false
+    }
+    onOpenChangeCompleteRef.current?.(nextOpen)
+  }, [])
 
   const resolveSheetEntryTitle = useCallback((fallbackLabel?: string) => {
     const currentTitle = titleRef.current
@@ -530,8 +601,15 @@ export function ActionSheetSub({
           closeDetails as ActionSheetSubChangeEventDetails,
         )
       },
-      onAfterClose: () => {
+      onAfterClose: (closeDetails: ResponsiveOverlayChangeEventDetails) => {
         setSheetDefaultDismissed(true)
+        if (
+          closeParentOnEscRef.current &&
+          (closeDetails.reason === "escape-key" ||
+            closeDetails.reason === "close-watcher")
+        ) {
+          closeAllRef.current?.()
+        }
       },
     })
   }, [
@@ -545,6 +623,18 @@ export function ActionSheetSub({
     sheetInPath,
     subId,
   ])
+
+  useIsomorphicLayoutEffect(() => {
+    if (
+      resolvedSurface !== "sheet" ||
+      drilldownRemove === undefined ||
+      !disabled ||
+      !sheetInPath
+    ) {
+      return
+    }
+    drilldownRemove(subId, { notify: false })
+  }, [disabled, drilldownRemove, resolvedSurface, sheetInPath, subId])
 
   useIsomorphicLayoutEffect(() => {
     if (
@@ -567,7 +657,7 @@ export function ActionSheetSub({
           )
         },
       })
-    } else if ((!openProp || disabled) && sheetInPath) {
+    } else if (!openProp && sheetInPath) {
       drilldownRemove(subId, { notify: false })
     }
   }, [
@@ -591,6 +681,7 @@ export function ActionSheetSub({
       if (disabled) {
         return
       }
+      closingAllRef.current = false
       const eventDetails = createOverlayChangeEventDetails({
         reason: "trigger-press",
         event: nativeEvent,
@@ -617,8 +708,15 @@ export function ActionSheetSub({
               closeDetails as ActionSheetSubChangeEventDetails,
             )
           },
-          onAfterClose: () => {
+          onAfterClose: (closeDetails: ResponsiveOverlayChangeEventDetails) => {
             setSheetDefaultDismissed(true)
+            if (
+              closeParentOnEscRef.current &&
+              (closeDetails.reason === "escape-key" ||
+                closeDetails.reason === "close-watcher")
+            ) {
+              closeAllRef.current?.()
+            }
           },
         })
         return
@@ -645,24 +743,72 @@ export function ActionSheetSub({
           onOpenChangeRef.current?.(false, closeDetails)
           return
         }
-        drilldownPop?.(closeDetails)
+        if (sheetIsActive) {
+          drilldownPop?.(closeDetails)
+        } else if (sheetInPath) {
+          drilldownRemove?.(subId)
+        }
         return
       }
       handleDrawerOpenChange(false, closeDetails)
     },
-    [drilldownPop, handleDrawerOpenChange, isControlled, resolvedSurface],
+    [
+      drilldownPop,
+      drilldownRemove,
+      handleDrawerOpenChange,
+      isControlled,
+      resolvedSurface,
+      sheetInPath,
+      sheetIsActive,
+      subId,
+    ],
   )
 
   let subOpen: boolean
   let subIsActive: boolean
   if (resolvedSurface === "sheet") {
-    const allowed = !isControlled || (Boolean(openProp) && !disabled)
+    const allowed = !disabled && (!isControlled || Boolean(openProp))
     subOpen = allowed && sheetInPath
     subIsActive = allowed && sheetIsActive
   } else {
     subOpen = drawerOpen && !disabled
     subIsActive = subOpen
   }
+
+  useIsomorphicLayoutEffect(() => {
+    if (resolvedSurface !== "sheet" || actionsRef === undefined) {
+      return
+    }
+    const actions: ResponsiveOverlayPrimitiveActions = {
+      unmount: NOOP,
+      close() {
+        closeSub(
+          createOverlayChangeEventDetails({ reason: "imperative-action" }),
+        )
+      },
+    }
+    actionsRef.current = actions
+    return () => {
+      if (actionsRef.current === actions) {
+        actionsRef.current = null
+      }
+    }
+  }, [actionsRef, closeSub, resolvedSurface])
+
+  const prevSheetSubOpenRef = useRef<boolean>(
+    resolvedSurface === "sheet" ? subOpen : false,
+  )
+  useEffect(() => {
+    if (resolvedSurface !== "sheet") {
+      prevSheetSubOpenRef.current = false
+      return
+    }
+    if (prevSheetSubOpenRef.current === subOpen) {
+      return
+    }
+    prevSheetSubOpenRef.current = subOpen
+    onOpenChangeCompleteRef.current?.(subOpen)
+  }, [resolvedSurface, subOpen])
 
   const stateValue = useMemo<ActionSheetSubStateValue>(
     () => ({
@@ -680,10 +826,12 @@ export function ActionSheetSub({
       setCapturedTitle,
       setTriggerElement,
       getTriggerElement,
+      closingAllRef,
+      markClosingAll,
       openSub,
       closeSub,
     }),
-    [closeSub, getTriggerElement, openSub, setTriggerElement],
+    [closeSub, getTriggerElement, markClosingAll, openSub, setTriggerElement],
   )
 
   const metaValue = useMemo<ActionSheetSubMetaValue>(
@@ -692,8 +840,9 @@ export function ActionSheetSub({
       surface: resolvedSurface,
       edge: resolvedEdge,
       loopFocus,
+      closeParentOnEsc: resolvedCloseParentOnEsc,
     }),
-    [loopFocus, resolvedEdge, resolvedSurface, subId],
+    [loopFocus, resolvedCloseParentOnEsc, resolvedEdge, resolvedSurface, subId],
   )
 
   const content =
@@ -701,6 +850,8 @@ export function ActionSheetSub({
       <Drawer
         open={drawerOpen && !disabled}
         onOpenChange={handleDrawerOpenChange}
+        onOpenChangeComplete={handleDrawerOpenChangeComplete}
+        actionsRef={actionsRef}
         swipeDirection={toDrawerSwipeDirection(resolvedEdge)}
       >
         {children}
@@ -851,11 +1002,13 @@ function ActionSheetDrawerSubTriggerRow({
       : {}),
   }
 
+  const resolvedStyle = resolveActionSheetStyle(style, state)
   const mergedProps = mergeProps(
     { "data-slot": "action-sheet-sub-trigger" } as HTMLProps,
     restTriggerProps,
     rowProps,
     consumerProps,
+    resolvedStyle !== undefined ? { style: resolvedStyle } : undefined,
   )
 
   return useRender<ActionSheetSubTriggerState, HTMLElement>({
@@ -867,7 +1020,6 @@ function ActionSheetDrawerSubTriggerRow({
     props: {
       ...mergedProps,
       className: cn(ACTION_SHEET_ROW_BASE_CLASS, className),
-      style: resolveActionSheetStyle(style, state),
       children,
     },
   })
@@ -1060,14 +1212,6 @@ export function ActionSheetSubContent({
   const drilldownStore = useOptionalDrilldownStore()
   const titleId = useId()
 
-  const closingAllRef = useRef(false)
-
-  useIsomorphicLayoutEffect(() => {
-    if (subState.open) {
-      closingAllRef.current = false
-    }
-  }, [subState.open])
-
   const flushPendingPopFocus = drilldownStore?.meta.flushPendingPopFocus
   useIsomorphicLayoutEffect(() => {
     if (subState.isActive) {
@@ -1078,8 +1222,14 @@ export function ActionSheetSubContent({
   const parentCloseAll = menuContext?.actions.closeAll
   const isOpenControlled = menuContext?.state.isOpenControlled ?? false
   const drilldownReset = drilldownStore?.actions.reset
-  const { closeSub, getTriggerElement } = subActions
-  const { id: subId, surface: subSurface, edge: subEdge } = subMeta
+  const { closeSub, getTriggerElement, closingAllRef, markClosingAll } =
+    subActions
+  const {
+    id: subId,
+    surface: subSurface,
+    edge: subEdge,
+    closeParentOnEsc: subCloseParentOnEsc,
+  } = subMeta
 
   const selectSubContentSlice = useCallback(
     (snapshot: DrilldownSnapshot): ActionSheetSubContentDrilldownSlice => {
@@ -1107,7 +1257,7 @@ export function ActionSheetSubContent({
     if (isOpenControlled) {
       return true
     }
-    closingAllRef.current = true
+    markClosingAll()
     const itemCloseDetails = createOverlayChangeEventDetails({
       reason: "item-press",
     })
@@ -1117,7 +1267,14 @@ export function ActionSheetSubContent({
       closeSub(itemCloseDetails)
     }
     return true
-  }, [closeSub, drilldownReset, isOpenControlled, parentCloseAll, subSurface])
+  }, [
+    closeSub,
+    drilldownReset,
+    isOpenControlled,
+    markClosingAll,
+    parentCloseAll,
+    subSurface,
+  ])
 
   const resolvedFinalFocus = useNestedDrawerFinalFocus({
     parentOpen: menuContext?.state.open ?? true,
@@ -1134,69 +1291,62 @@ export function ActionSheetSubContent({
     [setBackButtonElement, subId],
   )
 
-  const handleSheetBackClick = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
+  const handleSheetBackClick = (event: MouseEvent<HTMLButtonElement>) => {
+    closeSub(
+      createOverlayChangeEventDetails({
+        reason: "close-press",
+        event: event.nativeEvent,
+        trigger: event.currentTarget,
+      }),
+    )
+  }
+
+  const handleSubContainerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.defaultPrevented ||
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target) ||
+      isEditableEventTarget(event.target)
+    ) {
+      return
+    }
+
+    const closeKey = isRtlElement(event.currentTarget)
+      ? "ArrowRight"
+      : "ArrowLeft"
+
+    if (event.key === closeKey) {
+      event.preventDefault()
+      event.stopPropagation()
       closeSub(
         createOverlayChangeEventDetails({
-          reason: "close-press",
+          reason: "escape-key",
           event: event.nativeEvent,
-          trigger: event.currentTarget,
         }),
       )
-    },
-    [closeSub],
-  )
+      return
+    }
 
-  const handleSubContainerKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      if (
-        event.defaultPrevented ||
-        !(event.target instanceof Node) ||
-        !event.currentTarget.contains(event.target) ||
-        isEditableEventTarget(event.target)
-      ) {
+    if (
+      event.key === "ArrowDown" &&
+      event.target instanceof HTMLElement &&
+      event.target.closest('[data-drilldown-part="sub-header"]') !== null
+    ) {
+      const listEl = event.currentTarget.querySelector<HTMLElement>(
+        '[data-slot="action-sheet-list"][role="menu"]',
+      )
+      if (listEl === null) {
         return
       }
-
-      const closeKey = isRtlElement(event.currentTarget)
-        ? "ArrowRight"
-        : "ArrowLeft"
-
-      if (event.key === closeKey) {
-        event.preventDefault()
-        event.stopPropagation()
-        closeSub(
-          createOverlayChangeEventDetails({
-            reason: "escape-key",
-            event: event.nativeEvent,
-          }),
-        )
+      const items = getEnabledMenuItems(listEl)
+      if (items.length === 0) {
         return
       }
-
-      if (
-        event.key === "ArrowDown" &&
-        event.target instanceof HTMLElement &&
-        event.target.closest('[data-drilldown-part="sub-header"]') !== null
-      ) {
-        const listEl = event.currentTarget.querySelector<HTMLElement>(
-          '[data-slot="action-sheet-list"][role="menu"]',
-        )
-        if (listEl === null) {
-          return
-        }
-        const items = getEnabledMenuItems(listEl)
-        if (items.length === 0) {
-          return
-        }
-        event.preventDefault()
-        const rovingTarget =
-          items.find((item) => item.tabIndex === 0) ?? items[0]
-        rovingTarget?.focus()
-      }
-    },
-    [closeSub],
-  )
+      event.preventDefault()
+      const rovingTarget = items.find((item) => item.tabIndex === 0) ?? items[0]
+      rovingTarget?.focus()
+    }
+  }
 
   let resolvedTitle: ReactNode | undefined = titleProp ?? subState.title
   if (resolvedTitle === undefined) {
@@ -1228,6 +1378,7 @@ export function ActionSheetSubContent({
           isSubmenu
           open={subState.open}
           loopFocus={resolvedLoopFocus}
+          closeParentOnEsc={subCloseParentOnEsc}
           closeCurrent={closeSub}
           closeAll={closeAllFromSub}
         >
@@ -1271,6 +1422,7 @@ export function ActionSheetSubContent({
       isSubmenu
       open={subState.open}
       loopFocus={resolvedLoopFocus}
+      closeParentOnEsc={subCloseParentOnEsc}
       closeCurrent={closeSub}
       closeAll={closeAllFromSub}
     >
@@ -1280,7 +1432,7 @@ export function ActionSheetSubContent({
         data-slot="action-sheet-sub-content"
         data-active={subState.isActive ? "" : undefined}
         hidden={!subState.isActive}
-        className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
+        className="flex min-h-0 flex-1 flex-col transition-[translate,opacity] duration-150 ease-out starting:translate-x-2 rtl:starting:-translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
         onKeyDown={handleSubContainerKeyDown}
       >
         <DrilldownSubHeader

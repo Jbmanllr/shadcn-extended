@@ -30,6 +30,7 @@ import type {
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
@@ -54,7 +55,7 @@ import {
 } from "@/components/ui/responsive-action-sheet-core"
 
 export const ACTION_SHEET_ROW_BASE_CLASS =
-  "group/action-sheet-item relative flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-start text-sm text-popover-foreground outline-hidden select-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground active:bg-accent/80 data-inset:ps-9 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "group/action-sheet-item relative flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-start text-sm text-popover-foreground outline-hidden select-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset not-data-[variant=destructive]:focus:**:text-accent-foreground active:bg-accent/80 data-inset:ps-9 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 const ACTION_SHEET_DESTRUCTIVE_CLASS =
   "data-[variant=destructive]:text-destructive data-[variant=destructive]:hover:bg-destructive/15 data-[variant=destructive]:hover:text-destructive data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive"
@@ -79,10 +80,26 @@ export function resolveNativeButton(
   if (nativeButton !== undefined) {
     return nativeButton
   }
-  if (isValidElement(render)) {
-    return typeof render.type === "string" ? render.type === "button" : false
+  if (!isValidElement(render)) {
+    return true
   }
-  return true
+  if (typeof render.type === "string") {
+    return render.type === "button"
+  }
+  const renderProps = render.props as {
+    readonly nativeButton?: unknown
+    readonly render?: unknown
+  } | null
+  if (typeof renderProps?.nativeButton === "boolean") {
+    return renderProps.nativeButton
+  }
+  if (render.type === Button || render.type === ButtonPrimitive) {
+    if (renderProps?.render !== undefined) {
+      return resolveNativeButton(renderProps.render, undefined)
+    }
+    return true
+  }
+  return false
 }
 
 function getItemTypeaheadLabel(item: HTMLElement): string {
@@ -257,19 +274,16 @@ export function ActionSheetList<
     }
   }, [rovingStore, syncActiveItem])
 
-  const focusMenuItem = useCallback(
-    (item: HTMLElement | undefined) => {
-      if (item === undefined) {
-        return
-      }
-      const itemId = item.dataset.actionSheetItemId
-      if (itemId !== undefined && itemId.length > 0) {
-        rovingStore.setActiveId(itemId)
-      }
-      item.focus()
-    },
-    [rovingStore],
-  )
+  const focusMenuItem = (item: HTMLElement | undefined) => {
+    if (item === undefined) {
+      return
+    }
+    const itemId = item.dataset.actionSheetItemId
+    if (itemId !== undefined && itemId.length > 0) {
+      rovingStore.setActiveId(itemId)
+    }
+    item.focus()
+  }
 
   const handleFocus = (event: FocusEvent<HTMLDivElement>) => {
     onFocus?.(event)
@@ -332,7 +346,9 @@ export function ActionSheetList<
       return
     }
 
-    const active = document.activeElement
+    const active =
+      container.ownerDocument?.activeElement ??
+      (typeof document !== "undefined" ? document.activeElement : null)
     const currentIndex =
       active instanceof HTMLElement ? items.indexOf(active) : -1
     const labels = items.map(getItemTypeaheadLabel)
@@ -386,7 +402,9 @@ export function ActionSheetList<
       return
     }
 
-    const active = document.activeElement
+    const active =
+      container.ownerDocument?.activeElement ??
+      (typeof document !== "undefined" ? document.activeElement : null)
     const currentIndex =
       active instanceof HTMLElement ? items.indexOf(active) : -1
 
@@ -416,6 +434,9 @@ export function ActionSheetList<
       !event.metaKey &&
       !event.altKey
     ) {
+      if (event.key === " " && !typeaheadMatcher.isActive()) {
+        return
+      }
       const labels = items.map(getItemTypeaheadLabel)
       const result = typeaheadMatcher.match(event.key, labels, currentIndex)
       if (result.matchedIndex !== -1) {
