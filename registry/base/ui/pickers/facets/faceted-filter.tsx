@@ -26,9 +26,13 @@ import {
   useFacetedFilter,
   useFacetedFilterActions,
   useFacetedFilterBridge,
+  useFacetedFilterHasTitle,
   useFacetedFilterMeta,
   useFacetedFilterQueryState,
+  useFacetedFilterSelection,
+  useFacetedFilterSelectionFlag,
   useFacetedFilterState,
+  useFacetedFilterTitleId,
   type FacetedFilterActions,
   type FacetedFilterCoreActions,
   type FacetedFilterOpenChangeDetails,
@@ -211,6 +215,11 @@ const PLUS_CIRCLE_ICON = (
   <PlusCircleIcon aria-hidden="true" data-icon="inline-start" />
 )
 const CLEAR_ICON = <XIcon aria-hidden="true" />
+const selectCanClear = (snapshot: { readonly canClear: boolean }) =>
+  snapshot.canClear
+const selectHasCommittedSelection = (snapshot: {
+  readonly committedValues: readonly string[]
+}) => snapshot.committedValues.length > 0
 
 type ButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
@@ -373,6 +382,16 @@ const INLINE_RENDER_ADAPTER: FacetedFilterRenderAdapter = Object.freeze({
   pickerSurface: "native",
 })
 
+function isImeDismissEvent(event: unknown): boolean {
+  if (event === null || typeof event !== "object") {
+    return false
+  }
+  return (
+    ("isComposing" in event && event.isComposing === true) ||
+    ("keyCode" in event && event.keyCode === 229)
+  )
+}
+
 /**
  * Standalone, non-responsive Popover faceted filter built on host `Popover`
  * and `<Combobox.Root multiple inline open>` with zero responsive/Drawer/Sheet/
@@ -408,13 +427,26 @@ export function FacetedFilter<
   const effectiveActionsRef = actionsRef ?? internalActionsRef
   const effectiveActionsRefHolder = useRef(effectiveActionsRef)
   const coreActionsRef = useRef<FacetedFilterCoreActions | null>(null)
+  const isOpenRef = useRef(isOpen)
 
   useIsomorphicLayoutEffect(() => {
     effectiveActionsRefHolder.current = effectiveActionsRef
   }, [effectiveActionsRef])
 
+  useIsomorphicLayoutEffect(() => {
+    isOpenRef.current = isOpen
+  }, [isOpen])
+
   const handleOpenChange = useCallback(
     (nextOpen: boolean, details: FacetedFilterOpenChangeDetails) => {
+      if (
+        !nextOpen &&
+        details.reason === "escape-key" &&
+        isImeDismissEvent(details.event)
+      ) {
+        details.cancel()
+        return
+      }
       onOpenChange?.(nextOpen, details)
       if (details.isCanceled) {
         return
@@ -427,6 +459,16 @@ export function FacetedFilter<
       }
     },
     [isOpenControlled, onOpenChange],
+  )
+
+  const handleOpenChangeComplete = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen && !isOpenRef.current) {
+        coreActionsRef.current?.resetInputOnClose()
+      }
+      onOpenChangeComplete?.(nextOpen)
+    },
+    [onOpenChangeComplete],
   )
 
   const handleRequestClose = useCallback(() => {
@@ -462,7 +504,7 @@ export function FacetedFilter<
       <Popover
         open={isOpen}
         onOpenChange={handleOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
+        onOpenChangeComplete={handleOpenChangeComplete}
         actionsRef={effectiveActionsRef}
         modal={modal}
       >
@@ -481,9 +523,10 @@ function FacetedFilterInlinePanel({
   children,
 }: FacetedFilterInlineContainerProps & { readonly children?: ReactNode }) {
   const state = useFacetedFilterState()
+  const titleId = useFacetedFilterTitleId()
   const panelAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
-    ariaLabelledBy: ariaLabelledByProp ?? state.titleId ?? undefined,
+    ariaLabelledBy: ariaLabelledByProp ?? titleId ?? undefined,
     hasTitle: false,
     title: state.title,
     name: undefined,
@@ -615,9 +658,10 @@ export function FacetedFilterTriggerClear({
   ...props
 }: FacetedFilterTriggerClearProps) {
   const state = useFacetedFilterState()
+  const canClear = useFacetedFilterSelectionFlag(selectCanClear)
   const actions = useFacetedFilterActions()
 
-  if (!state.canClear || state.disabled || state.isHubAdapted) {
+  if (!canClear || state.disabled || state.isHubAdapted) {
     return null
   }
 
@@ -656,7 +700,7 @@ export function FacetedFilterTriggerClear({
       aria-label={resolvedAriaLabel}
       onClick={handleClick}
       className={cn(
-        "relative rounded-s-none border-dashed any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-2.5",
+        "relative rounded-s-none border-dashed any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-y-2.5 any-pointer-coarse:after:start-0 any-pointer-coarse:after:min-h-11 any-pointer-coarse:after:min-w-11",
         className,
       )}
       {...props}
@@ -688,7 +732,8 @@ export function FacetedFilterTriggerBadges({
   className,
 }: FacetedFilterTriggerBadgesProps) {
   const state = useFacetedFilterState()
-  const committed = state.committedValues
+  const selection = useFacetedFilterSelection()
+  const committed = selection.committedValues
   const count = committed.length
 
   if (count === 0) {
@@ -714,7 +759,9 @@ export function FacetedFilterTriggerBadges({
           data-slot="faceted-filter-trigger-badges"
           className={cn("inline-flex items-center gap-1", className)}
         >
-          <Badge variant="secondary">{state.resolveLabel(singleValue)}</Badge>
+          <Badge variant="secondary">
+            {selection.resolveLabel(singleValue)}
+          </Badge>
         </span>
       </>
     )
@@ -745,7 +792,7 @@ export function FacetedFilterTriggerBadges({
         ) : (
           committed.map((val) => (
             <Badge key={val} variant="secondary">
-              {state.resolveLabel(val)}
+              {selection.resolveLabel(val)}
             </Badge>
           ))
         )}
@@ -783,13 +830,13 @@ export function FacetedFilterTrigger({
   ...props
 }: FacetedFilterTriggerProps) {
   const state = useFacetedFilterState()
+  const isActive = useFacetedFilterSelectionFlag(selectHasCommittedSelection)
   const meta = useFacetedFilterMeta()
 
   if (state.isHubAdapted) {
     return null
   }
 
-  const count = state.committedValues.length
   const resolvedDisabled = Boolean(disabledProp) || state.disabled
 
   const defaultContent = (
@@ -813,7 +860,6 @@ export function FacetedFilterTrigger({
     </>
   )
 
-  const isActive = count > 0
   const hasCustomRender = render !== undefined
 
   const resolvedRender = render ?? (
@@ -886,6 +932,7 @@ export function FacetedFilterContent({
   ...props
 }: FacetedFilterContentProps) {
   const state = useFacetedFilterState()
+  const hasTitle = useFacetedFilterHasTitle()
   const meta = useFacetedFilterMeta()
 
   const defaultInitialFocus = useCallback(
@@ -896,7 +943,7 @@ export function FacetedFilterContent({
   const contentAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
     ariaLabelledBy: ariaLabelledByProp,
-    hasTitle: state.hasTitle,
+    hasTitle,
     title: state.title,
     name: state.name,
   })

@@ -1872,7 +1872,7 @@ describe("FacetedFilter & FacetedFilterInline", () => {
 
     // 3. External controlled open: true -> false resets search ONCE cleanly
     await userEvent.click(controlledView.getByTestId("outside-btn"))
-    await nextFrames(3)
+    await waitForNoEndingOverlays()
     expect(controlledReasons.filter((r) => r === "close-reset")).toHaveLength(1)
 
     await userEvent.click(controlledView.getByTestId("reopen-btn"))

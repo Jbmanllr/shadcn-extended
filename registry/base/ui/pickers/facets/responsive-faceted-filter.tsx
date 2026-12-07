@@ -110,7 +110,9 @@ import {
   FacetedFilterComboboxEngine,
   FacetedFilterCore,
   useFacetedFilterActions,
+  useFacetedFilterHasTitle,
   useFacetedFilterMeta,
+  useFacetedFilterSelection,
   useFacetedFilterState,
   type FacetedFilterCoreActions,
   type FacetedFilterRenderAdapter,
@@ -128,7 +130,7 @@ import {
   type PickerSurfaceKind,
 } from "@/components/ui/responsive-picker-frame"
 import { resolveOverlayShowCloseButton } from "@/components/ui/responsive-overlay"
-import { useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   ResponsivePopover,
   ResponsivePopoverClose,
@@ -625,19 +627,40 @@ function ResponsiveFacetedFilterCoreBridge<
   const pickerSurface: PickerSurfaceKind = normalizeSurfaceKind(surface)
   const deferInputResetToCloseComplete =
     !isHubAdapted && pickerSurface !== "native"
+  const isOpenControlled = props.open !== undefined
+  const effectiveOpen = isHubAdapted ? shellMode.isFacetActive : isOpen
+  const effectiveOpenRef = useRef(effectiveOpen)
+
+  useIsomorphicLayoutEffect(() => {
+    effectiveOpenRef.current = effectiveOpen
+  }, [effectiveOpen])
+
+  const handleBridgePopoverOpenChange = useCallback(
+    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+      handlePopoverOpenChange(nextOpen, details)
+      if (
+        !nextOpen &&
+        !details.isCanceled &&
+        !isOpenControlled &&
+        !deferInputResetToCloseComplete
+      ) {
+        coreActionsRef.current?.resetInputOnClose()
+      }
+    },
+    [deferInputResetToCloseComplete, handlePopoverOpenChange, isOpenControlled],
+  )
 
   const handlePopoverOpenChangeComplete = useCallback(
     (nextOpen: boolean) => {
-      if (!nextOpen && deferInputResetToCloseComplete) {
+      if (!nextOpen && !effectiveOpenRef.current) {
         coreActionsRef.current?.resetInputOnClose()
       }
       onOpenChangeComplete?.(nextOpen)
     },
-    [deferInputResetToCloseComplete, onOpenChangeComplete],
+    [onOpenChangeComplete],
   )
 
   const effectiveCoreSurface = surface === "bar" ? "popover" : surface
-  const effectiveOpen = isHubAdapted ? shellMode.isFacetActive : isOpen
 
   const adapter = useMemo<FacetedFilterRenderAdapter>(
     () => ({
@@ -646,7 +669,6 @@ function ResponsiveFacetedFilterCoreBridge<
       isCoarse,
       isHubMode,
       isHubAdapted,
-      deferInputResetToCloseComplete,
       renderInputWrapper: renderResponsiveInputWrapper,
       renderScrollWrapper: renderResponsiveScrollWrapper,
       renderFooterWrapper: renderResponsiveFooterWrapper,
@@ -658,14 +680,7 @@ function ResponsiveFacetedFilterCoreBridge<
         ? renderNullClosePrimitive
         : renderResponsiveClosePrimitive,
     }),
-    [
-      deferInputResetToCloseComplete,
-      effectiveCoreSurface,
-      isCoarse,
-      isHubAdapted,
-      isHubMode,
-      pickerSurface,
-    ],
+    [effectiveCoreSurface, isCoarse, isHubAdapted, isHubMode, pickerSurface],
   )
 
   const shellContextValue = useMemo<ResponsiveFacetedFilterShellContextValue>(
@@ -678,7 +693,7 @@ function ResponsiveFacetedFilterCoreBridge<
 
   const sharedPopoverProps = {
     open: isOpen,
-    onOpenChange: handlePopoverOpenChange,
+    onOpenChange: handleBridgePopoverOpenChange,
     onOpenChangeComplete: handlePopoverOpenChangeComplete,
     actionsRef: effectivePopoverActionsRef,
     modal,
@@ -1245,6 +1260,49 @@ export interface ResponsiveFacetedFilterContentProps extends Omit<
   readonly finalFocus?: ResponsivePopoverContentProps["finalFocus"]
 }
 
+function HubAdaptedFacetedFilterContent({
+  HubFacetShell,
+  children,
+}: {
+  readonly HubFacetShell: HubFacetShellComponent
+  readonly children: ReactNode
+}) {
+  const state = useFacetedFilterState()
+  const selection = useFacetedFilterSelection()
+  const actions = useFacetedFilterActions()
+  const meta = useFacetedFilterMeta()
+  const shell = useResponsiveFacetedFilterShell()
+
+  const activeCount = selection.draftValues.length
+  const summary =
+    activeCount > 0 && activeCount <= 2
+      ? selection.draftValues
+          .map((val) => selection.resolveLabel(val))
+          .join(", ")
+      : undefined
+
+  return (
+    <HubFacetShell
+      name={state.name ?? ""}
+      title={state.title ?? state.name ?? "Filter"}
+      icon={state.icon}
+      activeCount={activeCount}
+      summary={summary}
+      canClear={selection.canClear && !state.disabled}
+      onClear={actions.clear}
+      initialFocusTargetRef={meta.getInitialFocusTarget}
+    >
+      <ResponsivePickerFrame
+        surface={state.pickerSurface}
+        edge={shell.edge}
+        data-slot="responsive-faceted-filter-frame"
+      >
+        <FacetedFilterComboboxEngine>{children}</FacetedFilterComboboxEngine>
+      </ResponsivePickerFrame>
+    </HubFacetShell>
+  )
+}
+
 export function ResponsiveFacetedFilterContent({
   align = "start",
   side = "bottom",
@@ -1261,7 +1319,7 @@ export function ResponsiveFacetedFilterContent({
   ...props
 }: ResponsiveFacetedFilterContentProps) {
   const state = useFacetedFilterState()
-  const actions = useFacetedFilterActions()
+  const hasTitle = useFacetedFilterHasTitle()
   const meta = useFacetedFilterMeta()
   const shell = useResponsiveFacetedFilterShell()
   const popupRef = useRef<HTMLDivElement | null>(null)
@@ -1282,39 +1340,17 @@ export function ResponsiveFacetedFilterContent({
   )
 
   if (state.isHubAdapted && shell.HubFacetShell !== null) {
-    const HubFacetShell = shell.HubFacetShell
-    const activeCount = state.draftValues.length
-    const summary =
-      activeCount > 0 && activeCount <= 2
-        ? state.draftValues.map((val) => state.resolveLabel(val)).join(", ")
-        : undefined
-
     return (
-      <HubFacetShell
-        name={state.name ?? ""}
-        title={state.title ?? state.name ?? "Filter"}
-        icon={state.icon}
-        activeCount={activeCount}
-        summary={summary}
-        canClear={state.canClear && !state.disabled}
-        onClear={actions.clear}
-        initialFocusTargetRef={meta.getInitialFocusTarget}
-      >
-        <ResponsivePickerFrame
-          surface={state.pickerSurface}
-          edge={shell.edge}
-          data-slot="responsive-faceted-filter-frame"
-        >
-          <FacetedFilterComboboxEngine>{children}</FacetedFilterComboboxEngine>
-        </ResponsivePickerFrame>
-      </HubFacetShell>
+      <HubAdaptedFacetedFilterContent HubFacetShell={shell.HubFacetShell}>
+        {children}
+      </HubAdaptedFacetedFilterContent>
     )
   }
 
   const contentAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
     ariaLabelledBy: ariaLabelledByProp,
-    hasTitle: state.hasTitle,
+    hasTitle,
     title: state.title,
     name: state.name,
   })
