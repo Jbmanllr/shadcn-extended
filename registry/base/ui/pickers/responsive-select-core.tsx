@@ -1379,6 +1379,7 @@ const ADAPTED_TRIGGER_CLASS =
 function resolveAdaptedTriggerRender(
   render: ResponsiveSelectTriggerProps["render"],
   size: "sm" | "default",
+  nativeButton: boolean,
   triggerState: ResponsiveSelectTriggerState,
 ): DrawerPrimitive.Trigger.Props["render"] {
   if (render === undefined) {
@@ -1390,7 +1391,14 @@ function resolveAdaptedTriggerRender(
     typeof render === "function"
       ? (htmlProps) => render(htmlProps, triggerState)
       : render
-  return <Button variant="outline" size={size} render={innerRender} />
+  return (
+    <Button
+      variant="outline"
+      size={size}
+      nativeButton={nativeButton}
+      render={innerRender}
+    />
+  )
 }
 
 export interface ResponsiveSelectTriggerProps extends Omit<
@@ -1566,7 +1574,12 @@ export function ResponsiveSelectTrigger({
   }
   const resolvedStyle =
     typeof style === "function" ? style(triggerState) : style
-  const resolvedRender = resolveAdaptedTriggerRender(render, size, triggerState)
+  const resolvedRender = resolveAdaptedTriggerRender(
+    render,
+    size,
+    nativeButton,
+    triggerState,
+  )
 
   return (
     <ResponsiveAdaptedOverlayTrigger

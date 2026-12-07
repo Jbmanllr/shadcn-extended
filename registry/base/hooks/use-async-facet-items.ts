@@ -869,6 +869,12 @@ export function useAsyncFacetItems<
   )
 
   const fetcherRef = useRef(fetcher)
+  const callbackStateRef = useRef({
+    enabled,
+    normalizedQuery,
+    resolvedMinQueryLength,
+    state,
+  })
   const requestIdRef = useRef(0)
   const loadMoreRequestIdRef = useRef(0)
   const cacheGenerationRef = useRef(0)
@@ -881,6 +887,15 @@ export function useAsyncFacetItems<
   useIsomorphicLayoutEffect(() => {
     fetcherRef.current = fetcher
   }, [fetcher])
+
+  useIsomorphicLayoutEffect(() => {
+    callbackStateRef.current = {
+      enabled,
+      normalizedQuery,
+      resolvedMinQueryLength,
+      state,
+    }
+  }, [enabled, normalizedQuery, resolvedMinQueryLength, state])
 
   const readEffectConfig = useEffectEvent(() => ({
     rawQuery: trigger.inputValue,
@@ -1131,7 +1146,11 @@ export function useAsyncFacetItems<
   )
 
   const retry = useCallback((): void => {
-    if (!enabled || normalizedQuery.length < resolvedMinQueryLength) {
+    const current = callbackStateRef.current
+    if (
+      !current.enabled ||
+      current.normalizedQuery.length < current.resolvedMinQueryLength
+    ) {
       return
     }
     setTrigger((prev) => ({
@@ -1139,15 +1158,16 @@ export function useAsyncFacetItems<
       mode: "force",
       revision: prev.revision + 1,
     }))
-  }, [enabled, normalizedQuery, resolvedMinQueryLength])
+  }, [])
 
   const loadMore = useCallback((): void => {
+    const { enabled: isEnabled, state: currentState } = callbackStateRef.current
     if (
-      !enabled ||
+      !isEnabled ||
       loadMoreInFlightRef.current ||
-      !state.hasMore ||
-      (state.status !== "success" && state.status !== "empty") ||
-      state.isLoadingMore
+      !currentState.hasMore ||
+      (currentState.status !== "success" && currentState.status !== "empty") ||
+      currentState.isLoadingMore
     ) {
       return
     }
@@ -1161,12 +1181,12 @@ export function useAsyncFacetItems<
     const controller = new AbortController()
     loadMoreAbortRef.current = controller
 
-    const queryForPage = state.activeQuery
-    const rawQueryForPage = state.activeRawQuery
-    const cursor = state.nextCursor ?? undefined
-    const pageIndex = state.pages.length
-    const existingPages = state.pages
-    const previousTotalCount = state.totalCount
+    const queryForPage = currentState.activeQuery
+    const rawQueryForPage = currentState.activeRawQuery
+    const cursor = currentState.nextCursor ?? undefined
+    const pageIndex = currentState.pages.length
+    const existingPages = currentState.pages
+    const previousTotalCount = currentState.totalCount
 
     dispatch({ type: "LOAD_MORE_START" })
 
@@ -1243,7 +1263,7 @@ export function useAsyncFacetItems<
         })
       },
     )
-  }, [cache, enabled, state])
+  }, [cache])
 
   const retryLoadMore = loadMore
 

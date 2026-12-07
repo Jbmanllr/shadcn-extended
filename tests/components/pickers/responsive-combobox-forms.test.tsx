@@ -875,7 +875,11 @@ describe("ResponsiveCombobox clearCommitted, form reset, and static context isol
           .getByTestId(`staged-cb-form-${tag}`)
           .element() as HTMLFormElement
         const triggerEl = view.getByTestId(`staged-cb-trigger-${tag}`).element()
-        expect(triggerEl.getAttribute("aria-required")).toBe("true")
+        if (surface === "combobox") {
+          expect(triggerEl.getAttribute("aria-required")).toBe("true")
+        } else {
+          expect(triggerEl.hasAttribute("aria-required")).toBe(false)
+        }
         expect(triggerEl.hasAttribute("data-required")).toBe(true)
 
         // Submit empty required -> blocked & focus redirected to visible input/trigger!

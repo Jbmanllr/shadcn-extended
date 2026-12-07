@@ -230,6 +230,7 @@ function useAdaptedHighlightBridge({
   onFocus,
   onBlur,
   onKeyDownCapture,
+  onPointerDownCapture,
   onPointerMove,
   onPointerLeave,
 }: {
@@ -243,6 +244,8 @@ function useAdaptedHighlightBridge({
   readonly onBlur: ((event: FocusEvent<HTMLDivElement>) => void) | undefined
   readonly onKeyDownCapture:
     ((event: KeyboardEvent<HTMLDivElement>) => void) | undefined
+  readonly onPointerDownCapture:
+    ((event: PointerEvent<HTMLDivElement>) => void) | undefined
   readonly onPointerMove:
     ((event: PointerEvent<HTMLDivElement>) => void) | undefined
   readonly onPointerLeave:
@@ -331,7 +334,13 @@ function useAdaptedHighlightBridge({
     })
   }
 
+  const handlePointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
+    lastKeyEventRef.current = null
+    onPointerDownCapture?.(event)
+  }
+
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    lastKeyEventRef.current = null
     onPointerMove?.(event)
     if (!highlightItemOnHover || event.pointerType === "touch") {
       return
@@ -361,6 +370,7 @@ function useAdaptedHighlightBridge({
   return {
     "data-highlight-on-hover": highlightItemOnHover ? undefined : "false",
     onKeyDownCapture: handleKeyDownCapture,
+    onPointerDownCapture: handlePointerDownCapture,
     onFocus: handleFocus,
     onBlur: handleBlur,
     onPointerMove: handlePointerMove,
@@ -1037,21 +1047,24 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     activeOpenSource !== "context-menu" &&
     effectiveOpen
 
-  if (orientation === "horizontal") {
-    const adaptedSurfaceKey =
-      surface !== "context-menu"
+  const adaptedHorizontalSurfaceKey =
+    orientation === "horizontal"
+      ? surface !== "context-menu"
         ? surface
         : fallbackOpen
           ? `fallback:${fallbackResolved.surface}`
           : null
-    if (adaptedSurfaceKey !== null) {
+      : null
+
+  useEffect(() => {
+    if (adaptedHorizontalSurfaceKey !== null) {
       warnDevOnce(
         warnedAdaptedOrientation,
-        adaptedSurfaceKey,
+        adaptedHorizontalSurfaceKey,
         `[shadcn-extended] <ResponsiveContextMenu> ignores \`orientation="horizontal"\` on adapted/fallback Action Sheet surfaces ("drawer" / "sheet"), which always render vertical full-width rows per ADR-0006. Use \`orientation="horizontal"\` only on the native "context-menu" Surface.`,
       )
     }
-  }
+  }, [adaptedHorizontalSurfaceKey])
 
   const fallbackMeta = useMemo(
     () => ({
@@ -1653,6 +1666,7 @@ function ResponsiveContextMenuAdaptedContent({
   onFocus,
   onBlur,
   onKeyDownCapture,
+  onPointerDownCapture,
   onPointerMove,
   onPointerLeave,
   children,
@@ -1669,6 +1683,7 @@ function ResponsiveContextMenuAdaptedContent({
     onFocus,
     onBlur,
     onKeyDownCapture,
+    onPointerDownCapture,
     onPointerMove,
     onPointerLeave,
   })

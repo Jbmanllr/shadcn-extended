@@ -551,7 +551,7 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(html).toContain('aria-label="Frameworks: Add frameworks..."')
   })
 
-  it("forwards aria-required and data-required across triggers and inputs including staged native mode", () => {
+  it("emits data-required across all triggers/inputs and role-gates aria-required on button triggers (native input keeps aria-required)", () => {
     for (const surface of ["combobox", "drawer", "sheet"] as const) {
       const inputHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
@@ -567,8 +567,12 @@ describe("ResponsiveCombobox audit fixes", () => {
         </ResponsiveProvider>,
       )
 
-      expect(inputHtml).toContain('aria-required="true"')
       expect(inputHtml).toContain('data-required=""')
+      if (surface === "combobox") {
+        expect(inputHtml).toContain('aria-required="true"')
+      } else {
+        expect(inputHtml).not.toContain("aria-required=")
+      }
 
       const triggerHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
@@ -586,8 +590,8 @@ describe("ResponsiveCombobox audit fixes", () => {
         </ResponsiveProvider>,
       )
 
-      expect(triggerHtml).toContain('aria-required="true"')
       expect(triggerHtml).toContain('data-required=""')
+      expect(triggerHtml).not.toContain("aria-required=")
 
       const chipsHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
@@ -606,9 +610,70 @@ describe("ResponsiveCombobox audit fixes", () => {
         </ResponsiveProvider>,
       )
 
-      expect(chipsHtml).toContain('aria-required="true"')
       expect(chipsHtml).toContain('data-required=""')
+      if (surface === "combobox") {
+        expect(chipsHtml).toContain('aria-required="true"')
+      } else {
+        expect(chipsHtml).not.toContain("aria-required=")
+      }
     }
+
+    // Allowed WAI-ARIA role (`combobox`) or explicit `aria-required` opt-in emits `aria-required="true"` on button triggers
+    const roleGatedTriggerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          required
+          name="framework"
+          responsive={{ base: "drawer" }}
+        >
+          <ResponsiveComboboxTrigger role="combobox">
+            <ResponsiveComboboxValue placeholder="Pick" />
+          </ResponsiveComboboxTrigger>
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(roleGatedTriggerHtml).toContain('aria-required="true"')
+    expect(roleGatedTriggerHtml).toContain('data-required=""')
+
+    const explicitInputTriggerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          required
+          name="framework"
+          responsive={{ base: "drawer" }}
+        >
+          <ResponsiveComboboxInput
+            placeholder="Pick framework"
+            aria-required={true}
+          />
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(explicitInputTriggerHtml).toContain('aria-required="true"')
+    expect(explicitInputTriggerHtml).toContain('data-required=""')
+
+    const roleGatedChipsHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          required
+          name="frameworks"
+          responsive={{ base: "sheet" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxChipsInput
+              placeholder="Add..."
+              role="combobox"
+            />
+          </ResponsiveComboboxChips>
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(roleGatedChipsHtml).toContain('aria-required="true"')
+    expect(roleGatedChipsHtml).toContain('data-required=""')
   })
 
   it("inherits Field.Root name, disabled, invalid, and label on adapted and staged surfaces with stock PickerCommittedFormProxy and isolated InputGroupInput", () => {

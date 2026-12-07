@@ -287,6 +287,14 @@ export function ResponsiveFiltersDemo() {
               <ResponsiveFiltersClear />
               <ResponsiveFiltersReset />
               <ResponsiveFiltersCancel />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => hubActionsRef.current?.close()}
+              >
+                Close via ref
+              </Button>
               <ResponsiveFiltersApply>
                 <span>Apply</span>
                 <ResponsiveFiltersCount scope="draft" />

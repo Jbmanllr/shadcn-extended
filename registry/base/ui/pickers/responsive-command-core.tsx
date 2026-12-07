@@ -710,7 +710,9 @@ export function ResponsiveCommandBody<ItemValue = string>({
     if (listEl === null) {
       return
     }
-    const firstOption = listEl.querySelector<HTMLElement>('[role="option"]')
+    const firstOption = listEl.querySelector<HTMLElement>(
+      '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
+    )
     if (firstOption === null || !firstOption.isConnected) {
       return
     }

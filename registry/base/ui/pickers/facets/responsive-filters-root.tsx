@@ -1242,8 +1242,10 @@ export function ResponsiveFilters<
     }
   }, [applyActiveFacet, closeOverlay, drilldownController, isOpenControlled])
 
-  const extractedDeclarativeConstraints =
-    extractDeclarativeSliceConstraints(children)
+  const extractedDeclarativeConstraints = useMemo(
+    () => extractDeclarativeSliceConstraints(children),
+    [children],
+  )
   const [declarativeConstraintsCache, setDeclarativeConstraintsCache] =
     useState(() => extractedDeclarativeConstraints)
 

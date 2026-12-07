@@ -773,30 +773,9 @@ describe("ResponsiveContextMenu SSR", () => {
     expect(capturedRenderFns[1]).toBe(capturedRenderFns[0])
   })
 
-  it("emits a dev contract warning when orientation='horizontal' is used on adapted or active fallback Action Sheet surfaces, but not on native context-menu or vertical orientation", () => {
+  it("does not emit render-time dev warnings during SSR when orientation='horizontal' is passed (deferred to client effect)", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
-      // Native closed/idle context-menu with orientation="horizontal" -> zero warnings
-      renderToString(
-        <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
-          <ResponsiveContextMenu orientation="horizontal">
-            <ResponsiveContextMenuTrigger>Native</ResponsiveContextMenuTrigger>
-          </ResponsiveContextMenu>
-        </ResponsiveProvider>,
-      )
-      expect(warnSpy).not.toHaveBeenCalled()
-
-      // Adapted Drawer with orientation="vertical" -> zero warnings
-      renderToString(
-        <ResponsiveProvider ssrBreakpoint="base">
-          <ResponsiveContextMenu orientation="vertical">
-            <ResponsiveContextMenuTrigger>Drawer</ResponsiveContextMenuTrigger>
-          </ResponsiveContextMenu>
-        </ResponsiveProvider>,
-      )
-      expect(warnSpy).not.toHaveBeenCalled()
-
-      // Adapted Drawer with orientation="horizontal" -> warns once
       renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
           <ResponsiveContextMenu orientation="horizontal">
@@ -804,22 +783,6 @@ describe("ResponsiveContextMenu SSR", () => {
           </ResponsiveContextMenu>
         </ResponsiveProvider>,
       )
-      expect(warnSpy).toHaveBeenCalledTimes(1)
-      expect(String(warnSpy.mock.calls[0]?.[0])).toContain(
-        'orientation="horizontal"',
-      )
-
-      // Deduplicated on repeated render of same surface
-      renderToString(
-        <ResponsiveProvider ssrBreakpoint="base">
-          <ResponsiveContextMenu orientation="horizontal">
-            <ResponsiveContextMenuTrigger>Drawer</ResponsiveContextMenuTrigger>
-          </ResponsiveContextMenu>
-        </ResponsiveProvider>,
-      )
-      expect(warnSpy).toHaveBeenCalledTimes(1)
-
-      // Active fallback Action Sheet on desktop ("context-menu" + controlled open) with orientation="horizontal" -> warns once
       renderToString(
         <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
           <ResponsiveContextMenu open orientation="horizontal">
@@ -829,10 +792,7 @@ describe("ResponsiveContextMenu SSR", () => {
           </ResponsiveContextMenu>
         </ResponsiveProvider>,
       )
-      expect(warnSpy).toHaveBeenCalledTimes(2)
-      expect(String(warnSpy.mock.calls[1]?.[0])).toContain(
-        'orientation="horizontal"',
-      )
+      expect(warnSpy).not.toHaveBeenCalled()
     } finally {
       warnSpy.mockRestore()
     }

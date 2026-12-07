@@ -1335,4 +1335,91 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
       .toHaveAttribute("data-items", `p0-${callsBeforeReturn + 1}`)
     expect(fetchCalls.length).toBe(callsBeforeReturn + 1)
   })
+
+  it("preserves stable retry, loadMore, and retryLoadMore callback identities across query, pagination, error, and enabled transitions", async () => {
+    let shouldFail = false
+    const snapshots: UseAsyncFacetItemsResult<FacetOption<string>, string>[] =
+      []
+
+    function StabilityWrapper() {
+      const [enabled, setEnabled] = useState(true)
+      return (
+        <StrictMode>
+          <div>
+            <button
+              type="button"
+              data-testid="toggle-enabled"
+              onClick={() => setEnabled((prev) => !prev)}
+            >
+              Toggle
+            </button>
+            <AsyncFacetHarness
+              testId="stable-callbacks"
+              onSnapshot={(res) => snapshots.push(res)}
+              options={{
+                enabled,
+                debounceMs: 0,
+                fetcher: async ({ query, page }) => {
+                  if (shouldFail) {
+                    throw new Error("boom")
+                  }
+                  if (page === 0) {
+                    return {
+                      items: [makeOption(`${query || "root"}-p0`)],
+                      nextCursor: "c1",
+                      hasMore: true,
+                    }
+                  }
+                  return {
+                    items: [makeOption(`${query || "root"}-p1`)],
+                    nextCursor: null,
+                    hasMore: false,
+                  }
+                },
+              }}
+            />
+          </div>
+        </StrictMode>
+      )
+    }
+
+    const screen = await render(<StabilityWrapper />)
+    const root = screen.getByTestId("stable-callbacks")
+    await expect.element(root).toHaveAttribute("data-status", "success")
+
+    const initialSnapshot = snapshots[0]
+    expect(initialSnapshot).toBeDefined()
+
+    // Trigger loadMore -> state transitions (isLoadingMore, pages, hasMore)
+    await screen.getByTestId("stable-callbacks-load-more").click()
+    await expect.element(root).toHaveAttribute("data-items", "root-p0,root-p1")
+
+    // Trigger query change into error -> retry
+    shouldFail = true
+    const input = root.getByRole("textbox", { name: "Search options" })
+    await input.fill("alpha")
+    await expect.element(root).toHaveAttribute("data-status", "error")
+
+    shouldFail = false
+    await screen.getByTestId("stable-callbacks-retry").click()
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "alpha-p0")
+
+    // Toggle enabled off and back on
+    await screen.getByTestId("toggle-enabled").click()
+    await screen.getByTestId("toggle-enabled").click()
+    await expect.element(root).toHaveAttribute("data-status", "success")
+
+    expect(snapshots.length).toBeGreaterThan(3)
+    for (const snap of snapshots) {
+      expect(snap.retry).toBe(initialSnapshot?.retry)
+      expect(snap.loadMore).toBe(initialSnapshot?.loadMore)
+      expect(snap.retryLoadMore).toBe(initialSnapshot?.retryLoadMore)
+      expect(snap.filterProps.onRetry).toBe(initialSnapshot?.retry)
+      expect(snap.filterProps.onLoadMore).toBe(initialSnapshot?.loadMore)
+      expect(snap.filterProps.onRetryLoadMore).toBe(
+        initialSnapshot?.retryLoadMore,
+      )
+    }
+  })
 })

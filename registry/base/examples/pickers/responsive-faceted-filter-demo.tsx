@@ -99,21 +99,15 @@ type VirtualTokenStyle = CSSProperties & {
 }
 
 function VirtualServicesBody() {
-  const { state, meta } = useFacetedFilter()
+  const { meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
-  const itemHeight =
-    state.surface === "drawer" || state.surface === "sheet" ? 44 : 32
   const virtual = useVirtualFacetList({
     items: filteredItems,
     getScrollElement: meta.getScrollElement,
-    estimateItemHeight: itemHeight,
     overscan: 6,
   })
 
-  useFacetedFilterVirtualSync({
-    ...virtual,
-    estimateItemHeight: itemHeight,
-  })
+  useFacetedFilterVirtualSync(virtual)
 
   const totalSizeStyle: VirtualTokenStyle = {
     "--virtual-total-size": `${virtual.totalSize}px`,

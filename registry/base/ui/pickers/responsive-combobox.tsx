@@ -216,6 +216,44 @@ export function ResponsiveComboboxValue({
   return <Combobox.Value placeholder={placeholder}>{children}</Combobox.Value>
 }
 
+const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
+  "checkbox",
+  "columnheader",
+  "combobox",
+  "grid",
+  "gridcell",
+  "listbox",
+  "radiogroup",
+  "rowheader",
+  "searchbox",
+  "slider",
+  "spinbutton",
+  "switch",
+  "textbox",
+  "tree",
+  "treegrid",
+])
+
+// WAI-ARIA 1.2 / axe-core (`aria-allowed-attr`, WCAG 4.1.2) forbids
+// `aria-required` on `role="button"` triggers; auto-emit it only when the
+// trigger carries a role that permits `aria-required` (native `required`
+// lives on the committed-value form proxy, and `data-required` is always
+// stamped on the trigger).
+function resolveButtonTriggerAriaRequired(
+  required: boolean,
+  ariaRequiredProp: ComponentProps<"button">["aria-required"],
+  role: unknown,
+): ComponentProps<"button">["aria-required"] {
+  if (ariaRequiredProp !== undefined) {
+    return ariaRequiredProp
+  }
+  return required &&
+    typeof role === "string" &&
+    ARIA_REQUIRED_ALLOWED_ROLES.has(role)
+    ? true
+    : undefined
+}
+
 export interface ResponsiveComboboxTriggerProps extends Omit<
   Combobox.Trigger.Props,
   "className"
@@ -232,6 +270,7 @@ export function ResponsiveComboboxTrigger({
   "aria-invalid": ariaInvalidProp,
   "aria-labelledby": ariaLabelledByProp,
   "aria-describedby": ariaDescribedByProp,
+  "aria-required": ariaRequiredProp,
   onClick,
   onKeyDown,
   ref,
@@ -247,6 +286,11 @@ export function ResponsiveComboboxTrigger({
     ariaLabelledByProp ?? staticState.fieldAriaLabelledBy
   const resolvedAriaDescribedBy =
     ariaDescribedByProp ?? staticState.fieldAriaDescribedBy
+  const resolvedAriaRequired = resolveButtonTriggerAriaRequired(
+    staticState.required,
+    ariaRequiredProp,
+    props.role,
+  )
   const isReadOnly = staticState.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
 
@@ -288,7 +332,7 @@ export function ResponsiveComboboxTrigger({
         aria-invalid={resolvedAriaInvalid}
         aria-labelledby={resolvedAriaLabelledBy}
         aria-describedby={resolvedAriaDescribedBy}
-        aria-required={staticState.required || undefined}
+        aria-required={resolvedAriaRequired}
         data-required={staticState.required ? "" : undefined}
         data-readonly={isReadOnly ? "" : undefined}
         onClick={blockedHandlers.onClick}
@@ -320,7 +364,7 @@ export function ResponsiveComboboxTrigger({
       aria-invalid={resolvedAriaInvalid}
       aria-labelledby={resolvedAriaLabelledBy}
       aria-describedby={resolvedAriaDescribedBy}
-      aria-required={staticState.required || undefined}
+      aria-required={resolvedAriaRequired}
       data-required={staticState.required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
       onClick={blockedHandlers.onClick}
@@ -652,6 +696,11 @@ function AdaptedComboboxInputTrigger({
 
   const { forwardedProps, userOnClick, userOnKeyDown } =
     extractAdaptedTriggerProps(rawProps)
+  const resolvedAriaRequired = resolveButtonTriggerAriaRequired(
+    required,
+    rawProps["aria-required"] as ComponentProps<"button">["aria-required"],
+    rawProps["role"],
+  )
   const blockedHandlers = createBlockedTriggerHandlers(
     isBlocked,
     userOnClick,
@@ -670,7 +719,7 @@ function AdaptedComboboxInputTrigger({
         nativeButton
         id={resolvedId}
         disabled={resolvedDisabled}
-        aria-required={required || undefined}
+        aria-required={resolvedAriaRequired}
         aria-invalid={resolvedAriaInvalid}
         data-required={required ? "" : undefined}
         data-readonly={isReadOnly ? "" : undefined}
@@ -1756,6 +1805,11 @@ function AdaptedComboboxChipsTrigger({
   const visibleLabel = isCommittedEmpty ? triggerText : (placeholder ?? "")
   const { forwardedProps, userOnClick, userOnKeyDown } =
     extractAdaptedTriggerProps(rawProps)
+  const resolvedAriaRequired = resolveButtonTriggerAriaRequired(
+    required,
+    rawProps["aria-required"] as ComponentProps<"button">["aria-required"],
+    rawProps["role"],
+  )
   const blockedHandlers = createBlockedTriggerHandlers(
     isBlocked,
     userOnClick,
@@ -1785,7 +1839,7 @@ function AdaptedComboboxChipsTrigger({
       nativeButton
       id={resolvedId}
       disabled={resolvedDisabled}
-      aria-required={required || undefined}
+      aria-required={resolvedAriaRequired}
       aria-invalid={resolvedAriaInvalid}
       data-required={required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}

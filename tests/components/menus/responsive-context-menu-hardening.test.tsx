@@ -440,4 +440,74 @@ describe("ResponsiveContextMenu hardening (#237)", () => {
       await view.unmount()
     }
   })
+
+  it("clears stale keyboard highlight attribution on pointer activity and emits horizontal-orientation warnings in useEffect", async () => {
+    await emulateFineDesktop(640, 800)
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const events: {
+      readonly label: string | undefined
+      readonly reason: string
+    }[] = []
+
+    const view = await render(
+      <ResponsiveProvider>
+        <ResponsiveContextMenu
+          defaultOpen
+          orientation="horizontal"
+          responsive={{ base: "drawer" }}
+          onItemHighlighted={(_item, details) => {
+            events.push({ label: details.label, reason: details.reason })
+          }}
+        >
+          <ResponsiveContextMenuTrigger>
+            <div>Card</div>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+            <ResponsiveContextMenuItem>Archive</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+
+    try {
+      await expect
+        .poll(() =>
+          warnSpy.mock.calls.some((call) =>
+            String(call[0]).includes('orientation="horizontal"'),
+          ),
+        )
+        .toBe(true)
+
+      const renameItem = page.getByRole("button", { name: "Rename" })
+      const archiveItem = page.getByRole("button", { name: "Archive" })
+      await expect.element(renameItem).toBeVisible()
+      await expect.element(archiveItem).toBeVisible()
+
+      // Dispatch a non-focus-moving keydown inside the adapted menu, then move pointer before focusing Archive
+      const renameEl = renameItem.element() as HTMLElement
+      const archiveEl = archiveItem.element() as HTMLElement
+      renameEl.focus()
+      await nextFrames(1)
+      events.length = 0
+
+      renameEl.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Shift", bubbles: true }),
+      )
+      archiveEl.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          pointerType: "mouse",
+          bubbles: true,
+        }),
+      )
+      archiveEl.focus()
+      await nextFrames(1)
+
+      expect(events.some((entry) => entry.reason === "keyboard")).toBe(false)
+      expect(events).toContainEqual({ label: "Archive", reason: "none" })
+    } finally {
+      await view.unmount()
+    }
+  })
 })

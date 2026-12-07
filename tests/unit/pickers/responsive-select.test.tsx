@@ -786,6 +786,40 @@ describe("ResponsiveSelect audit fixes", () => {
     expect(errorSpy).not.toHaveBeenCalled()
   })
 
+  it("forwards nativeButton={false} into adapted ResponsiveSelectTrigger custom render on Drawer and Sheet", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    for (const surface of ["drawer", "sheet"] as const) {
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: surface }}
+            items={[{ value: "us-east", label: "US East" }]}
+          >
+            <ResponsiveSelectTrigger
+              nativeButton={false}
+              render={<div data-custom-trigger={surface} />}
+            >
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toContain(`<div`)
+      expect(html).toContain(`data-custom-trigger="${surface}"`)
+      expect(html).toContain('role="combobox"')
+      expect(html).toContain('tabindex="0"')
+      expect(html).not.toContain('type="button"')
+      expect(html).not.toContain("nativeButton")
+      expect(html).not.toContain("nativebutton")
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
   it("keeps data-placeholder on empty multiple-select even when items include a null-valued option", () => {
     const itemsWithNull = [
       { value: null, label: "All" },
