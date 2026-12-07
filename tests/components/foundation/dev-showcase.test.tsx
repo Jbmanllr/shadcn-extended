@@ -740,49 +740,59 @@ describe("Vite dev harness showcase", () => {
       .element(page.getByTestId("showcase-sheet-surface"))
       .toHaveTextContent("Inherited default: sheet (right)")
 
-    const getDomReactProps = (el: Element): Record<string, unknown> | null => {
-      const key = Object.keys(el).find((k) => k.startsWith("__reactProps$"))
-      return key !== undefined
-        ? (el as unknown as Record<string, Record<string, unknown>>)[key]!
-        : null
-    }
-
     const commandCard = document.querySelector(
       'section[aria-labelledby="demo-responsive-command-heading"]',
     )
     expect(commandCard).not.toBeNull()
-    const propsBefore = getDomReactProps(commandCard!)
-    expect(propsBefore).not.toBeNull()
+    let commandCardMutations = 0
+    const cardObserver = new MutationObserver((records) => {
+      commandCardMutations += records.length
+    })
+    cardObserver.observe(commandCard!, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
 
-    await page
-      .getByRole("combobox", { name: "ResponsiveProvider preset" })
-      .click()
-    await page.getByRole("option", { name: "Top Drawer / Left Sheet" }).click()
-    await expect
-      .element(page.getByTestId("showcase-sheet-surface"))
-      .toHaveTextContent("Inherited default: sheet (left)")
+    try {
+      await page
+        .getByRole("combobox", { name: "ResponsiveProvider preset" })
+        .click()
+      await page
+        .getByRole("option", { name: "Top Drawer / Left Sheet" })
+        .click()
+      await expect
+        .element(page.getByTestId("showcase-sheet-surface"))
+        .toHaveTextContent("Inherited default: sheet (left)")
 
-    // When DemoCard / catalog is memoized, the unrelated ResponsiveCommand card shell bails out
-    // and keeps its exact committed React props object across preset switches.
-    expect(getDomReactProps(commandCard!)).toBe(propsBefore)
+      expect(
+        document.querySelector(
+          'section[aria-labelledby="demo-responsive-command-heading"]',
+        ),
+      ).toBe(commandCard)
+      expect(commandCardMutations).toBe(0)
 
-    await page
-      .getByRole("combobox", { name: "ResponsiveProvider preset" })
-      .click()
-    await page.getByRole("option", { name: "Always Drawer" }).click()
-    await expect
-      .element(page.getByTestId("showcase-sheet-surface"))
-      .toHaveTextContent("Inherited default: drawer (bottom)")
-    expect(getDomReactProps(commandCard!)).toBe(propsBefore)
+      await page
+        .getByRole("combobox", { name: "ResponsiveProvider preset" })
+        .click()
+      await page.getByRole("option", { name: "Always Drawer" }).click()
+      await expect
+        .element(page.getByTestId("showcase-sheet-surface"))
+        .toHaveTextContent("Inherited default: drawer (bottom)")
+      expect(commandCardMutations).toBe(0)
 
-    await page
-      .getByRole("combobox", { name: "ResponsiveProvider preset" })
-      .click()
-    await page.getByRole("option", { name: "Coarse Pointer" }).click()
-    await expect
-      .element(page.getByTestId("showcase-input-capability"))
-      .toHaveTextContent("Input Capability: coarse")
-    expect(getDomReactProps(commandCard!)).toBe(propsBefore)
+      await page
+        .getByRole("combobox", { name: "ResponsiveProvider preset" })
+        .click()
+      await page.getByRole("option", { name: "Coarse Pointer" }).click()
+      await expect
+        .element(page.getByTestId("showcase-input-capability"))
+        .toHaveTextContent("Input Capability: coarse")
+      expect(commandCardMutations).toBe(0)
+    } finally {
+      cardObserver.disconnect()
+    }
 
     expect(consoleErrorSpy).not.toHaveBeenCalled()
     await view.unmount()
@@ -937,13 +947,6 @@ describe("Vite dev harness showcase", () => {
       .getByRole("button", { name: "14 Scenarios" })
       .click()
 
-    const getDomReactProps = (el: Element): Record<string, unknown> | null => {
-      const key = Object.keys(el).find((k) => k.startsWith("__reactProps$"))
-      return key !== undefined
-        ? (el as unknown as Record<string, Record<string, unknown>>)[key]!
-        : null
-    }
-
     const scenariosToCheck = [
       {
         id: "6",
@@ -991,32 +994,45 @@ describe("Vite dev harness showcase", () => {
 
       const heroEl = document.getElementById("hero")
       expect(heroEl).not.toBeNull()
-      const heroPropsBefore = getDomReactProps(heroEl!)
-      expect(heroPropsBefore).not.toBeNull()
+      let heroMutations = 0
+      const heroObserver = new MutationObserver((records) => {
+        heroMutations += records.length
+      })
+      heroObserver.observe(heroEl!, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+        characterData: true,
+      })
 
-      if (scenario.id === "14") {
-        // Click sidebar destination button to change activeSection
-        const sidebarBtn = page
-          .getByRole("navigation", { name: "Workspace" })
-          .getByRole("button", { name: scenario.targetLabel })
-        await sidebarBtn.click()
-        await expect.element(sidebarBtn).toHaveAttribute("data-active", "")
-      } else {
-        const navLink = document.querySelector<HTMLAnchorElement>(
-          `a[href="${scenario.targetHref}"]`,
-        )
-        expect(navLink).not.toBeNull()
-        navLink!.click()
-        await expect
-          .poll(() => navLink!.getAttribute("aria-current"))
-          .toBe("page")
+      try {
+        if (scenario.id === "14") {
+          // Click sidebar destination button to change activeSection
+          const sidebarBtn = page
+            .getByRole("navigation", { name: "Workspace" })
+            .getByRole("button", { name: scenario.targetLabel })
+          await sidebarBtn.click()
+          await expect.element(sidebarBtn).toHaveAttribute("data-active", "")
+        } else {
+          const navLink = document.querySelector<HTMLAnchorElement>(
+            `a[href="${scenario.targetHref}"]`,
+          )
+          expect(navLink).not.toBeNull()
+          navLink!.click()
+          await expect
+            .poll(() => navLink!.getAttribute("aria-current"))
+            .toBe("page")
+        }
+
+        // Memoized PlaygroundPageSections keeps #hero mounted with zero DOM mutations on activeSection change
+        expect(document.getElementById("hero")).toBe(heroEl)
+        expect(
+          heroMutations,
+          `Scenario ${scenario.id} mutated #hero DOM on activeSection change`,
+        ).toBe(0)
+      } finally {
+        heroObserver.disconnect()
       }
-
-      // Memoized PlaygroundPageSections bails out -> #hero retains its exact committed React props object
-      expect(
-        getDomReactProps(heroEl!),
-        `Scenario ${scenario.id} re-rendered PlaygroundPageSections on activeSection change`,
-      ).toBe(heroPropsBefore)
     }
 
     expect(consoleErrorSpy).not.toHaveBeenCalled()

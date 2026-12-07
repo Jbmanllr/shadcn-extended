@@ -46,7 +46,7 @@ interface WorkspaceNode {
   readonly opacity: number
 }
 
-type DemoSurfaceMode = "inherit" | "sheet"
+type DemoSurfaceSelection = "inherit" | "sheet"
 type DemoPanelSide = "right" | "left"
 
 const SURFACE_LABELS: Readonly<Record<ResponsiveInspectorSurface, string>> = {
@@ -297,8 +297,8 @@ const INITIAL_NODES: readonly [WorkspaceNode, ...WorkspaceNode[]] = [
 ]
 
 function CanvasControlsToolbar({
-  surfaceMode,
-  onSurfaceModeChange,
+  surfaceSelection,
+  onSurfaceSelectionChange,
   panelSide,
   onPanelSideChange,
   keepMounted,
@@ -306,8 +306,8 @@ function CanvasControlsToolbar({
   dismissBehavior,
   onDismissBehaviorChange,
 }: {
-  readonly surfaceMode: DemoSurfaceMode
-  readonly onSurfaceModeChange: (next: DemoSurfaceMode) => void
+  readonly surfaceSelection: DemoSurfaceSelection
+  readonly onSurfaceSelectionChange: (next: DemoSurfaceSelection) => void
   readonly panelSide: DemoPanelSide
   readonly onPanelSideChange: (next: DemoPanelSide) => void
   readonly keepMounted: boolean
@@ -324,15 +324,15 @@ function CanvasControlsToolbar({
         Surface: {SURFACE_LABELS[state.surface]}
       </Badge>
       <ToggleGroup
-        aria-label="Surface mode"
+        aria-label="Surface selection"
         variant="outline"
         size="sm"
         className="max-w-full flex-wrap"
-        value={[surfaceMode]}
+        value={[surfaceSelection]}
         onValueChange={(nextValues) => {
           const selected = nextValues[0]
           if (selected === "inherit" || selected === "sheet") {
-            onSurfaceModeChange(selected)
+            onSurfaceSelectionChange(selected)
           }
         }}
       >
@@ -597,7 +597,8 @@ function InspectorAdaptiveFooter() {
 
 export function ResponsiveInspectorDemo() {
   const [nodes, setNodes] = useState<readonly WorkspaceNode[]>(INITIAL_NODES)
-  const [surfaceMode, setSurfaceMode] = useState<DemoSurfaceMode>("inherit")
+  const [surfaceSelection, setSurfaceSelection] =
+    useState<DemoSurfaceSelection>("inherit")
   const [panelSide, setPanelSide] = useState<DemoPanelSide>("right")
   const [keepMounted, setKeepMounted] = useState(false)
   const [dismissBehavior, setDismissBehavior] =
@@ -647,7 +648,7 @@ export function ResponsiveInspectorDemo() {
         <ResponsiveInspector
           handle={inspectorHandle}
           responsive={
-            surfaceMode === "sheet" ? SHEET_SURFACE_RESPONSIVE : undefined
+            surfaceSelection === "sheet" ? SHEET_SURFACE_RESPONSIVE : undefined
           }
           panelProps={{
             side: panelSide,
@@ -681,8 +682,8 @@ export function ResponsiveInspectorDemo() {
                       </p>
                     </div>
                     <CanvasControlsToolbar
-                      surfaceMode={surfaceMode}
-                      onSurfaceModeChange={setSurfaceMode}
+                      surfaceSelection={surfaceSelection}
+                      onSurfaceSelectionChange={setSurfaceSelection}
                       panelSide={panelSide}
                       onPanelSideChange={setPanelSide}
                       keepMounted={keepMounted}
