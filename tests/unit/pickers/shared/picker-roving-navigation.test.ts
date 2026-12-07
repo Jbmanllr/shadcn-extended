@@ -10,6 +10,7 @@ import {
   computeCenterScrollTop,
   createActiveOptionStore,
   createCenteredOffsetTopFocusStrategy,
+  createCenteredScrollBatcher,
   createPlainFocusStrategy,
   createScrollIntoViewFocusStrategy,
   createTextTypeaheadMatcher,
@@ -22,6 +23,7 @@ import {
   handleRovingKeyDown,
   resolveGridRovingIndex,
   resolveLinearRovingIndex,
+  scheduleCenteredScrollBatch,
   startsWithCollator,
   syncScrollOverflowAttributes,
   type ActiveOptionStore,
@@ -1342,5 +1344,125 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
     expect(normalRes.kind).toBe("typeahead")
     expect(normalRes.index).toBe(1)
     expect(store.getActiveId()).toBe("opt-b")
+  })
+
+  it("batches initial centered scroll geometry reads strictly before scroll and overflow writes and cancels cleanly", async () => {
+    const ops: string[] = []
+    const makeTrackedColumn = (
+      name: string,
+      opts: {
+        scrollHeight: number
+        clientHeight: number
+        targetOffsetTop: number
+        targetOffsetHeight: number
+      },
+    ) => {
+      const attrs = new Set<string>()
+      let scrollTopVal = 0
+      const target = {
+        get offsetTop() {
+          ops.push(`read:${name}:offsetTop`)
+          return opts.targetOffsetTop
+        },
+        get offsetHeight() {
+          ops.push(`read:${name}:offsetHeight`)
+          return opts.targetOffsetHeight
+        },
+      }
+      const container = {
+        isConnected: true,
+        get scrollHeight() {
+          ops.push(`read:${name}:scrollHeight`)
+          return opts.scrollHeight
+        },
+        get clientHeight() {
+          ops.push(`read:${name}:clientHeight`)
+          return opts.clientHeight
+        },
+        get scrollTop() {
+          ops.push(`read:${name}:scrollTop`)
+          return scrollTopVal
+        },
+        scrollTo(scrollOpts: ScrollToOptions) {
+          ops.push(`write:${name}:scrollTo:${scrollOpts.top}`)
+          scrollTopVal = scrollOpts.top ?? 0
+        },
+        toggleAttribute(attr: string, force?: boolean) {
+          ops.push(`write:${name}:attr:${attr}=${Boolean(force)}`)
+          if (force) attrs.add(attr)
+          else attrs.delete(attr)
+          return Boolean(force)
+        },
+        attrs,
+      }
+      return { container, target }
+    }
+
+    const hour = makeTrackedColumn("hour", {
+      scrollHeight: 800,
+      clientHeight: 200,
+      targetOffsetTop: 320,
+      targetOffsetHeight: 32,
+    })
+    const minute = makeTrackedColumn("minute", {
+      scrollHeight: 600,
+      clientHeight: 200,
+      targetOffsetTop: 240,
+      targetOffsetHeight: 32,
+    })
+    const cancelled = makeTrackedColumn("cancelled", {
+      scrollHeight: 600,
+      clientHeight: 200,
+      targetOffsetTop: 180,
+      targetOffsetHeight: 32,
+    })
+
+    const batcher = createCenteredScrollBatcher()
+    batcher.schedule(hour.container, { getTarget: () => hour.target })
+    batcher.schedule(minute.container, { getTarget: () => minute.target })
+    const cancelThird = batcher.schedule(cancelled.container, {
+      getTarget: () => cancelled.target,
+    })
+    // Overflow-only sync on same container must not clobber pending target centering
+    batcher.schedule(hour.container, { syncOverflow: true })
+    cancelThird()
+
+    // Flush occurs in a microtask (before first paint)
+    expect(ops).toHaveLength(0)
+    await Promise.resolve()
+
+    const firstWriteIdx = ops.findIndex((op) => op.startsWith("write:"))
+    const lastReadIdx = ops.reduce(
+      (last, op, idx) => (op.startsWith("read:") ? idx : last),
+      -1,
+    )
+    expect(firstWriteIdx).toBeGreaterThan(0)
+    expect(lastReadIdx).toBeLessThan(firstWriteIdx)
+    // Cancelled column was never read or written
+    expect(ops.some((op) => op.includes(":cancelled:"))).toBe(false)
+    // Centered scrollTop & overflow attributes settled cleanly
+    expect(hour.container.attrs.has("data-overflow-start")).toBe(true)
+    expect(hour.container.attrs.has("data-overflow-end")).toBe(true)
+    expect(minute.container.attrs.has("data-overflow-start")).toBe(true)
+    expect(minute.container.attrs.has("data-overflow-end")).toBe(true)
+    expect(ops).toContain("write:hour:scrollTo:236")
+    expect(ops).toContain("write:minute:scrollTo:156")
+
+    // Default shared scheduler works with onlyIfScrollable
+    const nonScrollable = makeTrackedColumn("short", {
+      scrollHeight: 160,
+      clientHeight: 200,
+      targetOffsetTop: 40,
+      targetOffsetHeight: 32,
+    })
+    ops.length = 0
+    scheduleCenteredScrollBatch(nonScrollable.container, {
+      getTarget: () => nonScrollable.target,
+      onlyIfScrollable: true,
+    })
+    await Promise.resolve()
+    expect(ops.some((op) => op.includes(":scrollTo:"))).toBe(false)
+    expect(nonScrollable.container.attrs.has("data-overflow-start")).toBe(false)
+    expect(nonScrollable.container.attrs.has("data-overflow-end")).toBe(false)
   })
 })

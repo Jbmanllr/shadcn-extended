@@ -1006,9 +1006,21 @@ describe("TimeGrid pure range engine", () => {
   })
 
   it("prevents dual-proxy TimeRangePicker from colliding on outer Field.Root name while applying overflow-safe sr-only sizing", () => {
-    const html = renderToString(
+    const unownedHtml = renderToString(
       <Field.Root name="meetingRange">
         <TimeRangePicker defaultValue={{ from: "09:00", to: "10:00" }} />
+      </Field.Root>,
+    )
+    expect(unownedHtml).not.toContain('name="meetingRange"')
+    expect(unownedHtml).not.toContain("<input")
+
+    const html = renderToString(
+      <Field.Root name="meetingRange">
+        <TimeRangePicker
+          startName="startTime"
+          endName="endTime"
+          defaultValue={{ from: "09:00", to: "10:00" }}
+        />
       </Field.Root>,
     )
 

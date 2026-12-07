@@ -17,8 +17,10 @@ import {
   ResponsivePickerShellHeader,
   ResponsivePickerShellTitle,
   ResponsivePickerShellTrigger,
+  areOverlayOptionsEqual,
   createTimeViewInitialFocusTarget,
   useResponsivePickerShell,
+  useStabilizedOverlayOptions,
   useStabilizedResponsiveInput,
   type ResponsivePickerShellContextValue,
 } from "@/components/ui/responsive-picker-shell"
@@ -184,5 +186,64 @@ describe("ResponsivePickerShell", () => {
       popup,
       expect.not.stringContaining("custom-range-input"),
     )
+  })
+
+  it("structurally stabilizes drawerProps and sheetProps without JSON serialization and detects key/array mutations", () => {
+    expect(areOverlayOptionsEqual(undefined, undefined)).toBe(true)
+    expect(areOverlayOptionsEqual(undefined, { showSwipeHandle: true })).toBe(
+      false,
+    )
+    expect(
+      areOverlayOptionsEqual(
+        { showSwipeHandle: true, snapPoints: [0.5, 1] },
+        { showSwipeHandle: true, snapPoints: [0.5, 1] },
+      ),
+    ).toBe(true)
+    expect(
+      areOverlayOptionsEqual(
+        { showSwipeHandle: true, snapPoints: [0.5, 1] },
+        { showSwipeHandle: true, snapPoints: [0.5, 0.9] },
+      ),
+    ).toBe(false)
+    // Key-list length/order changes are never skipped
+    expect(
+      areOverlayOptionsEqual(
+        { showSwipeHandle: true, disablePointerDismissal: false },
+        { disablePointerDismissal: false, showSwipeHandle: true },
+      ),
+    ).toBe(false)
+    expect(
+      areOverlayOptionsEqual(
+        { showSwipeHandle: true },
+        { showSwipeHandle: true, disablePointerDismissal: undefined },
+      ),
+    ).toBe(false)
+
+    let capturedDrawer: unknown = null
+    let capturedSheet: unknown = null
+    function OverlayOptionsProbe() {
+      capturedDrawer = useStabilizedOverlayOptions({
+        showSwipeHandle: true,
+        snapPoints: [0.5, 1],
+      })
+      capturedSheet = useStabilizedOverlayOptions({
+        disablePointerDismissal: true,
+      })
+      return null
+    }
+    renderToString(<OverlayOptionsProbe />)
+    expect(capturedDrawer).toEqual({
+      showSwipeHandle: true,
+      snapPoints: [0.5, 1],
+    })
+    expect(Object.isFrozen(capturedDrawer)).toBe(true)
+    expect(
+      Object.isFrozen(
+        (capturedDrawer as { readonly snapPoints?: readonly unknown[] })
+          .snapPoints,
+      ),
+    ).toBe(true)
+    expect(capturedSheet).toEqual({ disablePointerDismissal: true })
+    expect(Object.isFrozen(capturedSheet)).toBe(true)
   })
 })

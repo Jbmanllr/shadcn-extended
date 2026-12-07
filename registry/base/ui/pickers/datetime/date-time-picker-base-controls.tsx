@@ -69,7 +69,7 @@ import {
   resolveWallDateTime,
   type WallDateParts,
 } from "@shadcn-extended/time/dst"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP } from "@/lib/runtime-primitives"
 import {
   formatTimeValue,
@@ -158,6 +158,7 @@ export function DateTimePickerBaseInner({
     panel: null,
   })
   const inlineHostRef = useRef<HTMLElement | null>(null)
+  const refreshFormTargetRef = useRef<() => void>(NOOP)
   const invalidFocusTargetRef = useRef<HTMLElement | null>(null)
 
   const visibleTimeInputsRef = useRef<
@@ -255,6 +256,7 @@ export function DateTimePickerBaseInner({
     }
     invalidFocusTargetRef.current =
       activeFocusableVisibleInput ?? targets.trigger ?? targets.panel
+    refreshFormTargetRef.current()
   }, [])
 
   const registerFocusTarget = useCallback(
@@ -991,7 +993,9 @@ export function DateTimePickerBaseInner({
     },
   })
 
-  const mergedProxyRef = useMergedRefs(handleProxyInputRef, inputRef)
+  useIsomorphicLayoutEffect(() => {
+    refreshFormTargetRef.current = formController.refreshFormTarget
+  }, [formController.refreshFormTarget])
 
   const formattedCommittedFormValue = formatDateTimeFormValue(
     committedDraft.resolvedDate,
@@ -1454,7 +1458,9 @@ export function DateTimePickerBaseInner({
                                 disabled={disabled}
                                 readOnly={readOnly}
                                 required={required}
-                                inputRef={mergedProxyRef}
+                                proxyRef={handleProxyInputRef}
+                                inputRef={inputRef}
+                                hasPartialValidityNeed={isFormPartial}
                                 focusTargetRef={invalidFocusTargetRef}
                                 onInvalid={syncResolvedFocusTarget}
                                 onFocus={syncResolvedFocusTarget}

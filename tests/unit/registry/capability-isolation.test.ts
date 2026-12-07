@@ -1336,7 +1336,10 @@ describe(
         ROOT_DIR,
       )
       expect(pickerTabsGraph.found).toBe(true)
-      expect(Array.from(pickerTabsGraph.registryDependencies)).toEqual(["tabs"])
+      expect(Array.from(pickerTabsGraph.registryDependencies).sort()).toEqual([
+        "react-utils",
+        "tabs",
+      ])
 
       const responsivePickerShellGraph = resolveTransitiveRegistryGraph(
         "responsive-picker-shell",

@@ -295,7 +295,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ],
   },
   "picker-tabs": {
-    allowedTransitiveRegistryDeps: ["tabs"],
+    allowedTransitiveRegistryDeps: ["react-utils", "tabs"],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,

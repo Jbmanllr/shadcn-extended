@@ -755,6 +755,174 @@ export function computeCenterScrollTop(
   return Math.max(0, Math.min(maxScroll, raw))
 }
 
+export interface BatchedScrollContainerLike extends ScrollOverflowContainerLike {
+  readonly isConnected?: boolean | undefined
+  readonly scrollTo?: ((options: ScrollToOptions) => void) | undefined
+}
+
+export type BatchedScrollTargetLike = Pick<
+  RovingItemElementLike,
+  "offsetTop" | "offsetHeight"
+>
+
+export interface ScheduleCenteredScrollOptions {
+  readonly getTarget?: (() => BatchedScrollTargetLike | null) | undefined
+  readonly onlyIfScrollable?: boolean | undefined
+  readonly syncOverflow?: boolean | undefined
+  readonly overflowThreshold?: number | undefined
+}
+
+export interface CenteredScrollBatcher {
+  readonly schedule: (
+    container: BatchedScrollContainerLike,
+    options?: ScheduleCenteredScrollOptions,
+  ) => () => void
+  readonly flush: () => void
+}
+
+interface PendingCenteredScrollTask {
+  readonly getTarget?: (() => BatchedScrollTargetLike | null) | undefined
+  readonly onlyIfScrollable: boolean
+  readonly syncOverflow: boolean
+  readonly overflowThreshold: number
+}
+
+interface MeasuredCenteredScrollWrite {
+  readonly container: BatchedScrollContainerLike
+  readonly nextScrollTop: number | null
+  readonly syncOverflow: boolean
+  readonly overflowStart: boolean
+  readonly overflowEnd: boolean
+}
+
+/**
+ * Creates a two-phase read-then-write scroll-centering batcher that groups all
+ * pending initial geometry reads across sibling columns, lists, and slots into
+ * Phase 1 before applying any `scrollTo` or `data-overflow-*` writes in Phase 2,
+ * flushing in a microtask before the first painted frame.
+ */
+export function createCenteredScrollBatcher(): CenteredScrollBatcher {
+  const pending = new Map<
+    BatchedScrollContainerLike,
+    PendingCenteredScrollTask
+  >()
+  let scheduled = false
+
+  const flush = (): void => {
+    scheduled = false
+    if (pending.size === 0) {
+      return
+    }
+    const entries = Array.from(pending.entries())
+    pending.clear()
+
+    // Phase 1: measure all pending containers and targets with zero DOM writes
+    const writes: MeasuredCenteredScrollWrite[] = []
+    for (const [container, task] of entries) {
+      if ("isConnected" in container && container.isConnected === false) {
+        continue
+      }
+      const target = task.getTarget?.() ?? null
+      const scrollHeight = container.scrollHeight
+      const clientHeight = container.clientHeight
+      const currentScrollTop = container.scrollTop
+      const canScroll = scrollHeight > clientHeight
+      let nextScrollTop: number | null = null
+      if (target !== null && (!task.onlyIfScrollable || canScroll)) {
+        nextScrollTop = computeCenterScrollTop(
+          { scrollHeight, clientHeight },
+          {
+            offsetTop: target.offsetTop ?? 0,
+            offsetHeight: target.offsetHeight ?? 0,
+          },
+        )
+      }
+      const safeThreshold =
+        Number.isFinite(task.overflowThreshold) && task.overflowThreshold >= 0
+          ? task.overflowThreshold
+          : 1
+      const maxScroll = scrollHeight - clientHeight
+      const hasOverflow = maxScroll > safeThreshold
+      const effectiveScrollTop = nextScrollTop ?? currentScrollTop
+      writes.push({
+        container,
+        nextScrollTop,
+        syncOverflow: task.syncOverflow,
+        overflowStart: hasOverflow && effectiveScrollTop > safeThreshold,
+        overflowEnd:
+          hasOverflow && effectiveScrollTop < maxScroll - safeThreshold,
+      })
+    }
+
+    // Phase 2: apply all scrollTo and data-overflow-* writes with zero reads
+    for (const write of writes) {
+      if (
+        write.nextScrollTop !== null &&
+        typeof write.container.scrollTo === "function"
+      ) {
+        write.container.scrollTo({ top: write.nextScrollTop, behavior: "auto" })
+      }
+      if (write.syncOverflow) {
+        setPresenceAttribute(
+          write.container,
+          "data-overflow-start",
+          write.overflowStart,
+        )
+        setPresenceAttribute(
+          write.container,
+          "data-overflow-end",
+          write.overflowEnd,
+        )
+      }
+    }
+  }
+
+  const schedule = (
+    container: BatchedScrollContainerLike,
+    options?: ScheduleCenteredScrollOptions,
+  ): (() => void) => {
+    const existing = pending.get(container)
+    const nextTask: PendingCenteredScrollTask = {
+      getTarget: options?.getTarget ?? existing?.getTarget,
+      onlyIfScrollable:
+        options?.getTarget !== undefined
+          ? options.onlyIfScrollable === true
+          : (existing?.onlyIfScrollable ?? options?.onlyIfScrollable === true),
+      syncOverflow:
+        options?.syncOverflow !== false || existing?.syncOverflow === true,
+      overflowThreshold:
+        options?.overflowThreshold ?? existing?.overflowThreshold ?? 1,
+    }
+    pending.set(container, nextTask)
+
+    if (!scheduled) {
+      scheduled = true
+      queueMicrotask(flush)
+    }
+
+    return () => {
+      if (pending.get(container) === nextTask) {
+        pending.delete(container)
+      }
+    }
+  }
+
+  return { schedule, flush }
+}
+
+const DEFAULT_CENTERED_SCROLL_BATCHER = createCenteredScrollBatcher()
+
+/**
+ * Schedules a container for the shared microtask read-then-write scroll
+ * centering and overflow attribute pass. Returns a cancellation callback.
+ */
+export function scheduleCenteredScrollBatch(
+  container: BatchedScrollContainerLike,
+  options?: ScheduleCenteredScrollOptions,
+): () => void {
+  return DEFAULT_CENTERED_SCROLL_BATCHER.schedule(container, options)
+}
+
 /**
  * Focus strategy calling `item.focus()` followed by
  * `item.scrollIntoView(scrollOptions)` (used by `ResponsiveSelect`).

@@ -34,12 +34,12 @@ import {
 } from "@/components/ui/time-picker-base-core"
 import { isRtlElement } from "@/lib/dom-utils"
 import {
-  computeCenterScrollTop,
   createActiveOptionStore,
   createPlainFocusStrategy,
   ensureValidActiveOption,
   getRovingItems,
   handleRovingKeyDown,
+  scheduleCenteredScrollBatch,
   syncScrollOverflowAttributes,
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
@@ -89,23 +89,8 @@ export function useIsActiveOption(
   )
 }
 
-export function useSyncScrollOverflowOnResize(
-  getScroller: () => HTMLDivElement | null,
-  count: number,
-) {
-  useEffect(() => {
-    const scroller = getScroller()
-    if (scroller === null) return
-    syncScrollOverflowAttributes(scroller)
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(() => {
-      syncScrollOverflowAttributes(scroller)
-    })
-    observer.observe(scroller)
-    return () => {
-      observer.disconnect()
-    }
-  }, [count, getScroller])
+export function syncScrollOverflowBatched(scroller: HTMLElement): () => void {
+  return scheduleCenteredScrollBatch(scroller, { syncOverflow: true })
 }
 
 export interface CommonDecoratedItemProps {
@@ -1146,24 +1131,24 @@ export function TimePickerSlotsBase({
     const groupEl = groupRef.current
     const scroller = getSlotsScroller()
     if (groupEl === null || scroller === null) return
-    const targetEl =
-      groupEl.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-      (targetActiveValue !== null
-        ? groupEl.querySelector<HTMLElement>(
-            `[data-slot-value="${targetActiveValue}"]`,
-          )
-        : null)
-    if (targetEl !== null && scroller.scrollHeight > scroller.clientHeight) {
-      scroller.scrollTo({
-        top: computeCenterScrollTop(scroller, targetEl),
-        behavior: "auto",
-      })
-    }
-    syncScrollOverflowAttributes(scroller)
+    return scheduleCenteredScrollBatch(scroller, {
+      getTarget: () =>
+        groupEl.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+        (targetActiveValue !== null
+          ? groupEl.querySelector<HTMLElement>(
+              `[data-slot-value="${targetActiveValue}"]`,
+            )
+          : null),
+      onlyIfScrollable: true,
+      syncOverflow: true,
+    })
   }, [getSlotsScroller, targetActiveValue])
 
-  usePickerContainerActivation(scrollSelectedSlotIntoView, groupRef)
-  useSyncScrollOverflowOnResize(getSlotsScroller, decoratedItems.length)
+  usePickerContainerActivation(scrollSelectedSlotIntoView, groupRef, {
+    getElement: getSlotsScroller,
+    onResize: syncScrollOverflowBatched,
+    contentKey: decoratedItems.length,
+  })
 
   const handleSlotsScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     syncScrollOverflowAttributes(event.currentTarget)

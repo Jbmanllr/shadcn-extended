@@ -130,12 +130,12 @@ import {
   decorateGeneratedEntries,
   findNearestValueInCandidates,
   getCommonDecoratedProps,
+  syncScrollOverflowBatched,
   toSlotDescriptor,
   useGeneratedTimeEntries,
   useInlinePanelRootId,
   useIsActiveOption,
   usePickTimeItem,
-  useSyncScrollOverflowOnResize,
   type CommonDecoratedItemProps,
   type TimeListDisabledBehavior,
   type TimeSlotDescriptor,
@@ -143,11 +143,11 @@ import {
 } from "@/components/ui/time-picker-base-items"
 import {
   DEFAULT_OPTION_SELECTOR,
-  computeCenterScrollTop,
   createActiveOptionStore,
   createCenteredOffsetTopFocusStrategy,
   createTypeaheadMatcher,
   handleRovingKeyDown,
+  scheduleCenteredScrollBatch,
   syncScrollOverflowAttributes,
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
@@ -521,23 +521,21 @@ export function TimePickerListBase({
       items.some((item) => item.value === display.displayValue)
         ? display.displayValue
         : targetActiveValue
-    if (valueToCenter !== null) {
-      const targetEl = scroller.querySelector<HTMLElement>(
-        `[data-list-value="${valueToCenter}"]`,
-      )
-      if (targetEl !== null) {
-        scroller.scrollTo({
-          top: computeCenterScrollTop(scroller, targetEl),
-          behavior: "auto",
-        })
-      }
-    }
-    syncScrollOverflowAttributes(scroller)
+    return scheduleCenteredScrollBatch(scroller, {
+      getTarget: () =>
+        valueToCenter !== null
+          ? scroller.querySelector<HTMLElement>(
+              `[data-list-value="${valueToCenter}"]`,
+            )
+          : null,
+      syncOverflow: true,
+    })
   }, [display.displayValue, items, targetActiveValue])
 
-  const getListScroller = useCallback(() => listRef.current, [])
-  usePickerContainerActivation(centerTargetOption, listRef)
-  useSyncScrollOverflowOnResize(getListScroller, items.length)
+  usePickerContainerActivation(centerTargetOption, listRef, {
+    onResize: syncScrollOverflowBatched,
+    contentKey: items.length,
+  })
 
   const selectOption = usePickTimeItem(
     store,

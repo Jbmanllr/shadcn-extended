@@ -912,4 +912,35 @@ describe("PickerShell & PickerFormField", () => {
       expect(renderedPopups[2]).toContain('data-align="start"')
     })
   })
+
+  it("stamps data-selection-commit-discard-input after consumer spread in PickerPreset and relies on Base UI useButton default type in PickerNow", () => {
+    const overwriteProps = {
+      "data-selection-commit-discard-input": "overridden",
+    } as Record<string, string>
+    const html = renderToString(
+      <PickerShell<string | null> emptyValue={null} defaultValue="09:00">
+        <PickerShellPanel>
+          <PickerPresets>
+            <PickerPreset value="10:00" {...overwriteProps}>
+              10:00
+            </PickerPreset>
+          </PickerPresets>
+          <PickerNow {...overwriteProps} />
+          <PickerNow type="submit">Submit Now</PickerNow>
+        </PickerShellPanel>
+      </PickerShell>,
+    )
+
+    const presetBtn =
+      html.match(/<button[^>]*data-slot="picker-preset"[^>]*>/)?.[0] ?? ""
+    expect(presetBtn).toContain('data-selection-commit-discard-input=""')
+    expect(presetBtn).not.toContain("overridden")
+
+    const nowBtns =
+      html.match(/<button[^>]*data-slot="picker-now"[^>]*>/g) ?? []
+    expect(nowBtns).toHaveLength(2)
+    expect(nowBtns[0]).toContain('type="button"')
+    expect(nowBtns[0]).toContain('data-selection-commit-discard-input=""')
+    expect(nowBtns[1]).toContain('type="submit"')
+  })
 })

@@ -66,7 +66,12 @@ describe("TimePicker Node SSR & contract", () => {
     expect(html24).not.toContain('aria-live="polite"')
 
     const html12 = renderToString(
-      <TimePicker defaultValue="14:30" locale="en-US" hourCycle={12}>
+      <TimePicker
+        name="meeting"
+        defaultValue="14:30"
+        locale="en-US"
+        hourCycle={12}
+      >
         <TimePickerTrigger>
           <TimePickerValue />
         </TimePickerTrigger>
@@ -76,6 +81,17 @@ describe("TimePicker Node SSR & contract", () => {
     expect(html12).toContain("02:30 PM")
     // Hidden proxy always keeps canonical 24h wall time regardless of hourCycle
     expect(html12).toContain('value="14:30"')
+
+    // Unowned TimePicker emits zero sr-only <input> DOM nodes
+    const unownedHtml = renderToString(
+      <TimePicker defaultValue="14:30" locale="en-US" hourCycle={12}>
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+      </TimePicker>,
+    )
+    expect(unownedHtml).toContain("02:30 PM")
+    expect(unownedHtml).not.toContain("<input")
   })
 
   it("renders empty Value as placeholder ?? null with data-placeholder", () => {
@@ -87,7 +103,17 @@ describe("TimePicker Node SSR & contract", () => {
       </TimePicker>,
     )
     expect(emptyNoPlaceholder).toContain('data-placeholder=""')
-    expect(emptyNoPlaceholder).toContain('value=""')
+    expect(emptyNoPlaceholder).not.toContain("<input")
+
+    const emptyNamed = renderToString(
+      <TimePicker name="emptyTime" defaultValue={null}>
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+      </TimePicker>,
+    )
+    expect(emptyNamed).toContain('data-placeholder=""')
+    expect(emptyNamed).toContain('value=""')
 
     const emptyWithPlaceholder = renderToString(
       <TimePicker defaultValue={null}>

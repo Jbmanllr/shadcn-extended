@@ -45,7 +45,7 @@ import {
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import { isEditableEventTarget } from "@/lib/dom-utils"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP, type EdgeDirection } from "@/lib/runtime-primitives"
 import {
   areFlatRecordsEqual,
@@ -696,11 +696,13 @@ function TimePickerBaseInner({
     panel: null,
   })
   const focusTargetRef = useRef<HTMLElement | null>(null)
+  const refreshFormTargetRef = useRef<() => void>(NOOP)
 
   const syncResolvedFocusTarget = useCallback(() => {
     const targets = focusTargetsRef.current
     focusTargetRef.current =
       targets["external-input"] ?? targets.trigger ?? targets.panel
+    refreshFormTargetRef.current()
   }, [])
 
   const registerFocusTarget = useCallback(
@@ -978,7 +980,9 @@ function TimePickerBaseInner({
     },
   })
 
-  const mergedProxyRef = useMergedRefs(proxyInputRef, inputRef)
+  useIsomorphicLayoutEffect(() => {
+    refreshFormTargetRef.current = formController.refreshFormTarget
+  }, [formController.refreshFormTarget])
 
   const configValue = useMemo<TimePickerConfigContextValue>(
     () => ({
@@ -1146,7 +1150,8 @@ function TimePickerBaseInner({
                   readOnly={readOnly}
                   required={required}
                   inheritFieldName
-                  inputRef={mergedProxyRef}
+                  proxyRef={proxyInputRef}
+                  inputRef={inputRef}
                   focusTargetRef={focusTargetRef}
                   dataSlot="time-picker-field"
                 />

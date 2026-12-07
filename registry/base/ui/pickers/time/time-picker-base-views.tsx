@@ -43,8 +43,8 @@ import {
 } from "@/components/ui/time-picker-base-core"
 import {
   OVERFLOW_FADE_MASK_CLASS,
+  syncScrollOverflowBatched,
   useIsActiveOption,
-  useSyncScrollOverflowOnResize,
 } from "@/components/ui/time-picker-base-items"
 import {
   DEFAULT_OPTION_SELECTOR,
@@ -53,6 +53,7 @@ import {
   createCenteredOffsetTopFocusStrategy,
   createTypeaheadMatcher,
   handleRovingKeyDown,
+  scheduleCenteredScrollBatch,
   syncScrollOverflowAttributes,
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
@@ -641,22 +642,21 @@ export function TimePickerColumnBase({
       return
     }
     const keyToCenter = selectedKey ?? targetActiveKey
-    if (keyToCenter !== null) {
-      const targetEl = scroller.querySelector<HTMLElement>(
-        `[data-option-key="${keyToCenter}"]`,
-      )
-      if (targetEl !== null) {
-        const top = computeCenterScrollTop(scroller, targetEl)
-        scroller.scrollTo({ top, behavior: "auto" })
-      }
-    }
-    syncScrollOverflowAttributes(scroller)
+    return scheduleCenteredScrollBatch(scroller, {
+      getTarget: () =>
+        keyToCenter !== null
+          ? scroller.querySelector<HTMLElement>(
+              `[data-option-key="${keyToCenter}"]`,
+            )
+          : null,
+      syncOverflow: true,
+    })
   }, [selectedKey, targetActiveKey])
 
-  usePickerContainerActivation(centerTargetOption, listRef)
-
-  const getListScroller = useCallback(() => listRef.current, [])
-  useSyncScrollOverflowOnResize(getListScroller, options.length)
+  usePickerContainerActivation(centerTargetOption, listRef, {
+    onResize: syncScrollOverflowBatched,
+    contentKey: options.length,
+  })
 
   const optionsByKey = useMemo(() => {
     const map = new Map<string, ColumnOptionItem>()

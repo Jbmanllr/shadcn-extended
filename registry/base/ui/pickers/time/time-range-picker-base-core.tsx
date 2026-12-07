@@ -49,7 +49,7 @@ import {
   type TimePickerSelectOptions,
   type TimeSlotDescriptor,
 } from "@/components/ui/time-picker-base"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
   isDevEnvironment,
   warnDevOnce,
@@ -617,6 +617,7 @@ function TimeRangePickerBaseInner<
   const endProxyRef = useRef<HTMLInputElement | null>(null)
   const startFocusTargetRef = useRef<HTMLElement | null>(null)
   const endFocusTargetRef = useRef<HTMLElement | null>(null)
+  const refreshFormTargetRef = useRef<() => void>(NOOP)
 
   const committedRange = useNormalizedTimeRange(commit.state.committedValue)
   const committedFrom = committedRange?.from ?? null
@@ -883,6 +884,7 @@ function TimeRangePickerBaseInner<
         t.panel ??
         t.inputs.from ??
         t.triggers.from
+      refreshFormTargetRef.current()
     }
     const announceStickyShift = (nextRange: CompleteTimeRange) => {
       const { cfg } = latestRef.current
@@ -1321,8 +1323,9 @@ function TimeRangePickerBaseInner<
     },
   })
 
-  const mergedStartProxyRef = useMergedRefs(startProxyRef, startInputRef)
-  const mergedEndProxyRef = useMergedRefs(endProxyRef, endInputRef)
+  useIsomorphicLayoutEffect(() => {
+    refreshFormTargetRef.current = formController.refreshFormTarget
+  }, [formController.refreshFormTarget])
   const submittedComplete =
     externalPartial === null &&
     isCompleteTimeRangeValid(staticConfig.rules, committedRange)
@@ -1464,7 +1467,9 @@ function TimeRangePickerBaseInner<
                   name={startName}
                   value={submittedComplete?.from ?? ""}
                   inheritFieldName={false}
-                  inputRef={mergedStartProxyRef}
+                  proxyRef={startProxyRef}
+                  inputRef={startInputRef}
+                  hasPartialValidityNeed={isFormPartial}
                   focusTargetRef={startFocusTargetRef}
                   dataSlot="time-range-picker-field-from"
                 />
@@ -1473,7 +1478,9 @@ function TimeRangePickerBaseInner<
                   name={endName}
                   value={submittedComplete?.to ?? ""}
                   inheritFieldName={false}
-                  inputRef={mergedEndProxyRef}
+                  proxyRef={endProxyRef}
+                  inputRef={endInputRef}
+                  hasPartialValidityNeed={isFormPartial}
                   focusTargetRef={endFocusTargetRef}
                   dataSlot="time-range-picker-field-to"
                 />

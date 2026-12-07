@@ -1074,7 +1074,8 @@
         "cn"
       ],
       "registryDependencies": [
-        "tabs"
+        "tabs",
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {

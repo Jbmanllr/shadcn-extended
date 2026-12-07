@@ -18,6 +18,7 @@ import {
   getPickerShellPartProps,
   usePickerRootIdOwner,
   usePickerShellChrome,
+  usePickerShellOpen,
   useRegisterPickerOverlayContent,
   useSyncedBaseUiElementProps,
   type PickerShellOverlayRenderProps,
@@ -119,6 +120,82 @@ export function useStabilizedResponsiveInput<
   return stabilized
 }
 
+export function areOverlayOptionsEqual<T extends object>(
+  a: T | undefined,
+  b: T | undefined,
+): boolean {
+  if (a === undefined && b === undefined) {
+    return true
+  }
+  if (a === undefined || b === undefined) {
+    return false
+  }
+  if (a === b && Object.isFrozen(b)) {
+    return true
+  }
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) {
+    return false
+  }
+  const recA = a as Record<string, unknown>
+  const recB = b as Record<string, unknown>
+  for (let i = 0; i < keysA.length; i += 1) {
+    const key = keysA[i]!
+    if (key !== keysB[i]) {
+      return false
+    }
+    const valA = recA[key]
+    const valB = recB[key]
+    if (Object.is(valA, valB)) {
+      continue
+    }
+    if (Array.isArray(valA) && Array.isArray(valB)) {
+      if (valA.length !== valB.length) {
+        return false
+      }
+      for (let j = 0; j < valA.length; j += 1) {
+        if (!Object.is(valA[j], valB[j])) {
+          return false
+        }
+      }
+      continue
+    }
+    return false
+  }
+  return true
+}
+
+function cloneAndFreezeOverlayOptions<T extends object>(
+  options: T | undefined,
+): T | undefined {
+  if (options === undefined) {
+    return undefined
+  }
+  const copy: Record<string, unknown> = {}
+  for (const key of Object.keys(options)) {
+    const value = (options as Record<string, unknown>)[key]
+    copy[key] = Array.isArray(value) ? Object.freeze([...value]) : value
+  }
+  return Object.freeze(copy) as T
+}
+
+export function useStabilizedOverlayOptions<T extends object>(
+  options: T | undefined,
+): T | undefined {
+  const [stabilized, setStabilized] = useState<T | undefined>(() =>
+    cloneAndFreezeOverlayOptions(options),
+  )
+
+  if (!areOverlayOptionsEqual(stabilized, options)) {
+    const next = cloneAndFreezeOverlayOptions(options)
+    setStabilized(next)
+    return next
+  }
+
+  return stabilized
+}
+
 export function ResponsivePickerShell<
   TValue,
   TBreakpoint extends string = Breakpoint,
@@ -128,13 +205,15 @@ export function ResponsivePickerShell<
   actionsRef,
   triggerId,
   defaultTriggerId,
-  drawerProps,
-  sheetProps,
+  drawerProps: drawerPropsProp,
+  sheetProps: sheetPropsProp,
   getInitialFocusTarget,
   children,
   ...shellProps
 }: ResponsivePickerShellProps<TValue, TBreakpoint>) {
   const responsive = useStabilizedResponsiveInput(responsiveProp)
+  const drawerProps = useStabilizedOverlayOptions(drawerPropsProp)
+  const sheetProps = useStabilizedOverlayOptions(sheetPropsProp)
   const resolved = useResponsiveSurface(responsive, "popover")
   const surface: ResponsivePopoverSurface = resolved.surface
   const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
@@ -282,10 +361,10 @@ const ResponsivePickerShellAdapterContext =
 export function ResponsivePickerShellAdapterProvider<
   TBreakpoint extends string = Breakpoint,
 >({
-  responsive,
+  responsive: responsiveProp,
   modal,
-  drawerProps,
-  sheetProps,
+  drawerProps: drawerPropsProp,
+  sheetProps: sheetPropsProp,
   getInitialFocusTarget,
   trackTriggerId,
   children,
@@ -294,6 +373,9 @@ export function ResponsivePickerShellAdapterProvider<
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
   readonly children: ReactNode
 }) {
+  const responsive = useStabilizedResponsiveInput(responsiveProp)
+  const drawerProps = useStabilizedOverlayOptions(drawerPropsProp)
+  const sheetProps = useStabilizedOverlayOptions(sheetPropsProp)
   const config = useMemo<ResponsivePickerShellAdapterConfig>(
     () => ({
       responsive: responsive as
@@ -428,7 +510,8 @@ export function ResponsivePickerShellContent({
   children,
   ...props
 }: ResponsivePickerShellContentProps) {
-  const { state, family } = usePickerShellChrome()
+  const { family } = usePickerShellChrome()
+  const isOpen = usePickerShellOpen()
   const {
     surface,
     edge,
@@ -460,10 +543,7 @@ export function ResponsivePickerShellContent({
           frameClassName,
         )}
       >
-        <PickerContainerScopeProvider
-          container="overlay"
-          isVisible={state.open}
-        >
+        <PickerContainerScopeProvider container="overlay" isVisible={isOpen}>
           {children}
         </PickerContainerScopeProvider>
       </ResponsivePickerFrame>
