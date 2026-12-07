@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
@@ -52,6 +52,13 @@ function CustomIndicatorLeaf({ store }: { readonly store: NavIndicatorStore }) {
     />
   )
 }
+
+beforeEach(async () => {
+  await page.viewport(1280, 800)
+  // Park the virtual pointer in the top-left padding corner before render so a
+  // prior test file's final click/hover cannot land on a newly mounted nav link.
+  await userEvent.hover(document.body, { position: { x: 0, y: 0 } })
+})
 
 afterEach(async () => {
   await resetEmulation()
