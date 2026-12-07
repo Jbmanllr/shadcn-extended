@@ -1,3 +1,7 @@
+import { execFile } from "node:child_process"
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+import { promisify } from "node:util"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -11,6 +15,9 @@ import {
   normalizeTimeZone,
   resolveWallDateTime,
 } from "@shadcn-extended/time/dst"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+
+const execFileAsync = promisify(execFile)
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -838,5 +845,296 @@ describe("getDstFoldsForDay", () => {
       { startSecond: 7_200, endSecond: 10_800 },
     ])
     expect(formatToPartsSpy).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * Runs dynamic `process.env.TZ` mutation checks inside an isolated Node child
+ * process so mutating process-wide `TZ` never races with sibling Vitest worker
+ * threads sharing this process (`pool: "threads"`, `isolate: false`).
+ */
+async function runIsolatedHostTzProbe<T>(body: string): Promise<T> {
+  const dstModuleUrl = pathToFileURL(
+    path.join(ROOT_DIR, "packages", "time", "dist", "dst.js"),
+  ).href
+  const script = `
+import {
+  getDstFoldsForDay,
+  getDstGapsForDay,
+  getWallDateTimeParts,
+  resolveWallDateTime,
+} from ${JSON.stringify(dstModuleUrl)};
+
+const result = (() => {
+${body}
+})();
+process.stdout.write(JSON.stringify(result));
+`
+  const { stdout } = await execFileAsync(process.execPath, [
+    "--input-type=module",
+    "-e",
+    script,
+  ])
+  return JSON.parse(stdout) as T
+}
+
+describe("dynamic host TZ cache invalidation", () => {
+  it("refreshes getWallDateTimeParts and resolveWallDateTime when process.env.TZ shifts or is deleted", async () => {
+    const result = await runIsolatedHostTzProbe<{
+      nyParts: ReturnType<typeof getWallDateTimeParts>
+      nyGap: { status: string; epochMs: number | undefined }
+      tokyoParts: ReturnType<typeof getWallDateTimeParts>
+      tokyoResolved: { status: string; epochMs: number | undefined }
+      osDefaultParts: ReturnType<typeof getWallDateTimeParts>
+      osDefaultExplicitParts: ReturnType<typeof getWallDateTimeParts>
+      osDefaultMiddayEpoch: number | undefined
+      osDefaultExplicitMiddayEpoch: number | undefined
+    }>(`
+      const springInstant = new Date("2027-03-14T12:00:00.000Z");
+      const springGapInput = { year: 2027, month: 3, day: 14, hour: 2, minute: 30 };
+
+      process.env.TZ = "America/New_York";
+      const nyParts = getWallDateTimeParts(springInstant);
+      const nyGapRes = resolveWallDateTime(springGapInput);
+
+      process.env.TZ = "Asia/Tokyo";
+      const tokyoParts = getWallDateTimeParts(springInstant);
+      const tokyoRes = resolveWallDateTime(springGapInput);
+
+      delete process.env.TZ;
+      const osDefaultTz = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (osDefaultTz === "Asia/Tokyo") {
+        process.env.TZ = "UTC";
+        getWallDateTimeParts(springInstant);
+        delete process.env.TZ;
+      }
+
+      const osDefaultParts = getWallDateTimeParts(springInstant);
+      const osDefaultExplicitParts = getWallDateTimeParts(springInstant, osDefaultTz);
+      const summerMidday = { year: 2027, month: 7, day: 15, hour: 12, minute: 0 };
+      const osDefaultMiddayEpoch = resolveWallDateTime(summerMidday).epochMs;
+      const osDefaultExplicitMiddayEpoch = resolveWallDateTime(summerMidday, {
+        timeZone: osDefaultTz,
+      }).epochMs;
+
+      return {
+        nyParts,
+        nyGap: { status: nyGapRes.status, epochMs: nyGapRes.epochMs },
+        tokyoParts,
+        tokyoResolved: { status: tokyoRes.status, epochMs: tokyoRes.epochMs },
+        osDefaultParts,
+        osDefaultExplicitParts,
+        osDefaultMiddayEpoch,
+        osDefaultExplicitMiddayEpoch,
+      };
+    `)
+
+    expect(result.nyParts).toEqual({
+      year: 2027,
+      month: 3,
+      day: 14,
+      hour: 8,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+    })
+    expect(result.nyGap.status).toBe("nonexistent")
+    expect(result.nyGap.epochMs).toBe(Date.parse("2027-03-14T07:30:00.000Z"))
+
+    expect(result.tokyoParts).toEqual({
+      year: 2027,
+      month: 3,
+      day: 14,
+      hour: 21,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+    })
+    expect(result.tokyoResolved.status).toBe("unique")
+    expect(result.tokyoResolved.epochMs).toBe(
+      Date.parse("2027-03-13T17:30:00.000Z"),
+    )
+
+    expect(result.osDefaultParts).toEqual(result.osDefaultExplicitParts)
+    expect(result.osDefaultMiddayEpoch).toBe(
+      result.osDefaultExplicitMiddayEpoch,
+    )
+  })
+
+  it("scopes host-timezone DST envelope cache entries across getDstGapsForDay and getDstFoldsForDay", async () => {
+    const result = await runIsolatedHostTzProbe<{
+      nyGaps: ReturnType<typeof getDstGapsForDay>
+      nyFolds: ReturnType<typeof getDstFoldsForDay>
+      tokyoGaps: ReturnType<typeof getDstGapsForDay>
+      tokyoFolds: ReturnType<typeof getDstFoldsForDay>
+      explicitNyGaps: ReturnType<typeof getDstGapsForDay>
+      nyGapsRecovered: ReturnType<typeof getDstGapsForDay>
+      nyFoldsRecoveredCount: number
+      osGaps: ReturnType<typeof getDstGapsForDay>
+      osExplicitGaps: ReturnType<typeof getDstGapsForDay>
+      osFolds: ReturnType<typeof getDstFoldsForDay>
+      osExplicitFolds: ReturnType<typeof getDstFoldsForDay>
+    }>(`
+      const nySpringDay = { year: 2027, month: 3, day: 14 };
+      const nyFallDay = { year: 2027, month: 11, day: 7 };
+
+      process.env.TZ = "America/New_York";
+      const nyGaps = getDstGapsForDay(nySpringDay);
+      const nyFolds = getDstFoldsForDay(nyFallDay);
+
+      process.env.TZ = "Asia/Tokyo";
+      const tokyoGaps = getDstGapsForDay(nySpringDay);
+      const tokyoFolds = getDstFoldsForDay(nyFallDay);
+      const explicitNyGaps = getDstGapsForDay(nySpringDay, "America/New_York");
+
+      process.env.TZ = "America/New_York";
+      const nyGapsRecovered = getDstGapsForDay(nySpringDay);
+      const nyFoldsRecoveredCount = getDstFoldsForDay(nyFallDay).length;
+
+      delete process.env.TZ;
+      const osDefaultTz = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const osGaps = getDstGapsForDay(nySpringDay);
+      const osExplicitGaps = getDstGapsForDay(nySpringDay, osDefaultTz);
+      const osFolds = getDstFoldsForDay(nyFallDay);
+      const osExplicitFolds = getDstFoldsForDay(nyFallDay, osDefaultTz);
+
+      return {
+        nyGaps,
+        nyFolds,
+        tokyoGaps,
+        tokyoFolds,
+        explicitNyGaps,
+        nyGapsRecovered,
+        nyFoldsRecoveredCount,
+        osGaps,
+        osExplicitGaps,
+        osFolds,
+        osExplicitFolds,
+      };
+    `)
+
+    expect(result.nyGaps).toEqual([{ startSecond: 7_200, endSecond: 10_800 }])
+    expect(result.nyFolds).toEqual([
+      {
+        startSecond: 3_600,
+        endSecond: 7_200,
+        transitionMs: Date.parse("2027-11-07T06:00:00.000Z"),
+        beforeOffsetMs: -4 * 3_600_000,
+        afterOffsetMs: -5 * 3_600_000,
+      },
+    ])
+    expect(result.tokyoGaps).toEqual([])
+    expect(result.tokyoFolds).toEqual([])
+    expect(result.explicitNyGaps).toEqual([
+      { startSecond: 7_200, endSecond: 10_800 },
+    ])
+    expect(result.nyGapsRecovered).toEqual([
+      { startSecond: 7_200, endSecond: 10_800 },
+    ])
+    expect(result.nyFoldsRecoveredCount).toBe(1)
+    expect(result.osGaps).toEqual(result.osExplicitGaps)
+    expect(result.osFolds).toEqual(result.osExplicitFolds)
+  })
+
+  it("reuses the cached host formatter with zero allocations on steady state and rebuilds once per TZ transition or missing process", async () => {
+    const result = await runIsolatedHostTzProbe<{
+      steadyUtcHour: number | undefined
+      steadyUtcCalls: number
+      parisHour: number | undefined
+      parisTransitionCalls: number
+      parisSteadyCalls: number
+      deletedTransitionCalls: number
+      deletedSteadyCalls: number
+      noProcessFirstCalls: number
+      noProcessSteadyCalls: number
+      noProcessPartsMatch: boolean
+    }>(`
+      const instant = new Date("2027-07-15T12:00:00.000Z");
+      const day = { year: 2027, month: 7, day: 15 };
+      const wallInput = { year: 2027, month: 7, day: 15, hour: 12, minute: 0 };
+
+      process.env.TZ = "UTC";
+      getWallDateTimeParts(instant);
+
+      const OriginalDateTimeFormat = Intl.DateTimeFormat;
+      let ctorCalls = 0;
+      Intl.DateTimeFormat = function DateTimeFormatSpy(locales, options) {
+        ctorCalls += 1;
+        return new OriginalDateTimeFormat(locales, options);
+      };
+
+      const steadyUtcHour = getWallDateTimeParts(instant)?.hour;
+      resolveWallDateTime(wallInput);
+      getDstGapsForDay(day);
+      getDstFoldsForDay(day);
+      const steadyUtcCalls = ctorCalls;
+
+      process.env.TZ = "Europe/Paris";
+      const parisHour = getWallDateTimeParts(instant)?.hour;
+      const parisTransitionCalls = ctorCalls;
+
+      getWallDateTimeParts(instant);
+      resolveWallDateTime(wallInput);
+      getDstGapsForDay(day);
+      getDstFoldsForDay(day);
+      const parisSteadyCalls = ctorCalls;
+
+      delete process.env.TZ;
+      getWallDateTimeParts(instant);
+      const deletedTransitionCalls = ctorCalls;
+
+      getWallDateTimeParts(instant);
+      resolveWallDateTime(wallInput);
+      getDstGapsForDay(day);
+      getDstFoldsForDay(day);
+      const deletedSteadyCalls = ctorCalls;
+
+      // Simulate browser/edge/RSC runtime without globalThis.process
+      process.env.TZ = "America/New_York";
+      getWallDateTimeParts(instant);
+      ctorCalls = 0;
+      const savedProcess = globalThis.process;
+      Object.defineProperty(globalThis, "process", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      const firstNoProc = getWallDateTimeParts(instant);
+      const noProcessFirstCalls = ctorCalls;
+      const secondNoProc = getWallDateTimeParts(instant);
+      resolveWallDateTime(wallInput);
+      getDstGapsForDay(day);
+      getDstFoldsForDay(day);
+      const noProcessSteadyCalls = ctorCalls;
+      Object.defineProperty(globalThis, "process", {
+        value: savedProcess,
+        configurable: true,
+        writable: true,
+      });
+
+      return {
+        steadyUtcHour,
+        steadyUtcCalls,
+        parisHour,
+        parisTransitionCalls,
+        parisSteadyCalls,
+        deletedTransitionCalls,
+        deletedSteadyCalls,
+        noProcessFirstCalls,
+        noProcessSteadyCalls,
+        noProcessPartsMatch: JSON.stringify(firstNoProc) === JSON.stringify(secondNoProc),
+      };
+    `)
+
+    expect(result.steadyUtcHour).toBe(12)
+    expect(result.steadyUtcCalls).toBe(0)
+    expect(result.parisHour).toBe(14)
+    expect(result.parisTransitionCalls).toBe(1)
+    expect(result.parisSteadyCalls).toBe(1)
+    expect(result.deletedTransitionCalls).toBe(2)
+    expect(result.deletedSteadyCalls).toBe(2)
+    expect(result.noProcessFirstCalls).toBe(1)
+    expect(result.noProcessSteadyCalls).toBe(1)
+    expect(result.noProcessPartsMatch).toBe(true)
   })
 })

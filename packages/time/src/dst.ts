@@ -142,12 +142,37 @@ const dstDayEnvelopeCache = new Map<string, CachedDayDstEnvelope>()
 const MAX_WARNED_TIME_ZONES = 256
 const NEGATIVE_ZERO_OFFSET_RE = /^[-−]00(?::?\d{2}(?::?\d{2}(?:\.\d+)?)?)?$/
 
+interface CachedHostWallPartsState {
+  readonly tzEnv: string | undefined
+  readonly formatter: Intl.DateTimeFormat
+  readonly resolvedZone: string
+}
+
 const warnedInvalidTimeZones = new Set<string>()
 const wallPartsFormatterCache = new Map<string, Intl.DateTimeFormat | null>()
-let cachedHostWallPartsFormatter: Intl.DateTimeFormat | undefined
+let cachedHostWallPartsState: CachedHostWallPartsState | undefined
 
 declare const console: { readonly warn: (message: string) => void }
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
+
+// Read `TZ` via `globalThis` (not bare `process`) so browser/edge/RSC bundlers
+// never inject a `process` polyfill while `isDevEnvironment` keeps static
+// `process.env.NODE_ENV` production folding intact.
+function readRuntimeHostTzEnv(): string | undefined {
+  try {
+    const maybeProcess = (
+      globalThis as {
+        readonly process?: {
+          readonly env?: Readonly<Record<string, string | undefined>>
+        }
+      }
+    ).process
+    const tz = maybeProcess?.env?.TZ
+    return typeof tz === "string" ? tz : undefined
+  } catch {
+    return undefined
+  }
+}
 
 // Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
 // production bundlers (Vite/Next/Webpack) statically fold it to `false` without
@@ -274,9 +299,13 @@ export function normalizeTimeZone(timeZone?: string): string | undefined {
   return timeZone
 }
 
-function getHostWallPartsFormatter(): Intl.DateTimeFormat {
-  if (cachedHostWallPartsFormatter === undefined) {
-    cachedHostWallPartsFormatter = new Intl.DateTimeFormat("en-US", {
+function getHostWallPartsState(): CachedHostWallPartsState {
+  const currentTzEnv = readRuntimeHostTzEnv()
+  if (
+    cachedHostWallPartsState === undefined ||
+    cachedHostWallPartsState.tzEnv !== currentTzEnv
+  ) {
+    const formatter = new Intl.DateTimeFormat("en-US", {
       calendar: "gregory",
       numberingSystem: "latn",
       era: "short",
@@ -288,8 +317,17 @@ function getHostWallPartsFormatter(): Intl.DateTimeFormat {
       second: "2-digit",
       hourCycle: "h23",
     })
+    cachedHostWallPartsState = {
+      tzEnv: currentTzEnv,
+      formatter,
+      resolvedZone: formatter.resolvedOptions().timeZone,
+    }
   }
-  return cachedHostWallPartsFormatter
+  return cachedHostWallPartsState
+}
+
+function getHostWallPartsFormatter(): Intl.DateTimeFormat {
+  return getHostWallPartsState().formatter
 }
 
 function getWallPartsFormatterForResolvedZone(
@@ -721,7 +759,16 @@ function getDstEnvelopeForDay(
   }
 
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone ?? ""}`
+  let cacheKey: string
+  let hostFormatter: Intl.DateTimeFormat | undefined
+  if (resolvedTimeZone === undefined) {
+    const hostState = getHostWallPartsState()
+    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|host:${hostState.resolvedZone}`
+    hostFormatter = hostState.formatter
+  } else {
+    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone}`
+  }
+
   const cached = dstDayEnvelopeCache.get(cacheKey)
   if (cached !== undefined) {
     dstDayEnvelopeCache.delete(cacheKey)
@@ -729,7 +776,8 @@ function getDstEnvelopeForDay(
     return cached
   }
 
-  const formatter = getWallPartsFormatterForResolvedZone(resolvedTimeZone)
+  const formatter =
+    hostFormatter ?? getWallPartsFormatterForResolvedZone(resolvedTimeZone)
   const dayEndUtcMs = dayStartUtcMs + MS_PER_DAY
   const envelopeStartMs = clampProbeMs(dayStartUtcMs - ENVELOPE_BEFORE_MS)
   const envelopeEndMs = clampProbeMs(dayEndUtcMs + ENVELOPE_AFTER_MS)
