@@ -1045,7 +1045,7 @@ describe("ResponsiveAlertDialog", () => {
 
     await page.getByRole("button", { name: "Confirm delete" }).click()
     await expect
-      .element(page.getByRole("button", { name: "Deleting..." }))
+      .element(page.getByRole("button", { name: "Deleting…" }))
       .toBeDisabled()
     await expect.element(deleteDialog).not.toBeInTheDocument()
     await expect

@@ -3,7 +3,6 @@
 import {
   cloneElement,
   isValidElement,
-  useCallback,
   type ComponentProps,
   type CSSProperties,
   type HTMLAttributes,
@@ -392,21 +391,18 @@ export function HoverCardAdaptedTrigger<Payload>({
 }: HoverCardAdaptedTriggerProps<Payload>) {
   const { anchorAttrs: rawAnchorAttrs, restProps: props } =
     splitAnchorAttributes(rawProps)
-  const handleLinkClick = useCallback(
-    (event: MouseEvent<HTMLElement>) => {
-      onClick?.(event)
-      if (isModifiedOrSecondaryClick(event)) {
-        if (hasPreventBaseUIHandler(event)) {
-          event.preventBaseUIHandler()
-        }
-        return
+  const handleLinkClick = (event: MouseEvent<HTMLElement>) => {
+    onClick?.(event)
+    if (isModifiedOrSecondaryClick(event)) {
+      if (hasPreventBaseUIHandler(event)) {
+        event.preventBaseUIHandler()
       }
-      if (!event.defaultPrevented) {
-        event.preventDefault()
-      }
-    },
-    [onClick],
-  )
+      return
+    }
+    if (!event.defaultPrevented) {
+      event.preventDefault()
+    }
+  }
 
   const isLinkTrigger =
     rootKind === "link" ||

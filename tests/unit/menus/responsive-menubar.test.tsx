@@ -189,6 +189,8 @@ describe("ResponsiveMenubar SSR", () => {
     )
     expect(mobileHtml).toContain('data-surface="drawer"')
     expect(mobileHtml).toContain("Menu")
+    expect(mobileHtml).toContain("Workspace Commands")
+    expect(mobileHtml).toContain('aria-label="Quick actions"')
 
     const desktopHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="lg">
@@ -199,6 +201,8 @@ describe("ResponsiveMenubar SSR", () => {
     expect(desktopHtml).toContain("File")
     expect(desktopHtml).toContain("Edit")
     expect(desktopHtml).toContain("View")
+    expect(desktopHtml).not.toContain("Print...")
+    expect(desktopHtml).not.toContain("Find...")
   })
 
   it("uses stock outline Button sizing with coarse touch expansion (no unconditional min-h-11 or size='lg'), omits aria-label when aria-labelledby is set, and propagates disabled/loopFocus/render", () => {
@@ -229,7 +233,11 @@ describe("ResponsiveMenubar SSR", () => {
     const fallbackTriggerTag =
       /<button [^>]*data-menubar-fallback=""[^>]*>/.exec(mobileHtml)?.[0] ?? ""
     expect(fallbackTriggerTag).toContain("any-pointer-coarse:min-h-11")
-    expect(fallbackTriggerTag).toContain("after:min-h-11")
+    expect(fallbackTriggerTag).toContain("any-pointer-coarse:after:min-h-11")
+    expect(fallbackTriggerTag).toContain("any-pointer-coarse:after:min-w-11")
+    expect(fallbackTriggerTag).not.toMatch(
+      /(?:^|[\s"])after:min-h-11(?=$|[\s"])/,
+    )
     expect(fallbackTriggerTag).not.toMatch(/(?:^|[\s"])min-h-11(?=$|[\s"])/)
     expect(fallbackTriggerTag).not.toMatch(/(?:^|[\s"])h-10(?=$|[\s"])/)
     expect(mobileHtml).toContain('disabled=""')

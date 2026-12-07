@@ -1226,7 +1226,7 @@ export function DrilldownSubHeader({
       data-slot="drilldown-sub-header"
       data-drilldown-part="sub-header"
       className={cn(
-        "flex shrink-0 items-center gap-1 border-b px-2 py-2",
+        "flex shrink-0 items-center gap-2 border-b px-3 py-2",
         clearSheetCloseButton && OVERLAY_CLOSE_CLEARANCE_CLASS,
         className,
       )}

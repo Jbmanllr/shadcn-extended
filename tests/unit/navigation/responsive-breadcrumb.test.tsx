@@ -481,6 +481,9 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     expect(html).toContain("Home")
     expect(html).toContain("Components")
     expect(html).toContain('aria-current="page"')
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).toContain("Custom separator")
+    expect(html).toContain("Direct hook")
   })
 
   it("enforces ResponsiveBreadcrumbEllipsisTrigger accessible-name precedence across nested text elements, icon-only children, aria-label, and aria-labelledby", () => {
@@ -629,5 +632,29 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     const customSep = html.match(/<li[^>]*id="custom-sep"[^>]*>/)?.[0] ?? ""
     expect(defaultSep).toContain("rtl:[&amp;&gt;svg]:rotate-180")
     expect(customSep).not.toContain("rotate-180")
+  })
+
+  it("supports optional nativeButton on ResponsiveBreadcrumbSegment", () => {
+    const buttonSegment: ResponsiveBreadcrumbSegment = {
+      key: "btn",
+      label: "Switch Project",
+      render: <button type="button" />,
+      nativeButton: true,
+    }
+    const html = renderToString(
+      <ResponsiveBreadcrumb>
+        <ResponsiveBreadcrumbList>
+          <ResponsiveBreadcrumbItems
+            collapse={2}
+            items={[
+              { key: "home", label: "Home", href: "#home" },
+              buttonSegment,
+              { key: "current", label: "Current" },
+            ]}
+          />
+        </ResponsiveBreadcrumbList>
+      </ResponsiveBreadcrumb>,
+    )
+    expect(html).toContain('aria-label="Toggle breadcrumb menu"')
   })
 })

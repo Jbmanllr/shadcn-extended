@@ -483,7 +483,7 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
       expect(cleanLabelHtml).toContain('aria-label="Primary"')
       expect(warnSpy).not.toHaveBeenCalled()
 
-      // Explicit redundant "navigation" word warns once per unique label in dev
+      // Explicit redundant "navigation" word does NOT warn during SSR render (deferred to useEffect on client mount)
       const redundantTree = (
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
           <ResponsiveNavigationMenu
@@ -501,9 +501,7 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
         </ResponsiveProvider>
       )
       renderToString(redundantTree)
-      renderToString(redundantTree)
-      expect(warnSpy).toHaveBeenCalledTimes(1)
-      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("Site navigation")
+      expect(warnSpy).not.toHaveBeenCalled()
     } finally {
       warnSpy.mockRestore()
     }
@@ -852,5 +850,42 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
       vi.doUnmock("@/components/ui/navigation-menu")
       vi.resetModules()
     }
+  })
+
+  it("aligns nested NativeNavigationMenuList start-aligned (justify-start) while keeping top-level NavigationMenuList centered", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <ResponsiveNavigationMenuList data-testid="top-native-list">
+            <ResponsiveNavigationMenuItem value="products">
+              <ResponsiveNavigationMenuTrigger>
+                Products
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent keepMounted>
+                <ResponsiveNavigationMenu aria-label="Platform tools">
+                  <ResponsiveNavigationMenuList data-testid="nested-native-list">
+                    <ResponsiveNavigationMenuItem value="sdk">
+                      <ResponsiveNavigationMenuTrigger>
+                        Developer SDKs
+                      </ResponsiveNavigationMenuTrigger>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+
+    const topListTag =
+      /<ul[^>]*data-testid="top-native-list"[^>]*>/.exec(html)?.[0] ?? ""
+    const nestedListTag =
+      /<ul[^>]*data-testid="nested-native-list"[^>]*>/.exec(html)?.[0] ?? ""
+
+    expect(topListTag).toContain("justify-center")
+    expect(topListTag).not.toContain("justify-start")
+    expect(nestedListTag).toContain("justify-start")
+    expect(nestedListTag).not.toContain("justify-center")
   })
 })

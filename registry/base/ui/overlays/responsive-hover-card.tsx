@@ -138,6 +138,26 @@ const RESOLVED_HOVER_CARD_NATIVE_VARIANT: ResolvedSurfaceVariant<"hover-card"> =
 const RESOLVED_POPOVER_VARIANT: ResolvedSurfaceVariant<"popover"> =
   Object.freeze({ surface: "popover" } as const)
 
+const EXTRA_SNAP_SURFACES_CACHE = new Map<
+  string,
+  readonly [ResolvedSurfaceVariant<"drawer" | "sheet">]
+>()
+
+function getExtraSnapSurfaces(
+  variant: ResolvedSurfaceVariant<"drawer" | "sheet"> | undefined,
+): readonly [ResolvedSurfaceVariant<"drawer" | "sheet">] | undefined {
+  if (variant === undefined) {
+    return undefined
+  }
+  const key = `${variant.surface}:${variant.edge}`
+  let cached = EXTRA_SNAP_SURFACES_CACHE.get(key)
+  if (cached === undefined) {
+    cached = Object.freeze([variant] as const)
+    EXTRA_SNAP_SURFACES_CACHE.set(key, cached)
+  }
+  return cached
+}
+
 function isResponsiveHoverCardSurface(
   value: string | null | undefined,
 ): value is ResponsiveHoverCardSurface {
@@ -274,11 +294,7 @@ function ResponsiveHoverCardRoot<
     effectiveCoarseSurface === "popover"
       ? undefined
       : resolveAdaptedSurfaceVariant(effectiveCoarseSurface, config.defaultEdge)
-  const extraSnapSurfaces = useMemo(
-    () =>
-      coarseResolvedVariant !== undefined ? [coarseResolvedVariant] : undefined,
-    [coarseResolvedVariant],
-  )
+  const extraSnapSurfaces = getExtraSnapSurfaces(coarseResolvedVariant)
 
   const componentName =
     rootKind === "link" ? "ResponsiveLinkHoverCard" : "ResponsiveHoverCard"

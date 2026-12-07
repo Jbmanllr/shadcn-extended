@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { use, useEffect } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -20,6 +20,7 @@ import {
   ResponsiveNavigationMenuTitle,
   ResponsiveNavigationMenuTrigger,
 } from "@/components/ui/responsive-navigation-menu"
+import { NavigationLandmarkContext } from "@/components/ui/responsive-navigation-menu-core"
 import { runAxe } from "../../setup/axe"
 import { nextFrames } from "../../setup/browser-helpers"
 
@@ -621,6 +622,158 @@ describe("ResponsiveNavigationMenu composition", () => {
       expect((await runAxe(document.body)).violations).toEqual([])
     } finally {
       await view.unmount()
+    }
+  })
+
+  it("mounts Pass-1 Positioner, stabilizes navProps, warns in useEffect, and resolves Drilldown title without Pass-2 bounce", async () => {
+    await page.viewport(1024, 768)
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const observedLandmarkValues: unknown[] = []
+
+    function LandmarkObserver() {
+      observedLandmarkValues.push(use(NavigationLandmarkContext))
+      return null
+    }
+
+    const renderNative = (tick: number) => (
+      <main data-tick={tick}>
+        <ResponsiveNavigationMenu
+          id="stable-nav-id"
+          data-testid="stable-nav"
+          aria-label="Workspace navigation"
+          responsive={THREE_WAY}
+        >
+          <LandmarkObserver />
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="products">
+              <ResponsiveNavigationMenuTrigger>
+                Products
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <ResponsiveNavigationMenuLink
+                  href="#analytics"
+                  onClick={(e) => e.preventDefault()}
+                >
+                  Analytics
+                </ResponsiveNavigationMenuLink>
+                <ResponsiveNavigationMenu aria-label="Nested tools">
+                  <ResponsiveNavigationMenuList data-testid="nested-start-list">
+                    <ResponsiveNavigationMenuItem value="sdks">
+                      <ResponsiveNavigationMenuTrigger>
+                        SDKs
+                      </ResponsiveNavigationMenuTrigger>
+                      <ResponsiveNavigationMenuContent>
+                        <ResponsiveNavigationMenuLink href="#ts">
+                          TypeScript
+                        </ResponsiveNavigationMenuLink>
+                      </ResponsiveNavigationMenuContent>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </main>
+    )
+
+    const nativeView = await render(renderNative(0))
+    try {
+      await nextFrames(3)
+      // Single mount render of root + context consumer (zero unconditional Pass-2 positioner commit)
+      expect(observedLandmarkValues).toHaveLength(1)
+
+      // Redundant "navigation" warning fires once in useEffect on mount
+      const redundantWarns = warnSpy.mock.calls.filter(([msg]) =>
+        String(msg).includes("Workspace navigation"),
+      )
+      expect(redundantWarns).toHaveLength(1)
+
+      // Rerender with identical extra DOM navProps keeps landmarkContextValue referentially stable
+      const beforeRef =
+        observedLandmarkValues[observedLandmarkValues.length - 1]
+      await nativeView.rerender(renderNative(1))
+      await nextFrames(2)
+      const afterRef = observedLandmarkValues[observedLandmarkValues.length - 1]
+      expect(afterRef).toBe(beforeRef)
+
+      // Default Pass-1 positioner opens popup cleanly and nested list aligns start-aligned (not centered)
+      await page.getByRole("button", { name: "Products" }).click()
+      await expect
+        .element(page.getByRole("link", { name: "Analytics" }))
+        .toBeVisible()
+      const nestedList = page.getByTestId("nested-start-list").element()
+      expect(nestedList.className).toContain("justify-start")
+      const sdksLeft = page
+        .getByRole("button", { name: "SDKs" })
+        .element()
+        .getBoundingClientRect().left
+      expect(
+        Math.abs(sdksLeft - nestedList.getBoundingClientRect().left),
+      ).toBeLessThanOrEqual(2)
+    } finally {
+      await nativeView.unmount()
+      warnSpy.mockRestore()
+    }
+
+    // Drilldown Drawer resolves trigger title on Pass 1 (title already "Docs" when header mounts, never empty fallback)
+    await page.viewport(375, 812)
+    const observedSubTitles: string[] = []
+    const titleObserver = new MutationObserver(() => {
+      const subTitle = document.querySelector<HTMLElement>(
+        '[data-drilldown-part="sub-title"]',
+      )
+      if (subTitle !== null) {
+        observedSubTitles.push(subTitle.textContent?.trim() ?? "")
+      }
+    })
+    titleObserver.observe(document.body, { childList: true, subtree: true })
+
+    const drillView = await render(
+      <main>
+        <ResponsiveNavigationMenuDrilldown responsive={THREE_WAY}>
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Pass1 Drilldown
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="docs">
+              <ResponsiveNavigationMenuTrigger>
+                Docs
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <ResponsiveNavigationMenuLink
+                  href="#start"
+                  onClick={(e) => e.preventDefault()}
+                >
+                  Quick Start
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenuDrilldown>
+      </main>,
+    )
+    try {
+      await page.getByRole("button", { name: "Open Pass1 Drilldown" }).click()
+      await expect
+        .element(page.getByRole("button", { name: "Docs" }))
+        .toBeVisible()
+      observedSubTitles.length = 0
+      await page.getByRole("button", { name: "Docs" }).click()
+      await expect
+        .element(page.getByRole("heading", { name: "Docs" }))
+        .toBeVisible()
+      await nextFrames(2)
+      expect(observedSubTitles.length).toBeGreaterThan(0)
+      expect(observedSubTitles[0]).toBe("Docs")
+      expect(observedSubTitles).not.toContain("")
+      expect(observedSubTitles).not.toContain("Submenu")
+    } finally {
+      titleObserver.disconnect()
+      await drillView.unmount()
     }
   })
 })

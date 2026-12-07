@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
   type MouseEvent,
@@ -40,7 +41,7 @@ import {
   useMergedRefs,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
-import { isDevEnvironment } from "@/lib/runtime-primitives"
+import { isDevEnvironment, subscribeNoop } from "@/lib/runtime-primitives"
 
 export type HybridTooltipSurface = "tooltip" | "popover"
 export type HybridTooltipSurfaceMode = "auto" | HybridTooltipSurface
@@ -102,18 +103,69 @@ const HybridTooltipProviderContext =
 
 type HybridTooltipRootKind = "hybrid" | "action"
 
+interface TriggerIdStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => string | null
+  readonly getServerSnapshot: () => string | null
+  readonly register: (id: string) => () => void
+}
+
+function getNullTriggerId(): string | null {
+  return null
+}
+
+function createTriggerIdStore(): TriggerIdStore {
+  let current: { readonly owner: symbol; readonly id: string } | null = null
+  const listeners = new Set<() => void>()
+
+  function notify(): void {
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) {
+        listener()
+      }
+    }
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot() {
+      return current?.id ?? null
+    },
+    getServerSnapshot: getNullTriggerId,
+    register(id) {
+      const owner = Symbol("hybrid-tooltip-trigger-id")
+      const prevId = current?.id ?? null
+      current = { owner, id }
+      if (prevId !== id) {
+        notify()
+      }
+      return () => {
+        if (current?.owner === owner) {
+          current = null
+          notify()
+        }
+      }
+    },
+  }
+}
+
 interface HybridTooltipContextValue {
   readonly rootKind: HybridTooltipRootKind
   readonly surface: HybridTooltipSurface
   readonly disabled: boolean
   readonly fallbackTriggerId?: string | undefined
-  readonly triggerId?: string | undefined
-  readonly registerTriggerId?: ((id: string) => () => void) | undefined
+  readonly triggerIdStore?: TriggerIdStore | undefined
 }
 
 const HybridTooltipContext = createContext<HybridTooltipContextValue | null>(
   null,
 )
+const HybridTooltipOpenContext = createContext<boolean>(false)
 
 function hasInteractiveRenderWarningTarget(
   render: HybridTooltipTriggerProps["render"],
@@ -208,18 +260,7 @@ export function HybridTooltip({
 }: HybridTooltipProps) {
   const inputCapability = useInputCapability()
   const fallbackTriggerId = useId()
-  const [registeredTrigger, setRegisteredTrigger] = useState<{
-    readonly owner: symbol
-    readonly id: string
-  } | null>(null)
-  const registerTriggerId = useCallback((id: string) => {
-    const owner = Symbol("hybrid-tooltip-trigger-id")
-    setRegisteredTrigger({ owner, id })
-    return () => {
-      setRegisteredTrigger((prev) => (prev?.owner === owner ? null : prev))
-    }
-  }, [])
-  const triggerId = registeredTrigger?.id ?? fallbackTriggerId
+  const [triggerIdStore] = useState(createTriggerIdStore)
 
   let resolvedSurface: HybridTooltipSurface
   if (surface !== "auto") {
@@ -268,43 +309,38 @@ export function HybridTooltip({
       surface: resolvedSurface,
       disabled,
       fallbackTriggerId,
-      triggerId,
-      registerTriggerId,
+      triggerIdStore,
     }),
-    [
-      disabled,
-      fallbackTriggerId,
-      registerTriggerId,
-      resolvedSurface,
-      triggerId,
-    ],
+    [disabled, fallbackTriggerId, resolvedSurface, triggerIdStore],
   )
 
   return (
     <HybridTooltipContext value={contextValue}>
-      {resolvedSurface === "popover" ? (
-        <Popover
-          open={effectiveOpen}
-          modal={false}
-          onOpenChange={handleOpenChange}
-          onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={actionsRef}
-        >
-          {children}
-        </Popover>
-      ) : (
-        <Tooltip
-          open={effectiveOpen}
-          disabled={disabled}
-          disableHoverablePopup={disableHoverablePopup}
-          trackCursorAxis={trackCursorAxis}
-          onOpenChange={handleOpenChange}
-          onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={actionsRef}
-        >
-          {children}
-        </Tooltip>
-      )}
+      <HybridTooltipOpenContext value={effectiveOpen}>
+        {resolvedSurface === "popover" ? (
+          <Popover
+            open={effectiveOpen}
+            modal={false}
+            onOpenChange={handleOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={actionsRef}
+          >
+            {children}
+          </Popover>
+        ) : (
+          <Tooltip
+            open={effectiveOpen}
+            disabled={disabled}
+            disableHoverablePopup={disableHoverablePopup}
+            trackCursorAxis={trackCursorAxis}
+            onOpenChange={handleOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={actionsRef}
+          >
+            {children}
+          </Tooltip>
+        )}
+      </HybridTooltipOpenContext>
     </HybridTooltipContext>
   )
 }
@@ -472,7 +508,7 @@ export function HybridTooltipTrigger({
   }
 
   const surface: HybridTooltipSurface = context.surface
-  const registerTriggerId = context.registerTriggerId
+  const registerTriggerId = context.triggerIdStore?.register
   const staticInteractiveTarget =
     isDevEnvironment() && surface === "popover"
       ? hasInteractiveRenderWarningTarget(
@@ -534,15 +570,12 @@ export function HybridTooltipTrigger({
   const isTriggerDisabled = disabledProp ?? context.disabled
   const isPopupDisabled = Boolean(context.disabled || isTriggerDisabled)
 
-  const handlePopoverClick = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
-      if (isPopupDisabled && hasPreventBaseUIHandler(event)) {
-        event.preventBaseUIHandler()
-      }
-      onClick?.(event)
-    },
-    [isPopupDisabled, onClick],
-  )
+  const handlePopoverClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (isPopupDisabled && hasPreventBaseUIHandler(event)) {
+      event.preventBaseUIHandler()
+    }
+    onClick?.(event)
+  }
 
   if (surface === "popover") {
     const effectiveDelay =
@@ -616,12 +649,26 @@ export function HybridTooltipContent({
     )
   }
 
+  const isOpen = use(HybridTooltipOpenContext)
+  const needsAutoLabelledBy =
+    context.surface === "popover" &&
+    props["aria-label"] === undefined &&
+    props["aria-labelledby"] === undefined
+  const triggerIdStore = context.triggerIdStore
+  const registeredTriggerId = useSyncExternalStore(
+    isOpen && needsAutoLabelledBy && triggerIdStore !== undefined
+      ? triggerIdStore.subscribe
+      : subscribeNoop,
+    needsAutoLabelledBy && triggerIdStore !== undefined
+      ? triggerIdStore.getSnapshot
+      : getNullTriggerId,
+    getNullTriggerId,
+  )
+
   if (context.surface === "popover") {
-    const fallbackAriaLabelledBy =
-      props["aria-label"] === undefined &&
-      props["aria-labelledby"] === undefined
-        ? context.triggerId
-        : undefined
+    const fallbackAriaLabelledBy = needsAutoLabelledBy
+      ? (registeredTriggerId ?? context.fallbackTriggerId)
+      : undefined
 
     return (
       <PopoverContent

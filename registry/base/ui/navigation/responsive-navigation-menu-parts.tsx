@@ -672,6 +672,7 @@ export function ResponsiveNavigationMenuList({
       <NativeNavigationMenuList
         listRef={mergedListRef}
         render={render}
+        isNested={staticCtx.isNested}
         isVertical={staticCtx.orientation === "vertical"}
         indicatorActive={indicatorActive}
         resetRestActiveBg={resetRestActiveBg}

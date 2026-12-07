@@ -1,5 +1,7 @@
 "use client"
 
+import { useState } from "react"
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -17,6 +19,26 @@ import {
 } from "@/components/ui/responsive-hover-card"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+
+interface TeamMemberPayload {
+  readonly handle: string
+  readonly name: string
+  readonly role: string
+}
+
+const TEAM_MEMBERS: readonly TeamMemberPayload[] = [
+  {
+    handle: "@grace_hopper",
+    name: "Grace Hopper",
+    role: "Compiler architecture & COBOL pioneer",
+  },
+  {
+    handle: "@alan_turing",
+    name: "Alan Turing",
+    role: "Foundations of computation & cryptography",
+  },
+]
 
 const SURFACE_DISPLAY_LABELS: Readonly<
   Record<ResponsiveHoverCardSurface, string>
@@ -44,6 +66,9 @@ function getInteractionCue(
 }
 
 export function ResponsiveHoverCardDemo() {
+  const [teamHandle] = useState(() =>
+    createResponsiveOverlayHandle<TeamMemberPayload>(),
+  )
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"
 
@@ -212,6 +237,64 @@ export function ResponsiveHoverCardDemo() {
         <Badge variant="secondary">
           {SURFACE_DISPLAY_LABELS[optedLinkSurface]}
         </Badge>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {TEAM_MEMBERS.map((member) => (
+              <ResponsiveHoverCardTrigger
+                key={member.handle}
+                handle={teamHandle}
+                id={`hover-member-${member.handle.slice(1)}`}
+                payload={member}
+                render={<Button variant="outline" size="sm" />}
+              >
+                {member.handle}
+              </ResponsiveHoverCardTrigger>
+            ))}
+          </div>
+          <ResponsiveHoverCard
+            handle={teamHandle}
+            responsive={{ base: "drawer", sm: "sheet", md: "hover-card" }}
+            coarseSurface="popover"
+            modal={{ popover: true, drawer: true, sheet: true }}
+          >
+            {({ payload }) => (
+              <ResponsiveHoverCardContent
+                side="top"
+                showCloseButton={{ drawer: false, sheet: true }}
+                className="data-[surface=hover-card]:w-80 data-[surface=popover]:w-80"
+              >
+                <ResponsiveHoverCardHeader>
+                  <ResponsiveHoverCardTitle>
+                    {payload?.name ?? "Team member"}
+                  </ResponsiveHoverCardTitle>
+                  <ResponsiveHoverCardDescription>
+                    {payload?.role ?? "Detached handle preview"}
+                  </ResponsiveHoverCardDescription>
+                </ResponsiveHoverCardHeader>
+                <ResponsiveHoverCardBody>
+                  <p className="text-sm text-muted-foreground">
+                    Shared detached handle with explicit modal Popover and
+                    per-Surface close button control.
+                  </p>
+                </ResponsiveHoverCardBody>
+                <ResponsiveHoverCardFooter>
+                  <ResponsiveHoverCardClose
+                    render={<Button variant="outline" />}
+                  >
+                    Close
+                  </ResponsiveHoverCardClose>
+                </ResponsiveHoverCardFooter>
+              </ResponsiveHoverCardContent>
+            )}
+          </ResponsiveHoverCard>
+          <span className="text-xs text-muted-foreground">
+            Detached handle (modal Popover on coarse, Drawer/Sheet on narrow)
+          </span>
+        </div>
+        <Badge variant="outline">Detached</Badge>
       </div>
     </div>
   )

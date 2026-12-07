@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { ResponsiveHoverCardDemo } from "../../../registry/base/examples/overlays/responsive-hover-card-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveHoverCard,
@@ -812,5 +813,13 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
     expect(sheetBodyHtml).toContain("-my-1")
     expect(sheetBodyHtml).toContain("first:pt-4")
     expect(sheetBodyHtml).toContain("last:pb-4")
+  })
+
+  it("renders ResponsiveHoverCardDemo with entity, native/opted link, and detached handle rows cleanly on SSR", () => {
+    const demoHtml = renderToString(<ResponsiveHoverCardDemo />)
+    expect(demoHtml).toContain("@ada_lovelace")
+    expect(demoHtml).toContain("@grace_hopper")
+    expect(demoHtml).toContain("@alan_turing")
+    expect(demoHtml).toContain("Detached")
   })
 })

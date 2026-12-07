@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -175,6 +176,52 @@ const EMPTY_LANDMARK_CONTEXT: NavigationLandmarkContextValue = Object.freeze({
   render: undefined,
   ref: undefined,
 })
+
+function areShallowNavPropsEqual(
+  a: NavigationLandmarkProps,
+  b: NavigationLandmarkProps,
+): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  const aRecord = a as Record<string, unknown>
+  const bRecord = b as Record<string, unknown>
+  const aKeys = Object.keys(aRecord)
+  const bKeys = Object.keys(bRecord)
+  if (aKeys.length !== bKeys.length) {
+    return false
+  }
+  for (let i = 0; i < aKeys.length; i += 1) {
+    const key = aKeys[i]!
+    if (key !== bKeys[i] || !Object.is(aRecord[key], bRecord[key])) {
+      return false
+    }
+  }
+  return true
+}
+
+function useStabilizedNavProps(
+  navProps: NavigationLandmarkProps,
+): NavigationLandmarkProps {
+  const normalized =
+    Object.keys(navProps).length === 0 ? EMPTY_NAV_PROPS : navProps
+  const [stabilized, setStabilized] = useState<NavigationLandmarkProps>(() =>
+    normalized === EMPTY_NAV_PROPS
+      ? EMPTY_NAV_PROPS
+      : Object.freeze({ ...normalized }),
+  )
+
+  if (!areShallowNavPropsEqual(stabilized, normalized)) {
+    const next =
+      normalized === EMPTY_NAV_PROPS
+        ? EMPTY_NAV_PROPS
+        : Object.freeze({ ...normalized })
+    setStabilized(next)
+    return next
+  }
+
+  return stabilized
+}
 const NOOP = () => {}
 const NOOP_REGISTER_CUSTOM_POSITIONER = () => NOOP
 const DEDUPLICATED_NAV_ROOT_ELEMENT = <div />
@@ -266,7 +313,7 @@ export function useAdaptedSurfaceEdge(
     "edge" in resolved ? resolved.edge : undefined,
     defaultEdge,
   )
-  return useMemo(() => ({ surface, edge }), [edge, surface])
+  return { surface, edge }
 }
 
 export function useAdaptedChromeSurface(componentName: string): {
@@ -321,20 +368,27 @@ function useNavigationSectionValue({
   }
 
   const effectiveValue = isValueControlled ? valueProp : uncontrolledValue
-  const onValueChangeRef = useRef(onValueChange)
-  const effectiveValueRef = useRef<string | null>(effectiveValue)
+  const latestRef = useRef({
+    onValueChange,
+    effectiveValue,
+  })
 
   useIsomorphicLayoutEffect(() => {
-    onValueChangeRef.current = onValueChange
-    effectiveValueRef.current = effectiveValue
+    latestRef.current.onValueChange = onValueChange
+    latestRef.current.effectiveValue = effectiveValue
   }, [effectiveValue, onValueChange])
+
+  const getEffectiveValue = useCallback(
+    () => latestRef.current.effectiveValue,
+    [],
+  )
 
   const setValue = useCallback(
     (
       nextValue: string | null,
       eventDetails: ResponsiveNavigationMenuChangeEventDetails,
     ) => {
-      onValueChangeRef.current?.(nextValue, eventDetails)
+      latestRef.current.onValueChange?.(nextValue, eventDetails)
       if (!eventDetails.isCanceled && !isValueControlled) {
         setUncontrolledValue(nextValue)
       }
@@ -344,7 +398,7 @@ function useNavigationSectionValue({
 
   return {
     effectiveValue,
-    effectiveValueRef,
+    getEffectiveValue,
     isValueControlled,
     setUncontrolledValue,
     setValue,
@@ -437,14 +491,20 @@ export function TopLevelNavigationMenuRoot<
       DRILLDOWN_MISMATCH_WARNING,
     )
   }, [])
-  const onOpenChangeRef = useRef(onOpenChange)
-  const setValueRef = useRef<
-    (
+  const latestRootRef = useRef<{
+    onOpenChange: ResponsiveNavigationMenuProps<TBreakpoint>["onOpenChange"]
+    effectiveOpen: boolean
+    setValue: (
       next: string | null,
       details: ResponsiveNavigationMenuChangeEventDetails,
     ) => void
-  >(() => {})
-  const effectiveValueRefHolder = useRef<string | null>(null)
+    getEffectiveValue: () => string | null
+  }>({
+    onOpenChange,
+    effectiveOpen: false,
+    setValue: NOOP,
+    getEffectiveValue: () => null,
+  })
 
   // Closing an uncontrolled root drill-down overlay resets transient sheet
   // drill-in depth and clears active section `value`. On controlled `open`,
@@ -455,7 +515,7 @@ export function TopLevelNavigationMenuRoot<
       nextOpen: boolean,
       eventDetails: ResponsiveNavigationMenuChangeEventDetails,
     ) => {
-      onOpenChangeRef.current?.(nextOpen, eventDetails)
+      latestRootRef.current.onOpenChange?.(nextOpen, eventDetails)
       if (eventDetails.isCanceled) {
         if (!nextOpen) {
           closingAllRef.current = false
@@ -475,8 +535,8 @@ export function TopLevelNavigationMenuRoot<
             }),
           )
         }
-        if (effectiveValueRefHolder.current !== null) {
-          setValueRef.current(
+        if (latestRootRef.current.getEffectiveValue() !== null) {
+          latestRootRef.current.setValue(
             null,
             createOverlayChangeEventDetails({
               reason: eventDetails.reason,
@@ -517,16 +577,10 @@ export function TopLevelNavigationMenuRoot<
     actionsRef: overlayActionsRef,
   } = controller
   const surface = resolved.surface
-  const effectiveOpenRef = useRef<boolean>(effectiveOpen)
-
-  useIsomorphicLayoutEffect(() => {
-    onOpenChangeRef.current = onOpenChange
-    effectiveOpenRef.current = effectiveOpen
-  }, [effectiveOpen, onOpenChange])
 
   const {
     effectiveValue,
-    effectiveValueRef,
+    getEffectiveValue,
     isValueControlled,
     setUncontrolledValue,
     setValue,
@@ -538,6 +592,13 @@ export function TopLevelNavigationMenuRoot<
     presentation,
     resetOnNative: true,
   })
+
+  useIsomorphicLayoutEffect(() => {
+    latestRootRef.current.onOpenChange = onOpenChange
+    latestRootRef.current.effectiveOpen = effectiveOpen
+    latestRootRef.current.setValue = setValue
+    latestRootRef.current.getEffectiveValue = getEffectiveValue
+  }, [effectiveOpen, getEffectiveValue, onOpenChange, setValue])
 
   const [prevOpen, setPrevOpen] = useState<boolean>(effectiveOpen)
   if (prevOpen !== effectiveOpen) {
@@ -560,11 +621,6 @@ export function TopLevelNavigationMenuRoot<
     surface === "navigation-menu" ? effectiveValue !== null : effectiveOpen,
   )
 
-  useIsomorphicLayoutEffect(() => {
-    setValueRef.current = setValue
-    effectiveValueRefHolder.current = effectiveValueRef.current
-  }, [effectiveValue, effectiveValueRef, setValue])
-
   const controllerOnOpenChange = controller.onOpenChange
   const setTriggerElement = controller.contextValue.actions.setTriggerElement
   const resolveFinalFocus = controller.contextValue.meta.resolveFinalFocus
@@ -575,7 +631,7 @@ export function TopLevelNavigationMenuRoot<
         details ??
         createOverlayChangeEventDetails({ reason: "imperative-action" })
       if (surface === "navigation-menu") {
-        if (effectiveValueRef.current === null) {
+        if (getEffectiveValue() === null) {
           return
         }
         setValue(null, eventDetails)
@@ -585,7 +641,7 @@ export function TopLevelNavigationMenuRoot<
       controllerOnOpenChange(false, eventDetails)
       if (isOpenControlled) {
         queueMicrotask(() => {
-          if (effectiveOpenRef.current) {
+          if (latestRootRef.current.effectiveOpen) {
             closingAllRef.current = false
           }
         })
@@ -593,7 +649,7 @@ export function TopLevelNavigationMenuRoot<
     },
     [
       controllerOnOpenChange,
-      effectiveValueRef,
+      getEffectiveValue,
       isOpenControlled,
       setValue,
       surface,
@@ -625,22 +681,18 @@ export function TopLevelNavigationMenuRoot<
   )
 
   const [positionerState, setPositionerState] = useState<{
-    readonly settled: boolean
     readonly customCount: number
     readonly fallbackUnmountGen: number
-  }>({ settled: false, customCount: 0, fallbackUnmountGen: 0 })
+  }>({ customCount: 0, fallbackUnmountGen: 0 })
 
   const registerCustomPositioner = useCallback(() => {
-    setPositionerState((prev) => {
-      const wasFallbackMounted = prev.settled && prev.customCount === 0
-      return {
-        settled: prev.settled,
-        customCount: prev.customCount + 1,
-        fallbackUnmountGen: wasFallbackMounted
+    setPositionerState((prev) => ({
+      customCount: prev.customCount + 1,
+      fallbackUnmountGen:
+        prev.customCount === 0
           ? prev.fallbackUnmountGen + 1
           : prev.fallbackUnmountGen,
-      }
-    })
+    }))
     return () => {
       setPositionerState((prev) => ({
         ...prev,
@@ -648,20 +700,6 @@ export function TopLevelNavigationMenuRoot<
       }))
     }
   }, [])
-
-  useIsomorphicLayoutEffect(() => {
-    if (surface !== "navigation-menu") {
-      return
-    }
-    setPositionerState((prev) =>
-      prev.settled ? prev : { ...prev, settled: true },
-    )
-    return () => {
-      setPositionerState((prev) =>
-        prev.settled ? { ...prev, settled: false } : prev,
-      )
-    }
-  }, [surface])
 
   const actions = useMemo<ResponsiveNavigationMenuActions>(
     () => ({ setOpen: controllerOnOpenChange, setValue, closeAll }),
@@ -715,25 +753,28 @@ export function TopLevelNavigationMenuRoot<
     barLock?.insideNavigationLandmark === true &&
     render === undefined
 
-  if (
+  const shouldWarnRedundantNavLabel =
     isDevEnvironment() &&
     render === undefined &&
     !deduplicateLandmark &&
     ariaLabelledBy === undefined &&
     normalizedAriaLabel !== undefined &&
     REDUNDANT_NAVIGATION_WORD_RE.test(normalizedAriaLabel)
-  ) {
+
+  useEffect(() => {
+    if (!shouldWarnRedundantNavLabel || normalizedAriaLabel === undefined) {
+      return
+    }
     warnDevOnce(
       warnedRedundantNavLabels,
       normalizedAriaLabel,
       `[ResponsiveNavigationMenu] Avoid including the word "navigation" inside aria-label="${normalizedAriaLabel}" on a <nav> landmark (screen readers already announce "navigation"). Use a concise label such as "Primary" or "Account".`,
     )
-  }
+  }, [normalizedAriaLabel, shouldWarnRedundantNavLabel])
 
   let rootContent: ReactNode
   if (surface === "navigation-menu") {
-    const shouldRenderFallbackPositioner =
-      positionerState.settled && positionerState.customCount === 0
+    const shouldRenderFallbackPositioner = positionerState.customCount === 0
     const hasExplicitAriaName =
       normalizedAriaLabel !== undefined || ariaLabelledBy !== undefined
     const deduplicatedRole =
@@ -817,8 +858,7 @@ export function TopLevelNavigationMenuRoot<
     )
   }
 
-  const stableNavProps =
-    Object.keys(navProps).length === 0 ? EMPTY_NAV_PROPS : navProps
+  const stableNavProps = useStabilizedNavProps(navProps)
   const landmarkContextValue = useMemo<NavigationLandmarkContextValue>(
     () => ({
       navProps: stableNavProps,
@@ -931,7 +971,7 @@ export function NestedNavigationMenuRoot<
 
   const {
     effectiveValue,
-    effectiveValueRef,
+    getEffectiveValue,
     isValueControlled,
     setUncontrolledValue,
     setValue,
@@ -957,7 +997,7 @@ export function NestedNavigationMenuRoot<
         return
       }
       if (surface === "navigation-menu") {
-        if (effectiveValueRef.current !== null) {
+        if (getEffectiveValue() !== null) {
           setValue(null, eventDetails)
         }
         return
@@ -970,7 +1010,7 @@ export function NestedNavigationMenuRoot<
       }
     },
     [
-      effectiveValueRef,
+      getEffectiveValue,
       isValueControlled,
       parentCloseAll,
       presentation,
@@ -1115,6 +1155,7 @@ export function ResponsiveNavigationMenu<
 export function NativeNavigationMenuList({
   listRef,
   render,
+  isNested,
   isVertical,
   indicatorActive,
   resetRestActiveBg,
@@ -1124,6 +1165,7 @@ export function NativeNavigationMenuList({
 }: {
   readonly listRef: Ref<HTMLUListElement>
   readonly render: NavigationRenderProp
+  readonly isNested: boolean
   readonly isVertical: boolean
   readonly indicatorActive: boolean
   readonly resetRestActiveBg: boolean
@@ -1140,8 +1182,9 @@ export function NativeNavigationMenuList({
       render={render}
       data-surface="navigation-menu"
       className={
-        isVertical || indicatorActive
+        isNested || isVertical || indicatorActive
           ? cn(
+              isNested && "justify-start",
               isVertical && "flex-col items-stretch",
               indicatorActive && NAV_INDICATOR_PSEUDO_CLASS,
               indicatorActive && NAV_INDICATOR_TRIGGER_RESET_CLASS,

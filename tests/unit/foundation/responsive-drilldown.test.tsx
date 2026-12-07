@@ -919,7 +919,7 @@ describe("DrilldownSubHeader", () => {
     )
 
     expect(sheetHtml).toMatch(
-      /^<div[^>]*data-slot="drilldown-sub-header"[^>]*data-drilldown-part="sub-header"[^>]*pe-12/,
+      /^<div[^>]*data-slot="drilldown-sub-header"[^>]*data-drilldown-part="sub-header"[^>]*gap-2[^>]*px-3[^>]*pe-12/,
     )
     expect(sheetHtml).not.toContain('edge="left"')
     expect(sheetHtml).not.toContain("<header")

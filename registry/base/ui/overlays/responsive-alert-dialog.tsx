@@ -33,7 +33,6 @@ import {
 import { Button } from "@/components/ui/button"
 import {
   getOverlayPrimitiveHandle,
-  resolveEmptyStateClassName,
   resolveOverlayChildren,
   ResponsiveAdaptedOverlayClose,
   ResponsiveAdaptedOverlayContent,
@@ -135,9 +134,11 @@ export type ResponsiveAlertDialogDescriptionProps =
 
 export type ResponsiveAlertDialogActionProps = ComponentProps<typeof Button>
 
-export type ResponsiveAlertDialogCancelProps =
-  AlertDialogPrimitive.Close.Props &
-    Pick<ComponentProps<typeof Button>, "variant" | "size">
+export type ResponsiveAlertDialogCancelProps = Omit<
+  AlertDialogPrimitive.Close.Props,
+  "className"
+> &
+  Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">
 
 interface AlertDialogFocusContextValue {
   readonly setCancelElement: (
@@ -617,7 +618,10 @@ function ResponsiveAlertDialogCancel({
 
   const mergedRef = useMergedRefs(attachCancelRef, ref)
 
-  const resolvedClassName = resolveEmptyStateClassName(className)
+  const resolvedClassName =
+    typeof className === "function"
+      ? className({ disabled: Boolean(props.disabled) })
+      : className
   const cancelClassProps =
     resolvedClassName !== undefined ? { className: resolvedClassName } : {}
 

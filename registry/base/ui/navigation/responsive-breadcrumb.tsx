@@ -354,6 +354,8 @@ export interface ResponsiveBreadcrumbSegment {
   readonly href?: string | undefined
   /** Forwarded to `BreadcrumbLink` (when visible) and `ResponsiveBreadcrumbMenuItem` (when collapsed). */
   readonly render?: ResponsiveBreadcrumbSegmentRender | undefined
+  /** Forwarded to `ResponsiveBreadcrumbMenuItem` when collapsed; auto-inferred as `true` for native `<button>` `render` elements and `false` for `href` links. */
+  readonly nativeButton?: boolean | undefined
   readonly onClick?: MouseEventHandler<HTMLElement> | undefined
   readonly disabled?: boolean | undefined
   /** Defaults to `true` for the final segment unless explicitly set to `false`. */
@@ -484,6 +486,25 @@ function resolveCollapsedSegmentRender(
   return undefined
 }
 
+function resolveCollapsedSegmentNativeButton(
+  segment: ResponsiveBreadcrumbSegment,
+  itemRender: ResponsiveBreadcrumbMenuItemProps["render"],
+): boolean | undefined {
+  if (segment.disabled) {
+    return undefined
+  }
+  if (segment.nativeButton !== undefined) {
+    return segment.nativeButton
+  }
+  if (isValidElement(itemRender) && itemRender.type === "button") {
+    return true
+  }
+  if (segment.href !== undefined) {
+    return false
+  }
+  return undefined
+}
+
 function renderCollapsedSegment(
   segment: ResponsiveBreadcrumbSegment,
   originalIndex: number,
@@ -492,6 +513,10 @@ function renderCollapsedSegment(
   const itemKey = segment.key ?? originalIndex
   const isCurrent = isCurrentSegment(segment, originalIndex, totalLength)
   const itemRender = resolveCollapsedSegmentRender(segment)
+  const resolvedNativeButton = resolveCollapsedSegmentNativeButton(
+    segment,
+    itemRender,
+  )
 
   return (
     <ResponsiveBreadcrumbMenuItem
@@ -499,8 +524,8 @@ function renderCollapsedSegment(
       disabled={segment.disabled}
       aria-current={isCurrent ? "page" : undefined}
       {...(itemRender !== undefined ? { render: itemRender } : {})}
-      {...(!segment.disabled && segment.href !== undefined
-        ? { nativeButton: false }
+      {...(resolvedNativeButton !== undefined
+        ? { nativeButton: resolvedNativeButton }
         : {})}
       {...(!segment.disabled && segment.onClick !== undefined
         ? { onClick: segment.onClick }

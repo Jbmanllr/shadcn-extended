@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { Profiler, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -35,6 +35,7 @@ import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runPortalAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
+  expectFocusRingUnclipped,
   isScrollUnlocked,
   nextFrames,
   resetEmulation,
@@ -228,9 +229,17 @@ describe("ResponsiveMenubar", () => {
     const defaultBtn = page.getByRole("button", { name: "App Menu" })
     await expect.element(defaultBtn).toBeVisible()
     expect(defaultBtn.element().querySelector("svg")).not.toBeNull()
-    const defaultBtnAfter = getComputedStyle(defaultBtn.element(), "::after")
-    expect(parseFloat(defaultBtnAfter.minHeight)).toBeGreaterThanOrEqual(44)
-    expect(parseFloat(defaultBtnAfter.minWidth)).toBeGreaterThanOrEqual(44)
+    // Fine pointer does not stamp an unsolicited 44px ::after hit-pad; coarse pointer expands ::after to >= 44x44px
+    const fineBtnAfter = getComputedStyle(defaultBtn.element(), "::after")
+    expect(fineBtnAfter.content).toBe("none")
+    if (await emulateCoarseTouch(375, 812)) {
+      const coarseBtnAfter = getComputedStyle(defaultBtn.element(), "::after")
+      expect(parseFloat(coarseBtnAfter.minHeight)).toBeGreaterThanOrEqual(44)
+      expect(parseFloat(coarseBtnAfter.minWidth)).toBeGreaterThanOrEqual(44)
+      await resetEmulation()
+      await page.viewport(375, 812)
+      await nextFrames(2)
+    }
 
     await defaultBtn.click()
     const drawerDialog = page.getByRole("dialog", { name: "App Menu" })
@@ -1910,6 +1919,66 @@ describe("ResponsiveMenubar", () => {
       expect(subContentEl.className).toContain("motion-reduce:animate-none")
     } finally {
       await nativeMotionView.unmount()
+    }
+  })
+
+  it("avoids parent bridge setState mount cascade on adapted Sheet and keeps DrilldownSubHeader Back focus ring unclipped with >= 44px hit target", async () => {
+    await page.viewport(700, 800)
+    const rootPhases: string[] = []
+    const view = await render(
+      <main>
+        <Profiler
+          id="menubar-sheet-bridge"
+          onRender={(_id, phase) => {
+            rootPhases.push(phase)
+          }}
+        >
+          <ResponsiveMenubar
+            responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+            menuLabel="Commands"
+          >
+            <ResponsiveMenubarMenu>
+              <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+              <ResponsiveMenubarContent>
+                <ResponsiveMenubarItem>Print…</ResponsiveMenubarItem>
+              </ResponsiveMenubarContent>
+            </ResponsiveMenubarMenu>
+          </ResponsiveMenubar>
+        </Profiler>
+      </main>,
+    )
+    try {
+      await page.getByRole("button", { name: "Commands" }).click()
+      await page.getByRole("menuitem", { name: "File" }).click()
+      const backBtn = page.getByRole("button", { name: "Back" })
+      await expect.element(backBtn).toBeVisible()
+      await nextFrames(4)
+      const backEl = backBtn.element() as HTMLElement
+      const subHeader = backEl.closest<HTMLElement>(
+        '[data-drilldown-part="sub-header"]',
+      )!
+      const titleEl = subHeader.querySelector<HTMLElement>(
+        '[data-drilldown-part="sub-title"]',
+      )!
+      const closeBtn = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-close"]',
+      )!
+      const backRect = backEl.getBoundingClientRect()
+      const headerRect = subHeader.getBoundingClientRect()
+      const titleRect = titleEl.getBoundingClientRect()
+      expect(backRect.left - headerRect.left).toBeGreaterThanOrEqual(11)
+      expect(backRect.top - headerRect.top).toBeGreaterThanOrEqual(7)
+      expect(titleRect.left - backRect.right).toBeGreaterThanOrEqual(7)
+      expect(titleRect.right).toBeLessThanOrEqual(
+        closeBtn.getBoundingClientRect().left + 1,
+      )
+      expectFocusRingUnclipped(backEl, 3)
+      const backAfter = getComputedStyle(backEl, "::after")
+      expect(parseFloat(backAfter.minHeight)).toBeGreaterThanOrEqual(44)
+      expect(parseFloat(backAfter.minWidth)).toBeGreaterThanOrEqual(44)
+      expect(rootPhases.filter((p) => p === "mount")).toHaveLength(1)
+    } finally {
+      await view.unmount()
     }
   })
 })

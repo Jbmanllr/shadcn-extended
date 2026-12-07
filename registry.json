@@ -2529,6 +2529,7 @@
       "title": "Hybrid Tooltip Demo",
       "description": "Runnable HybridTooltip and HybridActionTooltip demo showcasing automatic Input Capability infotips, forced dual-modality popover infotips, action button and link tooltips, and HybridTooltipProvider delay interop.",
       "dependencies": [
+        "@base-ui/react",
         "cn",
         "lucide-react"
       ],
@@ -3050,6 +3051,7 @@
         "badge",
         "button",
         "Jbmanllr/shadcn-extended/responsive-hover-card",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],

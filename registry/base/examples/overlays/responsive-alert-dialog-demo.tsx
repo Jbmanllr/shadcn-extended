@@ -139,7 +139,7 @@ export function ResponsiveAlertDialogDemo() {
                 {isDeleting ? (
                   <>
                     <Spinner data-icon="inline-start" aria-hidden="true" />
-                    Deleting...
+                    Deleting…
                   </>
                 ) : (
                   "Confirm delete"
@@ -192,6 +192,36 @@ export function ResponsiveAlertDialogDemo() {
                 onClick={handlePurgeConfirm}
               >
                 Purge now
+              </ResponsiveAlertDialogAction>
+            </ResponsiveAlertDialogFooter>
+          </ResponsiveAlertDialogContent>
+        </ResponsiveAlertDialog>
+
+        <ResponsiveAlertDialog responsive={THREE_WAY_RESPONSIVE}>
+          <ResponsiveAlertDialogTrigger render={<Button variant="outline" />}>
+            Compact confirm
+          </ResponsiveAlertDialogTrigger>
+          <ResponsiveAlertDialogContent size="sm">
+            <ResponsiveAlertDialogHeader>
+              <ResponsiveAlertDialogMedia>
+                <TriangleAlertIcon aria-hidden="true" />
+              </ResponsiveAlertDialogMedia>
+              <ResponsiveAlertDialogTitle>
+                Discard unsaved draft?
+              </ResponsiveAlertDialogTitle>
+              <ResponsiveAlertDialogDescription>
+                Compact <code>size=&quot;sm&quot;</code> layout with media icon
+                and side-by-side footer actions.
+              </ResponsiveAlertDialogDescription>
+            </ResponsiveAlertDialogHeader>
+            <ResponsiveAlertDialogFooter>
+              <ResponsiveAlertDialogCancel>
+                Keep editing
+              </ResponsiveAlertDialogCancel>
+              <ResponsiveAlertDialogAction
+                onClick={() => setStatusMessage("Draft discarded.")}
+              >
+                Discard
               </ResponsiveAlertDialogAction>
             </ResponsiveAlertDialogFooter>
           </ResponsiveAlertDialogContent>
