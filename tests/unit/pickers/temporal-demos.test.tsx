@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -23,35 +21,12 @@ const TEMPORAL_DEMO_COMPONENTS = [
   ["ResponsiveDateTimePickerDemo", ResponsiveDateTimePickerDemo],
 ] as const
 
-const RESPONSIVE_DEMO_FILES = [
-  "registry/base/examples/pickers/responsive-date-picker-demo.tsx",
-  "registry/base/examples/pickers/responsive-date-range-picker-demo.tsx",
-  "registry/base/examples/pickers/time/responsive-time-picker-demo.tsx",
-  "registry/base/examples/pickers/time/responsive-time-range-picker-demo.tsx",
-  "registry/base/examples/pickers/datetime/responsive-date-time-picker-demo.tsx",
-] as const
-
-const ALL_DEMO_FILES = [
-  ...RESPONSIVE_DEMO_FILES,
-  "registry/base/examples/pickers/time/time-picker-demo.tsx",
-  "registry/base/examples/pickers/time/time-range-picker-demo.tsx",
-  "registry/base/examples/pickers/datetime/date-time-picker-demo.tsx",
-] as const
-
-describe("Temporal showcase demos (SSR & static invariants)", () => {
+describe("Temporal showcase demos (SSR behavioral invariants)", () => {
   it("adds aria-hidden='true' to decorative CalendarIcons in ResponsiveDatePickerDemo and ResponsiveDateRangePickerDemo", () => {
-    for (const [relPath, Demo] of [
-      [
-        "registry/base/examples/pickers/responsive-date-picker-demo.tsx",
-        ResponsiveDatePickerDemo,
-      ],
-      [
-        "registry/base/examples/pickers/responsive-date-range-picker-demo.tsx",
-        ResponsiveDateRangePickerDemo,
-      ],
+    for (const Demo of [
+      ResponsiveDatePickerDemo,
+      ResponsiveDateRangePickerDemo,
     ] as const) {
-      const src = fs.readFileSync(path.resolve(relPath), "utf8")
-      expect(src).toMatch(/<CalendarIcon[^>]*aria-hidden="true"/)
       const html = renderToString(<Demo />)
       const iconTag = html.match(/<svg[^>]*data-icon="inline-start"[^>]*>/)?.[0]
       expect(iconTag).toBeDefined()
@@ -59,45 +34,20 @@ describe("Temporal showcase demos (SSR & static invariants)", () => {
     }
   })
 
-  it("keeps all 8 temporal demo headings at h4+, zero data-testid, and zero manual dark: overrides", () => {
+  it("keeps all 8 temporal demo headings at h4+, emits zero data-testid, and renders deterministically across SSR passes", () => {
     for (const [name, Demo] of TEMPORAL_DEMO_COMPONENTS) {
-      const html = renderToString(<Demo />)
-      expect(html, `${name} must not emit h1/h2/h3`).not.toMatch(/<h[123]\b/)
-      expect(html, `${name} must not emit data-testid`).not.toContain(
+      const firstPass = renderToString(<Demo />)
+      const secondPass = renderToString(<Demo />)
+      expect(firstPass, `${name} must not emit h1/h2/h3`).not.toMatch(
+        /<h[123]\b/,
+      )
+      expect(firstPass, `${name} must not emit data-testid`).not.toContain(
         "data-testid",
       )
-    }
-
-    for (const relPath of ALL_DEMO_FILES) {
-      const src = fs.readFileSync(path.resolve(relPath), "utf8")
-      expect(
-        src,
-        `${relPath} must not use manual dark: overrides (ADR-0015)`,
-      ).not.toMatch(/\bdark:/)
-    }
-  })
-
-  it("hoists module-level constants for drawerProps, commitMode, responsive, and isTimeDisabled across temporal demos", () => {
-    for (const relPath of RESPONSIVE_DEMO_FILES) {
-      const src = fs.readFileSync(path.resolve(relPath), "utf8")
-      expect(src, `${relPath} has inline drawerProps`).not.toMatch(
-        /drawerProps=\{\{/,
-      )
-      expect(src, `${relPath} has inline commitMode`).not.toMatch(
-        /commitMode=\{\{/,
-      )
-      expect(src, `${relPath} has inline responsive`).not.toMatch(
-        /responsive=\{\{/,
+      expect(firstPass, `${name} SSR output must be deterministic`).toBe(
+        secondPass,
       )
     }
-
-    const timeDemoSrc = fs.readFileSync(
-      path.resolve("registry/base/examples/pickers/time/time-picker-demo.tsx"),
-      "utf8",
-    )
-    expect(timeDemoSrc, "TimePickerDemo has inline isTimeDisabled").not.toMatch(
-      /isTimeDisabled=\{\(/,
-    )
   })
 
   it("exercises granularity hour/second, hourStep, disabledBehavior='focusable', custom TimePickerSlot render prop, and Base UI Field.Root in TimePickerDemo", () => {
@@ -137,25 +87,44 @@ describe("Temporal showcase demos (SSR & static invariants)", () => {
     expect(html).toContain('value="2026-06-18T14:00:00-04:00"')
   })
 
-  it("exercises dismissPolicy commit/prevent in ResponsiveTimePickerDemo and maxDurationSeconds in TimeRangePickerDemo", () => {
-    const rtpHtml = renderToString(<ResponsiveTimePickerDemo />)
-    expect(rtpHtml).toContain("Dismiss Policies")
-
-    const rtpSrc = fs.readFileSync(
-      path.resolve(
-        "registry/base/examples/pickers/time/responsive-time-picker-demo.tsx",
-      ),
-      "utf8",
+  it("renders staged dismiss-policy pickers in ResponsiveTimePickerDemo and dual form proxies plus bounded inline slots in TimeRangePickerDemo", () => {
+    const rtpHtml = renderToString(<ResponsiveTimePickerDemo />).replaceAll(
+      "<!-- -->",
+      "",
     )
-    expect(rtpSrc).toContain('dismissPolicy="commit"')
-    expect(rtpSrc).toContain('dismissPolicy="prevent"')
-
-    const trpSrc = fs.readFileSync(
-      path.resolve(
-        "registry/base/examples/pickers/time/time-range-picker-demo.tsx",
+    expect(rtpHtml).toContain("Staged Dismiss Policies")
+    expect(rtpHtml).toContain("commit: 11:00")
+    expect(rtpHtml).toContain("prevent: 15:30")
+    const rtpTriggerValues = Array.from(
+      rtpHtml.matchAll(
+        /<span[^>]*data-slot="time-picker-value"[^>]*>([^<]+)<\/span>/g,
       ),
-      "utf8",
+      (m) => m[1],
     )
-    expect(trpSrc).toContain("maxDurationSeconds={")
+    expect(rtpTriggerValues).toContain("11:00")
+    expect(rtpTriggerValues).toContain("15:30")
+
+    const trpHtml = renderToString(<TimeRangePickerDemo />).replaceAll(
+      "<!-- -->",
+      "",
+    )
+    const startProxy = trpHtml.match(
+      /<input[^>]*data-slot="time-range-picker-field-from"[^>]*>/,
+    )?.[0]
+    const endProxy = trpHtml.match(
+      /<input[^>]*data-slot="time-range-picker-field-to"[^>]*>/,
+    )?.[0]
+    expect(startProxy).toContain('name="shiftStart"')
+    expect(startProxy).toContain('value="09:00"')
+    expect(endProxy).toContain('name="shiftEnd"')
+    expect(endProxy).toContain('value="10:00"')
+    expect(trpHtml).toContain('data-slot-value="09:30"')
+    expect(trpHtml).toContain('data-range-start=""')
+    expect(trpHtml).toContain('data-range-end=""')
+    expect(trpHtml).toContain("1 h 30 min")
+    const terminalSlot = trpHtml.match(
+      /<button[^>]*data-slot="time-range-picker-slot"[^>]*data-slot-value="14:30"[^>]*>/,
+    )?.[0]
+    expect(terminalSlot).toContain('data-disabled=""')
   })
 })

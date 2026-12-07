@@ -1,4 +1,6 @@
 import { memo, useState, type FormEvent } from "react"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { TZDate } from "react-day-picker"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
@@ -1814,5 +1816,119 @@ describe("DateTimePicker computed CSS invariants, Demo & axe", () => {
     ).toBe("2026-06-15T10:00:00.000Z")
 
     await view.unmount()
+  })
+
+  it("hydrates inline DateTimePickerNow without SSR disabled mismatch and keeps inline getNow stable across unrelated rerenders", async () => {
+    const minBound = new Date("2026-06-20T00:00:00.000Z")
+    const outOfBoundsNow = new Date("2026-06-15T10:00:00.000Z")
+    let ssrGetNowCalls = 0
+
+    const buildInlineTree = (onGetNow: () => Date) => (
+      <DateTimePicker timeZone="UTC" minDateTime={minBound} getNow={onGetNow}>
+        <DateTimePickerPanel>
+          <DateTimePickerFooter visibility="always">
+            <DateTimePickerNow data-testid="hydrated-now" />
+          </DateTimePickerFooter>
+        </DateTimePickerPanel>
+      </DateTimePicker>
+    )
+
+    const ssrHtml = renderToString(
+      buildInlineTree(() => {
+        ssrGetNowCalls += 1
+        return outOfBoundsNow
+      }),
+    )
+    // SSR must stay pure (no getNow call) and render enabled Now button so client hydration matches
+    expect(ssrGetNowCalls).toBe(0)
+    const ssrNowTag =
+      ssrHtml.match(/<button[^>]*data-testid="hydrated-now"[^>]*>/)?.[0] ?? ""
+    expect(ssrNowTag).not.toMatch(/\sdisabled(?:=|[\s/>])/)
+
+    const container = document.createElement("div")
+    container.innerHTML = ssrHtml
+    document.body.appendChild(container)
+    const consoleErrorSpy = vi.spyOn(console, "error")
+    const recoverableErrors: unknown[] = []
+    let clientGetNowCalls = 0
+    const root = hydrateRoot(
+      container,
+      buildInlineTree(() => {
+        clientGetNowCalls += 1
+        return outOfBoundsNow
+      }),
+      {
+        onRecoverableError: (err) => {
+          recoverableErrors.push(err)
+        },
+      },
+    )
+
+    try {
+      await nextFrames(3)
+      expect(recoverableErrors).toEqual([])
+      expect(consoleErrorSpy).not.toHaveBeenCalled()
+      expect(clientGetNowCalls).toBeGreaterThan(0)
+      const nowBtn = container.querySelector<HTMLButtonElement>(
+        '[data-testid="hydrated-now"]',
+      )!
+      expect(nowBtn.disabled).toBe(true)
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+
+    // Inline getNow identity changes must not bust nowDisabled / buildDateTimeDayGrid memo on unrelated rerenders
+    let memoGetNowCalls = 0
+    function StableGetNowHarness() {
+      const [tick, setTick] = useState(0)
+      return (
+        <main>
+          <DateTimePicker
+            timeZone="UTC"
+            minDateTime={minBound}
+            getNow={() => {
+              memoGetNowCalls += 1
+              return outOfBoundsNow
+            }}
+          >
+            <DateTimePickerPanel>
+              <DateTimePickerFooter visibility="always">
+                <DateTimePickerNow data-testid="stable-now" />
+              </DateTimePickerFooter>
+            </DateTimePickerPanel>
+          </DateTimePicker>
+          <button
+            type="button"
+            data-testid="bump-tick"
+            onClick={() => {
+              setTick((prev) => prev + 1)
+            }}
+          >
+            Tick {tick}
+          </button>
+        </main>
+      )
+    }
+
+    const memoView = await render(<StableGetNowHarness />)
+    try {
+      await nextFrames(2)
+      const callsAfterMount = memoGetNowCalls
+      expect(callsAfterMount).toBeGreaterThan(0)
+      const nowBtn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="stable-now"]',
+      )!
+      expect(nowBtn.disabled).toBe(true)
+
+      const bumpBtn = page.getByTestId("bump-tick")
+      await bumpBtn.click()
+      await bumpBtn.click()
+      await bumpBtn.click()
+      await nextFrames(2)
+      expect(memoGetNowCalls).toBe(callsAfterMount)
+    } finally {
+      await memoView.unmount()
+    }
   })
 })

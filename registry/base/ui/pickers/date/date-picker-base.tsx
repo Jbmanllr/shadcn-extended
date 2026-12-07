@@ -36,6 +36,7 @@ import {
   PickerValue,
   isAriaInvalidActive,
   makeSyntheticOpenDetails,
+  resolveTriggerAriaRequired,
   usePickerFormField,
   usePickerShell,
   type PickerActionProps,
@@ -106,28 +107,13 @@ import type {
   ResponsiveModalProp,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import { warnDevOnce, type EdgeDirection } from "@/lib/runtime-primitives"
+import { NOOP, warnDevOnce, type EdgeDirection } from "@/lib/runtime-primitives"
 
 export type { DatePickerFormValueFormat }
 export type DatePickerLocale = Partial<Locale> | string | undefined
 
 const INCOMPLETE_DATE_RANGE_ERROR = "Select both a start and end date."
 const warnedDateRangeMisuse = new Set<string>()
-const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
-  "checkbox",
-  "columnheader",
-  "combobox",
-  "gridcell",
-  "listbox",
-  "radiogroup",
-  "rowheader",
-  "searchbox",
-  "spinbutton",
-  "switch",
-  "textbox",
-  "tree",
-  "treegrid",
-])
 
 type AriaInvalidProp =
   boolean | "true" | "false" | "grammar" | "spelling" | undefined
@@ -564,11 +550,11 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   const focusTargetRef = useRef<HTMLElement | null>(null)
   const startProxyRef = useRef<HTMLInputElement | null>(null)
   const endProxyRef = useRef<HTMLInputElement | null>(null)
-  const mergedStartProxyRef = useMergedRefs(startProxyRef, startInputRef)
-  const mergedEndProxyRef = useMergedRefs(endProxyRef, endInputRef)
+  const refreshFormTargetRef = useRef<() => void>(NOOP)
 
   const registerTriggerElement = useCallback((node: HTMLElement | null) => {
     focusTargetRef.current = node
+    refreshFormTargetRef.current()
   }, [])
 
   const ariaInvalid = isAriaInvalidActive(ariaInvalidProp)
@@ -688,6 +674,10 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     },
   })
 
+  useIsomorphicLayoutEffect(() => {
+    refreshFormTargetRef.current = formController.refreshFormTarget
+  }, [formController.refreshFormTarget])
+
   // Range mode committed-value serialization & Partial Selection validity sync
   const committedRange =
     mode === "range"
@@ -709,15 +699,15 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     isValidDate(activeRange.from) !== isValidDate(activeRange.to)
   const isImmediateActiveRangePartial =
     isActiveRangePartial && commit.state.mode === "immediate"
+  const hasPartialRangeValidity =
+    !isCommittedRangeComplete &&
+    (isCommittedRangePartial || isImmediateActiveRangePartial)
 
   useIsomorphicLayoutEffect(() => {
     if (mode !== "range") {
       return
     }
-    if (
-      !isCommittedRangeComplete &&
-      (isCommittedRangePartial || isImmediateActiveRangePartial)
-    ) {
+    if (hasPartialRangeValidity) {
       const partialSource = isCommittedRangePartial
         ? committedRange
         : activeRange
@@ -736,9 +726,8 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   }, [
     activeRange,
     committedRange,
-    isCommittedRangeComplete,
+    hasPartialRangeValidity,
     isCommittedRangePartial,
-    isImmediateActiveRangePartial,
     mode,
   ])
 
@@ -1159,7 +1148,9 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
                         readOnly={readOnly}
                         required={required}
                         inheritFieldName={false}
-                        inputRef={mergedStartProxyRef}
+                        proxyRef={startProxyRef}
+                        inputRef={startInputRef}
+                        hasPartialValidityNeed={hasPartialRangeValidity}
                         focusTargetRef={focusTargetRef}
                         dataSlot="date-range-picker-field-from"
                       />
@@ -1172,7 +1163,9 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
                         readOnly={readOnly}
                         required={required}
                         inheritFieldName={false}
-                        inputRef={mergedEndProxyRef}
+                        proxyRef={endProxyRef}
+                        inputRef={endInputRef}
+                        hasPartialValidityNeed={hasPartialRangeValidity}
                         focusTargetRef={focusTargetRef}
                         dataSlot="date-range-picker-field-to"
                       />
@@ -1693,17 +1686,11 @@ export function DatePickerTriggerBase({
   const meta = useDatePickerBaseMeta(mode)
   const mergedRef = useMergedRefs(meta.registerTriggerElement, ref)
   const resolvedAriaInvalid = ariaInvalidProp ?? meta.ariaInvalidProp
-  // WAI-ARIA 1.2 / axe-core (`aria-allowed-attr`, WCAG 4.1.2) forbids
-  // `aria-required` on `role="button"` triggers; auto-emit it only when the
-  // trigger carries a role that permits `aria-required` (native `required`
-  // lives on the committed-value `PickerFormField` proxy, and `data-required`
-  // is always stamped on the trigger).
-  const roleAllowsAriaRequired =
-    typeof props.role === "string" &&
-    ARIA_REQUIRED_ALLOWED_ROLES.has(props.role)
-  const resolvedAriaRequired =
-    ariaRequiredProp ??
-    (meta.required && roleAllowsAriaRequired ? true : undefined)
+  const resolvedAriaRequired = resolveTriggerAriaRequired(
+    meta.required,
+    props.role,
+    ariaRequiredProp,
+  )
   const resolvedAriaLabel = ariaLabelProp ?? meta.ariaLabel
   const resolvedAriaLabelledBy = ariaLabelledByProp ?? meta.ariaLabelledBy
   const resolvedAriaDescribedBy = ariaDescribedByProp ?? meta.ariaDescribedBy

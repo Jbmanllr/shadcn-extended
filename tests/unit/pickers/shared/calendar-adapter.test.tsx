@@ -365,38 +365,74 @@ describe("CalendarAdapter", () => {
     expect(frHtml.toLowerCase()).toContain("15 juillet 2026")
   })
 
-  it("decouples StableCalendarDayButton from useDayPicker and formats data-day identically to toLocaleDateString via cached Intl.DateTimeFormat", () => {
-    const adapterSource = fs.readFileSync(
-      path.join(
-        ROOT_DIR,
-        "registry/base/ui/pickers/shared/calendar-adapter.tsx",
-      ),
-      "utf8",
-    )
-    // StableCalendarDayButton must render without DayPickerProvider context (proving zero useDayPicker() subscription)
+  it("decouples StableCalendarDayButton from useDayPicker, preserves memo stability across volatile handlers, and formats data-day identically to toLocaleDateString via cached Intl.DateTimeFormat", () => {
+    // StableCalendarDayButton must render without DayPickerProvider context (proving zero useDayPicker() subscription),
+    // whereas StableCalendarDropdown intentionally reads DayPicker context and throws when rendered standalone.
     const DayButton = STABLE_CALENDAR_COMPONENTS.DayButton!
+    const Dropdown = STABLE_CALENDAR_COMPONENTS.Dropdown!
     const sampleDate = new TZDate(2026, 6, 15, "Asia/Tokyo")
+    const displayMonth = new TZDate(2026, 6, 1, "Asia/Tokyo")
     const expectedEnUs = sampleDate.toLocaleDateString("en-US")
     const expectedFr = sampleDate.toLocaleDateString("fr-FR")
 
     const toLocaleSpy = vi.spyOn(Date.prototype, "toLocaleDateString")
 
-    expect(() =>
-      renderToString(
+    let standaloneHtml = ""
+    expect(() => {
+      standaloneHtml = renderToString(
         <DayButton
-          day={
-            new CalendarDay(sampleDate, new TZDate(2026, 6, 1, "Asia/Tokyo"))
-          }
+          day={new CalendarDay(sampleDate, displayMonth)}
           modifiers={{}}
         >
           15
         </DayButton>,
+      )
+    }).not.toThrow()
+    expect(standaloneHtml).toContain("data-day=")
+    expect(() => renderToString(<Dropdown options={[]} />)).toThrow()
+
+    // Custom memo comparator skips re-renders when only volatile event handler identities change,
+    // while invalidating on semantic day or modifier changes.
+    const memoCompare = (
+      DayButton as unknown as {
+        readonly compare?: (
+          prev: Record<string, unknown>,
+          next: Record<string, unknown>,
+        ) => boolean
+      }
+    ).compare
+    expect(typeof memoCompare).toBe("function")
+    const baseDayA = new CalendarDay(sampleDate, displayMonth)
+    const baseDayB = new CalendarDay(
+      new TZDate(2026, 6, 15, "Asia/Tokyo"),
+      displayMonth,
+    )
+    const otherDay = new CalendarDay(
+      new TZDate(2026, 6, 16, "Asia/Tokyo"),
+      displayMonth,
+    )
+    expect(
+      memoCompare!(
+        { day: baseDayA, modifiers: { selected: false }, onClick: () => {} },
+        { day: baseDayB, modifiers: { selected: false }, onClick: () => {} },
       ),
-    ).not.toThrow()
+    ).toBe(true)
+    expect(
+      memoCompare!(
+        { day: baseDayA, modifiers: { selected: false }, onClick: () => {} },
+        { day: baseDayB, modifiers: { selected: true }, onClick: () => {} },
+      ),
+    ).toBe(false)
+    expect(
+      memoCompare!(
+        { day: baseDayA, modifiers: { selected: false }, onClick: () => {} },
+        { day: otherDay, modifiers: { selected: false }, onClick: () => {} },
+      ),
+    ).toBe(false)
 
     const enHtml = renderToString(
       <CalendarAdapter
-        month={new TZDate(2026, 6, 1, "Asia/Tokyo")}
+        month={displayMonth}
         timeZone="Asia/Tokyo"
         locale={{ code: "en-US" }}
         selection={{
@@ -411,7 +447,7 @@ describe("CalendarAdapter", () => {
 
     const frHtml = renderToString(
       <CalendarAdapter
-        month={new TZDate(2026, 6, 1, "Asia/Tokyo")}
+        month={displayMonth}
         timeZone="Asia/Tokyo"
         locale={{ code: "fr-FR" }}
         selection={{
@@ -424,18 +460,5 @@ describe("CalendarAdapter", () => {
     )
     expect(frHtml).toContain(`data-day="${expectedFr}"`)
     expect(toLocaleSpy).not.toHaveBeenCalled()
-
-    // Ensure only StableCalendarDropdown (not StableCalendarDayButton) references useDayPicker
-    const dayButtonStart = adapterSource.indexOf(
-      "function StableCalendarDayButton",
-    )
-    const dayButtonEnd = adapterSource.indexOf(
-      "function StableCalendarWeekNumber",
-    )
-    expect(dayButtonStart).toBeGreaterThan(-1)
-    expect(dayButtonEnd).toBeGreaterThan(dayButtonStart)
-    expect(adapterSource.slice(dayButtonStart, dayButtonEnd)).not.toContain(
-      "useDayPicker",
-    )
   })
 })

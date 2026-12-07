@@ -218,15 +218,24 @@ describe("ResponsiveTimePicker Node SSR & contract", () => {
     expect(html).not.toContain("data-testid")
   })
 
-  it("exposes aria-required and data-required on ResponsiveTimePickerTrigger and ResponsiveTimePickerInput without native required on visible input", () => {
+  it("role-gates aria-required on ResponsiveTimePickerTrigger, forwards root ARIA attributes, and preserves aria-required on ResponsiveTimePickerInput without native required on visible input", () => {
     const html = renderToString(
       <ResponsiveTimePicker
         responsive={{ base: "popover" }}
         name="meeting"
         defaultValue="09:00"
         required
+        aria-label="Responsive meeting"
+        aria-labelledby="resp-heading"
+        aria-describedby="resp-hint"
       >
-        <ResponsiveTimePickerTrigger>
+        <ResponsiveTimePickerTrigger data-case="default-trigger">
+          <ResponsiveTimePickerValue />
+        </ResponsiveTimePickerTrigger>
+        <ResponsiveTimePickerTrigger
+          role="combobox"
+          data-case="combobox-trigger"
+        >
           <ResponsiveTimePickerValue />
         </ResponsiveTimePickerTrigger>
         <ResponsiveTimePickerInput aria-label="Responsive meeting time" />
@@ -234,10 +243,19 @@ describe("ResponsiveTimePicker Node SSR & contract", () => {
     )
 
     const triggerTag = html.match(
-      /<button[^>]*data-time-picker-part="trigger"[^>]*>/,
+      /<button[^>]*data-case="default-trigger"[^>]*>/,
     )?.[0]
-    expect(triggerTag).toContain('aria-required="true"')
     expect(triggerTag).toContain('data-required=""')
+    expect(triggerTag).not.toContain("aria-required=")
+    expect(triggerTag).toContain('aria-label="Responsive meeting"')
+    expect(triggerTag).toContain('aria-labelledby="resp-heading"')
+    expect(triggerTag).toContain('aria-describedby="resp-hint"')
+
+    const comboboxTag = html.match(
+      /<button[^>]*data-case="combobox-trigger"[^>]*>/,
+    )?.[0]
+    expect(comboboxTag).toContain('data-required=""')
+    expect(comboboxTag).toContain('aria-required="true"')
 
     const visibleInputTag = html.match(
       /<input[^>]*aria-label="Responsive meeting time"[^>]*>/,

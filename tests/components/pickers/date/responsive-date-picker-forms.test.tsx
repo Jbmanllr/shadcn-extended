@@ -893,4 +893,120 @@ describe("DatePicker form & control parity", () => {
       await vetoView.unmount()
     }
   })
+
+  it("elides sr-only proxies on unowned date pickers while retaining native form reset via trigger registration", async () => {
+    const initialSingle = new Date(2026, 6, 10)
+    const initialRange = {
+      from: new Date(2026, 7, 10),
+      to: new Date(2026, 7, 15),
+    }
+
+    function LateTriggerFormHarness() {
+      const [showTriggers, setShowTriggers] = useState(false)
+      return (
+        <main>
+          <button
+            type="button"
+            data-testid="mount-triggers"
+            onClick={() => {
+              setShowTriggers(true)
+            }}
+          >
+            Mount triggers
+          </button>
+          <form data-testid="nameless-date-form">
+            <ResponsiveDatePicker
+              defaultValue={initialSingle}
+              defaultMonth={new Date(2026, 6, 1)}
+            >
+              {showTriggers ? (
+                <ResponsiveDatePickerTrigger
+                  render={<Button variant="outline" />}
+                  data-testid="nameless-single-trigger"
+                >
+                  <ResponsiveDatePickerValue placeholder="Pick date" />
+                </ResponsiveDatePickerTrigger>
+              ) : null}
+              <ResponsiveDatePickerContent>
+                <ResponsiveDatePickerCalendar />
+              </ResponsiveDatePickerContent>
+            </ResponsiveDatePicker>
+
+            <ResponsiveDateRangePicker
+              defaultValue={initialRange}
+              defaultMonth={new Date(2026, 7, 1)}
+            >
+              {showTriggers ? (
+                <ResponsiveDateRangePickerTrigger
+                  render={<Button variant="outline" />}
+                  data-testid="nameless-range-trigger"
+                >
+                  <ResponsiveDateRangePickerValue placeholder="Pick range" />
+                </ResponsiveDateRangePickerTrigger>
+              ) : null}
+              <ResponsiveDateRangePickerContent>
+                <ResponsiveDateRangePickerCalendar />
+              </ResponsiveDateRangePickerContent>
+            </ResponsiveDateRangePicker>
+
+            <button type="reset" data-testid="nameless-reset">
+              Reset
+            </button>
+          </form>
+        </main>
+      )
+    }
+
+    const view = await render(<LateTriggerFormHarness />)
+    try {
+      await nextFrames(2)
+      // Unowned nameless single & range pickers must not mount sr-only proxy inputs
+      const formEl = document.querySelector<HTMLFormElement>(
+        '[data-testid="nameless-date-form"]',
+      )!
+      expect(formEl.querySelectorAll("input")).toHaveLength(0)
+
+      // Mount triggers after initial mount -> registerTriggerElement calls refreshFormTarget()
+      await page.getByTestId("mount-triggers").click()
+      await nextFrames(2)
+      expect(formEl.querySelectorAll("input")).toHaveLength(0)
+
+      const singleTrigger = page.getByTestId("nameless-single-trigger")
+      const rangeTrigger = page.getByTestId("nameless-range-trigger")
+      const initialSingleText =
+        document.querySelector('[data-testid="nameless-single-trigger"]')
+          ?.textContent ?? ""
+      const initialRangeText =
+        document.querySelector('[data-testid="nameless-range-trigger"]')
+          ?.textContent ?? ""
+
+      // Mutate both uncontrolled pickers via calendar
+      await singleTrigger.click()
+      await expect.element(page.getByText("July 2026")).toBeVisible()
+      await userEvent.click(page.getByRole("button", { name: /July 20, 2026/ }))
+      await expect.element(page.getByText("July 2026")).not.toBeInTheDocument()
+      await expect
+        .element(singleTrigger)
+        .not.toHaveTextContent(initialSingleText)
+
+      await rangeTrigger.click()
+      await expect.element(page.getByText("August 2026")).toBeVisible()
+      await userEvent.click(
+        page.getByRole("button", { name: /August 18, 2026/ }),
+      )
+      await userEvent.click(
+        page.getByRole("button", { name: /August 22, 2026/ }),
+      )
+      await nextFrames(2)
+      await expect.element(rangeTrigger).not.toHaveTextContent(initialRangeText)
+
+      // Native form reset restores both nameless pickers to their initial defaults
+      await page.getByTestId("nameless-reset").click()
+      await nextFrames(3)
+      await expect.element(singleTrigger).toHaveTextContent(initialSingleText)
+      await expect.element(rangeTrigger).toHaveTextContent(initialRangeText)
+    } finally {
+      await view.unmount()
+    }
+  })
 })

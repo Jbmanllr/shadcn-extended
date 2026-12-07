@@ -7,6 +7,7 @@ import {
   use,
   useCallback,
   useRef,
+  type AriaAttributes,
   type ComponentProps,
   type ComponentType,
   type ReactElement,
@@ -73,6 +74,45 @@ const PICKER_TRIGGER_BUTTON_BASE_CLASS =
 const PICKER_SHELL_CONTENT_BASE_CLASS =
   "w-auto gap-0 p-0 motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none"
 
+const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
+  "checkbox",
+  "columnheader",
+  "combobox",
+  "gridcell",
+  "listbox",
+  "radiogroup",
+  "rowheader",
+  "searchbox",
+  "spinbutton",
+  "switch",
+  "textbox",
+  "tree",
+  "treegrid",
+])
+
+/**
+ * WAI-ARIA 1.2 / axe-core (`aria-allowed-attr`, WCAG 4.1.2) forbids
+ * `aria-required` on `role="button"` triggers; auto-emit it only when the
+ * trigger carries a role that permits `aria-required` (native `required`
+ * lives on the committed-value `PickerFormField` proxy, and `data-required`
+ * is always stamped on the trigger). Explicit consumer `aria-required`
+ * overrides are always forwarded verbatim.
+ */
+export function resolveTriggerAriaRequired(
+  required: boolean | undefined,
+  role: string | undefined,
+  ariaRequiredProp: AriaAttributes["aria-required"],
+): AriaAttributes["aria-required"] {
+  if (ariaRequiredProp !== undefined) {
+    return ariaRequiredProp
+  }
+  return required &&
+    typeof role === "string" &&
+    ARIA_REQUIRED_ALLOWED_ROLES.has(role)
+    ? true
+    : undefined
+}
+
 /**
  * Merges a static base class string with a Base UI `className` prop without
  * silently dropping function-form callbacks through `cn()`.
@@ -127,6 +167,7 @@ export function PickerShellTrigger({
 
 export interface PickerTriggerButtonProps extends PickerShellTriggerProps {
   readonly skipFocusRegistration?: boolean | undefined
+  readonly required?: boolean | undefined
 }
 
 export function PickerTriggerButton({
@@ -134,7 +175,9 @@ export function PickerTriggerButton({
   render,
   nativeButton,
   disabled: disabledProp,
+  required: requiredProp,
   "aria-invalid": ariaInvalidProp,
+  "aria-required": ariaRequiredProp,
   className,
   ref,
   ...props
@@ -153,6 +196,12 @@ export function PickerTriggerButton({
   const mergedRef = useMergedRefs(registerTriggerRef, ref)
 
   const resolvedDisabled = disabledProp ?? family?.disabled
+  const resolvedRequired = Boolean(requiredProp)
+  const resolvedAriaRequired = resolveTriggerAriaRequired(
+    resolvedRequired,
+    props.role,
+    ariaRequiredProp,
+  )
   const resolvedAriaInvalid =
     ariaInvalidProp ??
     (isAriaInvalidActive(family?.ariaInvalid) ? true : undefined)
@@ -163,8 +212,10 @@ export function PickerTriggerButton({
       ref={mergedRef}
       {...getPickerShellPartProps(family, "trigger")}
       data-readonly={family?.readOnly ? "" : undefined}
+      data-required={resolvedRequired ? "" : undefined}
       data-invalid={isInvalid ? "" : undefined}
       disabled={resolvedDisabled}
+      aria-required={resolvedAriaRequired}
       aria-invalid={resolvedAriaInvalid}
       render={render ?? DEFAULT_TRIGGER_BUTTON_RENDER}
       nativeButton={nativeButton ?? (render === undefined ? true : undefined)}

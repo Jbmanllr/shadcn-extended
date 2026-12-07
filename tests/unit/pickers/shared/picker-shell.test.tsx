@@ -27,6 +27,7 @@ import {
   PickerShellTrigger,
   PickerTriggerButton,
   PickerValue,
+  resolveTriggerAriaRequired,
   attachPickerFormResetListener,
   canDelegatePartialValidity,
   isAriaInvalidActive,
@@ -942,5 +943,54 @@ describe("PickerShell & PickerFormField", () => {
     expect(nowBtns[0]).toContain('type="button"')
     expect(nowBtns[0]).toContain('data-selection-commit-discard-input=""')
     expect(nowBtns[1]).toContain('type="submit"')
+  })
+
+  it("gates PickerTriggerButton aria-required to WAI-ARIA allowed roles while stamping data-required and forwarding explicit overrides", () => {
+    expect(
+      resolveTriggerAriaRequired(true, undefined, undefined),
+    ).toBeUndefined()
+    expect(
+      resolveTriggerAriaRequired(true, "button", undefined),
+    ).toBeUndefined()
+    expect(resolveTriggerAriaRequired(true, "combobox", undefined)).toBe(true)
+    expect(
+      resolveTriggerAriaRequired(false, "combobox", undefined),
+    ).toBeUndefined()
+    expect(resolveTriggerAriaRequired(true, "button", true)).toBe(true)
+    expect(resolveTriggerAriaRequired(true, "combobox", false)).toBe(false)
+
+    const html = renderToString(
+      <PickerShell<string | null> emptyValue={null} defaultValue={null}>
+        <PickerTriggerButton required data-case="default-button">
+          Default
+        </PickerTriggerButton>
+        <PickerTriggerButton required role="combobox" data-case="combobox-role">
+          Combo
+        </PickerTriggerButton>
+        <PickerTriggerButton
+          required
+          aria-required={true}
+          data-case="explicit-override"
+        >
+          Explicit
+        </PickerTriggerButton>
+      </PickerShell>,
+    )
+
+    const defaultBtn =
+      html.match(/<button[^>]*data-case="default-button"[^>]*>/)?.[0] ?? ""
+    expect(defaultBtn).toContain('data-required=""')
+    expect(defaultBtn).not.toContain("aria-required=")
+    expect(defaultBtn).not.toMatch(/\srequired(?:=|[\s/>])/)
+
+    const comboBtn =
+      html.match(/<button[^>]*data-case="combobox-role"[^>]*>/)?.[0] ?? ""
+    expect(comboBtn).toContain('data-required=""')
+    expect(comboBtn).toContain('aria-required="true"')
+
+    const explicitBtn =
+      html.match(/<button[^>]*data-case="explicit-override"[^>]*>/)?.[0] ?? ""
+    expect(explicitBtn).toContain('data-required=""')
+    expect(explicitBtn).toContain('aria-required="true"')
   })
 })

@@ -67,6 +67,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ComponentType,
   type KeyboardEvent,
@@ -153,6 +154,7 @@ import {
 } from "@/lib/picker-roving-navigation"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
+  NOOP,
   normalizeSurfaceKind,
   type EdgeDirection,
 } from "@/lib/runtime-primitives"
@@ -645,6 +647,9 @@ export function TimePickerListBase({
   return listNode
 }
 
+const SUBSCRIBE_NOOP = () => NOOP
+const RETURN_FALSE = () => false
+
 function hasTimeValue(value: TimeValue): value is string {
   return typeof value === "string" && value.length > 0
 }
@@ -652,14 +657,27 @@ function hasTimeValue(value: TimeValue): value is string {
 export type TimePickerTriggerBaseProps = PickerShellTriggerProps
 
 export function TimePickerTriggerBase({
-  "aria-required": ariaRequiredProp,
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
   ...props
 }: TimePickerTriggerBaseProps) {
   const config = useTimePickerConfig()
+  const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
+  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
+  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
   return (
     <PickerTriggerButton
-      aria-required={ariaRequiredProp ?? (config.required ? true : undefined)}
-      data-required={config.required ? "" : undefined}
+      required={config.required}
+      {...(resolvedAriaLabel !== undefined
+        ? { "aria-label": resolvedAriaLabel }
+        : {})}
+      {...(resolvedAriaLabelledBy !== undefined
+        ? { "aria-labelledby": resolvedAriaLabelledBy }
+        : {})}
+      {...(resolvedAriaDescribedBy !== undefined
+        ? { "aria-describedby": resolvedAriaDescribedBy }
+        : {})}
       {...props}
     />
   )
@@ -719,14 +737,42 @@ export function TimePickerContentBase({
 export type TimePickerPanelBaseProps = Omit<PickerShellPanelProps, "dataSlot">
 
 export function TimePickerPanelBase({
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
   className,
   children,
   ...props
 }: TimePickerPanelBaseProps) {
-  useTimePickerConfig()
+  const config = useTimePickerConfig()
+  const actions = useTimePickerActions()
+  const needsRootAriaLabelGuard =
+    ariaLabelProp === undefined && config.ariaLabel !== undefined
+  const hasTrigger = useSyncExternalStore(
+    needsRootAriaLabelGuard && actions.subscribeTriggerPresence !== undefined
+      ? actions.subscribeTriggerPresence
+      : SUBSCRIBE_NOOP,
+    needsRootAriaLabelGuard && actions.getTriggerPresenceSnapshot !== undefined
+      ? actions.getTriggerPresenceSnapshot
+      : RETURN_FALSE,
+    RETURN_FALSE,
+  )
+  const resolvedAriaLabel =
+    ariaLabelProp ?? (!hasTrigger ? config.ariaLabel : undefined)
+  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
+  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerShellPanel
+      {...(resolvedAriaLabel !== undefined
+        ? { "aria-label": resolvedAriaLabel }
+        : {})}
+      {...(resolvedAriaLabelledBy !== undefined
+        ? { "aria-labelledby": resolvedAriaLabelledBy }
+        : {})}
+      {...(resolvedAriaDescribedBy !== undefined
+        ? { "aria-describedby": resolvedAriaDescribedBy }
+        : {})}
       className={cn(
         "sm:has-[>[data-presets-layout=side]]:grid sm:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,

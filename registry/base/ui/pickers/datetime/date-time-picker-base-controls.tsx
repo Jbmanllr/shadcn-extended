@@ -1,6 +1,12 @@
 "use client"
 
-import { useCallback, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import type { Matcher } from "react-day-picker"
 
 import {
@@ -199,6 +205,7 @@ export function DateTimePickerBaseInner({
   const setValueSeqRef = useRef(0)
   const [validityOwnershipStore] = useState(createBooleanStore)
   const [hasTriggerStore] = useState(createBooleanStore)
+  const [nowDisabledStore] = useState(createBooleanStore)
 
   const calendarDisabledMapRef = useRef<Map<string, Matcher | Matcher[]>>(
     new Map(),
@@ -1129,15 +1136,17 @@ export function DateTimePickerBaseInner({
     maxTime !== undefined ||
     isTimeDisabled !== undefined
 
-  const nowDisabled = useMemo(() => {
-    if (!hasNowConstraints || typeof document === "undefined") {
-      return false
+  useIsomorphicLayoutEffect(() => {
+    if (!hasNowConstraints) {
+      nowDisabledStore.set(false)
+      return
     }
     // Re-evaluate whenever open transitions or constraints change; keep SSR
-    // free of clock/getNow invocations.
+    // and the initial hydration pass free of clock/getNow invocations so inline
+    // `DateTimePickerNow` hydrates without disabled-attribute mismatch.
     void shell.state.open
-    const nowInstant = readCurrentDateInstant(getNow)
-    return (
+    const nowInstant = readCurrentDateInstant(stableGetNow)
+    nowDisabledStore.set(
       resolveDateTimeNowCandidate(nowInstant, {
         timeZone,
         granularity,
@@ -1151,12 +1160,11 @@ export function DateTimePickerBaseInner({
         maxDateTime,
         isTimeDisabled,
         disabledDates: effectiveDisabledDates,
-      }) === null
+      }) === null,
     )
   }, [
     dstDisambiguation,
     effectiveDisabledDates,
-    getNow,
     granularity,
     hasNowConstraints,
     hourStep,
@@ -1166,10 +1174,18 @@ export function DateTimePickerBaseInner({
     minDateTime,
     minTime,
     minuteStep,
+    nowDisabledStore,
     secondStep,
     shell.state.open,
+    stableGetNow,
     timeZone,
   ])
+
+  const nowDisabled = useSyncExternalStore(
+    nowDisabledStore.subscribe,
+    nowDisabledStore.getSnapshot,
+    nowDisabledStore.getServerSnapshot,
+  )
 
   const familyConfig = useMemo<PickerShellFamilyConfig>(
     () => ({

@@ -1389,12 +1389,16 @@ export function TimePickerInputBase({
 
   useIsomorphicLayoutEffect(() => {
     const inputEl = inputElRef.current
-    if (
-      inputEl === null ||
-      !isExternal ||
-      ariaLabelProp !== undefined ||
-      ariaLabelledByProp !== undefined
-    ) {
+    if (inputEl === null || !isExternal) {
+      return
+    }
+    if (ariaLabelProp !== undefined) {
+      if (inputEl.getAttribute("aria-label") !== ariaLabelProp) {
+        inputEl.setAttribute("aria-label", ariaLabelProp)
+      }
+      return
+    }
+    if (ariaLabelledByProp !== undefined) {
       return
     }
     const labels = inputEl.labels

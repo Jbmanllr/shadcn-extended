@@ -158,6 +158,9 @@ export interface TimePickerConfigContextValue {
   readonly readOnly: boolean
   readonly required: boolean
   readonly ariaInvalid: boolean
+  readonly ariaLabel?: AriaAttributes["aria-label"]
+  readonly ariaLabelledBy?: AriaAttributes["aria-labelledby"]
+  readonly ariaDescribedBy?: AriaAttributes["aria-describedby"]
   readonly closeOnSelect: boolean
   readonly format: TimePickerFormatFn
   readonly formatSegment: TimePickerSegmentFormatFn
@@ -226,6 +229,9 @@ export interface TimePickerActionsContextValue {
   readonly getOverlayDraftText?: ((key: string) => string | null) | undefined
   readonly setOverlayDraftText?:
     ((key: string, text: string | null) => void) | undefined
+  readonly subscribeTriggerPresence?:
+    ((listener: () => void) => () => void) | undefined
+  readonly getTriggerPresenceSnapshot?: (() => boolean) | undefined
 }
 
 export interface TimePickerCommittedContextValue {
@@ -364,6 +370,9 @@ export interface TimePickerRootBaseProps<
   readonly disabled?: boolean | undefined
   readonly readOnly?: boolean | undefined
   readonly required?: boolean | undefined
+  readonly "aria-label"?: AriaAttributes["aria-label"]
+  readonly "aria-labelledby"?: AriaAttributes["aria-labelledby"]
+  readonly "aria-describedby"?: AriaAttributes["aria-describedby"]
   readonly "aria-invalid"?: AriaAttributes["aria-invalid"]
   readonly surface?: string | undefined
   readonly edge?: EdgeDirection | undefined
@@ -379,6 +388,33 @@ export interface TimePickerRootBaseProps<
 
 function isTimeEmpty(value: TimeValue): boolean {
   return value === null || value === ""
+}
+
+interface TriggerPresenceStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly setPresent: (nextPresent: boolean) => void
+}
+
+function createTriggerPresenceStore(): TriggerPresenceStore {
+  let present = false
+  const listeners = new Set<() => void>()
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot: () => present,
+    setPresent(nextPresent: boolean) {
+      if (present === nextPresent) return
+      present = nextPresent
+      for (const listener of [...listeners]) {
+        listener()
+      }
+    },
+  }
 }
 
 export function useStabilizedFlatRecord<T extends object>(
@@ -688,6 +724,8 @@ function TimePickerBaseInner({
     panel: null,
   })
   const focusTargetRef = useRef<HTMLElement | null>(null)
+  const mountedTriggersRef = useRef<Set<HTMLElement>>(new Set())
+  const [triggerPresenceStore] = useState(createTriggerPresenceStore)
   const refreshFormTargetRef = useRef<() => void>(NOOP)
 
   const syncResolvedFocusTarget = useCallback(() => {
@@ -706,15 +744,26 @@ function TimePickerBaseInner({
         return NOOP
       }
       focusTargetsRef.current[role] = element
+      if (role === "trigger") {
+        mountedTriggersRef.current.add(element)
+        triggerPresenceStore.setPresent(true)
+      }
       syncResolvedFocusTarget()
       return () => {
+        if (role === "trigger") {
+          mountedTriggersRef.current.delete(element)
+          triggerPresenceStore.setPresent(mountedTriggersRef.current.size > 0)
+        }
         if (focusTargetsRef.current[role] === element) {
-          focusTargetsRef.current[role] = null
+          focusTargetsRef.current[role] =
+            role === "trigger"
+              ? (mountedTriggersRef.current.values().next().value ?? null)
+              : null
           syncResolvedFocusTarget()
         }
       }
     },
-    [syncResolvedFocusTarget],
+    [syncResolvedFocusTarget, triggerPresenceStore],
   )
 
   const getOverlayDraftText = useCallback(
@@ -1055,6 +1104,8 @@ function TimePickerBaseInner({
       syncProxyDomValue,
       getOverlayDraftText,
       setOverlayDraftText,
+      subscribeTriggerPresence: triggerPresenceStore.subscribe,
+      getTriggerPresenceSnapshot: triggerPresenceStore.getSnapshot,
     }),
     [
       cancel,
@@ -1080,6 +1131,7 @@ function TimePickerBaseInner({
       shell.actions.registerPendingInput,
       shell.actions.requestClose,
       syncProxyDomValue,
+      triggerPresenceStore,
     ],
   )
 
@@ -1204,6 +1256,9 @@ export function TimePickerRootBase<
     disabled = false,
     readOnly = false,
     required = false,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    "aria-describedby": ariaDescribedBy,
     "aria-invalid": ariaInvalidProp,
     surface = "popover",
     edge,
@@ -1317,6 +1372,9 @@ export function TimePickerRootBase<
       readOnly,
       required,
       ariaInvalid,
+      ariaLabel,
+      ariaLabelledBy,
+      ariaDescribedBy,
       closeOnSelect,
       format: fmt.format,
       formatSegment: fmt.formatSegment,
@@ -1326,7 +1384,10 @@ export function TimePickerRootBase<
       form,
     }),
     [
+      ariaDescribedBy,
       ariaInvalid,
+      ariaLabel,
+      ariaLabelledBy,
       closeOnSelect,
       componentName,
       disabled,

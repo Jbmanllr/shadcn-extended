@@ -64,9 +64,9 @@ import {
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
   useDateTimePicker,
+  type ResponsiveDateTimePickerProps,
   type ResponsiveDateTimePickerTabsLayout,
 } from "@/components/ui/responsive-date-time-picker"
-import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
 import {
   getDstGapsForDay,
   getWallDateTimeParts,
@@ -79,6 +79,9 @@ import { formatDisplayTime, type TimeValue } from "@shadcn-extended/time/format"
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 type DateTimeFamily = "responsive-datetime" | "datetime"
+type StagedDismissPolicy = NonNullable<
+  ResponsiveDateTimePickerProps["dismissPolicy"]
+>
 type DateTimeViewChoice = "columns" | "slots" | "list" | "input"
 type ToggleChoice = "off" | "on"
 type FormValueFormatChoice = Extract<

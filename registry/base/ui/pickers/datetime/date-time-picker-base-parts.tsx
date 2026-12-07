@@ -105,22 +105,6 @@ function hasDateValue(value: Date | undefined): value is Date {
   return isValidDate(value)
 }
 
-const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
-  "checkbox",
-  "columnheader",
-  "combobox",
-  "gridcell",
-  "listbox",
-  "radiogroup",
-  "rowheader",
-  "searchbox",
-  "spinbutton",
-  "switch",
-  "textbox",
-  "tree",
-  "treegrid",
-])
-
 // ---------------------------------------------------------------------------
 // Overlay Shell & Inline Panel Parts
 // ---------------------------------------------------------------------------
@@ -128,7 +112,6 @@ const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
 export type DateTimePickerTriggerBaseProps = PickerShellTriggerProps
 
 export function DateTimePickerTriggerBase({
-  "aria-required": ariaRequiredProp,
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
   "aria-describedby": ariaDescribedByProp,
@@ -136,25 +119,13 @@ export function DateTimePickerTriggerBase({
 }: DateTimePickerTriggerBaseProps) {
   const config = useDateTimePickerConfig()
   const isPartial = useDateTimePickerPartial()
-  // WAI-ARIA 1.2 / axe-core (`aria-allowed-attr`, WCAG 4.1.2) forbids
-  // `aria-required` on `role="button"` triggers; auto-emit it only when the
-  // trigger carries a role that permits `aria-required` (native `required`
-  // lives on the committed-value `PickerFormField` proxy, and `data-required`
-  // is always stamped on the trigger).
-  const roleAllowsAriaRequired =
-    typeof props.role === "string" &&
-    ARIA_REQUIRED_ALLOWED_ROLES.has(props.role)
-  const resolvedAriaRequired =
-    ariaRequiredProp ??
-    (config.required && roleAllowsAriaRequired ? true : undefined)
   const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
   const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
   const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerTriggerButton
-      aria-required={resolvedAriaRequired}
-      data-required={config.required ? "" : undefined}
+      required={config.required}
       data-incomplete={isPartial ? "" : undefined}
       {...(resolvedAriaLabel !== undefined
         ? { "aria-label": resolvedAriaLabel }

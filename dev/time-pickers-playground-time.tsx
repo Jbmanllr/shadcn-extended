@@ -33,6 +33,7 @@ import {
   ResponsiveTimePickerTitle,
   ResponsiveTimePickerTrigger,
   ResponsiveTimePickerValue,
+  type ResponsiveTimePickerProps,
 } from "@/components/ui/responsive-time-picker"
 import {
   ResponsiveTimeRangePicker,
@@ -62,10 +63,6 @@ import {
   ResponsiveTimeRangePickerValue,
   type TimeRangeDurationPolicy,
 } from "@/components/ui/responsive-time-range-picker"
-import type {
-  SelectionCommitInput,
-  StagedDismissPolicy,
-} from "@/components/ui/selection-commit"
 import {
   TimePicker,
   TimePickerApply,
@@ -132,6 +129,10 @@ import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 type TimeFamily =
   "time" | "responsive-time" | "time-range" | "responsive-time-range"
+type SelectionCommitInput = NonNullable<ResponsiveTimePickerProps["commitMode"]>
+type StagedDismissPolicy = NonNullable<
+  ResponsiveTimePickerProps["dismissPolicy"]
+>
 
 type TimeViewChoice = "columns" | "slots" | "list" | "input"
 type StepChoice = "1" | "5" | "15" | "30"

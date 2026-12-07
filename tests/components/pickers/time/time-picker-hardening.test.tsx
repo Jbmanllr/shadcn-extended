@@ -33,6 +33,7 @@ import {
   useTimePickerConfig,
   type TimePickerConfigContextValue,
 } from "@/components/ui/time-picker-base"
+import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,
   nextFrames,
@@ -126,7 +127,7 @@ describe("TimePicker & ResponsiveTimePicker Hardening (#242)", () => {
         "req-time-valid",
       ) as HTMLInputElement
 
-      expect(trigger.getAttribute("aria-required")).toBe("true")
+      expect(trigger.hasAttribute("aria-required")).toBe(false)
       expect(trigger.hasAttribute("data-required")).toBe(true)
       expect(input.getAttribute("aria-required")).toBe("true")
       expect(input.hasAttribute("data-required")).toBe(true)
@@ -646,6 +647,160 @@ describe("TimePicker & ResponsiveTimePicker Hardening (#242)", () => {
       await userEvent.keyboard("{ArrowUp}")
       await nextFrames(1)
       expect(endInput.value).toBe("22:00")
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("forwards root ARIA attributes on TimePicker and ResponsiveTimePicker without duplicating aria-label on co-mounted Panel and passes axe-core on required triggers", async () => {
+    const view = await render(
+      <main>
+        <p id="co-time-hint">Choose departure window</p>
+        <p id="solo-time-label">Solo panel label</p>
+        <TimePicker
+          defaultValue="09:00"
+          required
+          aria-label="Departure time: 09:00"
+          aria-describedby="co-time-hint"
+        >
+          <TimePickerTrigger data-testid="tp-co-trigger">
+            <TimePickerValue />
+          </TimePickerTrigger>
+          <TimePickerPanel data-testid="tp-co-panel">
+            <TimePickerColumns />
+          </TimePickerPanel>
+        </TimePicker>
+
+        <TimePicker
+          defaultValue="10:00"
+          aria-label="Standalone schedule time"
+          aria-labelledby="solo-time-label"
+          aria-describedby="co-time-hint"
+        >
+          <TimePickerPanel data-testid="tp-solo-panel">
+            <TimePickerColumns />
+          </TimePickerPanel>
+        </TimePicker>
+
+        <ResponsiveTimePicker
+          responsive={{ base: "popover" }}
+          defaultValue="14:00"
+          required
+          aria-label="Responsive alarm: 14:00"
+          aria-describedby="co-time-hint"
+        >
+          <ResponsiveTimePickerTrigger data-testid="rtp-trigger">
+            <ResponsiveTimePickerValue />
+          </ResponsiveTimePickerTrigger>
+          <ResponsiveTimePickerContent>
+            <ResponsiveTimePickerColumns />
+          </ResponsiveTimePickerContent>
+        </ResponsiveTimePicker>
+      </main>,
+    )
+
+    try {
+      await nextFrames(2)
+      const coTrigger = document.querySelector<HTMLButtonElement>(
+        '[data-testid="tp-co-trigger"]',
+      )!
+      const coPanel = document.querySelector<HTMLElement>(
+        '[data-testid="tp-co-panel"]',
+      )!
+      const soloPanel = document.querySelector<HTMLElement>(
+        '[data-testid="tp-solo-panel"]',
+      )!
+      const rtpTrigger = document.querySelector<HTMLButtonElement>(
+        '[data-testid="rtp-trigger"]',
+      )!
+
+      expect(coTrigger.getAttribute("aria-label")).toBe("Departure time: 09:00")
+      expect(coTrigger.getAttribute("aria-describedby")).toBe("co-time-hint")
+      expect(coTrigger.hasAttribute("data-required")).toBe(true)
+      expect(coTrigger.hasAttribute("aria-required")).toBe(false)
+      // Co-mounted Panel suppresses duplicated root aria-label while preserving aria-describedby
+      expect(coPanel.getAttribute("aria-label")).toBeNull()
+      expect(coPanel.getAttribute("aria-describedby")).toBe("co-time-hint")
+
+      expect(soloPanel.getAttribute("aria-label")).toBe(
+        "Standalone schedule time",
+      )
+      expect(soloPanel.getAttribute("aria-labelledby")).toBe("solo-time-label")
+      expect(soloPanel.getAttribute("aria-describedby")).toBe("co-time-hint")
+
+      expect(rtpTrigger.getAttribute("aria-label")).toBe(
+        "Responsive alarm: 14:00",
+      )
+      expect(rtpTrigger.getAttribute("aria-describedby")).toBe("co-time-hint")
+      expect(rtpTrigger.hasAttribute("data-required")).toBe(true)
+      expect(rtpTrigger.hasAttribute("aria-required")).toBe(false)
+
+      const axeResults = await runAxe(view.container)
+      expect(axeResults.violations).toEqual([])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("restores explicit aria-label matching config.labels.input after associated-label DOM removal on TimePickerInput", async () => {
+    function Harness() {
+      const [explicitLabel, setExplicitLabel] = useState<string | undefined>(
+        undefined,
+      )
+      return (
+        <main>
+          <label htmlFor="desync-time-input">Start</label>
+          <TimePicker defaultValue="09:00">
+            <TimePickerInput
+              id="desync-time-input"
+              aria-label={explicitLabel}
+              trigger={null}
+            />
+          </TimePicker>
+          <button
+            type="button"
+            data-testid="apply-explicit-label"
+            onClick={() => {
+              setExplicitLabel("Time input")
+            }}
+          >
+            Set explicit
+          </button>
+          <button
+            type="button"
+            data-testid="clear-explicit-label"
+            onClick={() => {
+              setExplicitLabel(undefined)
+            }}
+          >
+            Clear explicit
+          </button>
+        </main>
+      )
+    }
+
+    const view = await render(<Harness />)
+    try {
+      await nextFrames(1)
+      const input = document.getElementById(
+        "desync-time-input",
+      ) as HTMLInputElement
+      // Initially has associated <label htmlFor>, so fallback aria-label="Time input" is removed
+      expect(input.getAttribute("aria-label")).toBeNull()
+
+      // Re-rendering with explicit aria-label="Time input" (same value as fallback) must restore DOM attribute
+      await userEvent.click(
+        document.querySelector('[data-testid="apply-explicit-label"]')!,
+      )
+      await nextFrames(1)
+      expect(input.getAttribute("aria-label")).toBe("Time input")
+
+      // Returning to undefined re-applies associated-label suppression
+      await userEvent.click(
+        document.querySelector('[data-testid="clear-explicit-label"]')!,
+      )
+      await nextFrames(1)
+      expect(input.getAttribute("aria-label")).toBeNull()
     } finally {
       await view.unmount()
     }
