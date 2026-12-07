@@ -956,6 +956,6 @@ describe("DrilldownSubHeader", () => {
         />
       </Drawer>,
     )
-    expect(drawerWithCloseHtml).toContain("pe-12")
+    expect(drawerWithCloseHtml).toContain("px-12")
   })
 })

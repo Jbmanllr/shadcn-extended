@@ -602,7 +602,7 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
       </ResponsiveOverlayProvider>,
     )
     expect(verticalDrawerWithClose).toContain('data-has-close=""')
-    expect(verticalDrawerWithClose).toMatch(/\bpe-12\b/)
+    expect(verticalDrawerWithClose).toMatch(/\bpx-12\b/)
     expect(verticalDrawerWithClose).toMatch(/\bmax-md:ps-12\b/)
 
     const horizontalDrawerWithClose = renderToString(

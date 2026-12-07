@@ -3,7 +3,6 @@
 import {
   createContext,
   use,
-  useCallback,
   useMemo,
   useRef,
   type ComponentProps,
@@ -58,6 +57,7 @@ import {
 } from "@/lib/responsive-engine"
 import type { ResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import {
+  isVerticalEdge,
   resolveOverlayShowCloseButton,
   useAccessibleDialogNameWarning,
   useSyncedOverlayElementIdProps,
@@ -144,16 +144,28 @@ export {
   type SyntheticOverlayChangeEventDetails,
 } from "@/lib/responsive-overlay-helpers"
 
-export interface OverlaySlotsContextValue {
+export interface OverlaySlotElementsContextValue {
   readonly leadingSlot: HTMLDivElement | null
   readonly trailingSlot: HTMLDivElement | null
-  readonly showCloseButton: boolean
+}
+
+export interface OverlaySlotActionsContextValue {
   readonly registerTitle?: ((id?: string) => () => void) | undefined
   readonly registerLeading?: (() => () => void) | undefined
   readonly registerTrailing?: (() => () => void) | undefined
 }
 
+export interface OverlaySlotsContextValue
+  extends OverlaySlotElementsContextValue, OverlaySlotActionsContextValue {
+  readonly showCloseButton: boolean
+}
+
 const OverlaySlotsContext = createContext<OverlaySlotsContextValue | null>(null)
+const OverlaySlotElementsContext =
+  createContext<OverlaySlotElementsContextValue | null>(null)
+const OverlaySlotShowCloseContext = createContext<boolean | null>(null)
+const OverlaySlotActionsContext =
+  createContext<OverlaySlotActionsContextValue | null>(null)
 const OverlayShellCloseContext = createContext<boolean | null>(null)
 
 export type OverlaySlotsProviderProps =
@@ -175,23 +187,47 @@ export type OverlaySlotsProviderProps =
 /**
  * Shared leading/trailing portal slot and `showCloseButton` context for
  * adapted overlay containers (`ActionSheet`, `ResponsiveNavigationMenu`,
- * `ResponsiveInspector`, and `ResponsiveActionBar`).
+ * `ResponsiveInspector`, and `ResponsiveActionBar`). Splits element slots,
+ * close-button config, and stable registration actions into separate contexts
+ * so config-only and action-only readers never re-render when slot DOM nodes attach.
  */
 export function OverlaySlotsProvider(props: OverlaySlotsProviderProps) {
   const { children } = props
   const explicitValue = props.value
   const leadingSlot =
-    explicitValue === undefined ? (props.leadingSlot ?? null) : null
+    explicitValue !== undefined
+      ? explicitValue.leadingSlot
+      : (props.leadingSlot ?? null)
   const trailingSlot =
-    explicitValue === undefined ? (props.trailingSlot ?? null) : null
+    explicitValue !== undefined
+      ? explicitValue.trailingSlot
+      : (props.trailingSlot ?? null)
   const showCloseButton =
-    explicitValue === undefined ? (props.showCloseButton ?? true) : true
+    explicitValue !== undefined
+      ? explicitValue.showCloseButton
+      : (props.showCloseButton ?? true)
   const registerTitle =
-    explicitValue === undefined ? props.registerTitle : undefined
+    explicitValue !== undefined
+      ? explicitValue.registerTitle
+      : props.registerTitle
   const registerLeading =
-    explicitValue === undefined ? props.registerLeading : undefined
+    explicitValue !== undefined
+      ? explicitValue.registerLeading
+      : props.registerLeading
   const registerTrailing =
-    explicitValue === undefined ? props.registerTrailing : undefined
+    explicitValue !== undefined
+      ? explicitValue.registerTrailing
+      : props.registerTrailing
+
+  const elementsValue = useMemo<OverlaySlotElementsContextValue>(
+    () => ({ leadingSlot, trailingSlot }),
+    [leadingSlot, trailingSlot],
+  )
+
+  const actionsValue = useMemo<OverlaySlotActionsContextValue>(
+    () => ({ registerTitle, registerLeading, registerTrailing }),
+    [registerLeading, registerTitle, registerTrailing],
+  )
 
   const memoizedValue = useMemo<OverlaySlotsContextValue>(
     () =>
@@ -215,12 +251,34 @@ export function OverlaySlotsProvider(props: OverlaySlotsProviderProps) {
   )
 
   return (
-    <OverlaySlotsContext value={memoizedValue}>{children}</OverlaySlotsContext>
+    <OverlaySlotActionsContext value={actionsValue}>
+      <OverlaySlotShowCloseContext value={showCloseButton}>
+        <OverlaySlotElementsContext value={elementsValue}>
+          <OverlaySlotsContext value={memoizedValue}>
+            {children}
+          </OverlaySlotsContext>
+        </OverlaySlotElementsContext>
+      </OverlaySlotShowCloseContext>
+    </OverlaySlotActionsContext>
   )
 }
 
 export function useOverlaySlots(): OverlaySlotsContextValue | null {
   return use(OverlaySlotsContext)
+}
+
+export function useOverlaySlotElements(
+  enabled = true,
+): OverlaySlotElementsContextValue | null {
+  return enabled ? use(OverlaySlotElementsContext) : null
+}
+
+export function useOverlayShowCloseButton(): boolean | null {
+  return use(OverlaySlotShowCloseContext)
+}
+
+export function useOverlaySlotActions(): OverlaySlotActionsContextValue | null {
+  return use(OverlaySlotActionsContext)
 }
 
 export function useResolvedAdaptedEdge(
@@ -382,6 +440,7 @@ export function ResponsiveDrawerContentShell({
         finalFocus={resolvedFinalFocus}
         className={cn(
           "motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none motion-reduce:data-ending-style:duration-0",
+          "[&>[data-slot=drawer-swipe-handle]]:after:bg-muted-foreground/25",
           "data-[edge=bottom]:data-snap-points:pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
           "data-[edge=top]:data-snap-points:pt-[max(0px,calc(-1*var(--drawer-snap-point-offset,0px)-var(--drawer-swipe-movement-y,0px)))]",
           className,
@@ -465,7 +524,13 @@ export function ResponsiveOverlayCloseButton({
   )
   const content = children ?? (
     <>
-      {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
+      {closeIcon !== undefined ? (
+        <span aria-hidden="true" className="contents">
+          {closeIcon}
+        </span>
+      ) : (
+        DEFAULT_OVERLAY_CLOSE_ICON
+      )}
       <span className="sr-only">Close</span>
     </>
   )
@@ -599,11 +664,6 @@ export function ResponsiveSheetContentShell({
     componentName,
   })
 
-  const getTriggerElement = useCallback(
-    () => resolveOverlayDismissTriggerElement(overlayActions?.meta),
-    [overlayActions],
-  )
-
   useTrapFocusOutsideDismiss({
     open: resolvedOpen,
     modal: resolvedModal,
@@ -611,7 +671,9 @@ export function ResponsiveSheetContentShell({
     disablePointerDismissal: resolvedDisablePointerDismissal,
     onOpenChange:
       sheetDismissContext?.onOpenChange ?? overlayActions?.actions.onOpenChange,
-    getTriggerElement,
+    handle: overlayActions?.meta.handle,
+    getTriggerElement: () =>
+      resolveOverlayDismissTriggerElement(overlayActions?.meta),
   })
 
   return (
@@ -888,7 +950,7 @@ export function ResponsiveAdaptedOverlayHeader({
   readonly clearCloseButton?: boolean | undefined
 }) {
   const resolvedEdge = useResolvedAdaptedEdge(surface, edge)
-  const slots = useOverlaySlots()
+  const slotsShowClose = useOverlayShowCloseButton()
   const shellHasClose = use(OverlayShellCloseContext)
   const hasExplicitDataAttr = Object.hasOwn(props, "data-has-close")
   const explicitDataHasClose = (
@@ -902,14 +964,22 @@ export function ResponsiveAdaptedOverlayHeader({
           explicitDataHasClose !== false &&
           explicitDataHasClose !== "false"
         : surface === "sheet"
-          ? (slots?.showCloseButton ?? shellHasClose ?? false)
+          ? (slotsShowClose ?? shellHasClose ?? false)
           : (shellHasClose ?? false)
+
+  const drawerCloseClearanceClass = !hasClose
+    ? undefined
+    : isVerticalEdge(resolvedEdge)
+      ? "px-12"
+      : resolvedEdge === "left"
+        ? "pe-14"
+        : OVERLAY_CLOSE_CLEARANCE_CLASS
 
   return surface === "drawer" ? (
     <DrawerHeader
       data-surface="drawer"
       data-edge={resolvedEdge}
-      className={cn(hasClose && OVERLAY_CLOSE_CLEARANCE_CLASS, className)}
+      className={cn("md:text-start", drawerCloseClearanceClass, className)}
       {...props}
       data-has-close={hasClose ? "" : undefined}
     />

@@ -42,7 +42,7 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useOptionalResponsiveOverlay,
-  useOverlaySlots,
+  useOverlayShowCloseButton,
   useResponsiveOverlayOpen,
   useResponsiveOverlaySurface,
   useSyncedRenderElementId,
@@ -718,7 +718,7 @@ function ResponsiveInspectorHeader({
   ...props
 }: ResponsiveInspectorHeaderProps) {
   const { surface, edge } = useInspectorSurfaceState()
-  const hasCloseButton = useOverlaySlots()?.showCloseButton ?? false
+  const hasCloseButton = useOverlayShowCloseButton() ?? false
 
   if (surface === "panel") {
     return (

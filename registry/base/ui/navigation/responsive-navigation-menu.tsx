@@ -36,7 +36,7 @@ import {
   ResponsiveOverlayBody,
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useOverlaySlots,
+  useOverlayShowCloseButton,
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { useRequiredContext } from "@/lib/react-utils"
@@ -552,7 +552,7 @@ function NavigationDrilldownContent({
     "ResponsiveNavigationMenuItem",
   )
   const drilldownStore = useOptionalDrilldownStore()
-  const showCloseButton = useOverlaySlots()?.showCloseButton ?? true
+  const showCloseButton = useOverlayShowCloseButton() ?? true
   const titleId = useId()
 
   const selectContentSlice = useCallback(

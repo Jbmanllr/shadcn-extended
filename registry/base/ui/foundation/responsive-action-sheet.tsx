@@ -39,7 +39,7 @@ import {
   createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useOverlaySlots,
+  useOverlayShowCloseButton,
   type DrawerSnapPointsConfig,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
@@ -1214,7 +1214,7 @@ export function ActionSheetSubContent({
     open: subState.open,
     nested: true,
   }
-  const slots = useOverlaySlots()
+  const showCloseButton = useOverlayShowCloseButton() ?? true
 
   if (subSurface === "drawer") {
     return (
@@ -1287,7 +1287,7 @@ export function ActionSheetSubContent({
           title={resolvedTitle}
           titleId={titleId}
           backLabel={backLabel}
-          clearSheetCloseButton={slots?.showCloseButton ?? true}
+          clearSheetCloseButton={showCloseButton}
           onBack={handleSheetBackClick}
           backButtonRef={attachSheetBackButtonRef}
         />

@@ -3,7 +3,6 @@
 import {
   createContext,
   use,
-  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -32,10 +31,11 @@ import {
   useMergedRefs,
   useOptionalResponsiveOverlayOpen,
   useOptionalResponsiveOverlaySurface,
-  useOverlaySlots,
+  useOverlayShowCloseButton,
+  useOverlaySlotActions,
+  useOverlaySlotElements,
   useSyncedRenderElementId,
   useTitleRegistry,
-  type OverlaySlotsContextValue,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
 import {
@@ -142,25 +142,6 @@ export function ActionSheetSurfaceContent({
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
   const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
 
-  const slotsContextValue = useMemo<OverlaySlotsContextValue>(
-    () => ({
-      leadingSlot,
-      trailingSlot,
-      showCloseButton,
-      registerTitle: titleRegistry.registerTitle,
-      registerLeading,
-      registerTrailing,
-    }),
-    [
-      leadingSlot,
-      registerLeading,
-      registerTrailing,
-      showCloseButton,
-      titleRegistry.registerTitle,
-      trailingSlot,
-    ],
-  )
-
   const fallbackAriaLabel =
     defaultAriaLabel !== undefined && defaultAriaLabel.trim().length > 0
       ? defaultAriaLabel
@@ -218,7 +199,14 @@ export function ActionSheetSurfaceContent({
 
   if (resolvedSurface === "drawer") {
     return (
-      <OverlaySlotsProvider value={slotsContextValue}>
+      <OverlaySlotsProvider
+        leadingSlot={leadingSlot}
+        trailingSlot={trailingSlot}
+        showCloseButton={showCloseButton}
+        registerTitle={titleRegistry.registerTitle}
+        registerLeading={registerLeading}
+        registerTrailing={registerTrailing}
+      >
         <ResponsiveDrawerContentShell
           ref={ref}
           edge={resolvedEdge}
@@ -253,7 +241,14 @@ export function ActionSheetSurfaceContent({
   const needsSheetCloseClearance = leadingCount === 0 && showCloseButton
 
   return (
-    <OverlaySlotsProvider value={slotsContextValue}>
+    <OverlaySlotsProvider
+      leadingSlot={leadingSlot}
+      trailingSlot={trailingSlot}
+      showCloseButton={showCloseButton}
+      registerTitle={titleRegistry.registerTitle}
+      registerLeading={registerLeading}
+      registerTrailing={registerTrailing}
+    >
       <ResponsiveSheetContentShell
         ref={ref}
         edge={resolvedEdge}
@@ -334,8 +329,10 @@ export function ActionSheetHeader({
     surfaceProp,
     edgeProp,
   )
-  const slots = useOverlaySlots()
-  const registerLeading = slots?.registerLeading
+  const slotElements = useOverlaySlotElements()
+  const slotActions = useOverlaySlotActions()
+  const slotShowClose = useOverlayShowCloseButton()
+  const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (registerLeading === undefined) {
@@ -346,7 +343,7 @@ export function ActionSheetHeader({
 
   const clearCloseButton =
     surface === "sheet"
-      ? (clearSheetCloseButtonProp ?? slots?.showCloseButton ?? true)
+      ? (clearSheetCloseButtonProp ?? slotShowClose ?? true)
       : false
 
   const content = (
@@ -363,7 +360,11 @@ export function ActionSheetHeader({
     </ActionSheetInsideHeaderContext>
   )
 
-  return renderInOptionalSlot(content, slots !== null, slots?.leadingSlot)
+  return renderInOptionalSlot(
+    content,
+    slotElements !== null,
+    slotElements?.leadingSlot,
+  )
 }
 
 export interface ActionSheetTitleProps extends DrawerPrimitive.Title.Props {
@@ -384,14 +385,15 @@ export function ActionSheetTitle({
     surfaceProp,
     edgeProp,
   )
-  const slots = useOverlaySlots()
   const insideHeader = use(ActionSheetInsideHeaderContext)
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(!insideHeader)
   const localRef = useRef<HTMLHeadingElement | null>(null)
 
-  const registerTitle = slots?.registerTitle
-  const registerLeading = slots?.registerLeading
-  const needsSlotPortal = !insideHeader && slots !== null
-  const canRender = !needsSlotPortal || slots.leadingSlot !== null
+  const registerTitle = slotActions?.registerTitle
+  const registerLeading = slotActions?.registerLeading
+  const needsSlotPortal = !insideHeader && slotElements !== null
+  const canRender = !needsSlotPortal || slotElements.leadingSlot !== null
   const {
     fallbackId,
     syncedId,
@@ -454,7 +456,11 @@ export function ActionSheetTitle({
     />
   )
 
-  return renderInOptionalSlot(content, needsSlotPortal, slots?.leadingSlot)
+  return renderInOptionalSlot(
+    content,
+    needsSlotPortal,
+    slotElements?.leadingSlot,
+  )
 }
 
 export interface ActionSheetDescriptionProps
@@ -475,13 +481,14 @@ export function ActionSheetDescription({
     surfaceProp,
     edgeProp,
   )
-  const slots = useOverlaySlots()
   const insideHeader = use(ActionSheetInsideHeaderContext)
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(!insideHeader)
   const localRef = useRef<HTMLParagraphElement | null>(null)
   const mergedRef = useMergedRefs<HTMLParagraphElement>(localRef, ref)
-  const registerLeading = slots?.registerLeading
-  const needsSlotPortal = !insideHeader && slots !== null
-  const canRender = !needsSlotPortal || slots.leadingSlot !== null
+  const registerLeading = slotActions?.registerLeading
+  const needsSlotPortal = !insideHeader && slotElements !== null
+  const canRender = !needsSlotPortal || slotElements.leadingSlot !== null
 
   useIsomorphicLayoutEffect(() => {
     if (
@@ -525,7 +532,11 @@ export function ActionSheetDescription({
     />
   )
 
-  return renderInOptionalSlot(content, needsSlotPortal, slots?.leadingSlot)
+  return renderInOptionalSlot(
+    content,
+    needsSlotPortal,
+    slotElements?.leadingSlot,
+  )
 }
 
 export interface ActionSheetFooterProps extends ComponentProps<"div"> {
@@ -544,8 +555,9 @@ export function ActionSheetFooter({
     surfaceProp,
     edgeProp,
   )
-  const slots = useOverlaySlots()
-  const registerTrailing = slots?.registerTrailing
+  const slotElements = useOverlaySlotElements()
+  const slotActions = useOverlaySlotActions()
+  const registerTrailing = slotActions?.registerTrailing
 
   useIsomorphicLayoutEffect(() => {
     if (registerTrailing === undefined) {
@@ -567,7 +579,11 @@ export function ActionSheetFooter({
     </ActionSheetInsideFooterContext>
   )
 
-  return renderInOptionalSlot(content, slots !== null, slots?.trailingSlot)
+  return renderInOptionalSlot(
+    content,
+    slotElements !== null,
+    slotElements?.trailingSlot,
+  )
 }
 
 export type ActionSheetCloseProps = Omit<
@@ -604,10 +620,12 @@ export function ActionSheetClose({
   const { defaultEdge } = useResponsiveConfig()
   const menuContext = useOptionalResponsiveMenuStable()
   const overlaySurface = useOptionalResponsiveOverlaySurface()
-  const slots = useOverlaySlots()
   const insideHeader = use(ActionSheetInsideHeaderContext)
   const insideFooter = use(ActionSheetInsideFooterContext)
   const insideGroup = use(ActionSheetGroupContext) !== null
+  const slotElements = useOverlaySlotElements(
+    !insideHeader && !insideFooter && !insideGroup,
+  )
 
   const resolvedSurface =
     surfaceProp ??
@@ -642,7 +660,11 @@ export function ActionSheetClose({
   )
 
   const needsSlotPortal =
-    !insideHeader && !insideFooter && !insideGroup && slots !== null
+    !insideHeader && !insideFooter && !insideGroup && slotElements !== null
 
-  return renderInOptionalSlot(content, needsSlotPortal, slots?.trailingSlot)
+  return renderInOptionalSlot(
+    content,
+    needsSlotPortal,
+    slotElements?.trailingSlot,
+  )
 }

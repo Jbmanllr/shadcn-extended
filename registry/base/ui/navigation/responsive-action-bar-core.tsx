@@ -39,7 +39,8 @@ import {
   useMergedRefs,
   useNativeOverlayLifecycle,
   useNonModalFocusRestoration,
-  useOverlaySlots,
+  useOverlaySlotActions,
+  useOverlaySlotElements,
   useResponsiveOverlayController,
   useSyncedRenderElementId,
   useTitleRegistry,
@@ -990,9 +991,11 @@ export function ResponsiveActionBarTitle({
   ...props
 }: ResponsiveActionBarTitleProps) {
   const config = useResponsiveActionBarConfig()
-  const slots = useOverlaySlots()
   const isAdapted = config.surface !== "bar"
-  const canRender = isAdapted && (slots === null || slots.leadingSlot !== null)
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted)
+  const canRender =
+    isAdapted && (slotElements === null || slotElements.leadingSlot !== null)
   const {
     fallbackId,
     syncedId,
@@ -1003,8 +1006,8 @@ export function ResponsiveActionBarTitle({
     ref,
     ready: canRender,
   })
-  const registerTitle = slots?.registerTitle
-  const registerLeading = slots?.registerLeading
+  const registerTitle = slotActions?.registerTitle
+  const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (
@@ -1034,8 +1037,8 @@ export function ResponsiveActionBarTitle({
       render={render}
       {...props}
     />,
-    slots !== null,
-    slots?.leadingSlot,
+    slotElements !== null,
+    slotElements?.leadingSlot,
   )
 }
 
@@ -1050,9 +1053,10 @@ export function ResponsiveActionBarDescription(
   props: ResponsiveActionBarDescriptionProps,
 ) {
   const config = useResponsiveActionBarConfig()
-  const slots = useOverlaySlots()
   const isAdapted = config.surface !== "bar"
-  const registerLeading = slots?.registerLeading
+  const slotActions = useOverlaySlotActions()
+  const slotElements = useOverlaySlotElements(isAdapted)
+  const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (!isAdapted || registerLeading === undefined) {
@@ -1070,7 +1074,7 @@ export function ResponsiveActionBarDescription(
       edge={config.edge}
       {...props}
     />,
-    slots !== null,
-    slots?.leadingSlot,
+    slotElements !== null,
+    slotElements?.leadingSlot,
   )
 }

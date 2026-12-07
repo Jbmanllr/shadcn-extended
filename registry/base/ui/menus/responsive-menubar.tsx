@@ -94,11 +94,14 @@ import {
   useAccessibleDialogNameWarning,
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useOverlaySlots,
+  useOverlayShowCloseButton,
+  useOverlaySlotActions,
+  useOverlaySlotElements,
   useResponsiveOverlayActions,
   useResponsiveOverlayController,
   useResponsiveOverlaySurface,
-  type OverlaySlotsContextValue,
+  type OverlaySlotActionsContextValue,
+  type OverlaySlotElementsContextValue,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
@@ -153,7 +156,9 @@ const ResponsiveMenubarMenuLabelContext =
   )
 interface MenubarActionSheetBridgeValue {
   readonly listRuntime: ActionSheetListRuntime
-  readonly slots: OverlaySlotsContextValue
+  readonly slotElements: OverlaySlotElementsContextValue
+  readonly slotActions: OverlaySlotActionsContextValue
+  readonly showCloseButton: boolean
   readonly drilldownStore: DrilldownStore | null
 }
 
@@ -163,7 +168,9 @@ function MenubarActionSheetBridge({
   readonly onBridgeChange: (value: MenubarActionSheetBridgeValue | null) => void
 }) {
   const listRuntime = use(ActionSheetListRuntimeContext)
-  const slots = useOverlaySlots()
+  const slotElements = useOverlaySlotElements()
+  const slotActions = useOverlaySlotActions()
+  const showCloseButton = useOverlayShowCloseButton()
   const drilldownStore = useOptionalDrilldownStore()
   const onBridgeChangeRef = useRef(onBridgeChange)
 
@@ -172,15 +179,22 @@ function MenubarActionSheetBridge({
   }, [onBridgeChange])
 
   useIsomorphicLayoutEffect(() => {
-    if (listRuntime === null || slots === null) {
+    if (
+      listRuntime === null ||
+      slotElements === null ||
+      slotActions === null ||
+      showCloseButton === null
+    ) {
       return
     }
     onBridgeChangeRef.current({
       listRuntime,
-      slots,
+      slotElements,
+      slotActions,
+      showCloseButton,
       drilldownStore,
     })
-  }, [drilldownStore, listRuntime, slots])
+  }, [drilldownStore, listRuntime, showCloseButton, slotActions, slotElements])
 
   useIsomorphicLayoutEffect(() => {
     return () => {
@@ -199,7 +213,14 @@ function MenubarPortalContextProvider({
   readonly children: ReactNode
 }) {
   return (
-    <OverlaySlotsProvider value={bridge.slots}>
+    <OverlaySlotsProvider
+      leadingSlot={bridge.slotElements.leadingSlot}
+      trailingSlot={bridge.slotElements.trailingSlot}
+      showCloseButton={bridge.showCloseButton}
+      registerTitle={bridge.slotActions.registerTitle}
+      registerLeading={bridge.slotActions.registerLeading}
+      registerTrailing={bridge.slotActions.registerTrailing}
+    >
       <ActionSheetRovingContext value={bridge.listRuntime.rovingStore}>
         <DrilldownStoreContext value={bridge.drilldownStore}>
           {children}

@@ -342,6 +342,7 @@ function ResponsiveDialogContent({
     popupRef: dialogPopupRef,
     disablePointerDismissal,
     onOpenChange: actions.onOpenChange,
+    handle: meta.handle,
     getTriggerElement: getDialogTriggerElement,
   })
 
