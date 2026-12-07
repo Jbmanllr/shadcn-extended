@@ -274,7 +274,7 @@ describe("TimeGrid SSR locale formatting, bounded cache, and label stabilization
     })
   })
 
-  it("caps the internal Intl.DateTimeFormat cache at MAX_FORMATTER_CACHE_SIZE (64)", () => {
+  it("evicts least-recently-used entries in Intl.DateTimeFormat and locale probe caches at MAX_FORMATTER_CACHE_SIZE (64)", () => {
     expect(MAX_FORMATTER_CACHE_SIZE).toBe(64)
     const OriginalDateTimeFormat = Intl.DateTimeFormat
     let ctorCalls = 0
@@ -290,22 +290,183 @@ describe("TimeGrid SSR locale formatting, bounded cache, and label stabilization
     try {
       // Fill exactly 64 unique 12h locales (1 formatter each since en-US defaults to h12).
       for (let i = 0; i < MAX_FORMATTER_CACHE_SIZE; i += 1) {
-        resolveLocaleTimeFormat(`en-US-x-cap${i}`)
+        resolveLocaleTimeFormat(`en-US-x-lru${i}`)
       }
       const callsAfterFill = ctorCalls
       expect(callsAfterFill).toBe(MAX_FORMATTER_CACHE_SIZE)
 
-      // Re-reading the oldest entry within the 64-entry window hits the cache.
-      resolveLocaleTimeFormat("en-US-x-cap0")
+      // Re-reading the oldest entry hits the cache and refreshes its LRU recency.
+      resolveLocaleTimeFormat("en-US-x-lru0")
       expect(ctorCalls).toBe(callsAfterFill)
 
-      // Inserting a 65th locale evicts the oldest entry (en-US-x-cap0).
-      resolveLocaleTimeFormat("en-US-x-cap-overflow")
+      // Inserting a 65th locale evicts the least-recently-used entry (en-US-x-lru1), not lru0.
+      resolveLocaleTimeFormat("en-US-x-lru-overflow")
       expect(ctorCalls).toBe(callsAfterFill + 1)
 
-      // Re-reading the evicted oldest entry constructs a fresh formatter.
-      resolveLocaleTimeFormat("en-US-x-cap0")
+      // Re-reading the recently accessed oldest entry still hits the cache.
+      resolveLocaleTimeFormat("en-US-x-lru0")
+      expect(ctorCalls).toBe(callsAfterFill + 1)
+
+      // Re-reading the evicted least-recently-used entry reconstructs a fresh formatter.
+      resolveLocaleTimeFormat("en-US-x-lru1")
       expect(ctorCalls).toBe(callsAfterFill + 2)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it("caches failed invalid-locale probes under the 64-entry LRU cap so 96-slot formatting throws at most once", () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat
+    let ctorCalls = 0
+    let rangeErrors = 0
+    const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (
+      this: Intl.DateTimeFormat,
+      locales?: Intl.LocalesArgument,
+      options?: Intl.DateTimeFormatOptions,
+    ) {
+      ctorCalls += 1
+      try {
+        return new OriginalDateTimeFormat(locales, options)
+      } catch (err) {
+        if (err instanceof RangeError) {
+          rangeErrors += 1
+        }
+        throw err
+      }
+    } as unknown as typeof Intl.DateTimeFormat)
+
+    try {
+      const invalidLocale = "invalid_locale_96slot!!!"
+      const formattedSlots: string[] = []
+      for (let hour = 0; hour < 24; hour += 1) {
+        for (let minute = 0; minute < 60; minute += 15) {
+          formattedSlots.push(
+            formatDisplayTime(
+              { hour, minute, second: 0 },
+              { locale: invalidLocale },
+            ),
+          )
+        }
+      }
+
+      expect(formattedSlots).toHaveLength(96)
+      expect(formattedSlots[0]).toBe("00:00")
+      expect(formattedSlots[95]).toBe("23:45")
+      expect(ctorCalls).toBe(1)
+      expect(rangeErrors).toBe(1)
+
+      // Negative entries share the strict MAX_FORMATTER_CACHE_SIZE (64) LRU ceiling.
+      const beforeNegFill = ctorCalls
+      for (let i = 0; i < MAX_FORMATTER_CACHE_SIZE; i += 1) {
+        expect(resolveLocaleTimeFormat(`invalid_neg_lru_${i}!!!`)).toEqual({
+          hourCycle: 24,
+          intlHourCycle: "h23",
+          periodPosition: "end",
+          amLabel: "AM",
+          pmLabel: "PM",
+        })
+      }
+      const callsAfterNegFill = ctorCalls
+      expect(callsAfterNegFill - beforeNegFill).toBe(MAX_FORMATTER_CACHE_SIZE)
+
+      // Re-reading the oldest invalid entry hits the cached null and refreshes its recency.
+      resolveLocaleTimeFormat("invalid_neg_lru_0!!!")
+      expect(ctorCalls).toBe(callsAfterNegFill)
+
+      // Inserting a 65th invalid locale evicts invalid_neg_lru_1!!!, keeping invalid_neg_lru_0!!! cached.
+      resolveLocaleTimeFormat("invalid_neg_lru_overflow!!!")
+      expect(ctorCalls).toBe(callsAfterNegFill + 1)
+
+      resolveLocaleTimeFormat("invalid_neg_lru_0!!!")
+      expect(ctorCalls).toBe(callsAfterNegFill + 1)
+
+      resolveLocaleTimeFormat("invalid_neg_lru_1!!!")
+      expect(ctorCalls).toBe(callsAfterNegFill + 2)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it("resolves locale formatting once per formatDisplayTime and parseTimeInput call", () => {
+    const createTrackedLocale = (tag: string) => {
+      let reads = 0
+      const locale: TimeLocale = {
+        get code() {
+          reads += 1
+          return tag
+        },
+      }
+      return {
+        locale,
+        getReads: () => reads,
+        reset: () => {
+          reads = 0
+        },
+      }
+    }
+
+    const enTracked = createTrackedLocale("en-US-x-single-lookup")
+    expect(formatDisplayTime("14:30", { locale: enTracked.locale })).toBe(
+      "02:30 PM",
+    )
+    expect(enTracked.getReads()).toBe(1)
+
+    enTracked.reset()
+    expect(
+      formatDisplayTime("14:30:05", {
+        locale: enTracked.locale,
+        granularity: "second",
+        hourCycle: 24,
+      }),
+    ).toBe("14:30:05")
+    expect(enTracked.getReads()).toBe(1)
+
+    const jaTracked = createTrackedLocale("ja-JP-x-single-lookup")
+    const ja12 = resolveLocaleTimeFormat("ja-JP-x-single-lookup", 12)
+    expect(
+      formatDisplayTime("00:30", { locale: jaTracked.locale, hourCycle: 12 }),
+    ).toBe(`${ja12.amLabel} 00:30`)
+    expect(jaTracked.getReads()).toBe(1)
+
+    // parseTimeInput reuses its resolved 12-hour format when validating a stripped period token.
+    enTracked.reset()
+    expect(parseTimeInput("2:30 PM", { locale: enTracked.locale })).toEqual({
+      parts: { hour: 14, minute: 30, second: 0 },
+      explicitPeriod: "pm",
+      hadSeconds: false,
+    })
+    expect(enTracked.getReads()).toBe(1)
+
+    jaTracked.reset()
+    expect(
+      parseTimeInput(`${ja12.pmLabel} 00:30`, {
+        locale: jaTracked.locale,
+        hourCycle: 12,
+      }),
+    ).toEqual({
+      parts: { hour: 12, minute: 30, second: 0 },
+      explicitPeriod: "pm",
+      hadSeconds: false,
+    })
+    expect(jaTracked.getReads()).toBe(1)
+
+    // Uncached valid locale triggers a single Intl.DateTimeFormat probe in formatDisplayTime.
+    const OriginalDateTimeFormat = Intl.DateTimeFormat
+    let ctorCalls = 0
+    const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (
+      this: Intl.DateTimeFormat,
+      locales?: Intl.LocalesArgument,
+      options?: Intl.DateTimeFormatOptions,
+    ) {
+      ctorCalls += 1
+      return new OriginalDateTimeFormat(locales, options)
+    } as unknown as typeof Intl.DateTimeFormat)
+
+    try {
+      expect(
+        formatDisplayTime("09:05", { locale: "en-US-x-single-lookup-dtf" }),
+      ).toBe("09:05 AM")
+      expect(ctorCalls).toBe(1)
     } finally {
       spy.mockRestore()
     }

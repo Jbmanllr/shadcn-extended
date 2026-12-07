@@ -1,5 +1,20 @@
 export const MAX_FORMATTER_CACHE_SIZE = 64
 
+export function getLruMapEntry<TKey, TValue>(
+  cache: Map<TKey, TValue>,
+  key: TKey,
+): TValue | undefined {
+  if (!cache.has(key)) {
+    return undefined
+  }
+  const value = cache.get(key)
+  if (value !== undefined) {
+    cache.delete(key)
+    cache.set(key, value)
+  }
+  return value
+}
+
 export function setBoundedMapEntry<TKey, TValue>(
   cache: Map<TKey, TValue>,
   key: TKey,
