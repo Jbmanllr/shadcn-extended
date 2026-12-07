@@ -1,5 +1,8 @@
+import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+
+import { withMockedPopoverContent } from "../../../setup/popover-content-mock"
 
 import {
   TimePicker,
@@ -27,7 +30,18 @@ import {
   useTimePicker,
   type TimeSlotDescriptor,
 } from "@/components/ui/time-picker"
-import { TimePickerRootBase } from "@/components/ui/time-picker-base"
+import {
+  TimePickerActionsContext,
+  TimePickerColumnsBase,
+  TimePickerConfigContext,
+  TimePickerDisplayContext,
+  TimePickerRootBase,
+  type TimePickerActionsContextValue,
+  type TimePickerConfigContextValue,
+  type TimePickerDisplayContextValue,
+} from "@/components/ui/time-picker-base"
+import { DEFAULT_TIME_PICKER_LABELS } from "@shadcn-extended/time/format"
+import { createTimeGrid } from "@shadcn-extended/time/grid"
 
 describe("TimePicker Node SSR & contract", () => {
   it("renders Trigger, Value, hidden form proxy, and locale formatting without warnings or DOM access", () => {
@@ -494,10 +508,403 @@ describe("TimePicker Node SSR & contract", () => {
     const nowTag = html.match(
       /<button[^>]*data-slot="time-picker-now"[^>]*>/,
     )?.[0]
-    expect(nowTag).toContain('data-time-picker-discard-input=""')
+    expect(nowTag).toContain('data-selection-commit-discard-input=""')
     const presetTag = html.match(
       /<button[^>]*data-slot="time-picker-preset"[^>]*>/,
     )?.[0]
-    expect(presetTag).toContain('data-time-picker-discard-input=""')
+    expect(presetTag).toContain('data-selection-commit-discard-input=""')
+  })
+
+  it("propagates root disabled to TimePickerColumnsBase, column listboxes, and every column option", () => {
+    const html = renderToString(
+      <TimePicker disabled defaultValue="09:30" hourCycle={12} locale="en-US">
+        <TimePickerPanel>
+          <TimePickerColumns />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    const columnsTag = html.match(
+      /<div[^>]*data-slot="time-picker-columns"[^>]*>/,
+    )?.[0]
+    expect(columnsTag).toBeDefined()
+    expect(columnsTag).toContain('aria-disabled="true"')
+    expect(columnsTag).toContain('data-disabled=""')
+
+    const listTags =
+      html.match(/<div[^>]*data-slot="time-picker-column-list"[^>]*>/g) ?? []
+    expect(listTags.length).toBeGreaterThanOrEqual(3)
+    for (const listTag of listTags) {
+      expect(listTag).toContain('aria-disabled="true"')
+      expect(listTag).toContain('data-disabled=""')
+      expect(listTag).toContain('tabindex="-1"')
+    }
+
+    const optionTags =
+      html.match(/<div[^>]*data-slot="time-picker-option"[^>]*>/g) ?? []
+    expect(optionTags.length).toBeGreaterThan(0)
+    for (const optionTag of optionTags) {
+      expect(optionTag).toContain('aria-disabled="true"')
+      expect(optionTag).toContain('data-disabled=""')
+      expect(optionTag).toContain('tabindex="-1"')
+    }
+  })
+
+  it("gates TimePickerSlot focusableWhenDisabled on isDisabled, uses stock Button size=lg and semantic range-middle tokens, and prevents coarse InputGroup overflow", () => {
+    const slotsHtml = renderToString(
+      <TimePicker defaultValue="09:00" min="09:00" max="10:00" minuteStep={30}>
+        <TimePickerPanel>
+          <TimePickerSlots>
+            <TimePickerSlot value="09:00" focusableWhenDisabled />
+            <TimePickerSlot value="11:00" focusableWhenDisabled />
+          </TimePickerSlots>
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    const enabledSlot = slotsHtml.match(
+      /<button[^>]*data-slot-value="09:00"[^>]*>/,
+    )?.[0]
+    expect(enabledSlot).toBeDefined()
+    expect(enabledSlot).not.toContain('aria-disabled="true"')
+    expect(enabledSlot).not.toContain('data-disabled=""')
+    expect(enabledSlot).toContain("h-9")
+    expect(enabledSlot).not.toContain("min-h-9")
+    expect(enabledSlot).toContain("any-pointer-coarse:min-h-11")
+
+    const disabledSlot = slotsHtml.match(
+      /<button[^>]*data-slot-value="11:00"[^>]*>/,
+    )?.[0]
+    expect(disabledSlot).toBeDefined()
+    expect(disabledSlot).toContain('aria-disabled="true"')
+    expect(disabledSlot).toContain('data-disabled=""')
+    expect(disabledSlot).not.toMatch(/\sdisabled(?:=""|\s|>)/)
+
+    // Generated Slots & semantic range-middle tokens (zero dark:bg-primary or min-h-9)
+    const generatedSlotsHtml = renderToString(
+      <TimePicker defaultValue="09:00" min="09:00" max="10:00" minuteStep={30}>
+        <TimePickerPanel>
+          <TimePickerSlots
+            decorateEntry={(entry) =>
+              entry.value === "09:30" ? { isRangeMiddle: true } : {}
+            }
+          />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(generatedSlotsHtml).not.toContain("min-h-9")
+    expect(generatedSlotsHtml).not.toContain("dark:bg-primary")
+    expect(generatedSlotsHtml).not.toContain("border-primary/30")
+    const rangeMiddleSlot = generatedSlotsHtml.match(
+      /<button[^>]*data-range-middle=""[^>]*>/,
+    )?.[0]
+    expect(rangeMiddleSlot).toBeDefined()
+    expect(rangeMiddleSlot).toContain("h-9")
+    expect(rangeMiddleSlot).toContain("bg-muted")
+
+    // Coarse-pointer TimePickerInput framing (h-auto + min-h-11 + addon py-0)
+    const inputHtml = renderToString(
+      <TimePicker defaultValue="09:00">
+        <TimePickerInput />
+      </TimePicker>,
+    )
+    const groupTag = inputHtml.match(
+      /<div[^>]*data-slot="time-picker-input"[^>]*>/,
+    )?.[0]
+    expect(groupTag).toBeDefined()
+    expect(groupTag).toContain("any-pointer-coarse:h-auto")
+    expect(groupTag).toContain("any-pointer-coarse:min-h-11")
+    expect(groupTag).not.toMatch(/(?<![:\w-])any-pointer-coarse:h-11(?![:\w-])/)
+    const addonTag = inputHtml.match(
+      /<div[^>]*data-slot="input-group-addon"[^>]*>/,
+    )?.[0]
+    expect(addonTag).toBeDefined()
+    expect(addonTag).toContain("any-pointer-coarse:py-0")
+  })
+
+  it("evaluates isColumnOptionNonexistent in bounded O(1) per option without 86,400-iteration scans", () => {
+    const isTimeNonexistent = vi.fn(
+      (parts: {
+        readonly hour: number
+        readonly minute: number
+        readonly second: number
+      }) => parts.hour === 2,
+    )
+    const grid = createTimeGrid({
+      granularity: "second",
+      hourStep: 1,
+      minuteStep: 1,
+      secondStep: 1,
+      isTimeDisabled: (parts) => parts.hour === 2,
+    })
+
+    const noop = () => {}
+    const config: TimePickerConfigContextValue = {
+      id: undefined,
+      surface: "popover",
+      edge: undefined,
+      granularity: "second",
+      hourCycle: 24,
+      intlHourCycle: "h23",
+      periodPosition: "end",
+      locale: undefined,
+      localeCode: undefined,
+      labels: DEFAULT_TIME_PICKER_LABELS,
+      grid,
+      firstEnabled: { hour: 0, minute: 0, second: 0 },
+      disabled: false,
+      readOnly: false,
+      required: false,
+      ariaInvalid: false,
+      closeOnSelect: false,
+      hasLiveRegion: false,
+      format: () => "00:00:00",
+      formatSegment: (_kind, value) => String(value).padStart(2, "0"),
+      getNow: undefined,
+      onInvalidInput: undefined,
+      onResolveTypedWallTime: undefined,
+      scrollBodyAdapter: ({ children }) => <>{children}</>,
+      triggerAdapter: undefined,
+      componentName: "TimePicker",
+      isTimeNonexistent,
+    }
+    const actions: TimePickerActionsContextValue = {
+      select: noop,
+      setValue: noop,
+      commitExternalValue: noop,
+      now: noop,
+      clear: noop,
+      reset: noop,
+      commit: () => true,
+      discard: noop,
+      cancel: noop,
+      setOpen: noop,
+      requestClose: noop,
+      announceValue: noop,
+      announceText: noop,
+      getColumnGoal: () => null,
+      setColumnGoal: noop,
+      resetColumnGoal: noop,
+      registerPendingInput: () => noop,
+      flushPendingInputs: () => true,
+      discardPendingInputs: noop,
+      registerFocusTarget: () => noop,
+      syncProxyDomValue: noop,
+    }
+    const display: TimePickerDisplayContextValue = {
+      displayValue: "00:00:00",
+      displayParts: { hour: 0, minute: 0, second: 0 },
+      mode: "immediate",
+      isDirty: false,
+      isEmpty: false,
+      canCommit: true,
+      canClear: true,
+      canReset: false,
+    }
+
+    const html = renderToString(
+      <TimePickerConfigContext value={config}>
+        <TimePickerActionsContext value={actions}>
+          <TimePickerDisplayContext value={display}>
+            <TimePickerColumnsBase />
+          </TimePickerDisplayContext>
+        </TimePickerActionsContext>
+      </TimePickerConfigContext>,
+    )
+
+    const hour2Tag = html.match(/<div[^>]*data-option-key="2"[^>]*>/)?.[0]
+    expect(hour2Tag).toBeDefined()
+    expect(hour2Tag).toContain('data-dst-nonexistent=""')
+    // Previously ran 3,600 iterations for hour 2 alone; bounded probe must stay <= 12 calls!
+    expect(isTimeNonexistent.mock.calls.length).toBeLessThanOrEqual(12)
+
+    // Partial-hour gap + consumer-disabled remainder (e.g. Lord Howe 02:00..02:29 gap + 02:30..02:59 disabled)
+    // must NOT falsely flag hour 2 as entirely DST-nonexistent.
+    const partialGapNonexistent = vi.fn(
+      (parts: {
+        readonly hour: number
+        readonly minute: number
+        readonly second: number
+      }) => parts.hour === 2 && parts.minute < 30,
+    )
+    const partialHtml = renderToString(
+      <TimePickerConfigContext
+        value={{ ...config, isTimeNonexistent: partialGapNonexistent }}
+      >
+        <TimePickerActionsContext value={actions}>
+          <TimePickerDisplayContext value={display}>
+            <TimePickerColumnsBase />
+          </TimePickerDisplayContext>
+        </TimePickerActionsContext>
+      </TimePickerConfigContext>,
+    )
+    const partialHour2Tag = partialHtml.match(
+      /<div[^>]*data-option-key="2"[^>]*>/,
+    )?.[0]
+    expect(partialHour2Tag).toBeDefined()
+    expect(partialHour2Tag).not.toContain("data-dst-nonexistent")
+    expect(partialGapNonexistent.mock.calls.length).toBeLessThanOrEqual(12)
+  })
+
+  it("enforces cancelable veto ordering in commitExternalValue before mutating state or announcing", () => {
+    const events: string[] = []
+    let capturedSetValue: ((next: string | null) => void) | undefined
+
+    function CaptureActions() {
+      const picker = useTimePicker()
+      capturedSetValue = picker.actions.setValue
+      return null
+    }
+
+    renderToString(
+      <TimePickerRootBase
+        defaultValue="09:00"
+        onValueChange={(next) => {
+          events.push(`onValueChange:${String(next)}`)
+          return false
+        }}
+        getSelectionAnnouncement={(next) => {
+          events.push(`announce:${String(next)}`)
+          return `Selected ${String(next)}`
+        }}
+      >
+        <CaptureActions />
+      </TimePickerRootBase>,
+    )
+
+    expect(capturedSetValue).toBeTypeOf("function")
+    capturedSetValue!("11:00")
+    // Vetoed commit must invoke onValueChange first and MUST NOT announce or mutate state
+    expect(events).toEqual(["onValueChange:11:00"])
+  })
+
+  it("drops px-3 override on adapted TimePickerNow while preserving WCAG min-h-11", () => {
+    const html = renderToString(
+      <TimePickerRootBase defaultValue="09:00" surface="drawer" edge="bottom">
+        <TimePickerPanel>
+          <TimePickerNow />
+        </TimePickerPanel>
+      </TimePickerRootBase>,
+    )
+    const nowTag = html.match(
+      /<button[^>]*data-slot="time-picker-now"[^>]*>/,
+    )?.[0]
+    expect(nowTag).toBeDefined()
+    expect(nowTag).toContain("min-h-11")
+    expect(nowTag).not.toMatch(/(?<![:\w-])px-3(?![:\w-])/)
+  })
+
+  it("propagates Field.Root name, disabled, and invalid onto single TimePickerFormField with overflow-safe sr-only sizing", () => {
+    const invalidHtml = renderToString(
+      <Field.Root name="meetingTime" invalid>
+        <TimePicker defaultValue="09:00" />
+      </Field.Root>,
+    )
+
+    const invalidFieldTag =
+      invalidHtml.match(
+        /<input[^>]*data-slot="time-picker-field"[^>]*>/,
+      )?.[0] ?? ""
+    expect(invalidFieldTag).toBeTruthy()
+    expect(invalidFieldTag).toContain('name="meetingTime"')
+    expect(invalidFieldTag).toContain('aria-invalid="true"')
+    expect(invalidFieldTag).toContain('data-invalid=""')
+    expect(invalidFieldTag).toContain("top-0 left-0 size-px border-0 p-0")
+    expect(invalidFieldTag).not.toMatch(/\bw-full\b/)
+
+    const disabledHtml = renderToString(
+      <Field.Root name="meetingTime" disabled>
+        <TimePicker defaultValue="09:00" />
+      </Field.Root>,
+    )
+    const disabledFieldTag =
+      disabledHtml.match(
+        /<input[^>]*data-slot="time-picker-field"[^>]*>/,
+      )?.[0] ?? ""
+    expect(disabledFieldTag).toContain('name="meetingTime"')
+    expect(disabledFieldTag).toContain('disabled=""')
+    expect(disabledFieldTag).toContain('data-disabled=""')
+  })
+
+  it("defaults type=button on native TimePickerNow, omits type on custom non-button render, and recognizes aria-invalid grammar/spelling", () => {
+    const html = renderToString(
+      <TimePicker defaultValue="09:00" aria-invalid="grammar">
+        <TimePickerTrigger>Pick time</TimePickerTrigger>
+        <TimePickerPanel>
+          <TimePickerNow />
+          <TimePickerNow render={<button data-kind="custom-btn" />} />
+          <TimePickerNow
+            render={<span data-kind="custom-span" />}
+            nativeButton={false}
+          />
+          <TimePickerNow
+            render={(props) => <a href="#now" data-kind="fn-link" {...props} />}
+            nativeButton={false}
+          />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    const defaultNowTag = html.match(
+      /<button[^>]*data-slot="time-picker-now"[^>]*>/,
+    )?.[0]
+    expect(defaultNowTag).toContain('type="button"')
+
+    const customBtnTag = html.match(
+      /<button[^>]*data-kind="custom-btn"[^>]*>/,
+    )?.[0]
+    expect(customBtnTag).toContain('type="button"')
+
+    const customSpanTag = html.match(
+      /<span[^>]*data-kind="custom-span"[^>]*>/,
+    )?.[0]
+    expect(customSpanTag).toBeDefined()
+    expect(customSpanTag).not.toContain("type=")
+
+    const fnLinkTag = html.match(/<a[^>]*data-kind="fn-link"[^>]*>/)?.[0]
+    expect(fnLinkTag).toBeDefined()
+    expect(fnLinkTag).not.toContain("type=")
+
+    const triggerTag = html.match(
+      /<button[^>]*data-time-picker-part="trigger"[^>]*>/,
+    )?.[0]
+    expect(triggerTag).toContain('data-invalid=""')
+    expect(triggerTag).toContain('aria-invalid="true"')
+
+    // Shallow record stabilization must not rely on JSON.stringify / JSON.parse
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+    const parseSpy = vi.spyOn(JSON, "parse")
+    renderToString(
+      <TimePicker defaultValue="09:00" labels={{ now: "Current", apply: "OK" }}>
+        <TimePickerPanel>
+          <TimePickerNow />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(stringifySpy).not.toHaveBeenCalled()
+    expect(parseSpy).not.toHaveBeenCalled()
+    stringifySpy.mockRestore()
+    parseSpy.mockRestore()
+  })
+
+  it("preserves Base UI function-form className on TimePickerContent without cn() silent drop", async () => {
+    await withMockedPopoverContent(async ({ renderedPopups }) => {
+      const {
+        TimePicker: IsolatedTimePicker,
+        TimePickerContent: IsolatedTimePickerContent,
+      } = await import("@/components/ui/time-picker")
+      renderToString(
+        <IsolatedTimePicker defaultValue="09:00" defaultOpen>
+          <IsolatedTimePickerContent
+            className={(state) => (state.open ? "tp-fn-open" : "")}
+          >
+            Body
+          </IsolatedTimePickerContent>
+        </IsolatedTimePicker>,
+      )
+      expect(renderedPopups).toHaveLength(1)
+      expect(renderedPopups[0]).toContain("overflow-x-auto")
+      expect(renderedPopups[0]).toContain("tp-fn-open")
+    })
   })
 })

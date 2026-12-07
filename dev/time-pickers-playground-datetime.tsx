@@ -69,7 +69,7 @@ import {
   resolveWallDateTime,
   type DstDisambiguation,
   type WallDateParts,
-} from "@/lib/datetime-helpers"
+} from "@shadcn-extended/time/dst"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 

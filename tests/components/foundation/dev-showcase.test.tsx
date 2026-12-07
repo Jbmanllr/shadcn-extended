@@ -12,6 +12,7 @@ const ALL_DEMO_REGIONS = [
   "ResponsiveSheet",
   "ResponsiveCombobox",
   "ResponsiveCommand",
+  "ResponsiveCommandDialog",
   "ResponsiveDatePicker",
   "ResponsiveDateRangePicker",
   "TimePicker",
@@ -45,7 +46,7 @@ afterEach(() => {
 })
 
 describe("Vite dev harness showcase", () => {
-  it("mounts all 29 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
+  it("mounts all 30 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -60,7 +61,7 @@ describe("Vite dev harness showcase", () => {
 
     for (const regionName of ALL_DEMO_REGIONS) {
       await expect
-        .element(page.getByRole("region", { name: regionName }))
+        .element(page.getByRole("region", { name: regionName, exact: true }))
         .toBeVisible()
     }
     expect(
@@ -81,7 +82,8 @@ describe("Vite dev harness showcase", () => {
       .not.toBeInTheDocument()
 
     const commandSection = page.getByRole("region", {
-      name: "ResponsiveCommand",
+      name: "ResponsiveCommandDialog",
+      exact: true,
     })
     await commandSection
       .getByRole("button", { name: /Open Command Palette/i })
@@ -429,7 +431,7 @@ describe("Vite dev harness showcase", () => {
     await view.unmount()
   })
 
-  it("renders all 29 DemoCards on 390x844 without clipped badges, narrow descriptions, or overflowing toggle controls, and shows active Breakpoint", async () => {
+  it("renders all 30 DemoCards on 390x844 without clipped badges, narrow descriptions, or overflowing toggle controls, and shows active Breakpoint", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

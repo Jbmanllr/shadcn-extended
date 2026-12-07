@@ -8,8 +8,11 @@
     "menubar",
     "button",
     "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-drilldown",
     "Jbmanllr/shadcn-extended/responsive-action-sheet",
-    "Jbmanllr/shadcn-extended/responsive-engine"
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [
     {

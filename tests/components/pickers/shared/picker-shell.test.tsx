@@ -14,10 +14,12 @@ import {
   PickerFooter,
   PickerPreset,
   PickerShell,
+  PickerShellContent,
   PickerShellDescription,
   PickerShellHeader,
   PickerShellPanel,
   PickerShellTitle,
+  PickerShellTrigger,
   PickerValue,
   usePickerExternalInputTriggerGuard,
   usePickerRootIdOwner,
@@ -692,5 +694,39 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
     expect(parseSpy).not.toHaveBeenCalled()
     stringifySpy.mockRestore()
     parseSpy.mockRestore()
+  })
+
+  it("computes 0px flex gap on standalone PickerShellContent (overriding stock PopoverContent gap-2.5)", async () => {
+    const screen = await render(
+      <main className="p-4">
+        <PickerShell<string | null>
+          surface="popover"
+          emptyValue={null}
+          defaultValue="09:00"
+          defaultOpen
+        >
+          <PickerShellTrigger render={<Button variant="outline" />}>
+            Open
+          </PickerShellTrigger>
+          <PickerShellContent data-testid="shell-popover-gap">
+            <PickerShellHeader>
+              <PickerShellTitle>Title</PickerShellTitle>
+            </PickerShellHeader>
+            <div>Body</div>
+          </PickerShellContent>
+        </PickerShell>
+      </main>,
+    )
+    try {
+      await expect.element(page.getByTestId("shell-popover-gap")).toBeVisible()
+      const popup = page
+        .getByTestId("shell-popover-gap")
+        .element() as HTMLElement
+      const computed = getComputedStyle(popup)
+      expect(computed.rowGap).toBe("0px")
+      expect(computed.columnGap).toBe("0px")
+    } finally {
+      await screen.unmount()
+    }
   })
 })

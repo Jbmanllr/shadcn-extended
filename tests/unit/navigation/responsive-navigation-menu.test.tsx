@@ -1,7 +1,17 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { createRef, isValidElement, type Ref } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import { ResponsiveNavigationMenuDemo } from "../../../registry/base/examples/navigation/responsive-navigation-menu-demo"
+
+import { Accordion } from "@/components/ui/accordion"
+import {
+  createDrilldownStore,
+  DrilldownStoreContext,
+} from "@/components/ui/responsive-drilldown"
+import { OverlaySlotsProvider } from "@/components/ui/responsive-overlay"
 
 import {
   ResponsiveNavigationMenu,
@@ -242,6 +252,10 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
 
     expect(html).toContain('id="nested-nav-ssr"')
     expect(html).toContain('data-testid="nested-nav-ssr"')
+    // Nested NavigationMenuPrimitive.Root renders <div>, so explicit aria-label requires role="group" (no axe aria-prohibited-attr)
+    expect(html).toMatch(
+      /<div[^>]*id="nested-nav-ssr"[^>]*role="group"[^>]*aria-label="Nested tools"|<div[^>]*role="group"[^>]*aria-label="Nested tools"[^>]*id="nested-nav-ssr"/,
+    )
     expect(html).not.toMatch(/\bresponsive=/)
     expect(html).not.toMatch(/\bopen(?:=|\s|>)/)
     expect(html).not.toMatch(/\bdefaultopen=/i)
@@ -249,6 +263,50 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
     expect(html).not.toMatch(/\balign=/)
     expect(html).not.toMatch(/\bdrawerprops=/i)
     expect(html).not.toMatch(/\bsheetprops=/i)
+
+    // Whitespace aria-label omits aria-label & role="group"; custom render={<nav />} omits role="group"
+    const edgeNestedHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="host">
+              <ResponsiveNavigationMenu id="ws-nested" aria-label="   ">
+                <ResponsiveNavigationMenuList>
+                  <ResponsiveNavigationMenuItem>
+                    <ResponsiveNavigationMenuLink href="#a">
+                      A
+                    </ResponsiveNavigationMenuLink>
+                  </ResponsiveNavigationMenuItem>
+                </ResponsiveNavigationMenuList>
+              </ResponsiveNavigationMenu>
+              <ResponsiveNavigationMenu
+                id="nav-render-nested"
+                aria-label="Custom tools"
+                render={<nav />}
+              >
+                <ResponsiveNavigationMenuList>
+                  <ResponsiveNavigationMenuItem>
+                    <ResponsiveNavigationMenuLink href="#b">
+                      B
+                    </ResponsiveNavigationMenuLink>
+                  </ResponsiveNavigationMenuItem>
+                </ResponsiveNavigationMenuList>
+              </ResponsiveNavigationMenu>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+    const wsTag = /<div[^>]*id="ws-nested"[^>]*>/.exec(edgeNestedHtml)?.[0]
+    expect(wsTag).toBeDefined()
+    expect(wsTag).not.toContain("aria-label=")
+    expect(wsTag).not.toContain('role="group"')
+    const navRenderTag = /<nav[^>]*id="nav-render-nested"[^>]*>/.exec(
+      edgeNestedHtml,
+    )?.[0]
+    expect(navRenderTag).toBeDefined()
+    expect(navRenderTag).toContain('aria-label="Custom tools"')
+    expect(navRenderTag).not.toContain('role="group"')
   })
 
   it("wires Root render, Trigger nativeButton, and Content keepMounted on Native Surface SSR", () => {
@@ -448,6 +506,351 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("Site navigation")
     } finally {
       warnSpy.mockRestore()
+    }
+  })
+
+  it("decouples manifest and source files completely from responsive-action-sheet and separator", () => {
+    const navDir = resolve(process.cwd(), "registry/base/ui/navigation")
+    const manifest = JSON.parse(
+      readFileSync(
+        resolve(navDir, "responsive-navigation-menu.manifest.json"),
+        "utf8",
+      ),
+    ) as { readonly registryDependencies: readonly string[] }
+
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/shadcn-extended/responsive-drilldown",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/shadcn-extended/react-utils",
+    )
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/shadcn-extended/responsive-action-sheet",
+    )
+    expect(manifest.registryDependencies).not.toContain("separator")
+
+    const importSpecifierRe = /\bfrom\s+["']([^"']+)["']/g
+    for (const fileName of [
+      "responsive-navigation-menu.tsx",
+      "responsive-navigation-menu-core.tsx",
+      "responsive-navigation-menu-parts.tsx",
+    ]) {
+      const source = readFileSync(resolve(navDir, fileName), "utf8")
+      const specifiers = [...source.matchAll(importSpecifierRe)].map(
+        (match) => match[1] ?? "",
+      )
+      expect(
+        specifiers.filter(
+          (spec) =>
+            spec.includes("responsive-action-sheet") ||
+            spec.endsWith("/separator"),
+        ),
+        fileName,
+      ).toEqual([])
+    }
+  })
+
+  it("derives Sheet Header close clearance from shared OverlaySlotsProvider", () => {
+    const withCloseHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <OverlaySlotsProvider showCloseButton={true}>
+            <ResponsiveNavigationMenuHeader data-testid="nav-hdr">
+              <ResponsiveNavigationMenuTitle>
+                Menu
+              </ResponsiveNavigationMenuTitle>
+            </ResponsiveNavigationMenuHeader>
+          </OverlaySlotsProvider>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+    expect(withCloseHtml).toContain('data-has-close=""')
+    expect(withCloseHtml).toMatch(/class="[^"]*\bpe-12\b[^"]*"/)
+
+    const withoutCloseHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <OverlaySlotsProvider showCloseButton={false}>
+            <ResponsiveNavigationMenuHeader data-testid="nav-hdr">
+              <ResponsiveNavigationMenuTitle>
+                Menu
+              </ResponsiveNavigationMenuTitle>
+            </ResponsiveNavigationMenuHeader>
+          </OverlaySlotsProvider>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+    expect(withoutCloseHtml).not.toContain("data-has-close")
+    expect(withoutCloseHtml).not.toMatch(/\bpe-12\b/)
+  })
+
+  it("reads DrilldownStore per-item slice on Sheet without sibling cross-talk and throws standard provider error outside root", () => {
+    const store = createDrilldownStore({ initialSectionId: "docs" })
+    const sheetHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
+        <ResponsiveNavigationMenuDrilldown responsive={THREE_WAY_RESPONSIVE}>
+          <DrilldownStoreContext value={store}>
+            <ResponsiveNavigationMenuItem value="docs">
+              <ResponsiveNavigationMenuTrigger>
+                Docs
+              </ResponsiveNavigationMenuTrigger>
+            </ResponsiveNavigationMenuItem>
+            <ResponsiveNavigationMenuItem value="guides">
+              <ResponsiveNavigationMenuTrigger>
+                Guides
+              </ResponsiveNavigationMenuTrigger>
+            </ResponsiveNavigationMenuItem>
+          </DrilldownStoreContext>
+        </ResponsiveNavigationMenuDrilldown>
+      </ResponsiveProvider>,
+    )
+
+    expect(sheetHtml).toMatch(
+      /<button[^>]*aria-expanded="true"[^>]*>.*?Docs<\/span>/,
+    )
+    expect(sheetHtml).toMatch(
+      /<button[^>]*aria-expanded="false"[^>]*>.*?Guides<\/span>/,
+    )
+    expect(sheetHtml).toMatch(
+      /<svg[^>]*class="[^"]*\bms-auto\b[^"]*\brtl:rotate-180\b[^"]*"/,
+    )
+
+    expect(() =>
+      renderToString(
+        <ResponsiveNavigationMenuTrigger>
+          Orphan
+        </ResponsiveNavigationMenuTrigger>,
+      ),
+    ).toThrow(
+      "ResponsiveNavigationMenuTrigger must be used within ResponsiveNavigationMenu or ResponsiveNavigationMenuDrilldown.",
+    )
+  })
+
+  it("avoids duplicate useSyncedRenderElementId inside ResponsiveNavigationMenuTitle while preserving explicit and custom render IDs", () => {
+    const partsSource = readFileSync(
+      resolve(
+        process.cwd(),
+        "registry/base/ui/navigation/responsive-navigation-menu-parts.tsx",
+      ),
+      "utf8",
+    )
+    expect(partsSource).not.toContain("useSyncedRenderElementId")
+
+    const sheetTitlesHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <OverlaySlotsProvider showCloseButton={true}>
+            <ResponsiveNavigationMenuHeader>
+              <ResponsiveNavigationMenuTitle id="explicit-nav-title">
+                Explicit
+              </ResponsiveNavigationMenuTitle>
+              <ResponsiveNavigationMenuTitle
+                render={<h4 id="elem-nav-title" />}
+              >
+                Element
+              </ResponsiveNavigationMenuTitle>
+              <ResponsiveNavigationMenuTitle
+                render={(props) => <h4 {...props} id="fn-nav-title" />}
+              >
+                Function
+              </ResponsiveNavigationMenuTitle>
+            </ResponsiveNavigationMenuHeader>
+          </OverlaySlotsProvider>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+    expect(sheetTitlesHtml).toContain('id="explicit-nav-title"')
+    expect(sheetTitlesHtml).toContain('id="elem-nav-title"')
+    expect(sheetTitlesHtml).toContain('id="fn-nav-title"')
+  })
+
+  it("inherits stock ghost buttonVariants horizontal padding on adapted links without p-2 or px-3 overrides while keeping multi-line vertical breathing room and font-normal inside content", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <ResponsiveNavigationMenuLink id="top-link" href="#pricing">
+            Pricing
+          </ResponsiveNavigationMenuLink>
+          <Accordion defaultValue={["docs"]}>
+            <ResponsiveNavigationMenuItem value="docs">
+              <ResponsiveNavigationMenuContent>
+                <ResponsiveNavigationMenuLink id="nested-link" href="#start">
+                  Quick Start
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </Accordion>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+
+    const topLinkTag = html.match(/<a[^>]*id="top-link"[^>]*>/)?.[0] ?? ""
+    const nestedLinkTag = html.match(/<a[^>]*id="nested-link"[^>]*>/)?.[0] ?? ""
+
+    expect(topLinkTag).toContain("px-2.5")
+    expect(topLinkTag).toContain("py-2")
+    expect(topLinkTag).toContain("h-auto")
+    expect(topLinkTag).toContain("min-h-11")
+    expect(topLinkTag).not.toMatch(/(?:^|[\s"])(?:p-2|px-3)(?=$|[\s"])/)
+    expect(topLinkTag).not.toContain("font-normal")
+
+    expect(nestedLinkTag).toContain("px-2.5")
+    expect(nestedLinkTag).toContain("py-2")
+    expect(nestedLinkTag).toContain("font-normal")
+    expect(nestedLinkTag).not.toMatch(/(?:^|[\s"])(?:p-2|px-3)(?=$|[\s"])/)
+  })
+
+  it("preserves Base UI function-form className on ResponsiveNavigationMenuIndicator and ResponsiveNavigationMenuPositioner without cn() silent drop", async () => {
+    const indicatorStates: boolean[] = []
+    // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity
+    const indicatorClassName = (state: { readonly open: boolean }) => {
+      indicatorStates.push(state.open)
+      return state.open ? "opacity-100" : "opacity-25"
+    }
+    const indicatorHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="products">
+              <ResponsiveNavigationMenuTrigger>
+                Products
+                <ResponsiveNavigationMenuIndicator
+                  className={indicatorClassName}
+                />
+                <ResponsiveNavigationMenuIndicator
+                  render={<em data-indicator-el="" className="tracking-wide" />}
+                  className={indicatorClassName}
+                />
+                <ResponsiveNavigationMenuIndicator className="italic" />
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <ResponsiveNavigationMenuLink href="#analytics">
+                  Analytics
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+    expect(indicatorStates).toEqual([false, false])
+    expect(indicatorHtml).toContain("opacity-25")
+    expect(indicatorHtml).toContain('data-slot="navigation-menu-indicator"')
+    expect(indicatorHtml).toMatch(
+      /<em[^>]*data-indicator-el=""[^>]*class="[^"]*\bopacity-25\b[^"]*\btracking-wide\b[^"]*"/,
+    )
+    expect(indicatorHtml).toMatch(
+      /<span[^>]*data-slot="navigation-menu-indicator"[^>]*class="[^"]*\bitalic\b[^"]*"/,
+    )
+
+    const renderedPositioners: string[] = []
+    const capturedPositionerRefs: Array<Ref<HTMLElement> | undefined> = []
+    vi.resetModules()
+    vi.doMock("@/components/ui/navigation-menu", async (importOriginal) => {
+      const actual =
+        await importOriginal<typeof import("@/components/ui/navigation-menu")>()
+      return {
+        ...actual,
+        NavigationMenuPositioner: (
+          props: React.ComponentProps<typeof actual.NavigationMenuPositioner>,
+        ) => {
+          const posProps = {
+            className:
+              typeof props.className === "string" ? props.className : "",
+            ...(props.ref !== undefined ? { ref: props.ref } : {}),
+          }
+          const element =
+            typeof props.render === "function" ? (
+              props.render(posProps, {
+                open: true,
+                side: "bottom",
+                align: "start",
+                anchorHidden: false,
+                instant: false,
+              })
+            ) : (
+              <div {...posProps} />
+            )
+          capturedPositionerRefs.push(
+            isValidElement<{ readonly ref?: Ref<HTMLElement> | undefined }>(
+              element,
+            )
+              ? element.props.ref
+              : undefined,
+          )
+          renderedPositioners.push(renderToString(element))
+          return null
+        },
+      }
+    })
+    try {
+      const { ResponsiveProvider: IsolatedProvider } =
+        await import("@/components/ui/responsive-provider")
+      const {
+        ResponsiveNavigationMenu: IsolatedNav,
+        ResponsiveNavigationMenuPositioner: IsolatedPositioner,
+      } = await import("@/components/ui/responsive-navigation-menu")
+      const positionerRef = createRef<HTMLDivElement>()
+      const positionerElementRef = createRef<HTMLElement>()
+      renderToString(
+        <IsolatedProvider ssrBreakpoint="md" ssrInputCapability="fine">
+          <IsolatedNav responsive={THREE_WAY_RESPONSIVE}>
+            <IsolatedPositioner
+              className={(state) =>
+                state.open && state.side === "bottom" ? "pos-fn-open" : ""
+              }
+            />
+            <IsolatedPositioner
+              ref={positionerRef}
+              render={
+                <section ref={positionerElementRef} className="tracking-wide" />
+              }
+              className={(state) => (state.open ? "italic" : "")}
+            />
+            <IsolatedPositioner
+              render={(renderProps, state) => (
+                <article {...renderProps} data-pos-align={state.align} />
+              )}
+              className={(state) => (state.open ? "underline" : "")}
+            />
+          </IsolatedNav>
+        </IsolatedProvider>,
+      )
+      expect(
+        renderedPositioners.some((out) => out.includes("pos-fn-open")),
+      ).toBe(true)
+      const sectionPositionerIdx = renderedPositioners.findIndex((out) =>
+        out.includes("<section"),
+      )
+      expect(sectionPositionerIdx).toBeGreaterThanOrEqual(0)
+      expect(renderedPositioners[sectionPositionerIdx]).toContain("italic")
+      expect(renderedPositioners[sectionPositionerIdx]).toContain(
+        "tracking-wide",
+      )
+      const capturedRef = capturedPositionerRefs[sectionPositionerIdx]
+      expect(typeof capturedRef).toBe("function")
+      const fakePositioner = { tagName: "SECTION" } as unknown as HTMLDivElement
+      if (typeof capturedRef === "function") {
+        capturedRef(fakePositioner)
+      }
+      expect(positionerElementRef.current).toBe(fakePositioner)
+      expect(positionerRef.current).toBe(fakePositioner)
+      if (typeof capturedRef === "function") {
+        capturedRef(null)
+      }
+      expect(positionerElementRef.current).toBeNull()
+      expect(positionerRef.current).toBeNull()
+      expect(
+        renderedPositioners.some(
+          (out) =>
+            out.includes("<article") &&
+            out.includes("underline") &&
+            out.includes('data-pos-align="start"'),
+        ),
+      ).toBe(true)
+    } finally {
+      vi.doUnmock("@/components/ui/navigation-menu")
+      vi.resetModules()
     }
   })
 })

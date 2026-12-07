@@ -17,6 +17,7 @@ import {
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
+import { Button } from "@/components/ui/button"
 import {
   readScrollMetrics,
   resolveScrollContainer,
@@ -60,6 +61,13 @@ interface ScrollProgressContextValue {
   readonly getMetrics: () => ScrollMetrics
 }
 
+interface ScrollProgressAmbientConfig {
+  readonly container: ScrollContainerInput
+  readonly rangeStart: number | undefined
+  readonly rangeEnd: number | undefined
+  readonly enabled: boolean
+}
+
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
 
@@ -73,6 +81,10 @@ const ZERO_METRICS: ScrollMetrics = Object.freeze({
 const ScrollProgressContext = createContext<ScrollProgressContextValue | null>(
   null,
 )
+const ScrollProgressConfigContext =
+  createContext<ScrollProgressAmbientConfig | null>(null)
+
+const DEFAULT_INTERACTIVE_RING_RENDER = <Button variant="ghost" size="icon" />
 
 /**
  * Signals that a descendant `<ScrollProgressValue />` lives inside a
@@ -110,7 +122,11 @@ function isInteractiveRenderElement(
   if (!isValidElement<Record<string, unknown>>(render)) {
     return false
   }
-  if (render.type === "button" || render.type === "a") {
+  if (
+    render.type === "button" ||
+    render.type === "a" ||
+    render.type === Button
+  ) {
     return true
   }
   const { onClick, href, to, role, type } = render.props
@@ -237,7 +253,8 @@ function useStandaloneScrollProgress({
  * Shared imperative scroll-progress subscription hook handling:
  * - Primitive `range?.start` / `range?.end` comparison (no inline-object churn)
  * - Late `container={ref}` attachment (syncs when `.current` becomes non-null)
- * - Explicit child overrides (`container`, `range`, `enabled`) bypassing ambient context
+ * - Partial child overrides (`container`, `range`, `enabled`) inheriting unset
+ *   ambient provider defaults instead of falling back to `window`
  * - Child `onProgress` callbacks invoked cleanly even when sharing ambient context
  */
 function useScrollProgressSubscription(
@@ -245,20 +262,30 @@ function useScrollProgressSubscription(
   config?: ScrollProgressConfigProps,
 ): () => ScrollMetrics {
   const ambient = use(ScrollProgressContext)
-  const container = config?.container
-  const rangeStart = config?.range?.start
-  const rangeEnd = config?.range?.end
+  const ambientConfig = use(ScrollProgressConfigContext)
+  const containerProp = config?.container
+  const rangeStartProp = config?.range?.start
+  const rangeEndProp = config?.range?.end
   const enabledProp = config?.enabled
   const onProgressProp = config?.onProgress
 
-  const hasExplicitSourceOverride =
-    container !== undefined ||
-    rangeStart !== undefined ||
-    rangeEnd !== undefined ||
-    enabledProp !== undefined
-  const useAmbient = ambient !== null && !hasExplicitSourceOverride
+  const effectiveContainer =
+    containerProp !== undefined ? containerProp : ambientConfig?.container
+  const effectiveRangeStart =
+    rangeStartProp !== undefined ? rangeStartProp : ambientConfig?.rangeStart
+  const effectiveRangeEnd =
+    rangeEndProp !== undefined ? rangeEndProp : ambientConfig?.rangeEnd
+  const effectiveEnabled =
+    enabledProp !== undefined ? enabledProp : (ambientConfig?.enabled ?? true)
 
-  const enabled = enabledProp ?? true
+  const useAmbient =
+    ambient !== null &&
+    ambientConfig !== null &&
+    effectiveContainer === ambientConfig.container &&
+    Object.is(effectiveRangeStart, ambientConfig.rangeStart) &&
+    Object.is(effectiveRangeEnd, ambientConfig.rangeEnd) &&
+    effectiveEnabled === ambientConfig.enabled
+
   const latestMetricsRef = useRef<ScrollMetrics>(ZERO_METRICS)
 
   const applyMetrics = (metrics: ScrollMetrics, notifyConsumer: boolean) => {
@@ -283,10 +310,10 @@ function useScrollProgressSubscription(
 
   useStandaloneScrollProgress({
     active: !useAmbient,
-    container,
-    rangeStart,
-    rangeEnd,
-    enabled,
+    container: effectiveContainer,
+    rangeStart: effectiveRangeStart,
+    rangeEnd: effectiveRangeEnd,
+    enabled: effectiveEnabled,
     onMetrics: applyMetrics,
   })
 
@@ -412,11 +439,14 @@ export function ScrollProgress({
     }
   }, [])
 
+  const rangeStart = range?.start
+  const rangeEnd = range?.end
+
   useStandaloneScrollProgress({
     active: true,
     container,
-    rangeStart: range?.start,
-    rangeEnd: range?.end,
+    rangeStart,
+    rangeEnd,
     enabled,
     onMetrics: (metrics, notifyConsumer) => {
       latestMetricsRef.current = metrics
@@ -431,6 +461,16 @@ export function ScrollProgress({
       }
     },
   })
+
+  const configValue = useMemo<ScrollProgressAmbientConfig>(
+    () => ({
+      container,
+      rangeStart,
+      rangeEnd,
+      enabled,
+    }),
+    [container, enabled, rangeEnd, rangeStart],
+  )
 
   const contextValue = useMemo<ScrollProgressContextValue>(
     () => ({
@@ -447,9 +487,11 @@ export function ScrollProgress({
   )
 
   return (
-    <ScrollProgressContext value={contextValue}>
-      {children}
-    </ScrollProgressContext>
+    <ScrollProgressConfigContext value={configValue}>
+      <ScrollProgressContext value={contextValue}>
+        {children}
+      </ScrollProgressContext>
+    </ScrollProgressConfigContext>
   )
 }
 
@@ -512,26 +554,26 @@ function getEdgeProgressPlacementClasses(
   }
   if (position === "fixed") {
     if (edge === "top") {
-      return "fixed inset-x-0 top-0 z-50"
+      return "fixed inset-x-0 top-0 z-40"
     }
     if (edge === "bottom") {
-      return "fixed inset-x-0 bottom-0 z-50"
+      return "fixed inset-x-0 bottom-0 z-40"
     }
     if (edge === "left") {
-      return "fixed inset-y-0 left-0 z-50"
+      return "fixed inset-y-0 left-0 z-40"
     }
-    return "fixed inset-y-0 right-0 z-50"
+    return "fixed inset-y-0 right-0 z-40"
   }
   if (edge === "top") {
-    return "sticky top-0 z-50 w-full"
+    return "sticky top-0 z-40 w-full"
   }
   if (edge === "bottom") {
-    return "sticky bottom-0 z-50 w-full"
+    return "sticky bottom-0 z-40 w-full"
   }
   if (edge === "left") {
-    return "sticky top-0 left-0 z-50 h-full max-h-dvh self-start"
+    return "sticky top-0 left-0 z-40 h-full max-h-dvh self-start"
   }
-  return "sticky top-0 right-0 z-50 h-full max-h-dvh self-start"
+  return "sticky top-0 right-0 z-40 h-full max-h-dvh self-start"
 }
 
 /**
@@ -675,13 +717,13 @@ const RING_PLACEMENT_CLASSES: Readonly<
 > = Object.freeze({
   inline: "relative",
   "top-left":
-    "fixed top-[calc(1rem+env(safe-area-inset-top,0px))] left-[calc(1rem+env(safe-area-inset-left,0px))] z-50",
+    "fixed top-[calc(1rem+env(safe-area-inset-top,0px))] left-[calc(1rem+env(safe-area-inset-left,0px))] z-40",
   "top-right":
-    "fixed top-[calc(1rem+env(safe-area-inset-top,0px))] right-[calc(1rem+env(safe-area-inset-right,0px))] z-50",
+    "fixed top-[calc(1rem+env(safe-area-inset-top,0px))] right-[calc(1rem+env(safe-area-inset-right,0px))] z-40",
   "bottom-left":
-    "fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-[calc(1rem+env(safe-area-inset-left,0px))] z-50",
+    "fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-[calc(1rem+env(safe-area-inset-left,0px))] z-40",
   "bottom-right":
-    "fixed right-[calc(1rem+env(safe-area-inset-right,0px))] bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-50",
+    "fixed right-[calc(1rem+env(safe-area-inset-right,0px))] bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-40",
 })
 
 /**
@@ -748,10 +790,19 @@ export function ScrollProgressRing({
   )
 
   const refs = ref !== undefined ? [setRootElement, ref] : setRootElement
+  const effectiveRender =
+    render ??
+    (isInteractive && role !== "link"
+      ? DEFAULT_INTERACTIVE_RING_RENDER
+      : undefined)
+
+  const hasExplicitInteractiveName =
+    isInteractive &&
+    (ariaLabel !== undefined || props["aria-labelledby"] !== undefined)
 
   const element = useRender<ScrollProgressRingState, HTMLDivElement>({
     defaultTagName: "div",
-    render,
+    render: effectiveRender,
     ref: refs,
     state,
     stateAttributesMapping: SCROLL_PROGRESS_RING_STATE_MAPPING,
@@ -806,7 +857,10 @@ export function ScrollProgressRing({
             />
           </svg>
           {children !== undefined ? (
-            <span className="relative z-10 inline-flex items-center justify-center">
+            <span
+              aria-hidden={hasExplicitInteractiveName ? "true" : undefined}
+              className="relative z-10 inline-flex items-center justify-center"
+            >
               {children}
             </span>
           ) : null}

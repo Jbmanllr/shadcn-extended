@@ -281,4 +281,26 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     )
     expect(warnSpy).not.toHaveBeenCalled()
   })
+
+  it("does not enter an infinite render loop when ResponsiveProvider receives malformed defaultResponsive entries", () => {
+    const malformed = {
+      base: "drawer",
+      md: null,
+      lg: { surface: "native", edge: "bogus" },
+    } as unknown as "md"
+
+    const mdHtml = renderToString(
+      <ResponsiveProvider defaultResponsive={malformed} ssrBreakpoint="md">
+        <DialogSurfaceProbe />
+      </ResponsiveProvider>,
+    )
+    expect(mdHtml).toContain('data-surface="drawer"')
+
+    const lgHtml = renderToString(
+      <ResponsiveProvider defaultResponsive={malformed} ssrBreakpoint="lg">
+        <DialogSurfaceProbe />
+      </ResponsiveProvider>,
+    )
+    expect(lgHtml).toContain('data-surface="dialog"')
+  })
 })

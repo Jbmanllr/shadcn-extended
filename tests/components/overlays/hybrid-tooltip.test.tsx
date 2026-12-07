@@ -17,6 +17,11 @@ import {
   HybridTooltipProvider,
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { InputCapability } from "@/lib/input-capability-context"
@@ -168,16 +173,16 @@ describe("HybridTooltip & HybridActionTooltip", () => {
     await view.unmount()
   })
 
-  it("taps and outside-taps as a tooltip-styled Popover with arrow on 'coarse' Input Capability (CDP touch & ResponsiveProvider override)", async () => {
-    // Capture reference Tooltip styles first on fine pointer.
+  it("taps and outside-taps as a compact stock Popover without forked arrow on 'coarse' Input Capability (CDP touch & ResponsiveProvider override)", async () => {
+    // Capture reference stock PopoverContent visual styles so coarse infotips inherit host preset chrome.
     const refView = await render(
       <main className="flex items-center justify-center p-24">
-        <HybridTooltip defaultOpen>
-          <HybridTooltipTrigger render={<Button variant="outline" />}>
-            Reference tooltip
-          </HybridTooltipTrigger>
-          <HybridTooltipContent>Reference style</HybridTooltipContent>
-        </HybridTooltip>
+        <Popover defaultOpen>
+          <PopoverTrigger render={<Button variant="outline" />}>
+            Reference popover
+          </PopoverTrigger>
+          <PopoverContent>Reference style</PopoverContent>
+        </Popover>
       </main>,
     )
     const refPopup = page.getByText("Reference style")
@@ -211,7 +216,7 @@ describe("HybridTooltip & HybridActionTooltip", () => {
       .toHaveAttribute("data-slot", "popover-trigger")
     await expect.element(trigger).toHaveAttribute("data-surface", "popover")
 
-    // Touch tap opens tooltip-styled Popover with arrow.
+    // Touch tap opens stock Popover without forked arrow.
     await tapElement(trigger.element())
     const popup = page.getByText("Coarse touch help text")
     await expect.element(popup).toBeVisible()
@@ -220,9 +225,9 @@ describe("HybridTooltip & HybridActionTooltip", () => {
     await expect.element(popup).toHaveAttribute("data-side", "top")
 
     const arrow = popup.element().querySelector('[data-slot="popover-arrow"]')
-    expect(arrow).not.toBeNull()
+    expect(arrow).toBeNull()
 
-    // Computed styles match TooltipContent (bg-foreground, text-background, text-xs) and side="top".
+    // Computed styles inherit host stock PopoverContent (no base-nova Tooltip restyle) and side="top".
     const popoverStyle = getComputedStyle(popup.element())
     expect(popoverStyle.backgroundColor).toBe(expectedBg)
     expect(popoverStyle.color).toBe(expectedColor)

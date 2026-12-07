@@ -580,4 +580,47 @@ describe("DatePicker form & control parity", () => {
     await waitForTick()
     expect(onOpenChange).not.toHaveBeenCalled()
   })
+
+  it("does not leak uncommitted staged partial range into form checkValidity on an optional empty range picker", async () => {
+    const screen = await render(
+      <form data-testid="staged-empty-range-form">
+        <ResponsiveDateRangePicker
+          startName="stagedFrom"
+          endName="stagedTo"
+          commitMode="staged"
+          defaultMonth={new Date(2026, 6, 1)}
+          defaultOpen
+        >
+          <ResponsiveDateRangePickerTrigger
+            render={<Button variant="outline" />}
+          >
+            <ResponsiveDateRangePickerValue placeholder="Optional staged range" />
+          </ResponsiveDateRangePickerTrigger>
+          <ResponsiveDateRangePickerContent>
+            <ResponsiveDateRangePickerHeader>
+              <ResponsiveDateRangePickerTitle>
+                Staged empty range
+              </ResponsiveDateRangePickerTitle>
+            </ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerCalendar numberOfMonths={1} />
+            <ResponsiveDateRangePickerFooter>
+              <ResponsiveDateRangePickerApply />
+            </ResponsiveDateRangePickerFooter>
+          </ResponsiveDateRangePickerContent>
+        </ResponsiveDateRangePicker>
+      </form>,
+    )
+
+    const formEl = screen
+      .getByTestId("staged-empty-range-form")
+      .element() as HTMLFormElement
+
+    // Selecting only a start date in staged mode creates an uncommitted Staged Draft;
+    // it must NOT invalidate the optional form before Apply is clicked.
+    await userEvent.click(page.getByRole("button", { name: /July 14, 2026/ }))
+    const fd = new FormData(formEl)
+    expect(fd.get("stagedFrom")).toBe("")
+    expect(fd.get("stagedTo")).toBe("")
+    expect(formEl.checkValidity()).toBe(true)
+  })
 })

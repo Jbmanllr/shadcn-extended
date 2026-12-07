@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
+import { findPickerTabsInitialFocusTarget } from "@/components/ui/picker-tabs"
 import {
   ResponsiveTimeRangePicker,
   ResponsiveTimeRangePickerApply,
@@ -32,7 +33,7 @@ import {
   ResponsiveTimeRangePickerValue,
 } from "@/components/ui/responsive-time-range-picker"
 import { Separator } from "@/components/ui/separator"
-import type { CompleteTimeRange } from "@/lib/time-grid"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 import { ResponsiveTimeRangePickerDemo } from "../../../../registry/base/examples/pickers/time/responsive-time-range-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {
@@ -1003,5 +1004,140 @@ describe("ResponsiveTimeRangePicker touch focus, CSS helpers & demo", () => {
     expect(itemRect.bottom).toBeLessThanOrEqual(listRect.bottom + 2)
 
     await drawerView.unmount()
+  })
+
+  it("frames PickerTabsTrigger cleanly inside PickerTabsList across Drawer, Sheet, coarse Popover, and fine Popover", async () => {
+    function assertTabsFramed(
+      container: ParentNode,
+      expectation: {
+        readonly minTabHeight: number
+        readonly maxListHeight?: number
+      },
+    ) {
+      const list = container.querySelector<HTMLElement>(
+        '[data-slot="time-range-picker-tabs-list"]',
+      )!
+      const tabs = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          '[data-slot="time-range-picker-tab"]',
+        ),
+      )
+      expect(tabs.length).toBe(2)
+
+      const listRect = list.getBoundingClientRect()
+      if (expectation.maxListHeight !== undefined) {
+        expect(listRect.height).toBeLessThanOrEqual(expectation.maxListHeight)
+      }
+
+      for (const tab of tabs) {
+        const tabRect = tab.getBoundingClientRect()
+        expect(tabRect.height).toBeGreaterThanOrEqual(expectation.minTabHeight)
+        const topInset = tabRect.top - listRect.top
+        const bottomInset = listRect.bottom - tabRect.bottom
+        expect(topInset).toBeGreaterThanOrEqual(2)
+        expect(bottomInset).toBeGreaterThanOrEqual(2)
+        expect(Math.abs(topInset - bottomInset)).toBeLessThanOrEqual(1)
+      }
+    }
+
+    // 1. Mobile Drawer (coarse touch)
+    await emulateCoarseTouch(390, 844)
+    const drawerView = await render(
+      <main className="p-2">
+        <ResponsiveTimeRangePickerDemo />
+      </main>,
+    )
+    await page.getByRole("button", { name: /09:00.*10:30/i }).click()
+    const drawerPopup = await waitForPopupSettled('[data-slot="drawer-popup"]')
+    assertTabsFramed(drawerPopup, { minTabHeight: 44 })
+    await userEvent.keyboard("{Escape}")
+    await waitForPopupClosed()
+    await drawerView.unmount()
+
+    // 2. Tablet Sheet (fine pointer)
+    await emulateFineDesktop(768, 900)
+    const sheetView = await render(
+      <main className="p-4">
+        <ResponsiveTimeRangePickerDemo />
+      </main>,
+    )
+    await page.getByRole("button", { name: /22:00/i }).click()
+    const sheetPopup = await waitForPopupSettled('[data-slot="sheet-content"]')
+    assertTabsFramed(sheetPopup, { minTabHeight: 44 })
+    await userEvent.keyboard("{Escape}")
+    await waitForPopupClosed()
+    await sheetView.unmount()
+
+    // 3. Desktop Popover on coarse touch (e.g. tablet / touchscreen laptop)
+    await emulateCoarseTouch(1280, 900)
+    const coarsePopoverView = await render(
+      <main className="p-4">
+        <ResponsiveTimeRangePickerDemo />
+      </main>,
+    )
+    await page.getByRole("button", { name: /09:00.*10:30/i }).click()
+    const coarsePopover = await waitForPopupSettled(
+      '[data-slot="popover-content"]',
+    )
+    assertTabsFramed(coarsePopover, { minTabHeight: 44 })
+    await userEvent.keyboard("{Escape}")
+    await waitForPopupClosed()
+    await coarsePopoverView.unmount()
+
+    // 4. Desktop Popover on fine pointer stays compact (stock 32px h-8 track)
+    await emulateFineDesktop(1280, 900)
+    const finePopoverView = await render(
+      <main className="p-4">
+        <ResponsiveTimeRangePickerDemo />
+      </main>,
+    )
+    await page.getByRole("button", { name: /09:00.*10:30/i }).click()
+    const finePopover = await waitForPopupSettled(
+      '[data-slot="popover-content"]',
+    )
+    assertTabsFramed(finePopover, { minTabHeight: 24, maxListHeight: 34 })
+    await userEvent.keyboard("{Escape}")
+    await waitForPopupClosed()
+    await finePopoverView.unmount()
+  })
+
+  it("skips tabindex=-1, hidden inputs, hidden, inert, disabled, and aria-disabled controls in findPickerTabsInitialFocusTarget", async () => {
+    const view = await render(
+      <div data-testid="tabs-focus-fixture">
+        <div role="tabpanel">
+          <input type="hidden" name="secret" value="1" />
+          <input type="text" tabIndex={-1} aria-hidden="true" />
+          <button type="button" tabIndex={-1}>
+            Roving inactive slot
+          </button>
+          <button type="button" hidden>
+            Hidden button
+          </button>
+          <button type="button" inert>
+            Inert button
+          </button>
+          <button type="button" disabled>
+            Disabled button
+          </button>
+          <button type="button" aria-disabled="true">
+            Aria disabled button
+          </button>
+          <button type="button" tabIndex={0} data-testid="active-roving-slot">
+            Active roving slot
+          </button>
+        </div>
+      </div>,
+    )
+    try {
+      const fixture = page
+        .getByTestId("tabs-focus-fixture")
+        .element() as HTMLElement
+      const expectedTarget = page
+        .getByTestId("active-roving-slot")
+        .element() as HTMLElement
+      expect(findPickerTabsInitialFocusTarget(fixture)).toBe(expectedTarget)
+    } finally {
+      await view.unmount()
+    }
   })
 })

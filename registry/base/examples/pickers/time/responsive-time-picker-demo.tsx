@@ -21,7 +21,7 @@ import {
   ResponsiveTimePickerTrigger,
   ResponsiveTimePickerValue,
 } from "@/components/ui/responsive-time-picker"
-import type { TimeValue } from "@/lib/time-grid"
+import type { TimeValue } from "@shadcn-extended/time/format"
 
 export function ResponsiveTimePickerDemo() {
   const [columnTime, setColumnTime] = useState<TimeValue>("09:30")

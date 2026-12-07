@@ -9,7 +9,16 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import {
   ResponsiveContextMenu,
   ResponsiveContextMenuCheckboxItem,
@@ -46,19 +55,23 @@ export function ResponsiveContextMenuDemo() {
   return (
     <ResponsiveContextMenu responsive={THREE_WAY_RESPONSIVE}>
       <ResponsiveContextMenuTrigger>
-        <div className="flex w-full max-w-md items-center justify-between gap-4 rounded-lg border bg-card p-4 text-card-foreground">
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="truncate text-sm font-medium">
-              Invoice #2048 — Acme Corp
-            </p>
-            <p className="text-xs text-muted-foreground">
+        <Card size="sm" className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>Invoice #2048 — Acme Corp</CardTitle>
+            <CardDescription>
               Right-click for actions, or tap the menu button on touch.
-              Priority: {priority}
-              {pinned ? " · Pinned" : ""}
-            </p>
-          </div>
-          <ResponsiveContextMenuMobileTrigger />
-        </div>
+            </CardDescription>
+            <CardAction>
+              <ResponsiveContextMenuMobileTrigger />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="outline">Priority: {priority}</Badge>
+              {pinned ? <Badge variant="secondary">Pinned</Badge> : null}
+            </div>
+          </CardContent>
+        </Card>
       </ResponsiveContextMenuTrigger>
       <ResponsiveContextMenuContent>
         <ResponsiveContextMenuHeader>

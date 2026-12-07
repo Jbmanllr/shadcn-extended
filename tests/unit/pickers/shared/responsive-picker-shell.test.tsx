@@ -17,6 +17,7 @@ import {
   ResponsivePickerShellHeader,
   ResponsivePickerShellTitle,
   ResponsivePickerShellTrigger,
+  createTimeViewInitialFocusTarget,
   useResponsivePickerShell,
   useStabilizedResponsiveInput,
   type ResponsivePickerShellContextValue,
@@ -154,5 +155,34 @@ describe("ResponsivePickerShell", () => {
     expect(parseSpy).not.toHaveBeenCalled()
     stringifySpy.mockRestore()
     parseSpy.mockRestore()
+  })
+
+  it("builds slot-scoped selectors in createTimeViewInitialFocusTarget with optional tab bounding", () => {
+    const target = { id: "slot-0" } as unknown as HTMLElement
+    const selectors: string[] = []
+    const popup = {
+      querySelector: vi.fn((sel: string) => {
+        selectors.push(sel)
+        return target
+      }),
+    } as unknown as HTMLDivElement
+
+    const finder = createTimeViewInitialFocusTarget("custom-time")
+    expect(finder(null)).toBeNull()
+    expect(finder(popup)).toBe(target)
+    expect(selectors[0]).toContain('[data-slot="custom-time-input"]')
+    expect(selectors[0]).toContain('[data-slot="custom-time-slot"]')
+
+    const tabTarget = { id: "tab-opt" } as unknown as HTMLElement
+    const resolveInTabs = vi.fn(() => tabTarget)
+    const tabbedFinder = createTimeViewInitialFocusTarget("custom-range", {
+      includeInput: false,
+      resolveInTabs,
+    })
+    expect(tabbedFinder(popup)).toBe(tabTarget)
+    expect(resolveInTabs).toHaveBeenCalledWith(
+      popup,
+      expect.not.stringContaining("custom-range-input"),
+    )
   })
 })

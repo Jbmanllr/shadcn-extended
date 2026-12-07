@@ -1,8 +1,16 @@
 import { memo, Profiler, useRef, useState } from "react"
+import { Field } from "@base-ui/react/field"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import {
+  FacetedFilterInline,
+  FacetedFilterInput,
+  FacetedFilterItem,
+  FacetedFilterList,
+  FacetedFilterSelectAll,
+} from "@/components/ui/faceted-filter"
 import {
   ResponsiveFacetedFilter,
   ResponsiveFacetedFilterApply,
@@ -14,6 +22,7 @@ import {
   ResponsiveFacetedFilterInput,
   ResponsiveFacetedFilterItem,
   ResponsiveFacetedFilterList,
+  ResponsiveFacetedFilterSelectAll,
   ResponsiveFacetedFilterTitle,
   ResponsiveFacetedFilterTrigger,
   createFacetItems,
@@ -743,5 +752,99 @@ describe("ResponsiveFacetedFilter hardening (#210)", () => {
     await expect.poll(() => singleCancel.mock.calls.length).toBe(1)
     expect(singleCancel.mock.calls[0]?.[0]).toBe("high")
     await singleView.unmount()
+  })
+
+  it("never leaks uncommitted Staged Drafts into <form><Field.Root name> FormData", async () => {
+    await page.viewport(390, 844)
+
+    const drawerView = await render(
+      <main className="p-4">
+        <form data-testid="staged-drawer-form">
+          <Field.Root name="status">
+            <ResponsiveFacetedFilter
+              title="Status"
+              items={STATUS_ITEMS}
+              defaultValue={[]}
+              defaultOpen
+              responsive={{ base: "drawer", lg: "popover" }}
+            >
+              <ResponsiveFacetedFilterTrigger />
+              <ResponsiveFacetedFilterContent>
+                <ResponsiveFacetedFilterHeader>
+                  <ResponsiveFacetedFilterTitle>
+                    Status
+                  </ResponsiveFacetedFilterTitle>
+                </ResponsiveFacetedFilterHeader>
+                <ResponsiveFacetedFilterInput placeholder="Filter status..." />
+                <ResponsiveFacetedFilterSelectAll />
+                <ResponsiveFacetedFilterList>
+                  {(item) => (
+                    <ResponsiveFacetedFilterItem
+                      key={item.value}
+                      value={item.value}
+                    >
+                      {item.label}
+                    </ResponsiveFacetedFilterItem>
+                  )}
+                </ResponsiveFacetedFilterList>
+                <ResponsiveFacetedFilterFooter>
+                  <ResponsiveFacetedFilterCancel />
+                  <ResponsiveFacetedFilterApply />
+                </ResponsiveFacetedFilterFooter>
+              </ResponsiveFacetedFilterContent>
+            </ResponsiveFacetedFilter>
+          </Field.Root>
+        </form>
+      </main>,
+    )
+
+    // Stage uncommitted draft items without clicking Apply
+    await userEvent.click(page.getByRole("option", { name: "Todo" }))
+    await userEvent.click(page.getByRole("option", { name: "Done" }))
+    await nextFrames(2)
+
+    const drawerForm = drawerView.container.querySelector<HTMLFormElement>(
+      '[data-testid="staged-drawer-form"]',
+    )!
+    expect(Array.from(new FormData(drawerForm).entries())).toEqual([])
+    expect(drawerForm.checkValidity()).toBe(true)
+    await drawerView.unmount()
+
+    const inlineView = await render(
+      <main className="p-4">
+        <form data-testid="inline-transient-form">
+          <Field.Root name="status">
+            <FacetedFilterInline
+              title="Exact Two"
+              items={STATUS_ITEMS}
+              defaultValue={["backlog", "todo"]}
+              minSelection={2}
+              maxSelection={2}
+            >
+              <FacetedFilterInput placeholder="Filter exact..." />
+              <FacetedFilterSelectAll />
+              <FacetedFilterList>
+                {(item) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterInline>
+          </Field.Root>
+        </form>
+      </main>,
+    )
+
+    // Deselect one item so exact-count inline filter holds an uncommitted transient draft
+    await userEvent.click(page.getByRole("option", { name: "Todo" }))
+    await nextFrames(2)
+
+    const inlineForm = inlineView.container.querySelector<HTMLFormElement>(
+      '[data-testid="inline-transient-form"]',
+    )!
+    expect(Array.from(new FormData(inlineForm).entries())).toEqual([])
+    expect(inlineForm.checkValidity()).toBe(true)
+    await inlineView.unmount()
   })
 })

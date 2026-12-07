@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  use,
   useCallback,
   useEffect,
   useId,
@@ -13,23 +12,24 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import {
-  ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
   hasVerticalDrawerInTable,
   isVerticalEdge,
-  resolveAndFocusTarget,
+  resolveAdaptedPointerDismissal,
   resolveFinalFocusTarget,
   resolveForcedNativeNonModal,
   useDrawerSnapPointsGuard,
   useIsomorphicLayoutEffect,
   useNativeOverlayLifecycle,
+  useNonModalFocusRestoration,
   useOverlayPrimitiveHandleBridge,
   useOverlaySurfaceHandles,
   useResponsiveOverlayController,
+  useTitleRegistry,
   type DrawerSnapPointsConfig,
   type OverlayPrimitiveHandleLike,
   type ResponsiveDrawerOptions,
@@ -38,17 +38,20 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
+import { useRequiredContext } from "@/lib/react-utils"
 import {
   warnDevOnce,
   type Breakpoint,
+  type DrawerSwipeDirection,
   type EdgeDirection,
   type OverlayModalMode,
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import type {
-  ResponsiveOverlayHandle,
-  ResponsiveOverlayPayloadRenderFn,
+import {
+  createResponsiveOverlayHandle,
+  type ResponsiveOverlayHandle,
+  type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
 export type ResponsiveInspectorSurface = "panel" | "drawer" | "sheet"
@@ -202,10 +205,10 @@ function validateInspectorSnapPoints(
   return { valid, invalid }
 }
 
-interface ResponsiveInspectorSurfaceValue {
-  readonly surface: ResponsiveInspectorSurface
-  readonly edge: EdgeDirection | undefined
-}
+type NonModalFinalFocusFn = Exclude<
+  ResponsiveOverlayFinalFocus,
+  boolean | RefObject<HTMLElement | null> | undefined
+>
 
 interface ResponsiveInspectorInternalActionsValue {
   readonly registerPanelTitleId: (id: string) => () => void
@@ -215,8 +218,8 @@ interface ResponsiveInspectorInternalActionsValue {
     finalFocus: ResponsiveOverlayFinalFocus,
   ) => () => void
   readonly setContentElement: (element: HTMLElement | null) => void
-  readonly setFocusInsideContent: (inside: boolean) => void
-  readonly getFocusWasInsideOnClose: () => boolean
+  readonly nonModalFinalFocus: NonModalFinalFocusFn
+  readonly getOpen: () => boolean
   readonly setOpen: ResponsiveInspectorActions["setOpen"]
 }
 
@@ -229,53 +232,119 @@ interface ResponsiveInspectorPanelMetaValue {
   readonly panelDescriptionId: string | null
 }
 
+export interface InspectorPanelMetaSnapshot {
+  readonly panelId: string | null
+  readonly isPanelMounted: boolean
+}
+
+export interface InspectorPanelMetaStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => InspectorPanelMetaSnapshot
+  readonly getServerSnapshot: () => InspectorPanelMetaSnapshot
+  readonly publish: (next: InspectorPanelMetaSnapshot) => void
+}
+
+export const EMPTY_INSPECTOR_PANEL_META_SNAPSHOT: InspectorPanelMetaSnapshot =
+  Object.freeze({
+    panelId: null,
+    isPanelMounted: false,
+  })
+
+export function getInspectorPanelMetaStore<Payload = unknown>(
+  handle: ResponsiveOverlayHandle<Payload>,
+): InspectorPanelMetaStore {
+  return handle.getPrimitiveHandle("inspector-panel-meta", () => {
+    let snapshot: InspectorPanelMetaSnapshot =
+      EMPTY_INSPECTOR_PANEL_META_SNAPSHOT
+    const listeners = new Set<() => void>()
+    return {
+      subscribe(listener) {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      getSnapshot: () => snapshot,
+      getServerSnapshot: () => EMPTY_INSPECTOR_PANEL_META_SNAPSHOT,
+      publish(next) {
+        if (
+          snapshot.panelId === next.panelId &&
+          snapshot.isPanelMounted === next.isPanelMounted
+        ) {
+          return
+        }
+        snapshot = Object.freeze(next)
+        for (const listener of [...listeners]) {
+          if (listeners.has(listener)) {
+            listener()
+          }
+        }
+      },
+    }
+  })
+}
+
+export interface ResponsiveInspectorAdaptedRootValue {
+  readonly open: boolean
+  readonly modal: OverlayModalMode
+  readonly swipeDirection: DrawerSwipeDirection | undefined
+  readonly showSwipeHandle: boolean
+  readonly drawerDisablePointerDismissal: boolean
+  readonly sheetDisablePointerDismissal: boolean
+  readonly onOpenChange: (
+    open: boolean,
+    eventDetails: ResponsiveInspectorChangeEventDetails,
+  ) => void
+  readonly onOpenChangeComplete: ((open: boolean) => void) | undefined
+  readonly actionsRef: RefObject<ResponsiveOverlayPrimitiveActions | null>
+  readonly drawerHandle: DrawerPrimitive.Handle<unknown> | undefined
+  readonly sheetHandle: DialogPrimitive.Handle<unknown> | undefined
+  readonly triggerId: string | null | undefined
+  readonly defaultTriggerId: string | null | undefined
+  readonly snapPointsProps: DrawerSnapPointsConfig
+}
+
 const ResponsiveInspectorContext =
   createContext<ResponsiveInspectorContextValue | null>(null)
-const ResponsiveInspectorSurfaceContext =
-  createContext<ResponsiveInspectorSurfaceValue | null>(null)
 export const ResponsiveInspectorInternalActionsContext =
   createContext<ResponsiveInspectorInternalActionsValue | null>(null)
 export const ResponsiveInspectorPanelMetaContext =
   createContext<ResponsiveInspectorPanelMetaValue | null>(null)
+export const ResponsiveInspectorAdaptedTriggerHandleContext =
+  createContext<ResponsiveOverlayHandle<unknown> | null>(null)
+const ResponsiveInspectorAdaptedRootContext =
+  createContext<ResponsiveInspectorAdaptedRootValue | null>(null)
 
-export function useResponsiveInspectorSurface(): ResponsiveInspectorSurfaceValue {
-  const context = use(ResponsiveInspectorSurfaceContext)
-  if (context === null) {
-    throw new Error(
-      "ResponsiveInspector parts must be rendered inside <ResponsiveInspector>.",
-    )
-  }
-  return context
+export function useResponsiveInspectorAdaptedRoot(): ResponsiveInspectorAdaptedRootValue {
+  return useRequiredContext(
+    ResponsiveInspectorAdaptedRootContext,
+    "ResponsiveInspector parts",
+    "<ResponsiveInspector>",
+  )
 }
 
 export function useResponsiveInspectorInternalActions(): ResponsiveInspectorInternalActionsValue {
-  const context = use(ResponsiveInspectorInternalActionsContext)
-  if (context === null) {
-    throw new Error(
-      "ResponsiveInspector parts must be rendered inside <ResponsiveInspector>.",
-    )
-  }
-  return context
+  return useRequiredContext(
+    ResponsiveInspectorInternalActionsContext,
+    "ResponsiveInspector parts",
+    "<ResponsiveInspector>",
+  )
 }
 
 export function useResponsiveInspectorPanelMeta(): ResponsiveInspectorPanelMetaValue {
-  const context = use(ResponsiveInspectorPanelMetaContext)
-  if (context === null) {
-    throw new Error(
-      "ResponsiveInspector parts must be rendered inside <ResponsiveInspector>.",
-    )
-  }
-  return context
+  return useRequiredContext(
+    ResponsiveInspectorPanelMetaContext,
+    "ResponsiveInspector parts",
+    "<ResponsiveInspector>",
+  )
 }
 
 export function useResponsiveInspector(): ResponsiveInspectorContextValue {
-  const context = use(ResponsiveInspectorContext)
-  if (context === null) {
-    throw new Error(
-      "useResponsiveInspector must be used within a ResponsiveInspector.",
-    )
-  }
-  return context
+  return useRequiredContext(
+    ResponsiveInspectorContext,
+    "useResponsiveInspector",
+    "a ResponsiveInspector",
+  )
 }
 
 function createSnapPointChangeEventDetails(
@@ -291,6 +360,7 @@ function createSnapPointChangeEventDetails(
 interface InspectorLatestSnapshot {
   readonly surface: ResponsiveInspectorSurface
   readonly open: boolean
+  readonly isOpenControlled: boolean
   readonly onOpenChange:
     | ((
         open: boolean,
@@ -334,9 +404,7 @@ export function ResponsiveInspector<
   children,
 }: ResponsiveInspectorProps<Payload, TBreakpoint>) {
   const generatedPanelId = useId()
-  const [contentPanelIdOverride, setContentPanelIdOverride] = useState<
-    string | null
-  >(null)
+  const panelIdRegistry = useTitleRegistry()
 
   const rawSnapPoints = snapPointsProp ?? DEFAULT_INSPECTOR_SNAP_POINTS
   const snapValidation = useMemo(
@@ -379,35 +447,10 @@ export function ResponsiveInspector<
         ? uncontrolledSnapPoint
         : initialSnapPoint
 
-  const [panelTitleId, setPanelTitleId] = useState<string | null>(null)
-  const [panelDescriptionId, setPanelDescriptionId] = useState<string | null>(
-    null,
-  )
-
-  const registerPanelTitleId = useCallback((id: string) => {
-    setPanelTitleId(id)
-    return () => {
-      setPanelTitleId((current) => (current === id ? null : current))
-    }
-  }, [])
-
-  const registerPanelDescriptionId = useCallback((id: string) => {
-    setPanelDescriptionId(id)
-    return () => {
-      setPanelDescriptionId((current) => (current === id ? null : current))
-    }
-  }, [])
-
-  const registerPanelId = useCallback((id: string) => {
-    setContentPanelIdOverride(id)
-    return () => {
-      setContentPanelIdOverride((current) => (current === id ? null : current))
-    }
-  }, [])
+  const panelTitleRegistry = useTitleRegistry()
+  const panelDescriptionRegistry = useTitleRegistry()
 
   const contentElementRef = useRef<HTMLElement | null>(null)
-  const focusInsideContentRef = useRef<boolean>(false)
-  const focusWasInsideOnCloseRef = useRef<boolean>(false)
   const panelFinalFocusEntryRef = useRef<{
     readonly owner: symbol
     readonly finalFocus: ResponsiveOverlayFinalFocus
@@ -430,17 +473,13 @@ export function ResponsiveInspector<
     [],
   )
 
-  const setFocusInsideContent = useCallback((inside: boolean) => {
-    focusInsideContentRef.current = inside
-  }, [])
-
-  const getFocusWasInsideOnClose = useCallback(() => {
-    return focusWasInsideOnCloseRef.current
-  }, [])
+  const isOpenControlled = open !== undefined
+  const suppressCloseSnapResetRef = useRef<boolean>(false)
 
   const latestRef = useRef<InspectorLatestSnapshot>({
     surface: "panel",
     open: false,
+    isOpenControlled,
     onOpenChange,
     onSnapPointChange: onSnapPointChangeProp,
     dismissBehavior,
@@ -450,6 +489,10 @@ export function ResponsiveInspector<
     initialSnapPoint,
     isVerticalSnapActive: false,
   })
+
+  const getOpen = useCallback(() => {
+    return latestRef.current.open
+  }, [])
 
   const applySnapPointChange = useCallback(
     (nextSnapPoint: InspectorSnapPoint, event?: Event) => {
@@ -471,6 +514,11 @@ export function ResponsiveInspector<
       nextSnapPoint: InspectorSnapPoint | null,
       details: DrawerPrimitive.Root.SnapPointChangeEventDetails,
     ) => {
+      if (suppressCloseSnapResetRef.current) {
+        suppressCloseSnapResetRef.current = false
+        details.cancel()
+        return
+      }
       const latest = latestRef.current
       if (
         latest.dismissBehavior === "peek-locked" &&
@@ -515,23 +563,22 @@ export function ResponsiveInspector<
         return
       }
 
+      if (nextOpen) {
+        suppressCloseSnapResetRef.current = false
+      }
+
       latest.onOpenChange?.(nextOpen, eventDetails)
       if (eventDetails.isCanceled) {
         return
       }
 
-      if (!nextOpen) {
-        const contentEl = contentElementRef.current
-        const activeEl =
-          contentEl?.ownerDocument?.activeElement ??
-          (typeof document !== "undefined" ? document.activeElement : null)
-        const currentlyInside =
-          (contentEl !== null &&
-            activeEl !== null &&
-            contentEl.contains(activeEl)) ||
-          focusInsideContentRef.current
-        focusWasInsideOnCloseRef.current = currentlyInside
-        focusInsideContentRef.current = false
+      if (!nextOpen && latest.isOpenControlled) {
+        // Guard Base UI DrawerRoot.mjs synchronous snap-point reset on
+        // rejected controlled `open={true}` close requests (`CODING_STANDARDS §8`).
+        suppressCloseSnapResetRef.current = true
+        queueMicrotask(() => {
+          suppressCloseSnapResetRef.current = false
+        })
       }
     },
     [applySnapPointChange],
@@ -578,32 +625,18 @@ export function ResponsiveInspector<
     compiled,
     onOpenChange: controllerOnOpenChange,
   } = controller
-  const { getTriggerElement, triggerRef: overlayTriggerRef } =
-    controller.contextValue.meta
+  const {
+    getTriggerElement,
+    resolveFinalFocus: overlayResolveFinalFocus,
+    triggerRef: overlayTriggerRef,
+  } = controller.contextValue.meta
 
-  const panelActions = useMemo<ResponsiveOverlayPrimitiveActions>(
-    () => ({
-      close() {
-        if (!latestRef.current.open) {
-          return
-        }
-        controllerOnOpenChange(
-          false,
-          createOverlayChangeEventDetails({ reason: "imperative-action" }),
-        )
-      },
-      unmount() {
-        if (!latestRef.current.open) {
-          return
-        }
-        controllerOnOpenChange(
-          false,
-          createOverlayChangeEventDetails({ reason: "imperative-action" }),
-        )
-      },
-    }),
-    [controllerOnOpenChange],
-  )
+  const handleNativeClose = useCallback(() => {
+    controllerOnOpenChange(
+      false,
+      createOverlayChangeEventDetails({ reason: "imperative-action" }),
+    )
+  }, [controllerOnOpenChange])
 
   const hasVerticalDrawer = hasVerticalDrawerInTable(compiled)
   const shouldConfigureSnapPoints =
@@ -689,6 +722,11 @@ export function ResponsiveInspector<
     [controllerOnOpenChange],
   )
 
+  const [fallbackHandle] = useState(() =>
+    createResponsiveOverlayHandle<Payload>(),
+  )
+  const effectiveAdaptedHandle = handle ?? fallbackHandle
+
   const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
     handle,
     bridge: handleBridge,
@@ -697,10 +735,26 @@ export function ResponsiveInspector<
       resolved.surface === "panel" ? panelPrimitiveHandle : undefined,
   })
 
+  const effectiveDrawerHandle =
+    resolved.surface === "drawer"
+      ? (drawerHandle ??
+        fallbackHandle.getPrimitiveHandle("drawer", () =>
+          DrawerPrimitive.createHandle<Payload>(),
+        ))
+      : undefined
+  const effectiveSheetHandle =
+    resolved.surface === "sheet"
+      ? (sheetHandle ??
+        fallbackHandle.getPrimitiveHandle("sheet", () =>
+          DialogPrimitive.createHandle<Payload>(),
+        ))
+      : undefined
+
   useIsomorphicLayoutEffect(() => {
     latestRef.current = {
       surface: resolved.surface,
       open: controller.open,
+      isOpenControlled,
       onOpenChange,
       onSnapPointChange: onSnapPointChangeProp,
       dismissBehavior,
@@ -716,6 +770,7 @@ export function ResponsiveInspector<
     dismissBehavior,
     effectiveSnapPoints,
     initialSnapPoint,
+    isOpenControlled,
     isSnapPointControlled,
     isVerticalSnapActive,
     onOpenChange,
@@ -727,72 +782,50 @@ export function ResponsiveInspector<
     isNativeSurface: resolved.surface === "panel",
     open: controller.open,
     actionsRef: controller.actionsRef,
-    nativeActions: panelActions,
+    onClose: handleNativeClose,
     onOpenChangeComplete,
   })
 
-  const restorePanelTriggerFocus = useCallback(() => {
-    if (typeof document === "undefined") {
-      return
-    }
-    const panelEl = contentElementRef.current
-    const doc = panelEl?.ownerDocument ?? document
-    const activeEl = doc.activeElement
-    const focusInsidePanel =
-      panelEl !== null && activeEl !== null && panelEl.contains(activeEl)
-    const focusDroppedToDocument =
-      activeEl === null ||
-      activeEl === doc.body ||
-      activeEl === doc.documentElement
+  const getFallbackElement = useCallback(
+    () =>
+      resolved.surface === "panel"
+        ? (getTriggerElement?.() ?? overlayTriggerRef.current ?? null)
+        : handle !== undefined
+          ? null
+          : overlayTriggerRef.current,
+    [getTriggerElement, handle, overlayTriggerRef, resolved.surface],
+  )
 
-    if (!focusInsidePanel && !focusDroppedToDocument) {
-      return
-    }
+  const resolveAdaptedFallback = useCallback(
+    () => overlayResolveFinalFocus(),
+    [overlayResolveFinalFocus],
+  )
 
-    const userFinalFocus = panelFinalFocusEntryRef.current?.finalFocus
-    if (userFinalFocus === false) {
-      return
-    }
-
-    const fallbackTrigger =
-      getTriggerElement?.() ?? overlayTriggerRef.current ?? null
-    const resolvedTarget = resolveFinalFocusTarget(
-      userFinalFocus ?? true,
-      fallbackTrigger,
-    )
-    if (typeof resolvedTarget !== "boolean") {
-      queueMicrotask(() => {
-        resolveAndFocusTarget(true, resolvedTarget, { preventScroll: true })
-      })
-    }
-  }, [getTriggerElement, overlayTriggerRef])
-
-  // Post-commit close focus restoration on "panel" (honoring consumer finalFocus
-  // and meta.getTriggerElement() without a permanent one-shot latch).
-  const prevOpenForFocusRef = useRef(controller.open)
-  useIsomorphicLayoutEffect(() => {
-    const wasOpen = prevOpenForFocusRef.current
-    prevOpenForFocusRef.current = controller.open
-    if (wasOpen && !controller.open) {
-      const contentEl = contentElementRef.current
-      const activeEl =
-        contentEl?.ownerDocument?.activeElement ??
-        (typeof document !== "undefined" ? document.activeElement : null)
-      const wasInside =
-        focusWasInsideOnCloseRef.current ||
-        focusInsideContentRef.current ||
-        (contentEl !== null &&
-          activeEl !== null &&
-          contentEl.contains(activeEl))
-      focusWasInsideOnCloseRef.current = wasInside
-      focusInsideContentRef.current = false
-      if (resolved.surface === "panel" && wasInside) {
-        restorePanelTriggerFocus()
+  const panelFinalFocus = useCallback<NonModalFinalFocusFn>(
+    (interactionType) => {
+      const entry = panelFinalFocusEntryRef.current?.finalFocus
+      if (entry === undefined) {
+        return true
       }
-    } else if (!wasOpen && controller.open) {
-      focusWasInsideOnCloseRef.current = false
-    }
-  }, [controller.open, resolved.surface, restorePanelTriggerFocus])
+      return resolveFinalFocusTarget(
+        entry,
+        getTriggerElement?.() ?? overlayTriggerRef.current ?? null,
+        interactionType,
+      )
+    },
+    [getTriggerElement, overlayTriggerRef],
+  )
+
+  const { nonModalFinalFocus } = useNonModalFocusRestoration({
+    open: controller.open,
+    isNativeSurface: resolved.surface === "panel",
+    contentRef: contentElementRef,
+    finalFocus: panelFinalFocus,
+    getFallbackElement,
+    resolveAdaptedFallback,
+    deferNativeFocus: true,
+    preventScroll: true,
+  })
 
   const setOpenAction = useCallback<ResponsiveInspectorActions["setOpen"]>(
     (nextOpen, reason = "none", event) => {
@@ -842,40 +875,52 @@ export function ResponsiveInspector<
   const edge: EdgeDirection | undefined =
     "edge" in resolved ? resolved.edge : undefined
 
-  const surfaceContextValue = useMemo<ResponsiveInspectorSurfaceValue>(
-    () => ({
-      surface: resolved.surface,
-      edge,
-    }),
-    [edge, resolved.surface],
-  )
-
   const internalActionsValue = useMemo<ResponsiveInspectorInternalActionsValue>(
     () => ({
-      registerPanelTitleId,
-      registerPanelDescriptionId,
-      registerPanelId,
+      registerPanelTitleId: panelTitleRegistry.registerTitle,
+      registerPanelDescriptionId: panelDescriptionRegistry.registerTitle,
+      registerPanelId: panelIdRegistry.registerTitle,
       registerPanelFinalFocus,
       setContentElement,
-      setFocusInsideContent,
-      getFocusWasInsideOnClose,
+      nonModalFinalFocus,
+      getOpen,
       setOpen: setOpenAction,
     }),
     [
-      getFocusWasInsideOnClose,
-      registerPanelDescriptionId,
-      registerPanelId,
-      registerPanelTitleId,
-      setContentElement,
-      setFocusInsideContent,
-      setOpenAction,
+      getOpen,
+      nonModalFinalFocus,
+      panelDescriptionRegistry.registerTitle,
+      panelIdRegistry.registerTitle,
+      panelTitleRegistry.registerTitle,
       registerPanelFinalFocus,
+      setContentElement,
+      setOpenAction,
     ],
   )
 
   const defaultPanelId = panelProps?.id ?? generatedPanelId
-  const resolvedPanelId = contentPanelIdOverride ?? defaultPanelId
+  const resolvedPanelId = panelIdRegistry.titleId ?? defaultPanelId
   const isPanelMounted = controller.open || Boolean(panelProps?.keepMounted)
+
+  useIsomorphicLayoutEffect(() => {
+    if (handle === undefined) {
+      return
+    }
+    getInspectorPanelMetaStore(handle).publish({
+      panelId: resolvedPanelId,
+      isPanelMounted: resolved.surface === "panel" && isPanelMounted,
+    })
+  }, [handle, isPanelMounted, resolved.surface, resolvedPanelId])
+
+  useIsomorphicLayoutEffect(() => {
+    if (handle === undefined) {
+      return
+    }
+    const store = getInspectorPanelMetaStore(handle)
+    return () => {
+      store.publish(EMPTY_INSPECTOR_PANEL_META_SNAPSHOT)
+    }
+  }, [handle])
 
   const panelMetaValue = useMemo<ResponsiveInspectorPanelMetaValue>(
     () => ({
@@ -883,15 +928,15 @@ export function ResponsiveInspector<
       panelId: resolvedPanelId,
       isPanelMounted,
       panelProps,
-      panelTitleId,
-      panelDescriptionId,
+      panelTitleId: panelTitleRegistry.titleId,
+      panelDescriptionId: panelDescriptionRegistry.titleId,
     }),
     [
       defaultPanelId,
       isPanelMounted,
-      panelDescriptionId,
+      panelDescriptionRegistry.titleId,
       panelProps,
-      panelTitleId,
+      panelTitleRegistry.titleId,
       resolvedPanelId,
     ],
   )
@@ -941,59 +986,79 @@ export function ResponsiveInspector<
   const drawerControlledSnapPoint: InspectorSnapPoint | null =
     isVerticalSnapActive ? activeSnapPoint : null
 
-  const resolvedDrawerDisablePointerDismissal =
-    drawerDisablePointerDismissal ??
-    disablePointerDismissal ??
-    controller.modal === false
+  const {
+    drawerDisablePointerDismissal: resolvedDrawerDisablePointerDismissal,
+    sheetDisablePointerDismissal: resolvedSheetDisablePointerDismissal,
+  } = resolveAdaptedPointerDismissal({
+    drawerDisablePointerDismissal,
+    sheetDisablePointerDismissal,
+    disablePointerDismissal,
+    modal: controller.modal,
+  })
 
-  const resolvedSheetDisablePointerDismissal =
-    sheetDisablePointerDismissal ??
-    disablePointerDismissal ??
-    controller.modal === false
+  const swipeDirection: DrawerSwipeDirection | undefined =
+    resolved.surface === "drawer" ? resolved.swipeDirection : undefined
 
+  const adaptedRootValue = useMemo<ResponsiveInspectorAdaptedRootValue>(
+    () => ({
+      open: controller.open,
+      modal: controller.modal,
+      swipeDirection,
+      showSwipeHandle,
+      drawerDisablePointerDismissal: resolvedDrawerDisablePointerDismissal,
+      sheetDisablePointerDismissal: resolvedSheetDisablePointerDismissal,
+      onOpenChange: controller.onOpenChange,
+      onOpenChangeComplete,
+      actionsRef: controller.actionsRef,
+      drawerHandle: effectiveDrawerHandle as
+        DrawerPrimitive.Handle<unknown> | undefined,
+      sheetHandle: effectiveSheetHandle as
+        DialogPrimitive.Handle<unknown> | undefined,
+      triggerId: controller.triggerId,
+      defaultTriggerId,
+      snapPointsProps: {
+        ...guardedSnapPointsProps,
+        snapPoint: drawerControlledSnapPoint,
+      },
+    }),
+    [
+      controller.actionsRef,
+      controller.modal,
+      controller.onOpenChange,
+      controller.open,
+      controller.triggerId,
+      defaultTriggerId,
+      drawerControlledSnapPoint,
+      effectiveDrawerHandle,
+      effectiveSheetHandle,
+      guardedSnapPointsProps,
+      onOpenChangeComplete,
+      resolvedDrawerDisablePointerDismissal,
+      resolvedSheetDisablePointerDismissal,
+      showSwipeHandle,
+      swipeDirection,
+    ],
+  )
+
+  // Keep renderedChildren at a single invariant fiber position across
+  // `"panel" <-> "drawer" <-> "sheet"` so sibling canvas subtrees never
+  // remount on Breakpoint Surface swaps. ResponsiveInspectorContent mounts
+  // ResponsiveAdaptedOverlayRoot on adapted Surfaces and binds triggers via
+  // effectiveAdaptedHandle.
   return (
     <ResponsiveOverlayProvider value={controller.contextValue}>
       <ResponsiveInspectorInternalActionsContext value={internalActionsValue}>
-        <ResponsiveInspectorSurfaceContext value={surfaceContextValue}>
-          <ResponsiveInspectorPanelMetaContext value={panelMetaValue}>
-            <ResponsiveInspectorContext value={inspectorContextValue}>
-              {resolved.surface === "panel" ? (
-                renderedChildren
-              ) : (
-                <ResponsiveAdaptedOverlayRoot
-                  surface={resolved.surface}
-                  open={controller.open}
-                  modal={controller.modal}
-                  swipeDirection={
-                    resolved.surface === "drawer"
-                      ? resolved.swipeDirection
-                      : undefined
-                  }
-                  showSwipeHandle={showSwipeHandle}
-                  drawerDisablePointerDismissal={
-                    resolvedDrawerDisablePointerDismissal
-                  }
-                  sheetDisablePointerDismissal={
-                    resolvedSheetDisablePointerDismissal
-                  }
-                  onOpenChange={controller.onOpenChange}
-                  onOpenChangeComplete={onOpenChangeComplete}
-                  actionsRef={controller.actionsRef}
-                  drawerHandle={drawerHandle}
-                  sheetHandle={sheetHandle}
-                  triggerId={controller.triggerId}
-                  defaultTriggerId={defaultTriggerId}
-                  snapPointsProps={{
-                    ...guardedSnapPointsProps,
-                    snapPoint: drawerControlledSnapPoint,
-                  }}
-                >
-                  {renderedChildren}
-                </ResponsiveAdaptedOverlayRoot>
-              )}
-            </ResponsiveInspectorContext>
-          </ResponsiveInspectorPanelMetaContext>
-        </ResponsiveInspectorSurfaceContext>
+        <ResponsiveInspectorPanelMetaContext value={panelMetaValue}>
+          <ResponsiveInspectorAdaptedTriggerHandleContext
+            value={effectiveAdaptedHandle as ResponsiveOverlayHandle<unknown>}
+          >
+            <ResponsiveInspectorAdaptedRootContext value={adaptedRootValue}>
+              <ResponsiveInspectorContext value={inspectorContextValue}>
+                {renderedChildren}
+              </ResponsiveInspectorContext>
+            </ResponsiveInspectorAdaptedRootContext>
+          </ResponsiveInspectorAdaptedTriggerHandleContext>
+        </ResponsiveInspectorPanelMetaContext>
       </ResponsiveInspectorInternalActionsContext>
     </ResponsiveOverlayProvider>
   )

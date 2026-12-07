@@ -159,15 +159,14 @@ export function getNavbarSafeAreaTokenClasses(
   )
 }
 
+const HORIZONTAL_PILL_BASE_GRID_CLASS =
+  "[:where(&)]:grid-cols-[auto_minmax(0,1fr)_0px_auto]"
+
 const HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES = [
-  "has-[>[data-slot=navbar-accessory][data-placement=leading]]:px-(--navbar-pill-gutter)",
-  "has-[>[data-slot=navbar-accessory][data-placement=leading]]:justify-center",
-  "has-[>[data-slot=navbar-accessory][data-placement=leading]]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
-  "has-[>[data-slot=navbar-accessory][data-placement=leading]]:[--navbar-pill-content-gutter:0px]",
-  "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:px-(--navbar-pill-gutter)",
-  "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:justify-center",
-  "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
-  "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:[--navbar-pill-content-gutter:0px]",
+  "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:px-(--navbar-pill-gutter)",
+  "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:justify-center",
+  "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
+  "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:[--navbar-pill-content-gutter:0px]",
 ].join(" ")
 
 const BOTTOM_MINIMIZED_ACCESSORY_GRID_CLASSES = [
@@ -191,7 +190,7 @@ export function getNavbarTrackLayoutClasses(
       behavior === "static" ? "relative w-full" : "sticky top-0 w-full"
     const gridCols =
       chrome === "pill"
-        ? `grid-cols-[auto_minmax(0,1fr)_0px_auto] ${HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES}`
+        ? `${HORIZONTAL_PILL_BASE_GRID_CLASS} ${HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES}`
         : "grid-cols-[auto_minmax(0,1fr)_0px_auto]"
     if (flow === "overlay") {
       return inNavbarLayout
@@ -211,7 +210,7 @@ export function getNavbarTrackLayoutClasses(
     const gridCols = minimized
       ? `grid-cols-[auto_minmax(0,1fr)_0px_auto] ${BOTTOM_MINIMIZED_ACCESSORY_GRID_CLASSES}`
       : chrome === "pill"
-        ? `grid-cols-[auto_minmax(0,1fr)_0px_auto] ${HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES}`
+        ? `${HORIZONTAL_PILL_BASE_GRID_CLASS} ${HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES}`
         : "grid-cols-[auto_minmax(0,1fr)_0px_auto]"
     return `${pos} grid gap-0 content-end ${gridCols}`
   }

@@ -36,7 +36,6 @@ import {
   ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
-  ResponsiveNonModalSheetContent,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
@@ -433,11 +432,9 @@ function TestOverlayContent({
   }
 
   return (
-    <ResponsiveNonModalSheetContent
-      side={state.resolved.edge}
+    <ResponsiveSheetContentShell
+      edge={state.resolved.edge}
       modal={state.modal}
-      data-surface="sheet"
-      data-edge={state.resolved.edge}
       aria-label={ariaLabel}
       closeIcon={closeIcon}
       warnMissingAccessibleName={warnMissingAccessibleName}
@@ -449,7 +446,7 @@ function TestOverlayContent({
       {showCloseAction ? (
         <SheetClose render={<Button variant="outline" />}>Dismiss</SheetClose>
       ) : null}
-    </ResponsiveNonModalSheetContent>
+    </ResponsiveSheetContentShell>
   )
 }
 
@@ -887,21 +884,31 @@ describe("responsive-overlay runtime", () => {
     )
   })
 
-  it("renders ResponsiveNonModalSheetContent without blocking backdrop when modal=false and delegates to host SheetContent when modal=true", async () => {
+  it("renders stock SheetContent with hidden backdrop via CSS :has(~) for modal=false and modal='trap-focus' and shows backdrop when modal=true", async () => {
     await page.viewport(900, 800)
 
-    function NonModalSheetProbe() {
+    function NonModalSheetProbe({
+      modalMode,
+      disablePointerDismissal = false,
+    }: {
+      readonly modalMode: false | "trap-focus"
+      readonly disablePointerDismissal?: boolean
+    }) {
       const [bgClicks, setBgClicks] = useState(0)
       return (
         <div>
-          <Button type="button" onClick={() => setBgClicks((n) => n + 1)}>
+          <Button
+            type="button"
+            data-testid="sheet-bg-action"
+            onClick={() => setBgClicks((n) => n + 1)}
+          >
             Background action ({bgClicks})
           </Button>
           <TestOverlayHarness
             defaultOpen
             responsive={{ base: "sheet" }}
-            modal={false}
-            disablePointerDismissal
+            modal={modalMode}
+            disablePointerDismissal={disablePointerDismissal}
           >
             <TestOverlayContent
               title="Inspector panel"
@@ -917,16 +924,23 @@ describe("responsive-overlay runtime", () => {
       )
     }
 
-    const nonModalView = await render(<NonModalSheetProbe />)
+    const nonModalView = await render(
+      <NonModalSheetProbe modalMode={false} disablePointerDismissal />,
+    )
     const nonModalSheet = page.getByRole("dialog", { name: "Inspector panel" })
     await expect.element(nonModalSheet).toBeVisible()
     await expect
       .element(nonModalSheet)
       .toHaveAttribute("data-slot", "sheet-content")
     await expect.element(nonModalSheet).toHaveAttribute("data-side", "right")
+    await expect.element(nonModalSheet).toHaveAttribute("data-non-modal", "")
     await expect.element(page.getByTestId("custom-close-icon")).toBeVisible()
     expect(document.querySelector('[data-slot="sheet-close"]')).not.toBeNull()
-    expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
+    const hiddenSheetOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-overlay"]',
+    )
+    expect(hiddenSheetOverlay).not.toBeNull()
+    expect(getComputedStyle(hiddenSheetOverlay!).display).toBe("none")
 
     // Background controls remain interactive while non-modal sheet is open
     await page.getByRole("button", { name: "Background action (0)" }).click()
@@ -943,6 +957,28 @@ describe("responsive-overlay runtime", () => {
     await expect.element(nonModalSheet).not.toBeInTheDocument()
 
     await nonModalView.unmount()
+
+    // modal="trap-focus" hides backdrop via CSS :has(~) AND dismisses on outside press when !disablePointerDismissal
+    const trapFocusView = await render(
+      <NonModalSheetProbe modalMode="trap-focus" />,
+    )
+    const trapFocusSheet = page.getByRole("dialog", { name: "Inspector panel" })
+    await expect.element(trapFocusSheet).toBeVisible()
+    await expect.element(trapFocusSheet).toHaveAttribute("data-non-modal", "")
+    const trapFocusOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-overlay"]',
+    )
+    expect(trapFocusOverlay).not.toBeNull()
+    expect(getComputedStyle(trapFocusOverlay!).display).toBe("none")
+
+    // Under modal="trap-focus", Base UI FloatingFocusManager marks outside nodes aria-hidden
+    // while keeping them pointer-clickable; use testid to simulate a real outside pointer click.
+    await page.getByTestId("sheet-bg-action").click()
+    await expect
+      .element(page.getByRole("button", { name: "Background action (1)" }))
+      .toBeVisible()
+    await expect.element(trapFocusSheet).not.toBeInTheDocument()
+    await trapFocusView.unmount()
 
     // Modal Sheet delegates to unmodified host SheetContent (renders SheetOverlay backdrop) and uses host SheetClose for custom close icons
     const modalView = await render(

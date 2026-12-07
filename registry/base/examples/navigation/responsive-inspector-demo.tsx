@@ -1,6 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
+import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -335,7 +336,7 @@ function InspectorPinnedHeader({ node }: { readonly node: WorkspaceNode }) {
   if (state.isVerticalSnapActive) {
     return (
       <ResponsiveInspectorHeader>
-        <div className="flex items-center justify-between gap-2 text-left">
+        <div className="flex items-center justify-between gap-2 text-start">
           <div className="flex min-w-0 flex-col gap-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <ResponsiveInspectorTitle render={<h4 />}>
@@ -357,7 +358,11 @@ function InspectorPinnedHeader({ node }: { readonly node: WorkspaceNode }) {
             aria-expanded={state.isExpanded}
             onClick={() => actions.cycleSnapPoint()}
           >
-            <span aria-hidden="true">{state.isExpanded ? "↓" : "↑"}</span>{" "}
+            {state.isExpanded ? (
+              <ChevronDownIcon data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <ChevronUpIcon data-icon="inline-start" aria-hidden="true" />
+            )}
             {state.isExpanded ? "Collapse" : "Details"}
           </Button>
         </div>
@@ -473,7 +478,7 @@ function NodeInspectorControls({
               className="flex items-center justify-between gap-2 px-2.5 py-2"
             >
               <span className="min-w-0 truncate text-foreground">
-                <span className="mr-1.5 font-mono text-xs text-muted-foreground">
+                <span className="me-1.5 font-mono text-xs text-muted-foreground">
                   {event.time}
                 </span>
                 {event.message}

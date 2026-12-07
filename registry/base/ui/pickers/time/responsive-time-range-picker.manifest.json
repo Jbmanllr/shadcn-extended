@@ -3,15 +3,15 @@
   "type": "registry:ui",
   "title": "Responsive Time Range Picker",
   "description": "3-Surface responsive Wall Time range picker (CompleteTimeRange | null) adapting across Popover (Native Surface), Drawer, and Sheet via Resolution Cascade with STAGED_ADAPTED_COMMIT_DEFAULTS, PickerTabs, multi-trigger triggerId and finalFocus coordination, duration and Overnight Window (+1d) rules, Sticky Duration, List duration hints, Presets, DurationPreset, Now, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero date-library dependencies.",
-  "dependencies": [],
+  "dependencies": ["@shadcn-extended/time@^0.1.0"],
   "registryDependencies": [
+    "Jbmanllr/shadcn-extended/input-capability-context",
     "Jbmanllr/shadcn-extended/picker-tabs",
     "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/responsive-picker-frame",
     "Jbmanllr/shadcn-extended/responsive-picker-shell",
     "Jbmanllr/shadcn-extended/responsive-popover",
     "Jbmanllr/shadcn-extended/selection-commit",
-    "Jbmanllr/shadcn-extended/time-grid",
     "Jbmanllr/shadcn-extended/time-range-picker-base"
   ],
   "files": [

@@ -27,12 +27,12 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 
-import { DrawerHeader } from "@/components/ui/drawer"
 import {
   ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
-  ResponsiveNonModalSheetContent,
+  ResponsiveSheetContentShell,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
@@ -66,7 +66,6 @@ import {
   type SelectionCommitFooterProps,
 } from "@/components/ui/selection-commit"
 import { Separator } from "@/components/ui/separator"
-import { SheetHeader } from "@/components/ui/sheet"
 import {
   DEFAULT_OPTION_SELECTOR,
   activatePreferredOption,
@@ -79,6 +78,7 @@ import {
   handleRovingKeyDown,
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
+import { isEditableEventTarget } from "@/lib/dom-utils"
 import {
   normalizeSurfaceKind,
   resolveSurfaceEdge,
@@ -129,52 +129,6 @@ const SELECT_FOCUS_STRATEGY = createScrollIntoViewFocusStrategy<HTMLElement>({
 const ITEM_CHECK_ICON = (
   <CheckIcon aria-hidden="true" className="pointer-events-none" />
 )
-
-const EDITABLE_ARIA_ROLES = new Set([
-  "textbox",
-  "combobox",
-  "searchbox",
-  "spinbutton",
-])
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  let node: Element | null =
-    target instanceof Element
-      ? target
-      : target instanceof Node
-        ? target.parentElement
-        : null
-  let contentEditableBlocked = false
-  while (node !== null) {
-    const tagName = node.tagName.toUpperCase()
-    if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
-      return true
-    }
-    const role = node.getAttribute("role")?.trim().toLowerCase()
-    if (role !== undefined && EDITABLE_ARIA_ROLES.has(role)) {
-      return true
-    }
-    if (!contentEditableBlocked) {
-      if (node instanceof HTMLElement && node.isContentEditable) {
-        return true
-      }
-      const contentEditableAttr = node
-        .getAttribute("contenteditable")
-        ?.toLowerCase()
-      if (contentEditableAttr === "false") {
-        contentEditableBlocked = true
-      } else if (
-        contentEditableAttr === "" ||
-        contentEditableAttr === "true" ||
-        contentEditableAttr === "plaintext-only"
-      ) {
-        return true
-      }
-    }
-    node = node.parentElement
-  }
-  return false
-}
 
 export type ResponsiveSelectContentState = Pick<
   SelectPrimitive.Popup.State,
@@ -268,7 +222,7 @@ function AdaptedListbox({
     if (
       !(event.target instanceof Node) ||
       !event.currentTarget.contains(event.target) ||
-      isEditableTarget(event.target)
+      isEditableEventTarget(event.target)
     ) {
       return
     }
@@ -310,7 +264,7 @@ export function ResponsiveSelectContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  alignItemWithTrigger: alignItemWithTriggerProp,
   showCloseButton = true,
   initialFocus: initialFocusProp,
   finalFocus: finalFocusProp,
@@ -467,11 +421,11 @@ export function ResponsiveSelectContent({
         return (
           Array.isArray(current) &&
           current.some((entry) =>
-            itemsMatch(entry, itemValue, select.meta.isItemEqualToValue),
+            itemsMatch(itemValue, entry, select.meta.isItemEqualToValue),
           )
         )
       }
-      return itemsMatch(current, itemValue, select.meta.isItemEqualToValue)
+      return itemsMatch(itemValue, current, select.meta.isItemEqualToValue)
     },
     [
       select.meta.isItemEqualToValue,
@@ -526,6 +480,8 @@ export function ResponsiveSelectContent({
   const mergedAdaptedPopupRef = useMergedRefs<HTMLDivElement>(popupRef, ref)
 
   if (select.state.surface === "select") {
+    const effectiveAlignItemWithTrigger =
+      alignItemWithTriggerProp ?? select.state.mode !== "staged"
     return (
       <ResponsiveSelectContentSlotsContext value={slotsContextValue}>
         <SelectContent
@@ -535,8 +491,10 @@ export function ResponsiveSelectContent({
           sideOffset={sideOffset}
           align={align}
           alignOffset={alignOffset}
-          alignItemWithTrigger={alignItemWithTrigger}
+          alignItemWithTrigger={effectiveAlignItemWithTrigger}
           finalFocus={resolvedFinalFocus}
+          aria-label={ariaLabelProp}
+          aria-labelledby={ariaLabelledByProp}
           onKeyDown={onKeyDownProp}
           data-surface="select"
           data-mode={select.state.mode}
@@ -631,10 +589,10 @@ export function ResponsiveSelectContent({
 
   const edge: EdgeDirection = select.state.edge ?? "right"
   return (
-    <ResponsiveNonModalSheetContent
+    <ResponsiveSheetContentShell
       ref={mergedAdaptedPopupRef}
       render={render}
-      side={edge}
+      edge={edge}
       modal={overlay.state.modal}
       showCloseButton={showCloseButton}
       open={select.state.open}
@@ -645,14 +603,12 @@ export function ResponsiveSelectContent({
       onKeyDown={handlePopupKeyDown}
       {...adaptedAriaProps}
       data-select-content=""
-      data-surface="sheet"
-      data-edge={edge}
       data-mode={select.state.mode}
-      className={cn("max-h-dvh gap-0 overflow-hidden p-0", className)}
+      className={cn("gap-0 overflow-hidden p-0", className)}
       {...props}
     >
       {pickerFrame}
-    </ResponsiveNonModalSheetContent>
+    </ResponsiveSheetContentShell>
   )
 }
 
@@ -949,7 +905,7 @@ function AdaptedSelectItem<Value = unknown>({
         <span
           aria-hidden="true"
           data-slot="select-item-indicator"
-          className="pointer-events-none absolute right-3 flex size-4 items-center justify-center text-foreground"
+          className="pointer-events-none absolute end-3 flex size-4 items-center justify-center text-foreground"
         >
           {ITEM_CHECK_ICON}
         </span>
@@ -980,7 +936,7 @@ function AdaptedSelectItem<Value = unknown>({
         onClick: handleClick,
         onFocus: handleFocus,
         className: cn(
-          "relative flex min-h-12 w-full cursor-default items-center gap-2 rounded-md py-2 pr-9 pl-3 text-sm outline-hidden select-none [contain-intrinsic-size:auto_3rem] [content-visibility:auto] focus-visible:bg-accent focus-visible:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+          "relative flex min-h-12 w-full cursor-default items-center gap-2 rounded-md py-2 ps-3 pe-9 text-sm outline-hidden select-none [contain-intrinsic-size:auto_3rem] [content-visibility:auto] focus-visible:bg-accent focus-visible:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
           highlightItemOnHover && "hover:bg-accent/60",
           className,
         ),
@@ -1091,6 +1047,8 @@ export function ResponsiveSelectSeparator({
 
   return (
     <Separator
+      role="presentation"
+      aria-hidden="true"
       data-slot="select-separator"
       className={cn(
         "pointer-events-none -mx-1 my-1 data-horizontal:w-auto",
@@ -1141,6 +1099,7 @@ export type ResponsiveSelectHeaderProps = ComponentProps<"div">
 
 export function ResponsiveSelectHeader({
   className,
+  children,
   ...props
 }: ResponsiveSelectHeaderProps) {
   const structure = useResponsiveSelectStructure()
@@ -1150,22 +1109,20 @@ export function ResponsiveSelectHeader({
     return null
   }
 
-  const header =
-    structure.surface === "drawer" ? (
-      <DrawerHeader
-        data-surface="drawer"
-        data-edge={structure.edge ?? "bottom"}
-        className={cn("pb-2", className)}
-        {...props}
-      />
-    ) : (
-      <SheetHeader
-        data-surface="sheet"
-        data-edge={structure.edge ?? "right"}
-        className={cn("shrink-0 pe-12", className)}
-        {...props}
-      />
-    )
+  const header = (
+    <ResponsiveAdaptedOverlayHeader
+      surface={structure.surface}
+      edge={structure.edge}
+      className={className}
+      {...props}
+    >
+      {structure.surface === "sheet" ? (
+        <div className="flex flex-col gap-1 pe-8">{children}</div>
+      ) : (
+        children
+      )}
+    </ResponsiveAdaptedOverlayHeader>
+  )
 
   return createPortal(header, slots.headerSlot)
 }
@@ -1275,7 +1232,7 @@ export function ResponsiveSelectItemContent({
     <span
       data-slot="select-item-content"
       className={cn(
-        "flex min-w-0 flex-1 flex-col gap-0.5 text-left whitespace-normal",
+        "flex min-w-0 flex-1 flex-col gap-0.5 text-start whitespace-normal",
         className,
       )}
       {...props}
@@ -1316,10 +1273,45 @@ export function ResponsiveSelectItemDescription({
   )
 }
 
+const TABBABLE_FOOTER_SELECTOR =
+  'button:not([disabled]):not([tabindex="-1"]), [href]:not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])'
+
+const FOOTER_ISOLATED_NAV_KEYS = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+])
+
+function focusPreferredNativeOption(popup: HTMLElement | null): boolean {
+  if (popup === null) {
+    return false
+  }
+  const target =
+    popup.querySelector<HTMLElement>(
+      '[role="option"][tabindex="0"]:not([aria-disabled="true"]):not([data-disabled])',
+    ) ??
+    popup.querySelector<HTMLElement>(
+      '[role="option"][aria-selected="true"]:not([aria-disabled="true"]):not([data-disabled])',
+    ) ??
+    popup.querySelector<HTMLElement>(
+      '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
+    )
+  if (target === null) {
+    return false
+  }
+  target.focus()
+  return true
+}
+
 export type ResponsiveSelectFooterProps = SelectionCommitFooterProps
 
 export function ResponsiveSelectFooter({
   className,
+  onKeyDown,
   ...props
 }: ResponsiveSelectFooterProps) {
   const structure = useResponsiveSelectStructure()
@@ -1329,12 +1321,50 @@ export function ResponsiveSelectFooter({
     return null
   }
 
+  const isNativeSelect = structure.surface === "select"
+  const nativePopup = isNativeSelect ? slots.footerSlot : null
+
+  const handleFooterKeyDown = isNativeSelect
+    ? (event: KeyboardEvent<HTMLDivElement>) => {
+        onKeyDown?.(event)
+        if (event.defaultPrevented || event.key === "Escape") {
+          return
+        }
+        const isPrintableKey =
+          event.key.length === 1 &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey
+        if (FOOTER_ISOLATED_NAV_KEYS.has(event.key) || isPrintableKey) {
+          // Prevent Base UI SelectPopup's useListNavigation / useTypeahead
+          // from intercepting Shift+Tab (closing popup via focus-out) or
+          // arrow/typeahead keys while focus is inside the staged footer.
+          event.stopPropagation()
+        }
+        if (event.key === "Tab" && event.shiftKey) {
+          const tabbables = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>(
+              TABBABLE_FOOTER_SELECTOR,
+            ),
+          )
+          const firstTabbable = tabbables[0] ?? null
+          if (
+            firstTabbable === null ||
+            event.target === firstTabbable ||
+            event.target === event.currentTarget
+          ) {
+            if (focusPreferredNativeOption(nativePopup)) {
+              event.preventDefault()
+            }
+          }
+        }
+      }
+    : onKeyDown
+
   return createPortal(
     <SelectionCommitFooter
-      className={cn(
-        structure.surface === "select" && "sticky bottom-0",
-        className,
-      )}
+      onKeyDown={handleFooterKeyDown}
+      className={cn(isNativeSelect && "sticky bottom-0", className)}
       {...props}
     />,
     slots.footerSlot,

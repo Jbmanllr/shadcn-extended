@@ -33,8 +33,8 @@ import {
   ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
-  useActionSheetDrilldownController,
 } from "@/components/ui/responsive-action-sheet"
+import { useDrilldownController } from "@/components/ui/responsive-drilldown"
 import {
   ResponsiveDropdownMenu,
   ResponsiveDropdownMenuCheckboxItem,
@@ -127,7 +127,7 @@ describe("ActionSheet chrome", () => {
       readonly tick?: number
     }) {
       const [open, setOpen] = useState(true)
-      const drilldown = useActionSheetDrilldownController()
+      const drilldown = useDrilldownController()
 
       return (
         <main data-tick={tick}>
@@ -224,13 +224,13 @@ describe("ActionSheet chrome", () => {
       )!
       await waitForSettledTransform(subPanel)
       const subHeader = subPanel.querySelector<HTMLElement>(
-        '[data-slot="action-sheet-sub-header"]',
+        '[data-drilldown-part="sub-header"]',
       )!
       const subBack = subHeader.querySelector<HTMLElement>(
-        '[data-action-sheet-part="sub-back"]',
+        '[data-drilldown-part="sub-back"]',
       )!
       const subTitle = subHeader.querySelector<HTMLElement>(
-        '[data-action-sheet-part="sub-title"]',
+        '[data-drilldown-part="sub-title"]',
       )!
 
       const sheetRect = sheetContent.getBoundingClientRect()

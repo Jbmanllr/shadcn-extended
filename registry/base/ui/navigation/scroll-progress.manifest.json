@@ -4,7 +4,10 @@
   "title": "Scroll Progress",
   "description": "Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts.",
   "dependencies": ["@base-ui/react", "cn"],
-  "registryDependencies": ["Jbmanllr/shadcn-extended/use-scroll-state"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/use-scroll-state"
+  ],
   "files": [
     {
       "path": "registry/base/ui/navigation/scroll-progress.tsx",

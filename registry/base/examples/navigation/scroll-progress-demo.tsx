@@ -1,6 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
+import { cn } from "cn"
 import { ArrowUpIcon } from "lucide-react"
 
 import {
@@ -74,9 +75,9 @@ export function ScrollProgressDemo() {
             <ScrollProgressRing
               size="sm"
               aria-label="Scroll preview to top"
-              render={<button type="button" onClick={scrollToTop} />}
+              onClick={scrollToTop}
             >
-              <ArrowUpIcon aria-hidden="true" className="size-3.5" />
+              <ArrowUpIcon aria-hidden="true" />
             </ScrollProgressRing>
           </div>
         </div>
@@ -94,11 +95,10 @@ export function ScrollProgressDemo() {
               edge={edge}
               position="static"
               size="sm"
-              className={
-                edge === "left"
-                  ? "absolute inset-y-0 left-0 z-10"
-                  : "absolute inset-y-0 right-0 z-10"
-              }
+              className={cn(
+                "absolute inset-y-0 z-10",
+                edge === "left" ? "left-0" : "right-0",
+              )}
               aria-label="Vertical reading progress"
             />
           ) : null}

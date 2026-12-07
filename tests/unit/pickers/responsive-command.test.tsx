@@ -1,11 +1,12 @@
+import fs from "node:fs"
+import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import * as ResponsiveCommandModule from "@/components/ui/responsive-command"
 import {
   ResponsiveCommand,
-  ResponsiveCommandBreadcrumb,
-  ResponsiveCommandDialog,
-  ResponsiveCommandDialogContent,
+  ResponsiveCommandCollection,
   ResponsiveCommandEmpty,
   ResponsiveCommandFooter,
   ResponsiveCommandGroup,
@@ -13,11 +14,9 @@ import {
   ResponsiveCommandItem,
   ResponsiveCommandList,
   ResponsiveCommandLoading,
-  ResponsiveCommandPage,
-  ResponsiveCommandPageTrigger,
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
-  ResponsiveCommandTrigger,
+  useCommandFilteredItems,
   useResponsiveCommand,
   type ResponsiveCommandContextValue,
 } from "@/components/ui/responsive-command"
@@ -125,7 +124,57 @@ describe("createCommandVisibilityStore", () => {
   })
 })
 
-describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invariants", () => {
+describe("ResponsiveCommand embedded core SSR, isolation, and virtualization", () => {
+  it("keeps embedded responsive-command free of overlay, dialog, engine, shortcut, and breadcrumb dependencies and exports", () => {
+    const manifestPath = path.resolve(
+      process.cwd(),
+      "registry/base/ui/pickers/responsive-command.manifest.json",
+    )
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+      readonly registryDependencies: readonly string[]
+      readonly files: readonly { readonly target?: string }[]
+    }
+
+    const forbiddenDeps = [
+      "responsive-dialog",
+      "responsive-overlay",
+      "responsive-engine",
+      "responsive-picker-frame",
+      "use-input-capability",
+      "keyboard-shortcut-store",
+      "breadcrumb",
+      "button",
+      "dialog",
+      "drawer",
+      "sheet",
+      "command",
+      "selection-commit",
+      "selection-commit-core",
+    ]
+    for (const dep of manifest.registryDependencies) {
+      const normalized = dep.replace(/^Jbmanllr\/shadcn-extended\//, "")
+      expect(
+        forbiddenDeps,
+        `responsive-command must not depend on "${dep}"`,
+      ).not.toContain(normalized)
+    }
+    expect(manifest.files.map((file) => file.target)).toEqual([
+      "@ui/responsive-command-core.tsx",
+      "@ui/responsive-command.tsx",
+    ])
+
+    expect("ResponsiveCommandDialog" in ResponsiveCommandModule).toBe(false)
+    expect("ResponsiveCommandDialogContent" in ResponsiveCommandModule).toBe(
+      false,
+    )
+    expect("ResponsiveCommandTrigger" in ResponsiveCommandModule).toBe(false)
+    expect("ResponsiveCommandPage" in ResponsiveCommandModule).toBe(false)
+    expect("ResponsiveCommandPageTrigger" in ResponsiveCommandModule).toBe(
+      false,
+    )
+    expect("ResponsiveCommandBreadcrumb" in ResponsiveCommandModule).toBe(false)
+  })
+
   it("renders embedded ResponsiveCommand cleanly on the server with Empty/Loading outside listbox and InputGroupInput", () => {
     const html = renderToString(
       <ResponsiveCommand defaultValue="">
@@ -157,6 +206,9 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
 
     expect(html).toContain('data-slot="responsive-command"')
     expect(html).toContain('data-slot="input-group-control"')
+    expect(html).toContain('data-picker-zone="header"')
+    expect(html).toContain('data-picker-zone="body"')
+    expect(html).toContain('data-picker-zone="footer"')
     expect(html).toContain('role="combobox"')
     expect(html).toContain('role="listbox"')
     expect(html).toContain('role="group"')
@@ -168,9 +220,8 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     expect(html).toContain("[@media(any-hover:none)]:hidden")
     expect(html).toContain("[content-visibility:auto]")
     expect(html).toContain("[contain-intrinsic-size:auto_44px]")
-    // Search icon is decorative and hidden from assistive tech.
     expect(html).toContain('aria-hidden="true"')
-    // Live region never uses display:none (`empty:hidden`); collapses visually while staying in the a11y tree.
+
     const emptyElMatch = html.match(
       /<div[^>]*data-slot="responsive-command-empty"[^>]*>/,
     )
@@ -179,109 +230,14 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     expect(emptyElMatch?.[0]).toContain("empty:h-0")
     expect(emptyElMatch?.[0]).toContain("empty:overflow-hidden")
     expect(emptyElMatch?.[0]).toContain("empty:p-0")
-    // Pre-commit SSR must NOT mark list empty or hide groups.
     expect(html).not.toContain('data-empty=""')
 
-    // Empty and Loading must be siblings outside role="listbox".
     const listboxStart = html.indexOf('role="listbox"')
     const emptyStart = html.indexOf('data-slot="responsive-command-empty"')
     const loadingStart = html.indexOf('data-slot="responsive-command-loading"')
     expect(listboxStart).toBeGreaterThan(-1)
     expect(emptyStart).toBeGreaterThan(listboxStart)
     expect(loadingStart).toBeGreaterThan(emptyStart)
-  })
-
-  it("renders ResponsiveCommandBreadcrumb with host Breadcrumb primitives and stock Button controls and supports controlled pages on embedded ResponsiveCommand", () => {
-    const html = renderToString(
-      <ResponsiveCommand pages={["theme", "accent"]}>
-        <ResponsiveCommandInput placeholder="Search..." />
-        <ResponsiveCommandBreadcrumb
-          getPageLabel={(page) =>
-            page === "theme" ? "Theme" : page === "accent" ? "Accent" : page
-          }
-        />
-        <ResponsiveCommandList>
-          <ResponsiveCommandPage>
-            <ResponsiveCommandItem value="root-item">
-              Root Item
-            </ResponsiveCommandItem>
-          </ResponsiveCommandPage>
-          <ResponsiveCommandPage page="accent">
-            <ResponsiveCommandItem value="slate">Slate</ResponsiveCommandItem>
-          </ResponsiveCommandPage>
-        </ResponsiveCommandList>
-      </ResponsiveCommand>,
-    )
-
-    // Controlled pages renders the active sub-page and omits root items.
-    expect(html).toContain("Slate")
-    expect(html).not.toContain("Root Item")
-    // Preserves responsive-command-breadcrumb* data-slot hooks and host Breadcrumb structure.
-    expect(html).toContain('data-slot="responsive-command-breadcrumb"')
-    expect(html).toContain('data-slot="responsive-command-breadcrumb-back"')
-    expect(html).toContain('data-slot="responsive-command-breadcrumb-segment"')
-    expect(html).toContain('data-slot="responsive-command-breadcrumb-current"')
-    expect(html).toContain('data-slot="breadcrumb-list"')
-    expect(html).toContain('data-slot="breadcrumb-item"')
-    expect(html).toContain('data-slot="breadcrumb-separator"')
-    // Separator is a sibling presentation <li> before each breadcrumb item (never nested inside <li>).
-    expect(html).toMatch(
-      /<li[^>]*data-slot="breadcrumb-separator"[^>]*role="presentation"[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/li><li[^>]*data-slot="breadcrumb-item"/,
-    )
-    // Current segment composes host BreadcrumbPage (`role="link"`, `aria-disabled="true"`, `aria-current="page"`).
-    expect(html).toMatch(
-      /<span[^>]*data-slot="responsive-command-breadcrumb-current"[^>]*role="link"[^>]*aria-disabled="true"[^>]*aria-current="page"/,
-    )
-    // Both Back and parent segment buttons use stock shadcn Button (`group/button` + `min-h-11` touch target).
-    expect(html).toContain("group/button")
-    expect(html).toContain('data-icon="inline-start"')
-    expect(html).toContain("min-h-11")
-  })
-
-  it("refocuses inputRef and resets list scroll on popPage and goToPage", () => {
-    let capturedCtx: ResponsiveCommandContextValue | null = null
-    const onPagesChange = vi.fn()
-    const onValueChange = vi.fn()
-
-    function ContextProbe() {
-      capturedCtx = useResponsiveCommand()
-      return null
-    }
-
-    renderToString(
-      <ResponsiveCommand
-        defaultValue="abc"
-        defaultPages={["theme", "accent"]}
-        onPagesChange={onPagesChange}
-        onValueChange={onValueChange}
-      >
-        <ContextProbe />
-      </ResponsiveCommand>,
-    )
-
-    expect(capturedCtx).not.toBeNull()
-    const ctx = capturedCtx!
-    const focus = vi.fn()
-    const fakeInput = { focus } as unknown as HTMLInputElement
-    const fakeList = { scrollTop: 180 } as unknown as HTMLDivElement
-    ctx.meta.inputRef.current = fakeInput
-    ctx.meta.listRef.current = fakeList
-
-    ctx.actions.popPage()
-    expect(onPagesChange).toHaveBeenLastCalledWith(["theme"])
-    expect(onValueChange).toHaveBeenCalledWith(
-      "",
-      expect.objectContaining({ reason: "none" }),
-    )
-    expect(fakeList.scrollTop).toBe(0)
-    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
-
-    fakeList.scrollTop = 95
-    focus.mockClear()
-    ctx.actions.goToPage(-1)
-    expect(onPagesChange).toHaveBeenLastCalledWith([])
-    expect(fakeList.scrollTop).toBe(0)
-    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
   })
 
   it("invokes onValueChange before mutating uncontrolled search and skips state updates when eventDetails.cancel() is called", () => {
@@ -308,8 +264,6 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
 
     ctx.actions.setSearch("blocked")
     ctx.actions.setSearch("blocked")
-    // Because the first call was vetoed, searchRef must stay "initial" so the
-    // second identical attempt is NOT short-circuited as a no-op.
     expect(onValueChange).toHaveBeenCalledTimes(2)
     expect(onValueChange).toHaveBeenLastCalledWith(
       "blocked",
@@ -317,41 +271,7 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     )
   })
 
-  it("keeps controlled pagesRef aligned with pages prop when onPagesChange declines updates (including declined resetPages)", () => {
-    let capturedCtx: ResponsiveCommandContextValue | null = null
-    const declinedUpdates: (readonly string[])[] = []
-
-    function ContextProbe() {
-      capturedCtx = useResponsiveCommand()
-      return null
-    }
-
-    renderToString(
-      <ResponsiveCommand
-        pages={["theme", "accent"]}
-        onPagesChange={(next) => {
-          declinedUpdates.push(next)
-          // Intentionally decline every update without changing `pages` prop
-        }}
-      >
-        <ContextProbe />
-      </ResponsiveCommand>,
-    )
-
-    expect(capturedCtx).not.toBeNull()
-    const ctx = capturedCtx!
-
-    // First resetPages() proposes []; parent declines -> pagesRef must stay ["theme", "accent"]
-    ctx.actions.resetPages()
-    // Second resetPages() must STILL see pagesRef = ["theme", "accent"] and propose [] again
-    ctx.actions.resetPages()
-    // popPage() must STILL see pagesRef = ["theme", "accent"] and propose ["theme"]
-    ctx.actions.popPage()
-
-    expect(declinedUpdates).toEqual([[], [], ["theme"]])
-  })
-
-  it("keeps ResponsiveCommandActionsContext identity stable across renders with fresh inline callbacks", () => {
+  it("exposes ResponsiveCommandActionsContext with resetScroll and setSearch", () => {
     const capturedActions: unknown[] = []
 
     function ActionsProbe() {
@@ -359,10 +279,8 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
       return null
     }
 
-    // Verify stable action identity across two renders by mounting inside a pure harness via state-free check:
-    // Use React's renderToString to verify smoke and verify in browser test across re-renders; here verify useCommandActions returns all stable methods.
     renderToString(
-      <ResponsiveCommand onValueChange={() => {}} onPagesChange={() => {}}>
+      <ResponsiveCommand onValueChange={() => {}}>
         <ActionsProbe />
       </ResponsiveCommand>,
     )
@@ -384,65 +302,129 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     expect(html).not.toContain("[contain-intrinsic-size:auto_44px]")
   })
 
-  it("renders ResponsiveCommandDialog with trigger and nested sub-pages cleanly via renderToString", () => {
-    const html = renderToString(
-      <ResponsiveCommandDialog
-        shortcut="mod+k"
-        responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
+  it("supports generic items/filteredItems/itemToStringValue, ResponsiveCommandCollection, useCommandFilteredItems, and avoids empty deadlock when virtualized", () => {
+    interface CommandAction {
+      readonly id: string
+      readonly label: string
+    }
+    const actions: readonly CommandAction[] = [
+      { id: "deploy", label: "Deploy Production" },
+      { id: "logs", label: "Inspect Logs" },
+      { id: "rollback", label: "Rollback Release" },
+    ]
+
+    let observedFiltered: readonly CommandAction[] = []
+    function FilteredProbe() {
+      observedFiltered = useCommandFilteredItems<CommandAction>()
+      return null
+    }
+
+    const virtualPreMeasureHtml = renderToString(
+      <ResponsiveCommand<CommandAction>
+        virtualized
+        items={actions}
+        itemToStringValue={(item) => item.label}
+        defaultValue="log"
       >
-        <ResponsiveCommandTrigger>Open Command</ResponsiveCommandTrigger>
-        <ResponsiveCommandDialogContent>
-          <ResponsiveCommandInput placeholder="Search commands..." />
-          <ResponsiveCommandBreadcrumb />
-          <ResponsiveCommandList>
-            <ResponsiveCommandPage>
-              <ResponsiveCommandGroup heading="Root">
-                <ResponsiveCommandItem value="profile">
-                  Profile
-                </ResponsiveCommandItem>
-                <ResponsiveCommandPageTrigger page="theme" pageLabel="Theme">
-                  Change Theme
-                </ResponsiveCommandPageTrigger>
-              </ResponsiveCommandGroup>
-            </ResponsiveCommandPage>
-            <ResponsiveCommandPage page="theme">
-              <ResponsiveCommandGroup heading="Theme">
-                <ResponsiveCommandItem value="dark">Dark</ResponsiveCommandItem>
-              </ResponsiveCommandGroup>
-            </ResponsiveCommandPage>
-          </ResponsiveCommandList>
-          <ResponsiveCommandEmpty>No results found.</ResponsiveCommandEmpty>
-          <ResponsiveCommandFooter>
-            <span>Navigate</span>
-          </ResponsiveCommandFooter>
-        </ResponsiveCommandDialogContent>
-      </ResponsiveCommandDialog>,
+        <ResponsiveCommandInput placeholder="Search..." />
+        <FilteredProbe />
+        <ResponsiveCommandList>
+          <div style={{ height: 120 }} />
+        </ResponsiveCommandList>
+        <ResponsiveCommandEmpty>No actions.</ResponsiveCommandEmpty>
+      </ResponsiveCommand>,
     )
 
-    // Default SSR breakpoint is `md`, where `{ base: "drawer", sm: "sheet", lg: "dialog" }` cascades to `"sheet"`.
-    expect(html).toContain('data-slot="sheet-trigger"')
-    expect(html).toContain('data-surface="sheet"')
-    expect(html).toContain('data-edge="right"')
-    expect(html).toContain("Open Command")
+    expect(observedFiltered).toEqual([{ id: "logs", label: "Inspect Logs" }])
+    expect(virtualPreMeasureHtml).toContain('data-virtualized=""')
+    expect(virtualPreMeasureHtml).not.toContain('data-empty=""')
+    expect(virtualPreMeasureHtml).not.toContain("No actions.")
 
-    const defaultHtml = renderToString(
-      <ResponsiveCommandDialog shortcut="mod+k">
-        <ResponsiveCommandTrigger>Open Default</ResponsiveCommandTrigger>
-        <ResponsiveCommandDialogContent>
-          <ResponsiveCommandInput placeholder="Search..." />
-          <ResponsiveCommandList>
-            <ResponsiveCommandItem value="home">Home</ResponsiveCommandItem>
-          </ResponsiveCommandList>
-        </ResponsiveCommandDialogContent>
-      </ResponsiveCommandDialog>,
+    const collectionHtml = renderToString(
+      <ResponsiveCommand<CommandAction>
+        virtualized
+        items={actions}
+        itemToStringValue={(item) => item.label}
+      >
+        <ResponsiveCommandInput placeholder="Search..." />
+        <ResponsiveCommandList>
+          <ResponsiveCommandCollection>
+            {(item: CommandAction, index: number) => (
+              <ResponsiveCommandItem<CommandAction>
+                key={item.id}
+                value={item}
+                index={index}
+              >
+                {item.label}
+              </ResponsiveCommandItem>
+            )}
+          </ResponsiveCommandCollection>
+        </ResponsiveCommandList>
+      </ResponsiveCommand>,
     )
-    expect(defaultHtml).toContain('data-slot="dialog-trigger"')
-    expect(defaultHtml).toContain('data-surface="dialog"')
-    expect(defaultHtml).toContain("Open Default")
+    expect(collectionHtml).toContain("Deploy Production")
+    expect(collectionHtml).toContain("Inspect Logs")
+
+    const emptyItemsHtml = renderToString(
+      <ResponsiveCommand<CommandAction>
+        virtualized
+        items={actions}
+        filteredItems={[]}
+        itemToStringValue={(item) => item.label}
+      >
+        <ResponsiveCommandInput placeholder="Search..." />
+        <ResponsiveCommandList>
+          <div />
+        </ResponsiveCommandList>
+        <ResponsiveCommandEmpty>No matching commands.</ResponsiveCommandEmpty>
+      </ResponsiveCommand>,
+    )
+    expect(emptyItemsHtml).toContain('data-empty=""')
+    expect(emptyItemsHtml).toContain("No matching commands.")
+  })
+
+  it("renders stock Separator with role=presentation, Autocomplete.Status for Empty/Loading, and embedded ResponsiveCommandDemo cleanly", () => {
+    const html = renderToString(
+      <ResponsiveCommand>
+        <ResponsiveCommandInput placeholder="Search..." />
+        <ResponsiveCommandList>
+          <ResponsiveCommandGroup heading="A">
+            <ResponsiveCommandItem value="one">One</ResponsiveCommandItem>
+          </ResponsiveCommandGroup>
+          <ResponsiveCommandSeparator />
+        </ResponsiveCommandList>
+        <ResponsiveCommandEmpty>Nothing found</ResponsiveCommandEmpty>
+        <ResponsiveCommandLoading label="Fetching results">
+          Loading...
+        </ResponsiveCommandLoading>
+      </ResponsiveCommand>,
+    )
+
+    const sepTag =
+      html.match(
+        /<div[^>]*data-slot="responsive-command-separator"[^>]*>/,
+      )?.[0] ?? ""
+    expect(sepTag).toContain('role="presentation"')
+    expect(sepTag).toContain('aria-hidden="true"')
+    expect(sepTag).not.toContain('role="separator"')
+
+    const loadingTag =
+      html.match(
+        /<div[^>]*data-slot="responsive-command-loading"[^>]*>/,
+      )?.[0] ?? ""
+    expect(loadingTag).toContain('role="status"')
+    expect(loadingTag).toContain('aria-live="polite"')
+    expect(loadingTag).toContain('aria-busy="true"')
+    expect(loadingTag).toContain('aria-label="Fetching results"')
 
     const demoHtml = renderToString(<ResponsiveCommandDemo />)
-    expect(demoHtml).toContain("Open Command Palette")
     expect(demoHtml).toContain('data-slot="responsive-command"')
     expect(demoHtml).toContain("Quick Actions")
+    expect(demoHtml).toMatch(
+      /<kbd[^>]*data-slot="responsive-command-shortcut"[^>]*class="[^"]*\bms-auto\b[^"]*"/,
+    )
+    expect(demoHtml).not.toMatch(
+      /<kbd[^>]*data-slot="responsive-command-shortcut"[^>]*class="[^"]*\bml-auto\b[^"]*"/,
+    )
   })
 })

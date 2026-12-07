@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react"
 import { ClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldLabel } from "@/components/ui/field"
 import {
   TimeRangePicker,
   TimeRangePickerContent,
@@ -26,7 +27,7 @@ import {
   TimeRangePickerTrigger,
   TimeRangePickerValue,
 } from "@/components/ui/time-range-picker"
-import type { CompleteTimeRange } from "@/lib/time-grid"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 export function TimeRangePickerDemo() {
   const [slotRange, setSlotRange] = useState<CompleteTimeRange | null>({
@@ -82,21 +83,22 @@ export function TimeRangePickerDemo() {
             required
           >
             <div className="flex flex-wrap items-end gap-2">
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor="time-range-picker-demo-shift"
-                  className="text-xs font-medium text-foreground"
-                >
+              <Field className="w-36">
+                <FieldLabel htmlFor="time-range-picker-demo-shift">
                   Start (24h)
-                </label>
+                </FieldLabel>
                 <TimeRangePickerInput bound="from" containerClassName="w-36" />
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-foreground">
+              </Field>
+              <Field className="w-36">
+                <FieldLabel htmlFor="time-range-picker-demo-shift-end">
                   End (24h)
-                </span>
-                <TimeRangePickerInput bound="to" containerClassName="w-36" />
-              </div>
+                </FieldLabel>
+                <TimeRangePickerInput
+                  bound="to"
+                  id="time-range-picker-demo-shift-end"
+                  containerClassName="w-36"
+                />
+              </Field>
               <TimeRangePickerDuration className="mb-2" />
             </div>
 

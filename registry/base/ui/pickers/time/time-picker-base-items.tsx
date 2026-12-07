@@ -32,6 +32,7 @@ import {
   useTimePickerContainer,
   useTimePickerDisplay,
 } from "@/components/ui/time-picker-base-core"
+import { isRtlElement } from "@/lib/dom-utils"
 import {
   computeCenterScrollTop,
   createActiveOptionStore,
@@ -43,18 +44,20 @@ import {
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import { normalizeSurfaceKind, warnDevOnce } from "@/lib/responsive-engine"
+import { normalizeSurfaceKind, warnDevOnce } from "@/lib/runtime-primitives"
 import {
   SECONDS_PER_DAY,
-  enumerateGridTimes,
   formatTimeValue,
-  isTimeEnabled,
-  nearestEnabledTime,
   parseTimeValue,
   timePartsToSeconds,
-  type TimeGrid,
   type TimeParts,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/format"
+import {
+  enumerateGridTimes,
+  isTimeEnabled,
+  nearestEnabledTime,
+  type TimeGrid,
+} from "@shadcn-extended/time/grid"
 
 // ---------------------------------------------------------------------------
 // Shared Constants, Warnings & Types
@@ -137,9 +140,6 @@ export function getCommonDecoratedProps(
     nextDayAnnouncement: decoration?.nextDayAnnouncement,
   }
 }
-
-const RANGE_MIDDLE_SLOT_CLASS =
-  "border border-primary/30 bg-primary/15 text-foreground hover:bg-primary/20 dark:bg-primary/25 dark:hover:bg-primary/30"
 
 export function useInlinePanelRootId(container: string): string | undefined {
   return usePickerRootIdOwner("panel-option", undefined, container === "inline")
@@ -434,10 +434,12 @@ export function SlotNextDayBadge({
   isNextDay,
   nextDayLabel,
   nextDayAnnouncement,
+  className = "text-xs opacity-80",
 }: {
   readonly isNextDay: boolean
   readonly nextDayLabel: string | undefined
   readonly nextDayAnnouncement: string | undefined
+  readonly className?: string | undefined
 }) {
   if (!isNextDay || nextDayLabel === undefined) {
     return null
@@ -445,13 +447,104 @@ export function SlotNextDayBadge({
   return (
     <>
       {" "}
-      <span className="text-xs opacity-80" aria-hidden="true">
+      <span className={className} aria-hidden="true">
         {nextDayLabel}
       </span>
       {nextDayAnnouncement !== undefined ? (
         <span className="sr-only"> {nextDayAnnouncement}</span>
       ) : null}
     </>
+  )
+}
+
+type TimeSlotButtonViewProps = Omit<
+  ComponentProps<typeof Button>,
+  "value" | "className" | "disabled"
+> &
+  Omit<CommonDecoratedItemProps, "label"> & {
+    readonly slotPrefix: string
+    readonly surface: string
+    readonly bound: "from" | "to" | undefined
+    readonly isActive: boolean
+    readonly isFocusableDisabled: boolean
+    readonly ariaPressed: boolean
+    readonly srOnlySuffix?: string | undefined
+    readonly showBadges?: boolean | undefined
+    readonly className?: string | undefined
+  }
+
+function TimeSlotButtonView({
+  slotPrefix,
+  value,
+  surface,
+  bound,
+  selected,
+  isActive,
+  disabled,
+  isFocusableDisabled,
+  isNonexistent,
+  isRangeStart,
+  isRangeMiddle,
+  isRangeEnd,
+  isNextDay,
+  ariaPressed,
+  nextDayLabel,
+  nextDayAnnouncement,
+  srOnlySuffix,
+  showBadges = true,
+  variant,
+  size = "lg",
+  className,
+  children,
+  ...props
+}: TimeSlotButtonViewProps) {
+  const defaultVariant =
+    selected || isRangeStart || isRangeEnd
+      ? "default"
+      : isRangeMiddle
+        ? "secondary"
+        : "outline"
+
+  return (
+    <Button
+      variant={variant ?? defaultVariant}
+      size={size}
+      disabled={disabled && !isFocusableDisabled}
+      aria-disabled={isFocusableDisabled || isNonexistent ? true : undefined}
+      aria-pressed={ariaPressed}
+      data-slot={`${slotPrefix}-slot`}
+      data-slot-value={value}
+      data-surface={surface}
+      data-bound={bound}
+      data-selected={selected ? "" : undefined}
+      data-highlighted={isActive ? "" : undefined}
+      data-disabled={disabled ? "" : undefined}
+      data-dst-nonexistent={isNonexistent ? "" : undefined}
+      data-range-start={isRangeStart ? "" : undefined}
+      data-range-middle={isRangeMiddle ? "" : undefined}
+      data-range-end={isRangeEnd ? "" : undefined}
+      data-next-day={isNextDay ? "" : undefined}
+      className={cn(
+        "tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
+        isRangeMiddle && "bg-muted text-foreground hover:bg-muted/80",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      {showBadges ? (
+        <>
+          <SlotNextDayBadge
+            isNextDay={isNextDay}
+            nextDayLabel={nextDayLabel}
+            nextDayAnnouncement={nextDayAnnouncement}
+          />
+          {srOnlySuffix !== undefined ? (
+            <span className="sr-only"> ({srOnlySuffix})</span>
+          ) : null}
+        </>
+      ) : null}
+    </Button>
   )
 }
 
@@ -488,59 +581,25 @@ interface GeneratedTimeSlotButtonProps extends CommonDecoratedItemProps {
 
 const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
   id,
-  slotPrefix,
-  bound,
-  value,
   label,
-  disabled,
-  selected,
-  ariaPressed,
-  isNextDay,
-  isNonexistent,
-  isRangeStart,
-  isRangeMiddle,
-  isRangeEnd,
-  srOnlySuffix,
-  nextDayLabel,
-  nextDayAnnouncement,
-  surface,
   disabledBehavior,
   store,
   onPick,
   onFocusSlot,
+  ...slotProps
 }: GeneratedTimeSlotButtonProps) {
+  const { value, disabled } = slotProps
   const isActive = useIsActiveOption(store, id)
   const isFocusableDisabled = disabled && disabledBehavior === "focusable"
-  const isNativeDisabled = disabled && !isFocusableDisabled
-  const canTab = isActive && (!disabled || isFocusableDisabled)
-  const slotVariant =
-    selected || isRangeStart || isRangeEnd
-      ? "default"
-      : isRangeMiddle
-        ? "secondary"
-        : "outline"
 
   return (
-    <Button
+    <TimeSlotButtonView
+      {...slotProps}
       id={id}
       type="button"
-      variant={slotVariant}
-      disabled={isNativeDisabled}
-      aria-disabled={isFocusableDisabled || isNonexistent ? true : undefined}
-      tabIndex={canTab ? 0 : -1}
-      aria-pressed={ariaPressed}
-      data-slot={`${slotPrefix}-slot`}
-      data-slot-value={value}
-      data-surface={surface}
-      data-bound={bound}
-      data-selected={selected ? "" : undefined}
-      data-highlighted={isActive ? "" : undefined}
-      data-disabled={disabled ? "" : undefined}
-      data-dst-nonexistent={isNonexistent ? "" : undefined}
-      data-range-start={isRangeStart ? "" : undefined}
-      data-range-middle={isRangeMiddle ? "" : undefined}
-      data-range-end={isRangeEnd ? "" : undefined}
-      data-next-day={isNextDay ? "" : undefined}
+      isActive={isActive}
+      isFocusableDisabled={isFocusableDisabled}
+      tabIndex={isActive && (!disabled || isFocusableDisabled) ? 0 : -1}
       onFocus={() => {
         if (!disabled || isFocusableDisabled) onFocusSlot(id)
       }}
@@ -557,21 +616,9 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
         }
         onPick(value, id)
       }}
-      className={cn(
-        "min-h-9 tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
-        isRangeMiddle && RANGE_MIDDLE_SLOT_CLASS,
-      )}
     >
       {label}
-      <SlotNextDayBadge
-        isNextDay={isNextDay}
-        nextDayLabel={nextDayLabel}
-        nextDayAnnouncement={nextDayAnnouncement}
-      />
-      {srOnlySuffix !== undefined ? (
-        <span className="sr-only"> ({srOnlySuffix})</span>
-      ) : null}
-    </Button>
+    </TimeSlotButtonView>
   )
 })
 
@@ -600,6 +647,7 @@ export function TimePickerSlotBase({
   id: idProp,
   value,
   variant,
+  size = "lg",
   disabled: disabledProp,
   focusableWhenDisabled: focusableWhenDisabledProp,
   tabIndex: tabIndexProp,
@@ -657,8 +705,8 @@ export function TimePickerSlotBase({
   // Derived disabling never hides; only base-grid disabling respects "hide".
   const isHidden = disabledBehavior === "hide" && baseDisabled
   const isFocusableDisabled =
-    focusableWhenDisabledProp ??
-    (isDisabled && disabledBehavior === "focusable")
+    isDisabled &&
+    (focusableWhenDisabledProp ?? disabledBehavior === "focusable")
 
   const isSelected = decoration?.selected ?? baseSelected
   const isAriaPressed = decoration?.ariaPressed ?? isSelected
@@ -790,59 +838,39 @@ export function TimePickerSlotBase({
     }
   }
 
-  const isNativeDisabled = isDisabled && !isFocusableDisabled
-  const defaultVariant =
-    isSelected || isRangeStart || isRangeEnd
-      ? "default"
-      : isRangeMiddle
-        ? "secondary"
-        : "outline"
-
   return (
-    <Button
+    <TimeSlotButtonView
       id={resolvedId}
-      variant={variant ?? defaultVariant}
-      disabled={isNativeDisabled}
-      aria-disabled={isFocusableDisabled || isNonexistent ? true : undefined}
+      variant={variant}
+      size={size}
+      slotPrefix={slotPrefix}
+      value={canonicalKey}
+      surface={config.surface}
+      bound={config.bound}
+      selected={isSelected}
+      isActive={isActive}
+      disabled={isDisabled}
+      isFocusableDisabled={isFocusableDisabled}
+      isNonexistent={isNonexistent}
+      isRangeStart={isRangeStart}
+      isRangeMiddle={isRangeMiddle}
+      isRangeEnd={isRangeEnd}
+      isNextDay={effectiveNextDay}
+      ariaPressed={isAriaPressed}
+      nextDayLabel={decoration?.nextDayLabel}
+      nextDayAnnouncement={decoration?.nextDayAnnouncement}
+      srOnlySuffix={decoration?.srOnlySuffix}
+      showBadges={children === undefined}
       tabIndex={resolvedTabIndex}
-      aria-pressed={isAriaPressed}
-      data-slot={`${slotPrefix}-slot`}
-      data-slot-value={canonicalKey}
-      data-surface={config.surface}
-      data-bound={config.bound}
-      data-selected={isSelected ? "" : undefined}
-      data-highlighted={isActive ? "" : undefined}
-      data-disabled={isDisabled ? "" : undefined}
-      data-dst-nonexistent={isNonexistent ? "" : undefined}
-      data-range-start={isRangeStart ? "" : undefined}
-      data-range-middle={isRangeMiddle ? "" : undefined}
-      data-range-end={isRangeEnd ? "" : undefined}
-      data-next-day={effectiveNextDay ? "" : undefined}
       onFocus={handleFocus}
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}
       onClick={handleClick}
-      className={cn(
-        "min-h-9 tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
-        isRangeMiddle && RANGE_MIDDLE_SLOT_CLASS,
-        className,
-      )}
+      className={className}
       {...props}
     >
       {defaultLabel}
-      {children === undefined ? (
-        <>
-          <SlotNextDayBadge
-            isNextDay={effectiveNextDay}
-            nextDayLabel={decoration?.nextDayLabel}
-            nextDayAnnouncement={decoration?.nextDayAnnouncement}
-          />
-          {decoration?.srOnlySuffix !== undefined ? (
-            <span className="sr-only"> ({decoration.srOnlySuffix})</span>
-          ) : null}
-        </>
-      ) : null}
-    </Button>
+    </TimeSlotButtonView>
   )
 }
 
@@ -1061,12 +1089,7 @@ export function TimePickerSlotsBase({
         return
       }
       const groupEl = groupRef.current
-      const dir =
-        groupEl !== null &&
-        typeof getComputedStyle === "function" &&
-        getComputedStyle(groupEl).direction === "rtl"
-          ? "rtl"
-          : "ltr"
+      const dir = isRtlElement(groupEl) ? "rtl" : "ltr"
       handleRovingKeyDown<HTMLElement>(event, {
         container: groupEl,
         store,

@@ -6,25 +6,34 @@ import {
   isValidElement,
   use,
   useCallback,
-  useEffect,
-  useMemo,
-  useRef,
   useState,
-  useSyncExternalStore,
   type ComponentProps,
+  type ComponentType,
   type ReactElement,
   type ReactNode,
   type Ref,
-  type RefObject,
 } from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import {
-  Popover,
+  PickerContainerScopeProvider,
+  getPickerShellPartProps,
+  isAriaInvalidActive,
+  useOptionalPickerShellChrome,
+  usePickerContainerScope,
+  usePickerRootIdOwner,
+  usePickerShellChrome,
+  useRegisterPickerOverlayContent,
+  type PickerContainerKind,
+  type PickerShellChromeContextValue,
+  type PickerShellTriggerProps,
+} from "@/components/ui/picker-shell-core"
+import {
   PopoverContent,
   PopoverDescription,
   PopoverHeader,
@@ -32,910 +41,74 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
-  IMMEDIATE_COMMIT_DEFAULTS,
   SelectionCommitApply,
   SelectionCommitCancel,
   SelectionCommitClear,
   SelectionCommitFooter,
-  SelectionCommitProvider,
   SelectionCommitReset,
   areValuesEqual,
-  useSelectionCommit,
   useSelectionCommitContext,
-  useSelectionCommitOpenChangeBridge,
-  type PendingInputController,
   type SelectionCommitActionButtonProps,
   type SelectionCommitFooterProps,
-  type SelectionCommitInput,
-  type SelectionCommitMode,
-  type SelectionCommitOpenChangeDetails,
   type SelectionCommitSelectOptions,
-  type SelectionCommitSurfaceKind,
-  type StagedDismissPolicy,
-  type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
 import {
   useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedFallbackRender,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
 import {
+  NOOP,
   normalizeSurfaceKind,
-  warnDevOnce,
   type EdgeDirection,
-} from "@/lib/responsive-engine"
-
-const NOOP = () => {}
-const RETURN_TRUE = () => true
-const RETURN_FALSE = () => false
-const SUBSCRIBE_NOOP = () => NOOP
-
-interface OverlayContentStore {
-  readonly countRef: RefObject<number>
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getSnapshot: () => boolean
-  readonly getServerSnapshot: () => boolean
-  readonly register: () => () => void
-  readonly markMounted: () => void
-}
-
-function createOverlayContentStore(): OverlayContentStore {
-  const countRef = { current: 0 }
-  let initialized = false
-  const listeners = new Set<() => void>()
-
-  const getSnapshot = () => (initialized ? countRef.current > 0 : true)
-  const notify = () => {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
-
-  return {
-    countRef,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getSnapshot,
-    getServerSnapshot: RETURN_TRUE,
-    register() {
-      const prev = getSnapshot()
-      countRef.current += 1
-      initialized = true
-      if (getSnapshot() !== prev) {
-        notify()
-      }
-      let active = true
-      return () => {
-        if (!active) {
-          return
-        }
-        active = false
-        const prevCleanup = getSnapshot()
-        countRef.current = Math.max(0, countRef.current - 1)
-        if (getSnapshot() !== prevCleanup) {
-          notify()
-        }
-      }
-    },
-    markMounted() {
-      const prev = getSnapshot()
-      initialized = true
-      if (getSnapshot() !== prev) {
-        notify()
-      }
-    },
-  }
-}
-
-interface RootIdStore {
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getOwner: () => symbol | null
-  readonly register: (token: symbol, role: PickerRootIdRole) => () => void
-}
-
-function createRootIdStore(): RootIdStore {
-  let claimants: PickerRootIdClaimant[] = []
-  let seq = 0
-  let owner: symbol | null = null
-  const listeners = new Set<() => void>()
-
-  const syncOwner = () => {
-    const nextOwner = resolvePickerRootIdOwner(claimants)
-    if (nextOwner !== owner) {
-      owner = nextOwner
-      for (const listener of listeners) {
-        listener()
-      }
-    }
-  }
-
-  return {
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getOwner: () => owner,
-    register(token, role) {
-      seq += 1
-      claimants.push({ token, role, order: seq })
-      syncOwner()
-      let active = true
-      return () => {
-        if (!active) {
-          return
-        }
-        active = false
-        claimants = claimants.filter((entry) => entry.token !== token)
-        syncOwner()
-      }
-    },
-  }
-}
+} from "@/lib/runtime-primitives"
 
 const EMPTY_INLINE_RENDER_STATE: Record<string, never> = Object.freeze({})
 
-const warnedMissingOverlayContent = new Set<string>()
-
-export type PickerContainerKind = "external" | "overlay" | "inline"
-
-export type PickerRootIdRole = "external-input" | "trigger" | "panel-option"
-
-export interface PickerRootIdClaimant {
-  readonly token: symbol
-  readonly role: PickerRootIdRole
-  readonly order: number
-}
-
-const ROOT_ID_ROLE_PRIORITY: Readonly<Record<PickerRootIdRole, number>> =
-  Object.freeze({
-    "external-input": 0,
-    trigger: 1,
-    "panel-option": 2,
-  })
+const DEFAULT_TRIGGER_BUTTON_RENDER = <Button variant="outline" />
+const PICKER_TRIGGER_BUTTON_BASE_CLASS =
+  "justify-start font-normal tabular-nums"
+const PICKER_SHELL_CONTENT_BASE_CLASS =
+  "w-auto gap-0 p-0 motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none"
 
 /**
- * Resolves root `id` ownership under the canonical precedence
- * `external-input -> trigger -> first panel-option`.
+ * Merges a static base class string with a Base UI `className` prop without
+ * silently dropping function-form callbacks through `cn()`.
  */
-export function resolvePickerRootIdOwner(
-  claimants: readonly PickerRootIdClaimant[],
-): symbol | null {
-  let winner: PickerRootIdClaimant | null = null
-  for (const c of claimants) {
-    if (
-      winner === null ||
-      ROOT_ID_ROLE_PRIORITY[c.role] < ROOT_ID_ROLE_PRIORITY[winner.role] ||
-      (ROOT_ID_ROLE_PRIORITY[c.role] === ROOT_ID_ROLE_PRIORITY[winner.role] &&
-        c.order < winner.order)
-    ) {
-      winner = c
+export function mergePickerStateClassName<TState>(
+  baseClassName: string,
+  className: string | ((state: TState) => string | undefined) | undefined,
+): string | ((state: TState) => string | undefined) {
+  return typeof className === "function"
+    ? (state) => cn(baseClassName, className(state))
+    : cn(baseClassName, className)
+}
+
+function wrapPopupRenderWithStateClassName<TState>(
+  render: ReactElement | ComponentRenderFn<HTMLProps, TState> | undefined,
+  classNameFn: (state: TState) => string | undefined,
+): ComponentRenderFn<HTMLProps, TState> {
+  return (elementProps, state) => {
+    const mergedClassName = cn(elementProps.className, classNameFn(state))
+    const nextProps: HTMLProps = {
+      ...elementProps,
+      className: mergedClassName,
     }
+    if (typeof render === "function") {
+      return render(nextProps, state)
+    }
+    if (isValidElement<HTMLProps>(render)) {
+      const merged = mergeProps(nextProps, render.props)
+      return cloneElement(render, {
+        ...merged,
+        className: cn(mergedClassName, render.props.className),
+        ref: elementProps.ref,
+      } as HTMLProps)
+    }
+    return <div {...nextProps} />
   }
-  return winner?.token ?? null
 }
-
-export type PickerPresetsLayout = "auto" | "side" | "bottom" | "rail" | "wrap"
-
-export type PickerResolvedPresetsLayout = "side" | "bottom" | "rail" | "wrap"
-
-export type PickerPresetsPopoverPlacement = "side" | "bottom"
-
-export function resolvePickerPresetsLayout(
-  layout: PickerPresetsLayout,
-  popoverPlacement: PickerPresetsPopoverPlacement,
-  surface: string,
-  edge: EdgeDirection | undefined,
-  container?: PickerContainerKind | undefined,
-): PickerResolvedPresetsLayout {
-  if (layout !== "auto") {
-    return layout
-  }
-  const normalizedSurface = normalizeSurfaceKind(surface)
-  if (normalizedSurface === "native") {
-    if (container === "external") {
-      return "wrap"
-    }
-    return popoverPlacement === "bottom" ? "bottom" : "side"
-  }
-  if (
-    normalizedSurface === "drawer" &&
-    (edge === undefined || edge === "bottom" || edge === "top")
-  ) {
-    return "rail"
-  }
-  return "wrap"
-}
-
-export interface PickerAnnouncementState {
-  readonly text: string
-  readonly seq: number
-}
-
-const INITIAL_ANNOUNCEMENT: PickerAnnouncementState = Object.freeze({
-  text: "",
-  seq: 0,
-})
-
-export type PickerShellActionsHandle = PopoverPrimitive.Root.Actions
-
-export interface PickerShellOverlayRenderProps<
-  TDetails extends SelectionCommitOpenChangeDetails =
-    PopoverPrimitive.Root.ChangeEventDetails,
-> {
-  readonly open: boolean
-  readonly onOpenChange: (open: boolean, details: TDetails) => void
-  readonly onOpenChangeComplete: ((open: boolean) => void) | undefined
-  readonly children: ReactNode
-}
-
-export interface PickerShellState {
-  readonly surface: string
-  readonly normalizedSurface: SelectionCommitSurfaceKind
-  readonly edge: EdgeDirection | undefined
-  readonly open: boolean
-  readonly id: string | undefined
-}
-
-export interface PickerShellActions<TValue = unknown> {
-  readonly requestClose: () => void
-  readonly announceValue: (value: TValue) => void
-  readonly announceText: (text: string) => void
-  readonly select: (
-    next: TValue | ((prev: TValue) => TValue),
-    options?: SelectionCommitSelectOptions,
-  ) => void
-  readonly registerPendingInput: (
-    controller: PendingInputController,
-  ) => () => void
-  readonly flushPendingInputs: () => boolean
-  readonly discardPendingInputs: () => void
-  readonly hasDirtyPendingInputs: () => boolean
-  readonly hasRegisteredPendingInputs: () => boolean
-  readonly registerOverlayContent: () => () => void
-  readonly setCommittedValue: (
-    next: TValue | ((prev: TValue) => TValue),
-  ) => void
-}
-
-export interface PickerShellMeta<TValue = unknown> {
-  readonly emptyValue: TValue
-  readonly isValueEqual: (a: TValue, b: TValue) => boolean
-  readonly closeOnSelect: boolean
-  readonly hasLiveRegion: boolean
-  readonly overlayContentCountRef: RefObject<number>
-  readonly overlayContentStore: OverlayContentStore
-  readonly rootIdStore: RootIdStore
-}
-
-export interface PickerShellContextValue<TValue = unknown> {
-  readonly state: PickerShellState
-  readonly actions: PickerShellActions<TValue>
-  readonly meta: PickerShellMeta<TValue>
-  readonly commit: UseSelectionCommitResult<TValue>
-}
-
-export type PickerShellChromeContextValue<TValue = unknown> = Omit<
-  PickerShellContextValue<TValue>,
-  "commit"
->
-const PickerShellContext = createContext<PickerShellContextValue | null>(null)
-const PickerShellChromeContext =
-  createContext<PickerShellChromeContextValue | null>(null)
-const useOptionalPickerShellChrome = <TValue = unknown,>() =>
-  use(PickerShellChromeContext) as PickerShellChromeContextValue<TValue> | null
-
-export function usePickerShellChrome<
-  TValue = unknown,
->(): PickerShellChromeContextValue<TValue> {
-  const context = use(PickerShellChromeContext)
-  if (context === null) {
-    throw new Error("PickerShell parts must be used within a PickerShell root.")
-  }
-  return context as PickerShellChromeContextValue<TValue>
-}
-
-export function usePickerShell<
-  TValue = unknown,
->(): PickerShellContextValue<TValue> {
-  const context = use(PickerShellContext)
-  if (context === null) {
-    throw new Error("PickerShell parts must be used within a PickerShell root.")
-  }
-  return context as PickerShellContextValue<TValue>
-}
-
-export interface PickerContainerScopeContextValue {
-  readonly container: PickerContainerKind
-  readonly isContainerVisible: boolean
-  readonly registerTitle: (id: string) => () => void
-  readonly registerDescription: (id: string) => () => void
-}
-
-const DEFAULT_CONTAINER_SCOPE: PickerContainerScopeContextValue = Object.freeze(
-  {
-    container: "external",
-    isContainerVisible: false,
-    registerTitle: () => NOOP,
-    registerDescription: () => NOOP,
-  },
-)
-
-const PickerContainerScopeContext =
-  createContext<PickerContainerScopeContextValue>(DEFAULT_CONTAINER_SCOPE)
-
-export function usePickerContainerScope(): PickerContainerScopeContextValue {
-  return use(PickerContainerScopeContext)
-}
-
-function useIdStackRegistrar(
-  onChange: ((id: string | undefined) => void) | undefined,
-): (id: string) => () => void {
-  const idsRef = useRef<string[]>([])
-  const cbRef = useRef(onChange)
-  useIsomorphicLayoutEffect(() => {
-    cbRef.current = onChange
-  }, [onChange])
-  return useCallback((id: string) => {
-    idsRef.current.push(id)
-    cbRef.current?.(idsRef.current[idsRef.current.length - 1])
-    return () => {
-      const idx = idsRef.current.lastIndexOf(id)
-      if (idx !== -1) idsRef.current.splice(idx, 1)
-      cbRef.current?.(idsRef.current[idsRef.current.length - 1])
-    }
-  }, [])
-}
-
-/**
- * Provides a scoped `Content` or `Panel` container boundary so `Title` and
- * `Description` IDs wire strictly to their enclosing container and inline
- * `Panel` views know they are visible on mount even when `open === false`.
- */
-export function PickerContainerScopeProvider({
-  container,
-  isVisible,
-  onTitleIdChange,
-  onDescriptionIdChange,
-  children,
-}: {
-  readonly container: PickerContainerKind
-  readonly isVisible: boolean
-  readonly onTitleIdChange?: ((id: string | undefined) => void) | undefined
-  readonly onDescriptionIdChange?:
-    ((id: string | undefined) => void) | undefined
-  readonly children: ReactNode
-}) {
-  const registerTitle = useIdStackRegistrar(onTitleIdChange)
-  const registerDescription = useIdStackRegistrar(onDescriptionIdChange)
-
-  const value = useMemo<PickerContainerScopeContextValue>(
-    () => ({
-      container,
-      isContainerVisible: isVisible,
-      registerTitle,
-      registerDescription,
-    }),
-    [container, isVisible, registerDescription, registerTitle],
-  )
-
-  return (
-    <PickerContainerScopeContext value={value}>
-      {children}
-    </PickerContainerScopeContext>
-  )
-}
-
-function isInsideHiddenTabPanel(el: HTMLElement | null): boolean {
-  const tabPanel = el?.closest<HTMLElement>('[role="tabpanel"]') ?? null
-  return (
-    tabPanel !== null &&
-    (tabPanel.hidden || tabPanel.hasAttribute("data-hidden") || tabPanel.inert)
-  )
-}
-
-/**
- * Fires `onActivate` on mount inside inline `Panel`, on `false -> true` overlay
- * transitions, and (when `elementRef` is provided) whenever a `keepMounted`
- * `[role="tabpanel"]` ancestor or `0px` box becomes visible (zero re-renders).
- */
-export function usePickerContainerActivation(
-  onActivate: () => void,
-  elementRef?: RefObject<HTMLElement | null> | undefined,
-): void {
-  const { isContainerVisible } = usePickerContainerScope()
-  const wasVisibleRef = useRef(false)
-  const onActivateRef = useRef(onActivate)
-  useIsomorphicLayoutEffect(() => {
-    onActivateRef.current = onActivate
-  }, [onActivate])
-
-  useIsomorphicLayoutEffect(() => {
-    if (isContainerVisible && !wasVisibleRef.current) {
-      wasVisibleRef.current = true
-      if (!isInsideHiddenTabPanel(elementRef?.current ?? null))
-        onActivateRef.current()
-    } else if (!isContainerVisible) {
-      wasVisibleRef.current = false
-    }
-  }, [elementRef, isContainerVisible])
-
-  useEffect(() => {
-    const el = isContainerVisible ? (elementRef?.current ?? null) : null
-    if (el === null) return
-    const tabPanel = el.closest<HTMLElement>('[role="tabpanel"]')
-    let wasTabHidden = isInsideHiddenTabPanel(el)
-    let prevHeight = el.getBoundingClientRect().height
-
-    const fireIfRevealed = () => {
-      if (isInsideHiddenTabPanel(el)) {
-        wasTabHidden = true
-        prevHeight = 0
-        return
-      }
-      const nextHeight = el.getBoundingClientRect().height
-      const revealed = wasTabHidden || (prevHeight === 0 && nextHeight > 0)
-      wasTabHidden = false
-      prevHeight = nextHeight
-      if (revealed) onActivateRef.current()
-    }
-
-    const mo =
-      tabPanel !== null && typeof MutationObserver !== "undefined"
-        ? new MutationObserver(fireIfRevealed)
-        : null
-    mo?.observe(tabPanel!, {
-      attributes: true,
-      attributeFilter: ["hidden", "data-hidden", "inert"],
-    })
-    const ro =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(fireIfRevealed)
-        : null
-    ro?.observe(el)
-    return () => {
-      mo?.disconnect()
-      ro?.disconnect()
-    }
-  }, [elementRef, isContainerVisible])
-}
-
-/**
- * Coordinates root `id` ownership across `external-input -> trigger -> first
- * panel-option` without duplicating DOM IDs or invalidating the parent shell.
- */
-export function usePickerRootIdOwner(
-  role: PickerRootIdRole,
-  explicitId?: string | undefined,
-  enabled = true,
-): string | undefined {
-  const shell = useOptionalPickerShellChrome()
-  const rootId = shell?.state.id
-  const rootIdStore = shell?.meta.rootIdStore
-  const [token] = useState(() => Symbol(role))
-
-  const shouldClaim =
-    enabled &&
-    explicitId === undefined &&
-    rootId !== undefined &&
-    rootIdStore !== undefined
-
-  useIsomorphicLayoutEffect(() => {
-    if (!shouldClaim) {
-      return
-    }
-    return rootIdStore.register(token, role)
-  }, [role, rootIdStore, shouldClaim, token])
-
-  const isOwner = useSyncExternalStore(
-    rootIdStore !== undefined ? rootIdStore.subscribe : SUBSCRIBE_NOOP,
-    () =>
-      rootIdStore !== undefined ? rootIdStore.getOwner() === token : false,
-    RETURN_FALSE,
-  )
-
-  if (explicitId !== undefined) {
-    return explicitId
-  }
-  return shouldClaim && isOwner ? rootId : undefined
-}
-
-/**
- * Registers a mounted overlay `*Content` with `PickerShell` so external
- * `*Input` triggers know whether an overlay surface exists.
- */
-export function useRegisterPickerOverlayContent(): void {
-  const shell = useOptionalPickerShellChrome()
-  const registerOverlayContent = shell?.actions.registerOverlayContent
-
-  useIsomorphicLayoutEffect(() => {
-    if (registerOverlayContent === undefined) {
-      return
-    }
-    return registerOverlayContent()
-  }, [registerOverlayContent])
-}
-
-/**
- * Subscribes strictly to whether an overlay `*Content` is mounted under the
- * enclosing `PickerShell`, synchronized before paint via `useSyncExternalStore`.
- */
-export function usePickerHasOverlayContent(): boolean {
-  const shell = useOptionalPickerShellChrome()
-  const store = shell?.meta.overlayContentStore
-
-  return useSyncExternalStore(
-    store !== undefined ? store.subscribe : SUBSCRIBE_NOOP,
-    store !== undefined ? store.getSnapshot : RETURN_TRUE,
-    store !== undefined ? store.getServerSnapshot : RETURN_TRUE,
-  )
-}
-
-/**
- * Guard #2 for inline `Panel` setups: auto-hides an external `*Input` clock
- * trigger before first paint and emits a single `warnDevOnce` warning when no
- * `*Content` overlay is mounted under the enclosing `PickerShell`.
- */
-export function usePickerExternalInputTriggerGuard({
-  componentName,
-  enabled = true,
-}: {
-  readonly componentName: string
-  readonly enabled?: boolean | undefined
-}): boolean {
-  const shell = useOptionalPickerShellChrome()
-  const hasOverlayContent = usePickerHasOverlayContent()
-  const overlayContentCountRef = shell?.meta.overlayContentCountRef
-
-  useEffect(() => {
-    if (
-      !enabled ||
-      overlayContentCountRef === undefined ||
-      overlayContentCountRef.current > 0
-    ) {
-      return
-    }
-    warnDevOnce(
-      warnedMissingOverlayContent,
-      `${componentName}:external-input-without-content`,
-      `[shadcn-extended] ${componentName} rendered an external Input with a trigger but no mounted Content overlay. The trigger button has been hidden automatically.`,
-    )
-  }, [componentName, enabled, overlayContentCountRef, hasOverlayContent])
-
-  return enabled && hasOverlayContent
-}
-
-export interface PickerShellProps<
-  TValue,
-  TDetails extends SelectionCommitOpenChangeDetails =
-    PopoverPrimitive.Root.ChangeEventDetails,
-> {
-  readonly id?: string | undefined
-  readonly surface?: string | undefined
-  readonly edge?: EdgeDirection | undefined
-  readonly value?: TValue | undefined
-  readonly defaultValue?: TValue | undefined
-  readonly resetValue?: TValue | undefined
-  readonly isControlled?: boolean | undefined
-  readonly emptyValue: TValue
-  readonly onValueChange?: ((value: TValue) => boolean | void) | undefined
-  readonly open?: boolean | undefined
-  readonly defaultOpen?: boolean | undefined
-  readonly onOpenChange?:
-    ((open: boolean, details: TDetails) => void) | undefined
-  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
-  readonly preventOpen?: boolean | undefined
-  readonly onAfterOpenChange?:
-    ((open: boolean, details: TDetails) => void) | undefined
-  readonly actionsRef?: RefObject<PickerShellActionsHandle | null> | undefined
-  readonly modal?: PopoverPrimitive.Root.Props["modal"]
-  readonly triggerId?: string | null | undefined
-  readonly defaultTriggerId?: string | null | undefined
-  readonly commitMode?: SelectionCommitInput | undefined
-  readonly defaultCommitMode?:
-    | SelectionCommitMode
-    | Readonly<Record<SelectionCommitSurfaceKind, SelectionCommitMode>>
-    | undefined
-  readonly dismissPolicy?: StagedDismissPolicy | undefined
-  readonly isEqual?: ((a: TValue, b: TValue) => boolean) | undefined
-  readonly isEmpty?: ((value: TValue) => boolean) | undefined
-  readonly isDraftValid?: ((value: TValue) => boolean) | undefined
-  readonly canClear?: boolean | undefined
-  readonly closeOnCommit?: boolean | undefined
-  readonly closeOnSelect?: boolean | undefined
-  readonly onCancel?:
-    | ((draft: TValue, details?: SelectionCommitOpenChangeDetails) => void)
-    | undefined
-  readonly onDirtyDismissAttempt?:
-    ((details: SelectionCommitOpenChangeDetails) => void) | undefined
-  readonly getSelectionAnnouncement?: ((value: TValue) => string) | undefined
-  readonly enableLiveRegion?: boolean | undefined
-  readonly liveRegionDataSlot?: string | undefined
-  readonly renderOverlay?:
-    ((props: PickerShellOverlayRenderProps<TDetails>) => ReactNode) | undefined
-  readonly children?: ReactNode | undefined
-}
-
-export function PickerShell<
-  TValue,
-  TDetails extends SelectionCommitOpenChangeDetails =
-    PopoverPrimitive.Root.ChangeEventDetails,
->({
-  id,
-  surface = "popover",
-  edge,
-  value,
-  defaultValue,
-  resetValue,
-  isControlled,
-  emptyValue,
-  onValueChange,
-  open: openProp,
-  defaultOpen = false,
-  onOpenChange,
-  onOpenChangeComplete,
-  preventOpen = false,
-  onAfterOpenChange,
-  actionsRef,
-  modal,
-  triggerId,
-  defaultTriggerId,
-  commitMode,
-  defaultCommitMode = IMMEDIATE_COMMIT_DEFAULTS,
-  dismissPolicy = "discard",
-  isEqual = areValuesEqual,
-  isEmpty,
-  isDraftValid,
-  canClear,
-  closeOnCommit = true,
-  closeOnSelect = true,
-  onCancel,
-  onDirtyDismissAttempt,
-  getSelectionAnnouncement,
-  enableLiveRegion = false,
-  liveRegionDataSlot = "picker-live-region",
-  renderOverlay,
-  children,
-}: PickerShellProps<TValue, TDetails>) {
-  const normalizedSurface = normalizeSurfaceKind(surface)
-  const isOpenControlled = openProp !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
-  const open = isOpenControlled ? openProp : uncontrolledOpen
-  const openRef = useRef(open)
-
-  const internalActionsRef = useRef<PickerShellActionsHandle | null>(null)
-  const effectiveActionsRef = actionsRef ?? internalActionsRef
-
-  const [announcement, setAnnouncement] =
-    useState<PickerAnnouncementState>(INITIAL_ANNOUNCEMENT)
-  const hasLiveRegion =
-    getSelectionAnnouncement !== undefined || enableLiveRegion
-
-  const [overlayContentStore] = useState(createOverlayContentStore)
-  const [rootIdStore] = useState(createRootIdStore)
-
-  useIsomorphicLayoutEffect(() => {
-    openRef.current = open
-  }, [open])
-
-  useIsomorphicLayoutEffect(() => {
-    overlayContentStore.markMounted()
-  }, [overlayContentStore])
-
-  const registerOverlayContent = overlayContentStore.register
-
-  const getSelectionAnnouncementRef = useRef(getSelectionAnnouncement)
-  useIsomorphicLayoutEffect(() => {
-    getSelectionAnnouncementRef.current = getSelectionAnnouncement
-  }, [getSelectionAnnouncement])
-
-  const announceText = useCallback((nextText: string) => {
-    setAnnouncement((prev) => ({ text: nextText, seq: prev.seq + 1 }))
-  }, [])
-
-  const announceValue = useCallback((nextValue: TValue) => {
-    const formatter = getSelectionAnnouncementRef.current
-    if (formatter === undefined) return
-    const nextText = formatter(nextValue)
-    setAnnouncement((prev) => ({ text: nextText, seq: prev.seq + 1 }))
-  }, [])
-
-  // Guard #1: `requestClose` is a strict no-op when already closed (`open === false`),
-  // preventing inline Panels from firing spurious overlay close transitions.
-  const requestClose = useCallback(() => {
-    if (!openRef.current) {
-      return
-    }
-    if (effectiveActionsRef.current !== null) {
-      effectiveActionsRef.current.close()
-      return
-    }
-    if (!isOpenControlled) {
-      openRef.current = false
-      setUncontrolledOpen(false)
-    }
-  }, [effectiveActionsRef, isOpenControlled])
-
-  const handleAfterOpenChange = useCallback(
-    (nextOpen: boolean, details: TDetails) => {
-      if (!isOpenControlled) {
-        openRef.current = nextOpen
-        setUncontrolledOpen(nextOpen)
-      }
-      onAfterOpenChange?.(nextOpen, details)
-    },
-    [isOpenControlled, onAfterOpenChange],
-  )
-
-  const { onOverlayOpenChange, bindCommitOpenChange } =
-    useSelectionCommitOpenChangeBridge<TDetails>({
-      onOpenChange,
-      preventOpen,
-      onAfterOpenChange: handleAfterOpenChange,
-    })
-
-  const commit = useSelectionCommit<TValue>({
-    value,
-    defaultValue,
-    resetValue,
-    isControlled,
-    emptyValue,
-    onValueChange,
-    open,
-    isOpenControlled,
-    surface,
-    edge,
-    commitMode,
-    defaultCommitMode,
-    dismissPolicy,
-    isEqual,
-    isEmpty,
-    isDraftValid,
-    canClear,
-    closeOnCommit,
-    closeOnImmediateSelect: closeOnSelect,
-    requestClose,
-    onCancel,
-    onDirtyDismissAttempt,
-  })
-
-  useIsomorphicLayoutEffect(() => {
-    bindCommitOpenChange(commit.handleOpenChange)
-  }, [bindCommitOpenChange, commit.handleOpenChange])
-
-  const shellState = useMemo<PickerShellState>(
-    () => ({
-      surface,
-      normalizedSurface,
-      edge,
-      open,
-      id,
-    }),
-    [edge, id, normalizedSurface, open, surface],
-  )
-
-  const shellActions = useMemo<PickerShellActions<TValue>>(
-    () => ({
-      requestClose,
-      announceValue,
-      announceText,
-      select: commit.actions.select,
-      registerPendingInput: commit.registerPendingInput,
-      flushPendingInputs: commit.flushPendingInputs,
-      discardPendingInputs: commit.discardPendingInputs,
-      hasDirtyPendingInputs: commit.hasDirtyPendingInputs,
-      hasRegisteredPendingInputs: commit.hasRegisteredPendingInputs,
-      registerOverlayContent,
-      setCommittedValue: commit.setCommittedValue,
-    }),
-    [
-      announceText,
-      announceValue,
-      commit.actions.select,
-      commit.discardPendingInputs,
-      commit.flushPendingInputs,
-      commit.hasDirtyPendingInputs,
-      commit.hasRegisteredPendingInputs,
-      commit.registerPendingInput,
-      commit.setCommittedValue,
-      registerOverlayContent,
-      requestClose,
-    ],
-  )
-
-  const shellMeta = useMemo<PickerShellMeta<TValue>>(
-    () => ({
-      emptyValue,
-      isValueEqual: isEqual,
-      closeOnSelect,
-      hasLiveRegion,
-      overlayContentCountRef: overlayContentStore.countRef,
-      overlayContentStore,
-      rootIdStore,
-    }),
-    [
-      closeOnSelect,
-      emptyValue,
-      hasLiveRegion,
-      isEqual,
-      overlayContentStore,
-      rootIdStore,
-    ],
-  )
-
-  const shellChromeValue = useMemo<PickerShellChromeContextValue<TValue>>(
-    () => ({ state: shellState, actions: shellActions, meta: shellMeta }),
-    [shellActions, shellMeta, shellState],
-  )
-  const shellContextValue = useMemo<PickerShellContextValue<TValue>>(
-    () => ({ ...shellChromeValue, commit }),
-    [commit, shellChromeValue],
-  )
-
-  const handlePopoverOpenChange = useCallback(
-    (nextOpen: boolean, details: PopoverPrimitive.Root.ChangeEventDetails) => {
-      onOverlayOpenChange(nextOpen, details as unknown as TDetails)
-    },
-    [onOverlayOpenChange],
-  )
-
-  const overlayTree =
-    renderOverlay !== undefined ? (
-      renderOverlay({
-        open,
-        onOpenChange: onOverlayOpenChange,
-        onOpenChangeComplete,
-        children,
-      })
-    ) : (
-      <Popover
-        open={open}
-        onOpenChange={handlePopoverOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={effectiveActionsRef}
-        modal={modal}
-        triggerId={triggerId}
-        defaultTriggerId={defaultTriggerId}
-      >
-        {children}
-      </Popover>
-    )
-
-  return (
-    <SelectionCommitProvider
-      value={commit.contextValue}
-      inputGuard={commit.inputGuard}
-    >
-      <PickerShellChromeContext
-        value={shellChromeValue as PickerShellChromeContextValue}
-      >
-        <PickerShellContext
-          value={shellContextValue as PickerShellContextValue}
-        >
-          {overlayTree}
-          {hasLiveRegion ? (
-            <div
-              data-slot={liveRegionDataSlot}
-              data-announcement-seq={announcement.seq}
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              className="sr-only"
-            >
-              <span key={announcement.seq}>{announcement.text}</span>
-            </div>
-          ) : null}
-        </PickerShellContext>
-      </PickerShellChromeContext>
-    </SelectionCommitProvider>
-  )
-}
-
-export type PickerShellTriggerProps = PopoverPrimitive.Trigger.Props
 
 export function PickerShellTrigger({
   id: idProp,
@@ -951,12 +124,66 @@ export function PickerShellTrigger({
   )
 }
 
+export interface PickerTriggerButtonProps extends PickerShellTriggerProps {
+  readonly skipFocusRegistration?: boolean | undefined
+}
+
+export function PickerTriggerButton({
+  skipFocusRegistration = false,
+  render,
+  nativeButton,
+  disabled: disabledProp,
+  "aria-invalid": ariaInvalidProp,
+  className,
+  ref,
+  ...props
+}: PickerTriggerButtonProps) {
+  const { family } = usePickerShellChrome()
+  const TriggerComponent = family?.triggerAdapter ?? PickerShellTrigger
+  const registerFocusTarget = family?.registerFocusTarget
+
+  const registerTriggerRef = useCallback(
+    (node: HTMLElement | null) =>
+      skipFocusRegistration || registerFocusTarget === undefined
+        ? NOOP
+        : registerFocusTarget("trigger", node),
+    [registerFocusTarget, skipFocusRegistration],
+  )
+  const mergedRef = useMergedRefs(registerTriggerRef, ref)
+
+  const resolvedDisabled = disabledProp ?? family?.disabled
+  const resolvedAriaInvalid =
+    ariaInvalidProp ??
+    (isAriaInvalidActive(family?.ariaInvalid) ? true : undefined)
+  const isInvalid = isAriaInvalidActive(resolvedAriaInvalid)
+
+  return (
+    <TriggerComponent
+      ref={mergedRef}
+      {...getPickerShellPartProps(family, "trigger")}
+      data-readonly={family?.readOnly ? "" : undefined}
+      data-invalid={isInvalid ? "" : undefined}
+      disabled={resolvedDisabled}
+      aria-invalid={resolvedAriaInvalid}
+      render={render ?? DEFAULT_TRIGGER_BUTTON_RENDER}
+      nativeButton={nativeButton ?? (render === undefined ? true : undefined)}
+      className={mergePickerStateClassName(
+        PICKER_TRIGGER_BUTTON_BASE_CLASS,
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
 export type PickerShellContentProps = ComponentProps<typeof PopoverContent>
 
 export function PickerShellContent({
   align = "start",
   sideOffset = 4,
   className,
+  render,
+  ref,
   children,
   ...props
 }: PickerShellContentProps) {
@@ -965,14 +192,29 @@ export function PickerShellContent({
     throw new Error("PickerShell parts must be used within a PickerShell root.")
   useRegisterPickerOverlayContent()
 
+  const isFnClassName = typeof className === "function"
+  const renderElementRef =
+    isFnClassName &&
+    isValidElement<{ readonly ref?: Ref<HTMLDivElement> | undefined }>(render)
+      ? render.props.ref
+      : undefined
+  const mergedRef = useMergedRefs(ref, renderElementRef)
+  const resolvedRender = isFnClassName
+    ? wrapPopupRenderWithStateClassName(render, className)
+    : render
+  const resolvedClassName = isFnClassName
+    ? PICKER_SHELL_CONTENT_BASE_CLASS
+    : cn(PICKER_SHELL_CONTENT_BASE_CLASS, className)
+
   return (
     <PopoverContent
+      ref={mergedRef}
+      {...getPickerShellPartProps(chrome.family, "content")}
+      data-surface={chrome.state.surface}
       align={align}
       sideOffset={sideOffset}
-      className={cn(
-        "w-auto p-0 motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
-        className,
-      )}
+      className={resolvedClassName}
+      render={resolvedRender}
       {...props}
     >
       <PickerContainerScopeProvider
@@ -990,15 +232,26 @@ export interface PickerShellPanelProps extends ComponentProps<"div"> {
 }
 
 export function PickerShellPanel({
-  dataSlot = "picker-panel",
+  dataSlot,
   role = "group",
   "aria-labelledby": ariaLabelledByProp,
   "aria-describedby": ariaDescribedByProp,
   className,
   children,
+  ref,
   ...props
 }: PickerShellPanelProps) {
   const shell = useOptionalPickerShellChrome()
+  const family = shell?.family
+  const registerFocusTarget = family?.registerFocusTarget
+  const registerPanelRef = useCallback(
+    (node: HTMLDivElement | null) =>
+      registerFocusTarget !== undefined
+        ? registerFocusTarget("panel", node)
+        : NOOP,
+    [registerFocusTarget],
+  )
+  const mergedRef = useMergedRefs(registerPanelRef, ref)
   const [titleId, setTitleId] = useState<string | undefined>(undefined)
   const [descriptionId, setDescriptionId] = useState<string | undefined>(
     undefined,
@@ -1008,6 +261,9 @@ export function PickerShellPanel({
   const effectiveRole = role === "region" ? "group" : role
   const effectiveAriaLabelledBy = ariaLabelledByProp ?? titleId
   const effectiveAriaDescribedBy = ariaDescribedByProp ?? descriptionId
+  const resolvedDataSlot =
+    dataSlot ??
+    (family !== undefined ? `${family.slotPrefix}-panel` : "picker-panel")
 
   return (
     <PickerContainerScopeProvider
@@ -1017,8 +273,12 @@ export function PickerShellPanel({
       onDescriptionIdChange={setDescriptionId}
     >
       <div
-        data-slot={dataSlot}
+        ref={mergedRef}
+        data-slot={resolvedDataSlot}
         data-surface={shell?.state.surface ?? "native"}
+        data-readonly={family?.readOnly ? "" : undefined}
+        data-disabled={family?.disabled ? "" : undefined}
+        data-invalid={isAriaInvalidActive(family?.ariaInvalid) ? "" : undefined}
         role={effectiveRole}
         {...(effectiveAriaLabelledBy !== undefined
           ? { "aria-labelledby": effectiveAriaLabelledBy }
@@ -1043,18 +303,24 @@ export interface PickerShellHeaderProps extends ComponentProps<"div"> {
 }
 
 export function PickerShellHeader({
-  dataSlot = "picker-header",
+  dataSlot,
   className,
   ...props
 }: PickerShellHeaderProps) {
+  const family = useOptionalPickerShellChrome()?.family
   const { container } = usePickerContainerScope()
+  const partProps = getPickerShellPartProps(family, "header")
+  const resolvedDataSlot =
+    dataSlot ??
+    (family !== undefined ? `${family.slotPrefix}-header` : "picker-header")
 
   if (container === "inline") {
     return (
       <div
-        data-slot={dataSlot}
+        data-slot={resolvedDataSlot}
+        {...partProps}
         className={cn(
-          "flex shrink-0 flex-col gap-0.5 border-b border-border px-3 py-2.5 text-sm",
+          "col-span-full flex shrink-0 flex-col gap-0.5 border-b border-border px-3 py-2.5 text-sm",
           className,
         )}
         {...props}
@@ -1064,13 +330,17 @@ export function PickerShellHeader({
 
   return (
     <PopoverHeader
-      className={cn("border-b border-border px-3 py-2.5", className)}
+      {...partProps}
+      className={cn(
+        "col-span-full border-b border-border px-3 py-2.5",
+        className,
+      )}
       {...props}
     />
   )
 }
 
-export function preventPendingInputBlurMouseDown(
+function preventPendingInputBlurMouseDown(
   event: {
     readonly defaultPrevented: boolean
     readonly button: number
@@ -1115,24 +385,11 @@ export function useSyncedBaseUiElementProps<
     ref,
   })
 
-  let effectiveRender: TRender = render as TRender
-  if (syncedId !== fallbackId) {
-    if (typeof render === "function") {
-      effectiveRender = ((
-        renderProps: Record<string, unknown>,
-        state: unknown,
-      ) =>
-        (render as (p: Record<string, unknown>, s: unknown) => ReactNode)(
-          { ...renderProps, id: fallbackId },
-          state,
-        )) as TRender
-    } else if (isValidElement(render)) {
-      effectiveRender = cloneElement(
-        render as ReactElement<{ readonly id?: string | undefined }>,
-        { id: fallbackId },
-      ) as TRender
-    }
-  }
+  const effectiveRender = useSyncedFallbackRender(
+    render as TRender,
+    fallbackId,
+    syncedId,
+  )
 
   return {
     fallbackId,
@@ -1151,92 +408,6 @@ export interface PickerShellTitleProps extends Omit<
   readonly dataSlot?: string | undefined
 }
 
-function PickerShellInlineTitle({
-  id,
-  dataSlot,
-  className,
-  style,
-  render,
-  ref,
-  ...props
-}: PickerShellTitleProps & { readonly id: string }) {
-  const resolvedStyle =
-    typeof style === "function" ? style(EMPTY_INLINE_RENDER_STATE) : style
-
-  return useRender({
-    defaultTagName: "h2",
-    render,
-    ref,
-    state: EMPTY_INLINE_RENDER_STATE,
-    props: {
-      "data-slot": dataSlot ?? "picker-title",
-      ...mergeProps<"h2">(
-        {
-          id,
-          className: cn("font-medium", className),
-          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
-        },
-        props,
-      ),
-    },
-  })
-}
-
-export function PickerShellTitle({
-  id: idProp,
-  dataSlot,
-  className,
-  render,
-  ref,
-  ...props
-}: PickerShellTitleProps) {
-  const { container, registerTitle } = usePickerContainerScope()
-  const {
-    fallbackId,
-    syncedId,
-    resolvedId,
-    render: effectiveRender,
-    ref: mergedRef,
-  } = useSyncedBaseUiElementProps<
-    HTMLHeadingElement,
-    PickerShellTitleProps["render"]
-  >({
-    render,
-    id: idProp,
-    ref,
-  })
-
-  useIsomorphicLayoutEffect(() => {
-    if (container !== "inline") {
-      return
-    }
-    return registerTitle(syncedId)
-  }, [container, registerTitle, syncedId])
-
-  if (container === "inline") {
-    return (
-      <PickerShellInlineTitle
-        ref={mergedRef}
-        id={fallbackId}
-        dataSlot={dataSlot}
-        className={className}
-        render={render}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <PopoverTitle
-      ref={mergedRef}
-      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
-      className={className}
-      render={effectiveRender}
-      {...props}
-    />
-  )
-}
-
 export interface PickerShellDescriptionProps extends Omit<
   PopoverPrimitive.Description.Props,
   "className"
@@ -1245,88 +416,137 @@ export interface PickerShellDescriptionProps extends Omit<
   readonly dataSlot?: string | undefined
 }
 
-function PickerShellInlineDescription({
+function PickerShellInlineText({
+  tag,
+  baseClassName,
   id,
+  dataSlot,
+  partProps,
+  className,
+  style,
+  render,
+  ref,
+  ...props
+}: Record<string, unknown> & {
+  readonly tag: "h2" | "p"
+  readonly baseClassName: string
+  readonly id: string
+  readonly dataSlot: string
+  readonly partProps: Readonly<Record<string, string>> | undefined
+  readonly className?: string | undefined
+  readonly ref?: Ref<HTMLElement> | undefined
+}) {
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_INLINE_RENDER_STATE) : style
+  return useRender({
+    defaultTagName: tag,
+    render: render as useRender.RenderProp<Record<string, never>> | undefined,
+    ref,
+    state: EMPTY_INLINE_RENDER_STATE,
+    props: {
+      "data-slot": dataSlot,
+      ...partProps,
+      ...mergeProps(
+        {
+          id,
+          className: cn(baseClassName, className),
+          ...(resolvedStyle !== undefined
+            ? { style: resolvedStyle as ComponentProps<"div">["style"] }
+            : {}),
+        },
+        props as ComponentProps<"div">,
+      ),
+    },
+  })
+}
+
+function PickerShellText({
+  kind,
+  id: idProp,
   dataSlot,
   className,
   style,
   render,
   ref,
   ...props
-}: PickerShellDescriptionProps & { readonly id: string }) {
-  const resolvedStyle =
-    typeof style === "function" ? style(EMPTY_INLINE_RENDER_STATE) : style
-
-  return useRender({
-    defaultTagName: "p",
-    render,
-    ref,
-    state: EMPTY_INLINE_RENDER_STATE,
-    props: {
-      "data-slot": dataSlot ?? "picker-description",
-      ...mergeProps<"p">(
-        {
-          id,
-          className: cn("text-muted-foreground", className),
-          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
-        },
-        props,
-      ),
-    },
-  })
-}
-
-export function PickerShellDescription({
-  id: idProp,
-  dataSlot,
-  className,
-  render,
-  ref,
-  ...props
-}: PickerShellDescriptionProps) {
-  const { container, registerDescription } = usePickerContainerScope()
+}: {
+  readonly kind: "title" | "description"
+  readonly id?: string | undefined
+  readonly dataSlot?: string | undefined
+  readonly className?: string | undefined
+  readonly style?: unknown
+  readonly render?: unknown
+  readonly ref?: Ref<HTMLElement> | undefined
+} & Record<string, unknown>) {
+  const family = useOptionalPickerShellChrome()?.family
+  const { container, registerTitle, registerDescription } =
+    usePickerContainerScope()
+  const register = kind === "title" ? registerTitle : registerDescription
   const {
     fallbackId,
     syncedId,
     resolvedId,
     render: effectiveRender,
     ref: mergedRef,
-  } = useSyncedBaseUiElementProps<
-    HTMLParagraphElement,
-    PickerShellDescriptionProps["render"]
-  >({
+  } = useSyncedBaseUiElementProps<HTMLElement, unknown>({
     render,
     id: idProp,
     ref,
   })
-
-  useIsomorphicLayoutEffect(() => {
-    if (container !== "inline") {
-      return
-    }
-    return registerDescription(syncedId)
-  }, [container, registerDescription, syncedId])
+  useIsomorphicLayoutEffect(
+    () => (container === "inline" ? register(syncedId) : undefined),
+    [container, register, syncedId],
+  )
+  const isTitle = kind === "title"
+  const partProps = getPickerShellPartProps(family, kind)
+  const resolvedDataSlot =
+    dataSlot ??
+    (family !== undefined ? `${family.slotPrefix}-${kind}` : `picker-${kind}`)
 
   if (container === "inline") {
     return (
-      <PickerShellInlineDescription
+      <PickerShellInlineText
+        tag={isTitle ? "h2" : "p"}
+        baseClassName={isTitle ? "font-medium" : "text-muted-foreground"}
         ref={mergedRef}
         id={fallbackId}
-        dataSlot={dataSlot}
+        dataSlot={resolvedDataSlot}
+        partProps={partProps}
         className={className}
+        style={style}
         render={render}
         {...props}
       />
     )
   }
 
+  const OverlayText = (
+    isTitle ? PopoverTitle : PopoverDescription
+  ) as ComponentType<Record<string, unknown>>
   return (
-    <PopoverDescription
+    <OverlayText
+      {...partProps}
       ref={mergedRef}
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       className={className}
+      style={style}
       render={effectiveRender}
       {...props}
+    />
+  )
+}
+
+export function PickerShellTitle(props: PickerShellTitleProps) {
+  return (
+    <PickerShellText kind="title" {...(props as Record<string, unknown>)} />
+  )
+}
+
+export function PickerShellDescription(props: PickerShellDescriptionProps) {
+  return (
+    <PickerShellText
+      kind="description"
+      {...(props as Record<string, unknown>)}
     />
   )
 }
@@ -1334,13 +554,20 @@ export function PickerShellDescription({
 export type PickerShellCloseProps = PopoverPrimitive.Close.Props
 
 export function PickerShellClose({ ...props }: PickerShellCloseProps) {
+  const family = useOptionalPickerShellChrome()?.family
   const { container } = usePickerContainerScope()
 
   if (container === "inline") {
     return null
   }
 
-  return <PopoverPrimitive.Close data-slot="popover-close" {...props} />
+  return (
+    <PopoverPrimitive.Close
+      data-slot="popover-close"
+      {...getPickerShellPartProps(family, "close")}
+      {...props}
+    />
+  )
 }
 
 export interface PickerValueProps<
@@ -1457,6 +684,38 @@ export function PickerValue<TValue, TFormatted = NonNullable<TValue>>({
   )
 }
 
+export type PickerPresetsLayout = "auto" | "side" | "bottom" | "rail" | "wrap"
+
+export type PickerResolvedPresetsLayout = "side" | "bottom" | "rail" | "wrap"
+
+export type PickerPresetsPopoverPlacement = "side" | "bottom"
+
+export function resolvePickerPresetsLayout(
+  layout: PickerPresetsLayout,
+  popoverPlacement: PickerPresetsPopoverPlacement,
+  surface: string,
+  edge: EdgeDirection | undefined,
+  container?: PickerContainerKind | undefined,
+): PickerResolvedPresetsLayout {
+  if (layout !== "auto") {
+    return layout
+  }
+  const normalizedSurface = normalizeSurfaceKind(surface)
+  if (normalizedSurface === "native") {
+    if (container === "external") {
+      return "wrap"
+    }
+    return popoverPlacement === "bottom" ? "bottom" : "side"
+  }
+  if (
+    normalizedSurface === "drawer" &&
+    (edge === undefined || edge === "bottom" || edge === "top")
+  ) {
+    return "rail"
+  }
+  return "wrap"
+}
+
 const PickerPresetsLayoutContext =
   createContext<PickerResolvedPresetsLayout | null>(null)
 
@@ -1469,7 +728,7 @@ export interface PickerPresetsProps extends ComponentProps<"div"> {
 }
 
 export function PickerPresets({
-  dataSlot = "picker-presets",
+  dataSlot,
   layout = "auto",
   popoverPlacement = "side",
   surface: surfaceProp,
@@ -1482,6 +741,7 @@ export function PickerPresets({
   ...props
 }: PickerPresetsProps) {
   const shell = useOptionalPickerShellChrome()
+  const family = shell?.family
   const { container } = usePickerContainerScope()
   const activeSurface = surfaceProp ?? shell?.state.surface ?? "popover"
   const activeEdge = edgeProp ?? shell?.state.edge
@@ -1492,16 +752,21 @@ export function PickerPresets({
     activeEdge,
     container,
   )
+  const resolvedDataSlot =
+    dataSlot ??
+    (family !== undefined ? `${family.slotPrefix}-presets` : "picker-presets")
+  const resolvedAriaLabel =
+    ariaLabel ?? (ariaLabelledBy ? undefined : family?.presetsAriaLabel)
 
   return (
     <PickerPresetsLayoutContext value={resolvedLayout}>
       <div
-        data-slot={dataSlot}
+        data-slot={resolvedDataSlot}
         data-surface={activeSurface}
         data-presets-layout={resolvedLayout}
         data-base-ui-swipe-ignore={resolvedLayout === "rail" ? "x" : undefined}
         role={role}
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledBy}
         className={cn(
           "shrink-0",
@@ -1576,50 +841,34 @@ function PickerPresetButton<TValue>({
   const resolvedLayout = use(PickerPresetsLayoutContext)
   const isAdapted = normalizeSurfaceKind(activeSurface) !== "native"
 
-  let resolvedVariant = variant
-  if (resolvedVariant === undefined) {
-    if (isActive) {
-      resolvedVariant = "secondary"
-    } else if (resolvedLayout === "side") {
-      resolvedVariant = "ghost"
-    } else {
-      resolvedVariant = "outline"
-    }
-  }
-  const resolvedSize = size ?? (isAdapted ? "default" : "sm")
-
-  const handleMouseDown: ComponentProps<typeof Button>["onMouseDown"] = (
-    event,
-  ) => {
-    onMouseDown?.(event)
-    preventPendingInputBlurMouseDown(event, hasRegisteredPendingInputs)
-  }
-
-  const handleClick = (event: PresetButtonClickEvent) => {
-    onClick?.(event)
-    if (event.defaultPrevented) {
-      return
-    }
-    const nextValue =
-      resolveOnSelect !== undefined ? resolveOnSelect() : (value as TValue)
-    if (onSelectPreset !== undefined) {
-      onSelectPreset(nextValue)
-      return
-    }
-    selectValue(nextValue, selectOptions ?? { close: closeOnSelect })
-  }
+  const resolvedVariant =
+    variant ??
+    (isActive ? "secondary" : resolvedLayout === "side" ? "ghost" : "outline")
 
   return (
     <Button
       data-slot={dataSlot}
       data-surface={activeSurface}
       data-active={isActive ? "true" : undefined}
-      data-time-picker-discard-input=""
+      data-selection-commit-discard-input=""
       variant={resolvedVariant}
-      size={resolvedSize}
+      size={size ?? (isAdapted ? "default" : "sm")}
       aria-current={isActive ? "true" : undefined}
-      onMouseDown={handleMouseDown}
-      onClick={handleClick}
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        preventPendingInputBlurMouseDown(event, hasRegisteredPendingInputs)
+      }}
+      onClick={(event: PresetButtonClickEvent) => {
+        onClick?.(event)
+        if (event.defaultPrevented) return
+        const nextValue =
+          resolveOnSelect !== undefined ? resolveOnSelect() : (value as TValue)
+        if (onSelectPreset !== undefined) {
+          onSelectPreset(nextValue)
+          return
+        }
+        selectValue(nextValue, selectOptions ?? { close: closeOnSelect })
+      }}
       className={cn(
         resolvedLayout === "side" &&
           (container === "inline"
@@ -1627,7 +876,7 @@ function PickerPresetButton<TValue>({
             : "w-full justify-start"),
         resolvedLayout === "rail" && "shrink-0",
         "any-pointer-coarse:min-h-11",
-        isAdapted && "min-h-11 px-3",
+        isAdapted && "min-h-11",
         className,
       )}
       {...props}
@@ -1645,21 +894,18 @@ function PickerPresetWithCommit<TValue>({
   readonly shell: PickerShellChromeContextValue<TValue> | null
 }) {
   const commit = useSelectionCommitContext<TValue>()
-  const activeSurface = shell?.state.surface ?? commit.meta.activeSurface
   const isValueEqual = shell?.meta.isValueEqual ?? areValuesEqual
   const isActive =
-    isActiveProp !== undefined
-      ? isActiveProp
-      : resolveOnSelect === undefined && value !== undefined
-        ? isValueEqual(value, commit.state.value)
-        : false
-
+    isActiveProp ??
+    (resolveOnSelect === undefined && value !== undefined
+      ? isValueEqual(value, commit.state.value)
+      : false)
   return (
     <PickerPresetButton<TValue>
       value={value}
       resolveOnSelect={resolveOnSelect}
       isActive={isActive}
-      activeSurface={activeSurface}
+      activeSurface={shell?.state.surface ?? commit.meta.activeSurface}
       closeOnSelect={shell?.meta.closeOnSelect ?? true}
       hasRegisteredPendingInputs={shell?.actions.hasRegisteredPendingInputs}
       selectValue={commit.actions.select}
@@ -1669,12 +915,18 @@ function PickerPresetWithCommit<TValue>({
 }
 
 export function PickerPreset<TValue>({
+  dataSlot,
   value,
   resolveOnSelect,
   isActive: isActiveProp,
   ...props
 }: PickerPresetProps<TValue>) {
   const shell = useOptionalPickerShellChrome<TValue>()
+  const resolvedDataSlot =
+    dataSlot ??
+    (shell?.family !== undefined
+      ? `${shell.family.slotPrefix}-preset`
+      : "picker-preset")
   const needsCommitValue =
     isActiveProp === undefined &&
     resolveOnSelect === undefined &&
@@ -1683,6 +935,7 @@ export function PickerPreset<TValue>({
   if (shell !== null && !needsCommitValue) {
     return (
       <PickerPresetButton<TValue>
+        dataSlot={resolvedDataSlot}
         value={value}
         resolveOnSelect={resolveOnSelect}
         isActive={isActiveProp ?? false}
@@ -1694,9 +947,9 @@ export function PickerPreset<TValue>({
       />
     )
   }
-
   return (
     <PickerPresetWithCommit<TValue>
+      dataSlot={resolvedDataSlot}
       value={value}
       resolveOnSelect={resolveOnSelect}
       isActive={isActiveProp}
@@ -1706,24 +959,156 @@ export function PickerPreset<TValue>({
   )
 }
 
+export type PickerNowProps = Omit<
+  ComponentProps<typeof Button>,
+  "className"
+> & {
+  readonly dataSlot?: string | undefined
+  readonly onNow?: (() => void) | undefined
+  readonly className?: string | undefined
+}
+
+export function PickerNow({
+  dataSlot,
+  onNow,
+  variant = "ghost",
+  size,
+  type: typeProp,
+  render,
+  disabled: disabledProp,
+  onClick,
+  onMouseDown,
+  className,
+  children,
+  ...props
+}: PickerNowProps) {
+  const shell = usePickerShellChrome()
+  const family = shell.family
+  const isAdapted = shell.state.normalizedSurface !== "native"
+  const resolvedType =
+    typeProp ??
+    (render === undefined ||
+    (isValidElement(render) && render.type === "button")
+      ? "button"
+      : undefined)
+
+  return (
+    <Button
+      data-slot={
+        dataSlot ??
+        (family !== undefined ? `${family.slotPrefix}-now` : "picker-now")
+      }
+      data-surface={shell.state.surface}
+      {...(resolvedType !== undefined ? { type: resolvedType } : {})}
+      render={render}
+      variant={variant}
+      size={size ?? (isAdapted ? "default" : "sm")}
+      disabled={
+        disabledProp ??
+        Boolean(family?.disabled || family?.readOnly || family?.nowDisabled)
+      }
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        preventPendingInputBlurMouseDown(
+          event,
+          shell.actions.hasRegisteredPendingInputs,
+        )
+      }}
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) (onNow ?? family?.onNow)?.()
+      }}
+      className={cn(
+        "any-pointer-coarse:min-h-11",
+        isAdapted && "min-h-11",
+        className,
+      )}
+      {...props}
+      data-selection-commit-discard-input=""
+    >
+      {children ?? family?.labels?.now ?? "Now"}
+    </Button>
+  )
+}
+
 export type PickerFooterProps = SelectionCommitFooterProps
 
 export type PickerActionProps = SelectionCommitActionButtonProps
 
+const PICKER_COMMIT_ACTION_COMPONENTS = {
+  apply: SelectionCommitApply,
+  clear: SelectionCommitClear,
+  reset: SelectionCommitReset,
+  cancel: SelectionCommitCancel,
+} as const
+
+type PickerCommitActionKind = keyof typeof PICKER_COMMIT_ACTION_COMPONENTS
+
+const FAMILY_ACTION_KEYS = {
+  apply: "onApply",
+  clear: "onClear",
+  reset: "onReset",
+  cancel: "onCancel",
+} as const
+
+function PickerCommitAction({
+  kind,
+  disabled: disabledProp,
+  onClick,
+  children,
+  ...props
+}: PickerActionProps & { readonly kind: PickerCommitActionKind }) {
+  const family = useOptionalPickerShellChrome()?.family
+  const registerApplyButton =
+    kind === "apply" ? family?.registerApplyButton : undefined
+  useIsomorphicLayoutEffect(
+    () => registerApplyButton?.(),
+    [registerApplyButton],
+  )
+
+  const ActionComponent = PICKER_COMMIT_ACTION_COMPONENTS[kind]
+  const resolvedHandler = family?.[FAMILY_ACTION_KEYS[kind]]
+  const resolvedDisabled =
+    kind === "cancel"
+      ? disabledProp
+      : (disabledProp ??
+        (family?.disabled || family?.readOnly ? true : undefined))
+
+  return (
+    <ActionComponent
+      disabled={resolvedDisabled}
+      onClick={
+        resolvedHandler !== undefined
+          ? (event) => {
+              onClick?.(event)
+              if (!event.defaultPrevented) {
+                event.preventDefault()
+                resolvedHandler()
+              }
+            }
+          : onClick
+      }
+      {...props}
+    >
+      {children ?? family?.labels?.[kind]}
+    </ActionComponent>
+  )
+}
+
 export function PickerApply(props: PickerActionProps) {
-  return <SelectionCommitApply {...props} />
+  return <PickerCommitAction kind="apply" {...props} />
 }
 
 export function PickerClear(props: PickerActionProps) {
-  return <SelectionCommitClear {...props} />
+  return <PickerCommitAction kind="clear" {...props} />
 }
 
 export function PickerReset(props: PickerActionProps) {
-  return <SelectionCommitReset {...props} />
+  return <PickerCommitAction kind="reset" {...props} />
 }
 
 export function PickerCancel(props: PickerActionProps) {
-  return <SelectionCommitCancel {...props} />
+  return <PickerCommitAction kind="cancel" {...props} />
 }
 
 const DEFAULT_PICKER_FOOTER_ACTIONS = (
@@ -1760,3 +1145,37 @@ export {
   type ResolvePickerFormTargetOptions,
   type UsePickerFormFieldOptions,
 } from "@/components/ui/picker-form-field"
+
+export {
+  PickerContainerScopeProvider,
+  PickerShell,
+  PickerShellFamilyProvider,
+  getPickerShellPartProps,
+  isAriaInvalidActive,
+  makeSyntheticOpenDetails,
+  resolvePickerRootIdOwner,
+  usePickerContainerActivation,
+  usePickerContainerScope,
+  usePickerExternalInputTriggerGuard,
+  usePickerRootIdOwner,
+  usePickerShell,
+  usePickerShellChrome,
+  useRegisterPickerOverlayContent,
+  type PickerAnnouncementState,
+  type PickerContainerKind,
+  type PickerContainerScopeContextValue,
+  type PickerRootIdClaimant,
+  type PickerRootIdRole,
+  type PickerShellActionLabels,
+  type PickerShellActions,
+  type PickerShellActionsHandle,
+  type PickerShellChromeContextValue,
+  type PickerShellContextValue,
+  type PickerShellFamilyConfig,
+  type PickerShellMeta,
+  type PickerShellOverlayRenderProps,
+  type PickerShellPartKind,
+  type PickerShellProps,
+  type PickerShellState,
+  type PickerShellTriggerProps,
+} from "@/components/ui/picker-shell-core"

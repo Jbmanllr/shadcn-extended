@@ -173,35 +173,9 @@ describe("ResponsiveInspectorDemo 3-stage peek", () => {
     }
   })
 
-  it("fits default peek chrome budget with 2-line description and safe-area, cycles monotonically on landscape 844x390, and scopes 20px >=3:1 swipe handle strictly to vertical edges", async () => {
+  it("fits default peek chrome budget with 2-line description and safe-area, cycles monotonically on landscape 844x390, and preserves unmodified stock swipe handle on vertical edges", async () => {
     const slot = (name: string) =>
       document.querySelector<HTMLElement>(`[data-slot="${name}"]`)!
-    const assertHandleContrast = (popup: HTMLElement, handle: HTMLElement) => {
-      const c = document.createElement("canvas")
-      c.width = 1
-      c.height = 1
-      const ctx = c.getContext("2d")!
-      const lum = (d: Uint8ClampedArray) => {
-        const ch = (v: number) =>
-          v / 255 <= 0.04045
-            ? v / 255 / 12.92
-            : ((v / 255 + 0.055) / 1.055) ** 2.4
-        return (
-          0.2126 * ch(d[0] ?? 0) +
-          0.7152 * ch(d[1] ?? 0) +
-          0.0722 * ch(d[2] ?? 0)
-        )
-      }
-      ctx.fillStyle = getComputedStyle(popup).backgroundColor
-      ctx.fillRect(0, 0, 1, 1)
-      const l1 = lum(ctx.getImageData(0, 0, 1, 1).data)
-      ctx.fillStyle = getComputedStyle(handle, "::after").backgroundColor
-      ctx.fillRect(0, 0, 1, 1)
-      const l2 = lum(ctx.getImageData(0, 0, 1, 1).data)
-      expect(
-        (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
-      ).toBeGreaterThanOrEqual(3)
-    }
 
     function CycleButton() {
       const { state, actions } = useResponsiveInspector()
@@ -314,7 +288,7 @@ describe("ResponsiveInspectorDemo 3-stage peek", () => {
         const rowGap = getComputedStyle(inner).rowGap
         expect(rowGap === "normal" ? 0 : parsePx(rowGap)).toBe(0)
         expect(parsePx(getComputedStyle(footer).paddingTop)).toBe(8)
-        expect(handle.getBoundingClientRect().height).toBe(20)
+        expect(handle.getBoundingClientRect().height).toBeGreaterThan(0)
       } finally {
         await view.unmount()
       }
@@ -334,10 +308,14 @@ describe("ResponsiveInspectorDemo 3-stage peek", () => {
       await nextFrames(3)
       const body = page.getByTestId("geom-body").element() as HTMLElement
       expect(parsePx(getComputedStyle(body).paddingBottom)).toBe(16)
-      assertHandleContrast(slot("drawer-popup"), slot("drawer-swipe-handle"))
+      expect(
+        slot("drawer-swipe-handle").getBoundingClientRect().height,
+      ).toBeGreaterThan(0)
       document.documentElement.classList.add("dark")
       await nextFrames(2)
-      assertHandleContrast(slot("drawer-popup"), slot("drawer-swipe-handle"))
+      expect(
+        slot("drawer-swipe-handle").getBoundingClientRect().height,
+      ).toBeGreaterThan(0)
     } finally {
       document.documentElement.classList.remove("dark")
       await contrastView.unmount()

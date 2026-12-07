@@ -17,10 +17,12 @@ import {
   FacetedFilterClear,
   FacetedFilterClose,
   FacetedFilterCollection,
+  FacetedFilterDescription,
   FacetedFilterEmpty,
   FacetedFilterError,
   FacetedFilterGroup,
   FacetedFilterGroupLabel,
+  FacetedFilterHeader,
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
@@ -31,6 +33,7 @@ import {
   FacetedFilterSelectAll,
   FacetedFilterSeparator,
   FacetedFilterStatus,
+  FacetedFilterTitle,
   FacetedFilterTrigger,
   FacetedFilterTriggerBadges,
   FacetedFilterTriggerClear,
@@ -61,17 +64,21 @@ import {
   type FacetedFilterCloseProps,
   type FacetedFilterCollectionProps,
   type FacetedFilterContextValue,
+  type FacetedFilterDescriptionProps,
   type FacetedFilterEmptyContext,
   type FacetedFilterEmptyProps,
   type FacetedFilterErrorProps,
   type FacetedFilterGroupLabelProps,
   type FacetedFilterGroupProps,
+  type FacetedFilterHeaderProps,
   type FacetedFilterInputProps,
   type FacetedFilterItemProps,
   type FacetedFilterListProps,
   type FacetedFilterLoadMoreMode,
   type FacetedFilterLoadMoreProps,
   type FacetedFilterLoadingProps,
+  type FacetedFilterModeProps,
+  type FacetedFilterMultipleModeProps,
   type FacetedFilterPublicActions,
   type FacetedFilterPublicMeta,
   type FacetedFilterPublicState,
@@ -84,8 +91,10 @@ import {
   type FacetedFilterSelectionMode,
   type FacetedFilterSeparatorProps,
   type FacetedFilterSharedProps,
+  type FacetedFilterSingleModeProps,
   type FacetedFilterStatusProps,
   type FacetedFilterSurfaceKind,
+  type FacetedFilterTitleProps,
   type FacetedFilterTriggerBadgesProps,
   type FacetedFilterTriggerClearProps,
   type FacetedFilterTriggerGroupProps,
@@ -107,6 +116,7 @@ import {
   type FacetedFilterRenderAdapter,
   type FacetedFilterRenderFooterWrapperProps,
   type FacetedFilterRenderScrollWrapperProps,
+  type FacetedFilterRenderTitleProps,
   type FacetedFilterRenderTriggerProps,
 } from "@/components/ui/faceted-filter-core"
 import {
@@ -118,11 +128,7 @@ import {
   type PickerSurfaceKind,
 } from "@/components/ui/responsive-picker-frame"
 import { resolveOverlayShowCloseButton } from "@/components/ui/responsive-overlay"
-import {
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useSyncedRenderElementId,
-} from "@/lib/react-utils"
+import { useMergedRefs } from "@/lib/react-utils"
 import {
   ResponsivePopover,
   ResponsivePopoverClose,
@@ -134,12 +140,9 @@ import {
   type ResponsivePopoverActions,
   type ResponsivePopoverChangeEventDetails,
   type ResponsivePopoverContentProps,
-  type ResponsivePopoverDescriptionProps,
   type ResponsivePopoverDrawerProps,
-  type ResponsivePopoverHeaderProps,
   type ResponsivePopoverProps,
   type ResponsivePopoverSheetProps,
-  type ResponsivePopoverTitleProps,
 } from "@/components/ui/responsive-popover"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
@@ -331,6 +334,55 @@ function renderResponsiveTriggerPrimitive({
   )
 }
 
+function ResponsiveFacetedFilterHeaderPrimitive({
+  className,
+  ...props
+}: FacetedFilterHeaderProps) {
+  const contentMeta = use(ResponsiveFacetedFilterContentMetaContext)
+  return (
+    <ResponsivePopoverHeader
+      data-faceted-filter-part="header"
+      data-has-close={contentMeta.showCloseButton ? "" : undefined}
+      className={cn(
+        "shrink-0 ps-3 pt-3 pb-1",
+        !contentMeta.showCloseButton && "pe-3",
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+function renderResponsiveHeaderPrimitive(
+  props: FacetedFilterHeaderProps,
+): ReactNode {
+  return <ResponsiveFacetedFilterHeaderPrimitive {...props} />
+}
+
+function renderResponsiveTitlePrimitive({
+  titleRef,
+  ...props
+}: FacetedFilterRenderTitleProps): ReactNode {
+  return (
+    <ResponsivePopoverTitle
+      ref={titleRef}
+      data-faceted-filter-part="title"
+      {...props}
+    />
+  )
+}
+
+function renderResponsiveDescriptionPrimitive(
+  props: FacetedFilterDescriptionProps,
+): ReactNode {
+  return (
+    <ResponsivePopoverDescription
+      data-faceted-filter-part="description"
+      {...props}
+    />
+  )
+}
+
 function renderResponsiveClosePrimitive(
   props: FacetedFilterCloseProps,
 ): ReactNode {
@@ -402,50 +454,62 @@ export interface ResponsiveFacetedFilterBaseProps<
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
 }
 
-export interface ResponsiveFacetedFilterMultipleProps<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TBreakpoint extends string = Breakpoint,
-> extends ResponsiveFacetedFilterBaseProps<TItem, TBreakpoint> {
-  readonly selectionMode?: "multiple" | undefined
-  readonly value?: readonly string[] | undefined
-  readonly defaultValue?: readonly string[] | undefined
-  readonly resetValue?: readonly string[] | undefined
-  readonly onValueChange?: ((value: string[]) => void) | undefined
+interface ResponsiveFacetedFilterMultipleExtra {
   readonly onCancel?:
     | ((draft: string[], details?: SelectionCommitOpenChangeDetails) => void)
     | undefined
-  readonly minSelection?: number | undefined
-  readonly maxSelection?: number | undefined
   readonly closeOnSelect?: never
 }
 
-export interface ResponsiveFacetedFilterSingleProps<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TBreakpoint extends string = Breakpoint,
-> extends ResponsiveFacetedFilterBaseProps<TItem, TBreakpoint> {
-  readonly selectionMode: "single"
-  readonly value?: string | null | undefined
-  readonly defaultValue?: string | null | undefined
-  readonly resetValue?: string | null | undefined
-  readonly onValueChange?: ((value: string | null) => void) | undefined
+interface ResponsiveFacetedFilterSingleExtra {
   readonly onCancel?:
     | ((
         draft: string | null,
         details?: SelectionCommitOpenChangeDetails,
       ) => void)
     | undefined
-  readonly minSelection?: 0 | 1 | undefined
-  readonly maxSelection?: never
   /** Automatically close overlay after single-mode selection in `immediate` commit mode (default `true`). */
   readonly closeOnSelect?: boolean | undefined
 }
 
+export type ResponsiveFacetedFilterMultipleProps<
+  TItem extends FacetOption<string> = FacetOption<string>,
+  TBreakpoint extends string = Breakpoint,
+> = FacetedFilterMultipleModeProps<
+  ResponsiveFacetedFilterBaseProps<TItem, TBreakpoint>,
+  ResponsiveFacetedFilterMultipleExtra
+>
+
+export type ResponsiveFacetedFilterSingleProps<
+  TItem extends FacetOption<string> = FacetOption<string>,
+  TBreakpoint extends string = Breakpoint,
+> = FacetedFilterSingleModeProps<
+  ResponsiveFacetedFilterBaseProps<TItem, TBreakpoint>,
+  ResponsiveFacetedFilterSingleExtra
+>
+
 export type ResponsiveFacetedFilterProps<
   TItem extends FacetOption<string> = FacetOption<string>,
   TBreakpoint extends string = Breakpoint,
-> =
-  | ResponsiveFacetedFilterMultipleProps<TItem, TBreakpoint>
-  | ResponsiveFacetedFilterSingleProps<TItem, TBreakpoint>
+> = FacetedFilterModeProps<
+  ResponsiveFacetedFilterBaseProps<TItem, TBreakpoint>,
+  ResponsiveFacetedFilterSingleExtra,
+  ResponsiveFacetedFilterMultipleExtra
+>
+
+type ResponsiveFacetedFilterShellMode<TBreakpoint extends string = Breakpoint> =
+  | {
+      readonly kind: "standalone"
+      readonly responsive:
+        ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
+    }
+  | { readonly kind: "standalone-locked" }
+  | { readonly kind: "hub-bar" }
+  | {
+      readonly kind: "hub-adapted"
+      readonly isFacetActive: boolean
+      readonly HubFacetShell: HubFacetShellComponent | null
+    }
 
 /**
  * Thin responsive adapter shell composed over `FacetedFilterCore`:
@@ -463,6 +527,7 @@ interface ResponsiveFacetedFilterCoreBridgeProps<
   TBreakpoint extends string = Breakpoint,
 > {
   readonly props: ResponsiveFacetedFilterProps<TItem, TBreakpoint>
+  readonly shellMode: ResponsiveFacetedFilterShellMode<TBreakpoint>
   readonly selectionMode: ResponsiveFacetedFilterSelectionMode
   readonly minSelection: number | undefined
   readonly maxSelection: number | undefined
@@ -470,13 +535,6 @@ interface ResponsiveFacetedFilterCoreBridgeProps<
   readonly commitContext: SelectionCommitContextValue<FacetValue>
   readonly surface: "popover" | "drawer" | "sheet" | "bar"
   readonly edge: EdgeDirection | undefined
-  readonly effectiveResponsive:
-    ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
-  readonly lockPopoverSurface?: boolean | undefined
-  readonly isHubMode: boolean
-  readonly isHubAdapted: boolean
-  readonly isHubFacetActive: boolean
-  readonly HubFacetShell: HubFacetShellComponent | null
   readonly isOpen: boolean
   readonly effectivePopoverActionsRef: RefObject<ResponsivePopoverActions | null>
   readonly requestClose: () => void
@@ -491,6 +549,7 @@ function ResponsiveFacetedFilterCoreBridge<
   TBreakpoint extends string = Breakpoint,
 >({
   props,
+  shellMode,
   selectionMode,
   minSelection,
   maxSelection,
@@ -498,53 +557,42 @@ function ResponsiveFacetedFilterCoreBridge<
   commitContext,
   surface,
   edge,
-  effectiveResponsive,
-  lockPopoverSurface = false,
-  isHubMode,
-  isHubAdapted,
-  isHubFacetActive,
-  HubFacetShell,
   isOpen,
   effectivePopoverActionsRef,
   requestClose,
   handlePopoverOpenChange,
 }: ResponsiveFacetedFilterCoreBridgeProps<TItem, TBreakpoint>) {
   const {
-    name,
-    title,
-    icon,
-    items,
+    responsive: _responsive,
+    commitMode: _commitMode,
+    dismissPolicy: _dismissPolicy,
+    open: _open,
+    defaultOpen: _defaultOpen,
+    onOpenChange: _onOpenChange,
     onOpenChangeComplete,
+    actionsRef: _actionsRef,
     modal,
     drawerProps,
     sheetProps,
-    filter: filterProp,
-    inputValue: inputValueProp,
-    defaultInputValue = "",
-    onInputValueChange,
+    onDirtyDismissAttempt: _onDirtyDismissAttempt,
+    selectionMode: _selectionMode,
+    value,
+    defaultValue,
+    resetValue,
+    onValueChange: _onValueChange,
+    onCancel: _onCancel,
+    minSelection: _minSelection,
+    maxSelection: _maxSelection,
+    closeOnSelect: _closeOnSelect,
     resetInputOnClose = true,
-    locale,
-    disabled = false,
-    isLoading,
-    error,
-    onRetry,
-    selectedOptions,
-    resolveOption,
-    formatSelectedLabel,
-    selectedOrder,
-    selectedGroupLabel,
-    onSelectionLimit,
-    formatSelectionLimit,
-    virtualized = false,
-    onItemHighlighted,
-    totalCount,
-    hasMore,
-    isLoadingMore,
-    loadMoreError,
-    onLoadMore,
-    onRetryLoadMore,
     children,
+    ...sharedCoreProps
   } = props
+
+  const isHubMode =
+    shellMode.kind === "hub-bar" || shellMode.kind === "hub-adapted"
+  const isHubAdapted = shellMode.kind === "hub-adapted"
+  const hubFacetShell = isHubAdapted ? shellMode.HubFacetShell : null
 
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"
@@ -589,7 +637,7 @@ function ResponsiveFacetedFilterCoreBridge<
   )
 
   const effectiveCoreSurface = surface === "bar" ? "popover" : surface
-  const effectiveOpen = isHubAdapted ? isHubFacetActive : isOpen
+  const effectiveOpen = isHubAdapted ? shellMode.isFacetActive : isOpen
 
   const adapter = useMemo<FacetedFilterRenderAdapter>(
     () => ({
@@ -603,6 +651,9 @@ function ResponsiveFacetedFilterCoreBridge<
       renderScrollWrapper: renderResponsiveScrollWrapper,
       renderFooterWrapper: renderResponsiveFooterWrapper,
       renderTriggerPrimitive: renderResponsiveTriggerPrimitive,
+      renderHeaderPrimitive: renderResponsiveHeaderPrimitive,
+      renderTitlePrimitive: renderResponsiveTitlePrimitive,
+      renderDescriptionPrimitive: renderResponsiveDescriptionPrimitive,
       renderClosePrimitive: isHubAdapted
         ? renderNullClosePrimitive
         : renderResponsiveClosePrimitive,
@@ -620,14 +671,10 @@ function ResponsiveFacetedFilterCoreBridge<
   const shellContextValue = useMemo<ResponsiveFacetedFilterShellContextValue>(
     () => ({
       edge,
-      HubFacetShell,
+      HubFacetShell: hubFacetShell,
     }),
-    [HubFacetShell, edge],
+    [edge, hubFacetShell],
   )
-
-  const coreResetValue = isHubMode
-    ? commitContext.state.resetValue
-    : props.resetValue
 
   const sharedPopoverProps = {
     open: isOpen,
@@ -639,64 +686,51 @@ function ResponsiveFacetedFilterCoreBridge<
     sheetProps,
   } as const
 
-  const contentTree = isHubAdapted ? (
-    children
-  ) : lockPopoverSurface ? (
-    <ResponsivePopover
-      responsive={LOCKED_POPOVER_RESPONSIVE}
-      {...sharedPopoverProps}
-    >
-      {children}
-    </ResponsivePopover>
-  ) : (
-    <ResponsivePopover<unknown, TBreakpoint>
-      responsive={effectiveResponsive}
-      {...sharedPopoverProps}
-    >
-      {children}
-    </ResponsivePopover>
-  )
+  let contentTree: ReactNode
+  switch (shellMode.kind) {
+    case "hub-adapted":
+      contentTree = children
+      break
+    case "hub-bar":
+    case "standalone-locked":
+      contentTree = (
+        <ResponsivePopover
+          responsive={LOCKED_POPOVER_RESPONSIVE}
+          {...sharedPopoverProps}
+        >
+          {children}
+        </ResponsivePopover>
+      )
+      break
+    case "standalone":
+      contentTree = (
+        <ResponsivePopover<unknown, TBreakpoint>
+          responsive={shellMode.responsive}
+          {...sharedPopoverProps}
+        >
+          {children}
+        </ResponsivePopover>
+      )
+      break
+    default: {
+      const _exhaustive: never = shellMode
+      contentTree = _exhaustive
+    }
+  }
 
   return (
     <SelectionCommitProvider value={commitContext}>
       <ResponsiveFacetedFilterShellContext value={shellContextValue}>
         <FacetedFilterCore<TItem>
-          name={name}
-          title={title}
-          icon={icon}
+          {...sharedCoreProps}
           selectionMode={selectionMode}
-          items={items}
-          value={isHubMode ? undefined : props.value}
-          defaultValue={isHubMode ? undefined : props.defaultValue}
-          resetValue={coreResetValue}
+          value={isHubMode ? undefined : value}
+          defaultValue={isHubMode ? undefined : defaultValue}
+          resetValue={isHubMode ? commitContext.state.resetValue : resetValue}
           minSelection={minSelection}
           maxSelection={maxSelection}
           closeOnSelect={closeOnSelect}
-          onSelectionLimit={onSelectionLimit}
-          formatSelectionLimit={formatSelectionLimit}
-          filter={filterProp}
-          inputValue={inputValueProp}
-          defaultInputValue={defaultInputValue}
-          onInputValueChange={onInputValueChange}
           resetInputOnClose={resetInputOnClose}
-          locale={locale}
-          disabled={disabled}
-          isLoading={isLoading}
-          error={error}
-          onRetry={onRetry}
-          selectedOptions={selectedOptions}
-          resolveOption={resolveOption}
-          formatSelectedLabel={formatSelectedLabel}
-          selectedOrder={selectedOrder}
-          selectedGroupLabel={selectedGroupLabel}
-          virtualized={virtualized}
-          onItemHighlighted={onItemHighlighted}
-          totalCount={totalCount}
-          hasMore={hasMore}
-          isLoadingMore={isLoadingMore}
-          loadMoreError={loadMoreError}
-          onLoadMore={onLoadMore}
-          onRetryLoadMore={onRetryLoadMore}
           open={effectiveOpen}
           commitMode={commitContext.state.mode}
           draftValuesOverride={draftValues}
@@ -978,9 +1012,18 @@ function HubResponsiveFacetedFilter<
     [commitOpenState, onOpenChange],
   )
 
+  const shellMode: ResponsiveFacetedFilterShellMode<TBreakpoint> = isHubAdapted
+    ? {
+        kind: "hub-adapted",
+        isFacetActive: hubSnapshot.isFacetActive,
+        HubFacetShell,
+      }
+    : { kind: "hub-bar" }
+
   return (
     <ResponsiveFacetedFilterCoreBridge<TItem, TBreakpoint>
       props={props}
+      shellMode={shellMode}
       selectionMode={selectionMode}
       minSelection={minSelection}
       maxSelection={maxSelection}
@@ -988,12 +1031,6 @@ function HubResponsiveFacetedFilter<
       commitContext={hubSliceCommit}
       surface={hubSurface}
       edge={hubSnapshot.edge}
-      effectiveResponsive={undefined}
-      lockPopoverSurface={true}
-      isHubMode={true}
-      isHubAdapted={isHubAdapted}
-      isHubFacetActive={hubSnapshot.isFacetActive}
-      HubFacetShell={HubFacetShell}
       isOpen={isOpen}
       effectivePopoverActionsRef={effectivePopoverActionsRef}
       requestClose={requestClose}
@@ -1138,9 +1175,15 @@ function StandaloneResponsiveFacetedFilter<
     [commitOpenState, handleStandaloneOpenChange, onOpenChange],
   )
 
+  const shellMode: ResponsiveFacetedFilterShellMode<TBreakpoint> =
+    isMissingHubName
+      ? { kind: "standalone-locked" }
+      : { kind: "standalone", responsive: effectiveResponsive }
+
   return (
     <ResponsiveFacetedFilterCoreBridge<TItem, TBreakpoint>
       props={props}
+      shellMode={shellMode}
       selectionMode={selectionMode}
       minSelection={minSelection}
       maxSelection={maxSelection}
@@ -1148,12 +1191,6 @@ function StandaloneResponsiveFacetedFilter<
       commitContext={standaloneCommit.contextValue}
       surface={resolvedSurface.surface}
       edge={edge}
-      effectiveResponsive={effectiveResponsive}
-      lockPopoverSurface={isMissingHubName}
-      isHubMode={false}
-      isHubAdapted={false}
-      isHubFacetActive={false}
-      HubFacetShell={null}
       isOpen={isOpen}
       effectivePopoverActionsRef={effectivePopoverActionsRef}
       requestClose={requestClose}
@@ -1318,95 +1355,15 @@ export function ResponsiveFacetedFilterContent({
   )
 }
 
-export type ResponsiveFacetedFilterHeaderProps = ResponsivePopoverHeaderProps
+export type ResponsiveFacetedFilterHeaderProps = FacetedFilterHeaderProps
+export const ResponsiveFacetedFilterHeader = FacetedFilterHeader
 
-export function ResponsiveFacetedFilterHeader({
-  className,
-  ...props
-}: ResponsiveFacetedFilterHeaderProps) {
-  const { adapter } = useFacetedFilterMeta()
-  const contentMeta = use(ResponsiveFacetedFilterContentMetaContext)
-  if (adapter.isHubAdapted === true) {
-    return null
-  }
-  return (
-    <ResponsivePopoverHeader
-      data-faceted-filter-part="header"
-      data-has-close={contentMeta.showCloseButton ? "" : undefined}
-      className={cn(
-        "shrink-0 px-3 pt-3 pb-1",
-        contentMeta.showCloseButton && "pe-12",
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-
-export type ResponsiveFacetedFilterTitleProps = ResponsivePopoverTitleProps
-
-export function ResponsiveFacetedFilterTitle({
-  id: idProp,
-  render,
-  ref,
-  className,
-  ...props
-}: ResponsiveFacetedFilterTitleProps) {
-  const { adapter } = useFacetedFilterMeta()
-  const { registerTitle } = useFacetedFilterActions()
-  const isHubAdapted = adapter.isHubAdapted === true
-  const {
-    fallbackId,
-    syncedId,
-    ref: syncedTitleRef,
-  } = useSyncedRenderElementId<HTMLHeadingElement>({
-    render,
-    id: idProp,
-    ref,
-    ready: !isHubAdapted,
-  })
-
-  useIsomorphicLayoutEffect(() => {
-    if (isHubAdapted) {
-      return
-    }
-    return registerTitle(syncedId)
-  }, [isHubAdapted, registerTitle, syncedId])
-
-  if (isHubAdapted) {
-    return null
-  }
-  return (
-    <ResponsivePopoverTitle
-      id={fallbackId}
-      render={render}
-      ref={syncedTitleRef}
-      data-faceted-filter-part="title"
-      className={className}
-      {...props}
-    />
-  )
-}
+export type ResponsiveFacetedFilterTitleProps = FacetedFilterTitleProps
+export const ResponsiveFacetedFilterTitle = FacetedFilterTitle
 
 export type ResponsiveFacetedFilterDescriptionProps =
-  ResponsivePopoverDescriptionProps
-
-export function ResponsiveFacetedFilterDescription({
-  className,
-  ...props
-}: ResponsiveFacetedFilterDescriptionProps) {
-  const { adapter } = useFacetedFilterMeta()
-  if (adapter.isHubAdapted === true) {
-    return null
-  }
-  return (
-    <ResponsivePopoverDescription
-      data-faceted-filter-part="description"
-      className={className}
-      {...props}
-    />
-  )
-}
+  FacetedFilterDescriptionProps
+export const ResponsiveFacetedFilterDescription = FacetedFilterDescription
 
 export type ResponsiveFacetedFilterInputProps = FacetedFilterInputProps
 export const ResponsiveFacetedFilterInput = FacetedFilterInput
@@ -1472,10 +1429,10 @@ function ResponsiveFacetedFilterDefaultFooter() {
     <>
       {state.minSelection > 0 ? (
         state.isResetTargetValid ? (
-          <FacetedFilterReset className="mr-auto flex-none" />
+          <FacetedFilterReset className="me-auto flex-none" />
         ) : null
       ) : (
-        <FacetedFilterClear className="mr-auto flex-none" />
+        <FacetedFilterClear className="me-auto flex-none" />
       )}
       <ResponsiveFacetedFilterApply />
     </>

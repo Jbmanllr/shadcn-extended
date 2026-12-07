@@ -4,12 +4,15 @@ import { TZDate, type Matcher } from "react-day-picker"
 
 import { areDatesEqual } from "@/components/ui/selection-commit"
 import {
+  EMPTY_DST_FOLDS,
+  EMPTY_DST_GAPS,
   getDstFoldsForDay,
   getDstGapsForDay,
   getWallDateTimeParts,
   isValidDate,
   normalizeTimeZone,
   resolveWallDateTime,
+  wallPartsToUtcMs,
   type DstDisambiguation,
   type DstFold,
   type DstGap,
@@ -17,29 +20,32 @@ import {
   type WallDateParts,
   type WallDateTimeInput,
   type WallDateTimeParts,
-} from "@/lib/datetime-helpers"
-import { warnDevOnce } from "@/lib/responsive-engine"
+} from "@shadcn-extended/time/dst"
+import { warnDevOnce } from "@/lib/runtime-primitives"
 import {
   DEFAULT_TIME_PICKER_LABELS,
   SECONDS_PER_DAY,
   areTimePartsEqual,
-  createTimeGrid,
   formatTimeValue,
-  nearestEnabledTime,
+  pad2,
   parseTimeValue,
   resolveTimeParts,
   resolveTimePickerLabels,
   secondsToTimeParts,
   timePartsToSeconds,
   truncateTimeParts,
-  type TimeDisabledPredicate,
   type TimeGranularity,
-  type TimeGrid,
   type TimeIntlHourCycle,
   type TimeParts,
   type TimePickerLabels,
   type TimeValue,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/format"
+import {
+  createTimeGrid,
+  nearestEnabledTime,
+  type TimeDisabledPredicate,
+  type TimeGrid,
+} from "@shadcn-extended/time/grid"
 
 const warnedFormValueFormats = new Set<string>()
 const warnedExternalTimeInput = new Set<string>()
@@ -153,8 +159,6 @@ const DST_STATE_REJECTED_NONEXISTENT: DateTimeDstState = Object.freeze({
   status: "rejected-nonexistent",
 })
 
-const EMPTY_DST_GAPS: readonly DstGap[] = Object.freeze([])
-const EMPTY_DST_FOLDS: readonly DstFold[] = Object.freeze([])
 const EMPTY_BOUNDED_CANDIDATES: readonly Date[] = Object.freeze([])
 const MS_PER_SECOND = 1_000
 const MS_PER_DAY = 86_400_000
@@ -731,6 +735,9 @@ function computeFoldAllowedWallIntervals(
     second: 0,
     millisecond: 0,
   })
+  if (dayStartUtcMs === undefined) {
+    return []
+  }
   const dayEndUtcMs = dayStartUtcMs + MS_PER_DAY
 
   // Build piecewise-constant UTC offset segments across the day's fall-back transitions.
@@ -1534,10 +1541,6 @@ export function applyDateTimeAmbiguousOccurrence(
   })
 }
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0")
-}
-
 function pad3(n: number): string {
   return String(n).padStart(3, "0")
 }
@@ -1550,13 +1553,6 @@ function formatIsoYear(year: number): string {
     return `+${String(year).padStart(6, "0")}`
   }
   return String(year).padStart(4, "0")
-}
-
-function wallPartsToUtcMs(parts: WallDateTimeParts): number {
-  const probe = new Date(0)
-  probe.setUTCFullYear(parts.year, parts.month - 1, parts.day)
-  probe.setUTCHours(parts.hour, parts.minute, parts.second, parts.millisecond)
-  return probe.getTime()
 }
 
 /**
@@ -1599,7 +1595,11 @@ export function formatDateTimeFormValue(
     if (wall === undefined) {
       return Date.prototype.toISOString.call(value)
     }
-    const offsetMs = wallPartsToUtcMs(wall) - value.getTime()
+    const wallUtcMs = wallPartsToUtcMs(wall)
+    if (wallUtcMs === undefined) {
+      return Date.prototype.toISOString.call(value)
+    }
+    const offsetMs = wallUtcMs - value.getTime()
     const sign = offsetMs < 0 ? "-" : "+"
     const absSeconds = Math.round(Math.abs(offsetMs) / 1_000)
     const offHours = Math.floor(absSeconds / 3_600)

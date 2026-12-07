@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  isValidElement,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -9,14 +8,20 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
+  type ReactElement,
   type Ref,
   type RefObject,
 } from "react"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedFallbackRender,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 import {
   getResolvedSurfaceEdge,
   isDevEnvironment,
@@ -319,6 +324,313 @@ const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
 
 function isOverlayModalMode(value: unknown): value is OverlayModalMode {
   return typeof value === "boolean" || value === "trap-focus"
+}
+
+export type ResponsiveShowCloseButton<S extends string = "drawer" | "sheet"> =
+  boolean | Partial<Record<S, boolean>>
+
+export function resolveOverlayShowCloseButton<S extends string>(
+  showCloseButton: ResponsiveShowCloseButton<S> | undefined,
+  surface: S,
+): boolean {
+  const defaultShow = surface !== "drawer"
+  if (showCloseButton === undefined) {
+    return defaultShow
+  }
+  if (typeof showCloseButton === "boolean") {
+    return showCloseButton
+  }
+  return showCloseButton[surface] ?? defaultShow
+}
+
+export interface ResolveAdaptedPointerDismissalOptions {
+  readonly drawerDisablePointerDismissal?: boolean | undefined
+  readonly sheetDisablePointerDismissal?: boolean | undefined
+  readonly disablePointerDismissal?: boolean | undefined
+  readonly modal?: OverlayModalMode | undefined
+}
+
+export interface ResolvedAdaptedPointerDismissal<
+  TValue extends boolean | undefined = boolean | undefined,
+> {
+  readonly drawerDisablePointerDismissal: TValue
+  readonly sheetDisablePointerDismissal: TValue
+}
+
+/**
+ * Resolves adapted Drawer and Sheet `disablePointerDismissal` values using
+ * canonical precedence: per-surface option > root `disablePointerDismissal` >
+ * non-modal default (`modal === false`, when `modal` is supplied).
+ */
+export function resolveAdaptedPointerDismissal(
+  options: ResolveAdaptedPointerDismissalOptions & {
+    readonly modal: OverlayModalMode
+  },
+): ResolvedAdaptedPointerDismissal<boolean>
+export function resolveAdaptedPointerDismissal(
+  options: ResolveAdaptedPointerDismissalOptions,
+): ResolvedAdaptedPointerDismissal<boolean | undefined>
+export function resolveAdaptedPointerDismissal({
+  drawerDisablePointerDismissal,
+  sheetDisablePointerDismissal,
+  disablePointerDismissal,
+  modal,
+}: ResolveAdaptedPointerDismissalOptions): ResolvedAdaptedPointerDismissal {
+  const fallback =
+    disablePointerDismissal ??
+    (modal !== undefined ? modal === false : undefined)
+  return {
+    drawerDisablePointerDismissal: drawerDisablePointerDismissal ?? fallback,
+    sheetDisablePointerDismissal: sheetDisablePointerDismissal ?? fallback,
+  }
+}
+
+export interface UseNonModalFocusRestorationOptions {
+  readonly open: boolean
+  readonly isNativeSurface: boolean
+  readonly contentRef: RefObject<HTMLElement | null>
+  readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
+  readonly getFallbackElement?: (() => HTMLElement | null) | undefined
+  readonly resolveAdaptedFallback?:
+    (() => ResponsiveOverlayFinalFocus) | undefined
+  readonly shouldIgnoreExternalFocus?: (() => boolean) | undefined
+  readonly deferNativeFocus?: boolean | undefined
+  readonly preventScroll?: boolean | undefined
+}
+
+export interface UseNonModalFocusRestorationResult {
+  readonly nonModalFinalFocus: Exclude<
+    ResponsiveOverlayFinalFocus,
+    boolean | RefObject<HTMLElement | null> | undefined
+  >
+}
+
+function isFocusableExternalElement(
+  target: EventTarget | null,
+  contentElement: HTMLElement | null,
+): target is HTMLElement {
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+  const doc = target.ownerDocument
+  return (
+    target !== doc.body &&
+    target !== doc.documentElement &&
+    (contentElement === null || !contentElement.contains(target))
+  )
+}
+
+function isFocusDroppedToDocument(
+  activeElement: Element | null,
+  doc: Document | null,
+): boolean {
+  return (
+    activeElement === null ||
+    activeElement === doc?.body ||
+    activeElement === doc?.documentElement
+  )
+}
+
+/**
+ * Shared non-modal focus tracking and post-close `finalFocus` restoration for
+ * inline Native Surfaces (such as `"panel"` or `"bar"`) and non-modal adapted
+ * Drawers/Sheets:
+ * - Tracks whether focus is inside `contentRef` and records the last focusable
+ *   external element before focus enters.
+ * - Restores focus on `open: true -> false` strictly when focus was inside
+ *   `contentRef` and has not moved to another external control.
+ * - Exposes a Base UI `nonModalFinalFocus` callback that returns `false` when
+ *   focus is outside the popup so dismissing never steals focus from external controls.
+ */
+export function useNonModalFocusRestoration({
+  open,
+  isNativeSurface,
+  contentRef,
+  finalFocus,
+  getFallbackElement,
+  resolveAdaptedFallback,
+  shouldIgnoreExternalFocus,
+  deferNativeFocus = false,
+  preventScroll = true,
+}: UseNonModalFocusRestorationOptions): UseNonModalFocusRestorationResult {
+  const lastExternalFocusRef = useRef<HTMLElement | null>(null)
+  const focusInsideRef = useRef(false)
+  const focusWasInsideOnCloseRef = useRef(false)
+  const prevOpenRef = useRef(open)
+
+  const latestRef = useRef({
+    finalFocus,
+    getFallbackElement,
+    resolveAdaptedFallback,
+    shouldIgnoreExternalFocus,
+    deferNativeFocus,
+    preventScroll,
+  })
+  useIsomorphicLayoutEffect(() => {
+    latestRef.current = {
+      finalFocus,
+      getFallbackElement,
+      resolveAdaptedFallback,
+      shouldIgnoreExternalFocus,
+      deferNativeFocus,
+      preventScroll,
+    }
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    if (!open || typeof document === "undefined") {
+      return
+    }
+    const contentEl = contentRef.current
+    const doc = contentEl?.ownerDocument ?? document
+    const active = doc.activeElement
+    if (contentEl !== null && active !== null && contentEl.contains(active)) {
+      focusInsideRef.current = true
+    } else if (isFocusableExternalElement(active, contentEl)) {
+      lastExternalFocusRef.current = active
+      focusInsideRef.current = false
+    }
+
+    const handleDocumentFocusIn = (event: FocusEvent) => {
+      const currentEl = contentRef.current
+      const target = event.target
+      if (
+        currentEl !== null &&
+        target instanceof Node &&
+        currentEl.contains(target)
+      ) {
+        if (
+          !focusInsideRef.current &&
+          isFocusableExternalElement(event.relatedTarget, currentEl)
+        ) {
+          lastExternalFocusRef.current = event.relatedTarget
+        }
+        focusInsideRef.current = true
+        return
+      }
+      if (latestRef.current.shouldIgnoreExternalFocus?.()) {
+        return
+      }
+      focusInsideRef.current = false
+      if (isFocusableExternalElement(target, currentEl)) {
+        lastExternalFocusRef.current = target
+      }
+    }
+
+    doc.addEventListener("focusin", handleDocumentFocusIn, true)
+    return () => {
+      doc.removeEventListener("focusin", handleDocumentFocusIn, true)
+    }
+  }, [contentRef, isNativeSurface, open])
+
+  useIsomorphicLayoutEffect(() => {
+    const wasOpen = prevOpenRef.current
+    prevOpenRef.current = open
+    if (wasOpen && !open) {
+      const contentEl = contentRef.current
+      const doc =
+        contentEl?.ownerDocument ??
+        (typeof document !== "undefined" ? document : null)
+      const activeEl = doc?.activeElement ?? null
+      const focusInsideNow =
+        contentEl !== null && activeEl !== null && contentEl.contains(activeEl)
+      const wasInside =
+        focusWasInsideOnCloseRef.current ||
+        focusInsideRef.current ||
+        focusInsideNow
+      focusWasInsideOnCloseRef.current = wasInside
+      focusInsideRef.current = false
+
+      if (
+        !isNativeSurface ||
+        !wasInside ||
+        (!focusInsideNow && !isFocusDroppedToDocument(activeEl, doc))
+      ) {
+        return
+      }
+
+      const {
+        finalFocus: latestFinalFocus,
+        getFallbackElement: readFallback,
+        deferNativeFocus: shouldDefer,
+        preventScroll: shouldPreventScroll,
+      } = latestRef.current
+      const fallback = readFallback?.() ?? lastExternalFocusRef.current
+
+      if (shouldDefer) {
+        if (latestFinalFocus === false) {
+          return
+        }
+        const resolvedTarget = resolveFinalFocusTarget(
+          latestFinalFocus ?? true,
+          fallback,
+        )
+        if (typeof resolvedTarget !== "boolean") {
+          queueMicrotask(() => {
+            resolveAndFocusTarget(true, resolvedTarget, {
+              preventScroll: shouldPreventScroll,
+            })
+          })
+        }
+        return
+      }
+
+      resolveAndFocusTarget(latestFinalFocus, fallback, {
+        preventScroll: shouldPreventScroll,
+      })
+    } else if (!wasOpen && open) {
+      focusWasInsideOnCloseRef.current = false
+    }
+  }, [contentRef, isNativeSurface, open])
+
+  const nonModalFinalFocus = useCallback<
+    Exclude<
+      ResponsiveOverlayFinalFocus,
+      boolean | RefObject<HTMLElement | null> | undefined
+    >
+  >(
+    (interactionType) => {
+      const {
+        getFallbackElement: readFallback,
+        resolveAdaptedFallback: readAdaptedFallback,
+      } = latestRef.current
+      const contentEl = contentRef.current
+      const doc =
+        contentEl?.ownerDocument ??
+        (typeof document !== "undefined" ? document : null)
+      const activeEl = doc?.activeElement ?? null
+      const focusInsideNow =
+        contentEl !== null && activeEl !== null && contentEl.contains(activeEl)
+      const shouldRestore =
+        focusInsideNow ||
+        (isFocusDroppedToDocument(activeEl, doc) &&
+          (focusWasInsideOnCloseRef.current || focusInsideRef.current))
+      focusInsideRef.current = false
+      focusWasInsideOnCloseRef.current = false
+
+      if (!shouldRestore) {
+        return false
+      }
+
+      const fallback =
+        readFallback !== undefined
+          ? readFallback()
+          : lastExternalFocusRef.current
+      if (readAdaptedFallback !== undefined) {
+        return resolveFinalFocusTarget(
+          readAdaptedFallback(),
+          fallback,
+          interactionType,
+        )
+      }
+      return fallback !== null && fallback.isConnected ? fallback : true
+    },
+    [contentRef],
+  )
+
+  return {
+    nonModalFinalFocus,
+  }
 }
 
 export function resolveSurfaceModal<S extends string>(
@@ -707,14 +1019,15 @@ export interface UseNativeOverlayLifecycleOptions {
   readonly open: boolean
   readonly actionsRef?:
     RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
-  readonly nativeActions: ResponsiveOverlayPrimitiveActions
+  readonly onClose: () => void
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
 }
 
 /**
  * Shared lifecycle wiring for non-portal Native Surfaces (such as
  * `ResponsiveActionBar`'s `"bar"` and `ResponsiveInspector`'s `"panel"`):
- * - Binds `nativeActions` to `actionsRef` while on the Native Surface.
+ * - Binds a memoized `onClose` adapter (guarded by a live `openRef`) to
+ *   `actionsRef` while on the Native Surface.
  * - Synthesizes `onOpenChangeComplete(open)` transitions strictly while
  *   remaining on the Native Surface (ignoring cross-surface mounts).
  */
@@ -722,9 +1035,33 @@ export function useNativeOverlayLifecycle({
   isNativeSurface,
   open,
   actionsRef,
-  nativeActions,
+  onClose,
   onOpenChangeComplete,
 }: UseNativeOverlayLifecycleOptions): void {
+  const openRef = useRef(open)
+  const onCloseRef = useRef(onClose)
+
+  useIsomorphicLayoutEffect(() => {
+    openRef.current = open
+    onCloseRef.current = onClose
+  }, [onClose, open])
+
+  const nativeActions = useMemo<ResponsiveOverlayPrimitiveActions>(
+    () => ({
+      close() {
+        if (openRef.current) {
+          onCloseRef.current()
+        }
+      },
+      unmount() {
+        if (openRef.current) {
+          onCloseRef.current()
+        }
+      },
+    }),
+    [],
+  )
+
   useIsomorphicLayoutEffect(() => {
     if (!isNativeSurface || actionsRef === undefined) {
       return
@@ -755,35 +1092,6 @@ export function useNativeOverlayLifecycle({
       notifyOpenChangeComplete(open)
     }
   }, [isNativeSurface, open])
-}
-
-/**
- * Recursively extracts plain text from a `ReactNode` tree (used for search
- * indexing, typeahead, and drill-down section titles).
- */
-export function extractPlainText(node: ReactNode, separator = ""): string {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return ""
-  }
-  if (typeof node === "string" || typeof node === "number") {
-    return String(node)
-  }
-  if (Array.isArray(node)) {
-    const joined = node
-      .map((child) => extractPlainText(child, separator))
-      .join(separator)
-    return separator.length > 0 ? joined.trim() : joined
-  }
-  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
-    return extractPlainText(node.props.children, separator)
-  }
-  return ""
-}
-
-export function isOpenTriggerKey(key: string): boolean {
-  return (
-    key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " "
-  )
 }
 
 export interface OverlayTriggerSurfaceLike {
@@ -940,6 +1248,19 @@ export function useOverlayPrimitiveHandleBridge<Payload = unknown>(
         inlineTriggerIds,
       )
       if (anchorId === null) {
+        return false
+      }
+      const registeredTrigger = currentHandle.getTrigger(anchorId)
+      const resolvedElement =
+        registeredTrigger?.element ??
+        (typeof document !== "undefined"
+          ? document.getElementById(anchorId)
+          : null)
+      if (resolvedElement !== null) {
+        if (!resolvedElement.isConnected) {
+          return false
+        }
+      } else if (typeof document !== "undefined") {
         return false
       }
       try {
@@ -1149,5 +1470,154 @@ export function useDetachedOverlayTrigger<
     triggerId: resolvedId,
     triggerRef,
     isDetached,
+  }
+}
+
+export interface UseTrapFocusOutsideDismissOptions {
+  readonly open: boolean
+  readonly modal: OverlayModalMode
+  readonly popupRef: RefObject<HTMLElement | null>
+  readonly disablePointerDismissal?: boolean | undefined
+  readonly onOpenChange?:
+    | ((
+        open: boolean,
+        eventDetails: ResponsiveOverlayChangeEventDetails,
+      ) => void)
+    | undefined
+  readonly getTriggerElement?: (() => HTMLElement | null) | undefined
+}
+
+/**
+ * Restores outside-press dismissal for stock `SheetContent` / `DialogContent`
+ * when `modal="trap-focus"` hides the mounted backdrop via Option 2 CSS
+ * `:has(~)` (Base UI `useDialogRoot` checks `backdrop === target` whenever
+ * `backdropRef.current` is mounted, blocking outside clicks on page elements).
+ */
+export function useTrapFocusOutsideDismiss({
+  open,
+  modal,
+  popupRef,
+  disablePointerDismissal = false,
+  onOpenChange,
+  getTriggerElement,
+}: UseTrapFocusOutsideDismissOptions): void {
+  const onOpenChangeRef = useRef(onOpenChange)
+  const getTriggerElementRef = useRef(getTriggerElement)
+  useIsomorphicLayoutEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+    getTriggerElementRef.current = getTriggerElement
+  })
+
+  useEffect(() => {
+    if (!open || modal !== "trap-focus" || disablePointerDismissal) {
+      return
+    }
+    if (typeof document === "undefined") {
+      return
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.pointerType === "mouse" && event.button !== 0) {
+        return
+      }
+      const popup = popupRef.current
+      if (popup === null) {
+        return
+      }
+      const target = event.target
+      if (!(target instanceof Node) || popup.contains(target)) {
+        return
+      }
+      const targetElement =
+        target instanceof Element ? target : target.parentElement
+      const targetPortal =
+        targetElement?.closest("[data-base-ui-portal]") ?? null
+      const ownPortal = popup.closest("[data-base-ui-portal]")
+      if (targetPortal !== null && targetPortal !== ownPortal) {
+        return
+      }
+      const triggerEl = getTriggerElementRef.current?.() ?? null
+      if (triggerEl !== null && triggerEl.contains(target)) {
+        return
+      }
+      onOpenChangeRef.current?.(
+        false,
+        createOverlayChangeEventDetails({
+          reason: "outside-press",
+          event,
+        }),
+      )
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown)
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown)
+    }
+  }, [disablePointerDismissal, modal, open, popupRef])
+}
+
+export function resolveEmptyStateClassName<
+  TState extends object = Record<string, never>,
+>(
+  className: string | ((state: TState) => string | undefined) | undefined,
+): string | undefined {
+  return typeof className === "function" ? className({} as TState) : className
+}
+
+/**
+ * Synchronizes a stock-delegating Base UI `Title` or `Description` component's
+ * `id` prop with custom `render` DOM `id` overrides (both element-form and
+ * function-form) so Base UI's `aria-labelledby` / `aria-describedby` matches
+ * the rendered DOM node without feeding the derived DOM `id` back into
+ * function-form `render` props (`Coding Standards` §4).
+ */
+export function useSyncedOverlayElementIdProps<
+  TElement extends HTMLElement,
+  TRender extends
+    ReactElement | ComponentRenderFn<HTMLProps, never> | undefined,
+  TState extends object = Record<string, never>,
+>({
+  render,
+  id,
+  ref,
+  className,
+}: {
+  readonly render?: TRender
+  readonly id?: string | undefined
+  readonly ref?: Ref<TElement> | undefined
+  readonly className?:
+    string | ((state: TState) => string | undefined) | undefined
+}): {
+  readonly id?: string | undefined
+  readonly className?: string | undefined
+  readonly render: TRender
+  readonly ref: (node: TElement | null) => () => void
+} {
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<TElement>({
+    render,
+    id,
+    ref,
+  })
+
+  const effectiveRender = useSyncedFallbackRender(
+    render as TRender,
+    fallbackId,
+    syncedId,
+  )
+
+  const resolvedId = render === undefined ? id : syncedId
+  const resolvedClassName = resolveEmptyStateClassName(className)
+
+  return {
+    ...(resolvedId !== undefined ? { id: resolvedId } : {}),
+    ...(resolvedClassName !== undefined
+      ? { className: resolvedClassName }
+      : {}),
+    render: effectiveRender,
+    ref: mergedRef,
   }
 }

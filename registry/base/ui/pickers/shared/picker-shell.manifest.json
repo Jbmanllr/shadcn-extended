@@ -7,20 +7,21 @@
   "registryDependencies": [
     "button",
     "popover",
+    "Jbmanllr/shadcn-extended/picker-form-field",
     "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
     "Jbmanllr/shadcn-extended/selection-commit"
   ],
   "files": [
     {
+      "path": "registry/base/ui/pickers/shared/picker-shell-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/picker-shell-core.tsx"
+    },
+    {
       "path": "registry/base/ui/pickers/shared/picker-shell.tsx",
       "type": "registry:ui",
       "target": "@ui/picker-shell.tsx"
-    },
-    {
-      "path": "registry/base/ui/pickers/shared/picker-form-field.tsx",
-      "type": "registry:ui",
-      "target": "@ui/picker-form-field.tsx"
     }
   ],
   "categories": ["overlay", "picker"],

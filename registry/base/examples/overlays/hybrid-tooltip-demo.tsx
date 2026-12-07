@@ -60,7 +60,7 @@ export function HybridTooltipDemo() {
                         size="icon-sm"
                         aria-label="Billing cycle details"
                         className={cn(
-                          "pointer-coarse:size-11",
+                          "any-pointer-coarse:size-11",
                           isCoarse && "size-11",
                         )}
                       />

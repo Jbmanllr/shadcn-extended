@@ -1,4 +1,4 @@
-import { Profiler, useCallback, useEffect, useState } from "react"
+import { Profiler, useCallback, useEffect, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -546,13 +546,12 @@ describe("FacetedFilter large-list", () => {
     )!
     expect(listbox.contains(loadMoreContainer)).toBe(false)
 
-    // Button touch target >= 44px height.
+    // LoadMore button gates 44px touch target to coarse pointer / adapted Surfaces (not desktop fine pointer).
     const loadMoreBtn = container.querySelector<HTMLButtonElement>(
       '[data-slot="faceted-filter-load-more-button"]',
     )!
-    expect(loadMoreBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-      44,
-    )
+    expect(loadMoreBtn.className).toContain("any-pointer-coarse:min-h-11")
+    expect(loadMoreBtn.className.split(/\s+/)).not.toContain("min-h-11")
 
     // Axe audit before loading.
     expect((await runAxe(container)).violations).toEqual([])
@@ -567,10 +566,14 @@ describe("FacetedFilter large-list", () => {
     })
     await nextFrames(1)
 
-    // Remains mounted, disabled, and aria-busy="true" while loading.
+    // Remains mounted, disabled, and aria-busy="true" with stock Spinner (no nested role="status") while loading.
     expect(loadMoreBtn.isConnected).toBe(true)
     expect(loadMoreBtn.disabled).toBe(true)
     expect(loadMoreBtn.getAttribute("aria-busy")).toBe("true")
+    const loadMoreSpinner = loadMoreBtn.querySelector('[data-slot="spinner"]')
+    expect(loadMoreSpinner).not.toBeNull()
+    expect(loadMoreSpinner?.getAttribute("role")).toBeNull()
+    expect(loadMoreSpinner?.getAttribute("aria-hidden")).toBe("true")
 
     loadGate.hold = false
     loadGate.resolve?.()
@@ -1706,6 +1709,96 @@ describe("FacetedFilter large-list", () => {
     expect(footerRenders).toBe(footerBeforeAnnounce)
     expect(seenFilteredRefs.size).toBe(filteredRefsBeforeClick)
     expect(initialFilteredRefCount).toBeGreaterThanOrEqual(1)
+
+    await view.unmount()
+  })
+
+  it("skips React re-renders on sub-row 1px scroll deltas in useVirtualFacetList until [startIndex, endIndex] changes", async () => {
+    const items = buildFlatOptions(500)
+    let renderCount = 0
+
+    function SubRowScrollHarness() {
+      const scrollRef = useRef<HTMLDivElement | null>(null)
+      const getScrollElement = useCallback(() => scrollRef.current, [])
+      const virtual = useVirtualFacetList({
+        items,
+        getScrollElement,
+        estimateItemHeight: 32,
+        overscan: 2,
+        initialViewportHeight: 160,
+      })
+
+      const first = virtual.virtualRows[0]?.index ?? -1
+      const last = virtual.virtualRows.at(-1)?.index ?? -1
+
+      return (
+        <div
+          ref={scrollRef}
+          data-testid="virtual-subrow-scroller"
+          data-first-index={first}
+          data-last-index={last}
+          style={{ height: 160, overflowY: "auto" }}
+        >
+          <div style={{ height: virtual.totalSize, position: "relative" }}>
+            {virtual.virtualRows.map((entry) => (
+              <div
+                key={entry.key}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  transform: `translateY(${entry.start}px)`,
+                  height: entry.size,
+                }}
+              >
+                {entry.row.kind === "item" ? entry.row.item.label : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    const view = await render(
+      <Profiler
+        id="virtual-subrow"
+        onRender={() => {
+          renderCount += 1
+        }}
+      >
+        <SubRowScrollHarness />
+      </Profiler>,
+    )
+    await nextFrames(3)
+
+    const scroller = view.container.querySelector<HTMLDivElement>(
+      '[data-testid="virtual-subrow-scroller"]',
+    )!
+
+    // Move into mid-row window (scrollTop = 10 -> bounds [0, 7]) and let it settle.
+    scroller.scrollTop = 10
+    scroller.dispatchEvent(new Event("scroll"))
+    await nextFrames(2)
+    expect(scroller.getAttribute("data-first-index")).toBe("0")
+    expect(scroller.getAttribute("data-last-index")).toBe("7")
+    const settledRenderCount = renderCount
+
+    // 20 consecutive 1px scroll events inside the exact same [0, 7] window must trigger 0 renders.
+    for (let offset = 11; offset <= 31; offset += 1) {
+      scroller.scrollTop = offset
+      scroller.dispatchEvent(new Event("scroll"))
+    }
+    await nextFrames(3)
+    expect(renderCount).toBe(settledRenderCount)
+    expect(scroller.getAttribute("data-first-index")).toBe("0")
+    expect(scroller.getAttribute("data-last-index")).toBe("7")
+
+    // Crossing row boundaries updates [startIndex, endIndex] cleanly.
+    scroller.scrollTop = 160
+    scroller.dispatchEvent(new Event("scroll"))
+    await nextFrames(2)
+    expect(renderCount).toBe(settledRenderCount + 1)
+    expect(Number(scroller.getAttribute("data-first-index"))).toBeGreaterThan(0)
+    expect(Number(scroller.getAttribute("data-last-index"))).toBeGreaterThan(7)
 
     await view.unmount()
   })

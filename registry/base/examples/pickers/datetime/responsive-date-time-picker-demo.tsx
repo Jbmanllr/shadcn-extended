@@ -1,9 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { CalendarClockIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
 import {
   ResponsiveDateTimePicker,
   ResponsiveDateTimePickerApply,
@@ -29,7 +28,8 @@ import {
   ResponsiveDateTimePickerValue,
   useDateTimePicker,
 } from "@/components/ui/responsive-date-time-picker"
-import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 
 const DST_FALLBACK_INITIAL = new Date(
   resolveWallDateTime(
@@ -45,6 +45,7 @@ const WINDOW_MORNING_PRESET = new Date(Date.UTC(2026, 6, 15, 13, 30, 0)) // 2026
 
 function DstAmbiguityControls() {
   const { state, actions } = useDateTimePicker()
+  const labelId = useId()
 
   if (
     state.dst.status !== "ambiguous" ||
@@ -55,32 +56,33 @@ function DstAmbiguityControls() {
 
   const [earlierDate, laterDate] = state.dst.ambiguousCandidates
   const currentMs = state.value?.getTime()
-  const isEarlier = currentMs === earlierDate.getTime()
-  const isLater = currentMs === laterDate.getTime()
+  const activeOccurrence =
+    currentMs === earlierDate.getTime()
+      ? "earlier"
+      : currentMs === laterDate.getTime()
+        ? "later"
+        : undefined
 
   return (
     <div className="mx-3 mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/50 px-2.5 py-2 text-xs">
-      <span className="font-medium text-foreground">
+      <span id={labelId} className="font-medium text-foreground">
         DST fall-back occurrence
       </span>
-      <div className="flex items-center gap-1.5">
-        <Button
-          type="button"
-          size="sm"
-          variant={isEarlier ? "default" : "outline"}
-          onClick={() => actions.setAmbiguousOccurrence("earlier")}
-        >
-          Earlier (EDT)
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={isLater ? "default" : "outline"}
-          onClick={() => actions.setAmbiguousOccurrence("later")}
-        >
-          Later (EST)
-        </Button>
-      </div>
+      <ToggleGroup
+        variant="outline"
+        size="sm"
+        aria-labelledby={labelId}
+        value={activeOccurrence ? [activeOccurrence] : []}
+        onValueChange={(next) => {
+          const picked = next[0]
+          if (picked === "earlier" || picked === "later") {
+            actions.setAmbiguousOccurrence(picked)
+          }
+        }}
+      >
+        <ToggleGroupItem value="earlier">Earlier (EDT)</ToggleGroupItem>
+        <ToggleGroupItem value="later">Later (EST)</ToggleGroupItem>
+      </ToggleGroup>
     </div>
   )
 }

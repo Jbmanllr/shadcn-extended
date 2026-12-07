@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  formatTimeValue,
+  SECONDS_PER_DAY,
+  secondsToTimeParts,
+  timePartsToSeconds,
+  type TimeParts,
+} from "@shadcn-extended/time/format"
+import {
   countGridTimes,
   createTimeGrid,
   enumerateGridTimes,
   firstEnabledTime,
-  formatTimeValue,
   hasEnabledTime,
   isTimeEnabled,
   isTimeInWindow,
@@ -13,16 +19,12 @@ import {
   lastEnabledTime,
   nearestEnabledTime,
   resolveColumnPick,
-  SECONDS_PER_DAY,
-  secondsToTimeParts,
   stepEnabledTime,
-  timePartsToSeconds,
   updateColumnGoal,
   type ColumnGoal,
   type TimeGrid,
   type TimeGridFilter,
-  type TimeParts,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/grid"
 
 /**
  * Independent brute-force reference oracle that scans every second of the
@@ -665,7 +667,7 @@ describe("TimeGrid nearestEnabledTime, stepEnabledTime, resolveColumnPick, and e
   })
 
   it("extracts disambiguateBare12HourParts enforcing amEnabled !== pmEnabled and amInWindow !== pmInWindow", async () => {
-    const mod = await import("@/lib/time-grid")
+    const mod = await import("@shadcn-extended/time/grid")
     const afternoonGrid = createTimeGrid({
       min: "13:00",
       max: "17:00",

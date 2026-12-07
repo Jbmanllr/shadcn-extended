@@ -114,11 +114,11 @@ import {
   useTimeRangePicker,
 } from "@/components/ui/time-range-picker"
 import type {
-  CompleteTimeRange,
   TimeGranularity,
   TimeHourCycle,
   TimeValue,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/format"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 

@@ -1,9 +1,9 @@
 # ADR-0014: Composable Time, Time-Range, and Date-Time Pickers, Pure Temporal Engines, and Pure-CSS Mobile Tabs
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md): pure `datetime-helpers` and `time-grid*` engines move unchanged to `@shadcn-extended/time/{dst,format,grid,range}`; non-demo registry code eliminates direct `date-fns` imports)
 - **Date:** 2026-12-05
 - **Source:** [Issue #165](https://github.com/Jbmanllr/shadcn-extended/issues/165), [Issue #166](https://github.com/Jbmanllr/shadcn-extended/issues/166)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0008](0008-responsive-select-adapted-listbox-and-value-resolution.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0008](0008-responsive-select-adapted-listbox-and-value-resolution.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md)
 
 ## Context
 
@@ -45,7 +45,7 @@ Extend `useSelectionCommit` with an `N`-input `PendingInputController` registry 
 - `commit()` invokes `flushPendingInput()` before reading the draft snapshot and aborts on `false` (unparseable text), making `flushPendingInput()` the sole emitter of `onInvalidInput`.
 - `discard()`, `cancel()`, `Clear`, `Reset`, `Now`, view picks, and `<form>` `reset` invoke `discardPendingInput()`, clearing local edit text, invalid flags, and `setCustomValidity("")` without spurious blur errors.
 - `handleOpenChange()` checks consumer `onOpenChange` and `!details.isCanceled` before mutating or discarding, and blocks unintended dismissal under `dismissPolicy="prevent"` whenever any registered input reports `hasDirtyPendingInput() === true`.
-- `onMouseDown(e => e.preventDefault())` on discard actions plus `relatedTarget?.closest("[data-time-picker-discard-input]")` for keyboard activation eliminates the Safari blur-vs-click race cleanly without fragile boolean `suppressNextBlurFlush` flags.
+- `onMouseDown(e => e.preventDefault())` on discard actions plus `relatedTarget?.closest("[data-selection-commit-discard-input]")` for keyboard activation eliminates the Safari blur-vs-click race cleanly without fragile boolean `suppressNextBlurFlush` flags.
 
 ### 3. Deferred Detached Overlay `handle` in v1
 

@@ -53,8 +53,28 @@ const OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES = [
 ]
 
 export const TIER1_CAPABILITY_ISOLATION_RULES = {
-  "input-capability-context": {
+  "runtime-primitives": {
     forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
+  },
+  "dom-utils": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
+  },
+  "roving-core": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
+  },
+  "responsive-config": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
+  },
+  "input-capability-context": {
+    allowedTransitiveRegistryDeps: ["responsive-config"],
     forbidAllNonReactPackages: true,
   },
   "media-query-store": {
@@ -66,11 +86,12 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbidAllNonReactPackages: true,
   },
   "responsive-engine": {
-    allowedTransitiveRegistryDeps: ["input-capability-context"],
+    allowedTransitiveRegistryDeps: ["responsive-config", "runtime-primitives"],
     forbidAllNonReactPackages: true,
   },
   "use-input-capability": {
     allowedTransitiveRegistryDeps: [
+      "responsive-config",
       "input-capability-context",
       "media-query-store",
     ],
@@ -78,9 +99,11 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
   },
   "use-responsive-surface": {
     allowedTransitiveRegistryDeps: [
+      "responsive-config",
       "input-capability-context",
       "media-query-store",
       "responsive-engine",
+      "runtime-primitives",
     ],
     forbidAllNonReactPackages: true,
   },
@@ -94,6 +117,15 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
+  },
+  "responsive-drilldown": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+      "separator",
+      "dialog",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "responsive-action-sheet": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
@@ -127,13 +159,8 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
 }
 
 const TIER2_CAPABILITY_ISOLATION_RULES = {
-  "datetime-helpers": {
-    forbidAllRegistryDeps: true,
-    forbidAllNonReactPackages: true,
-    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
-  },
   "calendar-date-helpers": {
-    allowedTransitiveRegistryDeps: ["datetime-helpers"],
+    allowedTransitiveRegistryDeps: ["runtime-primitives"],
     forbiddenTransitiveRegistryDeps: [
       "responsive-engine",
       "use-responsive-surface",
@@ -161,8 +188,8 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "button",
       "calendar",
       "calendar-date-helpers",
-      "datetime-helpers",
       "react-utils",
+      "runtime-primitives",
     ],
     forbiddenTransitiveRegistryDeps: [
       "drawer",
@@ -186,22 +213,23 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbidAllNonReactPackages: true,
   },
   "keyboard-shortcut-store": {
+    allowedTransitiveRegistryDeps: ["dom-utils", "runtime-primitives"],
+    forbidAllNonReactPackages: true,
+  },
+  "picker-value-utils": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
   "picker-roving-navigation": {
-    forbidAllRegistryDeps: true,
-    forbidAllNonReactPackages: true,
-  },
-  "time-grid": {
-    forbidAllRegistryDeps: true,
+    allowedTransitiveRegistryDeps: ["roving-core"],
     forbidAllNonReactPackages: true,
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "responsive-picker-frame": {
     allowedTransitiveRegistryDeps: [
-      "input-capability-context",
+      "responsive-config",
       "responsive-engine",
+      "runtime-primitives",
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
@@ -211,11 +239,22 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "selection-commit": {
     allowedTransitiveRegistryDeps: [
       "button",
-      "input-capability-context",
       "react-utils",
-      "responsive-engine",
+      "runtime-primitives",
       "selection-commit-core",
     ],
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "picker-form-field": {
+    allowedTransitiveRegistryDeps: ["input", "react-utils"],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
@@ -224,12 +263,18 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "picker-shell": {
     allowedTransitiveRegistryDeps: [
       "button",
+      "input",
       "popover",
-      "input-capability-context",
+      "picker-form-field",
       "react-utils",
-      "responsive-engine",
+      "runtime-primitives",
       "selection-commit",
       "selection-commit-core",
+    ],
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
@@ -259,22 +304,27 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "time-picker-base": {
     allowedTransitiveRegistryDeps: [
       "button",
-      "input-capability-context",
+      "dom-utils",
+      "input",
       "input-group",
+      "picker-form-field",
       "picker-roving-navigation",
       "picker-shell",
       "popover",
       "react-utils",
-      "responsive-engine",
+      "roving-core",
+      "runtime-primitives",
       "selection-commit",
       "selection-commit-core",
-      "time-grid",
     ],
     forbiddenTransitiveRegistryDeps: [
       "responsive-popover",
       "responsive-overlay",
       "responsive-picker-frame",
       "responsive-picker-shell",
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
       "drawer",
       "sheet",
       "tabs",
@@ -291,16 +341,18 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "time-picker": {
     allowedTransitiveRegistryDeps: [
       "button",
-      "input-capability-context",
+      "dom-utils",
+      "input",
       "input-group",
+      "picker-form-field",
       "picker-roving-navigation",
       "picker-shell",
       "popover",
       "react-utils",
-      "responsive-engine",
+      "roving-core",
+      "runtime-primitives",
       "selection-commit",
       "selection-commit-core",
-      "time-grid",
       "time-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
@@ -308,6 +360,9 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-overlay",
       "responsive-picker-frame",
       "responsive-picker-shell",
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
       "drawer",
       "sheet",
       "tabs",
@@ -340,18 +395,20 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "time-range-picker-base": {
     allowedTransitiveRegistryDeps: [
       "button",
-      "input-capability-context",
+      "dom-utils",
+      "input",
       "input-group",
+      "picker-form-field",
       "picker-roving-navigation",
       "picker-shell",
       "picker-tabs",
       "popover",
       "react-utils",
-      "responsive-engine",
+      "roving-core",
+      "runtime-primitives",
       "selection-commit",
       "selection-commit-core",
       "tabs",
-      "time-grid",
       "time-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
@@ -359,6 +416,9 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-overlay",
       "responsive-picker-frame",
       "responsive-picker-shell",
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
       "drawer",
       "sheet",
       "calendar",
@@ -373,18 +433,20 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "time-range-picker": {
     allowedTransitiveRegistryDeps: [
       "button",
-      "input-capability-context",
+      "dom-utils",
+      "input",
       "input-group",
+      "picker-form-field",
       "picker-roving-navigation",
       "picker-shell",
       "picker-tabs",
       "popover",
       "react-utils",
-      "responsive-engine",
+      "roving-core",
+      "runtime-primitives",
       "selection-commit",
       "selection-commit-core",
       "tabs",
-      "time-grid",
       "time-picker-base",
       "time-range-picker-base",
     ],
@@ -393,6 +455,9 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-overlay",
       "responsive-picker-frame",
       "responsive-picker-shell",
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
       "drawer",
       "sheet",
       "calendar",
@@ -432,17 +497,18 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "calendar",
       "calendar-adapter",
       "calendar-date-helpers",
-      "datetime-helpers",
-      "input-capability-context",
+      "dom-utils",
+      "input",
       "input-group",
+      "picker-form-field",
       "picker-roving-navigation",
       "picker-shell",
       "popover",
       "react-utils",
-      "responsive-engine",
+      "roving-core",
+      "runtime-primitives",
       "selection-commit",
       "selection-commit-core",
-      "time-grid",
       "time-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
@@ -452,6 +518,9 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-popover",
       "responsive-picker-frame",
       "responsive-picker-shell",
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
       "date-picker-base",
       "picker-tabs",
       "tabs",
@@ -463,21 +532,22 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "date-time-picker": {
     allowedTransitiveRegistryDeps: [
       "button",
+      "input",
       "popover",
       "input-group",
       "calendar",
       "calendar-adapter",
       "calendar-date-helpers",
-      "datetime-helpers",
+      "dom-utils",
+      "picker-form-field",
       "picker-shell",
       "time-picker-base",
-      "time-grid",
       "picker-roving-navigation",
       "react-utils",
+      "roving-core",
+      "runtime-primitives",
       "selection-commit",
       "selection-commit-core",
-      "responsive-engine",
-      "input-capability-context",
       "date-time-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
@@ -487,6 +557,9 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-popover",
       "responsive-picker-frame",
       "responsive-picker-shell",
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
       "date-picker-base",
       "picker-tabs",
       "tabs",
@@ -530,14 +603,21 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "selection-commit-core": {
+    allowedTransitiveRegistryDeps: ["runtime-primitives"],
     forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
     forbiddenTransitiveRegistryTypes: ["registry:ui", "registry:hook"],
-    forbiddenTransitiveRegistryDeps: ["selection-commit", "button"],
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-engine",
+      "selection-commit",
+      "button",
+    ],
   },
   "responsive-filters-context": {
     forbidAllNonReactPackages: true,
     forbiddenTransitiveRegistryTypes: ["registry:ui", "registry:hook"],
     forbiddenTransitiveRegistryDeps: [
+      "responsive-engine",
       "selection-commit",
       "responsive-picker-frame",
       "responsive-filters",
@@ -583,6 +663,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   },
   "responsive-filters": {
     forbiddenTransitiveRegistryDeps: [
+      "responsive-action-sheet",
       "responsive-command",
       "use-async-facet-items",
       "use-virtual-facet-list",
@@ -591,6 +672,38 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
   "responsive-command": {
+    allowedTransitiveRegistryDeps: [
+      "input-group",
+      "kbd",
+      "picker-value-utils",
+      "react-utils",
+      "runtime-primitives",
+      "separator",
+    ],
+    forbiddenTransitiveRegistryDeps: [
+      "breadcrumb",
+      "button",
+      "command",
+      "dialog",
+      "drawer",
+      "input-capability-context",
+      "keyboard-shortcut-store",
+      "media-query-store",
+      "responsive-command-dialog",
+      "responsive-config",
+      "responsive-dialog",
+      "responsive-engine",
+      "responsive-overlay",
+      "responsive-picker-frame",
+      "selection-commit",
+      "selection-commit-core",
+      "sheet",
+      "use-input-capability",
+      "use-responsive-surface",
+    ],
+    forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
+  },
+  "responsive-command-dialog": {
     forbiddenTransitiveRegistryDeps: [
       "selection-commit",
       "selection-commit-core",
@@ -658,7 +771,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbidAllNonReactPackages: true,
   },
   "use-virtual-keyboard": {
-    forbidAllRegistryDeps: true,
+    allowedTransitiveRegistryDeps: ["dom-utils"],
     forbidAllNonReactPackages: true,
   },
   navbar: {
@@ -710,6 +823,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
   "responsive-navigation-menu": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
+      "responsive-action-sheet",
       "navbar",
       "use-scroll-state",
       "use-virtual-keyboard",
@@ -736,7 +850,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     ],
   },
   "scroll-progress": {
-    allowedTransitiveRegistryDeps: ["use-scroll-state"],
+    allowedTransitiveRegistryDeps: ["use-scroll-state", "button"],
     forbiddenTransitiveRegistryDeps: [
       "navbar",
       "drawer",

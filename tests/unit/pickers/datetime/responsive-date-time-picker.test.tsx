@@ -34,7 +34,7 @@ import {
   ResponsiveDateTimePickerValue,
   useDateTimePicker,
 } from "@/components/ui/responsive-date-time-picker"
-import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 
 const SAMPLE_UTC = new Date(Date.UTC(2026, 6, 15, 13, 30, 0)) // 2026-07-15 09:30 EDT in America/New_York
 

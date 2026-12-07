@@ -1,5 +1,8 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+
+import { Dialog, DialogClose } from "@/components/ui/dialog"
 
 import {
   ResponsiveDialog,
@@ -190,5 +193,48 @@ describe("ResponsiveDialog SSR", () => {
     expect(html).toContain("shrink-0")
     expect(html).toContain("flex-1")
     expect(html).toContain("overflow-y-auto")
+  })
+
+  it("renders custom closeIcon on dialog Native Surface through ResponsiveOverlayCloseButton with coarse touch target and data-non-modal", () => {
+    let capturedDialogContent: ReactElement<{
+      readonly "data-non-modal"?: string
+      readonly children?: ReactNode
+    }> | null = null
+
+    function CaptureDialogContent() {
+      const element = ResponsiveDialogContent({
+        closeIcon: <span data-custom-x="">X</span>,
+        children: <span>Dialog body</span>,
+      })
+      if (isValidElement(element)) {
+        capturedDialogContent = element as ReactElement<{
+          readonly "data-non-modal"?: string
+          readonly children?: ReactNode
+        }>
+      }
+      return null
+    }
+
+    renderToString(
+      <ResponsiveDialog responsive="base" modal={false}>
+        <CaptureDialogContent />
+      </ResponsiveDialog>,
+    )
+
+    expect(capturedDialogContent).not.toBeNull()
+    expect(capturedDialogContent!.props["data-non-modal"]).toBe("")
+    const children = capturedDialogContent!.props
+      .children as readonly ReactNode[]
+    const closeNode = children.find(
+      (child) => isValidElement(child) && child.type === DialogClose,
+    )
+    expect(isValidElement(closeNode)).toBe(true)
+
+    const closeHtml = renderToString(<Dialog>{closeNode}</Dialog>)
+    expect(closeHtml).toContain('data-slot="dialog-close"')
+    expect(closeHtml).toContain("top-2")
+    expect(closeHtml).toContain("end-2")
+    expect(closeHtml).toContain("any-pointer-coarse:after:content")
+    expect(closeHtml).toContain('data-custom-x=""')
   })
 })

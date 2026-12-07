@@ -1708,4 +1708,97 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
 
     controller.dispose()
   })
+
+  it("detects in-place threshold, retract, range, and cssVars mutations while taking the fast-path on unchanged inline object literals", () => {
+    const { win, raf } = createFakeWindow({
+      scrollY: 60,
+      scrollHeight: 2000,
+      innerHeight: 800,
+    })
+    const host = createFakeStyleHost()
+    const onProgress = vi.fn()
+    const controller = createScrollStateController(
+      createInitialScrollSnapshot([], []),
+    )
+
+    const mutableThreshold = { enter: 100, exit: 50 }
+    const mutableRetract = { threshold: 50, hideDelta: 40, showDelta: 8 }
+    const mutableRange = { start: 0, end: 600 }
+    const mutableCssVars = {
+      element: host.element,
+      prefix: "scroll",
+    }
+
+    controller.sync({
+      enabled: true,
+      threshold: mutableThreshold,
+      retract: mutableRetract,
+      range: mutableRange,
+      cssVars: mutableCssVars,
+      onProgress,
+    })
+    expect(controller.getSnapshot().scrolled).toBe(false)
+    expect(host.props.get("--scroll-y")).toBe("60px")
+    expect(host.props.get("--scroll-progress")).toBe("0.1")
+    expect(onProgress).toHaveBeenCalledTimes(1)
+
+    // 1. Mutate primary threshold in place on the SAME object reference
+    mutableThreshold.enter = 50
+    controller.sync({
+      enabled: true,
+      threshold: mutableThreshold,
+      retract: mutableRetract,
+      range: mutableRange,
+      cssVars: mutableCssVars,
+      onProgress,
+    })
+    expect(controller.getSnapshot().scrolled).toBe(true)
+
+    // 2. Mutate cssVars.prefix and range.end in place on the SAME object references
+    mutableCssVars.prefix = "nav"
+    mutableRange.end = 120
+    controller.sync({
+      enabled: true,
+      threshold: mutableThreshold,
+      retract: mutableRetract,
+      range: mutableRange,
+      cssVars: mutableCssVars,
+      onProgress,
+    })
+    expect(host.props.has("--scroll-y")).toBe(false)
+    expect(host.props.get("--nav-y")).toBe("60px")
+    expect(host.props.get("--nav-progress")).toBe("0.5")
+    expect(onProgress).toHaveBeenCalledTimes(2)
+
+    // 3. Mutate retract.hideDelta in place from 40 -> 10 on the SAME object reference
+    mutableRetract.hideDelta = 10
+    controller.sync({
+      enabled: true,
+      threshold: mutableThreshold,
+      retract: mutableRetract,
+      range: mutableRange,
+      cssVars: mutableCssVars,
+      onProgress,
+    })
+    win.scrollY = 75
+    win.dispatchScroll()
+    raf.flushNext(16)
+    expect(controller.getSnapshot().retracted).toBe(true)
+
+    // 4. Fresh inline React literals with identical normalized values hit the fast-path (no redundant DOM writes or onProgress re-fires)
+    const setCallsBefore = host.setCalls.length
+    const progressCallsBefore = onProgress.mock.calls.length
+    controller.sync({
+      enabled: true,
+      threshold: { enter: 50, exit: 50 },
+      retract: { threshold: 50, hideDelta: 10, showDelta: 8 },
+      range: { start: 0, end: 120 },
+      cssVars: { element: host.element, prefix: "nav" },
+      onProgress,
+    })
+    expect(host.setCalls.length).toBe(setCallsBefore)
+    expect(onProgress.mock.calls.length).toBe(progressCallsBefore)
+
+    controller.dispose()
+  })
 })

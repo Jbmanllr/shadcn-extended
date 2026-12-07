@@ -2,20 +2,47 @@
   "name": "responsive-overlay",
   "type": "registry:ui",
   "title": "Responsive Overlay Runtime",
-  "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, ResponsiveNonModalSheetContent, and shared modal/snapPoints/accessible-name guards.",
+  "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "drawer",
     "sheet",
     "button",
     "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/responsive-engine"
   ],
+  "css": {
+    "[data-slot=\"sheet-overlay\"]:has(~ [data-slot=\"sheet-content\"][data-non-modal]), [data-slot=\"dialog-overlay\"]:has(~ [data-slot=\"dialog-content\"][data-non-modal])": {
+      "display": "none"
+    },
+    "[data-slot=\"drawer-popup\"][data-ending-style]": {
+      "transition-property": "transform, opacity, filter"
+    },
+    "@media (any-pointer: coarse)": {
+      ":where([data-slot=\"sheet-content\"] > [data-slot=\"sheet-close\"])::after": {
+        "content": "\"\"",
+        "position": "absolute",
+        "top": "50%",
+        "left": "50%",
+        "width": "100%",
+        "height": "100%",
+        "min-width": "2.75rem",
+        "min-height": "2.75rem",
+        "transform": "translate(-50%, -50%)"
+      }
+    }
+  },
   "files": [
     {
       "path": "registry/base/lib/responsive-overlay-helpers.ts",
       "type": "registry:lib"
+    },
+    {
+      "path": "registry/base/ui/foundation/responsive-overlay-controller.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-overlay-controller.tsx"
     },
     {
       "path": "registry/base/ui/foundation/responsive-overlay.tsx",
@@ -29,7 +56,7 @@
     }
   ],
   "categories": ["responsive", "overlay"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Add `[data-slot=\"drawer-popup\"][data-ending-style] { transition-property: transform, opacity, filter; }` to your global stylesheet so Drawer close animations and `onOpenChangeComplete` never hang (upstream shadcn-ui/ui#12665).",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs three narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), and the coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` close buttons (WCAG 2.5.8).",
   "meta": {
     "base": "base",
     "tier": 1

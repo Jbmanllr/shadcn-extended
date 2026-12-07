@@ -1,5 +1,8 @@
+import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+
+import { withMockedPopoverContent } from "../../../setup/popover-content-mock"
 
 import {
   TimeRangePicker,
@@ -46,7 +49,7 @@ import {
   resolveBoundRangeTransition,
   resolveExternalRangeEnterAction,
   resolveTwoClickSlotTransition,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/range"
 
 describe("TimeRangePicker Node SSR & contract", () => {
   it("renders Trigger, Value, Duration, dual 24h hidden proxies, and locale formatting in SSR", () => {
@@ -347,6 +350,25 @@ describe("TimeRangePicker Node SSR & contract", () => {
     const nowAnchor = nowHtml.match(/<a[^>]*href="#range-now"[^>]*>/)?.[0]
     expect(nowAnchor).toBeDefined()
     expect(nowAnchor).not.toContain('type="button"')
+
+    // Adapted TimeRangePickerNow keeps WCAG min-h-11 without overriding stock Button px-*
+    const adaptedNowHtml = renderToString(
+      <TimeRangePickerRootBase
+        defaultValue={{ from: "09:00", to: "10:00" }}
+        surface="drawer"
+        edge="bottom"
+      >
+        <TimeRangePickerPanel>
+          <TimeRangePickerNow />
+        </TimeRangePickerPanel>
+      </TimeRangePickerRootBase>,
+    )
+    const adaptedNowBtn = adaptedNowHtml.match(
+      /<button[^>]*data-slot="time-range-picker-now"[^>]*>/,
+    )?.[0]
+    expect(adaptedNowBtn).toBeDefined()
+    expect(adaptedNowBtn).toContain("min-h-11")
+    expect(adaptedNowBtn).not.toMatch(/(?<![:\w-])px-3(?![:\w-])/)
   })
 })
 
@@ -656,7 +678,7 @@ describe("TimeGrid pure range engine", () => {
     const nowTag = html.match(
       /<button[^>]*data-slot="time-range-picker-now"[^>]*>/,
     )?.[0]
-    expect(nowTag).toContain('data-time-picker-discard-input=""')
+    expect(nowTag).toContain('data-selection-commit-discard-input=""')
 
     // Non-representable 90,000 s duration preset is disabled
     const preset25h = html.match(
@@ -672,5 +694,82 @@ describe("TimeGrid pure range engine", () => {
     expect(toPanelTag).not.toMatch(/\shidden(?:=""|\s|>)/)
     expect(toPanelTag).toContain('data-hidden=""')
     expect(toPanelTag).toContain("inert")
+  })
+
+  it("prevents dual-proxy TimeRangePicker from colliding on outer Field.Root name while applying overflow-safe sr-only sizing", () => {
+    const html = renderToString(
+      <Field.Root name="meetingRange">
+        <TimeRangePicker defaultValue={{ from: "09:00", to: "10:00" }} />
+      </Field.Root>,
+    )
+
+    expect(html).not.toContain('name="meetingRange"')
+    for (const slot of [
+      "time-range-picker-field-from",
+      "time-range-picker-field-to",
+    ]) {
+      const tag =
+        html.match(new RegExp(`<input[^>]*data-slot="${slot}"[^>]*>`))?.[0] ??
+        ""
+      expect(tag).toBeTruthy()
+      expect(tag).toContain("top-0 left-0 size-px border-0 p-0")
+      expect(tag).not.toMatch(/\bw-full\b/)
+    }
+  })
+
+  it("defaults type=button on native TimeRangePickerNow, omits type on custom non-button render, and recognizes aria-invalid spelling", () => {
+    const html = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "10:00" }}
+        aria-invalid="spelling"
+      >
+        <TimeRangePickerTrigger>Pick range</TimeRangePickerTrigger>
+        <TimeRangePickerPanel>
+          <TimeRangePickerNow />
+          <TimeRangePickerNow
+            render={<span data-kind="range-span" />}
+            nativeButton={false}
+          />
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    const defaultNowTag = html.match(
+      /<button[^>]*data-slot="time-range-picker-now"[^>]*>/,
+    )?.[0]
+    expect(defaultNowTag).toContain('type="button"')
+
+    const customSpanTag = html.match(
+      /<span[^>]*data-kind="range-span"[^>]*>/,
+    )?.[0]
+    expect(customSpanTag).toBeDefined()
+    expect(customSpanTag).not.toContain("type=")
+
+    const triggerTag = html.match(
+      /<button[^>]*data-time-range-picker-part="trigger"[^>]*>/,
+    )?.[0]
+    expect(triggerTag).toContain('data-invalid=""')
+    expect(triggerTag).toContain('aria-invalid="true"')
+  })
+
+  it("preserves Base UI function-form className on TimeRangePickerContent without cn() silent drop", async () => {
+    await withMockedPopoverContent(async ({ renderedPopups }) => {
+      const {
+        TimeRangePicker: IsolatedRangePicker,
+        TimeRangePickerContent: IsolatedRangeContent,
+      } = await import("@/components/ui/time-range-picker")
+      renderToString(
+        <IsolatedRangePicker defaultOpen>
+          <IsolatedRangeContent
+            className={(state) => (state.open ? "trp-fn-open" : "")}
+          >
+            Body
+          </IsolatedRangeContent>
+        </IsolatedRangePicker>,
+      )
+      expect(renderedPopups).toHaveLength(1)
+      expect(renderedPopups[0]).toContain("overflow-x-auto")
+      expect(renderedPopups[0]).toContain("trp-fn-open")
+    })
   })
 })

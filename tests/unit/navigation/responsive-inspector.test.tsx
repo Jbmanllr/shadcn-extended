@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -22,6 +24,7 @@ import {
   type ResponsiveInspectorSurface,
 } from "@/components/ui/responsive-inspector"
 import {
+  OverlaySlotsProvider,
   ResponsiveOverlayProvider,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
@@ -381,6 +384,34 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
     )
     expect(nestedDetachedHtml).toContain('data-surface="panel"')
     expect(nestedDetachedHtml).not.toContain('data-slot="sheet-trigger"')
+
+    // Detached trigger rendered INSIDE an open outer ResponsiveInspector must NOT leak outer panelId into aria-controls
+    const innerHandle = createResponsiveOverlayHandle<{
+      readonly name: string
+    }>()
+    const detachedInsideOuterHtml = renderToString(
+      <ResponsiveInspector
+        defaultOpen
+        panelProps={{ id: "outer-inspector-aside" }}
+      >
+        <ResponsiveInspectorTrigger
+          handle={innerHandle}
+          id="detached-inside-outer"
+          payload={{ name: "Inner" }}
+        >
+          Inner detached trigger
+        </ResponsiveInspectorTrigger>
+        <ResponsiveInspectorContent>
+          <ResponsiveInspectorTitle>Outer Inspector</ResponsiveInspectorTitle>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    const detachedTag =
+      /<button[^>]*id="detached-inside-outer"[^>]*>/.exec(
+        detachedInsideOuterHtml,
+      )?.[0] ?? ""
+    expect(detachedTag).toContain('id="detached-inside-outer"')
+    expect(detachedTag).not.toContain('aria-controls="outer-inspector-aside"')
   })
 
   it("renders ResponsiveInspectorDemo deterministically on SSR", () => {
@@ -486,5 +517,135 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
     // Demo embedded panel title uses <h4> for showcase heading hierarchy (h1 -> h2 -> h3 -> h4)
     const demoHtml = renderToString(<ResponsiveInspectorDemo />)
     expect(demoHtml).not.toContain("<h2")
+  })
+
+  it("removes OVERLAY_SHEET_CLOSE_BUTTON_RENDER usage, declares react-utils and runtime-primitives in manifest, and renders panel ResponsiveOverlayCloseButton with custom closeIcon", () => {
+    const navDir = resolve(process.cwd(), "registry/base/ui/navigation")
+    const manifest = JSON.parse(
+      readFileSync(
+        resolve(navDir, "responsive-inspector.manifest.json"),
+        "utf8",
+      ),
+    ) as { readonly registryDependencies: readonly string[] }
+
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/shadcn-extended/react-utils",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/shadcn-extended/runtime-primitives",
+    )
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/shadcn-extended/responsive-action-sheet",
+    )
+
+    const inspectorSource = readFileSync(
+      resolve(navDir, "responsive-inspector.tsx"),
+      "utf8",
+    )
+    expect(inspectorSource).not.toContain("OVERLAY_SHEET_CLOSE_BUTTON_RENDER")
+
+    const customCloseHtml = renderToString(
+      <ResponsiveInspector defaultOpen>
+        <ResponsiveInspectorContent
+          showCloseButton
+          closeIcon={<span data-custom-close-icon="true">X</span>}
+        >
+          <ResponsiveInspectorHeader>
+            <ResponsiveInspectorTitle>With Icon</ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    expect(customCloseHtml).toMatch(
+      /<button[^>]*data-slot="responsive-inspector-close"[^>]*data-surface="panel"[^>]*>.*?data-custom-close-icon="true".*?<span class="sr-only">Close<\/span><\/button>/,
+    )
+  })
+
+  it("reads surface directly from ResponsiveOverlayProvider and preserves close clearance + centered vertical DrawerHeader symmetry", () => {
+    const makeOverlayValue = (
+      resolved: ResponsiveOverlayContextValue<ResponsiveInspectorSurface>["state"]["resolved"],
+    ): ResponsiveOverlayContextValue<ResponsiveInspectorSurface> => ({
+      state: {
+        resolved,
+        surface: resolved.surface,
+        open: true,
+        modal: false,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => {},
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    })
+
+    const verticalDrawerWithClose = renderToString(
+      <ResponsiveOverlayProvider
+        value={makeOverlayValue({
+          surface: "drawer",
+          edge: "bottom",
+          swipeDirection: "down",
+        })}
+      >
+        <OverlaySlotsProvider showCloseButton={true}>
+          <ResponsiveInspectorHeader>Bottom Drawer</ResponsiveInspectorHeader>
+        </OverlaySlotsProvider>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(verticalDrawerWithClose).toContain('data-has-close=""')
+    expect(verticalDrawerWithClose).toMatch(/\bpe-12\b/)
+    expect(verticalDrawerWithClose).toMatch(/\bmax-md:ps-12\b/)
+
+    const horizontalDrawerWithClose = renderToString(
+      <ResponsiveOverlayProvider
+        value={makeOverlayValue({
+          surface: "drawer",
+          edge: "right",
+          swipeDirection: "right",
+        })}
+      >
+        <OverlaySlotsProvider showCloseButton={true}>
+          <ResponsiveInspectorHeader>Right Drawer</ResponsiveInspectorHeader>
+        </OverlaySlotsProvider>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(horizontalDrawerWithClose).toContain('data-has-close=""')
+    expect(horizontalDrawerWithClose).toMatch(/\bpe-12\b/)
+    expect(horizontalDrawerWithClose).not.toMatch(/\bmax-md:ps-12\b/)
+
+    const drawerWithoutClose = renderToString(
+      <ResponsiveOverlayProvider
+        value={makeOverlayValue({
+          surface: "drawer",
+          edge: "bottom",
+          swipeDirection: "down",
+        })}
+      >
+        <OverlaySlotsProvider showCloseButton={false}>
+          <ResponsiveInspectorHeader>No Close</ResponsiveInspectorHeader>
+        </OverlaySlotsProvider>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(drawerWithoutClose).not.toContain("data-has-close")
+    expect(drawerWithoutClose).not.toMatch(/\bpe-12\b/)
+    expect(drawerWithoutClose).not.toMatch(/\bmax-md:ps-12\b/)
+
+    expect(() => {
+      function Orphan() {
+        useResponsiveInspector()
+        return null
+      }
+      renderToString(<Orphan />)
+    }).toThrow(
+      "useResponsiveInspector must be used within a ResponsiveInspector.",
+    )
   })
 })

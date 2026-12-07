@@ -2,6 +2,12 @@
 
 import { useEffect, useEffectEvent } from "react"
 
+import {
+  isEditableEventTarget as isDomEditableEventTarget,
+  isEditableKeyboardEvent as isDomEditableKeyboardEvent,
+} from "@/lib/dom-utils"
+import { NOOP } from "@/lib/runtime-primitives"
+
 export type IgnoreEditablePolicy = "contenteditable" | "all" | "none"
 
 export interface ShortcutSubscriptionOptions {
@@ -103,8 +109,6 @@ function formatNormalizedShortcut(
   parts.push(key)
   return parts.join("+")
 }
-
-function noop(): void {}
 
 function canUseWindowKeyDown(): boolean {
   return (
@@ -273,64 +277,11 @@ function getKeyboardEventCandidates(event: KeyboardEvent): readonly string[] {
   return candidates
 }
 
-interface ElementLike {
-  readonly tagName?: unknown
-  readonly isContentEditable?: unknown
-  readonly parentElement?: unknown
-  readonly getAttribute?: unknown
-}
-
-function isElementLike(value: unknown): value is ElementLike {
-  return typeof value === "object" && value !== null
-}
-
-function getContentEditableAttribute(el: ElementLike): string | null {
-  if (typeof el.getAttribute === "function") {
-    const attr: unknown = el.getAttribute("contenteditable")
-    return typeof attr === "string" ? attr.toLowerCase() : null
-  }
-  return null
-}
-
-function isContentEditableTarget(target: EventTarget | null): boolean {
-  let current: unknown = target
-  while (isElementLike(current)) {
-    if (current.isContentEditable === true) {
-      return true
-    }
-    const attr = getContentEditableAttribute(current)
-    if (attr === "false") {
-      return false
-    }
-    if (attr === "" || attr === "true" || attr === "plaintext-only") {
-      return true
-    }
-    if (current.isContentEditable === false) {
-      return false
-    }
-    current = current.parentElement
-  }
-  return false
-}
-
-const EDITABLE_ARIA_ROLES = new Set(["textbox", "combobox", "searchbox"])
-
-function isNativeOrAriaEditableElement(el: ElementLike): boolean {
-  const tag = typeof el.tagName === "string" ? el.tagName.toUpperCase() : ""
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
-    return true
-  }
-  if (typeof el.getAttribute === "function") {
-    const role: unknown = el.getAttribute("role")
-    if (
-      typeof role === "string" &&
-      EDITABLE_ARIA_ROLES.has(role.toLowerCase())
-    ) {
-      return true
-    }
-  }
-  return false
-}
+const SHORTCUT_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
+  "textbox",
+  "combobox",
+  "searchbox",
+])
 
 /**
  * Returns whether `target` (or an ancestor) is an editable element under
@@ -345,65 +296,10 @@ export function isEditableEventTarget(
   target: EventTarget | null,
   policy: IgnoreEditablePolicy = "all",
 ): boolean {
-  if (policy === "none" || target === null) {
-    return false
-  }
-  if (isContentEditableTarget(target)) {
-    return true
-  }
-  if (policy === "all") {
-    let current: unknown = target
-    while (isElementLike(current)) {
-      if (isNativeOrAriaEditableElement(current)) {
-        return true
-      }
-      current = current.parentElement
-    }
-  }
-  return false
-}
-
-function isEditableKeyboardEvent(
-  event: Pick<KeyboardEvent, "target"> & {
-    readonly composedPath?: (() => EventTarget[]) | undefined
-  },
-  policy: IgnoreEditablePolicy = "all",
-): boolean {
-  if (policy === "none") {
-    return false
-  }
-  const path =
-    typeof event.composedPath === "function" ? event.composedPath() : undefined
-  if (Array.isArray(path) && path.length > 0) {
-    let contentEditableBlocked = false
-    for (const node of path) {
-      if (!isElementLike(node) || typeof node.tagName !== "string") {
-        continue
-      }
-      if (!contentEditableBlocked) {
-        if (node.isContentEditable === true) {
-          return true
-        }
-        const attr = getContentEditableAttribute(node)
-        if (attr === "false") {
-          contentEditableBlocked = true
-        } else if (
-          attr === "" ||
-          attr === "true" ||
-          attr === "plaintext-only"
-        ) {
-          return true
-        } else if (node.isContentEditable === false) {
-          contentEditableBlocked = true
-        }
-      }
-      if (policy === "all" && isNativeOrAriaEditableElement(node)) {
-        return true
-      }
-    }
-    return false
-  }
-  return isEditableEventTarget(event.target, policy)
+  return isDomEditableEventTarget(target, {
+    policy,
+    ariaRoles: SHORTCUT_EDITABLE_ARIA_ROLES,
+  })
 }
 
 function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
@@ -432,7 +328,12 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
       if (event.repeat && !entry.allowRepeat) {
         continue
       }
-      if (isEditableKeyboardEvent(event, entry.ignoreEditable)) {
+      if (
+        isDomEditableKeyboardEvent(event, {
+          policy: entry.ignoreEditable,
+          ariaRoles: SHORTCUT_EDITABLE_ARIA_ROLES,
+        })
+      ) {
         continue
       }
       if (entry.preventDefault) {
@@ -459,12 +360,12 @@ export function subscribeCommandShortcut(
   options?: ShortcutSubscriptionOptions,
 ): () => void {
   if (!canUseWindowKeyDown()) {
-    return noop
+    return NOOP
   }
 
   const normalizedKey = normalizeShortcutKey(shortcut, isApplePlatform())
   if (normalizedKey.length === 0) {
-    return noop
+    return NOOP
   }
 
   if (clientStore === null) {

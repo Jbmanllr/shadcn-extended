@@ -1,0 +1,315 @@
+export type EditableCheckPolicy = "all" | "contenteditable" | "none"
+
+export const DEFAULT_NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+])
+
+export const DEFAULT_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
+  "textbox",
+  "combobox",
+  "searchbox",
+  "spinbutton",
+])
+
+export interface EditableTargetOptions {
+  /**
+   * Controls which editable elements match:
+   * - `"none"`: always `false`.
+   * - `"contenteditable"`: only active `contenteditable` hosts and descendants.
+   * - `"all"` (default): `contenteditable`, native form controls, and ARIA roles.
+   */
+  readonly policy?: EditableCheckPolicy | undefined
+  /**
+   * Treats all `<input>` types as editable when `true` (default).
+   * Set `false` to exclude `nonTextInputTypes`.
+   */
+  readonly includeAllInputs?: boolean | undefined
+  /** Input types excluded when `includeAllInputs` is `false`. */
+  readonly nonTextInputTypes?: ReadonlySet<string> | undefined
+  /** Treats `<select>` as editable. Defaults to `true`. */
+  readonly includeSelect?: boolean | undefined
+  /** Excludes `disabled` and `readOnly` native controls. Defaults to `false`. */
+  readonly ignoreDisabledOrReadOnly?: boolean | undefined
+  /**
+   * ARIA roles treated as editable, or `false` to skip ARIA role checks.
+   * Defaults to `DEFAULT_EDITABLE_ARIA_ROLES`.
+   */
+  readonly ariaRoles?: ReadonlySet<string> | false | undefined
+  /**
+   * Walks ancestor elements for native/ARIA matches. Defaults to `true`.
+   * `contenteditable` inheritance always walks ancestors unless blocked by `contenteditable="false"`.
+   */
+  readonly walkAncestors?: boolean | undefined
+}
+
+interface ResolvedEditableOptions {
+  readonly policy: EditableCheckPolicy
+  readonly includeAllInputs: boolean
+  readonly nonTextInputTypes: ReadonlySet<string>
+  readonly includeSelect: boolean
+  readonly ignoreDisabledOrReadOnly: boolean
+  readonly ariaRoles: ReadonlySet<string> | false
+  readonly walkAncestors: boolean
+}
+
+interface ElementLike {
+  readonly tagName?: unknown
+  readonly type?: unknown
+  readonly disabled?: unknown
+  readonly readOnly?: unknown
+  readonly isContentEditable?: unknown
+  readonly parentElement?: unknown
+  readonly getAttribute?: unknown
+  readonly closest?: unknown
+}
+
+function isElementLike(value: unknown): value is ElementLike {
+  return typeof value === "object" && value !== null
+}
+
+function resolveEditableOptions(
+  options?: EditableTargetOptions,
+): ResolvedEditableOptions {
+  return {
+    policy: options?.policy ?? "all",
+    includeAllInputs: options?.includeAllInputs ?? true,
+    nonTextInputTypes:
+      options?.nonTextInputTypes ?? DEFAULT_NON_TEXT_INPUT_TYPES,
+    includeSelect: options?.includeSelect ?? true,
+    ignoreDisabledOrReadOnly: options?.ignoreDisabledOrReadOnly ?? false,
+    ariaRoles:
+      options?.ariaRoles === undefined
+        ? DEFAULT_EDITABLE_ARIA_ROLES
+        : options.ariaRoles,
+    walkAncestors: options?.walkAncestors ?? true,
+  }
+}
+
+function readAttributeLower(element: ElementLike, name: string): string | null {
+  if (typeof element.getAttribute !== "function") {
+    return null
+  }
+  const value: unknown = element.getAttribute(name)
+  return typeof value === "string" ? value.toLowerCase() : null
+}
+
+function hasBooleanPropOrAttr(
+  element: ElementLike,
+  prop: "disabled" | "readOnly",
+  attrName: string,
+): boolean {
+  if (element[prop] === true) {
+    return true
+  }
+  if (typeof element.getAttribute === "function") {
+    return element.getAttribute(attrName) !== null
+  }
+  return false
+}
+
+function isDisabledOrReadOnly(element: ElementLike): boolean {
+  return (
+    hasBooleanPropOrAttr(element, "disabled", "disabled") ||
+    hasBooleanPropOrAttr(element, "readOnly", "readonly")
+  )
+}
+
+function checkContentEditableNode(
+  node: ElementLike,
+): "editable" | "blocked" | "inherit" {
+  if (node.isContentEditable === true) {
+    return "editable"
+  }
+  const attr = readAttributeLower(node, "contenteditable")
+  if (attr === "false") {
+    return "blocked"
+  }
+  if (attr === "" || attr === "true" || attr === "plaintext-only") {
+    return "editable"
+  }
+  if (node.isContentEditable === false) {
+    return "blocked"
+  }
+  return "inherit"
+}
+
+function matchesNativeOrAriaEditable(
+  node: ElementLike,
+  options: ResolvedEditableOptions,
+): boolean {
+  const tag = typeof node.tagName === "string" ? node.tagName.toUpperCase() : ""
+
+  if (tag === "TEXTAREA") {
+    return !options.ignoreDisabledOrReadOnly || !isDisabledOrReadOnly(node)
+  }
+
+  if (tag === "INPUT") {
+    if (options.ignoreDisabledOrReadOnly && isDisabledOrReadOnly(node)) {
+      return false
+    }
+    if (options.includeAllInputs) {
+      return true
+    }
+    const rawType =
+      typeof node.type === "string" && node.type.length > 0
+        ? node.type.toLowerCase()
+        : (readAttributeLower(node, "type") ?? "text")
+    return !options.nonTextInputTypes.has(rawType)
+  }
+
+  if (tag === "SELECT") {
+    if (!options.includeSelect) {
+      return false
+    }
+    return !options.ignoreDisabledOrReadOnly || !isDisabledOrReadOnly(node)
+  }
+
+  if (options.ariaRoles !== false) {
+    const role = readAttributeLower(node, "role")?.trim()
+    if (role !== undefined && options.ariaRoles.has(role)) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/**
+ * Returns whether `target` (or an ancestor) is an editable element under
+ * `options`. Works identically in browser DOM and pure Node tests without
+ * `instanceof` DOM globals.
+ */
+export function isEditableEventTarget(
+  target: EventTarget | null | undefined,
+  options?: EditableTargetOptions,
+): boolean {
+  const resolved = resolveEditableOptions(options)
+  if (resolved.policy === "none" || !isElementLike(target)) {
+    return false
+  }
+
+  let current: unknown = target
+  let contentEditableBlocked = false
+  let checkedNativeElement = false
+  let walkedParent = false
+
+  while (isElementLike(current)) {
+    if (!contentEditableBlocked) {
+      const ceState = checkContentEditableNode(current)
+      if (ceState === "editable") {
+        return true
+      }
+      if (ceState === "blocked") {
+        contentEditableBlocked = true
+      }
+    }
+
+    if (
+      resolved.policy === "all" &&
+      (!checkedNativeElement || resolved.walkAncestors)
+    ) {
+      if (typeof current.tagName === "string") {
+        checkedNativeElement = true
+      }
+      if (matchesNativeOrAriaEditable(current, resolved)) {
+        return true
+      }
+    }
+
+    if (current.parentElement !== undefined) {
+      walkedParent = true
+    }
+    current = current.parentElement
+  }
+
+  if (
+    !walkedParent &&
+    !contentEditableBlocked &&
+    typeof target.closest === "function"
+  ) {
+    return (
+      target.closest('[contenteditable]:not([contenteditable="false"])') !==
+      null
+    )
+  }
+
+  return false
+}
+
+export interface KeyboardEventTargetLike {
+  readonly target: EventTarget | null
+  readonly composedPath?: (() => EventTarget[]) | undefined
+}
+
+/**
+ * Inspects a `KeyboardEvent` (walking `event.composedPath()` first to pierce
+ * open `ShadowRoot` boundaries, then falling back to `event.target`) to
+ * determine whether the event originated in an editable element under `options`.
+ */
+export function isEditableKeyboardEvent(
+  event: KeyboardEventTargetLike,
+  options?: EditableTargetOptions,
+): boolean {
+  const resolved = resolveEditableOptions(options)
+  if (resolved.policy === "none") {
+    return false
+  }
+
+  const path =
+    typeof event.composedPath === "function" ? event.composedPath() : undefined
+  if (Array.isArray(path) && path.length > 0) {
+    let contentEditableBlocked = false
+    let checkedNativeElement = false
+
+    for (const node of path) {
+      if (!isElementLike(node) || typeof node.tagName !== "string") {
+        continue
+      }
+      if (!contentEditableBlocked) {
+        const ceState = checkContentEditableNode(node)
+        if (ceState === "editable") {
+          return true
+        }
+        if (ceState === "blocked") {
+          contentEditableBlocked = true
+        }
+      }
+      if (
+        resolved.policy === "all" &&
+        (!checkedNativeElement || resolved.walkAncestors)
+      ) {
+        checkedNativeElement = true
+        if (matchesNativeOrAriaEditable(node, resolved)) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  return isEditableEventTarget(event.target, options)
+}
+
+/**
+ * Returns whether `element` has computed `direction: rtl`. Safe in SSR and for
+ * nullish elements.
+ */
+export function isRtlElement(element: Element | null | undefined): boolean {
+  if (
+    element == null ||
+    typeof window === "undefined" ||
+    typeof window.getComputedStyle !== "function"
+  ) {
+    return false
+  }
+  return window.getComputedStyle(element).direction === "rtl"
+}

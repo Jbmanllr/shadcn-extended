@@ -784,4 +784,37 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       right: true,
     })
   })
+
+  it("preserves Breakpoint transitions when tiers match resolved visual axes but differ in atTopExplicit / scrolledExplicit", () => {
+    // At base: edgeOffset is implicit "none" (auto-promotes to "md" when landmark switches chrome to "pill").
+    // At md: edgeOffset is explicit "none" (stays "none" even when landmark switches chrome to "pill").
+    const compiled = compileBarTable({
+      preset: "solid",
+      chrome: { landmarks: { hero: "pill" } },
+      edgeOffset: { md: "none" },
+    })
+
+    expect(compiled.transitions).toContain("md")
+    expect(compiled.table.md).not.toBe(compiled.table.base)
+    expect(compiled.table.base.atTopExplicit.edgeOffset).toBe(false)
+    expect(compiled.table.md.atTopExplicit.edgeOffset).toBe(true)
+
+    const baseHero = resolveBarVisualAxes(compiled.table.base, {
+      scrolled: false,
+      direction: "idle",
+      thresholds: {},
+      passedLandmarks: ["hero"],
+    })
+    const mdHero = resolveBarVisualAxes(compiled.table.md, {
+      scrolled: false,
+      direction: "idle",
+      thresholds: {},
+      passedLandmarks: ["hero"],
+    })
+
+    expect(baseHero.chrome).toBe("pill")
+    expect(baseHero.edgeOffset).toBe("md")
+    expect(mdHero.chrome).toBe("pill")
+    expect(mdHero.edgeOffset).toBe("none")
+  })
 })

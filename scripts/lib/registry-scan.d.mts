@@ -22,6 +22,12 @@ export declare function normalizeRegistryDependencyName(dep: unknown): string
 
 export declare function toPosixPath(filePath: string): string
 
+export declare function stripSourceExtension(specifier: string): string
+
+export declare function registryPathToConsumerAlias(
+  fileRelPath: string,
+): string | null
+
 export declare function walkFiles(dir: string): string[]
 
 export declare function parseSourceFile(

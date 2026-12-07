@@ -1,7 +1,12 @@
+import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { ResponsiveSelectDemo } from "../../../registry/base/examples/pickers/responsive-select-demo"
+import {
+  attachPickerFormResetListener,
+  type UsePickerFormFieldOptions,
+} from "@/components/ui/picker-form-field"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   ResponsiveSelect,
@@ -35,7 +40,27 @@ import {
   type SelectionCommitState,
 } from "@/components/ui/selection-commit"
 
+const pickerFormFieldCapture = vi.hoisted(() => ({
+  onCall: null as ((options: UsePickerFormFieldOptions) => void) | null,
+}))
+
+vi.mock("@/components/ui/picker-form-field", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/components/ui/picker-form-field")>()
+  return {
+    ...actual,
+    usePickerFormField<TValue = unknown>(
+      options: UsePickerFormFieldOptions<TValue>,
+    ) {
+      pickerFormFieldCapture.onCall?.(options as UsePickerFormFieldOptions)
+      return actual.usePickerFormField(options)
+    },
+  }
+})
+
 afterEach(() => {
+  pickerFormFieldCapture.onCall = null
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
@@ -492,7 +517,7 @@ describe("ResponsiveSelect audit fixes", () => {
     )
 
     expect(singleHtml).toMatch(
-      /<input[^>]*class="sr-only"[^>]*value="eu-west"|<input[^>]*value="eu-west"[^>]*class="sr-only"/,
+      /<input[^>]*data-slot="picker-form-field"[^>]*class="[^"]*sr-only[^"]*"[^>]*value="eu-west"|<input[^>]*value="eu-west"[^>]*data-slot="picker-form-field"[^>]*class="[^"]*sr-only[^"]*"/,
     )
     expect(singleHtml).not.toContain('value="1"')
 
@@ -511,7 +536,7 @@ describe("ResponsiveSelect audit fixes", () => {
     )
 
     expect(emptyHtml).toMatch(
-      /<input[^>]*class="sr-only"[^>]*value=""|<input[^>]*value=""[^>]*class="sr-only"/,
+      /<input[^>]*data-slot="picker-form-field"[^>]*class="[^"]*sr-only[^"]*"[^>]*value=""|<input[^>]*value=""[^>]*data-slot="picker-form-field"[^>]*class="[^"]*sr-only[^"]*"/,
     )
 
     const multiHtml = renderToString(
@@ -533,11 +558,11 @@ describe("ResponsiveSelect audit fixes", () => {
     )
 
     expect(multiHtml).toMatch(
-      /<input[^>]*value="us-east,ap-northeast"[^>]*class="sr-only"|<input[^>]*class="sr-only"[^>]*value="us-east,ap-northeast"/,
+      /<input[^>]*value="us-east,ap-northeast"[^>]*class="[^"]*sr-only[^"]*"|<input[^>]*class="[^"]*sr-only[^"]*"[^>]*value="us-east,ap-northeast"/,
     )
   })
 
-  it("wraps stock Separator on adapted surfaces and assigns unique per-label IDs inside one group", () => {
+  it("wraps stock Separator with role=presentation and aria-hidden=true on adapted surfaces and assigns unique per-label IDs inside one group", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
         <ResponsiveSelect responsive={{ base: "drawer" }}>
@@ -551,7 +576,9 @@ describe("ResponsiveSelect audit fixes", () => {
     )
 
     expect(html).toContain('data-slot="select-separator"')
-    expect(html).toContain('role="separator"')
+    expect(html).toContain('role="presentation"')
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).not.toContain('role="separator"')
     expect(html).toContain('data-orientation="horizontal"')
 
     const labelIds = Array.from(
@@ -773,5 +800,235 @@ describe("ResponsiveSelect audit fixes", () => {
       expect(html).toContain('data-placeholder=""')
       expect(html).toContain("Choose...")
     }
+  })
+
+  it("inherits Field.Root name, disabled, invalid, and label on adapted and staged surfaces with zero duplicate named inputs", () => {
+    for (const entry of [
+      { surface: "drawer" as const, commitMode: "immediate" as const },
+      { surface: "sheet" as const, commitMode: "staged" as const },
+      { surface: "select" as const, commitMode: "staged" as const },
+    ]) {
+      const invalidHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <Field.Root name="region" invalid>
+            <Field.Label>Deployment Region</Field.Label>
+            <ResponsiveSelect
+              responsive={{ base: entry.surface }}
+              commitMode={entry.commitMode}
+              defaultValue="eu-west"
+              required
+              items={[{ value: "eu-west", label: "EU West" }]}
+            >
+              <ResponsiveSelectTrigger>
+                <ResponsiveSelectValue placeholder="Choose region" />
+              </ResponsiveSelectTrigger>
+            </ResponsiveSelect>
+          </Field.Root>
+        </ResponsiveProvider>,
+      )
+
+      const namedInputs = invalidHtml.match(/name="region"/g) ?? []
+      expect(namedInputs).toHaveLength(1)
+      expect(invalidHtml).toMatch(
+        /<button[^>]*data-slot="select-trigger"[^>]*aria-invalid="true"|<button[^>]*aria-invalid="true"[^>]*data-slot="select-trigger"/,
+      )
+      expect(invalidHtml).toMatch(
+        /<button[^>]*data-slot="select-trigger"[^>]*data-invalid=""|<button[^>]*data-invalid=""[^>]*data-slot="select-trigger"/,
+      )
+      // <Field.Label for="..."> matches the trigger button id across all 3 surfaces
+      const labelFor = invalidHtml.match(/<label[^>]*for="([^"]+)"/)?.[1]
+      expect(labelFor).toBeTruthy()
+      expect(invalidHtml).toMatch(
+        new RegExp(
+          `<button[^>]*id="${labelFor}"[^>]*data-slot="select-trigger"|<button[^>]*data-slot="select-trigger"[^>]*id="${labelFor}"`,
+        ),
+      )
+      // Stock SelectTrigger chevron icon + SelectValue mounted across all 3 surfaces
+      expect(invalidHtml).toContain('data-slot="select-value"')
+      expect(invalidHtml).toContain("<svg")
+      // Exactly one required input (the PickerCommittedFormProxy validation Input, never the inert Select hidden input)
+      const requiredInputs = invalidHtml.match(/<input[^>]*required=""/g) ?? []
+      expect(requiredInputs).toHaveLength(1)
+
+      const disabledHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <Field.Root name="region" disabled>
+            <ResponsiveSelect
+              responsive={{ base: entry.surface }}
+              commitMode={entry.commitMode}
+              defaultValue="eu-west"
+              items={[{ value: "eu-west", label: "EU West" }]}
+            >
+              <ResponsiveSelectTrigger aria-label="Region">
+                <ResponsiveSelectValue placeholder="Choose region" />
+              </ResponsiveSelectTrigger>
+            </ResponsiveSelect>
+          </Field.Root>
+        </ResponsiveProvider>,
+      )
+
+      expect(disabledHtml).toMatch(
+        /<button[^>]*data-slot="select-trigger"[^>]*disabled=""|<button[^>]*disabled=""[^>]*data-slot="select-trigger"/,
+      )
+      expect(disabledHtml).toMatch(
+        /<input[^>]*type="hidden"[^>]*name="region"[^>]*disabled=""|<input[^>]*type="hidden"[^>]*disabled=""[^>]*name="region"/,
+      )
+    }
+  })
+
+  it("preserves controlled required proxy validity across native form.reset() on Drawer, Sheet, and staged Select", () => {
+    vi.useFakeTimers()
+
+    for (const entry of [
+      { surface: "drawer" as const, commitMode: "immediate" as const },
+      { surface: "sheet" as const, commitMode: "staged" as const },
+      { surface: "select" as const, commitMode: "staged" as const },
+    ]) {
+      let capturedOptions: UsePickerFormFieldOptions | null = null
+      pickerFormFieldCapture.onCall = (options) => {
+        capturedOptions = options
+      }
+      const onValueChange = vi.fn()
+
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: entry.surface }}
+            commitMode={entry.commitMode}
+            value="us-east"
+            required
+            name="region"
+            items={[
+              { value: "us-east", label: "US East" },
+              { value: "eu-west", label: "EU West" },
+            ]}
+            onValueChange={onValueChange}
+          >
+            <ResponsiveSelectTrigger aria-label="Region">
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toContain('value="us-east"')
+      expect(capturedOptions).not.toBeNull()
+      expect(capturedOptions!.isControlled).toBe(true)
+
+      const proxy = { value: "us-east", required: true }
+      const listeners = new Set<(event: Event) => void>()
+      const fakeForm = {
+        addEventListener: (_type: string, fn: (event: Event) => void) => {
+          listeners.add(fn)
+        },
+        removeEventListener: (_type: string, fn: (event: Event) => void) => {
+          listeners.delete(fn)
+        },
+        checkValidity: () => !proxy.required || proxy.value.length > 0,
+        reset: () => {
+          // Native browser reset clears proxy DOM value back to empty when defaultValue was omitted
+          proxy.value = ""
+          for (const listener of listeners) {
+            listener({ defaultPrevented: false } as Event)
+          }
+        },
+      }
+
+      const detach = attachPickerFormResetListener(
+        fakeForm as unknown as HTMLFormElement,
+        () => {
+          const resetContext = {
+            isControlled: Boolean(capturedOptions!.isControlled),
+            initialDefaultValue: undefined,
+          }
+          capturedOptions!.onFormReset?.(resetContext)
+          const expected = capturedOptions!.getResetProxyValue?.(resetContext)
+          if (expected !== undefined) {
+            proxy.value = expected
+          }
+        },
+      )
+
+      expect(fakeForm.checkValidity()).toBe(true)
+      fakeForm.reset()
+      vi.advanceTimersByTime(0)
+      expect(proxy.value).toBe("us-east")
+      expect(fakeForm.checkValidity()).toBe(true)
+      expect(onValueChange).not.toHaveBeenCalled()
+      detach()
+    }
+  })
+
+  it("renders ResponsiveSelectValue outside ResponsiveSelectTrigger on adapted Drawer and Sheet without throwing SelectRootContext errors", () => {
+    for (const surface of ["drawer", "sheet"] as const) {
+      const selectedHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: surface }}
+            defaultValue="eu-west"
+            items={[{ value: "eu-west", label: "EU West" }]}
+          >
+            <ResponsiveSelectValue
+              data-testid="standalone-value"
+              className="font-medium"
+            />
+            <ResponsiveSelectTrigger aria-label="Region">
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      const standaloneTag =
+        selectedHtml.match(
+          /<span[^>]*data-testid="standalone-value"[^>]*>[^<]*<\/span>/,
+        )?.[0] ?? ""
+      expect(standaloneTag).toBeTruthy()
+      expect(standaloneTag).toContain('data-slot="select-value"')
+      expect(standaloneTag).toContain("flex flex-1 text-start font-medium")
+      expect(standaloneTag).toContain(">EU West</span>")
+      expect(standaloneTag).not.toContain("data-placeholder")
+
+      const placeholderHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: surface }}
+            items={[{ value: "eu-west", label: "EU West" }]}
+          >
+            <ResponsiveSelectValue
+              placeholder="No region"
+              render={<strong data-custom-val="yes" />}
+            />
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      expect(placeholderHtml).toContain("<strong")
+      expect(placeholderHtml).toContain('data-custom-val="yes"')
+      expect(placeholderHtml).toContain('data-slot="select-value"')
+      expect(placeholderHtml).toContain('data-placeholder=""')
+      expect(placeholderHtml).toContain("No region")
+    }
+  })
+
+  it("uses RTL logical utilities on adapted select items and item content", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          responsive={{ base: "sheet" }}
+          value="eu-west"
+          items={[{ value: "eu-west", label: "EU West" }]}
+        >
+          <ResponsiveSelectItem value="eu-west">
+            <ResponsiveSelectItemContent>
+              <ResponsiveSelectItemTitle>EU West</ResponsiveSelectItemTitle>
+            </ResponsiveSelectItemContent>
+          </ResponsiveSelectItem>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+    expect(html).toContain("ps-3 pe-9")
+    expect(html).toContain("text-start")
+    expect(html).not.toMatch(/\b(pr-9|pl-3|right-3|text-left)\b/)
   })
 })

@@ -3,10 +3,10 @@
   "type": "registry:component",
   "title": "Time Range Picker Demo",
   "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots.",
-  "dependencies": ["lucide-react"],
+  "dependencies": ["@shadcn-extended/time@^0.1.0", "lucide-react"],
   "registryDependencies": [
     "button",
-    "Jbmanllr/shadcn-extended/time-grid",
+    "field",
     "Jbmanllr/shadcn-extended/time-range-picker"
   ],
   "files": [

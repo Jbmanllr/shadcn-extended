@@ -5,7 +5,7 @@ State-agnostic single-date picker (`Date | undefined`) adapting across **Popover
 ## Prerequisites
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Requires `react-day-picker@^10.0.0` and `date-fns` (consumed strictly via subpath `date-fns/*` imports).
+- Requires `react-day-picker@^10.0.0` and `@shadcn-extended/time@^0.1.0` (consumed strictly via subpath `@shadcn-extended/time/*` imports; `date-fns/*` is demo-only).
 - Official host primitives (`calendar`, `popover`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
 
 ## Installation

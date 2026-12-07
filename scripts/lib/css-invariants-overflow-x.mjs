@@ -1,7 +1,6 @@
 import ts from "typescript"
 
 import {
-  bindingPatternContainsIdentifier,
   collectReturnExpressions,
   collectStringChunks,
   getEffectiveClassTextForChunk,
@@ -11,6 +10,7 @@ import {
   hasHorizontalPadding,
   hasVerticalPadding,
   parseWithParents,
+  resolveLexicalBindings,
   unwrapTypeExpressions,
 } from "./css-invariants-ast.mjs"
 import { toPosixPath } from "./registry-scan.mjs"
@@ -19,74 +19,6 @@ const OVERFLOW_X_AUTO_CLASS_RE =
   /(?:^|[\s:])(overflow-x-auto|overflow-x-scroll)(?=$|\s)/
 
 const OVERFLOW_X_AUTO_COMMENT_RE = /\/\/\s*overflow-x-auto:\s*\S+/
-
-function resolveLexicalConstBindings(identifierName, fromNode) {
-  const results = []
-  let scope = fromNode?.parent
-  while (scope) {
-    if (
-      ts.isFunctionLike(scope) &&
-      scope.parameters.some((param) =>
-        bindingPatternContainsIdentifier(param.name, identifierName),
-      )
-    ) {
-      return results
-    }
-    if (
-      ts.isCatchClause(scope) &&
-      scope.variableDeclaration &&
-      bindingPatternContainsIdentifier(
-        scope.variableDeclaration.name,
-        identifierName,
-      )
-    ) {
-      return results
-    }
-    if (
-      (ts.isForStatement(scope) ||
-        ts.isForOfStatement(scope) ||
-        ts.isForInStatement(scope)) &&
-      scope.initializer &&
-      ts.isVariableDeclarationList(scope.initializer) &&
-      scope.initializer.declarations.some((decl) =>
-        bindingPatternContainsIdentifier(decl.name, identifierName),
-      )
-    ) {
-      return results
-    }
-    if (
-      ts.isBlock(scope) ||
-      ts.isSourceFile(scope) ||
-      ts.isModuleBlock(scope) ||
-      ts.isCaseClause(scope) ||
-      ts.isDefaultClause(scope)
-    ) {
-      let shadowed = false
-      for (const stmt of scope.statements) {
-        if (!ts.isVariableStatement(stmt)) {
-          continue
-        }
-        const isConst = (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0
-        for (const decl of stmt.declarationList.declarations) {
-          if (!bindingPatternContainsIdentifier(decl.name, identifierName)) {
-            continue
-          }
-          shadowed = true
-          if (isConst && ts.isIdentifier(decl.name) && decl.initializer) {
-            results.push({ decl, initializer: decl.initializer })
-          } else {
-            return []
-          }
-        }
-      }
-      if (shadowed) {
-        return results
-      }
-    }
-    scope = scope.parent
-  }
-  return results
-}
 
 function combineClassBranchGroups(argBranchLists) {
   const unconditionalTexts = []
@@ -162,7 +94,9 @@ function collectLexicalClassBranches(
   }
 
   if (ts.isIdentifier(expr)) {
-    const bindings = resolveLexicalConstBindings(expr.text, expr)
+    const bindings = resolveLexicalBindings(expr.text, expr, {
+      constOnly: true,
+    })
     if (bindings.length === 0) {
       return []
     }

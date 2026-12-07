@@ -10,7 +10,6 @@ import {
   type BarFocusGuardHandlers,
   type BarFocusOnOpen,
 } from "@/hooks/use-bar-focus-guard"
-import { useIsomorphicLayoutEffect } from "@/lib/bar-hiding"
 import {
   isEditableEventTarget,
   useCommandShortcut,
@@ -27,6 +26,10 @@ import {
   type NavbarOpenChangeEventDetails,
   type NavbarOpenChangeReason,
 } from "@/lib/navbar-handle"
+import {
+  scheduleDoubleAnimationFrame,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 
 const MAX_WARNED_TOGGLEABLE_ENTRIES = 64
@@ -182,17 +185,13 @@ export function useNavbarToggleableController({
   } | null>(null)
   const pendingCloseRestoreRef = useRef(false)
   const pendingIntentTokenRef = useRef(0)
-  const pendingIntentCleanupTimerRef = useRef<ReturnType<
-    typeof setTimeout
-  > | null>(null)
+  const cancelPendingIntentCleanupRef = useRef<(() => void) | null>(null)
   const pendingOpenCompleteRef = useRef<boolean | null>(null)
   const contentMountCountRef = useRef(0)
 
-  const clearPendingIntentCleanupTimer = useCallback(() => {
-    if (pendingIntentCleanupTimerRef.current !== null) {
-      clearTimeout(pendingIntentCleanupTimerRef.current)
-      pendingIntentCleanupTimerRef.current = null
-    }
+  const clearPendingIntentCleanup = useCallback(() => {
+    cancelPendingIntentCleanupRef.current?.()
+    cancelPendingIntentCleanupRef.current = null
   }, [])
 
   const requestOpenChange = useCallback(
@@ -222,7 +221,7 @@ export function useNavbarToggleableController({
 
       pendingIntentTokenRef.current += 1
       const intentToken = pendingIntentTokenRef.current
-      clearPendingIntentCleanupTimer()
+      clearPendingIntentCleanup()
 
       if (nextOpen) {
         const previousTrigger =
@@ -260,24 +259,27 @@ export function useNavbarToggleableController({
       }
 
       if (current.isControlled) {
-        pendingIntentCleanupTimerRef.current = setTimeout(() => {
-          pendingIntentCleanupTimerRef.current = null
-          if (pendingIntentTokenRef.current !== intentToken) {
-            return
-          }
-          if (pendingOpenFocusRef.current !== null) {
-            lastTriggerRef.current = pendingOpenFocusRef.current.previousTrigger
-          }
-          pendingOpenFocusRef.current = null
-          pendingCloseRestoreRef.current = false
-        }, 0)
+        cancelPendingIntentCleanupRef.current = scheduleDoubleAnimationFrame(
+          () => {
+            cancelPendingIntentCleanupRef.current = null
+            if (pendingIntentTokenRef.current !== intentToken) {
+              return
+            }
+            if (pendingOpenFocusRef.current !== null) {
+              lastTriggerRef.current =
+                pendingOpenFocusRef.current.previousTrigger
+            }
+            pendingOpenFocusRef.current = null
+            pendingCloseRestoreRef.current = false
+          },
+        )
       } else {
         liveRef.current = { ...current, rawOpen: nextOpen }
         setUncontrolledOpen(nextOpen)
       }
       return true
     },
-    [accessoryElementsRef, clearPendingIntentCleanupTimer, navbarElementRef],
+    [accessoryElementsRef, clearPendingIntentCleanup, navbarElementRef],
   )
 
   const openAction = useCallback(
@@ -467,9 +469,10 @@ export function useNavbarToggleableController({
 
   useEffect(() => {
     return () => {
-      clearPendingIntentCleanupTimer()
+      pendingIntentTokenRef.current += 1
+      clearPendingIntentCleanup()
     }
-  }, [clearPendingIntentCleanupTimer])
+  }, [clearPendingIntentCleanup])
 
   const hasMountedOpenEffectRef = useRef(false)
   const prevCommittedOpenRef = useRef(effectiveOpen)
@@ -486,7 +489,7 @@ export function useNavbarToggleableController({
     const wasOpen = prevCommittedOpenRef.current
     prevCommittedOpenRef.current = effectiveOpen
     pendingIntentTokenRef.current += 1
-    clearPendingIntentCleanupTimer()
+    clearPendingIntentCleanup()
 
     if (!toggleable) {
       pendingOpenFocusRef.current = null
@@ -529,7 +532,7 @@ export function useNavbarToggleableController({
       }
     }
   }, [
-    clearPendingIntentCleanupTimer,
+    clearPendingIntentCleanup,
     effectiveOpen,
     focusGuardHandlers,
     navbarElementRef,

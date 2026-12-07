@@ -13,6 +13,7 @@ export {
   shouldIgnorePickerKeyEvent,
   useLatestCallback,
   useStabilizedFlatLabels,
+  useStabilizedFlatRecord,
   useTimeLocaleFormatting,
   useTimeOverlayOpenState,
   useTimePickerActions,
@@ -48,6 +49,7 @@ export {
 
 export {
   DEFAULT_TIME_VIEW_MAX_ITEMS,
+  SlotNextDayBadge,
   TimePickerSlotBase,
   TimePickerSlotsBase,
   type TimeListDisabledBehavior,
@@ -66,6 +68,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ComponentType,
   type KeyboardEvent,
   type ReactNode,
   type UIEvent,
@@ -73,12 +76,12 @@ import {
 import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
 import {
   PickerApply,
   PickerCancel,
   PickerClear,
   PickerFooter,
+  PickerNow,
   PickerPreset,
   PickerPresets,
   PickerReset,
@@ -88,13 +91,13 @@ import {
   PickerShellHeader,
   PickerShellPanel,
   PickerShellTitle,
-  PickerShellTrigger,
+  PickerTriggerButton,
   PickerValue,
-  preventPendingInputBlurMouseDown,
   usePickerContainerActivation,
-  usePickerShellChrome,
   type PickerActionProps,
+  mergePickerStateClassName,
   type PickerFooterProps,
+  type PickerNowProps,
   type PickerPresetProps,
   type PickerPresetsProps,
   type PickerShellCloseProps,
@@ -152,18 +155,17 @@ import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   normalizeSurfaceKind,
   type EdgeDirection,
-} from "@/lib/responsive-engine"
+} from "@/lib/runtime-primitives"
 import {
   formatTimeValue,
-  isTimeEnabled,
   parseTimeValue,
   type TimeGranularity,
-  type TimeGrid,
   type TimeHourCycle,
   type TimeParts,
   type TimePeriodPosition,
   type TimeValue,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/format"
+import { isTimeEnabled, type TimeGrid } from "@shadcn-extended/time/grid"
 
 export interface TimePickerHookState {
   readonly value: TimeValue
@@ -649,8 +651,6 @@ export function TimePickerListBase({
   return listNode
 }
 
-const DEFAULT_TRIGGER_RENDER = <Button variant="outline" />
-
 function hasTimeValue(value: TimeValue): value is string {
   return typeof value === "string" && value.length > 0
 }
@@ -658,51 +658,13 @@ function hasTimeValue(value: TimeValue): value is string {
 export type TimePickerTriggerBaseProps = PickerShellTriggerProps
 
 export function TimePickerTriggerBase({
-  render,
-  nativeButton,
-  disabled: disabledProp,
-  "aria-invalid": ariaInvalidProp,
   "aria-required": ariaRequiredProp,
-  className,
-  ref,
   ...props
 }: TimePickerTriggerBaseProps) {
   const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
-
-  const registerTriggerRef = useCallback(
-    (node: HTMLElement | null) => actions.registerFocusTarget("trigger", node),
-    [actions],
-  )
-  const mergedRef = useMergedRefs(registerTriggerRef, ref)
-
-  const resolvedDisabled = disabledProp ?? config.disabled
-  const resolvedAriaInvalid =
-    ariaInvalidProp ?? (config.ariaInvalid ? true : undefined)
-  const resolvedAriaRequired =
-    ariaRequiredProp ?? (config.required ? true : undefined)
-  const isInvalid =
-    resolvedAriaInvalid === true || resolvedAriaInvalid === "true"
-
   return (
-    <TriggerComponent
-      ref={mergedRef}
-      data-time-picker-part="trigger"
-      data-readonly={config.readOnly ? "" : undefined}
-      data-invalid={isInvalid ? "" : undefined}
-      disabled={resolvedDisabled}
-      aria-invalid={resolvedAriaInvalid}
-      aria-required={resolvedAriaRequired}
-      render={render ?? DEFAULT_TRIGGER_RENDER}
-      nativeButton={
-        nativeButton !== undefined
-          ? nativeButton
-          : render === undefined
-            ? true
-            : undefined
-      }
-      className={cn("justify-start font-normal tabular-nums", className)}
+    <PickerTriggerButton
+      aria-required={ariaRequiredProp ?? (config.required ? true : undefined)}
       {...props}
     />
   )
@@ -740,15 +702,14 @@ export function TimePickerContentBase({
   children,
   ...props
 }: TimePickerContentBaseProps) {
-  const config = useTimePickerConfig()
+  useTimePickerConfig()
 
   return (
     <PickerShellContent
-      data-time-picker-part="content"
-      data-surface={config.surface}
       // overflow-x-auto: standalone popover caps width to viewport on narrow mobile; inner header/views/footer own horizontal and vertical padding.
-      className={cn(
-        "w-auto max-w-[calc(100vw-1rem)] overflow-x-auto p-0 has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
+      // eslint-disable-next-line shadcn/require-static-classes -- preserve Base UI function-form className parity across PickerShellContent
+      className={mergePickerStateClassName(
+        "max-w-[calc(100vw-1rem)] overflow-x-auto has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
       )}
       {...props}
@@ -765,25 +726,12 @@ export type TimePickerPanelBaseProps = Omit<PickerShellPanelProps, "dataSlot">
 export function TimePickerPanelBase({
   className,
   children,
-  ref,
   ...props
 }: TimePickerPanelBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-
-  const registerPanelRef = useCallback(
-    (node: HTMLDivElement | null) => actions.registerFocusTarget("panel", node),
-    [actions],
-  )
-  const mergedRef = useMergedRefs(registerPanelRef, ref)
+  useTimePickerConfig()
 
   return (
     <PickerShellPanel
-      ref={mergedRef}
-      dataSlot="time-picker-panel"
-      data-readonly={config.readOnly ? "" : undefined}
-      data-disabled={config.disabled ? "" : undefined}
-      data-invalid={config.ariaInvalid ? "" : undefined}
       className={cn(
         "sm:has-[>[data-presets-layout=side]]:grid sm:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
@@ -798,61 +746,26 @@ export function TimePickerPanelBase({
 }
 
 export type TimePickerHeaderBaseProps = Omit<PickerShellHeaderProps, "dataSlot">
-
-export function TimePickerHeaderBase({
-  className,
-  ...props
-}: TimePickerHeaderBaseProps) {
-  return (
-    <PickerShellHeader
-      dataSlot="time-picker-header"
-      data-time-picker-part="header"
-      className={cn("col-span-full", className)}
-      {...props}
-    />
-  )
-}
+export const TimePickerHeaderBase: ComponentType<TimePickerHeaderBaseProps> =
+  PickerShellHeader
 
 export type TimePickerTitleBaseProps = Omit<PickerShellTitleProps, "dataSlot">
-
-export function TimePickerTitleBase(props: TimePickerTitleBaseProps) {
-  return (
-    <PickerShellTitle
-      dataSlot="time-picker-title"
-      data-time-picker-part="title"
-      {...props}
-    />
-  )
-}
+export const TimePickerTitleBase: ComponentType<TimePickerTitleBaseProps> =
+  PickerShellTitle
 
 export type TimePickerDescriptionBaseProps = Omit<
   PickerShellDescriptionProps,
   "dataSlot"
 >
-
-export function TimePickerDescriptionBase(
-  props: TimePickerDescriptionBaseProps,
-) {
-  return (
-    <PickerShellDescription
-      dataSlot="time-picker-description"
-      data-time-picker-part="description"
-      {...props}
-    />
-  )
-}
+export const TimePickerDescriptionBase: ComponentType<TimePickerDescriptionBaseProps> =
+  PickerShellDescription
 
 export type TimePickerCloseBaseProps = PickerShellCloseProps
-
-export function TimePickerCloseBase(props: TimePickerCloseBaseProps) {
-  return <PickerShellClose data-time-picker-part="close" {...props} />
-}
+export const TimePickerCloseBase = PickerShellClose
 
 export type TimePickerPresetsBaseProps = Omit<PickerPresetsProps, "dataSlot">
-
-export function TimePickerPresetsBase(props: TimePickerPresetsBaseProps) {
-  return <PickerPresets dataSlot="time-picker-presets" {...props} />
-}
+export const TimePickerPresetsBase: ComponentType<TimePickerPresetsBaseProps> =
+  PickerPresets
 
 export interface TimePickerPresetResolveContext {
   readonly now: () => TimeParts
@@ -966,7 +879,6 @@ export function TimePickerPresetBase({
 
   return (
     <PickerPreset<TimeValue>
-      dataSlot="time-picker-preset"
       value={normalizedStaticValue}
       isActive={isActive}
       disabled={isDisabled}
@@ -978,216 +890,15 @@ export function TimePickerPresetBase({
   )
 }
 
-export type TimePickerNowBaseProps = Omit<
-  ComponentProps<typeof Button>,
-  "className"
-> & {
-  readonly className?: string | undefined
-}
-
-type NowButtonClickEvent = Parameters<
-  NonNullable<ComponentProps<typeof Button>["onClick"]>
->[0]
-
-type NowButtonMouseDownEvent = Parameters<
-  NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
->[0]
-
-export function TimePickerNowBase({
-  variant = "ghost",
-  size,
-  disabled: disabledProp,
-  onClick,
-  onMouseDown,
-  className,
-  children,
-  ...props
-}: TimePickerNowBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const shell = usePickerShellChrome()
-  const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
-  const resolvedSize = size ?? (isAdapted ? "default" : "sm")
-  const isDisabled =
-    disabledProp ??
-    (config.disabled || config.readOnly || config.firstEnabled === null)
-
-  const handleMouseDown = (event: NowButtonMouseDownEvent) => {
-    onMouseDown?.(event)
-    preventPendingInputBlurMouseDown(
-      event,
-      shell.actions.hasRegisteredPendingInputs,
-    )
-  }
-
-  const handleClick = (event: NowButtonClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      actions.now()
-    }
-  }
-
-  return (
-    <Button
-      data-slot="time-picker-now"
-      data-surface={config.surface}
-      data-time-picker-discard-input=""
-      variant={variant}
-      size={resolvedSize}
-      disabled={isDisabled}
-      onMouseDown={handleMouseDown}
-      onClick={handleClick}
-      className={cn(
-        "any-pointer-coarse:min-h-11",
-        isAdapted && "min-h-11 px-3",
-        className,
-      )}
-      {...props}
-    >
-      {children ?? config.labels.now}
-    </Button>
-  )
-}
+export type TimePickerNowBaseProps = Omit<PickerNowProps, "dataSlot" | "onNow">
+export const TimePickerNowBase: ComponentType<TimePickerNowBaseProps> =
+  PickerNow
 
 export type TimePickerActionBaseProps = PickerActionProps
-
-type ActionClickEvent = Parameters<NonNullable<PickerActionProps["onClick"]>>[0]
-
-export function TimePickerApplyBase({
-  disabled: disabledProp,
-  onClick,
-  children,
-  ...props
-}: TimePickerActionBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const display = useTimePickerDisplay()
-
-  const handleClick = (event: ActionClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      event.preventDefault()
-      actions.commit()
-    }
-  }
-
-  return (
-    <PickerApply
-      disabled={
-        disabledProp ??
-        (config.disabled || config.readOnly || !display.canCommit)
-      }
-      onClick={handleClick}
-      {...props}
-    >
-      {children ?? config.labels.apply}
-    </PickerApply>
-  )
-}
-
-export function TimePickerClearBase({
-  disabled: disabledProp,
-  onClick,
-  children,
-  ...props
-}: TimePickerActionBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const display = useTimePickerDisplay()
-
-  const handleClick = (event: ActionClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      event.preventDefault()
-      actions.clear()
-    }
-  }
-
-  return (
-    <PickerClear
-      disabled={
-        disabledProp ??
-        (config.disabled || config.readOnly || !display.canClear)
-      }
-      onClick={handleClick}
-      {...props}
-    >
-      {children ?? config.labels.clear}
-    </PickerClear>
-  )
-}
-
-export function TimePickerResetBase({
-  disabled: disabledProp,
-  onClick,
-  children,
-  ...props
-}: TimePickerActionBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const display = useTimePickerDisplay()
-
-  const handleClick = (event: ActionClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      event.preventDefault()
-      actions.reset()
-    }
-  }
-
-  return (
-    <PickerReset
-      disabled={
-        disabledProp ??
-        (config.disabled || config.readOnly || !display.canReset)
-      }
-      onClick={handleClick}
-      {...props}
-    >
-      {children ?? config.labels.reset}
-    </PickerReset>
-  )
-}
-
-export function TimePickerCancelBase({
-  onClick,
-  children,
-  ...props
-}: TimePickerActionBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-
-  const handleClick = (event: ActionClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      event.preventDefault()
-      actions.cancel()
-    }
-  }
-
-  return (
-    <PickerCancel onClick={handleClick} {...props}>
-      {children ?? config.labels.cancel}
-    </PickerCancel>
-  )
-}
-
-const DEFAULT_TIME_PICKER_FOOTER_ACTIONS = (
-  <>
-    <TimePickerClearBase className="me-auto" />
-    <TimePickerApplyBase />
-  </>
-)
+export const TimePickerApplyBase = PickerApply
+export const TimePickerClearBase = PickerClear
+export const TimePickerResetBase = PickerReset
+export const TimePickerCancelBase = PickerCancel
 
 export type TimePickerFooterBaseProps = PickerFooterProps
-
-export function TimePickerFooterBase({
-  children,
-  ...props
-}: TimePickerFooterBaseProps) {
-  return (
-    <PickerFooter {...props}>
-      {children ?? DEFAULT_TIME_PICKER_FOOTER_ACTIONS}
-    </PickerFooter>
-  )
-}
+export const TimePickerFooterBase = PickerFooter

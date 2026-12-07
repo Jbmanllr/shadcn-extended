@@ -18,9 +18,11 @@ import {
   resolveCommitMode,
   useSelectionCommit,
   useSelectionCommitActions,
+  useSelectionCommitFlags,
   useSelectionCommitMeta,
   useSelectionCommitOpenChangeBridge,
   type SelectionCommitContextValue,
+  type SelectionCommitFlags,
   type SelectionCommitOpenChangeDetails,
   type SelectionCommitOpenChangeHandler,
   type UseSelectionCommitOpenChangeBridgeResult,
@@ -651,7 +653,7 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(captured!.hasRegisteredPendingInputs()).toBe(false)
   })
 
-  it("scopes data-time-picker-discard-input strictly to active input registrations and respects dismissPolicy=commit post-veto ordering", () => {
+  it("scopes data-selection-commit-discard-input strictly to active input registrations and respects dismissPolicy=commit post-veto ordering", () => {
     const noGuardHtml = renderToString(
       <SelectionCommitProvider value={createContext("staged")}>
         <SelectionCommitFooter>
@@ -662,7 +664,7 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
         </SelectionCommitFooter>
       </SelectionCommitProvider>,
     )
-    expect(noGuardHtml).not.toContain("data-time-picker-discard-input")
+    expect(noGuardHtml).not.toContain("data-selection-commit-discard-input")
 
     const guardedHtml = renderToString(
       <SelectionCommitProvider
@@ -680,9 +682,9 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
         </SelectionCommitFooter>
       </SelectionCommitProvider>,
     )
-    // Clear, Reset, and Cancel receive data-time-picker-discard-input; Apply does not.
+    // Clear, Reset, and Cancel receive data-selection-commit-discard-input; Apply does not.
     expect(
-      guardedHtml.match(/data-time-picker-discard-input=""/g),
+      guardedHtml.match(/data-selection-commit-discard-input=""/g),
     ).toHaveLength(3)
 
     // dismissPolicy="commit" checks !details.isCanceled BEFORE flushing pending inputs
@@ -831,5 +833,248 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(onValueChange).not.toHaveBeenCalled()
     expect(onDirtyDismissAttempt).not.toHaveBeenCalled()
     expect(discardInput).not.toHaveBeenCalled()
+  })
+
+  it("omits bg-popover on SelectionCommitFooter, removes px-4, and gates the 44x44px touch floor with :where() custom property", () => {
+    const html = renderToString(
+      <SelectionCommitProvider value={createContext("staged")}>
+        <SelectionCommitFooter>
+          <SelectionCommitClear />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
+      </SelectionCommitProvider>,
+    )
+
+    const footerTag = /<div[^>]*data-slot="selection-commit-footer"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(footerTag).toContain("border-t")
+    expect(footerTag).toContain("border-border")
+    expect(footerTag).not.toContain("bg-popover")
+
+    const applyTag =
+      /<button[^>]*data-slot="selection-commit-apply"[^>]*>/.exec(html)?.[0]
+    expect(applyTag).not.toContain("px-4")
+    expect(applyTag).toContain("[--selection-commit-action-min:auto]")
+    expect(applyTag).toContain(
+      "any-pointer-coarse:[--selection-commit-action-min:2.75rem]",
+    )
+    expect(applyTag).toContain(
+      "data-[surface=drawer]:[--selection-commit-action-min:2.75rem]",
+    )
+    expect(applyTag).toContain(
+      "data-[surface=sheet]:[--selection-commit-action-min:2.75rem]",
+    )
+    expect(applyTag).toContain(
+      "[:where(&amp;)]:min-h-(--selection-commit-action-min)",
+    )
+    expect(applyTag).toContain(
+      "[:where(&amp;)]:min-w-(--selection-commit-action-min)",
+    )
+  })
+
+  it("exposes split SelectionCommitFlagsContext via useSelectionCommitFlags with raw context fallback", () => {
+    let providerFlags: SelectionCommitFlags | null = null
+    let fallbackFlags: SelectionCommitFlags | null = null
+
+    function FlagsProbe({
+      onRead,
+    }: {
+      readonly onRead: (flags: SelectionCommitFlags) => void
+    }) {
+      onRead(useSelectionCommitFlags())
+      return null
+    }
+
+    renderToString(
+      <>
+        <SelectionCommitProvider
+          value={createContext("staged", {
+            canCommit: true,
+            canClear: false,
+            canReset: true,
+          })}
+        >
+          <FlagsProbe
+            onRead={(f) => {
+              providerFlags = f
+            }}
+          />
+        </SelectionCommitProvider>
+        <SelectionCommitContext
+          value={
+            createContext("immediate", {
+              canCommit: false,
+              canClear: true,
+              canReset: false,
+            }) as SelectionCommitContextValue
+          }
+        >
+          <FlagsProbe
+            onRead={(f) => {
+              fallbackFlags = f
+            }}
+          />
+        </SelectionCommitContext>
+      </>,
+    )
+
+    expect(providerFlags).toEqual({
+      mode: "staged",
+      canCommit: true,
+      canClear: false,
+      canReset: true,
+    })
+    expect(fallbackFlags).toEqual({
+      mode: "immediate",
+      canCommit: false,
+      canClear: true,
+      canReset: false,
+    })
+  })
+
+  it("uses requestAnimationFrame (never setTimeout) for pending controlled close cleanup and cancels queued frames on new actions", () => {
+    const queuedFrames = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextFrameId++
+      queuedFrames.set(id, cb)
+      return id
+    })
+    const cafSpy = vi.fn((id: number) => {
+      queuedFrames.delete(id)
+    })
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout")
+
+    vi.stubGlobal("requestAnimationFrame", rafSpy)
+    vi.stubGlobal("cancelAnimationFrame", cafSpy)
+    try {
+      let captured: UseSelectionCommitResult<string | null> | null = null
+
+      function Probe() {
+        captured = useSelectionCommit<string | null>({
+          defaultValue: "09:00",
+          emptyValue: null,
+          open: true,
+          isOpenControlled: true,
+          surface: "drawer",
+          defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+          dismissPolicy: "discard",
+        })
+        return null
+      }
+
+      renderToString(<Probe />)
+      captured!.actions.select("15:00")
+      setTimeoutSpy.mockClear()
+
+      const makeDetails = (reason: string) => ({
+        reason,
+        isCanceled: false,
+        cancel() {
+          this.isCanceled = true
+        },
+      })
+
+      captured!.handleOpenChange(false, makeDetails("escape-key"), () => {})
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+      expect(rafSpy).toHaveBeenCalledTimes(1)
+      expect(queuedFrames.size).toBe(1)
+
+      // Advancing frame 1 without a new commit queues frame 2 (survives startTransition yields)
+      const [firstId, firstCb] = [...queuedFrames.entries()][0]!
+      queuedFrames.delete(firstId)
+      firstCb(16)
+      expect(rafSpy).toHaveBeenCalledTimes(2)
+      expect(queuedFrames.size).toBe(1)
+
+      // A new user selection cancels the queued frame 2 immediately
+      const secondId = [...queuedFrames.keys()][0]!
+      captured!.actions.select("16:00")
+      expect(cafSpy).toHaveBeenCalledWith(secondId)
+      expect(queuedFrames.size).toBe(0)
+
+      // Re-scheduling and draining both frames clears cleanly without leaking
+      captured!.handleOpenChange(false, makeDetails("outside-press"), () => {})
+      const [f1Id, f1Cb] = [...queuedFrames.entries()][0]!
+      queuedFrames.delete(f1Id)
+      f1Cb(32)
+      const [f2Id, f2Cb] = [...queuedFrames.entries()][0]!
+      queuedFrames.delete(f2Id)
+      f2Cb(48)
+      expect(queuedFrames.size).toBe(0)
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      setTimeoutSpy.mockRestore()
+    }
+  })
+
+  it("falls back to queueMicrotask when requestAnimationFrame is undefined so rejected controlled closes clear without leaking", () => {
+    const queuedMicrotasks: Array<() => void> = []
+    const microtaskSpy = vi.fn((cb: () => void) => {
+      queuedMicrotasks.push(cb)
+    })
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout")
+    const onCancel = vi.fn()
+    const onValueChange = vi.fn()
+    const onDirtyDismissAttempt = vi.fn()
+
+    vi.stubGlobal("requestAnimationFrame", undefined)
+    vi.stubGlobal("queueMicrotask", microtaskSpy)
+    try {
+      let captured: UseSelectionCommitResult<string | null> | null = null
+
+      function Probe() {
+        captured = useSelectionCommit<string | null>({
+          defaultValue: "09:00",
+          emptyValue: null,
+          open: true,
+          isOpenControlled: true,
+          onCancel,
+          onValueChange,
+          onDirtyDismissAttempt,
+          surface: "drawer",
+          defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+          dismissPolicy: "discard",
+        })
+        return null
+      }
+
+      renderToString(<Probe />)
+      captured!.actions.select("15:00")
+      setTimeoutSpy.mockClear()
+      microtaskSpy.mockClear()
+
+      const makeDetails = (reason: string) => ({
+        reason,
+        isCanceled: false,
+        cancel() {
+          this.isCanceled = true
+        },
+      })
+
+      // Rejected controlled close schedules microtask cleanup (never setTimeout)
+      captured!.handleOpenChange(false, makeDetails("escape-key"), () => {})
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+      expect(microtaskSpy).toHaveBeenCalledTimes(1)
+      expect(queuedMicrotasks).toHaveLength(1)
+
+      // Superseding selection cancels the pending microtask cleanup before flush
+      captured!.actions.select("16:00")
+      queuedMicrotasks.shift()!()
+
+      // Subsequent rejected controlled close schedules a fresh microtask and flushes cleanly
+      captured!.handleOpenChange(false, makeDetails("outside-press"), () => {})
+      expect(microtaskSpy).toHaveBeenCalledTimes(2)
+      queuedMicrotasks.shift()!()
+      expect(onCancel).not.toHaveBeenCalled()
+      expect(onValueChange).not.toHaveBeenCalled()
+      expect(onDirtyDismissAttempt).not.toHaveBeenCalled()
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      setTimeoutSpy.mockRestore()
+    }
   })
 })

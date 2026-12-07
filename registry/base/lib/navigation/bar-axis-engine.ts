@@ -259,31 +259,15 @@ export interface BarAxisConfigInput<
     BarKeyboardBehaviorForEdge<EffectiveBarEdge<TEdge, TPreset>> | undefined
 }
 
-export interface UntypedBarAxisConfigInput {
-  readonly edge?: BarBreakpointValue<EdgeDirection, string> | undefined
-  readonly preset?: BarBreakpointValue<BarPreset, string> | undefined
-  readonly behavior?: BarBreakpointValue<BarBehavior, string> | undefined
-  readonly flow?: BarBreakpointValue<BarFlow, string> | undefined
-  readonly chrome?:
-    BarVisualAxisValue<BarChrome, string, string, string> | undefined
-  readonly fill?:
-    BarVisualAxisValue<BarFill, string, string, string> | undefined
-  readonly border?:
-    BarVisualAxisValue<BarBorder, string, string, string> | undefined
-  readonly shadow?:
-    BarVisualAxisValue<BarShadow, string, string, string> | undefined
-  readonly edgeOffset?:
-    BarVisualAxisValue<BarEdgeOffset, string, string, string> | undefined
-  readonly density?:
-    BarVisualAxisValue<BarDensity, string, string, string> | undefined
-  readonly itemDisplay?:
-    BarVisualAxisValue<BarItemDisplay, string, string, string> | undefined
-  readonly visibility?:
-    BarVisualAxisValue<BarVisibility, string, string, string> | undefined
-  readonly railMode?: BarBreakpointValue<BarRailMode, string> | undefined
-  readonly scrollBehavior?: BarToggleableScrollBehavior | undefined
-  readonly keyboardBehavior?: BarKeyboardBehavior | undefined
-}
+export type UntypedBarAxisConfigInput = BarAxisConfigInput<
+  string,
+  string,
+  string,
+  BarBreakpointValue<EdgeDirection, string> | undefined,
+  BarBreakpointValue<BarPreset, string> | undefined,
+  BarBreakpointValue<BarFlow, string> | undefined,
+  BarBreakpointValue<BarBehavior, string> | undefined
+>
 
 interface VisualAxisValueMap {
   readonly chrome: BarChrome
@@ -1153,6 +1137,10 @@ function serializeVisualAxes(axes: ResolvedBarVisualAxes): string {
   return VISUAL_AXIS_KEYS.map((key) => axes[key] ?? "").join("\0")
 }
 
+function serializeExplicitFlags(flags: ExplicitBarVisualFlags): string {
+  return `${flags.chrome ? "1" : "0"}${flags.shadow ? "1" : "0"}${flags.edgeOffset ? "1" : "0"}${flags.visibility ? "1" : "0"}`
+}
+
 function serializeCompiledTier(tier: CompiledBarTier): string {
   return [
     tier.edge,
@@ -1164,6 +1152,8 @@ function serializeCompiledTier(tier: CompiledBarTier): string {
     tier.keyboardBehavior,
     serializeVisualAxes(tier.atTop),
     serializeVisualAxes(tier.scrolled),
+    serializeExplicitFlags(tier.atTopExplicit),
+    serializeExplicitFlags(tier.scrolledExplicit),
     tier.tierUsesGlass ? "1" : "0",
     tier.tierUsesDirection ? "1" : "0",
     tier.maxScrollEdgeOffset,

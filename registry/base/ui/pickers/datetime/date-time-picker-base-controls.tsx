@@ -41,15 +41,14 @@ import {
 } from "@/components/ui/date-time-picker-base-core"
 import {
   PickerFormField,
+  PickerShellFamilyProvider,
   canDelegatePartialValidity,
   usePickerFormField,
   usePickerShell,
   type PickerContainerKind,
+  type PickerShellFamilyConfig,
 } from "@/components/ui/picker-shell"
-import {
-  areDatesEqual,
-  type SelectionCommitOpenChangeDetails,
-} from "@/components/ui/selection-commit"
+import { areDatesEqual } from "@/components/ui/selection-commit"
 import {
   TimePickerActionsContext,
   TimePickerCommittedContext,
@@ -69,82 +68,83 @@ import {
   isValidDate,
   resolveWallDateTime,
   type WallDateParts,
-} from "@/lib/datetime-helpers"
+} from "@shadcn-extended/time/dst"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { NOOP } from "@/lib/runtime-primitives"
 import {
-  firstEnabledTime,
   formatTimeValue,
-  isTimeInWindow,
-  nearestEnabledTime,
   truncateTimeParts,
-  type ColumnGoal,
   type TimeParts,
   type TimeValue,
-} from "@/lib/time-grid"
-
-const NOOP = () => {}
+} from "@shadcn-extended/time/format"
+import {
+  firstEnabledTime,
+  isTimeInWindow,
+  nearestEnabledTime,
+  type ColumnGoal,
+} from "@shadcn-extended/time/grid"
 
 export type { DateTimePickerBaseInnerProps, IntentMemory }
 
-export function DateTimePickerBaseInner<
-  TDetails extends SelectionCommitOpenChangeDetails,
->({
-  id,
-  isControlled,
-  defaultValueDraft,
-  onValueChange,
-  onDaySelect,
-  onApplyCountChange,
-  month,
-  defaultMonth,
-  setMonth,
-  today,
-  resolvedToday,
-  timeZone,
-  dstDisambiguation,
-  defaultTime,
-  granularity,
-  hourCycle,
-  intlHourCycle,
-  periodPosition,
-  hourStep,
-  minuteStep,
-  secondStep,
-  minDateTime,
-  maxDateTime,
-  minTime,
-  maxTime,
-  isTimeDisabled,
-  disabledDates: rootDisabledDates,
-  locale,
-  localeCode,
-  labels,
-  disabled,
-  readOnly,
-  required,
-  ariaLabel,
-  ariaLabelledBy,
-  ariaDescribedBy,
-  ariaInvalid,
-  closeOnSelect,
-  formValueFormat,
-  format,
-  formatTime,
-  formatSegment,
-  getNow,
-  onInvalidInput,
-  scrollBodyAdapter,
-  triggerAdapter,
-  componentName,
-  name,
-  form,
-  inputRef,
-  setOpenImperative,
-  setIntentMemory,
-  bindFlushOnOpen,
-  bindResetColumnGoal,
+export function DateTimePickerBaseInner({
+  staticConfig,
+  monthState,
+  formConfig,
+  lifecycle,
   children,
-}: DateTimePickerBaseInnerProps<TDetails>) {
+}: DateTimePickerBaseInnerProps) {
+  const {
+    id,
+    resolvedToday,
+    timeZone,
+    dstDisambiguation,
+    defaultTime,
+    granularity,
+    hourCycle,
+    intlHourCycle,
+    periodPosition,
+    hourStep,
+    minuteStep,
+    secondStep,
+    minDateTime,
+    maxDateTime,
+    minTime,
+    maxTime,
+    isTimeDisabled,
+    disabledDates: rootDisabledDates,
+    localeCode,
+    labels,
+    disabled,
+    readOnly,
+    required,
+    ariaInvalid,
+    closeOnSelect,
+    formValueFormat,
+    formatTime,
+    formatSegment,
+    getNow,
+    onInvalidInput,
+    scrollBodyAdapter,
+    triggerAdapter,
+    componentName,
+  } = staticConfig
+  const { month, defaultMonth, setMonth } = monthState
+  const {
+    isControlled,
+    defaultValueDraft,
+    onValueChange,
+    name,
+    form,
+    inputRef,
+  } = formConfig
+  const {
+    onDaySelect,
+    onApplyCountChange,
+    setOpenImperative,
+    setIntentMemory,
+    bindFlushOnOpen,
+    bindResetColumnGoal,
+  } = lifecycle
   const shell = usePickerShell<DateTimeDraft>()
   const { commit } = shell
 
@@ -1021,91 +1021,54 @@ export function DateTimePickerBaseInner<
 
   const configValue = useMemo<DateTimePickerConfigContextValue>(
     () => ({
-      id,
-      granularity,
-      hourCycle,
-      intlHourCycle,
-      periodPosition,
-      locale,
-      localeCode,
-      timeZone,
-      today,
-      resolvedToday,
-      labels,
-      dstDisambiguation,
-      defaultTime,
-      minDateTime,
-      maxDateTime,
-      minTime,
-      maxTime,
-      isTimeDisabled,
+      ...staticConfig,
       disabledDates: effectiveDisabledDates,
-      hourStep,
-      minuteStep,
-      secondStep,
       surface: shell.state.surface,
       edge: shell.state.edge,
-      disabled,
-      readOnly,
-      required,
-      ariaLabel,
-      ariaLabelledBy,
-      ariaDescribedBy,
-      ariaInvalid,
-      closeOnSelect,
-      formValueFormat,
-      format,
-      formatTime,
-      formatSegment,
       getNow: stableGetNow,
       onInvalidInput: stableOnInvalidInput,
-      scrollBodyAdapter,
-      triggerAdapter,
-      componentName,
       hasLiveRegion: shell.meta.hasLiveRegion,
     }),
     [
-      ariaDescribedBy,
-      ariaInvalid,
-      ariaLabel,
-      ariaLabelledBy,
-      closeOnSelect,
-      componentName,
-      defaultTime,
-      disabled,
-      dstDisambiguation,
       effectiveDisabledDates,
-      formValueFormat,
-      format,
-      formatSegment,
-      formatTime,
-      granularity,
-      hourCycle,
-      hourStep,
-      id,
-      intlHourCycle,
-      isTimeDisabled,
-      labels,
-      locale,
-      localeCode,
-      maxDateTime,
-      maxTime,
-      minDateTime,
-      minTime,
-      minuteStep,
-      periodPosition,
-      readOnly,
-      required,
-      resolvedToday,
-      scrollBodyAdapter,
-      secondStep,
       shell.meta.hasLiveRegion,
       shell.state.edge,
       shell.state.surface,
       stableGetNow,
       stableOnInvalidInput,
-      timeZone,
-      today,
+      staticConfig,
+    ],
+  )
+
+  const familyConfig = useMemo<PickerShellFamilyConfig>(
+    () => ({
+      slotPrefix: "date-time-picker",
+      partAttrName: "data-date-time-picker-part",
+      disabled,
+      readOnly,
+      ariaInvalid,
+      labels,
+      onApply: commitAction,
+      onClear: clear,
+      onReset: reset,
+      onCancel: cancel,
+      onNow: now,
+      registerApplyButton,
+      registerFocusTarget,
+      triggerAdapter,
+    }),
+    [
+      ariaInvalid,
+      cancel,
+      clear,
+      commitAction,
+      disabled,
+      labels,
+      now,
+      readOnly,
+      registerApplyButton,
+      registerFocusTarget,
+      reset,
       triggerAdapter,
     ],
   )
@@ -1469,44 +1432,46 @@ export function DateTimePickerBaseInner<
   )
 
   return (
-    <DateTimePickerConfigContext value={configValue}>
-      <DateTimePickerActionsContext value={actionsValue}>
-        <DateTimePickerCommittedContext value={committedValue}>
-          <DateTimePickerPartialContext value={isPartial}>
-            <DateTimePickerSelectedDayContext value={stableDisplayYmd}>
-              <DateTimePickerDisplayContext value={displayValue}>
-                <DateTimePickerContainerContext value="external">
-                  <TimePickerConfigContext value={timeConfigValue}>
-                    <TimePickerActionsContext value={timeActionsValue}>
-                      <TimePickerCommittedContext value={timeCommittedValue}>
-                        <TimePickerDisplayContext value={timeDisplayValue}>
-                          <TimePickerContainerContext value="external">
-                            {children}
-                            <PickerFormField
-                              controller={formController}
-                              name={name}
-                              form={form}
-                              value={formattedCommittedFormValue}
-                              disabled={disabled}
-                              readOnly={readOnly}
-                              required={required}
-                              inputRef={mergedProxyRef}
-                              focusTargetRef={invalidFocusTargetRef}
-                              onInvalid={syncResolvedFocusTarget}
-                              onFocus={syncResolvedFocusTarget}
-                              dataSlot="date-time-picker-field"
-                            />
-                          </TimePickerContainerContext>
-                        </TimePickerDisplayContext>
-                      </TimePickerCommittedContext>
-                    </TimePickerActionsContext>
-                  </TimePickerConfigContext>
-                </DateTimePickerContainerContext>
-              </DateTimePickerDisplayContext>
-            </DateTimePickerSelectedDayContext>
-          </DateTimePickerPartialContext>
-        </DateTimePickerCommittedContext>
-      </DateTimePickerActionsContext>
-    </DateTimePickerConfigContext>
+    <PickerShellFamilyProvider family={familyConfig}>
+      <DateTimePickerConfigContext value={configValue}>
+        <DateTimePickerActionsContext value={actionsValue}>
+          <DateTimePickerCommittedContext value={committedValue}>
+            <DateTimePickerPartialContext value={isPartial}>
+              <DateTimePickerSelectedDayContext value={stableDisplayYmd}>
+                <DateTimePickerDisplayContext value={displayValue}>
+                  <DateTimePickerContainerContext value="external">
+                    <TimePickerConfigContext value={timeConfigValue}>
+                      <TimePickerActionsContext value={timeActionsValue}>
+                        <TimePickerCommittedContext value={timeCommittedValue}>
+                          <TimePickerDisplayContext value={timeDisplayValue}>
+                            <TimePickerContainerContext value="external">
+                              {children}
+                              <PickerFormField
+                                controller={formController}
+                                name={name}
+                                form={form}
+                                value={formattedCommittedFormValue}
+                                disabled={disabled}
+                                readOnly={readOnly}
+                                required={required}
+                                inputRef={mergedProxyRef}
+                                focusTargetRef={invalidFocusTargetRef}
+                                onInvalid={syncResolvedFocusTarget}
+                                onFocus={syncResolvedFocusTarget}
+                                dataSlot="date-time-picker-field"
+                              />
+                            </TimePickerContainerContext>
+                          </TimePickerDisplayContext>
+                        </TimePickerCommittedContext>
+                      </TimePickerActionsContext>
+                    </TimePickerConfigContext>
+                  </DateTimePickerContainerContext>
+                </DateTimePickerDisplayContext>
+              </DateTimePickerSelectedDayContext>
+            </DateTimePickerPartialContext>
+          </DateTimePickerCommittedContext>
+        </DateTimePickerActionsContext>
+      </DateTimePickerConfigContext>
+    </PickerShellFamilyProvider>
   )
 }

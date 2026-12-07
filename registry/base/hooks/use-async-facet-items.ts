@@ -3,7 +3,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -19,39 +18,10 @@ import {
   type FacetItemCollection,
   type FacetOption,
 } from "@/lib/facet-items"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import { warnDevOnce } from "@/lib/runtime-primitives"
 
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
-// requiring a global `process` polyfill.
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
-const MAX_WARNED_KEYS = 256
 const warnedInvalidOptionKeys = new Set<string>()
-
-function warnDevOnceLocal(key: string, message: string): void {
-  if (!isDevEnvironment() || warnedInvalidOptionKeys.has(key)) {
-    return
-  }
-  if (warnedInvalidOptionKeys.size >= MAX_WARNED_KEYS) {
-    const oldestKey = warnedInvalidOptionKeys.keys().next().value
-    if (oldestKey !== undefined) {
-      warnedInvalidOptionKeys.delete(oldestKey)
-    }
-  }
-  warnedInvalidOptionKeys.add(key)
-  console.warn(message)
-}
 
 const DEFAULT_DEBOUNCE_MS = 250
 const DEFAULT_MIN_QUERY_LENGTH = 0
@@ -283,7 +253,8 @@ function normalizeNonNegativeInt(
     return fallback
   }
   if (!Number.isFinite(value) || value < 0) {
-    warnDevOnceLocal(
+    warnDevOnce(
+      warnedInvalidOptionKeys,
       `${label}:${String(value)}`,
       `[useAsyncFacetItems] Expected non-negative finite ${label}, received ${String(value)}. Falling back to ${fallback}.`,
     )
@@ -300,7 +271,8 @@ function normalizeCacheTtlMs(value: number | undefined): number {
     return Number.POSITIVE_INFINITY
   }
   if (!Number.isFinite(value) || value < 0) {
-    warnDevOnceLocal(
+    warnDevOnce(
+      warnedInvalidOptionKeys,
       `cacheTtlMs:${String(value)}`,
       `[useAsyncFacetItems] Expected non-negative cacheTtlMs (or Infinity), received ${String(value)}. Falling back to ${DEFAULT_CACHE_TTL_MS}ms.`,
     )
@@ -515,6 +487,9 @@ type AsyncFacetAction<
   | {
       readonly type: "RESET_IDLE"
     }
+  | {
+      readonly type: "CACHE_INVALIDATE"
+    }
 
 function buildFacetCollectionFromPages<TItem extends FacetOption<string>>(
   pages: readonly AsyncFacetPageItems<TItem>[],
@@ -603,8 +578,8 @@ function reduceAsyncFacetState<
             totalCount: state.totalCount,
             isLoadingMore: false,
             loadMoreError: null,
-            activeQuery: action.query,
-            activeRawQuery: action.rawQuery,
+            activeQuery: state.activeQuery,
+            activeRawQuery: state.activeRawQuery,
           }
         }
       }
@@ -712,22 +687,8 @@ function reduceAsyncFacetState<
     }
 
     case "DISABLE": {
-      if (state.status === "loading") {
+      if (state.status === "loading" || state.status === "refetching") {
         return createInitialAsyncFacetState<TItem, TCursor>()
-      }
-      if (state.status === "refetching") {
-        return {
-          status: hasAnyLeafItems(state.pages) ? "success" : "empty",
-          pages: state.pages,
-          error: null,
-          hasMore: state.hasMore,
-          nextCursor: state.nextCursor,
-          totalCount: state.totalCount,
-          isLoadingMore: false,
-          loadMoreError: null,
-          activeQuery: state.activeQuery,
-          activeRawQuery: state.activeRawQuery,
-        }
       }
       if (
         (state.status === "success" || state.status === "empty") &&
@@ -743,6 +704,18 @@ function reduceAsyncFacetState<
 
     case "RESET_IDLE": {
       if (state.status === "idle" && state.pages.length === 0) {
+        return state
+      }
+      return createInitialAsyncFacetState<TItem, TCursor>()
+    }
+
+    case "CACHE_INVALIDATE": {
+      if (
+        state.status === "idle" &&
+        state.pages.length === 0 &&
+        state.error === null &&
+        state.loadMoreError === null
+      ) {
         return state
       }
       return createInitialAsyncFacetState<TItem, TCursor>()
@@ -921,9 +894,11 @@ export function useAsyncFacetItems<
       abortInFlightRequests()
     }
 
-    if (appliedCacheRevisionRef.current !== cacheRevision) {
+    const cacheInvalidated = appliedCacheRevisionRef.current !== cacheRevision
+    if (cacheInvalidated) {
       cache.clear()
       appliedCacheRevisionRef.current = cacheRevision
+      dispatch({ type: "CACHE_INVALIDATE" })
     }
 
     if (!enabled) {
@@ -938,7 +913,7 @@ export function useAsyncFacetItems<
       return cancelAllPending
     }
 
-    if (latestRef.current.state.isLoadingMore) {
+    if (!cacheInvalidated && latestRef.current.state.isLoadingMore) {
       dispatch({ type: "CANCEL_LOAD_MORE" })
     }
 

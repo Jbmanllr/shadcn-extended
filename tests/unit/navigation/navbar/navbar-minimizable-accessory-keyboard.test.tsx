@@ -1,4 +1,7 @@
+import fs from "node:fs"
+import path from "node:path"
 import { renderToString } from "react-dom/server"
+import { registryItemCssSchema } from "shadcn/schema"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
@@ -124,17 +127,61 @@ describe("Navbar minimizable (iOS 26) SSR, CSS :has() selection, and per-slot mi
     expect(actionsTag).toContain('data-minimize-behavior="keep"')
     expect(actionsTag).not.toContain("data-[minimized]:hidden")
 
-    // NavbarList carries pure CSS :has() active-item + first auto-item fallback rules (zero JSX child inspection)
+    // NavbarList delegates minimized :has() active-item + first auto-item fallback
+    // selection to manifest "css" (mirrored in src/index.css) rather than repeating
+    // the 4.6 KB inline utility matrix on every rendered <ul>.
     const listTag =
       /<ul [^>]*data-slot="navbar-list"[^>]*>/.exec(html)?.[0] ?? ""
-    expect(listTag).toContain(
+    expect(listTag).toContain('data-minimized=""')
+    expect(listTag).not.toContain(
       ":not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))",
     )
-    expect(listTag).toContain(
+    expect(listTag).not.toContain(
       ":not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))",
     )
     // Internal pseudo-element indicator is omitted while minimized
     expect(listTag).not.toContain("before:content-['']")
+
+    const navbarManifest = JSON.parse(
+      fs.readFileSync(
+        path.join(ROOT_DIR, "registry/base/ui/navigation/navbar.manifest.json"),
+        "utf8",
+      ),
+    ) as { readonly css?: unknown; readonly cssVars?: unknown }
+    expect(navbarManifest.cssVars).toBeUndefined()
+    const parsedCss = registryItemCssSchema.safeParse(navbarManifest.css)
+    expect(parsedCss.success).toBe(true)
+    const manifestCssJson = JSON.stringify(navbarManifest.css)
+    expect(manifestCssJson).toContain(
+      ':where([data-slot=\\"navbar-list\\"][data-minimized]',
+    )
+    expect(manifestCssJson).toContain(
+      ':nth-child(1 of [data-slot=\\"navbar-item\\"][data-minimize-behavior=\\"auto\\"])',
+    )
+    expect(manifestCssJson).toContain(
+      "@supports not (interpolate-size: allow-keywords)",
+    )
+    expect(manifestCssJson).toContain('"display":"none"')
+    expect(manifestCssJson).toContain('"max-width":"0px"')
+    expect(manifestCssJson).toContain('"visibility":"hidden"')
+    expect(manifestCssJson).toContain('"pointer-events":"none"')
+    expect(manifestCssJson).not.toContain(":root")
+    expect(manifestCssJson).not.toContain(".dark")
+
+    const indexCss = fs.readFileSync(
+      path.join(ROOT_DIR, "src/index.css"),
+      "utf8",
+    )
+    const normalizedIndexCss = indexCss.replace(/\s+/g, " ")
+    expect(normalizedIndexCss).toContain(
+      '[data-slot="navbar-list"][data-minimized]:has(',
+    )
+    expect(normalizedIndexCss).toContain(
+      ':nth-child( 1 of [data-slot="navbar-item"][data-minimize-behavior="auto"] )',
+    )
+    expect(normalizedIndexCss).toContain(
+      "@supports not (interpolate-size: allow-keywords)",
+    )
 
     // Item minimizeBehavior="hide" gets data-[minimized]:hidden; "keep" does not
     const itemTags = html.match(/<li [^>]*data-slot="navbar-item"[^>]*>/g) ?? []
@@ -206,10 +253,52 @@ describe("NavbarAccessory 4-edge dual-scope detection (sibling vs inner Navigati
     expect(bottomHtml).toContain('data-placement="above"')
     expect(bottomHtml).toContain('data-placement="trailing"')
     expect(bottomHtml).toContain('data-placement="leading"')
-    // >= 16px input text sizing + inline collapse on minimized above + order-first on vertical inline rail
+    // >= 16px input text sizing + inline collapse on minimized above (no dead vertical order-first on horizontal bottom bar)
     expect(bottomHtml).toContain("[&amp;_input]:text-base")
     expect(bottomHtml).toContain("data-[minimized]:row-start-2")
-    expect(bottomHtml).toContain("order-first")
+    expect(bottomHtml).not.toContain("order-first")
+
+    // Expanded bottom floating-pill emits pure-CSS :where(&:has(...:is(...)))
+    // accessory track rules on SSR first paint without JS ref-callback attributes
+    const expandedBottomPillHtml = renderToString(
+      <NavbarProvider
+        edge="bottom"
+        preset="floating-pill"
+        visibility="visible"
+        safeArea={false}
+      >
+        <Navbar aria-label="Media player">
+          <NavbarContent>
+            <NavbarBrand>Music</NavbarBrand>
+          </NavbarContent>
+          <NavbarAccessory placement="trailing">Search</NavbarAccessory>
+        </Navbar>
+      </NavbarProvider>,
+    )
+    const expandedNavTag =
+      /<nav [^>]*data-slot="navbar"[^>]*>/.exec(expandedBottomPillHtml)?.[0] ??
+      ""
+    expect(expandedNavTag).not.toContain("data-has-horizontal-accessory")
+    expect(expandedNavTag).toContain(
+      "[:where(&amp;)]:grid-cols-[auto_minmax(0,1fr)_0px_auto]",
+    )
+    expect(expandedNavTag).toContain(
+      "[:where(&amp;:has(&gt;[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
+    )
+    expect(expandedNavTag).toContain(
+      "[:where(&amp;:has(&gt;[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:[--navbar-pill-content-gutter:0px]",
+    )
+
+    // Vertical inline rail sibling accessory emits order-first for non-below placement
+    const verticalInlineAccHtml = renderToString(
+      <Navbar edge="left" flow="inline" chrome="full" aria-label="Inline rail">
+        <NavbarContent>
+          <NavbarBrand>Rail</NavbarBrand>
+        </NavbarContent>
+        <NavbarAccessory placement="trailing">Compose</NavbarAccessory>
+      </Navbar>,
+    )
+    expect(verticalInlineAccHtml).toContain("order-first")
 
     // 2. Initial hidden mount on sibling NavbarAccessory starts directly with inert + hidden
     const hiddenAccHtml = renderToString(
@@ -290,6 +379,11 @@ describe("Navbar virtual-keyboard integration (use-virtual-keyboard manifest & s
     expect(navbarGraph.registryDependencies.has("use-virtual-keyboard")).toBe(
       true,
     )
+    expect(navbarGraph.registryDependencies.has("button")).toBe(true)
+    expect(navbarGraph.registryDependencies.has("separator")).toBe(true)
+    expect(navbarGraph.registryDependencies.has("badge")).toBe(true)
+    expect(navbarGraph.registryDependencies.has("react-utils")).toBe(true)
+    expect(navbarGraph.transitiveDependencies.has("lucide-react")).toBe(false)
 
     const defaultBottomHtml = renderToString(
       <Navbar edge="bottom" preset="floating-pill" aria-label="Bottom tabs">

@@ -614,9 +614,9 @@ describe("ResponsiveNavigationMenu composition", () => {
       await expect
         .element(page.getByRole("link", { name: "Cloud" }))
         .toBeVisible()
-      expect(
-        q('[data-action-sheet-part="sub-title"]').textContent?.trim(),
-      ).toBe("Wrapped Products")
+      expect(q('[data-drilldown-part="sub-title"]').textContent?.trim()).toBe(
+        "Wrapped Products",
+      )
       await waitForSettled(sheetPopup)
       expect((await runAxe(document.body)).violations).toEqual([])
     } finally {

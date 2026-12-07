@@ -1,4 +1,4 @@
-import { createRef, useState } from "react"
+import { createRef, useEffect, useState, type ReactNode } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -167,80 +167,66 @@ describe("ResponsiveInspector", () => {
     }
 
     // Verify axe-core zero violations on both non-modal and modal Sheet
-    const sheetView = await render(
-      <div>
-        <ResponsiveInspector
-          defaultOpen
-          responsive={{ base: { surface: "sheet", edge: "right" } }}
-          modal={{ sheet: false }}
-        >
-          <ResponsiveInspectorContent>
-            <ResponsiveInspectorHeader>
-              <ResponsiveInspectorTitle>
-                Non-modal Sheet Inspector
-              </ResponsiveInspectorTitle>
-              <ResponsiveInspectorDescription>
-                Zero-backdrop companion sheet.
-              </ResponsiveInspectorDescription>
-            </ResponsiveInspectorHeader>
-            <ResponsiveInspectorBody>
-              <p>Non-modal body</p>
-            </ResponsiveInspectorBody>
-          </ResponsiveInspectorContent>
-        </ResponsiveInspector>
-      </div>,
-    )
-    try {
-      const nonModalSheet = page.getByRole("dialog", {
-        name: "Non-modal Sheet Inspector",
-      })
-      await expect.element(nonModalSheet).toBeVisible()
-      expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
-      const nonModalSheetAxe = await runAxe(document.body)
-      expect(nonModalSheetAxe.violations).toEqual([])
-    } finally {
-      await sheetView.unmount()
-    }
-
-    const modalSheetView = await render(
-      <div>
-        <ResponsiveInspector
-          defaultOpen
-          responsive={{ base: { surface: "sheet", edge: "right" } }}
-          modal={{ sheet: true }}
-        >
-          <ResponsiveInspectorContent>
-            <ResponsiveInspectorHeader>
-              <ResponsiveInspectorTitle>
-                Modal Sheet Inspector
-              </ResponsiveInspectorTitle>
-              <ResponsiveInspectorDescription>
-                Blocking sheet with backdrop.
-              </ResponsiveInspectorDescription>
-            </ResponsiveInspectorHeader>
-            <ResponsiveInspectorBody>
-              <p>Modal body</p>
-            </ResponsiveInspectorBody>
-          </ResponsiveInspectorContent>
-        </ResponsiveInspector>
-      </div>,
-    )
-    try {
-      const modalSheet = page.getByRole("dialog", {
-        name: "Modal Sheet Inspector",
-      })
-      await expect.element(modalSheet).toBeVisible()
-      expect(
-        document.querySelector('[data-slot="sheet-overlay"]'),
-      ).not.toBeNull()
-      const modalSheetAxe = await runAxe(document.body)
-      expect(modalSheetAxe.violations).toEqual([])
-    } finally {
-      await modalSheetView.unmount()
+    for (const isModal of [false, true]) {
+      const title = isModal
+        ? "Modal Sheet Inspector"
+        : "Non-modal Sheet Inspector"
+      const sheetView = await render(
+        <div>
+          <ResponsiveInspector
+            defaultOpen
+            responsive={{ base: { surface: "sheet", edge: "right" } }}
+            modal={{ sheet: isModal }}
+          >
+            <ResponsiveInspectorContent>
+              <ResponsiveInspectorHeader>
+                <ResponsiveInspectorTitle>{title}</ResponsiveInspectorTitle>
+                <ResponsiveInspectorDescription>
+                  {isModal
+                    ? "Blocking sheet with backdrop."
+                    : "Zero-backdrop companion sheet."}
+                </ResponsiveInspectorDescription>
+              </ResponsiveInspectorHeader>
+              <ResponsiveInspectorBody>
+                <p>{isModal ? "Modal body" : "Non-modal body"}</p>
+              </ResponsiveInspectorBody>
+            </ResponsiveInspectorContent>
+          </ResponsiveInspector>
+        </div>,
+      )
+      try {
+        await expect
+          .element(page.getByRole("dialog", { name: title }))
+          .toBeVisible()
+        const overlay = document.querySelector<HTMLElement>(
+          '[data-slot="sheet-overlay"]',
+        )
+        expect(overlay).not.toBeNull()
+        if (!isModal) {
+          expect(getComputedStyle(overlay!).display).toBe("none")
+        }
+        expect((await runAxe(document.body)).violations).toEqual([])
+      } finally {
+        await sheetView.unmount()
+      }
     }
   })
 
-  it("keeps zero root wrapper DOM and canvas interactivity across panel, non-modal sheet, and non-modal drawer", async () => {
+  it("keeps zero root wrapper DOM, never remounts sibling canvas across swaps, and keeps canvas interactivity across panel/sheet/drawer", async () => {
+    let canvasMounts = 0
+    function CanvasMountProbe() {
+      useEffect(() => {
+        canvasMounts += 1
+      }, [])
+      return (
+        <input
+          data-testid="canvas-draft"
+          aria-label="Canvas draft"
+          defaultValue=""
+        />
+      )
+    }
+
     function CanvasWorkspaceFixture() {
       const [clicks, setClicks] = useState(0)
       const [selected, setSelected] = useState("Node A")
@@ -262,11 +248,18 @@ describe("ResponsiveInspector", () => {
           >
             <main data-testid="workspace-main" className="min-w-0 flex-1 p-4">
               <div className="flex flex-col items-start gap-2">
+                <CanvasMountProbe />
                 <ResponsiveInspectorTrigger
                   render={<Button variant="outline" />}
                 >
                   Toggle inspector
                 </ResponsiveInspectorTrigger>
+                <ResponsiveInspectorClose
+                  data-testid="external-canvas-close"
+                  render={<Button variant="outline" />}
+                >
+                  External close
+                </ResponsiveInspectorClose>
                 <Button
                   data-testid="canvas-action"
                   onClick={() => setClicks((c) => c + 1)}
@@ -319,6 +312,7 @@ describe("ResponsiveInspector", () => {
     await page.viewport(1200, 768)
     const view = await render(<CanvasWorkspaceFixture />)
     try {
+      await page.getByTestId("canvas-draft").fill("preserve-across-swaps")
       // Programmatically open while Select Node B has focus -> must NOT steal focus
       const selectB = page.getByTestId("select-node-b")
       await selectB.click()
@@ -359,12 +353,21 @@ describe("ResponsiveInspector", () => {
       const sheetDialog = page.getByRole("dialog", { name: "Node B" })
       await expect.element(sheetDialog).toBeVisible()
       await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
-      // Zero blocking SheetOverlay backdrop (ResponsiveNonModalSheetContent)
-      expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
-      // <main> automatically claims 100% width when Sheet portals out
+      // Stock SheetOverlay hidden via Option 2 CSS :has(~) (non-blocking)
+      const hiddenSheetOverlay = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-overlay"]',
+      )
+      expect(hiddenSheetOverlay).not.toBeNull()
+      expect(getComputedStyle(hiddenSheetOverlay!).display).toBe("none")
+      // <main> automatically claims 100% width when Sheet portals out AND never remounts
       const sheetMainEl = page
         .getByTestId("workspace-main")
         .element() as HTMLElement
+      expect(sheetMainEl).toBe(mainEl)
+      expect(canvasMounts).toBe(1)
+      expect(
+        (page.getByTestId("canvas-draft").element() as HTMLInputElement).value,
+      ).toBe("preserve-across-swaps")
       expect(sheetMainEl.parentElement).toBe(shell)
       expect(
         Math.abs(
@@ -417,10 +420,15 @@ describe("ResponsiveInspector", () => {
         .toHaveAttribute("data-surface", "drawer")
       // initialFocus={false} -> Select Node B retains focus
       expect(document.activeElement).toBe(selectB.element())
-      // <main> claims 100% width when Drawer portals out
+      // <main> claims 100% width when Drawer portals out AND still never remounted
       const drawerMainEl = page
         .getByTestId("workspace-main")
         .element() as HTMLElement
+      expect(drawerMainEl).toBe(mainEl)
+      expect(canvasMounts).toBe(1)
+      expect(
+        (page.getByTestId("canvas-draft").element() as HTMLInputElement).value,
+      ).toBe("preserve-across-swaps")
       expect(drawerMainEl.parentElement).toBe(shell)
       expect(
         Math.abs(
@@ -443,6 +451,10 @@ describe("ResponsiveInspector", () => {
       await nextFrames(2)
       expect(window.scrollY).toBeGreaterThanOrEqual(200)
       window.scrollTo(0, 0)
+
+      // External canvas ResponsiveInspectorClose outside Content closes adapted Drawer cleanly
+      await page.getByTestId("external-canvas-close").click()
+      await expect.element(drawerDialog).not.toBeInTheDocument()
     } finally {
       await view.unmount()
     }
@@ -1136,17 +1148,17 @@ describe("ResponsiveInspector", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
     function AriaAndCloseFixture({
-      showTitle,
-      showDescription,
-      showFooter,
+      showTitle = false,
+      showDescription = false,
+      showFooter = false,
       showCloseButton,
       open,
       surface,
       snapPoints,
     }: {
-      readonly showTitle: boolean
-      readonly showDescription: boolean
-      readonly showFooter: boolean
+      readonly showTitle?: boolean
+      readonly showDescription?: boolean
+      readonly showFooter?: boolean
       readonly showCloseButton?: boolean
       readonly open: boolean
       readonly surface: "panel" | "drawer" | "sheet"
@@ -1161,21 +1173,21 @@ describe("ResponsiveInspector", () => {
         >
           <ResponsiveInspectorContent showCloseButton={showCloseButton}>
             <ResponsiveInspectorHeader>
-              {showTitle ? (
+              {showTitle && (
                 <ResponsiveInspectorTitle>Panel Title</ResponsiveInspectorTitle>
-              ) : null}
-              {showDescription ? (
+              )}
+              {showDescription && (
                 <ResponsiveInspectorDescription>
                   Panel Description
                 </ResponsiveInspectorDescription>
-              ) : null}
+              )}
             </ResponsiveInspectorHeader>
             <ResponsiveInspectorBody>
               <span>Inspector body</span>
             </ResponsiveInspectorBody>
-            {showFooter ? (
+            {showFooter && (
               <ResponsiveInspectorFooter>Footer</ResponsiveInspectorFooter>
-            ) : null}
+            )}
           </ResponsiveInspectorContent>
         </ResponsiveInspector>
       )
@@ -1185,9 +1197,6 @@ describe("ResponsiveInspector", () => {
       <AriaAndCloseFixture
         open={false}
         surface="panel"
-        showTitle={false}
-        showDescription={false}
-        showFooter={false}
         snapPoints={["50dvh", "50%", "148px"]}
       />,
     )
@@ -1212,21 +1221,13 @@ describe("ResponsiveInspector", () => {
       expect(aside.getAttribute("data-side")).toBe("left")
 
       // Open without Title or Description -> ZERO dangling aria-labelledby / aria-describedby
-      await view.rerender(
-        <AriaAndCloseFixture
-          open={true}
-          surface="panel"
-          showTitle={false}
-          showDescription={false}
-          showFooter={false}
-        />,
-      )
+      await view.rerender(<AriaAndCloseFixture open surface="panel" />)
       expect(aside.hidden).toBe(false)
       expect(aside.hasAttribute("aria-labelledby")).toBe(false)
       expect(aside.hasAttribute("aria-describedby")).toBe(false)
-      const panelHeader = aside.querySelector(
+      const panelHeader = aside.querySelector<HTMLElement>(
         '[data-slot="sheet-header"][data-surface="panel"]',
-      ) as HTMLElement | null
+      )
       expect(panelHeader).not.toBeNull()
       expect(getComputedStyle(panelHeader!).flexShrink).toBe("0")
       const clearanceWithClose = parseCssPx(
@@ -1241,11 +1242,11 @@ describe("ResponsiveInspector", () => {
       // Mount Title, Description, Footer -> IDs attach and point to real DOM nodes
       await view.rerender(
         <AriaAndCloseFixture
-          open={true}
+          open
           surface="panel"
-          showTitle={true}
-          showDescription={true}
-          showFooter={true}
+          showTitle
+          showDescription
+          showFooter
           showCloseButton={false}
         />,
       )
@@ -1259,17 +1260,16 @@ describe("ResponsiveInspector", () => {
       expect(document.getElementById(describedBy!)?.textContent).toBe(
         "Panel Description",
       )
-      const updatedPanelHeader = aside.querySelector(
+      const updatedPanelHeader = aside.querySelector<HTMLElement>(
         '[data-slot="sheet-header"][data-surface="panel"]',
-      ) as HTMLElement | null
-      expect(updatedPanelHeader).not.toBeNull()
-      const clearanceWithoutClose = parseCssPx(
-        getComputedStyle(updatedPanelHeader!).paddingInlineEnd,
       )
-      expect(clearanceWithoutClose).toBeLessThan(clearanceWithClose)
-      const panelFooter = aside.querySelector(
+      expect(updatedPanelHeader).not.toBeNull()
+      expect(
+        parseCssPx(getComputedStyle(updatedPanelHeader!).paddingInlineEnd),
+      ).toBeLessThan(clearanceWithClose)
+      const panelFooter = aside.querySelector<HTMLElement>(
         '[data-slot="sheet-footer"][data-surface="panel"]',
-      ) as HTMLElement | null
+      )
       expect(panelFooter).not.toBeNull()
       expect(getComputedStyle(panelFooter!).flexShrink).toBe("0")
       // Explicit showCloseButton={false} hides close button on panel
@@ -1279,25 +1279,12 @@ describe("ResponsiveInspector", () => {
 
       // Drawer default showCloseButton is false; explicit true shows it
       await view.rerender(
-        <AriaAndCloseFixture
-          open={true}
-          surface="drawer"
-          showTitle={true}
-          showDescription={false}
-          showFooter={false}
-        />,
+        <AriaAndCloseFixture open surface="drawer" showTitle />,
       )
       expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
 
       await view.rerender(
-        <AriaAndCloseFixture
-          open={true}
-          surface="drawer"
-          showTitle={true}
-          showDescription={false}
-          showFooter={false}
-          showCloseButton={true}
-        />,
+        <AriaAndCloseFixture open surface="drawer" showTitle showCloseButton />,
       )
       expect(
         document.querySelector('[data-slot="drawer-close"]'),
@@ -1399,152 +1386,106 @@ describe("ResponsiveInspector", () => {
   })
 
   it('dismisses Sheet and horizontal Drawer normally on Escape under dismissBehavior="peek-locked" and aligns default disablePointerDismissal with modal === false', async () => {
+    const renderCase = (
+      title: string,
+      surface: "sheet" | "drawer",
+      edge: "right" | "bottom",
+      opts: {
+        readonly dismissBehavior?: InspectorDismissBehavior
+        readonly modal?: { readonly sheet?: boolean; readonly drawer?: boolean }
+        readonly disablePointerDismissal?: boolean
+        readonly sheetProps?: { readonly disablePointerDismissal?: boolean }
+        readonly body?: ReactNode
+        readonly prefix?: ReactNode
+      } = {},
+    ) =>
+      render(
+        <div>
+          {opts.prefix}
+          <ResponsiveInspector
+            defaultOpen
+            dismissBehavior={opts.dismissBehavior}
+            modal={opts.modal}
+            disablePointerDismissal={opts.disablePointerDismissal}
+            sheetProps={opts.sheetProps}
+            responsive={{ base: { surface, edge } }}
+          >
+            <ResponsiveInspectorContent>
+              <ResponsiveInspectorHeader>
+                <ResponsiveInspectorTitle>{title}</ResponsiveInspectorTitle>
+              </ResponsiveInspectorHeader>
+              <ResponsiveInspectorBody>
+                {opts.body ?? <p>{title}</p>}
+              </ResponsiveInspectorBody>
+            </ResponsiveInspectorContent>
+          </ResponsiveInspector>
+        </div>,
+      )
+
+    // 1-2. peek-locked on Sheet & horizontal Drawer -> Escape dismisses normally
     await page.viewport(1024, 768)
-
-    // 1. peek-locked on Sheet -> Escape dismisses normally
-    const peekSheetView = await render(
-      <ResponsiveInspector
-        defaultOpen
-        dismissBehavior="peek-locked"
-        responsive={{ base: { surface: "sheet", edge: "right" } }}
-      >
-        <ResponsiveInspectorContent>
-          <ResponsiveInspectorHeader>
-            <ResponsiveInspectorTitle>
-              Peek-Locked Sheet
-            </ResponsiveInspectorTitle>
-          </ResponsiveInspectorHeader>
-          <ResponsiveInspectorBody>
-            <Button data-testid="peek-sheet-btn">Sheet focus target</Button>
-          </ResponsiveInspectorBody>
-        </ResponsiveInspectorContent>
-      </ResponsiveInspector>,
-    )
-    try {
-      const dialog = page.getByRole("dialog", { name: "Peek-Locked Sheet" })
-      await expect.element(dialog).toBeVisible()
-      ;(page.getByTestId("peek-sheet-btn").element() as HTMLElement).focus()
-      await userEvent.keyboard("{Escape}")
-      await expect.element(dialog).not.toBeInTheDocument()
-    } finally {
-      await peekSheetView.unmount()
-    }
-
-    // 2. peek-locked on horizontal Drawer (edge: "right") -> Escape dismisses normally
-    const peekHorizontalDrawerView = await render(
-      <ResponsiveInspector
-        defaultOpen
-        dismissBehavior="peek-locked"
-        responsive={{ base: { surface: "drawer", edge: "right" } }}
-      >
-        <ResponsiveInspectorContent>
-          <ResponsiveInspectorHeader>
-            <ResponsiveInspectorTitle>
-              Peek-Locked Horizontal Drawer
-            </ResponsiveInspectorTitle>
-          </ResponsiveInspectorHeader>
-          <ResponsiveInspectorBody>
-            <Button data-testid="peek-hdrawer-btn">Drawer focus target</Button>
-          </ResponsiveInspectorBody>
-        </ResponsiveInspectorContent>
-      </ResponsiveInspector>,
-    )
-    try {
-      const dialog = page.getByRole("dialog", {
-        name: "Peek-Locked Horizontal Drawer",
+    for (const [title, surface, testId] of [
+      ["Peek-Locked Sheet", "sheet", "peek-sheet-btn"],
+      ["Peek-Locked Horizontal Drawer", "drawer", "peek-hdrawer-btn"],
+    ] as const) {
+      const view = await renderCase(title, surface, "right", {
+        dismissBehavior: "peek-locked",
+        body: <Button data-testid={testId}>Focus target</Button>,
       })
-      await expect.element(dialog).toBeVisible()
-      ;(page.getByTestId("peek-hdrawer-btn").element() as HTMLElement).focus()
-      await userEvent.keyboard("{Escape}")
-      await expect.element(dialog).not.toBeInTheDocument()
-    } finally {
-      await peekHorizontalDrawerView.unmount()
+      try {
+        const dialog = page.getByRole("dialog", { name: title })
+        await expect.element(dialog).toBeVisible()
+        ;(page.getByTestId(testId).element() as HTMLElement).focus()
+        await userEvent.keyboard("{Escape}")
+        await expect.element(dialog).not.toBeInTheDocument()
+      } finally {
+        await view.unmount()
+      }
     }
 
-    // 3. modal Sheet (default disablePointerDismissal) -> backdrop click dismisses by default
-    const modalSheetView = await render(
-      <ResponsiveInspector
-        defaultOpen
-        modal={{ sheet: true }}
-        responsive={{ base: { surface: "sheet", edge: "right" } }}
-      >
-        <ResponsiveInspectorContent>
-          <ResponsiveInspectorHeader>
-            <ResponsiveInspectorTitle>
-              Modal Sheet Backdrop
-            </ResponsiveInspectorTitle>
-          </ResponsiveInspectorHeader>
-          <ResponsiveInspectorBody>
-            <p>Modal sheet content</p>
-          </ResponsiveInspectorBody>
-        </ResponsiveInspectorContent>
-      </ResponsiveInspector>,
+    // 3. modal Sheet (default disablePointerDismissal) -> backdrop click dismisses
+    const modalSheetView = await renderCase(
+      "Modal Sheet Backdrop",
+      "sheet",
+      "right",
+      { modal: { sheet: true } },
     )
     try {
       const dialog = page.getByRole("dialog", { name: "Modal Sheet Backdrop" })
       await expect.element(dialog).toBeVisible()
-      await page.getByRole("dialog", { name: "Modal Sheet Backdrop" })
-      // Click on backdrop (left side of 1024px viewport, outside right-anchored sheet)
       await userEvent.click(document.body, { position: { x: 40, y: 40 } })
       await expect.element(dialog).not.toBeInTheDocument()
     } finally {
       await modalSheetView.unmount()
     }
 
-    // 4. modal Drawer (default disablePointerDismissal) -> backdrop click dismisses by default
+    // 4. modal Drawer (default disablePointerDismissal) -> backdrop click dismisses
     await page.viewport(390, 844)
-    const modalDrawerView = await render(
-      <ResponsiveInspector
-        defaultOpen
-        modal={{ drawer: true }}
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
-      >
-        <ResponsiveInspectorContent>
-          <ResponsiveInspectorHeader>
-            <ResponsiveInspectorTitle>
-              Modal Drawer Backdrop
-            </ResponsiveInspectorTitle>
-          </ResponsiveInspectorHeader>
-          <ResponsiveInspectorBody>
-            <p>Modal drawer content</p>
-          </ResponsiveInspectorBody>
-        </ResponsiveInspectorContent>
-      </ResponsiveInspector>,
+    const modalDrawerView = await renderCase(
+      "Modal Drawer Backdrop",
+      "drawer",
+      "bottom",
+      { modal: { drawer: true } },
     )
     try {
       const dialog = page.getByRole("dialog", { name: "Modal Drawer Backdrop" })
       await expect.element(dialog).toBeVisible()
-      const overlay = document.querySelector(
-        '[data-slot="drawer-overlay"]',
-      ) as HTMLElement | null
-      expect(overlay).not.toBeNull()
-      // Click near top of viewport above peeked bottom drawer
+      expect(
+        document.querySelector('[data-slot="drawer-overlay"]'),
+      ).not.toBeNull()
       await userEvent.click(document.body, { position: { x: 195, y: 40 } })
       await expect.element(dialog).not.toBeInTheDocument()
     } finally {
       await modalDrawerView.unmount()
     }
 
-    // 5. Explicit overrides win: modal Sheet with sheetProps.disablePointerDismissal={true} stays open on backdrop click
+    // 5. Explicit override: modal Sheet with sheetProps.disablePointerDismissal={true} stays open
     await page.viewport(1024, 768)
-    const lockedModalSheetView = await render(
-      <ResponsiveInspector
-        defaultOpen
-        modal={{ sheet: true }}
-        sheetProps={{ disablePointerDismissal: true }}
-        responsive={{ base: { surface: "sheet", edge: "right" } }}
-      >
-        <ResponsiveInspectorContent>
-          <ResponsiveInspectorHeader>
-            <ResponsiveInspectorTitle>
-              Locked Modal Sheet
-            </ResponsiveInspectorTitle>
-          </ResponsiveInspectorHeader>
-          <ResponsiveInspectorBody>
-            <p>Locked modal sheet content</p>
-          </ResponsiveInspectorBody>
-        </ResponsiveInspectorContent>
-      </ResponsiveInspector>,
+    const lockedSheetView = await renderCase(
+      "Locked Modal Sheet",
+      "sheet",
+      "right",
+      { modal: { sheet: true }, sheetProps: { disablePointerDismissal: true } },
     )
     try {
       const dialog = page.getByRole("dialog", { name: "Locked Modal Sheet" })
@@ -1553,33 +1494,23 @@ describe("ResponsiveInspector", () => {
       await nextFrames(4)
       await expect.element(dialog).toBeVisible()
     } finally {
-      await lockedModalSheetView.unmount()
+      await lockedSheetView.unmount()
     }
 
-    // 6. Explicit override on non-modal Sheet: disablePointerDismissal={false} dismisses on outside click
-    const outsideDismissNonModalSheetView = await render(
-      <div>
-        <button type="button" data-testid="outside-canvas-btn">
-          Outside canvas
-        </button>
-        <ResponsiveInspector
-          defaultOpen
-          modal={{ sheet: false }}
-          disablePointerDismissal={false}
-          responsive={{ base: { surface: "sheet", edge: "right" } }}
-        >
-          <ResponsiveInspectorContent>
-            <ResponsiveInspectorHeader>
-              <ResponsiveInspectorTitle>
-                Dismissible Non-Modal Sheet
-              </ResponsiveInspectorTitle>
-            </ResponsiveInspectorHeader>
-            <ResponsiveInspectorBody>
-              <p>Dismissible non-modal sheet content</p>
-            </ResponsiveInspectorBody>
-          </ResponsiveInspectorContent>
-        </ResponsiveInspector>
-      </div>,
+    // 6. Explicit override: non-modal Sheet with disablePointerDismissal={false} dismisses on outside click
+    const outsideDismissView = await renderCase(
+      "Dismissible Non-Modal Sheet",
+      "sheet",
+      "right",
+      {
+        modal: { sheet: false },
+        disablePointerDismissal: false,
+        prefix: (
+          <button type="button" data-testid="outside-canvas-btn">
+            Outside canvas
+          </button>
+        ),
+      },
     )
     try {
       const dialog = page.getByRole("dialog", {
@@ -1589,7 +1520,7 @@ describe("ResponsiveInspector", () => {
       await page.getByTestId("outside-canvas-btn").click()
       await expect.element(dialog).not.toBeInTheDocument()
     } finally {
-      await outsideDismissNonModalSheetView.unmount()
+      await outsideDismissView.unmount()
     }
   })
 
@@ -1769,72 +1700,67 @@ describe("ResponsiveInspector", () => {
     // 1. Custom-render IDs on panel Title, Description, Content + panelProps.style < Content style + flat flex-row Header
     const customTargetRef = createRef<HTMLButtonElement | null>()
     let vetoClose = true
-
-    function HardenedInspectorFixture({
-      surface,
-      finalFocusMode,
-    }: {
-      readonly surface: "panel" | "sheet" | "drawer"
-      readonly finalFocusMode: "ref" | "default"
-    }) {
-      return (
-        <main className="flex gap-4 p-4">
-          <Button ref={customTargetRef} type="button">
-            Custom Final Focus Target
-          </Button>
-          <ResponsiveInspector
-            defaultOpen
-            responsive={{ base: surface }}
-            panelProps={{
-              style: { width: "420px", backgroundColor: "rgb(10, 20, 30)" },
-            }}
-            onOpenChange={(nextOpen, details) => {
-              if (!nextOpen && vetoClose) {
-                details.cancel()
-              }
-            }}
-          >
-            <ResponsiveInspectorTrigger render={<Button variant="outline" />}>
-              Inspect Target
-            </ResponsiveInspectorTrigger>
-            <ResponsiveInspectorContent
-              showCloseButton
-              finalFocus={
-                finalFocusMode === "ref" ? customTargetRef : undefined
-              }
-              style={{ width: "360px" }}
-              render={(props) => <aside {...props} id="custom-insp-aside-id" />}
-            >
-              <ResponsiveInspectorHeader
-                data-testid={`flat-header-${surface}`}
-                className="flex-row items-center justify-between"
-              >
-                <ResponsiveInspectorTitle
-                  render={(props) => (
-                    <h4 {...props} id="custom-insp-title-id" />
-                  )}
-                >
-                  Custom Inspector Title
-                </ResponsiveInspectorTitle>
-                <ResponsiveInspectorDescription
-                  render={(props) => <p {...props} id="custom-insp-desc-id" />}
-                >
-                  Meta
-                </ResponsiveInspectorDescription>
-              </ResponsiveInspectorHeader>
-              <ResponsiveInspectorBody>
-                <ResponsiveInspectorClose render={<Button variant="outline" />}>
-                  Dismiss Panel
-                </ResponsiveInspectorClose>
-              </ResponsiveInspectorBody>
-            </ResponsiveInspectorContent>
-          </ResponsiveInspector>
-        </main>
+    const expectFlatHeader = (
+      header: Element,
+      titleEl: Element,
+      descEl: Element,
+    ) => {
+      expect(titleEl.parentElement).toBe(header)
+      expect(descEl.parentElement).toBe(header)
+      expect(descEl.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        titleEl.getBoundingClientRect().right - 1,
       )
     }
 
     const panelView = await render(
-      <HardenedInspectorFixture surface="panel" finalFocusMode="ref" />,
+      <main className="flex gap-4 p-4">
+        <Button ref={customTargetRef} type="button">
+          Custom Final Focus Target
+        </Button>
+        <ResponsiveInspector
+          defaultOpen
+          responsive={{ base: "panel" }}
+          panelProps={{
+            style: { width: "420px", backgroundColor: "rgb(10, 20, 30)" },
+          }}
+          onOpenChange={(nextOpen, details) => {
+            if (!nextOpen && vetoClose) {
+              details.cancel()
+            }
+          }}
+        >
+          <ResponsiveInspectorTrigger render={<Button variant="outline" />}>
+            Inspect Target
+          </ResponsiveInspectorTrigger>
+          <ResponsiveInspectorContent
+            showCloseButton
+            finalFocus={customTargetRef}
+            style={{ width: "360px" }}
+            render={(props) => <aside {...props} id="custom-insp-aside-id" />}
+          >
+            <ResponsiveInspectorHeader
+              data-testid="flat-header-panel"
+              className="flex-row items-center justify-between"
+            >
+              <ResponsiveInspectorTitle
+                render={(props) => <h4 {...props} id="custom-insp-title-id" />}
+              >
+                Custom Inspector Title
+              </ResponsiveInspectorTitle>
+              <ResponsiveInspectorDescription
+                render={(props) => <p {...props} id="custom-insp-desc-id" />}
+              >
+                Meta
+              </ResponsiveInspectorDescription>
+            </ResponsiveInspectorHeader>
+            <ResponsiveInspectorBody>
+              <ResponsiveInspectorClose render={<Button variant="outline" />}>
+                Dismiss Panel
+              </ResponsiveInspectorClose>
+            </ResponsiveInspectorBody>
+          </ResponsiveInspectorContent>
+        </ResponsiveInspector>
+      </main>,
     )
     try {
       const aside = document.getElementById("custom-insp-aside-id")!
@@ -1857,12 +1783,10 @@ describe("ResponsiveInspector", () => {
 
       // Flat Header (no wrapper div): Title and Description are direct children in flex-row layout
       const header = page.getByTestId("flat-header-panel").element()
-      const titleEl = document.getElementById("custom-insp-title-id")!
-      const descEl = document.getElementById("custom-insp-desc-id")!
-      expect(titleEl.parentElement).toBe(header)
-      expect(descEl.parentElement).toBe(header)
-      expect(descEl.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-        titleEl.getBoundingClientRect().right - 1,
+      expectFlatHeader(
+        header,
+        document.getElementById("custom-insp-title-id")!,
+        document.getElementById("custom-insp-desc-id")!,
       )
       expect(
         parseCssPx(getComputedStyle(header).paddingInlineEnd),
@@ -1875,30 +1799,25 @@ describe("ResponsiveInspector", () => {
       await nextFrames(2)
       expect(document.activeElement).toBe(dismissBtn.element())
 
-      // Allowed close honors consumer finalFocus={customTargetRef} post-commit
+      // Allowed close honors consumer finalFocus={customTargetRef} post-commit, and repeats on reopen (no latch)
       vetoClose = false
-      await dismissBtn.click()
-      await expect
-        .poll(() => document.getElementById("custom-insp-aside-id"))
-        .toBeNull()
-      await expect
-        .poll(() => document.activeElement)
-        .toBe(customTargetRef.current)
-
-      // Reopen and close a SECOND time -> focus restores again (no permanent latch!)
-      await trigger.click()
-      await expect
-        .poll(() => document.getElementById("custom-insp-aside-id"))
-        .not.toBeNull()
-      const dismissBtn2 = page.getByRole("button", { name: "Dismiss Panel" })
-      ;(dismissBtn2.element() as HTMLElement).focus()
-      await dismissBtn2.click()
-      await expect
-        .poll(() => document.getElementById("custom-insp-aside-id"))
-        .toBeNull()
-      await expect
-        .poll(() => document.activeElement)
-        .toBe(customTargetRef.current)
+      for (let round = 0; round < 2; round += 1) {
+        if (round > 0) {
+          await trigger.click()
+          await expect
+            .poll(() => document.getElementById("custom-insp-aside-id"))
+            .not.toBeNull()
+        }
+        const btn = page.getByRole("button", { name: "Dismiss Panel" })
+        ;(btn.element() as HTMLElement).focus()
+        await btn.click()
+        await expect
+          .poll(() => document.getElementById("custom-insp-aside-id"))
+          .toBeNull()
+        await expect
+          .poll(() => document.activeElement)
+          .toBe(customTargetRef.current)
+      }
     } finally {
       await panelView.unmount()
     }
@@ -1926,13 +1845,10 @@ describe("ResponsiveInspector", () => {
         </ResponsiveInspector>,
       )
       try {
-        const header = page.getByTestId(`flat-header-${surface}`).element()
-        const titleEl = page.getByTestId(`flat-title-${surface}`).element()
-        const descEl = page.getByTestId(`flat-desc-${surface}`).element()
-        expect(titleEl.parentElement).toBe(header)
-        expect(descEl.parentElement).toBe(header)
-        expect(descEl.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-          titleEl.getBoundingClientRect().right - 1,
+        expectFlatHeader(
+          page.getByTestId(`flat-header-${surface}`).element(),
+          page.getByTestId(`flat-title-${surface}`).element(),
+          page.getByTestId(`flat-desc-${surface}`).element(),
         )
       } finally {
         await adaptedView.unmount()
@@ -1971,6 +1887,114 @@ describe("ResponsiveInspector", () => {
       )
     } finally {
       await runtimePanelView.unmount()
+    }
+  })
+
+  it("preserves controlled open={true} Drawer snapPoint on rejected close and isolates detached trigger panelId across nested inspectors", async () => {
+    const I = ResponsiveInspector
+    const Content = ResponsiveInspectorContent
+    const Title = ResponsiveInspectorTitle
+    // 1. Controlled open={true} Drawer: rejected close preserves activeSnapPoint and fires zero onSnapPointChange
+    await page.viewport(390, 844)
+    const snapEvents: Array<InspectorSnapPoint | null> = []
+    function ControlledSnapProbe() {
+      const { state, actions } = useResponsiveInspector()
+      return (
+        <div>
+          <span data-testid="ctrl-snap">{String(state.activeSnapPoint)}</span>
+          <Button
+            data-testid="ctrl-expand"
+            onClick={() => actions.setSnapPoint(1)}
+          >
+            Expand
+          </Button>
+        </div>
+      )
+    }
+    const renderCtrl = (isOpen: boolean) => (
+      <I
+        open={isOpen}
+        onOpenChange={() => {}}
+        onSnapPointChange={(next) => snapEvents.push(next)}
+        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+      >
+        <Content>
+          <ResponsiveInspectorHeader>
+            <Title>Controlled Snap</Title>
+          </ResponsiveInspectorHeader>
+          <ResponsiveInspectorBody>
+            <ControlledSnapProbe />
+          </ResponsiveInspectorBody>
+          <ResponsiveInspectorFooter>
+            <ResponsiveInspectorClose render={<Button variant="outline" />}>
+              Try Close
+            </ResponsiveInspectorClose>
+          </ResponsiveInspectorFooter>
+        </Content>
+      </I>
+    )
+    const ctrlView = await render(renderCtrl(true))
+    try {
+      await page.getByTestId("ctrl-expand").click()
+      await expect.element(page.getByTestId("ctrl-snap")).toHaveTextContent("1")
+      snapEvents.length = 0
+      await page.getByRole("button", { name: "Try Close" }).click()
+      await nextFrames(3)
+      await expect.element(page.getByTestId("ctrl-snap")).toHaveTextContent("1")
+      expect(snapEvents).toEqual([])
+      await ctrlView.rerender(renderCtrl(false))
+      await ctrlView.rerender(renderCtrl(true))
+      await expect
+        .element(page.getByTestId("ctrl-snap"))
+        .toHaveTextContent("0.3")
+    } finally {
+      await ctrlView.unmount()
+    }
+
+    // 2. Detached trigger inside outer panel never leaks outer panelId and binds to its own handle panelId
+    await page.viewport(1280, 800)
+    const innerHandle = createResponsiveOverlayHandle<{
+      readonly name: string
+    }>()
+    const nestedView = await render(
+      <div>
+        <I
+          defaultOpen
+          responsive={{ base: "panel" }}
+          panelProps={{ id: "outer-panel-id" }}
+        >
+          <ResponsiveInspectorTrigger
+            data-testid="detached-inner-trigger"
+            handle={innerHandle}
+            id="inner-trig"
+            payload={{ name: "Inner" }}
+          >
+            Open Inner
+          </ResponsiveInspectorTrigger>
+          <Content>
+            <Title>Outer</Title>
+          </Content>
+        </I>
+        <I
+          handle={innerHandle}
+          responsive={{ base: "panel" }}
+          panelProps={{ id: "inner-panel-id" }}
+        >
+          <Content>
+            <Title>Inner</Title>
+          </Content>
+        </I>
+      </div>,
+    )
+    try {
+      const trig = page.getByTestId("detached-inner-trigger")
+      expect(trig.element().getAttribute("aria-controls")).toBeNull()
+      await trig.click()
+      await expect
+        .poll(() => trig.element().getAttribute("aria-controls"))
+        .toBe("inner-panel-id")
+    } finally {
+      await nestedView.unmount()
     }
   })
 })

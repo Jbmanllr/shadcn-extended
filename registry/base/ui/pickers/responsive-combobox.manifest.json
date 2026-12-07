@@ -7,6 +7,10 @@
   "registryDependencies": [
     "input-group",
     "button",
+    "badge",
+    "separator",
+    "Jbmanllr/shadcn-extended/picker-form-field",
+    "Jbmanllr/shadcn-extended/picker-value-utils",
     "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/use-input-capability",

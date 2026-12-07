@@ -7,9 +7,11 @@
   "registryDependencies": [
     "navigation-menu",
     "accordion",
+    "button",
     "drawer",
     "Jbmanllr/shadcn-extended/responsive-overlay",
-    "Jbmanllr/shadcn-extended/responsive-action-sheet",
+    "Jbmanllr/shadcn-extended/responsive-drilldown",
+    "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
@@ -33,7 +35,7 @@
     }
   ],
   "categories": ["responsive", "navigation", "navigation-menu"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Stage 1 Breakpoint-only 3-way navigation menu (`\"navigation-menu\"` | Drawer | Sheet) with zero `use-input-capability` and zero `motion/react`. Default `<ResponsiveNavigationMenu>` renders unmodified host `Accordion` (`multiple={false}`, `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces; explicit `<ResponsiveNavigationMenuDrilldown>` renders React-tree-nested host Drawers on Drawer and single-portal `ActionSheetDrilldownProvider` on Sheet.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Stage 1 Breakpoint-only 3-way navigation menu (`\"navigation-menu\"` | Drawer | Sheet) with zero `use-input-capability` and zero `motion/react`. Default `<ResponsiveNavigationMenu>` renders unmodified host `Accordion` (`multiple={false}`, `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces; explicit `<ResponsiveNavigationMenuDrilldown>` renders React-tree-nested host Drawers on Drawer and single-portal `DrilldownProvider` on Sheet.",
   "meta": {
     "base": "base",
     "tier": 3

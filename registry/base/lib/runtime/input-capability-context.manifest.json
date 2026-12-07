@@ -4,7 +4,7 @@
   "title": "Input Capability Context",
   "description": "Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.",
   "dependencies": [],
-  "registryDependencies": [],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/responsive-config"],
   "files": [
     {
       "path": "registry/base/lib/runtime/input-capability-context.ts",

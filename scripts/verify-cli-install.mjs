@@ -14,11 +14,13 @@ import {
 import {
   BARREL_FILENAMES,
   extractImportSpecifiers,
+  getNpmPackageName,
   INTERNAL_GITHUB_PREFIX,
   INTERNAL_UI_ITEMS,
   isPackageMatch,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
+  toPosixPath,
   walkFiles,
 } from "./lib/registry-scan.mjs"
 import {
@@ -418,6 +420,160 @@ export function scaffoldPrecustomizedHostPrimitives(uiDir) {
   }
 
   return sentinels
+}
+
+function needsPackageBuild(pkgDir, exportsField) {
+  const targets = []
+  for (const entry of Object.values(exportsField ?? {})) {
+    if (typeof entry === "string") {
+      targets.push(entry)
+    } else if (entry && typeof entry === "object") {
+      for (const value of Object.values(entry)) {
+        if (typeof value === "string") {
+          targets.push(value)
+        }
+      }
+    }
+  }
+  if (targets.length === 0) {
+    return true
+  }
+
+  let oldestExportTargetMtimeMs = Number.POSITIVE_INFINITY
+  for (const relTarget of targets) {
+    const stat = fs.statSync(path.resolve(pkgDir, relTarget), {
+      throwIfNoEntry: false,
+    })
+    if (!stat || !stat.isFile()) {
+      return true
+    }
+    if (stat.mtimeMs < oldestExportTargetMtimeMs) {
+      oldestExportTargetMtimeMs = stat.mtimeMs
+    }
+  }
+
+  const inputPaths = [
+    ...walkFiles(path.join(pkgDir, "src")),
+    path.join(pkgDir, "tsconfig.json"),
+    path.join(pkgDir, "package.json"),
+  ]
+  for (const inputPath of inputPaths) {
+    const stat = fs.statSync(inputPath, { throwIfNoEntry: false })
+    if (stat && stat.mtimeMs > oldestExportTargetMtimeMs) {
+      return true
+    }
+  }
+
+  return false
+}
+
+export async function ensureAndPackTimePackage(
+  packDir,
+  { rootDir: scanRootDir = rootDir, runCommand = runCommandOrThrow } = {},
+) {
+  const pkgDir = path.join(scanRootDir, "packages", "time")
+  const pkgJsonPath = path.join(pkgDir, "package.json")
+  const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8"))
+  const packageName = pkg.name
+  const version = pkg.version
+  if (typeof packageName !== "string" || typeof version !== "string") {
+    throw new Error(
+      `Invalid packages/time/package.json: expected string "name" and "version"`,
+    )
+  }
+
+  if (needsPackageBuild(pkgDir, pkg.exports)) {
+    await runCommand("pnpm", ["--filter", packageName, "build"], {
+      cwd: scanRootDir,
+    })
+  }
+
+  fs.mkdirSync(packDir, { recursive: true })
+  await runCommand(
+    "pnpm",
+    ["--filter", packageName, "pack", "--pack-destination", packDir],
+    { cwd: scanRootDir },
+  )
+
+  const tarballs = fs
+    .readdirSync(packDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".tgz"))
+    .map((entry) => path.join(packDir, entry.name))
+    .sort((a, b) => a.localeCompare(b, "en"))
+
+  if (tarballs.length !== 1) {
+    throw new Error(
+      `Expected exactly 1 .tgz tarball in ${packDir} after packing ${packageName}, found ${tarballs.length}`,
+    )
+  }
+
+  const tarballPath = tarballs[0]
+  return {
+    packageName,
+    version,
+    expectedSpecifier: `${packageName}@^${version}`,
+    tarballPath,
+    fileSpecifier: `${packageName}@file:${toPosixPath(tarballPath)}`,
+  }
+}
+
+function rewriteItemLocalPackageDeps(
+  item,
+  fileName,
+  { packageName, expectedSpecifier, fileSpecifier },
+) {
+  let changed = false
+  for (const field of ["dependencies", "devDependencies"]) {
+    if (!Array.isArray(item?.[field])) {
+      continue
+    }
+    const next = item[field].map((dep) => {
+      if (typeof dep !== "string" || getNpmPackageName(dep) !== packageName) {
+        return dep
+      }
+      if (dep === fileSpecifier) {
+        return dep
+      }
+      if (dep !== expectedSpecifier) {
+        throw new Error(
+          `Built registry artifact "${fileName}" declares "${dep}" in ${field}, expected "${expectedSpecifier}"`,
+        )
+      }
+      changed = true
+      return fileSpecifier
+    })
+    item[field] = next
+  }
+  return changed
+}
+
+export function injectLocalTimePackageIntoBuiltRegistry(
+  builtDir,
+  packedPackage,
+) {
+  let rewrittenFiles = 0
+  for (const entry of fs.readdirSync(builtDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) {
+      continue
+    }
+    const fullPath = path.join(builtDir, entry.name)
+    const parsed = JSON.parse(fs.readFileSync(fullPath, "utf8"))
+    let changed = rewriteItemLocalPackageDeps(parsed, entry.name, packedPackage)
+
+    if (Array.isArray(parsed.items)) {
+      for (const item of parsed.items) {
+        if (rewriteItemLocalPackageDeps(item, entry.name, packedPackage)) {
+          changed = true
+        }
+      }
+    }
+
+    if (changed) {
+      fs.writeFileSync(fullPath, `${JSON.stringify(parsed, null, 2)}\n`, "utf8")
+      rewrittenFiles += 1
+    }
+  }
+  return rewrittenFiles
 }
 
 export function verifyBuiltCapabilityIsolation(
@@ -879,6 +1035,9 @@ async function runCliVerification({ mode, tier }) {
   const builtDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "shadcn-extended-built-r-"),
   )
+  const timePackDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "shadcn-extended-time-pack-"),
+  )
   const server = await startLoopbackRegistryServer(builtDir)
 
   try {
@@ -901,17 +1060,42 @@ async function runCliVerification({ mode, tier }) {
       if (!fileName.endsWith(".json")) {
         continue
       }
-      const raw = fs.readFileSync(path.join(builtDir, fileName), "utf8")
-      if (raw.includes(INTERNAL_GITHUB_PREFIX)) {
-        throw new Error(
-          `Unrewritten GitHub registryDependency found in built artifact ${fileName}`,
-        )
+      const parsed = JSON.parse(
+        fs.readFileSync(path.join(builtDir, fileName), "utf8"),
+      )
+      const targets = [
+        parsed,
+        ...(Array.isArray(parsed.items) ? parsed.items : []),
+      ]
+      for (const target of targets) {
+        if (!Array.isArray(target?.registryDependencies)) {
+          continue
+        }
+        for (const dep of target.registryDependencies) {
+          if (
+            typeof dep === "string" &&
+            dep.startsWith(INTERNAL_GITHUB_PREFIX)
+          ) {
+            throw new Error(
+              `Unrewritten GitHub registryDependency "${dep}" found in built artifact ${fileName}`,
+            )
+          }
+        }
       }
     }
 
     const verifiedBuiltCount = verifyBuiltCapabilityIsolation(builtDir)
     console.log(
       `[verify-cli] Built artifact capability isolation passed (${verifiedBuiltCount} built items verified).`,
+    )
+
+    const packedTime = await ensureAndPackTimePackage(timePackDir)
+    const rewrittenTimeFiles = injectLocalTimePackageIntoBuiltRegistry(
+      builtDir,
+      packedTime,
+    )
+    console.log(
+      `[verify-cli] Packed ${packedTime.packageName}@${packedTime.version} to ${path.basename(packedTime.tarballPath)} (${rewrittenTimeFiles} built artifact(s) mapped offline).`,
     )
 
     const scenarios =
@@ -988,6 +1172,7 @@ async function runCliVerification({ mode, tier }) {
   } finally {
     await server.close()
     fs.rmSync(builtDir, { recursive: true, force: true })
+    fs.rmSync(timePackDir, { recursive: true, force: true })
   }
 }
 

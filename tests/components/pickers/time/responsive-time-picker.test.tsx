@@ -30,7 +30,7 @@ import {
   ResponsiveTimePickerValue,
 } from "@/components/ui/responsive-time-picker"
 import { Separator } from "@/components/ui/separator"
-import type { TimeValue } from "@/lib/time-grid"
+import type { TimeValue } from "@shadcn-extended/time/format"
 import { ResponsiveTimePickerDemo } from "../../../../registry/base/examples/pickers/time/responsive-time-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {

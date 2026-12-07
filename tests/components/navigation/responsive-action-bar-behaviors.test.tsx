@@ -982,4 +982,104 @@ describe("ResponsiveActionBar behaviors", () => {
       await view.unmount()
     }
   })
+
+  it("preserves controlled Sheet Overflow drill-down when parent keeps open={true} and resets silently on external open: true -> false", async () => {
+    await page.viewport(1024, 768)
+    const overflowOpenChanges: boolean[] = []
+
+    function ControlledOverflowHarness() {
+      const [overflowOpen, setOverflowOpen] = useState(true)
+      const [lockOpen, setLockOpen] = useState(true)
+
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="force-close-overflow"
+            onClick={() => {
+              setLockOpen(false)
+              setOverflowOpen(false)
+            }}
+          >
+            Force close overflow
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOverflowOpen(true)
+            }}
+          >
+            Reopen overflow
+          </button>
+          <ResponsiveActionBar open>
+            <ResponsiveActionBarContent>
+              <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+              <ResponsiveActionBarOverflow
+                responsive={{ base: { surface: "sheet", edge: "right" } }}
+                open={overflowOpen}
+                onOpenChange={(next) => {
+                  overflowOpenChanges.push(next)
+                  if (!lockOpen) {
+                    setOverflowOpen(next)
+                  }
+                }}
+              >
+                <ResponsiveActionBarOverflowTrigger />
+                <ResponsiveActionBarOverflowContent showCloseButton>
+                  <ResponsiveActionBarOverflowItem>
+                    Export CSV
+                  </ResponsiveActionBarOverflowItem>
+                  <ResponsiveActionBarOverflowSub>
+                    <ResponsiveActionBarOverflowSubTrigger>
+                      Move to
+                    </ResponsiveActionBarOverflowSubTrigger>
+                    <ResponsiveActionBarOverflowSubContent>
+                      <ResponsiveActionBarOverflowItem>
+                        Archive folder
+                      </ResponsiveActionBarOverflowItem>
+                    </ResponsiveActionBarOverflowSubContent>
+                  </ResponsiveActionBarOverflowSub>
+                </ResponsiveActionBarOverflowContent>
+              </ResponsiveActionBarOverflow>
+            </ResponsiveActionBarContent>
+          </ResponsiveActionBar>
+        </main>
+      )
+    }
+
+    const view = await render(<ControlledOverflowHarness />)
+    try {
+      // Drill into "Move to" submenu inside controlled Sheet Overflow
+      await page.getByRole("menuitem", { name: "Move to" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Archive folder" }))
+        .toBeVisible()
+
+      // Dismiss request via Sheet Close button while parent keeps open={true}:
+      // onOpenChange(false) fires, but Sheet stays open AND drill-down depth is preserved!
+      await page.getByRole("button", { name: "Close" }).click()
+      await nextFrames(3)
+      expect(overflowOpenChanges).toContain(false)
+      await expect
+        .element(page.getByRole("menuitem", { name: "Archive folder" }))
+        .toBeVisible()
+
+      // External controlled open: true -> false silently resets drill-down back to root menu on reopen
+      const changesBeforeClose = overflowOpenChanges.length
+      ;(
+        page.getByTestId("force-close-overflow").element() as HTMLButtonElement
+      ).click()
+      await expect
+        .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+        .toBeNull()
+      expect(overflowOpenChanges.length).toBe(changesBeforeClose)
+
+      await page.getByRole("button", { name: "Reopen overflow" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Export CSV" }))
+        .toBeVisible()
+    } finally {
+      await view.unmount()
+    }
+  })
 })

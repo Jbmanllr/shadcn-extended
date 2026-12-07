@@ -10,7 +10,7 @@ import * as ResponsiveNavMenuPublicExports from "@/components/ui/responsive-navi
 import * as ResponsiveTimePickerPublicExports from "@/components/ui/responsive-time-picker"
 import * as TimePickerPublicExports from "@/components/ui/time-picker"
 import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
-import * as DateTimeHelpersPublicExports from "@/lib/datetime-helpers"
+import * as DateTimeHelpersPublicExports from "@shadcn-extended/time/dst"
 
 import { withTempDir } from "../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
@@ -32,7 +32,9 @@ import {
   buildTimeRangePickerSmokeSource,
   collectTargetRegistryItems,
   createFixtureConfig,
+  ensureAndPackTimePackage,
   findUnrewrittenAliasImports,
+  injectLocalTimePackageIntoBuiltRegistry,
   parseVerifyCliArgs,
   scaffoldPrecustomizedHostPrimitives,
   startLoopbackRegistryServer,
@@ -332,6 +334,7 @@ describe("verify-cli-install helpers", () => {
       expect(vkFixture).toBeDefined()
       expect(vkFixture?.includeBaseShadcnDeps).toBe(false)
       expect(vkFixture?.requiredBasenames).toEqual([
+        "dom-utils.ts",
         "use-virtual-keyboard.ts",
         "virtual-keyboard.ts",
       ])
@@ -399,6 +402,7 @@ describe("verify-cli-install helpers", () => {
       )
       expect(spFixture, `Missing scroll-progress-${aliasMode}`).toBeDefined()
       expect(spFixture?.requiredBasenames).toEqual([
+        "button.tsx",
         "scroll-progress.tsx",
         "scroll-state-runtime.ts",
         "scroll-state-store.ts",
@@ -556,7 +560,6 @@ describe("verify-cli-install helpers", () => {
           "time-picker.tsx",
           "time-picker-base.tsx",
           "picker-shell.tsx",
-          "time-grid.ts",
           "picker-roving-navigation.ts",
           "react-utils.ts",
           "selection-commit.tsx",
@@ -618,10 +621,8 @@ describe("verify-cli-install helpers", () => {
           "date-time-picker.tsx",
           "calendar-adapter.tsx",
           "calendar-date-helpers.ts",
-          "datetime-helpers.ts",
           "picker-shell.tsx",
           "time-picker-base.tsx",
-          "time-grid.ts",
           "picker-roving-navigation.ts",
           "react-utils.ts",
           "selection-commit.tsx",
@@ -674,7 +675,6 @@ describe("verify-cli-install helpers", () => {
         "responsive-date-time-picker.tsx",
         "calendar-adapter.tsx",
         "calendar-date-helpers.ts",
-        "datetime-helpers.ts",
         "responsive-picker-shell.tsx",
         "picker-tabs.tsx",
         "tabs.tsx",
@@ -744,9 +744,7 @@ describe("verify-cli-install helpers", () => {
     expect(dtpSmoke).toContain(
       `from "${tildeConfig.aliases.ui}/date-time-picker"`,
     )
-    expect(dtpSmoke).toContain(
-      `from "${tildeConfig.aliases.lib}/datetime-helpers"`,
-    )
+    expect(dtpSmoke).toContain(`from "@shadcn-extended/time/dst"`)
     expect(dtpSmoke).not.toContain("@/")
     for (const sym of [
       "DateTimePicker",
@@ -777,7 +775,7 @@ describe("verify-cli-install helpers", () => {
       expect(ResponsiveDateTimePickerPublicExports).toHaveProperty(sym)
     }
     expect(rdtpSmoke).toContain(
-      `import { resolveWallDateTime } from "${tildeConfig.aliases.lib}/datetime-helpers"`,
+      `import { resolveWallDateTime } from "@shadcn-extended/time/dst"`,
     )
     expect(ResponsiveDateTimePickerPublicExports).not.toHaveProperty(
       "resolveWallDateTime",
@@ -855,5 +853,227 @@ describe("verify-cli-install helpers", () => {
       expect.arrayContaining(["lucide-react", "vaul"]),
     )
     expect(hoverCardFixture?.installHostIconLibraryForTypecheck).toBe(true)
+  })
+
+  it("packs @shadcn-extended/time offline into a temp .tgz (rebuilding when dist exports are missing or stale) and rewrites built registry dependencies to file:<tgz>", async () => {
+    await withTempDir("verify-cli-time-pack-real-", async (packDir) => {
+      const packed = await ensureAndPackTimePackage(packDir)
+      expect(packed.packageName).toBe("@shadcn-extended/time")
+      expect(packed.version).toBe("0.1.0")
+      expect(packed.expectedSpecifier).toBe("@shadcn-extended/time@^0.1.0")
+      expect(fs.existsSync(packed.tarballPath)).toBe(true)
+      expect(packed.tarballPath.endsWith(".tgz")).toBe(true)
+      expect(packed.fileSpecifier).toMatch(
+        /^@shadcn-extended\/time@file:.*\.tgz$/,
+      )
+
+      await withTempDir("verify-cli-time-built-", async (builtDir) => {
+        const timePickerBasePath = path.join(builtDir, "time-picker-base.json")
+        const navbarPath = path.join(builtDir, "navbar.json")
+        fs.writeFileSync(
+          timePickerBasePath,
+          JSON.stringify({
+            name: "time-picker-base",
+            dependencies: ["@base-ui/react", "@shadcn-extended/time@^0.1.0"],
+          }),
+          "utf8",
+        )
+        fs.writeFileSync(
+          navbarPath,
+          JSON.stringify({
+            name: "navbar",
+            dependencies: ["@base-ui/react"],
+          }),
+          "utf8",
+        )
+
+        const rewrittenCount = injectLocalTimePackageIntoBuiltRegistry(
+          builtDir,
+          packed,
+        )
+        expect(rewrittenCount).toBe(1)
+
+        const rewrittenTime = JSON.parse(
+          fs.readFileSync(timePickerBasePath, "utf8"),
+        ) as { dependencies: string[] }
+        expect(rewrittenTime.dependencies).toEqual([
+          "@base-ui/react",
+          packed.fileSpecifier,
+        ])
+
+        const untouchedNavbar = JSON.parse(
+          fs.readFileSync(navbarPath, "utf8"),
+        ) as { dependencies: string[] }
+        expect(untouchedNavbar.dependencies).toEqual(["@base-ui/react"])
+
+        // Mismatched semver specifiers fail loudly instead of silently rewriting drift
+        fs.writeFileSync(
+          path.join(builtDir, "bad-drift.json"),
+          JSON.stringify({
+            name: "bad-drift",
+            dependencies: ["@shadcn-extended/time@^0.2.0"],
+          }),
+          "utf8",
+        )
+        expect(() =>
+          injectLocalTimePackageIntoBuiltRegistry(builtDir, packed),
+        ).toThrow(/expected "@shadcn-extended\/time@\^0\.1\.0"/)
+      })
+    })
+
+    // Builds dist/ automatically when any exported artifact is missing
+    await withTempDir("verify-cli-time-missing-dist-", async (fakeRoot) => {
+      const fakePkgDir = path.join(fakeRoot, "packages", "time")
+      const fakePackDir = path.join(fakeRoot, "pack-out")
+      fs.mkdirSync(fakePkgDir, { recursive: true })
+      fs.writeFileSync(
+        path.join(fakePkgDir, "package.json"),
+        JSON.stringify({
+          name: "@shadcn-extended/time",
+          version: "0.1.0",
+          exports: {
+            "./dst": { types: "./dist/dst.d.ts", import: "./dist/dst.js" },
+          },
+        }),
+        "utf8",
+      )
+
+      const calls: Array<{ command: string; args: readonly string[] }> = []
+      const result = await ensureAndPackTimePackage(fakePackDir, {
+        rootDir: fakeRoot,
+        runCommand: async (command: string, args: readonly string[]) => {
+          calls.push({ command, args })
+          if (args.includes("pack")) {
+            fs.writeFileSync(
+              path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
+              "fake-tgz",
+              "utf8",
+            )
+          }
+          return { status: 0, stdout: "", stderr: "" }
+        },
+      })
+
+      expect(calls).toEqual([
+        {
+          command: "pnpm",
+          args: ["--filter", "@shadcn-extended/time", "build"],
+        },
+        {
+          command: "pnpm",
+          args: [
+            "--filter",
+            "@shadcn-extended/time",
+            "pack",
+            "--pack-destination",
+            fakePackDir,
+          ],
+        },
+      ])
+      expect(result.tarballPath).toBe(
+        path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
+      )
+    })
+
+    // Skips rebuild when dist/ exports are newer than src/**, tsconfig.json, and package.json;
+    // rebuilds automatically when any source/config file has mtimeMs > oldest export target mtimeMs.
+    await withTempDir("verify-cli-time-freshness-", async (fakeRoot) => {
+      const fakePkgDir = path.join(fakeRoot, "packages", "time")
+      const fakeSrcDir = path.join(fakePkgDir, "src", "_internal")
+      const fakeDistDir = path.join(fakePkgDir, "dist")
+      const fakePackDir = path.join(fakeRoot, "pack-out")
+      fs.mkdirSync(fakeSrcDir, { recursive: true })
+      fs.mkdirSync(fakeDistDir, { recursive: true })
+
+      const pkgJsonPath = path.join(fakePkgDir, "package.json")
+      const tsconfigPath = path.join(fakePkgDir, "tsconfig.json")
+      const srcDstPath = path.join(fakePkgDir, "src", "dst.ts")
+      const srcCachePath = path.join(fakeSrcDir, "cache.ts")
+      const distJsPath = path.join(fakeDistDir, "dst.js")
+      const distDtsPath = path.join(fakeDistDir, "dst.d.ts")
+
+      fs.writeFileSync(
+        pkgJsonPath,
+        JSON.stringify({
+          name: "@shadcn-extended/time",
+          version: "0.1.0",
+          exports: {
+            "./dst": { types: "./dist/dst.d.ts", import: "./dist/dst.js" },
+          },
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(tsconfigPath, "{}", "utf8")
+      fs.writeFileSync(srcDstPath, "export const x = 1\n", "utf8")
+      fs.writeFileSync(srcCachePath, "export const c = 1\n", "utf8")
+      fs.writeFileSync(distJsPath, "export const x = 1\n", "utf8")
+      fs.writeFileSync(distDtsPath, "export declare const x: number\n", "utf8")
+
+      const tOld = new Date(1_700_000_000_000)
+      const tDistOldest = new Date(1_700_000_010_000)
+      const tDistNewer = new Date(1_700_000_020_000)
+      const tStaleInput = new Date(1_700_000_015_000)
+
+      for (const p of [pkgJsonPath, tsconfigPath, srcDstPath, srcCachePath]) {
+        fs.utimesSync(p, tOld, tOld)
+      }
+      fs.utimesSync(distJsPath, tDistOldest, tDistOldest)
+      fs.utimesSync(distDtsPath, tDistNewer, tDistNewer)
+
+      const runFakePack = async () => {
+        fs.rmSync(fakePackDir, { recursive: true, force: true })
+        const calls: Array<{ command: string; args: readonly string[] }> = []
+        await ensureAndPackTimePackage(fakePackDir, {
+          rootDir: fakeRoot,
+          runCommand: async (command: string, args: readonly string[]) => {
+            calls.push({ command, args })
+            if (args.includes("pack")) {
+              fs.writeFileSync(
+                path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
+                "fake-tgz",
+                "utf8",
+              )
+            }
+            return { status: 0, stdout: "", stderr: "" }
+          },
+        })
+        return calls.map((call) => call.args)
+      }
+
+      // Warm and fresh dist/ skips build
+      expect(await runFakePack()).toEqual([
+        [
+          "--filter",
+          "@shadcn-extended/time",
+          "pack",
+          "--pack-destination",
+          fakePackDir,
+        ],
+      ])
+
+      // Any newer input (top-level src, nested src, tsconfig.json, package.json) triggers rebuild
+      for (const touchedPath of [
+        srcDstPath,
+        srcCachePath,
+        tsconfigPath,
+        pkgJsonPath,
+      ]) {
+        fs.utimesSync(touchedPath, tStaleInput, tStaleInput)
+        expect(
+          await runFakePack(),
+          `Expected rebuild for ${touchedPath}`,
+        ).toEqual([
+          ["--filter", "@shadcn-extended/time", "build"],
+          [
+            "--filter",
+            "@shadcn-extended/time",
+            "pack",
+            "--pack-destination",
+            fakePackDir,
+          ],
+        ])
+        fs.utimesSync(touchedPath, tOld, tOld)
+      }
+    })
   })
 })

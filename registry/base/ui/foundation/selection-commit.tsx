@@ -13,11 +13,15 @@ import {
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
+  scheduleDoubleAnimationFrame,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
+import {
+  NOOP,
   normalizeSurfaceKind,
   type EdgeDirection,
-} from "@/lib/responsive-engine"
+} from "@/lib/runtime-primitives"
 import {
   areDateRangesEqual,
   areDatesEqual,
@@ -52,12 +56,9 @@ export {
   IMMEDIATE_COMMIT_DEFAULTS,
   resolveCommitMode,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
-  type DraftBuffer,
   type PendingInputController,
-  type SelectionCommitActions,
   type SelectionCommitContextValue,
   type SelectionCommitInput,
-  type SelectionCommitMeta,
   type SelectionCommitMode,
   type SelectionCommitOpenChangeDetails,
   type SelectionCommitSelectOptions,
@@ -322,11 +323,12 @@ export function useSelectionCommit<T>({
   const draftBufferRef = useRef<DraftBuffer<T>>(INACTIVE_DRAFT)
   const explicitCloseRef = useRef(false)
   const transitionSeqRef = useRef(0)
+  const commitGenRef = useRef(0)
   const prevOpenRef = useRef<boolean | undefined>(open)
   const pendingControlledCloseRef = useRef<{
     readonly details: SelectionCommitOpenChangeDetails
     readonly explicit: boolean
-    readonly timerId: ReturnType<typeof setTimeout> | null
+    cancel: () => void
   } | null>(null)
   const pendingInputsRef = useRef<Set<PendingInputController>>(new Set())
   const [hasPendingInputRegistrations, setHasPendingInputRegistrations] =
@@ -379,6 +381,7 @@ export function useSelectionCommit<T>({
   })
 
   useIsomorphicLayoutEffect(() => {
+    commitGenRef.current += 1
     const cfg = latestConfigRef.current
     cfg.isControlled = isControlled
     cfg.isOpenControlled = isOpenControlled
@@ -402,9 +405,7 @@ export function useSelectionCommit<T>({
   const clearPendingControlledClose = useCallback(() => {
     const pending = pendingControlledCloseRef.current
     if (pending !== null) {
-      if (pending.timerId !== null) {
-        clearTimeout(pending.timerId)
-      }
+      pending.cancel()
       pendingControlledCloseRef.current = null
     }
   }, [])
@@ -412,21 +413,30 @@ export function useSelectionCommit<T>({
   const schedulePendingControlledClose = useCallback(
     (details: SelectionCommitOpenChangeDetails, explicit: boolean) => {
       clearPendingControlledClose()
+      const scheduledAtCommitGen = commitGenRef.current
       const record: {
         readonly details: SelectionCommitOpenChangeDetails
         readonly explicit: boolean
-        timerId: ReturnType<typeof setTimeout> | null
+        cancel: () => void
       } = {
         details,
         explicit,
-        timerId: null,
+        cancel: NOOP,
       }
-      record.timerId = setTimeout(() => {
-        if (pendingControlledCloseRef.current === record) {
-          pendingControlledCloseRef.current = null
-        }
-      }, 0)
       pendingControlledCloseRef.current = record
+      // If a render already committed with `open` still `true`, clear after
+      // frame 1; otherwise wait two frames so React 19
+      // `startTransition(() => setOpen(false))` yields never misclassify user
+      // dismissals as external closes (falling back to `queueMicrotask` when
+      // `requestAnimationFrame` is unavailable).
+      record.cancel = scheduleDoubleAnimationFrame(
+        () => {
+          if (pendingControlledCloseRef.current === record) {
+            pendingControlledCloseRef.current = null
+          }
+        },
+        () => commitGenRef.current > scheduledAtCommitGen,
+      )
     },
     [clearPendingControlledClose],
   )
@@ -1000,7 +1010,18 @@ const SelectionCommitMetaContext = createContext<SelectionCommitMeta | null>(
   null,
 )
 
+export interface SelectionCommitFlags {
+  readonly mode: SelectionCommitMode
+  readonly canCommit: boolean
+  readonly canClear: boolean
+  readonly canReset: boolean
+}
+
 const SelectionCommitModeContext = createContext<SelectionCommitMode | null>(
+  null,
+)
+
+const SelectionCommitFlagsContext = createContext<SelectionCommitFlags | null>(
   null,
 )
 
@@ -1018,16 +1039,24 @@ export function SelectionCommitProvider<T = unknown>({
   inputGuard,
   children,
 }: SelectionCommitProviderProps<T>) {
+  const { mode, canCommit, canClear, canReset } = value.state
+  const flags = useMemo<SelectionCommitFlags>(
+    () => ({ mode, canCommit, canClear, canReset }),
+    [canClear, canCommit, canReset, mode],
+  )
+
   return (
     <SelectionCommitContext value={value as SelectionCommitContextValue}>
       <SelectionCommitActionsContext
         value={value.actions as SelectionCommitActions}
       >
         <SelectionCommitMetaContext value={value.meta}>
-          <SelectionCommitModeContext value={value.state.mode}>
-            <SelectionCommitInputGuardContext value={inputGuard ?? null}>
-              {children}
-            </SelectionCommitInputGuardContext>
+          <SelectionCommitModeContext value={mode}>
+            <SelectionCommitFlagsContext value={flags}>
+              <SelectionCommitInputGuardContext value={inputGuard ?? null}>
+                {children}
+              </SelectionCommitInputGuardContext>
+            </SelectionCommitFlagsContext>
           </SelectionCommitModeContext>
         </SelectionCommitMetaContext>
       </SelectionCommitActionsContext>
@@ -1095,6 +1124,29 @@ function useSelectionCommitMode(): SelectionCommitMode {
   return context.state.mode
 }
 
+/**
+ * Reads only the memoized boolean/mode flags slice (`{ mode, canCommit, canClear, canReset }`),
+ * avoiding footer button re-renders on Staged Draft edits when flags stay unchanged.
+ */
+export function useSelectionCommitFlags(): SelectionCommitFlags {
+  const flags = use(SelectionCommitFlagsContext)
+  if (flags !== null) {
+    return flags
+  }
+  const context = use(SelectionCommitContext)
+  if (context === null) {
+    throw new Error(
+      "useSelectionCommitFlags must be used within a SelectionCommitProvider.",
+    )
+  }
+  return {
+    mode: context.state.mode,
+    canCommit: context.state.canCommit,
+    canClear: context.state.canClear,
+    canReset: context.state.canReset,
+  }
+}
+
 export interface SelectionCommitFooterProps extends ComponentProps<"div"> {
   readonly visibility?: "staged" | "always" | undefined
 }
@@ -1128,7 +1180,7 @@ export function SelectionCommitFooter({
       data-edge={meta.edge}
       data-mode={mode}
       className={cn(
-        "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-popover px-3 py-2.5",
+        "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2.5",
         className,
       )}
       {...props}
@@ -1159,7 +1211,7 @@ export interface SelectionCommitActionButtonProps extends Omit<
 }
 
 const SELECTION_COMMIT_ACTION_BUTTON_CLASS =
-  "any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4"
+  "[--selection-commit-action-min:auto] any-pointer-coarse:[--selection-commit-action-min:2.75rem] data-[surface=drawer]:[--selection-commit-action-min:2.75rem] data-[surface=sheet]:[--selection-commit-action-min:2.75rem] [:where(&)]:min-h-(--selection-commit-action-min) [:where(&)]:min-w-(--selection-commit-action-min)"
 
 interface InternalSelectionCommitActionButtonProps extends SelectionCommitActionButtonProps {
   readonly slot: string
@@ -1203,7 +1255,7 @@ function SelectionCommitActionButton({
     <Button
       data-slot={slot}
       data-surface={surface}
-      data-time-picker-discard-input={
+      data-selection-commit-discard-input={
         discardInputGuard && inputGuard?.hasPendingInputRegistrations
           ? ""
           : undefined
@@ -1222,9 +1274,11 @@ export function SelectionCommitApply({
   children = "Apply",
   ...props
 }: SelectionCommitActionButtonProps) {
-  const { state, actions, meta } = useSelectionCommitContext()
+  const flags = useSelectionCommitFlags()
+  const actions = useSelectionCommitActions()
+  const meta = useSelectionCommitMeta()
 
-  if (state.mode === "immediate") {
+  if (flags.mode === "immediate") {
     return null
   }
 
@@ -1233,7 +1287,7 @@ export function SelectionCommitApply({
       slot="selection-commit-apply"
       surface={meta.activeSurface}
       variant={variant}
-      disabled={disabledProp ?? !state.canCommit}
+      disabled={disabledProp ?? !flags.canCommit}
       onAction={actions.commit}
       {...props}
     >
@@ -1248,7 +1302,9 @@ export function SelectionCommitClear({
   children = "Clear",
   ...props
 }: SelectionCommitActionButtonProps) {
-  const { state, actions, meta } = useSelectionCommitContext()
+  const flags = useSelectionCommitFlags()
+  const actions = useSelectionCommitActions()
+  const meta = useSelectionCommitMeta()
 
   return (
     <SelectionCommitActionButton
@@ -1256,7 +1312,7 @@ export function SelectionCommitClear({
       surface={meta.activeSurface}
       discardInputGuard
       variant={variant}
-      disabled={disabledProp ?? !state.canClear}
+      disabled={disabledProp ?? !flags.canClear}
       onAction={actions.clear}
       {...props}
     >
@@ -1271,7 +1327,9 @@ export function SelectionCommitReset({
   children = "Reset",
   ...props
 }: SelectionCommitActionButtonProps) {
-  const { state, actions, meta } = useSelectionCommitContext()
+  const flags = useSelectionCommitFlags()
+  const actions = useSelectionCommitActions()
+  const meta = useSelectionCommitMeta()
 
   return (
     <SelectionCommitActionButton
@@ -1279,7 +1337,7 @@ export function SelectionCommitReset({
       surface={meta.activeSurface}
       discardInputGuard
       variant={variant}
-      disabled={disabledProp ?? !state.canReset}
+      disabled={disabledProp ?? !flags.canReset}
       onAction={actions.reset}
       {...props}
     >

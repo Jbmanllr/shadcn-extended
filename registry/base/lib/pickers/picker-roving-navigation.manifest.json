@@ -2,9 +2,9 @@
   "name": "picker-roving-navigation",
   "type": "registry:lib",
   "title": "Picker Roving Navigation",
-  "description": "Zero-dependency pure roving navigation, typeahead, and scroll-overflow library (ActiveOptionStore, 1D/2D roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and adapted select listboxes.",
+  "description": "Zero-npm-dependency pure roving navigation, typeahead, and scroll-overflow library building on roving-core (ActiveOptionStore, 1D/2D O(N log N) roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and adapted select listboxes.",
   "dependencies": [],
-  "registryDependencies": [],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/roving-core"],
   "files": [
     {
       "path": "registry/base/lib/pickers/picker-roving-navigation.ts",
@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["picker", "foundation"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational library powering 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker`, `TimeRangePicker`, and `ResponsiveSelect`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-npm-dependency foundational library composing `roving-core` to power 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker`, `TimeRangePicker`, and `ResponsiveSelect`.",
   "meta": {
     "base": "base",
     "tier": 2

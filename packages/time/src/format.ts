@@ -1,3 +1,10 @@
+import {
+  MAX_FORMATTER_CACHE_SIZE,
+  setBoundedMapEntry,
+} from "./_internal/cache.js"
+
+export { MAX_FORMATTER_CACHE_SIZE }
+
 export type TimeValue = string | null
 
 export interface TimeParts {
@@ -14,23 +21,13 @@ export type TimePeriod = "am" | "pm"
 
 export type TimePeriodPosition = "start" | "end"
 
-export interface CompleteTimeRange {
-  readonly from: string
-  readonly to: string
-}
-
-export type TimeRangeValue = {
-  readonly from: TimeValue
-  readonly to: TimeValue
-} | null
-
 export const SECONDS_PER_MINUTE = 60
 export const SECONDS_PER_HOUR = 3_600
 export const SECONDS_PER_DAY = 86_400
 
 const STRICT_TIME_VALUE_RE = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/
 
-function pad2(value: number): string {
+export function pad2(value: number): string {
   return String(value).padStart(2, "0")
 }
 
@@ -202,19 +199,6 @@ export interface TimePickerLabels {
   readonly requiredError?: string | undefined
 }
 
-export interface TimeRangePickerLabels extends TimePickerLabels {
-  readonly start?: string | undefined
-  readonly end?: string | undefined
-  readonly rangeSeparator?: string | undefined
-  readonly nextDayAnnouncement?: string | undefined
-  readonly incompleteRangeError?: string | undefined
-  readonly startInputLabel?: string | undefined
-  readonly endInputLabel?: string | undefined
-  readonly rangeStart?: string | undefined
-  readonly rangeEnd?: string | undefined
-  readonly inRange?: string | undefined
-}
-
 export const DEFAULT_TIME_PICKER_LABELS: Readonly<Required<TimePickerLabels>> =
   Object.freeze({
     hour: "Hour",
@@ -235,24 +219,6 @@ export const DEFAULT_TIME_PICKER_LABELS: Readonly<Required<TimePickerLabels>> =
     invalidTimeError: "Enter a valid time",
     requiredError: "Time is required",
   })
-
-export const DEFAULT_TIME_RANGE_PICKER_LABELS: Readonly<
-  Required<TimeRangePickerLabels>
-> = Object.freeze({
-  ...DEFAULT_TIME_PICKER_LABELS,
-  start: "Start",
-  end: "End",
-  rangeSeparator: "–",
-  nextDayAnnouncement: "next day",
-  incompleteRangeError: "Select both start and end times",
-  startInputLabel: "Start time",
-  endInputLabel: "End time",
-  rangeStart: "Range start",
-  rangeEnd: "Range end",
-  inRange: "In selected range",
-})
-
-export const MAX_FORMATTER_CACHE_SIZE = 64
 
 const DEFAULT_LOCALE_FORMAT_24: ResolvedLocaleTimeFormat = Object.freeze({
   hourCycle: 24,
@@ -284,16 +250,6 @@ const UTC_PM_PROBE_DATE = new Date(Date.UTC(2000, 0, 1, 12, 30, 0))
 const LOCALE_PROBE_CACHE = new Map<string, LocaleProbeEntry>()
 const TIME_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>()
 
-function setBoundedCache<K, V>(cache: Map<K, V>, key: K, value: V): void {
-  if (cache.size >= MAX_FORMATTER_CACHE_SIZE) {
-    const oldestKey = cache.keys().next().value
-    if (oldestKey !== undefined) {
-      cache.delete(oldestKey)
-    }
-  }
-  cache.set(key, value)
-}
-
 function getCachedUtcTimeFormatter(
   localeCode: string,
   hour12: boolean | undefined,
@@ -308,7 +264,12 @@ function getCachedUtcTimeFormatter(
       ? { hour: "numeric", minute: "2-digit", timeZone: "UTC" }
       : { hour: "numeric", minute: "2-digit", hour12, timeZone: "UTC" }
   const formatter = new Intl.DateTimeFormat(localeCode, options)
-  setBoundedCache(TIME_FORMATTER_CACHE, cacheKey, formatter)
+  setBoundedMapEntry(
+    TIME_FORMATTER_CACHE,
+    cacheKey,
+    formatter,
+    MAX_FORMATTER_CACHE_SIZE,
+  )
   return formatter
 }
 
@@ -378,7 +339,12 @@ function probeLocaleTimeFormat(localeCode: string): LocaleProbeEntry | null {
       amLabel,
       pmLabel,
     })
-    setBoundedCache(LOCALE_PROBE_CACHE, localeCode, entry)
+    setBoundedMapEntry(
+      LOCALE_PROBE_CACHE,
+      localeCode,
+      entry,
+      MAX_FORMATTER_CACHE_SIZE,
+    )
     return entry
   } catch {
     return null
@@ -597,38 +563,6 @@ export function resolveTimePickerLabels(
   }
 }
 
-export function resolveTimeRangePickerLabels(
-  overrides?: TimeRangePickerLabels,
-): Readonly<Required<TimeRangePickerLabels>> {
-  if (overrides === undefined) {
-    return DEFAULT_TIME_RANGE_PICKER_LABELS
-  }
-  const base = resolveTimePickerLabels(overrides)
-  return {
-    ...base,
-    start: overrides.start ?? DEFAULT_TIME_RANGE_PICKER_LABELS.start,
-    end: overrides.end ?? DEFAULT_TIME_RANGE_PICKER_LABELS.end,
-    rangeSeparator:
-      overrides.rangeSeparator ??
-      DEFAULT_TIME_RANGE_PICKER_LABELS.rangeSeparator,
-    nextDayAnnouncement:
-      overrides.nextDayAnnouncement ??
-      DEFAULT_TIME_RANGE_PICKER_LABELS.nextDayAnnouncement,
-    incompleteRangeError:
-      overrides.incompleteRangeError ??
-      DEFAULT_TIME_RANGE_PICKER_LABELS.incompleteRangeError,
-    startInputLabel:
-      overrides.startInputLabel ??
-      DEFAULT_TIME_RANGE_PICKER_LABELS.startInputLabel,
-    endInputLabel:
-      overrides.endInputLabel ?? DEFAULT_TIME_RANGE_PICKER_LABELS.endInputLabel,
-    rangeStart:
-      overrides.rangeStart ?? DEFAULT_TIME_RANGE_PICKER_LABELS.rangeStart,
-    rangeEnd: overrides.rangeEnd ?? DEFAULT_TIME_RANGE_PICKER_LABELS.rangeEnd,
-    inRange: overrides.inRange ?? DEFAULT_TIME_RANGE_PICKER_LABELS.inRange,
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Tolerant Localized Input Parsing
 // ---------------------------------------------------------------------------
@@ -819,37 +753,4 @@ export function parseTimeInput(
     explicitPeriod: period,
     hadSeconds,
   }
-}
-
-export function formatDuration(
-  durationSeconds: number,
-  granularity: TimeGranularity = "minute",
-): string {
-  if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
-    return ""
-  }
-  const total = Math.floor(durationSeconds)
-  if (total === 0) {
-    if (granularity === "second") {
-      return "0 s"
-    }
-    if (granularity === "hour") {
-      return "0 h"
-    }
-    return "0 min"
-  }
-  const hours = Math.floor(total / SECONDS_PER_HOUR)
-  const minutes = Math.floor((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE)
-  const seconds = total % SECONDS_PER_MINUTE
-  const tokens: string[] = []
-  if (hours > 0) {
-    tokens.push(`${hours} h`)
-  }
-  if (minutes > 0) {
-    tokens.push(`${minutes} min`)
-  }
-  if (seconds > 0) {
-    tokens.push(`${seconds} s`)
-  }
-  return tokens.join(" ")
 }

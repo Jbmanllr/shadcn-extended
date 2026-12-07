@@ -448,24 +448,24 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       '[data-testid="coarse-btn"]',
     )!
 
-    // Fine desktop on "context-menu": auto & coarse hidden via CSS, always visible >= 44x44px.
+    // Fine desktop on "context-menu": auto & coarse hidden via CSS, always visible with >= 44x44px ::after hit area.
     expect(window.getComputedStyle(autoBtn).display).toBe("none")
     expect(window.getComputedStyle(coarseBtn).display).toBe("none")
     expect(window.getComputedStyle(alwaysBtn).display).toBe("inline-flex")
-    const alwaysRect = alwaysBtn.getBoundingClientRect()
-    expect(alwaysRect.width).toBeGreaterThanOrEqual(44)
-    expect(alwaysRect.height).toBeGreaterThanOrEqual(44)
+    const alwaysAfter = window.getComputedStyle(alwaysBtn, "::after")
+    expect(parseFloat(alwaysAfter.minWidth)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(alwaysAfter.minHeight)).toBeGreaterThanOrEqual(44)
 
     // Hybrid touch hardware (any-pointer: coarse in Chromium CSS while staying on "context-menu"):
-    // auto & coarse become visible via CSS any-pointer-coarse:inline-flex.
+    // auto & coarse become visible via CSS any-pointer-coarse:inline-flex with >= 44x44px ::after hit area.
     await emulateCoarseTouch(1200, 800)
     expect(window.matchMedia("(any-pointer: coarse)").matches).toBe(true)
     expect(autoBtn.getAttribute("data-surface")).toBe("context-menu")
     expect(window.getComputedStyle(autoBtn).display).toBe("inline-flex")
     expect(window.getComputedStyle(coarseBtn).display).toBe("inline-flex")
-    const autoHybridRect = autoBtn.getBoundingClientRect()
-    expect(autoHybridRect.width).toBeGreaterThanOrEqual(44)
-    expect(autoHybridRect.height).toBeGreaterThanOrEqual(44)
+    const autoHybridAfter = window.getComputedStyle(autoBtn, "::after")
+    expect(parseFloat(autoHybridAfter.minWidth)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(autoHybridAfter.minHeight)).toBeGreaterThanOrEqual(44)
 
     // Narrow fine desktop ("drawer"): auto visible (adapted Surface), coarse hidden (fine-only).
     await emulateFineDesktop(390, 844)
@@ -484,9 +484,9 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     )!
     expect(window.getComputedStyle(drawerAutoBtn).display).toBe("inline-flex")
     expect(window.getComputedStyle(drawerCoarseBtn).display).toBe("none")
-    const autoDrawerRect = drawerAutoBtn.getBoundingClientRect()
-    expect(autoDrawerRect.width).toBeGreaterThanOrEqual(44)
-    expect(autoDrawerRect.height).toBeGreaterThanOrEqual(44)
+    const autoDrawerAfter = window.getComputedStyle(drawerAutoBtn, "::after")
+    expect(parseFloat(autoDrawerAfter.minWidth)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(autoDrawerAfter.minHeight)).toBeGreaterThanOrEqual(44)
 
     await view.unmount()
   })
@@ -1193,7 +1193,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     expect(customMobileBtn.element().textContent).toBe("Actions")
     expect(customMobileBtn.element().querySelector("svg")).toBeNull()
     expect(customMobileBtn.element().classList.contains("size-11")).toBe(false)
-    expect(customMobileBtn.element().classList.contains("min-h-11")).toBe(true)
+    expect(customMobileBtn.element().classList.contains("min-h-11")).toBe(false)
 
     // F-04: Vetoed MobileTrigger click and native right-click must cause ZERO re-renders
     const rendersBeforeVeto = renderCount
@@ -1493,5 +1493,216 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     } finally {
       await swapView.unmount()
     }
+  })
+
+  it("enforces ADR-0003 touch guards, modal/style/aria parity, disabled reset, and controlled Sheet drill-down", async () => {
+    await emulateFineDesktop(1200, 800)
+
+    // 1. Native context-menu: WebkitTouchCallout="default", state.modal === true even with modal={false},
+    // touch pointerType contextmenu blocked, reduced-motion + pointer-coarse:min-h-11 present
+    function ModalProbe() {
+      const { state } = useResponsiveOverlay()
+      return (
+        <output data-testid="ctx-modal-probe">{String(state.modal)}</output>
+      )
+    }
+
+    const nativeView = await render(
+      <ResponsiveContextMenu
+        responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
+        modal={false}
+      >
+        <ModalProbe />
+        <ResponsiveContextMenuTrigger
+          data-testid="touch-guard-trigger"
+          style={(s) => ({ opacity: s.open ? 0.9 : 1 })}
+        >
+          <span>Touch guard target</span>
+          <ResponsiveContextMenuMobileTrigger />
+        </ResponsiveContextMenuTrigger>
+        <ResponsiveContextMenuContent defaultAriaLabel="Row Actions">
+          <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+          <ResponsiveContextMenuSub disabled>
+            <ResponsiveContextMenuSubTrigger>
+              Locked Sub
+            </ResponsiveContextMenuSubTrigger>
+            <ResponsiveContextMenuItem>
+              Locked Direct Child
+            </ResponsiveContextMenuItem>
+          </ResponsiveContextMenuSub>
+        </ResponsiveContextMenuContent>
+      </ResponsiveContextMenu>,
+    )
+    try {
+      expect(page.getByTestId("ctx-modal-probe").element().textContent).toBe(
+        "true",
+      )
+      const triggerEl = page
+        .getByTestId("touch-guard-trigger")
+        .element() as HTMLElement
+      expect(
+        triggerEl.style.getPropertyValue("-webkit-touch-callout"),
+      ).not.toBe("none")
+
+      // Touch-originated contextmenu on native context-menu must NOT open
+      triggerEl.dispatchEvent(
+        new PointerEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          pointerType: "touch",
+        }),
+      )
+      await nextFrames(2)
+      expect(
+        document.querySelector('[data-slot="context-menu-content"]'),
+      ).toBeNull()
+
+      // Fine right-click opens native context-menu with reduced-motion + pointer-coarse:min-h-11
+      await rightClickElement(triggerEl)
+      const contentEl = document.querySelector<HTMLElement>(
+        '[data-slot="context-menu-content"]',
+      )!
+      expect(contentEl).not.toBeNull()
+      expect(contentEl.className).toContain("motion-reduce:animate-none")
+      expect(
+        page.getByRole("menuitem", { name: "Rename" }).element().className,
+      ).toContain("pointer-coarse:min-h-11")
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() =>
+          document.querySelector('[data-slot="context-menu-content"]'),
+        )
+        .toBeNull()
+
+      // Switch to adapted Sheet: modal={false} honored, touch contextmenu NOT prevented & does NOT open,
+      // adapted Trigger emits data-popup-open (never data-open), function style works, defaultAriaLabel applies, Sub disabled cascades
+      await page.viewport(700, 800)
+      await expect
+        .poll(() => page.getByTestId("ctx-modal-probe").element().textContent)
+        .toBe("false")
+      const adaptedTrigger = page
+        .getByTestId("touch-guard-trigger")
+        .element() as HTMLElement
+      const touchCtxEvent = new PointerEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        pointerType: "touch",
+      })
+      adaptedTrigger.dispatchEvent(touchCtxEvent)
+      expect(touchCtxEvent.defaultPrevented).toBe(false)
+      await nextFrames(2)
+      expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+
+      await page.getByRole("button", { name: "Open menu" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Row Actions" }))
+        .toBeVisible()
+      expect(adaptedTrigger.getAttribute("data-popup-open")).toBe("")
+      expect(adaptedTrigger.hasAttribute("data-open")).toBe(false)
+      expect(adaptedTrigger.style.opacity).toBe("0.9")
+      await expect
+        .element(page.getByRole("menuitem", { name: "Locked Direct Child" }))
+        .toHaveAttribute("aria-disabled", "true")
+    } finally {
+      await nativeView.unmount()
+    }
+
+    // 2. Disabled ghost-reopen prevention on adapted Sheet (uncontrolled open -> disabled true -> false stays closed)
+    function DisabledContextHarness({
+      disabled,
+    }: {
+      readonly disabled: boolean
+    }) {
+      return (
+        <ResponsiveContextMenu
+          responsive={{ base: "sheet" }}
+          disabled={disabled}
+        >
+          <ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuMobileTrigger />
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Ghost Item</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      )
+    }
+    const disabledView = await render(
+      <DisabledContextHarness disabled={false} />,
+    )
+    try {
+      await page.getByRole("button", { name: "Open menu" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Ghost Item" }))
+        .toBeVisible()
+      await disabledView.rerender(<DisabledContextHarness disabled={true} />)
+      await expect
+        .poll(() => page.getByRole("menuitem", { name: "Ghost Item" }).query())
+        .toBeNull()
+      await disabledView.rerender(<DisabledContextHarness disabled={false} />)
+      await nextFrames(3)
+      expect(
+        page.getByRole("menuitem", { name: "Ghost Item" }).query(),
+      ).toBeNull()
+    } finally {
+      await disabledView.unmount()
+    }
+
+    // 3. Controlled open={true} Sheet preserves drill-down on ignored close and silently resets on open true -> false
+    const onSubChange = vi.fn()
+    function ControlledSheetCtx({ open }: { readonly open: boolean }) {
+      return (
+        <ResponsiveContextMenu responsive={{ base: "sheet" }} open={open}>
+          <ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuMobileTrigger />
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuSub
+              id="ctx-ctrl-sub"
+              onOpenChange={onSubChange}
+            >
+              <ResponsiveContextMenuSubTrigger>
+                Export
+              </ResponsiveContextMenuSubTrigger>
+              <ResponsiveContextMenuSubContent>
+                <ResponsiveContextMenuItem closeOnClick={false}>
+                  PDF
+                </ResponsiveContextMenuItem>
+              </ResponsiveContextMenuSubContent>
+            </ResponsiveContextMenuSub>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      )
+    }
+    const ctrlView = await render(<ControlledSheetCtx open={true} />)
+    try {
+      await page.getByRole("menuitem", { name: "Export" }).click()
+      const pdfItem = page.getByRole("menuitem", { name: "PDF" })
+      await expect.element(pdfItem).toBeVisible()
+      await page.getByRole("button", { name: "Close" }).click()
+      await nextFrames(2)
+      await expect.element(pdfItem).toBeVisible()
+      expect(onSubChange).toHaveBeenCalledTimes(1)
+      await ctrlView.rerender(<ControlledSheetCtx open={false} />)
+      await nextFrames(2)
+      expect(onSubChange).toHaveBeenCalledTimes(1)
+    } finally {
+      await ctrlView.unmount()
+    }
+
+    // 4. Type-level checks: modal rejects "context-menu" key and removed closeParentOnEsc prop
+    const typeChecks = () => (
+      <>
+        <ResponsiveContextMenu
+          // @ts-expect-error Base UI ContextMenu.Root is unconditionally modal
+          modal={{ "context-menu": false }}
+        />
+        <ResponsiveContextMenu
+          // @ts-expect-error closeParentOnEsc was deprecated/no-op on ContextMenu.Root
+          closeParentOnEsc
+        />
+      </>
+    )
+    expect(typeof typeChecks).toBe("function")
   })
 })

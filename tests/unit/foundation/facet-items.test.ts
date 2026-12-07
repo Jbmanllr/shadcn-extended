@@ -408,6 +408,106 @@ describe("mergeFacetPages", () => {
       },
     ])
   })
+
+  it("folds flat pages into an ungrouped bucket when mixed with grouped pages (flat+grouped and grouped+flat)", () => {
+    const flatPage: readonly FacetOption<string>[] = [
+      { value: "pinned", label: "Pinned (flat)" },
+      { value: "todo", label: "Todo (flat)" },
+    ]
+    const groupedPage: readonly FacetGroup<FacetOption<string>>[] = [
+      {
+        value: "active",
+        label: "Active",
+        items: [
+          { value: "todo", label: "Todo (grouped dupe)" },
+          { value: "in-progress", label: "In Progress" },
+        ],
+      },
+      {
+        value: "__ungrouped__",
+        label: "Other",
+        items: [{ value: "misc", label: "Misc" }],
+      },
+    ]
+
+    const flatThenGrouped = mergeFacetPages<FacetOption<string>>([
+      [],
+      flatPage,
+      groupedPage,
+    ])
+    expect(isGroupedFacetItems(flatThenGrouped)).toBe(true)
+    expect(Object.isFrozen(flatThenGrouped)).toBe(true)
+    expect(flatThenGrouped).toEqual([
+      {
+        value: "__ungrouped__",
+        label: "Other",
+        items: [
+          { value: "pinned", label: "Pinned (flat)" },
+          { value: "todo", label: "Todo (flat)" },
+          { value: "misc", label: "Misc" },
+        ],
+      },
+      {
+        value: "active",
+        label: "Active",
+        items: [{ value: "in-progress", label: "In Progress" }],
+      },
+    ])
+    if (isGroupedFacetItems(flatThenGrouped)) {
+      for (const group of flatThenGrouped) {
+        expect(Object.isFrozen(group)).toBe(true)
+        expect(Object.isFrozen(group.items)).toBe(true)
+      }
+      const indexed = createFacetItems(flatThenGrouped)
+      expect(indexed.isGrouped).toBe(true)
+      expect(indexed.values).toEqual(["pinned", "todo", "misc", "in-progress"])
+    }
+
+    const groupedFirst: readonly FacetGroup<FacetOption<string>>[] = [
+      {
+        value: "active",
+        label: "Active",
+        items: [{ value: "todo", label: "Todo (grouped)" }],
+      },
+    ]
+    const trailingFlat: readonly FacetOption<string>[] = [
+      { value: "todo", label: "Todo (flat dupe)" },
+      { value: "loose", label: "Loose" },
+    ]
+    const allDupeFlat: readonly FacetOption<string>[] = [
+      { value: "todo", label: "Todo (dupe again)" },
+    ]
+
+    const groupedThenFlat = mergeFacetPages<FacetOption<string>>([
+      groupedFirst,
+      trailingFlat,
+    ])
+    expect(isGroupedFacetItems(groupedThenFlat)).toBe(true)
+    expect(groupedThenFlat).toEqual([
+      {
+        value: "active",
+        label: "Active",
+        items: [{ value: "todo", label: "Todo (grouped)" }],
+      },
+      {
+        value: "__ungrouped__",
+        label: undefined,
+        items: [{ value: "loose", label: "Loose" }],
+      },
+    ])
+
+    const groupedThenAllDupeFlat = mergeFacetPages<FacetOption<string>>([
+      groupedFirst,
+      allDupeFlat,
+    ])
+    expect(groupedThenAllDupeFlat).toEqual([
+      {
+        value: "active",
+        label: "Active",
+        items: [{ value: "todo", label: "Todo (grouped)" }],
+      },
+    ])
+  })
 })
 
 describe("flattenFacetVirtualRows", () => {

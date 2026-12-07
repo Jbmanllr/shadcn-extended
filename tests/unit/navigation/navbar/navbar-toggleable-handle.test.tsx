@@ -1,3 +1,4 @@
+import type { ComponentProps, ReactElement } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
@@ -26,6 +27,7 @@ import {
   focusNavbarOnOpen,
   restoreFocusToTrigger,
 } from "@/hooks/use-bar-focus-guard"
+import { useNavbarToggleableController } from "@/hooks/use-navbar-toggleable"
 import { compileBarTable } from "@/lib/bar-axis-engine"
 import {
   attachNavbarHandleRoot,
@@ -386,7 +388,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
       closedHtml,
     )
     expect(closeMatch?.[0]).toContain('type="button"')
-    expect(closeMatch?.[0]).not.toContain("aria-expanded")
+    expect(closeMatch?.[0]).not.toContain("aria-expanded=")
     expect(closeMatch?.[0]).toContain("aria-controls=")
     expect(closeMatch?.[0]).toContain('data-closed=""')
     expect(warnSpy).not.toHaveBeenCalled()
@@ -724,6 +726,64 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(explicitTypeTrigger).toContain('type="submit"')
   })
 
+  it("rejects variant and size props alongside custom render on NavbarTrigger and NavbarClose at compile time", () => {
+    const _typeCheck = (maybeRender?: ReactElement) => (
+      <>
+        <NavbarTrigger variant="outline" size="sm">
+          Default styled trigger
+        </NavbarTrigger>
+        <NavbarTrigger render={undefined} variant="secondary" size="icon-sm">
+          Explicit undefined render
+        </NavbarTrigger>
+        <NavbarTrigger render={<Button variant="outline" size="sm" />}>
+          Styled via wrapped Button
+        </NavbarTrigger>
+        <NavbarTrigger
+          render={(props, state) => (
+            <button {...props} data-state-open={String(state.open)} />
+          )}
+        >
+          Function render
+        </NavbarTrigger>
+        <NavbarTrigger render={maybeRender}>Optional render</NavbarTrigger>
+        <NavbarClose variant="ghost" size="icon-sm">
+          Default styled close
+        </NavbarClose>
+        <NavbarClose render={<Button variant="outline" size="sm" />}>
+          Wrapped close
+        </NavbarClose>
+        {/* @ts-expect-error variant is forbidden when custom render is passed to NavbarTrigger */}
+        <NavbarTrigger variant="outline" render={<a href="#nav" />}>
+          Bad trigger variant
+        </NavbarTrigger>
+        {/* @ts-expect-error size is forbidden when custom render is passed to NavbarTrigger */}
+        <NavbarTrigger size="sm" render={<a href="#nav" />}>
+          Bad trigger size
+        </NavbarTrigger>
+        {/* @ts-expect-error variant is forbidden when function-form render is passed to NavbarTrigger */}
+        <NavbarTrigger
+          variant="outline"
+          render={(props: ComponentProps<"button">) => <button {...props} />}
+        >
+          Bad trigger fn variant
+        </NavbarTrigger>
+        {/* @ts-expect-error variant is forbidden when optional render may be defined */}
+        <NavbarTrigger variant="outline" render={maybeRender}>
+          Bad trigger optional render variant
+        </NavbarTrigger>
+        {/* @ts-expect-error variant is forbidden when custom render is passed to NavbarClose */}
+        <NavbarClose variant="outline" render={<a href="#close" />}>
+          Bad close variant
+        </NavbarClose>
+        {/* @ts-expect-error size is forbidden when custom render is passed to NavbarClose */}
+        <NavbarClose size="sm" render={<a href="#close" />}>
+          Bad close size
+        </NavbarClose>
+      </>
+    )
+    expect(typeof _typeCheck).toBe("function")
+  })
+
   it("forwards explicit standalone <Navbar id='main-nav'> and <NavbarProvider id='main-nav'> to aria-controls on SSR", () => {
     const standaloneHtml = renderToString(
       <Navbar
@@ -754,5 +814,142 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     )?.[0]
     expect(triggerMatch).toContain('aria-controls="main-nav"')
     expect(closeMatch).toContain('aria-controls="main-nav"')
+
+    // Element-form custom render `id` also syncs aria-controls on SSR
+    const customRenderIdHtml = renderToString(
+      <Navbar
+        render={<aside id="workspace-nav" aria-label="Workspace" />}
+        edge="left"
+        behavior="toggleable"
+        defaultOpen
+      >
+        <NavbarContent>
+          <NavbarActions>
+            <NavbarTrigger
+              data-testid="render-id-trigger"
+              variant="outline"
+              size="sm"
+            >
+              Toggle
+            </NavbarTrigger>
+            <NavbarClose data-testid="render-id-close" size="icon-sm">
+              X
+            </NavbarClose>
+          </NavbarActions>
+        </NavbarContent>
+      </Navbar>,
+    )
+
+    expect(customRenderIdHtml).toContain('id="workspace-nav"')
+    const renderIdTrigger =
+      /<button [^>]*data-testid="render-id-trigger"[^>]*>/.exec(
+        customRenderIdHtml,
+      )?.[0]
+    const renderIdClose =
+      /<button [^>]*data-testid="render-id-close"[^>]*>/.exec(
+        customRenderIdHtml,
+      )?.[0]
+    expect(renderIdTrigger).toContain('aria-controls="workspace-nav"')
+    expect(renderIdTrigger).toContain("group/button")
+    expect(renderIdTrigger).toContain("border-border")
+    expect(renderIdTrigger).toContain("h-7")
+    expect(renderIdClose).toContain('aria-controls="workspace-nav"')
+    expect(renderIdClose).toContain("group/button")
+    expect(renderIdClose).toContain("size-7")
+  })
+
+  it("cleans up ignored controlled open intents with requestAnimationFrame/microtask (never setTimeout) and cancels superseded frames", async () => {
+    const queuedFrames = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextFrameId++
+      queuedFrames.set(id, cb)
+      return id
+    })
+    const cafSpy = vi.fn((id: number) => {
+      queuedFrames.delete(id)
+    })
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout")
+
+    const createController = (onOpenChange: () => void) => {
+      let captured: ReturnType<typeof useNavbarToggleableController> | null =
+        null
+      function Probe() {
+        captured = useNavbarToggleableController({
+          barId: "nav-raf-test",
+          toggleable: true,
+          open: false,
+          defaultOpen: undefined,
+          onOpenChange,
+          onOpenChangeComplete: undefined,
+          handle: undefined,
+          shortcut: undefined,
+          closeOnEscape: true,
+          focusOnOpen: "auto",
+          retractionLocked: false,
+          isChildOverlayLocked: () => false,
+          hasFocusWithin: false,
+          focusGuardHandlers: {
+            onPointerDownCapture: () => {},
+            onKeyDownCapture: () => {},
+            onFocus: () => {},
+            onBlur: () => {},
+            clearFocusWithin: () => {},
+            markKeyboardFocusWithin: () => {},
+          },
+          navbarElementRef: { current: null },
+          accessoryElementsRef: { current: new Set() },
+          revealAction: () => {},
+          revealScrollAction: () => {},
+          retractAction: () => {},
+        })
+        return null
+      }
+      renderToString(<Probe />)
+      return captured!
+    }
+
+    vi.stubGlobal("requestAnimationFrame", rafSpy)
+    vi.stubGlobal("cancelAnimationFrame", cafSpy)
+    try {
+      const onOpenChange = vi.fn()
+      const controller = createController(onOpenChange)
+      setTimeoutSpy.mockClear()
+
+      controller.openAction(null)
+      expect(onOpenChange).toHaveBeenCalledTimes(1)
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+      expect(rafSpy).toHaveBeenCalledTimes(1)
+      const firstFrameId = [...queuedFrames.keys()][0]!
+
+      // A superseded controlled open request cancels the prior frame before scheduling the next
+      controller.openAction(null)
+      expect(cafSpy).toHaveBeenCalledWith(firstFrameId)
+      expect(rafSpy).toHaveBeenCalledTimes(2)
+      expect(queuedFrames.size).toBe(1)
+
+      // Drain frame 1 -> queues frame 2 (outlives React 19 startTransition yields) -> drain frame 2
+      const [f1Id, f1Cb] = [...queuedFrames.entries()][0]!
+      queuedFrames.delete(f1Id)
+      f1Cb(16)
+      expect(queuedFrames.size).toBe(1)
+      const [f2Id, f2Cb] = [...queuedFrames.entries()][0]!
+      queuedFrames.delete(f2Id)
+      f2Cb(32)
+      expect(queuedFrames.size).toBe(0)
+      expect(setTimeoutSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+
+    // Without requestAnimationFrame (pure Node), falls back to queueMicrotask without calling setTimeout
+    const onOpenChangeNoRaf = vi.fn()
+    const noRafController = createController(onOpenChangeNoRaf)
+    setTimeoutSpy.mockClear()
+    noRafController.openAction(null)
+    await Promise.resolve()
+    expect(onOpenChangeNoRaf).toHaveBeenCalledTimes(1)
+    expect(setTimeoutSpy).not.toHaveBeenCalled()
+    setTimeoutSpy.mockRestore()
   })
 })

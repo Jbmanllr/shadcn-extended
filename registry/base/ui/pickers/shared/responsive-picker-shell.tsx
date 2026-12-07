@@ -15,12 +15,14 @@ import { cn } from "cn"
 import {
   PickerContainerScopeProvider,
   PickerShell,
+  getPickerShellPartProps,
   usePickerRootIdOwner,
   usePickerShellChrome,
   useRegisterPickerOverlayContent,
   useSyncedBaseUiElementProps,
   type PickerShellOverlayRenderProps,
   type PickerShellProps,
+  type PickerShellTriggerProps,
 } from "@/components/ui/picker-shell"
 import {
   ResponsivePickerFrame,
@@ -217,6 +219,183 @@ export function ResponsivePickerShell<
   )
 }
 
+export function getTimeViewFocusSelectors(
+  slotPrefix: string,
+  includeInput = true,
+): readonly string[] {
+  const selectors = [
+    `[data-slot="${slotPrefix}-column-list"] [role="option"][tabindex="0"]`,
+    `[data-slot="${slotPrefix}-list"] [role="option"][tabindex="0"]`,
+    `[data-slot="${slotPrefix}-slots"] [data-slot="${slotPrefix}-slot"][tabindex="0"]`,
+    `[data-slot="${slotPrefix}-column-list"][tabindex="0"]`,
+    `[data-slot="${slotPrefix}-list"][tabindex="0"]`,
+  ]
+  if (includeInput) {
+    selectors.unshift(`[data-slot="${slotPrefix}-input"] input:not(:disabled)`)
+  }
+  return selectors
+}
+
+export function createTimeViewInitialFocusTarget(
+  slotPrefix: string,
+  options?: {
+    readonly includeInput?: boolean | undefined
+    readonly resolveInTabs?:
+      | ((container: ParentNode, selector?: string) => HTMLElement | null)
+      | undefined
+  },
+): (popup: HTMLDivElement | null) => HTMLElement | null {
+  const combinedSelector = getTimeViewFocusSelectors(
+    slotPrefix,
+    options?.includeInput ?? true,
+  ).join(", ")
+  const resolveInTabs = options?.resolveInTabs
+
+  return (popup) => {
+    if (popup === null) {
+      return null
+    }
+    if (resolveInTabs !== undefined) {
+      return (
+        resolveInTabs(popup, combinedSelector) ??
+        resolveInTabs(popup) ??
+        popup.querySelector<HTMLElement>(combinedSelector)
+      )
+    }
+    return popup.querySelector<HTMLElement>(combinedSelector)
+  }
+}
+
+export interface ResponsivePickerShellAdapterConfig {
+  readonly responsive?: ResponsiveOverlayInput<"popover", string> | undefined
+  readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
+  readonly drawerProps?: ResponsivePopoverDrawerProps | undefined
+  readonly sheetProps?: ResponsivePopoverSheetProps | undefined
+  readonly getInitialFocusTarget?:
+    ((popup: HTMLDivElement | null) => HTMLElement | null) | undefined
+  readonly trackTriggerId?: boolean | undefined
+}
+
+const ResponsivePickerShellAdapterContext =
+  createContext<ResponsivePickerShellAdapterConfig>({})
+
+export function ResponsivePickerShellAdapterProvider<
+  TBreakpoint extends string = Breakpoint,
+>({
+  responsive,
+  modal,
+  drawerProps,
+  sheetProps,
+  getInitialFocusTarget,
+  trackTriggerId,
+  children,
+}: Omit<ResponsivePickerShellAdapterConfig, "responsive"> & {
+  readonly responsive?:
+    ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
+  readonly children: ReactNode
+}) {
+  const config = useMemo<ResponsivePickerShellAdapterConfig>(
+    () => ({
+      responsive: responsive as
+        ResponsiveOverlayInput<"popover", string> | undefined,
+      modal,
+      drawerProps,
+      sheetProps,
+      getInitialFocusTarget,
+      trackTriggerId,
+    }),
+    [
+      drawerProps,
+      getInitialFocusTarget,
+      modal,
+      responsive,
+      sheetProps,
+      trackTriggerId,
+    ],
+  )
+
+  return (
+    <ResponsivePickerShellAdapterContext value={config}>
+      {children}
+    </ResponsivePickerShellAdapterContext>
+  )
+}
+
+export function ResponsivePickerShellAdapter<TValue>({
+  surface: _surface,
+  edge: _edge,
+  modal: _modal,
+  renderOverlay: _renderOverlay,
+  actionsRef,
+  triggerId: triggerIdProp,
+  defaultTriggerId,
+  onOpenChange,
+  children,
+  ...shellRest
+}: PickerShellProps<TValue, ResponsivePopoverChangeEventDetails>) {
+  const {
+    responsive,
+    modal,
+    drawerProps,
+    sheetProps,
+    getInitialFocusTarget,
+    trackTriggerId = false,
+  } = use(ResponsivePickerShellAdapterContext)
+  const [trackedTriggerId, setTrackedTriggerId] = useState<string | null>(
+    defaultTriggerId ?? null,
+  )
+
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+      onOpenChange?.(nextOpen, details)
+      if (
+        trackTriggerId &&
+        nextOpen &&
+        !details.isCanceled &&
+        triggerIdProp === undefined
+      ) {
+        const trigger = (
+          details as unknown as { readonly trigger?: { readonly id?: string } }
+        ).trigger
+        if (typeof trigger?.id === "string" && trigger.id.length > 0) {
+          setTrackedTriggerId(trigger.id)
+        }
+      }
+    },
+    [onOpenChange, trackTriggerId, triggerIdProp],
+  )
+
+  const effectiveTriggerId = trackTriggerId
+    ? triggerIdProp !== undefined
+      ? triggerIdProp
+      : trackedTriggerId
+    : triggerIdProp
+
+  return (
+    <ResponsivePickerShell<TValue, string>
+      {...shellRest}
+      responsive={responsive}
+      modal={modal}
+      actionsRef={actionsRef}
+      triggerId={effectiveTriggerId}
+      defaultTriggerId={defaultTriggerId}
+      onOpenChange={trackTriggerId ? handleOpenChange : onOpenChange}
+      drawerProps={drawerProps}
+      sheetProps={sheetProps}
+      getInitialFocusTarget={getInitialFocusTarget}
+    >
+      {children}
+    </ResponsivePickerShell>
+  )
+}
+
+export function ResponsivePickerTriggerAdapter({
+  handle: _handle,
+  ...props
+}: PickerShellTriggerProps) {
+  return <ResponsivePickerShellTrigger {...props} />
+}
+
 export type ResponsivePickerShellTriggerProps = ResponsivePopoverTriggerProps
 
 export function ResponsivePickerShellTrigger({
@@ -249,7 +428,7 @@ export function ResponsivePickerShellContent({
   children,
   ...props
 }: ResponsivePickerShellContentProps) {
-  const { state } = usePickerShellChrome()
+  const { state, family } = usePickerShellChrome()
   const {
     surface,
     edge,
@@ -264,6 +443,7 @@ export function ResponsivePickerShellContent({
   return (
     <ResponsivePopoverContent
       ref={mergedPopupRef}
+      {...getPickerShellPartProps(family, "content")}
       align={align}
       sideOffset={sideOffset}
       initialFocus={initialFocus ?? defaultInitialFocus}
@@ -297,19 +477,24 @@ export interface ResponsivePickerShellHeaderProps extends ResponsivePopoverHeade
 }
 
 export function ResponsivePickerShellHeader({
-  dataSlot = "picker-header",
+  dataSlot,
   wrapperClassName,
   className,
   ...props
 }: ResponsivePickerShellHeaderProps) {
+  const { family } = usePickerShellChrome()
   const { surface } = useResponsivePickerShell()
+  const resolvedDataSlot =
+    dataSlot ??
+    (family !== undefined ? `${family.slotPrefix}-header` : "picker-header")
 
   return (
     <ResponsivePickerHeader
-      data-slot={dataSlot}
+      data-slot={resolvedDataSlot}
       className={cn("col-span-full", wrapperClassName)}
     >
       <ResponsivePopoverHeader
+        {...getPickerShellPartProps(family, "header")}
         className={cn(
           surface === "popover" && "border-b border-border px-3 py-2.5",
           className,
@@ -325,7 +510,13 @@ export type ResponsivePickerShellTitleProps = ResponsivePopoverTitleProps
 export function ResponsivePickerShellTitle(
   props: ResponsivePickerShellTitleProps,
 ) {
-  return <ResponsivePopoverTitle {...props} />
+  const { family } = usePickerShellChrome()
+  return (
+    <ResponsivePopoverTitle
+      {...getPickerShellPartProps(family, "title")}
+      {...props}
+    />
+  )
 }
 
 export type ResponsivePickerShellDescriptionProps =
@@ -337,6 +528,7 @@ export function ResponsivePickerShellDescription({
   ref,
   ...props
 }: ResponsivePickerShellDescriptionProps) {
+  const { family } = usePickerShellChrome()
   const {
     resolvedId,
     render: effectiveRender,
@@ -352,6 +544,7 @@ export function ResponsivePickerShellDescription({
 
   return (
     <ResponsivePopoverDescription
+      {...getPickerShellPartProps(family, "description")}
       ref={mergedRef}
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       render={effectiveRender}
@@ -365,5 +558,11 @@ export type ResponsivePickerShellCloseProps = ResponsivePopoverCloseProps
 export function ResponsivePickerShellClose(
   props: ResponsivePickerShellCloseProps,
 ) {
-  return <ResponsivePopoverClose {...props} />
+  const { family } = usePickerShellChrome()
+  return (
+    <ResponsivePopoverClose
+      {...getPickerShellPartProps(family, "close")}
+      {...props}
+    />
+  )
 }

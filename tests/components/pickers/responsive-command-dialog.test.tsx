@@ -7,25 +7,27 @@ import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
-  ResponsiveCommandBreadcrumb,
-  ResponsiveCommandDialog,
-  ResponsiveCommandDialogContent,
   ResponsiveCommandEmpty,
   ResponsiveCommandFooter,
   ResponsiveCommandGroup,
   ResponsiveCommandInput,
   ResponsiveCommandItem,
   ResponsiveCommandList,
-  ResponsiveCommandPage,
-  ResponsiveCommandPageTrigger,
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
+} from "@/components/ui/responsive-command"
+import {
+  ResponsiveCommandBreadcrumb,
+  ResponsiveCommandDialog,
+  ResponsiveCommandDialogContent,
+  ResponsiveCommandPage,
+  ResponsiveCommandPageTrigger,
   ResponsiveCommandTrigger,
   type ResponsiveCommandDialogProps,
-} from "@/components/ui/responsive-command"
+} from "@/components/ui/responsive-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
-import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
+import { ResponsiveCommandDialogDemo } from "../../../registry/base/examples/pickers/responsive-command-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,
@@ -744,15 +746,15 @@ describe("ResponsiveCommandDialog", () => {
     await drawerView.unmount()
   })
 
-  it("renders runnable ResponsiveCommandDemo across desktop, tablet, and phone with sub-page selection and zero axe violations", async () => {
+  it("renders runnable ResponsiveCommandDialogDemo across desktop, tablet, and phone with sub-page selection and zero axe violations", async () => {
     await page.viewport(1200, 800)
     const view = await render(
       <main className="p-4">
-        <ResponsiveCommandDemo />
+        <ResponsiveCommandDialogDemo />
       </main>,
     )
 
-    // Embedded inline command renders and passes axe-core.
+    // Trigger renders and passes axe-core.
     expect((await runAxe(document.body)).violations).toEqual([])
 
     // Open 3-way Command Palette on Desktop Dialog.

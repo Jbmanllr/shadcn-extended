@@ -1795,4 +1795,147 @@ describe("ResponsiveSelect in real Chromium", () => {
 
     await view.unmount()
   })
+
+  it("verifies Wave 0E P0s: axe-clean adapted Separator, asymmetric isItemEqualToValue, native aria-label, closed staged typeahead guard, and native staged Footer Shift+Tab", async () => {
+    // 1. Drawer: Separator axe clean + asymmetric isItemEqualToValue(itemValue, selectedValue) + Field.Root disabled inheritance
+    await page.viewport(390, 844)
+    const callOrder: Array<readonly [string, string]> = []
+    const itemA = { tag: "item", id: "eu" } as const
+    const itemB = { tag: "item", id: "us" } as const
+    const selectedA = { tag: "selected", id: "eu" } as const
+
+    const drawerView = await render(
+      <main className="p-4">
+        <Field.Root name="locked" disabled>
+          <ResponsiveSelect
+            responsive={THREE_WAY_MAP}
+            defaultValue="eu-west"
+            items={[{ value: "eu-west", label: "EU West" }]}
+          >
+            <ResponsiveSelectTrigger
+              data-testid="field-disabled-select"
+              aria-label="Locked"
+            >
+              <ResponsiveSelectValue />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </Field.Root>
+        <ResponsiveSelect<{ readonly tag: string; readonly id: string }>
+          responsive={THREE_WAY_MAP}
+          defaultOpen
+          defaultValue={selectedA}
+          itemToStringLabel={(v) => v.id.toUpperCase()}
+          itemToStringValue={(v) => v.id}
+          isItemEqualToValue={(itemVal, selVal) => {
+            callOrder.push([itemVal.tag, selVal.tag])
+            return itemVal.id === selVal.id
+          }}
+        >
+          <ResponsiveSelectTrigger aria-label="Asymmetric">
+            <ResponsiveSelectValue />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectHeader>
+              <ResponsiveSelectTitle>Pick cluster</ResponsiveSelectTitle>
+            </ResponsiveSelectHeader>
+            <ResponsiveSelectGroup>
+              <ResponsiveSelectItem value={itemA}>EU</ResponsiveSelectItem>
+              <ResponsiveSelectSeparator data-testid="p0-sep" />
+              <ResponsiveSelectItem value={itemB}>US</ResponsiveSelectItem>
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </main>,
+    )
+    await nextFrames(3)
+
+    await expect
+      .element(page.getByTestId("field-disabled-select"))
+      .toBeDisabled()
+    await expect
+      .element(page.getByRole("option", { name: "EU" }))
+      .toHaveAttribute("aria-selected", "true")
+    expect(callOrder.some(([a, b]) => a === "item" && b === "selected")).toBe(
+      true,
+    )
+    expect(callOrder.some(([a, b]) => a === "selected" && b === "item")).toBe(
+      false,
+    )
+    await expect
+      .element(page.getByTestId("p0-sep"))
+      .toHaveAttribute("role", "presentation")
+    const drawerAxe = await runAxe(document.body)
+    expect(drawerAxe.violations).toEqual([])
+    await drawerView.unmount()
+
+    // 2. Native Select (staged): aria-label forwarded, closed typeahead blocked, Footer Shift+Tab stays open
+    await page.viewport(1280, 800)
+    const onValueChange = vi.fn()
+    const nativeView = await render(
+      <main className="p-4">
+        <ResponsiveSelect
+          responsive={THREE_WAY_MAP}
+          commitMode="staged"
+          defaultValue="us-east"
+          onValueChange={onValueChange}
+          items={REGIONS}
+        >
+          <ResponsiveSelectTrigger
+            data-testid="p0-native-trigger"
+            aria-label="Native staged"
+          >
+            <ResponsiveSelectValue />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent aria-label="Cluster choices">
+            <ResponsiveSelectGroup>
+              {REGIONS.map((r) => (
+                <ResponsiveSelectItem key={r.value} value={r.value}>
+                  {r.label}
+                </ResponsiveSelectItem>
+              ))}
+            </ResponsiveSelectGroup>
+            <ResponsiveSelectFooter>
+              <ResponsiveSelectCancel data-testid="p0-cancel" />
+              <ResponsiveSelectApply data-testid="p0-apply" />
+            </ResponsiveSelectFooter>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </main>,
+    )
+    await nextFrames(2)
+
+    // Closed typeahead must NOT stage an invisible draft
+    const trigger = page.getByTestId("p0-native-trigger")
+    ;(trigger.element() as HTMLButtonElement).focus()
+    await userEvent.keyboard("e")
+    await nextFrames(2)
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Open -> verify aria-label forwarded and draft still equals committed "us-east"
+    await trigger.click()
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+    expect(
+      document
+        .querySelector('[data-slot="select-content"]')
+        ?.getAttribute("aria-label"),
+    ).toBe("Cluster choices")
+    await expect
+      .element(page.getByRole("option", { name: "US East (N. Virginia)" }))
+      .toHaveAttribute("aria-selected", "true")
+
+    // Shift+Tab from Apply -> Cancel -> option keeps popup open!
+    const applyBtn = page.getByTestId("p0-apply")
+    const cancelBtn = page.getByTestId("p0-cancel")
+    ;(applyBtn.element() as HTMLButtonElement).focus()
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}")
+    await expect.element(cancelBtn).toHaveFocus()
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}")
+    await nextFrames(2)
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+    expect(document.activeElement?.getAttribute("role")).toBe("option")
+
+    await nativeView.unmount()
+  })
 })

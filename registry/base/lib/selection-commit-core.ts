@@ -2,7 +2,7 @@ import {
   normalizeSurfaceKind,
   type EdgeDirection,
   type SurfaceKind,
-} from "@/lib/responsive-engine"
+} from "@/lib/runtime-primitives"
 
 export type SelectionCommitMode = "immediate" | "staged"
 

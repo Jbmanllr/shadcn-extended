@@ -41,7 +41,7 @@ import {
   TimePickerTrigger,
   TimePickerValue,
 } from "@/components/ui/time-picker"
-import type { TimeValue } from "@/lib/time-grid"
+import type { TimeValue } from "@shadcn-extended/time/format"
 
 export function Example() {
   const [time, setTime] = useState<TimeValue>("09:30")
@@ -90,7 +90,7 @@ import {
   TimePickerSlots,
   TimePickerTitle,
 } from "@/components/ui/time-picker"
-import type { TimeValue } from "@/lib/time-grid"
+import type { TimeValue } from "@shadcn-extended/time/format"
 
 export function InlineSlotsExample() {
   const [time, setTime] = useState<TimeValue>("10:00")

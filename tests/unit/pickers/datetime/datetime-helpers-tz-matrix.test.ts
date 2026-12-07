@@ -4,7 +4,6 @@ import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { promisify } from "node:util"
-import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -12,7 +11,7 @@ import {
   type DstDisambiguation,
   type WallDateParts,
   type WallDateTimeInput,
-} from "@/lib/datetime-helpers"
+} from "@shadcn-extended/time/dst"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 const execFileAsync = promisify(execFile)
@@ -403,22 +402,14 @@ interface ChildMatrixOutput {
   }>
 }
 
-function buildTranspiledHelperModule(tmpDir: string): string {
-  const sourcePath = path.join(
-    ROOT_DIR,
-    "registry/base/lib/pickers/datetime-helpers.ts",
-  )
-  const source = fs.readFileSync(sourcePath, "utf8")
-  const transpiled = ts.transpileModule(source, {
-    fileName: sourcePath,
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  })
-  const outPath = path.join(tmpDir, "datetime-helpers.mjs")
-  fs.writeFileSync(outPath, transpiled.outputText, "utf8")
-  return outPath
+function getBuiltDstModulePath(): string {
+  const distPath = path.join(ROOT_DIR, "packages", "time", "dist", "dst.js")
+  if (!fs.existsSync(distPath)) {
+    throw new Error(
+      `Missing built @shadcn-extended/time/dst module at ${distPath} (run \`pnpm time:build\`)`,
+    )
+  }
+  return distPath
 }
 
 function buildChildRunnerScript(moduleUrl: string): string {
@@ -475,7 +466,7 @@ describe("datetime-helpers multi-TZ DST matrix", { timeout: 20_000 }, () => {
       path.join(os.tmpdir(), "shadcn-datetime-tz-matrix-"),
     )
     try {
-      const modulePath = buildTranspiledHelperModule(tmpDir)
+      const modulePath = getBuiltDstModulePath()
       const runnerPath = path.join(tmpDir, "runner.mjs")
       fs.writeFileSync(
         runnerPath,

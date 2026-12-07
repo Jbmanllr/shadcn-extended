@@ -407,9 +407,7 @@ describe("ResponsiveFilters bar & Staged Draft", () => {
 
     // Go back via Back button.
     await userEvent.click(
-      document.querySelector(
-        '[data-action-sheet-part="sub-back"]',
-      ) as HTMLElement,
+      document.querySelector('[data-drilldown-part="sub-back"]') as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -469,9 +467,7 @@ describe("ResponsiveFilters bar & Staged Draft", () => {
 
     await userEvent.click(view.getByRole("button", { name: "80+" }))
     await userEvent.click(
-      document.querySelector(
-        '[data-action-sheet-part="sub-back"]',
-      ) as HTMLElement,
+      document.querySelector('[data-drilldown-part="sub-back"]') as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -514,9 +510,7 @@ describe("ResponsiveFilters bar & Staged Draft", () => {
       .not.toBeNull()
     await userEvent.click(view.getByRole("button", { name: "95+" }))
     await userEvent.click(
-      document.querySelector(
-        '[data-action-sheet-part="sub-back"]',
-      ) as HTMLElement,
+      document.querySelector('[data-drilldown-part="sub-back"]') as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -559,9 +553,7 @@ describe("ResponsiveFilters bar & Staged Draft", () => {
       .not.toBeNull()
     await userEvent.click(view.getByRole("option", { name: /In Progress/ }))
     await userEvent.click(
-      document.querySelector(
-        '[data-action-sheet-part="sub-back"]',
-      ) as HTMLElement,
+      document.querySelector('[data-drilldown-part="sub-back"]') as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -648,9 +640,7 @@ describe("ResponsiveFilters bar & Staged Draft", () => {
       .not.toBeNull()
     await userEvent.click(view.getByRole("button", { name: "80+" }))
     await userEvent.click(
-      document.querySelector(
-        '[data-action-sheet-part="sub-back"]',
-      ) as HTMLElement,
+      document.querySelector('[data-drilldown-part="sub-back"]') as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -736,7 +726,7 @@ describe("ResponsiveFilters nested Drawer", () => {
 
     // Back header button exposes >= 44px touch hit target via ::after expansion (stock Button size="lg" 36px + after:-inset-1.5).
     const backButton = document.querySelector(
-      '[data-action-sheet-part="sub-back"]',
+      '[data-drilldown-part="sub-back"]',
     ) as HTMLElement
     expect(backButton.getBoundingClientRect().height).toBeGreaterThanOrEqual(36)
     const backAfterStyle = getComputedStyle(backButton, "::after")
@@ -835,7 +825,7 @@ describe("ResponsiveFilters Sheet drill-down", () => {
 
     // Root facet list stays mounted with `hidden`.
     const drilldownRoot = document.querySelector(
-      '[data-slot="action-sheet-drilldown-root"]',
+      '[data-slot="drilldown-root"]',
     ) as HTMLElement
     expect(drilldownRoot.hidden).toBe(true)
 
@@ -857,7 +847,7 @@ describe("ResponsiveFilters Sheet drill-down", () => {
       '[data-filters-part="facet-done"]',
     ) as HTMLElement
     const facetBackBtn = document.querySelector(
-      '[data-action-sheet-part="sub-back"]',
+      '[data-drilldown-part="sub-back"]',
     ) as HTMLElement
     expect(facetBackBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(
       36,
@@ -909,7 +899,7 @@ describe("ResponsiveFilters Sheet drill-down", () => {
       )
       .not.toBeNull()
     await nextFrames(3)
-    expect(document.activeElement?.getAttribute("data-action-sheet-part")).toBe(
+    expect(document.activeElement?.getAttribute("data-drilldown-part")).toBe(
       "sub-back",
     )
 

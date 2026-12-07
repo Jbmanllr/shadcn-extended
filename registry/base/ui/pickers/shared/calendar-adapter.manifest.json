@@ -4,8 +4,8 @@
   "title": "Calendar Adapter",
   "description": "Props-driven internal wrapper around unmodified host Calendar (react-day-picker v10) exporting module-level hoisted STABLE_CALENDAR_COMPONENTS, DatePickerCalendarBaseProps, uniform 44 px adapted mobile cells, cardinal WCAG day labels, and timezone-guarded dropdown year bounds.",
   "dependencies": [
+    "@shadcn-extended/time@^0.1.0",
     "cn",
-    "date-fns",
     "lucide-react",
     "react-day-picker@^10.0.0"
   ],
@@ -13,7 +13,6 @@
     "button",
     "calendar",
     "Jbmanllr/shadcn-extended/calendar-date-helpers",
-    "Jbmanllr/shadcn-extended/datetime-helpers",
     "Jbmanllr/shadcn-extended/react-utils"
   ],
   "files": [

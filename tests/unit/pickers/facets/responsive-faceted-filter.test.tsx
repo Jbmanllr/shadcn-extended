@@ -2,26 +2,33 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
+  FacetedFilterDescription,
   FacetedFilterFooter,
+  FacetedFilterHeader,
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
+  FacetedFilterTitle,
   FacetedFilterTrigger,
   FacetedFilterViewport,
 } from "@/components/ui/faceted-filter"
 import {
   ResponsiveFacetedFilter,
   ResponsiveFacetedFilterContent,
+  ResponsiveFacetedFilterDescription,
   ResponsiveFacetedFilterEmpty,
   ResponsiveFacetedFilterFooter,
+  ResponsiveFacetedFilterHeader,
   ResponsiveFacetedFilterInput,
   ResponsiveFacetedFilterItem,
   ResponsiveFacetedFilterList,
+  ResponsiveFacetedFilterTitle,
   ResponsiveFacetedFilterTrigger,
   ResponsiveFacetedFilterTriggerClear,
   ResponsiveFacetedFilterTriggerGroup,
   createFacetItems,
   type ResponsiveFacetedFilterContentProps,
+  type ResponsiveFacetedFilterProps,
 } from "@/components/ui/responsive-faceted-filter"
 import {
   resolveOverlayShowCloseButton,
@@ -500,5 +507,118 @@ describe("ResponsiveFacetedFilter SSR", () => {
     expect(resolveOverlayShowCloseButton(optInDrawer, "sheet")).toBe(true)
     expect(resolveOverlayShowCloseButton(false, "sheet")).toBe(false)
     expect(resolveOverlayShowCloseButton({ sheet: false }, "sheet")).toBe(false)
+  })
+
+  it("delegates Header, Title, and Description through FacetedFilterRenderAdapter across standalone and hub-adapted modes", () => {
+    expect(ResponsiveFacetedFilterHeader).toBe(FacetedFilterHeader)
+    expect(ResponsiveFacetedFilterTitle).toBe(FacetedFilterTitle)
+    expect(ResponsiveFacetedFilterDescription).toBe(FacetedFilterDescription)
+
+    const hub = createMockHub({ surface: "drawer", open: true })
+    const adaptedHtml = renderToString(
+      <ResponsiveFiltersProvider value={hub}>
+        <ResponsiveFacetedFilter
+          name="status"
+          title="Status"
+          items={STATUS_ITEMS}
+        >
+          <ResponsiveFacetedFilterTrigger />
+          <ResponsiveFacetedFilterContent>
+            <ResponsiveFacetedFilterHeader>
+              <ResponsiveFacetedFilterTitle>
+                Hidden in hub
+              </ResponsiveFacetedFilterTitle>
+              <ResponsiveFacetedFilterDescription>
+                Hidden description
+              </ResponsiveFacetedFilterDescription>
+            </ResponsiveFacetedFilterHeader>
+            <ResponsiveFacetedFilterList>
+              {(item) => (
+                <ResponsiveFacetedFilterItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </ResponsiveFacetedFilterItem>
+              )}
+            </ResponsiveFacetedFilterList>
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </ResponsiveFiltersProvider>,
+    )
+    expect(adaptedHtml).not.toContain("Hidden in hub")
+    expect(adaptedHtml).not.toContain("Hidden description")
+    expect(adaptedHtml).toContain('data-mock-shell=""')
+
+    // Discriminated single vs multiple union type checks on ResponsiveFacetedFilterProps
+    const _validSingle: ResponsiveFacetedFilterProps = {
+      selectionMode: "single",
+      value: "high",
+      onValueChange: (val) => {
+        expectTypeOf(val).toEqualTypeOf<string | null>()
+      },
+      onCancel: (draft) => {
+        expectTypeOf(draft).toEqualTypeOf<string | null>()
+      },
+      minSelection: 1,
+      closeOnSelect: false,
+    }
+    const _validMultiple: ResponsiveFacetedFilterProps = {
+      value: ["todo"],
+      onValueChange: (val) => {
+        expectTypeOf(val).toEqualTypeOf<string[]>()
+      },
+      onCancel: (draft) => {
+        expectTypeOf(draft).toEqualTypeOf<string[]>()
+      },
+      minSelection: 1,
+      maxSelection: 3,
+    }
+    // @ts-expect-error maxSelection is disallowed in single mode
+    const _invalidSingleMax: ResponsiveFacetedFilterProps = {
+      selectionMode: "single",
+      maxSelection: 2,
+    }
+    // @ts-expect-error closeOnSelect is disallowed in multiple mode
+    const _invalidMultipleCloseOnSelect: ResponsiveFacetedFilterProps = {
+      selectionMode: "multiple",
+      closeOnSelect: true,
+    }
+    expect(_validSingle.selectionMode).toBe("single")
+    expect(_validMultiple.maxSelection).toBe(3)
+    expect(_invalidSingleMax.selectionMode).toBe("single")
+    expect(_invalidMultipleCloseOnSelect.selectionMode).toBe("multiple")
+  })
+
+  it("uses logical me-auto on default footer clear and reset actions", () => {
+    const clearHtml = renderToString(
+      <ResponsiveFacetedFilter
+        open
+        items={createFacetItems([{ value: "todo", label: "Todo" }])}
+        defaultValue={["todo"]}
+        responsive={{ base: "sheet" }}
+      >
+        <ResponsiveFacetedFilterFooter />
+      </ResponsiveFacetedFilter>,
+    )
+    const resetHtml = renderToString(
+      <ResponsiveFacetedFilter
+        open
+        items={createFacetItems([
+          { value: "todo", label: "Todo" },
+          { value: "done", label: "Done" },
+        ])}
+        minSelection={1}
+        defaultValue={["todo"]}
+        resetValue={["done"]}
+        responsive={{ base: "sheet" }}
+      >
+        <ResponsiveFacetedFilterFooter />
+      </ResponsiveFacetedFilter>,
+    )
+    expect(clearHtml).toContain("me-auto")
+    expect(clearHtml).not.toContain("mr-auto")
+    expect(resetHtml).toContain("me-auto")
+    expect(resetHtml).not.toContain("mr-auto")
   })
 })

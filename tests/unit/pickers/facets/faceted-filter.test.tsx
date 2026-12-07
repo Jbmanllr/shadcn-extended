@@ -1,5 +1,6 @@
+import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 
 import {
   FacetedFilter,
@@ -34,6 +35,9 @@ import {
   useFacetedFilter,
   type FacetGroup,
   type FacetOption,
+  type FacetedFilterInlineProps,
+  type FacetedFilterModeProps,
+  type FacetedFilterProps,
 } from "@/components/ui/faceted-filter"
 import {
   areFacetStringArraysEqual,
@@ -868,7 +872,7 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       </FacetedFilterInline>,
     )
     expect(html).toMatch(
-      /data-slot="faceted-filter-select-all"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
+      /data-slot="faceted-filter-select-all-label"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
     )
     expect(html).toMatch(
       /data-slot="faceted-filter-item"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
@@ -876,5 +880,276 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(html).toMatch(
       /data-slot="faceted-filter-retry"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
     )
+    // Error content renders inside stock Alert (role="presentation") + AlertDescription
+    expect(html).toMatch(
+      /<div(?=[^>]*data-slot="alert")(?=[^>]*role="presentation")[^>]*>/,
+    )
+    expect(html).toContain('data-slot="alert-description"')
+  })
+
+  it("omits rounded-sm/font-normal Badge overrides and wraps custom trigger icon with data-icon='inline-start' and aria-hidden", () => {
+    const html = renderToString(
+      <FacetedFilter
+        title="Status"
+        icon={<svg data-testid="custom-facet-svg" />}
+        items={STATUS_ITEMS}
+        defaultValue={["todo", "done"]}
+      >
+        <FacetedFilterTrigger />
+      </FacetedFilter>,
+    )
+
+    expect(html).toMatch(
+      /<span(?=[^>]*aria-hidden="true")(?=[^>]*data-icon="inline-start")[^>]*><svg data-testid="custom-facet-svg"/,
+    )
+    const badgeTags = html.match(/<span[^>]*data-slot="badge"[^>]*>/g) ?? []
+    expect(badgeTags.length).toBeGreaterThan(0)
+    for (const badgeTag of badgeTags) {
+      expect(badgeTag).not.toContain("rounded-sm")
+      expect(badgeTag).not.toContain("font-normal")
+    }
+  })
+
+  it("dissociates inner Combobox.Root and SelectAll Checkbox from enclosing <form><Field.Root name> via form='' (zero Staged Draft leakage)", () => {
+    const html = renderToString(
+      <form>
+        <Field.Root name="status">
+          <FacetedFilterInline
+            title="Status"
+            items={STATUS_ITEMS}
+            defaultValue={["todo", "done"]}
+          >
+            <FacetedFilterInput placeholder="Filter..." />
+            <FacetedFilterSelectAll />
+            <FacetedFilterList>
+              {(item) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+          </FacetedFilterInline>
+        </Field.Root>
+      </form>,
+    )
+
+    const hiddenInputs = html.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []
+    for (const inputTag of hiddenInputs) {
+      expect(inputTag).toContain('form=""')
+    }
+    const checkboxInputs = html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? []
+    expect(checkboxInputs.length).toBeGreaterThan(0)
+    for (const inputTag of checkboxInputs) {
+      expect(inputTag).toContain('form=""')
+    }
+    expect(html).toMatch(
+      /<input(?=[^>]*data-faceted-filter-part="input")(?=[^>]*form="")[^>]*>/,
+    )
+  })
+
+  it("preserves className and data-faceted-filter-part='input' when FacetedFilterInput receives custom element or function render", () => {
+    const elHtml = renderToString(
+      <FacetedFilterInline title="Status" items={STATUS_ITEMS}>
+        <FacetedFilterInput
+          placeholder="Search..."
+          className="tracking-wide"
+          render={<input data-custom-input="el" />}
+        />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(elHtml).toMatch(
+      /<input(?=[^>]*data-custom-input="el")(?=[^>]*data-faceted-filter-part="input")(?=[^>]*class="[^"]*tracking-wide)[^>]*>/,
+    )
+
+    const fnHtml = renderToString(
+      <FacetedFilterInline title="Status" items={STATUS_ITEMS}>
+        <FacetedFilterInput
+          placeholder="Search..."
+          className="font-mono"
+          render={(inputProps) => (
+            <input {...inputProps} data-custom-input="fn" />
+          )}
+        />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(fnHtml).toMatch(
+      /<input(?=[^>]*data-custom-input="fn")(?=[^>]*data-faceted-filter-part="input")(?=[^>]*class="[^"]*font-mono)[^>]*>/,
+    )
+  })
+
+  it("omits manual dark:bg-input/30 overrides on checkbox indicators and renders FacetedFilterError at full text-destructive contrast", () => {
+    const html = renderToString(
+      <FacetedFilterInline
+        title="Status"
+        items={STATUS_ITEMS}
+        error={new Error("503 Unavailable")}
+        onRetry={() => {}}
+      >
+        <FacetedFilterSelectAll />
+        <FacetedFilterError>
+          503 Unavailable
+          <FacetedFilterRetry />
+        </FacetedFilterError>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+
+    const selectAllTag = html.match(
+      /<span[^>]*data-slot="faceted-filter-select-all"[^>]*>/,
+    )?.[0]
+    expect(selectAllTag).toBeDefined()
+    expect(selectAllTag).not.toContain("dark:bg-input/30")
+    const itemCheckboxMatches =
+      html.match(/<span aria-hidden="true" class="[^"]*border-input[^"]*">/g) ??
+      []
+    expect(itemCheckboxMatches.length).toBe(STATUS_OPTIONS.length)
+    for (const checkboxTag of itemCheckboxMatches) {
+      expect(checkboxTag).not.toContain("dark:bg-input/30")
+    }
+    const alertTag = html.match(/<div[^>]*data-slot="alert"[^>]*>/)?.[0]
+    expect(alertTag).toBeDefined()
+    expect(alertTag).not.toContain("text-destructive/90")
+    const alertDescTag = html.match(
+      /<div[^>]*data-slot="alert-description"[^>]*>/,
+    )?.[0]
+    expect(alertDescTag).toBeDefined()
+    expect(alertDescTag).toMatch(/\btext-destructive(?=["\s])/)
+  })
+
+  it("enforces discriminated single vs multiple FacetedFilterModeProps unions and resolves default ARIA labels via resolveFacetContentAriaProps", () => {
+    type DemoModeProps = FacetedFilterModeProps<
+      { readonly label: string },
+      { readonly closeOnSelect?: boolean | undefined },
+      { readonly closeOnSelect?: never }
+    >
+    const singleDemo: DemoModeProps = {
+      label: "Priority",
+      selectionMode: "single",
+      value: "high",
+      minSelection: 1,
+      closeOnSelect: false,
+      onValueChange: (val) => {
+        expectTypeOf(val).toEqualTypeOf<string | null>()
+      },
+    }
+    const multiDemo: DemoModeProps = {
+      label: "Status",
+      value: ["todo"],
+      minSelection: 0,
+      maxSelection: 2,
+      onValueChange: (val) => {
+        expectTypeOf(val).toEqualTypeOf<string[]>()
+      },
+    }
+    // @ts-expect-error array value is rejected in single mode
+    const invalidSingle: FacetedFilterProps = {
+      selectionMode: "single",
+      value: ["todo"],
+    }
+    const invalidInlineClose: FacetedFilterInlineProps = {
+      selectionMode: "single",
+      // @ts-expect-error closeOnSelect is disallowed on FacetedFilterInline
+      closeOnSelect: true,
+    }
+    expect(singleDemo.selectionMode).toBe("single")
+    expect(multiDemo.maxSelection).toBe(2)
+    expect(invalidSingle.selectionMode).toBe("single")
+    expect(invalidInlineClose.selectionMode).toBe("single")
+
+    const untitledHtml = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS}>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(untitledHtml).toMatch(
+      /<div(?=[^>]*data-slot="faceted-filter-inline")(?=[^>]*aria-label="Filter options")[^>]*>/,
+    )
+    expect(untitledHtml).toMatch(
+      /<div(?=[^>]*data-slot="faceted-filter-list")(?=[^>]*aria-label="Filter options")[^>]*>/,
+    )
+  })
+
+  it("uses RTL logical utilities for split trigger group, trigger clear, and item count", () => {
+    const triggerHtml = renderToString(
+      <FacetedFilter
+        items={STATUS_ITEMS}
+        value={["todo"]}
+        onValueChange={() => {}}
+      >
+        <FacetedFilterTriggerGroup>
+          <FacetedFilterTrigger>Status</FacetedFilterTrigger>
+          <FacetedFilterTriggerClear />
+        </FacetedFilterTriggerGroup>
+      </FacetedFilter>,
+    )
+    expect(triggerHtml).toContain("rounded-e-none")
+    expect(triggerHtml).toContain("border-e-0")
+    expect(triggerHtml).toContain("rounded-s-none")
+    expect(triggerHtml).not.toMatch(
+      /\b(rounded-r-none|border-r-0|rounded-l-none)\b/,
+    )
+
+    const itemHtml = renderToString(
+      <FacetedFilterInline items={[{ value: "todo", label: "Todo", count: 7 }]}>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem
+              key={item.value}
+              value={item.value}
+              count={item.count}
+            >
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(itemHtml).toContain("ms-auto")
+    expect(itemHtml).not.toContain("ml-auto")
+  })
+
+  it("resolves function-form className on popover FacetedFilterTitle and FacetedFilterDescription before stock cn()", () => {
+    // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity
+    const titleClassName = () => "tracking-tight"
+    // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity
+    const descriptionClassName = () => "italic"
+    const html = renderToString(
+      <FacetedFilter items={STATUS_ITEMS}>
+        <FacetedFilterTitle className={titleClassName}>
+          Status
+        </FacetedFilterTitle>
+        <FacetedFilterDescription className={descriptionClassName}>
+          Filter by status
+        </FacetedFilterDescription>
+      </FacetedFilter>,
+    )
+    expect(html).toContain("tracking-tight")
+    expect(html).toContain("italic")
   })
 })

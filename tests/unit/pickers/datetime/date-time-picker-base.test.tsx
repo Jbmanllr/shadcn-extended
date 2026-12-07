@@ -23,8 +23,8 @@ import {
   serializeMatcherSignature,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base"
-import { getWallDateTimeParts } from "@/lib/datetime-helpers"
-import { isTimeEnabled, resolveColumnPick } from "@/lib/time-grid"
+import { getWallDateTimeParts } from "@shadcn-extended/time/dst"
+import { isTimeEnabled, resolveColumnPick } from "@shadcn-extended/time/grid"
 
 function toUtcIso(date: Date | undefined): string | undefined {
   return date !== undefined ? Date.prototype.toISOString.call(date) : undefined

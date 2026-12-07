@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -752,5 +754,30 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdapte
     // Mutating the original input must not affect the frozen snapshot
     ;(mutableEntry as { edge: string }).edge = "top"
     expect(frozen.sm).toEqual({ surface: "sheet", edge: "left" })
+  })
+
+  it("keeps areResponsiveInputsEqual idempotent with cloneAndFreezeResponsiveInput for malformed entries", () => {
+    const malformedInputs = [
+      { md: null },
+      { base: "drawer", md: {} },
+      { base: { surface: "drawer", edge: "invalid" } },
+      { base: 42, lg: "dialog" },
+    ] as unknown as ReadonlyArray<ResponsiveInput<"dialog">>
+
+    for (const input of malformedInputs) {
+      const normalized = cloneAndFreezeResponsiveInput(input)
+      expect(areResponsiveInputsEqual(normalized, input)).toBe(true)
+      expect(areResponsiveInputsEqual(input, normalized)).toBe(true)
+    }
+  })
+
+  it("keeps responsive-config.ts 100% pure RSC-safe with zero client-module imports", () => {
+    const configSource = fs.readFileSync(
+      path.resolve("registry/base/lib/runtime/responsive-config.ts"),
+      "utf8",
+    )
+    expect(configSource).not.toMatch(/^\s*["']use client["']/m)
+    expect(configSource).not.toContain("@/lib/input-capability-context")
+    expect(configSource).not.toMatch(/from\s+["']react["']/)
   })
 })

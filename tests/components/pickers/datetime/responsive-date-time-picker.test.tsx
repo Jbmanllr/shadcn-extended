@@ -29,7 +29,7 @@ import {
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
 } from "@/components/ui/responsive-date-time-picker"
-import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { Separator } from "@/components/ui/separator"
 import { ResponsiveDateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"
@@ -1186,13 +1186,75 @@ describe("ResponsiveDateTimePicker Selection Commit, focus handoff & mobile ergo
     const tabsList = landscapeDrawer.querySelector<HTMLElement>(
       '[data-slot="date-time-picker-tabs-list"]',
     )!
-    expect(tabsList.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    const tabsListRect = tabsList.getBoundingClientRect()
+    expect(tabsListRect.height).toBeGreaterThanOrEqual(44)
+    for (const tab of landscapeDrawer.querySelectorAll<HTMLElement>(
+      '[data-slot="date-time-picker-tab"]',
+    )) {
+      const tabRect = tab.getBoundingClientRect()
+      expect(tabRect.height).toBeGreaterThanOrEqual(44)
+      const topInset = tabRect.top - tabsListRect.top
+      const bottomInset = tabsListRect.bottom - tabRect.bottom
+      expect(topInset).toBeGreaterThanOrEqual(2)
+      expect(bottomInset).toBeGreaterThanOrEqual(2)
+      expect(Math.abs(topInset - bottomInset)).toBeLessThanOrEqual(1)
+    }
     const timeCols = landscapeDrawer.querySelector<HTMLElement>(
       '[data-slot="date-time-picker-time-columns"]',
     )!
     expect(timeCols.getBoundingClientRect().height).toBeGreaterThanOrEqual(100)
 
     await landscapeView.unmount()
+    await waitForNoEndingOverlays()
+
+    // 1b. Desktop fine-pointer Popover with explicit layout="tabs": compact stock h-8 track with symmetric framing
+    await emulateFineDesktop(1280, 900)
+    const popoverTabsView = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={JULY_15_0930_NY}
+        defaultOpen
+        timeZone="America/New_York"
+        locale="en-US"
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerTabs layout="tabs">
+            <ResponsiveDateTimePickerTabsList>
+              <ResponsiveDateTimePickerTab value="date" />
+              <ResponsiveDateTimePickerTab value="time" />
+            </ResponsiveDateTimePickerTabsList>
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <ResponsiveDateTimePickerCalendar />
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeColumns />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+          <ResponsiveDateTimePickerFooter />
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+    const popoverTabsPopup = await waitForPopupSettled(
+      '[data-slot="popover-content"]',
+    )
+    const popListRect = popoverTabsPopup
+      .querySelector<HTMLElement>('[data-slot="date-time-picker-tabs-list"]')!
+      .getBoundingClientRect()
+    expect(popListRect.height).toBeLessThanOrEqual(34)
+    for (const tab of popoverTabsPopup.querySelectorAll<HTMLElement>(
+      '[data-slot="date-time-picker-tab"]',
+    )) {
+      const tabRect = tab.getBoundingClientRect()
+      const topInset = tabRect.top - popListRect.top
+      const bottomInset = popListRect.bottom - tabRect.bottom
+      expect(topInset).toBeGreaterThanOrEqual(2)
+      expect(bottomInset).toBeGreaterThanOrEqual(2)
+      expect(Math.abs(topInset - bottomInset)).toBeLessThanOrEqual(1)
+    }
+    await popoverTabsView.unmount()
     await waitForNoEndingOverlays()
 
     // 2. Narrow 375x548 Drawer with layout="side-by-side": zero Calendar/TimeColumns overlap & Footer on-screen

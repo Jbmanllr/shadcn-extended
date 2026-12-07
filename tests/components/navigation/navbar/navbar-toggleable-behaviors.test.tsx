@@ -1515,4 +1515,92 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
 
     await unmount()
   })
+
+  it("synchronizes element-form and function-form Navbar custom render id into aria-controls without sticky feedback loops or false missing-label warnings", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await emulateFineDesktop(1280, 800)
+
+    function CustomRenderIdHarness({
+      mode,
+    }: {
+      readonly mode: "element" | "function" | "none"
+    }) {
+      const renderProp =
+        mode === "element" ? (
+          <aside id="el-workspace-nav" aria-label="Workspace" />
+        ) : mode === "function" ? (
+          (props: React.ComponentPropsWithoutRef<"nav">) => (
+            <aside {...props} id="fn-workspace-nav" aria-label="Workspace" />
+          )
+        ) : undefined
+
+      return (
+        <NavbarProvider edge="left" behavior="toggleable" defaultOpen>
+          <Navbar
+            data-testid="custom-render-nav"
+            render={renderProp}
+            aria-label={mode === "none" ? "Workspace" : undefined}
+          >
+            <NavbarContent>
+              <NavbarActions>
+                <NavbarClose data-testid="custom-render-close" size="icon-sm">
+                  X
+                </NavbarClose>
+              </NavbarActions>
+            </NavbarContent>
+          </Navbar>
+          <NavbarTrigger
+            data-testid="custom-render-trigger"
+            variant="outline"
+            size="sm"
+          >
+            Menu
+          </NavbarTrigger>
+        </NavbarProvider>
+      )
+    }
+
+    const view = await render(<CustomRenderIdHarness mode="element" />)
+    await nextFrames(2)
+
+    const navEl = page.getByTestId("custom-render-nav").element() as HTMLElement
+    const triggerEl = page
+      .getByTestId("custom-render-trigger")
+      .element() as HTMLElement
+    const closeEl = page
+      .getByTestId("custom-render-close")
+      .element() as HTMLElement
+
+    expect(navEl.id).toBe("el-workspace-nav")
+    expect(triggerEl.getAttribute("aria-controls")).toBe("el-workspace-nav")
+    expect(closeEl.getAttribute("aria-controls")).toBe("el-workspace-nav")
+
+    // Switch to function-form render id
+    await view.rerender(<CustomRenderIdHarness mode="function" />)
+    await nextFrames(2)
+    expect(
+      (page.getByTestId("custom-render-nav").element() as HTMLElement).id,
+    ).toBe("fn-workspace-nav")
+    expect(triggerEl.getAttribute("aria-controls")).toBe("fn-workspace-nav")
+    expect(closeEl.getAttribute("aria-controls")).toBe("fn-workspace-nav")
+
+    // Remove custom render -> reverts cleanly to generated navbar-* id (no sticky feedback loop)
+    await view.rerender(<CustomRenderIdHarness mode="none" />)
+    await nextFrames(2)
+    const revertedId = (
+      page.getByTestId("custom-render-nav").element() as HTMLElement
+    ).id
+    expect(revertedId).toMatch(/^navbar-/)
+    expect(revertedId).not.toBe("fn-workspace-nav")
+    expect(triggerEl.getAttribute("aria-controls")).toBe(revertedId)
+    expect(
+      page
+        .getByTestId("custom-render-close")
+        .element()
+        .getAttribute("aria-controls"),
+    ).toBe(revertedId)
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    await view.unmount()
+  })
 })

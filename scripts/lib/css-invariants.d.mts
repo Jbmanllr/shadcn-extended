@@ -40,12 +40,6 @@ export declare function validateBarAndIndicatorCssInvariants(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
-export declare function validateNoStaticJsxInspection(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
 export declare function validateSingleInsetPaddingOwner(
   source: string,
   relPath: string,
@@ -58,44 +52,21 @@ export declare function validatePickerZoneNoInsetOverride(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
-export declare function validateNoDirectMatchMedia(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare function validateNoAsNever(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare function validateNoTestId(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
 export declare function validateNoMergePropsUndefinedKeys(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
-export declare function validateActionSheetRowClassSync(
-  coreSource: string,
-  sheetSource: string,
-  options?: {
-    readonly corePath?: string | undefined
-    readonly sheetPath?: string | undefined
-  },
-): string[]
-
-export declare function validateNonModalSheetClassSync(
-  stockSheetSource: string,
+export declare function validateNonModalHasCssSync(
+  overlayManifest: Record<string, unknown>,
   overlaySource: string,
+  dialogSource: string,
+  indexCssSource?: string,
   options?: {
-    readonly stockSheetPath?: string | undefined
+    readonly manifestPath?: string | undefined
     readonly overlayPath?: string | undefined
+    readonly dialogPath?: string | undefined
+    readonly indexCssPath?: string | undefined
   },
 ): string[]

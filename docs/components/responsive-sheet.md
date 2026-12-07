@@ -120,5 +120,5 @@ Whenever `ResponsiveSheet` resolves to `"drawer"`, `<Drawer.VirtualKeyboardProvi
 
 - **Unmodified host wrapping**: wraps your project's host `@/components/ui/sheet`, `@/components/ui/drawer`, and `@/components/ui/button` files untouched.
 - **Omitted low-level parts**: `Portal`, `Overlay`, and `SwipeHandle` are intentionally omitted to keep host wrappers unmodified; stock `*Content` does not forward `Portal` `container` or `keepMounted`.
-- **Non-modal Sheet exception (ADR-0002)**: when `modal={false}` resolves on **Sheet**, `ResponsiveNonModalSheetContent` renders without `SheetOverlay`; whenever modal, unmodified host `SheetContent` renders.
+- **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015)**: **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `responsive-overlay`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.
 - **Stock Drawer defaults**: `showSwipeHandle` preserves stock `Drawer`'s default (`false`) unless passed via `drawerProps`, and stock `DrawerContent` omits `DrawerOverlay` under `modal="trap-focus"`.

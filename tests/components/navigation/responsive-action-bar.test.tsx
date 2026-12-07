@@ -583,8 +583,12 @@ describe("ResponsiveActionBar", () => {
       .element(page.getByRole("dialog", { name: "Selection actions" }))
       .toHaveAttribute("data-surface", "sheet")
 
-    // Zero SheetOverlay backdrop -> Rows 2 & 3 stay clickable, scroll unlocked, Row 1 keeps focus
-    expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
+    // Stock SheetOverlay hidden via Option 2 CSS :has(~) -> Rows 2 & 3 stay clickable, scroll unlocked, Row 1 keeps focus
+    const hiddenSheetOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-overlay"]',
+    )
+    expect(hiddenSheetOverlay).not.toBeNull()
+    expect(getComputedStyle(hiddenSheetOverlay!).display).toBe("none")
     expect(document.activeElement).toBe(sheetRow1)
     expect(isScrollUnlocked()).toBe(true)
 
@@ -787,7 +791,7 @@ describe("ResponsiveActionBar", () => {
       .element(page.getByRole("menuitem", { name: "Archive Folder" }))
       .toBeVisible()
     const drilldownEl = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-drilldown"]',
+      '[data-slot="drilldown"]',
     )
     expect(drilldownEl?.getAttribute("data-depth")).toBe("1")
 

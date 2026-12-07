@@ -13,26 +13,20 @@ import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
 import {
+  resolveOverlayChildren,
   ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayContent,
   ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayFooter,
   ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayRoot,
   ResponsiveAdaptedOverlayTitle,
   ResponsiveAdaptedOverlayTrigger,
-  ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
-  ResponsiveSheetContentShell,
-  resolveOverlayShowCloseButton,
-  resolveOverlayTriggerSurface,
-  useDetachedOverlayTrigger,
-  useOptionalResponsiveOverlayActions,
-  useOptionalResponsiveOverlaySurface,
-  useOverlayPrimitiveHandleBridge,
-  useOverlaySurfaceHandles,
-  useResponsiveOverlayController,
+  useResolvedOverlayTrigger,
   useResponsiveOverlaySurface,
+  useUnanchoredOverlayController,
   type ResponsiveDrawerOptions,
   type ResponsiveSheetOptions,
   type ResponsiveShowCloseButton,
@@ -42,10 +36,9 @@ import type {
   ResponsiveInput,
   ResponsiveModalProp,
 } from "@/lib/responsive-engine"
-import {
-  useResponsiveOverlayHandleSurface,
-  type ResponsiveOverlayHandle,
-  type ResponsiveOverlayPayloadRenderFn,
+import type {
+  ResponsiveOverlayHandle,
+  ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
 export type ResponsiveSheetSurface = "sheet" | "drawer"
@@ -146,66 +139,46 @@ export function ResponsiveSheet<
   sheetProps,
   children,
 }: ResponsiveSheetProps<Payload, TBreakpoint>) {
-  const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
-
-  const controller = useResponsiveOverlayController<
-    ResponsiveSheetSurface,
-    ResponsiveSheetChangeEventDetails,
-    Payload,
-    TBreakpoint
-  >({
-    responsive,
-    nativeSurface: "sheet",
-    open,
-    defaultOpen,
-    onOpenChange,
-    modal,
-    defaultModal: true,
-    handle,
-    triggerId,
-    defaultTriggerId,
-    drawerSnapPoints: drawerProps,
-    componentName: "ResponsiveSheet",
-    actionsRef,
-    primitiveHandleAdapter: primitiveHandleBridge.adapter,
-  })
-
-  const { resolved } = controller
-  const renderedChildren = controller.renderPayloadChildren(children)
-
-  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
-    handle,
-    bridge: primitiveHandleBridge,
-    surface: resolved.surface,
-  })
-
-  const drawerDisablePointerDismissal =
-    drawerProps?.disablePointerDismissal ?? disablePointerDismissal
-  const sheetDisablePointerDismissal =
-    sheetProps?.disablePointerDismissal ?? disablePointerDismissal
+  const { controller, drawerHandle, sheetHandle } =
+    useUnanchoredOverlayController<
+      ResponsiveSheetSurface,
+      ResponsiveSheetChangeEventDetails,
+      Payload,
+      TBreakpoint
+    >({
+      responsive,
+      nativeSurface: "sheet",
+      open,
+      defaultOpen,
+      onOpenChange,
+      modal,
+      defaultModal: true,
+      handle,
+      triggerId,
+      defaultTriggerId,
+      drawerSnapPoints: drawerProps,
+      componentName: "ResponsiveSheet",
+      actionsRef,
+    })
 
   return (
     <ResponsiveOverlayProvider value={controller.contextValue}>
       <ResponsiveAdaptedOverlayRoot
-        surface={resolved.surface}
-        open={controller.open}
-        modal={controller.modal}
-        swipeDirection={
-          resolved.surface === "drawer" ? resolved.swipeDirection : undefined
-        }
+        surface={controller.resolved.surface}
+        controller={controller}
         showSwipeHandle={drawerProps?.showSwipeHandle}
-        drawerDisablePointerDismissal={drawerDisablePointerDismissal}
-        sheetDisablePointerDismissal={sheetDisablePointerDismissal}
-        onOpenChange={controller.onOpenChange}
+        drawerDisablePointerDismissal={
+          drawerProps?.disablePointerDismissal ?? disablePointerDismissal
+        }
+        sheetDisablePointerDismissal={
+          sheetProps?.disablePointerDismissal ?? disablePointerDismissal
+        }
         onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={controller.actionsRef}
         drawerHandle={drawerHandle}
         sheetHandle={sheetHandle}
-        triggerId={controller.triggerId}
         defaultTriggerId={defaultTriggerId}
-        snapPointsProps={controller.snapPointsProps}
       >
-        {renderedChildren}
+        {resolveOverlayChildren(children, controller.payload)}
       </ResponsiveAdaptedOverlayRoot>
     </ResponsiveOverlayProvider>
   )
@@ -218,42 +191,26 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
   ref,
   ...props
 }: ResponsiveSheetTriggerProps<Payload>) {
-  const overlaySurface = useOptionalResponsiveOverlaySurface()
-  const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
-  const {
-    triggerId: resolvedId,
-    triggerRef: setTriggerRef,
-    isDetached,
-  } = useDetachedOverlayTrigger<Payload, HTMLButtonElement>({
+  const { surface, edge, triggerId, triggerRef } = useResolvedOverlayTrigger<
+    ResponsiveSheetSurface,
+    Payload
+  >({
     handle,
     id,
     payload,
-    overlayActions,
-    userRef: ref,
-  })
-
-  if (overlaySurface === null && handle === undefined) {
-    throw new Error(
+    ref,
+    isSurface: isResponsiveSheetSurface,
+    fallbackSurface: "sheet",
+    missingRootMessage:
       "ResponsiveSheetTrigger must be used within a ResponsiveSheet or provided a `handle`.",
-    )
-  }
-
-  const { surface: activeSurface, edge: activeEdge } =
-    resolveOverlayTriggerSurface({
-      isDetached,
-      overlaySurface,
-      handleSnapshot,
-      isSurface: isResponsiveSheetSurface,
-      fallbackSurface: "sheet",
-    })
+  })
 
   return (
     <ResponsiveAdaptedOverlayTrigger
-      surface={activeSurface}
-      edge={activeEdge}
-      id={resolvedId}
-      ref={setTriggerRef}
+      surface={surface}
+      edge={edge}
+      id={triggerId}
+      ref={triggerRef}
       handle={handle}
       payload={payload}
       {...props}
@@ -273,45 +230,29 @@ export function ResponsiveSheetContent({
   const { resolved, modal } =
     useResponsiveOverlaySurface<ResponsiveSheetSurface>()
 
-  if (resolved.surface === "drawer") {
-    return (
-      <ResponsiveDrawerContentShell
-        ref={ref}
-        edge={resolved.edge}
-        showCloseButton={resolveOverlayShowCloseButton(
-          showCloseButton,
-          "drawer",
-        )}
-        closeIcon={closeIcon}
-        innerDataSlot="responsive-sheet-inner"
-        innerClassName={cn(
-          "[:where(&:not(:has([data-responsive-overlay-body])))]:gap-4",
-          innerClassName,
-        )}
-        componentName="ResponsiveSheet"
-        className={className}
-        {...props}
-      >
-        {children}
-      </ResponsiveDrawerContentShell>
-    )
-  }
-
   return (
-    <ResponsiveSheetContentShell
-      ref={ref}
+    <ResponsiveAdaptedOverlayContent
+      surface={resolved.surface}
       edge={resolved.edge}
       modal={modal}
-      showCloseButton={resolveOverlayShowCloseButton(showCloseButton, "sheet")}
+      ref={ref}
+      showCloseButton={showCloseButton}
       closeIcon={closeIcon}
       innerDataSlot="responsive-sheet-inner"
-      innerClassName={cn("gap-4", innerClassName)}
+      innerClassName={
+        resolved.surface === "drawer"
+          ? cn(
+              "[:where(&:not(:has([data-responsive-overlay-body])))]:gap-4",
+              innerClassName,
+            )
+          : innerClassName
+      }
       componentName="ResponsiveSheet"
       className={className}
       {...props}
     >
       {children}
-    </ResponsiveSheetContentShell>
+    </ResponsiveAdaptedOverlayContent>
   )
 }
 
@@ -366,14 +307,9 @@ export function ResponsiveSheetBody({
   return (
     <ResponsiveOverlayBody
       dataSlot="responsive-sheet-body"
-      data-surface={resolved.surface}
-      data-edge={resolved.edge}
-      className={cn(
-        resolved.surface === "drawer"
-          ? "px-4 py-4"
-          : "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
-        className,
-      )}
+      surface={resolved.surface}
+      edge={resolved.edge}
+      className={className}
       {...props}
     />
   )

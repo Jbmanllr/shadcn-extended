@@ -327,6 +327,8 @@ export function groupFacetOptions<
  * - Flat pages are concatenated with first-occurrence deduplication by option `value`.
  * - Grouped pages merge groups sharing the same `value` (preserving encounter order
  *   and first non-undefined label) while globally deduplicating leaf option `value`s.
+ * - Mixed flat and grouped pages fold flat leaf options into an ungrouped bucket
+ *   (`value: "__ungrouped__"`, `label: undefined`) with shared global deduplication.
  */
 export function mergeFacetPages<
   TItem extends FacetOption<string> = FacetOption<string>,
@@ -352,8 +354,11 @@ export function mergeFacetPages<
   }
 
   const seenValues = new Set<string>()
+  const hasGroupedPage = pages.some(
+    (page) => page.length > 0 && isGroupedFacetItems(page),
+  )
 
-  if (isGroupedFacetItems(firstNonEmptyPage)) {
+  if (hasGroupedPage) {
     const groupMap = new Map<
       string,
       { label: ReactNode | undefined; items: TItem[] }
@@ -363,22 +368,38 @@ export function mergeFacetPages<
       if (page.length === 0) {
         continue
       }
-      for (const group of page as readonly FacetGroup<TItem>[]) {
-        let bucket = groupMap.get(group.value)
-        if (!bucket) {
-          bucket = { label: group.label, items: [] }
-          groupMap.set(group.value, bucket)
-        } else if (bucket.label === undefined && group.label !== undefined) {
-          bucket.label = group.label
-        }
-
-        for (const item of group.items) {
-          if (seenValues.has(item.value)) {
-            continue
+      if (isGroupedFacetItems(page)) {
+        for (const group of page) {
+          let bucket = groupMap.get(group.value)
+          if (!bucket) {
+            bucket = { label: group.label, items: [] }
+            groupMap.set(group.value, bucket)
+          } else if (bucket.label === undefined && group.label !== undefined) {
+            bucket.label = group.label
           }
-          seenValues.add(item.value)
-          bucket.items.push(item)
+
+          for (const item of group.items) {
+            if (seenValues.has(item.value)) {
+              continue
+            }
+            seenValues.add(item.value)
+            bucket.items.push(item)
+          }
         }
+        continue
+      }
+
+      for (const item of page as readonly TItem[]) {
+        if (seenValues.has(item.value)) {
+          continue
+        }
+        seenValues.add(item.value)
+        let bucket = groupMap.get(DEFAULT_UNGROUPED_VALUE)
+        if (!bucket) {
+          bucket = { label: undefined, items: [] }
+          groupMap.set(DEFAULT_UNGROUPED_VALUE, bucket)
+        }
+        bucket.items.push(item)
       }
     }
 

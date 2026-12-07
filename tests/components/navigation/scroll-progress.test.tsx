@@ -1,7 +1,7 @@
 import { Activity, Profiler, useRef, useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -567,6 +567,105 @@ describe("ScrollProgress browser behavior", () => {
       expect(activityChildSpy).toHaveBeenCalledTimes(2)
     } finally {
       await activityView.unmount()
+    }
+  })
+
+  it("inherits parent ScrollProgress container when a child overrides range or enabled and renders keyboard-accessible native <button> for direct onClick ScrollProgressRing", async () => {
+    await page.viewport(1024, 768)
+    let activations = 0
+
+    function InheritedOverrideHarness() {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      const [ringEnabled, setRingEnabled] = useState(true)
+      return (
+        <main className="flex flex-col gap-3 p-4">
+          <button
+            type="button"
+            onClick={() => setRingEnabled((current) => !current)}
+          >
+            Toggle ring
+          </button>
+          <ScrollProgress container={containerRef}>
+            <ScrollProgressValue
+              range={{ start: 0, end: 200 }}
+              data-testid="inherited-range-value"
+            />
+            <ScrollProgressValue
+              enabled={ringEnabled}
+              data-testid="inherited-enabled-value"
+            />
+            <ScrollProgressRing
+              enabled={ringEnabled}
+              onClick={() => {
+                activations += 1
+              }}
+              data-testid="direct-onclick-ring"
+              aria-label="Back to top direct"
+            >
+              <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5">
+                <path d="M8 3v10" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </ScrollProgressRing>
+            <div
+              ref={containerRef}
+              data-testid="inherited-scroller"
+              className="h-40 overflow-y-auto border"
+            >
+              <div className="h-[560px]" />
+            </div>
+          </ScrollProgress>
+        </main>
+      )
+    }
+
+    const view = await render(<InheritedOverrideHarness />)
+    try {
+      await nextFrames(2)
+
+      const scroller = document.querySelector<HTMLDivElement>(
+        '[data-testid="inherited-scroller"]',
+      )!
+      scroller.scrollTop = 100
+      scroller.dispatchEvent(new Event("scroll"))
+      await nextFrames(2)
+
+      // Child overriding ONLY `range` still tracks parent containerRef (100 / 200 = 50%), NOT window (0%)
+      expect(
+        document.querySelector('[data-testid="inherited-range-value"]')
+          ?.textContent,
+      ).toBe("50%")
+      // Child overriding ONLY `enabled={true}` still tracks parent containerRef (100 / 400 = 25%)
+      expect(
+        document.querySelector('[data-testid="inherited-enabled-value"]')
+          ?.textContent,
+      ).toBe("25%")
+
+      // Toggling enabled=false resets that child cleanly without detaching sibling
+      await page.getByRole("button", { name: "Toggle ring" }).click()
+      await nextFrames(2)
+      expect(
+        document.querySelector('[data-testid="inherited-enabled-value"]')
+          ?.textContent,
+      ).toBe("0%")
+      expect(
+        document.querySelector('[data-testid="inherited-range-value"]')
+          ?.textContent,
+      ).toBe("50%")
+
+      // Direct onClick ScrollProgressRing renders a native <button> activatable via keyboard Enter and Space
+      const directRing = page.getByTestId("direct-onclick-ring").element()
+      expect(directRing.tagName).toBe("BUTTON")
+      expect(directRing.getAttribute("type")).toBe("button")
+      ;(directRing as HTMLButtonElement).focus()
+      expect(document.activeElement).toBe(directRing)
+      await userEvent.keyboard("{Enter}")
+      await userEvent.keyboard(" ")
+      expect(activations).toBe(2)
+
+      const axeResult = await runAxe(document.body)
+      expect(axeResult.violations).toEqual([])
+    } finally {
+      await view.unmount()
     }
   })
 })

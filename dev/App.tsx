@@ -50,6 +50,7 @@ import { ResponsiveAlertDialogDemo } from "../registry/base/examples/overlays/re
 import { ResponsiveBreadcrumbDemo } from "../registry/base/examples/navigation/responsive-breadcrumb-demo"
 import { ResponsiveComboboxDemo } from "../registry/base/examples/pickers/responsive-combobox-demo"
 import { ResponsiveCommandDemo } from "../registry/base/examples/pickers/responsive-command-demo"
+import { ResponsiveCommandDialogDemo } from "../registry/base/examples/pickers/responsive-command-dialog-demo"
 import { ResponsiveContextMenuDemo } from "../registry/base/examples/menus/responsive-context-menu-demo"
 import { ResponsiveDatePickerDemo } from "../registry/base/examples/pickers/responsive-date-picker-demo"
 import { ResponsiveDateRangePickerDemo } from "../registry/base/examples/pickers/responsive-date-range-picker-demo"
@@ -263,9 +264,17 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         id: "demo-responsive-command",
         title: "ResponsiveCommand",
         description:
-          "Embedded command list and 3-way ⌘K command palette with in-place nested sub-pages across Dialog, Drawer, and Sheet.",
-        surfaces: "Dialog · Drawer · Sheet",
+          "Standalone embedded command list built on Base UI Autocomplete with accent-insensitive filtering, virtualized items support, and zero overlay dependencies.",
+        surfaces: "Embedded",
         Demo: ResponsiveCommandDemo,
+      },
+      {
+        id: "demo-responsive-command-dialog",
+        title: "ResponsiveCommandDialog",
+        description:
+          "3-way ⌘K command palette overlay with deduplicated keyboard shortcuts and in-place nested sub-pages across Dialog, Drawer, and Sheet.",
+        surfaces: "Dialog · Drawer · Sheet",
+        Demo: ResponsiveCommandDialogDemo,
       },
       {
         id: "demo-responsive-date-picker",

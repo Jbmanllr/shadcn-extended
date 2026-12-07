@@ -34,7 +34,7 @@ import {
   type UseDateTimePickerResult,
 } from "@/components/ui/date-time-picker"
 import { Separator } from "@/components/ui/separator"
-import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 import { DateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/date-time-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {

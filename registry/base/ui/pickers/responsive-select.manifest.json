@@ -6,9 +6,10 @@
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "select",
-    "drawer",
-    "sheet",
     "separator",
+    "Jbmanllr/shadcn-extended/dom-utils",
+    "Jbmanllr/shadcn-extended/picker-form-field",
+    "Jbmanllr/shadcn-extended/picker-value-utils",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/selection-commit",
     "Jbmanllr/shadcn-extended/responsive-picker-frame",

@@ -6,7 +6,6 @@ import {
   SECONDS_PER_DAY,
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
-  secondsToTimeParts,
   timePartsToSeconds,
   to12Hour,
   to24Hour,
@@ -16,56 +15,8 @@ import {
   type TimeLocale,
   type TimeParts,
   type TimePeriod,
-  type TimeRangeValue,
   type TimeValue,
-} from "@/lib/time-grid-format"
-
-export {
-  areFlatRecordsEqual,
-  areTimePartsEqual,
-  compareTimeParts,
-  DEFAULT_TIME_PICKER_LABELS,
-  DEFAULT_TIME_RANGE_PICKER_LABELS,
-  formatDisplayTime,
-  formatDuration,
-  formatTimeSegment,
-  formatTimeValue,
-  MAX_FORMATTER_CACHE_SIZE,
-  normalizeTimeLocaleCode,
-  parseTimeInput,
-  parseTimeValue,
-  resolveLocaleTimeFormat,
-  resolveTimeParts,
-  resolveTimePickerLabels,
-  resolveTimeRangePickerLabels,
-  SECONDS_PER_DAY,
-  SECONDS_PER_HOUR,
-  SECONDS_PER_MINUTE,
-  secondsToTimeParts,
-  stabilizeTimeLabels,
-  stabilizeTimeLocale,
-  timePartsToSeconds,
-  to12Hour,
-  to24Hour,
-  truncateTimeParts,
-  type CompleteTimeRange,
-  type ParsedTimeInput,
-  type ParseTimeInputOptions,
-  type ResolvedLocaleTimeFormat,
-  type TimeDisplayFormatOptions,
-  type TimeGranularity,
-  type TimeHourCycle,
-  type TimeIntlHourCycle,
-  type TimeLocale,
-  type TimeParts,
-  type TimePeriod,
-  type TimePeriodPosition,
-  type TimePickerLabels,
-  type TimeRangePickerLabels,
-  type TimeRangeValue,
-  type TimeSegmentKind,
-  type TimeValue,
-} from "@/lib/time-grid-format"
+} from "./format.js"
 
 // ---------------------------------------------------------------------------
 // TimeGrid Engine: 00:00:00-Anchored Steps, Overnight Windows, O(1) Enablement
@@ -1320,7 +1271,7 @@ export function resolveTypedTime(
 }
 
 // ---------------------------------------------------------------------------
-// Range, Overnight, Sticky Duration & Equality Helpers
+// Overnight Window Helpers
 // ---------------------------------------------------------------------------
 
 export function isOvernightWindow(
@@ -1333,62 +1284,6 @@ export function isOvernightWindow(
     return false
   }
   return timePartsToSeconds(minParts) > timePartsToSeconds(maxParts)
-}
-
-export function isOvernightTimeRange(
-  from: TimeValue | TimeParts | undefined,
-  to: TimeValue | TimeParts | undefined,
-): boolean {
-  const fromParts = resolveTimeParts(from)
-  const toParts = resolveTimeParts(to)
-  if (fromParts === null || toParts === null) {
-    return false
-  }
-  return timePartsToSeconds(fromParts) > timePartsToSeconds(toParts)
-}
-
-export interface ComputeTimeRangeDurationOptions {
-  readonly allowOvernight?: boolean | undefined
-}
-
-export function computeTimeRangeDurationSeconds(
-  from: TimeValue | TimeParts | undefined,
-  to: TimeValue | TimeParts | undefined,
-  options?: ComputeTimeRangeDurationOptions,
-): number | null {
-  const fromParts = resolveTimeParts(from)
-  const toParts = resolveTimeParts(to)
-  if (fromParts === null || toParts === null) {
-    return null
-  }
-  const fromSec = timePartsToSeconds(fromParts)
-  const toSec = timePartsToSeconds(toParts)
-  if (fromSec === toSec) {
-    return 0
-  }
-  if (toSec > fromSec) {
-    return toSec - fromSec
-  }
-  return options?.allowOvernight === true
-    ? SECONDS_PER_DAY - fromSec + toSec
-    : null
-}
-
-export interface ShiftedTime {
-  readonly time: TimeParts
-  readonly dayOffset: number
-}
-
-export function shiftTimeBySeconds(
-  time: TimeParts,
-  deltaSeconds: number,
-): ShiftedTime {
-  const raw = timePartsToSeconds(time) + Math.trunc(deltaSeconds)
-  const dayOffset = Math.floor(raw / SECONDS_PER_DAY)
-  return {
-    time: secondsToTimeParts(raw),
-    dayOffset,
-  }
 }
 
 export function getWindowLengthSeconds(grid: TimeGrid): number {
@@ -1404,45 +1299,4 @@ export function offsetInWindow(
     return null
   }
   return offsetSecondsInWindow(grid, timePartsToSeconds(parts))
-}
-
-export function isStickyDurationWithinWindow(
-  grid: TimeGrid,
-  from: TimeValue | TimeParts | undefined,
-  stickyDurationSeconds: number,
-): boolean {
-  if (!Number.isFinite(stickyDurationSeconds) || stickyDurationSeconds < 0) {
-    return false
-  }
-  const offset = offsetInWindow(grid, from)
-  if (offset === null) {
-    return false
-  }
-  return offset + stickyDurationSeconds <= grid.windowLengthSeconds
-}
-
-export function normalizeTimeRangeValue(
-  value: TimeRangeValue | undefined,
-): TimeRangeValue {
-  if (value == null) {
-    return null
-  }
-  const from = value.from ?? null
-  const to = value.to ?? null
-  if (from === null && to === null) {
-    return null
-  }
-  return { from, to }
-}
-
-export function areTimeRangesEqual(
-  a: TimeRangeValue | undefined,
-  b: TimeRangeValue | undefined,
-): boolean {
-  const normA = normalizeTimeRangeValue(a)
-  const normB = normalizeTimeRangeValue(b)
-  if (normA === null || normB === null) {
-    return normA === normB
-  }
-  return normA.from === normB.from && normA.to === normB.to
 }

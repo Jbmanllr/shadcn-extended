@@ -89,6 +89,14 @@ export interface FacetedFilterRenderFooterWrapperProps extends Omit<
   readonly className?: string | undefined
 }
 
+export interface FacetedFilterRenderTitleProps extends Omit<
+  PopoverPrimitive.Title.Props,
+  "id" | "ref"
+> {
+  readonly id: string
+  readonly titleRef: Ref<HTMLHeadingElement>
+}
+
 export interface FacetedFilterCoreActions {
   readonly resetInputOnClose: () => void
 }
@@ -114,6 +122,12 @@ export interface FacetedFilterRenderAdapter {
     ((props: FacetedFilterRenderFooterWrapperProps) => ReactNode) | undefined
   readonly renderTriggerPrimitive?:
     ((props: FacetedFilterRenderTriggerProps) => ReactNode) | undefined
+  readonly renderHeaderPrimitive?:
+    ((props: ComponentProps<"div">) => ReactNode) | undefined
+  readonly renderTitlePrimitive?:
+    ((props: FacetedFilterRenderTitleProps) => ReactNode) | undefined
+  readonly renderDescriptionPrimitive?:
+    ((props: PopoverPrimitive.Description.Props) => ReactNode) | undefined
   readonly renderClosePrimitive?:
     ((props: PopoverPrimitive.Close.Props) => ReactNode) | undefined
 }
@@ -440,46 +454,46 @@ export function useFacetedFilter(): FacetedFilterContextValue {
   )
 }
 
-export interface FacetedFilterCoreProps<
+export interface FacetedFilterSharedProps<
   TItem extends FacetOption<string> = FacetOption<string>,
 > {
-  readonly name?: string | undefined
+  /** Display title used on the default trigger button and accessible popup/region name. */
   readonly title?: ReactNode | undefined
+  /** Optional decorative icon rendered on the default trigger button. */
   readonly icon?: ReactNode | undefined
-  readonly selectionMode: FacetedFilterSelectionMode
+  /** Pre-indexed `createFacetItems(...)` collection or raw flat/grouped array of options. */
   readonly items?:
     | readonly TItem[]
     | readonly FacetGroup<TItem>[]
     | FacetItemCollection<TItem, string>
     | undefined
-  readonly value?: readonly string[] | string | null | undefined
-  readonly defaultValue?: readonly string[] | string | null | undefined
-  readonly resetValue?: readonly string[] | string | null | undefined
-  readonly onValueChange?: ((nextValues: string[]) => void) | undefined
-  readonly minSelection?: number | undefined
-  readonly maxSelection?: number | undefined
-  readonly closeOnSelect?: boolean | undefined
-  readonly onSelectionLimit?:
-    ((event: FacetedFilterSelectionLimitEvent) => void) | undefined
-  readonly formatSelectionLimit?:
-    ((event: FacetedFilterSelectionLimitEvent) => string) | undefined
+  /** Custom filter predicate or `null` to disable client-side filtering for controlled async search. */
   readonly filter?: null | ((item: TItem, query: string) => boolean) | undefined
   readonly inputValue?: string | undefined
   readonly defaultInputValue?: string | undefined
   readonly onInputValueChange?:
     ((value: string, details: FacetInputChangeDetails) => void) | undefined
-  readonly resetInputOnClose?: boolean | undefined
   readonly locale?: Intl.LocalesArgument | undefined
   readonly disabled?: boolean | undefined
   readonly isLoading?: boolean | undefined
   readonly error?: unknown
   readonly onRetry?: (() => void) | undefined
+  /** Known option metadata for selected values that may fall outside the current async window. */
   readonly selectedOptions?: readonly FacetOption<string>[] | undefined
+  /** Fallback O(1)/lazy option lookup for out-of-window selected values. */
   readonly resolveOption?:
     ((value: string) => FacetOption<string> | undefined) | undefined
+  /** Fallback string formatter for out-of-window selected values. */
   readonly formatSelectedLabel?: ((value: string) => string) | undefined
+  /** Ordering mode for selected items (`"natural"`, `"pinned-on-open"`, or `"pinned-unmatched"`). */
   readonly selectedOrder?: FacetedFilterSelectedOrder | undefined
+  /** Heading for the synthetic pinned group when `selectedOrder` pins out-of-window items on grouped sources. */
   readonly selectedGroupLabel?: ReactNode | undefined
+  readonly onSelectionLimit?:
+    ((event: FacetedFilterSelectionLimitEvent) => void) | undefined
+  readonly formatSelectionLimit?:
+    ((event: FacetedFilterSelectionLimitEvent) => string) | undefined
+  /** Disables `content-visibility: auto` on items when using an external virtualizer. */
   readonly virtualized?: boolean | undefined
   readonly onItemHighlighted?:
     | ((value: string | undefined, details: FacetHighlightDetails) => void)
@@ -490,6 +504,22 @@ export interface FacetedFilterCoreProps<
   readonly loadMoreError?: unknown
   readonly onLoadMore?: (() => void) | undefined
   readonly onRetryLoadMore?: (() => void) | undefined
+  readonly children?: ReactNode | undefined
+}
+
+export interface FacetedFilterCoreProps<
+  TItem extends FacetOption<string> = FacetOption<string>,
+> extends FacetedFilterSharedProps<TItem> {
+  readonly name?: string | undefined
+  readonly selectionMode: FacetedFilterSelectionMode
+  readonly value?: readonly string[] | string | null | undefined
+  readonly defaultValue?: readonly string[] | string | null | undefined
+  readonly resetValue?: readonly string[] | string | null | undefined
+  readonly onValueChange?: ((nextValues: string[]) => void) | undefined
+  readonly minSelection?: number | undefined
+  readonly maxSelection?: number | undefined
+  readonly closeOnSelect?: boolean | undefined
+  readonly resetInputOnClose?: boolean | undefined
   readonly open?: boolean | undefined
   readonly commitMode?: "immediate" | "staged" | undefined
   readonly draftValuesOverride?: readonly string[] | undefined
@@ -503,7 +533,6 @@ export interface FacetedFilterCoreProps<
   readonly adapter?: FacetedFilterRenderAdapter | undefined
   readonly coreActionsRef?:
     RefObject<FacetedFilterCoreActions | null> | undefined
-  readonly children?: ReactNode | undefined
 }
 
 const DEFAULT_ADAPTER: FacetedFilterRenderAdapter = Object.freeze({})
@@ -1674,6 +1703,9 @@ export function FacetedFilterComboboxEngine({
       open
       autoHighlight
       highlightItemOnHover
+      name={undefined}
+      form=""
+      required={false}
       disabled={state.disabled}
       items={queryState.comboboxItems}
       filteredItems={queryState.comboboxFilteredItems}

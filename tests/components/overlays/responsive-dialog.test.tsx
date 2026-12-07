@@ -475,8 +475,12 @@ describe("ResponsiveDialog", () => {
     const dialog = page.getByRole("dialog", { name: "Options dialog" })
     await expect.element(dialog).toHaveAttribute("data-surface", "sheet")
 
-    // modal={{ sheet: false }} omits blocking backdrop and sheetProps.disablePointerDismissal prevents outside click close
-    expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
+    // modal={{ sheet: false }} hides stock SheetOverlay via CSS :has(~) and sheetProps.disablePointerDismissal prevents outside click close
+    const hiddenSheetOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-overlay"]',
+    )
+    expect(hiddenSheetOverlay).not.toBeNull()
+    expect(getComputedStyle(hiddenSheetOverlay!).display).toBe("none")
     await page.getByRole("button", { name: "Outside (0)" }).click()
     await expect
       .element(page.getByRole("button", { name: "Outside (1)" }))
@@ -907,5 +911,96 @@ describe("ResponsiveDialog", () => {
     } finally {
       await view.unmount()
     }
+  })
+
+  it("hides DialogOverlay via CSS :has(~) on modal=false and modal='trap-focus', dismisses trap-focus on outside press, and syncs Description render id", async () => {
+    await page.viewport(1200, 800)
+
+    function NonModalDialogFixture({
+      modalMode,
+      disablePointerDismissal = false,
+    }: {
+      readonly modalMode: false | "trap-focus"
+      readonly disablePointerDismissal?: boolean
+    }) {
+      const [bgClicks, setBgClicks] = useState(0)
+      return (
+        <div>
+          <Button
+            type="button"
+            data-testid="dialog-page-button"
+            onClick={() => setBgClicks((n) => n + 1)}
+          >
+            Page button ({bgClicks})
+          </Button>
+          <ResponsiveDialog
+            defaultOpen
+            responsive="base"
+            modal={modalMode}
+            disablePointerDismissal={disablePointerDismissal}
+          >
+            <ResponsiveDialogContent>
+              <ResponsiveDialogHeader>
+                <ResponsiveDialogTitle>Non-modal Dialog</ResponsiveDialogTitle>
+                <ResponsiveDialogDescription
+                  render={(props) => (
+                    <p {...props} id="custom-dialog-desc-id" />
+                  )}
+                >
+                  Interactive background description
+                </ResponsiveDialogDescription>
+              </ResponsiveDialogHeader>
+            </ResponsiveDialogContent>
+          </ResponsiveDialog>
+        </div>
+      )
+    }
+
+    // 1. modal={false} with disablePointerDismissal keeps background clickable and syncs Description render id
+    const nonModalView = await render(
+      <NonModalDialogFixture modalMode={false} disablePointerDismissal />,
+    )
+    const nonModalDialog = page.getByRole("dialog", {
+      name: "Non-modal Dialog",
+    })
+    await expect.element(nonModalDialog).toBeVisible()
+    await expect.element(nonModalDialog).toHaveAttribute("data-non-modal", "")
+    await expect
+      .element(nonModalDialog)
+      .toHaveAttribute("aria-describedby", "custom-dialog-desc-id")
+    const hiddenDialogOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-overlay"]',
+    )
+    expect(hiddenDialogOverlay).not.toBeNull()
+    expect(getComputedStyle(hiddenDialogOverlay!).display).toBe("none")
+
+    await page.getByRole("button", { name: "Page button (0)" }).click()
+    await expect
+      .element(page.getByRole("button", { name: "Page button (1)" }))
+      .toBeVisible()
+    await expect.element(nonModalDialog).toBeVisible()
+    await nonModalView.unmount()
+
+    // 2. modal="trap-focus" hides backdrop AND dismisses on outside click when !disablePointerDismissal
+    const trapFocusView = await render(
+      <NonModalDialogFixture modalMode="trap-focus" />,
+    )
+    const trapDialog = page.getByRole("dialog", { name: "Non-modal Dialog" })
+    await expect.element(trapDialog).toBeVisible()
+    await expect.element(trapDialog).toHaveAttribute("data-non-modal", "")
+    const trapOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-overlay"]',
+    )
+    expect(trapOverlay).not.toBeNull()
+    expect(getComputedStyle(trapOverlay!).display).toBe("none")
+
+    // Under modal="trap-focus", FloatingFocusManager marks outside elements aria-hidden
+    // while keeping them pointer-clickable; click via testid to verify outside-press dismiss + click-through.
+    await page.getByTestId("dialog-page-button").click()
+    await expect
+      .element(page.getByRole("button", { name: "Page button (1)" }))
+      .toBeVisible()
+    await expect.element(trapDialog).not.toBeInTheDocument()
+    await trapFocusView.unmount()
   })
 })

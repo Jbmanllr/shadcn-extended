@@ -1,6 +1,6 @@
 # HybridTooltip & HybridActionTooltip
 
-Strict **Input Capability** **Hybrid Component** separating dedicated infotips (`HybridTooltip`) from action buttons and `<a href>` links (`HybridActionTooltip`). Adapts strictly between **Tooltip** (**Native Surface**) on fine hover pointers and a tooltip-styled dual-modality **Popover** (`openOnHover` + arrow) on coarse pointers—with zero **Drawer**, **Sheet**, **Breakpoint** engine, or shared overlay runtime dependencies.
+Strict **Input Capability** **Hybrid Component** separating dedicated infotips (`HybridTooltip`) from action buttons and `<a href>` links (`HybridActionTooltip`). Adapts strictly between **Tooltip** (**Native Surface**) on fine hover pointers and a compact stock dual-modality **Popover** (`openOnHover`, `<PopoverContent className={cn("w-fit max-w-xs", className)}>`, no forked arrow) on coarse pointers—with zero **Drawer**, **Sheet**, **Breakpoint** engine, or shared overlay runtime dependencies.
 
 ## Prerequisites
 
@@ -74,8 +74,8 @@ export function Example() {
 `HybridTooltip` and `HybridActionTooltip` are intentionally separate roots so tap behavior is explicit and safe on touch devices:
 
 - **`HybridTooltip` (dedicated infotips, e.g. `ⓘ` buttons)**:
-  - Calls `useInputCapability()` so `surface="auto"` (default) resolves dynamically (`fine` → `"tooltip"` **Native Surface**; `coarse` → tooltip-styled `"popover"` with `openOnHover` so hybrid devices such as iPad + Magic Keyboard or touch laptops still hover cleanly while finger taps toggle the tooltip).
-  - `surface="popover"`: forces the tooltip-styled dual-modality `"popover"` **Surface** across all pointers.
+  - Calls `useInputCapability()` so `surface="auto"` (default) resolves dynamically (`fine` → `"tooltip"` **Native Surface**; `coarse` → compact stock `"popover"` with `openOnHover` so hybrid devices such as iPad + Magic Keyboard or touch laptops still hover cleanly while finger taps toggle the tooltip).
+  - `surface="popover"`: forces the compact stock dual-modality `"popover"` **Surface** across all pointers.
   - `surface="tooltip"`: locks the infotip root to `"tooltip"` **Native Surface** across all pointers (use `HybridActionTooltip` when you want zero `MediaQueryStore` listeners).
 - **`HybridActionTooltip` (action buttons and `<a href>` links)**:
   - Statically locked to `"tooltip"` **Native Surface** with zero `MediaQueryStore` listeners.
@@ -86,7 +86,7 @@ export function Example() {
 
 - **Strict Hybrid Component boundary**: `hybrid-tooltip` never escalates to a **Drawer** or **Sheet** and installs zero `drawer`, `sheet`, `responsive-engine`, `use-responsive-surface`, or `responsive-overlay` dependencies.
 - **DOM attributes**: `HybridTooltipContent` preserves host `data-slot` attributes while stamping `data-surface="tooltip" | "popover"`.
-- **Dual-modality Popover arrow & styling**: on `"popover"`, `HybridTooltipContent` mirrors host `TooltipContent` visual tokens and renders Base UI's `Popover.Arrow` (`@base-ui/react/popover`) so the adapted coarse **Surface** matches the fine **Tooltip** geometry.
+- **Compact stock Popover styling**: on `"popover"`, `HybridTooltipContent` renders unmodified host `<PopoverContent className={cn("w-fit max-w-xs", className)}>` with no forked arrow or duplicated `TooltipContent` visual tokens, inheriting the host project's `base-*` preset cleanly.
 - **Focus & modal defaults**: adapted `"popover"` renders non-modal (`modal={false}`) using unmodified host `PopoverContent` (inheriting Base UI's default non-modal popover focus behavior without forcing `initialFocus={false}`), so `openOnHover` previews without trapping the page and tapping/clicking toggles the non-modal popup cleanly.
 - **SSR safety**: `useInputCapability()` defaults to `ssrInputCapability: "fine"` (overridable per subtree via `<ResponsiveProvider inputCapability="coarse" />`), hydrating cleanly with zero hydration mismatches.
 
@@ -104,5 +104,5 @@ Exports 6 composable parts:
 ## Inherited Host Primitive Boundaries
 
 - **Unmodified host wrapping**: wraps your project's host `@/components/ui/tooltip` and `@/components/ui/popover` files untouched, inheriting every `shadcn/create` `base-*` visual preset automatically.
-- **Missing stock sub-part fill (ADR-0002)**: imports `Popover.Arrow` directly from `@base-ui/react/popover` because stock `shadcn/ui` `Popover` does not export an arrow wrapper.
+- **No forked arrow**: relies strictly on unmodified host `<PopoverContent className={cn("w-fit max-w-xs", className)}>` with zero runtime `@base-ui/react/popover` sub-part imports.
 - **Base UI Quick Start peer CSS**: Base UI recommends `body { position: relative; }` and `.root { isolation: isolate; }` in your app's global CSS for reliable portal stacking across browsers.

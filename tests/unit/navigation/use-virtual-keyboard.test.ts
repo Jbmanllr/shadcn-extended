@@ -647,4 +647,64 @@ describe("createVirtualKeyboardController", () => {
     expect(env.activeVvListeners).toBe(0)
     expect(env.activeWinListeners).toBe(0)
   })
+
+  it("detects virtual keyboard opening on viewports with a classic vertical scrollbar (innerWidth > visualViewport.width) without infinite width-shift bailout", () => {
+    // Classic 15px vertical scrollbar: innerWidth includes it (1280), visualViewport.width excludes it (1265).
+    const env = createFakeWindowEnv({
+      innerWidth: 1280,
+      innerHeight: 800,
+      vvWidth: 1265,
+      vvHeight: 800,
+    })
+    const target = createFakeDomTarget()
+    const controller = createVirtualKeyboardController({
+      window: env.fakeWindow as unknown as Window,
+    })
+    const onChange = vi.fn()
+    const unsub = controller.subscribe(onChange)
+
+    controller.sync({
+      enabled: true,
+      target: target as unknown as HTMLElement,
+      cssVarName: "--navbar-keyboard-inset",
+      writeCssVar: true,
+    })
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(controller.getSnapshot()).toBe(false)
+
+    // Keyboard opens by 300px while classic scrollbar offset stays constant (innerWidth=1280, vv.width=1265)
+    env.visualViewport!.height = 500
+    env.dispatchVisualViewport("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("300px")
+    expect(target.attributes.get("data-keyboard-open")).toBe("")
+    expect(controller.getSnapshot()).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // Keyboard closes cleanly
+    env.visualViewport!.height = 800
+    env.dispatchVisualViewport("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(target.attributes.has("data-keyboard-open")).toBe(false)
+    expect(controller.getSnapshot()).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Genuine viewport width resize (preserving 15px scrollbar) suppresses false keyboard positive and re-baselines cleanly
+    env.fakeWindow.innerWidth = 900
+    env.fakeWindow.innerHeight = 600
+    env.visualViewport!.width = 885
+    env.visualViewport!.height = 600
+    env.dispatchWindow("resize")
+    expect(controller.getSnapshot()).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Keyboard still opens after re-baselining on the resized scrollbar viewport
+    env.visualViewport!.height = 320
+    env.dispatchVisualViewport("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("280px")
+    expect(controller.getSnapshot()).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(3)
+
+    unsub()
+    controller.dispose()
+  })
 })

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type RefObject,
 } from "react"
 
 import {
@@ -17,19 +18,7 @@ import {
   type FacetVirtualModel,
   type FacetVirtualRow,
 } from "@/lib/facet-items"
-
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
-// requiring a global `process` polyfill.
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
+import { warnDevOnce } from "@/lib/runtime-primitives"
 
 const DEFAULT_ITEM_HEIGHT = 32
 const DEFAULT_GROUP_HEIGHT = 28
@@ -106,22 +95,7 @@ interface VirtualFacetLayout {
   readonly totalSize: number
 }
 
-const MAX_WARNED_KEYS = 256
 const warnedInvalidOptionKeys = new Set<string>()
-
-function warnDevOnceLocal(key: string, message: string): void {
-  if (!isDevEnvironment() || warnedInvalidOptionKeys.has(key)) {
-    return
-  }
-  if (warnedInvalidOptionKeys.size >= MAX_WARNED_KEYS) {
-    const oldestKey = warnedInvalidOptionKeys.keys().next().value
-    if (oldestKey !== undefined) {
-      warnedInvalidOptionKeys.delete(oldestKey)
-    }
-  }
-  warnedInvalidOptionKeys.add(key)
-  console.warn(message)
-}
 
 function normalizePositiveHeight(
   value: number | undefined,
@@ -132,7 +106,8 @@ function normalizePositiveHeight(
     return fallback
   }
   if (!Number.isFinite(value) || value <= 0) {
-    warnDevOnceLocal(
+    warnDevOnce(
+      warnedInvalidOptionKeys,
       `${label}:${String(value)}`,
       `[useVirtualFacetList] Expected positive finite ${label}, received ${String(value)}. Falling back to ${fallback}px.`,
     )
@@ -411,6 +386,11 @@ interface VirtualViewportSnapshot {
   readonly viewportHeight: number
 }
 
+interface VisibleRowBounds {
+  readonly startIndex: number
+  readonly endIndex: number
+}
+
 interface VirtualScrollStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => VirtualViewportSnapshot
@@ -570,6 +550,31 @@ function createVirtualScrollStore(
   }
 }
 
+function readCachedBoundsSnapshot(
+  viewport: VirtualViewportSnapshot,
+  layout: VirtualFacetLayout,
+  overscan: number,
+  cacheRef: RefObject<VisibleRowBounds | null>,
+): VisibleRowBounds {
+  const next = computeVisibleRowBounds(
+    layout,
+    viewport.scrollOffset,
+    viewport.viewportHeight,
+    overscan,
+  )
+  const prev = cacheRef.current
+  if (
+    prev !== null &&
+    prev.startIndex === next.startIndex &&
+    prev.endIndex === next.endIndex
+  ) {
+    return prev
+  }
+  const frozen = Object.freeze(next)
+  cacheRef.current = frozen
+  return frozen
+}
+
 /**
  * Zero-dependency opt-in virtualization hook for large flat or grouped facet lists
  * (1,000–50,000+ options) with prefix-sum heights, O(log N) binary search, bounded
@@ -602,27 +607,6 @@ export function useVirtualFacetList<
   )
   const getScrollElementRef = useRef(getScrollElement)
 
-  const viewport = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getServerSnapshot,
-  )
-
-  useEffect(() => {
-    store.setFallbackViewportHeight(resolvedInitialViewportHeight)
-  }, [store, resolvedInitialViewportHeight])
-
-  useEffect(() => {
-    getScrollElementRef.current = getScrollElement
-    store.attach(getScrollElement())
-  })
-
-  useEffect(() => {
-    return () => {
-      store.detach()
-    }
-  }, [store])
-
   const model = useMemo(() => flattenFacetVirtualRows(items), [items])
 
   const layout = useMemo(
@@ -634,12 +618,54 @@ export function useVirtualFacetList<
     [model, estimateItemHeight, estimateGroupHeight],
   )
 
-  const { startIndex, endIndex } = computeVisibleRowBounds(
-    layout,
-    viewport.scrollOffset,
-    viewport.viewportHeight,
-    resolvedOverscan,
+  const cachedBoundsRef = useRef<VisibleRowBounds | null>(null)
+  const cachedServerBoundsRef = useRef<VisibleRowBounds | null>(null)
+
+  const getBoundsSnapshot = useCallback(
+    (): VisibleRowBounds =>
+      readCachedBoundsSnapshot(
+        store.getSnapshot(),
+        layout,
+        resolvedOverscan,
+        cachedBoundsRef,
+      ),
+    [layout, resolvedOverscan, store],
   )
+
+  const getServerBoundsSnapshot = useCallback(
+    (): VisibleRowBounds =>
+      readCachedBoundsSnapshot(
+        store.getServerSnapshot(),
+        layout,
+        resolvedOverscan,
+        cachedServerBoundsRef,
+      ),
+    [layout, resolvedOverscan, store],
+  )
+
+  const { startIndex, endIndex } = useSyncExternalStore(
+    store.subscribe,
+    getBoundsSnapshot,
+    getServerBoundsSnapshot,
+  )
+
+  useEffect(() => {
+    store.setFallbackViewportHeight(resolvedInitialViewportHeight)
+  }, [store, resolvedInitialViewportHeight])
+
+  useEffect(() => {
+    getScrollElementRef.current = getScrollElement
+    const element = getScrollElement()
+    if (element !== store.getElement()) {
+      store.attach(element)
+    }
+  })
+
+  useEffect(() => {
+    return () => {
+      store.detach()
+    }
+  }, [store])
 
   const { virtualRows, lastRenderedLeafIndex } = useMemo(
     () => buildVirtualRowSlice(model, layout, startIndex, endIndex),

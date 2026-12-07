@@ -10,6 +10,7 @@ const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/alert-dialog",
   "@base-ui/react/autocomplete",
   "@base-ui/react/button",
+  "@base-ui/react/checkbox",
   "@base-ui/react/combobox",
   "@base-ui/react/context-menu",
   "@base-ui/react/dialog",

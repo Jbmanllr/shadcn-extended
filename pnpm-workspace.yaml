@@ -1,2 +1,4 @@
+packages:
+  - "packages/*"
 minimumReleaseAgeExclude:
   - globals@17.15.0

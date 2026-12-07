@@ -5,6 +5,7 @@
   "description": "SSR-safe Breakpoint surface resolution hook (useResponsiveSurface) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
   "dependencies": [],
   "registryDependencies": [
+    "Jbmanllr/shadcn-extended/responsive-config",
     "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/media-query-store",
     "Jbmanllr/shadcn-extended/input-capability-context"

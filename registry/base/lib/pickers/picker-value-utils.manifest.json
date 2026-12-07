@@ -1,0 +1,21 @@
+{
+  "name": "picker-value-utils",
+  "type": "registry:lib",
+  "title": "Picker Value Utilities",
+  "description": "Zero-dependency pure RSC-safe item-shape and value-serialization helpers (isReadonlyArray, hasLabelProp, hasValueProp, flattenLabeledItems, serializePickerValue, stringifyPickerValue, serializeCommittedPickerValues, isPickerOpenTriggerKey, createBlockedTriggerHandlers) shared across choice pickers and embedded ResponsiveCommand.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/base/lib/pickers/picker-value-utils.ts",
+      "type": "registry:lib",
+      "target": "@lib/picker-value-utils.ts"
+    }
+  ],
+  "categories": ["picker", "select", "combobox", "command"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf shared across `responsive-select`, `responsive-combobox`, and `responsive-command`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

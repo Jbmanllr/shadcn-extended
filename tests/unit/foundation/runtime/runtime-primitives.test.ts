@@ -1,0 +1,121 @@
+import fs from "node:fs"
+import path from "node:path"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import {
+  isDevEnvironment,
+  isEdgeDirection,
+  NOOP,
+  normalizeSurfaceKind,
+  subscribeNoop,
+  warnDevOnce,
+  type EdgeDirection,
+  type SurfaceKind,
+} from "@/lib/runtime-primitives"
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+describe("runtime-primitives", () => {
+  describe("isEdgeDirection and normalizeSurfaceKind", () => {
+    it("narrows valid EdgeDirection literals and rejects non-edge values", () => {
+      const valid: readonly EdgeDirection[] = ["bottom", "top", "left", "right"]
+      for (const edge of valid) {
+        expect(isEdgeDirection(edge)).toBe(true)
+      }
+
+      for (const invalid of [
+        "",
+        "center",
+        "up",
+        "down",
+        "BOTTOM",
+        null,
+        undefined,
+        42,
+        {},
+      ]) {
+        expect(isEdgeDirection(invalid)).toBe(false)
+      }
+    })
+
+    it("normalizes drawer and sheet surfaces verbatim and folds all other surfaces to native", () => {
+      const cases: ReadonlyArray<readonly [string, SurfaceKind]> = [
+        ["drawer", "drawer"],
+        ["sheet", "sheet"],
+        ["native", "native"],
+        ["dialog", "native"],
+        ["popover", "native"],
+        ["dropdown", "native"],
+        ["panel", "native"],
+        ["", "native"],
+      ]
+      for (const [input, expected] of cases) {
+        expect(normalizeSurfaceKind(input)).toBe(expected)
+      }
+    })
+  })
+
+  describe("NOOP and subscribeNoop", () => {
+    it("provides stable no-op function and unsubscribe factory compatible with useSyncExternalStore", () => {
+      expect(NOOP()).toBeUndefined()
+      const unsubA = subscribeNoop()
+      const unsubB = subscribeNoop()
+      expect(unsubA).toBe(NOOP)
+      expect(unsubB).toBe(NOOP)
+      expect(unsubA()).toBeUndefined()
+    })
+  })
+
+  describe("isDevEnvironment and warnDevOnce", () => {
+    it("reflects NODE_ENV and suppresses warnings in production", () => {
+      expect(isDevEnvironment()).toBe(true)
+
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const cache = new Set<string>()
+
+      warnDevOnce(cache, "key-a", "First warning")
+      warnDevOnce(cache, "key-a", "Duplicate warning")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith("First warning")
+
+      vi.stubEnv("NODE_ENV", "production")
+      expect(isDevEnvironment()).toBe(false)
+      warnDevOnce(cache, "key-b", "Should not warn in prod")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(cache.has("key-b")).toBe(false)
+    })
+
+    it("evicts oldest cache entries once maxEntries is reached", () => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const cache = new Set<string>()
+
+      warnDevOnce(cache, "k1", "m1", 2)
+      warnDevOnce(cache, "k2", "m2", 2)
+      expect(cache.size).toBe(2)
+
+      warnDevOnce(cache, "k3", "m3", 2)
+      expect(cache.size).toBe(2)
+      expect(cache.has("k1")).toBe(false)
+      expect(cache.has("k2")).toBe(true)
+      expect(cache.has("k3")).toBe(true)
+
+      // Evicted key can warn again later
+      warnDevOnce(cache, "k1", "m1-again", 2)
+      expect(warnSpy).toHaveBeenCalledTimes(4)
+    })
+  })
+
+  describe("RSC-safe pure module contract", () => {
+    it("contains no 'use client' directive and zero React imports", () => {
+      const source = fs.readFileSync(
+        path.resolve("registry/base/lib/runtime/runtime-primitives.ts"),
+        "utf8",
+      )
+      expect(source).not.toMatch(/^\s*["']use client["']/m)
+      expect(source).not.toMatch(/from\s+["']react(?:-dom)?["']/)
+    })
+  })
+})

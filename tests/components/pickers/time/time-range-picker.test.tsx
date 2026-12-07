@@ -31,7 +31,7 @@ import {
   useTimeRangePicker,
   type TimeRangeSlotDescriptor,
 } from "@/components/ui/time-range-picker"
-import type { TimeRangeValue } from "@/lib/time-grid"
+import type { TimeRangeValue } from "@shadcn-extended/time/range"
 import { TimeRangePickerDemo } from "../../../../registry/base/examples/pickers/time/time-range-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {
@@ -1445,5 +1445,156 @@ describe("TimeRangePicker browser behavior", () => {
     expect(stagedForm.checkValidity()).toBe(true)
 
     await view.unmount()
+  })
+
+  it("reconciles stale externalPartial and partialBlurError when controlled value changes (including ABA) and blocks staged external Enter proxy leaks", async () => {
+    function ControlledReconcileHarness() {
+      const [val, setVal] = useState<TimeRangeValue>(null)
+      const [stagedOpen, setStagedOpen] = useState(false)
+      return (
+        <main className="flex flex-col gap-6 p-4">
+          <form
+            data-testid="reconcile-range-form"
+            onSubmit={(e) => e.preventDefault()}
+          >
+            <TimeRangePicker
+              startName="recFrom"
+              endName="recTo"
+              value={val}
+              onValueChange={setVal}
+              minuteStep={30}
+            >
+              <TimeRangePickerInput bound="from" aria-label="Reconcile start" />
+              <TimeRangePickerInput bound="to" aria-label="Reconcile end" />
+              <TimeRangePickerTrigger data-testid="reconcile-trigger">
+                <TimeRangePickerValue placeholder="Empty" />
+              </TimeRangePickerTrigger>
+            </TimeRangePicker>
+            <button
+              type="button"
+              data-testid="set-complete-range"
+              onClick={() => setVal({ from: "14:00", to: "15:00" })}
+            >
+              Set 14:00-15:00
+            </button>
+            <button
+              type="button"
+              data-testid="set-null-range"
+              onClick={() => setVal(null)}
+            >
+              Clear controlled
+            </button>
+          </form>
+
+          {/* Staged overlay open + external Enter must NOT overwrite proxies with staged draft */}
+          <form
+            data-testid="staged-enter-range-form"
+            onSubmit={(e) => e.preventDefault()}
+          >
+            <TimeRangePicker
+              startName="stFrom"
+              endName="stTo"
+              defaultValue={{ from: "09:00", to: "10:00" }}
+              commitMode="staged"
+              open={stagedOpen}
+              minuteStep={30}
+            >
+              <TimeRangePickerInput
+                bound="from"
+                aria-label="Staged enter start"
+              />
+              <TimeRangePickerInput bound="to" aria-label="Staged enter end" />
+              <TimeRangePickerContent data-testid="staged-range-content">
+                <TimeRangePickerColumns bound="from" />
+                <TimeRangePickerFooter>
+                  <TimeRangePickerApply />
+                </TimeRangePickerFooter>
+              </TimeRangePickerContent>
+            </TimeRangePicker>
+            <button
+              type="button"
+              data-testid="open-staged-range"
+              onClick={() => setStagedOpen(true)}
+            >
+              Open staged range
+            </button>
+          </form>
+        </main>
+      )
+    }
+
+    const view = await render(<ControlledReconcileHarness />)
+    try {
+      await nextFrames(2)
+      const recForm = page
+        .getByTestId("reconcile-range-form")
+        .element() as HTMLFormElement
+      const fromInput = page
+        .getByLabelText("Reconcile start")
+        .element() as HTMLInputElement
+      const toInput = page
+        .getByLabelText("Reconcile end")
+        .element() as HTMLInputElement
+      const trigger = page.getByTestId("reconcile-trigger").element()
+
+      // 1. Type partial `from` and blur to an unrelated button -> sets externalPartial + partialBlurError
+      await userEvent.click(fromInput)
+      await userEvent.type(fromInput, "09:00")
+      await userEvent.click(page.getByTestId("reconcile-trigger"))
+      await nextFrames(2)
+      expect(trigger.getAttribute("aria-invalid")).toBe("true")
+      expect(recForm.checkValidity()).toBe(false)
+
+      // 2. Parent updates controlled `value` to a valid complete range -> clears stale partial + error immediately!
+      await userEvent.click(page.getByTestId("set-complete-range"))
+      await nextFrames(2)
+      expect(fromInput.value).toBe("14:00")
+      expect(toInput.value).toBe("15:00")
+      expect(trigger.getAttribute("aria-invalid")).toBeNull()
+      expect(recForm.checkValidity()).toBe(true)
+      const fdComplete = new FormData(recForm)
+      expect(fdComplete.get("recFrom")).toBe("14:00")
+      expect(fdComplete.get("recTo")).toBe("15:00")
+
+      // 3. ABA check: parent resets controlled `value` back to null -> must NOT resurrect stale 09:00 partial or blur error
+      await userEvent.click(page.getByTestId("set-null-range"))
+      await nextFrames(2)
+      expect(fromInput.value).toBe("")
+      expect(toInput.value).toBe("")
+      expect(trigger.getAttribute("aria-invalid")).toBeNull()
+      expect(recForm.checkValidity()).toBe(true)
+
+      // 4. Staged overlay open + Enter in external input must NOT leak uncommitted staged draft to hidden proxies
+      const stagedForm = page
+        .getByTestId("staged-enter-range-form")
+        .element() as HTMLFormElement
+      await userEvent.click(page.getByTestId("open-staged-range"))
+      await expect
+        .poll(() =>
+          document.querySelector('[data-testid="staged-range-content"]'),
+        )
+        .not.toBeNull()
+      await nextFrames(2)
+      const stagedFromInput = page
+        .getByLabelText("Staged enter start")
+        .element() as HTMLInputElement
+      stagedFromInput.focus()
+      stagedFromInput.select()
+      await nextFrames(1)
+      expect(document.activeElement).toBe(stagedFromInput)
+      expect(
+        document.querySelector('[data-testid="staged-range-content"]'),
+      ).not.toBeNull()
+      await userEvent.keyboard("09:30{Enter}")
+      await nextFrames(2)
+      expect(
+        document.querySelector('[data-testid="staged-range-content"]'),
+      ).not.toBeNull()
+      const stagedFd = new FormData(stagedForm)
+      expect(stagedFd.get("stFrom")).toBe("09:00")
+      expect(stagedFd.get("stTo")).toBe("10:00")
+    } finally {
+      await view.unmount()
+    }
   })
 })

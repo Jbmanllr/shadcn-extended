@@ -26,7 +26,7 @@ import {
   ResponsiveTimeRangePickerTrigger,
   ResponsiveTimeRangePickerValue,
 } from "@/components/ui/responsive-time-range-picker"
-import type { CompleteTimeRange } from "@/lib/time-grid"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 export function ResponsiveTimeRangePickerDemo() {
   const [meetingRange, setMeetingRange] = useState<CompleteTimeRange | null>({

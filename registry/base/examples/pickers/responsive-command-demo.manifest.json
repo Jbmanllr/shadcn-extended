@@ -2,20 +2,17 @@
   "name": "responsive-command-demo",
   "type": "registry:component",
   "title": "Responsive Command Demo",
-  "description": "Runnable demo showcasing embedded ResponsiveCommand and 3-way ⌘K ResponsiveCommandDialog with in-place nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
+  "description": "Runnable demo showcasing standalone embedded ResponsiveCommand with grouped filtering, keyboard shortcuts, and zero overlay dependencies.",
   "dependencies": ["lucide-react"],
-  "registryDependencies": [
-    "button",
-    "Jbmanllr/shadcn-extended/responsive-command"
-  ],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/responsive-command"],
   "files": [
     {
       "path": "registry/base/examples/pickers/responsive-command-demo.tsx",
       "type": "registry:component"
     }
   ],
-  "categories": ["responsive", "command", "picker", "demo"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing embedded `ResponsiveCommand` and `⌘K` `ResponsiveCommandDialog` with nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
+  "categories": ["command", "picker", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing standalone embedded `ResponsiveCommand` with grouped client-side filtering and zero overlay dependencies.",
   "meta": {
     "base": "base",
     "tier": 2

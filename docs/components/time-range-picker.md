@@ -116,7 +116,7 @@ import {
   TimeRangePickerSlots,
   TimeRangePickerTitle,
 } from "@/components/ui/time-range-picker"
-import type { CompleteTimeRange } from "@/lib/time-grid"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 export function InlineTwoClickSlotsExample() {
   const [range, setRange] = useState<CompleteTimeRange | null>({

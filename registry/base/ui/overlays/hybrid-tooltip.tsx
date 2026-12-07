@@ -18,7 +18,7 @@ import {
   type Ref,
   type RefObject,
 } from "react"
-import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import type { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
@@ -40,6 +40,7 @@ import {
   useMergedRefs,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
+import { isDevEnvironment } from "@/lib/runtime-primitives"
 
 export type HybridTooltipSurface = "tooltip" | "popover"
 export type HybridTooltipSurfaceMode = "auto" | HybridTooltipSurface
@@ -72,19 +73,6 @@ export type HybridTooltipPositioningProps = Pick<
 
 const DEFAULT_POPOVER_OPEN_DELAY = 300
 const DEFAULT_POPOVER_CLOSE_DELAY = 0
-
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
-// requiring a global `process` polyfill.
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
 
 function hasPreventBaseUIHandler(
   event: MouseEvent<HTMLButtonElement>,
@@ -203,7 +191,7 @@ export interface HybridTooltipProps {
 /**
  * Strict Hybrid Component for dedicated infotips (such as `ⓘ`).
  * Adapts strictly by Input Capability (`"fine"` → host `Tooltip`, `"coarse"` →
- * tooltip-styled dual-modality `Popover` with `openOnHover` and `modal={false}`)
+ * compact stock dual-modality `Popover` with `openOnHover` and `modal={false}`)
  * with zero Drawer, Sheet, or viewport Breakpoint dependency.
  */
 export function HybridTooltip({
@@ -644,17 +632,10 @@ export function HybridTooltipContent({
         alignOffset={alignOffset}
         data-surface="popover"
         aria-labelledby={fallbackAriaLabelledBy}
-        className={cn(
-          "inline-flex w-fit max-w-xs flex-row items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow-none ring-0 has-data-[slot=kbd]:pr-1.5",
-          className,
-        )}
+        className={cn("w-fit max-w-xs", className)}
         {...props}
       >
         {children}
-        <PopoverPrimitive.Arrow
-          data-slot="popover-arrow"
-          className="size-2.5 rotate-45 rounded-xs bg-foreground fill-foreground data-[side=bottom]:-top-1 data-[side=inline-end]:top-1/2 data-[side=inline-end]:-left-1 data-[side=inline-end]:-translate-y-1/2 data-[side=inline-start]:top-1/2 data-[side=inline-start]:-right-1 data-[side=inline-start]:-translate-y-1/2 data-[side=left]:top-1/2 data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2 data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-1"
-        />
       </PopoverContent>
     )
   }

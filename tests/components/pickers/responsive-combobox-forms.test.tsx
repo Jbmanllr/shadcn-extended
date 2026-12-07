@@ -140,7 +140,9 @@ describe("ResponsiveCombobox clearCommitted, form reset, and static context isol
     await nextFrames(2)
 
     expect(onValueChange.mock.calls.at(-1)?.[0]).toBeNull()
-    expect(onValueChange.mock.calls.at(-1)?.[1]).toBeUndefined()
+    expect(onValueChange.mock.calls.at(-1)?.[1]).toMatchObject({
+      reason: "clear-press",
+    })
     expect(astroOption.element().getAttribute("aria-selected")).toBe("false")
     expect(inputCalls).toContainEqual({
       query: "",

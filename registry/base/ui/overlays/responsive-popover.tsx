@@ -23,28 +23,25 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
+  getOverlayPrimitiveHandle,
+  resolveOverlayChildren,
   ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayContent,
   ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayFooter,
   ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayRoot,
   ResponsiveAdaptedOverlayTitle,
   ResponsiveAdaptedOverlayTrigger,
-  ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
-  ResponsiveSheetContentShell,
-  resolveOverlayShowCloseButton,
-  resolveOverlayTriggerSurface,
+  ResponsiveSyncedOverlayText,
   useAnchoredOverlayController,
-  useDetachedOverlayTrigger,
   useDevModalPopoverCloseWarning,
   useMergedRefs,
-  useOptionalResponsiveOverlayActions,
-  useOptionalResponsiveOverlaySurface,
+  useResolvedOverlayTrigger,
   useResponsiveOverlay,
   useResponsiveOverlaySurface,
-  useSyncedOverlayTitleProps,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
@@ -56,10 +53,9 @@ import type {
   ResponsiveModalProp,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import {
-  useResponsiveOverlayHandleSurface,
-  type ResponsiveOverlayHandle,
-  type ResponsiveOverlayPayloadRenderFn,
+import type {
+  ResponsiveOverlayHandle,
+  ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
 export type ResponsivePopoverSurface = "popover" | "drawer" | "sheet"
@@ -68,6 +64,14 @@ function isResponsivePopoverSurface(
   value: string | null | undefined,
 ): value is ResponsivePopoverSurface {
   return value === "popover" || value === "drawer" || value === "sheet"
+}
+
+function getPopoverPrimitiveHandle<Payload>(
+  handle: ResponsiveOverlayHandle<Payload> | undefined,
+): PopoverPrimitive.Handle<Payload> | undefined {
+  return getOverlayPrimitiveHandle(handle, "popover", () =>
+    PopoverPrimitive.createHandle<Payload>(),
+  )
 }
 
 const RESPONSIVE_POPOVER_DEFAULT_MODAL: Readonly<
@@ -173,14 +177,11 @@ export function ResponsivePopover<
     drawerSnapPoints: drawerProps,
     componentName: "ResponsivePopover",
     actionsRef,
-    getNativeHandle: (overlayHandle) =>
-      overlayHandle.getPrimitiveHandle("popover", () =>
-        PopoverPrimitive.createHandle<Payload>(),
-      ),
+    getNativeHandle: getPopoverPrimitiveHandle,
   })
 
   const { resolved } = controller
-  const renderedChildren = controller.renderPayloadChildren(children)
+  const renderedChildren = resolveOverlayChildren(children, controller.payload)
 
   return (
     <ResponsiveOverlayProvider value={controller.contextValue}>
@@ -200,22 +201,14 @@ export function ResponsivePopover<
       ) : (
         <ResponsiveAdaptedOverlayRoot
           surface={resolved.surface}
-          open={controller.open}
-          modal={controller.modal}
-          swipeDirection={
-            resolved.surface === "drawer" ? resolved.swipeDirection : undefined
-          }
+          controller={controller}
           showSwipeHandle={drawerProps?.showSwipeHandle}
           drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
           sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-          onOpenChange={controller.onOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={controller.actionsRef}
           drawerHandle={drawerHandle}
           sheetHandle={sheetHandle}
-          triggerId={controller.triggerId}
           defaultTriggerId={defaultTriggerId}
-          snapPointsProps={controller.snapPointsProps}
         >
           {renderedChildren}
         </ResponsiveAdaptedOverlayRoot>
@@ -241,49 +234,26 @@ export function ResponsivePopoverTrigger<Payload = unknown>({
   ref,
   ...props
 }: ResponsivePopoverTriggerProps<Payload>) {
-  const overlaySurface = useOptionalResponsiveOverlaySurface()
-  const overlayActions = useOptionalResponsiveOverlayActions()
-  const detachedSnapshot = useResponsiveOverlayHandleSurface(handleProp)
-  const {
-    triggerId: effectiveId,
-    triggerRef: mergedRef,
-    isDetached,
-  } = useDetachedOverlayTrigger<Payload, HTMLButtonElement>({
+  const { surface, edge, triggerId, triggerRef } = useResolvedOverlayTrigger<
+    ResponsivePopoverSurface,
+    Payload
+  >({
     handle: handleProp,
     id: idProp,
     payload,
-    overlayActions,
-    userRef: ref,
+    ref,
+    isSurface: isResponsivePopoverSurface,
+    fallbackSurface: "popover",
+    missingRootMessage:
+      "ResponsivePopoverTrigger must be used within ResponsivePopover or provided with a handle.",
   })
 
-  if (overlaySurface === null && handleProp === undefined) {
-    throw new Error(
-      "ResponsivePopoverTrigger must be used within ResponsivePopover or provided with a handle.",
-    )
-  }
-
-  const { surface: activeSurface, edge: activeEdge } =
-    resolveOverlayTriggerSurface({
-      isDetached,
-      overlaySurface,
-      handleSnapshot: detachedSnapshot,
-      isSurface: isResponsivePopoverSurface,
-      fallbackSurface: "popover",
-    })
-
-  if (activeSurface === "popover") {
-    const popoverHandle =
-      handleProp !== undefined
-        ? handleProp.getPrimitiveHandle("popover", () =>
-            PopoverPrimitive.createHandle<Payload>(),
-          )
-        : undefined
-
+  if (surface === "popover") {
     return (
       <PopoverTrigger
-        ref={mergedRef}
-        id={effectiveId}
-        handle={popoverHandle}
+        ref={triggerRef}
+        id={triggerId}
+        handle={getPopoverPrimitiveHandle(handleProp)}
         payload={payload}
         openOnHover={openOnHover}
         delay={delay}
@@ -296,10 +266,10 @@ export function ResponsivePopoverTrigger<Payload = unknown>({
 
   return (
     <ResponsiveAdaptedOverlayTrigger
-      surface={activeSurface}
-      edge={activeEdge}
-      ref={mergedRef}
-      id={effectiveId}
+      surface={surface}
+      edge={edge}
+      ref={triggerRef}
+      id={triggerId}
       handle={handleProp}
       payload={payload}
       {...props}
@@ -381,43 +351,18 @@ export function ResponsivePopoverContent({
     )
   }
 
-  if (state.resolved.surface === "drawer") {
-    return (
-      <ResponsiveDrawerContentShell
-        ref={ref}
-        edge={state.resolved.edge}
-        showCloseButton={resolveOverlayShowCloseButton(
-          showCloseButton,
-          "drawer",
-        )}
-        closeIcon={closeIcon}
-        componentName="ResponsivePopover"
-        innerDataSlot="responsive-popover-inner"
-        padUnstructured
-        innerClassName={innerClassName}
-        initialFocus={initialFocus}
-        finalFocus={finalFocus}
-        className={className}
-        style={style}
-        render={render}
-        {...props}
-      >
-        {children}
-      </ResponsiveDrawerContentShell>
-    )
-  }
-
   return (
-    <ResponsiveSheetContentShell
-      ref={ref}
+    <ResponsiveAdaptedOverlayContent
+      surface={state.resolved.surface}
       edge={state.resolved.edge}
       modal={state.modal}
-      showCloseButton={resolveOverlayShowCloseButton(showCloseButton, "sheet")}
+      ref={ref}
+      showCloseButton={showCloseButton}
       closeIcon={closeIcon}
       componentName="ResponsivePopover"
       innerDataSlot="responsive-popover-inner"
       padUnstructured
-      innerClassName={cn("gap-4", innerClassName)}
+      innerClassName={innerClassName}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
       className={className}
@@ -426,7 +371,7 @@ export function ResponsivePopoverContent({
       {...props}
     >
       {children}
-    </ResponsiveSheetContentShell>
+    </ResponsiveAdaptedOverlayContent>
   )
 }
 
@@ -456,23 +401,15 @@ export function ResponsivePopoverHeader({
 
 export type ResponsivePopoverTitleProps = PopoverPrimitive.Title.Props
 
-export function ResponsivePopoverTitle({
-  className,
-  id,
-  render,
-  ref,
-  ...props
-}: ResponsivePopoverTitleProps) {
+export function ResponsivePopoverTitle(props: ResponsivePopoverTitleProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsivePopoverSurface>()
-  const syncedTitleProps = useSyncedOverlayTitleProps({ render, id, ref })
 
   if (resolved.surface === "popover") {
     return (
-      <PopoverTitle
-        data-surface="popover"
-        className={className}
+      <ResponsiveSyncedOverlayText
+        as={PopoverTitle}
+        surface="popover"
         {...props}
-        {...syncedTitleProps}
       />
     )
   }
@@ -481,10 +418,6 @@ export function ResponsivePopoverTitle({
     <ResponsiveAdaptedOverlayTitle
       surface={resolved.surface}
       edge={resolved.edge}
-      className={className}
-      id={id}
-      render={render}
-      ref={ref}
       {...props}
     />
   )
@@ -493,17 +426,16 @@ export function ResponsivePopoverTitle({
 export type ResponsivePopoverDescriptionProps =
   PopoverPrimitive.Description.Props
 
-export function ResponsivePopoverDescription({
-  className,
-  ...props
-}: ResponsivePopoverDescriptionProps) {
+export function ResponsivePopoverDescription(
+  props: ResponsivePopoverDescriptionProps,
+) {
   const { resolved } = useResponsiveOverlaySurface<ResponsivePopoverSurface>()
 
   if (resolved.surface === "popover") {
     return (
-      <PopoverDescription
-        data-surface="popover"
-        className={className}
+      <ResponsiveSyncedOverlayText
+        as={PopoverDescription}
+        surface="popover"
         {...props}
       />
     )
@@ -513,7 +445,6 @@ export function ResponsivePopoverDescription({
     <ResponsiveAdaptedOverlayDescription
       surface={resolved.surface}
       edge={resolved.edge}
-      className={className}
       {...props}
     />
   )
@@ -544,14 +475,9 @@ export function ResponsivePopoverBody({
   return (
     <ResponsiveOverlayBody
       dataSlot="responsive-popover-body"
-      data-surface={resolved.surface}
-      data-edge={resolved.edge}
-      className={cn(
-        resolved.surface === "drawer"
-          ? "px-4 py-4"
-          : "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
-        className,
-      )}
+      surface={resolved.surface}
+      edge={resolved.edge}
+      className={className}
       {...props}
     />
   )

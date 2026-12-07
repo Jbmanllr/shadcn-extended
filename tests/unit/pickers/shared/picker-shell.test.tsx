@@ -2,6 +2,8 @@ import { createRef } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { withMockedPopoverContent } from "../../../setup/popover-content-mock"
+
 import { Button } from "@/components/ui/button"
 import * as pickerShellModule from "@/components/ui/picker-shell"
 import {
@@ -10,6 +12,7 @@ import {
   PickerClear,
   PickerFooter,
   PickerFormField,
+  PickerNow,
   PickerPreset,
   PickerPresets,
   PickerReset,
@@ -17,13 +20,17 @@ import {
   PickerShellClose,
   PickerShellContent,
   PickerShellDescription,
+  PickerShellFamilyProvider,
   PickerShellHeader,
   PickerShellPanel,
   PickerShellTitle,
   PickerShellTrigger,
+  PickerTriggerButton,
   PickerValue,
   attachPickerFormResetListener,
   canDelegatePartialValidity,
+  isAriaInvalidActive,
+  makeSyntheticOpenDetails,
   resolvePickerFormTarget,
   resolvePickerPresetsLayout,
   resolvePickerRootIdOwner,
@@ -647,7 +654,262 @@ describe("PickerShell & PickerFormField", () => {
     // Split-context exports & dead field removal
     expect(typeof usePickerShellChrome).toBe("function")
     expect("useOptionalPickerShell" in pickerShellModule).toBe(false)
+    expect("usePickerHasOverlayContent" in pickerShellModule).toBe(false)
+    expect("preventPendingInputBlurMouseDown" in pickerShellModule).toBe(false)
     const stateKeyCheck: keyof PickerShellState = "surface"
     expect(stateKeyCheck).toBe("surface")
+  })
+
+  it("sets gap-0 alongside w-auto p-0 on PickerShellContent and omits px-3 override on adapted PickerPreset", async () => {
+    // 1. Adapted PickerPreset keeps WCAG min-h-11 without overriding stock Button px-*
+    const presetHtml = renderToString(
+      <PickerShell<string | null>
+        surface="drawer"
+        edge="bottom"
+        emptyValue={null}
+        defaultValue="09:00"
+      >
+        <PickerPresets>
+          <PickerPreset value="09:00">9 AM</PickerPreset>
+        </PickerPresets>
+      </PickerShell>,
+    )
+    const presetBtn = presetHtml.match(
+      /<button[^>]*data-slot="picker-preset"[^>]*>/,
+    )?.[0]
+    expect(presetBtn).toBeDefined()
+    expect(presetBtn).toContain("min-h-11")
+    expect(presetBtn).not.toMatch(/(?<![:\w-])px-3(?![:\w-])/)
+
+    // 2. PickerShellContent passes gap-0 alongside w-auto p-0 to stock PopoverContent
+    const capturedClassNames: Array<string | undefined> = []
+    vi.resetModules()
+    vi.doMock("@/components/ui/popover", async (importOriginal) => {
+      const actual =
+        await importOriginal<typeof import("@/components/ui/popover")>()
+      return {
+        ...actual,
+        PopoverContent: (
+          props: React.ComponentProps<typeof actual.PopoverContent>,
+        ) => {
+          if (typeof props.className === "string") {
+            capturedClassNames.push(props.className)
+          }
+          return actual.PopoverContent(props)
+        },
+      }
+    })
+    try {
+      const {
+        PickerShell: IsolatedPickerShell,
+        PickerShellContent: IsolatedPickerShellContent,
+      } = await import("@/components/ui/picker-shell")
+      renderToString(
+        <IsolatedPickerShell<string | null>
+          surface="popover"
+          emptyValue={null}
+          defaultValue="09:00"
+          defaultOpen
+        >
+          <IsolatedPickerShellContent>Body</IsolatedPickerShellContent>
+        </IsolatedPickerShell>,
+      )
+      expect(capturedClassNames).toHaveLength(1)
+      expect(capturedClassNames[0]).toContain("gap-0")
+      expect(capturedClassNames[0]).toContain("p-0")
+      expect(capturedClassNames[0]).toContain("w-auto")
+    } finally {
+      vi.doUnmock("@/components/ui/popover")
+      vi.resetModules()
+    }
+  })
+
+  it("propagates PickerShellFamilyProvider metadata across PickerNow, inline chrome, and commit actions, and checks isAriaInvalidActive", () => {
+    expect(isAriaInvalidActive(true)).toBe(true)
+    expect(isAriaInvalidActive("true")).toBe(true)
+    expect(isAriaInvalidActive("grammar")).toBe(true)
+    expect(isAriaInvalidActive("spelling")).toBe(true)
+    expect(isAriaInvalidActive(false)).toBe(false)
+    expect(isAriaInvalidActive("false")).toBe(false)
+    expect(isAriaInvalidActive(undefined)).toBe(false)
+
+    const html = renderToString(
+      <PickerShell<string | null>
+        surface="drawer"
+        edge="bottom"
+        commitMode="staged"
+        emptyValue={null}
+        defaultValue="09:00"
+      >
+        <PickerShellFamilyProvider
+          family={{
+            slotPrefix: "demo-picker",
+            partAttrName: "data-demo-picker-part",
+            labels: {
+              now: "Right now",
+              apply: "Save",
+              clear: "Empty",
+              cancel: "Dismiss",
+            },
+          }}
+        >
+          <PickerShellPanel>
+            <PickerShellHeader>
+              <PickerShellTitle>Heading</PickerShellTitle>
+              <PickerShellDescription>Helper</PickerShellDescription>
+            </PickerShellHeader>
+            <PickerNow />
+            <PickerNow
+              render={<span data-kind="non-button" />}
+              nativeButton={false}
+            />
+            <PickerFooter>
+              <PickerCancel />
+              <PickerClear />
+              <PickerApply />
+            </PickerFooter>
+          </PickerShellPanel>
+        </PickerShellFamilyProvider>
+      </PickerShell>,
+    )
+
+    expect(html).toContain('data-slot="demo-picker-panel"')
+    expect(html).toContain('data-slot="demo-picker-header"')
+    expect(html).toContain('data-demo-picker-part="title"')
+    expect(html).toContain('data-demo-picker-part="description"')
+    const nowBtn = html.match(
+      /<button[^>]*data-slot="demo-picker-now"[^>]*>/,
+    )?.[0]
+    expect(nowBtn).toContain('type="button"')
+    expect(nowBtn).toContain("min-h-11")
+    expect(nowBtn).not.toMatch(/(?<![:\w-])px-3(?![:\w-])/)
+    expect(nowBtn).toContain('data-selection-commit-discard-input=""')
+    const spanNow = html.match(/<span[^>]*data-kind="non-button"[^>]*>/)?.[0]
+    expect(spanNow).toBeDefined()
+    expect(spanNow).not.toContain("type=")
+    expect(html).toContain("Right now")
+    expect(html).toContain("Save")
+    expect(html).toContain("Empty")
+    expect(html).toContain("Dismiss")
+  })
+
+  it("populates full Base UI PopoverRootChangeEventDetails fields in makeSyntheticOpenDetails with Event fallback", () => {
+    const details = makeSyntheticOpenDetails()
+
+    expect(details.reason).toBe("none")
+    expect(details.event).toBeInstanceOf(Event)
+    expect(details.event.type).toBe("none")
+    expect(Object.hasOwn(details, "trigger")).toBe(true)
+    expect(details.trigger).toBeUndefined()
+    expect(details.isCanceled).toBe(false)
+    details.cancel()
+    expect(details.isCanceled).toBe(true)
+    expect(details.isPropagationAllowed).toBe(false)
+    details.allowPropagation()
+    expect(details.isPropagationAllowed).toBe(true)
+    expect(typeof details.preventUnmountOnClose).toBe("function")
+    expect(() => details.preventUnmountOnClose()).not.toThrow()
+
+    vi.stubGlobal("Event", undefined)
+    try {
+      const fallbackDetails = makeSyntheticOpenDetails()
+      expect(fallbackDetails.event).toEqual({ type: "none" })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("preserves Base UI function-form className on PickerTriggerButton and PickerShellContent without cn() silent drop", async () => {
+    const triggerStates: Array<{ open: boolean; disabled: boolean }> = []
+    // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity
+    const triggerClassName = (state: {
+      readonly open: boolean
+      readonly disabled: boolean
+    }) => {
+      triggerStates.push({ open: state.open, disabled: state.disabled })
+      return state.disabled ? "tracking-widest" : "tracking-tight"
+    }
+    const triggerHtml = renderToString(
+      <PickerShell<string | null>
+        surface="popover"
+        emptyValue={null}
+        defaultValue="09:00"
+        defaultOpen
+      >
+        <PickerTriggerButton disabled className={triggerClassName}>
+          Pick
+        </PickerTriggerButton>
+      </PickerShell>,
+    )
+    expect(triggerStates.length).toBeGreaterThan(0)
+    expect(triggerStates[0]).toEqual({ open: false, disabled: true })
+    expect(triggerHtml).toContain("justify-start")
+    expect(triggerHtml).toContain("tabular-nums")
+    expect(triggerHtml).toContain("tracking-widest")
+
+    await withMockedPopoverContent(async ({ renderedPopups, capturedRefs }) => {
+      const {
+        PickerShell: IsolatedShell,
+        PickerShellContent: IsolatedContent,
+      } = await import("@/components/ui/picker-shell")
+      const contentRef = createRef<HTMLDivElement>()
+      const elRef = createRef<HTMLElement>()
+      renderToString(
+        <IsolatedShell<string | null>
+          surface="popover"
+          emptyValue={null}
+          defaultValue="09:00"
+          defaultOpen
+        >
+          <IsolatedContent
+            className={(state) =>
+              state.open && state.side === "bottom" ? "p-4 popup-fn-open" : ""
+            }
+          >
+            Body
+          </IsolatedContent>
+          <IsolatedContent
+            ref={contentRef}
+            render={<section ref={elRef} className="tracking-wide" />}
+            className={(state) => (state.open ? "italic" : "")}
+          >
+            Body
+          </IsolatedContent>
+          <IsolatedContent
+            render={(renderProps, state) => (
+              <article {...renderProps} data-align={state.align} />
+            )}
+            className={(state) => (state.open ? "underline" : "")}
+          >
+            Body
+          </IsolatedContent>
+        </IsolatedShell>,
+      )
+      expect(renderedPopups).toHaveLength(3)
+      expect(renderedPopups[0]).toContain("popup-fn-open")
+      expect(renderedPopups[0]).toContain("p-4")
+      expect(renderedPopups[0]).not.toMatch(/(?:^|[\s"])p-0(?=$|[\s"])/)
+      expect(renderedPopups[1]).toContain("<section")
+      expect(renderedPopups[1]).toContain("italic")
+      expect(renderedPopups[1]).toContain("tracking-wide")
+
+      const capturedSectionRef = capturedRefs[1]
+      expect(typeof capturedSectionRef).toBe("function")
+      const fakeSection = { tagName: "SECTION" } as unknown as HTMLDivElement
+      if (typeof capturedSectionRef === "function") {
+        capturedSectionRef(fakeSection)
+      }
+      expect(elRef.current).toBe(fakeSection)
+      expect(contentRef.current).toBe(fakeSection)
+      if (typeof capturedSectionRef === "function") {
+        capturedSectionRef(null)
+      }
+      expect(elRef.current).toBeNull()
+      expect(contentRef.current).toBeNull()
+
+      expect(renderedPopups[2]).toContain("<article")
+      expect(renderedPopups[2]).toContain("underline")
+      expect(renderedPopups[2]).toContain('data-align="start"')
+    })
   })
 })

@@ -3,10 +3,10 @@
   "type": "registry:component",
   "title": "Time Picker Demo",
   "description": "Runnable TimePicker demo showcasing Columns Popover, 2D Slots inline TimePickerPanel, and tolerant external Input with native HTML form submit/reset.",
-  "dependencies": ["lucide-react"],
+  "dependencies": ["@shadcn-extended/time@^0.1.0", "lucide-react"],
   "registryDependencies": [
     "button",
-    "Jbmanllr/shadcn-extended/time-grid",
+    "field",
     "Jbmanllr/shadcn-extended/time-picker"
   ],
   "files": [

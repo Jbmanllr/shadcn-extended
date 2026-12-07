@@ -246,7 +246,7 @@ export function resolveScrollContainer(
   return input
 }
 
-export function resolveElementInput<T extends Element>(
+function resolveElementInput<T extends Element>(
   input: T | ScrollElementRef<T> | null | undefined,
 ): T | null {
   if (input === null || input === undefined) {

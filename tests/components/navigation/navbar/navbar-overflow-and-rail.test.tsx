@@ -671,4 +671,61 @@ describe("Navbar overflow & collapsed rail", () => {
 
     assertNoHorizontalLinkOverlap(s11BottomNavbar)
   })
+
+  it("preserves square host <Button size='icon-sm'> inside density NavbarActions and spans full viewport height on vertical overlay chrome='full' Navigation Rails", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    const { unmount } = await render(
+      <>
+        <Navbar edge="top" density="md" aria-label="Density bar">
+          <NavbarContent>
+            <NavbarBrand>Acme</NavbarBrand>
+            <NavbarActions>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                data-testid="density-icon-btn"
+                aria-label="Settings"
+              >
+                <svg width="16" height="16" aria-hidden="true" />
+              </Button>
+            </NavbarActions>
+          </NavbarContent>
+        </Navbar>
+
+        <Navbar
+          edge="left"
+          flow="overlay"
+          chrome="full"
+          aria-label="Overlay full rail"
+        >
+          <NavbarContent data-testid="overlay-full-rail-content">
+            <NavbarBrand>Rail</NavbarBrand>
+          </NavbarContent>
+        </Navbar>
+      </>,
+    )
+    await nextFrames(3)
+
+    // Square stock <Button size="icon-sm"> stays 28x28 with 0 horizontal padding under density="md"
+    const iconBtn = page
+      .getByTestId("density-icon-btn")
+      .element() as HTMLElement
+    const btnRect = iconBtn.getBoundingClientRect()
+    const btnStyle = getComputedStyle(iconBtn)
+    expect(Math.round(btnRect.width)).toBe(28)
+    expect(Math.round(btnRect.height)).toBe(28)
+    expect(parsePx(btnStyle.paddingLeft)).toBe(0)
+    expect(parsePx(btnStyle.paddingRight)).toBe(0)
+
+    // Vertical overlay chrome="full" spans the viewport height instead of collapsing to content height
+    const railContent = page
+      .getByTestId("overlay-full-rail-content")
+      .element() as HTMLElement
+    expect(Math.round(railContent.getBoundingClientRect().height)).toBe(
+      window.innerHeight,
+    )
+
+    await unmount()
+  })
 })

@@ -15,7 +15,7 @@ import { cn } from "cn"
 import { ListFilterIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ActionSheetDrilldownProvider } from "@/components/ui/responsive-action-sheet"
+import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
 import {
   ResponsiveFiltersContentMetaContext,
   ResponsiveFiltersTitlePresenceContext,
@@ -34,6 +34,7 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
+  useResponsiveOverlayActions,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
@@ -149,7 +150,7 @@ export function ResponsiveFiltersCount({
       variant={variant}
       data-filters-part="count"
       data-scope={scope}
-      className={cn("rounded-sm font-normal tabular-nums", className)}
+      className={cn("tabular-nums", className)}
       {...props}
     >
       {format ? (
@@ -217,8 +218,8 @@ export function ResponsiveFiltersTrigger({
     selectTriggerSnapshot,
     areTriggerSnapshotsEqual,
   )
-  const overlayContext = useResponsiveOverlay<ResponsiveFiltersSurface>()
-  const { setTriggerElement } = overlayContext.actions
+  const { actions: overlayActions } = useResponsiveOverlayActions()
+  const { setTriggerElement } = overlayActions
 
   const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
     setTriggerElement,
@@ -373,8 +374,19 @@ export function ResponsiveFiltersContent({
     [resolvedShowCloseButton],
   )
 
-  const barAriaLabel =
-    ariaLabelProp ?? (ariaLabelledByProp !== undefined ? undefined : "Filters")
+  const fallbackAriaLabel =
+    ariaLabelProp ??
+    (ariaLabelledByProp !== undefined || (surface !== "bar" && hasTitle)
+      ? undefined
+      : "Filters")
+  const contentAriaProps = {
+    ...(fallbackAriaLabel !== undefined
+      ? { "aria-label": fallbackAriaLabel }
+      : {}),
+    ...(ariaLabelledByProp !== undefined
+      ? { "aria-labelledby": ariaLabelledByProp }
+      : {}),
+  }
 
   if (surface === "bar") {
     return (
@@ -382,12 +394,7 @@ export function ResponsiveFiltersContent({
         <div
           ref={ref}
           role="group"
-          {...(barAriaLabel !== undefined
-            ? { "aria-label": barAriaLabel }
-            : {})}
-          {...(ariaLabelledByProp !== undefined
-            ? { "aria-labelledby": ariaLabelledByProp }
-            : {})}
+          {...contentAriaProps}
           data-slot="responsive-filters-content"
           data-filters-content=""
           data-surface="bar"
@@ -399,18 +406,6 @@ export function ResponsiveFiltersContent({
         </div>
       </ResponsiveFiltersContentMetaContext>
     )
-  }
-
-  const adaptedFallbackAriaLabel =
-    ariaLabelProp ??
-    (ariaLabelledByProp !== undefined || hasTitle ? undefined : "Filters")
-  const adaptedAriaProps = {
-    ...(adaptedFallbackAriaLabel !== undefined
-      ? { "aria-label": adaptedFallbackAriaLabel }
-      : {}),
-    ...(ariaLabelledByProp !== undefined
-      ? { "aria-labelledby": ariaLabelledByProp }
-      : {}),
   }
 
   if (surface === "drawer") {
@@ -429,7 +424,7 @@ export function ResponsiveFiltersContent({
           warnMissingAccessibleName={false}
           innerDataSlot="responsive-filters-inner"
           innerClassName={innerClassName}
-          {...adaptedAriaProps}
+          {...contentAriaProps}
           data-filters-content=""
           data-mode={mode}
           className={cn("gap-0 overflow-hidden p-0", className)}
@@ -465,13 +460,13 @@ export function ResponsiveFiltersContent({
         warnMissingAccessibleName={false}
         innerDataSlot="responsive-filters-inner"
         innerClassName={innerClassName}
-        {...adaptedAriaProps}
+        {...contentAriaProps}
         data-filters-content=""
         data-mode={mode}
         className={cn("gap-0 overflow-hidden p-0", className)}
         {...props}
       >
-        <ActionSheetDrilldownProvider
+        <DrilldownProvider
           controlledSectionId={activeFacet}
           onRootSectionChange={internal.handleSheetRootSectionChange}
           controller={internal.drilldownController}
@@ -486,7 +481,7 @@ export function ResponsiveFiltersContent({
           >
             {children}
           </ResponsivePickerFrame>
-        </ActionSheetDrilldownProvider>
+        </DrilldownProvider>
       </ResponsiveSheetContentShell>
     </ResponsiveFiltersContentMetaContext>
   )
@@ -537,13 +532,12 @@ export function ResponsiveFiltersHeader({
     <ResponsiveAdaptedOverlayHeader
       surface={surface}
       edge={edge}
+      clearCloseButton={contentMeta.showCloseButton}
       data-filters-part="header"
-      data-has-close={contentMeta.showCloseButton ? "" : undefined}
       className={cn(
         "border-b border-border",
-        contentMeta.showCloseButton && "pe-12",
         surface === "drawer" &&
-          "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left",
+          "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-start",
         className,
       )}
       {...props}
@@ -700,27 +694,6 @@ export interface ResponsiveFiltersItemProps<
   readonly children: ReactNode
 }
 
-interface ItemSurfaceSnapshot {
-  readonly surface: ResponsiveFiltersSurface
-  readonly edge: EdgeDirection | undefined
-}
-
-function areItemSurfaceSnapshotsEqual(
-  a: ItemSurfaceSnapshot,
-  b: ItemSurfaceSnapshot,
-): boolean {
-  return a.surface === b.surface && a.edge === b.edge
-}
-
-function selectItemSurfaceSnapshot(
-  state: ResponsiveFiltersState,
-): ItemSurfaceSnapshot {
-  return {
-    surface: state.surface,
-    edge: state.edge,
-  }
-}
-
 export function ResponsiveFiltersItem<
   TFilters extends FilterRecord = FilterRecord,
   K extends Extract<keyof TFilters, string> = Extract<keyof TFilters, string>,
@@ -737,8 +710,8 @@ export function ResponsiveFiltersItem<
   children,
 }: ResponsiveFiltersItemProps<TFilters, K>) {
   const { surface, edge } = useResponsiveFiltersSelector(
-    selectItemSurfaceSnapshot,
-    areItemSurfaceSnapshotsEqual,
+    selectSurfaceEdge,
+    areSurfaceEdgeSnapshotsEqual,
   )
   const { HubFacetShell } = useResponsiveFiltersMeta<TFilters>()
   const sliceOptions = useMemo(

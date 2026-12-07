@@ -385,7 +385,7 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
 
       await uncontrolledView.unmount()
 
-      // 2. Controlled inputValue: receives post-exit input-clear notification and clears controlled state.
+      // 2. Controlled inputValue: preserves controlled query on adapted close (matches Native Surface "combobox").
       cancelClearRef.current = false
       log.length = 0
       const controlledView = await render(<ControlledPostExitHarness />)
@@ -416,14 +416,16 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
       await expect
         .poll(() => log.includes("controlled-complete:false"))
         .toBe(true)
-      expect(log).toContain("controlled-input::input-clear:false")
+      expect(log.some((entry) => entry.startsWith("controlled-input:"))).toBe(
+        false,
+      )
       await expect
         .poll(
           () =>
             controlledView.getByTestId("controlled-query").element()
               .textContent,
         )
-        .toBe("")
+        .toBe("as")
 
       await controlledView.unmount()
     }

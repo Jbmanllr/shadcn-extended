@@ -70,8 +70,10 @@ function useStableValue<T>(
 
   if (!isEqual(stableValue, value)) {
     const nextValue = normalize(value)
-    setStableValue(nextValue)
-    return nextValue
+    if (!isEqual(stableValue, nextValue)) {
+      setStableValue(nextValue)
+      return nextValue
+    }
   }
 
   return stableValue

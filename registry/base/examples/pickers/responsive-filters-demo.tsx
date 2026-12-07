@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import {
   CheckCircle2Icon,
   CircleDashedIcon,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Field, FieldTitle } from "@/components/ui/field"
 import {
   ResponsiveFacetedFilter,
   ResponsiveFacetedFilterContent,
@@ -81,17 +82,20 @@ const SCORE_THRESHOLDS = [50, 80, 95] as const
 
 function MinScoreFilterSlice() {
   const { state, actions, meta } = useResponsiveFilterSlice<number | null>()
+  const labelId = useId()
   const isAdapted = meta.activeSurface !== "native"
+  const isDrawer = meta.activeSurface === "drawer"
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <Field orientation="horizontal" className="w-auto flex-wrap">
       {!isAdapted ? (
-        <span className="text-xs font-medium text-muted-foreground">
+        <FieldTitle id={labelId} className="flex-none">
           Min score
-        </span>
+        </FieldTitle>
       ) : null}
       <ToggleGroup
-        aria-label="Minimum quality score"
+        aria-label={isAdapted ? "Minimum quality score" : undefined}
+        aria-labelledby={!isAdapted ? labelId : undefined}
         variant="outline"
         size={isAdapted ? "lg" : "sm"}
         className="max-w-full flex-wrap"
@@ -108,13 +112,17 @@ function MinScoreFilterSlice() {
           <ToggleGroupItem
             key={threshold}
             value={String(threshold)}
-            className={isAdapted ? "min-h-11 min-w-11" : undefined}
+            className={
+              isDrawer
+                ? "min-h-11 min-w-11"
+                : "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
+            }
           >
             {`${threshold}+`}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-    </div>
+    </Field>
   )
 }
 

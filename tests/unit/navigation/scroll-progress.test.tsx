@@ -63,6 +63,69 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(buttonRingHtml).not.toContain("aria-valuenow")
     expect(buttonRingHtml).not.toContain('aria-label="Reading progress"')
 
+    // Direct `onClick` or `interactive` without `render` renders a native keyboard-accessible stock <Button>
+    const directOnClickRingHtml = renderToString(
+      <ScrollProgressRing onClick={() => {}} aria-label="Back to top">
+        Top
+      </ScrollProgressRing>,
+    )
+    const directOnClickRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        directOnClickRingHtml,
+      )?.[0]
+    const directOnClickClasses =
+      /class="([^"]*)"/.exec(directOnClickRoot ?? "")?.[1]?.split(/\s+/) ?? []
+    expect(directOnClickRoot).toBeDefined()
+    expect(directOnClickRoot).toContain('type="button"')
+    expect(directOnClickClasses).toContain("group/button")
+    expect(directOnClickClasses).toContain("cursor-pointer")
+    expect(directOnClickClasses).not.toContain("pointer-events-none")
+    expect(directOnClickRoot).toContain('aria-label="Back to top"')
+    expect(directOnClickRoot).not.toContain('role="progressbar"')
+
+    const directInteractiveRingHtml = renderToString(
+      <ScrollProgressRing interactive aria-label="Jump up">
+        Up
+      </ScrollProgressRing>,
+    )
+    const directInteractiveRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        directInteractiveRingHtml,
+      )?.[0]
+    expect(directInteractiveRoot).toBeDefined()
+    expect(directInteractiveRoot).toContain('type="button"')
+    expect(directInteractiveRoot).toContain("group/button")
+    expect(directInteractiveRoot).not.toContain('role="progressbar"')
+
+    // Stock <Button /> in `render` is recognized as interactive even when onClick is omitted
+    const bareStockButtonRingHtml = renderToString(
+      <ScrollProgressRing
+        render={<Button variant="outline" />}
+        aria-label="Back to top bare"
+      >
+        Top
+      </ScrollProgressRing>,
+    )
+    const bareStockButtonRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        bareStockButtonRingHtml,
+      )?.[0]
+    const bareStockButtonClasses =
+      /class="([^"]*)"/.exec(bareStockButtonRoot ?? "")?.[1]?.split(/\s+/) ?? []
+    expect(bareStockButtonRoot).toBeDefined()
+    expect(bareStockButtonClasses).toContain("cursor-pointer")
+    expect(bareStockButtonClasses).not.toContain("pointer-events-none")
+    expect(bareStockButtonRoot).not.toContain('role="progressbar"')
+
+    // Fixed/sticky bars and corner rings use z-40 (staying beneath z-50 stock overlays)
+    expect(progressRingHtml).toContain("z-40")
+    expect(progressRingHtml).not.toContain("z-50")
+    const fixedBarHtml = renderToString(
+      <ScrollProgressBar edge="top" position="fixed" />,
+    )
+    expect(fixedBarHtml).toContain("z-40")
+    expect(fixedBarHtml).not.toContain("z-50")
+
     // Wrapped <Button /> + onClick drops role="progressbar" and standalone pointer-events-none
     const wrappedButtonRingHtml = renderToString(
       <ScrollProgressRing
@@ -272,6 +335,52 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(formattedValueHtml).not.toContain("aria-hidden")
   })
 
+  it("marks ScrollProgressRing centered children wrapper aria-hidden only on explicitly named interactive rings", () => {
+    const namedByLabelHtml = renderToString(
+      <ScrollProgressRing onClick={() => {}} aria-label="Back to top direct">
+        <ScrollProgressValue />
+      </ScrollProgressRing>,
+    )
+    const namedByLabelWrapper =
+      /<span [^>]*class="relative z-10 inline-flex items-center justify-center"[^>]*>/.exec(
+        namedByLabelHtml,
+      )?.[0] ?? ""
+    expect(namedByLabelWrapper).toContain('aria-hidden="true"')
+
+    const namedByLabelledByHtml = renderToString(
+      <ScrollProgressRing onClick={() => {}} aria-labelledby="top-heading">
+        <ScrollProgressValue />
+      </ScrollProgressRing>,
+    )
+    const namedByLabelledByWrapper =
+      /<span [^>]*class="relative z-10 inline-flex items-center justify-center"[^>]*>/.exec(
+        namedByLabelledByHtml,
+      )?.[0] ?? ""
+    expect(namedByLabelledByWrapper).toContain('aria-hidden="true"')
+
+    const unnamedInteractiveHtml = renderToString(
+      <ScrollProgressRing onClick={() => {}}>Back to top</ScrollProgressRing>,
+    )
+    const unnamedWrapper =
+      /<span [^>]*class="relative z-10 inline-flex items-center justify-center"[^>]*>/.exec(
+        unnamedInteractiveHtml,
+      )?.[0] ?? ""
+    expect(unnamedWrapper).not.toBe("")
+    expect(unnamedWrapper).not.toContain("aria-hidden")
+
+    const passiveNamedHtml = renderToString(
+      <ScrollProgressRing aria-label="Article progress">
+        <span>40%</span>
+      </ScrollProgressRing>,
+    )
+    const passiveWrapper =
+      /<span [^>]*class="relative z-10 inline-flex items-center justify-center"[^>]*>/.exec(
+        passiveNamedHtml,
+      )?.[0] ?? ""
+    expect(passiveWrapper).not.toBe("")
+    expect(passiveWrapper).not.toContain("aria-hidden")
+  })
+
   it("renders ScrollProgressSegments with clamped segment count across horizontal and vertical edges", () => {
     const html = renderToString(
       <ScrollProgressSegments edge="left" segments={4} position="static" />,
@@ -302,9 +411,13 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(html).toContain('data-slot="scroll-progress-ring"')
     expect(html).toContain('data-slot="scroll-progress-segments"')
     expect(html).toContain('data-slot="scroll-progress-value"')
+    const backToTopBtn =
+      /<button [^>]*aria-label="Scroll preview to top"[^>]*>/.exec(html)?.[0]
+    expect(backToTopBtn).toBeDefined()
+    expect(backToTopBtn).toContain("group/button")
   })
 
-  it("isolates scroll-progress strictly to use-scroll-state with zero navbar, overlay, or icon-library coupling", () => {
+  it("isolates scroll-progress strictly to button + use-scroll-state with zero navbar, overlay, or icon-library coupling", () => {
     const itemsByName = getAssembledRegistryMap()
 
     const graph = resolveTransitiveRegistryGraph(
@@ -313,7 +426,10 @@ describe("ScrollProgress SSR & capability isolation", () => {
       ROOT_DIR,
     )
     expect(graph.found).toBe(true)
-    expect(Array.from(graph.registryDependencies)).toEqual(["use-scroll-state"])
+    expect(Array.from(graph.registryDependencies).sort()).toEqual([
+      "button",
+      "use-scroll-state",
+    ])
     const externalDeps = Array.from(graph.transitiveDependencies).filter(
       (dep) => !dep.startsWith("@/"),
     )

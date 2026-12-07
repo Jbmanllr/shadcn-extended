@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  cloneElement,
   isValidElement,
+  use,
   useCallback,
   useEffect,
   useId,
@@ -9,8 +11,13 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
+  type Context,
+  type ReactElement,
+  type ReactNode,
   type Ref,
 } from "react"
+import { createPortal } from "react-dom"
 
 /**
  * SSR-safe `useLayoutEffect` that falls back to `useEffect` in non-DOM
@@ -209,6 +216,38 @@ export function useSyncedRenderElementId<
   }
 }
 
+/**
+ * Wraps a Base UI element-form or function-form `render` prop so it keeps
+ * receiving `fallbackId` whenever a mounted DOM `id` override diverges
+ * (`syncedId !== fallbackId`), preventing sticky `id` feedback loops across
+ * custom renderers (`Coding Standards` §4).
+ */
+export function useSyncedFallbackRender<TRender>(
+  render: TRender,
+  fallbackId: string,
+  syncedId: string,
+): TRender {
+  return useMemo<TRender>(() => {
+    if (syncedId === fallbackId) {
+      return render
+    }
+    if (typeof render === "function") {
+      return ((renderProps: Record<string, unknown>, state: unknown) =>
+        (render as (p: Record<string, unknown>, s: unknown) => ReactNode)(
+          { ...renderProps, id: fallbackId },
+          state,
+        )) as TRender
+    }
+    if (isValidElement(render)) {
+      return cloneElement(
+        render as ReactElement<{ readonly id?: string | undefined }>,
+        { id: fallbackId },
+      ) as TRender
+    }
+    return render
+  }, [fallbackId, render, syncedId])
+}
+
 export interface TitleRegistryResult {
   /** Ordered deduplicated list of registered explicit title element IDs. */
   readonly titleIds: readonly string[]
@@ -273,5 +312,218 @@ export function useTitleRegistry(): TitleRegistryResult {
     titleId: titleIds[0] ?? null,
     hasMountedTitle: entries.length > 0,
     registerTitle,
+  }
+}
+
+/**
+ * Renders `content` into an optional host portal slot when `needsSlotPortal` is
+ * `true`. Returns `content` directly during SSR or when no slot host is active,
+ * and returns `null` on client Pass 1 before `targetSlot` mounts so callers
+ * avoid an inline-mount -> portal-remount flicker.
+ */
+export function renderInOptionalSlot(
+  content: ReactNode,
+  needsSlotPortal: boolean,
+  targetSlot: Element | DocumentFragment | null | undefined,
+): ReactNode {
+  if (!needsSlotPortal) {
+    return content
+  }
+  if (targetSlot !== null && targetSlot !== undefined) {
+    return createPortal(content, targetSlot)
+  }
+  return typeof document === "undefined" ? content : null
+}
+
+export interface SlotRegistrationCounterResult {
+  readonly count: number
+  readonly register: () => () => void
+}
+
+/**
+ * Reference-counted slot registration helper with a referentially stable
+ * `register` callback and idempotent cleanup functions safe under StrictMode
+ * and concurrent slot handovers.
+ */
+export function useSlotRegistrationCounter(): SlotRegistrationCounterResult {
+  const [count, setCount] = useState(0)
+  const register = useCallback(() => {
+    setCount((prev) => prev + 1)
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      setCount((prev) => Math.max(0, prev - 1))
+    }
+  }, [])
+  return { count, register }
+}
+
+/**
+ * Reads a nullable React context via React 19 `use()` and throws a clear
+ * diagnostic error naming `componentName` (and optional provider name) when
+ * rendered outside its provider.
+ */
+export function useRequiredContext<T>(
+  context: Context<T | null>,
+  componentName: string,
+  providerName?: string,
+): T {
+  const value = use(context)
+  if (value === null) {
+    const owner =
+      providerName ??
+      (typeof context.displayName === "string" && context.displayName.length > 0
+        ? context.displayName
+        : "its required provider")
+    throw new Error(`${componentName} must be used within ${owner}.`)
+  }
+  return value
+}
+
+interface CachedSelectorEntry<TSnapshot, TSelected> {
+  initialized: boolean
+  snapshot: TSnapshot | undefined
+  selector: ((snapshot: TSnapshot) => TSelected) | undefined
+  selected: TSelected | undefined
+}
+
+function selectCachedSnapshot<TSnapshot, TSelected>(
+  cache: CachedSelectorEntry<TSnapshot, TSelected>,
+  nextSnapshot: TSnapshot,
+  selector: (snapshot: TSnapshot) => TSelected,
+  isEqual: (a: TSelected, b: TSelected) => boolean,
+): TSelected {
+  if (
+    cache.initialized &&
+    Object.is(cache.snapshot, nextSnapshot) &&
+    Object.is(cache.selector, selector)
+  ) {
+    return cache.selected as TSelected
+  }
+  const nextSelected = selector(nextSnapshot)
+  if (cache.initialized && isEqual(cache.selected as TSelected, nextSelected)) {
+    cache.snapshot = nextSnapshot
+    cache.selector = selector
+    return cache.selected as TSelected
+  }
+  cache.initialized = true
+  cache.snapshot = nextSnapshot
+  cache.selector = selector
+  cache.selected = nextSelected
+  return nextSelected
+}
+
+/**
+ * Subscribes to a selected slice of an external store via
+ * `useSyncExternalStore` with separate ref-backed client and server caches.
+ * Changing `selector` or `isEqual` identity never resets the cache: it
+ * recomputes against the new selector closure (so updated props take effect
+ * even when snapshot identity is unchanged) and preserves the prior selected
+ * reference whenever `isEqual(prevSelected, nextSelected)` returns `true`.
+ */
+export function useCachedStoreSelector<TSnapshot, TSelected>(
+  subscribe: (listener: () => void) => () => void,
+  getSnapshot: () => TSnapshot,
+  getServerSnapshot: () => TSnapshot,
+  selector: (snapshot: TSnapshot) => TSelected,
+  isEqual: (a: TSelected, b: TSelected) => boolean = Object.is,
+): TSelected {
+  const clientCacheRef = useRef<CachedSelectorEntry<TSnapshot, TSelected>>({
+    initialized: false,
+    snapshot: undefined,
+    selector: undefined,
+    selected: undefined,
+  })
+  const serverCacheRef = useRef<CachedSelectorEntry<TSnapshot, TSelected>>({
+    initialized: false,
+    snapshot: undefined,
+    selector: undefined,
+    selected: undefined,
+  })
+
+  const getCachedClientSnapshot = useCallback(
+    () =>
+      selectCachedSnapshot(
+        clientCacheRef.current,
+        getSnapshot(),
+        selector,
+        isEqual,
+      ),
+    [getSnapshot, isEqual, selector],
+  )
+
+  const getCachedServerSnapshot = useCallback(
+    () =>
+      selectCachedSnapshot(
+        serverCacheRef.current,
+        getServerSnapshot(),
+        selector,
+        isEqual,
+      ),
+    [getServerSnapshot, isEqual, selector],
+  )
+
+  return useSyncExternalStore(
+    subscribe,
+    getCachedClientSnapshot,
+    getCachedServerSnapshot,
+  )
+}
+
+/**
+ * Schedules `callback` after two `requestAnimationFrame` ticks (or after the
+ * first tick when `shouldStopAfterFirstFrame?.()` returns `true`), allowing
+ * React 19 `startTransition` updates to settle without `setTimeout` polling.
+ * Falls back to `queueMicrotask` when `requestAnimationFrame` is unavailable.
+ * Returns a cancellation function that clears any queued frame or microtask.
+ */
+export function scheduleDoubleAnimationFrame(
+  callback: () => void,
+  shouldStopAfterFirstFrame?: () => boolean,
+): () => void {
+  let cancelled = false
+  let firstFrameId: number | null = null
+  let secondFrameId: number | null = null
+
+  if (typeof requestAnimationFrame === "function") {
+    firstFrameId = requestAnimationFrame(() => {
+      firstFrameId = null
+      if (cancelled) {
+        return
+      }
+      if (shouldStopAfterFirstFrame?.()) {
+        callback()
+        return
+      }
+      secondFrameId = requestAnimationFrame(() => {
+        secondFrameId = null
+        if (!cancelled) {
+          callback()
+        }
+      })
+    })
+  } else {
+    queueMicrotask(() => {
+      if (!cancelled) {
+        callback()
+      }
+    })
+  }
+
+  return () => {
+    cancelled = true
+    if (typeof cancelAnimationFrame === "function") {
+      if (firstFrameId !== null) {
+        cancelAnimationFrame(firstFrameId)
+      }
+      if (secondFrameId !== null) {
+        cancelAnimationFrame(secondFrameId)
+      }
+    }
+    firstFrameId = null
+    secondFrameId = null
   }
 }

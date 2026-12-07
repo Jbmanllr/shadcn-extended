@@ -16,7 +16,6 @@ import {
   normalizeRetractOption,
   normalizeThresholdConfig,
   readClampedPosition,
-  resolveElementInput,
   resolveScrollContainer,
   subscribeContainerDiscrete,
   subscribeContainerProgress,
@@ -165,6 +164,8 @@ function buildKeyedRecord<V>(
   return record
 }
 
+type NormalizedCssVarsConfig = ReturnType<typeof normalizeCssVarsConfig>
+
 function normalizedThresholdEqual(
   a: NormalizedThreshold | null,
   b: NormalizedThreshold | null,
@@ -173,6 +174,43 @@ function normalizedThresholdEqual(
     return true
   }
   return a !== null && b !== null && a.enter === b.enter && a.exit === b.exit
+}
+
+function normalizedRetractEqual(
+  a: NormalizedRetract | null,
+  b: NormalizedRetract | null,
+): boolean {
+  if (a === b) {
+    return true
+  }
+  return (
+    a !== null &&
+    b !== null &&
+    a.threshold === b.threshold &&
+    a.revealAtTop === b.revealAtTop &&
+    a.hideDelta === b.hideDelta &&
+    a.showDelta === b.showDelta &&
+    a.minVelocity === b.minVelocity &&
+    a.showOnScrollUp === b.showOnScrollUp
+  )
+}
+
+function normalizedCssVarsEqual(
+  a: NormalizedCssVarsConfig,
+  b: NormalizedCssVarsConfig,
+): boolean {
+  if (a === b) {
+    return true
+  }
+  return (
+    a !== null &&
+    b !== null &&
+    a.element === b.element &&
+    a.yProp === b.yProp &&
+    a.progressProp === b.progressProp &&
+    a.writeY === b.writeY &&
+    a.writeProgress === b.writeProgress
+  )
 }
 
 function namedThresholdsEqual(
@@ -206,24 +244,7 @@ class ScrollStateControllerImpl<
   private isSyncing = false
   private enabled = true
   private hasSyncedOnce = false
-  private lastRawOptions: {
-    readonly enabled: boolean
-    readonly resolvedContainer: ResolvedScrollContainer | null
-    readonly threshold: ScrollPrimaryThresholdOption | undefined
-    readonly thresholds:
-      Readonly<Record<string, ScrollThresholdConfig>> | undefined
-    readonly landmarks:
-      Readonly<Record<string, ScrollLandmarkInput>> | undefined
-    readonly trackDirection: boolean | undefined
-    readonly directionDeadband: number | undefined
-    readonly retract: ScrollRetractOption | undefined
-    readonly locked: boolean | undefined
-    readonly rangeStart: number | undefined
-    readonly rangeEnd: number | undefined
-    readonly cssVars: ScrollCssVarsConfig | undefined
-    readonly cssVarsElement: HTMLElement | null
-    readonly onProgress: ((metrics: ScrollMetrics) => void) | undefined
-  } | null = null
+  private activeCssVars: NormalizedCssVarsConfig = null
 
   private primaryThreshold: NormalizedThreshold | null =
     DEFAULT_PRIMARY_THRESHOLD
@@ -234,6 +255,8 @@ class ScrollStateControllerImpl<
   private directionDeadband = DEFAULT_DIRECTION_DEADBAND
   private retractConfig: NormalizedRetract | null = null
   private locked = false
+  private rangeStart: number | undefined = undefined
+  private rangeEnd: number | undefined = undefined
   private rangeConfig: ScrollRange | undefined = undefined
   private onProgressCallback: ((metrics: ScrollMetrics) => void) | undefined =
     undefined
@@ -321,52 +344,42 @@ class ScrollStateControllerImpl<
     const resolvedContainer = enabled
       ? resolveScrollContainer(options.container)
       : null
-    const cssVarsEl = resolveElementInput(options.cssVars?.element)
+    const nextPrimaryThreshold = normalizePrimaryThreshold(options.threshold)
+    const nextTrackDirection = options.trackDirection === true
+    const nextDirectionDeadband = nonNegative(
+      options.directionDeadband,
+      DEFAULT_DIRECTION_DEADBAND,
+    )
+    const nextRetract = normalizeRetractOption(options.retract)
+    const nextLocked = options.locked === true
+    const nextRangeStart = options.range?.start
+    const nextRangeEnd = options.range?.end
+    const nextCssVars =
+      enabled && resolvedContainer !== null
+        ? normalizeCssVarsConfig(options.cssVars)
+        : null
 
-    const prev = this.lastRawOptions
     if (
       this.hasSyncedOnce &&
-      prev !== null &&
-      prev.enabled === enabled &&
-      prev.resolvedContainer === resolvedContainer &&
-      prev.threshold === options.threshold &&
-      prev.thresholds === options.thresholds &&
-      prev.landmarks === options.landmarks &&
-      prev.trackDirection === options.trackDirection &&
-      prev.directionDeadband === options.directionDeadband &&
-      prev.retract === options.retract &&
-      prev.locked === options.locked &&
-      prev.rangeStart === options.range?.start &&
-      prev.rangeEnd === options.range?.end &&
-      prev.cssVars === options.cssVars &&
-      prev.cssVarsElement === cssVarsEl &&
-      prev.onProgress === options.onProgress &&
+      this.enabled === enabled &&
+      this.activeContainer === resolvedContainer &&
+      normalizedThresholdEqual(this.primaryThreshold, nextPrimaryThreshold) &&
+      this.trackDirection === nextTrackDirection &&
+      this.directionDeadband === nextDirectionDeadband &&
+      normalizedRetractEqual(this.retractConfig, nextRetract) &&
+      this.locked === nextLocked &&
+      Object.is(this.rangeStart, nextRangeStart) &&
+      Object.is(this.rangeEnd, nextRangeEnd) &&
+      normalizedCssVarsEqual(this.activeCssVars, nextCssVars) &&
+      this.onProgressCallback === options.onProgress &&
       this.thresholdsUnchanged(options.thresholds) &&
       this.landmarksUnchanged(resolvedContainer, options.landmarks)
     ) {
       return
     }
     this.hasSyncedOnce = true
-    this.lastRawOptions = {
-      enabled,
-      resolvedContainer,
-      threshold: options.threshold,
-      thresholds: options.thresholds,
-      landmarks: options.landmarks,
-      trackDirection: options.trackDirection,
-      directionDeadband: options.directionDeadband,
-      retract: options.retract,
-      locked: options.locked,
-      rangeStart: options.range?.start,
-      rangeEnd: options.range?.end,
-      cssVars: options.cssVars,
-      cssVarsElement: cssVarsEl,
-      onProgress: options.onProgress,
-    }
-
     this.enabled = enabled
 
-    const nextPrimaryThreshold = normalizePrimaryThreshold(options.threshold)
     const nextThresholdKeys = (
       options.thresholds !== undefined ? Object.keys(options.thresholds) : []
     ) as TThresholds[]
@@ -392,12 +405,8 @@ class ScrollStateControllerImpl<
         nextThresholdKeys,
       )
     const rangeChanged =
-      this.rangeConfig?.start !== options.range?.start ||
-      this.rangeConfig?.end !== options.range?.end
-    const nextCssVars =
-      enabled && resolvedContainer !== null
-        ? normalizeCssVarsConfig(options.cssVars)
-        : null
+      !Object.is(this.rangeStart, nextRangeStart) ||
+      !Object.is(this.rangeEnd, nextRangeEnd)
     const cssVarsChanged = this.cssVarsWriter.reconcile(nextCssVars)
     const hadOnProgress = this.onProgressCallback !== undefined
 
@@ -405,17 +414,20 @@ class ScrollStateControllerImpl<
     this.thresholdKeys = nextThresholdKeys
     this.namedThresholds = nextNamedThresholds
     this.landmarkKeys = nextLandmarkKeys
-    this.trackDirection = options.trackDirection === true
-    this.directionDeadband = nonNegative(
-      options.directionDeadband,
-      DEFAULT_DIRECTION_DEADBAND,
-    )
-    this.retractConfig = normalizeRetractOption(options.retract)
-    this.rangeConfig = options.range
+    this.trackDirection = nextTrackDirection
+    this.directionDeadband = nextDirectionDeadband
+    this.retractConfig = nextRetract
+    this.rangeStart = nextRangeStart
+    this.rangeEnd = nextRangeEnd
+    this.rangeConfig =
+      nextRangeStart !== undefined || nextRangeEnd !== undefined
+        ? { start: nextRangeStart, end: nextRangeEnd }
+        : undefined
+    this.activeCssVars = nextCssVars
     this.onProgressCallback = options.onProgress
 
     this.reconcileKeyedStates()
-    this.enforceConfigInvariants(options.locked === true)
+    this.enforceConfigInvariants(nextLocked)
 
     if (!enabled || resolvedContainer === null) {
       this.detachScroll()
@@ -506,7 +518,7 @@ class ScrollStateControllerImpl<
    */
   readonly dispose = (): void => {
     this.hasSyncedOnce = false
-    this.lastRawOptions = null
+    this.activeCssVars = null
     this.detachScroll()
     this.detachAllLandmarks()
     this.cssVarsWriter.clear()

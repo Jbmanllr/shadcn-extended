@@ -3,11 +3,10 @@
   "type": "registry:ui",
   "title": "Responsive Date Range Picker",
   "description": "3-way responsive date-range picker (DateRange | undefined) composing Tier 1 ResponsivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
-  "dependencies": ["react-day-picker@^10.0.0"],
+  "dependencies": ["@shadcn-extended/time@^0.1.0", "react-day-picker@^10.0.0"],
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/calendar-adapter",
     "Jbmanllr/shadcn-extended/date-picker-base",
-    "Jbmanllr/shadcn-extended/datetime-helpers",
     "Jbmanllr/shadcn-extended/selection-commit",
     "Jbmanllr/shadcn-extended/responsive-engine"
   ],

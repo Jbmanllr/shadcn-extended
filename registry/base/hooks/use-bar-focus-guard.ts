@@ -9,6 +9,7 @@ import {
   type FocusEvent,
 } from "react"
 
+import { isEditableEventTarget } from "@/lib/dom-utils"
 import type { BarOpenInteractionModality } from "@/lib/navbar-handle"
 
 export type BarFocusOnOpen = "auto" | "first" | "container" | "none"
@@ -31,16 +32,17 @@ interface UseBarFocusGuardReturn {
   readonly handlers: BarFocusGuardHandlers
 }
 
+const BAR_FOCUS_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
+  "textbox",
+  "combobox",
+  "searchbox",
+])
+
 function isEditableFocusTarget(element: HTMLElement): boolean {
-  const tagName = element.tagName
-  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
-    return true
-  }
-  if (element.isContentEditable) {
-    return true
-  }
-  const role = element.getAttribute("role")
-  return role === "textbox" || role === "combobox" || role === "searchbox"
+  return isEditableEventTarget(element, {
+    ariaRoles: BAR_FOCUS_EDITABLE_ARIA_ROLES,
+    walkAncestors: false,
+  })
 }
 
 function shouldLockFocusTarget(

@@ -19,6 +19,7 @@ import {
   ResponsiveNavigationMenuList,
   ResponsiveNavigationMenuMobileTrigger,
   ResponsiveNavigationMenuPanel,
+  ResponsiveNavigationMenuPositioner,
   ResponsiveNavigationMenuTitle,
   ResponsiveNavigationMenuTrigger,
 } from "@/components/ui/responsive-navigation-menu"
@@ -167,7 +168,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
     await page.viewport(1024, 768)
     const nestedNativeView = await render(
       <main>
-        <ResponsiveNavigationMenu responsive={THREE_WAY}>
+        <ResponsiveNavigationMenu aria-label="Main" responsive={THREE_WAY}>
           <ResponsiveNavigationMenuList>
             <ResponsiveNavigationMenuItem value="platform">
               <ResponsiveNavigationMenuTrigger>
@@ -206,9 +207,11 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       '[data-slot="navigation-menu"][data-nested]',
     )
     expect(nestedNavRoot).not.toBeNull()
+    expect(nestedNavRoot?.getAttribute("role")).toBe("group")
     expect(
       nestedNavRoot?.querySelector('[data-slot="navigation-menu-viewport"]'),
     ).not.toBeNull()
+    expect((await runAxe(document.body)).violations).toEqual([])
 
     await page.getByRole("button", { name: "SDKs" }).click()
     const nativeLevel2Link = page.getByTestId("native-level2-link")
@@ -771,7 +774,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       document.querySelectorAll('[data-slot="sheet-overlay"]').length,
     ).toBe(1)
     const rootPanel = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-drilldown-root"]',
+      '[data-slot="drilldown-root"]',
     )
     expect(rootPanel?.hidden).toBe(true)
 
@@ -789,7 +792,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       '[data-slot="sheet-close"]',
     )!
     const titleEl = activePanel.querySelector<HTMLElement>(
-      '[data-action-sheet-part="sub-title"]',
+      '[data-drilldown-part="sub-title"]',
     )!
     expect(titleEl.getBoundingClientRect().right).toBeLessThanOrEqual(
       sheetCloseEl.getBoundingClientRect().left + 1,
@@ -797,7 +800,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
 
     // Focus lands on Level-1 Back button
     const level1Back = document.querySelector<HTMLButtonElement>(
-      '[data-slot="responsive-navigation-menu-drilldown-panel"][data-state="active"] [data-action-sheet-part="sub-back"]',
+      '[data-slot="responsive-navigation-menu-drilldown-panel"][data-state="active"] [data-drilldown-part="sub-back"]',
     )!
     await expect.poll(() => document.activeElement).toBe(level1Back)
 
@@ -1381,36 +1384,22 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       )
     }
 
-    await page.viewport(375, 812)
-    const controlledDrawerView = await render(<ControlledWrappedFixture />)
-    try {
-      await page
-        .getByRole("button", { name: "Open Controlled Wrapped" })
-        .click()
-      await expect
-        .element(page.getByRole("link", { name: "Wrapped Guide" }))
-        .toBeVisible()
-      await expect
-        .element(page.getByRole("heading", { name: "Wrapped Docs" }))
-        .toBeVisible()
-    } finally {
-      await controlledDrawerView.unmount()
-    }
-
-    await page.viewport(640, 812)
-    const controlledSheetView = await render(<ControlledWrappedFixture />)
-    try {
-      await page
-        .getByRole("button", { name: "Open Controlled Wrapped" })
-        .click()
-      await expect
-        .element(page.getByRole("link", { name: "Wrapped Guide" }))
-        .toBeVisible()
-      await expect
-        .element(page.getByRole("heading", { name: "Wrapped Docs" }))
-        .toBeVisible()
-    } finally {
-      await controlledSheetView.unmount()
+    for (const width of [375, 640]) {
+      await page.viewport(width, 812)
+      const controlledView = await render(<ControlledWrappedFixture />)
+      try {
+        await page
+          .getByRole("button", { name: "Open Controlled Wrapped" })
+          .click()
+        await expect
+          .element(page.getByRole("link", { name: "Wrapped Guide" }))
+          .toBeVisible()
+        await expect
+          .element(page.getByRole("heading", { name: "Wrapped Docs" }))
+          .toBeVisible()
+      } finally {
+        await controlledView.unmount()
+      }
     }
 
     expect(errorSpy).not.toHaveBeenCalled()
@@ -1616,7 +1605,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       expect(rootFooter.getBoundingClientRect().height).toBe(0)
 
       const subHeader1 = depth1Panel.querySelector<HTMLElement>(
-        '[data-slot="action-sheet-sub-header"]',
+        '[data-drilldown-part="sub-header"]',
       )!
       const subHeader1Rect = subHeader1.getBoundingClientRect()
       const closeRect = closeBtn.getBoundingClientRect()
@@ -1866,40 +1855,140 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       )
     }
 
-    const controlledView = await render(<ControlledValueFocusHarness />)
-    try {
-      await expect
-        .element(page.getByRole("link", { name: "Analytics" }))
-        .toBeVisible()
-      // Lazy fallback title resolves from trigger text strictly when opened without an explicit section title
-      await expect
-        .element(page.getByRole("heading", { name: "Products" }))
-        .toBeVisible()
+    // Controlled value Sheet open WITHOUT prior click restores focus to section trigger on Back & Escape
+    for (const mode of ["back", "escape"] as const) {
+      const controlledView = await render(<ControlledValueFocusHarness />)
+      try {
+        await expect
+          .element(page.getByRole("link", { name: "Analytics" }))
+          .toBeVisible()
+        if (mode === "back") {
+          await expect
+            .element(page.getByRole("heading", { name: "Products" }))
+            .toBeVisible()
+          await page.getByRole("button", { name: "Back" }).click()
+        } else {
+          await userEvent.keyboard("{Escape}")
+        }
+        const productsTrigger = page.getByRole("button", { name: "Products" })
+        await expect.element(productsTrigger).toBeVisible()
+        await expect
+          .poll(() => document.activeElement)
+          .toBe(productsTrigger.element())
+      } finally {
+        await controlledView.unmount()
+      }
+    }
+  })
 
-      await page.getByRole("button", { name: "Back" }).click()
-      const productsTrigger = page.getByRole("button", { name: "Products" })
-      await expect.element(productsTrigger).toBeVisible()
-      await expect
-        .poll(() => document.activeElement)
-        .toBe(productsTrigger.element())
-    } finally {
-      await controlledView.unmount()
+  it("prevents Pass-1/late custom positioner clobber, cross-level value collision, closeAll double-fire, and controlled Sheet reset", async () => {
+    const byBtn = (name: string) => page.getByRole("button", { name })
+    const byLink = (name: string) => page.getByRole("link", { name })
+    const stop = (e: { preventDefault: () => void }) => e.preventDefault()
+
+    // 1. Custom positioner mounted on Pass 1 & dynamically while open + single closeAll onValueChange
+    await page.viewport(1024, 768)
+    const nativeEvents: Array<{ val: string | null; reason: string }> = []
+    const Item = ResponsiveNavigationMenuItem
+    const Trig = ResponsiveNavigationMenuTrigger
+    const Cont = ResponsiveNavigationMenuContent
+    const Link = ResponsiveNavigationMenuLink
+    const List = ResponsiveNavigationMenuList
+    const Drill = ResponsiveNavigationMenuDrilldown
+    const renderPos = (customPos: boolean) => (
+      <ResponsiveNavigationMenu
+        defaultValue="products"
+        responsive={THREE_WAY}
+        onValueChange={(val, d) => nativeEvents.push({ val, reason: d.reason })}
+      >
+        <List>
+          <Item value="products">
+            <Trig>Products</Trig>
+            <Cont>
+              <Link href="#p">Popup Item</Link>
+            </Cont>
+          </Item>
+          <Item>
+            <Link href="#top">Top Link</Link>
+          </Item>
+        </List>
+        {customPos && <ResponsiveNavigationMenuPositioner />}
+      </ResponsiveNavigationMenu>
+    )
+    for (const startCustom of [true, false]) {
+      const v = await render(renderPos(startCustom))
+      try {
+        await expect.element(byLink("Popup Item")).toBeVisible()
+        if (startCustom) {
+          await byLink("Popup Item").click()
+          expect(nativeEvents).toEqual([{ val: null, reason: "link-press" }])
+          await byLink("Top Link").click()
+          expect(nativeEvents).toHaveLength(1)
+        } else {
+          await v.rerender(renderPos(true))
+          await expect.element(byLink("Popup Item")).toBeVisible()
+        }
+      } finally {
+        await v.unmount()
+      }
     }
 
-    // Controlled value Sheet open WITHOUT prior click also restores focus on Escape
-    const controlledEscapeView = await render(<ControlledValueFocusHarness />)
-    try {
-      await expect
-        .element(page.getByRole("link", { name: "Analytics" }))
-        .toBeVisible()
-      await userEvent.keyboard("{Escape}")
-      const productsTrigger = page.getByRole("button", { name: "Products" })
-      await expect.element(productsTrigger).toBeVisible()
-      await expect
-        .poll(() => document.activeElement)
-        .toBe(productsTrigger.element())
-    } finally {
-      await controlledEscapeView.unmount()
+    // 2. Cross-level "settings" Sheet drilldown isolation + controlled open preservation + single uncontrolled close reset
+    await page.viewport(680, 844)
+    const nestedCalls: Array<string | null> = []
+    const renderCollision = (controlledOpen?: boolean) => (
+      <Drill
+        open={controlledOpen}
+        defaultOpen={controlledOpen === undefined ? true : undefined}
+        responsive={THREE_WAY}
+      >
+        <List>
+          <Item value="settings">
+            <Trig>Account Settings</Trig>
+            <Cont>
+              <Drill onValueChange={(v) => nestedCalls.push(v)}>
+                <List>
+                  <Item value="settings">
+                    <Trig>Nested Settings</Trig>
+                    <Cont>
+                      <Link href="#deep" onClick={stop}>
+                        Deep Security
+                      </Link>
+                    </Cont>
+                  </Item>
+                </List>
+              </Drill>
+            </Cont>
+          </Item>
+        </List>
+      </Drill>
+    )
+    for (const controlled of [true, undefined] as const) {
+      nestedCalls.length = 0
+      const v = await render(renderCollision(controlled))
+      try {
+        await byBtn("Account Settings").click()
+        const nestedBtn = byBtn("Nested Settings")
+        await expect.element(nestedBtn).toBeVisible()
+        expect(nestedBtn.element().getAttribute("aria-expanded")).toBe("false")
+        await nestedBtn.click()
+        await expect.element(byLink("Deep Security")).toBeVisible()
+        expect(nestedCalls).toEqual(["settings"])
+        await byBtn("Close").click()
+        if (controlled) {
+          await expect.element(byLink("Deep Security")).toBeVisible()
+          expect(nestedCalls).toEqual(["settings"])
+          await byBtn("Back").click()
+          await expect.element(nestedBtn).toBeVisible()
+        } else {
+          await expect
+            .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+            .toBeNull()
+        }
+        expect(nestedCalls).toEqual(["settings", null])
+      } finally {
+        await v.unmount()
+      }
     }
   })
 })

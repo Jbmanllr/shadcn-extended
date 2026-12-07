@@ -10,14 +10,15 @@ import {
   type Ref,
 } from "react"
 import { cn } from "cn"
-import { format as formatDate } from "date-fns/format"
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
 } from "lucide-react"
 import {
+  DateLib,
   TZDate,
+  defaultLocale,
   getDefaultClassNames,
   useDayPicker,
   type ChevronProps,
@@ -26,6 +27,7 @@ import {
   type DateRange,
   type DayButtonProps,
   type DropdownProps,
+  type Locale,
   type PropsBase,
   type PropsRange,
   type RootProps,
@@ -38,14 +40,14 @@ import {
   FULL_DATE_FORMAT_OPTIONS,
   formatDateValue,
   getTodayInTimeZone,
+  resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
 } from "@/lib/calendar-date-helpers"
 import {
   getWallDateTimeParts,
   isValidDate,
   normalizeTimeZone,
-  resolveWallDateTime,
-} from "@/lib/datetime-helpers"
+} from "@shadcn-extended/time/dst"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 const DEFAULT_CALENDAR_CLASS_NAMES = getDefaultClassNames()
@@ -240,6 +242,18 @@ export interface CalendarAdapterProps extends Omit<
   readonly resolvedToday?: Date | undefined
 }
 
+function resolveDateLibLocale(
+  raw:
+    | Partial<Locale>
+    | Pick<Locale, "localize" | "formatLong" | "options">
+    | undefined,
+): Locale | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
+  return { ...defaultLocale, ...raw }
+}
+
 function sanitizeDateForTimeZone(
   date: Date | undefined,
   resolvedTimeZone: string | undefined,
@@ -429,6 +443,13 @@ export const CalendarAdapter = memo(function CalendarAdapter({
     if (dateLibProp?.format !== undefined) {
       return dateLibProp
     }
+    const baseLocale = resolveDateLibLocale(locale)
+    const baseDateLib = new DateLib({
+      ...(baseLocale !== undefined ? { locale: baseLocale } : {}),
+      ...(resolvedTimeZone !== undefined ? { timeZone: resolvedTimeZone } : {}),
+    })
+    let cachedOptions: Parameters<DateLib["format"]>[2]
+    let cachedDateLib = baseDateLib
     return {
       ...dateLibProp,
       // `react-day-picker` v10's default English `labelDayButton` formats via
@@ -448,7 +469,24 @@ export const CalendarAdapter = memo(function CalendarAdapter({
             formatOptions: FULL_DATE_FORMAT_OPTIONS,
           })
         }
-        return formatDate(date, formatStr, options)
+        if (options === undefined) {
+          return baseDateLib.format(date, formatStr)
+        }
+        if (options !== cachedOptions) {
+          cachedOptions = options
+          const { locale: optionLocale, ...restOptions } = options
+          const effectiveLocale = resolveDateLibLocale(optionLocale ?? locale)
+          cachedDateLib = new DateLib({
+            ...restOptions,
+            ...(effectiveLocale !== undefined
+              ? { locale: effectiveLocale }
+              : {}),
+            ...(resolvedTimeZone !== undefined
+              ? { timeZone: resolvedTimeZone }
+              : {}),
+          })
+        }
+        return cachedDateLib.format(date, formatStr)
       },
     }
   }, [dateLibProp, locale, resolvedTimeZone])
@@ -474,24 +512,7 @@ export const CalendarAdapter = memo(function CalendarAdapter({
       anchorYear + DEFAULT_DROPDOWN_FUTURE_YEARS,
       startMonthYear ?? anchorYear + DEFAULT_DROPDOWN_FUTURE_YEARS,
     )
-    const resolved = resolveWallDateTime(
-      {
-        year: endYear,
-        month: 12,
-        day: 1,
-        hour: 0,
-        minute: 0,
-        second: 0,
-        millisecond: 0,
-      },
-      { timeZone: resolvedTimeZone },
-    )
-    if (resolved.epochMs !== undefined) {
-      return resolvedTimeZone !== undefined
-        ? new TZDate(resolved.epochMs, resolvedTimeZone)
-        : new Date(resolved.epochMs)
-    }
-    return new Date(endYear, 11, 1)
+    return resolveCivilDateInTimeZone(endYear, 12, 1, resolvedTimeZone)
   }, [
     anchorYear,
     hasYearDropdown,

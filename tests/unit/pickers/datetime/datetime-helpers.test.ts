@@ -10,7 +10,7 @@ import {
   MAX_TIME_CLIP_MS,
   normalizeTimeZone,
   resolveWallDateTime,
-} from "@/lib/datetime-helpers"
+} from "@shadcn-extended/time/dst"
 
 afterEach(() => {
   vi.restoreAllMocks()

@@ -1,16 +1,18 @@
 "use client"
 
-import { createContext, use, useMemo, type RefObject } from "react"
+import type { ComponentType, RefObject } from "react"
 
 import { ResponsivePickerScrollBody } from "@/components/ui/responsive-picker-frame"
 import {
-  ResponsivePickerShell,
+  ResponsivePickerShellAdapter,
+  ResponsivePickerShellAdapterProvider,
   ResponsivePickerShellClose,
   ResponsivePickerShellContent,
   ResponsivePickerShellDescription,
   ResponsivePickerShellHeader,
   ResponsivePickerShellTitle,
-  ResponsivePickerShellTrigger,
+  ResponsivePickerTriggerAdapter,
+  createTimeViewInitialFocusTarget,
   type ResponsivePickerShellCloseProps,
   type ResponsivePickerShellContentProps,
   type ResponsivePickerShellDescriptionProps,
@@ -57,7 +59,6 @@ import {
   type TimePickerPresetResolveContext,
   type TimePickerPresetsBaseProps,
   type TimePickerRootBaseProps,
-  type TimePickerShellRenderProps,
   type TimePickerSlotBaseProps,
   type TimePickerSlotsBaseProps,
   type TimePickerTriggerBaseProps,
@@ -71,7 +72,6 @@ import type {
   ResponsiveModalProp,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import type { TimeValue } from "@/lib/time-grid"
 
 export { useTimePicker }
 
@@ -90,70 +90,8 @@ export type {
   UseTimePickerResult,
 }
 
-const RESPONSIVE_TIME_PICKER_INITIAL_FOCUS_SELECTOR = [
-  '[data-slot="time-picker-input"] input:not(:disabled)',
-  '[data-slot="time-picker-column-list"] [role="option"][tabindex="0"]',
-  '[data-slot="time-picker-list"] [role="option"][tabindex="0"]',
-  '[data-slot="time-picker-slots"] [data-slot="time-picker-slot"][tabindex="0"]',
-  '[data-slot="time-picker-column-list"][tabindex="0"]',
-  '[data-slot="time-picker-list"][tabindex="0"]',
-].join(", ")
-
-function getResponsiveTimePickerInitialFocusTarget(
-  popup: HTMLDivElement | null,
-): HTMLElement | null {
-  if (popup === null) {
-    return null
-  }
-  return popup.querySelector<HTMLElement>(
-    RESPONSIVE_TIME_PICKER_INITIAL_FOCUS_SELECTOR,
-  )
-}
-
-function ResponsiveTimePickerTriggerAdapter({
-  handle: _handle,
-  ...props
-}: TimePickerTriggerBaseProps) {
-  return <ResponsivePickerShellTrigger {...props} />
-}
-
-interface ResponsiveTimePickerShellConfig {
-  readonly responsive?: ResponsiveOverlayInput<"popover", string> | undefined
-  readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
-  readonly drawerProps?: ResponsiveTimePickerDrawerProps | undefined
-  readonly sheetProps?: ResponsiveTimePickerSheetProps | undefined
-}
-
-const ResponsiveTimePickerShellConfigContext =
-  createContext<ResponsiveTimePickerShellConfig>({})
-
-function ResponsiveTimePickerShell({
-  surface: _surface,
-  edge: _edge,
-  modal: _modal,
-  renderOverlay: _renderOverlay,
-  actionsRef,
-  children,
-  ...shellRest
-}: TimePickerShellRenderProps<ResponsivePopoverChangeEventDetails>) {
-  const { responsive, modal, drawerProps, sheetProps } = use(
-    ResponsiveTimePickerShellConfigContext,
-  )
-
-  return (
-    <ResponsivePickerShell<TimeValue, string>
-      {...shellRest}
-      responsive={responsive}
-      modal={modal}
-      actionsRef={actionsRef}
-      drawerProps={drawerProps}
-      sheetProps={sheetProps}
-      getInitialFocusTarget={getResponsiveTimePickerInitialFocusTarget}
-    >
-      {children}
-    </ResponsivePickerShell>
-  )
-}
+const getResponsiveTimePickerInitialFocusTarget =
+  createTimeViewInitialFocusTarget("time-picker")
 
 export interface ResponsiveTimePickerProps<
   TBreakpoint extends string = Breakpoint,
@@ -196,31 +134,26 @@ export function ResponsiveTimePicker<TBreakpoint extends string = Breakpoint>(
     ...rest
   } = props
 
-  const shellConfig = useMemo<ResponsiveTimePickerShellConfig>(
-    () => ({
-      responsive: responsive as
-        ResponsiveOverlayInput<"popover", string> | undefined,
-      modal,
-      drawerProps,
-      sheetProps,
-    }),
-    [drawerProps, modal, responsive, sheetProps],
-  )
-
   return (
-    <ResponsiveTimePickerShellConfigContext value={shellConfig}>
+    <ResponsivePickerShellAdapterProvider
+      responsive={responsive}
+      modal={modal}
+      drawerProps={drawerProps}
+      sheetProps={sheetProps}
+      getInitialFocusTarget={getResponsiveTimePickerInitialFocusTarget}
+    >
       <TimePickerRootBase<ResponsivePopoverChangeEventDetails>
         {...rest}
         isControlled={isControlled}
         defaultCommitMode={IMMEDIATE_COMMIT_DEFAULTS}
         dismissPolicy={dismissPolicy}
         closeOnSelect={closeOnSelect}
-        shellComponent={ResponsiveTimePickerShell}
+        shellComponent={ResponsivePickerShellAdapter}
         scrollBodyAdapter={ResponsivePickerScrollBody}
-        triggerAdapter={ResponsiveTimePickerTriggerAdapter}
+        triggerAdapter={ResponsivePickerTriggerAdapter}
         componentName="ResponsiveTimePicker"
       />
-    </ResponsiveTimePickerShellConfigContext>
+    </ResponsivePickerShellAdapterProvider>
   )
 }
 
@@ -228,12 +161,8 @@ export type ResponsiveTimePickerTriggerProps = Omit<
   TimePickerTriggerBaseProps,
   "handle"
 >
-
-export function ResponsiveTimePickerTrigger(
-  props: ResponsiveTimePickerTriggerProps,
-) {
-  return <TimePickerTriggerBase {...props} />
-}
+export const ResponsiveTimePickerTrigger: ComponentType<ResponsiveTimePickerTriggerProps> =
+  TimePickerTriggerBase
 
 export type ResponsiveTimePickerValueProps = TimePickerValueBaseProps
 export const ResponsiveTimePickerValue = TimePickerValueBase
@@ -248,7 +177,7 @@ export function ResponsiveTimePickerContent({
   ...props
 }: ResponsiveTimePickerContentProps) {
   return (
-    <ResponsivePickerShellContent data-time-picker-part="content" {...props}>
+    <ResponsivePickerShellContent {...props}>
       <TimePickerContainerContext value="overlay">
         {children}
       </TimePickerContainerContext>
@@ -260,48 +189,18 @@ export type ResponsiveTimePickerHeaderProps = Omit<
   ResponsivePickerShellHeaderProps,
   "dataSlot" | "wrapperClassName"
 >
-
-export function ResponsiveTimePickerHeader(
-  props: ResponsiveTimePickerHeaderProps,
-) {
-  return (
-    <ResponsivePickerShellHeader
-      dataSlot="time-picker-header"
-      data-time-picker-part="header"
-      {...props}
-    />
-  )
-}
+export const ResponsiveTimePickerHeader: ComponentType<ResponsiveTimePickerHeaderProps> =
+  ResponsivePickerShellHeader
 
 export type ResponsiveTimePickerTitleProps = ResponsivePickerShellTitleProps
-
-export function ResponsiveTimePickerTitle(
-  props: ResponsiveTimePickerTitleProps,
-) {
-  return <ResponsivePickerShellTitle data-time-picker-part="title" {...props} />
-}
+export const ResponsiveTimePickerTitle = ResponsivePickerShellTitle
 
 export type ResponsiveTimePickerDescriptionProps =
   ResponsivePickerShellDescriptionProps
-
-export function ResponsiveTimePickerDescription(
-  props: ResponsiveTimePickerDescriptionProps,
-) {
-  return (
-    <ResponsivePickerShellDescription
-      data-time-picker-part="description"
-      {...props}
-    />
-  )
-}
+export const ResponsiveTimePickerDescription = ResponsivePickerShellDescription
 
 export type ResponsiveTimePickerCloseProps = ResponsivePickerShellCloseProps
-
-export function ResponsiveTimePickerClose(
-  props: ResponsiveTimePickerCloseProps,
-) {
-  return <ResponsivePickerShellClose data-time-picker-part="close" {...props} />
-}
+export const ResponsiveTimePickerClose = ResponsivePickerShellClose
 
 export type ResponsiveTimePickerColumnsProps = TimePickerColumnsBaseProps
 export const ResponsiveTimePickerColumns = TimePickerColumnsBase

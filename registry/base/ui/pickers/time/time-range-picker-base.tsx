@@ -9,16 +9,17 @@ import {
   useMemo,
   useRef,
   type ComponentProps,
+  type ComponentType,
   type ReactNode,
 } from "react"
 import { cn } from "cn"
 
-import { Button } from "@/components/ui/button"
 import {
   PickerApply,
   PickerCancel,
   PickerClear,
   PickerFooter,
+  PickerNow,
   PickerPreset,
   PickerPresets,
   PickerReset,
@@ -28,14 +29,14 @@ import {
   PickerShellHeader,
   PickerShellPanel,
   PickerShellTitle,
-  PickerShellTrigger,
-  preventPendingInputBlurMouseDown,
+  PickerTriggerButton,
   usePickerContainerScope,
   usePickerRootIdOwner,
-  usePickerShellChrome,
   type PickerActionProps,
+  mergePickerStateClassName,
   type PickerContainerKind,
   type PickerFooterProps,
+  type PickerNowProps,
   type PickerPresetProps,
   type PickerPresetsProps,
   type PickerShellCloseProps,
@@ -47,17 +48,20 @@ import {
   type PickerShellTriggerProps,
 } from "@/components/ui/picker-shell"
 import {
+  FOCUSABLE_EXCLUSION_GUARD,
   PickerTabs,
   PickerTabsList,
   PickerTabsPanel,
   PickerTabsTrigger,
   findPickerTabsInitialFocusTarget,
+  useTabAutoAdvanceFocus,
   type PickerTabsListProps,
   type PickerTabsPanelProps,
   type PickerTabsProps,
   type PickerTabsTriggerProps,
 } from "@/components/ui/picker-tabs"
 import {
+  SlotNextDayBadge,
   TimePickerActionsContext,
   TimePickerColumnBase,
   TimePickerColumnsBase,
@@ -96,24 +100,27 @@ import {
   type TimeRangeSlotDescriptor,
   type TimeRangeTabsContextValue,
 } from "@/components/ui/time-range-picker-base-core"
-import { InputCapabilityContext } from "@/lib/input-capability-context"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import { normalizeSurfaceKind, warnDevOnce } from "@/lib/responsive-engine"
+import { normalizeSurfaceKind, warnDevOnce } from "@/lib/runtime-primitives"
+import {
+  parseTimeValue,
+  type TimeParts,
+  type TimeValue,
+} from "@shadcn-extended/time/format"
+import {
+  firstEnabledTime,
+  hasEnabledTime,
+  type TimeGrid,
+} from "@shadcn-extended/time/grid"
 import {
   areTimeRangesEqual,
   computeAppliedDurationRange,
   evaluateTimeRangeSlotState,
-  firstEnabledTime,
-  hasEnabledTime,
   isOvernightTimeRange,
-  parseTimeValue,
   resolveEnabledTimeRangePreset,
   resolveTimeRangeSlotDisplayMeta,
-  type TimeGrid,
-  type TimeParts,
   type TimeRangeValue,
-  type TimeValue,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/range"
 
 export type {
   TimeListDisabledBehavior,
@@ -144,28 +151,17 @@ export {
   type UseTimeRangePickerResult,
 } from "@/components/ui/time-range-picker-base-core"
 
-const DEFAULT_TRIGGER_RENDER = <Button variant="outline" />
-const ACTIVE_FOCUSABLE_SELECTOR =
-  '[tabindex="0"]:not([disabled]):not([aria-disabled="true"]), input:not([disabled]), button:not([disabled]):not([aria-disabled="true"]), select:not([disabled]), textarea:not([disabled])'
-const NON_INPUT_FOCUSABLE_SELECTOR =
-  '[tabindex="0"]:not(input):not(textarea):not(select):not([disabled]):not([aria-disabled="true"]), button:not([disabled]):not([aria-disabled="true"])'
-
-function NextDayBadge(p: {
-  readonly show: boolean
-  readonly label: string
-  readonly announcement: string
-}) {
-  if (!p.show) return null
-  return (
-    <>
-      {" "}
-      <span className="text-xs font-normal" aria-hidden="true">
-        {p.label}
-      </span>
-      <span className="sr-only"> {p.announcement}</span>
-    </>
-  )
-}
+const ACTIVE_FOCUSABLE_SELECTOR = [
+  `[tabindex="0"]${FOCUSABLE_EXCLUSION_GUARD}`,
+  `input:not([type="hidden"]):not([tabindex="-1"])${FOCUSABLE_EXCLUSION_GUARD}`,
+  `button:not([tabindex="-1"])${FOCUSABLE_EXCLUSION_GUARD}`,
+  `select:not([tabindex="-1"])${FOCUSABLE_EXCLUSION_GUARD}`,
+  `textarea:not([tabindex="-1"])${FOCUSABLE_EXCLUSION_GUARD}`,
+].join(", ")
+const NON_INPUT_FOCUSABLE_SELECTOR = [
+  `[tabindex="0"]:not(input):not(textarea):not(select)${FOCUSABLE_EXCLUSION_GUARD}`,
+  `button:not([tabindex="-1"])${FOCUSABLE_EXCLUSION_GUARD}`,
+].join(", ")
 
 export interface TimeRangePickerTriggerBaseProps extends PickerShellTriggerProps {
   readonly bound?: TimeRangeBound | undefined
@@ -174,19 +170,13 @@ export interface TimeRangePickerTriggerBaseProps extends PickerShellTriggerProps
 export function TimeRangePickerTriggerBase({
   id: idProp,
   bound,
-  render,
-  nativeButton,
-  disabled: disabledProp,
   "aria-invalid": ariaInvalidProp,
-  "aria-required": ariaRequiredProp,
-  className,
   ref,
   ...props
 }: TimeRangePickerTriggerBaseProps) {
   const config = useTimeRangeConfig()
   const committed = useTimeRangeCommitted()
   const actions = useTimeRangeActions()
-  const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
   const fallbackId = useId()
   const claimedRootId = usePickerRootIdOwner("trigger", idProp, bound !== "to")
   const triggerId = idProp ?? claimedRootId ?? fallbackId
@@ -204,28 +194,17 @@ export function TimeRangePickerTriggerBase({
   )
   const mergedRef = useMergedRefs(registerRef, ref)
 
-  const resolvedDisabled = disabledProp ?? config.disabled
-  const resolvedAriaInvalid =
-    ariaInvalidProp ??
-    (config.ariaInvalid || committed.partialBlurError ? true : undefined)
-  const isInvalid =
-    resolvedAriaInvalid === true || resolvedAriaInvalid === "true"
-
   return (
-    <TriggerComponent
+    <PickerTriggerButton
+      skipFocusRegistration
       ref={mergedRef}
       id={triggerId}
-      data-time-range-picker-part="trigger"
       data-bound={bound}
       data-incomplete={committed.isPartial ? "" : undefined}
-      data-readonly={config.readOnly ? "" : undefined}
-      data-invalid={isInvalid ? "" : undefined}
-      disabled={resolvedDisabled}
-      aria-invalid={resolvedAriaInvalid}
-      aria-required={ariaRequiredProp}
-      render={render ?? DEFAULT_TRIGGER_RENDER}
-      nativeButton={nativeButton ?? (render === undefined ? true : undefined)}
-      className={cn("justify-start font-normal tabular-nums", className)}
+      aria-invalid={
+        ariaInvalidProp ??
+        (config.ariaInvalid || committed.partialBlurError ? true : undefined)
+      }
       {...props}
     />
   )
@@ -313,10 +292,11 @@ export function TimeRangePickerValueBase({
       {...props}
     >
       {content}
-      <NextDayBadge
-        show={showNextDay}
-        label={config.labels.nextDay}
-        announcement={config.labels.nextDayAnnouncement}
+      <SlotNextDayBadge
+        isNextDay={showNextDay}
+        nextDayLabel={config.labels.nextDay}
+        nextDayAnnouncement={config.labels.nextDayAnnouncement}
+        className="text-xs font-normal"
       />
     </span>
   )
@@ -386,7 +366,6 @@ export function TimeRangePickerContentBase({
   children,
   ...props
 }: TimeRangePickerContentBaseProps) {
-  const config = useTimeRangeConfig()
   const actions = useTimeRangeActions()
   const resolvedFinalFocus = useCallback(
     () => actions.getLastTriggerElement() ?? true,
@@ -395,12 +374,11 @@ export function TimeRangePickerContentBase({
 
   return (
     <PickerShellContent
-      data-time-range-picker-part="content"
-      data-surface={config.surface}
       finalFocus={finalFocus ?? resolvedFinalFocus}
       // overflow-x-auto: standalone popover caps width to viewport on narrow mobile; inner header/views/footer own horizontal and vertical padding.
-      className={cn(
-        "w-auto max-w-[calc(100vw-1rem)] overflow-x-auto p-0 has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
+      // eslint-disable-next-line shadcn/require-static-classes -- preserve Base UI function-form className parity across PickerShellContent
+      className={mergePickerStateClassName(
+        "max-w-[calc(100vw-1rem)] overflow-x-auto has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
       )}
       {...props}
@@ -418,24 +396,13 @@ export type TimeRangePickerPanelBaseProps = Omit<
 export function TimeRangePickerPanelBase({
   className,
   children,
-  ref,
   ...props
 }: TimeRangePickerPanelBaseProps) {
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
-  const actions = useTimeRangeActions()
-  const registerPanelRef = useCallback(
-    (node: HTMLDivElement | null) => actions.registerFocusTarget("panel", node),
-    [actions],
-  )
-  const mergedRef = useMergedRefs(registerPanelRef, ref)
 
   return (
     <PickerShellPanel
-      ref={mergedRef}
-      dataSlot="time-range-picker-panel"
-      data-readonly={config.readOnly ? "" : undefined}
-      data-disabled={config.disabled ? "" : undefined}
       data-incomplete={display.isPartial ? "" : undefined}
       data-invalid={
         config.ariaInvalid || display.partialBlurError ? "" : undefined
@@ -457,55 +424,37 @@ export type TimeRangePickerHeaderBaseProps = Omit<
   PickerShellHeaderProps,
   "dataSlot"
 >
-export const TimeRangePickerHeaderBase = ({
-  className,
-  ...props
-}: TimeRangePickerHeaderBaseProps) => (
-  <PickerShellHeader
-    dataSlot="time-range-picker-header"
-    data-time-range-picker-part="header"
-    className={cn("col-span-full", className)}
-    {...props}
-  />
-)
+export const TimeRangePickerHeaderBase: ComponentType<TimeRangePickerHeaderBaseProps> =
+  PickerShellHeader
 
 export type TimeRangePickerTitleBaseProps = Omit<
   PickerShellTitleProps,
   "dataSlot"
 >
-export const TimeRangePickerTitleBase = (
-  props: TimeRangePickerTitleBaseProps,
-) => (
-  <PickerShellTitle
-    dataSlot="time-range-picker-title"
-    data-time-range-picker-part="title"
-    {...props}
-  />
-)
+export const TimeRangePickerTitleBase: ComponentType<TimeRangePickerTitleBaseProps> =
+  PickerShellTitle
 
 export type TimeRangePickerDescriptionBaseProps = Omit<
   PickerShellDescriptionProps,
   "dataSlot"
 >
-export const TimeRangePickerDescriptionBase = (
-  props: TimeRangePickerDescriptionBaseProps,
-) => (
-  <PickerShellDescription
-    dataSlot="time-range-picker-description"
-    data-time-range-picker-part="description"
-    {...props}
-  />
-)
+export const TimeRangePickerDescriptionBase: ComponentType<TimeRangePickerDescriptionBaseProps> =
+  PickerShellDescription
 
 export type TimeRangePickerCloseBaseProps = PickerShellCloseProps
-export const TimeRangePickerCloseBase = (
-  props: TimeRangePickerCloseBaseProps,
-) => <PickerShellClose data-time-range-picker-part="close" {...props} />
+export const TimeRangePickerCloseBase = PickerShellClose
 
-export type TimeRangePickerTabsBaseProps = Omit<
+export interface TimeRangePickerTabsBaseProps extends Omit<
   PickerTabsProps,
   "value" | "defaultValue" | "onValueChange" | "surface"
->
+> {
+  /**
+   * Optional input capability override lifted by `ResponsiveTimeRangePicker`
+   * from `InputCapabilityContext` so non-responsive `TimeRangePicker` stays
+   * decoupled from `input-capability-context` and `responsive-config`.
+   */
+  readonly inputCapability?: "fine" | "coarse" | undefined
+}
 
 function bindElementInMap(
   map: Map<TimeRangeBound, HTMLElement>,
@@ -520,6 +469,7 @@ function bindElementInMap(
 }
 
 export function TimeRangePickerTabsBase({
+  inputCapability,
   className,
   children,
   ...props
@@ -527,33 +477,10 @@ export function TimeRangePickerTabsBase({
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
   const actions = useTimeRangeActions()
-  const inputCapabilityCtx = use(InputCapabilityContext)
 
   const tabsRootRef = useRef<HTMLDivElement | null>(null)
   const panelsRef = useRef<Map<TimeRangeBound, HTMLElement>>(new Map())
   const triggersRef = useRef<Map<TimeRangeBound, HTMLElement>>(new Map())
-  const pendingFocusBoundRef = useRef<TimeRangeBound | null>(null)
-  const pendingFocusCoarseRef = useRef(false)
-  const pendingFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  )
-  const lastPointerTypeRef = useRef<string | null>(null)
-  const activeBoundRef = useRef<TimeRangeBound>(display.activeBound)
-
-  useIsomorphicLayoutEffect(() => {
-    activeBoundRef.current = display.activeBound
-  }, [display.activeBound])
-
-  const clearPendingFocus = useCallback(() => {
-    pendingFocusBoundRef.current = null
-    pendingFocusCoarseRef.current = false
-    if (pendingFocusTimerRef.current !== null) {
-      clearTimeout(pendingFocusTimerRef.current)
-      pendingFocusTimerRef.current = null
-    }
-  }, [])
-
-  useEffect(() => clearPendingFocus, [clearPendingFocus])
 
   const registerTabPanel = useCallback(
     (bound: TimeRangeBound, el: HTMLElement | null) =>
@@ -566,73 +493,50 @@ export function TimeRangePickerTabsBase({
     [],
   )
 
+  const {
+    scheduleAdvance,
+    clearPending: clearPendingFocus,
+    onPointerDownCapture,
+    onKeyDownCapture,
+  } = useTabAutoAdvanceFocus<TimeRangeBound>({
+    activeTab: display.activeBound,
+    inputCapability,
+    getDepartingPanel: (currentBound) => panelsRef.current.get(currentBound),
+    getEvacuationTarget: (nextBound, currentBound) =>
+      triggersRef.current.get(nextBound) ??
+      triggersRef.current.get(currentBound),
+    getArrivalTarget: (arrivedBound, { isCoarse }) => {
+      const activePanel = panelsRef.current.get(arrivedBound)
+      if (activePanel !== undefined) {
+        return isCoarse
+          ? (activePanel.querySelector<HTMLElement>(
+              NON_INPUT_FOCUSABLE_SELECTOR,
+            ) ?? triggersRef.current.get(arrivedBound))
+          : (activePanel.querySelector<HTMLElement>(
+              ACTIVE_FOCUSABLE_SELECTOR,
+            ) ??
+              findPickerTabsInitialFocusTarget(tabsRootRef.current) ??
+              activePanel)
+      }
+      return isCoarse
+        ? null
+        : findPickerTabsInitialFocusTarget(tabsRootRef.current)
+    },
+    onSwitchTab: actions.setActiveBound,
+  })
+
   const focusBoundBeforeSwitch = useCallback(
     (nextBound: TimeRangeBound) => {
       actions.flushPendingInputs()
-      clearPendingFocus()
-
-      // Move focus cleanly out of the departing panel before declarative
-      // `inert` engages without mutating inactive panel DOM attributes.
-      const departingPanel = panelsRef.current.get(activeBoundRef.current)
-      if (
-        typeof document !== "undefined" &&
-        departingPanel !== undefined &&
-        departingPanel.contains(document.activeElement)
-      ) {
-        ;(
-          triggersRef.current.get(nextBound) ??
-          triggersRef.current.get(activeBoundRef.current)
-        )?.focus({ preventScroll: true })
-      }
-
-      pendingFocusBoundRef.current = nextBound
-      pendingFocusCoarseRef.current =
-        inputCapabilityCtx.inputCapability === "coarse" ||
-        (inputCapabilityCtx.inputCapability !== "fine" &&
-          (lastPointerTypeRef.current === "touch" ||
-            (lastPointerTypeRef.current === null &&
-              typeof navigator !== "undefined" &&
-              navigator.maxTouchPoints > 0)))
-      pendingFocusTimerRef.current = setTimeout(() => {
-        pendingFocusTimerRef.current = null
-        pendingFocusBoundRef.current = null
-        pendingFocusCoarseRef.current = false
-      }, 0)
-
-      actions.setActiveBound(nextBound)
+      scheduleAdvance(nextBound)
     },
-    [actions, clearPendingFocus, inputCapabilityCtx.inputCapability],
+    [actions, scheduleAdvance],
   )
 
   useIsomorphicLayoutEffect(
     () => actions.registerTabsAdvanceHandler(focusBoundBeforeSwitch),
     [actions, focusBoundBeforeSwitch],
   )
-
-  useIsomorphicLayoutEffect(() => {
-    if (pendingFocusBoundRef.current !== display.activeBound) {
-      return
-    }
-    const isCoarse = pendingFocusCoarseRef.current
-    clearPendingFocus()
-    const activePanel = panelsRef.current.get(display.activeBound)
-    if (activePanel !== undefined) {
-      const target = isCoarse
-        ? (activePanel.querySelector<HTMLElement>(
-            NON_INPUT_FOCUSABLE_SELECTOR,
-          ) ?? triggersRef.current.get(display.activeBound))
-        : (activePanel.querySelector<HTMLElement>(ACTIVE_FOCUSABLE_SELECTOR) ??
-          findPickerTabsInitialFocusTarget(tabsRootRef.current) ??
-          activePanel)
-      target?.focus({ preventScroll: true })
-      return
-    }
-    if (!isCoarse) {
-      findPickerTabsInitialFocusTarget(tabsRootRef.current)?.focus({
-        preventScroll: true,
-      })
-    }
-  }, [clearPendingFocus, display.activeBound])
 
   const tabsContext = useMemo<TimeRangeTabsContextValue>(
     () => ({ isInsideTabs: true, registerTabPanel, registerTabTrigger }),
@@ -658,12 +562,8 @@ export function TimeRangePickerTabsBase({
         ref={tabsRootRef}
         data-slot="time-range-picker-tabs"
         data-responsive-overlay-body={isAdapted ? "" : undefined}
-        onPointerDownCapture={(event) => {
-          lastPointerTypeRef.current = event.pointerType
-        }}
-        onKeyDownCapture={() => {
-          lastPointerTypeRef.current = "keyboard"
-        }}
+        onPointerDownCapture={onPointerDownCapture}
+        onKeyDownCapture={onKeyDownCapture}
         className={cn(
           "w-full",
           isAdapted && "flex min-h-0 flex-1 flex-col",
@@ -757,10 +657,11 @@ export function TimeRangePickerTabBase({
           {boundVal !== null ? (
             <span className="font-normal">{config.format(boundVal)}</span>
           ) : null}
-          <NextDayBadge
-            show={isNextDay}
-            label={config.labels.nextDay}
-            announcement={config.labels.nextDayAnnouncement}
+          <SlotNextDayBadge
+            isNextDay={isNextDay}
+            nextDayLabel={config.labels.nextDay}
+            nextDayAnnouncement={config.labels.nextDayAnnouncement}
+            className="text-xs font-normal"
           />
         </>
       )}
@@ -1258,11 +1159,8 @@ export type TimeRangePickerPresetsBaseProps = Omit<
   PickerPresetsProps,
   "dataSlot"
 >
-export function TimeRangePickerPresetsBase(
-  props: TimeRangePickerPresetsBaseProps,
-) {
-  return <PickerPresets dataSlot="time-range-picker-presets" {...props} />
-}
+export const TimeRangePickerPresetsBase: ComponentType<TimeRangePickerPresetsBaseProps> =
+  PickerPresets
 
 export interface TimeRangePresetResolveContext {
   readonly now: () => TimeParts
@@ -1351,7 +1249,6 @@ export function TimeRangePickerPresetBase({
 
   return (
     <PickerPreset<TimeRangeValue>
-      dataSlot="time-range-picker-preset"
       value={c}
       isActive={isActive}
       disabled={isDisabled}
@@ -1414,159 +1311,61 @@ export function TimeRangePickerDurationPresetBase({
 }
 
 export type TimeRangePickerNowBaseProps = Omit<
-  ComponentProps<typeof Button>,
-  "className"
+  PickerNowProps,
+  "dataSlot" | "onNow"
 > & {
   readonly bound?: TimeRangeBound | undefined
-  readonly className?: string | undefined
 }
-
-type NowClickEvent = Parameters<
-  NonNullable<ComponentProps<typeof Button>["onClick"]>
->[0]
-
-type NowMouseDownEvent = Parameters<
-  NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
->[0]
 
 export function TimeRangePickerNowBase({
   bound,
-  variant = "ghost",
-  size,
   disabled: disabledProp,
-  onClick,
-  onMouseDown,
-  className,
-  children,
   ...props
 }: TimeRangePickerNowBaseProps) {
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
   const actions = useTimeRangeActions()
-  const shell = usePickerShellChrome()
   const panelBound = use(TimeRangeTabPanelBoundContext)
   const resolvedBound = bound ?? panelBound ?? display.activeBound
   const targetGrid =
     resolvedBound === "to" ? display.derivedToGrid : config.fromGrid
-  const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
   const hasEnabled = useMemo(() => hasEnabledTime(targetGrid), [targetGrid])
-
-  const handleMouseDown = (event: NowMouseDownEvent) => {
-    onMouseDown?.(event)
-    preventPendingInputBlurMouseDown(
-      event,
-      shell.actions.hasRegisteredPendingInputs,
-    )
-  }
+  const handleNow = useCallback(
+    () => actions.now(resolvedBound),
+    [actions, resolvedBound],
+  )
 
   return (
-    <Button
-      data-slot="time-range-picker-now"
-      data-surface={config.surface}
+    <PickerNow
       data-bound={resolvedBound}
-      data-time-picker-discard-input=""
-      variant={variant}
-      size={size ?? (isAdapted ? "default" : "sm")}
       disabled={
         disabledProp ?? (config.disabled || config.readOnly || !hasEnabled)
       }
-      onMouseDown={handleMouseDown}
-      onClick={(event: NowClickEvent) => {
-        onClick?.(event)
-        if (!event.defaultPrevented) {
-          actions.now(resolvedBound)
-        }
-      }}
-      className={cn(
-        "any-pointer-coarse:min-h-11",
-        isAdapted && "min-h-11 px-3",
-        className,
-      )}
+      onNow={handleNow}
       {...props}
-    >
-      {children ?? config.labels.now}
-    </Button>
+    />
   )
 }
 
 export type TimeRangePickerActionBaseProps = PickerActionProps
-type ActionClickEvent = Parameters<NonNullable<PickerActionProps["onClick"]>>[0]
 
-const RANGE_ACTION_COMPONENTS = {
-  apply: PickerApply,
-  clear: PickerClear,
-  reset: PickerReset,
-} as const
+export const TimeRangePickerApplyBase = PickerApply
+export const TimeRangePickerResetBase = PickerReset
+export const TimeRangePickerCancelBase = PickerCancel
 
-type RangeActionKind = keyof typeof RANGE_ACTION_COMPONENTS
-
-function RangeActionButton({
-  kind,
+export function TimeRangePickerClearBase({
   disabled,
-  onClick,
-  children,
   ...props
-}: TimeRangePickerActionBaseProps & { readonly kind: RangeActionKind }) {
+}: TimeRangePickerActionBaseProps) {
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
-  const actions = useTimeRangeActions()
-  useIsomorphicLayoutEffect(
-    () => (kind === "apply" ? actions.registerApplyButton() : undefined),
-    [actions, kind],
-  )
-  const ActionComponent = RANGE_ACTION_COMPONENTS[kind]
-  const canRun = {
-    apply: display.canCommit,
-    clear: display.canClear,
-    reset: display.canReset,
-  }[kind]
-  const run = kind === "apply" ? actions.commit : actions[kind]
   return (
-    <ActionComponent
-      disabled={disabled ?? (config.disabled || config.readOnly || !canRun)}
-      onClick={(event: ActionClickEvent) => {
-        onClick?.(event)
-        if (!event.defaultPrevented) {
-          event.preventDefault()
-          run()
-        }
-      }}
+    <PickerClear
+      disabled={
+        disabled ?? (config.disabled || config.readOnly || !display.canClear)
+      }
       {...props}
-    >
-      {children ?? config.labels[kind]}
-    </ActionComponent>
-  )
-}
-
-export const TimeRangePickerApplyBase = (p: TimeRangePickerActionBaseProps) => (
-  <RangeActionButton kind="apply" {...p} />
-)
-export const TimeRangePickerClearBase = (p: TimeRangePickerActionBaseProps) => (
-  <RangeActionButton kind="clear" {...p} />
-)
-export const TimeRangePickerResetBase = (p: TimeRangePickerActionBaseProps) => (
-  <RangeActionButton kind="reset" {...p} />
-)
-export const TimeRangePickerCancelBase = ({
-  onClick,
-  children,
-  ...props
-}: TimeRangePickerActionBaseProps) => {
-  const { labels } = useTimeRangeConfig()
-  const { cancel } = useTimeRangeActions()
-  return (
-    <PickerCancel
-      onClick={(e: ActionClickEvent) => {
-        onClick?.(e)
-        if (!e.defaultPrevented) {
-          e.preventDefault()
-          cancel()
-        }
-      }}
-      {...props}
-    >
-      {children ?? labels.cancel}
-    </PickerCancel>
+    />
   )
 }
 
@@ -1578,11 +1377,13 @@ const DEFAULT_TIME_RANGE_FOOTER_ACTIONS = (
 )
 
 export type TimeRangePickerFooterBaseProps = PickerFooterProps
-export const TimeRangePickerFooterBase = ({
+export function TimeRangePickerFooterBase({
   children,
   ...props
-}: TimeRangePickerFooterBaseProps) => (
-  <PickerFooter {...props}>
-    {children ?? DEFAULT_TIME_RANGE_FOOTER_ACTIONS}
-  </PickerFooter>
-)
+}: TimeRangePickerFooterBaseProps) {
+  return (
+    <PickerFooter {...props}>
+      {children ?? DEFAULT_TIME_RANGE_FOOTER_ACTIONS}
+    </PickerFooter>
+  )
+}

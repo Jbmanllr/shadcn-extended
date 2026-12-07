@@ -4,20 +4,32 @@ import {
   type Breakpoint,
   type DefaultResponsiveInput,
   type DefaultResponsiveSurfaceEntry,
-  type EdgeDirection,
   type InputCapability,
   type NamedBreakpoint,
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
+import {
+  isDevEnvironment,
+  isEdgeDirection,
+  normalizeSurfaceKind,
+  warnDevOnce,
+  type EdgeDirection,
+  type SurfaceKind,
+} from "@/lib/runtime-primitives"
 
-export type {
-  Breakpoint,
-  DefaultResponsiveInput,
-  DefaultResponsiveSurfaceEntry,
-  EdgeDirection,
-  InputCapability,
-  NamedBreakpoint,
-  ResponsiveConfig,
+export {
+  isDevEnvironment,
+  isEdgeDirection,
+  normalizeSurfaceKind,
+  warnDevOnce,
+  type Breakpoint,
+  type DefaultResponsiveInput,
+  type DefaultResponsiveSurfaceEntry,
+  type EdgeDirection,
+  type InputCapability,
+  type NamedBreakpoint,
+  type ResponsiveConfig,
+  type SurfaceKind,
 }
 
 export type DrawerSwipeDirection = "down" | "up" | "left" | "right"
@@ -56,23 +68,6 @@ export type OverlayModalMode = boolean | "trap-focus"
 export type ResponsiveModalProp<S extends string> =
   OverlayModalMode | Partial<Record<S, OverlayModalMode>>
 
-export type ResponsiveShowCloseButton<S extends string = "drawer" | "sheet"> =
-  boolean | Partial<Record<S, boolean>>
-
-export function resolveOverlayShowCloseButton<S extends string>(
-  showCloseButton: ResponsiveShowCloseButton<S> | undefined,
-  surface: S,
-): boolean {
-  const defaultShow = surface !== "drawer"
-  if (showCloseButton === undefined) {
-    return defaultShow
-  }
-  if (typeof showCloseButton === "boolean") {
-    return showCloseButton
-  }
-  return showCloseButton[surface] ?? defaultShow
-}
-
 export interface CompiledBreakpointTable<
   TValue,
   TBreakpoints extends Readonly<Record<string, string>> =
@@ -102,19 +97,6 @@ const EDGE_TO_SWIPE_DIRECTION: Readonly<
 const MAX_CACHE_ENTRIES_PER_CONFIG = 512
 const MAX_WARNED_UNKNOWN_BREAKPOINTS = 256
 
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
-// requiring a global `process` polyfill.
-export function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
-
 const warnedUnknownBreakpoints = new Set<string>()
 
 function isKnownBreakpoint(
@@ -122,25 +104,6 @@ function isKnownBreakpoint(
   breakpoints: Readonly<Record<string, string>>,
 ): boolean {
   return tier === "base" || Object.hasOwn(breakpoints, tier)
-}
-
-export function warnDevOnce(
-  cache: Set<string>,
-  key: string,
-  message: string,
-  maxEntries = MAX_WARNED_UNKNOWN_BREAKPOINTS,
-): void {
-  if (!isDevEnvironment() || cache.has(key)) {
-    return
-  }
-  if (cache.size >= maxEntries) {
-    const oldestKey = cache.keys().next().value
-    if (oldestKey !== undefined) {
-      cache.delete(oldestKey)
-    }
-  }
-  cache.add(key)
-  console.warn(message)
 }
 
 function emitUnknownBreakpointWarning(
@@ -305,27 +268,6 @@ type AnyCompiledTable = CompiledResponsiveTable<
 
 const compiledTableCache = createBreakpointConfigCache<AnyCompiledTable>()
 
-export type SurfaceKind = "native" | "drawer" | "sheet"
-
-export function isEdgeDirection(value: unknown): value is EdgeDirection {
-  return (
-    value === "bottom" ||
-    value === "top" ||
-    value === "left" ||
-    value === "right"
-  )
-}
-
-export function normalizeSurfaceKind(surface: string): SurfaceKind {
-  if (surface === "drawer") {
-    return "drawer"
-  }
-  if (surface === "sheet") {
-    return "sheet"
-  }
-  return "native"
-}
-
 export function resolveSurfaceEdge(
   surface: "drawer" | "sheet",
   edge: EdgeDirection | undefined,
@@ -451,22 +393,6 @@ function normalizeRawEntry(
   }
 }
 
-/**
- * Compares two responsive `SurfaceEntry` values semantically, equating string
- * shorthand (e.g. `"drawer"`) with an edge-less object entry (`{ surface: "drawer" }`).
- */
-function areResponsiveEntriesEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) {
-    return true
-  }
-  const entryA = extractRawEntry(a)
-  const entryB = extractRawEntry(b)
-  if (entryA === undefined || entryB === undefined) {
-    return false
-  }
-  return entryA.surface === entryB.surface && entryA.edge === entryB.edge
-}
-
 type AnyResponsiveSurfaceEntry =
   | string
   | { readonly surface: string; readonly edge?: EdgeDirection | undefined }
@@ -498,18 +424,23 @@ export function areResponsiveInputsEqual(
   const recordB: Readonly<Record<string, unknown>> = b
   let definedCountA = 0
   for (const key of Object.keys(recordA)) {
-    const entryA = recordA[key]
+    const entryA = extractRawEntry(recordA[key])
     if (entryA === undefined) {
       continue
     }
     definedCountA += 1
-    if (!areResponsiveEntriesEqual(entryA, recordB[key])) {
+    const entryB = extractRawEntry(recordB[key])
+    if (
+      entryB === undefined ||
+      entryA.surface !== entryB.surface ||
+      entryA.edge !== entryB.edge
+    ) {
       return false
     }
   }
   let definedCountB = 0
   for (const key of Object.keys(recordB)) {
-    if (recordB[key] !== undefined) {
+    if (extractRawEntry(recordB[key]) !== undefined) {
       definedCountB += 1
     }
   }

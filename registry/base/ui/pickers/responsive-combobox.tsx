@@ -1,11 +1,18 @@
 "use client"
 
-import { useCallback, useId, type ComponentProps, type Ref } from "react"
+import {
+  useCallback,
+  useId,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+} from "react"
 import { Combobox } from "@base-ui/react/combobox"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
-import { CheckIcon, ChevronDownIcon } from "lucide-react"
+import { CheckIcon, ChevronDownIcon, SearchIcon, XIcon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   InputGroup,
@@ -13,13 +20,14 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { PickerFieldIsolation } from "@/components/ui/picker-form-field"
 import {
   ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayTitle,
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
-  ResponsiveNonModalSheetContent,
+  ResponsiveSheetContentShell,
   useDevPostOpenCheck,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -31,6 +39,7 @@ import { useSyncedRenderElementId } from "@/lib/react-utils"
 import {
   PICKER_SCROLL_BODY_CLASS,
   ResponsivePickerFrame,
+  ResponsivePickerHeader,
   type PickerInitialFocusFn,
 } from "@/components/ui/responsive-picker-frame"
 import {
@@ -39,20 +48,20 @@ import {
   SelectionCommitClear,
   SelectionCommitFooter,
   SelectionCommitReset,
+  useSelectionCommitContext,
   type SelectionCommitActionButtonProps,
   type SelectionCommitFooterProps,
 } from "@/components/ui/selection-commit"
+import { Separator } from "@/components/ui/separator"
+import { createBlockedTriggerHandlers } from "@/lib/picker-value-utils"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
-  CHEVRON_DOWN_ICON,
-  X_ICON,
   ComboboxContentScopeContext,
   useIsInsideComboboxContent,
   useResponsiveComboboxContext,
   useResponsiveComboboxStatic,
   useResponsiveComboboxTitleId,
-  createBlockedTriggerHandlers,
-  AdaptedComboboxSearchHeader,
+  guardComboboxImeKeyDown,
   type ResponsiveComboboxInputProps,
 } from "@/components/ui/responsive-combobox-core"
 
@@ -66,24 +75,278 @@ export {
   createComboboxItems,
   type ResponsiveComboboxProps,
   ResponsiveCombobox,
-  type ResponsiveComboboxValueProps,
-  ResponsiveComboboxValue,
-  type ResponsiveComboboxTriggerProps,
-  ResponsiveComboboxTrigger,
   type ResponsiveComboboxInputProps,
 } from "@/components/ui/responsive-combobox-core"
+
+const CHEVRON_DOWN_ICON = (
+  <ChevronDownIcon
+    aria-hidden="true"
+    className="pointer-events-none shrink-0 text-muted-foreground"
+  />
+)
 
 const CHEVRON_DOWN_END_ICON = (
   <ChevronDownIcon
     aria-hidden="true"
     data-icon="inline-end"
-    className="ml-auto shrink-0 text-muted-foreground"
+    className="pointer-events-none shrink-0 text-muted-foreground"
   />
 )
+
+const SEARCH_ICON = <SearchIcon aria-hidden="true" />
+const X_ICON = <XIcon aria-hidden="true" className="pointer-events-none" />
 
 const CHECK_ICON = (
   <CheckIcon aria-hidden="true" className="pointer-events-none" />
 )
+
+const COMBOBOX_SEPARATOR_ELEMENT = (
+  <Separator role="presentation" aria-hidden="true" />
+)
+
+export type ResponsiveComboboxValueProps = Combobox.Value.Props
+
+/**
+ * Displays the current combobox value.
+ * - On the page (`!isInsideContent`) in `"staged"` mode, reads `committedValue`
+ *   so background triggers and chips never flicker while editing a Staged Draft.
+ * - Inside `ResponsiveComboboxContent` or in `"immediate"` mode, reads the live
+ *   `Combobox.Root` value.
+ */
+export function ResponsiveComboboxValue({
+  children,
+  placeholder,
+}: ResponsiveComboboxValueProps) {
+  const isInsideContent = useIsInsideComboboxContent()
+  const { state, meta } = useResponsiveComboboxContext()
+  const { state: commitState } = useSelectionCommitContext()
+
+  if (!isInsideContent && commitState.mode === "staged") {
+    if (typeof children === "function") {
+      return <>{children(commitState.committedValue)}</>
+    }
+    if (children != null) {
+      return <>{children}</>
+    }
+    if (
+      state.isCommittedEmpty &&
+      placeholder != null &&
+      !meta.hasNullItemLabel
+    ) {
+      return <>{placeholder}</>
+    }
+    return <>{state.committedLabel}</>
+  }
+
+  return <Combobox.Value placeholder={placeholder}>{children}</Combobox.Value>
+}
+
+export interface ResponsiveComboboxTriggerProps extends Omit<
+  Combobox.Trigger.Props,
+  "className"
+> {
+  readonly className?: string | undefined
+  readonly ref?: Ref<HTMLButtonElement> | undefined
+}
+
+export function ResponsiveComboboxTrigger({
+  className,
+  children,
+  id: idProp,
+  disabled: disabledProp,
+  "aria-invalid": ariaInvalidProp,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
+  onClick,
+  onKeyDown,
+  ref,
+  ...props
+}: ResponsiveComboboxTriggerProps) {
+  const staticState = useResponsiveComboboxStatic()
+  const { setTriggerElement } = useResponsiveOverlayActions().actions
+  const { registerTriggerElement } = staticState
+  const resolvedId = idProp ?? staticState.rootId
+  const resolvedDisabled = disabledProp ?? staticState.disabled
+  const resolvedAriaInvalid = ariaInvalidProp ?? staticState.fieldAriaInvalid
+  const resolvedAriaLabelledBy =
+    ariaLabelledByProp ?? staticState.fieldAriaLabelledBy
+  const resolvedAriaDescribedBy =
+    ariaDescribedByProp ?? staticState.fieldAriaDescribedBy
+  const isReadOnly = staticState.readOnly
+  const isBlocked = resolvedDisabled || isReadOnly
+
+  const attachPageTrigger = useCallback(
+    (node: HTMLButtonElement | null) => registerTriggerElement(node, true),
+    [registerTriggerElement],
+  )
+  const mergedRef = useMergedRefs<HTMLButtonElement>(
+    setTriggerElement,
+    attachPageTrigger,
+    ref,
+  )
+  const blockedHandlers = createBlockedTriggerHandlers(
+    isBlocked,
+    onClick,
+    onKeyDown,
+  )
+
+  const sharedClassName = cn(
+    "inline-flex items-center justify-between gap-2",
+    className,
+  )
+  const triggerContent = (
+    <>
+      {children}
+      {CHEVRON_DOWN_END_ICON}
+    </>
+  )
+
+  if (staticState.surface !== "combobox") {
+    return (
+      <ResponsiveAdaptedOverlayTrigger
+        surface={staticState.surface}
+        edge={staticState.edge}
+        ref={mergedRef}
+        id={resolvedId}
+        data-slot="combobox-trigger"
+        disabled={resolvedDisabled}
+        aria-invalid={resolvedAriaInvalid}
+        aria-labelledby={resolvedAriaLabelledBy}
+        aria-describedby={resolvedAriaDescribedBy}
+        aria-required={staticState.required || undefined}
+        data-required={staticState.required ? "" : undefined}
+        data-readonly={isReadOnly ? "" : undefined}
+        onClick={blockedHandlers.onClick}
+        onKeyDown={blockedHandlers.onKeyDown}
+        className={sharedClassName}
+        {...(props as Omit<
+          ComponentProps<typeof ResponsiveAdaptedOverlayTrigger>,
+          | "surface"
+          | "edge"
+          | "ref"
+          | "id"
+          | "disabled"
+          | "onClick"
+          | "onKeyDown"
+          | "className"
+        >)}
+      >
+        {triggerContent}
+      </ResponsiveAdaptedOverlayTrigger>
+    )
+  }
+
+  return (
+    <Combobox.Trigger
+      ref={mergedRef}
+      id={resolvedId}
+      data-slot="combobox-trigger"
+      disabled={resolvedDisabled}
+      aria-invalid={resolvedAriaInvalid}
+      aria-labelledby={resolvedAriaLabelledBy}
+      aria-describedby={resolvedAriaDescribedBy}
+      aria-required={staticState.required || undefined}
+      data-required={staticState.required ? "" : undefined}
+      data-readonly={isReadOnly ? "" : undefined}
+      onClick={blockedHandlers.onClick}
+      onKeyDown={blockedHandlers.onKeyDown}
+      className={sharedClassName}
+      {...props}
+    >
+      {triggerContent}
+    </Combobox.Trigger>
+  )
+}
+
+interface AdaptedComboboxSearchHeaderProps extends Omit<
+  Combobox.Input.Props,
+  "className"
+> {
+  readonly headerDataSlot: string
+  readonly inputDataAttr: "input" | "search"
+  readonly groupClassName?: string | undefined
+  readonly inputClassName?: string | undefined
+  readonly showClearButton: boolean
+  readonly clearSearchLabel: string
+  readonly children?: ReactNode | undefined
+  readonly inputRef: Ref<HTMLInputElement>
+}
+
+function AdaptedComboboxSearchHeader({
+  headerDataSlot,
+  inputDataAttr,
+  groupClassName,
+  inputClassName,
+  showClearButton,
+  clearSearchLabel,
+  disabled,
+  placeholder,
+  id,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  onKeyDown,
+  children,
+  inputRef,
+  ...props
+}: AdaptedComboboxSearchHeaderProps) {
+  const { state, actions } = useResponsiveComboboxContext()
+
+  return (
+    <ResponsivePickerHeader
+      data-slot={headerDataSlot}
+      className="border-b border-border p-2"
+    >
+      <InputGroup
+        data-combobox-part="input-group"
+        data-base-ui-swipe-ignore=""
+        className={cn("any-pointer-coarse:min-h-11", groupClassName)}
+      >
+        <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
+        <Combobox.Input
+          ref={inputRef}
+          {...(inputDataAttr === "search"
+            ? { "data-combobox-search": "" }
+            : { "data-combobox-input": "" })}
+          disabled={disabled}
+          placeholder={placeholder}
+          id={id}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          render={(inputProps) => (
+            <PickerFieldIsolation>
+              <InputGroupInput
+                {...inputProps}
+                className={cn(
+                  "any-pointer-coarse:text-base",
+                  inputProps.className,
+                  inputClassName,
+                )}
+              />
+            </PickerFieldIsolation>
+          )}
+          {...props}
+          onKeyDown={guardComboboxImeKeyDown(onKeyDown)}
+          form={props.form ?? ""}
+        />
+        {showClearButton && state.hasInputValue ? (
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              variant="ghost"
+              size="icon-sm"
+              aria-label={clearSearchLabel}
+              disabled={disabled}
+              onClick={actions.clearSearchQuery}
+              className="relative after:absolute after:-inset-1.5"
+            >
+              {X_ICON}
+            </InputGroupButton>
+          </InputGroupAddon>
+        ) : null}
+        {children}
+      </InputGroup>
+    </ResponsivePickerHeader>
+  )
+}
 
 const INPUT_ONLY_PROP_KEYS = new Set<string>([
   "accept",
@@ -184,8 +447,9 @@ export function ResponsiveComboboxInput({
   placeholder,
   id,
   "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-  "aria-describedby": ariaDescribedBy,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
+  "aria-invalid": ariaInvalidProp,
   ref,
   ...props
 }: ResponsiveComboboxInputProps) {
@@ -204,6 +468,16 @@ export function ResponsiveComboboxInput({
   const isReadOnly = state.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
   const showTrigger = showTriggerProp ?? !isInsideContent
+  const ariaLabelledBy =
+    ariaLabelledByProp ??
+    (!isInsideContent ? meta.fieldAriaLabelledBy : undefined)
+  const ariaDescribedBy =
+    ariaDescribedByProp ??
+    (!isInsideContent ? meta.fieldAriaDescribedBy : undefined)
+  const resolvedAriaInvalid =
+    ariaInvalidProp ?? (!isInsideContent ? meta.fieldAriaInvalid : undefined)
+  const isInvalid =
+    resolvedAriaInvalid === true || resolvedAriaInvalid === "true"
 
   const attachInput = useCallback(
     (node: HTMLInputElement | null) =>
@@ -236,22 +510,17 @@ export function ResponsiveComboboxInput({
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-describedby={ariaDescribedBy}
+          aria-invalid={resolvedAriaInvalid}
           aria-required={!isInsideContent && state.required ? true : undefined}
           data-required={!isInsideContent && state.required ? "" : undefined}
+          data-invalid={isInvalid ? "" : undefined}
           render={(inputProps) => (
-            <InputGroupInput
-              {...inputProps}
-              id={resolvedId}
-              {...(!isInsideContent
-                ? ({
-                    render: (controlProps: ComponentProps<"input">) => (
-                      <input {...controlProps} name={props.name} />
-                    ),
-                  } as Record<string, unknown>)
-                : {})}
-            />
+            <PickerFieldIsolation>
+              <InputGroupInput {...inputProps} name={props.name} />
+            </PickerFieldIsolation>
           )}
           {...props}
+          onKeyDown={guardComboboxImeKeyDown(props.onKeyDown)}
           form={props.form ?? (isInsideContent ? "" : meta.form)}
         />
         {showPatternAClear || showPatternBClear || showTrigger ? (
@@ -307,10 +576,7 @@ export function ResponsiveComboboxInput({
       return (
         <InputGroup
           data-combobox-part="input-group"
-          className={cn(
-            "m-1 mb-0 w-auto border-input/30 bg-input/30 shadow-none",
-            className,
-          )}
+          className={cn("m-1 mb-0 w-auto shadow-none", className)}
         >
           {nativeInputInner}
         </InputGroup>
@@ -403,9 +669,11 @@ export function ResponsiveComboboxInput({
       id={resolvedId}
       disabled={resolvedDisabled}
       aria-required={state.required || undefined}
+      aria-invalid={resolvedAriaInvalid}
       data-slot="input-group-control"
       data-required={state.required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
+      data-invalid={isInvalid ? "" : undefined}
       data-placeholder={state.isCommittedEmpty ? "" : undefined}
       {...(adaptedTriggerAriaLabel !== undefined
         ? { "aria-label": adaptedTriggerAriaLabel }
@@ -421,7 +689,7 @@ export function ResponsiveComboboxInput({
       className="h-full min-w-0 flex-1 justify-start rounded-none border-0 px-2.5 font-normal shadow-none focus-visible:ring-0 aria-expanded:bg-transparent data-placeholder:text-muted-foreground"
       {...forwardedProps}
     >
-      <span id={valueTextId} className="min-w-0 flex-1 truncate text-left">
+      <span id={valueTextId} className="min-w-0 flex-1 truncate text-start">
         {displayText}
       </span>
       {showTrigger && !showAdaptedClear ? CHEVRON_DOWN_END_ICON : null}
@@ -613,18 +881,16 @@ export function ResponsiveComboboxContent({
         : undefined)
 
     return (
-      <ResponsiveNonModalSheetContent
+      <ResponsiveSheetContentShell
         ref={mergedPopupRef}
-        side={edge}
+        edge={edge}
         open={overlay.state.open}
         modal={overlay.state.modal}
         showCloseButton={showCloseButton}
         data-combobox-content=""
-        data-surface="sheet"
-        data-edge={edge}
         initialFocus={
           (initialFocusProp ?? meta.initialFocus) as ComponentProps<
-            typeof ResponsiveNonModalSheetContent
+            typeof ResponsiveSheetContentShell
           >["initialFocus"]
         }
         finalFocus={finalFocusProp}
@@ -635,10 +901,10 @@ export function ResponsiveComboboxContent({
           ? { "aria-labelledby": ariaLabelledByProp }
           : {})}
         componentName="ResponsiveCombobox"
-        className={cn("max-h-dvh gap-0 overflow-hidden p-0", className)}
+        className={cn("gap-0 overflow-hidden p-0", className)}
         {...(props as Omit<
-          ComponentProps<typeof ResponsiveNonModalSheetContent>,
-          "className"
+          ComponentProps<typeof ResponsiveSheetContentShell>,
+          "className" | "edge"
         >)}
       >
         <ResponsivePickerFrame surface="sheet" edge={edge}>
@@ -646,7 +912,7 @@ export function ResponsiveComboboxContent({
             {children}
           </ComboboxContentScopeContext>
         </ResponsivePickerFrame>
-      </ResponsiveNonModalSheetContent>
+      </ResponsiveSheetContentShell>
     )
   }
 
@@ -726,7 +992,7 @@ export function ResponsiveComboboxHeader({
         surface="sheet"
         edge={staticState.edge}
         data-combobox-part="header"
-        className={cn("shrink-0 pe-12", className)}
+        className={className}
         {...props}
       />
     )
@@ -957,8 +1223,8 @@ export function ResponsiveComboboxItem({
       data-slot="combobox-item"
       data-surface={staticState.pickerSurface}
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-3 data-[surface=drawer]:pr-9 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-3 data-[surface=sheet]:pr-9",
+        "relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 ps-2 pe-8 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-3 data-[surface=drawer]:pe-9 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-3 data-[surface=sheet]:pe-9",
         !staticState.virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_2.75rem]",
         className,
@@ -968,7 +1234,7 @@ export function ResponsiveComboboxItem({
       {children}
       <Combobox.ItemIndicator
         render={
-          <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
+          <span className="pointer-events-none absolute end-2 flex size-4 items-center justify-center" />
         }
       >
         {CHECK_ICON}
@@ -1037,12 +1303,17 @@ export interface ResponsiveComboboxSeparatorProps extends Omit<
 
 export function ResponsiveComboboxSeparator({
   className,
+  render,
   ...props
 }: ResponsiveComboboxSeparatorProps) {
   return (
     <Combobox.Separator
       data-slot="combobox-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
+      render={render ?? COMBOBOX_SEPARATOR_ELEMENT}
+      className={cn(
+        "pointer-events-none -mx-1 my-1 data-horizontal:w-auto",
+        className,
+      )}
       {...props}
     />
   )
@@ -1144,10 +1415,11 @@ export function ResponsiveComboboxChips({
   const chips = (
     <Combobox.Chips
       ref={ref}
+      render={<InputGroup />}
       data-slot="combobox-chips"
       data-scope={isInsideContent ? "content" : "page"}
       className={cn(
-        "flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent bg-clip-padding px-2.5 py-1 text-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-3 has-aria-invalid:ring-destructive/20 has-data-[slot=combobox-chip]:px-1 dark:bg-input/30 dark:has-aria-invalid:border-destructive/50 dark:has-aria-invalid:ring-destructive/40",
+        "h-auto min-h-8 flex-wrap gap-1 px-2.5 py-1 text-sm focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-data-[slot=combobox-chip]:px-1",
         className,
       )}
       {...props}
@@ -1176,11 +1448,21 @@ export function ResponsiveComboboxChip({
   children,
   showRemove = true,
   removeLabel,
+  render,
   ref,
   ...props
 }: ResponsiveComboboxChipProps) {
+  const isInsideContent = useIsInsideComboboxContent()
   const staticState = useResponsiveComboboxStatic()
+  const overlay = useResponsiveOverlay()
+  const commitMode = useSelectionCommitContext().state.mode
   const isAdapted = staticState.surface !== "combobox"
+  // In non-modal staged mode while the overlay is open, page chips render
+  // committedValue while Combobox.Root selectedValue holds the divergent
+  // Staged Draft; lock page ChipRemove so positional deletion cannot corrupt
+  // the wrong Staged Draft entry.
+  const isPageChipLocked =
+    !isInsideContent && commitMode === "staged" && overlay.state.open
   const resolvedRemoveLabel =
     removeLabel ??
     (typeof children === "string" && children.trim().length > 0
@@ -1190,9 +1472,10 @@ export function ResponsiveComboboxChip({
   return (
     <Combobox.Chip
       ref={ref}
+      render={render ?? <Badge variant="secondary" render={<div />} />}
       data-slot="combobox-chip"
       className={cn(
-        "flex min-h-6 w-fit shrink-0 items-center justify-center gap-1 rounded-sm bg-muted px-1.5 text-xs font-medium whitespace-nowrap text-foreground any-pointer-coarse:min-h-8 has-disabled:pointer-events-none has-disabled:cursor-not-allowed has-disabled:opacity-50 has-data-[slot=combobox-chip-remove]:pr-0.5",
+        "h-auto min-h-6 overflow-visible px-1.5 py-0 any-pointer-coarse:min-h-8 has-disabled:pointer-events-none has-disabled:cursor-not-allowed has-disabled:opacity-50 has-data-[slot=combobox-chip-remove]:pe-0.5",
         className,
       )}
       {...props}
@@ -1200,14 +1483,35 @@ export function ResponsiveComboboxChip({
       {children}
       {showRemove ? (
         <Combobox.ChipRemove
-          tabIndex={isAdapted ? 0 : undefined}
+          disabled={staticState.disabled || undefined}
+          aria-disabled={isPageChipLocked ? "true" : undefined}
+          tabIndex={isPageChipLocked ? -1 : isAdapted ? 0 : undefined}
           aria-label={resolvedRemoveLabel}
-          render={<Button variant="ghost" size="icon-xs" />}
+          onClick={(event) => {
+            if (isPageChipLocked) {
+              event.preventDefault()
+              event.preventBaseUIHandler()
+            }
+          }}
+          onKeyDown={(event) => {
+            if (isPageChipLocked) {
+              event.preventDefault()
+              event.preventBaseUIHandler()
+            }
+          }}
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              disabled={staticState.disabled || undefined}
+            />
+          }
           className={cn(
-            "relative -ml-0.5 min-h-7 min-w-7 opacity-60 hover:opacity-100 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2",
+            "relative -ms-0.5 min-h-7 min-w-7 opacity-60 hover:opacity-100 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2",
             isAdapted
               ? "after:content-['']"
               : "after:content-none any-pointer-coarse:after:content-['']",
+            isPageChipLocked && "cursor-not-allowed",
           )}
           data-slot="combobox-chip-remove"
         >
@@ -1232,7 +1536,9 @@ export function ResponsiveComboboxChipsInput({
   disabled: disabledProp,
   id,
   "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
+  "aria-invalid": ariaInvalidProp,
   ref,
   ...props
 }: ResponsiveComboboxChipsInputProps) {
@@ -1244,6 +1550,16 @@ export function ResponsiveComboboxChipsInput({
   const resolvedDisabled = disabledProp ?? state.disabled
   const isReadOnly = state.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
+  const ariaLabelledBy =
+    ariaLabelledByProp ??
+    (!isInsideContent ? meta.fieldAriaLabelledBy : undefined)
+  const ariaDescribedBy =
+    ariaDescribedByProp ??
+    (!isInsideContent ? meta.fieldAriaDescribedBy : undefined)
+  const resolvedAriaInvalid =
+    ariaInvalidProp ?? (!isInsideContent ? meta.fieldAriaInvalid : undefined)
+  const isInvalid =
+    resolvedAriaInvalid === true || resolvedAriaInvalid === "true"
 
   const attachChipsInput = useCallback(
     (node: HTMLInputElement | null) =>
@@ -1271,13 +1587,17 @@ export function ResponsiveComboboxChipsInput({
         id={resolvedId}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={resolvedAriaInvalid}
         aria-required={!isInsideContent && state.required ? true : undefined}
         data-required={!isInsideContent && state.required ? "" : undefined}
+        data-invalid={isInvalid ? "" : undefined}
         className={cn(
           "min-w-16 flex-1 bg-transparent outline-none any-pointer-coarse:text-base",
           className,
         )}
         {...props}
+        onKeyDown={guardComboboxImeKeyDown(props.onKeyDown)}
         form={props.form ?? (isInsideContent ? "" : meta.form)}
       />
     )
@@ -1318,14 +1638,19 @@ export function ResponsiveComboboxChipsInput({
       id={resolvedId}
       disabled={resolvedDisabled}
       aria-required={state.required || undefined}
+      aria-invalid={resolvedAriaInvalid}
       data-slot="combobox-chip-trigger"
       data-required={state.required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
+      data-invalid={isInvalid ? "" : undefined}
       {...(resolvedChipsAriaLabel !== undefined
         ? { "aria-label": resolvedChipsAriaLabel }
         : {})}
       {...(ariaLabelledBy !== undefined
         ? { "aria-labelledby": ariaLabelledBy }
+        : {})}
+      {...(ariaDescribedBy !== undefined
+        ? { "aria-describedby": ariaDescribedBy }
         : {})}
       onClick={blockedHandlers.onClick}
       onKeyDown={blockedHandlers.onKeyDown}

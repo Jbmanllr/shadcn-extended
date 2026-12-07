@@ -7,6 +7,7 @@ import {
   NavbarAccessory,
   NavbarActions,
   NavbarBrand,
+  NavbarClose,
   NavbarContent,
   NavbarIndicator,
   NavbarInset,
@@ -17,10 +18,13 @@ import {
   NavbarList,
   NavbarNav,
   NavbarProvider,
+  NavbarTrigger,
   useNavbarActions,
   useNavbarDisclosure,
   useNavbarLayout,
   useNavbarScroll,
+  type NavbarCloseState,
+  type NavbarTriggerState,
 } from "@/components/ui/navbar"
 import {
   NavigationMenu,
@@ -535,6 +539,233 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
     )
     expect(rightRailHtml).not.toMatch(
       /p[se]-\[[^\]]*--navbar-safe-area-(left|right)/,
+    )
+  })
+
+  it("keeps NavbarActions free of density slot-reach overrides that crush icon buttons, fills vertical overlay chrome='full' rail height, and scopes Firefox max-w fallback to bottom bars", () => {
+    const densityTopHtml = renderToString(
+      <Navbar edge="top" density="md" aria-label="Primary">
+        <NavbarContent>
+          <NavbarBrand>Acme</NavbarBrand>
+          <NavbarNav>
+            <NavbarList>
+              <NavbarItem>
+                <NavbarLink href="/home" active>
+                  <NavbarLabel>Home</NavbarLabel>
+                </NavbarLink>
+              </NavbarItem>
+            </NavbarList>
+          </NavbarNav>
+          <NavbarActions>
+            <Button variant="ghost" size="icon-sm" aria-label="Settings">
+              <svg aria-hidden="true" />
+            </Button>
+          </NavbarActions>
+        </NavbarContent>
+      </Navbar>,
+    )
+
+    const actionsTag =
+      /<div [^>]*data-slot="navbar-actions"[^>]*>/.exec(densityTopHtml)?.[0] ??
+      ""
+    const brandTag =
+      /<div [^>]*data-slot="navbar-brand"[^>]*>/.exec(densityTopHtml)?.[0] ?? ""
+    const itemTag =
+      /<li [^>]*data-slot="navbar-item"[^>]*>/.exec(densityTopHtml)?.[0] ?? ""
+
+    // Zero destructive slot-reach overrides on NavbarActions
+    expect(actionsTag).not.toContain("**:data-[slot=button]")
+    expect(actionsTag).not.toContain("group-data-[density]/navbar:[&_svg")
+    expect(actionsTag).not.toContain("[&amp;_[data-slot=navbar-label]]")
+    expect(brandTag).not.toContain("[&amp;_[data-slot=navbar-label]]")
+
+    // Firefox max-w fallback must NOT clamp non-bottom slots unconditionally at max-w-96
+    expect(brandTag).not.toMatch(
+      /(?:^|[\s"])not-supports-\[interpolate-size:allow-keywords\]:max-w-96/,
+    )
+    expect(actionsTag).not.toMatch(
+      /(?:^|[\s"])not-supports-\[interpolate-size:allow-keywords\]:max-w-96/,
+    )
+    expect(itemTag).not.toMatch(
+      /(?:^|[\s"])not-supports-\[interpolate-size:allow-keywords\]:max-w-96/,
+    )
+
+    // Vertical overlay chrome="full" spans viewport height via grid-rows-[auto_minmax(0,1fr)_auto] content-stretch
+    const fullOverlayRailHtml = renderToString(
+      <Navbar
+        edge="left"
+        flow="overlay"
+        chrome="full"
+        aria-label="Full overlay rail"
+      >
+        <NavbarContent>
+          <NavbarBrand>Acme</NavbarBrand>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const fullRailNavTag =
+      /<nav [^>]*data-slot="navbar"[^>]*>/.exec(fullOverlayRailHtml)?.[0] ?? ""
+    expect(fullRailNavTag).toContain("grid-rows-[auto_minmax(0,1fr)_auto]")
+    expect(fullRailNavTag).toContain("content-stretch")
+    expect(fullRailNavTag).not.toContain("content-center")
+
+    // Vertical overlay chrome="pill" keeps content-center
+    const pillOverlayRailHtml = renderToString(
+      <Navbar
+        edge="left"
+        flow="overlay"
+        chrome="pill"
+        aria-label="Pill overlay rail"
+      >
+        <NavbarContent>
+          <NavbarBrand>Acme</NavbarBrand>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const pillRailNavTag =
+      /<nav [^>]*data-slot="navbar"[^>]*>/.exec(pillOverlayRailHtml)?.[0] ?? ""
+    expect(pillRailNavTag).toContain("content-center")
+    expect(pillRailNavTag).not.toContain("content-stretch")
+  })
+
+  it("evaluates function-form style on NavbarTrigger and NavbarClose with { open, toggleable } across default and custom render paths", () => {
+    const receivedTriggerStates: Array<NavbarTriggerState> = []
+    const receivedCloseStates: Array<NavbarCloseState> = []
+
+    const html = renderToString(
+      <NavbarProvider edge="top" behavior="toggleable" defaultOpen>
+        <Navbar aria-label="Style callback nav">
+          <NavbarContent>
+            <NavbarActions>
+              <NavbarTrigger
+                data-testid="default-style-trigger"
+                style={(state) => {
+                  receivedTriggerStates.push(state)
+                  return { opacity: state.open && state.toggleable ? 0.9 : 0.4 }
+                }}
+              >
+                Open nav
+              </NavbarTrigger>
+              <NavbarClose
+                data-testid="default-style-close"
+                style={(state) => {
+                  receivedCloseStates.push(state)
+                  return { opacity: state.open && state.toggleable ? 0.8 : 0.3 }
+                }}
+              >
+                Close nav
+              </NavbarClose>
+              <NavbarTrigger
+                data-testid="custom-style-trigger"
+                render={<button />}
+                style={(state) => {
+                  receivedTriggerStates.push(state)
+                  return { opacity: state.open && state.toggleable ? 0.7 : 0.2 }
+                }}
+              >
+                Custom trigger
+              </NavbarTrigger>
+              <NavbarClose
+                data-testid="custom-style-close"
+                render={<button />}
+                style={(state) => {
+                  receivedCloseStates.push(state)
+                  return { opacity: state.open && state.toggleable ? 0.6 : 0.1 }
+                }}
+              >
+                Custom close
+              </NavbarClose>
+            </NavbarActions>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
+    )
+
+    expect(receivedTriggerStates).toEqual([
+      { open: true, toggleable: true },
+      { open: true, toggleable: true },
+    ])
+    expect(receivedCloseStates).toEqual([
+      { open: true, toggleable: true },
+      { open: true, toggleable: true },
+    ])
+
+    expect(
+      /<button [^>]*data-testid="default-style-trigger"[^>]*>/.exec(
+        html,
+      )?.[0] ?? "",
+    ).toContain("opacity:0.9")
+    expect(
+      /<button [^>]*data-testid="default-style-close"[^>]*>/.exec(html)?.[0] ??
+        "",
+    ).toContain("opacity:0.8")
+    expect(
+      /<button [^>]*data-testid="custom-style-trigger"[^>]*>/.exec(html)?.[0] ??
+        "",
+    ).toContain("opacity:0.7")
+    expect(
+      /<button [^>]*data-testid="custom-style-close"[^>]*>/.exec(html)?.[0] ??
+        "",
+    ).toContain("opacity:0.6")
+  })
+
+  it("splits Navbar config props from DOM props in both standalone and nested modes without leaking config attributes onto the landmark", () => {
+    const standaloneHtml = renderToString(
+      <Navbar
+        id="primary-bar"
+        aria-label="Primary"
+        data-custom="keep-me"
+        className="tracking-tight"
+        edge="top"
+        preset="glass"
+        behavior="toggleable"
+        flow="overlay"
+        defaultOpen
+        scrollThreshold={24}
+        retractionLocked
+        closeOnEscape={false}
+        syncDocumentScrollPadding={false}
+      >
+        <NavbarContent>
+          <NavbarBrand>Acme</NavbarBrand>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const standaloneTag =
+      /<nav [^>]*data-slot="navbar"[^>]*>/.exec(standaloneHtml)?.[0] ?? ""
+    expect(standaloneTag).toContain('id="primary-bar"')
+    expect(standaloneTag).toContain('aria-label="Primary"')
+    expect(standaloneTag).toContain('data-custom="keep-me"')
+    expect(standaloneTag).toContain("tracking-tight")
+    expect(standaloneTag).toContain('data-preset="glass"')
+    expect(standaloneTag).toContain('data-locked=""')
+    expect(standaloneTag).not.toMatch(
+      /\s(?:scrollThreshold|retractionLocked|closeOnEscape|syncDocumentScrollPadding|defaultOpen|preset|edge)=/i,
+    )
+
+    const nestedHtml = renderToString(
+      <NavbarProvider edge="left" preset="rail">
+        <Navbar
+          id="nested-bar"
+          aria-label="Workspace"
+          data-custom="nested-dom"
+          preset="glass"
+          scrollThreshold={40}
+          closeOnEscape={false}
+        >
+          <NavbarContent>
+            <NavbarBrand>Rail</NavbarBrand>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
+    )
+    const nestedTag =
+      /<nav [^>]*data-slot="navbar"[^>]*>/.exec(nestedHtml)?.[0] ?? ""
+    expect(nestedTag).toContain('id="nested-bar"')
+    expect(nestedTag).toContain('data-custom="nested-dom"')
+    expect(nestedTag).toContain('data-preset="rail"')
+    expect(nestedTag).not.toMatch(
+      /\s(?:scrollThreshold|closeOnEscape|preset)=/i,
     )
   })
 })

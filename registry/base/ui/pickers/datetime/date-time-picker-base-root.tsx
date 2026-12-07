@@ -15,9 +15,10 @@ import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import type { Locale, Matcher } from "react-day-picker"
 
 import {
-  DefaultScrollBodyAdapter,
+  useStabilizedMatcher,
   type DateTimePickerFormatFn,
   type DateTimePickerScrollBodyAdapter,
+  type DateTimePickerStaticConfig,
   type DateTimePickerTriggerAdapter,
 } from "@/components/ui/date-time-picker-base-content"
 import {
@@ -29,10 +30,8 @@ import {
   areDateTimeDraftsEqual,
   buildDefaultDateTimeFormatOptions,
   createDateTimeDraftFromDate,
-  deserializeMatcherSignature,
   isDateTimeDraftEmpty,
   resolveDateTimePickerLabels,
-  serializeMatcherSignature,
   toPublicSelectionDraft,
   type DateTimeDraft,
   type DateTimeFormValueFormat,
@@ -41,6 +40,7 @@ import {
 } from "@/components/ui/date-time-picker-base-core"
 import {
   PickerShell,
+  isAriaInvalidActive,
   type PickerShellActionsHandle,
   type PickerShellOverlayRenderProps,
   type PickerShellProps,
@@ -54,9 +54,11 @@ import {
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import {
+  DefaultScrollBodyAdapter,
+  useStabilizedFlatLabels,
+  useStabilizedFlatRecord,
+  useTimeLocaleFormatting,
   useTimeOverlayOpenState,
-  type TimePickerFormatFn,
-  type TimePickerSegmentFormatFn,
 } from "@/components/ui/time-picker-base"
 import {
   formatDateValue,
@@ -68,23 +70,17 @@ import {
   normalizeTimeZone,
   type DstDisambiguation,
   type WallDateParts,
-} from "@/lib/datetime-helpers"
+} from "@shadcn-extended/time/dst"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
-import type { EdgeDirection } from "@/lib/responsive-engine"
-import {
-  formatDisplayTime,
-  formatTimeSegment,
-  normalizeTimeLocaleCode,
-  resolveLocaleTimeFormat,
-  resolveTimeParts,
-  type TimeDisabledPredicate,
-  type TimeGranularity,
-  type TimeHourCycle,
-  type TimeLocale,
-  type TimeParts,
-  type TimePeriod,
-  type TimeValue,
-} from "@/lib/time-grid"
+import type { EdgeDirection } from "@/lib/runtime-primitives"
+import type {
+  TimeGranularity,
+  TimeHourCycle,
+  TimeLocale,
+  TimeParts,
+  TimeValue,
+} from "@shadcn-extended/time/format"
+import type { TimeDisabledPredicate } from "@shadcn-extended/time/grid"
 
 export type DateTimePickerActionsHandle = PickerShellActionsHandle
 
@@ -174,10 +170,6 @@ export interface DateTimePickerRootBaseProps<
   readonly componentName?: string | undefined
   readonly onApplyCountChange?: ((count: number) => void) | undefined
   readonly children?: ReactNode | undefined
-}
-
-function normalizeAriaInvalid(value: AriaAttributes["aria-invalid"]): boolean {
-  return value === true || value === "true"
 }
 
 export function DateTimePickerRootBase<
@@ -281,17 +273,8 @@ export function DateTimePickerRootBase<
         : undefined,
     [maxDateTimeEpochMs],
   )
-  const disabledDatesSignature = serializeMatcherSignature(disabledDates)
-  const fallbackDisabledDates =
-    disabledDatesSignature === null ? disabledDates : undefined
-  const stabilizedDisabledDates = useMemo(
-    () =>
-      disabledDatesSignature === null
-        ? fallbackDisabledDates
-        : deserializeMatcherSignature(disabledDatesSignature),
-    [disabledDatesSignature, fallbackDisabledDates],
-  )
-  const ariaInvalid = normalizeAriaInvalid(ariaInvalidProp)
+  const stabilizedDisabledDates = useStabilizedMatcher(disabledDates)
+  const ariaInvalid = isAriaInvalidActive(ariaInvalidProp)
 
   const [intentMemory, setIntentMemory] = useState<IntentMemory | null>(null)
 
@@ -462,178 +445,31 @@ export function DateTimePickerRootBase<
     },
   })
 
-  const localeCode = normalizeTimeLocaleCode(
-    localeProp as TimeLocale | undefined,
+  const timeFmt = useTimeLocaleFormatting({
+    locale: localeProp as TimeLocale | undefined,
+    hourCycle: hourCycleProp,
+    granularity,
+    format: undefined,
+  })
+  const stabilizedLocaleObj = useStabilizedFlatRecord(
+    typeof localeProp === "object" ? localeProp : undefined,
   )
-  const stabilizedLocale = useMemo<TimeLocale | undefined>(
-    () => (localeCode !== undefined ? localeCode : undefined),
-    [localeCode],
-  )
-  const isLocaleObject = typeof localeProp === "object"
-  let flatLocaleKey: string | null | undefined =
-    typeof localeProp === "string" ? localeProp : undefined
-  if (isLocaleObject && localeProp !== undefined) {
-    const entries = Object.entries(localeProp).filter(
-      ([, v]) => v !== undefined,
-    )
-    let allPrimitive = true
-    for (const [, val] of entries) {
-      if (
-        typeof val !== "string" &&
-        typeof val !== "number" &&
-        typeof val !== "boolean"
-      ) {
-        allPrimitive = false
-        break
-      }
-    }
-    flatLocaleKey = allPrimitive
-      ? JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : null
-  }
-  const complexLocaleObj =
-    flatLocaleKey === null ? (localeProp as Partial<Locale>) : undefined
-  const stabilizedCalendarLocale = useMemo<
-    Partial<Locale> | string | undefined
-  >(() => {
-    if (flatLocaleKey === null) {
-      return complexLocaleObj
-    }
-    if (!isLocaleObject || flatLocaleKey === undefined) {
-      return flatLocaleKey
-    }
-    return Object.freeze(
-      Object.fromEntries(JSON.parse(flatLocaleKey) as [string, unknown][]),
-    ) as Partial<Locale>
-  }, [complexLocaleObj, flatLocaleKey, isLocaleObject])
+  const stabilizedCalendarLocale: Partial<Locale> | string | undefined =
+    typeof localeProp === "string"
+      ? localeProp
+      : (stabilizedLocaleObj as Partial<Locale> | undefined)
 
-  const resolvedFormat = useMemo(
-    () => resolveLocaleTimeFormat(stabilizedLocale, hourCycleProp),
-    [hourCycleProp, stabilizedLocale],
+  const stabilizedLabels = useStabilizedFlatLabels(
+    labelsProp,
+    resolveDateTimePickerLabels,
   )
-
-  // Inline label identity stabilization (Coding Standards §7)
-  const labelHour = labelsProp?.hour
-  const labelMinute = labelsProp?.minute
-  const labelSecond = labelsProp?.second
-  const labelPeriod = labelsProp?.period
-  const labelColumns = labelsProp?.columns
-  const labelSlots = labelsProp?.slots
-  const labelList = labelsProp?.list
-  const labelInput = labelsProp?.input
-  const labelOpenPicker = labelsProp?.openPicker
-  const labelNow = labelsProp?.now
-  const labelApply = labelsProp?.apply
-  const labelClear = labelsProp?.clear
-  const labelReset = labelsProp?.reset
-  const labelCancel = labelsProp?.cancel
-  const labelNextDay = labelsProp?.nextDay
-  const labelInvalidTimeError = labelsProp?.invalidTimeError
-  const labelRequiredError = labelsProp?.requiredError
-  const labelCalendar = labelsProp?.calendar
-  const labelDateTab = labelsProp?.dateTab
-  const labelTimeTab = labelsProp?.timeTab
-  const labelIncompleteDateTimeError = labelsProp?.incompleteDateTimeError
-  const labelDstAmbiguous = labelsProp?.dstAmbiguous
-  const labelDstEarlierOccurrence = labelsProp?.dstEarlierOccurrence
-  const labelDstLaterOccurrence = labelsProp?.dstLaterOccurrence
-  const labelDstShifted = labelsProp?.dstShifted
-  const labelDstRejectedNonexistent = labelsProp?.dstRejectedNonexistent
-  const hasLabelOverrides = labelsProp !== undefined
-
-  const stabilizedLabels = useMemo<Readonly<Required<DateTimePickerLabels>>>(
-    () =>
-      resolveDateTimePickerLabels(
-        hasLabelOverrides
-          ? {
-              hour: labelHour,
-              minute: labelMinute,
-              second: labelSecond,
-              period: labelPeriod,
-              columns: labelColumns,
-              slots: labelSlots,
-              list: labelList,
-              input: labelInput,
-              openPicker: labelOpenPicker,
-              now: labelNow,
-              apply: labelApply,
-              clear: labelClear,
-              reset: labelReset,
-              cancel: labelCancel,
-              nextDay: labelNextDay,
-              invalidTimeError: labelInvalidTimeError,
-              requiredError: labelRequiredError,
-              calendar: labelCalendar,
-              dateTab: labelDateTab,
-              timeTab: labelTimeTab,
-              incompleteDateTimeError: labelIncompleteDateTimeError,
-              dstAmbiguous: labelDstAmbiguous,
-              dstEarlierOccurrence: labelDstEarlierOccurrence,
-              dstLaterOccurrence: labelDstLaterOccurrence,
-              dstShifted: labelDstShifted,
-              dstRejectedNonexistent: labelDstRejectedNonexistent,
-            }
-          : undefined,
-      ),
-    [
-      hasLabelOverrides,
-      labelApply,
-      labelCalendar,
-      labelCancel,
-      labelClear,
-      labelColumns,
-      labelDateTab,
-      labelDstAmbiguous,
-      labelDstEarlierOccurrence,
-      labelDstLaterOccurrence,
-      labelDstRejectedNonexistent,
-      labelDstShifted,
-      labelHour,
-      labelIncompleteDateTimeError,
-      labelInput,
-      labelInvalidTimeError,
-      labelList,
-      labelMinute,
-      labelNextDay,
-      labelNow,
-      labelOpenPicker,
-      labelPeriod,
-      labelRequiredError,
-      labelReset,
-      labelSecond,
-      labelSlots,
-      labelTimeTab,
-    ],
-  )
-
-  const formatOptionsSignature =
-    formatOptionsProp === undefined
-      ? ""
-      : JSON.stringify(
-          Object.entries(formatOptionsProp)
-            .filter(([, val]) => val !== undefined)
-            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-        )
-  const stabilizedFormatOptions = useMemo<
-    Intl.DateTimeFormatOptions | undefined
-  >(
-    () =>
-      formatOptionsSignature.length === 0
-        ? undefined
-        : (Object.fromEntries(
-            JSON.parse(formatOptionsSignature) as [string, unknown][],
-          ) as Intl.DateTimeFormatOptions),
-    [formatOptionsSignature],
-  )
+  const stabilizedFormatOptions = useStabilizedFlatRecord(formatOptionsProp)
 
   const defaultFormatOptions = useMemo<Intl.DateTimeFormatOptions>(
     () =>
       stabilizedFormatOptions ??
-      buildDefaultDateTimeFormatOptions(
-        granularity,
-        resolvedFormat.intlHourCycle,
-      ),
-    [granularity, resolvedFormat.intlHourCycle, stabilizedFormatOptions],
+      buildDefaultDateTimeFormatOptions(granularity, timeFmt.intlHourCycle),
+    [granularity, stabilizedFormatOptions, timeFmt.intlHourCycle],
   )
 
   const callbackRefs = useRef({
@@ -656,47 +492,13 @@ export function DateTimePickerRootBase<
         return formatProp(input)
       }
       return formatDateValue(input, {
-        locale: stabilizedLocale,
+        locale: timeFmt.locale,
         timeZone: resolvedTimeZone,
         formatOptions: overrideOptions ?? defaultFormatOptions,
       })
     },
-    [defaultFormatOptions, formatProp, resolvedTimeZone, stabilizedLocale],
+    [defaultFormatOptions, formatProp, resolvedTimeZone, timeFmt.locale],
   )
-
-  const formatTime = useCallback<TimePickerFormatFn>(
-    (input) => {
-      const parts = resolveTimeParts(input)
-      if (parts === null) {
-        return ""
-      }
-      return formatDisplayTime(parts, {
-        granularity,
-        hourCycle: resolvedFormat.hourCycle,
-        locale: stabilizedLocale,
-      })
-    },
-    [granularity, resolvedFormat.hourCycle, stabilizedLocale],
-  )
-
-  const formatSegment = useCallback(
-    (
-      segment: "hour" | "minute" | "second" | "period",
-      val: number | TimePeriod,
-    ) => {
-      if (segment === "period") {
-        return formatTimeSegment("period", val as TimePeriod, {
-          hourCycle: resolvedFormat.hourCycle,
-          locale: stabilizedLocale,
-        })
-      }
-      return formatTimeSegment(segment, val as number, {
-        hourCycle: resolvedFormat.hourCycle,
-        locale: stabilizedLocale,
-      })
-    },
-    [resolvedFormat.hourCycle, stabilizedLocale],
-  ) as TimePickerSegmentFormatFn
 
   const isDraftValid = useCallback(
     (draft: DateTimeDraft): boolean => {
@@ -729,6 +531,86 @@ export function DateTimePickerRootBase<
             ) ?? ""
         : undefined,
     [hasSelectionAnnouncement],
+  )
+
+  const staticConfig = useMemo<DateTimePickerStaticConfig>(
+    () => ({
+      id,
+      granularity,
+      hourCycle: timeFmt.hourCycle,
+      intlHourCycle: timeFmt.intlHourCycle,
+      periodPosition: timeFmt.periodPosition,
+      locale: stabilizedCalendarLocale,
+      localeCode: timeFmt.localeCode,
+      timeZone: resolvedTimeZone,
+      today: validToday,
+      resolvedToday,
+      labels: stabilizedLabels,
+      dstDisambiguation,
+      defaultTime,
+      minDateTime,
+      maxDateTime,
+      minTime,
+      maxTime,
+      isTimeDisabled,
+      disabledDates: stabilizedDisabledDates,
+      hourStep,
+      minuteStep,
+      secondStep,
+      disabled,
+      readOnly,
+      required,
+      ariaLabel,
+      ariaLabelledBy,
+      ariaDescribedBy,
+      ariaInvalid,
+      closeOnSelect,
+      formValueFormat,
+      format: formatDateTime,
+      formatTime: timeFmt.format,
+      formatSegment: timeFmt.formatSegment,
+      getNow,
+      onInvalidInput,
+      scrollBodyAdapter,
+      triggerAdapter,
+      componentName,
+    }),
+    [
+      ariaDescribedBy,
+      ariaInvalid,
+      ariaLabel,
+      ariaLabelledBy,
+      closeOnSelect,
+      componentName,
+      defaultTime,
+      disabled,
+      dstDisambiguation,
+      formValueFormat,
+      formatDateTime,
+      getNow,
+      granularity,
+      hourStep,
+      id,
+      isTimeDisabled,
+      maxDateTime,
+      maxTime,
+      minDateTime,
+      minTime,
+      minuteStep,
+      onInvalidInput,
+      readOnly,
+      required,
+      resolvedTimeZone,
+      resolvedToday,
+      scrollBodyAdapter,
+      secondStep,
+      stabilizedCalendarLocale,
+      stabilizedDisabledDates,
+      stabilizedLabels,
+      timeFmt,
+      triggerAdapter,
+      validToday,
+    ],
   )
 
   return (
@@ -767,61 +649,29 @@ export function DateTimePickerRootBase<
       liveRegionDataSlot="date-time-picker-live-region"
       renderOverlay={renderOverlay}
     >
-      <DateTimePickerBaseInner<TDetails>
-        id={id}
-        isControlled={isControlled}
-        defaultValueDraft={defaultValueDraft ?? EMPTY_DATETIME_DRAFT}
-        onValueChange={onValueChange}
-        onDaySelect={onDaySelect}
-        onApplyCountChange={onApplyCountChange}
-        month={activeMonth}
-        defaultMonth={defaultMonth}
-        setMonth={handleMonthChange}
-        today={validToday}
-        resolvedToday={resolvedToday}
-        timeZone={resolvedTimeZone}
-        dstDisambiguation={dstDisambiguation}
-        defaultTime={defaultTime}
-        granularity={granularity}
-        hourCycle={resolvedFormat.hourCycle}
-        intlHourCycle={resolvedFormat.intlHourCycle}
-        periodPosition={resolvedFormat.periodPosition}
-        hourStep={hourStep}
-        minuteStep={minuteStep}
-        secondStep={secondStep}
-        minDateTime={minDateTime}
-        maxDateTime={maxDateTime}
-        minTime={minTime}
-        maxTime={maxTime}
-        isTimeDisabled={isTimeDisabled}
-        disabledDates={stabilizedDisabledDates}
-        locale={stabilizedCalendarLocale}
-        localeCode={localeCode}
-        labels={stabilizedLabels}
-        disabled={disabled}
-        readOnly={readOnly}
-        required={required}
-        ariaLabel={ariaLabel}
-        ariaLabelledBy={ariaLabelledBy}
-        ariaDescribedBy={ariaDescribedBy}
-        ariaInvalid={ariaInvalid}
-        closeOnSelect={closeOnSelect}
-        formValueFormat={formValueFormat}
-        format={formatDateTime}
-        formatTime={formatTime}
-        formatSegment={formatSegment}
-        getNow={getNow}
-        onInvalidInput={onInvalidInput}
-        scrollBodyAdapter={scrollBodyAdapter}
-        triggerAdapter={triggerAdapter}
-        componentName={componentName}
-        name={name}
-        form={form}
-        inputRef={inputRef}
-        setOpenImperative={openState.setOpenImperative}
-        setIntentMemory={setIntentMemory}
-        bindFlushOnOpen={bindFlushOnOpen}
-        bindResetColumnGoal={bindResetColumnGoal}
+      <DateTimePickerBaseInner
+        staticConfig={staticConfig}
+        monthState={{
+          month: activeMonth,
+          defaultMonth,
+          setMonth: handleMonthChange,
+        }}
+        formConfig={{
+          isControlled,
+          defaultValueDraft: defaultValueDraft ?? EMPTY_DATETIME_DRAFT,
+          onValueChange,
+          name,
+          form,
+          inputRef,
+        }}
+        lifecycle={{
+          onDaySelect,
+          onApplyCountChange,
+          setOpenImperative: openState.setOpenImperative,
+          setIntentMemory,
+          bindFlushOnOpen,
+          bindResetColumnGoal,
+        }}
       >
         {children}
       </DateTimePickerBaseInner>

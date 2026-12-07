@@ -551,7 +551,11 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
     const structuredView = await render(<ModalAndScrollHarness structured />)
     const panel = page.getByRole("dialog", { name: "Scrollable Panel" })
     await expect.element(panel).toHaveAttribute("data-surface", "sheet")
-    expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
+    const hiddenSheetOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-overlay"]',
+    )
+    expect(hiddenSheetOverlay).not.toBeNull()
+    expect(getComputedStyle(hiddenSheetOverlay!).display).toBe("none")
 
     // Background button is interactive AND Sheet stays open because disablePointerDismissal=true
     await page.getByRole("button", { name: "Background action (0)" }).click()

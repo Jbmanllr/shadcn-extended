@@ -4,22 +4,23 @@ import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
 export {
   ADR_0012_BAR_INDICATOR_FILES,
   isOverlayShellTagName,
-  validateActionSheetRowClassSync,
   validateBarAndIndicatorCssInvariants,
-  validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
-  validateNoDirectMatchMedia,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalSheetClassSync,
+  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
-  validateNoStaticJsxInspection,
-  validateNoTestId,
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
+export {
+  validateNoAsNever,
+  validateNoDirectMatchMedia,
+  validateNoStaticJsxInspection,
+  validateNoTestId,
+} from "./lib/governance-invariants.mjs"
 
 export declare function validateManifestItemMetadata(
   item: Record<string, unknown>,

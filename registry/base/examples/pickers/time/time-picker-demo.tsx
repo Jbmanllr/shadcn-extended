@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react"
 import { ClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldLabel } from "@/components/ui/field"
 import {
   TimePicker,
   TimePickerColumns,
@@ -21,7 +22,7 @@ import {
   TimePickerTrigger,
   TimePickerValue,
 } from "@/components/ui/time-picker"
-import type { TimeValue } from "@/lib/time-grid"
+import type { TimeValue } from "@shadcn-extended/time/format"
 
 export function TimePickerDemo() {
   const [popoverTime, setPopoverTime] = useState<TimeValue>("09:30")
@@ -105,15 +106,12 @@ export function TimePickerDemo() {
             minuteStep={15}
             required
           >
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="time-picker-demo-standup"
-                className="text-xs font-medium text-foreground"
-              >
+            <Field>
+              <FieldLabel htmlFor="time-picker-demo-standup">
                 Daily standup (24h)
-              </label>
+              </FieldLabel>
               <TimePickerInput containerClassName="max-w-56" />
-            </div>
+            </Field>
             <TimePickerContent align="start">
               <TimePickerColumns />
             </TimePickerContent>

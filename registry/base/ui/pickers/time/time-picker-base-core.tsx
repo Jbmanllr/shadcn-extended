@@ -21,11 +21,15 @@ import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import {
   PickerFormField,
   PickerShell,
+  PickerShellFamilyProvider,
+  isAriaInvalidActive,
+  makeSyntheticOpenDetails,
   usePickerContainerScope,
   usePickerFormField,
   usePickerShell,
   type PickerContainerKind,
   type PickerShellActionsHandle,
+  type PickerShellFamilyConfig,
   type PickerShellOverlayRenderProps,
   type PickerShellProps,
   type PickerShellTriggerProps,
@@ -40,25 +44,21 @@ import {
   type SelectionCommitSurfaceKind,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
+import { isEditableEventTarget } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import type { EdgeDirection } from "@/lib/responsive-engine"
+import { NOOP, type EdgeDirection } from "@/lib/runtime-primitives"
 import {
-  createTimeGrid,
-  firstEnabledTime,
+  areFlatRecordsEqual,
   formatDisplayTime,
   formatTimeSegment,
   formatTimeValue,
-  nearestEnabledTime,
   normalizeTimeLocaleCode,
   parseTimeValue,
   resolveLocaleTimeFormat,
   resolveTimeParts,
   resolveTimePickerLabels,
   truncateTimeParts,
-  type ColumnGoal,
-  type TimeDisabledPredicate,
   type TimeGranularity,
-  type TimeGrid,
   type TimeHourCycle,
   type TimeIntlHourCycle,
   type TimeLocale,
@@ -67,9 +67,15 @@ import {
   type TimePeriodPosition,
   type TimePickerLabels,
   type TimeValue,
-} from "@/lib/time-grid"
-
-const NOOP = () => {}
+} from "@shadcn-extended/time/format"
+import {
+  createTimeGrid,
+  firstEnabledTime,
+  nearestEnabledTime,
+  type ColumnGoal,
+  type TimeDisabledPredicate,
+  type TimeGrid,
+} from "@shadcn-extended/time/grid"
 
 export interface TimePickerScrollBodyProps {
   readonly className?: string | undefined
@@ -88,91 +94,7 @@ export function DefaultScrollBodyAdapter({
   return <>{children}</>
 }
 
-const EDITABLE_ARIA_ROLES = new Set([
-  "textbox",
-  "combobox",
-  "searchbox",
-  "spinbutton",
-])
-
-interface EditableElementLike {
-  readonly tagName?: unknown
-  readonly isContentEditable?: unknown
-  readonly parentElement?: unknown
-  readonly getAttribute?: ((name: string) => unknown) | undefined
-  readonly closest?: ((selector: string) => unknown) | undefined
-}
-
-export function isEditableEventTarget(target: EventTarget | null): boolean {
-  if (target === null || typeof target !== "object") {
-    return false
-  }
-  let current: EditableElementLike | null = target as EditableElementLike
-  let contentEditableBlocked = false
-  while (current !== null && typeof current === "object") {
-    if (typeof current.tagName === "string") {
-      const tag = current.tagName.toUpperCase()
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
-        return true
-      }
-    }
-    if (typeof current.getAttribute === "function") {
-      const role = current.getAttribute("role")
-      if (
-        typeof role === "string" &&
-        EDITABLE_ARIA_ROLES.has(role.trim().toLowerCase())
-      ) {
-        return true
-      }
-    }
-    if (!contentEditableBlocked) {
-      if (current.isContentEditable === true) {
-        return true
-      }
-      if (typeof current.getAttribute === "function") {
-        const attr = current.getAttribute("contenteditable")
-        if (typeof attr === "string") {
-          const normalized = attr.toLowerCase()
-          if (normalized === "false") {
-            contentEditableBlocked = true
-          } else if (
-            normalized === "" ||
-            normalized === "true" ||
-            normalized === "plaintext-only"
-          ) {
-            return true
-          }
-        }
-      }
-    }
-    if (
-      current.parentElement !== null &&
-      typeof current.parentElement === "object"
-    ) {
-      current = current.parentElement as EditableElementLike
-      continue
-    }
-    if (
-      typeof current.closest === "function" &&
-      current.closest(
-        'input, textarea, select, [role="textbox"], [role="combobox"], [role="searchbox"], [role="spinbutton"]',
-      ) !== null
-    ) {
-      return true
-    }
-    if (
-      !contentEditableBlocked &&
-      typeof current.closest === "function" &&
-      current.closest(
-        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
-      ) !== null
-    ) {
-      return true
-    }
-    break
-  }
-  return false
-}
+export { isEditableEventTarget }
 
 export function shouldIgnorePickerKeyEvent(event: {
   readonly currentTarget: HTMLElement
@@ -270,7 +192,7 @@ export interface TimePickerSelectOptions extends SelectionCommitSelectOptions {
 export interface TimePickerActionsContextValue {
   readonly select: (next: TimeValue, options?: TimePickerSelectOptions) => void
   readonly setValue: (next: TimeValue) => void
-  readonly commitExternalValue: (next: TimeValue) => void
+  readonly commitExternalValue: (next: TimeValue) => boolean | void
   readonly now: () => void
   readonly clear: () => void
   readonly reset: () => void
@@ -397,7 +319,7 @@ export interface TimePickerRootBaseProps<
   readonly defaultValue?: TimeValue | undefined
   readonly resetValue?: TimeValue | undefined
   readonly isControlled?: boolean | undefined
-  readonly onValueChange?: ((value: TimeValue) => void) | undefined
+  readonly onValueChange?: ((value: TimeValue) => boolean | void) | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -455,36 +377,39 @@ export interface TimePickerRootBaseProps<
   readonly children?: ReactNode | undefined
 }
 
-function normalizeAriaInvalid(value: AriaAttributes["aria-invalid"]): boolean {
-  return value === true || value === "true"
-}
-
 function isTimeEmpty(value: TimeValue): boolean {
   return value === null || value === ""
+}
+
+export function useStabilizedFlatRecord<T extends object>(
+  record: T | undefined,
+): Readonly<T> | undefined {
+  const [stabilized, setStabilized] = useState<Readonly<T> | undefined>(() =>
+    record === undefined ? undefined : Object.freeze({ ...record }),
+  )
+
+  if (
+    !areFlatRecordsEqual(
+      stabilized as Readonly<Record<string, unknown>> | undefined,
+      record as Readonly<Record<string, unknown>> | undefined,
+    )
+  ) {
+    const next = record === undefined ? undefined : Object.freeze({ ...record })
+    setStabilized(next)
+    return next
+  }
+
+  return stabilized
 }
 
 export function useStabilizedFlatLabels<T extends object>(
   labels: T | undefined,
   resolve: (input: T | undefined) => Readonly<Required<T>>,
 ): Readonly<Required<T>> {
-  const signature =
-    labels === undefined
-      ? ""
-      : JSON.stringify(
-          Object.entries(labels)
-            .filter(([, value]) => value !== undefined)
-            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-        )
-  return useMemo<Readonly<Required<T>>>(
-    () =>
-      signature.length === 0
-        ? resolve(undefined)
-        : resolve(
-            Object.fromEntries(
-              JSON.parse(signature) as [string, unknown][],
-            ) as T,
-          ),
-    [resolve, signature],
+  const stabilized = useStabilizedFlatRecord(labels)
+  return useMemo(
+    () => resolve(stabilized as T | undefined),
+    [resolve, stabilized],
   )
 }
 
@@ -573,21 +498,11 @@ export function useTimeOverlayOpenState<
 
   const setOpenImperative = useCallback(
     (nextOpen: boolean) => {
-      const makeDetails = () => {
-        const d = {
-          reason: "none",
-          isCanceled: false,
-          cancel() {
-            d.isCanceled = true
-          },
-        }
-        return d as unknown as TDetails
-      }
       if (nextOpen) {
         if (latestRef.current.disabledOrReadOnly || openRef.current) {
           return
         }
-        const details = makeDetails()
+        const details = makeSyntheticOpenDetails<TDetails>()
         handleOpenChange(true, details)
         if (!details.isCanceled && !isOpenControlled) {
           openRef.current = true
@@ -602,7 +517,7 @@ export function useTimeOverlayOpenState<
         effectiveActionsRef.current.close()
         return
       }
-      const details = makeDetails()
+      const details = makeSyntheticOpenDetails<TDetails>()
       handleOpenChange(false, details)
       if (!details.isCanceled && !isOpenControlled) {
         openRef.current = false
@@ -705,84 +620,67 @@ export function useTimeLocaleFormatting({
   )
 }
 
-interface TimePickerBaseInnerProps<
-  TDetails extends SelectionCommitOpenChangeDetails,
-> {
-  readonly id: string | undefined
-  readonly isControlled: boolean
-  readonly defaultValue: TimeValue
-  readonly onValueChange: ((value: TimeValue) => void) | undefined
-  readonly granularity: TimeGranularity
-  readonly hourCycle: TimeHourCycle
-  readonly intlHourCycle: TimeIntlHourCycle
-  readonly periodPosition: TimePeriodPosition
-  readonly locale: TimeLocale | undefined
-  readonly localeCode: string | undefined
-  readonly labels: Readonly<Required<TimePickerLabels>>
-  readonly grid: TimeGrid
-  readonly firstEnabled: TimeParts | null
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly ariaInvalid: boolean
-  readonly closeOnSelect: boolean
-  readonly format: TimePickerFormatFn
-  readonly formatSegment: TimePickerSegmentFormatFn
+type TimePickerStaticConfig = Omit<
+  TimePickerConfigContextValue,
+  | "surface"
+  | "edge"
+  | "hasLiveRegion"
+  | "getNow"
+  | "onInvalidInput"
+  | "onResolveTypedWallTime"
+> & {
   readonly getNow: (() => TimeParts | TimeValue) | undefined
   readonly onInvalidInput: ((rawText: string) => void) | undefined
   readonly onResolveTypedWallTime: TimePickerResolveTypedWallTimeFn | undefined
-  readonly scrollBodyAdapter: TimePickerScrollBodyAdapter
-  readonly triggerAdapter: TimePickerTriggerAdapter | undefined
-  readonly componentName: string
-  readonly name: string | undefined
-  readonly form: string | undefined
-  readonly inputRef: Ref<HTMLInputElement> | undefined
-  readonly setOpenImperative: (nextOpen: boolean) => void
-  readonly bindFlushOnOpen: (fn: () => boolean) => void
-  readonly bindResetColumnGoal: (fn: () => void) => void
-  readonly overlayDraftsRef: RefObject<Map<string, string>>
-  readonly children: ReactNode | undefined
-  readonly _detailsBrand?: TDetails | undefined
 }
 
-function TimePickerBaseInner<
-  TDetails extends SelectionCommitOpenChangeDetails,
->({
-  id,
-  isControlled,
-  defaultValue,
-  onValueChange,
-  granularity,
-  hourCycle,
-  intlHourCycle,
-  periodPosition,
-  locale,
-  localeCode,
-  labels,
-  grid,
-  firstEnabled,
-  disabled,
-  readOnly,
-  required,
-  ariaInvalid,
-  closeOnSelect,
-  format,
-  formatSegment,
-  getNow,
-  onInvalidInput,
-  onResolveTypedWallTime,
-  scrollBodyAdapter,
-  triggerAdapter,
-  componentName,
-  name,
-  form,
-  inputRef,
-  setOpenImperative,
-  bindFlushOnOpen,
-  bindResetColumnGoal,
-  overlayDraftsRef,
+interface TimePickerBaseInnerProps {
+  readonly staticConfig: TimePickerStaticConfig
+  readonly formConfig: {
+    readonly isControlled: boolean
+    readonly defaultValue: TimeValue
+    readonly onValueChange: ((value: TimeValue) => boolean | void) | undefined
+    readonly name: string | undefined
+    readonly form: string | undefined
+    readonly inputRef: Ref<HTMLInputElement> | undefined
+  }
+  readonly lifecycle: {
+    readonly setOpenImperative: (nextOpen: boolean) => void
+    readonly bindFlushOnOpen: (fn: () => boolean) => void
+    readonly bindResetColumnGoal: (fn: () => void) => void
+    readonly overlayDraftsRef: RefObject<Map<string, string>>
+  }
+  readonly children: ReactNode | undefined
+}
+
+function TimePickerBaseInner({
+  staticConfig,
+  formConfig,
+  lifecycle,
   children,
-}: TimePickerBaseInnerProps<TDetails>) {
+}: TimePickerBaseInnerProps) {
+  const {
+    disabled,
+    readOnly,
+    required,
+    ariaInvalid,
+    labels,
+    grid,
+    firstEnabled,
+    closeOnSelect,
+    getNow,
+    onInvalidInput,
+    onResolveTypedWallTime,
+    triggerAdapter,
+  } = staticConfig
+  const { isControlled, defaultValue, onValueChange, name, form, inputRef } =
+    formConfig
+  const {
+    setOpenImperative,
+    bindFlushOnOpen,
+    bindResetColumnGoal,
+    overlayDraftsRef,
+  } = lifecycle
   const shell = usePickerShell<TimeValue>()
   const { commit } = shell
 
@@ -848,7 +746,8 @@ function TimePickerBaseInner<
   }, [])
 
   const syncProxyDomValue = useCallback((canonical: string) => {
-    if (latestRef.current.isControlled) {
+    const latest = latestRef.current
+    if (latest.isControlled || (latest.open && latest.mode === "staged")) {
       return
     }
     if (proxyInputRef.current !== null) {
@@ -856,6 +755,7 @@ function TimePickerBaseInner<
     }
   }, [])
 
+  const liveCommittedValueRef = useRef<TimeValue>(commit.state.committedValue)
   const latestRef = useRef({
     disabled,
     readOnly,
@@ -864,6 +764,7 @@ function TimePickerBaseInner<
     getNow,
     onValueChange,
     isControlled,
+    open: shell.state.open,
     committedValue: commit.state.committedValue,
     displayValue: commit.state.value,
     resetValue: commit.state.resetValue,
@@ -877,6 +778,7 @@ function TimePickerBaseInner<
   })
 
   useIsomorphicLayoutEffect(() => {
+    liveCommittedValueRef.current = commit.state.committedValue
     Object.assign(latestRef.current, {
       disabled,
       readOnly,
@@ -885,6 +787,7 @@ function TimePickerBaseInner<
       getNow,
       onValueChange,
       isControlled,
+      open: shell.state.open,
       committedValue: commit.state.committedValue,
       displayValue: commit.state.value,
       resetValue: commit.state.resetValue,
@@ -934,25 +837,40 @@ function TimePickerBaseInner<
     [commit.actions, overlayDraftsRef, shell.actions],
   )
 
+  const externalCommitSeqRef = useRef(0)
+
   const commitExternalValue = useCallback(
-    (next: TimeValue) => {
+    (next: TimeValue): boolean => {
       const latest = latestRef.current
       if (latest.disabled || latest.readOnly) {
-        return
+        return false
       }
       if (next === null && latest.required) {
-        return
+        return false
       }
       if (next !== null && parseTimeValue(next) === null) {
-        return
+        return false
+      }
+      const changed = !Object.is(next, liveCommittedValueRef.current)
+      if (changed) {
+        const seq = ++externalCommitSeqRef.current
+        const vetoResult = latest.onValueChange?.(next)
+        if (vetoResult === false) {
+          return false
+        }
+        if (externalCommitSeqRef.current !== seq) {
+          return true
+        }
       }
       columnGoalRef.current = null
-      const changed = !Object.is(next, latest.committedValue)
       shell.actions.setCommittedValue(next)
+      if (!latest.isControlled) {
+        liveCommittedValueRef.current = next
+      }
       if (changed) {
-        latest.onValueChange?.(next)
         shell.actions.announceValue(next)
       }
+      return true
     },
     [shell.actions],
   )
@@ -1064,61 +982,54 @@ function TimePickerBaseInner<
 
   const configValue = useMemo<TimePickerConfigContextValue>(
     () => ({
-      id,
-      granularity,
-      hourCycle,
-      intlHourCycle,
-      periodPosition,
-      locale,
-      localeCode,
-      labels,
-      grid,
-      firstEnabled,
+      ...staticConfig,
       surface: shell.state.surface,
       edge: shell.state.edge,
-      disabled,
-      readOnly,
-      required,
-      ariaInvalid,
-      closeOnSelect,
-      format,
-      formatSegment,
       getNow: stableGetNow,
       onInvalidInput: stableOnInvalidInput,
       onResolveTypedWallTime: stableOnResolveTypedWallTime,
-      scrollBodyAdapter,
-      triggerAdapter,
-      componentName,
       hasLiveRegion: shell.meta.hasLiveRegion,
-      form,
     }),
     [
-      ariaInvalid,
-      closeOnSelect,
-      componentName,
-      disabled,
-      firstEnabled,
-      form,
-      format,
-      formatSegment,
-      granularity,
-      grid,
-      hourCycle,
-      id,
-      intlHourCycle,
-      labels,
-      locale,
-      localeCode,
-      periodPosition,
-      readOnly,
-      required,
-      scrollBodyAdapter,
       shell.meta.hasLiveRegion,
       shell.state.edge,
       shell.state.surface,
       stableGetNow,
       stableOnInvalidInput,
       stableOnResolveTypedWallTime,
+      staticConfig,
+    ],
+  )
+
+  const familyConfig = useMemo<PickerShellFamilyConfig>(
+    () => ({
+      slotPrefix: "time-picker",
+      partAttrName: "data-time-picker-part",
+      disabled,
+      readOnly,
+      ariaInvalid,
+      labels,
+      nowDisabled: firstEnabled === null,
+      onApply: commitAction,
+      onClear: clear,
+      onReset: reset,
+      onCancel: cancel,
+      onNow: now,
+      registerFocusTarget,
+      triggerAdapter,
+    }),
+    [
+      ariaInvalid,
+      cancel,
+      clear,
+      commitAction,
+      disabled,
+      firstEnabled,
+      labels,
+      now,
+      readOnly,
+      registerFocusTarget,
+      reset,
       triggerAdapter,
     ],
   )
@@ -1219,29 +1130,32 @@ function TimePickerBaseInner<
   )
 
   return (
-    <TimePickerConfigContext value={configValue}>
-      <TimePickerActionsContext value={actionsValue}>
-        <TimePickerCommittedContext value={committedValue}>
-          <TimePickerDisplayContext value={displayValue}>
-            <TimePickerContainerContext value="external">
-              {children}
-              <PickerFormField
-                controller={formController}
-                name={name}
-                form={form}
-                value={commit.state.committedValue ?? ""}
-                disabled={disabled}
-                readOnly={readOnly}
-                required={required}
-                inputRef={mergedProxyRef}
-                focusTargetRef={focusTargetRef}
-                dataSlot="time-picker-field"
-              />
-            </TimePickerContainerContext>
-          </TimePickerDisplayContext>
-        </TimePickerCommittedContext>
-      </TimePickerActionsContext>
-    </TimePickerConfigContext>
+    <PickerShellFamilyProvider family={familyConfig}>
+      <TimePickerConfigContext value={configValue}>
+        <TimePickerActionsContext value={actionsValue}>
+          <TimePickerCommittedContext value={committedValue}>
+            <TimePickerDisplayContext value={displayValue}>
+              <TimePickerContainerContext value="external">
+                {children}
+                <PickerFormField
+                  controller={formController}
+                  name={name}
+                  form={form}
+                  value={commit.state.committedValue ?? ""}
+                  disabled={disabled}
+                  readOnly={readOnly}
+                  required={required}
+                  inheritFieldName
+                  inputRef={mergedProxyRef}
+                  focusTargetRef={focusTargetRef}
+                  dataSlot="time-picker-field"
+                />
+              </TimePickerContainerContext>
+            </TimePickerDisplayContext>
+          </TimePickerCommittedContext>
+        </TimePickerActionsContext>
+      </TimePickerConfigContext>
+    </PickerShellFamilyProvider>
   )
 }
 
@@ -1304,7 +1218,7 @@ export function TimePickerRootBase<
     children,
   } = props
 
-  const ariaInvalid = normalizeAriaInvalid(ariaInvalidProp)
+  const ariaInvalid = isAriaInvalidActive(ariaInvalidProp)
   const flushOnOpenRef = useRef<(() => boolean) | null>(null)
   const resetColumnGoalRef = useRef<(() => void) | null>(null)
   const overlayDraftsRef = useRef<Map<string, string>>(new Map())
@@ -1390,41 +1304,72 @@ export function TimePickerRootBase<
     [required],
   )
 
+  const staticConfig = useMemo<TimePickerStaticConfig>(
+    () => ({
+      id,
+      granularity,
+      hourCycle: fmt.hourCycle,
+      intlHourCycle: fmt.intlHourCycle,
+      periodPosition: fmt.periodPosition,
+      locale: fmt.locale,
+      localeCode: fmt.localeCode,
+      labels: stabilizedLabels,
+      grid,
+      firstEnabled,
+      disabled,
+      readOnly,
+      required,
+      ariaInvalid,
+      closeOnSelect,
+      format: fmt.format,
+      formatSegment: fmt.formatSegment,
+      getNow,
+      onInvalidInput,
+      onResolveTypedWallTime,
+      scrollBodyAdapter,
+      triggerAdapter,
+      componentName,
+      form,
+    }),
+    [
+      ariaInvalid,
+      closeOnSelect,
+      componentName,
+      disabled,
+      firstEnabled,
+      fmt,
+      form,
+      getNow,
+      granularity,
+      grid,
+      id,
+      onInvalidInput,
+      onResolveTypedWallTime,
+      readOnly,
+      required,
+      scrollBodyAdapter,
+      stabilizedLabels,
+      triggerAdapter,
+    ],
+  )
+
   const innerTree = (
-    <TimePickerBaseInner<TDetails>
-      id={id}
-      isControlled={isControlled}
-      defaultValue={defaultValue}
-      onValueChange={onValueChange}
-      granularity={granularity}
-      hourCycle={fmt.hourCycle}
-      intlHourCycle={fmt.intlHourCycle}
-      periodPosition={fmt.periodPosition}
-      locale={fmt.locale}
-      localeCode={fmt.localeCode}
-      labels={stabilizedLabels}
-      grid={grid}
-      firstEnabled={firstEnabled}
-      disabled={disabled}
-      readOnly={readOnly}
-      required={required}
-      ariaInvalid={ariaInvalid}
-      closeOnSelect={closeOnSelect}
-      format={fmt.format}
-      formatSegment={fmt.formatSegment}
-      getNow={getNow}
-      onInvalidInput={onInvalidInput}
-      onResolveTypedWallTime={onResolveTypedWallTime}
-      scrollBodyAdapter={scrollBodyAdapter}
-      triggerAdapter={triggerAdapter}
-      componentName={componentName}
-      name={name}
-      form={form}
-      inputRef={inputRef}
-      setOpenImperative={openState.setOpenImperative}
-      bindFlushOnOpen={bindFlushOnOpen}
-      bindResetColumnGoal={bindResetColumnGoal}
-      overlayDraftsRef={overlayDraftsRef}
+    <TimePickerBaseInner
+      staticConfig={staticConfig}
+      formConfig={{
+        isControlled,
+        defaultValue,
+        onValueChange,
+        name,
+        form,
+        inputRef,
+      }}
+      lifecycle={{
+        setOpenImperative: openState.setOpenImperative,
+        bindFlushOnOpen,
+        bindResetColumnGoal,
+        overlayDraftsRef,
+      }}
     >
       {children}
     </TimePickerBaseInner>

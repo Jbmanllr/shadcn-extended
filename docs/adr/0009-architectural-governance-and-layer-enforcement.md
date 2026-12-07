@@ -1,8 +1,8 @@
 # ADR-0009: Architectural Governance, Canonical Shared Primitives, and Machine-Enforced Layer Invariants
 
-- **Status:** Accepted
+- **Status:** Accepted (layer boundary extended to `packages/time/ <- registry/base/` and stock-first/RSC static gates by [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md))
 - **Date:** 2026-12-02
-- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md)
+- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md)
 
 ## Context
 

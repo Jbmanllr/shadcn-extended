@@ -4,17 +4,19 @@ import {
   createContext,
   createElement,
   use,
-  useEffect,
-  useLayoutEffect,
+  useCallback,
   useMemo,
   useState,
-  useSyncExternalStore,
   type ComponentType,
   type ReactNode,
   type RefObject,
 } from "react"
 
-import { normalizeSurfaceKind } from "@/lib/responsive-engine"
+import {
+  useCachedStoreSelector,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
+import { normalizeSurfaceKind } from "@/lib/runtime-primitives"
 import {
   areDateRangesEqual,
   areDatesEqual,
@@ -29,9 +31,6 @@ import {
   type SelectionDateRange,
   type StagedDismissPolicy,
 } from "@/lib/selection-commit-core"
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 /**
  * Constraint for typed filter state models. Uses `object` rather than
@@ -453,7 +452,6 @@ interface ResponsiveFiltersStructuralState {
   readonly surface: ResponsiveFiltersSurface
   readonly edge: ResponsiveFiltersState["edge"]
   readonly open: boolean
-  readonly activeFacet: string | null
 }
 
 const ResponsiveFiltersStructuralContext =
@@ -495,7 +493,6 @@ export function ResponsiveFiltersProvider<
     surface: currentSurface,
     edge: currentEdge,
     open: currentOpen,
-    activeFacet: currentActiveFacet,
   } = value.state
 
   const structuralState = useMemo<ResponsiveFiltersStructuralState>(
@@ -503,9 +500,8 @@ export function ResponsiveFiltersProvider<
       surface: currentSurface,
       edge: currentEdge,
       open: currentOpen,
-      activeFacet: currentActiveFacet,
     }),
-    [currentActiveFacet, currentEdge, currentOpen, currentSurface],
+    [currentEdge, currentOpen, currentSurface],
   )
 
   return createElement(
@@ -538,7 +534,7 @@ export function ResponsiveFiltersProvider<
   )
 }
 
-export interface ResponsiveFilterSliceItemContextValue<
+interface ResponsiveFilterSliceItemContextValue<
   TValue = unknown,
   TName extends string = string,
 > {
@@ -719,44 +715,6 @@ export function useOptionalResponsiveFiltersMeta<
   return meta as ResponsiveFiltersMeta<TFilters> | null
 }
 
-type SelectorCache<TState, TSelected> =
-  | { readonly initialized: false }
-  | {
-      readonly initialized: true
-      readonly state: TState
-      readonly selected: TSelected
-    }
-
-function createCachedSelector<TState, TSelected>(
-  getState: () => TState,
-  selector: (state: TState) => TSelected,
-  isEqual: (a: TSelected, b: TSelected) => boolean,
-): () => TSelected {
-  let cache: SelectorCache<TState, TSelected> = { initialized: false }
-
-  return () => {
-    const nextState = getState()
-    if (cache.initialized && Object.is(cache.state, nextState)) {
-      return cache.selected
-    }
-    const nextSelected = selector(nextState)
-    if (cache.initialized && isEqual(cache.selected, nextSelected)) {
-      cache = {
-        initialized: true,
-        state: nextState,
-        selected: cache.selected,
-      }
-      return cache.selected
-    }
-    cache = {
-      initialized: true,
-      state: nextState,
-      selected: nextSelected,
-    }
-    return nextSelected
-  }
-}
-
 function applyStructuralStateOverride<TFilters extends FilterRecord>(
   raw: ResponsiveFiltersState<TFilters>,
   structural: ResponsiveFiltersStructuralState | null,
@@ -765,15 +723,13 @@ function applyStructuralStateOverride<TFilters extends FilterRecord>(
     structural !== null &&
     (raw.surface !== structural.surface ||
       raw.edge !== structural.edge ||
-      raw.open !== structural.open ||
-      raw.activeFacet !== structural.activeFacet)
+      raw.open !== structural.open)
   ) {
     return {
       ...raw,
       surface: structural.surface,
       edge: structural.edge,
       open: structural.open,
-      activeFacet: structural.activeFacet,
     }
   }
   return raw
@@ -795,34 +751,23 @@ export function useResponsiveFiltersSelector<
     )
   }
 
-  const { getClientSnapshot, getServerSnapshot } = useMemo(
-    () => ({
-      getClientSnapshot: createCachedSelector(
-        () =>
-          applyStructuralStateOverride(
-            store.getSnapshot() as ResponsiveFiltersState<TFilters>,
-            structural,
-          ),
-        selector,
-        isEqual,
+  const selectWithStructural = useCallback(
+    (raw: ResponsiveFiltersState<FilterRecord>) =>
+      selector(
+        applyStructuralStateOverride(
+          raw as ResponsiveFiltersState<TFilters>,
+          structural,
+        ),
       ),
-      getServerSnapshot: createCachedSelector(
-        () =>
-          applyStructuralStateOverride(
-            store.getServerSnapshot() as ResponsiveFiltersState<TFilters>,
-            structural,
-          ),
-        selector,
-        isEqual,
-      ),
-    }),
-    [isEqual, selector, store, structural],
+    [selector, structural],
   )
 
-  return useSyncExternalStore(
+  return useCachedStoreSelector(
     store.subscribe,
-    getClientSnapshot,
-    getServerSnapshot,
+    store.getSnapshot,
+    store.getServerSnapshot,
+    selectWithStructural,
+    isEqual,
   )
 }
 
@@ -932,29 +877,18 @@ export function useResponsiveFilterSlice<TValue = unknown>(
 
   const hasCustomDraftValidator = options?.isDraftValid !== undefined
 
-  const { getClientSnapshot, getServerSnapshot } = useMemo(() => {
-    const selectSlice = (state: ResponsiveFiltersState<FilterRecord>) =>
-      projectSliceStoreSnapshot(state, resolvedName, hasCustomDraftValidator)
-    return {
-      getClientSnapshot: createCachedSelector<
-        ResponsiveFiltersState<FilterRecord>,
-        FilterSliceStoreSnapshot
-      >(() => store.getSnapshot(), selectSlice, areSliceStoreSnapshotsEqual),
-      getServerSnapshot: createCachedSelector<
-        ResponsiveFiltersState<FilterRecord>,
-        FilterSliceStoreSnapshot
-      >(
-        () => store.getServerSnapshot(),
-        selectSlice,
-        areSliceStoreSnapshotsEqual,
-      ),
-    }
-  }, [hasCustomDraftValidator, resolvedName, store])
+  const selectSlice = useCallback(
+    (state: ResponsiveFiltersState<FilterRecord>) =>
+      projectSliceStoreSnapshot(state, resolvedName, hasCustomDraftValidator),
+    [hasCustomDraftValidator, resolvedName],
+  )
 
-  const storeSnapshot = useSyncExternalStore(
+  const storeSnapshot = useCachedStoreSelector(
     store.subscribe,
-    getClientSnapshot,
-    getServerSnapshot,
+    store.getSnapshot,
+    store.getServerSnapshot,
+    selectSlice,
+    areSliceStoreSnapshotsEqual,
   )
 
   const {

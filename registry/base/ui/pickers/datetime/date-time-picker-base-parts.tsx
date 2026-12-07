@@ -1,17 +1,15 @@
 "use client"
 
 import {
-  isValidElement,
   useCallback,
   useId,
   useMemo,
-  type ComponentProps,
+  type ComponentType,
   type ReactNode,
 } from "react"
 import { cn } from "cn"
 import type { Matcher } from "react-day-picker"
 
-import { Button } from "@/components/ui/button"
 import {
   CalendarAdapter,
   type CalendarAdapterSelectionProps,
@@ -26,13 +24,12 @@ import {
   useDateTimePickerDisplay,
   useDateTimePickerPartial,
   useDateTimePickerSelectedDay,
+  useStabilizedMatcher,
 } from "@/components/ui/date-time-picker-base-content"
 import {
   createNoonAnchorForYmd,
-  deserializeMatcherSignature,
   isDateTimeAllowedForConfig,
   readCurrentDateInstant,
-  serializeMatcherSignature,
   warnExternalTimeInputOnce,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base-core"
@@ -41,6 +38,7 @@ import {
   PickerCancel,
   PickerClear,
   PickerFooter,
+  PickerNow,
   PickerPreset,
   PickerPresets,
   PickerReset,
@@ -50,12 +48,12 @@ import {
   PickerShellHeader,
   PickerShellPanel,
   PickerShellTitle,
-  PickerShellTrigger,
+  PickerTriggerButton,
   PickerValue,
-  preventPendingInputBlurMouseDown,
-  usePickerShellChrome,
   type PickerActionProps,
+  mergePickerStateClassName,
   type PickerFooterProps,
+  type PickerNowProps,
   type PickerPresetProps,
   type PickerPresetsProps,
   type PickerShellCloseProps,
@@ -89,11 +87,9 @@ import {
   getWallDateTimeParts,
   isValidDate,
   type WallDateParts,
-} from "@/lib/datetime-helpers"
+} from "@shadcn-extended/time/dst"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import { normalizeSurfaceKind } from "@/lib/responsive-engine"
-
-const DEFAULT_TRIGGER_RENDER = <Button variant="outline" />
+import { normalizeSurfaceKind } from "@/lib/runtime-primitives"
 
 function hasDateValue(value: Date | undefined): value is Date {
   return isValidDate(value)
@@ -106,47 +102,21 @@ function hasDateValue(value: Date | undefined): value is Date {
 export type DateTimePickerTriggerBaseProps = PickerShellTriggerProps
 
 export function DateTimePickerTriggerBase({
-  render,
-  nativeButton,
-  disabled: disabledProp,
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
   "aria-describedby": ariaDescribedByProp,
-  "aria-invalid": ariaInvalidProp,
-  "aria-required": ariaRequiredProp,
-  className,
-  ref,
   ...props
 }: DateTimePickerTriggerBaseProps) {
   const config = useDateTimePickerConfig()
-  const actions = useDateTimePickerActions()
   const isPartial = useDateTimePickerPartial()
-  const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
-
-  const registerTriggerRef = useCallback(
-    (node: HTMLElement | null) => actions.registerFocusTarget("trigger", node),
-    [actions],
-  )
-  const mergedRef = useMergedRefs(registerTriggerRef, ref)
-
-  const resolvedDisabled = disabledProp ?? config.disabled
   const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
   const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
   const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
-  const resolvedAriaInvalid =
-    ariaInvalidProp ?? (config.ariaInvalid ? true : undefined)
-  const isInvalid =
-    resolvedAriaInvalid === true || resolvedAriaInvalid === "true"
 
   return (
-    <TriggerComponent
-      ref={mergedRef}
-      data-date-time-picker-part="trigger"
-      data-readonly={config.readOnly ? "" : undefined}
+    <PickerTriggerButton
       data-required={config.required ? "" : undefined}
-      data-invalid={isInvalid ? "" : undefined}
       data-incomplete={isPartial ? "" : undefined}
-      disabled={resolvedDisabled}
       {...(resolvedAriaLabel !== undefined
         ? { "aria-label": resolvedAriaLabel }
         : {})}
@@ -156,19 +126,6 @@ export function DateTimePickerTriggerBase({
       {...(resolvedAriaDescribedBy !== undefined
         ? { "aria-describedby": resolvedAriaDescribedBy }
         : {})}
-      aria-invalid={resolvedAriaInvalid}
-      {...(ariaRequiredProp !== undefined
-        ? { "aria-required": ariaRequiredProp }
-        : {})}
-      render={render ?? DEFAULT_TRIGGER_RENDER}
-      nativeButton={
-        nativeButton !== undefined
-          ? nativeButton
-          : render === undefined
-            ? true
-            : undefined
-      }
-      className={cn("justify-between font-normal tabular-nums", className)}
       {...props}
     />
   )
@@ -214,17 +171,16 @@ export function DateTimePickerContentBase({
   children,
   ...props
 }: DateTimePickerContentBaseProps) {
-  const config = useDateTimePickerConfig()
+  useDateTimePickerConfig()
   const isPartial = useDateTimePickerPartial()
 
   return (
     <PickerShellContent
-      data-date-time-picker-part="content"
-      data-surface={config.surface}
       data-incomplete={isPartial ? "" : undefined}
       // overflow-y-auto: viewport-capped Popover scrolls on narrow/short screens while inner Calendar, Time views, Header, and Footer own horizontal/vertical padding.
-      className={cn(
-        "max-h-[calc(100dvh-1rem)] w-auto max-w-[calc(100vw-1rem)] overflow-auto p-0 has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
+      // eslint-disable-next-line shadcn/require-static-classes -- preserve Base UI function-form className parity across PickerShellContent
+      className={mergePickerStateClassName(
+        "max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] overflow-auto has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
       )}
       {...props}
@@ -249,19 +205,11 @@ export function DateTimePickerPanelBase({
   "aria-describedby": ariaDescribedByProp,
   className,
   children,
-  ref,
   ...props
 }: DateTimePickerPanelBaseProps) {
   const config = useDateTimePickerConfig()
-  const actions = useDateTimePickerActions()
   const isPartial = useDateTimePickerPartial()
   const timeConfig = useTimePickerConfig()
-
-  const registerPanelRef = useCallback(
-    (node: HTMLDivElement | null) => actions.registerFocusTarget("panel", node),
-    [actions],
-  )
-  const mergedRef = useMergedRefs(registerPanelRef, ref)
 
   // Inline Panel always passes `{ close: false }` across every interactive view.
   const inlineTimeConfig = useMemo(
@@ -278,11 +226,6 @@ export function DateTimePickerPanelBase({
 
   return (
     <PickerShellPanel
-      ref={mergedRef}
-      dataSlot="date-time-picker-panel"
-      data-readonly={config.readOnly ? "" : undefined}
-      data-disabled={config.disabled ? "" : undefined}
-      data-invalid={config.ariaInvalid ? "" : undefined}
       data-incomplete={isPartial ? "" : undefined}
       {...(resolvedAriaLabel !== undefined
         ? { "aria-label": resolvedAriaLabel }
@@ -314,58 +257,25 @@ export type DateTimePickerHeaderBaseProps = Omit<
   PickerShellHeaderProps,
   "dataSlot"
 >
-
-export function DateTimePickerHeaderBase({
-  className,
-  ...props
-}: DateTimePickerHeaderBaseProps) {
-  return (
-    <PickerShellHeader
-      dataSlot="date-time-picker-header"
-      data-date-time-picker-part="header"
-      className={cn("col-span-full", className)}
-      {...props}
-    />
-  )
-}
+export const DateTimePickerHeaderBase: ComponentType<DateTimePickerHeaderBaseProps> =
+  PickerShellHeader
 
 export type DateTimePickerTitleBaseProps = Omit<
   PickerShellTitleProps,
   "dataSlot"
 >
-
-export function DateTimePickerTitleBase(props: DateTimePickerTitleBaseProps) {
-  return (
-    <PickerShellTitle
-      dataSlot="date-time-picker-title"
-      data-date-time-picker-part="title"
-      {...props}
-    />
-  )
-}
+export const DateTimePickerTitleBase: ComponentType<DateTimePickerTitleBaseProps> =
+  PickerShellTitle
 
 export type DateTimePickerDescriptionBaseProps = Omit<
   PickerShellDescriptionProps,
   "dataSlot"
 >
-
-export function DateTimePickerDescriptionBase(
-  props: DateTimePickerDescriptionBaseProps,
-) {
-  return (
-    <PickerShellDescription
-      dataSlot="date-time-picker-description"
-      data-date-time-picker-part="description"
-      {...props}
-    />
-  )
-}
+export const DateTimePickerDescriptionBase: ComponentType<DateTimePickerDescriptionBaseProps> =
+  PickerShellDescription
 
 export type DateTimePickerCloseBaseProps = PickerShellCloseProps
-
-export function DateTimePickerCloseBase(props: DateTimePickerCloseBaseProps) {
-  return <PickerShellClose data-date-time-picker-part="close" {...props} />
-}
+export const DateTimePickerCloseBase = PickerShellClose
 
 // ---------------------------------------------------------------------------
 // Calendar Adapter Part (`required={true}` internally)
@@ -395,15 +305,7 @@ export function DateTimePickerCalendarBase({
   const container = useDateTimePickerContainer()
   const calendarId = useId()
 
-  const disabledSignature = serializeMatcherSignature(disabledProp)
-  const fallbackDisabled = disabledSignature === null ? disabledProp : undefined
-  const stabilizedDisabledProp = useMemo(
-    () =>
-      disabledSignature === null
-        ? fallbackDisabled
-        : deserializeMatcherSignature(disabledSignature),
-    [disabledSignature, fallbackDisabled],
-  )
+  const stabilizedDisabledProp = useStabilizedMatcher(disabledProp)
 
   useIsomorphicLayoutEffect(() => {
     actions.setCalendarDisabled(calendarId, stabilizedDisabledProp)
@@ -548,44 +450,19 @@ export function DateTimePickerCalendarBase({
 // ---------------------------------------------------------------------------
 
 export type DateTimePickerTimeColumnsBaseProps = TimePickerColumnsBaseProps
-
-export function DateTimePickerTimeColumnsBase(
-  props: DateTimePickerTimeColumnsBaseProps,
-) {
-  return <TimePickerColumnsBase {...props} />
-}
+export const DateTimePickerTimeColumnsBase = TimePickerColumnsBase
 
 export type DateTimePickerTimeColumnBaseProps = TimePickerColumnBaseProps
-
-export function DateTimePickerTimeColumnBase(
-  props: DateTimePickerTimeColumnBaseProps,
-) {
-  return <TimePickerColumnBase {...props} />
-}
+export const DateTimePickerTimeColumnBase = TimePickerColumnBase
 
 export type DateTimePickerTimeSlotsBaseProps = TimePickerSlotsBaseProps
-
-export function DateTimePickerTimeSlotsBase(
-  props: DateTimePickerTimeSlotsBaseProps,
-) {
-  return <TimePickerSlotsBase {...props} />
-}
+export const DateTimePickerTimeSlotsBase = TimePickerSlotsBase
 
 export type DateTimePickerTimeSlotBaseProps = TimePickerSlotBaseProps
-
-export function DateTimePickerTimeSlotBase(
-  props: DateTimePickerTimeSlotBaseProps,
-) {
-  return <TimePickerSlotBase {...props} />
-}
+export const DateTimePickerTimeSlotBase = TimePickerSlotBase
 
 export type DateTimePickerTimeListBaseProps = TimePickerListBaseProps
-
-export function DateTimePickerTimeListBase(
-  props: DateTimePickerTimeListBaseProps,
-) {
-  return <TimePickerListBase {...props} />
-}
+export const DateTimePickerTimeListBase = TimePickerListBase
 
 export type DateTimePickerTimeInputBaseProps = Omit<
   TimePickerInputBaseProps,
@@ -629,12 +506,8 @@ export type DateTimePickerPresetsBaseProps = Omit<
   PickerPresetsProps,
   "dataSlot"
 >
-
-export function DateTimePickerPresetsBase(
-  props: DateTimePickerPresetsBaseProps,
-) {
-  return <PickerPresets dataSlot="date-time-picker-presets" {...props} />
-}
+export const DateTimePickerPresetsBase: ComponentType<DateTimePickerPresetsBaseProps> =
+  PickerPresets
 
 export interface DateTimePickerPresetResolveContext {
   readonly now: () => Date
@@ -760,7 +633,6 @@ export function DateTimePickerPresetBase({
 
   return (
     <PickerPreset<DateTimeDraft>
-      dataSlot="date-time-picker-preset"
       isActive={isActive}
       disabled={isDisabled}
       onSelectPreset={handleSelectPreset}
@@ -772,232 +644,21 @@ export function DateTimePickerPresetBase({
 }
 
 export type DateTimePickerNowBaseProps = Omit<
-  ComponentProps<typeof Button>,
-  "className"
-> & {
-  readonly className?: string | undefined
-}
-
-type NowButtonClickEvent = Parameters<
-  NonNullable<ComponentProps<typeof Button>["onClick"]>
->[0]
-type NowButtonMouseDownEvent = Parameters<
-  NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
->[0]
-
-export function DateTimePickerNowBase({
-  variant = "ghost",
-  size,
-  type: typeProp,
-  render,
-  disabled: disabledProp,
-  onClick,
-  onMouseDown,
-  className,
-  children,
-  ...props
-}: DateTimePickerNowBaseProps) {
-  const config = useDateTimePickerConfig()
-  const actions = useDateTimePickerActions()
-  const shell = usePickerShellChrome()
-  const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
-  const resolvedSize = size ?? (isAdapted ? "default" : "sm")
-  const isDisabled = disabledProp ?? (config.disabled || config.readOnly)
-
-  // Retro learning #18: default `type="button"` ONLY when `render === undefined`
-  // or `isValidElement(render) && render.type === "button"`.
-  const resolvedType =
-    typeProp !== undefined
-      ? typeProp
-      : render === undefined ||
-          (isValidElement(render) && render.type === "button")
-        ? "button"
-        : undefined
-
-  const handleMouseDown = (event: NowButtonMouseDownEvent) => {
-    onMouseDown?.(event)
-    preventPendingInputBlurMouseDown(
-      event,
-      shell.actions.hasRegisteredPendingInputs,
-    )
-  }
-
-  const handleClick = (event: NowButtonClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      actions.now()
-    }
-  }
-
-  return (
-    <Button
-      data-slot="date-time-picker-now"
-      data-surface={config.surface}
-      {...(resolvedType !== undefined ? { type: resolvedType } : {})}
-      render={render}
-      variant={variant}
-      size={resolvedSize}
-      disabled={isDisabled}
-      onMouseDown={handleMouseDown}
-      onClick={handleClick}
-      className={cn(
-        "any-pointer-coarse:min-h-11",
-        isAdapted && "min-h-11 px-3",
-        className,
-      )}
-      {...props}
-      data-time-picker-discard-input=""
-    >
-      {children ?? config.labels.now}
-    </Button>
-  )
-}
+  PickerNowProps,
+  "dataSlot" | "onNow"
+>
+export const DateTimePickerNowBase: ComponentType<DateTimePickerNowBaseProps> =
+  PickerNow
 
 // ---------------------------------------------------------------------------
 // Selection Commit Action Parts & Footer
 // ---------------------------------------------------------------------------
 
 export type DateTimePickerActionBaseProps = PickerActionProps
-
-type ActionClickEvent = Parameters<NonNullable<PickerActionProps["onClick"]>>[0]
-
-export function DateTimePickerApplyBase({
-  disabled: disabledProp,
-  onClick,
-  children,
-  ...props
-}: DateTimePickerActionBaseProps) {
-  const config = useDateTimePickerConfig()
-  const actions = useDateTimePickerActions()
-  const display = useDateTimePickerDisplay()
-
-  useIsomorphicLayoutEffect(() => actions.registerApplyButton(), [actions])
-
-  const handleClick = (event: ActionClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      event.preventDefault()
-      actions.commit()
-    }
-  }
-
-  return (
-    <PickerApply
-      disabled={
-        disabledProp ??
-        (config.disabled || config.readOnly || !display.canCommit)
-      }
-      onClick={handleClick}
-      {...props}
-    >
-      {children ?? config.labels.apply}
-    </PickerApply>
-  )
-}
-
-export function DateTimePickerClearBase({
-  disabled: disabledProp,
-  onClick,
-  children,
-  ...props
-}: DateTimePickerActionBaseProps) {
-  const config = useDateTimePickerConfig()
-  const actions = useDateTimePickerActions()
-  const display = useDateTimePickerDisplay()
-
-  const handleClick = (event: ActionClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      event.preventDefault()
-      actions.clear()
-    }
-  }
-
-  return (
-    <PickerClear
-      disabled={
-        disabledProp ??
-        (config.disabled || config.readOnly || !display.canClear)
-      }
-      onClick={handleClick}
-      {...props}
-    >
-      {children ?? config.labels.clear}
-    </PickerClear>
-  )
-}
-
-export function DateTimePickerResetBase({
-  disabled: disabledProp,
-  onClick,
-  children,
-  ...props
-}: DateTimePickerActionBaseProps) {
-  const config = useDateTimePickerConfig()
-  const actions = useDateTimePickerActions()
-  const display = useDateTimePickerDisplay()
-
-  const handleClick = (event: ActionClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      event.preventDefault()
-      actions.reset()
-    }
-  }
-
-  return (
-    <PickerReset
-      disabled={
-        disabledProp ??
-        (config.disabled || config.readOnly || !display.canReset)
-      }
-      onClick={handleClick}
-      {...props}
-    >
-      {children ?? config.labels.reset}
-    </PickerReset>
-  )
-}
-
-export function DateTimePickerCancelBase({
-  onClick,
-  children,
-  ...props
-}: DateTimePickerActionBaseProps) {
-  const config = useDateTimePickerConfig()
-  const actions = useDateTimePickerActions()
-
-  const handleClick = (event: ActionClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      event.preventDefault()
-      actions.cancel()
-    }
-  }
-
-  return (
-    <PickerCancel onClick={handleClick} {...props}>
-      {children ?? config.labels.cancel}
-    </PickerCancel>
-  )
-}
-
-const DEFAULT_DATE_TIME_PICKER_FOOTER_ACTIONS = (
-  <>
-    <DateTimePickerClearBase className="me-auto" />
-    <DateTimePickerApplyBase />
-  </>
-)
+export const DateTimePickerApplyBase = PickerApply
+export const DateTimePickerClearBase = PickerClear
+export const DateTimePickerResetBase = PickerReset
+export const DateTimePickerCancelBase = PickerCancel
 
 export type DateTimePickerFooterBaseProps = PickerFooterProps
-
-export function DateTimePickerFooterBase({
-  children,
-  ...props
-}: DateTimePickerFooterBaseProps) {
-  return (
-    <PickerFooter {...props}>
-      {children ?? DEFAULT_DATE_TIME_PICKER_FOOTER_ACTIONS}
-    </PickerFooter>
-  )
-}
+export const DateTimePickerFooterBase = PickerFooter

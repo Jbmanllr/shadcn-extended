@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react"
 import { CalendarClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldLabel } from "@/components/ui/field"
 import {
   DateTimePicker,
   DateTimePickerCalendar,
@@ -23,7 +24,10 @@ import {
   DateTimePickerTrigger,
   DateTimePickerValue,
 } from "@/components/ui/date-time-picker"
-import { resolveWallDateTime, type WallDateParts } from "@/lib/datetime-helpers"
+import {
+  resolveWallDateTime,
+  type WallDateParts,
+} from "@shadcn-extended/time/dst"
 
 const DEMO_TIME_ZONE = "America/New_York"
 // 2026-06-15 10:30 EDT in America/New_York
@@ -184,21 +188,18 @@ export function DateTimePickerDemo() {
             minuteStep={15}
             required
           >
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="date-time-picker-demo-publish"
-                className="text-xs font-medium text-foreground"
-              >
+            <Field>
+              <FieldLabel htmlFor="date-time-picker-demo-publish">
                 Publish window (America/New_York)
-              </label>
-              <DateTimePickerTrigger className="w-60 max-w-full">
+              </FieldLabel>
+              <DateTimePickerTrigger className="w-full max-w-60">
                 <CalendarClockIcon
                   data-icon="inline-start"
                   aria-hidden="true"
                 />
                 <DateTimePickerValue placeholder="Choose publish time" />
               </DateTimePickerTrigger>
-            </div>
+            </Field>
             <DateTimePickerContent align="start">
               <div className="flex flex-col sm:flex-row">
                 <DateTimePickerCalendar />

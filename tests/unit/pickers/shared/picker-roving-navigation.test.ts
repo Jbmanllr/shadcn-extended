@@ -12,6 +12,7 @@ import {
   createCenteredOffsetTopFocusStrategy,
   createPlainFocusStrategy,
   createScrollIntoViewFocusStrategy,
+  createTextTypeaheadMatcher,
   createTypeaheadMatcher,
   ensureValidActiveOption,
   getRovingItemLabel,
@@ -200,6 +201,44 @@ describe("PickerRovingNavigation — 2D spatial grid roving", () => {
     expect(resolveGridRovingIndex([], 0, "ArrowDown")).toBeNull()
     expect(resolveGridRovingIndex(grid3Col, 0, "Enter")).toBeNull()
   })
+
+  it("groups spatial rows in O(N log N) across subpixel jitter, reordered DOM rows, and large grids", () => {
+    // Reordered visual rows with subpixel vertical jitter within each row
+    const jitteredAndReordered: readonly RovingItemRect[] = [
+      { top: 88.6, left: 0, width: 80, height: 36 }, // index 0 -> visual row 2, col 0
+      { top: 0.4, left: 88, width: 80, height: 36 }, // index 1 -> visual row 0, col 1
+      { top: 44.0, left: 0, width: 80, height: 36 }, // index 2 -> visual row 1, col 0
+      { top: 0.0, left: 0, width: 80, height: 36 }, // index 3 -> visual row 0, col 0
+      { top: 45.2, left: 88, width: 80, height: 36 }, // index 4 -> visual row 1, col 1
+      { top: 87.8, left: 88, width: 80, height: 36 }, // index 5 -> visual row 2, col 1
+    ]
+
+    // Visual row 0 col 0 (index 3) -> ArrowDown -> visual row 1 col 0 (index 2) -> ArrowDown -> visual row 2 col 0 (index 0)
+    expect(resolveGridRovingIndex(jitteredAndReordered, 3, "ArrowDown")).toBe(2)
+    expect(resolveGridRovingIndex(jitteredAndReordered, 2, "ArrowDown")).toBe(0)
+    // Visual row 2 col 1 (index 5) -> ArrowUp -> visual row 1 col 1 (index 4) -> ArrowUp -> visual row 0 col 1 (index 1)
+    expect(resolveGridRovingIndex(jitteredAndReordered, 5, "ArrowUp")).toBe(4)
+    expect(resolveGridRovingIndex(jitteredAndReordered, 4, "ArrowUp")).toBe(1)
+
+    // Large 4,000-row 1-column grid (previously O(N^2) = ~8M row comparisons)
+    const largeCount = 4_000
+    const largeColumn: RovingItemRect[] = Array.from(
+      { length: largeCount },
+      (_, idx) => ({
+        top: idx * 40,
+        left: 0,
+        width: 120,
+        height: 36,
+      }),
+    )
+    expect(resolveGridRovingIndex(largeColumn, 1_999, "ArrowDown")).toBe(2_000)
+    expect(resolveGridRovingIndex(largeColumn, 2_000, "ArrowUp")).toBe(1_999)
+    expect(
+      resolveGridRovingIndex(largeColumn, largeCount - 1, "ArrowDown", {
+        loop: true,
+      }),
+    ).toBe(0)
+  })
 })
 
 describe("PickerRovingNavigation — Typeahead & Collator", () => {
@@ -339,15 +378,20 @@ describe("PickerRovingNavigation — Typeahead & Collator", () => {
     })
 
     const steppedMinutes = ["00", "15", "30", "45"]
+    expect(matcher.isActive()).toBe(false)
     // Single digit "3" prefix-matches "30" when "03" is absent
     expect(matcher.match("3", steppedMinutes, 0)).toEqual({
       matchedIndex: 2,
       consumed: true,
       query: "3",
     })
+    expect(matcher.isActive()).toBe(true)
+    expect(matcher.isActive(5_699)).toBe(true)
+    expect(matcher.isActive(5_700)).toBe(false)
 
     // Within 700 ms window, "3" + "0" stays on "30"
     now += 400
+    expect(matcher.isActive()).toBe(true)
     expect(matcher.match("0", steppedMinutes, 2)).toEqual({
       matchedIndex: 2,
       consumed: true,
@@ -356,6 +400,7 @@ describe("PickerRovingNavigation — Typeahead & Collator", () => {
 
     // After 700 ms window expires, new digit starts fresh
     now += 700
+    expect(matcher.isActive()).toBe(false)
     expect(matcher.match("4", steppedMinutes, 2)).toEqual({
       matchedIndex: 3,
       consumed: true,
@@ -1142,6 +1187,16 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
       return { containerLike, overflowLike, itemLike, keyEventLike }
     }
     expect(typeof checkDomTypes).toBe("function")
+  })
+
+  it("re-exports createTextTypeaheadMatcher from roving-core cleanly", () => {
+    const now = 500
+    const matcher = createTextTypeaheadMatcher({ now: () => now })
+    expect(matcher.match("c", ["Apple", "Café", "Cherry"], -1)).toEqual({
+      matchedIndex: 1,
+      consumed: true,
+      query: "c",
+    })
   })
 
   it("handles malformed locale in getTypeaheadCollator safely and short-circuits ignored/horizontal grid keys without DOM or layout reads", () => {

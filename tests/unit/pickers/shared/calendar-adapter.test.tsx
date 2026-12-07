@@ -1,5 +1,8 @@
+import fs from "node:fs"
+import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { TZDate, getDefaultClassNames, type ClassNames } from "react-day-picker"
+import { fr } from "react-day-picker/locale"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
@@ -7,6 +10,7 @@ import {
   STABLE_CALENDAR_COMPONENTS,
   type DatePickerCalendarBaseProps,
 } from "@/components/ui/calendar-adapter"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -293,5 +297,64 @@ describe("CalendarAdapter", () => {
       vi.doUnmock("@/components/ui/calendar")
       vi.resetModules()
     }
+  })
+
+  it("formats captions and cardinal day labels via react-day-picker DateLib with zero direct date-fns imports or dependencies", () => {
+    const adapterSource = fs.readFileSync(
+      path.join(
+        ROOT_DIR,
+        "registry/base/ui/pickers/shared/calendar-adapter.tsx",
+      ),
+      "utf8",
+    )
+    expect(adapterSource).not.toMatch(/from\s+["']date-fns/)
+
+    const adapterManifest = JSON.parse(
+      fs.readFileSync(
+        path.join(
+          ROOT_DIR,
+          "registry/base/ui/pickers/shared/calendar-adapter.manifest.json",
+        ),
+        "utf8",
+      ),
+    ) as { readonly dependencies?: readonly string[] }
+    expect(
+      (adapterManifest.dependencies ?? []).some((dep) =>
+        dep.startsWith("date-fns"),
+      ),
+    ).toBe(false)
+
+    // Non-PPPP captions honor react-day-picker locale via DateLib while PPPP stays cardinal
+    const enHtml = renderToString(
+      <CalendarAdapter
+        month={new TZDate(2026, 6, 1, "UTC")}
+        timeZone="UTC"
+        selection={{
+          mode: "single",
+          required: false,
+          selected: new TZDate(2026, 6, 15, "UTC"),
+          onSelect: () => {},
+        }}
+      />,
+    )
+    expect(enHtml).toContain("July 2026")
+    expect(enHtml).toContain("Wednesday, July 15, 2026")
+    expect(enHtml).not.toContain("15th")
+
+    const frHtml = renderToString(
+      <CalendarAdapter
+        month={new TZDate(2026, 6, 1, "UTC")}
+        timeZone="UTC"
+        locale={fr}
+        selection={{
+          mode: "single",
+          required: false,
+          selected: new TZDate(2026, 6, 15, "UTC"),
+          onSelect: () => {},
+        }}
+      />,
+    )
+    expect(frHtml.toLowerCase()).toContain("juillet 2026")
+    expect(frHtml.toLowerCase()).toContain("15 juillet 2026")
   })
 })

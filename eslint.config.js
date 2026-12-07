@@ -9,10 +9,13 @@ export default defineConfig(
   {
     ignores: [
       "dist/**",
+      "packages/*/dist/**",
       "public/r/**",
       "coverage/**",
       "node_modules/**",
       ".scratch/**",
+      ".agents/**",
+      ".claude/**",
       ".vitest/**",
       "test-results/**",
       "playwright-report/**",
@@ -77,6 +80,9 @@ export default defineConfig(
   },
   {
     // Registry component definitions style their own internals while enforcing theme tokens and valid classes.
+    // Wave 3 audit recorded 278 legitimate wrapper spacing/motion/typography hits across 32 `registry/base/ui/**`
+    // files; stock-first / zero-restyle enforcement for `registry/base/ui/**` is carried by
+    // `[stock-first-zero-restyle]` in `pnpm registry:check`.
     // Allow Base UI runtime drawer CSS variables and mobile safe-area env() padding expressions (ADR-0002, ADR-0005).
     files: ["registry/base/ui/**/*.{ts,tsx}"],
     rules: {
@@ -123,14 +129,19 @@ export default defineConfig(
     },
   },
   {
-    // Adapted `ResponsiveSelectTrigger` mirrors stock `SelectTrigger` (`base-nova`)
-    // small-size radius token `data-[size=sm]:rounded-[min(var(--radius-md),10px)]` (ADR-0008).
-    files: ["registry/base/ui/pickers/responsive-select-core.tsx"],
+    // `ResponsiveSheetContentShell` inherits host `<SheetContent>` gap into its inner flex wrapper without hardcoding a preset gap scale.
+    files: ["registry/base/ui/foundation/responsive-overlay.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
         {
-          allow: ["layout", "rounded-[min(var(--radius-md),10px)]"],
+          allow: [
+            "layout",
+            "gap-[inherit]",
+            "p*-[*var(--drawer-*)*]",
+            "p*-[*env(safe-area-inset-*)*]",
+            "p*-[env(safe-area-inset-*)]",
+          ],
         },
       ],
     },

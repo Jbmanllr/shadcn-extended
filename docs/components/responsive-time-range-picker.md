@@ -49,7 +49,7 @@ import {
   ResponsiveTimeRangePickerTrigger,
   ResponsiveTimeRangePickerValue,
 } from "@/components/ui/responsive-time-range-picker"
-import type { CompleteTimeRange } from "@/lib/time-grid"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 export function TabbedRangeExample() {
   const [range, setRange] = useState<CompleteTimeRange | null>({
@@ -140,7 +140,7 @@ import {
   ResponsiveTimeRangePickerTrigger,
   ResponsiveTimeRangePickerValue,
 } from "@/components/ui/responsive-time-range-picker"
-import type { CompleteTimeRange } from "@/lib/time-grid"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 export function OvernightMultiTriggerExample() {
   const [shift, setShift] = useState<CompleteTimeRange | null>({

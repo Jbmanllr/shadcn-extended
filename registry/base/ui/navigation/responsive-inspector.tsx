@@ -8,7 +8,6 @@ import {
   useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
-  type FocusEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -22,20 +21,20 @@ import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import {
-  DEFAULT_OVERLAY_CLOSE_ICON,
-  OVERLAY_SHEET_CLOSE_BUTTON_RENDER,
+  OverlaySlotsProvider,
   RESPONSIVE_OVERLAY_INNER_CLASS,
   ResponsiveAdaptedOverlayClose,
   ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayFooter,
   ResponsiveAdaptedOverlayHeader,
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveAdaptedOverlayTitle,
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
+  ResponsiveOverlayCloseButton,
   ResponsiveSheetContentShell,
   isVerticalEdge,
-  resolveFinalFocusTarget,
   resolveOverlayShowCloseButton,
   resolveOverlayTriggerSurface,
   useAccessibleDialogNameWarning,
@@ -43,22 +42,27 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useOptionalResponsiveOverlay,
-  useResponsiveOverlay,
+  useOverlaySlots,
+  useResponsiveOverlayOpen,
+  useResponsiveOverlaySurface,
   useSyncedRenderElementId,
-  type ResponsiveOverlayFinalFocus,
   type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
-import { SheetFooter, SheetHeader } from "@/components/ui/sheet"
-import { resolveSurfaceEdge } from "@/lib/responsive-engine"
+import { resolveSurfaceEdge, type EdgeDirection } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
 } from "@/lib/responsive-overlay-handle"
+import { subscribeNoop } from "@/lib/runtime-primitives"
 import {
+  EMPTY_INSPECTOR_PANEL_META_SNAPSHOT,
+  getInspectorPanelMetaStore,
+  type InspectorPanelMetaSnapshot,
   type ResponsiveInspectorSurface,
+  ResponsiveInspectorAdaptedTriggerHandleContext,
   ResponsiveInspectorInternalActionsContext,
   ResponsiveInspectorPanelMetaContext,
-  useResponsiveInspectorSurface,
+  useResponsiveInspectorAdaptedRoot,
   useResponsiveInspectorInternalActions,
   useResponsiveInspectorPanelMeta,
   ResponsiveInspector,
@@ -135,7 +139,7 @@ export interface ResponsiveInspectorCloseProps extends Omit<
 }
 
 const INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS =
-  "data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:h-5 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:after:bg-muted-foreground/80 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:hover:after:bg-foreground/80 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-2 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-current"
+  "data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-2 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-current"
 
 const PANEL_STATE_ATTRIBUTES_MAPPING = {
   open() {
@@ -146,7 +150,15 @@ const PANEL_STATE_ATTRIBUTES_MAPPING = {
   },
 } as const
 
-const ResponsiveInspectorHasCloseButtonContext = createContext<boolean>(false)
+const InsideInspectorContentContext = createContext<boolean>(false)
+
+function useInspectorSurfaceState() {
+  const { resolved, surface, modal } =
+    useResponsiveOverlaySurface<ResponsiveInspectorSurface>()
+  const edge: EdgeDirection | undefined =
+    "edge" in resolved ? resolved.edge : undefined
+  return { surface, edge, modal }
+}
 
 function isResponsiveInspectorSurface(
   value: string | null | undefined,
@@ -236,12 +248,12 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
   )
 }
 
-function noopSubscribe(): () => void {
-  return () => {}
-}
-
 function getFalseSnapshot(): boolean {
   return false
+}
+
+function getEmptyPanelMetaSnapshot(): InspectorPanelMetaSnapshot {
+  return EMPTY_INSPECTOR_PANEL_META_SNAPSHOT
 }
 
 function ResponsiveInspectorTrigger<Payload = unknown>({
@@ -254,6 +266,9 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
   const overlayContext = useOptionalResponsiveOverlay()
   const internalActions = use(ResponsiveInspectorInternalActionsContext)
   const panelMeta = use(ResponsiveInspectorPanelMetaContext)
+  const adaptedTriggerHandle = use(
+    ResponsiveInspectorAdaptedTriggerHandleContext,
+  )
   const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
   const {
     triggerId: resolvedId,
@@ -288,7 +303,7 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
     resolvedId !== undefined
 
   const detachedPanelExpanded = useSyncExternalStore(
-    watchDetachedPanelExpanded ? handle.subscribeState : noopSubscribe,
+    watchDetachedPanelExpanded ? handle.subscribeState : subscribeNoop,
     watchDetachedPanelExpanded
       ? () => {
           const state = handle.getStateSnapshot()
@@ -296,6 +311,23 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
         }
       : getFalseSnapshot,
     getFalseSnapshot,
+  )
+
+  const watchDetachedPanelMeta =
+    isDetached && surface === "panel" && handle !== undefined
+  const detachedPanelMetaStore = watchDetachedPanelMeta
+    ? getInspectorPanelMetaStore(handle)
+    : null
+  const detachedPanelMeta = useSyncExternalStore(
+    detachedPanelMetaStore !== null
+      ? detachedPanelMetaStore.subscribe
+      : subscribeNoop,
+    detachedPanelMetaStore !== null
+      ? detachedPanelMetaStore.getSnapshot
+      : getEmptyPanelMetaSnapshot,
+    detachedPanelMetaStore !== null
+      ? detachedPanelMetaStore.getServerSnapshot
+      : getEmptyPanelMetaSnapshot,
   )
 
   const inlineOpen = overlayContext?.state.open ?? false
@@ -320,8 +352,12 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
   if (surface === "panel") {
     const isExpanded = isDetached ? detachedPanelExpanded : inlineOpen
 
-    const ariaControls =
-      panelMeta !== null && (isExpanded || panelMeta.isPanelMounted)
+    const ariaControls = isDetached
+      ? detachedPanelMeta.panelId !== null &&
+        (isExpanded || detachedPanelMeta.isPanelMounted)
+        ? detachedPanelMeta.panelId
+        : undefined
+      : panelMeta !== null && (isExpanded || panelMeta.isPanelMounted)
         ? panelMeta.panelId
         : undefined
 
@@ -339,13 +375,18 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
     )
   }
 
+  const resolvedAdaptedHandle =
+    handle ??
+    ((adaptedTriggerHandle ?? undefined) as
+      ResponsiveOverlayHandle<Payload> | undefined)
+
   return (
     <ResponsiveAdaptedOverlayTrigger
       surface={surface}
       edge={edge}
       ref={mergedTriggerRef}
       id={resolvedId}
-      handle={handle}
+      handle={resolvedAdaptedHandle}
       payload={payload}
       {...props}
     />
@@ -389,7 +430,7 @@ function ResponsiveInspectorPanelContent({
   children,
 }: ResponsiveInspectorPanelContentProps) {
   const panelMeta = useResponsiveInspectorPanelMeta()
-  const { registerPanelId, setFocusInsideContent } =
+  const { getOpen, registerPanelId, setOpen } =
     useResponsiveInspectorInternalActions()
 
   const {
@@ -445,21 +486,14 @@ function ResponsiveInspectorPanelContent({
       "[shadcn-extended] ResponsiveInspector: Open panel `<aside>` is missing an accessible name. Render `<ResponsiveInspectorTitle>` or provide `aria-label` / `aria-labelledby` on `<ResponsiveInspectorContent>`.",
   })
 
-  const handlePanelFocus = useCallback(() => {
-    setFocusInsideContent(true)
-  }, [setFocusInsideContent])
-
-  const handlePanelBlur = useCallback(
-    (event: FocusEvent<HTMLElement>) => {
-      const nextTarget = event.relatedTarget
-      if (
-        !(nextTarget instanceof Node) ||
-        !event.currentTarget.contains(nextTarget)
-      ) {
-        setFocusInsideContent(false)
+  const handlePanelCloseClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      if (event.defaultPrevented || !getOpen()) {
+        return
       }
+      setOpen(false, "close-press", event.nativeEvent)
     },
-    [setFocusInsideContent],
+    [getOpen, setOpen],
   )
 
   const panelState: ResponsiveInspectorContentState = {
@@ -499,10 +533,8 @@ function ResponsiveInspectorPanelContent({
       className,
     ),
     ...(mergedStyle !== undefined ? { style: mergedStyle } : {}),
-    onFocus: handlePanelFocus,
-    onBlur: handlePanelBlur,
     children: (
-      <ResponsiveInspectorHasCloseButtonContext value={resolvedShowClose}>
+      <OverlaySlotsProvider showCloseButton={resolvedShowClose}>
         <div
           data-slot="responsive-inspector-inner"
           data-surface="panel"
@@ -512,12 +544,15 @@ function ResponsiveInspectorPanelContent({
           {children}
         </div>
         {resolvedShowClose ? (
-          <ResponsiveInspectorClose render={OVERLAY_SHEET_CLOSE_BUTTON_RENDER}>
-            {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
-            <span className="sr-only">Close</span>
-          </ResponsiveInspectorClose>
+          <ResponsiveOverlayCloseButton
+            surface="panel"
+            closeIcon={closeIcon}
+            data-slot="responsive-inspector-close"
+            data-surface="panel"
+            onClick={handlePanelCloseClick}
+          />
         ) : null}
-      </ResponsiveInspectorHasCloseButtonContext>
+      </OverlaySlotsProvider>
     ),
   }
 
@@ -557,15 +592,12 @@ function ResponsiveInspectorContent({
   ref,
   ...props
 }: ResponsiveInspectorContentProps) {
-  const { state: overlayState, meta } =
-    useResponsiveOverlay<ResponsiveInspectorSurface>()
-  const { surface, edge } = useResponsiveInspectorSurface()
-  const {
-    setContentElement,
-    getFocusWasInsideOnClose,
-    registerPanelFinalFocus,
-  } = useResponsiveInspectorInternalActions()
+  const isOpen = useResponsiveOverlayOpen()
+  const { surface, edge, modal } = useInspectorSurfaceState()
+  const { nonModalFinalFocus, registerPanelFinalFocus, setContentElement } =
+    useResponsiveInspectorInternalActions()
   const panelMeta = useResponsiveInspectorPanelMeta()
+  const adaptedRoot = useResponsiveInspectorAdaptedRoot()
   const popupElementRef = useRef<HTMLElement | null>(null)
 
   useIsomorphicLayoutEffect(() => {
@@ -585,120 +617,100 @@ function ResponsiveInspectorContent({
 
   const mergedContentRef = useMergedRefs<HTMLElement>(handlePopupRef, ref)
 
-  const { handle, resolveFinalFocus, triggerRef } = meta
-  const nonModalFinalFocus = useCallback<
-    Exclude<
-      ResponsiveOverlayFinalFocus,
-      boolean | RefObject<HTMLElement | null> | undefined
-    >
-  >(
-    (interactionType) => {
-      const popupEl = popupElementRef.current
-      const doc =
-        popupEl?.ownerDocument ??
-        (typeof document !== "undefined" ? document : null)
-      const activeEl = doc?.activeElement ?? null
-      const focusInsidePopup =
-        popupEl !== null && activeEl !== null && popupEl.contains(activeEl)
-      const focusDroppedToDocument =
-        activeEl === null ||
-        activeEl === doc?.body ||
-        activeEl === doc?.documentElement
-      const shouldRestore =
-        focusInsidePopup ||
-        (focusDroppedToDocument && getFocusWasInsideOnClose())
-
-      if (!shouldRestore) {
-        return false
-      }
-      return resolveFinalFocusTarget(
-        resolveFinalFocus(),
-        handle !== undefined ? null : triggerRef.current,
-        interactionType,
-      )
-    },
-    [getFocusWasInsideOnClose, handle, resolveFinalFocus, triggerRef],
-  )
-
   const resolvedShowClose = resolveOverlayShowCloseButton(
     showCloseButton,
     surface,
   )
 
   if (surface === "panel") {
-    if (!overlayState.open && !panelMeta.panelProps?.keepMounted) {
+    if (!isOpen && !panelMeta.panelProps?.keepMounted) {
       return null
     }
     return (
-      <ResponsiveInspectorPanelContent
-        isOpen={overlayState.open}
-        resolvedShowClose={resolvedShowClose}
-        closeIcon={closeIcon}
-        className={className}
-        style={style}
-        render={render}
-        contentProps={props}
-        mergedContentRef={mergedContentRef}
-        popupElementRef={popupElementRef}
-      >
-        {children}
-      </ResponsiveInspectorPanelContent>
+      <InsideInspectorContentContext value={true}>
+        <ResponsiveInspectorPanelContent
+          isOpen={isOpen}
+          resolvedShowClose={resolvedShowClose}
+          closeIcon={closeIcon}
+          className={className}
+          style={style}
+          render={render}
+          contentProps={props}
+          mergedContentRef={mergedContentRef}
+          popupElementRef={popupElementRef}
+        >
+          {children}
+        </ResponsiveInspectorPanelContent>
+      </InsideInspectorContentContext>
     )
   }
 
-  const isNonModal = overlayState.modal === false
+  const isNonModal = modal === false
   const effectiveInitialFocus = initialFocus ?? (isNonModal ? false : undefined)
   const effectiveFinalFocus =
     finalFocus ?? (isNonModal ? nonModalFinalFocus : undefined)
 
-  if (surface === "drawer") {
-    const resolvedEdge = resolveSurfaceEdge("drawer", edge)
-
-    return (
-      <ResponsiveInspectorHasCloseButtonContext value={resolvedShowClose}>
-        <ResponsiveDrawerContentShell
-          ref={mergedContentRef}
-          edge={resolvedEdge}
-          showCloseButton={resolvedShowClose}
-          closeIcon={closeIcon}
-          innerDataSlot="responsive-inspector-inner"
-          initialFocus={effectiveInitialFocus}
-          finalFocus={effectiveFinalFocus}
-          componentName="ResponsiveInspector"
-          className={cn(INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS, className)}
-          style={style}
-          render={render}
-          {...props}
-        >
-          {children}
-        </ResponsiveDrawerContentShell>
-      </ResponsiveInspectorHasCloseButtonContext>
-    )
-  }
-
-  const resolvedEdge = resolveSurfaceEdge("sheet", edge)
+  const resolvedEdge = resolveSurfaceEdge(surface, edge)
 
   return (
-    <ResponsiveInspectorHasCloseButtonContext value={resolvedShowClose}>
-      <ResponsiveSheetContentShell
-        ref={mergedContentRef}
-        edge={resolvedEdge}
-        modal={overlayState.modal}
-        showCloseButton={resolvedShowClose}
-        closeIcon={closeIcon}
-        innerDataSlot="responsive-inspector-inner"
-        innerClassName="gap-4"
-        initialFocus={effectiveInitialFocus}
-        finalFocus={effectiveFinalFocus}
-        componentName="ResponsiveInspector"
-        className={className}
-        style={style}
-        render={render}
-        {...props}
-      >
-        {children}
-      </ResponsiveSheetContentShell>
-    </ResponsiveInspectorHasCloseButtonContext>
+    <ResponsiveAdaptedOverlayRoot
+      surface={surface}
+      open={adaptedRoot.open}
+      modal={adaptedRoot.modal}
+      swipeDirection={adaptedRoot.swipeDirection}
+      showSwipeHandle={adaptedRoot.showSwipeHandle}
+      drawerDisablePointerDismissal={adaptedRoot.drawerDisablePointerDismissal}
+      sheetDisablePointerDismissal={adaptedRoot.sheetDisablePointerDismissal}
+      onOpenChange={adaptedRoot.onOpenChange}
+      onOpenChangeComplete={adaptedRoot.onOpenChangeComplete}
+      actionsRef={adaptedRoot.actionsRef}
+      drawerHandle={adaptedRoot.drawerHandle}
+      sheetHandle={adaptedRoot.sheetHandle}
+      triggerId={adaptedRoot.triggerId}
+      defaultTriggerId={adaptedRoot.defaultTriggerId}
+      snapPointsProps={adaptedRoot.snapPointsProps}
+    >
+      <InsideInspectorContentContext value={true}>
+        <OverlaySlotsProvider showCloseButton={resolvedShowClose}>
+          {surface === "drawer" ? (
+            <ResponsiveDrawerContentShell
+              ref={mergedContentRef}
+              edge={resolvedEdge}
+              showCloseButton={resolvedShowClose}
+              closeIcon={closeIcon}
+              innerDataSlot="responsive-inspector-inner"
+              initialFocus={effectiveInitialFocus}
+              finalFocus={effectiveFinalFocus}
+              componentName="ResponsiveInspector"
+              className={cn(INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS, className)}
+              style={style}
+              render={render}
+              {...props}
+            >
+              {children}
+            </ResponsiveDrawerContentShell>
+          ) : (
+            <ResponsiveSheetContentShell
+              ref={mergedContentRef}
+              edge={resolvedEdge}
+              modal={modal}
+              showCloseButton={resolvedShowClose}
+              closeIcon={closeIcon}
+              innerDataSlot="responsive-inspector-inner"
+              initialFocus={effectiveInitialFocus}
+              finalFocus={effectiveFinalFocus}
+              componentName="ResponsiveInspector"
+              className={className}
+              style={style}
+              render={render}
+              {...props}
+            >
+              {children}
+            </ResponsiveSheetContentShell>
+          )}
+        </OverlaySlotsProvider>
+      </InsideInspectorContentContext>
+    </ResponsiveAdaptedOverlayRoot>
   )
 }
 
@@ -707,32 +719,35 @@ function ResponsiveInspectorHeader({
   children,
   ...props
 }: ResponsiveInspectorHeaderProps) {
-  const { surface, edge } = useResponsiveInspectorSurface()
-  const hasCloseButton = use(ResponsiveInspectorHasCloseButtonContext)
+  const { surface, edge } = useInspectorSurfaceState()
+  const hasCloseButton = useOverlaySlots()?.showCloseButton ?? false
 
   if (surface === "panel") {
     return (
-      <SheetHeader
+      <ResponsiveAdaptedOverlayHeader
+        surface="sheet"
+        edge={undefined}
+        clearCloseButton={hasCloseButton}
         data-surface="panel"
-        className={cn("shrink-0", hasCloseButton && "pe-12", className)}
+        data-edge={undefined}
+        className={className}
         {...props}
       >
         {children}
-      </SheetHeader>
+      </ResponsiveAdaptedOverlayHeader>
     )
   }
 
   const resolvedEdge = resolveSurfaceEdge(surface, edge)
-  const drawerCloseClearanceClass =
-    surface === "drawer" && isVerticalEdge(resolvedEdge)
-      ? "px-12 md:ps-4"
-      : "pe-12"
+  const needsCenteredMobileSymmetry =
+    hasCloseButton && surface === "drawer" && isVerticalEdge(resolvedEdge)
 
   return (
     <ResponsiveAdaptedOverlayHeader
       surface={surface}
       edge={resolvedEdge}
-      className={cn(hasCloseButton && drawerCloseClearanceClass, className)}
+      clearCloseButton={hasCloseButton}
+      className={cn(needsCenteredMobileSymmetry && "max-md:ps-12", className)}
       {...props}
     >
       {children}
@@ -790,7 +805,7 @@ function ResponsiveInspectorPanelText({
 }
 
 function ResponsiveInspectorTitle(props: ResponsiveInspectorTitleProps) {
-  const { surface, edge } = useResponsiveInspectorSurface()
+  const { surface, edge } = useInspectorSurfaceState()
   const { registerPanelTitleId } = useResponsiveInspectorInternalActions()
 
   if (surface === "panel") {
@@ -813,7 +828,7 @@ function ResponsiveInspectorTitle(props: ResponsiveInspectorTitleProps) {
 function ResponsiveInspectorDescription(
   props: ResponsiveInspectorDescriptionProps,
 ) {
-  const { surface, edge } = useResponsiveInspectorSurface()
+  const { surface, edge } = useInspectorSurfaceState()
   const { registerPanelDescriptionId } = useResponsiveInspectorInternalActions()
 
   if (surface === "panel") {
@@ -841,7 +856,7 @@ function ResponsiveInspectorBody({
   className,
   ...props
 }: ResponsiveInspectorBodyProps) {
-  const { surface, edge } = useResponsiveInspectorSurface()
+  const { surface, edge } = useInspectorSurfaceState()
 
   if (surface === "panel") {
     return (
@@ -877,13 +892,16 @@ function ResponsiveInspectorFooter({
   className,
   ...props
 }: ResponsiveInspectorFooterProps) {
-  const { surface, edge } = useResponsiveInspectorSurface()
+  const { surface, edge } = useInspectorSurfaceState()
 
   if (surface === "panel") {
     return (
-      <SheetFooter
+      <ResponsiveAdaptedOverlayFooter
+        surface="sheet"
+        edge={undefined}
         data-surface="panel"
-        className={cn("shrink-0", className)}
+        data-edge={undefined}
+        className={className}
         {...props}
       />
     )
@@ -893,22 +911,27 @@ function ResponsiveInspectorFooter({
     <ResponsiveAdaptedOverlayFooter
       surface={surface}
       edge={edge}
-      className={cn(surface === "sheet" ? "shrink-0" : "pt-2", className)}
+      className={cn(surface === "drawer" && "pt-2", className)}
       {...props}
     />
   )
 }
 
 function ResponsiveInspectorPanelClose({
+  surface,
+  edge,
   disabled,
   nativeButton = true,
   onClick,
   ...props
-}: ResponsiveInspectorCloseProps) {
-  const { setOpen } = useResponsiveInspectorInternalActions()
+}: ResponsiveInspectorCloseProps & {
+  readonly surface: ResponsiveInspectorSurface
+  readonly edge?: EdgeDirection | undefined
+}) {
+  const { getOpen, setOpen } = useResponsiveInspectorInternalActions()
 
   const handleCloseClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (event.defaultPrevented) {
+    if (event.defaultPrevented || !getOpen()) {
       return
     }
     setOpen(false, "close-press", event.nativeEvent)
@@ -922,7 +945,8 @@ function ResponsiveInspectorPanelClose({
   return (
     <ButtonPrimitive
       data-slot="responsive-inspector-close"
-      data-surface="panel"
+      data-surface={surface}
+      data-edge={edge}
       disabled={disabled}
       nativeButton={nativeButton}
       {...props}
@@ -932,10 +956,19 @@ function ResponsiveInspectorPanelClose({
 }
 
 function ResponsiveInspectorClose(props: ResponsiveInspectorCloseProps) {
-  const { surface, edge } = useResponsiveInspectorSurface()
+  const { surface, edge } = useInspectorSurfaceState()
+  const insideContent = use(InsideInspectorContentContext)
 
-  if (surface === "panel") {
-    return <ResponsiveInspectorPanelClose {...props} />
+  if (surface === "panel" || !insideContent) {
+    return (
+      <ResponsiveInspectorPanelClose
+        surface={surface}
+        edge={
+          surface === "panel" ? undefined : resolveSurfaceEdge(surface, edge)
+        }
+        {...props}
+      />
+    )
   }
 
   return (

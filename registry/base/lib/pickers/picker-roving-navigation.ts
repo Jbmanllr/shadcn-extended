@@ -1,12 +1,23 @@
-export interface ActiveOptionStore {
-  readonly getActiveId: () => string | null
-  readonly setActiveId: (id: string | null) => void
-  readonly subscribe: (listener: () => void) => () => void
-}
+import {
+  createActiveOptionStore,
+  createTextTypeaheadMatcher,
+  findCyclicalCollatorMatch,
+  getTypeaheadCollator,
+  resolveLinearRovingIndex,
+  startsWithCollator,
+  type ActiveOptionStore,
+  type CreateTextTypeaheadMatcherOptions,
+  type TypeaheadMatcher,
+  type TypeaheadMatchResult,
+} from "@/lib/roving-core"
 
-export interface ResolveLinearRovingOptions {
-  readonly pageStep?: number | undefined
-  readonly loop?: boolean | undefined
+export {
+  createActiveOptionStore,
+  createTextTypeaheadMatcher,
+  getTypeaheadCollator,
+  resolveLinearRovingIndex,
+  startsWithCollator,
+  type ActiveOptionStore,
 }
 
 export interface RovingItemRect {
@@ -21,105 +32,11 @@ export interface ResolveGridRovingOptions {
   readonly dir?: "ltr" | "rtl" | undefined
 }
 
-const DEFAULT_PAGE_STEP = 10
-
-/**
- * External store tracking the currently active option ID for roving `tabindex`
- * containers. Compatible with React's `useSyncExternalStore`.
- */
-export function createActiveOptionStore(
-  initialActiveId: string | null = null,
-): ActiveOptionStore {
-  let activeId: string | null = initialActiveId
-  const listeners = new Set<() => void>()
-
-  return {
-    getActiveId() {
-      return activeId
-    },
-    setActiveId(nextId) {
-      if (Object.is(activeId, nextId)) {
-        return
-      }
-      activeId = nextId
-      for (const listener of Array.from(listeners)) {
-        listener()
-      }
-    },
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-  }
-}
-
 function normalizeIndex(index: number, length: number): number {
   if (!Number.isInteger(index) || index < 0 || index >= length) {
     return -1
   }
   return index
-}
-
-/**
- * Resolves the next active index for 1D vertical roving navigation
- * (`ArrowDown`, `ArrowUp`, `Home`, `End`, `PageDown`, `PageUp`).
- * Returns `null` when `length <= 0` or `key` is not a 1D roving key.
- */
-export function resolveLinearRovingIndex(
-  key: string,
-  currentIndex: number,
-  length: number,
-  options?: ResolveLinearRovingOptions,
-): number | null {
-  if (!Number.isInteger(length) || length <= 0) {
-    return null
-  }
-
-  const loop = options?.loop === true
-  const rawStep = options?.pageStep
-  const pageStep =
-    rawStep !== undefined && Number.isFinite(rawStep) && rawStep >= 1
-      ? Math.floor(rawStep)
-      : DEFAULT_PAGE_STEP
-
-  const index = normalizeIndex(currentIndex, length)
-
-  switch (key) {
-    case "ArrowDown": {
-      if (index === -1) {
-        return 0
-      }
-      if (loop) {
-        return (index + 1) % length
-      }
-      return Math.min(index + 1, length - 1)
-    }
-    case "ArrowUp": {
-      if (index === -1) {
-        return length - 1
-      }
-      if (loop) {
-        return (index - 1 + length) % length
-      }
-      return Math.max(index - 1, 0)
-    }
-    case "Home":
-      return 0
-    case "End":
-      return length - 1
-    case "PageDown": {
-      const base = index === -1 ? 0 : index
-      return Math.min(base + pageStep, length - 1)
-    }
-    case "PageUp": {
-      const base = index === -1 ? 0 : index
-      return Math.max(base - pageStep, 0)
-    }
-    default:
-      return null
-  }
 }
 
 interface SpatialRow {
@@ -128,44 +45,48 @@ interface SpatialRow {
   readonly indices: number[]
 }
 
-function groupSpatialRows(rects: readonly RovingItemRect[]): SpatialRow[] {
-  const rows: SpatialRow[] = []
+interface SpatialEntry {
+  readonly index: number
+  readonly centerY: number
+  readonly height: number
+}
 
+function groupSpatialRows(rects: readonly RovingItemRect[]): SpatialRow[] {
+  const entries: SpatialEntry[] = []
   for (let i = 0; i < rects.length; i += 1) {
     const rect = rects[i]
-    if (rect === undefined) {
-      continue
-    }
-    const centerY = rect.top + rect.height / 2
-    let matchedRow: SpatialRow | undefined
-
-    for (let r = rows.length - 1; r >= 0; r -= 1) {
-      const candidate = rows[r]
-      if (candidate === undefined) {
-        continue
-      }
-      const tolerance = Math.max(
-        4,
-        Math.min(candidate.anchorHeight, rect.height) * 0.4,
-      )
-      if (Math.abs(candidate.anchorCenterY - centerY) <= tolerance) {
-        matchedRow = candidate
-        break
-      }
-    }
-
-    if (matchedRow !== undefined) {
-      matchedRow.indices.push(i)
-    } else {
-      rows.push({
-        anchorCenterY: centerY,
-        anchorHeight: rect.height,
-        indices: [i],
+    if (rect !== undefined) {
+      entries.push({
+        index: i,
+        centerY: rect.top + rect.height / 2,
+        height: rect.height,
       })
     }
   }
+  entries.sort((a, b) => a.centerY - b.centerY || a.index - b.index)
 
-  rows.sort((a, b) => a.anchorCenterY - b.anchorCenterY)
+  const rows: SpatialRow[] = []
+  let currentRow: SpatialRow | null = null
+
+  for (const entry of entries) {
+    if (currentRow !== null) {
+      const tolerance = Math.max(
+        4,
+        Math.min(currentRow.anchorHeight, entry.height) * 0.4,
+      )
+      if (Math.abs(entry.centerY - currentRow.anchorCenterY) <= tolerance) {
+        currentRow.indices.push(entry.index)
+        continue
+      }
+    }
+    currentRow = {
+      anchorCenterY: entry.centerY,
+      anchorHeight: entry.height,
+      indices: [entry.index],
+    }
+    rows.push(currentRow)
+  }
+
   return rows
 }
 
@@ -278,153 +199,12 @@ export function resolveGridRovingIndex(
 
 export type TypeaheadMode = "text" | "numeric" | "period"
 
-export interface CreateTypeaheadMatcherOptions {
+export interface CreateTypeaheadMatcherOptions extends CreateTextTypeaheadMatcherOptions {
   readonly mode?: TypeaheadMode | undefined
-  readonly locale?: string | undefined
-  readonly timeoutMs?: number | undefined
-  readonly now?: (() => number) | undefined
 }
 
-export interface TypeaheadMatchResult {
-  readonly matchedIndex: number
-  readonly consumed: boolean
-  readonly query: string
-}
-
-export interface TypeaheadMatcher {
-  readonly collator: Intl.Collator
-  readonly match: (
-    key: string,
-    labels: readonly string[],
-    currentIndex: number,
-  ) => TypeaheadMatchResult
-  readonly getBuffer: () => string
-  readonly reset: () => void
-}
-
-const DEFAULT_TEXT_TYPEAHEAD_TIMEOUT_MS = 500
+const DEFAULT_PERIOD_TYPEAHEAD_TIMEOUT_MS = 500
 const DEFAULT_NUMERIC_TYPEAHEAD_TIMEOUT_MS = 700
-const MAX_COLLATOR_CACHE_SIZE = 32
-const MAX_WARNED_LOCALES = 256
-const COLLATOR_CACHE = new Map<string, Intl.Collator>()
-const WARNED_INVALID_LOCALES = new Set<string>()
-
-declare const process: {
-  readonly env: {
-    readonly NODE_ENV?: string
-  }
-}
-
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
-
-function warnDevOnce(key: string, message: string): void {
-  if (!isDevEnvironment() || WARNED_INVALID_LOCALES.has(key)) {
-    return
-  }
-  if (WARNED_INVALID_LOCALES.size >= MAX_WARNED_LOCALES) {
-    const oldestKey = WARNED_INVALID_LOCALES.keys().next().value
-    if (oldestKey !== undefined) {
-      WARNED_INVALID_LOCALES.delete(oldestKey)
-    }
-  }
-  WARNED_INVALID_LOCALES.add(key)
-  console.warn(message)
-}
-
-function normalizeCollatorLocale(
-  locale: string | undefined,
-): string | undefined {
-  if (locale === undefined || locale.length === 0) {
-    return undefined
-  }
-  const trimmed = locale.trim()
-  if (trimmed.length === 0) {
-    warnDevOnce(
-      `invalid-collator-locale:${locale}`,
-      `[shadcn-extended] Invalid locale ${JSON.stringify(locale)} for Intl.Collator; falling back to host locale.`,
-    )
-    return undefined
-  }
-  return trimmed
-}
-
-/**
- * Returns a cached `Intl.Collator` configured for accent- and case-insensitive
- * prefix search (`{ usage: "search", sensitivity: "base" }`). Built once per
- * locale rather than per option or keypress, with safe host-locale fallback
- * for malformed locale tags.
- */
-export function getTypeaheadCollator(locale?: string): Intl.Collator {
-  const normalized = normalizeCollatorLocale(locale)
-  const key = normalized ?? ""
-  const cached = COLLATOR_CACHE.get(key)
-  if (cached !== undefined) {
-    return cached
-  }
-  let collator: Intl.Collator
-  try {
-    collator = new Intl.Collator(normalized, {
-      usage: "search",
-      sensitivity: "base",
-    })
-  } catch {
-    if (normalized !== undefined) {
-      warnDevOnce(
-        `invalid-collator-locale:${normalized}`,
-        `[shadcn-extended] Invalid locale ${JSON.stringify(normalized)} for Intl.Collator; falling back to host locale.`,
-      )
-    }
-    const fallbackCached = COLLATOR_CACHE.get("")
-    if (fallbackCached !== undefined) {
-      collator = fallbackCached
-    } else {
-      collator = new Intl.Collator(undefined, {
-        usage: "search",
-        sensitivity: "base",
-      })
-      COLLATOR_CACHE.set("", collator)
-    }
-  }
-  if (COLLATOR_CACHE.size >= MAX_COLLATOR_CACHE_SIZE) {
-    const oldestKey = COLLATOR_CACHE.keys().next().value
-    if (oldestKey !== undefined) {
-      COLLATOR_CACHE.delete(oldestKey)
-    }
-  }
-  COLLATOR_CACHE.set(key, collator)
-  return collator
-}
-
-/**
- * Checks whether `label` starts with `query` using NFC normalization and
- * `Intl.Collator` search comparison.
- */
-export function startsWithCollator(
-  label: string,
-  query: string,
-  collator: Intl.Collator = getTypeaheadCollator(),
-): boolean {
-  const normalizedQuery = query.normalize("NFC")
-  if (normalizedQuery.length === 0) {
-    return true
-  }
-  const normalizedLabel = label.normalize("NFC")
-  if (normalizedLabel.length < normalizedQuery.length) {
-    return false
-  }
-  return (
-    collator.compare(
-      normalizedLabel.slice(0, normalizedQuery.length),
-      normalizedQuery,
-    ) === 0
-  )
-}
 
 function normalizeAsciiDigit(char: string): string | null {
   if (char.length !== 1) {
@@ -494,29 +274,6 @@ function findNumericMatchIndex(
   return prefixIdx
 }
 
-function findCyclicalCollatorMatch(
-  labels: readonly string[],
-  query: string,
-  startIndex: number,
-  collator: Intl.Collator,
-): number {
-  const count = labels.length
-  if (count === 0) {
-    return -1
-  }
-  for (let offset = 0; offset < count; offset += 1) {
-    const idx = (startIndex + offset) % count
-    const candidate = labels[idx]
-    if (
-      candidate !== undefined &&
-      startsWithCollator(candidate, query, collator)
-    ) {
-      return idx
-    }
-  }
-  return -1
-}
-
 const UNCONSUMED_RESULT: TypeaheadMatchResult = Object.freeze({
   matchedIndex: -1,
   consumed: false,
@@ -525,8 +282,7 @@ const UNCONSUMED_RESULT: TypeaheadMatchResult = Object.freeze({
 
 /**
  * Creates a stateful typeahead matcher supporting:
- * - `"text"`: 500 ms buffer, NFC + `Intl.Collator` prefix match, repeated-char
- *   cycling, and mid-query `Space`.
+ * - `"text"`: delegates to `createTextTypeaheadMatcher` (`roving-core`).
  * - `"numeric"`: 500–1000 ms (700 ms default) 2-digit numeric entry with
  *   prefix fallback (e.g. `"3"` matching `"30"`).
  * - `"period"`: localized single-character AM/PM matching with cycling when
@@ -536,11 +292,15 @@ export function createTypeaheadMatcher(
   options?: CreateTypeaheadMatcherOptions,
 ): TypeaheadMatcher {
   const mode: TypeaheadMode = options?.mode ?? "text"
+  if (mode === "text") {
+    return createTextTypeaheadMatcher(options)
+  }
+
   const collator = getTypeaheadCollator(options?.locale)
   const defaultTimeout =
     mode === "numeric"
       ? DEFAULT_NUMERIC_TYPEAHEAD_TIMEOUT_MS
-      : DEFAULT_TEXT_TYPEAHEAD_TIMEOUT_MS
+      : DEFAULT_PERIOD_TYPEAHEAD_TIMEOUT_MS
   const rawTimeout = options?.timeoutMs
   const timeoutMs =
     rawTimeout !== undefined && Number.isFinite(rawTimeout) && rawTimeout > 0
@@ -551,8 +311,12 @@ export function createTypeaheadMatcher(
   let buffer = ""
   let lastTimestamp = Number.NEGATIVE_INFINITY
 
+  function isWithinTimeout(timestamp: number): boolean {
+    return buffer.length > 0 && timestamp - lastTimestamp < timeoutMs
+  }
+
   function readActiveBuffer(timestamp: number): string {
-    if (buffer.length > 0 && timestamp - lastTimestamp >= timeoutMs) {
+    if (buffer.length > 0 && !isWithinTimeout(timestamp)) {
       buffer = ""
     }
     return buffer
@@ -595,82 +359,38 @@ export function createTypeaheadMatcher(
       return { matchedIndex, consumed: true, query: key }
     }
 
-    if (mode === "numeric") {
-      const digit = normalizeAsciiDigit(key)
-      if (digit === null) {
-        return UNCONSUMED_RESULT
-      }
-      const candidateQuery =
-        prevBuffer.length === 1 ? prevBuffer + digit : digit
-      const directIdx = findNumericMatchIndex(labels, candidateQuery)
-      if (directIdx !== -1) {
-        buffer = candidateQuery
-        lastTimestamp = timestamp
-        return {
-          matchedIndex: directIdx,
-          consumed: true,
-          query: candidateQuery,
-        }
-      }
-      if (candidateQuery.length > 1) {
-        const fallbackIdx = findNumericMatchIndex(labels, digit)
-        buffer = digit
-        lastTimestamp = timestamp
-        return { matchedIndex: fallbackIdx, consumed: true, query: digit }
-      }
-      buffer = digit
-      lastTimestamp = timestamp
-      return { matchedIndex: -1, consumed: true, query: digit }
-    }
-
-    // Text mode: mid-query Space keeps buffer alive only if an option matches
-    if (key === " ") {
-      if (prevBuffer.length === 0) {
-        return UNCONSUMED_RESULT
-      }
-      const candidateQuery = `${prevBuffer} `
-      const startIndex = safeIndex >= 0 ? safeIndex : 0
-      const matchedIndex = findCyclicalCollatorMatch(
-        labels,
-        candidateQuery,
-        startIndex,
-        collator,
-      )
-      if (matchedIndex !== -1) {
-        buffer = candidateQuery
-        lastTimestamp = timestamp
-        return { matchedIndex, consumed: true, query: candidateQuery }
-      }
-      reset()
+    const digit = normalizeAsciiDigit(key)
+    if (digit === null) {
       return UNCONSUMED_RESULT
     }
-
-    const isRepeatedSingleChar =
-      prevBuffer.length === 1 &&
-      collator.compare(prevBuffer.normalize("NFC"), key.normalize("NFC")) === 0
-    const query = isRepeatedSingleChar ? key : prevBuffer + key
-    buffer = query
-    lastTimestamp = timestamp
-
-    let startIndex = 0
-    if (safeIndex !== -1) {
-      startIndex = isRepeatedSingleChar
-        ? (safeIndex + 1) % labels.length
-        : safeIndex
+    const candidateQuery = prevBuffer.length === 1 ? prevBuffer + digit : digit
+    const directIdx = findNumericMatchIndex(labels, candidateQuery)
+    if (directIdx !== -1) {
+      buffer = candidateQuery
+      lastTimestamp = timestamp
+      return {
+        matchedIndex: directIdx,
+        consumed: true,
+        query: candidateQuery,
+      }
     }
-
-    const matchedIndex = findCyclicalCollatorMatch(
-      labels,
-      query,
-      startIndex,
-      collator,
-    )
-    return { matchedIndex, consumed: true, query }
+    if (candidateQuery.length > 1) {
+      const fallbackIdx = findNumericMatchIndex(labels, digit)
+      buffer = digit
+      lastTimestamp = timestamp
+      return { matchedIndex: fallbackIdx, consumed: true, query: digit }
+    }
+    buffer = digit
+    lastTimestamp = timestamp
+    return { matchedIndex: -1, consumed: true, query: digit }
   }
 
   return {
     collator,
     match,
+    isActive(timestamp?: number) {
+      return isWithinTimeout(timestamp ?? now())
+    },
     getBuffer() {
       return readActiveBuffer(now())
     },
@@ -925,7 +645,7 @@ export function getRovingItems<
  * Returns whether an item is marked disabled via `aria-disabled="true"` or
  * `disabled`.
  */
-export function isRovingItemDisabled(item: RovingItemElementLike): boolean {
+function isRovingItemDisabled(item: RovingItemElementLike): boolean {
   return (
     item.disabled === true ||
     item.getAttribute("aria-disabled") === "true" ||

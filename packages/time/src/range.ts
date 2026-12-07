@@ -1,33 +1,232 @@
 import {
-  computeTimeRangeDurationSeconds,
+  DEFAULT_TIME_PICKER_LABELS,
+  SECONDS_PER_DAY,
+  SECONDS_PER_HOUR,
+  SECONDS_PER_MINUTE,
+  formatTimeValue,
+  parseTimeValue,
+  resolveTimeParts,
+  resolveTimePickerLabels,
+  secondsToTimeParts,
+  timePartsToSeconds,
+  type TimeGranularity,
+  type TimeParts,
+  type TimePickerLabels,
+  type TimeValue,
+} from "./format.js"
+import {
   createTimeGrid,
   hasEnabledTime,
-  isOvernightTimeRange,
   isOvernightWindow,
-  isStickyDurationWithinWindow,
   isTimeEnabled,
   isTimeInWindow,
   lastEnabledTime,
   nearestEnabledTime,
-  normalizeTimeRangeValue,
   offsetInWindow,
-  shiftTimeBySeconds,
   type TimeDisabledPredicate,
   type TimeGrid,
-} from "@/lib/time-grid-engine"
-import {
-  SECONDS_PER_DAY,
-  formatTimeValue,
-  parseTimeValue,
-  resolveTimeParts,
-  secondsToTimeParts,
-  timePartsToSeconds,
-  type CompleteTimeRange,
-  type TimeGranularity,
-  type TimeParts,
-  type TimeRangeValue,
-  type TimeValue,
-} from "@/lib/time-grid-format"
+} from "./grid.js"
+
+export interface CompleteTimeRange {
+  readonly from: string
+  readonly to: string
+}
+
+export type TimeRangeValue = {
+  readonly from: TimeValue
+  readonly to: TimeValue
+} | null
+
+export interface TimeRangePickerLabels extends TimePickerLabels {
+  readonly start?: string | undefined
+  readonly end?: string | undefined
+  readonly rangeSeparator?: string | undefined
+  readonly nextDayAnnouncement?: string | undefined
+  readonly incompleteRangeError?: string | undefined
+  readonly startInputLabel?: string | undefined
+  readonly endInputLabel?: string | undefined
+  readonly rangeStart?: string | undefined
+  readonly rangeEnd?: string | undefined
+  readonly inRange?: string | undefined
+}
+
+export const DEFAULT_TIME_RANGE_PICKER_LABELS: Readonly<
+  Required<TimeRangePickerLabels>
+> = Object.freeze({
+  ...DEFAULT_TIME_PICKER_LABELS,
+  start: "Start",
+  end: "End",
+  rangeSeparator: "–",
+  nextDayAnnouncement: "next day",
+  incompleteRangeError: "Select both start and end times",
+  startInputLabel: "Start time",
+  endInputLabel: "End time",
+  rangeStart: "Range start",
+  rangeEnd: "Range end",
+  inRange: "In selected range",
+})
+
+export function resolveTimeRangePickerLabels(
+  overrides?: TimeRangePickerLabels,
+): Readonly<Required<TimeRangePickerLabels>> {
+  if (overrides === undefined) {
+    return DEFAULT_TIME_RANGE_PICKER_LABELS
+  }
+  const base = resolveTimePickerLabels(overrides)
+  return {
+    ...base,
+    start: overrides.start ?? DEFAULT_TIME_RANGE_PICKER_LABELS.start,
+    end: overrides.end ?? DEFAULT_TIME_RANGE_PICKER_LABELS.end,
+    rangeSeparator:
+      overrides.rangeSeparator ??
+      DEFAULT_TIME_RANGE_PICKER_LABELS.rangeSeparator,
+    nextDayAnnouncement:
+      overrides.nextDayAnnouncement ??
+      DEFAULT_TIME_RANGE_PICKER_LABELS.nextDayAnnouncement,
+    incompleteRangeError:
+      overrides.incompleteRangeError ??
+      DEFAULT_TIME_RANGE_PICKER_LABELS.incompleteRangeError,
+    startInputLabel:
+      overrides.startInputLabel ??
+      DEFAULT_TIME_RANGE_PICKER_LABELS.startInputLabel,
+    endInputLabel:
+      overrides.endInputLabel ?? DEFAULT_TIME_RANGE_PICKER_LABELS.endInputLabel,
+    rangeStart:
+      overrides.rangeStart ?? DEFAULT_TIME_RANGE_PICKER_LABELS.rangeStart,
+    rangeEnd: overrides.rangeEnd ?? DEFAULT_TIME_RANGE_PICKER_LABELS.rangeEnd,
+    inRange: overrides.inRange ?? DEFAULT_TIME_RANGE_PICKER_LABELS.inRange,
+  }
+}
+
+export function formatDuration(
+  durationSeconds: number,
+  granularity: TimeGranularity = "minute",
+): string {
+  if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
+    return ""
+  }
+  const total = Math.floor(durationSeconds)
+  if (total === 0) {
+    if (granularity === "second") {
+      return "0 s"
+    }
+    if (granularity === "hour") {
+      return "0 h"
+    }
+    return "0 min"
+  }
+  const hours = Math.floor(total / SECONDS_PER_HOUR)
+  const minutes = Math.floor((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE)
+  const seconds = total % SECONDS_PER_MINUTE
+  const tokens: string[] = []
+  if (hours > 0) {
+    tokens.push(`${hours} h`)
+  }
+  if (minutes > 0) {
+    tokens.push(`${minutes} min`)
+  }
+  if (seconds > 0) {
+    tokens.push(`${seconds} s`)
+  }
+  return tokens.join(" ")
+}
+
+export function isOvernightTimeRange(
+  from: TimeValue | TimeParts | undefined,
+  to: TimeValue | TimeParts | undefined,
+): boolean {
+  const fromParts = resolveTimeParts(from)
+  const toParts = resolveTimeParts(to)
+  if (fromParts === null || toParts === null) {
+    return false
+  }
+  return timePartsToSeconds(fromParts) > timePartsToSeconds(toParts)
+}
+
+export interface ComputeTimeRangeDurationOptions {
+  readonly allowOvernight?: boolean | undefined
+}
+
+export function computeTimeRangeDurationSeconds(
+  from: TimeValue | TimeParts | undefined,
+  to: TimeValue | TimeParts | undefined,
+  options?: ComputeTimeRangeDurationOptions,
+): number | null {
+  const fromParts = resolveTimeParts(from)
+  const toParts = resolveTimeParts(to)
+  if (fromParts === null || toParts === null) {
+    return null
+  }
+  const fromSec = timePartsToSeconds(fromParts)
+  const toSec = timePartsToSeconds(toParts)
+  if (fromSec === toSec) {
+    return 0
+  }
+  if (toSec > fromSec) {
+    return toSec - fromSec
+  }
+  return options?.allowOvernight === true
+    ? SECONDS_PER_DAY - fromSec + toSec
+    : null
+}
+
+export interface ShiftedTime {
+  readonly time: TimeParts
+  readonly dayOffset: number
+}
+
+export function shiftTimeBySeconds(
+  time: TimeParts,
+  deltaSeconds: number,
+): ShiftedTime {
+  const raw = timePartsToSeconds(time) + Math.trunc(deltaSeconds)
+  const dayOffset = Math.floor(raw / SECONDS_PER_DAY)
+  return {
+    time: secondsToTimeParts(raw),
+    dayOffset,
+  }
+}
+
+export function isStickyDurationWithinWindow(
+  grid: TimeGrid,
+  from: TimeValue | TimeParts | undefined,
+  stickyDurationSeconds: number,
+): boolean {
+  if (!Number.isFinite(stickyDurationSeconds) || stickyDurationSeconds < 0) {
+    return false
+  }
+  const offset = offsetInWindow(grid, from)
+  if (offset === null) {
+    return false
+  }
+  return offset + stickyDurationSeconds <= grid.windowLengthSeconds
+}
+
+export function normalizeTimeRangeValue(
+  value: TimeRangeValue | undefined,
+): TimeRangeValue {
+  if (value == null) {
+    return null
+  }
+  const from = value.from ?? null
+  const to = value.to ?? null
+  if (from === null && to === null) {
+    return null
+  }
+  return { from, to }
+}
+
+export function areTimeRangesEqual(
+  a: TimeRangeValue | undefined,
+  b: TimeRangeValue | undefined,
+): boolean {
+  const normA = normalizeTimeRangeValue(a)
+  const normB = normalizeTimeRangeValue(b)
+  if (normA === null || normB === null) {
+    return normA === normB
+  }
+  return normA.from === normB.from && normA.to === normB.to
+}
 
 export type TimeRangeBound = "from" | "to"
 export type TimeRangeDurationPolicy = "free" | "preserve"

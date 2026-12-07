@@ -370,9 +370,7 @@ describe("ResponsiveFilters constraints and insets", () => {
 
     // Close Min Score sub-panel to test resetFilter vs discardFilter vs resetAll vs discardAll.
     await userEvent.click(
-      document.querySelector(
-        '[data-action-sheet-part="sub-back"]',
-      ) as HTMLElement,
+      document.querySelector('[data-drilldown-part="sub-back"]') as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -569,9 +567,7 @@ describe("ResponsiveFilters constraints and insets", () => {
       .not.toBeNull()
     await userEvent.click(invalidView.getByRole("option", { name: /Todo/ }))
     await userEvent.click(
-      document.querySelector(
-        '[data-action-sheet-part="sub-back"]',
-      ) as HTMLElement,
+      document.querySelector('[data-drilldown-part="sub-back"]') as HTMLElement,
     )
     await expect
       .poll(() =>

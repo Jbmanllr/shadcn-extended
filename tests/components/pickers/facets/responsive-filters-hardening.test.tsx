@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { StrictMode, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -638,5 +638,138 @@ describe("ResponsiveFilters hardening (#211)", () => {
     expect(document.querySelector("[data-filters-content]")).toBeNull()
     expect((await runAxe(document.body)).violations).toEqual([])
     await disabledView.unmount()
+  })
+
+  it("resets activeFacet cleanly when the active facet unmounts on Sheet and Drawer (StrictMode-safe) and uses stock Button hub trigger rows", async () => {
+    for (const surface of ["sheet", "drawer"] as const) {
+      await page.viewport(surface === "drawer" ? 390 : 700, 844)
+      const onActiveFacetChange = vi.fn<(facetId: string | null) => void>()
+
+      function DynamicFacetHub() {
+        const [showStatus, setShowStatus] = useState(true)
+        return (
+          <StrictMode>
+            <main className="p-4">
+              <button
+                type="button"
+                data-testid={`remove-status-${surface}`}
+                onClick={() => setShowStatus(false)}
+              >
+                Remove Status Facet
+              </button>
+              <ResponsiveFilters<HubFilters>
+                defaultOpen
+                defaultValue={{ status: ["backlog"], priority: null }}
+                emptyValue={EMPTY_FILTERS}
+                onActiveFacetChange={onActiveFacetChange}
+                responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+              >
+                <ResponsiveFiltersTrigger />
+                <ResponsiveFiltersContent>
+                  <ResponsiveFiltersHeader>
+                    <ResponsiveFiltersTitle>Filters</ResponsiveFiltersTitle>
+                  </ResponsiveFiltersHeader>
+                  <ResponsiveFiltersList>
+                    {showStatus ? (
+                      <ResponsiveFacetedFilter
+                        name="status"
+                        title="Status"
+                        items={STATUS_ITEMS}
+                      >
+                        <ResponsiveFacetedFilterTrigger />
+                        <ResponsiveFacetedFilterContent>
+                          <ResponsiveFacetedFilterList>
+                            {(item) => (
+                              <ResponsiveFacetedFilterItem
+                                key={item.value}
+                                value={item.value}
+                              >
+                                {item.label}
+                              </ResponsiveFacetedFilterItem>
+                            )}
+                          </ResponsiveFacetedFilterList>
+                        </ResponsiveFacetedFilterContent>
+                      </ResponsiveFacetedFilter>
+                    ) : null}
+                    <ResponsiveFacetedFilter
+                      name="priority"
+                      title="Priority"
+                      selectionMode="single"
+                      items={PRIORITY_ITEMS}
+                    >
+                      <ResponsiveFacetedFilterTrigger />
+                      <ResponsiveFacetedFilterContent>
+                        <ResponsiveFacetedFilterList>
+                          {(item) => (
+                            <ResponsiveFacetedFilterItem
+                              key={item.value}
+                              value={item.value}
+                            >
+                              {item.label}
+                            </ResponsiveFacetedFilterItem>
+                          )}
+                        </ResponsiveFacetedFilterList>
+                      </ResponsiveFacetedFilterContent>
+                    </ResponsiveFacetedFilter>
+                  </ResponsiveFiltersList>
+                </ResponsiveFiltersContent>
+              </ResponsiveFilters>
+            </main>
+          </StrictMode>
+        )
+      }
+
+      const view = await render(<DynamicFacetHub />)
+      await nextFrames(3)
+
+      // Hub facet trigger row uses stock Button (ghost) & stock Badge (no rounded-sm/font-normal).
+      const statusRow = document.querySelector<HTMLButtonElement>(
+        '[data-slot="responsive-filters-facet-trigger"][data-facet="status"]',
+      )!
+      expect(statusRow).not.toBeNull()
+      expect(statusRow.className).toContain("hover:bg-muted")
+      expect(statusRow.className).toContain("min-h-11")
+      const countBadge = statusRow.querySelector(
+        '[data-filters-part="facet-count"]',
+      )!
+      expect(countBadge.className).not.toContain("rounded-sm")
+      expect(countBadge.className).not.toContain("font-normal")
+
+      // Drill into Status facet -> stays open under StrictMode.
+      await userEvent.click(statusRow)
+      await expect
+        .element(page.getByRole("option", { name: "Todo" }))
+        .toBeVisible()
+      expect(onActiveFacetChange).toHaveBeenLastCalledWith("status")
+
+      // Conditionally unmount the active Status facet while hub remains open!
+      const removeBtn = view.container.querySelector<HTMLButtonElement>(
+        `[data-testid="remove-status-${surface}"]`,
+      )!
+      removeBtn.click()
+
+      // Must reset activeFacet to null (notifying once) and return cleanly to root hub list!
+      await expect
+        .poll(() => onActiveFacetChange.mock.calls.at(-1)?.[0])
+        .toBeNull()
+      expect(
+        onActiveFacetChange.mock.calls.filter(([id]) => id === null),
+      ).toHaveLength(1)
+
+      const priorityRow = document.querySelector<HTMLButtonElement>(
+        '[data-slot="responsive-filters-facet-trigger"][data-facet="priority"]',
+      )!
+      expect(priorityRow).not.toBeNull()
+      await expect.poll(() => priorityRow.closest("[hidden]")).toBeNull()
+
+      // Sibling Priority facet remains drillable with zero axe violations.
+      await userEvent.click(priorityRow)
+      await expect
+        .element(page.getByRole("option", { name: "High" }))
+        .toBeVisible()
+      expect((await runAxe(document.body)).violations).toEqual([])
+
+      await view.unmount()
+    }
   })
 })

@@ -18,10 +18,13 @@ import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import {
   PickerFormField,
   PickerShell,
+  PickerShellFamilyProvider,
   canDelegatePartialValidity,
+  isAriaInvalidActive,
   usePickerFormField,
   usePickerShell,
   type PickerShellActionsHandle,
+  type PickerShellFamilyConfig,
   type PickerShellProps,
 } from "@/components/ui/picker-shell"
 import {
@@ -51,7 +54,19 @@ import {
   isDevEnvironment,
   warnDevOnce,
   type EdgeDirection,
-} from "@/lib/responsive-engine"
+} from "@/lib/runtime-primitives"
+import {
+  formatTimeValue,
+  resolveTimeParts,
+  truncateTimeParts,
+  type TimeGranularity,
+  type TimeValue,
+} from "@shadcn-extended/time/format"
+import {
+  nearestEnabledTime,
+  type ColumnGoal,
+  type TimeGrid,
+} from "@shadcn-extended/time/grid"
 import {
   areTimeRangesEqual,
   computeAppliedDurationRange,
@@ -60,32 +75,24 @@ import {
   deriveTimeRangeToGrid,
   formatDuration,
   formatStickyShiftAnnouncement,
-  formatTimeValue,
   isCompleteTimeRangeValid,
   isOvernightTimeRange,
   isTimeRangeEmpty,
   isTimeRangeHalf,
-  nearestEnabledTime,
   normalizeTimeRangeValue,
   parseTimeRangeParts,
   resolveBoundRangeTransition,
   resolveExternalRangeEnterAction,
-  resolveTimeParts,
   resolveTimeRangePickerLabels,
   resolveTwoClickSlotTransition,
-  truncateTimeParts,
-  type ColumnGoal,
   type CompleteTimeRange,
-  type TimeGranularity,
-  type TimeGrid,
   type TimeRangeBound,
   type TimeRangeDurationPolicy,
   type TimeRangeGridSet,
   type TimeRangeParts,
   type TimeRangePickerLabels,
   type TimeRangeValue,
-  type TimeValue,
-} from "@/lib/time-grid"
+} from "@shadcn-extended/time/range"
 
 export const NOOP = () => {}
 export const warnedTimeRangeMisuse = new Set<string>()
@@ -552,9 +559,16 @@ function TimeRangePickerBaseInner<
   const defaultFromInputTriggerId = `${rootUid}-input-trigger-from`
   const defaultToInputTriggerId = `${rootUid}-input-trigger-to`
 
-  const [externalPartial, setExternalPartial] = useState<TimeRangeValue>(null)
+  const [externalPartialState, setExternalPartialState] = useState<{
+    readonly baseFrom: string | null
+    readonly baseTo: string | null
+    readonly range: Exclude<TimeRangeValue, null>
+  } | null>(null)
   const externalPartialRef = useRef<TimeRangeValue>(null)
-  const [partialBlurError, setPartialBlurError] = useState(false)
+  const [partialBlurErrorState, setPartialBlurErrorState] = useState<{
+    readonly baseFrom: string | null
+    readonly baseTo: string | null
+  } | null>(null)
   const [boundInputsVersion, setBoundInputsVersion] = useState(0)
   const [boundValidityOwnership, setBoundValidityOwnership] = useState<{
     readonly from: boolean
@@ -605,6 +619,37 @@ function TimeRangePickerBaseInner<
   const endFocusTargetRef = useRef<HTMLElement | null>(null)
 
   const committedRange = useNormalizedTimeRange(commit.state.committedValue)
+  const committedFrom = committedRange?.from ?? null
+  const committedTo = committedRange?.to ?? null
+
+  // Reconcile local partial state when controlled `value` (or committedRange)
+  // changes externally so stale partial input / blur errors never shadow parent
+  // updates or resurrect after ABA value transitions (zero `useEffect`).
+  const [prevCommitted, setPrevCommitted] = useState<{
+    readonly from: string | null
+    readonly to: string | null
+  }>(() => ({ from: committedFrom, to: committedTo }))
+
+  if (
+    prevCommitted.from !== committedFrom ||
+    prevCommitted.to !== committedTo
+  ) {
+    setPrevCommitted({ from: committedFrom, to: committedTo })
+    if (externalPartialState !== null) {
+      setExternalPartialState(null)
+    }
+    if (partialBlurErrorState !== null) {
+      setPartialBlurErrorState(null)
+    }
+  }
+
+  const externalPartial: TimeRangeValue =
+    externalPartialState !== null &&
+    externalPartialState.baseFrom === committedFrom &&
+    externalPartialState.baseTo === committedTo
+      ? externalPartialState.range
+      : null
+
   const draftOrCommitted = useNormalizedTimeRange(commit.state.value)
   const effectiveRange: TimeRangeValue = shell.state.open
     ? draftOrCommitted
@@ -643,19 +688,17 @@ function TimeRangePickerBaseInner<
   const isPartial =
     isTimeRangeHalf(effectiveRange) ||
     (externalPartial !== null && effectiveRange !== null && !isComplete)
+  const partialBlurError =
+    partialBlurErrorState !== null &&
+    partialBlurErrorState.baseFrom === committedFrom &&
+    partialBlurErrorState.baseTo === committedTo &&
+    isPartial
   const isFormPartial =
     isPartial && (commit.state.mode === "immediate" || externalPartial !== null)
   const derivedToGrid = useMemo(
     () => deriveTimeRangeToGrid(staticConfig.rules, displayParts?.from ?? null),
     [displayParts?.from, staticConfig.rules],
   )
-
-  const updateExternalPartial = useCallback((next: TimeRangeValue) => {
-    const normalized = normalizeTimeRangeValue(next)
-    externalPartialRef.current = normalized
-    setExternalPartial(normalized)
-    if (normalized === null) setPartialBlurError(false)
-  }, [])
 
   const resetColumnGoal = useCallback((bound?: TimeRangeBound) => {
     const goals = regsRef.current.columnGoals
@@ -681,7 +724,24 @@ function TimeRangePickerBaseInner<
   const latestRef = useRef(latestSnapshot)
   useIsomorphicLayoutEffect(() => {
     latestRef.current = latestSnapshot
+    externalPartialRef.current = externalPartial
   })
+
+  const updateExternalPartial = useCallback((next: TimeRangeValue) => {
+    const normalized = normalizeTimeRangeValue(next)
+    externalPartialRef.current = normalized
+    if (normalized === null) {
+      setExternalPartialState(null)
+      setPartialBlurErrorState(null)
+      return
+    }
+    const committed = latestRef.current.committedRange
+    setExternalPartialState({
+      baseFrom: committed?.from ?? null,
+      baseTo: committed?.to ?? null,
+      range: normalized,
+    })
+  }, [])
 
   useEffect(() => {
     if (Boolean(startName) !== Boolean(endName)) {
@@ -1147,6 +1207,9 @@ function TimeRangePickerBaseInner<
       handleExternalEnter: (bound, details) => {
         if (!details.valid) return false
         const l = latestRef.current
+        if (l.open && l.commitState.mode === "staged") {
+          return true
+        }
         const action = resolveExternalRangeEnterAction({
           bound,
           nextCanonical: details.nextCanonical,
@@ -1176,14 +1239,18 @@ function TimeRangePickerBaseInner<
         const other =
           regsRef.current.externalInputs[bound === "from" ? "to" : "from"]
         if (related !== null && other?.contains(related)) return
+        const committed = latestRef.current.committedRange
         const current =
-          externalPartialRef.current ??
-          normalizeTimeRangeValue(latestRef.current.committedRange)
+          externalPartialRef.current ?? normalizeTimeRangeValue(committed)
         if (
           current !== null &&
           !isCompleteTimeRangeValid(latestRef.current.cfg.rules, current)
-        )
-          setPartialBlurError(true)
+        ) {
+          setPartialBlurErrorState({
+            baseFrom: committed?.from ?? null,
+            baseTo: committed?.to ?? null,
+          })
+        }
       },
       registerApplyButton: () => {
         const r = regsRef.current
@@ -1365,34 +1432,57 @@ function TimeRangePickerBaseInner<
     required: staticConfig.required,
   }
 
+  const familyConfig = useMemo<PickerShellFamilyConfig>(
+    () => ({
+      slotPrefix: "time-range-picker",
+      partAttrName: "data-time-range-picker-part",
+      disabled: staticConfig.disabled,
+      readOnly: staticConfig.readOnly,
+      ariaInvalid: staticConfig.ariaInvalid,
+      labels: staticConfig.labels,
+      onApply: actionsValue.commit,
+      onClear: actionsValue.clear,
+      onReset: actionsValue.reset,
+      onCancel: actionsValue.cancel,
+      registerApplyButton: actionsValue.registerApplyButton,
+      registerFocusTarget: actionsValue.registerFocusTarget,
+      triggerAdapter: staticConfig.triggerAdapter,
+    }),
+    [actionsValue, staticConfig],
+  )
+
   return (
-    <TimeRangePickerConfigContext value={configValue}>
-      <TimeRangePickerActionsContext value={actionsValue}>
-        <TimeRangePickerCommittedContext value={committedContextValue}>
-          <TimeRangePickerDisplayContext value={displayValue}>
-            <TimePickerContainerContext value="external">
-              {children}
-              <PickerFormField
-                {...sharedFieldProps}
-                name={startName}
-                value={submittedComplete?.from ?? ""}
-                inputRef={mergedStartProxyRef}
-                focusTargetRef={startFocusTargetRef}
-                dataSlot="time-range-picker-field-from"
-              />
-              <PickerFormField
-                {...sharedFieldProps}
-                name={endName}
-                value={submittedComplete?.to ?? ""}
-                inputRef={mergedEndProxyRef}
-                focusTargetRef={endFocusTargetRef}
-                dataSlot="time-range-picker-field-to"
-              />
-            </TimePickerContainerContext>
-          </TimeRangePickerDisplayContext>
-        </TimeRangePickerCommittedContext>
-      </TimeRangePickerActionsContext>
-    </TimeRangePickerConfigContext>
+    <PickerShellFamilyProvider family={familyConfig}>
+      <TimeRangePickerConfigContext value={configValue}>
+        <TimeRangePickerActionsContext value={actionsValue}>
+          <TimeRangePickerCommittedContext value={committedContextValue}>
+            <TimeRangePickerDisplayContext value={displayValue}>
+              <TimePickerContainerContext value="external">
+                {children}
+                <PickerFormField
+                  {...sharedFieldProps}
+                  name={startName}
+                  value={submittedComplete?.from ?? ""}
+                  inheritFieldName={false}
+                  inputRef={mergedStartProxyRef}
+                  focusTargetRef={startFocusTargetRef}
+                  dataSlot="time-range-picker-field-from"
+                />
+                <PickerFormField
+                  {...sharedFieldProps}
+                  name={endName}
+                  value={submittedComplete?.to ?? ""}
+                  inheritFieldName={false}
+                  inputRef={mergedEndProxyRef}
+                  focusTargetRef={endFocusTargetRef}
+                  dataSlot="time-range-picker-field-to"
+                />
+              </TimePickerContainerContext>
+            </TimeRangePickerDisplayContext>
+          </TimeRangePickerCommittedContext>
+        </TimeRangePickerActionsContext>
+      </TimeRangePickerConfigContext>
+    </PickerShellFamilyProvider>
   )
 }
 
@@ -1415,8 +1505,7 @@ export function TimeRangePickerRootBase<
     componentName = "TimeRangePicker",
     onValueChange: onStrictValueChange,
   } = props
-  const ariaInvalid =
-    props["aria-invalid"] === true || props["aria-invalid"] === "true"
+  const ariaInvalid = isAriaInvalidActive(props["aria-invalid"])
 
   const isBoundControlled = props.activeBound !== undefined
   const [internalBound, setInternalBound] =

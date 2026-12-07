@@ -939,7 +939,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     ).toBe(1)
     expect(
       document
-        .querySelector('[data-slot="action-sheet-drilldown"]')
+        .querySelector('[data-slot="drilldown"]')
         ?.getAttribute("data-depth"),
     ).toBe("0")
 
@@ -1116,7 +1116,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
       '[data-slot="sheet-content"]',
     )!
     const subHeaderEl = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-sub-content"][data-active] [data-slot="action-sheet-sub-header"]',
+      '[data-slot="action-sheet-sub-content"][data-active] [data-drilldown-part="sub-header"]',
     )!
     const subHeaderRect = subHeaderEl.getBoundingClientRect()
     const closeRect = sheetClose.getBoundingClientRect()
@@ -1507,9 +1507,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
       )
       .toBeVisible()
     await vi.waitFor(() => {
-      expect(
-        document.querySelector('[data-slot="action-sheet-drilldown"]'),
-      ).not.toBeNull()
+      expect(document.querySelector('[data-slot="drilldown"]')).not.toBeNull()
     })
     await expect
       .element(page.getByRole("menuitem", { name: "Export PDF" }))
@@ -1528,9 +1526,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     // Leave Sheet -> Drawer (unmounts ActionSheetDrilldownProvider) -> re-enter Sheet
     await page.viewport(390, 844)
     await expect
-      .poll(() =>
-        document.querySelector('[data-slot="action-sheet-drilldown"]'),
-      )
+      .poll(() => document.querySelector('[data-slot="drilldown"]'))
       .toBeNull()
     await expect
       .element(page.getByRole("menuitem", { name: "Export PDF" }))
@@ -1539,7 +1535,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="action-sheet-drilldown"]')
+          .querySelector('[data-slot="drilldown"]')
           ?.getAttribute("data-depth"),
       )
       .toBe("1")
@@ -1595,9 +1591,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
 
     await page.viewport(768, 844)
     await vi.waitFor(() => {
-      expect(
-        document.querySelector('[data-slot="action-sheet-drilldown"]'),
-      ).not.toBeNull()
+      expect(document.querySelector('[data-slot="drilldown"]')).not.toBeNull()
     })
     await expect
       .element(page.getByRole("menuitem", { name: "Copy URL" }))
@@ -1924,6 +1918,64 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
       } finally {
         await toggleView.unmount()
       }
+    }
+  })
+
+  it("preserves Sheet drill-down on ignored controlled close, silently resets on open true->false, and cascades Sub disabled", async () => {
+    await page.viewport(768, 844)
+    const onSubChange = vi.fn()
+    function ControlledSheetHarness({ open }: { readonly open: boolean }) {
+      return (
+        <ResponsiveDropdownMenu responsive={{ base: "sheet" }} open={open}>
+          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+            Controlled Sheet
+          </ResponsiveDropdownMenuTrigger>
+          <ResponsiveDropdownMenuContent>
+            <ResponsiveDropdownMenuSub id="ctrl-sub" onOpenChange={onSubChange}>
+              <ResponsiveDropdownMenuSubTrigger>
+                More
+              </ResponsiveDropdownMenuSubTrigger>
+              <ResponsiveDropdownMenuSubContent>
+                <ResponsiveDropdownMenuItem closeOnClick={false}>
+                  Sub Leaf
+                </ResponsiveDropdownMenuItem>
+              </ResponsiveDropdownMenuSubContent>
+            </ResponsiveDropdownMenuSub>
+            <ResponsiveDropdownMenuSub disabled>
+              <ResponsiveDropdownMenuSubTrigger>
+                Locked Sub
+              </ResponsiveDropdownMenuSubTrigger>
+              <ResponsiveDropdownMenuItem>
+                Locked Direct Child
+              </ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuSub>
+          </ResponsiveDropdownMenuContent>
+        </ResponsiveDropdownMenu>
+      )
+    }
+    const view = await render(<ControlledSheetHarness open={true} />)
+    try {
+      await expect
+        .element(page.getByRole("menuitem", { name: "Locked Direct Child" }))
+        .toHaveAttribute("aria-disabled", "true")
+      await page.getByRole("menuitem", { name: "More" }).click()
+      const subLeaf = page.getByRole("menuitem", { name: "Sub Leaf" })
+      await expect.element(subLeaf).toBeVisible()
+      // Ignored close (parent keeps open={true}) preserves drill-down without spurious Sub onOpenChange(false)
+      await page.getByRole("button", { name: "Close" }).click()
+      await nextFrames(2)
+      await expect.element(subLeaf).toBeVisible()
+      expect(onSubChange).toHaveBeenCalledTimes(1)
+      // External open true -> false silently resets without firing Sub onOpenChange(false)
+      await view.rerender(<ControlledSheetHarness open={false} />)
+      await nextFrames(2)
+      expect(onSubChange).toHaveBeenCalledTimes(1)
+      await view.rerender(<ControlledSheetHarness open={true} />)
+      await expect
+        .element(page.getByRole("menuitem", { name: "More" }))
+        .toBeVisible()
+    } finally {
+      await view.unmount()
     }
   })
 })

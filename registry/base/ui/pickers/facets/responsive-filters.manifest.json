@@ -2,7 +2,7 @@
   "name": "responsive-filters",
   "type": "registry:ui",
   "title": "Responsive Filters",
-  "description": "State-agnostic multi-facet filter hub adapting between an inline bar of locked popovers, React-tree-nested Base UI Drawers, and single-portal Sheet drill-down via ActionSheetDrilldownProvider with atomic Staged Draft commits, slice DI for ResponsiveFacetedFilter and custom ResponsiveFiltersItem facets, and zero motion/react.",
+  "description": "State-agnostic multi-facet filter hub adapting between an inline bar of locked popovers, React-tree-nested Base UI Drawers, and single-portal Sheet drill-down via DrilldownProvider with atomic Staged Draft commits, slice DI for ResponsiveFacetedFilter and custom ResponsiveFiltersItem facets, and zero motion/react.",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "badge",
@@ -10,7 +10,7 @@
     "drawer",
     "separator",
     "Jbmanllr/shadcn-extended/responsive-overlay",
-    "Jbmanllr/shadcn-extended/responsive-action-sheet",
+    "Jbmanllr/shadcn-extended/responsive-drilldown",
     "Jbmanllr/shadcn-extended/selection-commit",
     "Jbmanllr/shadcn-extended/selection-commit-core",
     "Jbmanllr/shadcn-extended/responsive-picker-frame",

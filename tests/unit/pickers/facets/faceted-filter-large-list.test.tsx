@@ -230,12 +230,17 @@ describe("FacetedFilter large-list & pagination SSR contracts", () => {
     const viewportMatches = html.match(/data-slot="faceted-filter-viewport"/g)
     expect(viewportMatches).toHaveLength(1)
 
-    // FacetedFilterLoadMore defaults to mode="load-more" with >= 44px touch target (min-h-11)
+    // FacetedFilterLoadMore defaults to mode="load-more" with coarse-pointer 44px gating on Native Surface
     expect(html).toContain('data-slot="faceted-filter-load-more"')
     expect(html).toContain('data-mode="load-more"')
     expect(html).toContain('data-status="idle"')
     expect(html).not.toContain('data-state="')
-    expect(html).toContain("min-h-11")
+    expect(html).toMatch(
+      /data-slot="faceted-filter-load-more-button"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
+    )
+    expect(html).not.toMatch(
+      /data-slot="faceted-filter-load-more-button"[^>]*class="[^"]*(?:^|\s)min-h-11(?:\s|")/,
+    )
     expect(html).toContain("Load more")
 
     // LoadMore appears AFTER role="listbox" closes (strictly outside listbox)
@@ -272,6 +277,15 @@ describe("FacetedFilter large-list & pagination SSR contracts", () => {
     expect(loadingHtml).toContain("disabled")
     expect(loadingHtml).toContain('aria-busy="true"')
     expect(loadingHtml).toContain("Fetching next page...")
+    // Uses stock Spinner without nested role="status" / aria-label inside <button>
+    const spinnerTag = loadingHtml.match(
+      /<svg[^>]*data-slot="spinner"[^>]*>/,
+    )?.[0]
+    expect(spinnerTag).toBeDefined()
+    expect(spinnerTag).toContain('aria-hidden="true"')
+    expect(spinnerTag).toContain('data-icon="inline-start"')
+    expect(spinnerTag).not.toContain('role="status"')
+    expect(spinnerTag).not.toContain('aria-label="Loading"')
 
     const errorHtml = renderToString(
       <FacetedFilterInline
