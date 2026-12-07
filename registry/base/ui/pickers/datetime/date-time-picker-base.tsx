@@ -57,8 +57,10 @@ export {
   isTimeInDstGaps,
   readCurrentDateInstant,
   resolveBoundedWallDateTime,
+  resolveDateTimeNowCandidate,
   resolveDateTimePickerLabels,
   serializeMatcherSignature,
+  stepDateTimeWallTime,
   toPublicSelectionDraft,
   warnExternalTimeInputOnce,
   type AmbiguousOccurrence,
@@ -76,6 +78,8 @@ export {
   type DateTimeTransitionOptions,
   type ResolveBoundedWallDateTimeOptions,
   type ResolveBoundedWallDateTimeResult,
+  type ResolveDateTimeNowOptions,
+  type StepDateTimeWallTimeOptions,
 } from "@/components/ui/date-time-picker-base-core"
 
 export {

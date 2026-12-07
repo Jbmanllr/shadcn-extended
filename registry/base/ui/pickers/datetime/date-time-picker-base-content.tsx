@@ -7,6 +7,7 @@ import {
   useMemo,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react"
 import type { Locale, Matcher } from "react-day-picker"
 
@@ -80,6 +81,12 @@ export type DateTimePickerFormatFn = (
   formatOptions?: Intl.DateTimeFormatOptions,
 ) => string
 
+export interface DateTimePickerBooleanStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly getServerSnapshot: () => boolean
+}
+
 export interface DateTimePickerConfigContextValue {
   readonly id: string | undefined
   readonly granularity: TimeGranularity
@@ -100,6 +107,7 @@ export interface DateTimePickerConfigContextValue {
   readonly maxTime: TimeValue | TimeParts | undefined
   readonly isTimeDisabled: TimeDisabledPredicate | undefined
   readonly disabledDates: Matcher | Matcher[] | undefined
+  readonly rootDisabledDates: Matcher | Matcher[] | undefined
   readonly hourStep: number | undefined
   readonly minuteStep: number | undefined
   readonly secondStep: number | undefined
@@ -123,6 +131,8 @@ export interface DateTimePickerConfigContextValue {
   readonly triggerAdapter: DateTimePickerTriggerAdapter | undefined
   readonly componentName: string
   readonly hasLiveRegion: boolean
+  readonly validityOwnershipStore: DateTimePickerBooleanStore
+  readonly hasTriggerStore: DateTimePickerBooleanStore
 }
 
 export interface DateTimePickerSelectOptions extends SelectionCommitSelectOptions {
@@ -455,31 +465,36 @@ export interface IntentMemory {
 
 export type DateTimePickerStaticConfig = Omit<
   DateTimePickerConfigContextValue,
-  "surface" | "edge" | "hasLiveRegion"
+  | "surface"
+  | "edge"
+  | "hasLiveRegion"
+  | "getNow"
+  | "onInvalidInput"
+  | "rootDisabledDates"
+  | "validityOwnershipStore"
+  | "hasTriggerStore"
 >
 
 export interface DateTimePickerBaseInnerProps {
   readonly staticConfig: DateTimePickerStaticConfig
-  readonly monthState: {
-    readonly month: Date
-    readonly defaultMonth: Date | undefined
-    readonly setMonth: (nextMonth: Date) => void
-  }
-  readonly formConfig: {
-    readonly isControlled: boolean
-    readonly defaultValueDraft: DateTimeDraft
-    readonly onValueChange: ((value: Date | undefined) => void) | undefined
-    readonly name: string | undefined
-    readonly form: string | undefined
-    readonly inputRef: Ref<HTMLInputElement> | undefined
-  }
-  readonly lifecycle: {
-    readonly onDaySelect: ((ymd: WallDateParts) => void) | undefined
-    readonly onApplyCountChange: ((count: number) => void) | undefined
-    readonly setOpenImperative: (nextOpen: boolean) => void
-    readonly setIntentMemory: (next: IntentMemory | null) => void
-    readonly bindFlushOnOpen: (fn: () => boolean) => void
-    readonly bindResetColumnGoal: (fn: () => void) => void
-  }
+  readonly getNow: (() => Date) | undefined
+  readonly onInvalidInput: ((rawText: string) => void) | undefined
+  readonly month: Date
+  readonly defaultMonth: Date | undefined
+  readonly setMonth: (nextMonth: Date) => void
+  readonly isControlled: boolean
+  readonly defaultValueDraft: DateTimeDraft
+  readonly onValueChange:
+    ((value: Date | undefined) => boolean | void) | undefined
+  readonly valueChangeVetoedRef: RefObject<boolean>
+  readonly name: string | undefined
+  readonly form: string | undefined
+  readonly inputRef: Ref<HTMLInputElement> | undefined
+  readonly onDaySelect: ((ymd: WallDateParts) => void) | undefined
+  readonly onApplyCountChange: ((count: number) => void) | undefined
+  readonly setOpenImperative: (nextOpen: boolean) => void
+  readonly setIntentMemory: (next: IntentMemory | null) => void
+  readonly bindFlushOnOpen: (fn: () => boolean) => void
+  readonly bindResetColumnGoal: (fn: () => void) => void
   readonly children: ReactNode | undefined
 }

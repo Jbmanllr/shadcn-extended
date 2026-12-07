@@ -4,7 +4,10 @@ import {
   useCallback,
   useId,
   useMemo,
+  useRef,
+  useSyncExternalStore,
   type ComponentType,
+  type KeyboardEvent,
   type ReactNode,
 } from "react"
 import { cn } from "cn"
@@ -30,6 +33,7 @@ import {
   createNoonAnchorForYmd,
   isDateTimeAllowedForConfig,
   readCurrentDateInstant,
+  stepDateTimeWallTime,
   warnExternalTimeInputOnce,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base-core"
@@ -76,6 +80,7 @@ import {
   TimePickerSlotBase,
   TimePickerSlotsBase,
   useTimePickerConfig,
+  useTimePickerDisplay,
   type TimePickerColumnBaseProps,
   type TimePickerColumnsBaseProps,
   type TimePickerInputBaseProps,
@@ -88,12 +93,33 @@ import {
   isValidDate,
   type WallDateParts,
 } from "@shadcn-extended/time/dst"
+import { formatTimeValue } from "@shadcn-extended/time/format"
+import { resolveTypedTime } from "@shadcn-extended/time/grid"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import { normalizeSurfaceKind } from "@/lib/runtime-primitives"
+import { NOOP, normalizeSurfaceKind } from "@/lib/runtime-primitives"
+
+const subscribeNoop = () => NOOP
+const returnFalse = () => false
 
 function hasDateValue(value: Date | undefined): value is Date {
   return isValidDate(value)
 }
+
+const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
+  "checkbox",
+  "columnheader",
+  "combobox",
+  "gridcell",
+  "listbox",
+  "radiogroup",
+  "rowheader",
+  "searchbox",
+  "spinbutton",
+  "switch",
+  "textbox",
+  "tree",
+  "treegrid",
+])
 
 // ---------------------------------------------------------------------------
 // Overlay Shell & Inline Panel Parts
@@ -102,6 +128,7 @@ function hasDateValue(value: Date | undefined): value is Date {
 export type DateTimePickerTriggerBaseProps = PickerShellTriggerProps
 
 export function DateTimePickerTriggerBase({
+  "aria-required": ariaRequiredProp,
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
   "aria-describedby": ariaDescribedByProp,
@@ -109,12 +136,24 @@ export function DateTimePickerTriggerBase({
 }: DateTimePickerTriggerBaseProps) {
   const config = useDateTimePickerConfig()
   const isPartial = useDateTimePickerPartial()
+  // WAI-ARIA 1.2 / axe-core (`aria-allowed-attr`, WCAG 4.1.2) forbids
+  // `aria-required` on `role="button"` triggers; auto-emit it only when the
+  // trigger carries a role that permits `aria-required` (native `required`
+  // lives on the committed-value `PickerFormField` proxy, and `data-required`
+  // is always stamped on the trigger).
+  const roleAllowsAriaRequired =
+    typeof props.role === "string" &&
+    ARIA_REQUIRED_ALLOWED_ROLES.has(props.role)
+  const resolvedAriaRequired =
+    ariaRequiredProp ??
+    (config.required && roleAllowsAriaRequired ? true : undefined)
   const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
   const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
   const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerTriggerButton
+      aria-required={resolvedAriaRequired}
       data-required={config.required ? "" : undefined}
       data-incomplete={isPartial ? "" : undefined}
       {...(resolvedAriaLabel !== undefined
@@ -220,7 +259,16 @@ export function DateTimePickerPanelBase({
     [timeConfig],
   )
 
-  const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
+  const needsRootAriaLabelGuard =
+    ariaLabelProp === undefined && config.ariaLabel !== undefined
+  const hasTrigger = useSyncExternalStore(
+    needsRootAriaLabelGuard ? config.hasTriggerStore.subscribe : subscribeNoop,
+    needsRootAriaLabelGuard ? config.hasTriggerStore.getSnapshot : returnFalse,
+    returnFalse,
+  )
+
+  const resolvedAriaLabel =
+    ariaLabelProp ?? (hasTrigger ? undefined : config.ariaLabel)
   const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
   const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
@@ -306,14 +354,26 @@ export function DateTimePickerCalendarBase({
   const calendarId = useId()
 
   const stabilizedDisabledProp = useStabilizedMatcher(disabledProp)
+  const hasRegisteredDisabledRef = useRef(false)
 
   useIsomorphicLayoutEffect(() => {
+    if (stabilizedDisabledProp === undefined) {
+      if (hasRegisteredDisabledRef.current) {
+        hasRegisteredDisabledRef.current = false
+        actions.setCalendarDisabled(calendarId, undefined)
+      }
+      return
+    }
+    hasRegisteredDisabledRef.current = true
     actions.setCalendarDisabled(calendarId, stabilizedDisabledProp)
   }, [actions, calendarId, stabilizedDisabledProp])
 
   useIsomorphicLayoutEffect(
     () => () => {
-      actions.unregisterCalendarDisabled(calendarId)
+      if (hasRegisteredDisabledRef.current) {
+        hasRegisteredDisabledRef.current = false
+        actions.unregisterCalendarDisabled(calendarId)
+      }
     },
     [actions, calendarId],
   )
@@ -387,14 +447,14 @@ export function DateTimePickerCalendarBase({
         matchers.push(entry)
       }
     }
-    pushMatcher(config.disabledDates)
+    pushMatcher(config.rootDisabledDates)
     pushMatcher(stabilizedDisabledProp)
     return matchers.length === 0 ? undefined : matchers
   }, [
     config.disabled,
-    config.disabledDates,
     config.maxDateTime,
     config.minDateTime,
+    config.rootDisabledDates,
     resolvedTimeZone,
     stabilizedDisabledProp,
   ])
@@ -476,12 +536,32 @@ export type DateTimePickerTimeInputBaseProps = Omit<
  * `sr-only` form proxy.
  */
 export function DateTimePickerTimeInputBase({
+  disabled: disabledProp,
+  readOnly: readOnlyProp,
+  onKeyDown,
   ref,
   ...props
 }: DateTimePickerTimeInputBaseProps) {
   const config = useDateTimePickerConfig()
   const actions = useDateTimePickerActions()
   const container = useDateTimePickerContainer()
+  const selectedYmd = useDateTimePickerSelectedDay()
+  const timeConfig = useTimePickerConfig()
+  const timeDisplay = useTimePickerDisplay()
+
+  const canOwnInputValidity = useSyncExternalStore(
+    config.validityOwnershipStore.subscribe,
+    config.validityOwnershipStore.getSnapshot,
+    config.validityOwnershipStore.getServerSnapshot,
+  )
+
+  const bridgedTimeConfig = useMemo(
+    () =>
+      timeConfig.canOwnInputValidity === canOwnInputValidity
+        ? timeConfig
+        : { ...timeConfig, canOwnInputValidity },
+    [canOwnInputValidity, timeConfig],
+  )
 
   const registerInputRef = useCallback(
     (node: HTMLInputElement | null) =>
@@ -490,12 +570,78 @@ export function DateTimePickerTimeInputBase({
   )
   const mergedRef = useMergedRefs(registerInputRef, ref)
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown?.(event)
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
+    ) {
+      return
+    }
+    if (
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown")
+    ) {
+      if (
+        (disabledProp ?? config.disabled) ||
+        (readOnlyProp ?? config.readOnly)
+      ) {
+        return
+      }
+      event.preventDefault()
+      const rawText = event.currentTarget.value.trim()
+      const typedBase =
+        rawText.length > 0
+          ? resolveTypedTime(rawText, {
+              grid: timeConfig.grid,
+              hourCycle: timeConfig.hourCycle,
+              locale: timeConfig.locale,
+              referenceTime: timeDisplay.displayParts,
+            })
+          : null
+      const baseParts = typedBase ?? timeDisplay.displayParts
+      const stepped = stepDateTimeWallTime(
+        timeConfig.grid,
+        baseParts,
+        event.key === "ArrowUp" ? 1 : -1,
+        {
+          ymd: selectedYmd,
+          timeZone: config.timeZone,
+          disambiguation: config.dstDisambiguation,
+          minDateTime: config.minDateTime,
+          maxDateTime: config.maxDateTime,
+        },
+      )
+      if (stepped !== null) {
+        const nextCanonical = formatTimeValue(
+          stepped,
+          timeConfig.grid.granularity,
+        )
+        actions.selectTime(nextCanonical, { close: false, container })
+      }
+    }
+  }
+
   if (container === "external") {
     warnExternalTimeInputOnce(config.componentName)
     return null
   }
 
-  return <TimePickerInputBase ref={mergedRef} trigger={null} {...props} />
+  return (
+    <TimePickerConfigContext value={bridgedTimeConfig}>
+      <TimePickerInputBase
+        ref={mergedRef}
+        trigger={null}
+        disabled={disabledProp}
+        readOnly={readOnlyProp}
+        onKeyDown={handleKeyDown}
+        {...props}
+      />
+    </TimePickerConfigContext>
+  )
 }
 
 // ---------------------------------------------------------------------------

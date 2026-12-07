@@ -43,6 +43,7 @@ import {
 import {
   createTimeGrid,
   nearestEnabledTime,
+  stepEnabledTime,
   type TimeDisabledPredicate,
   type TimeGrid,
 } from "@shadcn-extended/time/grid"
@@ -1098,6 +1099,154 @@ export function isDateTimeAllowedForConfig(
   return true
 }
 
+export interface ResolveDateTimeNowOptions extends DateTimeAllowedConfig {
+  readonly disambiguation?: DstDisambiguation | undefined
+}
+
+/**
+ * Resolves the canonical `DateTimeDraft` produced by `Now` for `nowInstant`,
+ * or returns `null` when `nowInstant` falls outside `[minDateTime, maxDateTime]`,
+ * matches `disabledDates` / `isTimeDisabled`, or has no valid snapped instant.
+ */
+export function resolveDateTimeNowCandidate(
+  nowInstant: Date | undefined,
+  options: ResolveDateTimeNowOptions,
+): DateTimeDraft | null {
+  if (!isDateTimeAllowedForConfig(nowInstant, options)) {
+    return null
+  }
+  const resolvedTimeZone = normalizeTimeZone(options.timeZone)
+  const wall = getWallDateTimeParts(nowInstant!, resolvedTimeZone)
+  if (wall === undefined) {
+    return null
+  }
+  const todayYmd: WallDateParts = Object.freeze({
+    year: wall.year,
+    month: wall.month,
+    day: wall.day,
+  })
+  const granularity = options.granularity ?? "minute"
+  const { grid: todayGrid, dayFullyDisabled } = buildDateTimeDayGrid({
+    ymd: todayYmd,
+    timeZone: resolvedTimeZone,
+    granularity,
+    hourStep: options.hourStep,
+    minuteStep: options.minuteStep,
+    secondStep: options.secondStep,
+    minTime: options.minTime,
+    maxTime: options.maxTime,
+    minDateTime: options.minDateTime,
+    maxDateTime: options.maxDateTime,
+    isTimeDisabled: options.isTimeDisabled,
+    disabledDates: options.disabledDates,
+  })
+  if (dayFullyDisabled) {
+    return null
+  }
+  const truncated = truncateTimeParts(
+    { hour: wall.hour, minute: wall.minute, second: wall.second },
+    granularity,
+  )
+  const snapped = nearestEnabledTime(todayGrid, truncated)
+  if (snapped === null) {
+    return null
+  }
+  const bounded = resolveBoundedWallDateTime(
+    {
+      year: todayYmd.year,
+      month: todayYmd.month,
+      day: todayYmd.day,
+      hour: snapped.hour,
+      minute: snapped.minute,
+      second: snapped.second,
+      millisecond: 0,
+    },
+    {
+      timeZone: resolvedTimeZone,
+      disambiguation: options.disambiguation ?? "compatible",
+      minDateTime: options.minDateTime,
+      maxDateTime: options.maxDateTime,
+    },
+  )
+  if (bounded.epochMs === undefined) {
+    return null
+  }
+  return Object.freeze({
+    ymd: todayYmd,
+    wallTime: Object.freeze(snapped),
+    occurrencePreference: bounded.occurrencePreference,
+    resolvedDate: createEmittedDate(bounded.epochMs, resolvedTimeZone),
+  })
+}
+
+export interface StepDateTimeWallTimeOptions {
+  readonly ymd: WallDateParts | null
+  readonly timeZone?: string | undefined
+  readonly disambiguation?: DstDisambiguation | undefined
+  readonly minDateTime?: Date | undefined
+  readonly maxDateTime?: Date | undefined
+}
+
+/**
+ * Steps a wall time along `grid` in `direction` (`1` or `-1`), advancing past
+ * any nonexistent DST gap candidates or out-of-bounds instants without mutating
+ * picker state.
+ */
+export function stepDateTimeWallTime(
+  grid: TimeGrid,
+  baseParts: TimeParts | null,
+  direction: 1 | -1,
+  options: StepDateTimeWallTimeOptions,
+): TimeParts | null {
+  let candidate = stepEnabledTime(grid, baseParts ?? undefined, direction)
+  if (candidate === null) {
+    return null
+  }
+  if (options.ymd === null) {
+    return candidate
+  }
+  const resolvedTimeZone = normalizeTimeZone(options.timeZone)
+  const disambiguation = options.disambiguation ?? "compatible"
+  const maxAttempts =
+    grid.hours.length * grid.minutes.length * grid.seconds.length + 1
+
+  for (
+    let attempt = 0;
+    attempt < maxAttempts && candidate !== null;
+    attempt += 1
+  ) {
+    const bounded = resolveBoundedWallDateTime(
+      {
+        year: options.ymd.year,
+        month: options.ymd.month,
+        day: options.ymd.day,
+        hour: candidate.hour,
+        minute: candidate.minute,
+        second: candidate.second,
+        millisecond: 0,
+      },
+      {
+        timeZone: resolvedTimeZone,
+        disambiguation,
+        minDateTime: options.minDateTime,
+        maxDateTime: options.maxDateTime,
+      },
+    )
+    const isRejectedNonexistent =
+      bounded.resolution.status === "nonexistent" && bounded.resolution.rejected
+    if (!isRejectedNonexistent && !bounded.outOfBounds) {
+      return candidate
+    }
+    const nextCandidate = stepEnabledTime(grid, candidate, direction)
+    if (nextCandidate === null || areTimePartsEqual(nextCandidate, candidate)) {
+      return null
+    }
+    candidate = nextCandidate
+  }
+
+  return null
+}
+
 export interface DateTimeTransitionOptions {
   readonly timeZone?: string | undefined
   readonly granularity?: TimeGranularity | undefined
@@ -1809,7 +1958,7 @@ export function areMatchersStructurallyEqual(a: unknown, b: unknown): boolean {
     for (let i = 0; i < keysA.length; i += 1) {
       const key = keysA[i]!
       if (
-        key !== keysB[i] ||
+        !Object.hasOwn(recB, key) ||
         !areMatchersStructurallyEqual(recA[key], recB[key])
       ) {
         return false

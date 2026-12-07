@@ -347,4 +347,47 @@ describe("DateTimePicker Node SSR & public contract", () => {
       expect(renderedPopups[0]).toContain("dtp-fn-open")
     })
   })
+
+  it("emits data-required on default button trigger without invalid aria-required, and emits both aria-required and data-required on allowed ARIA roles or explicit override", () => {
+    const html = renderToString(
+      <>
+        <DateTimePicker required>
+          <DateTimePickerTrigger data-kind="default-button">
+            <DateTimePickerValue placeholder="Pick" />
+          </DateTimePickerTrigger>
+        </DateTimePicker>
+        <DateTimePicker required>
+          <DateTimePickerTrigger role="combobox" data-kind="combobox-trigger">
+            <DateTimePickerValue placeholder="Pick" />
+          </DateTimePickerTrigger>
+        </DateTimePicker>
+        <DateTimePicker required>
+          <DateTimePickerTrigger
+            aria-required={true}
+            data-kind="explicit-required"
+          >
+            <DateTimePickerValue placeholder="Pick" />
+          </DateTimePickerTrigger>
+        </DateTimePicker>
+      </>,
+    )
+
+    const defaultBtn = html.match(
+      /<button[^>]*data-kind="default-button"[^>]*>/,
+    )?.[0]
+    expect(defaultBtn).toContain('data-required=""')
+    expect(defaultBtn).not.toContain("aria-required=")
+
+    const comboboxBtn = html.match(
+      /<button[^>]*data-kind="combobox-trigger"[^>]*>/,
+    )?.[0]
+    expect(comboboxBtn).toContain('data-required=""')
+    expect(comboboxBtn).toContain('aria-required="true"')
+
+    const explicitBtn = html.match(
+      /<button[^>]*data-kind="explicit-required"[^>]*>/,
+    )?.[0]
+    expect(explicitBtn).toContain('data-required=""')
+    expect(explicitBtn).toContain('aria-required="true"')
+  })
 })

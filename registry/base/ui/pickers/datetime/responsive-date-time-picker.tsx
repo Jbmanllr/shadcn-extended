@@ -722,25 +722,19 @@ export function ResponsiveDateTimePickerTabs({
     scheduleAdvance,
   ])
 
-  const handlePointerDownCapture = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      trackPointerDownCapture(event)
-      onPointerDownCapture?.(event)
-    },
-    [onPointerDownCapture, trackPointerDownCapture],
-  )
+  const handlePointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
+    trackPointerDownCapture(event)
+    onPointerDownCapture?.(event)
+  }
 
-  const handleKeyDownCapture = useCallback(
-    (
-      event: Parameters<
-        NonNullable<ComponentProps<"div">["onKeyDownCapture"]>
-      >[0],
-    ) => {
-      trackKeyDownCapture()
-      onKeyDownCapture?.(event)
-    },
-    [onKeyDownCapture, trackKeyDownCapture],
-  )
+  const handleKeyDownCapture = (
+    event: Parameters<
+      NonNullable<ComponentProps<"div">["onKeyDownCapture"]>
+    >[0],
+  ) => {
+    trackKeyDownCapture()
+    onKeyDownCapture?.(event)
+  }
 
   const tabsContext = useMemo<ResponsiveDateTimePickerTabsContextValue>(
     () => ({
@@ -948,6 +942,8 @@ export function ResponsiveDateTimePickerTabPanel({
     )
   }
 
+  const isAdapted = normalizeSurfaceKind(surface) !== "native"
+
   if (value === "date") {
     return (
       <PickerTabsPanel
@@ -973,12 +969,14 @@ export function ResponsiveDateTimePickerTabPanel({
     <PickerTabsPanel
       value={value}
       keepMounted
+      hidden={false}
       data-slot="date-time-picker-tab-panel"
       data-tab-value={value}
       data-layout="tabs"
-      // overflow-y-auto: Time tab panel overlays row 2 via absolute inset-0 for pure-CSS 0 px tab-bar stability; inner Time views own horizontal padding.
+      // overflow-y-auto: Time tab panel stays in-flow on desktop Popover for 0x0 px stability and overlays row 2 via absolute inset-0 on adapted Drawer/Sheet for ADR-0014 §5 zero-double-scroll; inner Time views own horizontal padding.
       className={cn(
-        "absolute inset-0 col-start-1 col-end-2 row-start-2 row-end-3 flex min-h-0 flex-col overflow-y-auto overscroll-contain",
+        "col-start-1 col-end-2 row-start-2 row-end-3 flex min-h-0 flex-col overflow-y-auto overscroll-contain data-[hidden]:pointer-events-none data-[hidden]:invisible",
+        isAdapted && "absolute inset-0",
         className,
       )}
       {...props}
