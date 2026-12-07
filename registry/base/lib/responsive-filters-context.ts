@@ -1,14 +1,18 @@
 "use client"
 
 import {
+  Children,
   createContext,
   createElement,
+  isValidElement,
   use,
   useCallback,
   useMemo,
   useState,
   type ComponentType,
+  type HTMLAttributes,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react"
 
@@ -79,54 +83,157 @@ export function isDateRangeLike(value: unknown): value is SelectionDateRange {
   return validFrom && validTo
 }
 
-/**
- * Compares two individual filter slice values across arrays (order-insensitive
- * O(n) Set comparison), Sets, Dates, DateRanges, plain shallow objects, and
- * scalars (`Object.is`).
- */
-export function areFilterSliceValuesEqual(a: unknown, b: unknown): boolean {
+function isSimplePrimitive(value: unknown): boolean {
+  if (typeof value === "string") {
+    return value.trim().length > 0
+  }
+  return value === null || typeof value !== "object"
+}
+
+function markVisitedPair(
+  visited: WeakMap<object, WeakSet<object>>,
+  a: object,
+  b: object,
+): boolean {
+  let paired = visited.get(a)
+  if (paired !== undefined) {
+    if (paired.has(b)) {
+      return true
+    }
+    paired.add(b)
+    return false
+  }
+  paired = new WeakSet<object>()
+  paired.add(b)
+  visited.set(a, paired)
+  return false
+}
+
+function areSetsStructurallyEqual(
+  a: ReadonlySet<unknown>,
+  b: ReadonlySet<unknown>,
+  visited: WeakMap<object, WeakSet<object>>,
+): boolean {
+  if (a.size !== b.size) {
+    return false
+  }
+  const unmatchedA: unknown[] = []
+  const matchedB = new Set<unknown>()
+  for (const item of a) {
+    if (b.has(item)) {
+      matchedB.add(item)
+    } else {
+      unmatchedA.push(item)
+    }
+  }
+  if (unmatchedA.length === 0) {
+    return true
+  }
+  const remainingB: unknown[] = []
+  for (const item of b) {
+    if (!matchedB.has(item)) {
+      remainingB.push(item)
+    }
+  }
+  return areSetValuesEqual(unmatchedA, remainingB, (x, y) =>
+    areFilterSliceValuesEqualInternal(x, y, visited),
+  )
+}
+
+function areMapsStructurallyEqual(
+  a: ReadonlyMap<unknown, unknown>,
+  b: ReadonlyMap<unknown, unknown>,
+  visited: WeakMap<object, WeakSet<object>>,
+): boolean {
+  if (a.size !== b.size) {
+    return false
+  }
+  for (const [key, valA] of a) {
+    if (!b.has(key)) {
+      return false
+    }
+    if (!areFilterSliceValuesEqualInternal(valA, b.get(key), visited)) {
+      return false
+    }
+  }
+  return true
+}
+
+function areFilterSliceValuesEqualInternal(
+  a: unknown,
+  b: unknown,
+  visited: WeakMap<object, WeakSet<object>> | null,
+): boolean {
   if (Object.is(a, b)) {
     return true
+  }
+  if (typeof a === "string" && typeof b === "string") {
+    return a.trim().length === 0 && b.trim().length === 0
   }
   if (a == null || b == null) {
     return false
   }
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return areSetValuesEqual(a, b)
-  }
-  if (a instanceof Set && b instanceof Set) {
-    if (a.size !== b.size) {
-      return false
-    }
-    for (const item of a) {
-      if (!b.has(item)) {
-        return false
-      }
-    }
-    return true
-  }
   if (a instanceof Date && b instanceof Date) {
     return areDatesEqual(a, b)
   }
+  if (typeof a !== "object" || typeof b !== "object") {
+    return false
+  }
   if (isDateRangeLike(a) && isDateRangeLike(b)) {
     return areDateRangesEqual(a, b)
+  }
+
+  const nextVisited = visited ?? new WeakMap<object, WeakSet<object>>()
+  if (markVisitedPair(nextVisited, a, b)) {
+    return true
+  }
+
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) {
+      return false
+    }
+    if (a.every(isSimplePrimitive) && b.every(isSimplePrimitive)) {
+      return areSetValuesEqual(a, b)
+    }
+    return areSetValuesEqual(a, b, (x, y) =>
+      areFilterSliceValuesEqualInternal(x, y, nextVisited),
+    )
+  }
+  if (a instanceof Set && b instanceof Set) {
+    return areSetsStructurallyEqual(a, b, nextVisited)
+  }
+  if (a instanceof Map && b instanceof Map) {
+    return areMapsStructurallyEqual(a, b, nextVisited)
   }
   if (isPlainObject(a) && isPlainObject(b)) {
     const keysA = Object.keys(a)
     const keysB = Object.keys(b)
     for (const key of keysA) {
-      if (!Object.is(a[key], b[key])) {
+      if (!areFilterSliceValuesEqualInternal(a[key], b[key], nextVisited)) {
         return false
       }
     }
     for (const key of keysB) {
-      if (!Object.hasOwn(a, key) && b[key] !== undefined) {
+      if (
+        !Object.hasOwn(a, key) &&
+        !areFilterSliceValuesEqualInternal(undefined, b[key], nextVisited)
+      ) {
         return false
       }
     }
     return true
   }
   return false
+}
+
+/**
+ * Compares two individual filter slice values across arrays (order-insensitive
+ * multiset comparison), Sets, Maps, Dates, DateRanges, nested plain objects
+ * (cycle-safe), whitespace-only strings (aligned with `countFilterSlice`), and
+ * scalars (`Object.is`).
+ */
+export function areFilterSliceValuesEqual(a: unknown, b: unknown): boolean {
+  return areFilterSliceValuesEqualInternal(a, b, null)
 }
 
 /**
@@ -165,13 +272,10 @@ export function areFilterRecordsEqual<TFilters extends FilterRecord>(
   return true
 }
 
-/**
- * Counts active selections in a single filter slice value.
- * Arrays return their length, Sets return their size, non-empty strings /
- * `true` booleans / finite numbers / valid Dates / non-empty DateRanges return
- * `1`, and empty/nullish values return `0`.
- */
-export function countFilterSlice(value: unknown): number {
+function countFilterSliceInternal(
+  value: unknown,
+  visited: WeakSet<object> | null,
+): number {
   if (value === null || value === undefined) {
     return 0
   }
@@ -200,14 +304,29 @@ export function countFilterSlice(value: unknown): number {
     return hasFrom || hasTo ? 1 : 0
   }
   if (isPlainObject(value)) {
+    const nextVisited = visited ?? new WeakSet<object>()
+    if (nextVisited.has(value)) {
+      return 0
+    }
+    nextVisited.add(value)
     for (const entry of Object.values(value)) {
-      if (countFilterSlice(entry) > 0) {
+      if (countFilterSliceInternal(entry, nextVisited) > 0) {
         return 1
       }
     }
     return 0
   }
   return 1
+}
+
+/**
+ * Counts active selections in a single filter slice value.
+ * Arrays return their length, Sets return their size, non-empty strings /
+ * `true` booleans / finite numbers / valid Dates / non-empty DateRanges return
+ * `1`, and empty/nullish values return `0`.
+ */
+export function countFilterSlice(value: unknown): number {
+  return countFilterSliceInternal(value, null)
 }
 
 const EMPTY_SLICE_ARRAY: readonly never[] = Object.freeze([])
@@ -299,6 +418,15 @@ export function countActiveFilters<TFilters extends FilterRecord>(
 export type HubInitialFocusTarget =
   RefObject<HTMLElement | null> | (() => HTMLElement | null)
 
+export type HubInteractionType = "mouse" | "touch" | "pen" | "keyboard" | ""
+
+export type HubInitialFocus =
+  | boolean
+  | RefObject<HTMLElement | null>
+  | ((
+      interactionType: HubInteractionType,
+    ) => boolean | HTMLElement | null | void)
+
 export interface HubFacetShellProps {
   /** Unique filter key matching a slice inside the enclosing ResponsiveFilters hub. */
   readonly name: string
@@ -310,12 +438,33 @@ export interface HubFacetShellProps {
   readonly activeCount: number
   /** Optional summary preview rendered on the mobile hub facet row. */
   readonly summary?: ReactNode | undefined
+  /** Whether this facet is disabled inside the hub (prevents opening sub-panel). */
+  readonly disabled?: boolean | undefined
   /** Whether this facet slice currently has a clearable selection. */
   readonly canClear?: boolean | undefined
   /** Clears only this facet slice within the hub's Staged Draft (or live state). */
   readonly onClear?: (() => void) | undefined
   /** Focus target (search input or listbox) for touch-safe initialFocus on sub-panel open. */
   readonly initialFocusTargetRef?: HubInitialFocusTarget | undefined
+  /** Explicit caller-supplied initialFocus override forwarded from sub-panel content. */
+  readonly initialFocus?: HubInitialFocus | undefined
+  /** Forwarded ref to the mounted sub-panel content root. */
+  readonly contentRef?: Ref<HTMLDivElement> | undefined
+  /** Forwarded className merged onto the sub-panel content root. */
+  readonly contentClassName?: string | undefined
+  /** Forwarded innerClassName for Drawer sub-panel content shells. */
+  readonly contentInnerClassName?: string | undefined
+  /** Explicit aria-label forwarded from sub-panel content. */
+  readonly contentAriaLabel?: string | undefined
+  /** Explicit aria-labelledby forwarded from sub-panel content. */
+  readonly contentAriaLabelledBy?: string | undefined
+  /** Extra HTML attributes forwarded onto the sub-panel content root. */
+  readonly contentProps?:
+    | Omit<
+        HTMLAttributes<HTMLDivElement>,
+        "children" | "className" | "aria-label" | "aria-labelledby"
+      >
+    | undefined
   /** Facet selection body rendered inside the nested Drawer or Sheet drill-down panel. */
   readonly children: ReactNode
 }
@@ -325,6 +474,103 @@ export type HubFacetShellComponent = ComponentType<HubFacetShellProps>
 export interface FilterSliceConstraint {
   readonly isValid: (value: unknown) => boolean
   readonly canClearEmpty: boolean
+}
+
+export interface ExtractedFilterSliceConstraint {
+  readonly name: string
+  readonly signature: string
+  readonly constraint: FilterSliceConstraint
+}
+
+export type FilterSliceConstraintExtractor = (
+  props: Record<string, unknown>,
+) => ExtractedFilterSliceConstraint | null
+
+/**
+ * Symbol protocol allowing decoupled facet components (such as
+ * `ResponsiveFacetedFilter`) to expose declarative `minSelection`/`maxSelection`
+ * constraints for closed-hub awareness without introducing a circular module
+ * dependency on `ResponsiveFilters`.
+ */
+export const FILTER_SLICE_CONSTRAINT_EXTRACTOR = Symbol.for(
+  "shadcn-extended.filter-slice-constraint-extractor",
+)
+
+function getConstraintExtractor(
+  type: unknown,
+): FilterSliceConstraintExtractor | null {
+  if (
+    type === null ||
+    (typeof type !== "function" && typeof type !== "object")
+  ) {
+    return null
+  }
+  const direct = Reflect.get(
+    type as object,
+    FILTER_SLICE_CONSTRAINT_EXTRACTOR,
+  ) as unknown
+  if (typeof direct === "function") {
+    return direct as FilterSliceConstraintExtractor
+  }
+  const wrapped = Reflect.get(type as object, "type") as unknown
+  if (
+    wrapped !== null &&
+    (typeof wrapped === "function" || typeof wrapped === "object")
+  ) {
+    const inner = Reflect.get(
+      wrapped as object,
+      FILTER_SLICE_CONSTRAINT_EXTRACTOR,
+    ) as unknown
+    if (typeof inner === "function") {
+      return inner as FilterSliceConstraintExtractor
+    }
+  }
+  return null
+}
+
+export interface DeclarativeSliceConstraintsResult {
+  readonly signature: string
+  readonly constraints: ReadonlyMap<string, FilterSliceConstraint>
+}
+
+export function extractDeclarativeSliceConstraints(
+  children: ReactNode,
+): DeclarativeSliceConstraintsResult {
+  const constraints = new Map<string, FilterSliceConstraint>()
+  const signatureParts: string[] = []
+
+  const visit = (node: ReactNode): void => {
+    Children.forEach(node, (child) => {
+      if (!isValidElement(child)) {
+        return
+      }
+      const props = child.props as Record<string, unknown> | null
+      const extractor = getConstraintExtractor(child.type)
+      if (extractor !== null && props !== null) {
+        const extracted = extractor(props)
+        if (extracted !== null) {
+          constraints.set(extracted.name, extracted.constraint)
+          signatureParts.push(extracted.signature)
+        }
+      }
+      if (
+        props !== null &&
+        "children" in props &&
+        props.children !== undefined
+      ) {
+        const nested = props.children
+        if (typeof nested !== "function") {
+          visit(nested as ReactNode)
+        }
+      }
+    })
+  }
+
+  visit(children)
+  return {
+    signature: signatureParts.join("|"),
+    constraints,
+  }
 }
 
 export interface ResponsiveFiltersState<

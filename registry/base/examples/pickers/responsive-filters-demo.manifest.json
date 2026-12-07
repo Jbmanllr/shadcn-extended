@@ -6,6 +6,7 @@
   "dependencies": ["lucide-react"],
   "registryDependencies": [
     "badge",
+    "button",
     "field",
     "toggle-group",
     "Jbmanllr/shadcn-extended/responsive-faceted-filter",

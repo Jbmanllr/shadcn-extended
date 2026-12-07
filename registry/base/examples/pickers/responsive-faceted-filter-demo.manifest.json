@@ -5,7 +5,9 @@
   "description": "Runnable standalone ResponsiveFacetedFilter demo showcasing a searchable multi-select facet, a searchless single-select facet, O(1) active badges, and mobile Staged Draft commit across Drawer, Sheet, and Popover.",
   "dependencies": ["lucide-react"],
   "registryDependencies": [
-    "Jbmanllr/shadcn-extended/responsive-faceted-filter"
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+    "Jbmanllr/shadcn-extended/use-virtual-facet-list"
   ],
   "files": [
     {

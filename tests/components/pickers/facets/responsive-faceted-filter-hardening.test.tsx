@@ -31,11 +31,15 @@ import {
 } from "@/components/ui/responsive-faceted-filter"
 import {
   ResponsiveFilters,
+  ResponsiveFiltersApply,
+  ResponsiveFiltersClear,
   ResponsiveFiltersContent,
+  ResponsiveFiltersFooter,
   ResponsiveFiltersHeader,
   ResponsiveFiltersList,
   ResponsiveFiltersTitle,
   ResponsiveFiltersTrigger,
+  useResponsiveFilters,
 } from "@/components/ui/responsive-filters"
 import { runAxe } from "../../../setup/axe"
 import { nextFrames, resetEmulation } from "../../../setup/browser-helpers"
@@ -846,5 +850,463 @@ describe("ResponsiveFacetedFilter hardening (#210)", () => {
     expect(Array.from(new FormData(inlineForm).entries())).toEqual([])
     expect(inlineForm.checkValidity()).toBe(true)
     await inlineView.unmount()
+  })
+
+  it("blocks opening when disabled (defaultOpen, trigger, actionsRef.open) in standalone and hub modes, and ignores CJK IME Escape (#239)", async () => {
+    // 1. Standalone disabled across popover, drawer, and sheet
+    for (const { width, surface } of [
+      { width: 1280, surface: "popover" },
+      { width: 700, surface: "sheet" },
+      { width: 390, surface: "drawer" },
+    ] as const) {
+      await page.viewport(width, 844)
+      const onOpenChange = vi.fn()
+      const actionsRef = {
+        current: null as ResponsiveFacetedFilterActions | null,
+      }
+
+      const disabledView = await render(
+        <main className="p-4">
+          <ResponsiveFacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            disabled
+            defaultOpen
+            actionsRef={actionsRef}
+            onOpenChange={onOpenChange}
+            responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          >
+            <ResponsiveFacetedFilterTrigger
+              data-testid={`dis-trig-${surface}`}
+            />
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterHeader>
+                <ResponsiveFacetedFilterTitle>
+                  Status
+                </ResponsiveFacetedFilterTitle>
+              </ResponsiveFacetedFilterHeader>
+              <ResponsiveFacetedFilterList>
+                {(item) => (
+                  <ResponsiveFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </ResponsiveFacetedFilterItem>
+                )}
+              </ResponsiveFacetedFilterList>
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+        </main>,
+      )
+
+      await nextFrames(2)
+      expect(
+        document.querySelector('[data-faceted-filter-part="content"]'),
+      ).toBeNull()
+
+      actionsRef.current?.open()
+      await nextFrames(2)
+      expect(
+        document.querySelector('[data-faceted-filter-part="content"]'),
+      ).toBeNull()
+      expect(onOpenChange).not.toHaveBeenCalled()
+      await disabledView.unmount()
+    }
+
+    // 2. Hub disabled across bar, drawer, and sheet (trigger disabled + actionsRef.open blocked)
+    for (const { width, surface } of [
+      { width: 1280, surface: "bar" },
+      { width: 390, surface: "drawer" },
+      { width: 700, surface: "sheet" },
+    ] as const) {
+      await page.viewport(width, 844)
+      const facetActionsRef = {
+        current: null as ResponsiveFacetedFilterActions | null,
+      }
+
+      const hubDisabledView = await render(
+        <main className="p-4">
+          <ResponsiveFilters
+            defaultOpen={surface !== "bar"}
+            responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            defaultValue={{ status: ["todo"] as string[] }}
+          >
+            <ResponsiveFiltersTrigger />
+            <ResponsiveFiltersContent>
+              <ResponsiveFiltersHeader>
+                <ResponsiveFiltersTitle>Filters</ResponsiveFiltersTitle>
+              </ResponsiveFiltersHeader>
+              <ResponsiveFiltersList>
+                <ResponsiveFacetedFilter
+                  name="status"
+                  title="Status"
+                  items={STATUS_ITEMS}
+                  disabled
+                  defaultOpen
+                  actionsRef={facetActionsRef}
+                >
+                  <ResponsiveFacetedFilterTrigger />
+                  <ResponsiveFacetedFilterContent>
+                    <ResponsiveFacetedFilterList>
+                      {(item) => (
+                        <ResponsiveFacetedFilterItem
+                          key={item.value}
+                          value={item.value}
+                        >
+                          {item.label}
+                        </ResponsiveFacetedFilterItem>
+                      )}
+                    </ResponsiveFacetedFilterList>
+                  </ResponsiveFacetedFilterContent>
+                </ResponsiveFacetedFilter>
+              </ResponsiveFiltersList>
+            </ResponsiveFiltersContent>
+          </ResponsiveFilters>
+        </main>,
+      )
+
+      await nextFrames(3)
+      if (surface === "bar") {
+        expect(
+          document.querySelector('[data-faceted-filter-part="content"]'),
+        ).toBeNull()
+      } else {
+        const row = document.querySelector<HTMLButtonElement>(
+          '[data-slot="responsive-filters-facet-trigger"][data-facet="status"]',
+        )!
+        expect(row).not.toBeNull()
+        expect(row.disabled).toBe(true)
+        expect(
+          document.querySelector('[data-filters-part="facet-content"]'),
+        ).toBeNull()
+      }
+
+      facetActionsRef.current?.open()
+      await nextFrames(2)
+      expect(
+        document.querySelector('[data-faceted-filter-part="content"]'),
+      ).toBeNull()
+      expect(
+        document.querySelector('[data-filters-part="facet-content"]'),
+      ).toBeNull()
+      await hubDisabledView.unmount()
+    }
+
+    // 3. Enabled actionsRef.open() opens cleanly, and CJK IME Escape (keyCode === 229) never dismisses
+    for (const { width, surface } of [
+      { width: 1280, surface: "popover" },
+      { width: 390, surface: "drawer" },
+    ] as const) {
+      await page.viewport(width, 844)
+      const actionsRef = {
+        current: null as ResponsiveFacetedFilterActions | null,
+      }
+
+      const imeView = await render(
+        <main className="p-4">
+          <ResponsiveFacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            actionsRef={actionsRef}
+            responsive={{ base: "drawer", lg: "popover" }}
+          >
+            <ResponsiveFacetedFilterTrigger />
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterHeader>
+                <ResponsiveFacetedFilterTitle>
+                  Status
+                </ResponsiveFacetedFilterTitle>
+              </ResponsiveFacetedFilterHeader>
+              <ResponsiveFacetedFilterInput placeholder="Filter status…" />
+              <ResponsiveFacetedFilterList>
+                {(item) => (
+                  <ResponsiveFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </ResponsiveFacetedFilterItem>
+                )}
+              </ResponsiveFacetedFilterList>
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+        </main>,
+      )
+
+      actionsRef.current?.open()
+      const input = page.getByPlaceholder("Filter status…")
+      await expect.element(input).toBeVisible()
+      const inputEl = input.element() as HTMLInputElement
+      inputEl.focus()
+
+      // Dispatch CJK IME Escape (keyCode === 229) — overlay MUST stay open!
+      const imeEsc = new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      })
+      inputEl.dispatchEvent(imeEsc)
+      await nextFrames(3)
+      expect(
+        document
+          .querySelector('[data-faceted-filter-part="content"]')
+          ?.getAttribute("data-surface"),
+      ).toBe(surface)
+
+      // Normal Escape dismisses cleanly
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() =>
+          document.querySelector('[data-faceted-filter-part="content"]'),
+        )
+        .toBeNull()
+      await imeView.unmount()
+    }
+  })
+
+  it("forwards ref, className, initialFocus, aria-label/aria-labelledby in hub adapted mode and keeps Footer visibility='always' safe (#239)", async () => {
+    for (const { width, surface } of [
+      { width: 390, surface: "drawer" },
+      { width: 700, surface: "sheet" },
+    ] as const) {
+      await page.viewport(width, 844)
+      const onValueChange = vi.fn()
+      const statusContentRef = { current: null as HTMLDivElement | null }
+      const priorityContentRef = { current: null as HTMLDivElement | null }
+      const customFocusRef = { current: null as HTMLButtonElement | null }
+
+      const view = await render(
+        <main className="p-4">
+          <span id={`ext-priority-heading-${surface}`} className="sr-only">
+            External Priority Heading
+          </span>
+          <ResponsiveFilters
+            defaultOpen
+            responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            defaultValue={{
+              status: ["backlog"] as string[],
+              priority: "low" as string | null,
+            }}
+            onValueChange={onValueChange}
+          >
+            <ResponsiveFiltersTrigger />
+            <ResponsiveFiltersContent>
+              <ResponsiveFiltersHeader>
+                <ResponsiveFiltersTitle>Filters</ResponsiveFiltersTitle>
+              </ResponsiveFiltersHeader>
+              <ResponsiveFiltersList>
+                <ResponsiveFacetedFilter
+                  name="status"
+                  title="Status"
+                  items={STATUS_ITEMS}
+                >
+                  <ResponsiveFacetedFilterTrigger />
+                  <ResponsiveFacetedFilterContent
+                    ref={(node) => {
+                      statusContentRef.current = node
+                    }}
+                    className="max-w-md"
+                    aria-label="Custom Status Subpanel"
+                    initialFocus={customFocusRef}
+                    data-testid={`hub-status-panel-${surface}`}
+                  >
+                    <button
+                      ref={(node) => {
+                        customFocusRef.current = node
+                      }}
+                      type="button"
+                      data-testid={`custom-focus-btn-${surface}`}
+                    >
+                      Custom initial focus target
+                    </button>
+                    <ResponsiveFacetedFilterList>
+                      {(item) => (
+                        <ResponsiveFacetedFilterItem
+                          key={item.value}
+                          value={item.value}
+                        >
+                          {item.label}
+                        </ResponsiveFacetedFilterItem>
+                      )}
+                    </ResponsiveFacetedFilterList>
+                    <ResponsiveFacetedFilterFooter visibility="always" />
+                  </ResponsiveFacetedFilterContent>
+                </ResponsiveFacetedFilter>
+                <ResponsiveFacetedFilter
+                  name="priority"
+                  title="Priority"
+                  selectionMode="single"
+                  items={PRIORITY_ITEMS}
+                >
+                  <ResponsiveFacetedFilterTrigger />
+                  <ResponsiveFacetedFilterContent
+                    ref={(node) => {
+                      priorityContentRef.current = node
+                    }}
+                    aria-labelledby={`ext-priority-heading-${surface}`}
+                    data-testid={`hub-priority-panel-${surface}`}
+                  >
+                    <ResponsiveFacetedFilterList>
+                      {(item) => (
+                        <ResponsiveFacetedFilterItem
+                          key={item.value}
+                          value={item.value}
+                        >
+                          {item.label}
+                        </ResponsiveFacetedFilterItem>
+                      )}
+                    </ResponsiveFacetedFilterList>
+                  </ResponsiveFacetedFilterContent>
+                </ResponsiveFacetedFilter>
+              </ResponsiveFiltersList>
+              <ResponsiveFiltersFooter>
+                <ResponsiveFiltersClear />
+                <ResponsiveFiltersApply />
+              </ResponsiveFiltersFooter>
+            </ResponsiveFiltersContent>
+          </ResponsiveFilters>
+        </main>,
+      )
+
+      // Open Status sub-panel -> check forwarded ref, className, aria-label, initialFocus, and safe footer
+      await userEvent.click(page.getByRole("button", { name: /Status/i }))
+      await expect
+        .element(page.getByTestId(`hub-status-panel-${surface}`))
+        .toBeVisible()
+      await nextFrames(3)
+
+      const statusPanel = page
+        .getByTestId(`hub-status-panel-${surface}`)
+        .element() as HTMLDivElement
+      expect(statusContentRef.current).toBe(statusPanel)
+      expect(statusPanel.className).toContain("max-w-md")
+      expect(statusPanel.getAttribute("aria-label")).toBe(
+        "Custom Status Subpanel",
+      )
+      expect(statusPanel.hasAttribute("aria-labelledby")).toBe(false)
+      expect(document.activeElement).toBe(customFocusRef.current)
+
+      // Footer visibility="always" renders Clear, NEVER hub-committing Apply!
+      expect(
+        statusPanel.querySelector(
+          '[data-slot="responsive-faceted-filter-apply"]',
+        ),
+      ).toBeNull()
+      expect(
+        statusPanel.querySelector('[data-slot="faceted-filter-clear"]'),
+      ).not.toBeNull()
+
+      // Selecting an option + clicking footer Clear clears only status draft, never commits hub
+      await userEvent.click(page.getByRole("option", { name: "Todo" }))
+      expect(onValueChange).not.toHaveBeenCalled()
+
+      // Return to hub root and drill into Priority -> check aria-labelledby forwarding
+      await userEvent.click(page.getByRole("button", { name: "Done" }))
+      await expect
+        .poll(() =>
+          document.querySelector(`[data-testid="hub-status-panel-${surface}"]`),
+        )
+        .toBeNull()
+
+      await userEvent.click(page.getByRole("button", { name: /Priority/i }))
+      await expect
+        .element(page.getByTestId(`hub-priority-panel-${surface}`))
+        .toBeVisible()
+      const priorityPanel = page
+        .getByTestId(`hub-priority-panel-${surface}`)
+        .element() as HTMLDivElement
+      expect(priorityContentRef.current).toBe(priorityPanel)
+      expect(priorityPanel.getAttribute("aria-labelledby")).toBe(
+        `ext-priority-heading-${surface}`,
+      )
+      expect(onValueChange).not.toHaveBeenCalled()
+
+      await view.unmount()
+    }
+  })
+
+  it("reflects constrained facet minSelection/maxSelection in hub canClear/canCommit before first open and registers pre-paint (#239)", async () => {
+    await page.viewport(390, 844)
+
+    function ClosedHubProbe() {
+      const { state } = useResponsiveFilters<{
+        readonly status: readonly string[]
+      }>()
+      return (
+        <output
+          data-testid="closed-hub-probe"
+          data-can-clear={String(state.canClear)}
+          data-can-commit={String(state.canCommit)}
+        >
+          {`${state.canClear}:${state.canCommit}`}
+        </output>
+      )
+    }
+
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveFilters
+          responsive={{ base: "drawer", lg: "bar" }}
+          defaultValue={{ status: [] as string[] }}
+          emptyValue={{ status: [] as string[] }}
+        >
+          <ClosedHubProbe />
+          <ResponsiveFiltersTrigger data-testid="closed-hub-trigger" />
+          <ResponsiveFiltersContent>
+            <ResponsiveFiltersHeader>
+              <ResponsiveFiltersTitle>Filters</ResponsiveFiltersTitle>
+            </ResponsiveFiltersHeader>
+            <ResponsiveFiltersList>
+              <ResponsiveFacetedFilter
+                name="status"
+                title="Status"
+                items={STATUS_ITEMS}
+                minSelection={1}
+                maxSelection={2}
+              >
+                <ResponsiveFacetedFilterTrigger />
+                <ResponsiveFacetedFilterContent>
+                  <ResponsiveFacetedFilterList>
+                    {(item) => (
+                      <ResponsiveFacetedFilterItem
+                        key={item.value}
+                        value={item.value}
+                      >
+                        {item.label}
+                      </ResponsiveFacetedFilterItem>
+                    )}
+                  </ResponsiveFacetedFilterList>
+                </ResponsiveFacetedFilterContent>
+              </ResponsiveFacetedFilter>
+            </ResponsiveFiltersList>
+            <ResponsiveFiltersFooter>
+              <ResponsiveFiltersClear data-testid="prepaint-clear" />
+              <ResponsiveFiltersApply data-testid="prepaint-apply" />
+            </ResponsiveFiltersFooter>
+          </ResponsiveFiltersContent>
+        </ResponsiveFilters>
+      </main>,
+    )
+
+    // Before first open (hub closed!), canClear and canCommit MUST already reflect minSelection=1!
+    const probe = page.getByTestId("closed-hub-probe")
+    await expect.element(probe).toHaveAttribute("data-can-clear", "false")
+    await expect.element(probe).toHaveAttribute("data-can-commit", "false")
+
+    // Open hub -> Clear & Apply are immediately disabled with zero post-paint flicker
+    await userEvent.click(page.getByTestId("closed-hub-trigger"))
+    const clearBtn = page
+      .getByTestId("prepaint-clear")
+      .element() as HTMLButtonElement
+    const applyBtn = page
+      .getByTestId("prepaint-apply")
+      .element() as HTMLButtonElement
+    expect(clearBtn.disabled).toBe(true)
+    expect(applyBtn.disabled).toBe(true)
+
+    await view.unmount()
   })
 })

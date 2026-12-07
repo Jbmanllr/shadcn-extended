@@ -2979,7 +2979,9 @@
         "lucide-react"
       ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/responsive-faceted-filter"
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+        "Jbmanllr/shadcn-extended/use-virtual-facet-list"
       ],
       "files": [
         {
@@ -3010,6 +3012,7 @@
       ],
       "registryDependencies": [
         "badge",
+        "button",
         "field",
         "toggle-group",
         "Jbmanllr/shadcn-extended/responsive-faceted-filter",

@@ -1,4 +1,4 @@
-import { StrictMode, useRef, useState } from "react"
+import { memo, Profiler, StrictMode, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -18,14 +18,22 @@ import {
   ResponsiveFiltersContent,
   ResponsiveFiltersFooter,
   ResponsiveFiltersHeader,
+  ResponsiveFiltersItem,
   ResponsiveFiltersList,
   ResponsiveFiltersTitle,
   ResponsiveFiltersTrigger,
+  useResponsiveFilterSlice,
   useResponsiveFilters,
   type ResponsiveFiltersActions,
 } from "@/components/ui/responsive-filters"
+import { ResponsiveFiltersDemo } from "../../../../registry/base/examples/pickers/responsive-filters-demo"
 import { runAxe } from "../../../setup/axe"
-import { nextFrames, resetEmulation } from "../../../setup/browser-helpers"
+import {
+  emulateCoarseTouch,
+  nextFrames,
+  parsePx,
+  resetEmulation,
+} from "../../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -771,5 +779,333 @@ describe("ResponsiveFilters hardening (#211)", () => {
 
       await view.unmount()
     }
+  })
+
+  it("syncs ResponsiveFiltersTitle function-form render custom ID to dialog aria-labelledby and recovers to default without sticky loop (#239)", async () => {
+    for (const { width, surface } of [
+      { width: 390, surface: "drawer" },
+      { width: 700, surface: "sheet" },
+    ] as const) {
+      await page.viewport(width, 844)
+
+      function TitleSyncHarness() {
+        const [mode, setMode] = useState<
+          "element" | "fn-custom" | "fn-plain" | "default"
+        >("element")
+
+        return (
+          <main className="p-4">
+            <button
+              type="button"
+              data-testid={`rf-title-fn-custom-${surface}`}
+              onClick={() => setMode("fn-custom")}
+            >
+              Fn custom
+            </button>
+            <button
+              type="button"
+              data-testid={`rf-title-fn-plain-${surface}`}
+              onClick={() => setMode("fn-plain")}
+            >
+              Fn plain
+            </button>
+            <button
+              type="button"
+              data-testid={`rf-title-default-${surface}`}
+              onClick={() => setMode("default")}
+            >
+              Default
+            </button>
+            <ResponsiveFilters<HubFilters>
+              defaultOpen
+              defaultValue={EMPTY_FILTERS}
+              responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            >
+              <ResponsiveFiltersTrigger />
+              <ResponsiveFiltersContent>
+                <ResponsiveFiltersHeader>
+                  <ResponsiveFiltersTitle
+                    render={
+                      mode === "element" ? (
+                        <h2 id={`rf-elem-id-${surface}`} />
+                      ) : mode === "fn-custom" ? (
+                        (props) => (
+                          <h2 {...props} id={`rf-fn-custom-id-${surface}`} />
+                        )
+                      ) : mode === "fn-plain" ? (
+                        (props) => <h2 {...props} />
+                      ) : undefined
+                    }
+                  >
+                    Filter Controls
+                  </ResponsiveFiltersTitle>
+                </ResponsiveFiltersHeader>
+                <ResponsiveFiltersList>
+                  <ResponsiveFacetedFilter
+                    name="status"
+                    title="Status"
+                    items={STATUS_ITEMS}
+                  >
+                    <ResponsiveFacetedFilterTrigger />
+                    <ResponsiveFacetedFilterContent>
+                      <ResponsiveFacetedFilterList>
+                        {(item) => (
+                          <ResponsiveFacetedFilterItem
+                            key={item.value}
+                            value={item.value}
+                          >
+                            {item.label}
+                          </ResponsiveFacetedFilterItem>
+                        )}
+                      </ResponsiveFacetedFilterList>
+                    </ResponsiveFacetedFilterContent>
+                  </ResponsiveFacetedFilter>
+                </ResponsiveFiltersList>
+              </ResponsiveFiltersContent>
+            </ResponsiveFilters>
+          </main>
+        )
+      }
+
+      const view = await render(<TitleSyncHarness />)
+      const dialogEl = document.querySelector<HTMLElement>(
+        "[data-filters-content]",
+      )!
+      expect(dialogEl).not.toBeNull()
+
+      await expect
+        .poll(() => dialogEl.getAttribute("aria-labelledby"))
+        .toBe(`rf-elem-id-${surface}`)
+      expect(dialogEl.hasAttribute("aria-label")).toBe(false)
+
+      // Switch to function-form render supplying custom ID
+      ;(
+        page
+          .getByTestId(`rf-title-fn-custom-${surface}`)
+          .element() as HTMLButtonElement
+      ).click()
+      await expect
+        .poll(() => dialogEl.getAttribute("aria-labelledby"))
+        .toBe(`rf-fn-custom-id-${surface}`)
+      expect(
+        document.getElementById(`rf-fn-custom-id-${surface}`),
+      ).not.toBeNull()
+
+      // Switch to function-form render WITHOUT custom ID -> zero sticky ID loop!
+      ;(
+        page
+          .getByTestId(`rf-title-fn-plain-${surface}`)
+          .element() as HTMLButtonElement
+      ).click()
+      await expect
+        .poll(() => dialogEl.getAttribute("aria-labelledby"))
+        .not.toBe(`rf-fn-custom-id-${surface}`)
+      const plainId = dialogEl.getAttribute("aria-labelledby")
+      expect(plainId).toBeTruthy()
+      expect(document.getElementById(plainId!)).not.toBeNull()
+
+      // Switch back to function-form custom ID, then default render -> recovers cleanly!
+      ;(
+        page
+          .getByTestId(`rf-title-fn-custom-${surface}`)
+          .element() as HTMLButtonElement
+      ).click()
+      await expect
+        .poll(() => dialogEl.getAttribute("aria-labelledby"))
+        .toBe(`rf-fn-custom-id-${surface}`)
+      ;(
+        page
+          .getByTestId(`rf-title-default-${surface}`)
+          .element() as HTMLButtonElement
+      ).click()
+      await expect
+        .poll(() => dialogEl.getAttribute("aria-labelledby"))
+        .not.toBe(`rf-fn-custom-id-${surface}`)
+      const defaultId = dialogEl.getAttribute("aria-labelledby")
+      expect(defaultId).toBeTruthy()
+      expect(document.getElementById(defaultId!)).not.toBeNull()
+      expect((await runAxe(document.body)).violations).toEqual([])
+
+      await view.unmount()
+    }
+  })
+
+  it("skips slice subscription and summary on bar ResponsiveFiltersItem and exposes >= 44x44px coarse hit boxes on sm/xs ResponsiveFiltersTrigger (#239)", async () => {
+    // 1. On "bar" surface, editing a slice inside ResponsiveFiltersItem does NOT re-render the wrapper or call summary()
+    await page.viewport(1280, 800)
+    const summarySpy = vi.fn((val: number | null) =>
+      val !== null ? `${val}+` : undefined,
+    )
+    let itemWrapperRenders = 0
+
+    interface BarFilters {
+      readonly minScore: number | null
+    }
+
+    const ScoreEditor = memo(function ScoreEditor() {
+      const { state, actions } = useResponsiveFilterSlice<
+        BarFilters,
+        "minScore"
+      >("minScore", { emptyValue: null })
+      return (
+        <div>
+          <output data-testid="bar-score-output">
+            {String(state.value ?? "any")}
+          </output>
+          <button
+            type="button"
+            data-testid="bar-score-bump"
+            onClick={() => actions.select((state.value ?? 0) + 10)}
+          >
+            Bump score
+          </button>
+        </div>
+      )
+    })
+
+    const StaticBarItem = memo(function StaticBarItem() {
+      return (
+        <Profiler
+          id="bar-filters-item"
+          onRender={() => {
+            itemWrapperRenders += 1
+          }}
+        >
+          <ResponsiveFiltersItem<BarFilters, "minScore">
+            name="minScore"
+            title="Min Score"
+            emptyValue={null}
+            summary={summarySpy}
+          >
+            <span>Static bar item body</span>
+          </ResponsiveFiltersItem>
+        </Profiler>
+      )
+    })
+
+    const barView = await render(
+      <main className="p-4">
+        <ResponsiveFilters<BarFilters>
+          defaultValue={{ minScore: null }}
+          emptyValue={{ minScore: null }}
+          responsive={{ base: "drawer", lg: "bar" }}
+        >
+          <ScoreEditor />
+          <ResponsiveFiltersContent>
+            <ResponsiveFiltersList>
+              <StaticBarItem />
+            </ResponsiveFiltersList>
+          </ResponsiveFiltersContent>
+        </ResponsiveFilters>
+      </main>,
+    )
+
+    await expect
+      .element(page.getByTestId("bar-score-output"))
+      .toHaveTextContent("any")
+    await nextFrames(2)
+    const rendersBefore = itemWrapperRenders
+
+    await userEvent.click(page.getByTestId("bar-score-bump"))
+    await expect
+      .element(page.getByTestId("bar-score-output"))
+      .toHaveTextContent("10")
+    await userEvent.click(page.getByTestId("bar-score-bump"))
+    await expect
+      .element(page.getByTestId("bar-score-output"))
+      .toHaveTextContent("20")
+    await nextFrames(2)
+
+    expect(summarySpy).not.toHaveBeenCalled()
+    expect(itemWrapperRenders).toBe(rendersBefore)
+    await barView.unmount()
+
+    // 2. Compact ResponsiveFiltersTrigger size="sm" and "xs" expose >= 44x44px coarse hit boxes
+    await page.viewport(390, 844)
+    await emulateCoarseTouch()
+
+    for (const size of ["sm", "xs"] as const) {
+      const triggerView = await render(
+        <main className="p-4">
+          <ResponsiveFilters<HubFilters>
+            defaultValue={EMPTY_FILTERS}
+            responsive={{ base: "drawer", lg: "bar" }}
+          >
+            <ResponsiveFiltersTrigger
+              size={size}
+              data-testid={`compact-trigger-${size}`}
+            >
+              F
+            </ResponsiveFiltersTrigger>
+            <ResponsiveFiltersContent>
+              <ResponsiveFiltersHeader>
+                <ResponsiveFiltersTitle>Filters</ResponsiveFiltersTitle>
+              </ResponsiveFiltersHeader>
+            </ResponsiveFiltersContent>
+          </ResponsiveFilters>
+        </main>,
+      )
+
+      await nextFrames(2)
+      const triggerEl = page
+        .getByTestId(`compact-trigger-${size}`)
+        .element() as HTMLElement
+      const afterStyle = getComputedStyle(triggerEl, "::after")
+      expect(afterStyle.content).not.toBe("none")
+      expect(parsePx(afterStyle.height)).toBeGreaterThanOrEqual(44)
+      expect(parsePx(afterStyle.width)).toBeGreaterThanOrEqual(44)
+      await triggerView.unmount()
+    }
+  })
+
+  it("renders a leading icon on Status aligned with Priority and Min Score in ResponsiveFiltersDemo (#239)", async () => {
+    await page.viewport(390, 844)
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveFiltersDemo />
+      </main>,
+    )
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-filters-trigger"]',
+    )!
+    expect(trigger).not.toBeNull()
+    await userEvent.click(trigger)
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-filters-facet-trigger"][data-facet="status"]',
+        ),
+      )
+      .not.toBeNull()
+
+    const statusRow = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-filters-facet-trigger"][data-facet="status"]',
+    )!
+    const priorityRow = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-filters-facet-trigger"][data-facet="priority"]',
+    )!
+    const minScoreRow = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-filters-facet-trigger"][data-facet="minScore"]',
+    )!
+
+    // Every hub row has a leading icon SVG + trailing chevron SVG (2 SVGs) and aligned label starts!
+    expect(statusRow.querySelectorAll("svg").length).toBe(2)
+    expect(priorityRow.querySelectorAll("svg").length).toBe(2)
+    expect(minScoreRow.querySelectorAll("svg").length).toBe(2)
+
+    const statusTitleLeft = statusRow
+      .querySelector("span.truncate")!
+      .getBoundingClientRect().left
+    const priorityTitleLeft = priorityRow
+      .querySelector("span.truncate")!
+      .getBoundingClientRect().left
+    const minScoreTitleLeft = minScoreRow
+      .querySelector("span.truncate")!
+      .getBoundingClientRect().left
+
+    expect(Math.abs(statusTitleLeft - priorityTitleLeft)).toBeLessThanOrEqual(1)
+    expect(Math.abs(statusTitleLeft - minScoreTitleLeft)).toBeLessThanOrEqual(1)
+    expect((await runAxe(document.body)).violations).toEqual([])
+    await view.unmount()
   })
 })

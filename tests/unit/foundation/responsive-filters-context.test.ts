@@ -341,6 +341,72 @@ describe("FilterRecord interface compatibility, isDateRangeLike, and empty value
     ).toBe(false)
   })
 
+  it("deeply compares nested plain objects, collections, and cyclic objects in areFilterSliceValuesEqual", () => {
+    const d1 = new Date("2026-06-01T00:00:00.000Z")
+    const d2 = new Date("2026-06-10T00:00:00.000Z")
+
+    const nestedA = {
+      tags: ["urgent", "backend"],
+      window: { from: new Date(d1.getTime()), to: new Date(d2.getTime()) },
+      meta: {
+        owners: new Set(["ada", "grace"]),
+        bounds: [{ min: 10 }, { min: 20 }],
+        optional: undefined,
+      },
+    }
+    const nestedB = {
+      tags: ["backend", "urgent"],
+      window: { from: d1, to: d2 },
+      meta: {
+        owners: new Set(["grace", "ada"]),
+        bounds: [{ min: 20 }, { min: 10 }],
+      },
+    }
+    const nestedDiff = {
+      tags: ["backend", "urgent"],
+      window: { from: d1, to: new Date("2026-06-11T00:00:00.000Z") },
+      meta: {
+        owners: new Set(["grace", "ada"]),
+        bounds: [{ min: 20 }, { min: 10 }],
+      },
+    }
+
+    expect(areFilterSliceValuesEqual(nestedA, nestedB)).toBe(true)
+    expect(areFilterSliceValuesEqual(nestedA, nestedDiff)).toBe(false)
+    expect(
+      areFilterRecordsEqual({ complex: nestedA }, { complex: nestedB }),
+    ).toBe(true)
+    expect(
+      areFilterRecordsEqual({ complex: nestedA }, { complex: nestedDiff }),
+    ).toBe(false)
+
+    // Cycle-safe comparison and counting for self-referential plain objects
+    const cyclicA: Record<string, unknown> = { label: "ops" }
+    cyclicA.self = cyclicA
+    const cyclicB: Record<string, unknown> = { label: "ops" }
+    cyclicB.self = cyclicB
+    const cyclicDiff: Record<string, unknown> = { label: "other" }
+    cyclicDiff.self = cyclicDiff
+
+    expect(areFilterSliceValuesEqual(cyclicA, cyclicB)).toBe(true)
+    expect(areFilterSliceValuesEqual(cyclicA, cyclicDiff)).toBe(false)
+    expect(countFilterSlice(cyclicA)).toBe(1)
+
+    const emptyCyclic: Record<string, unknown> = {}
+    emptyCyclic.self = emptyCyclic
+    expect(countFilterSlice(emptyCyclic)).toBe(0)
+  })
+
+  it("aligns whitespace-only string equality with countFilterSlice without collapsing non-empty strings", () => {
+    expect(countFilterSlice("   ")).toBe(0)
+    expect(countFilterSlice("")).toBe(0)
+    expect(areFilterSliceValuesEqual("   ", "")).toBe(true)
+    expect(areFilterSliceValuesEqual("\t\n ", "  ")).toBe(true)
+    expect(areFilterRecordsEqual({ query: "   " }, { query: "" })).toBe(true)
+    expect(areFilterSliceValuesEqual("   ", "bug")).toBe(false)
+    expect(areFilterSliceValuesEqual("bug ", "bug")).toBe(false)
+  })
+
   it("resolveSliceEmptyValue and deriveEmptyFilters preserve primitive and container types safely", () => {
     expect(resolveSliceEmptyValue("search")).toBe("")
     expect(resolveSliceEmptyValue(true)).toBe(false)

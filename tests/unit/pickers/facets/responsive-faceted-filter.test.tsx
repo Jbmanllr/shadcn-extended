@@ -621,4 +621,56 @@ describe("ResponsiveFacetedFilter SSR", () => {
     expect(resetHtml).toContain("me-auto")
     expect(resetHtml).not.toContain("mr-auto")
   })
+
+  it("omits hub-committing Apply from ResponsiveFacetedFilterFooter visibility='always' inside a hub and forwards hub adapted content props (#239)", () => {
+    const capturedShellProps: HubFacetShellProps[] = []
+    const hub = createMockHub({
+      surface: "drawer",
+      open: true,
+      activeFacet: "status",
+      onShellRender: (shellProps) => {
+        capturedShellProps.push(shellProps)
+      },
+    })
+
+    const html = renderToString(
+      <ResponsiveFiltersProvider value={hub}>
+        <ResponsiveFacetedFilter
+          name="status"
+          title="Status"
+          items={STATUS_ITEMS}
+          disabled
+        >
+          <ResponsiveFacetedFilterContent
+            className="max-w-md"
+            initialFocus={false}
+            aria-label="Custom Status Panel"
+            data-custom-hub="yes"
+          >
+            <ResponsiveFacetedFilterList>
+              {(item) => (
+                <ResponsiveFacetedFilterItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </ResponsiveFacetedFilterItem>
+              )}
+            </ResponsiveFacetedFilterList>
+            <ResponsiveFacetedFilterFooter visibility="always" />
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </ResponsiveFiltersProvider>,
+    )
+
+    expect(html).not.toContain('data-slot="responsive-faceted-filter-apply"')
+    expect(capturedShellProps).toHaveLength(1)
+    expect(capturedShellProps[0]?.disabled).toBe(true)
+    expect(capturedShellProps[0]?.contentClassName).toBe("max-w-md")
+    expect(capturedShellProps[0]?.initialFocus).toBe(false)
+    expect(capturedShellProps[0]?.contentAriaLabel).toBe("Custom Status Panel")
+    expect(capturedShellProps[0]?.contentProps).toMatchObject({
+      "data-custom-hub": "yes",
+    })
+  })
 })

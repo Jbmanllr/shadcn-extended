@@ -8,7 +8,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
+  type HTMLAttributes,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react"
 import { cn } from "cn"
@@ -129,7 +132,10 @@ import {
   useTouchSafeInitialFocus,
   type PickerSurfaceKind,
 } from "@/components/ui/responsive-picker-frame"
-import { resolveOverlayShowCloseButton } from "@/components/ui/responsive-overlay"
+import {
+  createOverlayChangeEventDetails,
+  resolveOverlayShowCloseButton,
+} from "@/components/ui/responsive-overlay"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   ResponsivePopover,
@@ -180,12 +186,15 @@ import {
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
+  FILTER_SLICE_CONSTRAINT_EXTRACTOR,
   useHasResponsiveFiltersHub,
   useOptionalResponsiveFiltersMeta,
   useResponsiveFilterSlice,
   useResponsiveFiltersActions,
   useResponsiveFiltersSelector,
+  type ExtractedFilterSliceConstraint,
   type HubFacetShellComponent,
+  type HubInitialFocus,
   type ResponsiveFiltersState,
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
@@ -229,7 +238,19 @@ export {
 
 export type ResponsiveFacetedFilterSelectionMode = FacetedFilterSelectionMode
 
-export type ResponsiveFacetedFilterActions = ResponsivePopoverActions
+export interface ResponsiveFacetedFilterActions extends ResponsivePopoverActions {
+  readonly open: () => void
+}
+
+function isImeDismissEvent(event: unknown): boolean {
+  if (event === null || typeof event !== "object") {
+    return false
+  }
+  return (
+    ("isComposing" in event && event.isComposing === true) ||
+    ("keyCode" in event && event.keyCode === 229)
+  )
+}
 
 type FacetValue = readonly string[] | string | null
 
@@ -538,7 +559,8 @@ interface ResponsiveFacetedFilterCoreBridgeProps<
   readonly surface: "popover" | "drawer" | "sheet" | "bar"
   readonly edge: EdgeDirection | undefined
   readonly isOpen: boolean
-  readonly effectivePopoverActionsRef: RefObject<ResponsivePopoverActions | null>
+  readonly internalPopoverActionsRef: RefObject<ResponsivePopoverActions | null>
+  readonly requestOpenHub?: (() => void) | undefined
   readonly requestClose: () => void
   readonly handlePopoverOpenChange: (
     nextOpen: boolean,
@@ -560,7 +582,8 @@ function ResponsiveFacetedFilterCoreBridge<
   surface,
   edge,
   isOpen,
-  effectivePopoverActionsRef,
+  internalPopoverActionsRef,
+  requestOpenHub,
   requestClose,
   handlePopoverOpenChange,
 }: ResponsiveFacetedFilterCoreBridgeProps<TItem, TBreakpoint>) {
@@ -572,7 +595,7 @@ function ResponsiveFacetedFilterCoreBridge<
     defaultOpen: _defaultOpen,
     onOpenChange: _onOpenChange,
     onOpenChangeComplete,
-    actionsRef: _actionsRef,
+    actionsRef,
     modal,
     drawerProps,
     sheetProps,
@@ -591,6 +614,7 @@ function ResponsiveFacetedFilterCoreBridge<
     ...sharedCoreProps
   } = props
 
+  const isDisabled = Boolean(props.disabled)
   const isHubMode =
     shellMode.kind === "hub-bar" || shellMode.kind === "hub-adapted"
   const isHubAdapted = shellMode.kind === "hub-adapted"
@@ -628,15 +652,31 @@ function ResponsiveFacetedFilterCoreBridge<
   const deferInputResetToCloseComplete =
     !isHubAdapted && pickerSurface !== "native"
   const isOpenControlled = props.open !== undefined
-  const effectiveOpen = isHubAdapted ? shellMode.isFacetActive : isOpen
+  const effectiveOpen = isDisabled
+    ? false
+    : isHubAdapted
+      ? shellMode.isFacetActive
+      : isOpen
   const effectiveOpenRef = useRef(effectiveOpen)
-
-  useIsomorphicLayoutEffect(() => {
-    effectiveOpenRef.current = effectiveOpen
-  }, [effectiveOpen])
+  const isDisabledRef = useRef(isDisabled)
+  const isHubAdaptedRef = useRef(isHubAdapted)
+  const requestOpenHubRef = useRef(requestOpenHub)
+  const requestCloseRef = useRef(requestClose)
 
   const handleBridgePopoverOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+      if (
+        !nextOpen &&
+        details.reason === "escape-key" &&
+        isImeDismissEvent(details.event)
+      ) {
+        details.cancel()
+        return
+      }
+      if (nextOpen && isDisabled) {
+        details.cancel()
+        return
+      }
       handlePopoverOpenChange(nextOpen, details)
       if (
         !nextOpen &&
@@ -647,8 +687,80 @@ function ResponsiveFacetedFilterCoreBridge<
         coreActionsRef.current?.resetInputOnClose()
       }
     },
-    [deferInputResetToCloseComplete, handlePopoverOpenChange, isOpenControlled],
+    [
+      deferInputResetToCloseComplete,
+      handlePopoverOpenChange,
+      isDisabled,
+      isOpenControlled,
+    ],
   )
+
+  const handleBridgePopoverOpenChangeRef = useRef(handleBridgePopoverOpenChange)
+
+  useIsomorphicLayoutEffect(() => {
+    effectiveOpenRef.current = effectiveOpen
+    isDisabledRef.current = isDisabled
+    isHubAdaptedRef.current = isHubAdapted
+    requestOpenHubRef.current = requestOpenHub
+    requestCloseRef.current = requestClose
+    handleBridgePopoverOpenChangeRef.current = handleBridgePopoverOpenChange
+  }, [
+    effectiveOpen,
+    handleBridgePopoverOpenChange,
+    isDisabled,
+    isHubAdapted,
+    requestClose,
+    requestOpenHub,
+  ])
+
+  const bridgeActions = useMemo<ResponsiveFacetedFilterActions>(
+    () => ({
+      open() {
+        if (isDisabledRef.current) {
+          return
+        }
+        if (isHubAdaptedRef.current) {
+          requestOpenHubRef.current?.()
+          return
+        }
+        const details = createOverlayChangeEventDetails({
+          reason: "none",
+        }) as unknown as ResponsivePopoverChangeEventDetails
+        handleBridgePopoverOpenChangeRef.current(true, details)
+      },
+      close() {
+        if (isHubAdaptedRef.current) {
+          requestCloseRef.current()
+          return
+        }
+        if (internalPopoverActionsRef.current !== null) {
+          internalPopoverActionsRef.current.close()
+          return
+        }
+        requestCloseRef.current()
+      },
+      unmount() {
+        if (isHubAdaptedRef.current) {
+          requestCloseRef.current()
+          return
+        }
+        internalPopoverActionsRef.current?.unmount()
+      },
+    }),
+    [internalPopoverActionsRef],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    if (actionsRef === undefined) {
+      return
+    }
+    actionsRef.current = bridgeActions
+    return () => {
+      if (actionsRef.current === bridgeActions) {
+        actionsRef.current = null
+      }
+    }
+  }, [actionsRef, bridgeActions])
 
   const handlePopoverOpenChangeComplete = useCallback(
     (nextOpen: boolean) => {
@@ -695,7 +807,7 @@ function ResponsiveFacetedFilterCoreBridge<
     open: isOpen,
     onOpenChange: handleBridgePopoverOpenChange,
     onOpenChangeComplete: handlePopoverOpenChangeComplete,
-    actionsRef: effectivePopoverActionsRef,
+    actionsRef: internalPopoverActionsRef,
     modal,
     drawerProps,
     sheetProps,
@@ -866,30 +978,38 @@ function useHubFacetDevWarnings({
 function useResponsiveFacetedFilterPopoverState({
   open: openProp,
   defaultOpen = false,
-  actionsRef,
+  disabled = false,
 }: {
   readonly open: boolean | undefined
   readonly defaultOpen?: boolean | undefined
-  readonly actionsRef: RefObject<ResponsivePopoverActions | null> | undefined
+  readonly disabled?: boolean | undefined
 }) {
   const isOpenControlled = openProp !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
-  const isOpen = isOpenControlled ? openProp : uncontrolledOpen
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(() =>
+    disabled ? false : defaultOpen,
+  )
+  if (disabled && uncontrolledOpen) {
+    setUncontrolledOpen(false)
+  }
+  const isOpen = disabled
+    ? false
+    : isOpenControlled
+      ? openProp
+      : uncontrolledOpen
 
   const internalPopoverActionsRef = useRef<ResponsivePopoverActions | null>(
     null,
   )
-  const effectivePopoverActionsRef = actionsRef ?? internalPopoverActionsRef
 
   const requestClose = useCallback(() => {
-    if (effectivePopoverActionsRef.current !== null) {
-      effectivePopoverActionsRef.current.close()
+    if (internalPopoverActionsRef.current !== null) {
+      internalPopoverActionsRef.current.close()
       return
     }
     if (!isOpenControlled) {
       setUncontrolledOpen(false)
     }
-  }, [effectivePopoverActionsRef, isOpenControlled])
+  }, [isOpenControlled])
 
   const commitOpenState = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
@@ -905,7 +1025,7 @@ function useResponsiveFacetedFilterPopoverState({
 
   return {
     isOpen,
-    effectivePopoverActionsRef,
+    internalPopoverActionsRef,
     requestClose,
     commitOpenState,
   }
@@ -921,7 +1041,7 @@ function HubResponsiveFacetedFilter<
   readonly props: ResponsiveFacetedFilterProps<TItem, TBreakpoint>
   readonly name: string
 }) {
-  const { title, open: openProp, defaultOpen, onOpenChange, actionsRef } = props
+  const { title, open: openProp, defaultOpen, onOpenChange, disabled } = props
   const {
     selectionMode,
     minSelection,
@@ -971,7 +1091,7 @@ function HubResponsiveFacetedFilter<
   })
 
   const registerSliceConstraint = hubActions?.registerSliceConstraint
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (registerSliceConstraint === undefined || !hasBounds) {
       return
     }
@@ -1001,16 +1121,23 @@ function HubResponsiveFacetedFilter<
 
   const {
     isOpen,
-    effectivePopoverActionsRef,
+    internalPopoverActionsRef,
     requestClose: requestPopoverClose,
     commitOpenState,
   } = useResponsiveFacetedFilterPopoverState({
     open: openProp,
     defaultOpen,
-    actionsRef,
+    disabled,
   })
 
+  const openHubFacet = hubActions?.openFacet
   const closeHubFacet = hubActions?.closeFacet
+  const requestOpenHub = useCallback(() => {
+    if (!disabled) {
+      openHubFacet?.(name)
+    }
+  }, [disabled, name, openHubFacet])
+
   const requestClose = useCallback(() => {
     if (isHubAdapted) {
       closeHubFacet?.()
@@ -1030,7 +1157,7 @@ function HubResponsiveFacetedFilter<
   const shellMode: ResponsiveFacetedFilterShellMode<TBreakpoint> = isHubAdapted
     ? {
         kind: "hub-adapted",
-        isFacetActive: hubSnapshot.isFacetActive,
+        isFacetActive: !disabled && hubSnapshot.isFacetActive,
         HubFacetShell,
       }
     : { kind: "hub-bar" }
@@ -1047,7 +1174,8 @@ function HubResponsiveFacetedFilter<
       surface={hubSurface}
       edge={hubSnapshot.edge}
       isOpen={isOpen}
-      effectivePopoverActionsRef={effectivePopoverActionsRef}
+      internalPopoverActionsRef={internalPopoverActionsRef}
+      requestOpenHub={requestOpenHub}
       requestClose={requestClose}
       handlePopoverOpenChange={handlePopoverOpenChange}
     />
@@ -1072,8 +1200,8 @@ function StandaloneResponsiveFacetedFilter<
     open: openProp,
     defaultOpen = false,
     onOpenChange,
-    actionsRef,
     onDirtyDismissAttempt,
+    disabled,
   } = props
 
   const {
@@ -1112,11 +1240,11 @@ function StandaloneResponsiveFacetedFilter<
   const edge: EdgeDirection | undefined =
     "edge" in resolvedSurface ? resolvedSurface.edge : undefined
 
-  const { isOpen, effectivePopoverActionsRef, requestClose, commitOpenState } =
+  const { isOpen, internalPopoverActionsRef, requestClose, commitOpenState } =
     useResponsiveFacetedFilterPopoverState({
       open: openProp,
       defaultOpen,
-      actionsRef,
+      disabled,
     })
 
   const singleOnValueChange =
@@ -1207,11 +1335,51 @@ function StandaloneResponsiveFacetedFilter<
       surface={resolvedSurface.surface}
       edge={edge}
       isOpen={isOpen}
-      effectivePopoverActionsRef={effectivePopoverActionsRef}
+      internalPopoverActionsRef={internalPopoverActionsRef}
       requestClose={requestClose}
       handlePopoverOpenChange={handlePopoverOpenChange}
     />
   )
+}
+
+function extractResponsiveFacetedFilterConstraint(
+  rawProps: Record<string, unknown>,
+): ExtractedFilterSliceConstraint | null {
+  const name = rawProps.name
+  if (typeof name !== "string" || name.length === 0) {
+    return null
+  }
+  const selectionMode: ResponsiveFacetedFilterSelectionMode =
+    rawProps.selectionMode === "single" ? "single" : "multiple"
+  const minSelection =
+    typeof rawProps.minSelection === "number"
+      ? rawProps.minSelection
+      : undefined
+  const maxSelection =
+    selectionMode === "single"
+      ? undefined
+      : typeof rawProps.maxSelection === "number"
+        ? rawProps.maxSelection
+        : undefined
+  const bounds = normalizeFacetSelectionBounds(
+    selectionMode,
+    minSelection,
+    maxSelection,
+  )
+  const hasBounds =
+    bounds.min > 0 || (selectionMode === "multiple" && bounds.max !== undefined)
+  if (!hasBounds) {
+    return null
+  }
+  return {
+    name,
+    signature: `${name}:${selectionMode}:${bounds.min}:${bounds.max ?? ""}`,
+    constraint: {
+      isValid: (candidate) =>
+        isFacetValueValidForBounds(toFacetValuesArray(candidate), bounds),
+      canClearEmpty: bounds.min === 0,
+    },
+  }
 }
 
 export function ResponsiveFacetedFilter<
@@ -1236,6 +1404,10 @@ export function ResponsiveFacetedFilter<
     />
   )
 }
+
+;(ResponsiveFacetedFilter as unknown as Record<symbol, unknown>)[
+  FILTER_SLICE_CONSTRAINT_EXTRACTOR
+] = extractResponsiveFacetedFilterConstraint
 
 export type ResponsiveFacetedFilterTriggerProps = FacetedFilterTriggerProps
 export const ResponsiveFacetedFilterTrigger = FacetedFilterTrigger
@@ -1262,9 +1434,28 @@ export interface ResponsiveFacetedFilterContentProps extends Omit<
 
 function HubAdaptedFacetedFilterContent({
   HubFacetShell,
+  initialFocus,
+  contentRef,
+  contentClassName,
+  contentInnerClassName,
+  contentAriaLabel,
+  contentAriaLabelledBy,
+  contentProps,
   children,
 }: {
   readonly HubFacetShell: HubFacetShellComponent
+  readonly initialFocus?: HubInitialFocus | undefined
+  readonly contentRef?: Ref<HTMLDivElement> | undefined
+  readonly contentClassName?: string | undefined
+  readonly contentInnerClassName?: string | undefined
+  readonly contentAriaLabel?: string | undefined
+  readonly contentAriaLabelledBy?: string | undefined
+  readonly contentProps?:
+    | Omit<
+        HTMLAttributes<HTMLDivElement>,
+        "children" | "className" | "aria-label" | "aria-labelledby"
+      >
+    | undefined
   readonly children: ReactNode
 }) {
   const state = useFacetedFilterState()
@@ -1288,9 +1479,17 @@ function HubAdaptedFacetedFilterContent({
       icon={state.icon}
       activeCount={activeCount}
       summary={summary}
+      disabled={state.disabled}
       canClear={selection.canClear && !state.disabled}
       onClear={actions.clear}
       initialFocusTargetRef={meta.getInitialFocusTarget}
+      initialFocus={initialFocus}
+      contentRef={contentRef}
+      contentClassName={contentClassName}
+      contentInnerClassName={contentInnerClassName}
+      contentAriaLabel={contentAriaLabel}
+      contentAriaLabelledBy={contentAriaLabelledBy}
+      contentProps={contentProps}
     >
       <ResponsivePickerFrame
         surface={state.pickerSurface}
@@ -1305,13 +1504,17 @@ function HubAdaptedFacetedFilterContent({
 
 export function ResponsiveFacetedFilterContent({
   align = "start",
+  alignOffset,
   side = "bottom",
   sideOffset = 4,
   showCloseButton,
+  closeIcon,
   initialFocus: initialFocusProp,
   finalFocus,
   className,
   innerClassName,
+  style,
+  render,
   ref,
   children,
   "aria-label": ariaLabelProp,
@@ -1340,8 +1543,31 @@ export function ResponsiveFacetedFilterContent({
   )
 
   if (state.isHubAdapted && shell.HubFacetShell !== null) {
+    const resolvedStyle: CSSProperties | undefined =
+      typeof style === "function"
+        ? style({ open: state.open, transitionStatus: undefined })
+        : style
+    const forwardedContentProps: Omit<
+      HTMLAttributes<HTMLDivElement>,
+      "children" | "className" | "aria-label" | "aria-labelledby"
+    > = resolvedStyle !== undefined
+      ? {
+          ...(props as HTMLAttributes<HTMLDivElement>),
+          style: resolvedStyle,
+        }
+      : (props as HTMLAttributes<HTMLDivElement>)
+
     return (
-      <HubAdaptedFacetedFilterContent HubFacetShell={shell.HubFacetShell}>
+      <HubAdaptedFacetedFilterContent
+        HubFacetShell={shell.HubFacetShell}
+        initialFocus={initialFocusProp as HubInitialFocus | undefined}
+        contentRef={ref}
+        contentClassName={className}
+        contentInnerClassName={innerClassName}
+        contentAriaLabel={ariaLabelProp}
+        contentAriaLabelledBy={ariaLabelledByProp}
+        contentProps={forwardedContentProps}
+      >
         {children}
       </HubAdaptedFacetedFilterContent>
     )
@@ -1359,11 +1585,15 @@ export function ResponsiveFacetedFilterContent({
     <ResponsivePopoverContent
       ref={mergedPopupRef}
       align={align}
+      alignOffset={alignOffset}
       side={side}
       sideOffset={sideOffset}
       showCloseButton={showCloseButton}
+      closeIcon={closeIcon}
       initialFocus={initialFocusProp ?? initialFocus}
       finalFocus={finalFocus}
+      style={style}
+      render={render}
       {...contentAriaProps}
       data-faceted-filter-part="content"
       className={cn(
@@ -1460,6 +1690,8 @@ export type ResponsiveFacetedFilterFooterProps = SelectionCommitFooterProps
 
 function ResponsiveFacetedFilterDefaultFooter() {
   const state = useFacetedFilterState()
+  const { adapter } = useFacetedFilterMeta()
+  const isHubMode = adapter.isHubMode === true
 
   return (
     <>
@@ -1470,7 +1702,7 @@ function ResponsiveFacetedFilterDefaultFooter() {
       ) : (
         <FacetedFilterClear className="me-auto flex-none" />
       )}
-      <ResponsiveFacetedFilterApply />
+      {!isHubMode ? <ResponsiveFacetedFilterApply /> : null}
     </>
   )
 }
@@ -1501,6 +1733,11 @@ export function ResponsiveFacetedFilterFooter({
 export function ResponsiveFacetedFilterApply(
   props: SelectionCommitActionButtonProps,
 ) {
+  const { adapter } = useFacetedFilterMeta()
+  if (adapter.isHubMode === true) {
+    return null
+  }
+
   return (
     <SelectionCommitApply
       data-slot="responsive-faceted-filter-apply"
