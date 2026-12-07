@@ -40,14 +40,21 @@ import {
   TimeRangePickerRootBase,
   type UseTimeRangePickerResult,
 } from "@/components/ui/time-range-picker-base"
+import { enumerateGridTimes } from "@shadcn-extended/time/grid"
 import {
+  DEFAULT_TIME_RANGE_PICKER_LABELS,
   computeAppliedDurationRange,
   computeStickyDurationTarget,
   computeValidatedTimeRangeDuration,
   createTimeRangeGridSet,
+  deriveTimeRangeToGrid,
+  evaluateTimeRangeSlotState,
+  formatDuration,
   isCompleteTimeRangeValid,
+  parseTimeRangeParts,
   resolveBoundRangeTransition,
   resolveExternalRangeEnterAction,
+  resolveTimeRangeSlotDisplayMeta,
   resolveTwoClickSlotTransition,
 } from "@shadcn-extended/time/range"
 
@@ -592,6 +599,170 @@ describe("TimeGrid pure range engine", () => {
         rules: daySet.rules,
       }),
     ).toEqual({ kind: "sync", from: "09:00", to: "10:30" })
+  })
+
+  it("aligns standalone 2-click evaluateTimeRangeSlotState derivedDisabled with resolveTwoClickSlotTransition across all 5 grid configurations", () => {
+    const configs = [
+      {
+        name: "daytime maxDuration=2h",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 60,
+          minKey: "09:00:00",
+          maxKey: "17:00:00",
+          minDurationSeconds: 3600,
+          maxDurationSeconds: 7200,
+        },
+        openFroms: ["09:00", "13:00", "16:00"],
+      },
+      {
+        name: "daytime minDuration=2h > step=30m",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 30,
+          minKey: "09:00:00",
+          maxKey: "13:00:00",
+          minDurationSeconds: 7200,
+        },
+        openFroms: ["09:00", "10:00", "11:00"],
+      },
+      {
+        name: "full-day allowOvernight + maxDuration=4h",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 60,
+          allowOvernight: true,
+          maxDurationSeconds: 14_400,
+        },
+        openFroms: ["09:00", "22:00", "00:00"],
+      },
+      {
+        name: "overnight window 22:00..02:00 + maxDuration=2h",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 60,
+          minKey: "22:00:00",
+          maxKey: "02:00:00",
+          maxDurationSeconds: 7200,
+        },
+        openFroms: ["22:00", "23:00", "01:00"],
+      },
+      {
+        name: "daytime with base-disabled slot 11:00 + maxDuration=2h",
+        opts: {
+          granularity: "minute" as const,
+          minuteStep: 60,
+          minKey: "09:00:00",
+          maxKey: "15:00:00",
+          maxDurationSeconds: 7200,
+          isTimeDisabled: (parts: { readonly hour: number }) =>
+            parts.hour === 11,
+        },
+        openFroms: ["09:00", "10:00"],
+      },
+    ]
+
+    let checked = 0
+    const mismatches: string[] = []
+
+    for (const cfg of configs) {
+      const set = createTimeRangeGridSet(cfg.opts)
+      const entries = enumerateGridTimes(set.baseGrid, {
+        includeDisabled: false,
+      })
+      for (const from of cfg.openFroms) {
+        const range = { from, to: null }
+        const rangeParts = parseTimeRangeParts(range)
+        const derivedToGrid = deriveTimeRangeToGrid(
+          set.rules,
+          rangeParts?.from ?? null,
+        )
+        for (const entry of entries) {
+          checked += 1
+          const slotState = evaluateTimeRangeSlotState({
+            value: entry.value,
+            parts: entry.parts,
+            entryIsNextDay: entry.isNextDay,
+            range,
+            rangeParts,
+            isOvernight: false,
+            derivedToGrid,
+            rules: set.rules,
+            isRangeDisabled: set.isRangeDisabled,
+            mode: "standalone",
+          })
+          const transition = resolveTwoClickSlotTransition({
+            currentRange: range,
+            clickedValue: entry.value,
+            rules: set.rules,
+            isRangeDisabled: set.isRangeDisabled,
+          })
+          if (slotState.derivedDisabled !== !transition.handled) {
+            mismatches.push(
+              `${cfg.name} from=${from} slot=${entry.value} (derivedDisabled=${String(slotState.derivedDisabled)}, handled=${String(transition.handled)})`,
+            )
+          }
+        }
+      }
+    }
+
+    expect(checked).toBe(153)
+    expect(mismatches).toEqual([])
+
+    // Explicit check on restart-only later slot (> maxDurationSeconds) vs unreachable tail slot
+    const maxSet = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 60,
+      minKey: "09:00:00",
+      maxKey: "17:00:00",
+      minDurationSeconds: 3600,
+      maxDurationSeconds: 7200,
+    })
+    const openRange = { from: "09:00", to: null }
+    const openRangeParts = parseTimeRangeParts(openRange)
+    const derivedTo = deriveTimeRangeToGrid(
+      maxSet.rules,
+      openRangeParts?.from ?? null,
+    )
+
+    const restartSlot = evaluateTimeRangeSlotState({
+      value: "12:00",
+      parts: { hour: 12, minute: 0, second: 0 },
+      entryIsNextDay: false,
+      range: openRange,
+      rangeParts: openRangeParts,
+      isOvernight: false,
+      derivedToGrid: derivedTo,
+      rules: maxSet.rules,
+      isRangeDisabled: maxSet.isRangeDisabled,
+      mode: "standalone",
+    })
+    expect(restartSlot.derivedDisabled).toBe(false)
+    expect(restartSlot.durationSeconds).toBeNull()
+    expect(
+      resolveTimeRangeSlotDisplayMeta({
+        state: restartSlot,
+        mode: "standalone",
+        granularity: "minute",
+        formatDuration,
+        labels: DEFAULT_TIME_RANGE_PICKER_LABELS,
+      }).durationLabel,
+    ).toBeNull()
+
+    const unreachableTail = evaluateTimeRangeSlotState({
+      value: "17:00",
+      parts: { hour: 17, minute: 0, second: 0 },
+      entryIsNextDay: false,
+      range: openRange,
+      rangeParts: openRangeParts,
+      isOvernight: false,
+      derivedToGrid: derivedTo,
+      rules: maxSet.rules,
+      isRangeDisabled: maxSet.isRangeDisabled,
+      mode: "standalone",
+    })
+    expect(unreachableTail.derivedDisabled).toBe(true)
+    expect(unreachableTail.durationSeconds).toBeNull()
   })
 
   it("applies 2-row CSS grid stacking, adapted flex containment, TabsList margins, and justify-start on TimeRangePicker (QA-T1, QA-J1, QA-J2, QA-T8, QA-J11)", () => {

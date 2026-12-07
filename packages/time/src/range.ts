@@ -1044,7 +1044,7 @@ export function evaluateTimeRangeSlotState(params: {
       } else {
         derivedDisabled =
           computeValidatedTimeRangeDuration(rules, fromParts, parts, true) ===
-          null
+            null && isRangeDisabled(parts, value)
       }
     }
   }

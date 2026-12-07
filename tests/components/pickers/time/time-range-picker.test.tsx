@@ -586,6 +586,92 @@ describe("TimeRangePicker browser behavior", () => {
     expect(onNightChange).toHaveBeenCalledTimes(1)
   })
 
+  it("keeps reachable restart slots enabled after from + maxDurationSeconds in standalone 2-click Slots while keeping unreachable tail slots disabled", async () => {
+    const onValueChange = vi.fn()
+    const latestDescriptors = new Map<string, TimeRangeSlotDescriptor>()
+
+    const view = await render(
+      <main>
+        <TimeRangePicker
+          defaultValue={null}
+          min="09:00"
+          max="17:00"
+          minuteStep={60}
+          minDurationSeconds={3600}
+          maxDurationSeconds={7200}
+          onValueChange={onValueChange}
+        >
+          <TimeRangePickerPanel>
+            <TimeRangePickerSlots
+              aria-label="Max duration 2-click slots"
+              className="grid-cols-3"
+            >
+              {(slot) => {
+                latestDescriptors.set(slot.value, slot)
+                return <TimeRangePickerSlot value={slot.value} />
+              }}
+            </TimeRangePickerSlots>
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+      </main>,
+    )
+
+    try {
+      const group = page.getByRole("group", {
+        name: "Max duration 2-click slots",
+      })
+
+      // Click 09:00 to open a range start
+      await group.getByRole("button", { name: /^09:00/i }).click()
+      await nextFrames(2)
+      expect(onValueChange).not.toHaveBeenCalled()
+
+      // Slots within maxDurationSeconds (10:00, 11:00) are enabled with durations
+      await expect
+        .element(group.getByRole("button", { name: /^11:00/i }))
+        .toBeEnabled()
+      expect(latestDescriptors.get("11:00")?.durationSeconds).toBe(7200)
+      expect(latestDescriptors.get("11:00")?.durationLabel).toBe("2 h")
+
+      // Later reachable slots beyond from + maxDurationSeconds (12:00..16:00) stay enabled as restart-only slots with null duration
+      await expect
+        .element(group.getByRole("button", { name: /^13:00/i }))
+        .toBeEnabled()
+      await expect
+        .element(group.getByRole("button", { name: /^16:00/i }))
+        .toBeEnabled()
+      expect(latestDescriptors.get("13:00")?.durationSeconds).toBeNull()
+      expect(latestDescriptors.get("13:00")?.durationLabel).toBeNull()
+
+      // Unreachable tail slot (17:00) remains disabled
+      await expect
+        .element(group.getByRole("button", { name: /^17:00/i }))
+        .toBeDisabled()
+
+      // Clicking 13:00 restarts `from` cleanly without emitting an invalid 4h range
+      await group.getByRole("button", { name: /^13:00/i }).click()
+      await nextFrames(2)
+      expect(onValueChange).not.toHaveBeenCalled()
+      expect(
+        group
+          .getByRole("button", { name: /^13:00/i })
+          .element()
+          .hasAttribute("data-range-start"),
+      ).toBe(true)
+
+      // Clicking valid end 15:00 completes and emits the new 2h Time Range
+      await group.getByRole("button", { name: /^15:00/i }).click()
+      await nextFrames(2)
+      expect(onValueChange).toHaveBeenCalledTimes(1)
+      expect(onValueChange).toHaveBeenLastCalledWith({
+        from: "13:00",
+        to: "15:00",
+      })
+    } finally {
+      await view.unmount()
+    }
+  })
+
   it("supports Preset (pure vs click-only resolveOnSelect), DurationPreset, and Now ({ close: false })", async () => {
     const resolveSpy = vi.fn(() => ({ from: "11:00", to: "12:00" }))
     const onValueChange = vi.fn()
