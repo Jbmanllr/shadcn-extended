@@ -93,6 +93,10 @@ export function syncScrollOverflowBatched(scroller: HTMLElement): () => void {
   return scheduleCenteredScrollBatch(scroller, { syncOverflow: true })
 }
 
+function handleSlotsOverflowScroll(event: UIEvent<HTMLDivElement>) {
+  syncScrollOverflowAttributes(event.currentTarget)
+}
+
 export interface CommonDecoratedItemProps {
   readonly value: string
   readonly label: string
@@ -519,11 +523,13 @@ function TimeSlotButtonView({
       {children}
       {showBadges ? (
         <>
-          <SlotNextDayBadge
-            isNextDay={isNextDay}
-            nextDayLabel={nextDayLabel}
-            nextDayAnnouncement={nextDayAnnouncement}
-          />
+          {isNextDay && nextDayLabel !== undefined ? (
+            <SlotNextDayBadge
+              isNextDay={isNextDay}
+              nextDayLabel={nextDayLabel}
+              nextDayAnnouncement={nextDayAnnouncement}
+            />
+          ) : null}
           {srOnlySuffix !== undefined ? (
             <span className="sr-only"> ({srOnlySuffix})</span>
           ) : null}
@@ -1062,34 +1068,31 @@ export function TimePickerSlotsBase({
     onSelectSlot,
   )
 
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      onKeyDown?.(event)
-      if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) {
-        return
-      }
-      if (event.altKey && event.key === "ArrowUp") {
-        event.preventDefault()
-        actions.requestClose()
-        return
-      }
-      const groupEl = groupRef.current
-      const dir = isRtlElement(groupEl) ? "rtl" : "ltr"
-      handleRovingKeyDown<HTMLElement>(event, {
-        container: groupEl,
-        store,
-        mode: "grid",
-        itemSelector,
-        loop: false,
-        dir,
-        fallbackToStoreActiveId: true,
-        focusItem: PLAIN_SLOT_FOCUS,
-        activateOnEnter: false,
-        activateOnSpace: false,
-      })
-    },
-    [actions, itemSelector, onKeyDown, store],
-  )
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event)
+    if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) {
+      return
+    }
+    if (event.altKey && event.key === "ArrowUp") {
+      event.preventDefault()
+      actions.requestClose()
+      return
+    }
+    const groupEl = groupRef.current
+    const dir = isRtlElement(groupEl) ? "rtl" : "ltr"
+    handleRovingKeyDown<HTMLElement>(event, {
+      container: groupEl,
+      store,
+      mode: "grid",
+      itemSelector,
+      loop: false,
+      dir,
+      fallbackToStoreActiveId: true,
+      focusItem: PLAIN_SLOT_FOCUS,
+      activateOnEnter: false,
+      activateOnSpace: false,
+    })
+  }
 
   const slotsContextValue = useMemo<TimePickerSlotsContextValue>(
     () => ({
@@ -1150,10 +1153,6 @@ export function TimePickerSlotsBase({
     contentKey: decoratedItems.length,
   })
 
-  const handleSlotsScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-    syncScrollOverflowAttributes(event.currentTarget)
-  }, [])
-
   const resolvedAriaLabel =
     ariaLabelProp ??
     (ariaLabelledByProp === undefined ? config.labels.slots : undefined)
@@ -1197,7 +1196,7 @@ export function TimePickerSlotsBase({
         data-disabled={config.disabled ? "" : undefined}
         aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledByProp}
-        onScroll={!isAdapted ? handleSlotsScroll : undefined}
+        onScroll={!isAdapted ? handleSlotsOverflowScroll : undefined}
         onKeyDown={handleKeyDown}
         className={cn(
           "grid grid-cols-1 gap-1.5 px-3 py-2 tabular-nums",
@@ -1219,7 +1218,7 @@ export function TimePickerSlotsBase({
     const ScrollBody = config.scrollBodyAdapter
     return (
       <ScrollBody
-        onScroll={handleSlotsScroll}
+        onScroll={handleSlotsOverflowScroll}
         className={cn(
           "[--time-picker-fade-size:2rem]",
           OVERFLOW_FADE_MASK_CLASS,

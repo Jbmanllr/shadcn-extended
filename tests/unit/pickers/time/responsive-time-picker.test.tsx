@@ -217,4 +217,33 @@ describe("ResponsiveTimePicker Node SSR & contract", () => {
     expect(html).toContain("02:00 PM")
     expect(html).not.toContain("data-testid")
   })
+
+  it("exposes aria-required and data-required on ResponsiveTimePickerTrigger and ResponsiveTimePickerInput without native required on visible input", () => {
+    const html = renderToString(
+      <ResponsiveTimePicker
+        responsive={{ base: "popover" }}
+        name="meeting"
+        defaultValue="09:00"
+        required
+      >
+        <ResponsiveTimePickerTrigger>
+          <ResponsiveTimePickerValue />
+        </ResponsiveTimePickerTrigger>
+        <ResponsiveTimePickerInput aria-label="Responsive meeting time" />
+      </ResponsiveTimePicker>,
+    )
+
+    const triggerTag = html.match(
+      /<button[^>]*data-time-picker-part="trigger"[^>]*>/,
+    )?.[0]
+    expect(triggerTag).toContain('aria-required="true"')
+    expect(triggerTag).toContain('data-required=""')
+
+    const visibleInputTag = html.match(
+      /<input[^>]*aria-label="Responsive meeting time"[^>]*>/,
+    )?.[0]
+    expect(visibleInputTag).toContain('aria-required="true"')
+    expect(visibleInputTag).toContain('data-required=""')
+    expect(visibleInputTag).not.toMatch(/\srequired(?:=|[\s/>])/)
+  })
 })

@@ -933,4 +933,76 @@ describe("TimePicker Node SSR & contract", () => {
       expect(renderedPopups[0]).toContain("tp-fn-open")
     })
   })
+
+  it("keeps PickerFormField as sole native required owner while exposing aria-required and data-required on Trigger and Input", () => {
+    const html = renderToString(
+      <TimePicker name="meeting" defaultValue="09:00" required>
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerInput aria-label="Meeting time" />
+      </TimePicker>,
+    )
+
+    const triggerTag = html.match(
+      /<button[^>]*data-time-picker-part="trigger"[^>]*>/,
+    )?.[0]
+    expect(triggerTag).toBeDefined()
+    expect(triggerTag).toContain('aria-required="true"')
+    expect(triggerTag).toContain('data-required=""')
+
+    const visibleInputTag = html.match(
+      /<input[^>]*aria-label="Meeting time"[^>]*>/,
+    )?.[0]
+    expect(visibleInputTag).toBeDefined()
+    expect(visibleInputTag).toContain('aria-required="true"')
+    expect(visibleInputTag).toContain('data-required=""')
+    expect(visibleInputTag).not.toMatch(/\srequired(?:=|[\s/>])/)
+
+    const proxyFieldTag = html.match(
+      /<input[^>]*data-slot="time-picker-field"[^>]*>/,
+    )?.[0]
+    expect(proxyFieldTag).toBeDefined()
+    expect(proxyFieldTag).toMatch(/\srequired(?:=|[\s/>])/)
+  })
+
+  it("gates aria-keyshortcuts=Alt+ArrowDown strictly to closed external TimePickerInput", () => {
+    const closedExternalHtml = renderToString(
+      <TimePicker defaultValue="09:00">
+        <TimePickerInput aria-label="Closed external" />
+        <TimePickerContent>
+          <TimePickerColumns />
+        </TimePickerContent>
+      </TimePicker>,
+    )
+    const closedExternalTag = closedExternalHtml.match(
+      /<input[^>]*aria-label="Closed external"[^>]*>/,
+    )?.[0]
+    expect(closedExternalTag).toContain('aria-keyshortcuts="Alt+ArrowDown"')
+
+    const openExternalHtml = renderToString(
+      <TimePicker defaultValue="09:00" defaultOpen>
+        <TimePickerInput aria-label="Open external" />
+        <TimePickerContent>
+          <TimePickerColumns />
+        </TimePickerContent>
+      </TimePicker>,
+    )
+    const openExternalTag = openExternalHtml.match(
+      /<input[^>]*aria-label="Open external"[^>]*>/,
+    )?.[0]
+    expect(openExternalTag).not.toContain("aria-keyshortcuts")
+
+    const inlineHtml = renderToString(
+      <TimePicker defaultValue="09:00">
+        <TimePickerPanel>
+          <TimePickerInput aria-label="Inline input" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const inlineTag = inlineHtml.match(
+      /<input[^>]*aria-label="Inline input"[^>]*>/,
+    )?.[0]
+    expect(inlineTag).not.toContain("aria-keyshortcuts")
+  })
 })

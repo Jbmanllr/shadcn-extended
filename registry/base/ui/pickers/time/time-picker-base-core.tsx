@@ -557,10 +557,7 @@ export function useTimeLocaleFormatting({
   readonly formatSegment: TimePickerSegmentFormatFn
 } {
   const localeCode = normalizeTimeLocaleCode(localeProp)
-  const locale = useMemo<TimeLocale | undefined>(
-    () => (localeCode !== undefined ? localeCode : undefined),
-    [localeCode],
-  )
+  const locale: TimeLocale | undefined = localeCode
   const resolved = useMemo(
     () => resolveLocaleTimeFormat(locale, hourCycleProp),
     [hourCycleProp, locale],
@@ -628,35 +625,41 @@ type TimePickerStaticConfig = Omit<
   | "getNow"
   | "onInvalidInput"
   | "onResolveTypedWallTime"
-> & {
-  readonly getNow: (() => TimeParts | TimeValue) | undefined
-  readonly onInvalidInput: ((rawText: string) => void) | undefined
-  readonly onResolveTypedWallTime: TimePickerResolveTypedWallTimeFn | undefined
-}
+>
 
 interface TimePickerBaseInnerProps {
   readonly staticConfig: TimePickerStaticConfig
-  readonly formConfig: {
-    readonly isControlled: boolean
-    readonly defaultValue: TimeValue
-    readonly onValueChange: ((value: TimeValue) => boolean | void) | undefined
-    readonly name: string | undefined
-    readonly form: string | undefined
-    readonly inputRef: Ref<HTMLInputElement> | undefined
-  }
-  readonly lifecycle: {
-    readonly setOpenImperative: (nextOpen: boolean) => void
-    readonly bindFlushOnOpen: (fn: () => boolean) => void
-    readonly bindResetColumnGoal: (fn: () => void) => void
-    readonly overlayDraftsRef: RefObject<Map<string, string>>
-  }
+  readonly getNow: (() => TimeParts | TimeValue) | undefined
+  readonly onInvalidInput: ((rawText: string) => void) | undefined
+  readonly onResolveTypedWallTime: TimePickerResolveTypedWallTimeFn | undefined
+  readonly isControlled: boolean
+  readonly defaultValue: TimeValue
+  readonly onValueChange: ((value: TimeValue) => boolean | void) | undefined
+  readonly name: string | undefined
+  readonly form: string | undefined
+  readonly inputRef: Ref<HTMLInputElement> | undefined
+  readonly setOpenImperative: (nextOpen: boolean) => void
+  readonly bindFlushOnOpen: (fn: () => boolean) => void
+  readonly bindResetColumnGoal: (fn: () => void) => void
+  readonly overlayDraftsRef: RefObject<Map<string, string>>
   readonly children: ReactNode | undefined
 }
 
 function TimePickerBaseInner({
   staticConfig,
-  formConfig,
-  lifecycle,
+  getNow,
+  onInvalidInput,
+  onResolveTypedWallTime,
+  isControlled,
+  defaultValue,
+  onValueChange,
+  name,
+  form,
+  inputRef,
+  setOpenImperative,
+  bindFlushOnOpen,
+  bindResetColumnGoal,
+  overlayDraftsRef,
   children,
 }: TimePickerBaseInnerProps) {
   const {
@@ -668,19 +671,8 @@ function TimePickerBaseInner({
     grid,
     firstEnabled,
     closeOnSelect,
-    getNow,
-    onInvalidInput,
-    onResolveTypedWallTime,
     triggerAdapter,
   } = staticConfig
-  const { isControlled, defaultValue, onValueChange, name, form, inputRef } =
-    formConfig
-  const {
-    setOpenImperative,
-    bindFlushOnOpen,
-    bindResetColumnGoal,
-    overlayDraftsRef,
-  } = lifecycle
   const shell = usePickerShell<TimeValue>()
   const { commit } = shell
 
@@ -1328,9 +1320,6 @@ export function TimePickerRootBase<
       closeOnSelect,
       format: fmt.format,
       formatSegment: fmt.formatSegment,
-      getNow,
-      onInvalidInput,
-      onResolveTypedWallTime,
       scrollBodyAdapter,
       triggerAdapter,
       componentName,
@@ -1344,12 +1333,9 @@ export function TimePickerRootBase<
       firstEnabled,
       fmt,
       form,
-      getNow,
       granularity,
       grid,
       id,
-      onInvalidInput,
-      onResolveTypedWallTime,
       readOnly,
       required,
       scrollBodyAdapter,
@@ -1361,20 +1347,19 @@ export function TimePickerRootBase<
   const innerTree = (
     <TimePickerBaseInner
       staticConfig={staticConfig}
-      formConfig={{
-        isControlled,
-        defaultValue,
-        onValueChange,
-        name,
-        form,
-        inputRef,
-      }}
-      lifecycle={{
-        setOpenImperative: openState.setOpenImperative,
-        bindFlushOnOpen,
-        bindResetColumnGoal,
-        overlayDraftsRef,
-      }}
+      getNow={getNow}
+      onInvalidInput={onInvalidInput}
+      onResolveTypedWallTime={onResolveTypedWallTime}
+      isControlled={isControlled}
+      defaultValue={defaultValue}
+      onValueChange={onValueChange}
+      name={name}
+      form={form}
+      inputRef={inputRef}
+      setOpenImperative={openState.setOpenImperative}
+      bindFlushOnOpen={bindFlushOnOpen}
+      bindResetColumnGoal={bindResetColumnGoal}
+      overlayDraftsRef={overlayDraftsRef}
     >
       {children}
     </TimePickerBaseInner>

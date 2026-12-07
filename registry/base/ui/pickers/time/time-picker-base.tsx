@@ -373,11 +373,13 @@ const TimeListOption = memo(function TimeListOption({
               {secondaryLabel}
             </span>
           ) : null}
-          <SlotNextDayBadge
-            isNextDay={isNextDay}
-            nextDayLabel={nextDayLabel}
-            nextDayAnnouncement={nextDayAnnouncement}
-          />
+          {isNextDay && nextDayLabel !== undefined ? (
+            <SlotNextDayBadge
+              isNextDay={isNextDay}
+              nextDayLabel={nextDayLabel}
+              nextDayAnnouncement={nextDayAnnouncement}
+            />
+          ) : null}
         </span>
       )}
       {selected ? (
@@ -546,44 +548,38 @@ export function TimePickerListBase({
     onSelectOption,
   )
 
-  const handleScroll = useCallback(
-    (event: UIEvent<HTMLDivElement>) => {
-      onScroll?.(event)
-      syncScrollOverflowAttributes(event.currentTarget)
-    },
-    [onScroll],
-  )
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    onScroll?.(event)
+    syncScrollOverflowAttributes(event.currentTarget)
+  }
 
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      onKeyDown?.(event)
-      if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) return
-      if (event.altKey && event.key === "ArrowUp") {
-        event.preventDefault()
-        actions.requestClose()
-        return
-      }
-      handleRovingKeyDown<HTMLElement>(event, {
-        container: listRef.current,
-        store,
-        mode: "linear",
-        itemSelector: DEFAULT_OPTION_SELECTOR,
-        loop: false,
-        pageStep: 10,
-        horizontalKeys: "ignore",
-        typeahead,
-        fallbackToStoreActiveId: true,
-        focusItem: CENTERED_LIST_FOCUS,
-        activateOnEnter: true,
-        activateOnSpace: true,
-        onActivate: (item) => {
-          const pickedValue = item.getAttribute("data-list-value")
-          if (pickedValue !== null) selectOption(pickedValue, item.id)
-        },
-      })
-    },
-    [actions, onKeyDown, selectOption, store, typeahead],
-  )
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event)
+    if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) return
+    if (event.altKey && event.key === "ArrowUp") {
+      event.preventDefault()
+      actions.requestClose()
+      return
+    }
+    handleRovingKeyDown<HTMLElement>(event, {
+      container: listRef.current,
+      store,
+      mode: "linear",
+      itemSelector: DEFAULT_OPTION_SELECTOR,
+      loop: false,
+      pageStep: 10,
+      horizontalKeys: "ignore",
+      typeahead,
+      fallbackToStoreActiveId: true,
+      focusItem: CENTERED_LIST_FOCUS,
+      activateOnEnter: true,
+      activateOnSpace: true,
+      onActivate: (item) => {
+        const pickedValue = item.getAttribute("data-list-value")
+        if (pickedValue !== null) selectOption(pickedValue, item.id)
+      },
+    })
+  }
 
   const resolvedAriaLabel =
     ariaLabelProp ??
@@ -663,6 +659,7 @@ export function TimePickerTriggerBase({
   return (
     <PickerTriggerButton
       aria-required={ariaRequiredProp ?? (config.required ? true : undefined)}
+      data-required={config.required ? "" : undefined}
       {...props}
     />
   )
