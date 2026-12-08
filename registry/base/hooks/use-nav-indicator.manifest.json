@@ -17,7 +17,7 @@
     }
   ],
   "categories": ["responsive", "hooks", "navigation"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useNavIndicator`, `NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `IDLE_NAV_INDICATOR_STATE`, and public indicator types with zero npm or registry dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useNavIndicator`, `IDLE_NAV_INDICATOR_STATE`, `DEFAULT_NAV_INDICATOR_ITEM_SELECTOR`, `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`, and public indicator types with zero npm or registry dependencies.",
   "meta": {
     "base": "base",
     "tier": 3

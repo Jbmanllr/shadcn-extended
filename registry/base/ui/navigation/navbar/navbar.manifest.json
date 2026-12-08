@@ -16,6 +16,7 @@
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/use-scroll-state",
     "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+    "Jbmanllr/shadcn-extended/nav-indicator-classes",
     "Jbmanllr/shadcn-extended/use-nav-indicator",
     "Jbmanllr/shadcn-extended/use-virtual-keyboard",
     "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
@@ -45,11 +46,6 @@
       "target": "@lib/bar-axis-engine.ts"
     },
     {
-      "path": "registry/base/lib/navigation/bar-backdrop.ts",
-      "type": "registry:lib",
-      "target": "@lib/bar-backdrop.ts"
-    },
-    {
       "path": "registry/base/lib/navigation/bar-hiding.ts",
       "type": "registry:lib",
       "target": "@lib/bar-hiding.ts"
@@ -77,22 +73,27 @@
       "type": "registry:hook"
     },
     {
-      "path": "registry/base/ui/navigation/navbar-core.tsx",
+      "path": "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
+      "type": "registry:ui",
+      "target": "@ui/navbar-backdrop.ts"
+    },
+    {
+      "path": "registry/base/ui/navigation/navbar/navbar-core.tsx",
       "type": "registry:ui",
       "target": "@ui/navbar-core.tsx"
     },
     {
-      "path": "registry/base/ui/navigation/navbar-content.tsx",
+      "path": "registry/base/ui/navigation/navbar/navbar-content.tsx",
       "type": "registry:ui",
       "target": "@ui/navbar-content.tsx"
     },
     {
-      "path": "registry/base/ui/navigation/navbar-parts.tsx",
+      "path": "registry/base/ui/navigation/navbar/navbar-parts.tsx",
       "type": "registry:ui",
       "target": "@ui/navbar-parts.tsx"
     },
     {
-      "path": "registry/base/ui/navigation/navbar.tsx",
+      "path": "registry/base/ui/navigation/navbar/navbar.tsx",
       "type": "registry:ui",
       "target": "@ui/navbar.tsx"
     }

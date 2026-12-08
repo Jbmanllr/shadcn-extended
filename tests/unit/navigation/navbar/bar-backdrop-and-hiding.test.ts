@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import {
   getBarBackdropClasses,
   getNavbarTrackLayoutClasses,
-} from "@/lib/bar-backdrop"
+} from "@/components/ui/navbar-backdrop"
 import { parseTransformTransitionMs } from "@/lib/bar-hiding"
 import type { EdgeDirection } from "@/lib/responsive-config"
 

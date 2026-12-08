@@ -2,15 +2,20 @@ import { createElement, useRef, useSyncExternalStore } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import {
+  NAV_INDICATOR_ELEMENT_CLASS,
+  NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
+  NAV_INDICATOR_TRIGGER_RESET_CLASS,
+} from "@/components/ui/nav-indicator-classes"
+import * as useNavIndicatorModule from "@/hooks/use-nav-indicator"
 import { useNavIndicator } from "@/hooks/use-nav-indicator"
+import * as navIndicatorEngineModule from "@/lib/nav-indicator-engine"
 import {
   createNavIndicatorController,
   DEFAULT_NAV_INDICATOR_ITEM_SELECTOR,
   IDLE_NAV_INDICATOR_STATE,
   measureNavIndicatorRect,
-  NAV_INDICATOR_ELEMENT_CLASS,
-  NAV_INDICATOR_PSEUDO_CLASS,
-  NAV_INDICATOR_TRIGGER_RESET_CLASS,
   resolveNavIndicatorTarget,
   type MeasurableRect,
   type NavIndicatorState,
@@ -851,6 +856,21 @@ describe("createNavIndicatorController", () => {
     expect(NAV_INDICATOR_ELEMENT_CLASS).toContain(
       "forced-colors:border-[Highlight]",
     )
+    expect(NAV_INDICATOR_REST_ACTIVE_RESET_CLASS).toContain(
+      "**:data-[slot=navbar-link]:data-active:bg-transparent",
+    )
+    expect(NAV_INDICATOR_REST_ACTIVE_RESET_CLASS).toContain(
+      "**:data-[slot=navigation-menu-link]:data-active:bg-transparent",
+    )
+    for (const classExport of [
+      "NAV_INDICATOR_PSEUDO_CLASS",
+      "NAV_INDICATOR_ELEMENT_CLASS",
+      "NAV_INDICATOR_TRIGGER_RESET_CLASS",
+      "NAV_INDICATOR_REST_ACTIVE_RESET_CLASS",
+    ]) {
+      expect(classExport in navIndicatorEngineModule).toBe(false)
+      expect(classExport in useNavIndicatorModule).toBe(false)
+    }
 
     const list = new FakeElement("ul", {
       left: 0,

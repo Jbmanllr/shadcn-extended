@@ -12,6 +12,8 @@ import { page, userEvent } from "vitest/browser"
 import {
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
+} from "@/components/ui/nav-indicator-classes"
+import {
   useNavIndicator,
   type NavIndicatorActivePolicy,
   type NavIndicatorState,

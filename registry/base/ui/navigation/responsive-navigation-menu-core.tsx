@@ -25,6 +25,11 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
+  NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
+  NAV_INDICATOR_TRIGGER_RESET_CLASS,
+} from "@/components/ui/nav-indicator-classes"
+import {
   NavigationMenuList,
   NavigationMenuPositioner,
   navigationMenuTriggerStyle,
@@ -40,11 +45,6 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import {
-  NAV_INDICATOR_PSEUDO_CLASS,
-  NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
-  NAV_INDICATOR_TRIGGER_RESET_CLASS,
-} from "@/hooks/use-nav-indicator"
 import {
   useBarRetractionLock,
   useBarRetractionLockContext,

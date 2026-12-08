@@ -14,6 +14,10 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
+  getBarBackdropClasses,
+  getNavbarSurfaceTransformClass,
+} from "@/components/ui/navbar-backdrop"
+import {
   MINIMIZED_SLOT_HIDE_CLASSES,
   NAVBAR_CONTENT_STATE_MAPPING,
   NavbarContentScopeContext,
@@ -38,10 +42,6 @@ import {
   type BarRailMode,
   type BarShadow,
 } from "@/lib/bar-axis-engine"
-import {
-  getBarBackdropClasses,
-  getNavbarSurfaceTransformClass,
-} from "@/lib/bar-backdrop"
 import { useBarHidingLifecycle } from "@/lib/bar-hiding"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"

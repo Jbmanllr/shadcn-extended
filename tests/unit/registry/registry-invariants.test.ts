@@ -658,11 +658,12 @@ describe(
 
       // 5. ADR-0012 static CSS guard bans transition-all and scaleX/scaleY across bar & nav-indicator modules
       for (const requiredModule of [
-        "registry/base/ui/navigation/navbar.tsx",
-        "registry/base/ui/navigation/navbar-core.tsx",
-        "registry/base/ui/navigation/navbar-parts.tsx",
+        "registry/base/ui/navigation/navbar/navbar.tsx",
+        "registry/base/ui/navigation/navbar/navbar-core.tsx",
+        "registry/base/ui/navigation/navbar/navbar-parts.tsx",
+        "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
+        "registry/base/ui/navigation/nav-indicator-classes.ts",
         "registry/base/lib/navigation/bar-axis-engine.ts",
-        "registry/base/lib/navigation/bar-backdrop.ts",
         "registry/base/lib/navigation/nav-indicator-engine.ts",
       ]) {
         expect(ADR_0012_BAR_INDICATOR_FILES.has(requiredModule)).toBe(true)
@@ -679,19 +680,19 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all scaleY(0.8)"',
-          "registry/base/ui/navigation/navbar-core.tsx",
+          "registry/base/ui/navigation/navbar/navbar-core.tsx",
         ),
       ).toHaveLength(2)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
-          "registry/base/ui/navigation/navbar-parts.tsx",
+          "registry/base/ui/navigation/navbar/navbar-parts.tsx",
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
-          "registry/base/ui/navigation/navbar.tsx",
+          "registry/base/ui/navigation/navbar/navbar.tsx",
         ),
       ).toHaveLength(1)
       expect(
@@ -703,9 +704,15 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "scaleX(1.1)"',
-          "registry/base/lib/navigation/bar-backdrop.ts",
+          "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
         ),
       ).toHaveLength(1)
+      expect(
+        validateBarAndIndicatorCssInvariants(
+          'export const BAD = "transition-all scaleX(1.1)"',
+          "registry/base/ui/navigation/nav-indicator-classes.ts",
+        ),
+      ).toHaveLength(2)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const OK = "transition-all scaleX(1)"',
@@ -878,7 +885,7 @@ describe(
         "registry/base/hooks/use-bar-keyboard-behavior.ts",
         "registry/base/hooks/use-navbar-toggleable.ts",
         "registry/base/hooks/use-nav-indicator.ts",
-        "registry/base/ui/navigation/navbar-content.tsx",
+        "registry/base/ui/navigation/navbar/navbar-content.tsx",
       ]) {
         expect(ADR_0012_BAR_INDICATOR_FILES.has(hookFile), hookFile).toBe(true)
       }

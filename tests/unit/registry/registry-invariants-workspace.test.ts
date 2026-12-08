@@ -34,6 +34,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./registry/base/ui/pickers/time/*",
       "./registry/base/ui/pickers/datetime/*",
       "./registry/base/ui/navigation/*",
+      "./registry/base/ui/navigation/navbar/*",
     ])
 
     const uiAlias = ALIAS_ROOTS.find(
@@ -78,6 +79,9 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     )
     expect(
       resolveChunk("registry/base/lib/navigation/bar-axis-engine.ts"),
+    ).toBe("registry-navigation")
+    expect(
+      resolveChunk("registry/base/ui/navigation/navbar/navbar-backdrop.ts"),
     ).toBe("registry-navigation")
   })
 

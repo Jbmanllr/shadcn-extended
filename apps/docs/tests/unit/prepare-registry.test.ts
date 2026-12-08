@@ -331,7 +331,7 @@ describe("prepare-registry single-pass orchestrator", () => {
               content: "export const axis = 1\n",
             },
             {
-              path: "registry/base/ui/navigation/navbar.tsx",
+              path: "registry/base/ui/navigation/navbar/navbar.tsx",
               type: "registry:ui",
               target: "@ui/navbar.tsx",
               content: "export function Navbar() { return null }\n",
@@ -519,7 +519,7 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(navbarEntry).toMatchObject({
       name: "navbar",
       primaryCategory: "navigation",
-      entryFilePath: "registry/base/ui/navigation/navbar.tsx",
+      entryFilePath: "registry/base/ui/navigation/navbar/navbar.tsx",
       adaptation: "breakpoint",
       usesInputCapability: false,
       demoName: "navbar-demo",
@@ -580,7 +580,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
           files: [
             {
-              path: "registry/base/ui/navigation/navbar.tsx",
+              path: "registry/base/ui/navigation/navbar/navbar.tsx",
               type: "registry:ui",
               content: "export function Navbar() { return null }\n",
             },

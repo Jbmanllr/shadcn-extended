@@ -465,6 +465,19 @@ describe(
         ),
       ).toEqual(["react"])
 
+      expect(INTERNAL_UI_ITEMS.has("nav-indicator-classes")).toBe(true)
+
+      const indicatorClassesGraph = resolveTransitiveRegistryGraph(
+        "nav-indicator-classes",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(indicatorClassesGraph.found).toBe(true)
+      expect(Array.from(indicatorClassesGraph.registryDependencies)).toEqual([])
+      expect(Array.from(indicatorClassesGraph.transitiveDependencies)).toEqual(
+        [],
+      )
+
       const navMenuGraph = resolveTransitiveRegistryGraph(
         "responsive-navigation-menu",
         itemsByName,
@@ -477,6 +490,9 @@ describe(
       expect(navMenuGraph.registryDependencies.has("use-nav-indicator")).toBe(
         true,
       )
+      expect(
+        navMenuGraph.registryDependencies.has("nav-indicator-classes"),
+      ).toBe(true)
       expect(navMenuGraph.registryDependencies.has("navbar")).toBe(false)
       expect(navMenuGraph.registryDependencies.has("use-scroll-state")).toBe(
         false,
@@ -507,7 +523,7 @@ describe(
           ],
           files: [
             {
-              path: "registry/base/ui/navigation/navbar.tsx",
+              path: "registry/base/ui/navigation/navbar/navbar.tsx",
               content: [
                 'import { useRender } from "@base-ui/react/use-render"',
                 'import { cn } from "cn"',
@@ -611,6 +627,16 @@ describe(
           files: [],
         },
         {
+          name: "nav-indicator-classes",
+          type: "registry:ui",
+          dependencies: ["react", "cn", "@base-ui/react"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-nav-indicator",
+            "Jbmanllr/shadcn-extended/navbar",
+          ],
+          files: [],
+        },
+        {
           name: "sample-ui",
           type: "registry:ui",
           dependencies: [],
@@ -639,6 +665,11 @@ describe(
         ["use-nav-indicator", "@base-ui/react"],
         ["use-nav-indicator", "cn"],
         ["use-nav-indicator", "motion"],
+        ["nav-indicator-classes", "use-nav-indicator"],
+        ["nav-indicator-classes", "navbar"],
+        ["nav-indicator-classes", "react"],
+        ["nav-indicator-classes", "cn"],
+        ["nav-indicator-classes", "@base-ui/react"],
         ["responsive-navigation-menu", "use-input-capability"],
         ["responsive-navigation-menu", "responsive-action-sheet"],
         ["responsive-navigation-menu", "navbar"],
@@ -682,6 +713,7 @@ describe(
         "use-scroll-state",
         "bar-retraction-lock-context",
         "use-nav-indicator",
+        "nav-indicator-classes",
       ]) {
         expect(actionBarGraph.registryDependencies.has(forbidden)).toBe(false)
       }
@@ -714,6 +746,7 @@ describe(
             "Jbmanllr/shadcn-extended/use-scroll-state",
             "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
             "Jbmanllr/shadcn-extended/use-nav-indicator",
+            "Jbmanllr/shadcn-extended/nav-indicator-classes",
           ],
           files: [],
         },
@@ -731,6 +764,7 @@ describe(
         ["responsive-action-bar", "use-scroll-state"],
         ["responsive-action-bar", "bar-retraction-lock-context"],
         ["responsive-action-bar", "use-nav-indicator"],
+        ["responsive-action-bar", "nav-indicator-classes"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
@@ -747,6 +781,9 @@ describe(
         ROOT_DIR,
       )
       expect(navbarGraph.found).toBe(true)
+      expect(
+        navbarGraph.registryDependencies.has("nav-indicator-classes"),
+      ).toBe(true)
       for (const forbidden of [
         "drawer",
         "sheet",
