@@ -149,6 +149,10 @@ function ComponentCardView({
       data-component-card={item.name}
       data-source={item.source}
       data-family={item.family}
+      style={{
+        contentVisibility: "auto",
+        containIntrinsicSize: "auto 290px",
+      }}
       className={cn(
         "group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:shadow-xs",
         className,
@@ -156,7 +160,10 @@ function ComponentCardView({
     >
       <LiveVignette name={item.name} />
 
-      <div className="flex items-start justify-between gap-2.5 p-3.5">
+      <div
+        data-docs-host-chrome="true"
+        className="flex items-start justify-between gap-2.5 p-3.5"
+      >
         <div className="min-w-0 flex-1">
           <Link
             to={primaryHref}

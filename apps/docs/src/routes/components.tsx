@@ -412,8 +412,11 @@ export default function ComponentsCatalogPage() {
           </Link>
         </div>
 
-        {/* Multi-tier filter bar (locked min-heights keep style swaps CLS = 0) */}
-        <div className="flex flex-col gap-3 border-b border-border py-4">
+        {/* Multi-tier filter bar (host-chrome dimensions stay invariant across 5-style swaps for CLS = 0) */}
+        <div
+          data-docs-host-chrome="true"
+          className="flex flex-col gap-3 border-b border-border py-4"
+        >
           {/* Row 1: Source filter (All / Extended / Stock) + Search + Saved */}
           <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
             <ToggleGroup
@@ -640,7 +643,10 @@ export default function ComponentsCatalogPage() {
               )}
             </div>
 
-            <div aria-live="polite" className="text-xs text-muted-foreground">
+            <div
+              aria-live="polite"
+              className="min-w-44 text-right text-xs text-muted-foreground tabular-nums"
+            >
               Showing{" "}
               <strong className="font-semibold text-foreground">
                 {filteredComponents.length}

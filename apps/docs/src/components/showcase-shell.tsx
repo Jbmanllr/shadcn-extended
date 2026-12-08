@@ -115,7 +115,10 @@ export function ShowcaseShell({
       >
         <NavbarLayout>
           <Navbar className="px-3 pt-2 sm:px-6">
-            <NavbarContent className="docs-preview-surface px-3 sm:px-4">
+            <NavbarContent
+              data-docs-host-chrome="true"
+              className="docs-preview-surface px-3 sm:px-4"
+            >
               <NavbarBrand>
                 <Link
                   to="/"

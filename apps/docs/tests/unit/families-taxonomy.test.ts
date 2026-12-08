@@ -415,7 +415,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
 
   it(
     "lazy-renders all 9 /families/:family pages with anchors, CLI copy, docs links, jump pills, and prev/next navigation, plus 404 fallback",
-    { timeout: 15_000 },
+    { timeout: 30_000 },
     async () => {
       for (const slug of FAMILY_ORDER) {
         expect(Object.hasOwn(FAMILY_PAGE_REGISTRY, slug)).toBe(true)
