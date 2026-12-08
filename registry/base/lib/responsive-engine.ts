@@ -632,7 +632,7 @@ function normalizeEntryForCompilation(
   if (field === "defaultResponsive" && raw === "native") {
     return { surface: nativeSurface, edge: undefined }
   }
-  if (raw === nativeSurface) {
+  if (field === "responsive" && raw === nativeSurface) {
     return { surface: nativeSurface, edge: undefined }
   }
   const adapted = parseAdaptedSurfaceLiteral(raw)

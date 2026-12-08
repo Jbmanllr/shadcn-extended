@@ -21,6 +21,8 @@ import {
 import {
   DrilldownProvider,
   useDrilldownController,
+  useOptionalDrilldownHost,
+  useOptionalDrilldownStore,
 } from "@/components/ui/responsive-drilldown"
 import {
   ResponsiveDropdownMenu,
@@ -735,11 +737,61 @@ describe("ActionSheet hardening (browser)", () => {
       await controlledView.unmount()
     }
 
-    // 3. Standalone ActionSheetSurfaceContent surface="sheet" without ResponsiveMenuProvider
+    // 3. Flat & standalone ActionSheetSurfaceContent surface="sheet" without ResponsiveMenuProvider:
+    // mounts passively with DrilldownHostContext and null store when no submenu is present,
+    // and lazily allocates the store once an ActionSheetSub mounts.
+    function SheetHostProbe() {
+      const host = useOptionalDrilldownHost()
+      const store = useOptionalDrilldownStore()
+      return (
+        <output
+          data-testid="sheet-host-probe"
+          data-has-host={String(host !== null)}
+          data-has-store={String(store !== null)}
+        />
+      )
+    }
+
+    const passiveFlatView = await render(
+      <StrictMode>
+        <Sheet open>
+          <ActionSheetSurfaceContent surface="sheet">
+            <SheetHostProbe />
+            <ActionSheetItem>Flat Sheet Item</ActionSheetItem>
+          </ActionSheetSurfaceContent>
+        </Sheet>
+      </StrictMode>,
+    )
+    try {
+      await expect
+        .element(page.getByRole("menuitem", { name: "Flat Sheet Item" }))
+        .toBeVisible()
+      const probe = document.querySelector<HTMLElement>(
+        '[data-testid="sheet-host-probe"]',
+      )!
+      const drilldown = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown"]',
+      )!
+      const rootPanel = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown-root"]',
+      )!
+      const slotPanel = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown-slot"]',
+      )!
+      expect(probe.dataset.hasHost).toBe("true")
+      expect(probe.dataset.hasStore).toBe("false")
+      expect(drilldown.dataset.depth).toBe("0")
+      expect(rootPanel.hidden).toBe(false)
+      expect(slotPanel.hidden).toBe(true)
+    } finally {
+      await passiveFlatView.unmount()
+    }
+
     const standaloneView = await render(
       <StrictMode>
         <Sheet open>
           <ActionSheetSurfaceContent surface="sheet">
+            <SheetHostProbe />
             <ActionSheetItem>Standalone Root</ActionSheetItem>
             <ActionSheetSub id="standalone-more" title="More">
               <ActionSheetSubTrigger>More</ActionSheetSubTrigger>
@@ -755,6 +807,11 @@ describe("ActionSheet hardening (browser)", () => {
       await expect
         .element(page.getByRole("menuitem", { name: "Standalone Root" }))
         .toBeVisible()
+      const standaloneProbe = document.querySelector<HTMLElement>(
+        '[data-testid="sheet-host-probe"]',
+      )!
+      expect(standaloneProbe.dataset.hasHost).toBe("true")
+      expect(standaloneProbe.dataset.hasStore).toBe("true")
       await page.getByRole("menuitem", { name: "More" }).click()
       await expect
         .element(page.getByRole("menuitem", { name: "Export" }))

@@ -1074,6 +1074,54 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     compileResponsiveTable(undefined, "dropdown", badSurfaceConfig)
     expect(warnSpy).toHaveBeenCalledTimes(3)
   })
+
+  it("rejects component-specific Native Surface literals in defaultResponsive consistently across components with one deduplicated warning while keeping bare drawer/sheet valid", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const fallbackDrawer = {
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    }
+
+    const componentSpecificDefaultConfig: ResponsiveConfig = {
+      ...responsiveConfig,
+      defaultResponsive: {
+        md: "dialog" as unknown as "native",
+      },
+    }
+
+    const dialogCompiled = compileResponsiveTable(
+      undefined,
+      "dialog",
+      componentSpecificDefaultConfig,
+    )
+    const popoverCompiled = compileResponsiveTable(
+      undefined,
+      "popover",
+      componentSpecificDefaultConfig,
+    )
+
+    expect(dialogCompiled.table.md).toEqual(fallbackDrawer)
+    expect(popoverCompiled.table.md).toEqual(fallbackDrawer)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("defaultResponsive")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain('"dialog"')
+
+    // Bare "drawer" and "sheet" remain valid in defaultResponsive even when nativeSurface is "sheet"
+    const adaptedDefaultConfig: ResponsiveConfig = {
+      ...responsiveConfig,
+      defaultResponsive: { base: "drawer", sm: "sheet", md: "native" },
+    }
+    const sheetCompiled = compileResponsiveTable(
+      undefined,
+      "sheet",
+      adaptedDefaultConfig,
+    )
+    expect(sheetCompiled.table.base).toEqual(fallbackDrawer)
+    expect(sheetCompiled.table.sm).toEqual({ surface: "sheet", edge: "right" })
+    expect(sheetCompiled.table.md).toEqual({ surface: "sheet", edge: "right" })
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdaptedSurfaceVariant, and getResolvedSurfaceEdge", () => {

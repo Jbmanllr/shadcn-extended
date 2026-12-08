@@ -89,19 +89,13 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { SheetTrigger } from "@/components/ui/sheet"
 import { useRequiredContext } from "@/lib/react-utils"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   getResolvedSurfaceEdge,
-  type AdaptedSurfaceWithEdge,
   type Breakpoint,
-  type DefaultResponsiveInput,
-  type EdgeDirection,
   type ResponsiveInput,
   type ResponsiveModalProp,
-  type ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
 import {
-  type ResponsiveActionBarSurface,
   normalizeActionBarDrawerSnapConfig,
   useResponsiveActionBarConfig,
   useResponsiveActionBarActions,
@@ -162,87 +156,6 @@ export type ResponsiveActionBarOverflowPositioningProps = Pick<
 
 const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
   "relative after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-[''] data-[bar-surface=drawer]:after:content-[''] data-[bar-surface=sheet]:after:content-['']"
-
-/**
- * Propagates the outer `ResponsiveActionBar` Drawer edge into a nested
- * Overflow `responsive` input whenever the Overflow resolves to bare `"drawer"`
- * (without an explicit `"drawer-<edge>"`), preserving Base UI nested Drawer
- * stacking while letting explicit `"drawer-<edge>"` literals override it.
- * Translates `"native"` to `"dropdown"` strictly for inherited `defaultResponsive`.
- */
-function applyInheritedDrawerEdge(
-  responsive:
-    ResponsiveInput<ResponsiveActionBarOverflowSurface, string> | undefined,
-  defaultResponsive: DefaultResponsiveInput<string>,
-  outerSurface: ResponsiveActionBarSurface,
-  outerEdge: EdgeDirection | undefined,
-): ResponsiveInput<ResponsiveActionBarOverflowSurface, string> | undefined {
-  if (outerSurface !== "drawer" || outerEdge === undefined) {
-    return responsive
-  }
-  const inheritedDrawer: AdaptedSurfaceWithEdge = `drawer-${outerEdge}`
-
-  if (responsive === undefined) {
-    if (typeof defaultResponsive === "string") {
-      if (defaultResponsive === "base") {
-        return undefined
-      }
-      return {
-        base: inheritedDrawer,
-        [defaultResponsive]: "dropdown",
-      }
-    }
-    if (defaultResponsive == null || typeof defaultResponsive !== "object") {
-      return undefined
-    }
-    const nextMap: Record<
-      string,
-      ResponsiveSurfaceSpec<ResponsiveActionBarOverflowSurface>
-    > = defaultResponsive.base === undefined ? { base: inheritedDrawer } : {}
-
-    for (const [tier, entry] of Object.entries(defaultResponsive)) {
-      if (entry === undefined) {
-        continue
-      }
-      if (entry === "native") {
-        nextMap[tier] = "dropdown"
-      } else if (entry === "drawer") {
-        nextMap[tier] = inheritedDrawer
-      } else {
-        nextMap[tier] = entry
-      }
-    }
-
-    return nextMap
-  }
-
-  if (typeof responsive === "string") {
-    if (responsive === "base") {
-      return responsive
-    }
-    return {
-      base: inheritedDrawer,
-      [responsive]: "dropdown",
-    }
-  }
-  if (responsive == null || typeof responsive !== "object") {
-    return responsive
-  }
-
-  const nextMap: Record<
-    string,
-    ResponsiveSurfaceSpec<ResponsiveActionBarOverflowSurface>
-  > = responsive.base === undefined ? { base: inheritedDrawer } : {}
-
-  for (const [tier, entry] of Object.entries(responsive)) {
-    if (entry === undefined) {
-      continue
-    }
-    nextMap[tier] = entry === "drawer" ? inheritedDrawer : entry
-  }
-
-  return nextMap
-}
 
 const ResponsiveActionBarOverflowDisabledContext = /*#__PURE__*/ createContext<
   boolean | null
@@ -313,26 +226,9 @@ export function ResponsiveActionBarOverflow<
   children,
 }: ResponsiveActionBarOverflowProps<TBreakpoint>) {
   const overflowId = useId()
-  const config = useResponsiveConfig()
   const actionBarConfig = useResponsiveActionBarConfig()
   const { setOverflowOpen } = useResponsiveActionBarActions()
   const drilldownController = useDrilldownController()
-
-  const effectiveResponsive = useMemo(
-    () =>
-      applyInheritedDrawerEdge(
-        responsive,
-        config.defaultResponsive,
-        actionBarConfig.surface,
-        actionBarConfig.edge,
-      ),
-    [
-      actionBarConfig.edge,
-      actionBarConfig.surface,
-      config.defaultResponsive,
-      responsive,
-    ],
-  )
 
   const normalizedDrawerSnapConfig = useMemo(
     () => normalizeActionBarDrawerSnapConfig(drawerProps),
@@ -341,14 +237,21 @@ export function ResponsiveActionBarOverflow<
 
   const effectiveDisabled = disabled || actionBarConfig.disabled
 
+  // Inherit the outer Drawer edge for bare "drawer" / fallback resolutions while
+  // letting explicit "drawer-<edge>" literals override it and keeping
+  // defaultResponsive validation on its single deduplicated path.
+  const inheritedDrawerEdge =
+    actionBarConfig.surface === "drawer" ? actionBarConfig.edge : undefined
+
   const controller = useResponsiveOverlayController<
     ResponsiveActionBarOverflowSurface,
     ResponsiveActionBarOverflowChangeEventDetails,
     unknown,
     string
   >({
-    responsive: effectiveResponsive,
+    responsive,
     nativeSurface: "dropdown",
+    defaultDrawerEdge: inheritedDrawerEdge,
     open,
     defaultOpen,
     onOpenChange,

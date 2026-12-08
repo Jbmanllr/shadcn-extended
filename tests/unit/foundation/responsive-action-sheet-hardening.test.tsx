@@ -25,7 +25,6 @@ import {
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
-  ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveAdaptedMenuRoot,
   ResponsiveMenuProvider,
@@ -68,7 +67,6 @@ import {
   createDrilldownHostAdapter,
   createDrilldownStore,
   useOptionalDrilldownHost,
-  useOptionalDrilldownStore,
   type DrilldownHost,
 } from "@/components/ui/responsive-drilldown"
 import {
@@ -766,48 +764,8 @@ describe("ActionSheet hardening (unit)", () => {
     expect(adapter.binding.getDepth()).toBe(0)
   })
 
-  it("mounts ActionSheetSurfaceContent Sheet branch passively with DrilldownHostContext, treats passive host as Sheet on standalone ActionSheetSub Render 1, and relocates ResponsiveAdaptedMenuRoot to core", () => {
+  it("treats passive DrilldownHost as Sheet on standalone ActionSheetSub Render 1 and relocates ResponsiveAdaptedMenuRoot to core", () => {
     expect(CoreResponsiveAdaptedMenuRoot).toBe(ResponsiveAdaptedMenuRoot)
-
-    function SheetHostProbe() {
-      const host = useOptionalDrilldownHost()
-      const store = useOptionalDrilldownStore()
-      return (
-        <output
-          data-has-host={String(host !== null)}
-          data-has-store={String(store !== null)}
-        />
-      )
-    }
-
-    function InlineSheetSurfaceContent(
-      props: React.ComponentProps<typeof ActionSheetSurfaceContent>,
-    ) {
-      const slotsProvider = ActionSheetSurfaceContent(props) as {
-        readonly props?: {
-          readonly children?: {
-            readonly props?: {
-              readonly children?: React.ReactNode
-            }
-          }
-        }
-      }
-      return slotsProvider.props?.children?.props?.children ?? null
-    }
-
-    const passiveSheetHtml = renderToString(
-      <InlineSheetSurfaceContent surface="sheet" open>
-        <SheetHostProbe />
-        <ActionSheetItem>Flat item</ActionSheetItem>
-      </InlineSheetSurfaceContent>,
-    )
-
-    expect(passiveSheetHtml).toContain('data-has-host="true"')
-    expect(passiveSheetHtml).toContain('data-has-store="false"')
-    expect(passiveSheetHtml).toContain('data-slot="drilldown"')
-    expect(passiveSheetHtml).toContain('data-depth="0"')
-    expect(passiveSheetHtml).toContain('data-slot="drilldown-root"')
-    expect(passiveSheetHtml).toContain('data-slot="drilldown-slot"')
 
     // Standalone ActionSheetSub without ResponsiveMenuProvider detects Sheet on Render 1 when a passive DrilldownHost is present
     const fakeHost: DrilldownHost = {

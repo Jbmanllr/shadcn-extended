@@ -51,7 +51,10 @@ import {
   type ResponsiveOverlayContextValue,
   type ResponsiveOverlayPrimitiveActions,
 } from "@/components/ui/responsive-overlay"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  ResponsiveProvider,
+  type ResponsiveProviderProps,
+} from "@/components/ui/responsive-provider"
 
 describe("ResponsiveActionBar SSR", () => {
   it("renders default bar Surface deterministically on SSR and composes stock Badge & Input", () => {
@@ -525,6 +528,91 @@ describe("ResponsiveActionBar SSR", () => {
       expect(warnSpy).toHaveBeenCalledTimes(1)
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[shadcn-extended]")
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("native")
+
+      // 5. Inherited invalid defaultResponsive map inside an outer Drawer must emit strictly 1 deduplicated warning under defaultResponsive (never re-warn under responsive)
+      warnSpy.mockClear()
+      const invalidDefaultMapHtml = renderToString(
+        <ResponsiveProvider
+          ssrBreakpoint="sm"
+          defaultResponsive={
+            {
+              base: "drawer",
+              sm: "bogus-f3",
+              md: "native",
+            } as unknown as ResponsiveProviderProps["defaultResponsive"]
+          }
+        >
+          <ResponsiveActionBar
+            open
+            responsive={{
+              base: "drawer-top",
+              sm: "drawer-top",
+              md: "drawer-top",
+            }}
+          >
+            <ResponsiveActionBarOverflow>
+              <OverflowEdgeProbe />
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(invalidDefaultMapHtml).toContain(
+        'data-overflow-surface="drawer" data-overflow-edge="top"',
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("defaultResponsive")
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("bogus-f3")
+
+      // 6. Inherited invalid defaultResponsive shorthand inside an outer Drawer must also emit strictly 1 deduplicated warning under defaultResponsive
+      warnSpy.mockClear()
+      const invalidDefaultShorthandHtml = renderToString(
+        <ResponsiveProvider
+          ssrBreakpoint="base"
+          defaultResponsive={
+            "bogus-bp" as unknown as ResponsiveProviderProps["defaultResponsive"]
+          }
+        >
+          <ResponsiveActionBar open responsive={{ base: "drawer-top" }}>
+            <ResponsiveActionBarOverflow>
+              <OverflowEdgeProbe />
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(invalidDefaultShorthandHtml).toContain(
+        'data-overflow-surface="drawer" data-overflow-edge="top"',
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("defaultResponsive")
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("bogus-bp")
+
+      // 7. Explicit invalid component responsive entry still warns under `responsive`, and bare "sheet" keeps Sheet's own default edge ("right") without inheriting Drawer edge
+      warnSpy.mockClear()
+      const explicitInvalidAndSheetHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="sm">
+          <ResponsiveActionBar
+            open
+            responsive={{ base: "drawer-top", sm: "drawer-top" }}
+          >
+            <ResponsiveActionBarOverflow
+              responsive={
+                {
+                  base: "sheet",
+                  sm: "bogus-f3-explicit",
+                } as unknown as ResponsiveActionBarOverflowProps["responsive"]
+              }
+            >
+              <OverflowEdgeProbe />
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(explicitInvalidAndSheetHtml).toContain(
+        'data-overflow-surface="sheet" data-overflow-edge="right"',
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("`responsive`")
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("bogus-f3-explicit")
     } finally {
       warnSpy.mockRestore()
     }

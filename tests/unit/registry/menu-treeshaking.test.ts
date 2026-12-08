@@ -367,7 +367,7 @@ const FLAT_MENU_FORBIDDEN_SYMBOLS = [
   "action-sheet-shortcut",
   "drilldown-sub-header",
   "drilldown-sub-title",
-  "NO_CONTROLLED_PROJECTION",
+  '[role="heading"][aria-level="1"]',
 ] as const
 
 const ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS = [
@@ -462,7 +462,23 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       }
     }
 
-    // Anti-vacuous positive checks on full fixtures so module regexes cannot drift silently
+    // Anti-vacuous positive checks on full fixtures so module regexes and forbidden symbol lists cannot drift silently
+    for (const symbol of FLAT_MENU_FORBIDDEN_SYMBOLS) {
+      expect(
+        dropdownFull.code,
+        `dropdown-full: forbidden flat-menu symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
+      ).toContain(symbol)
+      expect(
+        actionBarFullOverflow.code,
+        `action-bar-full-overflow: forbidden flat-menu symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
+      ).toContain(symbol)
+    }
+    for (const symbol of ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS) {
+      expect(
+        actionBarFullOverflow.code,
+        `action-bar-full-overflow: forbidden no-overflow symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
+      ).toContain(symbol)
+    }
     expect(
       findActiveModulesMatching(dropdownFull, BASE_UI_SEPARATOR_RE).length,
     ).toBeGreaterThan(0)
