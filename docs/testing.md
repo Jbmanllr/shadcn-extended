@@ -6,8 +6,10 @@ Canonical test tiers, role gates, CI policy, and visual verification rules for `
 
 - **T0 (edit loop):** run targeted unit tests (`pnpm vitest run --project unit <path>`) and `pnpm typecheck` (~1.5 s) before running full `pnpm check:t1` after signature or API edits.
 - **T1 (`pnpm check:t1`):** fast local gate covering formatting, linting, architecture invariants, typecheck, registry validation/invariants, and unit tests. Run `pnpm registry:sync` first whenever files or manifests under `registry/base/` change.
-- **T2 (`pnpm check:t2`):** heavy ready gate adding Playwright/axe browser tests, registry build, CLI install verification, and Vite app build.
+- **T2 (`pnpm check:t2`):** heavy ready gate adding Playwright/axe browser tests, registry build, and CLI install verification.
 - **T3 (`pnpm check:t3`):** multi-style gate adding multi-style CLI install verification (`pnpm verify:cli:multi-style`).
+- **Docs T1 (`pnpm docs:check:t1`):** fast gate for `@shadcn-extended/docs` covering formatting, ESLint, `deslop`, typecheck, offline `sync:styles --check`, registry/doc parity tests, and docs unit tests.
+- **Docs T2 (`pnpm docs:check:t2`):** heavy docs gate adding full static build (`apps/docs/build`), static artifact audit, `wrangler dev` Playwright/axe E2E (`test:e2e`), and live `react-router dev` regression smoke (`test:e2e:dev`).
 
 ## Role gates
 
@@ -27,7 +29,7 @@ If the Chromium or WebKit preflight fails locally, install the missing browser o
 
 ## Visual verification hygiene
 
-- **Clean dev server:** use `pnpm dev:clean` to clear cached outputs (`dist`, `public/r`, `node_modules/.vite`, `.vitest`) and start a fresh local dev app.
+- **Clean dev server:** use `pnpm dev:clean` to clear cached outputs (`dist`, `public/r`, `node_modules/.vite`, `.vitest`, and `apps/docs/{build,.react-router,.source,.cache,src/.generated,public/r,public/registry.json}`) and start a fresh `@shadcn-extended/docs` dev server.
 - **Isolated browser smokes:** run autonomous visual checks in an isolated headless browser (e.g., headless `agent-browser` saving temporary screenshots to a scratch folder). Never hijack or interact with the user's open browser preview tab.
 - **Computed-CSS regression helpers:** assert layout and painted-style invariants in browser tests with the shared helpers in `tests/setup/browser-helpers.ts`:
   - `expectFocusRingUnclipped` — verifies focus rings have horizontal and vertical clearance inside the nearest `overflow-y: auto|scroll` ancestor.

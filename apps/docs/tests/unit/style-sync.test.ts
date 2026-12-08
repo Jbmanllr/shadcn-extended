@@ -13,6 +13,7 @@ import {
 } from "../../scripts/sync-styles.mjs"
 import { buildAntiFoucBootScript } from "../../src/lib/boot-script"
 import {
+  applyDocsScopeToDocument,
   applySidebarVariantToDocument,
   applyStyleAttributesToDocument,
   normalizeSidebarVariant,
@@ -464,12 +465,25 @@ describe("style and theme URL/storage resolution", () => {
     expect(previewReplace).not.toHaveBeenCalled()
   })
 
-  it("resolves host vs root scope for docs, preview, and playground routes", () => {
+  it("resolves host vs root scope for docs, preview, and playground routes and updates scope without clobbering active style", () => {
     expect(resolveDocsScope("/")).toBe("host")
     expect(resolveDocsScope("/docs/components/responsive-dialog")).toBe("host")
     expect(resolveDocsScope("/components")).toBe("host")
     expect(resolveDocsScope("/preview/responsive-dialog-demo")).toBe("root")
     expect(resolveDocsScope("/playgrounds/navbar")).toBe("root")
+
+    const dom = createMockDom("/playgrounds/navbar")
+    applyStyleAttributesToDocument("vega", { doc: dom.doc, scope: "host" })
+    applyDocsScopeToDocument("/playgrounds/navbar", { doc: dom.doc })
+    expect(dom.documentElement.getAttribute("data-docs-scope")).toBe("root")
+    expect(dom.documentElement.getAttribute("data-style")).toBe("vega")
+    expect(dom.documentElement.classList.contains("style-vega")).toBe(true)
+
+    applyDocsScopeToDocument("/docs/components/responsive-dialog", {
+      doc: dom.doc,
+    })
+    expect(dom.documentElement.getAttribute("data-docs-scope")).toBe("host")
+    expect(dom.documentElement.getAttribute("data-style")).toBe("vega")
   })
 })
 

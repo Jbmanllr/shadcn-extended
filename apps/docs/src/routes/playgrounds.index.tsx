@@ -5,17 +5,11 @@ import {
   LayersIcon,
   PanelTopIcon,
 } from "lucide-react"
-import { useEffect } from "react"
 import { Link } from "react-router"
 
 import type { Route } from "./+types/playgrounds.index"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { buildPageMeta } from "../lib/seo"
-import {
-  applyStyleAttributesToDocument,
-  getActiveStyleSnapshot,
-  resolveDocsScope,
-} from "../lib/style-preference"
 
 interface PlaygroundCardSpec {
   readonly slug: string
@@ -107,17 +101,6 @@ export function meta({
 }
 
 export default function PlaygroundsIndexPage() {
-  useEffect(() => {
-    applyStyleAttributesToDocument(getActiveStyleSnapshot(), { scope: "root" })
-    return () => {
-      if (typeof window !== "undefined") {
-        applyStyleAttributesToDocument(getActiveStyleSnapshot(), {
-          scope: resolveDocsScope(window.location.pathname),
-        })
-      }
-    }
-  }, [])
-
   return (
     <ShowcaseShell
       activeNav="playgrounds"

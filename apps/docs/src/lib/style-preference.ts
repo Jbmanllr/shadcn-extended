@@ -326,6 +326,23 @@ export function syncActiveQueryParams(options: {
   return true
 }
 
+export function applyDocsScopeToDocument(
+  pathname: string,
+  options: {
+    readonly doc?: Document | undefined
+  } = {},
+): void {
+  const doc =
+    options.doc ?? (typeof document !== "undefined" ? document : undefined)
+  if (!doc) {
+    return
+  }
+  doc.documentElement.setAttribute(
+    "data-docs-scope",
+    resolveDocsScope(pathname),
+  )
+}
+
 export function applySidebarVariantToDocument(
   variant: SidebarVariant,
   options: {
@@ -703,6 +720,17 @@ export function initStylePreference(
         applyStyleAttributesToDocument(resolved.style)
       },
     })
+  } else {
+    if (resolved.sidebarVariantFromQuery) {
+      applySidebarVariantToDocument(resolved.sidebarVariant)
+    }
+    if (resolved.styleFromQuery) {
+      void swapStyleSheet(resolved.style, activeStylesheetUrls, {
+        onBeforeRemovePrevious: () => {
+          applyStyleAttributesToDocument(resolved.style)
+        },
+      })
+    }
   }
 
   const handleStorage = (event: StorageEvent) => {

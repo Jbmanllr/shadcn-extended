@@ -21,9 +21,9 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 ## Verification
 
 - After editing manifests or files under `registry/base/`, run `pnpm registry:sync` before verification — `pnpm registry:validate` and `pnpm registry:check` are read-only and fail on a stale `registry.json`.
-- When running tests, CI watches, local fallback gates on Actions billing limits, or `pnpm dev:clean`, follow [docs/testing.md](docs/testing.md) for verification tiers (T0–T3), targeted browser commands, and visual regression helpers.
-- When adding files, splitting modules, editing showcase demos, or fixing `pnpm deslop` findings, follow [docs/agents/domain.md](docs/agents/domain.md) for layer direction, structural budgets, and `dev/App.tsx` landmark/heading rules.
-- Keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`; refactor authored code rather than adding suppressions.
+- When running tests, CI watches, local fallback gates on Actions billing limits, or `pnpm dev:clean`, follow [docs/testing.md](docs/testing.md) for verification tiers (root T0–T3 and docs `pnpm docs:check:t1` / `pnpm docs:check:t2`), targeted browser commands, and visual regression helpers.
+- When adding files, splitting modules, editing showcase demos, or fixing `pnpm deslop` findings, follow [docs/agents/domain.md](docs/agents/domain.md) for layer direction, structural budgets, and shared demo landmark/heading rules.
+- Keep `.deslop-please.allow` limited to read-only stock `src/components/ui/` (and `apps/docs/.deslop-please.allow` limited to synced `apps/docs/src/styled-ui/`); refactor authored code rather than adding suppressions.
 
 ## Agent skills
 

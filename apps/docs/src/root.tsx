@@ -14,7 +14,11 @@ import type { Route } from "./+types/root"
 import "./app.css"
 import { SiteSearchDialog } from "./components/site-search"
 import { buildAntiFoucBootScript } from "./lib/boot-script"
-import { initStylePreference, isPreviewRoute } from "./lib/style-preference"
+import {
+  applyDocsScopeToDocument,
+  initStylePreference,
+  isPreviewRoute,
+} from "./lib/style-preference"
 import { LAZY_STYLE_STYLESHEET_URLS } from "./lib/style-stylesheets"
 
 const ANTI_FOUC_BOOT_SCRIPT = buildAntiFoucBootScript(
@@ -42,15 +46,19 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const previewRoute = isPreviewRoute(pathname)
+
+  useEffect(() => {
+    applyDocsScopeToDocument(pathname)
+  }, [pathname])
 
   useEffect(() => {
     if (previewRoute) {
       return
     }
     return initStylePreference({ stylesheetUrls: LAZY_STYLE_STYLESHEET_URLS })
-  }, [previewRoute])
+  }, [previewRoute, search])
 
   if (previewRoute) {
     return <Outlet />

@@ -21,7 +21,7 @@ If your output contradicts an existing ADR, surface it explicitly rather than si
 
 ## Repository layout
 
-Unidirectional registry layers: `examples/ -> ui/{overlays,menus,navigation,pickers}/ -> ui/foundation/ -> hooks/ -> lib/` (all cross-file imports under `registry/base/` use `@/*` aliases, never relative paths; `examples/` and `dev/` import public component entry points, never internal split modules).
+Unidirectional registry layers: `examples/ -> ui/{overlays,menus,navigation,pickers}/ -> ui/foundation/ -> hooks/ -> lib/` (all cross-file imports under `registry/base/` use `@/*` aliases, never relative paths; `examples/` and `apps/docs/` import public component entry points, never internal split modules).
 
 - `packages/time/` — `@shadcn-extended/time`, zero-dependency workspace package beneath the registry (`packages/time/ <- registry/base/`).
 - `registry/base/lib/` — pure utilities, state primitives, RSC-safe leaves (`lib/runtime/`), and co-located leaf store/context hooks (`keyboard-shortcut-store`, `responsive-filters-context`, `bar-retraction-lock-context`, `input-capability-context`) when strict isolation forbids pulling `hooks/`.
@@ -30,11 +30,11 @@ Unidirectional registry layers: `examples/ -> ui/{overlays,menus,navigation,pick
 - `registry/base/ui/{overlays,menus,navigation,pickers}/` — public adaptive components.
 - `registry/base/examples/` — registry demo components (top registry layer).
 - `src/components/ui/` and `src/hooks/use-mobile.ts` — stock `shadcn/ui` CLI output (read-only).
-- `dev/` — local showcase app (`dev/ -> registry/ -> src/`).
+- `apps/docs/` — `@shadcn-extended/docs`, static Fumadocs Base UI documentation site, 30-component visual catalog, `/preview/*` simulator, and `/playgrounds/*` workbenches (`apps/docs/ -> registry/ -> src/`; synced `apps/docs/src/styled-ui/` mirrors `src/components/ui/` via `sync:styles`, per [ADR-0016](../adr/0016-static-docs-site-and-multi-style-preview.md)).
 
 ## Structural budgets & showcase coupling
 
-- **`deslop-please` hard limits** (enforced on `ts` and `js`, including `tests/` and `scripts/`):
+- **`deslop-please` hard limits** (enforced on `ts` and `js`, including `tests/`, `scripts/`, and `apps/docs/`):
   - **2,000 lines/file** — plan `-core` / `-parts` / `-content` / `-controls` / `-root` / `-items` splits (or test suite splits) around ~1,500 lines.
-  - **15 members/directory (source files + subdirectories holding source files)** — keep sub-families grouped (such as `ui/pickers/{date,facets}/`, `lib/{navigation,runtime}/`, `tests/unit/foundation/runtime/`, and `tests/components/navigation/navbar/`); before adding another file to a directory near the 15-member cap, move at least two existing files into a cohesive sub-family and add matching entries to `tsconfig.json` `compilerOptions.paths` (loaded by `vite.config.ts`; consumer `@ui/`/`@lib/` manifest targets stay unchanged).
-- **Shared `dev/App.tsx` showcase page:** all shipped demos mount together under `<h1> -> <h2> (tier) -> <h3> (DemoCard)`. Keep every demo's ARIA landmark `aria-label` globally unique per role (component-scoped, e.g. `"Workspace"` rather than `"Primary"` — enforced in `tests/unit/registry/registry-docs.test.ts`), and start embedded demo headings at `<h4>` (or `render={<h4 />}`).
+  - **15 members/directory (source files + subdirectories holding source files)** — keep sub-families grouped (such as `ui/pickers/{date,facets}/`, `lib/{navigation,runtime}/`, `tests/unit/foundation/runtime/`, and `tests/components/navigation/navbar/`); before adding another file to a directory near the 15-member cap, move at least two existing files into a cohesive sub-family and add matching entries to `tsconfig.json` `compilerOptions.paths` (loaded by `scripts/lib/vite-aliases.mjs` for `vitest.config.ts` and `apps/docs/vite.config.ts`; consumer `@ui/`/`@lib/` manifest targets stay unchanged).
+- **Shared showcase smoke & docs demos:** all 30 shipped demos mount together in `tests/components/foundation/showcase-smoke.test.tsx` under `<h1> -> <h2> (tier) -> <h3> (DemoCard)` and render inside `apps/docs/` previews. Keep every demo's ARIA landmark `aria-label` globally unique per role (component-scoped, e.g. `"Workspace"` rather than `"Primary"` — enforced in `tests/unit/registry/registry-docs.test.ts`), and start embedded demo headings at `<h4>` (or `render={<h4 />}`).

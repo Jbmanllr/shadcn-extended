@@ -1,5 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react"
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
@@ -11,11 +11,6 @@ import { ShowcaseShell } from "../components/showcase-shell"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
 import { buildPageMeta } from "../lib/seo"
-import {
-  applyStyleAttributesToDocument,
-  getActiveStyleSnapshot,
-  resolveDocsScope,
-} from "../lib/style-preference"
 
 const NavbarPlayground = lazy(() =>
   import("../playgrounds/navbar-playground").then((mod) => ({
@@ -137,17 +132,6 @@ function PlaygroundLoadingFallback() {
 export default function PlaygroundSlugPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
-
-  useEffect(() => {
-    applyStyleAttributesToDocument(getActiveStyleSnapshot(), { scope: "root" })
-    return () => {
-      if (typeof window !== "undefined") {
-        applyStyleAttributesToDocument(getActiveStyleSnapshot(), {
-          scope: resolveDocsScope(window.location.pathname),
-        })
-      }
-    }
-  }, [slug])
 
   if (!isPlaygroundSlug(slug)) {
     return <NotFoundApp />
