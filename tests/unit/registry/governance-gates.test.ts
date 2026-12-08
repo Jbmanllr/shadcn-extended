@@ -1,7 +1,14 @@
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import ts from "typescript"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+import {
+  TIME_WORKSPACE_PACKAGE,
+  runDeslopPlease,
+  stageWorkspaceFreeRootTree,
+} from "../../../scripts/deslop-please.mjs"
 
 import {
   parseWithParents,
@@ -1288,5 +1295,163 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
         },
       ]),
     ).toEqual([])
+  })
+})
+
+describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () => {
+  it("stages a non-symlink workspace-free copy excluding pnpm-workspace.yaml, apps/*, and packages/* and strips package.json workspaces", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "deslop-stage-unit-"))
+    const rootDir = path.join(tmpRoot, "repo")
+    const stageDir = path.join(tmpRoot, "stage")
+
+    try {
+      fs.mkdirSync(path.join(rootDir, "registry/base/ui"), { recursive: true })
+      fs.mkdirSync(path.join(rootDir, "tests/unit"), { recursive: true })
+      fs.mkdirSync(path.join(rootDir, "apps/docs/src"), { recursive: true })
+      fs.mkdirSync(path.join(rootDir, "packages/time/src"), {
+        recursive: true,
+      })
+
+      fs.writeFileSync(
+        path.join(rootDir, "pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\n  - apps/*\n",
+      )
+      fs.writeFileSync(
+        path.join(rootDir, "package.json"),
+        JSON.stringify({
+          name: "shadcn-extended",
+          private: true,
+          workspaces: ["packages/*", "apps/*"],
+        }),
+      )
+      fs.writeFileSync(
+        path.join(rootDir, "tsconfig.json"),
+        JSON.stringify({ compilerOptions: {} }),
+      )
+      fs.writeFileSync(
+        path.join(rootDir, ".deslop-please.allow"),
+        "wide-directory src/components/ui/\n",
+      )
+      fs.writeFileSync(
+        path.join(rootDir, "registry/base/ui/sample.ts"),
+        "export const sample = 1\n",
+      )
+      fs.writeFileSync(
+        path.join(rootDir, "tests/unit/sample.test.ts"),
+        "export const testSample = 1\n",
+      )
+      fs.writeFileSync(
+        path.join(rootDir, "apps/docs/src/huge.ts"),
+        "export const huge = 1\n",
+      )
+      fs.writeFileSync(
+        path.join(rootDir, "packages/time/src/index.ts"),
+        "export const timePkg = 1\n",
+      )
+      fs.symlinkSync(
+        path.join(rootDir, "registry/base/ui/sample.ts"),
+        path.join(rootDir, "tests/unit/symlinked.ts"),
+      )
+
+      stageWorkspaceFreeRootTree(rootDir, stageDir)
+
+      expect(fs.existsSync(path.join(stageDir, "pnpm-workspace.yaml"))).toBe(
+        false,
+      )
+      expect(fs.existsSync(path.join(stageDir, "apps"))).toBe(false)
+      expect(fs.existsSync(path.join(stageDir, "packages"))).toBe(false)
+      expect(
+        fs.existsSync(path.join(stageDir, "tests/unit/symlinked.ts")),
+      ).toBe(false)
+
+      const stagedSample = path.join(stageDir, "registry/base/ui/sample.ts")
+      expect(fs.existsSync(stagedSample)).toBe(true)
+      expect(fs.lstatSync(stagedSample).isSymbolicLink()).toBe(false)
+
+      const stagedPkg = JSON.parse(
+        fs.readFileSync(path.join(stageDir, "package.json"), "utf8"),
+      ) as Record<string, unknown>
+      expect(stagedPkg).not.toHaveProperty("workspaces")
+      expect(stagedPkg.name).toBe("shadcn-extended")
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it("scans @shadcn-extended/time plus staged root tree and cleans up temp staging dir on success, failure, and thrown errors", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "deslop-run-unit-"))
+    const rootDir = path.join(tmpRoot, "repo")
+    const tmpStageBase = path.join(tmpRoot, "tmp")
+    fs.mkdirSync(path.join(rootDir, "registry/base"), { recursive: true })
+    fs.mkdirSync(tmpStageBase, { recursive: true })
+    fs.writeFileSync(
+      path.join(rootDir, ".deslop-please.allow"),
+      "wide-directory src/components/ui/\n",
+    )
+    fs.writeFileSync(
+      path.join(rootDir, "package.json"),
+      JSON.stringify({ name: "shadcn-extended" }),
+    )
+
+    try {
+      // 1. Success path cleans up temp dir and scans @shadcn-extended/time + staged root
+      const calls: Array<{
+        readonly args: readonly string[]
+        readonly cwd: string
+      }> = []
+      const okStatus = runDeslopPlease({
+        rootDir,
+        tmpDir: tmpStageBase,
+        extraArgs: ["--json"],
+        spawn: (_cmd, args, opts) => {
+          calls.push({ args, cwd: opts.cwd })
+          return { status: 0 }
+        },
+      })
+      expect(okStatus).toBe(0)
+      expect(calls).toHaveLength(2)
+      expect(calls[0]?.args).toEqual([
+        TIME_WORKSPACE_PACKAGE,
+        "--lang",
+        "ts",
+        "--lang",
+        "js",
+        "--json",
+      ])
+      expect(calls[0]?.cwd).toBe(rootDir)
+      expect(calls[1]?.cwd).not.toBe(rootDir)
+      expect(calls[1]?.args).toContain("--allow")
+      expect(calls[1]?.args).toContain("--json")
+      expect(fs.readdirSync(tmpStageBase)).toEqual([])
+
+      // 2. Non-zero staged exit cleans up temp dir
+      const failStatus = runDeslopPlease({
+        rootDir,
+        tmpDir: tmpStageBase,
+        spawn: (_cmd, args) => ({
+          status: args[0] === TIME_WORKSPACE_PACKAGE ? 0 : 1,
+        }),
+      })
+      expect(failStatus).toBe(1)
+      expect(fs.readdirSync(tmpStageBase)).toEqual([])
+
+      // 3. Thrown spawn error inside try still removes temp dir in finally
+      const spawnSpy = vi.fn((_cmd: string, args: readonly string[]) => {
+        if (args[0] === TIME_WORKSPACE_PACKAGE) {
+          return { status: 0 }
+        }
+        return { error: new Error("boom") }
+      })
+      expect(() =>
+        runDeslopPlease({
+          rootDir,
+          tmpDir: tmpStageBase,
+          spawn: spawnSpy,
+        }),
+      ).toThrow("boom")
+      expect(fs.readdirSync(tmpStageBase)).toEqual([])
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
   })
 })

@@ -280,6 +280,58 @@ const UNCONSUMED_RESULT: TypeaheadMatchResult = Object.freeze({
   query: "",
 })
 
+function matchPeriodTypeahead(
+  key: string,
+  labels: readonly string[],
+  safeIndex: number,
+  collator: Intl.Collator,
+): TypeaheadMatchResult | null {
+  if (key === " ") {
+    return null
+  }
+  const startIndex = safeIndex >= 0 ? (safeIndex + 1) % labels.length : 0
+  const matchedIndex = findCyclicalCollatorMatch(
+    labels,
+    key,
+    startIndex,
+    collator,
+  )
+  if (matchedIndex === -1) {
+    return null
+  }
+  return { matchedIndex, consumed: true, query: key }
+}
+
+function matchNumericTypeahead(
+  digit: string,
+  prevBuffer: string,
+  labels: readonly string[],
+): { readonly result: TypeaheadMatchResult; readonly nextBuffer: string } {
+  const candidateQuery = prevBuffer.length === 1 ? prevBuffer + digit : digit
+  const directIdx = findNumericMatchIndex(labels, candidateQuery)
+  if (directIdx !== -1) {
+    return {
+      result: {
+        matchedIndex: directIdx,
+        consumed: true,
+        query: candidateQuery,
+      },
+      nextBuffer: candidateQuery,
+    }
+  }
+  if (candidateQuery.length > 1) {
+    const fallbackIdx = findNumericMatchIndex(labels, digit)
+    return {
+      result: { matchedIndex: fallbackIdx, consumed: true, query: digit },
+      nextBuffer: digit,
+    }
+  }
+  return {
+    result: { matchedIndex: -1, consumed: true, query: digit },
+    nextBuffer: digit,
+  }
+}
+
 /**
  * Creates a stateful typeahead matcher supporting:
  * - `"text"`: delegates to `createTextTypeaheadMatcher` (`roving-core`).
@@ -341,48 +393,27 @@ export function createTypeaheadMatcher(
     const safeIndex = normalizeIndex(currentIndex, labels.length)
 
     if (mode === "period") {
-      if (key === " ") {
-        return UNCONSUMED_RESULT
-      }
-      const startIndex = safeIndex >= 0 ? (safeIndex + 1) % labels.length : 0
-      const matchedIndex = findCyclicalCollatorMatch(
-        labels,
-        key,
-        startIndex,
-        collator,
-      )
-      if (matchedIndex === -1) {
+      const periodMatch = matchPeriodTypeahead(key, labels, safeIndex, collator)
+      if (periodMatch === null) {
         return UNCONSUMED_RESULT
       }
       buffer = key
       lastTimestamp = timestamp
-      return { matchedIndex, consumed: true, query: key }
+      return periodMatch
     }
 
     const digit = normalizeAsciiDigit(key)
     if (digit === null) {
       return UNCONSUMED_RESULT
     }
-    const candidateQuery = prevBuffer.length === 1 ? prevBuffer + digit : digit
-    const directIdx = findNumericMatchIndex(labels, candidateQuery)
-    if (directIdx !== -1) {
-      buffer = candidateQuery
-      lastTimestamp = timestamp
-      return {
-        matchedIndex: directIdx,
-        consumed: true,
-        query: candidateQuery,
-      }
-    }
-    if (candidateQuery.length > 1) {
-      const fallbackIdx = findNumericMatchIndex(labels, digit)
-      buffer = digit
-      lastTimestamp = timestamp
-      return { matchedIndex: fallbackIdx, consumed: true, query: digit }
-    }
-    buffer = digit
+    const { result, nextBuffer } = matchNumericTypeahead(
+      digit,
+      prevBuffer,
+      labels,
+    )
+    buffer = nextBuffer
     lastTimestamp = timestamp
-    return { matchedIndex: -1, consumed: true, query: digit }
+    return result
   }
 
   return {
@@ -795,6 +826,82 @@ interface MeasuredCenteredScrollWrite {
   readonly overflowEnd: boolean
 }
 
+function measureCenteredScrollWrite(
+  container: BatchedScrollContainerLike,
+  task: PendingCenteredScrollTask,
+): MeasuredCenteredScrollWrite | null {
+  if ("isConnected" in container && container.isConnected === false) {
+    return null
+  }
+  const target = task.getTarget?.() ?? null
+  const scrollHeight = container.scrollHeight
+  const clientHeight = container.clientHeight
+  const currentScrollTop = container.scrollTop
+  const canScroll = scrollHeight > clientHeight
+  let nextScrollTop: number | null = null
+  if (target !== null && (!task.onlyIfScrollable || canScroll)) {
+    nextScrollTop = computeCenterScrollTop(
+      { scrollHeight, clientHeight },
+      {
+        offsetTop: target.offsetTop ?? 0,
+        offsetHeight: target.offsetHeight ?? 0,
+      },
+    )
+  }
+  const safeThreshold =
+    Number.isFinite(task.overflowThreshold) && task.overflowThreshold >= 0
+      ? task.overflowThreshold
+      : 1
+  const maxScroll = scrollHeight - clientHeight
+  const hasOverflow = maxScroll > safeThreshold
+  const effectiveScrollTop = nextScrollTop ?? currentScrollTop
+  return {
+    container,
+    nextScrollTop,
+    syncOverflow: task.syncOverflow,
+    overflowStart: hasOverflow && effectiveScrollTop > safeThreshold,
+    overflowEnd: hasOverflow && effectiveScrollTop < maxScroll - safeThreshold,
+  }
+}
+
+function applyCenteredScrollWrite(write: MeasuredCenteredScrollWrite): void {
+  if (
+    write.nextScrollTop !== null &&
+    typeof write.container.scrollTo === "function"
+  ) {
+    write.container.scrollTo({ top: write.nextScrollTop, behavior: "auto" })
+  }
+  if (write.syncOverflow) {
+    setPresenceAttribute(
+      write.container,
+      "data-overflow-start",
+      write.overflowStart,
+    )
+    setPresenceAttribute(
+      write.container,
+      "data-overflow-end",
+      write.overflowEnd,
+    )
+  }
+}
+
+function mergePendingCenteredScrollTask(
+  existing: PendingCenteredScrollTask | undefined,
+  options: ScheduleCenteredScrollOptions | undefined,
+): PendingCenteredScrollTask {
+  return {
+    getTarget: options?.getTarget ?? existing?.getTarget,
+    onlyIfScrollable:
+      options?.getTarget !== undefined
+        ? options.onlyIfScrollable === true
+        : (existing?.onlyIfScrollable ?? options?.onlyIfScrollable === true),
+    syncOverflow:
+      options?.syncOverflow !== false || existing?.syncOverflow === true,
+    overflowThreshold:
+      options?.overflowThreshold ?? existing?.overflowThreshold ?? 1,
+  }
+}
+
 /**
  * Creates a two-phase read-then-write scroll-centering batcher that groups all
  * pending initial geometry reads across sibling columns, lists, and slots into
@@ -819,61 +926,15 @@ export function createCenteredScrollBatcher(): CenteredScrollBatcher {
     // Phase 1: measure all pending containers and targets with zero DOM writes
     const writes: MeasuredCenteredScrollWrite[] = []
     for (const [container, task] of entries) {
-      if ("isConnected" in container && container.isConnected === false) {
-        continue
+      const measured = measureCenteredScrollWrite(container, task)
+      if (measured !== null) {
+        writes.push(measured)
       }
-      const target = task.getTarget?.() ?? null
-      const scrollHeight = container.scrollHeight
-      const clientHeight = container.clientHeight
-      const currentScrollTop = container.scrollTop
-      const canScroll = scrollHeight > clientHeight
-      let nextScrollTop: number | null = null
-      if (target !== null && (!task.onlyIfScrollable || canScroll)) {
-        nextScrollTop = computeCenterScrollTop(
-          { scrollHeight, clientHeight },
-          {
-            offsetTop: target.offsetTop ?? 0,
-            offsetHeight: target.offsetHeight ?? 0,
-          },
-        )
-      }
-      const safeThreshold =
-        Number.isFinite(task.overflowThreshold) && task.overflowThreshold >= 0
-          ? task.overflowThreshold
-          : 1
-      const maxScroll = scrollHeight - clientHeight
-      const hasOverflow = maxScroll > safeThreshold
-      const effectiveScrollTop = nextScrollTop ?? currentScrollTop
-      writes.push({
-        container,
-        nextScrollTop,
-        syncOverflow: task.syncOverflow,
-        overflowStart: hasOverflow && effectiveScrollTop > safeThreshold,
-        overflowEnd:
-          hasOverflow && effectiveScrollTop < maxScroll - safeThreshold,
-      })
     }
 
     // Phase 2: apply all scrollTo and data-overflow-* writes with zero reads
     for (const write of writes) {
-      if (
-        write.nextScrollTop !== null &&
-        typeof write.container.scrollTo === "function"
-      ) {
-        write.container.scrollTo({ top: write.nextScrollTop, behavior: "auto" })
-      }
-      if (write.syncOverflow) {
-        setPresenceAttribute(
-          write.container,
-          "data-overflow-start",
-          write.overflowStart,
-        )
-        setPresenceAttribute(
-          write.container,
-          "data-overflow-end",
-          write.overflowEnd,
-        )
-      }
+      applyCenteredScrollWrite(write)
     }
   }
 
@@ -881,18 +942,10 @@ export function createCenteredScrollBatcher(): CenteredScrollBatcher {
     container: BatchedScrollContainerLike,
     options?: ScheduleCenteredScrollOptions,
   ): (() => void) => {
-    const existing = pending.get(container)
-    const nextTask: PendingCenteredScrollTask = {
-      getTarget: options?.getTarget ?? existing?.getTarget,
-      onlyIfScrollable:
-        options?.getTarget !== undefined
-          ? options.onlyIfScrollable === true
-          : (existing?.onlyIfScrollable ?? options?.onlyIfScrollable === true),
-      syncOverflow:
-        options?.syncOverflow !== false || existing?.syncOverflow === true,
-      overflowThreshold:
-        options?.overflowThreshold ?? existing?.overflowThreshold ?? 1,
-    }
+    const nextTask = mergePendingCenteredScrollTask(
+      pending.get(container),
+      options,
+    )
     pending.set(container, nextTask)
 
     if (!scheduled) {
@@ -1114,6 +1167,216 @@ function isImeComposingEvent(event: RovingKeyboardEventLike): boolean {
   )
 }
 
+function isModifiedOrComposingKeyEvent(
+  event: RovingKeyboardEventLike,
+): boolean {
+  return (
+    event.defaultPrevented === true ||
+    event.ctrlKey === true ||
+    event.metaKey === true ||
+    event.altKey === true ||
+    isImeComposingEvent(event)
+  )
+}
+
+function resolveRovingLabels<TItem extends RovingItemElementLike>(
+  items: readonly TItem[],
+  options: HandleRovingKeyDownOptions<TItem>,
+): string[] {
+  const labelAttribute = options.labelAttribute ?? "data-select-label"
+  const getLabel =
+    options.getItemLabel ??
+    ((item: TItem) => getRovingItemLabel(item, labelAttribute))
+  return items.map(getLabel)
+}
+
+function handleGridKeyMove<TItem extends RovingItemElementLike>(
+  event: RovingKeyboardEventLike,
+  items: readonly TItem[],
+  currentIndex: number,
+  dir: "ltr" | "rtl",
+  focusItem: RovingFocusStrategy<TItem>,
+  options: HandleRovingKeyDownOptions<TItem>,
+): HandleRovingKeyDownResult<TItem> | null {
+  let nextIndex = resolveGridNonVerticalIndex(
+    event.key,
+    currentIndex,
+    items.length,
+    { loop: options.loop, dir },
+  )
+  if (
+    nextIndex === null &&
+    (event.key === "ArrowUp" || event.key === "ArrowDown")
+  ) {
+    const getRect =
+      options.getItemRect ??
+      ((item: TItem) => item.getBoundingClientRect?.() ?? ZERO_RECT)
+    const rects = items.map(getRect)
+    nextIndex = resolveGridRovingIndex(rects, currentIndex, event.key, {
+      loop: options.loop,
+      dir,
+    })
+  }
+  if (nextIndex === null) {
+    return null
+  }
+  const nextItem = items[nextIndex]
+  if (nextItem === undefined) {
+    return null
+  }
+  event.preventDefault()
+  applyRovingFocus(
+    nextItem,
+    nextIndex,
+    "grid",
+    options.container,
+    options.store,
+    focusItem,
+    options.onMove,
+  )
+  return {
+    handled: true,
+    kind: "navigate",
+    item: nextItem,
+    index: nextIndex,
+  }
+}
+
+function handleLinearKeyMove<TItem extends RovingItemElementLike>(
+  event: RovingKeyboardEventLike,
+  items: readonly TItem[],
+  currentIndex: number,
+  dir: "ltr" | "rtl",
+  focusItem: RovingFocusStrategy<TItem>,
+  options: HandleRovingKeyDownOptions<TItem>,
+): HandleRovingKeyDownResult<TItem> | null {
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    if (
+      options.horizontalKeys === "callback" &&
+      options.onHorizontalNavigate !== undefined
+    ) {
+      event.preventDefault()
+      const rawDir = event.key === "ArrowRight" ? 1 : -1
+      const resolvedDir: -1 | 1 =
+        dir === "rtl" ? (rawDir === 1 ? -1 : 1) : rawDir
+      options.onHorizontalNavigate(resolvedDir)
+      return {
+        handled: true,
+        kind: "horizontal",
+        item: currentIndex !== -1 ? (items[currentIndex] ?? null) : null,
+        index: currentIndex,
+      }
+    }
+    return IGNORED_KEY_RESULT
+  }
+
+  const nextIndex = resolveLinearRovingIndex(
+    event.key,
+    currentIndex,
+    items.length,
+    {
+      pageStep: options.pageStep,
+      loop: options.loop,
+    },
+  )
+  if (nextIndex === null) {
+    return null
+  }
+  const nextItem = items[nextIndex]
+  if (nextItem === undefined) {
+    return null
+  }
+  event.preventDefault()
+  applyRovingFocus(
+    nextItem,
+    nextIndex,
+    "linear",
+    options.container,
+    options.store,
+    focusItem,
+    options.onMove,
+  )
+  return {
+    handled: true,
+    kind: "navigate",
+    item: nextItem,
+    index: nextIndex,
+  }
+}
+
+function tryActivateRovingItem<TItem extends RovingItemElementLike>(
+  event: RovingKeyboardEventLike,
+  key: "Enter" | " ",
+  items: readonly TItem[],
+  currentIndex: number,
+  options: HandleRovingKeyDownOptions<TItem>,
+): HandleRovingKeyDownResult<TItem> {
+  if (currentIndex === -1) {
+    return IGNORED_KEY_RESULT
+  }
+  const activeItem = items[currentIndex]
+  if (
+    activeItem === undefined ||
+    (options.allowDisabledActivation !== true &&
+      isRovingItemDisabled(activeItem))
+  ) {
+    return IGNORED_KEY_RESULT
+  }
+  event.preventDefault()
+  if (options.onActivate !== undefined) {
+    options.onActivate(activeItem, currentIndex, key)
+  } else {
+    activeItem.click?.()
+  }
+  return {
+    handled: true,
+    kind: "activate",
+    item: activeItem,
+    index: currentIndex,
+  }
+}
+
+function tryMatchTypeaheadItem<TItem extends RovingItemElementLike>(
+  event: RovingKeyboardEventLike,
+  key: string,
+  items: readonly TItem[],
+  currentIndex: number,
+  focusItem: RovingFocusStrategy<TItem>,
+  options: HandleRovingKeyDownOptions<TItem>,
+): HandleRovingKeyDownResult<TItem> | null {
+  if (options.typeahead == null) {
+    return null
+  }
+  const match = options.typeahead.match(
+    key,
+    resolveRovingLabels(items, options),
+    currentIndex,
+  )
+  if (!match.consumed) {
+    return null
+  }
+  event.preventDefault()
+  const matchedItem =
+    match.matchedIndex !== -1 ? (items[match.matchedIndex] ?? null) : null
+  if (matchedItem !== null) {
+    applyRovingFocus(
+      matchedItem,
+      match.matchedIndex,
+      "typeahead",
+      options.container,
+      options.store,
+      focusItem,
+      options.onMove,
+    )
+  }
+  return {
+    handled: true,
+    kind: "typeahead",
+    item: matchedItem,
+    index: match.matchedIndex,
+  }
+}
+
 /**
  * Duck-typed keyboard roving handler unifying 1D linear roving, 2D spatial
  * grid roving, horizontal key policies, activation (`Enter`/`Space`), and
@@ -1125,13 +1388,7 @@ export function handleRovingKeyDown<
   event: RovingKeyboardEventLike,
   options: HandleRovingKeyDownOptions<TItem>,
 ): HandleRovingKeyDownResult<TItem> {
-  if (
-    event.defaultPrevented === true ||
-    event.ctrlKey === true ||
-    event.metaKey === true ||
-    event.altKey === true ||
-    isImeComposingEvent(event)
-  ) {
+  if (isModifiedOrComposingKeyEvent(event)) {
     return IGNORED_KEY_RESULT
   }
 
@@ -1160,210 +1417,65 @@ export function handleRovingKeyDown<
   )
 
   if (mode === "grid") {
-    let nextIndex = resolveGridNonVerticalIndex(
-      event.key,
+    const gridMove = handleGridKeyMove(
+      event,
+      items,
       currentIndex,
-      items.length,
-      { loop: options.loop, dir },
+      dir,
+      focusItem,
+      options,
     )
-    if (
-      nextIndex === null &&
-      (event.key === "ArrowUp" || event.key === "ArrowDown")
-    ) {
-      const getRect =
-        options.getItemRect ??
-        ((item: TItem) => item.getBoundingClientRect?.() ?? ZERO_RECT)
-      const rects = items.map(getRect)
-      nextIndex = resolveGridRovingIndex(rects, currentIndex, event.key, {
-        loop: options.loop,
-        dir,
-      })
-    }
-    if (nextIndex !== null) {
-      const nextItem = items[nextIndex]
-      if (nextItem !== undefined) {
-        event.preventDefault()
-        applyRovingFocus(
-          nextItem,
-          nextIndex,
-          "grid",
-          options.container,
-          options.store,
-          focusItem,
-          options.onMove,
-        )
-        return {
-          handled: true,
-          kind: "navigate",
-          item: nextItem,
-          index: nextIndex,
-        }
-      }
+    if (gridMove !== null) {
+      return gridMove
     }
   } else {
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      if (
-        options.horizontalKeys === "callback" &&
-        options.onHorizontalNavigate !== undefined
-      ) {
-        event.preventDefault()
-        const rawDir = event.key === "ArrowRight" ? 1 : -1
-        const resolvedDir: -1 | 1 =
-          dir === "rtl" ? (rawDir === 1 ? -1 : 1) : rawDir
-        options.onHorizontalNavigate(resolvedDir)
-        return {
-          handled: true,
-          kind: "horizontal",
-          item: currentIndex !== -1 ? (items[currentIndex] ?? null) : null,
-          index: currentIndex,
-        }
-      }
-      return IGNORED_KEY_RESULT
-    }
-
-    const nextIndex = resolveLinearRovingIndex(
-      event.key,
+    const linearMove = handleLinearKeyMove(
+      event,
+      items,
       currentIndex,
-      items.length,
-      {
-        pageStep: options.pageStep,
-        loop: options.loop,
-      },
+      dir,
+      focusItem,
+      options,
     )
-    if (nextIndex !== null) {
-      const nextItem = items[nextIndex]
-      if (nextItem !== undefined) {
-        event.preventDefault()
-        applyRovingFocus(
-          nextItem,
-          nextIndex,
-          "linear",
-          options.container,
-          options.store,
-          focusItem,
-          options.onMove,
-        )
-        return {
-          handled: true,
-          kind: "navigate",
-          item: nextItem,
-          index: nextIndex,
-        }
-      }
+    if (linearMove !== null) {
+      return linearMove
     }
-  }
-
-  const labelAttribute = options.labelAttribute ?? "data-select-label"
-  const resolveLabels = () => {
-    const getLabel =
-      options.getItemLabel ??
-      ((item: TItem) => getRovingItemLabel(item, labelAttribute))
-    return items.map(getLabel)
   }
 
   if (event.key === "Enter") {
-    if (options.activateOnEnter !== false && currentIndex !== -1) {
-      const activeItem = items[currentIndex]
-      if (
-        activeItem !== undefined &&
-        (options.allowDisabledActivation === true ||
-          !isRovingItemDisabled(activeItem))
-      ) {
-        event.preventDefault()
-        if (options.onActivate !== undefined) {
-          options.onActivate(activeItem, currentIndex, "Enter")
-        } else {
-          activeItem.click?.()
-        }
-        return {
-          handled: true,
-          kind: "activate",
-          item: activeItem,
-          index: currentIndex,
-        }
-      }
-    }
-    return IGNORED_KEY_RESULT
+    return options.activateOnEnter !== false
+      ? tryActivateRovingItem(event, "Enter", items, currentIndex, options)
+      : IGNORED_KEY_RESULT
   }
 
   if (event.key === " ") {
-    if (options.typeahead != null) {
-      const match = options.typeahead.match(" ", resolveLabels(), currentIndex)
-      if (match.consumed) {
-        event.preventDefault()
-        const matchedItem =
-          match.matchedIndex !== -1 ? (items[match.matchedIndex] ?? null) : null
-        if (matchedItem !== null) {
-          applyRovingFocus(
-            matchedItem,
-            match.matchedIndex,
-            "typeahead",
-            options.container,
-            options.store,
-            focusItem,
-            options.onMove,
-          )
-        }
-        return {
-          handled: true,
-          kind: "typeahead",
-          item: matchedItem,
-          index: match.matchedIndex,
-        }
-      }
+    const spaceMatch = tryMatchTypeaheadItem(
+      event,
+      " ",
+      items,
+      currentIndex,
+      focusItem,
+      options,
+    )
+    if (spaceMatch !== null) {
+      return spaceMatch
     }
-
-    if (options.activateOnSpace !== false && currentIndex !== -1) {
-      const activeItem = items[currentIndex]
-      if (
-        activeItem !== undefined &&
-        (options.allowDisabledActivation === true ||
-          !isRovingItemDisabled(activeItem))
-      ) {
-        event.preventDefault()
-        if (options.onActivate !== undefined) {
-          options.onActivate(activeItem, currentIndex, " ")
-        } else {
-          activeItem.click?.()
-        }
-        return {
-          handled: true,
-          kind: "activate",
-          item: activeItem,
-          index: currentIndex,
-        }
-      }
-    }
-    return IGNORED_KEY_RESULT
+    return options.activateOnSpace !== false
+      ? tryActivateRovingItem(event, " ", items, currentIndex, options)
+      : IGNORED_KEY_RESULT
   }
 
-  if (options.typeahead != null && event.key.length === 1) {
-    const match = options.typeahead.match(
+  if (event.key.length === 1) {
+    const charMatch = tryMatchTypeaheadItem(
+      event,
       event.key,
-      resolveLabels(),
+      items,
       currentIndex,
+      focusItem,
+      options,
     )
-    if (match.consumed) {
-      event.preventDefault()
-      const matchedItem =
-        match.matchedIndex !== -1 ? (items[match.matchedIndex] ?? null) : null
-      if (matchedItem !== null) {
-        applyRovingFocus(
-          matchedItem,
-          match.matchedIndex,
-          "typeahead",
-          options.container,
-          options.store,
-          focusItem,
-          options.onMove,
-        )
-      }
-      return {
-        handled: true,
-        kind: "typeahead",
-        item: matchedItem,
-        index: match.matchedIndex,
-      }
+    if (charMatch !== null) {
+      return charMatch
     }
   }
 
@@ -1380,13 +1492,7 @@ export function handlePopupEntryKeyDown<
   event: RovingKeyboardEventLike,
   options: HandlePopupEntryKeyDownOptions<TItem>,
 ): TItem | null {
-  if (
-    event.defaultPrevented === true ||
-    event.ctrlKey === true ||
-    event.metaKey === true ||
-    event.altKey === true ||
-    isImeComposingEvent(event)
-  ) {
+  if (isModifiedOrComposingKeyEvent(event)) {
     return null
   }
   if (
