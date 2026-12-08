@@ -891,33 +891,37 @@ export function ResponsiveFiltersFooter({
   )
 }
 
-export function ResponsiveFiltersApply(
-  props: SelectionCommitActionButtonProps,
-) {
+/** Props for `<ResponsiveFiltersApply>`. */
+export type ResponsiveFiltersApplyProps = SelectionCommitActionButtonProps
+
+export function ResponsiveFiltersApply(props: ResponsiveFiltersApplyProps) {
   return (
     <SelectionCommitApply data-slot="responsive-filters-apply" {...props} />
   )
 }
 
-export function ResponsiveFiltersClear(
-  props: SelectionCommitActionButtonProps,
-) {
+/** Props for `<ResponsiveFiltersClear>`. */
+export type ResponsiveFiltersClearProps = SelectionCommitActionButtonProps
+
+export function ResponsiveFiltersClear(props: ResponsiveFiltersClearProps) {
   return (
     <SelectionCommitClear data-slot="responsive-filters-clear" {...props} />
   )
 }
 
-export function ResponsiveFiltersReset(
-  props: SelectionCommitActionButtonProps,
-) {
+/** Props for `<ResponsiveFiltersReset>`. */
+export type ResponsiveFiltersResetProps = SelectionCommitActionButtonProps
+
+export function ResponsiveFiltersReset(props: ResponsiveFiltersResetProps) {
   return (
     <SelectionCommitReset data-slot="responsive-filters-reset" {...props} />
   )
 }
 
-export function ResponsiveFiltersCancel(
-  props: SelectionCommitActionButtonProps,
-) {
+/** Props for `<ResponsiveFiltersCancel>`. */
+export type ResponsiveFiltersCancelProps = SelectionCommitActionButtonProps
+
+export function ResponsiveFiltersCancel(props: ResponsiveFiltersCancelProps) {
   return (
     <SelectionCommitCancel data-slot="responsive-filters-cancel" {...props} />
   )

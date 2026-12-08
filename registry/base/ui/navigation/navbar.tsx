@@ -1,5 +1,14 @@
 "use client"
 
+import type { NavbarProps } from "@/components/ui/navbar-core"
+import type {
+  BarBehavior,
+  BarBreakpointValue,
+  BarFlow,
+  BarPreset,
+} from "@/lib/bar-axis-engine"
+import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
+
 export {
   Navbar,
   NavbarProvider,
@@ -123,3 +132,24 @@ export type {
   NavIndicatorStore,
   NavIndicatorSyncOptions,
 } from "@/hooks/use-nav-indicator"
+
+/**
+ * Unnarrowed `<Navbar>` props surface across all four **Edge Directions**
+ * (`top`, `bottom`, `left`, `right`) so build-time API extraction exposes
+ * edge-specific props such as `railMode`, `keyboardBehavior`, and
+ * `scrollBehavior` rather than collapsing them to `never` under the default
+ * `top` edge.
+ */
+export type NavbarAllEdgesProps<
+  TBreakpoint extends string = Breakpoint,
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+> = NavbarProps<
+  TBreakpoint,
+  TThresholds,
+  TLandmarks,
+  BarBreakpointValue<EdgeDirection, TBreakpoint> | undefined,
+  BarBreakpointValue<BarPreset, TBreakpoint> | undefined,
+  BarBreakpointValue<BarFlow, TBreakpoint> | undefined,
+  BarBreakpointValue<BarBehavior, TBreakpoint> | undefined
+>

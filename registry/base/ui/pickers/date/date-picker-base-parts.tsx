@@ -72,6 +72,7 @@ import {
 import { isValidDate, normalizeTimeZone } from "@shadcn-extended/time/dst"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
+/** Shared trigger props for date pickers. */
 export interface DatePickerTriggerBaseProps extends ResponsivePickerShellTriggerProps {
   readonly mode?: DatePickerMode | undefined
 }
@@ -126,13 +127,18 @@ export function DatePickerTriggerBase({
   )
 }
 
+/** Shared value-readout props for `<ResponsiveDatePickerValue>` and `<ResponsiveDateRangePickerValue>`. */
 export interface DatePickerValueSharedProps<
   TValue,
   TFormatted = NonNullable<TValue>,
 > extends Omit<ComponentProps<"span">, "children"> {
+  /** Placeholder rendered when no committed date is selected. */
   readonly placeholder?: ReactNode | undefined
+  /** Custom formatter receiving the non-null committed date or range. */
   readonly format?: ((value: TFormatted) => ReactNode) | undefined
+  /** `Intl.DateTimeFormatOptions` forwarded to the default date formatter. */
   readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
+  /** Static override or render callback receiving the current committed value. */
   readonly children?: ReactNode | ((value: TValue) => ReactNode) | undefined
 }
 
@@ -255,8 +261,11 @@ export function DatePickerCloseBase({
   return <ResponsivePickerShellClose {...props} />
 }
 
+/** Shared presets container props for date pickers. */
 export interface DatePickerPresetsBaseProps extends ComponentProps<"div"> {
+  /** Presets layout (`"side"` rail on wide surfaces, `"inline"` strip, or `"auto"`). */
   readonly layout?: PickerPresetsLayout | undefined
+  /** Placement of the side presets rail relative to the calendar (`"start"` or `"end"`). */
   readonly popoverPlacement?: PickerPresetsPopoverPlacement | undefined
 }
 
@@ -265,6 +274,7 @@ export function DatePickerPresetsBase(props: DatePickerPresetsBaseProps) {
   return <PickerPresets {...props} />
 }
 
+/** Shared preset button props accepting a static date/range or `(today) => value` resolver. */
 export interface DatePickerPresetBaseProps<TValue> extends Omit<
   PickerPresetProps<TValue>,
   | "dataSlot"
@@ -274,6 +284,7 @@ export interface DatePickerPresetBaseProps<TValue> extends Omit<
   | "selectOptions"
   | "onSelectPreset"
 > {
+  /** Static date/range value or lazy resolver invoked with the configured `today` date. */
   readonly value: TValue | ((today: Date) => TValue)
 }
 

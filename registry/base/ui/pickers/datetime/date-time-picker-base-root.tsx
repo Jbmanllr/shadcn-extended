@@ -84,77 +84,129 @@ import type { TimeDisabledPredicate } from "@shadcn-extended/time/grid"
 
 export type DateTimePickerActionsHandle = PickerShellActionsHandle
 
+/** Shared root props inherited by `<DateTimePicker>` and `<ResponsiveDateTimePicker>`. */
 export interface DateTimePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
 > {
+  /** Base DOM identifier propagated to triggers and form-integrated inputs. */
   readonly id?: string | undefined
+  /** Controlled selected `Date` instant (or `undefined`). */
   readonly value?: Date | undefined
+  /** Initial uncontrolled `Date` instant. */
   readonly defaultValue?: Date | undefined
+  /** Baseline `Date` restored by `<Reset>`; falls back to `undefined` when omitted. */
   readonly resetValue?: Date | undefined
   readonly isControlled?: boolean | undefined
+  /** Callback fired when committed date-time changes; return `false` to cancel. */
   readonly onValueChange?:
     ((value: Date | undefined) => boolean | void) | undefined
+  /** Controlled overlay open state. */
   readonly open?: boolean | undefined
+  /** Initial uncontrolled overlay open state. */
   readonly defaultOpen?: boolean | undefined
+  /** Cancelable open-state change callback. */
   readonly onOpenChange?:
     ((open: boolean, details: TDetails) => void) | undefined
+  /** Callback fired after open/close transitions complete. */
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?:
     RefObject<DateTimePickerActionsHandle | null> | undefined
+  /** Popover modal behavior (`true`, `false`, or `"trap-focus"`). */
   readonly modal?: PopoverPrimitive.Root.Props["modal"]
+  /** Controlled active trigger id when sharing one picker across multiple triggers. */
   readonly triggerId?: string | null | undefined
+  /** Initial uncontrolled trigger id. */
   readonly defaultTriggerId?: string | null | undefined
+  /** Controlled visible calendar month. */
   readonly month?: Date | undefined
+  /** Initial uncontrolled visible calendar month. */
   readonly defaultMonth?: Date | undefined
+  /** Callback fired when the visible calendar month changes. */
   readonly onMonthChange?: ((month: Date) => void) | undefined
+  /** Reference `today` date used for calendar highlights and presets. */
   readonly today?: Date | undefined
+  /** Explicit IANA time zone used for wall-clock decomposition and **DST Disambiguation**. */
   readonly timeZone?: string | undefined
+  /** **DST Disambiguation** policy (`"compatible"` default, `"earlier"`, `"later"`, or `"reject"`). */
   readonly dstDisambiguation?: DstDisambiguation | undefined
+  /** Initial **Wall Time** paired automatically when picking a day before a time is chosen. */
   readonly defaultTime?: TimeValue | undefined
+  /** Finest selectable **Time Granularity** (`"hour"`, `"minute"`, or `"second"`). Defaults to `"minute"`. */
   readonly granularity?: TimeGranularity | undefined
+  /** Display **Hour Cycle** (`12` or `24`); defaults to the resolved `locale` convention. */
   readonly hourCycle?: TimeHourCycle | undefined
+  /** Hour step interval anchored at `00:00:00`. Defaults to `1`. */
   readonly hourStep?: number | undefined
+  /** Minute step interval anchored at `00`. Defaults to `1`. */
   readonly minuteStep?: number | undefined
+  /** Second step interval anchored at `00`. Defaults to `1`. */
   readonly secondStep?: number | undefined
+  /** Inclusive lower `Date` instant bound across both calendar and time controls. */
   readonly minDateTime?: Date | undefined
+  /** Inclusive upper `Date` instant bound across both calendar and time controls. */
   readonly maxDateTime?: Date | undefined
+  /** Inclusive daily lower **Wall Time** bound (`minTime > maxTime` defines an **Overnight Window**). */
   readonly minTime?: TimeValue | TimeParts | undefined
+  /** Inclusive daily upper **Wall Time** bound (`minTime > maxTime` defines an **Overnight Window**). */
   readonly maxTime?: TimeValue | TimeParts | undefined
+  /** Predicate disabling individual **Wall Time** entries across time views. */
   readonly isTimeDisabled?: TimeDisabledPredicate | undefined
+  /** `react-day-picker` date matcher(s) disabling calendar days. */
   readonly disabledDates?: Matcher | Matcher[] | undefined
+  /** Locale object or BCP-47 tag used for calendar and time formatting. */
   readonly locale?: Partial<Locale> | string | undefined
+  /** Partial label, DST notice, and validation-message overrides. */
   readonly labels?: DateTimePickerLabels | undefined
+  /** Custom display formatter receiving the committed `Date`. */
   readonly format?: ((value: Date) => string) | undefined
+  /** `Intl.DateTimeFormatOptions` forwarded to the default date-time formatter. */
   readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
+  /** **Selection Commit** policy (`"immediate" | "staged"` or per-Surface map). */
   readonly commitMode?: SelectionCommitInput | undefined
   readonly defaultCommitMode?:
     | SelectionCommitMode
     | Readonly<Record<SelectionCommitSurfaceKind, SelectionCommitMode>>
     | undefined
+  /** Policy governing dirty **Staged Draft** dismissal (`"discard" | "commit" | "prevent"`). */
   readonly dismissPolicy?: StagedDismissPolicy | undefined
+  /** Whether picking a complete date-time in `"immediate"` mode closes the overlay. */
   readonly closeOnSelect?: boolean | undefined
+  /** Whether confirming via `<Apply>` closes the overlay. Defaults to `true`. */
   readonly closeOnCommit?: boolean | undefined
+  /** Fired when a dirty **Staged Draft** (including **Partial Selection**) is discarded on cancel or dismissal. */
   readonly onCancel?:
     | ((
         draft: DateTimeSelectionDraft,
         details?: SelectionCommitOpenChangeDetails,
       ) => void)
     | undefined
+  /** Fired when `dismissPolicy="prevent"` blocks dismissal of a dirty **Staged Draft**. */
   readonly onDirtyDismissAttempt?:
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
+  /** Callback fired when an edited `TimeInput` blurs or submits invalid text. */
   readonly onInvalidInput?: ((rawText: string) => void) | undefined
   readonly onDaySelect?: ((ymd: WallDateParts) => void) | undefined
+  /** Clock provider used by `<Now>` and dynamic presets. */
   readonly getNow?: (() => Date) | undefined
+  /** Custom `aria-live` announcement builder for committed selections. */
   readonly getSelectionAnnouncement?:
     ((value: Date | undefined) => string) | undefined
   readonly enableLiveRegion?: boolean | undefined
+  /** Form field name serialized from the committed `Date` instant. */
   readonly name?: string | undefined
+  /** Associates the committed-value proxy with an explicit `<form id>`. */
   readonly form?: string | undefined
+  /** Serialization format for hidden `<form>` values (`"iso-utc"`, `"iso-offset"`, or custom formatter). */
   readonly formValueFormat?: DateTimeFormValueFormat | undefined
+  /** Ref attached to the committed-value hidden `<input>`. */
   readonly inputRef?: Ref<HTMLInputElement> | undefined
+  /** Disables all triggers, calendar days, and time controls. */
   readonly disabled?: boolean | undefined
+  /** Prevents edits while keeping controls focusable. */
   readonly readOnly?: boolean | undefined
+  /** Marks the field required for `<form>` validation and **Clear** availability. */
   readonly required?: boolean | undefined
   readonly "aria-label"?: AriaAttributes["aria-label"]
   readonly "aria-labelledby"?: AriaAttributes["aria-labelledby"]

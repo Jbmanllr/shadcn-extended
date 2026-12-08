@@ -57,83 +57,114 @@ import type {
   ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
+/** Active presentation **Surface** rendered by `<ResponsiveAlertDialog>`. */
 export type ResponsiveAlertDialogSurface = "alert-dialog" | "drawer" | "sheet"
 
+/** Union of Base UI change-event details emitted by `AlertDialog`, `Drawer`, and `Dialog` (`Sheet`). */
 export type ResponsiveAlertDialogChangeEventDetails =
   | AlertDialogPrimitive.Root.ChangeEventDetails
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
 
+/** Props for `<ResponsiveAlertDialog>`. */
 export interface ResponsiveAlertDialogProps<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
 > {
+  /** Breakpoint-to-Surface map adapting between `"alert-dialog"` (**Native Surface**), `"drawer"`, and `"sheet"`. */
   readonly responsive?:
     ResponsiveInput<ResponsiveAlertDialogSurface, TBreakpoint> | undefined
+  /** Controlled open state. */
   readonly open?: boolean | undefined
+  /** Initial uncontrolled open state. */
   readonly defaultOpen?: boolean | undefined
+  /** Cancelable open-state change callback; non-dismissible backdrop/swipe interactions are blocked internally. */
   readonly onOpenChange?:
     | ((
         open: boolean,
         eventDetails: ResponsiveAlertDialogChangeEventDetails,
       ) => void)
     | undefined
+  /** Callback invoked after open/close transitions finish. */
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  /** Imperative handle exposing `close()` and `unmount()` actions. */
   readonly actionsRef?:
     RefObject<AlertDialogPrimitive.Root.Actions | null> | undefined
+  /** Detached overlay handle (`createResponsiveOverlayHandle()`) for external triggers and payloads. */
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  /** Controlled active trigger id when sharing one dialog across multiple triggers. */
   readonly triggerId?: string | null | undefined
+  /** Initial uncontrolled trigger id when sharing one dialog across multiple triggers. */
   readonly defaultTriggerId?: string | null | undefined
+  /** Static children or payload-aware render callback `(ctx) => ReactNode`. */
   readonly children?:
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
+/** State passed to `ResponsiveAlertDialogTrigger` render callbacks. */
 export type ResponsiveAlertDialogTriggerState =
   AlertDialogPrimitive.Trigger.State
 
+/** Props for `<ResponsiveAlertDialogTrigger>`. */
 export interface ResponsiveAlertDialogTriggerProps<
   Payload = unknown,
 > extends Omit<AlertDialogPrimitive.Trigger.Props<Payload>, "handle"> {
+  /** Detached overlay handle linking an external trigger to `<ResponsiveAlertDialog>`. */
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
 }
 
+/** State exposed to `ResponsiveAlertDialogContent` style and `render` callbacks. */
 export type ResponsiveAlertDialogContentState = Pick<
   AlertDialogPrimitive.Popup.State,
   "open" | "transitionStatus"
 >
 
+/** Width preset for `<ResponsiveAlertDialogContent>` on the `"alert-dialog"` **Native Surface**. */
 export type ResponsiveAlertDialogContentSize = "default" | "sm"
 
+/** Props for `<ResponsiveAlertDialogContent>`. */
 export interface ResponsiveAlertDialogContentProps extends Omit<
   AlertDialogPrimitive.Popup.Props,
   "className" | "render" | "style"
 > {
+  /** Width preset (`"default"` or `"sm"`) forwarded to `AlertDialogContent`. */
   readonly size?: ResponsiveAlertDialogContentSize | undefined
+  /** Class name applied to the outer popup element. */
   readonly className?: string | undefined
+  /** Class name applied to the inner layout container when adapted to **Drawer** or **Sheet**. */
   readonly innerClassName?: string | undefined
+  /** Inline style object or state-derived style callback. */
   readonly style?:
     | CSSProperties
     | ((state: ResponsiveAlertDialogContentState) => CSSProperties | undefined)
     | undefined
+  /** Custom element or Base UI render callback for the popup element. */
   readonly render?:
     | ReactElement
     | ComponentRenderFn<HTMLProps, ResponsiveAlertDialogContentState>
     | undefined
 }
 
+/** Props for `<ResponsiveAlertDialogHeader>`. */
 export type ResponsiveAlertDialogHeaderProps = ComponentProps<"div">
 
+/** Props for `<ResponsiveAlertDialogFooter>`. */
 export type ResponsiveAlertDialogFooterProps = ComponentProps<"div">
 
+/** Props for `<ResponsiveAlertDialogMedia>`. */
 export type ResponsiveAlertDialogMediaProps = ComponentProps<"div">
 
+/** Props for `<ResponsiveAlertDialogTitle>`. */
 export type ResponsiveAlertDialogTitleProps = AlertDialogPrimitive.Title.Props
 
+/** Props for `<ResponsiveAlertDialogDescription>`. */
 export type ResponsiveAlertDialogDescriptionProps =
   AlertDialogPrimitive.Description.Props
 
+/** Props for `<ResponsiveAlertDialogAction>`. */
 export type ResponsiveAlertDialogActionProps = ComponentProps<typeof Button>
 
+/** Props for `<ResponsiveAlertDialogCancel>`. */
 export type ResponsiveAlertDialogCancelProps = Omit<
   AlertDialogPrimitive.Close.Props,
   "className"
@@ -190,6 +221,11 @@ function isFocusableTarget(
   return element.getAttribute("aria-disabled") !== "true"
 }
 
+/**
+ * Modal confirmation dialog adapting across `"alert-dialog"` (**Native Surface**),
+ * **Drawer**, and **Sheet** while blocking outside-press and swipe dismissal
+ * to preserve `alertdialog` semantics.
+ */
 function ResponsiveAlertDialog<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
@@ -288,6 +324,7 @@ function ResponsiveAlertDialog<
   )
 }
 
+/** Trigger button opening `<ResponsiveAlertDialog>` on the active **Surface**. */
 function ResponsiveAlertDialogTrigger<Payload = unknown>({
   handle,
   id,
@@ -335,6 +372,10 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
   )
 }
 
+/**
+ * Alert dialog popup container (`role="alertdialog"`) with cancel-first initial
+ * focus on pointer/keyboard open and safe popup focus on touch.
+ */
 function ResponsiveAlertDialogContent({
   size = "default",
   initialFocus,
@@ -446,6 +487,7 @@ function ResponsiveAlertDialogContent({
   )
 }
 
+/** Header region for `<ResponsiveAlertDialogTitle>` and `<ResponsiveAlertDialogDescription>`. */
 function ResponsiveAlertDialogHeader(props: ResponsiveAlertDialogHeaderProps) {
   const { resolved } =
     useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
@@ -462,6 +504,7 @@ function ResponsiveAlertDialogHeader(props: ResponsiveAlertDialogHeaderProps) {
   )
 }
 
+/** Footer action bar rendering confirmation and cancel controls. */
 function ResponsiveAlertDialogFooter({
   className,
   ...props
@@ -488,6 +531,7 @@ function ResponsiveAlertDialogFooter({
   )
 }
 
+/** Optional leading media/icon slot inside `<ResponsiveAlertDialogHeader>`. */
 function ResponsiveAlertDialogMedia({
   className,
   ...props
@@ -510,6 +554,7 @@ function ResponsiveAlertDialogMedia({
   )
 }
 
+/** Accessible dialog heading wired to `aria-labelledby`. */
 function ResponsiveAlertDialogTitle(props: ResponsiveAlertDialogTitleProps) {
   const { resolved } =
     useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
@@ -532,6 +577,7 @@ function ResponsiveAlertDialogTitle(props: ResponsiveAlertDialogTitleProps) {
   )
 }
 
+/** Accessible dialog description wired to `aria-describedby`. */
 function ResponsiveAlertDialogDescription(
   props: ResponsiveAlertDialogDescriptionProps,
 ) {
@@ -556,6 +602,7 @@ function ResponsiveAlertDialogDescription(
   )
 }
 
+/** Primary confirmation action button tracked for alert-dialog focus fallback. */
 function ResponsiveAlertDialogAction({
   className,
   disabled,
@@ -596,6 +643,7 @@ function ResponsiveAlertDialogAction({
   )
 }
 
+/** Cancel/dismiss button tracked for default initial focus inside `<ResponsiveAlertDialogContent>`. */
 function ResponsiveAlertDialogCancel({
   variant = "outline",
   size = "default",

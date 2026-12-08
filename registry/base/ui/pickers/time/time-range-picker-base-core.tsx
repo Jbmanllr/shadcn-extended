@@ -105,12 +105,19 @@ export type TimeRangeFormatDurationFn = (
   granularity: TimeGranularity,
 ) => string
 
+/** Descriptor passed to custom `Slots` and `List` **Time View** render callbacks inside a **Time Range** picker. */
 export interface TimeRangeSlotDescriptor extends TimeSlotDescriptor {
+  /** True when this **Time Slot** matches the active range start (`from`). */
   readonly isRangeStart: boolean
+  /** True when this **Time Slot** falls strictly between `from` and `to`. */
   readonly isRangeMiddle: boolean
+  /** True when this **Time Slot** matches the active range end (`to`). */
   readonly isRangeEnd: boolean
+  /** True when this **Time Slot** falls on the next calendar day (`+1d`) in an overnight range or **Overnight Window**. */
   readonly isNextDay: boolean
+  /** Computed duration in seconds from `from` to this slot when valid; otherwise `null`. */
   readonly durationSeconds: number | null
+  /** Formatted duration label (e.g. `"1 h 30 min"`) when `durationSeconds` is non-null. */
   readonly durationLabel: string | null
 }
 
@@ -403,6 +410,7 @@ export const useTimeRangeDisplay = () =>
 export const useTimeRangeActions = () =>
   useRequiredRangeContext(TimeRangePickerActionsContext)
 
+/** Active state snapshot returned by `useTimeRangePicker()`. */
 export interface TimeRangePickerHookState extends Omit<
   TimeRangePickerDisplayContextValue,
   "partialBlurError" | "derivedToGrid"
@@ -415,6 +423,7 @@ export interface TimeRangePickerHookState extends Omit<
   readonly invalid: boolean
 }
 
+/** Imperative actions returned by `useTimeRangePicker()`. */
 export type TimeRangePickerHookActions = Pick<
   TimeRangePickerActionsContextValue,
   | "setValue"
@@ -439,6 +448,7 @@ export type TimeRangePickerHookActions = Pick<
   ) => void
 }
 
+/** Configuration metadata returned by `useTimeRangePicker()`. */
 export type TimeRangePickerHookMeta = Pick<
   TimeRangePickerConfigContextValue,
   | "id"
@@ -453,12 +463,14 @@ export type TimeRangePickerHookMeta = Pick<
   | "maxDurationSeconds"
 >
 
+/** Return shape of `useTimeRangePicker()`. */
 export interface UseTimeRangePickerResult {
   readonly state: TimeRangePickerHookState
   readonly actions: TimeRangePickerHookActions
   readonly meta: TimeRangePickerHookMeta
 }
 
+/** Reads **Time Range**, **Partial Selection**, **Sticky Duration**, and formatting metadata inside a range picker root. */
 export function useTimeRangePicker(): UseTimeRangePickerResult {
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
@@ -524,6 +536,7 @@ export type TimeRangePickerShellRenderProps<
     PopoverPrimitive.Root.ChangeEventDetails,
 > = PickerShellProps<TimeRangeValue, TDetails>
 
+/** Shared root props inherited by `<TimeRangePicker>` and `<ResponsiveTimeRangePicker>`. */
 export interface TimeRangePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
@@ -541,31 +554,50 @@ export interface TimeRangePickerRootBaseProps<
   | "shellComponent"
   | "onResolveTypedWallTime"
 > {
+  /** Controlled **Time Range** (`{ from, to }` or `null`); **Partial Selection** stays internal until completed. */
   readonly value?: TimeRangeValue | undefined
+  /** Initial uncontrolled **Time Range** value. */
   readonly defaultValue?: TimeRangeValue | undefined
+  /** Baseline **Time Range** restored by `<Reset>`; falls back to `null` when omitted. */
   readonly resetValue?: TimeRangeValue | undefined
+  /** Callback fired when a complete **Time Range** (or `null`) commits; return `false` to cancel. */
   readonly onValueChange?:
     ((value: CompleteTimeRange | null) => boolean | void) | undefined
+  /** Controlled active bound (`"from"` or `"to"`) inside `Tabs` or bound-aware **Time Views**. */
   readonly activeBound?: TimeRangeBound | undefined
+  /** Initial uncontrolled active bound (`"from"` default). */
   readonly defaultActiveBound?: TimeRangeBound | undefined
+  /** Callback fired when the active bound switches between `"from"` and `"to"`. */
   readonly onActiveBoundChange?: ((bound: TimeRangeBound) => void) | undefined
+  /** Minimum valid duration in seconds between `from` and `to`. Defaults to `1` (`0` allows equal bounds). */
   readonly minDurationSeconds?: number | undefined
+  /** Maximum valid duration in seconds between `from` and `to`. */
   readonly maxDurationSeconds?: number | undefined
+  /** Allows ranges where `from > to` to cross midnight (`+1d`); implied automatically by an **Overnight Window** (`min > max`). */
   readonly allowOvernight?: boolean | undefined
+  /** **Sticky Duration** policy (`"free"` default or `"preserve"` to shift `to` alongside `from`). */
   readonly durationPolicy?: TimeRangeDurationPolicy | undefined
+  /** Partial label, announcement, and validation-message overrides. */
   readonly labels?: TimeRangePickerLabels | undefined
+  /** Custom duration formatter (e.g. `"1 h 30 min"`). */
   readonly formatDuration?: TimeRangeFormatDurationFn | undefined
+  /** Fired when a dirty **Staged Draft** is discarded on cancel or dismissal. */
   readonly onCancel?:
     | ((
         draft: TimeRangeValue,
         details?: SelectionCommitOpenChangeDetails,
       ) => void)
     | undefined
+  /** Custom `aria-live` announcement builder for committed **Time Ranges**. */
   readonly getSelectionAnnouncement?:
     ((value: TimeRangeValue) => string) | undefined
+  /** Form field name for the committed `from` **Wall Time**. */
   readonly startName?: string | undefined
+  /** Form field name for the committed `to` **Wall Time**. */
   readonly endName?: string | undefined
+  /** Ref attached to the `from` hidden `<input>`. */
   readonly startInputRef?: Ref<HTMLInputElement> | undefined
+  /** Ref attached to the `to` hidden `<input>`. */
   readonly endInputRef?: Ref<HTMLInputElement> | undefined
   readonly "aria-label"?: AriaAttributes["aria-label"]
   readonly "aria-labelledby"?: AriaAttributes["aria-labelledby"]

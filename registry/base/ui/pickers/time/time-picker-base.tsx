@@ -169,6 +169,7 @@ import {
 } from "@shadcn-extended/time/format"
 import { isTimeEnabled, type TimeGrid } from "@shadcn-extended/time/grid"
 
+/** Active state snapshot returned by `useTimePicker()`. */
 export interface TimePickerHookState {
   readonly value: TimeValue
   readonly committedValue: TimeValue
@@ -189,6 +190,7 @@ export interface TimePickerHookState {
   readonly invalid: boolean
 }
 
+/** Imperative actions returned by `useTimePicker()`. */
 export interface TimePickerHookActions {
   readonly select: (
     next: TimeValue,
@@ -204,6 +206,7 @@ export interface TimePickerHookActions {
   readonly setOpen: (nextOpen: boolean) => void
 }
 
+/** Configuration metadata returned by `useTimePicker()`. */
 export interface TimePickerHookMeta {
   readonly id: string | undefined
   readonly granularity: TimeGranularity
@@ -212,12 +215,14 @@ export interface TimePickerHookMeta {
   readonly format: TimePickerFormatFn
 }
 
+/** Return shape of `useTimePicker()`. */
 export interface UseTimePickerResult {
   readonly state: TimePickerHookState
   readonly actions: TimePickerHookActions
   readonly meta: TimePickerHookMeta
 }
 
+/** Reads **Wall Time** state, actions, and formatting metadata inside a time picker root. */
 export function useTimePicker(): UseTimePickerResult {
   const config = useTimePickerConfig()
   const actions = useTimePickerActions()
@@ -396,15 +401,19 @@ const TimeListOption = memo(function TimeListOption({
   )
 })
 
+/** Props for the single-column scrollable `List` **Time View**. */
 export interface TimePickerListBaseProps extends Omit<
   ComponentProps<"div">,
   "children"
 > {
+  /** Policy for disabled options (`"disable"` or `"hide"`). Defaults to `"disable"`. */
   readonly disabledBehavior?: TimeListDisabledBehavior | undefined
+  /** Maximum number of generated options before capping. */
   readonly maxItems?: number | undefined
   readonly decorateEntry?:
     ((entry: TimeSlotDescriptor) => TimeSlotRangeDecoration) | undefined
   readonly onSelectOption?: ((value: string) => void) | undefined
+  /** Optional custom option renderer receiving each `TimeSlotDescriptor`. */
   readonly children?: ((slot: TimeSlotDescriptor) => ReactNode) | undefined
 }
 
@@ -808,16 +817,22 @@ export type TimePickerPresetsBaseProps = Omit<PickerPresetsProps, "dataSlot">
 export const TimePickerPresetsBase: ComponentType<TimePickerPresetsBaseProps> =
   PickerPresets
 
+/** Context passed to `TimePickerPreset` `resolveOnSelect` callbacks. */
 export interface TimePickerPresetResolveContext {
+  /** Returns current **Wall Time** parts from `getNow`. */
   readonly now: () => TimeParts
+  /** Active `TimeGrid` enforcing bounds, steps, and `isTimeDisabled`. */
   readonly grid: TimeGrid
 }
 
+/** Shared preset button props for single-time pickers. */
 export interface TimePickerPresetBaseProps extends Omit<
   PickerPresetProps<TimeValue>,
   "dataSlot" | "value" | "resolveOnSelect" | "isActive" | "onSelectPreset"
 > {
+  /** Static canonical **Wall Time** (`"HH:mm"` or `"HH:mm:ss"`, or `null`). */
   readonly value?: TimeValue | undefined
+  /** Dynamic preset resolver computed on click from `now()` and `grid`. */
   readonly resolveOnSelect?:
     ((context: TimePickerPresetResolveContext) => TimeValue) | undefined
 }

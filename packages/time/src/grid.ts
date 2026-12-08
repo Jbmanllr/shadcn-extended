@@ -22,18 +22,28 @@ import {
 // TimeGrid Engine: 00:00:00-Anchored Steps, Overnight Windows, O(1) Enablement
 // ---------------------------------------------------------------------------
 
+/** Predicate disabling specific **Wall Time** entries on a `TimeGrid`. */
 export type TimeDisabledPredicate = (parts: TimeParts, value: string) => boolean
 
+/** Configuration options for `createTimeGrid`. */
 export interface TimeGridOptions {
+  /** Finest selectable **Time Granularity** (`"hour"`, `"minute"`, or `"second"`). Defaults to `"minute"`. */
   readonly granularity?: TimeGranularity | undefined
+  /** Hour step anchored at `00:00:00`. Defaults to `1`. */
   readonly hourStep?: number | undefined
+  /** Minute step anchored at `00` (ignored when `granularity === "hour"`). Defaults to `1`. */
   readonly minuteStep?: number | undefined
+  /** Second step anchored at `00` (used when `granularity === "second"`). Defaults to `1`. */
   readonly secondStep?: number | undefined
+  /** Inclusive lower **Wall Time** bound; `min > max` defines an **Overnight Window**. */
   readonly min?: TimeValue | TimeParts | undefined
+  /** Inclusive upper **Wall Time** bound; `min > max` defines an **Overnight Window**. */
   readonly max?: TimeValue | TimeParts | undefined
+  /** Predicate disabling individual grid entries. */
   readonly isTimeDisabled?: TimeDisabledPredicate | undefined
 }
 
+/** Optional segment constraints passed to `firstEnabledTime`, `lastEnabledTime`, `hasEnabledTime`, and `nearestEnabledTime`. */
 export interface TimeGridFilter {
   readonly period?: TimePeriod | undefined
   readonly hour?: number | undefined
@@ -41,6 +51,7 @@ export interface TimeGridFilter {
   readonly second?: number | undefined
 }
 
+/** Precomputed immutable time-grid descriptor with `00:00:00`-anchored steps and **Overnight Window** metadata. */
 export interface TimeGrid {
   readonly granularity: TimeGranularity
   readonly hourStep: number
@@ -100,6 +111,7 @@ function buildStepSeries(
   return Object.freeze(result)
 }
 
+/** Builds a frozen `TimeGrid` with `00:00:00`-anchored step series and **Overnight Window** bounds. */
 export function createTimeGrid(options: TimeGridOptions = {}): TimeGrid {
   const granularity: TimeGranularity = options.granularity ?? "minute"
   const hourStep = clampStep(options.hourStep)
@@ -143,6 +155,7 @@ export function createTimeGrid(options: TimeGridOptions = {}): TimeGrid {
   })
 }
 
+/** Returns `true` when `time` falls inside `[grid.min, grid.max]` (accounting for **Overnight Window** wrap). */
 export function isTimeInWindow(
   grid: TimeGrid,
   time: TimeValue | TimeParts | undefined,
@@ -158,6 +171,7 @@ export function isTimeInWindow(
   return sec >= grid.minSeconds && sec <= grid.maxSeconds
 }
 
+/** Returns `true` when `time` aligns with `grid` granularity and step intervals. */
 export function isTimeOnGrid(
   grid: TimeGrid,
   time: TimeValue | TimeParts | undefined,
@@ -188,6 +202,7 @@ function isPartsDisabledByPredicate(grid: TimeGrid, parts: TimeParts): boolean {
   return grid.isTimeDisabled(parts, formatTimeValue(parts, grid.granularity))
 }
 
+/** Returns `true` when `time` is on the grid, inside the window, and not disabled by `isTimeDisabled`. */
 export function isTimeEnabled(
   grid: TimeGrid,
   time: TimeValue | TimeParts | undefined,
@@ -556,6 +571,7 @@ function countGridTimesInLinearInterval(
   return getLinearGridIndex(grid, last) - getLinearGridIndex(grid, first) + 1
 }
 
+/** Counts total grid entries inside the window in O(1) arithmetic (before `isTimeDisabled` filtering). */
 export function countGridTimes(grid: TimeGrid): number {
   const bounds = resolveFieldBounds(grid)
   if (bounds === null) {
@@ -579,6 +595,7 @@ export function countGridTimes(grid: TimeGrid): number {
   )
 }
 
+/** Returns the earliest enabled `TimeParts` on `grid` matching `filter`, or `null` if none exist. */
 export function firstEnabledTime(
   grid: TimeGrid,
   filter?: TimeGridFilter,
@@ -605,6 +622,7 @@ export function firstEnabledTime(
   )
 }
 
+/** Returns the latest enabled `TimeParts` on `grid` matching `filter`, or `null` if none exist. */
 export function lastEnabledTime(
   grid: TimeGrid,
   filter?: TimeGridFilter,
@@ -632,6 +650,7 @@ export function lastEnabledTime(
   )
 }
 
+/** Returns `true` when at least one enabled time on `grid` matches `filter`. */
 export function hasEnabledTime(
   grid: TimeGrid,
   filter?: TimeGridFilter,
@@ -653,6 +672,7 @@ function circularDistanceSeconds(aSec: number, bSec: number): number {
   return Math.min(diff, SECONDS_PER_DAY - diff)
 }
 
+/** Finds the enabled `TimeParts` on `grid` nearest to `target` (breaking ties toward earlier times). */
 export function nearestEnabledTime(
   grid: TimeGrid,
   target: TimeValue | TimeParts | undefined,
@@ -772,7 +792,9 @@ export function nearestEnabledTime(
   return best
 }
 
+/** Options for `stepEnabledTime`. */
 export interface StepEnabledTimeOptions {
+  /** Whether stepping past the window boundary wraps around to the opposite end. */
   readonly loop?: boolean | undefined
 }
 
@@ -845,6 +867,7 @@ function findPrevEnabledBefore(
   return lastEnabledTime(grid)
 }
 
+/** Steps `delta` enabled grid entries forward or backward from `current`. */
 export function stepEnabledTime(
   grid: TimeGrid,
   current: TimeValue | TimeParts | undefined,
@@ -901,14 +924,17 @@ export function stepEnabledTime(
   return cursor
 }
 
+/** Column identifier inside a `Columns` **Time View**. */
 export type TimeColumnKind = "hour" | "minute" | "second" | "period"
 
+/** Single column selection event applied to `resolveColumnPick` and `updateColumnGoal`. */
 export type ColumnPick =
   | { readonly column: "hour"; readonly value: number }
   | { readonly column: "minute"; readonly value: number }
   | { readonly column: "second"; readonly value: number }
   | { readonly column: "period"; readonly value: TimePeriod }
 
+/** Sticky target segments preserved across column picks when some combinations are disabled. */
 export interface ColumnGoal {
   readonly hour?: number | undefined
   readonly hour12?: number | undefined
@@ -917,6 +943,7 @@ export interface ColumnGoal {
   readonly period?: TimePeriod | undefined
 }
 
+/** Updates sticky `ColumnGoal` memory after picking a value in one column. */
 export function updateColumnGoal(
   goal: ColumnGoal | null | undefined,
   pick: ColumnPick,
@@ -964,6 +991,7 @@ export function updateColumnGoal(
   }
 }
 
+/** Resolves the nearest enabled `TimeParts` honoring a single `ColumnPick` and sticky `ColumnGoal`. */
 export function resolveColumnPick(
   grid: TimeGrid,
   current: TimeValue | TimeParts | undefined,
@@ -1052,6 +1080,7 @@ export function resolveColumnPick(
   return nearestEnabledTime(grid, target, { period: pick.value })
 }
 
+/** Enumerated entry emitted by `enumerateGridTimes` for `Slots` and `List` **Time Views**. */
 export interface TimeGridEntry {
   readonly parts: TimeParts
   readonly value: string
@@ -1060,8 +1089,11 @@ export interface TimeGridEntry {
   readonly isNextDay: boolean
 }
 
+/** Options for `enumerateGridTimes`. */
 export interface EnumerateGridTimesOptions {
+  /** Maximum number of entries to emit. */
   readonly maxCount?: number | undefined
+  /** Whether disabled entries are included in the output. Defaults to `true`. */
   readonly includeDisabled?: boolean | undefined
 }
 
@@ -1099,6 +1131,7 @@ function collectSegmentEntries(
   }
 }
 
+/** Enumerates ordered `TimeGridEntry` items across `grid`'s window (wrapping overnight when `min > max`). */
 export function enumerateGridTimes(
   grid: TimeGrid,
   options?: EnumerateGridTimesOptions,
@@ -1158,6 +1191,7 @@ export function enumerateGridTimes(
   return entries
 }
 
+/** Options for `resolveTypedTime`. */
 export interface ResolveTypedTimeOptions {
   readonly grid: TimeGrid
   readonly hourCycle?: TimeHourCycle | undefined
@@ -1166,6 +1200,7 @@ export interface ResolveTypedTimeOptions {
   readonly snapToGrid?: boolean | undefined
 }
 
+/** Options for `disambiguateBare12HourParts`. */
 export interface DisambiguateBare12HourOptions {
   readonly grid: TimeGrid
   readonly referenceTime?: TimeValue | TimeParts | undefined
@@ -1218,6 +1253,7 @@ export function disambiguateBare12HourParts(
   return null
 }
 
+/** Parses user-typed time text, resolves 12-hour ambiguity, validates bounds, and optionally snaps to `grid`. */
 export function resolveTypedTime(
   raw: string,
   options: ResolveTypedTimeOptions,
@@ -1274,6 +1310,7 @@ export function resolveTypedTime(
 // Overnight Window Helpers
 // ---------------------------------------------------------------------------
 
+/** Returns `true` when `min > max`, indicating an **Overnight Window** spanning midnight. */
 export function isOvernightWindow(
   min?: TimeValue | TimeParts,
   max?: TimeValue | TimeParts,
@@ -1286,10 +1323,12 @@ export function isOvernightWindow(
   return timePartsToSeconds(minParts) > timePartsToSeconds(maxParts)
 }
 
+/** Returns the total length of `grid`'s permitted window in seconds. */
 export function getWindowLengthSeconds(grid: TimeGrid): number {
   return grid.windowLengthSeconds
 }
 
+/** Returns seconds elapsed from `grid.min` to `time` within the window, or `null` if outside. */
 export function offsetInWindow(
   grid: TimeGrid,
   time: TimeValue | TimeParts | undefined,

@@ -167,7 +167,9 @@ const NON_INPUT_FOCUSABLE_SELECTOR = [
 const NOOP_SUBSCRIBE = () => NOOP
 const RETURN_FALSE = () => false
 
+/** Shared trigger props supporting optional split `"from"` / `"to"` bound triggers. */
 export interface TimeRangePickerTriggerBaseProps extends PickerShellTriggerProps {
+  /** Optional bound (`"from"` or `"to"`) focusing that tab/view when opening. */
   readonly bound?: TimeRangeBound | undefined
 }
 
@@ -231,12 +233,16 @@ export function TimeRangePickerTriggerBase({
   )
 }
 
+/** Shared value-readout props displaying the committed **Time Range** or a single bound. */
 export interface TimeRangePickerValueBaseProps extends Omit<
   ComponentProps<"span">,
   "children"
 > {
+  /** Optional single bound (`"from"` or `"to"`) to display instead of the full range. */
   readonly bound?: TimeRangeBound | undefined
+  /** Placeholder rendered when the displayed range or bound is empty. */
   readonly placeholder?: ReactNode | undefined
+  /** Static override or render callback receiving the active `TimeRangeValue`. */
   readonly children?:
     ReactNode | ((value: TimeRangeValue) => ReactNode) | undefined
 }
@@ -325,11 +331,14 @@ export function TimeRangePickerValueBase({
   )
 }
 
+/** Shared live duration readout props for **Time Range** pickers. */
 export interface TimeRangePickerDurationBaseProps extends Omit<
   ComponentProps<"span">,
   "children"
 > {
+  /** Placeholder rendered when the range is incomplete or empty. */
   readonly placeholder?: ReactNode | undefined
+  /** Static override or callback receiving `(durationSeconds, formattedLabel)`. */
   readonly children?:
     | ReactNode
     | ((durationSeconds: number | null, label: string | null) => ReactNode)
@@ -655,10 +664,12 @@ export function TimeRangePickerTabsListBase({
   )
 }
 
+/** Shared tab trigger props for selecting the `"from"` or `"to"` bound. */
 export interface TimeRangePickerTabBaseProps extends Omit<
   PickerTabsTriggerProps,
   "value"
 > {
+  /** Bound controlled by this tab (`"from"` or `"to"`). */
   readonly bound: TimeRangeBound
 }
 
@@ -716,10 +727,12 @@ export function TimeRangePickerTabBase({
   )
 }
 
+/** Shared tab panel props binding nested **Time Views** to `"from"` or `"to"`. */
 export interface TimeRangePickerTabPanelBaseProps extends Omit<
   PickerTabsPanelProps,
   "value"
 > {
+  /** Bound owned by this panel (`"from"` or `"to"`). */
   readonly bound?: TimeRangeBound | undefined
 }
 
@@ -962,7 +975,9 @@ function TimeRangeBoundBridge({
   )
 }
 
+/** Shared `Columns` **Time View** props scoped to an explicit or active **Time Range** bound. */
 export interface TimeRangePickerColumnsBaseProps extends TimePickerColumnsBaseProps {
+  /** Explicit bound (`"from"` or `"to"`) overriding tab context and `activeBound`. */
   readonly bound?: TimeRangeBound | undefined
 }
 
@@ -983,7 +998,9 @@ export function TimeRangePickerColumnsBase({
 export type TimeRangePickerColumnBaseProps = TimePickerColumnBaseProps
 export const TimeRangePickerColumnBase = TimePickerColumnBase
 
+/** Shared `Input` **Time View** props scoped to an explicit or active **Time Range** bound. */
 export interface TimeRangePickerInputBaseProps extends TimePickerInputBaseProps {
+  /** Bound (`"from"` or `"to"`) edited by this input; required on external inputs. */
   readonly bound?: TimeRangeBound | undefined
 }
 
@@ -1116,11 +1133,14 @@ function useRangeSlotDecorators<TChildren>(
   }
 }
 
+/** Shared `Slots` **Time View** props supporting unified two-click or bound-scoped range selection. */
 export interface TimeRangePickerSlotsBaseProps extends Omit<
   TimePickerSlotsBaseProps,
   "children" | "decorateEntry" | "onSelectSlot"
 > {
+  /** Optional explicit bound (`"from"` or `"to"`); omit outside tabs for standalone two-click range selection. */
   readonly bound?: TimeRangeBound | undefined
+  /** Optional explicit `<Slot>` children or `(slot) => ReactNode` callback receiving `TimeRangeSlotDescriptor`. */
   readonly children?:
     ReactNode | ((slot: TimeRangeSlotDescriptor) => ReactNode) | undefined
 }
@@ -1168,11 +1188,14 @@ export function TimeRangePickerSlotsBase({
 export type TimeRangePickerSlotBaseProps = TimePickerSlotBaseProps
 export const TimeRangePickerSlotBase = TimePickerSlotBase
 
+/** Shared `List` **Time View** props scoped to an explicit or active **Time Range** bound. */
 export interface TimeRangePickerListBaseProps extends Omit<
   TimePickerListBaseProps,
   "children" | "decorateEntry" | "onSelectOption"
 > {
+  /** Optional explicit bound (`"from"` or `"to"`) overriding tab context and `activeBound`. */
   readonly bound?: TimeRangeBound | undefined
+  /** Optional custom option renderer receiving `TimeRangeSlotDescriptor`. */
   readonly children?: ((slot: TimeRangeSlotDescriptor) => ReactNode) | undefined
 }
 
@@ -1221,6 +1244,7 @@ export type TimeRangePickerPresetsBaseProps = Omit<
 export const TimeRangePickerPresetsBase: ComponentType<TimeRangePickerPresetsBaseProps> =
   PickerPresets
 
+/** Context passed to `TimeRangePickerPreset` `resolveOnSelect` callbacks. */
 export interface TimeRangePresetResolveContext {
   readonly now: () => TimeParts
   readonly from: TimeValue
@@ -1228,11 +1252,14 @@ export interface TimeRangePresetResolveContext {
   readonly grid: TimeGrid
 }
 
+/** Shared range preset button props accepting a static `TimeRangeValue` or dynamic resolver. */
 export interface TimeRangePickerPresetBaseProps extends Omit<
   PickerPresetProps<TimeRangeValue>,
   "dataSlot" | "value" | "resolveOnSelect" | "isActive" | "onSelectPreset"
 > {
+  /** Static `{ from, to }` **Time Range** preset. */
   readonly value?: TimeRangeValue | undefined
+  /** Dynamic preset resolver computed on click from `now()`, current bounds, and `grid`. */
   readonly resolveOnSelect?:
     ((context: TimeRangePresetResolveContext) => TimeRangeValue) | undefined
 }
@@ -1319,10 +1346,12 @@ export function TimeRangePickerPresetBase({
   )
 }
 
+/** Shared duration-preset button props applying a fixed span from the current `from` bound. */
 export interface TimeRangePickerDurationPresetBaseProps extends Omit<
   PickerPresetProps<TimeRangeValue>,
   "dataSlot" | "value" | "resolveOnSelect" | "isActive" | "onSelectPreset"
 > {
+  /** Target duration in seconds added to `from` when clicked (e.g. `1800` for 30 min). */
   readonly durationSeconds: number
 }
 
@@ -1369,10 +1398,12 @@ export function TimeRangePickerDurationPresetBase({
   )
 }
 
+/** Shared `Now` action props targeting a specific bound or the active **Time Range** bound. */
 export type TimeRangePickerNowBaseProps = Omit<
   PickerNowProps,
   "dataSlot" | "onNow"
 > & {
+  /** Optional bound (`"from"` or `"to"`) updated when `<Now>` is clicked. */
   readonly bound?: TimeRangeBound | undefined
 }
 

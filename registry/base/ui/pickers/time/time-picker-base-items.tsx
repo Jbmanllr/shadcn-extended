@@ -181,12 +181,19 @@ function getSlotSelector(
 
 const PLAIN_SLOT_FOCUS = createPlainFocusStrategy<HTMLElement>()
 
+/** Descriptor passed to custom `Slots` and `List` **Time View** render callbacks. */
 export interface TimeSlotDescriptor {
+  /** Canonical 24-hour **Wall Time** (`"HH:mm"` or `"HH:mm:ss"`). */
   readonly value: string
+  /** Decomposed 24-hour `TimeParts`. */
   readonly parts: TimeParts
+  /** Display-formatted label respecting **Hour Cycle** and `locale`. */
   readonly label: string
+  /** Whether the **Time Slot** is disabled by bounds or `isTimeDisabled`. */
   readonly disabled: boolean
+  /** Whether the **Time Slot** matches the active selection. */
   readonly selected: boolean
+  /** Whether the **Time Slot** falls in the post-midnight segment of an **Overnight Window**. */
   readonly isNextDay: boolean
 }
 
@@ -204,7 +211,9 @@ export interface TimeSlotRangeDecoration {
   readonly nextDayAnnouncement?: string | undefined
 }
 
+/** Policy governing disabled **Time Slots** (`"disable"`, `"focusable"`, or `"hide"`). */
 export type TimeSlotDisabledBehavior = "disable" | "focusable" | "hide"
+/** Policy governing disabled entries in a `List` **Time View** (`"disable"` or `"hide"`). */
 export type TimeListDisabledBehavior = "disable" | "hide"
 
 interface GeneratedTimeEntries {
@@ -627,10 +636,12 @@ type SlotButtonKeyUpEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onKeyUp"]>
 >[0]
 
+/** Props for a single **Time Slot** button inside a `Slots` **Time View**. */
 export interface TimePickerSlotBaseProps extends Omit<
   ComponentProps<typeof Button>,
   "value" | "className"
 > {
+  /** Canonical 24-hour **Wall Time** represented by this **Time Slot**. */
   readonly value: string
   readonly className?: string | undefined
 }
@@ -866,15 +877,19 @@ export function TimePickerSlotBase({
   )
 }
 
+/** Props for the `Slots` grid **Time View**. */
 export interface TimePickerSlotsBaseProps extends Omit<
   ComponentProps<"div">,
   "children"
 > {
+  /** Policy for disabled **Time Slots** (`"disable"`, `"focusable"`, or `"hide"`). Defaults to `"disable"`. */
   readonly disabledBehavior?: TimeSlotDisabledBehavior | undefined
+  /** Maximum number of generated **Time Slots** before capping. */
   readonly maxItems?: number | undefined
   readonly decorateEntry?:
     ((entry: TimeSlotDescriptor) => TimeSlotRangeDecoration) | undefined
   readonly onSelectSlot?: ((value: string) => void) | undefined
+  /** Optional explicit `<Slot>` children or `(slot) => ReactNode` generator callback. */
   readonly children?:
     ReactNode | ((slot: TimeSlotDescriptor) => ReactNode) | undefined
 }

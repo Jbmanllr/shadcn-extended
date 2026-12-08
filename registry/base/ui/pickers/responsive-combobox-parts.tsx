@@ -969,33 +969,37 @@ export function ResponsiveComboboxFooter({
   )
 }
 
-export function ResponsiveComboboxApply(
-  props: SelectionCommitActionButtonProps,
-) {
+/** Props for `<ResponsiveComboboxApply>`. */
+export type ResponsiveComboboxApplyProps = SelectionCommitActionButtonProps
+
+export function ResponsiveComboboxApply(props: ResponsiveComboboxApplyProps) {
   return (
     <SelectionCommitApply data-slot="responsive-combobox-apply" {...props} />
   )
 }
 
-export function ResponsiveComboboxClear(
-  props: SelectionCommitActionButtonProps,
-) {
+/** Props for `<ResponsiveComboboxClear>`. */
+export type ResponsiveComboboxClearProps = SelectionCommitActionButtonProps
+
+export function ResponsiveComboboxClear(props: ResponsiveComboboxClearProps) {
   return (
     <SelectionCommitClear data-slot="responsive-combobox-clear" {...props} />
   )
 }
 
-export function ResponsiveComboboxReset(
-  props: SelectionCommitActionButtonProps,
-) {
+/** Props for `<ResponsiveComboboxReset>`. */
+export type ResponsiveComboboxResetProps = SelectionCommitActionButtonProps
+
+export function ResponsiveComboboxReset(props: ResponsiveComboboxResetProps) {
   return (
     <SelectionCommitReset data-slot="responsive-combobox-reset" {...props} />
   )
 }
 
-export function ResponsiveComboboxCancel(
-  props: SelectionCommitActionButtonProps,
-) {
+/** Props for `<ResponsiveComboboxCancel>`. */
+export type ResponsiveComboboxCancelProps = SelectionCommitActionButtonProps
+
+export function ResponsiveComboboxCancel(props: ResponsiveComboboxCancelProps) {
   return (
     <SelectionCommitCancel data-slot="responsive-combobox-cancel" {...props} />
   )

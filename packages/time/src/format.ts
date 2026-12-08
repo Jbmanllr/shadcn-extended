@@ -1,3 +1,8 @@
+/**
+ * Zero-dependency, RSC-safe **Wall Time** parsing, canonical 24-hour formatting,
+ * bounded-cache `Intl` **Hour Cycle** detection, and label stabilization helpers.
+ */
+
 import {
   getLruMapEntry,
   MAX_FORMATTER_CACHE_SIZE,
@@ -6,28 +11,38 @@ import {
 
 export { MAX_FORMATTER_CACHE_SIZE }
 
+/** Canonical 24-hour **Wall Time** string (`"HH:mm"` or `"HH:mm:ss"`) or `null` when empty. */
 export type TimeValue = string | null
 
+/** Decomposed 24-hour **Wall Time** components (`0..23`, `0..59`, `0..59`). */
 export interface TimeParts {
   readonly hour: number
   readonly minute: number
   readonly second: number
 }
 
+/** Finest selectable and formatted **Time Granularity** unit. */
 export type TimeGranularity = "hour" | "minute" | "second"
 
+/** Display **Hour Cycle** (`12` or `24`), independent of canonical 24-hour **Wall Time** values. */
 export type TimeHourCycle = 12 | 24
 
+/** 12-hour meridiem period (`"am"` or `"pm"`). */
 export type TimePeriod = "am" | "pm"
 
+/** Placement of the localized `AM`/`PM` token relative to digits. */
 export type TimePeriodPosition = "start" | "end"
 
+/** Number of seconds in one minute (`60`). */
 export const SECONDS_PER_MINUTE = 60
+/** Number of seconds in one hour (`3600`). */
 export const SECONDS_PER_HOUR = 3_600
+/** Number of seconds in one 24-hour day (`86400`). */
 export const SECONDS_PER_DAY = 86_400
 
 const STRICT_TIME_VALUE_RE = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/
 
+/** Zero-pads a non-negative integer to at least two digits. */
 export function pad2(value: number): string {
   return String(value).padStart(2, "0")
 }
@@ -46,6 +61,7 @@ function isValidTimeParts(parts: TimeParts): boolean {
   )
 }
 
+/** Strictly parses a canonical `"HH:mm"` or `"HH:mm:ss"` **Wall Time** string, returning `null` on invalid input. */
 export function parseTimeValue(value: TimeValue | undefined): TimeParts | null {
   if (typeof value !== "string" || value.length === 0) {
     return null
@@ -63,6 +79,7 @@ export function parseTimeValue(value: TimeValue | undefined): TimeParts | null {
   return { hour, minute, second }
 }
 
+/** Zeros out sub-granularity fields on `TimeParts` (`minute`/`second` for `"hour"`, `second` for `"minute"`). */
 export function truncateTimeParts(
   parts: TimeParts,
   granularity: TimeGranularity,
@@ -76,6 +93,7 @@ export function truncateTimeParts(
   return { hour: parts.hour, minute: parts.minute, second: parts.second }
 }
 
+/** Formats `TimeParts` as a canonical 24-hour **Wall Time** string (`"HH:mm"` or `"HH:mm:ss"`). */
 export function formatTimeValue(
   parts: TimeParts,
   granularity: TimeGranularity = "minute",
@@ -87,6 +105,7 @@ export function formatTimeValue(
   return `${pad2(truncated.hour)}:${pad2(truncated.minute)}`
 }
 
+/** Converts `TimeParts` to total seconds elapsed since `00:00:00`. */
 export function timePartsToSeconds(parts: TimeParts): number {
   return (
     parts.hour * SECONDS_PER_HOUR +
@@ -95,6 +114,7 @@ export function timePartsToSeconds(parts: TimeParts): number {
   )
 }
 
+/** Converts a second offset (wrapped modulo 86,400) back into normalized `TimeParts`. */
 export function secondsToTimeParts(seconds: number): TimeParts {
   const normalized =
     ((Math.trunc(seconds) % SECONDS_PER_DAY) + SECONDS_PER_DAY) %
@@ -107,10 +127,12 @@ export function secondsToTimeParts(seconds: number): TimeParts {
   return { hour, minute, second }
 }
 
+/** Returns `a - b` in seconds since midnight for sorting or ordering `TimeParts`. */
 export function compareTimeParts(a: TimeParts, b: TimeParts): number {
   return timePartsToSeconds(a) - timePartsToSeconds(b)
 }
 
+/** Compares two nullable `TimeParts` values by `hour`, `minute`, and `second`. */
 export function areTimePartsEqual(
   a: TimeParts | null | undefined,
   b: TimeParts | null | undefined,
@@ -121,6 +143,7 @@ export function areTimePartsEqual(
   return a.hour === b.hour && a.minute === b.minute && a.second === b.second
 }
 
+/** Converts a 24-hour integer (`0..23`) into 12-hour `{ hour12, period }`. */
 export function to12Hour(hour24: number): {
   readonly hour12: number
   readonly period: TimePeriod
@@ -134,6 +157,7 @@ export function to12Hour(hour24: number): {
   }
 }
 
+/** Converts a 12-hour integer (`1..12`) and `TimePeriod` into a 24-hour integer (`0..23`). */
 export function to24Hour(hour12: number, period: TimePeriod): number {
   const clamped = Math.trunc(hour12)
   if (period === "am") {
@@ -142,6 +166,7 @@ export function to24Hour(hour12: number, period: TimePeriod): number {
   return clamped === 12 ? 12 : clamped + 12
 }
 
+/** Normalizes either a canonical **Wall Time** string or `TimeParts` object into validated `TimeParts`. */
 export function resolveTimeParts(
   input: TimeValue | TimeParts | undefined,
 ): TimeParts | null {
@@ -160,10 +185,13 @@ export function resolveTimeParts(
 // Structural Locale, Bounded UTC Intl Formatting & Label Stabilization
 // ---------------------------------------------------------------------------
 
+/** BCP-47 locale tag or `{ code }` object accepted by time formatting helpers. */
 export type TimeLocale = string | { readonly code?: string | undefined }
 
+/** Resolved ECMAScript `Intl` hour-cycle identifier. */
 export type TimeIntlHourCycle = "h11" | "h12" | "h23"
 
+/** Locale-derived **Hour Cycle** metadata (`hourCycle`, `periodPosition`, and localized `AM`/`PM` labels). */
 export interface ResolvedLocaleTimeFormat {
   readonly hourCycle: TimeHourCycle
   readonly intlHourCycle: TimeIntlHourCycle
@@ -172,14 +200,20 @@ export interface ResolvedLocaleTimeFormat {
   readonly pmLabel: string
 }
 
+/** Options controlling localized **Wall Time** display formatting. */
 export interface TimeDisplayFormatOptions {
+  /** Finest displayed unit (`"hour"`, `"minute"`, or `"second"`). Defaults to `"minute"`. */
   readonly granularity?: TimeGranularity | undefined
+  /** Explicit 12-hour or 24-hour **Hour Cycle** override. */
   readonly hourCycle?: TimeHourCycle | undefined
+  /** BCP-47 locale or `{ code }` descriptor used for period labels and cycle defaults. */
   readonly locale?: TimeLocale | undefined
 }
 
+/** Individual time-picker column or segment identifier. */
 export type TimeSegmentKind = "hour" | "minute" | "second" | "period"
 
+/** Localizable labels, ARIA strings, and validation messages for single-time pickers. */
 export interface TimePickerLabels {
   readonly hour?: string | undefined
   readonly minute?: string | undefined
@@ -200,6 +234,7 @@ export interface TimePickerLabels {
   readonly requiredError?: string | undefined
 }
 
+/** Default English labels and validation strings for time pickers. */
 export const DEFAULT_TIME_PICKER_LABELS: Readonly<Required<TimePickerLabels>> =
   Object.freeze({
     hour: "Hour",
@@ -377,6 +412,7 @@ function probeLocaleTimeFormat(localeCode: string): LocaleProbeEntry | null {
   }
 }
 
+/** Extracts a trimmed BCP-47 locale code string from a `TimeLocale`, or `undefined` when empty. */
 export function normalizeTimeLocaleCode(
   locale: TimeLocale | undefined,
 ): string | undefined {
@@ -394,6 +430,7 @@ export function normalizeTimeLocaleCode(
   return undefined
 }
 
+/** Resolves **Hour Cycle**, `periodPosition`, and localized `AM`/`PM` tokens via bounded `Intl` probing. */
 export function resolveLocaleTimeFormat(
   locale?: TimeLocale,
   hourCycleOverride?: TimeHourCycle,
@@ -455,16 +492,19 @@ function formatHourSegmentWithFormat(
   return pad2(mod12 === 0 ? 12 : mod12)
 }
 
+/** Formats a single hour, minute, second, or meridiem period segment for display. */
 export function formatTimeSegment(
   segment: "period",
   value: TimePeriod,
   options?: Pick<TimeDisplayFormatOptions, "hourCycle" | "locale">,
 ): string
+/** Formats a single hour, minute, second, or meridiem period segment for display. */
 export function formatTimeSegment(
   segment: "hour" | "minute" | "second",
   value: number,
   options?: Pick<TimeDisplayFormatOptions, "hourCycle" | "locale">,
 ): string
+/** Formats a single hour, minute, second, or meridiem period segment for display. */
 export function formatTimeSegment(
   segment: TimeSegmentKind,
   value: number | TimePeriod,
@@ -482,6 +522,7 @@ export function formatTimeSegment(
   return pad2(((Math.trunc(numeric) % 60) + 60) % 60)
 }
 
+/** Formats a canonical **Wall Time** for display using locale **Hour Cycle** and **Time Granularity**. */
 export function formatDisplayTime(
   value: TimeValue | TimeParts | undefined,
   options?: TimeDisplayFormatOptions,
@@ -511,6 +552,7 @@ export function formatDisplayTime(
     : `${digits} ${periodLabel}`
 }
 
+/** Shallowly compares two flat string-keyed records by key order and `Object.is` values. */
 export function areFlatRecordsEqual(
   a: Readonly<Record<string, unknown>> | undefined,
   b: Readonly<Record<string, unknown>> | undefined,
@@ -532,6 +574,7 @@ export function areFlatRecordsEqual(
   return true
 }
 
+/** Returns `previousSnapshot` when shallowly equal to `next`, preventing spurious label re-renders. */
 export function stabilizeTimeLabels<T extends TimePickerLabels>(
   previousSnapshot: Readonly<T> | undefined,
   next: T | undefined,
@@ -551,6 +594,7 @@ export function stabilizeTimeLabels<T extends TimePickerLabels>(
   return Object.freeze({ ...next })
 }
 
+/** Returns `previousSnapshot` when structurally equal to `next` locale descriptors. */
 export function stabilizeTimeLocale(
   previousSnapshot: TimeLocale | undefined,
   next: TimeLocale | undefined,
@@ -571,6 +615,7 @@ export function stabilizeTimeLocale(
   return Object.freeze({ ...next })
 }
 
+/** Merges partial `TimePickerLabels` overrides with `DEFAULT_TIME_PICKER_LABELS`. */
 export function resolveTimePickerLabels(
   overrides?: TimePickerLabels,
 ): Readonly<Required<TimePickerLabels>> {
@@ -604,11 +649,13 @@ export function resolveTimePickerLabels(
 // Tolerant Localized Input Parsing
 // ---------------------------------------------------------------------------
 
+/** Options for `parseTimeInput`. */
 export interface ParseTimeInputOptions {
   readonly locale?: TimeLocale | undefined
   readonly hourCycle?: TimeHourCycle | undefined
 }
 
+/** Parsed tolerant input result with normalized 24-hour `TimeParts` and explicit meridiem metadata. */
 export interface ParsedTimeInput {
   readonly parts: TimeParts
   readonly explicitPeriod: TimePeriod | null
@@ -705,6 +752,10 @@ function stripPeriodToken(
   return { body: normalized, period: null }
 }
 
+/**
+ * Tolerantly parses free-form user time input (12h/24h, separated or compact
+ * digits, ASCII or Arabic-Indic numerals, localized `AM`/`PM` tokens).
+ */
 export function parseTimeInput(
   raw: string,
   options?: ParseTimeInputOptions,

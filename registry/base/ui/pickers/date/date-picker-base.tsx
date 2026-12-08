@@ -888,56 +888,91 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   )
 }
 
+/** Shared root props inherited by `<ResponsiveDatePicker>` and `<ResponsiveDateRangePicker>`. */
 export interface DatePickerRootSharedProps<
   TValue,
   TBreakpoint extends string = Breakpoint,
 > {
+  /** Base DOM identifier propagated to trigger and field elements. */
   readonly id?: string | undefined
+  /** Breakpoint-to-Surface map adapting between `"popover"` (**Native Surface**), **Drawer**, and **Sheet**. */
   readonly responsive?:
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
+  /** Controlled selected date or date-range value. */
   readonly value?: TValue | undefined
+  /** Initial uncontrolled selected date or date-range value. */
   readonly defaultValue?: TValue | undefined
+  /** Baseline value restored by `<Reset>`; falls back to empty when omitted. */
   readonly resetValue?: TValue | undefined
+  /** Callback fired when committed selection changes; return `false` to cancel. */
   readonly onValueChange?: ((value: TValue) => boolean | void) | undefined
+  /** Marks the field required for `<form>` validation and **Clear** availability. */
   readonly required?: boolean | undefined
+  /** Disables interaction, triggers, and form submission. */
   readonly disabled?: boolean | undefined
+  /** Prevents selection edits while keeping triggers focusable. */
   readonly readOnly?: boolean | undefined
   readonly "aria-label"?: AriaAttributes["aria-label"]
   readonly "aria-labelledby"?: AriaAttributes["aria-labelledby"]
   readonly "aria-describedby"?: AriaAttributes["aria-describedby"]
   readonly "aria-invalid"?: AriaInvalidProp
+  /** Associates the committed-value proxy with an explicit `<form id>`. */
   readonly form?: string | undefined
+  /** Serialization format used for hidden `<form>` inputs (`"iso-date"` or custom formatter). */
   readonly formValueFormat?: DatePickerFormValueFormat | undefined
+  /** Controlled overlay open state. */
   readonly open?: boolean | undefined
+  /** Initial uncontrolled overlay open state. */
   readonly defaultOpen?: boolean | undefined
+  /** Cancelable open-state change callback. */
   readonly onOpenChange?:
     | ((
         open: boolean,
         eventDetails: ResponsivePopoverChangeEventDetails,
       ) => void)
     | undefined
+  /** Callback fired after open/close transitions complete. */
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?: RefObject<ResponsivePopoverActions | null> | undefined
+  /** Controlled active trigger id when sharing one picker across multiple triggers. */
   readonly triggerId?: string | null | undefined
+  /** Initial uncontrolled trigger id. */
   readonly defaultTriggerId?: string | null | undefined
+  /** Per-Surface modal configuration. */
   readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
+  /** Props forwarded to the adapted **Drawer** surface. */
   readonly drawerProps?: ResponsivePopoverDrawerProps | undefined
+  /** Props forwarded to the adapted **Sheet** surface. */
   readonly sheetProps?: ResponsivePopoverSheetProps | undefined
+  /** Controlled visible calendar month. */
   readonly month?: Date | undefined
+  /** Initial uncontrolled visible calendar month. */
   readonly defaultMonth?: Date | undefined
+  /** Callback fired when the visible calendar month changes. */
   readonly onMonthChange?: ((month: Date) => void) | undefined
+  /** Locale object or BCP-47 tag used for calendar formatting and week start. */
   readonly locale?: Partial<Locale> | string | undefined
+  /** Explicit IANA time zone for `today`, civil date resolution, and display formatting. */
   readonly timeZone?: string | undefined
+  /** Reference `today` date used for relative presets and calendar highlights. */
   readonly today?: Date | undefined
+  /** **Selection Commit** policy (`"immediate" | "staged"` or per-Surface map). */
   readonly commitMode?: SelectionCommitInput | undefined
+  /** Policy governing dirty **Staged Draft** dismissal (`"discard" | "commit" | "prevent"`). */
   readonly dismissPolicy?: StagedDismissPolicy | undefined
+  /** Whether confirming via `<Apply>` closes the overlay. Defaults to `true`. */
   readonly closeOnCommit?: boolean | undefined
+  /** Whether selecting a complete value in `"immediate"` mode closes the overlay. */
   readonly closeOnSelect?: boolean | undefined
+  /** Fired when a dirty **Staged Draft** is discarded on cancel or dismissal. */
   readonly onCancel?:
     | ((draft: TValue, details?: SelectionCommitOpenChangeDetails) => void)
     | undefined
+  /** Fired when `dismissPolicy="prevent"` blocks dismissal of a dirty **Staged Draft**. */
   readonly onDirtyDismissAttempt?:
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
+  /** Custom `aria-live` announcement builder for committed selections. */
   readonly getSelectionAnnouncement?: ((value: TValue) => string) | undefined
   readonly children?: ReactNode | undefined
 }

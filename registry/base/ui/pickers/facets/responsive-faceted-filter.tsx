@@ -495,6 +495,9 @@ interface ResponsiveFacetedFilterSingleExtra {
   readonly closeOnSelect?: boolean | undefined
 }
 
+/**
+ * Props for `<ResponsiveFacetedFilter>` in `"multiple"` selection mode (default).
+ */
 export type ResponsiveFacetedFilterMultipleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
   TBreakpoint extends string = Breakpoint,
@@ -503,6 +506,9 @@ export type ResponsiveFacetedFilterMultipleProps<
   ResponsiveFacetedFilterMultipleExtra
 >
 
+/**
+ * Props for `<ResponsiveFacetedFilter>` in `"single"` selection mode (`selectionMode="single"`).
+ */
 export type ResponsiveFacetedFilterSingleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
   TBreakpoint extends string = Breakpoint,
@@ -1730,8 +1736,11 @@ export function ResponsiveFacetedFilterFooter({
   )
 }
 
+/** Props for `<ResponsiveFacetedFilterApply>`. */
+export type ResponsiveFacetedFilterApplyProps = SelectionCommitActionButtonProps
+
 export function ResponsiveFacetedFilterApply(
-  props: SelectionCommitActionButtonProps,
+  props: ResponsiveFacetedFilterApplyProps,
 ) {
   const { adapter } = useFacetedFilterMeta()
   if (adapter.isHubMode === true) {
@@ -1746,8 +1755,12 @@ export function ResponsiveFacetedFilterApply(
   )
 }
 
+/** Props for `<ResponsiveFacetedFilterCancel>`. */
+export type ResponsiveFacetedFilterCancelProps =
+  SelectionCommitActionButtonProps
+
 export function ResponsiveFacetedFilterCancel(
-  props: SelectionCommitActionButtonProps,
+  props: ResponsiveFacetedFilterCancelProps,
 ) {
   return (
     <SelectionCommitCancel

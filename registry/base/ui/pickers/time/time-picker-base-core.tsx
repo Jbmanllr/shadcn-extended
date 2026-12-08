@@ -316,59 +316,99 @@ export type TimePickerShellRenderProps<
   readonly children: ReactNode
 }
 
+/** Shared root props inherited by `<TimePicker>` and `<ResponsiveTimePicker>`. */
 export interface TimePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
 > {
+  /** Base DOM identifier propagated to triggers and form-integrated inputs. */
   readonly id?: string | undefined
+  /** Controlled canonical 24-hour **Wall Time** (`"HH:mm"` or `"HH:mm:ss"`, or `null`). */
   readonly value?: TimeValue | undefined
+  /** Initial uncontrolled **Wall Time** value. */
   readonly defaultValue?: TimeValue | undefined
+  /** Baseline **Wall Time** restored by `<Reset>`; falls back to `null` when omitted. */
   readonly resetValue?: TimeValue | undefined
   readonly isControlled?: boolean | undefined
+  /** Callback fired when committed **Wall Time** changes; return `false` to cancel. */
   readonly onValueChange?: ((value: TimeValue) => boolean | void) | undefined
+  /** Controlled overlay open state. */
   readonly open?: boolean | undefined
+  /** Initial uncontrolled overlay open state. */
   readonly defaultOpen?: boolean | undefined
+  /** Cancelable open-state change callback. */
   readonly onOpenChange?:
     ((open: boolean, details: TDetails) => void) | undefined
+  /** Callback fired after open/close transitions complete. */
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?: RefObject<TimePickerActionsHandle | null> | undefined
+  /** Popover modal behavior (`true`, `false`, or `"trap-focus"`). */
   readonly modal?: PopoverPrimitive.Root.Props["modal"]
+  /** Controlled active trigger id when sharing one picker across multiple triggers. */
   readonly triggerId?: string | null | undefined
+  /** Initial uncontrolled trigger id. */
   readonly defaultTriggerId?: string | null | undefined
+  /** Finest selectable **Time Granularity** (`"hour"`, `"minute"`, or `"second"`). Defaults to `"minute"`. */
   readonly granularity?: TimeGranularity | undefined
+  /** Display **Hour Cycle** (`12` or `24`); defaults to the resolved `locale` convention. */
   readonly hourCycle?: TimeHourCycle | undefined
+  /** Hour step interval anchored at `00:00:00`. Defaults to `1`. */
   readonly hourStep?: number | undefined
+  /** Minute step interval anchored at `00`. Defaults to `1`. */
   readonly minuteStep?: number | undefined
+  /** Second step interval anchored at `00`. Defaults to `1`. */
   readonly secondStep?: number | undefined
+  /** Inclusive lower **Wall Time** bound (`min > max` defines an **Overnight Window**). */
   readonly min?: TimeValue | TimeParts | undefined
+  /** Inclusive upper **Wall Time** bound (`min > max` defines an **Overnight Window**). */
   readonly max?: TimeValue | TimeParts | undefined
+  /** Predicate disabling individual **Wall Time** entries across every **Time View**. */
   readonly isTimeDisabled?: TimeDisabledPredicate | undefined
+  /** BCP-47 locale tag or `{ code }` descriptor for **Hour Cycle** and `AM`/`PM` labels. */
   readonly locale?: TimeLocale | undefined
+  /** Partial label and validation-message overrides. */
   readonly labels?: TimePickerLabels | undefined
+  /** Custom display formatter receiving canonical `"HH:mm[:ss]"` and decomposed `TimeParts`. */
   readonly format?: ((value: string, parts: TimeParts) => string) | undefined
+  /** **Selection Commit** policy (`"immediate" | "staged"` or per-Surface map). */
   readonly commitMode?: SelectionCommitInput | undefined
   readonly defaultCommitMode?:
     | SelectionCommitMode
     | Readonly<Record<SelectionCommitSurfaceKind, SelectionCommitMode>>
     | undefined
+  /** Policy governing dirty **Staged Draft** dismissal (`"discard" | "commit" | "prevent"`). */
   readonly dismissPolicy?: StagedDismissPolicy | undefined
+  /** Whether picking an item in `"immediate"` mode closes the overlay. Defaults to `true`. */
   readonly closeOnSelect?: boolean | undefined
+  /** Whether confirming via `<Apply>` closes the overlay. Defaults to `true`. */
   readonly closeOnCommit?: boolean | undefined
+  /** Fired when a dirty **Staged Draft** is discarded on cancel or dismissal. */
   readonly onCancel?:
     | ((draft: TimeValue, details?: SelectionCommitOpenChangeDetails) => void)
     | undefined
+  /** Fired when `dismissPolicy="prevent"` blocks dismissal of a dirty **Staged Draft**. */
   readonly onDirtyDismissAttempt?:
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
+  /** Callback fired when an edited `Input` **Time View** blurs or submits invalid text. */
   readonly onInvalidInput?: ((rawText: string) => void) | undefined
   readonly onResolveTypedWallTime?: TimePickerResolveTypedWallTimeFn | undefined
+  /** Clock provider used by `<Now>` and dynamic presets. */
   readonly getNow?: (() => TimeParts | TimeValue) | undefined
+  /** Custom `aria-live` announcement builder for committed selections. */
   readonly getSelectionAnnouncement?: ((value: TimeValue) => string) | undefined
   readonly enableLiveRegion?: boolean | undefined
+  /** Form field name serialized from committed canonical **Wall Time**. */
   readonly name?: string | undefined
+  /** Associates the committed-value proxy with an explicit `<form id>`. */
   readonly form?: string | undefined
+  /** Ref attached to the committed-value hidden `<input>`. */
   readonly inputRef?: Ref<HTMLInputElement> | undefined
+  /** Disables all triggers, inputs, and **Time Views**. */
   readonly disabled?: boolean | undefined
+  /** Prevents selection edits while keeping triggers and inputs focusable. */
   readonly readOnly?: boolean | undefined
+  /** Marks the field required for `<form>` validation and **Clear** availability. */
   readonly required?: boolean | undefined
   readonly "aria-label"?: AriaAttributes["aria-label"]
   readonly "aria-labelledby"?: AriaAttributes["aria-labelledby"]
