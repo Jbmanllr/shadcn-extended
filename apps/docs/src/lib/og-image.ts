@@ -14,8 +14,16 @@ import {
   CATALOG_STATS,
   type CatalogComponentEntry,
   type CatalogHookEntry,
-  type PrimaryCategory,
 } from "../.generated/catalog.ts"
+import {
+  EXTENDED_CATEGORY_LABELS,
+  FAMILY_ORDER,
+  isFamilySlug,
+} from "../families/taxonomy.ts"
+import {
+  getFamilySummary,
+  UNIFIED_COUNTS,
+} from "../families/unified-catalog.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 export const OG_WIDTH = 1200
@@ -93,13 +101,6 @@ const GEIST_FONT_PATH =
 const MONO_FONT_PATH =
   require.resolve("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
 
-const CATEGORY_LABELS: Readonly<Record<PrimaryCategory, string>> = {
-  overlays: "Overlays",
-  menus: "Menus",
-  navigation: "Navigation",
-  pickers: "Pickers",
-}
-
 function clampText(value: string, maxLength: number): string {
   const normalized = value.replace(/\s+/g, " ").trim()
   if (normalized.length <= maxLength) {
@@ -124,7 +125,7 @@ export function buildComponentCapabilityPills(
     pills.push("Input Capability")
   }
 
-  pills.push(CATEGORY_LABELS[component.primaryCategory])
+  pills.push(EXTENDED_CATEGORY_LABELS[component.primaryCategory])
   pills.push(`Tier ${component.tier}`)
   return pills
 }
@@ -174,8 +175,50 @@ export function resolveOgSpecForPathname(
       title: fallback?.title ?? "Component Catalog",
       description:
         fallback?.description ??
-        `${CATALOG_STATS.publicComponents} responsive components across Overlays, Menus, Navigation, and Pickers.`,
-      pills: ["Breakpoint", "Hybrid Component", "Input Capability"],
+        `${UNIFIED_COUNTS.total} components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock) across ${FAMILY_ORDER.length} Base UI families.`,
+      pills: [
+        `${UNIFIED_COUNTS.total} Components`,
+        `${FAMILY_ORDER.length} Families`,
+        "5 Base UI Styles",
+      ],
+    }
+  }
+
+  if (normalized === "/families") {
+    return {
+      pathname: "/families",
+      eyebrow: "FAMILIES",
+      title: fallback?.title ?? "Component Families",
+      description:
+        fallback?.description ??
+        `Browse all ${UNIFIED_COUNTS.total} Base UI components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock shadcn/ui) across ${FAMILY_ORDER.length} unified families.`,
+      pills: [
+        `${FAMILY_ORDER.length} Families`,
+        `${UNIFIED_COUNTS.extended} Extended`,
+        `${UNIFIED_COUNTS.stock} Stock`,
+        "5 Base UI Styles",
+      ],
+    }
+  }
+
+  if (normalized.startsWith("/families/")) {
+    const slug = normalized.slice("/families/".length)
+    if (isFamilySlug(slug)) {
+      const summary = getFamilySummary(slug)
+      const pills: string[] = []
+      if (summary.extendedCount > 0) {
+        pills.push(`${summary.extendedCount} Extended`)
+      }
+      pills.push(`${summary.stockCount} Stock`)
+      pills.push(`${summary.total} Components`)
+      pills.push("Base UI")
+      return {
+        pathname: normalized,
+        eyebrow: "FAMILY",
+        title: fallback?.title ?? summary.meta.label,
+        description: fallback?.description ?? summary.meta.description,
+        pills,
+      }
     }
   }
 
@@ -197,7 +240,8 @@ export function resolveOgSpecForPathname(
     if (component) {
       return {
         pathname: normalized,
-        eyebrow: CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
+        eyebrow:
+          EXTENDED_CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
         title: component.title,
         description: component.description,
         pills: buildComponentCapabilityPills(component),
@@ -211,7 +255,8 @@ export function resolveOgSpecForPathname(
     if (component) {
       return {
         pathname: normalized,
-        eyebrow: CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
+        eyebrow:
+          EXTENDED_CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
         title: fallback?.title ?? component.title,
         description: fallback?.description ?? component.description,
         pills: buildComponentCapabilityPills(component),

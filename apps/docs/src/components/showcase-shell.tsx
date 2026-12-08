@@ -29,12 +29,14 @@ import {
   NavbarProvider,
 } from "@/components/ui/navbar"
 
-import { CATALOG_STATS } from "../.generated/catalog"
+import { FAMILY_ORDER } from "../families/taxonomy"
+import { UNIFIED_COUNTS } from "../families/unified-catalog"
 import { SiteSearchTrigger } from "./site-search"
 import { StyleSwitcher } from "./style-switcher"
 import { ThemeToggle } from "./theme-toggle"
 
-export type ShowcaseNavRoute = "home" | "components" | "docs" | "playgrounds"
+export type ShowcaseNavRoute =
+  "home" | "components" | "families" | "docs" | "playgrounds"
 
 export const SHOWCASE_GITHUB_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
@@ -51,7 +53,13 @@ const SHOWCASE_NAV_ITEMS: readonly ShowcaseNavItem[] = [
     id: "components",
     label: "Components",
     to: "/components",
-    badgeCount: CATALOG_STATS.publicComponents,
+    badgeCount: UNIFIED_COUNTS.total,
+  },
+  {
+    id: "families",
+    label: "Families",
+    to: "/families",
+    badgeCount: FAMILY_ORDER.length,
   },
   { id: "docs", label: "Docs", to: "/docs" },
   { id: "playgrounds", label: "Playgrounds", to: "/playgrounds" },
@@ -107,7 +115,10 @@ export function ShowcaseShell({
       >
         <NavbarLayout>
           <Navbar className="px-3 pt-2 sm:px-6">
-            <NavbarContent className="docs-preview-surface px-3 sm:px-4">
+            <NavbarContent
+              data-docs-host-chrome="true"
+              className="docs-preview-surface px-3 sm:px-4"
+            >
               <NavbarBrand>
                 <Link
                   to="/"
@@ -126,7 +137,7 @@ export function ShowcaseShell({
               <NavbarNav
                 aria-label="Primary"
                 indicatorSyncKey={activeNav}
-                className="hidden md:flex"
+                className="hidden lg:flex"
               >
                 <NavbarList>
                   {SHOWCASE_NAV_ITEMS.map((item) => {
@@ -136,10 +147,14 @@ export function ShowcaseShell({
                         <NavbarLink
                           active={isActive}
                           render={<Link to={item.to} />}
+                          className="px-2"
                         >
                           <NavbarLabel>{item.label}</NavbarLabel>
                           {item.badgeCount !== undefined && (
-                            <NavbarBadge variant="secondary">
+                            <NavbarBadge
+                              variant="secondary"
+                              className="hidden 2xl:inline-flex"
+                            >
                               {item.badgeCount}
                             </NavbarBadge>
                           )}
@@ -178,7 +193,7 @@ export function ShowcaseShell({
                         size="icon-sm"
                         aria-label="Open navigation menu"
                         data-slot="mobile-nav-trigger"
-                        className="transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none md:hidden"
+                        className="transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none lg:hidden"
                       />
                     }
                   >

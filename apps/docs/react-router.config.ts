@@ -5,6 +5,9 @@ import { getDocsPrerenderPaths } from "./src/build/docs-routes"
 import { emitLlmsArtifacts } from "./src/build/emit-llms"
 import { emitSeoArtifacts } from "./src/build/emit-seo-artifacts"
 import { finalizeStatic404 } from "./src/build/finalize-static-404"
+import { FAMILY_ORDER } from "./src/families/taxonomy"
+
+const FAMILY_ROUTES = FAMILY_ORDER.map((family) => `/families/${family}`)
 
 const PREVIEW_ROUTES = CATALOG_COMPONENTS.map(
   (component) => `/preview/${component.demoName}`,
@@ -16,6 +19,8 @@ export default {
   prerender: [
     "/",
     "/components",
+    "/families",
+    ...FAMILY_ROUTES,
     "/playgrounds",
     "/playgrounds/navbar",
     "/playgrounds/time-pickers",

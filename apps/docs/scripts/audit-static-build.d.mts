@@ -10,6 +10,7 @@ export interface AuditStaticBuildStats {
   readonly totalOgBytes: number
   readonly sitemapUrls: number
   readonly publicHtmlRoutes: number
+  readonly familyRoutes: number
   readonly markdownFiles: number
   readonly registryItems: number
 }

@@ -147,7 +147,7 @@ const NAVIGATION_VIGNETTES: Readonly<
 
   "scroll-progress": () => (
     <div className="cn-card flex w-[86%] flex-col gap-2.5 p-2.5 shadow-sm">
-      <div className="space-y-1">
+      <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between text-[8.5px]">
           <span className="font-medium text-foreground">Reading progress</span>
           <span className="font-mono text-muted-foreground">68%</span>

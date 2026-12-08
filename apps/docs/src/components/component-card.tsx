@@ -1,22 +1,34 @@
 import { cn } from "cn"
-import { BookmarkIcon, CheckIcon, CopyIcon } from "lucide-react"
+import {
+  BookmarkIcon,
+  CheckIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+} from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
+
+import { Badge } from "@/components/ui/badge"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Toggle } from "@/components/ui/toggle"
 
 import type {
   AdaptationKind,
   CatalogComponentEntry,
 } from "../.generated/catalog"
+import { copyTextToClipboard } from "../families/clipboard"
+import { FAMILY_META } from "../families/taxonomy"
+import {
+  UNIFIED_COMPONENT_MAP,
+  type UnifiedCatalogItem,
+} from "../families/unified-catalog"
 import { useBookmarks } from "../lib/bookmarks"
 import {
   formatRegistryAddCommand,
-  type PackageManager,
+  formatUnifiedAddCommand,
+  readStoredPackageManager,
 } from "../lib/cli-command"
-import {
-  normalizePackageManager,
-  PM_STORAGE_KEY,
-  type StorageLike,
-} from "../lib/style-preference"
+import type { StorageLike } from "../lib/style-preference"
 import { LiveVignette } from "./vignettes"
 
 const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
@@ -29,82 +41,68 @@ export function formatAdaptationLabel(adaptation: AdaptationKind): string {
   return ADAPTATION_LABELS[adaptation]
 }
 
-export function readPersistedPackageManager(
-  storage?: StorageLike | null,
-): PackageManager {
-  const targetStorage =
-    storage !== undefined
-      ? storage
-      : typeof window !== "undefined"
-        ? window.localStorage
-        : null
-  if (!targetStorage) {
-    return "pnpm"
+export type ComponentCardInput = UnifiedCatalogItem | CatalogComponentEntry
+
+function normalizeCardComponent(
+  component: ComponentCardInput,
+): UnifiedCatalogItem {
+  if ("source" in component) {
+    return component
   }
-  try {
-    return (
-      normalizePackageManager(targetStorage.getItem(PM_STORAGE_KEY)) ?? "pnpm"
-    )
-  } catch {
-    return "pnpm"
+  const existing = UNIFIED_COMPONENT_MAP.get(component.name)
+  if (existing) {
+    return existing
+  }
+  return {
+    source: "extended",
+    name: component.name,
+    title: component.title,
+    description: component.description,
+    family: component.primaryCategory,
+    familyHref: `/families/${component.primaryCategory}#${component.name}`,
+    docsHref: `/docs/components/${component.name}`,
+    entry: component,
   }
 }
 
 export function getComponentCliCommand(
-  slug: string,
+  target: ComponentCardInput | string,
   storage?: StorageLike | null,
 ): string {
-  const pm = readPersistedPackageManager(storage)
-  return formatRegistryAddCommand(slug, pm)
-}
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // Fallback below when Clipboard API is blocked.
+  const pm = readStoredPackageManager(storage)
+  if (typeof target === "string") {
+    const unified = UNIFIED_COMPONENT_MAP.get(target)
+    if (unified) {
+      return formatUnifiedAddCommand(unified, pm)
     }
+    return formatRegistryAddCommand(target, pm)
   }
-
-  if (typeof document === "undefined") {
-    return false
-  }
-
-  try {
-    const textarea = document.createElement("textarea")
-    textarea.value = text
-    textarea.setAttribute("readonly", "")
-    textarea.style.position = "fixed"
-    textarea.style.opacity = "0"
-    document.body.appendChild(textarea)
-    textarea.select()
-    const copied = document.execCommand("copy")
-    textarea.remove()
-    return copied
-  } catch {
-    return false
-  }
+  return formatUnifiedAddCommand(normalizeCardComponent(target), pm)
 }
 
 export interface ComponentCardProps {
-  readonly component: CatalogComponentEntry
+  readonly component: ComponentCardInput
   readonly headingLevel?: "h2" | "h3" | "div" | undefined
   readonly isBookmarked?: boolean | undefined
   readonly onToggleBookmark?: ((slug: string) => void) | undefined
   readonly className?: string | undefined
 }
 
-export function ComponentCard({
-  component,
-  headingLevel = "h2",
-  isBookmarked: controlledBookmarked,
+interface ComponentCardViewProps {
+  readonly item: UnifiedCatalogItem
+  readonly headingLevel: "h2" | "h3" | "div"
+  readonly bookmarked: boolean
+  readonly onToggleBookmark: (slug: string) => void
+  readonly className?: string | undefined
+}
+
+function ComponentCardView({
+  item,
+  headingLevel,
+  bookmarked,
   onToggleBookmark,
   className,
-}: ComponentCardProps) {
-  const { isBookmarked: isStoredBookmarked, toggle: toggleStoredBookmark } =
-    useBookmarks()
+}: ComponentCardViewProps) {
   const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -116,22 +114,16 @@ export function ComponentCard({
     }
   }, [])
 
-  const bookmarked =
-    controlledBookmarked !== undefined
-      ? controlledBookmarked
-      : isStoredBookmarked(component.name)
-
   const handleToggleBookmark = () => {
-    if (onToggleBookmark) {
-      onToggleBookmark(component.name)
-      return
-    }
-    toggleStoredBookmark(component.name)
+    onToggleBookmark(item.name)
   }
 
   const handleCopyCli = () => {
-    const command = getComponentCliCommand(component.name)
-    void copyTextToClipboard(command).finally(() => {
+    const command = getComponentCliCommand(item)
+    void copyTextToClipboard(command).then((copied) => {
+      if (!copied) {
+        return
+      }
       setCopiedCommand(command)
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current)
@@ -144,87 +136,172 @@ export function ComponentCard({
   }
 
   const HeadingTag = headingLevel
-  const adaptationLabel = formatAdaptationLabel(component.adaptation)
   const isCopied = copiedCommand !== null
+  const primaryHref =
+    item.source === "extended" ? item.docsHref : item.familyHref
+  const subtitle =
+    item.source === "extended"
+      ? `${formatAdaptationLabel(item.entry.adaptation)} · Tier ${item.entry.tier}`
+      : `${FAMILY_META[item.family].label} · Live showcase`
 
   return (
     <article
-      data-component-card={component.name}
+      data-component-card={item.name}
+      data-source={item.source}
+      data-family={item.family}
+      style={{
+        contentVisibility: "auto",
+        containIntrinsicSize: "auto 290px",
+      }}
       className={cn(
         "group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:shadow-xs",
         className,
       )}
     >
-      <LiveVignette
-        name={component.name}
-        category={component.primaryCategory}
-      />
+      <LiveVignette name={item.name} />
 
-      <div className="flex items-start justify-between gap-2.5 p-3.5">
+      <div
+        data-docs-host-chrome="true"
+        className="flex items-start justify-between gap-2.5 p-3.5"
+      >
         <div className="min-w-0 flex-1">
           <Link
-            to={`/docs/components/${component.name}`}
+            to={primaryHref}
             className="block rounded-sm outline-none after:absolute after:inset-0 after:z-0 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
-            <HeadingTag className="truncate text-sm font-semibold tracking-tight text-foreground">
-              {component.title}
-            </HeadingTag>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {adaptationLabel} · Tier {component.tier}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <HeadingTag className="truncate text-sm leading-5 font-semibold tracking-tight text-foreground">
+                {item.title}
+              </HeadingTag>
+              {item.source === "stock" && (
+                <Badge variant="secondary">Stock</Badge>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-xs leading-4 text-muted-foreground">
+              {subtitle}
             </p>
           </Link>
         </div>
 
         <div className="relative z-10 flex shrink-0 items-center gap-1">
-          <button
+          {item.source === "stock" && (
+            <a
+              href={item.docsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Official shadcn/ui docs for ${item.title}`}
+              title="Open official shadcn/ui docs"
+              data-action="external-docs"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "icon-sm" }),
+              )}
+            >
+              <ExternalLinkIcon aria-hidden="true" />
+            </a>
+          )}
+
+          <Button
             type="button"
+            variant={isCopied ? "secondary" : "outline"}
+            size="icon-sm"
             onClick={handleCopyCli}
-            aria-label={`Copy CLI install command for ${component.title}`}
+            aria-label={`Copy CLI install command for ${item.title}`}
             title={isCopied ? "Copied CLI command" : "Copy CLI command"}
             data-action="copy-cli"
             data-copied={isCopied ? "true" : "false"}
-            className={cn(
-              "inline-flex size-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-[transform,background-color,color,border-color] duration-150 outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:transform-none",
-              isCopied &&
-                "border-emerald-500/50 text-emerald-600 dark:text-emerald-400",
-            )}
           >
             {isCopied ? (
-              <CheckIcon aria-hidden="true" className="size-3.5" />
+              <CheckIcon aria-hidden="true" />
             ) : (
-              <CopyIcon aria-hidden="true" className="size-3.5" />
+              <CopyIcon aria-hidden="true" />
             )}
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={handleToggleBookmark}
-            aria-pressed={bookmarked}
+          <Toggle
+            variant="outline"
+            size="sm"
+            pressed={bookmarked}
+            onPressedChange={handleToggleBookmark}
             aria-label={
               bookmarked
-                ? `Remove bookmark for ${component.title}`
-                : `Bookmark ${component.title}`
+                ? `Remove bookmark for ${item.title}`
+                : `Bookmark ${item.title}`
             }
             title={bookmarked ? "Bookmarked locally" : "Bookmark locally"}
             data-action="toggle-bookmark"
-            className={cn(
-              "inline-flex size-7 items-center justify-center rounded-md border border-border bg-background transition-[transform,background-color,color,border-color] duration-150 outline-none select-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:transform-none",
-              bookmarked
-                ? "border-primary/40 bg-primary/10 text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className="px-0 data-pressed:border-primary/40 data-pressed:bg-primary/10 data-pressed:text-foreground"
           >
             <BookmarkIcon
               aria-hidden="true"
-              className={cn("size-3.5", bookmarked && "fill-current")}
+              className={cn(bookmarked && "fill-current")}
             />
-          </button>
+          </Toggle>
         </div>
       </div>
 
-      <span role="status" aria-live="polite" className="sr-only">
+      <output aria-live="polite" className="sr-only">
         {copiedCommand ? `Copied ${copiedCommand}` : ""}
-      </span>
+      </output>
     </article>
+  )
+}
+
+interface UncontrolledComponentCardProps {
+  readonly item: UnifiedCatalogItem
+  readonly headingLevel: "h2" | "h3" | "div"
+  readonly isBookmarked?: boolean | undefined
+  readonly onToggleBookmark?: ((slug: string) => void) | undefined
+  readonly className?: string | undefined
+}
+
+function UncontrolledComponentCard({
+  item,
+  headingLevel,
+  isBookmarked: controlledBookmarked,
+  onToggleBookmark,
+  className,
+}: UncontrolledComponentCardProps) {
+  const { isBookmarked: isStoredBookmarked, toggle: toggleStoredBookmark } =
+    useBookmarks()
+
+  return (
+    <ComponentCardView
+      item={item}
+      headingLevel={headingLevel}
+      bookmarked={controlledBookmarked ?? isStoredBookmarked(item.name)}
+      onToggleBookmark={onToggleBookmark ?? toggleStoredBookmark}
+      className={className}
+    />
+  )
+}
+
+export function ComponentCard({
+  component,
+  headingLevel = "h2",
+  isBookmarked,
+  onToggleBookmark,
+  className,
+}: ComponentCardProps) {
+  const item = normalizeCardComponent(component)
+  if (isBookmarked !== undefined && onToggleBookmark !== undefined) {
+    return (
+      <ComponentCardView
+        item={item}
+        headingLevel={headingLevel}
+        bookmarked={isBookmarked}
+        onToggleBookmark={onToggleBookmark}
+        className={className}
+      />
+    )
+  }
+
+  return (
+    <UncontrolledComponentCard
+      item={item}
+      headingLevel={headingLevel}
+      isBookmarked={isBookmarked}
+      onToggleBookmark={onToggleBookmark}
+      className={className}
+    />
   )
 }

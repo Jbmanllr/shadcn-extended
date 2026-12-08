@@ -23,9 +23,9 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react"
 
+import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 
 import {
@@ -34,132 +34,16 @@ import {
   type CatalogComponentEntry,
 } from "../.generated/catalog"
 import type { HighlightedSourceFilePayload } from "../build/remark-expand-mdx"
+import { copyTextToClipboard } from "../families/clipboard"
 import {
   formatPackageInstallCommand,
   formatRegistryAddCommand,
   PACKAGE_MANAGERS,
   type PackageManager,
+  usePackageManager,
 } from "../lib/cli-command"
-import {
-  normalizePackageManager,
-  PM_STORAGE_KEY,
-  type StorageLike,
-} from "../lib/style-preference"
 import { ComponentCard } from "./component-card"
 import { ComponentPreview } from "./component-preview"
-
-const pmListeners = new Set<() => void>()
-
-export function readStoredPackageManager(
-  storage?: StorageLike | null,
-): PackageManager {
-  const target =
-    storage !== undefined
-      ? storage
-      : typeof window !== "undefined"
-        ? window.localStorage
-        : null
-  if (!target) {
-    return "pnpm"
-  }
-  try {
-    return normalizePackageManager(target.getItem(PM_STORAGE_KEY)) ?? "pnpm"
-  } catch {
-    return "pnpm"
-  }
-}
-
-export function getPackageManagerSnapshot(): PackageManager {
-  if (typeof window === "undefined") {
-    return "pnpm"
-  }
-  return readStoredPackageManager(window.localStorage)
-}
-
-export function getServerPackageManagerSnapshot(): PackageManager {
-  return "pnpm"
-}
-
-export function subscribePackageManager(listener: () => void): () => void {
-  pmListeners.add(listener)
-  if (typeof window === "undefined") {
-    return () => {
-      pmListeners.delete(listener)
-    }
-  }
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === PM_STORAGE_KEY) {
-      listener()
-    }
-  }
-  window.addEventListener("storage", handleStorage)
-  return () => {
-    pmListeners.delete(listener)
-    window.removeEventListener("storage", handleStorage)
-  }
-}
-
-export function setPackageManagerPreference(
-  nextPm: PackageManager,
-  storage?: StorageLike | null,
-): void {
-  const target =
-    storage !== undefined
-      ? storage
-      : typeof window !== "undefined"
-        ? window.localStorage
-        : null
-  if (target?.setItem) {
-    try {
-      target.setItem(PM_STORAGE_KEY, nextPm)
-    } catch {
-      // Ignore storage write failures.
-    }
-  }
-  for (const listener of pmListeners) {
-    listener()
-  }
-}
-
-export function usePackageManagerPreference(): readonly [
-  PackageManager,
-  (pm: PackageManager) => void,
-] {
-  const pm = useSyncExternalStore(
-    subscribePackageManager,
-    getPackageManagerSnapshot,
-    getServerPackageManagerSnapshot,
-  )
-  return [pm, setPackageManagerPreference] as const
-}
-
-async function copyCodeText(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // Fallback below.
-    }
-  }
-  if (typeof document === "undefined") {
-    return false
-  }
-  try {
-    const textarea = document.createElement("textarea")
-    textarea.value = text
-    textarea.setAttribute("readonly", "")
-    textarea.style.position = "fixed"
-    textarea.style.opacity = "0"
-    document.body.appendChild(textarea)
-    textarea.select()
-    const copied = document.execCommand("copy")
-    textarea.remove()
-    return copied
-  } catch {
-    return false
-  }
-}
 
 function parseSourceFilesJson(
   rawJson: string | undefined,
@@ -204,7 +88,10 @@ function useCopiedFlag(): readonly [boolean, (text: string) => void] {
   }, [])
 
   const copy = (text: string) => {
-    void copyCodeText(text).finally(() => {
+    void copyTextToClipboard(text).then((didCopy) => {
+      if (!didCopy) {
+        return
+      }
       setCopied(true)
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current)
@@ -441,35 +328,46 @@ function TransitiveDependencyDisclosure({
                       <code className="truncate font-mono text-[11px] text-muted-foreground">
                         {label}
                       </code>
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="xs"
                         onClick={() => {
-                          void copyCodeText(file.content).finally(() => {
-                            setCopiedPath(label)
-                            setTimeout(() => {
-                              setCopiedPath((prev) =>
-                                prev === label ? null : prev,
-                              )
-                            }, 1600)
-                          })
+                          void copyTextToClipboard(file.content).then(
+                            (copied) => {
+                              if (!copied) {
+                                return
+                              }
+                              setCopiedPath(label)
+                              setTimeout(() => {
+                                setCopiedPath((prev) =>
+                                  prev === label ? null : prev,
+                                )
+                              }, 1600)
+                            },
+                          )
                         }}
-                        className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="text-[11px]"
                       >
                         {isCopied ? (
                           <>
                             <CheckIcon
                               aria-hidden="true"
-                              className="size-3 text-emerald-600 dark:text-emerald-400"
+                              data-icon="inline-start"
+                              className="text-emerald-600 dark:text-emerald-400"
                             />
                             <span>Copied</span>
                           </>
                         ) : (
                           <>
-                            <CopyIcon aria-hidden="true" className="size-3" />
+                            <CopyIcon
+                              aria-hidden="true"
+                              data-icon="inline-start"
+                            />
                             <span>Copy</span>
                           </>
                         )}
-                      </button>
+                      </Button>
                     </div>
                     <pre
                       tabIndex={0}
@@ -521,7 +419,7 @@ function formatHostPrimitiveAddCommand(
 
 export function InstallTabs(props: InstallTabsProps) {
   const [activeTab, setActiveTab] = useState<"cli" | "manual">("cli")
-  const [activePm, setActivePm] = usePackageManagerPreference()
+  const [activePm, setActivePm] = usePackageManager()
   const [copiedCmd, copyCmd] = useCopiedFlag()
   const [copiedNpm, copyNpm] = useCopiedFlag()
   const [copiedHost, copyHost] = useCopiedFlag()

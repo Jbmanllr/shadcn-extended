@@ -1,5 +1,5 @@
 # Allowed architectural exceptions for `deslop-please --allow .deslop-please.allow`.
 #
-# `src/styled-ui/` holds synced `cn-*` stock Base UI primitives (33 flat files)
+# `src/styled-ui/` holds synced `cn-*` stock Base UI primitives (63 flat files)
 # matching root `src/components/ui/` for multi-style docs previews.
 wide-directory apps/docs/src/styled-ui/

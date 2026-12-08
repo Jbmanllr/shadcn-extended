@@ -8,6 +8,8 @@ playwright-report
 pnpm-lock.yaml
 src/components/ui
 src/hooks/use-mobile.ts
+src/hooks/use-highlighted-code.ts
+src/lib/highlighter.tsx
 registry.json
 .scratch
 .agents

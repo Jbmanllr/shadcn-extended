@@ -35,6 +35,49 @@ const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
 const TAILWIND_THEME_TOKEN_RE =
   /^--(spacing|text-|radius-|font-|tracking-|leading-|shadow-|inset-shadow-|drop-shadow-|blur-|color-|breakpoint-|container-|ease-|animate-)/
 
+// Stock shadcn/ui ChartTooltipContent sets `--color-bg` and `--color-border`
+// inline per series swatch and references them via Tailwind arbitrary variable
+// utilities (`bg-(--color-bg)`, `border-(--color-border)`).
+const RUNTIME_INLINE_THEME_VARS = new Set(["--color-bg", "--color-border"])
+
+const REQUIRED_FAMILY_ROUTES = [
+  "/families",
+  "/families/overlays",
+  "/families/menus",
+  "/families/navigation",
+  "/families/layout",
+  "/families/pickers",
+  "/families/forms",
+  "/families/data-display",
+  "/families/feedback",
+  "/families/ai",
+]
+
+const EAGER_ISOLATION_ROUTES = [
+  { routePath: "/", htmlRelPath: "index.html" },
+  { routePath: "/components", htmlRelPath: "components/index.html" },
+  { routePath: "/families", htmlRelPath: "families/index.html" },
+]
+
+const HEAVY_LAZY_LIBRARIES = [
+  {
+    name: "recharts",
+    filenameRe: /(?:^|[-_.])recharts(?:[-_.]|$)/i,
+    contentRe: /\brecharts-(?:wrapper|surface|cartesian-grid|bar-rectangle)\b/,
+  },
+  {
+    name: "shiki",
+    filenameRe: /(?:^|[-_.])(?:shiki|github-dark|github-light)(?:[-_.]|$)/i,
+    contentRe:
+      /\b(?:createHighlighterCore|createJavaScriptRegexEngine|ShikiError)\b/,
+  },
+]
+
+const STATIC_IMPORT_FROM_RE =
+  /(?:^|[;}\n]|\*\/)\s*(?:import|export)(?:\s+|\s*(?=[{*]))[^"'();=]*?\bfrom\s*["'](\.\.?\/[^"']+\.js)["']/gm
+const STATIC_SIDE_EFFECT_IMPORT_RE =
+  /(?:^|[;}\n]|\*\/)\s*import\s*["'](\.\.?\/[^"']+\.js)["']/gm
+
 function stripCssComments(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, "")
 }
@@ -64,7 +107,11 @@ function auditBuiltCssThemeTokens(allFiles, errors) {
     const missing = new Set()
     for (const m of cleaned.matchAll(/\bvar\(\s*(--[A-Za-z0-9_-]+)/g)) {
       const name = m[1]
-      if (!TAILWIND_THEME_TOKEN_RE.test(name) || declaredVars.has(name)) {
+      if (
+        !TAILWIND_THEME_TOKEN_RE.test(name) ||
+        declaredVars.has(name) ||
+        RUNTIME_INLINE_THEME_VARS.has(name)
+      ) {
         continue
       }
       let depth = 1
@@ -293,6 +340,107 @@ function auditHeadersFile(clientDir, errors) {
   }
 }
 
+function extractEagerAssetScripts(html) {
+  const scripts = new Set()
+  for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
+    const attrs = parseTagAttributes(match[1] ?? "")
+    const src = attrs.src ?? ""
+    if (src.startsWith("/assets/") && src.endsWith(".js")) {
+      scripts.add(src.slice("/assets/".length))
+    }
+  }
+  for (const match of html.matchAll(/<link\b([^>]*)>/gi)) {
+    const attrs = parseTagAttributes(match[1] ?? "")
+    const rel = attrs.rel ?? ""
+    const href = attrs.href ?? ""
+    if (
+      rel === "modulepreload" &&
+      href.startsWith("/assets/") &&
+      href.endsWith(".js")
+    ) {
+      scripts.add(href.slice("/assets/".length))
+    }
+  }
+  return [...scripts]
+}
+
+function resolveRelativeAssetChunk(fromChunk, specifier) {
+  const fromDir = path.posix.dirname(fromChunk)
+  const resolved = path.posix.normalize(
+    fromDir === "." ? specifier : path.posix.join(fromDir, specifier),
+  )
+  return resolved.startsWith("../") ? null : resolved
+}
+
+function collectTransitiveStaticJsChunks(assetsDir, entryChunks, chunkCache) {
+  const visited = new Set()
+  const queue = [...entryChunks]
+
+  while (queue.length > 0) {
+    const chunkName = queue.shift()
+    if (!chunkName || visited.has(chunkName)) {
+      continue
+    }
+    visited.add(chunkName)
+
+    let code = chunkCache.get(chunkName)
+    if (code === undefined) {
+      const chunkPath = path.join(assetsDir, chunkName)
+      code = fs.existsSync(chunkPath) ? fs.readFileSync(chunkPath, "utf8") : ""
+      chunkCache.set(chunkName, code)
+    }
+
+    for (const match of code.matchAll(STATIC_IMPORT_FROM_RE)) {
+      const nextChunk = match[1]
+        ? resolveRelativeAssetChunk(chunkName, match[1])
+        : null
+      if (nextChunk) {
+        queue.push(nextChunk)
+      }
+    }
+    for (const match of code.matchAll(STATIC_SIDE_EFFECT_IMPORT_RE)) {
+      const nextChunk = match[1]
+        ? resolveRelativeAssetChunk(chunkName, match[1])
+        : null
+      if (nextChunk) {
+        queue.push(nextChunk)
+      }
+    }
+  }
+
+  return visited
+}
+
+function auditLazyChunkIsolation(clientDir, errors) {
+  const assetsDir = path.join(clientDir, "assets")
+  const chunkCache = new Map()
+
+  for (const { routePath, htmlRelPath } of EAGER_ISOLATION_ROUTES) {
+    const htmlPath = path.join(clientDir, htmlRelPath)
+    if (!fs.existsSync(htmlPath)) {
+      continue
+    }
+    const html = fs.readFileSync(htmlPath, "utf8")
+    const entryChunks = extractEagerAssetScripts(html)
+    const reachableChunks = collectTransitiveStaticJsChunks(
+      assetsDir,
+      entryChunks,
+      chunkCache,
+    )
+
+    for (const chunkName of [...reachableChunks].sort()) {
+      const code = chunkCache.get(chunkName) ?? ""
+      for (const lib of HEAVY_LAZY_LIBRARIES) {
+        if (lib.filenameRe.test(chunkName) || lib.contentRe.test(code)) {
+          errors.push(
+            `Route ${routePath} eagerly references ${lib.name} chunk "${chunkName}" (must stay lazy-loaded)`,
+          )
+        }
+      }
+    }
+  }
+}
+
 export function auditStaticBuild(options = {}) {
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR
   const siteConfig = resolveSiteConfigFromEnv(options.env ?? process.env)
@@ -306,6 +454,7 @@ export function auditStaticBuild(options = {}) {
     totalOgBytes: 0,
     sitemapUrls: 0,
     publicHtmlRoutes: 0,
+    familyRoutes: 0,
     markdownFiles: 0,
     registryItems: 0,
   }
@@ -515,12 +664,14 @@ export function auditStaticBuild(options = {}) {
   })
 
   const expectedSitemapLocs = new Set()
+  const emittedRoutes = new Set()
   const expectedRobotsMeta = indexable ? "index, follow" : "noindex, nofollow"
 
   for (const htmlFile of publicHtmlFiles) {
     const routePath = htmlRelPathToRoutePath(htmlFile.relPosix)
     if (!routePath) continue
     stats.publicHtmlRoutes += 1
+    emittedRoutes.add(routePath)
 
     const expectedCanonical = `${siteConfig.siteUrl}${routePath}`
     expectedSitemapLocs.add(expectedCanonical)
@@ -594,6 +745,19 @@ export function auditStaticBuild(options = {}) {
         errors.push("/components missing CollectionPage/BreadcrumbList JSON-LD")
       }
     } else if (
+      routePath === "/families" ||
+      routePath.startsWith("/families/")
+    ) {
+      stats.familyRoutes += 1
+      if (
+        !jsonLdTypes.has("CollectionPage") ||
+        !jsonLdTypes.has("BreadcrumbList")
+      ) {
+        errors.push(
+          `Family route ${routePath} missing CollectionPage/BreadcrumbList JSON-LD`,
+        )
+      }
+    } else if (
       routePath === "/playgrounds" ||
       routePath.startsWith("/playgrounds/")
     ) {
@@ -605,6 +769,12 @@ export function auditStaticBuild(options = {}) {
           `Playground route ${routePath} missing WebApplication/BreadcrumbList JSON-LD`,
         )
       }
+    }
+  }
+
+  for (const requiredFamilyRoute of REQUIRED_FAMILY_ROUTES) {
+    if (!emittedRoutes.has(requiredFamilyRoute)) {
+      errors.push(`Missing required family route ${requiredFamilyRoute}`)
     }
   }
 
@@ -655,6 +825,9 @@ export function auditStaticBuild(options = {}) {
   // 10. Built assets/*.css Tailwind theme-token declarations
   auditBuiltCssThemeTokens(allFiles, errors)
 
+  // 11. Lazy chunk isolation (/, /components, /families never eagerly load recharts/shiki)
+  auditLazyChunkIsolation(clientDir, errors)
+
   return {
     ok: errors.length === 0,
     errors,
@@ -675,7 +848,7 @@ if (isMainModule) {
     process.exitCode = 1
   } else {
     console.log(
-      `[audit:build] PASSED: ${result.stats.totalFiles} files (max ${Math.round(result.stats.maxFileBytes / 1024)} KiB), ${result.stats.publicHtmlRoutes} routes, ${result.stats.sitemapUrls} sitemap URLs, ${result.stats.ogCount} OG PNGs (${Math.round(result.stats.totalOgBytes / 1024)} KiB), ${result.stats.markdownFiles} Markdown files, ${result.stats.registryItems} registry items.`,
+      `[audit:build] PASSED: ${result.stats.totalFiles} files (max ${Math.round(result.stats.maxFileBytes / 1024)} KiB), ${result.stats.publicHtmlRoutes} routes (${result.stats.familyRoutes} family routes), ${result.stats.sitemapUrls} sitemap URLs, ${result.stats.ogCount} OG PNGs (${Math.round(result.stats.totalOgBytes / 1024)} KiB), ${result.stats.markdownFiles} Markdown files, ${result.stats.registryItems} registry items.`,
     )
   }
 }

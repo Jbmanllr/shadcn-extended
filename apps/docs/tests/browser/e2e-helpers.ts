@@ -259,16 +259,15 @@ export async function assertNavbarGeometry(
       '[data-slot="navbar-content"]',
     )
     const contentRect = content?.getBoundingClientRect()
-    const navList = document.querySelector<HTMLElement>(
-      '[data-slot="navbar-list"]',
-    )
+    const navList =
+      content?.querySelector<HTMLElement>('[data-slot="navbar-list"]') ?? null
     const navListGap = navList
       ? parseFloat(getComputedStyle(navList).columnGap || "0") ||
         parseFloat(getComputedStyle(navList).gap || "0")
       : 0
 
     const links = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-slot="navbar-link"]'),
+      content?.querySelectorAll<HTMLElement>('[data-slot="navbar-link"]') ?? [],
     )
       .map((el) => {
         const r = el.getBoundingClientRect()
@@ -288,9 +287,9 @@ export async function assertNavbarGeometry(
       .filter((item) => item.width > 0 && item.height > 0)
 
     const controls = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '[data-slot="navbar-content"] [data-slot="site-search-trigger"], [data-slot="navbar-content"] [role="radiogroup"][aria-label="Theme"], [data-slot="navbar-content"] [aria-label="Design style"], [data-slot="navbar-content"] [data-slot="navbar-link"], [data-slot="navbar-content"] [data-slot="mobile-nav-trigger"]',
-      ),
+      content?.querySelectorAll<HTMLElement>(
+        '[data-slot="site-search-trigger"], [role="radiogroup"][aria-label="Theme"], [aria-label="Design style"], [data-slot="navbar-link"], [data-slot="mobile-nav-trigger"]',
+      ) ?? [],
     )
       .map((el) => {
         const r = el.getBoundingClientRect()
@@ -307,11 +306,21 @@ export async function assertNavbarGeometry(
       })
       .filter((item) => item.width > 0 && item.height > 0)
 
+    const actionsEl =
+      content?.querySelector<HTMLElement>('[data-slot="navbar-actions"]') ??
+      null
+    const actionsRect = actionsEl?.getBoundingClientRect()
+    const navEl =
+      content?.querySelector<HTMLElement>('[data-slot="navbar-nav"]') ?? null
+    const navRect = navEl?.getBoundingClientRect()
+
     return {
       overflowX,
       contentHeight: contentRect?.height ?? 0,
       contentTop: contentRect?.top ?? 0,
       contentBottom: contentRect?.bottom ?? 0,
+      navRight: navRect?.right ?? 0,
+      actionsLeft: actionsRect?.left ?? 0,
       navListGap,
       links,
       controls,
@@ -367,6 +376,19 @@ export async function assertNavbarGeometry(
         next.left - prev.right,
         `${label} gap between "${prev.text}" and "${next.text}"`,
       ).toBeGreaterThanOrEqual(2)
+    }
+    const lastLink = metrics.links[metrics.links.length - 1]
+    if (lastLink && metrics.actionsLeft > 0) {
+      expect(
+        metrics.actionsLeft - lastLink.right,
+        `${label} clearance between rightmost link "${lastLink.text}" and navbar actions`,
+      ).toBeGreaterThanOrEqual(4)
+    }
+    if (lastLink && metrics.navRight > 0) {
+      expect(
+        lastLink.right,
+        `${label} rightmost link "${lastLink.text}" must not clip past navbar-nav`,
+      ).toBeLessThanOrEqual(metrics.navRight + 1)
     }
   }
 }
@@ -483,5 +505,129 @@ export async function assertDocsLayoutGeometry(
       `${label} mobile #nd-page width`,
     ).toBeGreaterThanOrEqual(320)
     expect(metrics.ndTocDisplay, `${label} mobile #nd-toc hidden`).toBe("none")
+  }
+}
+
+export async function setColorTheme(
+  page: Page,
+  theme: "light" | "dark",
+): Promise<void> {
+  await page.locator(`[data-theme-option="${theme}"]`).click()
+  await expect
+    .poll(async () =>
+      page.evaluate(() => document.documentElement.classList.contains("dark")),
+    )
+    .toBe(theme === "dark")
+}
+
+export async function waitForFamilyPageReady(
+  page: Page,
+  slug: string,
+): Promise<void> {
+  await page.locator(`[data-family-page="${slug}"]`).waitFor({
+    state: "visible",
+    timeout: 15_000,
+  })
+  await expect
+    .poll(async () => page.locator('[aria-busy="true"]').count(), {
+      timeout: 15_000,
+    })
+    .toBe(0)
+
+  if (slug === "ai") {
+    // Wait for async Shiki highlighter tokens before running axe-core contrast checks.
+    await expect
+      .poll(
+        async () =>
+          page
+            .locator(
+              '[data-slot="code-block-content"] code span[style*="--shiki-light"]',
+            )
+            .count(),
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(0)
+  }
+}
+
+export async function assertFamilyAnchorsPresent(
+  page: Page,
+  expectedSlugs: readonly string[],
+  label: string,
+): Promise<void> {
+  const missing = await page.evaluate((slugs) => {
+    return slugs.filter((slug) => document.getElementById(slug) === null)
+  }, expectedSlugs)
+
+  expect(missing, `${label} missing #slug anchors`).toEqual([])
+}
+
+const HEAVY_CHUNK_URL_RE =
+  /(?:^|\/)(?:recharts|shiki|github-dark|github-light|shellscript)(?:[-_.][^/?]*)?\.js(?:\?|$)|\/families\/pages\/(?:data-display|ai)(?:\/|\.(?:ts|tsx|js))|\/node_modules\/.*\/(?:recharts|shiki)\//i
+const HEAVY_CHUNK_BODY_RE =
+  /\brecharts-(?:wrapper|surface|cartesian-grid|bar-rectangle)\b|\b(?:createHighlighterCore|createJavaScriptRegexEngine|ShikiError)\b/
+
+export interface JsRequestTracker {
+  readonly urls: string[]
+  readonly detach: () => void
+}
+
+export function trackRequestedJsUrls(page: Page): JsRequestTracker {
+  const urls: string[] = []
+  const onResponse = (response: {
+    url: () => string
+    status: () => number
+    headers: () => Record<string, string>
+  }) => {
+    if (response.status() >= 400) {
+      return
+    }
+    const url = response.url()
+    const contentType = response.headers()["content-type"] ?? ""
+    if (/\.js(?:\?|$)/i.test(url) || contentType.includes("javascript")) {
+      urls.push(url)
+    }
+  }
+  page.on("response", onResponse)
+  return {
+    urls,
+    detach: () => {
+      page.off("response", onResponse)
+    },
+  }
+}
+
+export async function assertNoHeavyLazyChunksLoaded(
+  page: Page,
+  requestedJsUrls: readonly string[],
+  label: string,
+  options: { readonly inspectBodies?: boolean } = {},
+): Promise<void> {
+  const uniqueUrls = [...new Set(requestedJsUrls)]
+  const leakedUrls = uniqueUrls.filter((url) => HEAVY_CHUNK_URL_RE.test(url))
+  expect(
+    leakedUrls,
+    `${label} unexpectedly requested recharts/shiki lazy chunk URLs`,
+  ).toEqual([])
+
+  if (options.inspectBodies) {
+    const leakedBodies: string[] = []
+    for (const url of uniqueUrls) {
+      if (!url.includes("/assets/")) {
+        continue
+      }
+      const res = await page.request.get(url)
+      if (!res.ok()) {
+        continue
+      }
+      const body = await res.text()
+      if (HEAVY_CHUNK_BODY_RE.test(body)) {
+        leakedBodies.push(url)
+      }
+    }
+    expect(
+      leakedBodies,
+      `${label} loaded built JS chunk containing recharts/shiki runtime`,
+    ).toEqual([])
   }
 }

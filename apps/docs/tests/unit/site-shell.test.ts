@@ -9,8 +9,12 @@ import { NotFoundApp } from "../../src/components/not-found-app"
 import { ShowcaseShell } from "../../src/components/showcase-shell"
 import {
   DEFAULT_SEARCH_DESTINATIONS,
+  FAMILY_SEARCH_DESTINATIONS,
   filterCatalogQuickMatches,
+  filterFamilyQuickMatches,
   flattenStaticSearchResults,
+  getCatalogMatchHref,
+  SITE_SEARCH_DESCRIPTION,
   SiteSearchProvider,
   SiteSearchTrigger,
 } from "../../src/components/site-search"
@@ -87,22 +91,73 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     ])
   })
 
-  it("filters 30 catalog components across title, slug, category, and adaptation", () => {
+  it("filters all 93 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
     const hybridMatches = filterCatalogQuickMatches("hybrid")
     expect(hybridMatches.map((entry) => entry.name)).toEqual(["hybrid-tooltip"])
+    expect(getCatalogMatchHref(hybridMatches[0]!)).toBe(
+      "/docs/components/hybrid-tooltip",
+    )
 
     const dialogMatches = filterCatalogQuickMatches("responsive-dialog")
     expect(
       dialogMatches.some((entry) => entry.name === "responsive-dialog"),
     ).toBe(true)
 
+    const codeBlockMatches = filterCatalogQuickMatches("code-block")
+    expect(codeBlockMatches[0]?.name).toBe("code-block")
+    expect(codeBlockMatches[0]?.source).toBe("stock")
+    expect(getCatalogMatchHref(codeBlockMatches[0]!)).toBe(
+      "/families/ai#code-block",
+    )
+
+    const carouselMatches = filterCatalogQuickMatches("carousel")
+    expect(carouselMatches[0]?.name).toBe("carousel")
+    expect(carouselMatches[0]?.source).toBe("stock")
+    expect(getCatalogMatchHref(carouselMatches[0]!)).toBe(
+      "/families/data-display#carousel",
+    )
+
     expect(filterCatalogQuickMatches("")).toEqual([])
     expect(DEFAULT_SEARCH_DESTINATIONS.map((d) => d.url)).toEqual([
       "/",
       "/components",
+      "/families",
       "/docs",
       "/playgrounds",
     ])
+
+    const componentsDest = DEFAULT_SEARCH_DESTINATIONS.find(
+      (d) => d.url === "/components",
+    )
+    expect(componentsDest?.subtitle).toContain("93")
+    expect(componentsDest?.subtitle).toContain("9")
+    expect(componentsDest?.subtitle).not.toMatch(/^30\b/)
+    expect(SITE_SEARCH_DESCRIPTION).toContain("93")
+    expect(SITE_SEARCH_DESCRIPTION).toContain("9")
+    expect(SITE_SEARCH_DESCRIPTION).not.toContain("all 30")
+
+    expect(FAMILY_SEARCH_DESTINATIONS.map((d) => d.url)).toEqual([
+      "/families/overlays",
+      "/families/menus",
+      "/families/navigation",
+      "/families/layout",
+      "/families/pickers",
+      "/families/forms",
+      "/families/data-display",
+      "/families/feedback",
+      "/families/ai",
+    ])
+    expect(filterFamilyQuickMatches("AI").map((d) => d.url)).toContain(
+      "/families/ai",
+    )
+    expect(filterFamilyQuickMatches("AI")[0]?.url).toBe("/families/ai")
+    expect(filterFamilyQuickMatches("Forms").map((d) => d.url)).toContain(
+      "/families/forms",
+    )
+    expect(filterFamilyQuickMatches("Feedback").map((d) => d.url)).toContain(
+      "/families/feedback",
+    )
+    expect(filterFamilyQuickMatches("")).toEqual([])
   })
 
   it("renders SiteSearchTrigger and NotFoundApp cleanly without router context", () => {
@@ -151,6 +206,8 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
+    expect(html).toContain(">93<")
+    expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
     expect(html).toContain("https://github.com/Jbmanllr/shadcn-extended")
@@ -163,7 +220,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(navMatches).toHaveLength(1)
   })
 
-  it("wraps /components in ShowcaseShell with single banner/main landmarks and h1->h2 hierarchy", () => {
+  it("wraps /components in ShowcaseShell with single banner/main landmarks, 93 default cards, source & 9-family filters, and /families link", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -178,11 +235,22 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
+    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(93)
+    expect(html).toContain('data-component-card="responsive-dialog"')
+    expect(html).toContain('data-component-card="code-block"')
+    expect(html).toContain('href="/families"')
+    expect(html).toContain("Extended")
+    expect(html).toContain("Stock")
     expect(html).toContain("All")
     expect(html).toContain("Overlays")
     expect(html).toContain("Menus")
     expect(html).toContain("Navigation")
+    expect(html).toContain("Layout")
     expect(html).toContain("Pickers")
+    expect(html).toContain("Forms")
+    expect(html).toContain("Data Display")
+    expect(html).toContain("Feedback")
+    expect(html).toContain("AI, Chat &amp; Code")
   })
 })
 
