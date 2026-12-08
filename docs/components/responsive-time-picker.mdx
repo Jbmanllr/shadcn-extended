@@ -1,18 +1,42 @@
-# ResponsiveTimePicker
+---
+title: Responsive Time Picker
+description: 3-Surface Wall Time picker adapting across Popover, Drawer, and Sheet with Columns, Slots, List, and Input Time Views.
+component: responsive-time-picker
+playground: /playgrounds/time-pickers
+related:
+  - time-picker
+  - responsive-time-range-picker
+  - responsive-date-time-picker
+  - responsive-popover
+---
 
-3-**Surface** responsive **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** via **Resolution Cascade**, composing `TimePickerBase`, `ResponsivePickerShell`, and `ResponsivePickerScrollBody` over unmodified host `shadcn/ui` `Popover`, `Drawer`, `Sheet`, `Button`, and `InputGroup` primitives with zero boolean layout or surface props.
+3-**Surface** responsive **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** via **Resolution Cascade**, composing `TimePickerBase`, `ResponsivePickerShell`, and `ResponsivePickerScrollBody` over unmodified host `shadcn/ui` `Popover`, `Drawer`, `Sheet`, `Button`, and `InputGroup` primitives with zero boolean layout or surface props, powered by [`@shadcn-extended/time`](/docs/packages/time) (see [`@shadcn-extended/time/dst`](/docs/packages/time/dst) for calendar-date DST resolution).
 
-## Prerequisites
+<ComponentPreview name="responsive-time-picker-demo" />
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Zero dependency on `Tabs`, `PickerTabs`, `Calendar`, `date-picker-base`, `date-fns`, or `react-day-picker`.
-- Official host primitives (`popover`, `drawer`, `sheet`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
+> Interactive workbench: compare **Popover**, **Drawer**, and **Sheet** adaptations, **Input Capability** targets, and **Selection Commit** modes in the [Time Pickers Playground](/playgrounds/time-pickers).
+
+## When to use
+
+### Use when
+
+- You need a **Wall Time** picker (`"HH:mm"` or `"HH:mm:ss"`) that adapts across desktop **Popover** and touch-friendly **Drawer** / **Sheet** **Surfaces** by **Breakpoint**.
+- You want swipe-protected `Columns`, `48 px` adapted `List` rows, `44 px` touch **Time Slots**, and `useTouchSafeInitialFocus` so touch opens never pop up the mobile virtual keyboard unexpectedly.
+- You want per-**Surface** **Selection Commit** (such as `"staged"` `Columns` on **Drawer**/**Sheet** and `"immediate"` on **Popover**).
+
+### Avoid when
+
+- **You need an inline embedded `Panel` or zero responsive overlay runtime**: use standalone [TimePicker](/docs/components/time-picker) (`TimePickerPanel`).
+- **You need a start-to-end time interval**: use [ResponsiveTimeRangePicker](/docs/components/responsive-time-range-picker).
+- **You need combined date and Wall Time picking**: use [ResponsiveDateTimePicker](/docs/components/responsive-date-time-picker).
 
 ## Installation
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-time-picker
-```
+<InstallTabs name="responsive-time-picker" />
+
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@shadcn-extended/time@^0.1.0` ([package docs](/docs/packages/time)).
+- **Strictly capability-isolated**: Zero dependency on `Tabs`, `PickerTabs`, `Calendar`, `date-picker-base`, `date-fns`, or `react-day-picker`.
+- **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `sheet`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
 
 Runnable demo:
 
@@ -96,6 +120,36 @@ export function StagedColumnsExample() {
 }
 ```
 
+## Composition
+
+```text
+ResponsiveTimePicker
+├── ResponsiveTimePickerTrigger
+│   └── ResponsiveTimePickerValue
+├── ResponsiveTimePickerInput                      (contextual "external" container)
+└── ResponsiveTimePickerContent                    ("popover" | "drawer" | "sheet")
+    ├── ResponsiveTimePickerHeader                 (Zone 1 pinned header)
+    │   ├── ResponsiveTimePickerTitle
+    │   ├── ResponsiveTimePickerDescription
+    │   └── ResponsiveTimePickerClose
+    ├── ResponsiveTimePickerPresets
+    │   └── ResponsiveTimePickerPreset
+    ├── ResponsiveTimePickerInput                  (contextual "overlay" container)
+    ├── ResponsiveTimePickerColumns                (swipe-protected columns)
+    │   └── ResponsiveTimePickerColumn
+    ├── ResponsiveTimePickerSlots                  (wrapped in ResponsivePickerScrollBody)
+    │   └── ResponsiveTimePickerSlot
+    ├── ResponsiveTimePickerList                   (wrapped in ResponsivePickerScrollBody)
+    └── ResponsiveTimePickerFooter                 (Selection Commit Zone 3)
+        ├── ResponsiveTimePickerNow
+        ├── ResponsiveTimePickerClear
+        ├── ResponsiveTimePickerReset
+        ├── ResponsiveTimePickerCancel
+        └── ResponsiveTimePickerApply
+```
+
+## Examples
+
 ### Footerless Immediate List (`minuteStep={15}`)
 
 ```tsx
@@ -142,7 +196,9 @@ export function ImmediateListExample() {
 }
 ```
 
-## The `responsive` Prop & Resolution Cascade
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
 
 `responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"popover" | "drawer" | "sheet"`:
 
@@ -151,26 +207,130 @@ export function ImmediateListExample() {
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit `edge` resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 - Configure overlay behavior declaratively via `modal`, `drawerProps`, and `sheetProps` (zero boolean layout or surface props; detached `handle` is intentionally omitted in v1 — lift `open` and `value` instead).
 
-## Touch Ergonomics, Selection Commit & Mobile Drawer Hygiene
+### Touch Ergonomics, Selection Commit & Mobile Drawer Hygiene
 
 - **Immediate defaults (`IMMEDIATE_COMMIT_DEFAULTS`)**: defaults to `"immediate"` across all three **Surfaces** so footerless `List` and `Slots` pickers never trap users. Opt into staged mobile `Columns` via `commitMode={{ drawer: "staged", sheet: "staged" }}` paired with `ResponsiveTimePickerFooter` (`Apply`, `Clear`, `Reset`, `Cancel`) and `dismissPolicy` (`"discard" | "commit" | "prevent"`).
 - **Swipe-protected `Columns` vs delegated scroll body**: `ResponsiveTimePicker` injects `ResponsivePickerScrollBody` into `TimePickerBase` for `Slots` and `List` on adapted **Surfaces** (zero `swipe-ignore` so natural pull-to-dismiss works at scroll top) while preserving `Columns`'s own scrollers under `data-base-ui-swipe-ignore="y"` so dragging `Hour` at `scrollTop === 0` or a 2-item `AM/PM` column never dismisses a bottom **Drawer**, while dragging the header/swipe handle or swiping horizontally on a right **Drawer** still dismisses cleanly.
 - **Touch-safe initial focus (`useTouchSafeInitialFocus`)**: opening by touch focuses the overlay popup instead of auto-focusing an embedded `ResponsiveTimePickerInput`, preventing unwanted mobile keyboard pop-up; keyboard and pointer opens focus the input or first active option directly.
 - **Coarse target sizes & 16 px anti-zoom**: on adapted **Surfaces** and coarse **Input Capability**, `Columns` options, `Slots`, `Presets`, `Now`, `Footer` actions, and external `Input` triggers size to `>= 44 px`; adapted `List` rows size to `48 px` (`--_tp-row-h: 3rem`, overridable via `--time-picker-list-row-height`); `ResponsiveTimePickerInput` applies `any-pointer-coarse:text-base` (`16 px`) directly on `<InputGroupInput>` whether mounted externally, in a **Drawer** header, or inside a scroll body.
 - **Single bottom inset owner & virtual keyboard clearance**: inherits Tier 1 `ResponsivePopover`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame`'s CSS custom-property bottom inset (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on bottom **Drawers**, `env(safe-area-inset-bottom, 0px)` on lateral **Drawers** and non-top **Sheets**) while shrinking `Columns` cleanly inside the flex frame so `Columns` and `Footer` remain visible above the keyboard.
-- **No inline `Panel`**: for inline embedded pickers or zero-responsive bundles, use standalone [`TimePicker`](./time-picker.md) (`TimePickerPanel`).
+- **No inline `Panel`**: for inline embedded pickers or zero-responsive bundles, use standalone [TimePicker](/docs/components/time-picker) (`TimePickerPanel`), and see [`@shadcn-extended/time/dst`](/docs/packages/time/dst) when combining **Wall Time** values with calendar dates.
 
-## Composable Parts & Hook
+## API Reference
 
-Exports 22 composable parts (mirroring `TimePicker` omitting `Panel`) plus `useTimePicker()`:
+### `ResponsiveTimePicker`
 
-- `ResponsiveTimePicker`, `ResponsiveTimePickerTrigger`, `ResponsiveTimePickerValue`, `ResponsiveTimePickerInput`, `ResponsiveTimePickerContent`, `ResponsiveTimePickerHeader`, `ResponsiveTimePickerTitle`, `ResponsiveTimePickerDescription`, `ResponsiveTimePickerClose`
-- `ResponsiveTimePickerColumns`, `ResponsiveTimePickerColumn`, `ResponsiveTimePickerSlots`, `ResponsiveTimePickerSlot`, `ResponsiveTimePickerList`, `ResponsiveTimePickerPresets`, `ResponsiveTimePickerPreset`, `ResponsiveTimePickerFooter`, `ResponsiveTimePickerNow`, `ResponsiveTimePickerApply`, `ResponsiveTimePickerClear`, `ResponsiveTimePickerReset`, `ResponsiveTimePickerCancel`
-- `useTimePicker()` returning `{ state, actions, meta }`
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerProps"
+/>
 
-## Base UI Quick Start Peer CSS
+### `ResponsiveTimePickerTrigger`, `Value` & `Input`
 
-Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerValueProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerInputProps"
+/>
+
+### `ResponsiveTimePickerContent`
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerContentProps"
+/>
+
+### Time Views (`Columns`, `Slots`, `List`) & `Preset`
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerColumnsProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerSlotsProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerListProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerPresetProps"
+/>
+
+### Selection Commit Controls (`Footer`, `Now`, `Apply`, `Clear`, `Reset`, `Cancel`)
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerFooterProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/responsive-time-picker.tsx"
+  name="ResponsiveTimePickerApplyProps"
+/>
+
+| Control                      | Visibility                                    | Behavior & `disabled` Guard                                                                   | Notes                                                                                         |
+| ---------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `ResponsiveTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.       | Defaults to `ResponsiveTimePickerClear` + `ResponsiveTimePickerApply` when given no children. |
+| `ResponsiveTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`. | Keeps overlays open (`{ close: false }`).                                                     |
+| `ResponsiveTimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.          | Returns `null` in `"immediate"` mode.                                                         |
+| `ResponsiveTimePickerClear`  | Immediate & staged                            | Empties selection to `null` without closing; disabled when `required` or empty.               | Clears draft in staged mode or committed value in immediate mode.                             |
+| `ResponsiveTimePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? null` without closing; disabled when `!canReset`.     | Active whenever baseline differs from current value.                                          |
+| `ResponsiveTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                | Use `actions.discard()` programmatically to discard without closing.                          |
+
+### Structural Slots & Hook
+
+| Export                                                           | Kind      | Role & Notes                                                                       |
+| ---------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------- |
+| `ResponsiveTimePickerHeader` / `Title` / `Description` / `Close` | Chrome    | Zone 1 pinned header (`<h2>` title, `<p>` description, close button).              |
+| `ResponsiveTimePickerColumn` / `Slot` / `Presets`                | Sub-views | Individual `Columns` column, explicit `Slots` button, and preset group container.  |
+| `useTimePicker`                                                  | Hook      | Returns `{ state, actions, meta }` for inspecting and driving **Wall Time** state. |
+
+## Data Attributes
+
+| Attribute                             | Element / Part                      | Values                                       | Notes                                                                           |
+| ------------------------------------- | ----------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------- |
+| `data-surface`                        | Content, views, footer              | `"popover" \| "drawer" \| "sheet"`           | Reflects active resolved **Surface** across all three modes.                    |
+| `data-slot`                           | All parts & host primitives         | `"time-picker-*"` / host slots               | Preserves host `popover-*`, `drawer-*`, `sheet-*`, and `input-group-*` slots.   |
+| `data-container`                      | `Input`, `Columns`, `Slots`, `List` | `"external" \| "overlay"`                    | Identifies external vs overlay mounting context.                                |
+| `data-column` / `data-option-key`     | `ResponsiveTimePickerColumn`        | `"hour" \| "minute" \| "second" \| "period"` | Identifies column type and option key.                                          |
+| `data-slot-value` / `data-list-value` | `Slot` / `List` item                | `"HH:mm"` or `"HH:mm:ss"`                    | Canonical 24-hour **Wall Time** value on each pickable **Time Slot** or option. |
+| `data-selected` / `data-highlighted`  | Column option, `Slot`, `List` item  | `""`                                         | Active selection and roving highlight indicators.                               |
+| `data-disabled` / `data-readonly`     | Root parts, inputs, options         | `""`                                         | Disabled and `readOnly` state presence attributes.                              |
+| `data-next-day`                       | `Slot` / `List` item                | `""`                                         | Marks post-midnight times inside an **Overnight Window** (`min > max`).         |
+| `data-base-ui-swipe-ignore`           | `Columns` / `Input`                 | `"y"` / `""`                                 | Protects column scrollers and text inputs from Drawer swipe dismissal.          |
+
+## Keyboard Interactions
+
+| Key                               | Context                       | Behavior                                                                                           |
+| --------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` / `ArrowDown`   | Closed trigger                | Opens **Popover**, **Drawer**, or **Sheet** and focuses the active **Time View** or popup.         |
+| `ArrowUp` / `ArrowDown`           | `ResponsiveTimePickerColumn`  | Moves focus by step with `ColumnGoal` retention (`PageUp`/`PageDown` ±5; `Home`/`End` clamps).     |
+| `ArrowLeft` / `ArrowRight`        | `ResponsiveTimePickerColumns` | Moves focus across columns (`hour`, `minute`, `second`, `period`).                                 |
+| `ArrowUp`/`Down`/`Left`/`Right`   | `ResponsiveTimePickerSlots`   | 2D spatial roving across grid columns and rows (`Home`/`End` jumps first/last enabled).            |
+| `ArrowUp` / `ArrowDown` / `Page*` | `ResponsiveTimePickerList`    | Moves option highlight (`PageUp`/`PageDown` ±10; printable chars run `Intl.Collator` typeahead).   |
+| `ArrowUp` / `ArrowDown` / `Enter` | `ResponsiveTimePickerInput`   | Steps enabled times (`Arrow*`), commits valid input (`Enter`), or opens overlay (`Alt+ArrowDown`). |
+| `Tab`                             | Open **Drawer** / **Sheet**   | Moves focus between Zone 1 header/input, **Time View**, and Zone 3 footer controls.                |
+| `Escape`                          | Open overlay                  | Dismisses per `dismissPolicy` and restores focus (`finalFocus`) to the opening trigger.            |
+
+## Accessibility, Motion & RTL
+
+- **Mobile Drawer hygiene & touch-safe focus**: Inherits Tier 1 `ResponsivePopover`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame` bottom inset clearance, while `useTouchSafeInitialFocus` focuses the popup instead of `<input>` on touch opens so the virtual keyboard never flashes unexpectedly.
+- **RTL & Base UI peer CSS**: `Columns` locks `dir="ltr"` internally for numeric clock ordering while trigger, header, and footer spacing (`ms-*`, `me-*`) mirrors under `dir="rtl"`. Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
 
 ```css
 body {
@@ -181,3 +341,7 @@ body {
   isolation: isolate;
 }
 ```
+
+## Related
+
+<RelatedComponents />

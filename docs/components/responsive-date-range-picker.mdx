@@ -1,18 +1,37 @@
-# ResponsiveDateRangePicker
+---
+title: Responsive Date Range Picker
+description: Date-range picker adapting across Popover, Drawer, and Sheet with 2-to-1 month adaptation, half-range protection, and staged commits.
+component: responsive-date-range-picker
+related:
+  - responsive-date-picker
+  - responsive-time-range-picker
+  - responsive-date-time-picker
+  - responsive-popover
+---
 
-State-agnostic date-range picker (`DateRange | undefined`) adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** by **Breakpoint** with adaptive `2 ↔ 1` month rendering, transient half-range protection, SaaS range presets, and mobile **Staged Draft** commits.
+State-agnostic date-range picker (`DateRange | undefined`) adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** by **Breakpoint** with adaptive `2 ↔ 1` month rendering, transient half-range (**Partial Selection**) protection, SaaS range presets, mobile **Staged Draft** commits, and [`@shadcn-extended/time/dst`](/docs/packages/time/dst) validation.
 
-## Prerequisites
+<ComponentPreview name="responsive-date-range-picker-demo" />
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Requires `react-day-picker@^10.0.0` and `@shadcn-extended/time@^0.1.0` (consumed strictly via subpath `@shadcn-extended/time/*` imports; `date-fns/*` is demo-only).
-- Official host primitives (`calendar`, `popover`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+## When to use
+
+### Use when
+
+- You need a start-to-end `DateRange` (`{ from, to }`) picker with 2-month desktop **Popover** scanning that automatically collapses to 1 month inside **Drawer** and **Sheet**.
+- You want built-in **Partial Selection** protection so half-entered ranges never trigger `onValueChange`, close `"popover"` prematurely, or submit incomplete `<form>` bounds.
+- You want SaaS quick-range presets (`Last 7 days`, `Last 30 days`, `This month`) with automatic retroactive month alignment (`[M - 1, M]`).
+
+### Avoid when
+
+- **You only need a single calendar date**: use [ResponsiveDatePicker](/docs/components/responsive-date-picker).
+- **You need a clock-time interval (`{ from: "HH:mm", to: "HH:mm" }`)**: use [TimeRangePicker](/docs/components/time-range-picker) or [ResponsiveTimeRangePicker](/docs/components/responsive-time-range-picker).
 
 ## Installation
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-date-range-picker
-```
+<InstallTabs name="responsive-date-range-picker" />
+
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@shadcn-extended/time@^0.1.0` (consumed strictly via subpath `@shadcn-extended/time/*` imports; `date-fns/*` is demo-only).
+- **Unmodified host primitives**: Official host primitives (`calendar`, `popover`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
 
 Runnable demo:
 
@@ -91,7 +110,99 @@ export function Example() {
 }
 ```
 
-## The `responsive` Prop & Resolution Cascade
+## Composition
+
+```text
+ResponsiveDateRangePicker
+├── ResponsiveDateRangePickerTrigger
+│   └── ResponsiveDateRangePickerValue
+└── ResponsiveDateRangePickerContent
+    ├── ResponsiveDateRangePickerHeader
+    │   ├── ResponsiveDateRangePickerTitle
+    │   ├── ResponsiveDateRangePickerDescription
+    │   └── ResponsiveDateRangePickerClose
+    ├── ResponsiveDateRangePickerPresets
+    │   └── ResponsiveDateRangePickerPreset
+    ├── ResponsiveDateRangePickerCalendar
+    └── ResponsiveDateRangePickerFooter          (Selection Commit Zone 3)
+        ├── ResponsiveDateRangePickerClear
+        ├── ResponsiveDateRangePickerReset
+        ├── ResponsiveDateRangePickerCancel
+        └── ResponsiveDateRangePickerApply
+```
+
+## Examples
+
+### Dual-Field `<form>` Integration with Span Bounds (`min` / `max`)
+
+Bind `startName` and `endName` to serialize complete `{ from, to }` bounds independently while guarding against half-range submissions and enforcing a `min={2}` / `max={14}` day span.
+
+```tsx
+import { addDays } from "date-fns/addDays"
+import { CalendarIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveDateRangePicker,
+  ResponsiveDateRangePickerApply,
+  ResponsiveDateRangePickerCalendar,
+  ResponsiveDateRangePickerCancel,
+  ResponsiveDateRangePickerClear,
+  ResponsiveDateRangePickerContent,
+  ResponsiveDateRangePickerFooter,
+  ResponsiveDateRangePickerHeader,
+  ResponsiveDateRangePickerReset,
+  ResponsiveDateRangePickerTitle,
+  ResponsiveDateRangePickerTrigger,
+  ResponsiveDateRangePickerValue,
+} from "@/components/ui/responsive-date-range-picker"
+
+const INITIAL_BOOKING = {
+  from: new Date(2026, 6, 10),
+  to: addDays(new Date(2026, 6, 10), 4),
+}
+
+export function BookingRangeFormExample() {
+  return (
+    <form className="flex flex-col gap-4">
+      <ResponsiveDateRangePicker
+        id="booking-dates"
+        startName="checkIn"
+        endName="checkOut"
+        required
+        defaultValue={INITIAL_BOOKING}
+        timeZone="UTC"
+        formValueFormat="iso-date"
+        responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+          <ResponsiveDateRangePickerValue placeholder="Select stay dates" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent align="start">
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Stay window
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerCalendar excludeDisabled min={2} max={14} />
+          <ResponsiveDateRangePickerFooter>
+            <ResponsiveDateRangePickerClear />
+            <ResponsiveDateRangePickerReset />
+            <ResponsiveDateRangePickerCancel />
+            <ResponsiveDateRangePickerApply />
+          </ResponsiveDateRangePickerFooter>
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>
+      <Button type="submit">Reserve</Button>
+    </form>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
 
 `responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"popover" | "drawer" | "sheet"`:
 
@@ -99,7 +210,7 @@ export function Example() {
 - **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"popover"` **Native Surface** at `md` and above.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit `edge` resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
-## Surface, Edge Direction, Half-Range Guard & Selection Commit
+### Surface, Edge Direction, Half-Range Guard & Selection Commit
 
 - **Adaptive `numberOfMonths` (`2 ↔ 1`) & uniform `44 px` adapted cells**: defaults to `{ popover: 2, drawer: 1, sheet: 1 }` via `resolveNumberOfMonths`. On **Drawer** and **Sheet**, `CalendarAdapter` standardizes uniform `44 px` mobile calendar cells (`aspect-auto h-(--cell-size) min-h-11`, keeping `>= 44 px` height even when `showWeekNumber` clamps `--cell-size` to `40 px` across 8 columns at `360 px` and branching left selection border-radius on `showWeekNumber ? :nth-child(2) : :first-child`) while preserving `aspect-square` cells on **Native Surface** `Popover`. `fixedWeeks` enables automatically on adapted surfaces and `bg-transparent` inherits the surface background.
 - **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }`. **Clear** disables when `required` or empty (`canClear`); **Reset** restores `resetValue ?? defaultValue ?? undefined` in both `"immediate"` and `"staged"` modes without closing (announcing the restored `resetValue` once via `getSelectionAnnouncement`); **Cancel** discards the **Staged Draft** back to `committedValue` and closes (and `actions.discard()` discards without closing).
@@ -113,13 +224,115 @@ export function Example() {
 - **Native `<form>` integration & root control props**: supports opt-in dual `startName`/`endName`, `form` (strict HTML D1 semantics across omitted, `""`, `"id"`, and `"missing-id"`), `formValueFormat` (`"iso-date"` in the active `timeZone` by default, `"iso-utc"`, or `(value, { timeZone }) => string`), `startInputRef`, and `endInputRef`. Hidden proxies serialize strictly from `committedValue` (keeping an already-committed complete range intact while staging drafts before `Apply`, and submitting `""` + `setCustomValidity` only when committed state is empty/incomplete or during **Partial Selection**), with symmetric `<form>` reset, HTML5 `required` trigger focus, and root `id` (`<label htmlFor>`), `triggerId`, `defaultTriggerId`, `disabled`, `readOnly`, `aria-invalid`, and `closeOnCommit`.
 - **Public hook (`useDateRangePicker`)**: exports `useDateRangePicker()` returning `{ state, actions, meta }` (including `state.isPartial`) for inspecting state and driving selection, month, commit, clear, reset, discard, cancel, and overlay open actions.
 
-## Composable Parts
+### Inherited Host Primitive Boundaries
 
-Exports 16 symmetric parts plus `useDateRangePicker`: `ResponsiveDateRangePicker`, `ResponsiveDateRangePickerTrigger`, `ResponsiveDateRangePickerValue`, `ResponsiveDateRangePickerContent`, `ResponsiveDateRangePickerHeader`, `ResponsiveDateRangePickerTitle`, `ResponsiveDateRangePickerDescription`, `ResponsiveDateRangePickerClose`, `ResponsiveDateRangePickerPresets`, `ResponsiveDateRangePickerPreset`, `ResponsiveDateRangePickerCalendar`, `ResponsiveDateRangePickerFooter`, `ResponsiveDateRangePickerApply`, `ResponsiveDateRangePickerClear`, `ResponsiveDateRangePickerReset`, `ResponsiveDateRangePickerCancel`, `useDateRangePicker`.
+- **Zero-fork stock `Calendar` workarounds (`CalendarAdapter`)**: wraps unmodified host primitive `@/components/ui/calendar` through the shared props-driven `CalendarAdapter` (`calendar-adapter`) and acyclic `calendar-date-helpers` (forwarding `ref` via `useMergedRefs`, eliminating inline `components` remounts, and preserving `captionLayout="dropdown"` clickability under `navLayout="after"`), preserving `react-day-picker` v10 `"Today"`/`"selected"` day-button announcements, locale translations, and explicit consumer `labels` unmodified while formatting `"PPPP"` with cardinal `Intl.DateTimeFormat` for WCAG 2.5.3 Label in Name compliance, and re-zoning uncontrolled/preset months and dropdown `defaultEndMonth` bounds safely via [`normalizeTimeZone` and `isValidDate`](/docs/packages/time/dst).
+- **Unmodified host primitives**: wraps host `@/components/ui/calendar`, `@/components/ui/popover`, `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` untouched.
 
-## Base UI Quick Start Peer CSS & Mobile Drawer Hygiene
+## API Reference
 
-Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
+### `ResponsiveDateRangePicker`
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerProps"
+/>
+
+### `ResponsiveDateRangePickerTrigger` & `ResponsiveDateRangePickerValue`
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerValueProps"
+/>
+
+### `ResponsiveDateRangePickerContent` & `ResponsiveDateRangePickerCalendar`
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerContentProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerCalendarProps"
+/>
+
+### `ResponsiveDateRangePickerPresets` & `ResponsiveDateRangePickerPreset`
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerPresetsProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerPresetProps"
+/>
+
+### Selection Commit Controls (`Footer`, `Apply`, `Clear`, `Reset`, `Cancel`)
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerFooterProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/date/responsive-date-range-picker.tsx"
+  name="ResponsiveDateRangePickerApplyProps"
+/>
+
+| Control                           | Visibility                                    | Behavior & `disabled` Guard                                                                         | Notes                                                                                       |
+| --------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `ResponsiveDateRangePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.             | Defaults to `ResponsiveDateRangePickerClear` + `ResponsiveDateRangePickerApply` when empty. |
+| `ResponsiveDateRangePickerApply`  | Staged mode only                              | Commits complete `{ from, to }` **Staged Draft** and closes; disabled when `!canCommit` or partial. | Returns `null` in `"immediate"` mode.                                                       |
+| `ResponsiveDateRangePickerClear`  | Immediate & staged                            | Empties selection without closing; disabled when `required` or empty (`!canClear`).                 | Remains enabled during **Partial Selection** when not `required`.                           |
+| `ResponsiveDateRangePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? undefined` without closing; disabled when `!canReset`.      | Announces restored `resetValue` once via `getSelectionAnnouncement`.                        |
+| `ResponsiveDateRangePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                      | Use `actions.discard()` programmatically to discard without closing.                        |
+
+### Structural Slots & Hook
+
+| Export                                                                | Kind          | Role & Notes                                                                                  |
+| --------------------------------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------- |
+| `ResponsiveDateRangePickerHeader` / `Title` / `Description` / `Close` | Overlay slots | Zone 1 pinned header (`<h2>` title, `<p>` description, close button) inside adapted surfaces. |
+| `useDateRangePicker`                                                  | Hook          | Returns `{ state, actions, meta }` including `state.isPartial` for incomplete half-ranges.    |
+
+## Data Attributes
+
+| Attribute                         | Element / Part                       | Values                                   | Notes                                                                                  |
+| --------------------------------- | ------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------- |
+| `data-surface`                    | Content, calendar, presets, footer   | `"popover" \| "drawer" \| "sheet"`       | Reflects the active resolved **Surface** (`2` months on `popover`, `1` on adapted).    |
+| `data-slot`                       | All sub-components & host primitives | `"date-range-picker-*"` / host slots     | Preserves host `popover-*`, `drawer-*`, `sheet-*`, and `calendar` slots.               |
+| `data-date-range-picker-trigger`  | `ResponsiveDateRangePickerTrigger`   | `""`                                     | Marks the range picker trigger alongside host trigger attributes.                      |
+| `data-readonly` / `data-required` | `ResponsiveDateRangePickerTrigger`   | `""`                                     | Mirrors `readOnly` and `required` state without invalid `aria-readonly` on `<button>`. |
+| `data-invalid`                    | `ResponsiveDateRangePickerTrigger`   | `""`                                     | Present when `aria-invalid` is active on root or `<Field>`.                            |
+| `data-placeholder`                | `ResponsiveDateRangePickerValue`     | `""`                                     | Present when showing placeholder text with no committed range.                         |
+| `data-presets-layout`             | `ResponsiveDateRangePickerPresets`   | `"side" \| "bottom" \| "rail" \| "wrap"` | Active layout mode across Popover, vertical Drawer, lateral Drawer, and Sheet.         |
+| `data-active`                     | `ResponsiveDateRangePickerPreset`    | `""`                                     | Present alongside `aria-current="date"` when the preset matches the active range.      |
+| `data-base-ui-swipe-ignore`       | Presets rail / dropdown `<select>`   | `"x"` / `""`                             | Protects horizontal preset rails and month/year dropdowns from Drawer swipe dismissal. |
+
+## Keyboard Interactions
+
+| Key                             | Context                                   | Behavior                                                                                                      |
+| ------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` / `ArrowDown` | Closed `ResponsiveDateRangePickerTrigger` | Opens **Popover**, **Drawer**, or **Sheet** and focuses the range start or today calendar day.                |
+| `ArrowLeft` / `ArrowRight`      | Calendar grid                             | Moves day focus backward or forward by 1 day across week and month boundaries.                                |
+| `ArrowUp` / `ArrowDown`         | Calendar grid                             | Moves day focus by 1 week (`±7` days).                                                                        |
+| `Home` / `End`                  | Calendar grid                             | Jumps to the start or end of the current week row.                                                            |
+| `PageUp` / `PageDown`           | Calendar grid                             | Navigates to the previous or next month (`Shift+PageUp`/`Shift+PageDown` shifts by year).                     |
+| `Enter` / `Space`               | Focused day button                        | 1st press sets `from` (**Partial Selection**); 2nd press completes `{ from, to }` (commits in `"immediate"`). |
+| `Tab`                           | Open overlay                              | Moves focus between presets, calendar navigation/grid, and Zone 3 footer controls (`Clear`/`Reset`/`Apply`).  |
+| `Escape`                        | Open overlay                              | Discards transient half-range or **Staged Draft** per `dismissPolicy` and restores focus to the trigger.      |
+
+## Accessibility, Motion & RTL
+
+- **Mobile Drawer hygiene & single bottom inset owner**: When resolved to `"drawer"`, `ResponsiveDateRangePicker` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while the outer overlay shell automatically neutralizes its bottom inset via CSS `:has([data-responsive-picker-frame])` so `ResponsivePickerFrame` is the sole owner of CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On **Sheet**, it enforces `max-h-dvh overflow-hidden` and single `env(safe-area-inset-bottom, 0px)` clearance via `ResponsivePickerFrame`.
+- **Touch-safe focus & WCAG 2.5.3 Label in Name**: `createTouchSafeInitialFocus` focuses the popup on touch (preventing virtual keyboard pop-up) and `[data-slot="calendar"] button[tabindex="0"]` on keyboard/pointer open. `CalendarAdapter` formats `"PPPP"` with cardinal `Intl.DateTimeFormat` for accessible day labels while preserving `react-day-picker` v10 `"Today"`/`"selected"` announcements.
+- **RTL & Base UI peer CSS**: Logical spacing (`ms-*`, `me-*`), calendar navigation arrows, and range start/end selection border radii (`showWeekNumber`-aware) mirror automatically under `dir="rtl"`. Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
 
 ```css
 body {
@@ -131,9 +344,6 @@ body {
 }
 ```
 
-When resolved to `"drawer"`, `ResponsiveDateRangePicker` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while the outer overlay shell automatically neutralizes its bottom inset via CSS `:has([data-responsive-picker-frame])` so `ResponsivePickerFrame` is the sole owner of CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On **Sheet**, it enforces `max-h-dvh overflow-hidden` and single `env(safe-area-inset-bottom, 0px)` clearance via `ResponsivePickerFrame`.
+## Related
 
-## Inherited Host Primitive Boundaries
-
-- **Zero-fork stock `Calendar` workarounds (`CalendarAdapter`)**: wraps unmodified host primitive `@/components/ui/calendar` through the shared props-driven `CalendarAdapter` (`calendar-adapter`) and acyclic `calendar-date-helpers` (forwarding `ref` via `useMergedRefs`, eliminating inline `components` remounts, and preserving `captionLayout="dropdown"` clickability under `navLayout="after"`), preserving `react-day-picker` v10 `"Today"`/`"selected"` day-button announcements, locale translations, and explicit consumer `labels` unmodified while formatting `"PPPP"` with cardinal `Intl.DateTimeFormat` for WCAG 2.5.3 Label in Name compliance, and re-zoning uncontrolled/preset months and dropdown `defaultEndMonth` bounds safely via `normalizeTimeZone` and `isValidDate`.
-- **Unmodified host primitives**: wraps host `@/components/ui/calendar`, `@/components/ui/popover`, `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` untouched.
+<RelatedComponents />
