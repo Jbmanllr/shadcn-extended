@@ -29,8 +29,8 @@ import {
   NavbarProvider,
 } from "@/components/ui/navbar"
 
-import { CATALOG_STATS } from "../.generated/catalog"
 import { FAMILY_ORDER } from "../families/taxonomy"
+import { UNIFIED_COUNTS } from "../families/unified-catalog"
 import { SiteSearchTrigger } from "./site-search"
 import { StyleSwitcher } from "./style-switcher"
 import { ThemeToggle } from "./theme-toggle"
@@ -53,7 +53,7 @@ const SHOWCASE_NAV_ITEMS: readonly ShowcaseNavItem[] = [
     id: "components",
     label: "Components",
     to: "/components",
-    badgeCount: CATALOG_STATS.publicComponents,
+    badgeCount: UNIFIED_COUNTS.total,
   },
   {
     id: "families",
