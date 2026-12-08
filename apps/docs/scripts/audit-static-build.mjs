@@ -1,0 +1,741 @@
+import fs from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
+export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
+export const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
+
+const GITHUB_FALLBACK_PREFIX = "Jbmanllr/shadcn-extended/"
+const CLOUDFLARE_MAX_FILES = 20_000
+const CLOUDFLARE_MAX_FILE_BYTES = 25 * 1024 * 1024
+const CLOUDFLARE_MAX_HEADER_RULES = 100
+const EXPECTED_HEADER_RULE_COUNT = 12
+const OG_WIDTH = 1200
+const OG_HEIGHT = 630
+const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
+const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+const ALLOWLISTED_CUSTOM_TAGS = [
+  "ComponentPreview",
+  "InstallTabs",
+  "ComponentSource",
+  "auto-type-table",
+  "RelatedComponents",
+]
+
+const LOOPBACK_HOSTS = new Set([
+  "localhost",
+  "127.0.0.1",
+  "::1",
+  "[::1]",
+  "0.0.0.0",
+])
+const PR_PREVIEW_HOST_RE = /^pr-\d+-.*\.workers\.dev$/i
+
+const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
+  "assets",
+  "r",
+  "og",
+  "api",
+  "preview",
+  "404",
+])
+
+function toPosix(relPath) {
+  return relPath.split(path.sep).join("/")
+}
+
+function resolveSiteEnvAndUrl(env = process.env) {
+  const rawEnv = env.SITE_ENV?.trim()
+  const siteEnv = rawEnv && rawEnv.length > 0 ? rawEnv : "development"
+  const rawUrl = env.SITE_URL?.trim()
+  const siteUrl = (
+    rawUrl && rawUrl.length > 0 ? rawUrl : "http://localhost:5173"
+  ).replace(/\/+$/, "")
+  return { siteEnv, siteUrl }
+}
+
+function isIndexableSite({ siteEnv, siteUrl }) {
+  if (siteEnv !== "production") {
+    return false
+  }
+  let hostname
+  try {
+    hostname = new URL(siteUrl).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  if (!hostname || LOOPBACK_HOSTS.has(hostname)) {
+    return false
+  }
+  if (
+    hostname.endsWith(".localhost") ||
+    /^127(?:\.\d{1,3}){3}$/.test(hostname)
+  ) {
+    return false
+  }
+  if (PR_PREVIEW_HOST_RE.test(hostname)) {
+    return false
+  }
+  return true
+}
+
+function walkAllFiles(rootDir, currentDir = rootDir, results = []) {
+  const entries = fs.readdirSync(currentDir, { withFileTypes: true })
+  for (const entry of entries) {
+    const fullPath = path.join(currentDir, entry.name)
+    if (entry.isDirectory()) {
+      walkAllFiles(rootDir, fullPath, results)
+    } else if (entry.isFile()) {
+      const stat = fs.statSync(fullPath)
+      results.push({
+        fullPath,
+        relPosix: toPosix(path.relative(rootDir, fullPath)),
+        size: stat.size,
+      })
+    }
+  }
+  return results
+}
+
+function isAllowedRouterDataSidecar(relPosix) {
+  if (relPosix === "docs.data" || relPosix === "api/search.json.data") {
+    return true
+  }
+  if (relPosix.startsWith("docs/") && relPosix.endsWith(".data")) {
+    return !relPosix.endsWith(".md.data")
+  }
+  return false
+}
+
+function findUnexpandedCustomTags(markdown) {
+  const found = []
+  const lines = markdown.split("\n")
+  let inFence = false
+  let fenceChar = ""
+  let fenceLength = 0
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
+    const rawLine = lines[lineIdx] ?? ""
+    const trimmedStart = rawLine.trimStart()
+
+    if (trimmedStart.startsWith("```") || trimmedStart.startsWith("~~~")) {
+      const markerChar = trimmedStart[0] ?? "`"
+      let count = 0
+      while (trimmedStart[count] === markerChar) {
+        count += 1
+      }
+      const rest = trimmedStart.slice(count).trim()
+      if (!inFence) {
+        if (markerChar !== "`" || !rest.includes("`")) {
+          inFence = true
+          fenceChar = markerChar
+          fenceLength = count
+          continue
+        }
+      } else if (
+        markerChar === fenceChar &&
+        count >= fenceLength &&
+        rest.length === 0
+      ) {
+        inFence = false
+        fenceChar = ""
+        fenceLength = 0
+        continue
+      }
+    }
+
+    if (inFence) {
+      continue
+    }
+
+    let outsideInlineCode = ""
+    let i = 0
+    while (i < rawLine.length) {
+      if (rawLine[i] === "`") {
+        let ticks = 1
+        while (rawLine[i + ticks] === "`") {
+          ticks += 1
+        }
+        const closeIdx = rawLine.indexOf("`".repeat(ticks), i + ticks)
+        if (closeIdx >= 0) {
+          i = closeIdx + ticks
+          continue
+        }
+      }
+      outsideInlineCode += rawLine[i]
+      i += 1
+    }
+
+    for (const tagName of ALLOWLISTED_CUSTOM_TAGS) {
+      const needle = `<${tagName}`
+      let pos = outsideInlineCode.indexOf(needle)
+      while (pos >= 0) {
+        const nextChar = outsideInlineCode[pos + needle.length] ?? ""
+        if (
+          nextChar === "" ||
+          nextChar === " " ||
+          nextChar === "\t" ||
+          nextChar === "/" ||
+          nextChar === ">"
+        ) {
+          found.push(`line ${lineIdx + 1}: <${tagName}>`)
+        }
+        pos = outsideInlineCode.indexOf(needle, pos + needle.length)
+      }
+    }
+  }
+
+  return found
+}
+
+function parseTagAttributes(tagContent) {
+  const attrs = {}
+  const attrRe = /([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+  let match
+  while ((match = attrRe.exec(tagContent)) !== null) {
+    attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? ""
+  }
+  return attrs
+}
+
+function extractHeadMetadata(html) {
+  const headMatch = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)
+  const head = headMatch?.[1] ?? html
+
+  const metaTags = []
+  for (const match of head.matchAll(/<meta\b([^>]*)>/gi)) {
+    metaTags.push(parseTagAttributes(match[1] ?? ""))
+  }
+
+  const linkTags = []
+  for (const match of head.matchAll(/<link\b([^>]*)>/gi)) {
+    linkTags.push(parseTagAttributes(match[1] ?? ""))
+  }
+
+  const jsonLdTypes = new Set()
+  for (const match of head.matchAll(
+    /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
+  )) {
+    const attrs = parseTagAttributes(match[1] ?? "")
+    if (attrs.type === "application/ld+json") {
+      try {
+        const parsed = JSON.parse(match[2] ?? "")
+        if (parsed && typeof parsed["@type"] === "string") {
+          jsonLdTypes.add(parsed["@type"])
+        }
+      } catch {
+        // Invalid JSON-LD handled as missing expected type.
+      }
+    }
+  }
+
+  return { metaTags, linkTags, jsonLdTypes }
+}
+
+function htmlRelPathToRoutePath(relPosix) {
+  if (relPosix === "index.html") {
+    return "/"
+  }
+  if (relPosix.endsWith("/index.html")) {
+    return `/${relPosix.slice(0, -"/index.html".length)}`
+  }
+  if (relPosix.endsWith(".html")) {
+    return `/${relPosix.slice(0, -".html".length)}`
+  }
+  return null
+}
+
+function routePathToOgRelPath(routePath) {
+  if (routePath === "/") {
+    return "og/index.png"
+  }
+  return `og${routePath}.png`
+}
+
+function parseHeadersRules(content) {
+  const rules = new Map()
+  let currentPath = null
+
+  for (const rawLine of content.split(/\r?\n/)) {
+    const trimmed = rawLine.trim()
+    if (trimmed.length === 0 || trimmed.startsWith("#")) {
+      continue
+    }
+    if (!/^\s/.test(rawLine) && trimmed.startsWith("/")) {
+      currentPath = trimmed
+      if (!rules.has(currentPath)) {
+        rules.set(currentPath, [])
+      }
+      continue
+    }
+    if (currentPath !== null && /^\s/.test(rawLine)) {
+      rules.get(currentPath).push(trimmed)
+    }
+  }
+
+  return rules
+}
+
+function readPngDimensions(buffer) {
+  if (buffer.byteLength < 24) {
+    return { valid: false, width: 0, height: 0 }
+  }
+  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
+    if (buffer[i] !== PNG_SIGNATURE[i]) {
+      return { valid: false, width: 0, height: 0 }
+    }
+  }
+  const ihdr = buffer.subarray(12, 16).toString("ascii")
+  if (ihdr !== "IHDR") {
+    return { valid: false, width: 0, height: 0 }
+  }
+  return {
+    valid: true,
+    width: buffer.readUInt32BE(16),
+    height: buffer.readUInt32BE(20),
+  }
+}
+
+function auditHeadersFile(clientDir, errors) {
+  const headersPath = path.join(clientDir, "_headers")
+  if (!fs.existsSync(headersPath)) {
+    errors.push("Missing build/client/_headers")
+    return
+  }
+  const content = fs.readFileSync(headersPath, "utf8")
+  const rules = parseHeadersRules(content)
+
+  if (rules.size > CLOUDFLARE_MAX_HEADER_RULES) {
+    errors.push(
+      `_headers rule count (${rules.size}) exceeds Cloudflare cap (${CLOUDFLARE_MAX_HEADER_RULES})`,
+    )
+  }
+  if (rules.size !== EXPECTED_HEADER_RULE_COUNT) {
+    errors.push(
+      `_headers must define exactly ${EXPECTED_HEADER_RULE_COUNT} rules (found ${rules.size})`,
+    )
+  }
+
+  const requiredPaths = [
+    "/assets/*",
+    "/r/*",
+    "/r/registry.json",
+    "/registry.json",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/docs/*.md",
+    "/api/search.json",
+    "/og/*",
+    "/sitemap.xml",
+    "/robots.txt",
+    "/preview/*",
+  ]
+  for (const requiredPath of requiredPaths) {
+    if (!rules.has(requiredPath)) {
+      errors.push(`_headers missing required rule "${requiredPath}"`)
+    }
+  }
+
+  const rRegistryRules = rules.get("/r/registry.json") ?? []
+  if (!rRegistryRules.some((line) => line === "! Cache-Control")) {
+    errors.push('_headers /r/registry.json must include "! Cache-Control"')
+  }
+
+  const previewRules = rules.get("/preview/*") ?? []
+  for (const expectedLine of [
+    "X-Robots-Tag: noindex, nofollow",
+    "X-Frame-Options: SAMEORIGIN",
+    "Content-Security-Policy: frame-ancestors 'self'",
+  ]) {
+    if (!previewRules.includes(expectedLine)) {
+      errors.push(`_headers /preview/* missing "${expectedLine}"`)
+    }
+  }
+}
+
+export function auditStaticBuild(options = {}) {
+  const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR
+  const siteConfig = resolveSiteEnvAndUrl(options.env ?? process.env)
+  const indexable = isIndexableSite(siteConfig)
+  const errors = []
+
+  const stats = {
+    totalFiles: 0,
+    maxFileBytes: 0,
+    ogCount: 0,
+    totalOgBytes: 0,
+    sitemapUrls: 0,
+    publicHtmlRoutes: 0,
+    markdownFiles: 0,
+    registryItems: 0,
+  }
+
+  if (!fs.existsSync(clientDir)) {
+    return {
+      ok: false,
+      errors: [`Missing static build output directory: ${clientDir}`],
+      stats,
+    }
+  }
+
+  const allFiles = walkAllFiles(clientDir)
+  stats.totalFiles = allFiles.length
+
+  // 1. Cloudflare file-count and single-file-size caps
+  if (allFiles.length > CLOUDFLARE_MAX_FILES) {
+    errors.push(
+      `Total static files (${allFiles.length}) exceed Cloudflare cap (${CLOUDFLARE_MAX_FILES})`,
+    )
+  }
+
+  for (const file of allFiles) {
+    if (file.size > stats.maxFileBytes) {
+      stats.maxFileBytes = file.size
+    }
+    if (file.size > CLOUDFLARE_MAX_FILE_BYTES) {
+      errors.push(
+        `File "${file.relPosix}" (${file.size} bytes) exceeds Cloudflare 25 MiB cap`,
+      )
+    }
+    if (
+      file.relPosix.endsWith(".data") &&
+      !isAllowedRouterDataSidecar(file.relPosix)
+    ) {
+      errors.push(`Unexpected .data sidecar emitted: ${file.relPosix}`)
+    }
+  }
+
+  // 2. Static 404 hygiene (zero 404/ dir, zero __spa-fallback.html, valid stamped 404.html)
+  if (fs.existsSync(path.join(clientDir, "404"))) {
+    errors.push("Leftover build/client/404/ directory must be deleted")
+  }
+  if (fs.existsSync(path.join(clientDir, "__spa-fallback.html"))) {
+    errors.push("Leftover build/client/__spa-fallback.html must be deleted")
+  }
+  const static404Path = path.join(clientDir, "404.html")
+  if (!fs.existsSync(static404Path)) {
+    errors.push("Missing build/client/404.html")
+  } else {
+    const html404 = fs.readFileSync(static404Path, "utf8")
+    if (!html404.includes('data-static-404="true"')) {
+      errors.push('404.html missing data-static-404="true" attribute')
+    }
+    const { metaTags, linkTags } = extractHeadMetadata(html404)
+    const robots = metaTags.find((m) => m.name === "robots")?.content
+    if (robots !== "noindex, nofollow") {
+      errors.push(
+        `404.html must emit noindex, nofollow (got ${JSON.stringify(robots)})`,
+      )
+    }
+    if (linkTags.some((l) => l.rel === "canonical")) {
+      errors.push('404.html must omit <link rel="canonical">')
+    }
+  }
+
+  // 3. Registry parity & zero GitHub leaks
+  const rootRegistryPath = path.join(clientDir, "registry.json")
+  const rRegistryPath = path.join(clientDir, "r", "registry.json")
+  if (!fs.existsSync(rootRegistryPath) || !fs.existsSync(rRegistryPath)) {
+    errors.push("Missing /registry.json or /r/registry.json")
+  } else {
+    const rootBuf = fs.readFileSync(rootRegistryPath)
+    const rBuf = fs.readFileSync(rRegistryPath)
+    if (Buffer.compare(rootBuf, rBuf) !== 0) {
+      errors.push("/registry.json must be byte-identical to /r/registry.json")
+    }
+    const rootText = rootBuf.toString("utf8")
+    if (rootText.includes(GITHUB_FALLBACK_PREFIX)) {
+      errors.push(
+        `GitHub fallback leak "${GITHUB_FALLBACK_PREFIX}" in /registry.json`,
+      )
+    }
+    try {
+      const parsed = JSON.parse(rootText)
+      const items = Array.isArray(parsed.items) ? parsed.items : []
+      stats.registryItems = items.length
+      for (const item of items) {
+        if (typeof item?.name !== "string") continue
+        const itemPath = path.join(clientDir, "r", `${item.name}.json`)
+        if (!fs.existsSync(itemPath)) {
+          errors.push(`Missing hosted registry item JSON: /r/${item.name}.json`)
+        }
+      }
+    } catch {
+      errors.push("Invalid JSON in /registry.json")
+    }
+  }
+
+  for (const file of allFiles) {
+    if (file.relPosix.startsWith("r/") && file.relPosix.endsWith(".json")) {
+      const content = fs.readFileSync(file.fullPath, "utf8")
+      if (content.includes(GITHUB_FALLBACK_PREFIX)) {
+        errors.push(
+          `GitHub fallback leak "${GITHUB_FALLBACK_PREFIX}" in /${file.relPosix}`,
+        )
+      }
+    }
+  }
+
+  // 4. LLM, search index & Markdown unexpanded tag checks
+  const searchJsonPath = path.join(clientDir, "api", "search.json")
+  if (!fs.existsSync(searchJsonPath)) {
+    errors.push("Missing /api/search.json")
+  } else {
+    try {
+      JSON.parse(fs.readFileSync(searchJsonPath, "utf8"))
+    } catch {
+      errors.push("Invalid JSON in /api/search.json")
+    }
+  }
+
+  for (const textArtifact of ["llms.txt", "llms-full.txt", "docs.md"]) {
+    const fullPath = path.join(clientDir, textArtifact)
+    if (!fs.existsSync(fullPath)) {
+      errors.push(`Missing /${textArtifact}`)
+      continue
+    }
+    const content = fs.readFileSync(fullPath, "utf8")
+    if (content.trim().length === 0) {
+      errors.push(`Empty /${textArtifact}`)
+    }
+    const unexpanded = findUnexpandedCustomTags(content)
+    if (unexpanded.length > 0) {
+      errors.push(
+        `Unexpanded custom MDX tag(s) in /${textArtifact}: ${unexpanded.join(", ")}`,
+      )
+    }
+  }
+
+  const markdownFiles = allFiles.filter((f) => f.relPosix.endsWith(".md"))
+  stats.markdownFiles = markdownFiles.length
+  for (const mdFile of markdownFiles) {
+    const content = fs.readFileSync(mdFile.fullPath, "utf8")
+    const unexpanded = findUnexpandedCustomTags(content)
+    if (unexpanded.length > 0) {
+      errors.push(
+        `Unexpanded custom MDX tag(s) in /${mdFile.relPosix}: ${unexpanded.join(", ")}`,
+      )
+    }
+  }
+
+  // 5. OG PNG verification
+  const ogFiles = allFiles.filter(
+    (f) => f.relPosix.startsWith("og/") && f.relPosix.endsWith(".png"),
+  )
+  stats.ogCount = ogFiles.length
+  let totalOgBytes = 0
+  for (const ogFile of ogFiles) {
+    totalOgBytes += ogFile.size
+    if (ogFile.size >= OG_MAX_BYTES_PER_IMAGE) {
+      errors.push(
+        `OG PNG /${ogFile.relPosix} (${ogFile.size} bytes) must be < 100 KiB (${OG_MAX_BYTES_PER_IMAGE} bytes)`,
+      )
+    }
+    const dims = readPngDimensions(fs.readFileSync(ogFile.fullPath))
+    if (!dims.valid || dims.width !== OG_WIDTH || dims.height !== OG_HEIGHT) {
+      errors.push(
+        `OG PNG /${ogFile.relPosix} must be valid ${OG_WIDTH}x${OG_HEIGHT} PNG (got valid=${dims.valid} ${dims.width}x${dims.height})`,
+      )
+    }
+  }
+  stats.totalOgBytes = totalOgBytes
+  if (totalOgBytes >= OG_MAX_TOTAL_BYTES) {
+    errors.push(
+      `Total /og/ size (${totalOgBytes} bytes) must be < 3 MiB (${OG_MAX_TOTAL_BYTES} bytes)`,
+    )
+  }
+
+  // 6. Preview routes noindex + no canonical
+  const previewHtmlFiles = allFiles.filter(
+    (f) => f.relPosix.startsWith("preview/") && f.relPosix.endsWith(".html"),
+  )
+  for (const previewFile of previewHtmlFiles) {
+    const html = fs.readFileSync(previewFile.fullPath, "utf8")
+    const { metaTags, linkTags } = extractHeadMetadata(html)
+    const robots = metaTags.find((m) => m.name === "robots")?.content
+    if (robots !== "noindex, nofollow") {
+      errors.push(
+        `Preview route /${previewFile.relPosix} must emit noindex, nofollow (got ${JSON.stringify(robots)})`,
+      )
+    }
+    if (linkTags.some((l) => l.rel === "canonical")) {
+      errors.push(
+        `Preview route /${previewFile.relPosix} must omit <link rel="canonical">`,
+      )
+    }
+  }
+
+  // 7. Public HTML routes, canonicals, JSON-LD, markdown alternates, and 1:1 sitemap.xml parity
+  const publicHtmlFiles = allFiles.filter((f) => {
+    if (!f.relPosix.endsWith(".html")) return false
+    if (f.relPosix === "404.html" || f.relPosix === "__spa-fallback.html")
+      return false
+    const topDir = f.relPosix.split("/")[0] ?? ""
+    return !EXCLUDED_PUBLIC_HTML_TOP_DIRS.has(topDir)
+  })
+
+  const expectedSitemapLocs = new Set()
+  const expectedRobotsMeta = indexable ? "index, follow" : "noindex, nofollow"
+
+  for (const htmlFile of publicHtmlFiles) {
+    const routePath = htmlRelPathToRoutePath(htmlFile.relPosix)
+    if (!routePath) continue
+    stats.publicHtmlRoutes += 1
+
+    const expectedCanonical = `${siteConfig.siteUrl}${routePath}`
+    expectedSitemapLocs.add(expectedCanonical)
+
+    const html = fs.readFileSync(htmlFile.fullPath, "utf8")
+    const { metaTags, linkTags, jsonLdTypes } = extractHeadMetadata(html)
+
+    const robots = metaTags.find((m) => m.name === "robots")?.content
+    if (robots !== expectedRobotsMeta) {
+      errors.push(
+        `Route ${routePath} robots meta mismatch: expected "${expectedRobotsMeta}", got ${JSON.stringify(robots)}`,
+      )
+    }
+
+    const canonicalHref = linkTags.find((l) => l.rel === "canonical")?.href
+    if (canonicalHref !== expectedCanonical) {
+      errors.push(
+        `Route ${routePath} canonical mismatch: expected "${expectedCanonical}", got ${JSON.stringify(canonicalHref)}`,
+      )
+    }
+
+    const ogRelPath = routePathToOgRelPath(routePath)
+    if (!fs.existsSync(path.join(clientDir, ogRelPath))) {
+      errors.push(`Route ${routePath} missing OG image file /${ogRelPath}`)
+    }
+    const ogImgContent = metaTags.find(
+      (m) => m.property === "og:image",
+    )?.content
+    const expectedOgUrl = `${siteConfig.siteUrl}/${ogRelPath}`
+    if (ogImgContent !== expectedOgUrl) {
+      errors.push(
+        `Route ${routePath} og:image mismatch: expected "${expectedOgUrl}", got ${JSON.stringify(ogImgContent)}`,
+      )
+    }
+
+    if (routePath === "/docs" || routePath.startsWith("/docs/")) {
+      const mdRelPath =
+        routePath === "/docs" ? "docs.md" : `${routePath.slice(1)}.md`
+      if (!fs.existsSync(path.join(clientDir, mdRelPath))) {
+        errors.push(`Docs route ${routePath} missing companion /${mdRelPath}`)
+      }
+      const altMd = linkTags.find(
+        (l) => l.rel === "alternate" && l.type === "text/markdown",
+      )?.href
+      const expectedAltMd = `${siteConfig.siteUrl}/${mdRelPath}`
+      if (altMd !== expectedAltMd) {
+        errors.push(
+          `Docs route ${routePath} alternate markdown link mismatch: expected "${expectedAltMd}", got ${JSON.stringify(altMd)}`,
+        )
+      }
+      if (
+        !jsonLdTypes.has("TechArticle") ||
+        !jsonLdTypes.has("BreadcrumbList")
+      ) {
+        errors.push(
+          `Docs route ${routePath} missing TechArticle/BreadcrumbList JSON-LD`,
+        )
+      }
+    } else if (routePath === "/") {
+      if (
+        !jsonLdTypes.has("WebSite") ||
+        !jsonLdTypes.has("SoftwareSourceCode")
+      ) {
+        errors.push("Home route / missing WebSite/SoftwareSourceCode JSON-LD")
+      }
+    } else if (routePath === "/components") {
+      if (
+        !jsonLdTypes.has("CollectionPage") ||
+        !jsonLdTypes.has("BreadcrumbList")
+      ) {
+        errors.push("/components missing CollectionPage/BreadcrumbList JSON-LD")
+      }
+    } else if (
+      routePath === "/playgrounds" ||
+      routePath.startsWith("/playgrounds/")
+    ) {
+      if (
+        !jsonLdTypes.has("WebApplication") ||
+        !jsonLdTypes.has("BreadcrumbList")
+      ) {
+        errors.push(
+          `Playground route ${routePath} missing WebApplication/BreadcrumbList JSON-LD`,
+        )
+      }
+    }
+  }
+
+  const sitemapPath = path.join(clientDir, "sitemap.xml")
+  if (!fs.existsSync(sitemapPath)) {
+    errors.push("Missing /sitemap.xml")
+  } else {
+    const sitemapXml = fs.readFileSync(sitemapPath, "utf8")
+    const actualLocs = new Set()
+    for (const match of sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+      actualLocs.add(match[1].trim())
+    }
+    stats.sitemapUrls = actualLocs.size
+
+    for (const expected of expectedSitemapLocs) {
+      if (!actualLocs.has(expected)) {
+        errors.push(`sitemap.xml missing indexable route ${expected}`)
+      }
+    }
+    for (const actual of actualLocs) {
+      if (!expectedSitemapLocs.has(actual)) {
+        errors.push(
+          `sitemap.xml contains unexpected/non-indexable URL ${actual}`,
+        )
+      }
+    }
+  }
+
+  // 8. /robots.txt contract
+  const robotsPath = path.join(clientDir, "robots.txt")
+  if (!fs.existsSync(robotsPath)) {
+    errors.push("Missing /robots.txt")
+  } else {
+    const actualRobots = fs.readFileSync(robotsPath, "utf8")
+    const expectedRobotsTxt = indexable
+      ? `User-agent: *\nAllow: /\n\nSitemap: ${siteConfig.siteUrl}/sitemap.xml\n`
+      : "User-agent: *\nDisallow: /\n"
+    if (actualRobots !== expectedRobotsTxt) {
+      errors.push(
+        `robots.txt mismatch for SITE_ENV="${siteConfig.siteEnv}" SITE_URL="${siteConfig.siteUrl}"`,
+      )
+    }
+  }
+
+  // 9. _headers contract
+  auditHeadersFile(clientDir, errors)
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    stats,
+  }
+}
+
+const isMainModule =
+  typeof process.argv[1] === "string" &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (isMainModule) {
+  const result = auditStaticBuild()
+  if (!result.ok) {
+    for (const error of result.errors) {
+      console.error(`[audit:build] ${error}`)
+    }
+    process.exitCode = 1
+  } else {
+    console.log(
+      `[audit:build] PASSED: ${result.stats.totalFiles} files (max ${Math.round(result.stats.maxFileBytes / 1024)} KiB), ${result.stats.publicHtmlRoutes} routes, ${result.stats.sitemapUrls} sitemap URLs, ${result.stats.ogCount} OG PNGs (${Math.round(result.stats.totalOgBytes / 1024)} KiB), ${result.stats.markdownFiles} Markdown files, ${result.stats.registryItems} registry items.`,
+    )
+  }
+}

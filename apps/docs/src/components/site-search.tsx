@@ -576,7 +576,6 @@ export function SiteSearchTrigger({
       type="button"
       data-slot="site-search-trigger"
       onClick={() => setOpen(true)}
-      aria-label={compact ? "Search documentation (⌘K)" : undefined}
       className={cn(
         "inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-background/80 text-xs font-medium text-muted-foreground shadow-2xs transition-[transform,background-color,color,border-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
         compact ? "px-2 sm:px-2.5" : "min-w-44 justify-between px-2.5",
@@ -585,12 +584,16 @@ export function SiteSearchTrigger({
     >
       <span className="inline-flex items-center gap-1.5">
         <SearchIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        {!compact && <span>{label}</span>}
+        {compact ? (
+          <span className="sr-only">Search documentation </span>
+        ) : (
+          <span>{label}</span>
+        )}
       </span>
       <Kbd
         dir="ltr"
         className={cn(
-          "border border-border/80 bg-muted/80 px-1.5 py-0 font-mono text-[10px] text-muted-foreground [unicode-bidi:isolate]",
+          "border border-border/80 bg-muted/80 px-1.5 py-0 font-mono text-[10px] text-foreground/80 [unicode-bidi:isolate]",
           compact && "hidden sm:inline-flex",
         )}
       >

@@ -200,7 +200,10 @@ function PreviewCodeSurface({
             dangerouslySetInnerHTML={{ __html: highlightedHtml }}
           />
         ) : code ? (
-          <pre className="m-0 overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground">
+          <pre
+            tabIndex={0}
+            className="m-0 overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+          >
             <code>{code}</code>
           </pre>
         ) : (
@@ -405,6 +408,7 @@ export function ComponentPreview({
         return
       }
       if (msg.type === PREVIEW_STATE_MESSAGE_TYPE) {
+        setPreviewReady(true)
         setTelemetry(msg)
       }
     }
@@ -660,6 +664,7 @@ export function ComponentPreview({
                   title={`${displayTitle} interactive preview`}
                   src={frozenIframeSrc}
                   data-slot="component-preview-iframe"
+                  onLoad={() => setPreviewReady(true)}
                   className="block size-full border-0 bg-background"
                 />
               ) : (

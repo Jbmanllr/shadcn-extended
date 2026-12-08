@@ -1,0 +1,33 @@
+name: Cleanup Docs Preview
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup-preview:
+    name: Delete Cloudflare Worker PR preview
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      secrets.CLOUDFLARE_API_TOKEN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout wrangler configuration
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            apps/docs/wrangler.jsonc
+            apps/docs/package.json
+
+      - name: Delete PR preview deployment
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/docs
+          command: preview delete --name pr-${{ github.event.pull_request.number }} --skip-confirmation

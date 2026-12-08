@@ -803,7 +803,23 @@ describe.concurrent(
         )
         expect(ciContent).toContain("pnpm test:browser:webkit")
         expect(ciContent).toContain("docs_affected")
+        expect(ciContent).toContain("registry_tests_needed")
+        expect(ciContent).toContain("shared_playgrounds")
         expect(ciContent).toContain("webkit_parity")
+        expect(ciContent).toContain("docs-t1:")
+        expect(ciContent).toContain("docs-t2:")
+        expect(ciContent).toContain("deploy-docs:")
+        expect(ciContent).toContain("cloudflare/wrangler-action@v4")
+
+        const cleanupPath = path.join(
+          REPO_ROOT,
+          ".github",
+          "workflows",
+          "preview-cleanup.yml",
+        )
+        const cleanupContent = fs.readFileSync(cleanupPath, "utf8")
+        expect(cleanupContent).toContain("cloudflare/wrangler-action@v4")
+        expect(cleanupContent).toContain("preview delete")
 
         const classifyMatch =
           /- name: Classify changed paths[\s\S]*?run: \|\n([\s\S]*?)\n\n {2}t1:/.exec(
@@ -937,6 +953,28 @@ describe.concurrent(
             eventName: "pull_request",
             changedRelPaths: ["docs/adr/sample.mdx"],
           },
+          {
+            id: "docs-app-route-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["apps/docs/src/routes/home.tsx"],
+          },
+          {
+            id: "shared-playground-pr",
+            eventName: "pull_request",
+            changedRelPaths: [
+              "apps/docs/src/playgrounds/navbar-playground.tsx",
+            ],
+          },
+          {
+            id: "stock-ui-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["src/components/ui/dialog.tsx"],
+          },
+          {
+            id: "time-package-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["packages/time/src/grid.ts"],
+          },
           ...[...webkitPaths].map((triggerPath) => ({
             id: `webkit:${triggerPath}`,
             eventName: "pull_request",
@@ -1014,28 +1052,36 @@ describe.concurrent(
           docs_only: "false",
           docs_affected: "true",
           registry_or_scripts: "true",
+          registry_tests_needed: "true",
+          shared_playgrounds: "true",
           webkit_parity: "true",
         })
 
-        // 2. FacetedFilter source & test PRs skip webkit_parity and docs_affected
+        // 2. FacetedFilter source & test PRs skip webkit_parity; source triggers docs_affected + registry_tests_needed
         expect(resultsByCase.get("faceted-filter-src-pr")).toMatchObject({
           docs_only: "false",
-          docs_affected: "false",
+          docs_affected: "true",
           registry_or_scripts: "true",
+          registry_tests_needed: "true",
+          shared_playgrounds: "false",
           webkit_parity: "false",
         })
         expect(resultsByCase.get("faceted-filter-test-pr")).toMatchObject({
           docs_only: "false",
           docs_affected: "false",
           registry_or_scripts: "false",
+          registry_tests_needed: "true",
+          shared_playgrounds: "false",
           webkit_parity: "false",
         })
 
-        // 3. Repo/process markdown & LICENSE stay docs_only=true, docs_affected=false
+        // 3. Repo/process markdown & LICENSE stay docs_only=true, docs_affected=false, registry_tests_needed=false
         expect(resultsByCase.get("docs-only-pr")).toMatchObject({
           docs_only: "true",
           docs_affected: "false",
           registry_or_scripts: "false",
+          registry_tests_needed: "false",
+          shared_playgrounds: "false",
           webkit_parity: "false",
         })
         expect(resultsByCase.get("repo-markdown-and-license-pr")).toMatchObject(
@@ -1043,33 +1089,66 @@ describe.concurrent(
             docs_only: "true",
             docs_affected: "false",
             registry_or_scripts: "false",
+            registry_tests_needed: "false",
+            shared_playgrounds: "false",
             webkit_parity: "false",
           },
         )
 
-        // 4. Site MDX docs under docs/{components,guides,packages} classify as docs_affected=true, docs_only=false
+        // 4. Site MDX docs and docs app routes classify as docs_affected=true, registry_tests_needed=false
         for (const caseId of [
           "site-mdx-component-pr",
           "site-mdx-guide-pr",
           "site-mdx-package-pr",
           "mixed-site-mdx-and-readme-pr",
+          "docs-app-route-pr",
         ]) {
           expect(
             resultsByCase.get(caseId),
-            `Expected docs_affected=true, docs_only=false for ${caseId}`,
+            `Expected docs_affected=true, registry_tests_needed=false for ${caseId}`,
           ).toMatchObject({
             docs_only: "false",
             docs_affected: "true",
             registry_or_scripts: "false",
+            registry_tests_needed: "false",
+            shared_playgrounds: "false",
             webkit_parity: "false",
           })
         }
 
-        // Non-site MDX does not qualify as docs_only
+        // 5. Shared playgrounds trigger docs gates + Chromium/WebKit suites
+        expect(resultsByCase.get("shared-playground-pr")).toMatchObject({
+          docs_only: "false",
+          docs_affected: "true",
+          registry_or_scripts: "false",
+          registry_tests_needed: "false",
+          shared_playgrounds: "true",
+          webkit_parity: "true",
+        })
+
+        // 6. Stock UI & @shadcn-extended/time edits trigger full registry + docs gates
+        expect(resultsByCase.get("stock-ui-pr")).toMatchObject({
+          docs_only: "false",
+          docs_affected: "true",
+          registry_or_scripts: "true",
+          registry_tests_needed: "true",
+          webkit_parity: "false",
+        })
+        expect(resultsByCase.get("time-package-pr")).toMatchObject({
+          docs_only: "false",
+          docs_affected: "true",
+          registry_or_scripts: "true",
+          registry_tests_needed: "true",
+          webkit_parity: "true",
+        })
+
+        // Non-site MDX does not qualify as docs_only and keeps registry_tests_needed=true
         expect(resultsByCase.get("non-site-mdx-pr")).toMatchObject({
           docs_only: "false",
           docs_affected: "false",
           registry_or_scripts: "false",
+          registry_tests_needed: "true",
+          shared_playgrounds: "false",
           webkit_parity: "false",
         })
 

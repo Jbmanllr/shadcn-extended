@@ -302,11 +302,11 @@ export async function clientLoader({
 export function meta({ loaderData }: Route.MetaArgs) {
   if (!loaderData) {
     return buildPageMeta({
-      title: "Documentation — shadcn-extended",
-      description:
-        "Guides, API references, and adaptive Base UI component documentation for shadcn-extended.",
-      pathname: "/docs",
-      pageType: "docs",
+      title: "Documentation not found — shadcn-extended",
+      description: "The requested documentation page could not be found.",
+      pathname: "/404.html",
+      pageType: "notFound",
+      noindex: true,
     })
   }
 
@@ -369,7 +369,7 @@ function DocsTopBar() {
               >
                 <span>{item.label}</span>
                 {"badge" in item && item.badge !== undefined && (
-                  <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+                  <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-foreground/80">
                     {item.badge}
                   </span>
                 )}
@@ -702,6 +702,8 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
         tableOfContent={{
           enabled: true,
           container: {
+            role: "navigation",
+            "aria-label": "On this page",
             className: "xl:layout:[--fd-toc-width:224px]",
           },
           footer: tocFooter,

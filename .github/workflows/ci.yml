@@ -31,6 +31,8 @@ jobs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
       docs_affected: ${{ steps.classify.outputs.docs_affected }}
       registry_or_scripts: ${{ steps.classify.outputs.registry_or_scripts }}
+      registry_tests_needed: ${{ steps.classify.outputs.registry_tests_needed }}
+      shared_playgrounds: ${{ steps.classify.outputs.shared_playgrounds }}
       webkit_parity: ${{ steps.classify.outputs.webkit_parity }}
       reason: ${{ steps.classify.outputs.reason }}
     steps:
@@ -51,57 +53,74 @@ jobs:
             local docs_only="$1"
             local docs_affected="$2"
             local registry_or_scripts="$3"
-            local webkit_parity="$4"
-            local reason="$5"
+            local registry_tests_needed="$4"
+            local shared_playgrounds="$5"
+            local webkit_parity="$6"
+            local reason="$7"
             {
               echo "docs_only=${docs_only}"
               echo "docs_affected=${docs_affected}"
               echo "registry_or_scripts=${registry_or_scripts}"
+              echo "registry_tests_needed=${registry_tests_needed}"
+              echo "shared_playgrounds=${shared_playgrounds}"
               echo "webkit_parity=${webkit_parity}"
               echo "reason=${reason}"
             } >> "$GITHUB_OUTPUT"
-            echo "[changes] docs_only=${docs_only} docs_affected=${docs_affected} registry_or_scripts=${registry_or_scripts} webkit_parity=${webkit_parity} (${reason})"
+            echo "[changes] docs_only=${docs_only} docs_affected=${docs_affected} registry_or_scripts=${registry_or_scripts} registry_tests_needed=${registry_tests_needed} shared_playgrounds=${shared_playgrounds} webkit_parity=${webkit_parity} (${reason})"
           }
 
           if [ "$EVENT_NAME" != "pull_request" ]; then
-            write_outputs "false" "true" "true" "true" "non-PR event (${EVENT_NAME}): full pipeline"
+            write_outputs "false" "true" "true" "true" "true" "true" "non-PR event (${EVENT_NAME}): full pipeline"
             exit 0
           fi
 
           if [ -z "$BASE_SHA" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            write_outputs "false" "true" "true" "true" "PR base commit unavailable: failing open"
+            write_outputs "false" "true" "true" "true" "true" "true" "PR base commit unavailable: failing open"
             exit 0
           fi
 
           if ! MERGE_BASE="$(git merge-base "$BASE_SHA" HEAD 2>/dev/null)" || [ -z "$MERGE_BASE" ]; then
-            write_outputs "false" "true" "true" "true" "git merge-base failed: failing open"
+            write_outputs "false" "true" "true" "true" "true" "true" "git merge-base failed: failing open"
             exit 0
           fi
 
           CHANGED_FILES="$(git diff --name-only "${MERGE_BASE}..HEAD")"
           if [ -z "$CHANGED_FILES" ]; then
-            write_outputs "false" "true" "true" "true" "empty diff against base: failing open"
+            write_outputs "false" "true" "true" "true" "true" "true" "empty diff against base: failing open"
             exit 0
           fi
 
           docs_only="true"
           docs_affected="false"
           registry_or_scripts="false"
+          registry_tests_needed="false"
+          shared_playgrounds="false"
           webkit_parity="false"
 
           while IFS= read -r file; do
             [ -z "$file" ] && continue
 
-            if [[ "$file" =~ ^docs/(components|guides|packages)/.*\.mdx$ ]]; then
-              docs_affected="true"
-            fi
-
             if [[ ! "$file" =~ ^(docs/.*\.(md|txt)|[^/]+\.md|LICENSE)$ ]]; then
               docs_only="false"
             fi
 
-            if [[ "$file" =~ ^(packages/time/|registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(docs/(components|guides|packages)/.*\.mdx$|docs/index\.mdx$|apps/docs/) ]]; then
+              docs_affected="true"
+            fi
+
+            if [[ "$file" =~ ^apps/docs/src/playgrounds/ ]]; then
+              shared_playgrounds="true"
+              webkit_parity="true"
+            fi
+
+            if [[ "$file" =~ ^(packages/time/|registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|src/hooks/use-mobile\.ts$|\.github/workflows/) ]]; then
               registry_or_scripts="true"
+              docs_affected="true"
+              registry_tests_needed="true"
+            fi
+
+            if [[ ! "$file" =~ ^(docs/.*\.(md|txt)|docs/(components|guides|packages)/.*\.mdx$|docs/index\.mdx$|[^/]+\.md|LICENSE|apps/docs/.*)$ ]]; then
+              registry_tests_needed="true"
             fi
 
             if [[ "$file" =~ ^(packages/time/|registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard|bar-keyboard-behavior|navbar-toggleable)|registry/base/ui/pickers/(shared|time|datetime)/|registry/base/lib/pickers/|registry/base/examples/pickers/(time|datetime)/|registry/base/ui/foundation/(selection-commit|responsive-picker-frame)|registry/base/lib/selection-commit-core|tests/components/navigation/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
@@ -110,17 +129,19 @@ jobs:
           done <<< "$CHANGED_FILES"
 
           if [ "$docs_only" = "true" ]; then
-            write_outputs "true" "false" "false" "false" "docs-only PR: skipping heavy T2/T3/WebKit suites"
+            write_outputs "true" "false" "false" "false" "false" "false" "repo markdown-only PR: running root T1 only"
           elif [ "$registry_or_scripts" = "true" ] && [ "$webkit_parity" = "true" ]; then
-            write_outputs "false" "$docs_affected" "true" "true" "PR touches navigation, time/datetime pickers, or shared browser infrastructure: running T1 + T2 + WebKit + T3"
+            write_outputs "false" "$docs_affected" "true" "true" "$shared_playgrounds" "true" "PR touches navigation, time/datetime pickers, workspace deps, or shared browser infra: running full registry + docs + WebKit gates"
           elif [ "$registry_or_scripts" = "true" ]; then
-            write_outputs "false" "$docs_affected" "true" "false" "PR touches registry, scripts, dependencies, or CI: running T1 + T2 + T3"
+            write_outputs "false" "$docs_affected" "true" "true" "$shared_playgrounds" "$webkit_parity" "PR touches registry, scripts, stock UI, or workspace config: running full registry + docs gates"
+          elif [ "$shared_playgrounds" = "true" ]; then
+            write_outputs "false" "true" "false" "$registry_tests_needed" "true" "true" "PR touches shared playgrounds: running docs gates + root Chromium/WebKit suites"
+          elif [ "$docs_affected" = "true" ] && [ "$registry_tests_needed" = "false" ]; then
+            write_outputs "false" "true" "false" "false" "false" "false" "PR touches site MDX/docs app only: running root T1 + docs T1/T2 + PR preview"
           elif [ "$webkit_parity" = "true" ]; then
-            write_outputs "false" "$docs_affected" "false" "true" "PR touches navigation or time/datetime picker browser tests or setup: running T1 + T2 + WebKit"
-          elif [ "$docs_affected" = "true" ]; then
-            write_outputs "false" "true" "false" "false" "PR touches site MDX docs: running T1 + T2"
+            write_outputs "false" "$docs_affected" "false" "$registry_tests_needed" "$shared_playgrounds" "true" "PR touches WebKit browser tests or setup: running T1 + T2 + WebKit"
           else
-            write_outputs "false" "$docs_affected" "false" "false" "standard PR: running T1 + T2"
+            write_outputs "false" "$docs_affected" "false" "$registry_tests_needed" "$shared_playgrounds" "false" "standard PR: running root T1 + T2"
           fi
 
   t1:
@@ -179,7 +200,13 @@ jobs:
     if: >-
       needs.changes.result == 'success' &&
       needs.t1.result == 'success' &&
-      needs.changes.outputs.docs_only != 'true'
+      needs.changes.outputs.docs_only != 'true' &&
+      (
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.changes.outputs.registry_tests_needed == 'true' ||
+        needs.changes.outputs.shared_playgrounds == 'true'
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -227,7 +254,12 @@ jobs:
     if: >-
       needs.changes.result == 'success' &&
       needs.t1.result == 'success' &&
-      needs.changes.outputs.docs_only != 'true'
+      needs.changes.outputs.docs_only != 'true' &&
+      (
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.changes.outputs.registry_tests_needed == 'true'
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -351,9 +383,194 @@ jobs:
       - name: Verify multi-style CLI install fixtures
         run: pnpm verify:cli:multi-style
 
+  docs-t1:
+    name: Docs T1 (lint, deslop, parity & unit)
+    needs: [changes, t1]
+    if: >-
+      needs.changes.result == 'success' &&
+      needs.t1.result == 'success' &&
+      needs.changes.outputs.docs_only != 'true' &&
+      (
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.changes.outputs.docs_affected == 'true'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @shadcn-extended/time workspace package
+        run: pnpm time:build
+
+      - name: Cache deslop-please binary
+        id: cache-deslop
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/deslop-please
+          key: deslop-please-${{ runner.os }}-${{ runner.arch }}-${{ env.DESLOP_PLEASE_REV }}
+
+      - name: Install deslop-please
+        if: steps.cache-deslop.outputs.cache-hit != 'true'
+        run: |
+          cargo install \
+            --root "${HOME}/.local/deslop-please" \
+            --git "${DESLOP_PLEASE_REPO}" \
+            --rev "${DESLOP_PLEASE_REV}" \
+            --locked \
+            deslop-please
+
+      - name: Add deslop-please to PATH
+        run: |
+          echo "${HOME}/.local/deslop-please/bin" >> "$GITHUB_PATH"
+          "${HOME}/.local/deslop-please/bin/deslop-please" --version
+
+      - name: Cache TS 7 type-table generator
+        uses: actions/cache@v6
+        with:
+          path: apps/docs/.cache/fumadocs-typescript
+          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'packages/time/src/**', 'registry/base/**', 'apps/docs/src/lib/filtered-type-table.ts') }}
+          restore-keys: docs-ts7-${{ runner.os }}-
+
+      - name: Run Docs T1 checks
+        run: pnpm docs:check:t1
+
+  docs-t2:
+    name: Docs T2 (build, static audit & wrangler E2E)
+    needs: [changes, docs-t1]
+    if: >-
+      needs.changes.result == 'success' &&
+      needs.docs-t1.result == 'success' &&
+      needs.changes.outputs.docs_only != 'true' &&
+      (
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.changes.outputs.docs_affected == 'true'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      site_url: ${{ steps.site-target.outputs.site_url }}
+      site_env: ${{ steps.site-target.outputs.site_env }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @shadcn-extended/time workspace package
+        run: pnpm time:build
+
+      - name: Cache TS 7 type-table generator
+        uses: actions/cache@v6
+        with:
+          path: apps/docs/.cache/fumadocs-typescript
+          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'packages/time/src/**', 'registry/base/**', 'apps/docs/src/lib/filtered-type-table.ts') }}
+          restore-keys: docs-ts7-${{ runner.os }}-
+
+      - name: Cache takumi-js static OG images
+        uses: actions/cache@v6
+        with:
+          path: apps/docs/.cache/og
+          key: docs-og-${{ runner.os }}-${{ hashFiles('apps/docs/src/lib/og-image.ts', 'docs/**/*.mdx', 'registry/base/**/*.manifest.json') }}
+          restore-keys: docs-og-${{ runner.os }}-
+
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: |
+          VERSION="$(node -p "require('./node_modules/playwright/package.json').version")"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright Chromium browser
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright Chromium and OS dependencies
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Resolve target SITE_ENV and SITE_URL
+        id: site-target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CF_SUBDOMAIN: ${{ vars.CF_WORKERS_SUBDOMAIN }}
+          PROD_SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            site_env="preview"
+            if [ -n "$CF_SUBDOMAIN" ] && [ -n "$PR_NUMBER" ]; then
+              site_url="https://pr-${PR_NUMBER}-shadcn-extended-docs.${CF_SUBDOMAIN}.workers.dev"
+            else
+              site_url="http://127.0.0.1:8787"
+            fi
+          else
+            site_env="production"
+            site_url="${PROD_SITE_URL:-https://shadcn-extended.dev}"
+          fi
+          {
+            echo "site_env=${site_env}"
+            echo "site_url=${site_url}"
+          } >> "$GITHUB_OUTPUT"
+          echo "[docs-t2] SITE_ENV=${site_env} SITE_URL=${site_url}"
+
+      - name: Build, audit & verify static docs site under wrangler dev
+        env:
+          SITE_ENV: ${{ steps.site-target.outputs.site_env }}
+          SITE_URL: ${{ steps.site-target.outputs.site_url }}
+        run: pnpm docs:check:t2
+
+      - name: Upload built static assets artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: docs-build-client
+          path: apps/docs/build/client
+          retention-days: 3
+
   ci:
     name: ci
-    needs: [changes, t1, t2-browser, t2-build-cli, browser-webkit, t3]
+    needs:
+      [
+        changes,
+        t1,
+        t2-browser,
+        t2-build-cli,
+        browser-webkit,
+        t3,
+        docs-t1,
+        docs-t2,
+      ]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -365,6 +582,8 @@ jobs:
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           DOCS_AFFECTED: ${{ needs.changes.outputs.docs_affected }}
           REGISTRY_OR_SCRIPTS: ${{ needs.changes.outputs.registry_or_scripts }}
+          REGISTRY_TESTS_NEEDED: ${{ needs.changes.outputs.registry_tests_needed }}
+          SHARED_PLAYGROUNDS: ${{ needs.changes.outputs.shared_playgrounds }}
           WEBKIT_PARITY: ${{ needs.changes.outputs.webkit_parity }}
           CHANGE_REASON: ${{ needs.changes.outputs.reason }}
           T1_RESULT: ${{ needs.t1.result }}
@@ -372,6 +591,8 @@ jobs:
           T2_BUILD_CLI_RESULT: ${{ needs.t2-build-cli.result }}
           WEBKIT_RESULT: ${{ needs.browser-webkit.result }}
           T3_RESULT: ${{ needs.t3.result }}
+          DOCS_T1_RESULT: ${{ needs.docs-t1.result }}
+          DOCS_T2_RESULT: ${{ needs.docs-t2.result }}
         run: |
           set -euo pipefail
 
@@ -404,16 +625,27 @@ jobs:
             failed=1
           fi
 
-          expect_t2="true"
+          not_docs_only="true"
           if [ "$CHANGES_RESULT" = "success" ] && [ "$DOCS_ONLY" = "true" ]; then
-            expect_t2="false"
+            not_docs_only="false"
           fi
 
-          check_job "t2-browser" "$expect_t2" "$T2_BROWSER_RESULT"
-          check_job "t2-build-cli" "$expect_t2" "$T2_BUILD_CLI_RESULT"
+          expect_t2_browser="false"
+          expect_t2_build="false"
+          if [ "$not_docs_only" = "true" ]; then
+            if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$REGISTRY_TESTS_NEEDED" = "true" ]; then
+              expect_t2_browser="true"
+              expect_t2_build="true"
+            elif [ "$SHARED_PLAYGROUNDS" = "true" ]; then
+              expect_t2_browser="true"
+            fi
+          fi
+
+          check_job "t2-browser" "$expect_t2_browser" "$T2_BROWSER_RESULT"
+          check_job "t2-build-cli" "$expect_t2_build" "$T2_BUILD_CLI_RESULT"
 
           expect_webkit="false"
-          if [ "$expect_t2" = "true" ]; then
+          if [ "$not_docs_only" = "true" ]; then
             if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$WEBKIT_PARITY" = "true" ]; then
               expect_webkit="true"
             fi
@@ -422,13 +654,23 @@ jobs:
           check_job "browser-webkit" "$expect_webkit" "$WEBKIT_RESULT"
 
           expect_t3="false"
-          if [ "$expect_t2" = "true" ]; then
+          if [ "$not_docs_only" = "true" ]; then
             if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$REGISTRY_OR_SCRIPTS" = "true" ]; then
               expect_t3="true"
             fi
           fi
 
           check_job "t3" "$expect_t3" "$T3_RESULT"
+
+          expect_docs="false"
+          if [ "$not_docs_only" = "true" ]; then
+            if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$DOCS_AFFECTED" = "true" ]; then
+              expect_docs="true"
+            fi
+          fi
+
+          check_job "docs-t1" "$expect_docs" "$DOCS_T1_RESULT"
+          check_job "docs-t2" "$expect_docs" "$DOCS_T2_RESULT"
 
           {
             echo "## CI Gate Verdict"
@@ -440,10 +682,12 @@ jobs:
             echo "| --- | --- | --- |"
             echo "| changes | yes | \`${CHANGES_RESULT}\` |"
             echo "| t1 | yes | \`${T1_RESULT}\` |"
-            echo "| t2-browser | ${expect_t2} | \`${T2_BROWSER_RESULT}\` |"
-            echo "| t2-build-cli | ${expect_t2} | \`${T2_BUILD_CLI_RESULT}\` |"
+            echo "| t2-browser | ${expect_t2_browser} | \`${T2_BROWSER_RESULT}\` |"
+            echo "| t2-build-cli | ${expect_t2_build} | \`${T2_BUILD_CLI_RESULT}\` |"
             echo "| browser-webkit | ${expect_webkit} | \`${WEBKIT_RESULT}\` |"
             echo "| t3 | ${expect_t3} | \`${T3_RESULT}\` |"
+            echo "| docs-t1 | ${expect_docs} | \`${DOCS_T1_RESULT}\` |"
+            echo "| docs-t2 | ${expect_docs} | \`${DOCS_T2_RESULT}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$failed" -ne 0 ]; then
@@ -452,3 +696,72 @@ jobs:
           fi
 
           echo "CI aggregate verdict: PASSED"
+
+  deploy-docs:
+    name: Deploy docs to Cloudflare Workers
+    needs: [changes, docs-t2, ci]
+    if: >-
+      needs.changes.result == 'success' &&
+      needs.docs-t2.result == 'success' &&
+      needs.ci.result == 'success' &&
+      needs.changes.outputs.docs_only != 'true' &&
+      secrets.CLOUDFLARE_API_TOKEN != '' &&
+      (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          needs.changes.outputs.docs_affected == 'true'
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      deployments: write
+    steps:
+      - name: Checkout wrangler configuration
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            apps/docs/wrangler.jsonc
+            apps/docs/package.json
+
+      - name: Download built static assets artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: docs-build-client
+          path: apps/docs/build/client
+
+      - name: Deploy Cloudflare Worker PR preview
+        if: github.event_name == 'pull_request'
+        id: cf-preview
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/docs
+          command: preview --name pr-${{ github.event.pull_request.number }}
+
+      - name: Comment PR preview URL
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ needs.docs-t2.outputs.site_url }}
+          WRANGLER_URL: ${{ steps.cf-preview.outputs.preview-url }}
+        run: |
+          set -euo pipefail
+          target_url="${WRANGLER_URL:-$PREVIEW_URL}"
+          body="Docs preview deployed for PR #${PR_NUMBER}: ${target_url}"
+          gh pr comment "$PR_NUMBER" --edit-last --body "$body" || gh pr comment "$PR_NUMBER" --body "$body"
+
+      - name: Deploy Cloudflare Worker production
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/docs
+          command: deploy

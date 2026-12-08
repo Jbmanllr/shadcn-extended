@@ -9,6 +9,7 @@ import {
 import { useMemo, useState, useSyncExternalStore } from "react"
 import { Link } from "react-router"
 
+import type { Route } from "./+types/components"
 import {
   type AdaptationKind,
   CATALOG_COMPONENTS,
@@ -176,13 +177,17 @@ export function sortCatalogComponents(
 const ORDERED_CATALOG_COMPONENTS = sortCatalogComponents(CATALOG_COMPONENTS)
 const CATEGORY_PILLS = buildCategoryPills(ORDERED_CATALOG_COMPONENTS)
 
-export function meta() {
+export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
     title: "Components — shadcn-extended",
     description: `Visual catalog of all ${CATALOG_STATS.publicComponents} adaptive and standalone Base UI components across Overlays, Menus, Navigation, and Pickers.`,
     pathname: "/components",
     pageType: "components",
     numberOfItems: CATALOG_STATS.publicComponents,
+    breadcrumbs: [
+      { name: "Home", pathname: "/" },
+      { name: "Components", pathname: "/components" },
+    ],
   })
 }
 
@@ -280,7 +285,7 @@ export default function ComponentsCatalogPage() {
                         "rounded-sm px-1 py-0.5 font-mono text-[10px] leading-none",
                         isActive
                           ? "bg-primary-foreground/20 text-primary-foreground"
-                          : "bg-muted text-muted-foreground",
+                          : "bg-muted text-foreground/80",
                       )}
                     >
                       {pill.count}

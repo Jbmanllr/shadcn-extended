@@ -8,6 +8,7 @@ import {
 import { useEffect } from "react"
 import { Link } from "react-router"
 
+import type { Route } from "./+types/playgrounds.index"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { buildPageMeta } from "../lib/seo"
 import {
@@ -89,7 +90,9 @@ export const PLAYGROUND_CARDS: readonly PlaygroundCardSpec[] = [
   },
 ]
 
-export function meta() {
+export function meta({
+  loaderData: _loaderData,
+}: Partial<Route.MetaArgs> = {}) {
   return buildPageMeta({
     title: "Playgrounds — shadcn-extended",
     description:
@@ -157,7 +160,7 @@ export default function PlaygroundsIndexPage() {
                       <Icon aria-hidden="true" className="size-3.5" />
                       <span>{card.eyebrow}</span>
                     </span>
-                    <span className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                    <span className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
                       /playgrounds/{card.slug}
                     </span>
                   </div>

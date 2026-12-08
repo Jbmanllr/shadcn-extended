@@ -302,3 +302,17 @@ html[data-docs-scope="root"] {
   transition: none;
   transition-duration: 0s;
 }
+
+/* Keep light-mode Shiki tokens (>= 4.5:1) accessible on muted codeblock surfaces */
+html:not(.dark) .shiki code span[style*="#6A737D" i] {
+  --shiki-light: #57606a;
+  color: #57606a;
+}
+html:not(.dark) .shiki code span[style*="#E36209" i] {
+  --shiki-light: #b34700;
+  color: #b34700;
+}
+html:not(.dark) .shiki code span[style*="#22863A" i] {
+  --shiki-light: #1a7f37;
+  color: #1a7f37;
+}
