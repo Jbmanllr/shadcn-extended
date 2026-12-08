@@ -342,7 +342,7 @@ function DocsTopBar() {
 
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-0.5 md:flex lg:gap-1"
+          className="hidden items-center gap-0.5 lg:flex xl:gap-1"
         >
           {DOCS_TOP_LINKS.map((item) => {
             const isActive = "active" in item && item.active
@@ -352,7 +352,7 @@ function DocsTopBar() {
                 to={item.to}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 lg:px-2.5",
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                   isActive
                     ? "bg-accent text-accent-foreground"
                     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -360,7 +360,7 @@ function DocsTopBar() {
               >
                 <span>{item.label}</span>
                 {"badge" in item && item.badge !== undefined && (
-                  <span className="hidden rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-foreground/80 lg:inline-flex">
+                  <span className="hidden rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-foreground/80 2xl:inline-flex">
                     {item.badge}
                   </span>
                 )}
@@ -375,7 +375,7 @@ function DocsTopBar() {
         <StyleSwitcher className="hidden sm:inline-flex" />
         <SidebarVariantSwitcher
           mode="select"
-          className="hidden lg:inline-flex"
+          className="hidden xl:inline-flex"
         />
         <ThemeToggle />
         <a

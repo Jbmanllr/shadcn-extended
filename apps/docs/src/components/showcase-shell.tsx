@@ -134,7 +134,7 @@ export function ShowcaseShell({
               <NavbarNav
                 aria-label="Primary"
                 indicatorSyncKey={activeNav}
-                className="hidden md:flex"
+                className="hidden lg:flex"
               >
                 <NavbarList>
                   {SHOWCASE_NAV_ITEMS.map((item) => {
@@ -144,13 +144,13 @@ export function ShowcaseShell({
                         <NavbarLink
                           active={isActive}
                           render={<Link to={item.to} />}
-                          className="px-2 lg:px-3"
+                          className="px-2"
                         >
                           <NavbarLabel>{item.label}</NavbarLabel>
                           {item.badgeCount !== undefined && (
                             <NavbarBadge
                               variant="secondary"
-                              className="hidden lg:inline-flex"
+                              className="hidden 2xl:inline-flex"
                             >
                               {item.badgeCount}
                             </NavbarBadge>
@@ -190,7 +190,7 @@ export function ShowcaseShell({
                         size="icon-sm"
                         aria-label="Open navigation menu"
                         data-slot="mobile-nav-trigger"
-                        className="transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none md:hidden"
+                        className="transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none lg:hidden"
                       />
                     }
                   >

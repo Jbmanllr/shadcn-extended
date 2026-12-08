@@ -306,11 +306,21 @@ export async function assertNavbarGeometry(
       })
       .filter((item) => item.width > 0 && item.height > 0)
 
+    const actionsEl =
+      content?.querySelector<HTMLElement>('[data-slot="navbar-actions"]') ??
+      null
+    const actionsRect = actionsEl?.getBoundingClientRect()
+    const navEl =
+      content?.querySelector<HTMLElement>('[data-slot="navbar-nav"]') ?? null
+    const navRect = navEl?.getBoundingClientRect()
+
     return {
       overflowX,
       contentHeight: contentRect?.height ?? 0,
       contentTop: contentRect?.top ?? 0,
       contentBottom: contentRect?.bottom ?? 0,
+      navRight: navRect?.right ?? 0,
+      actionsLeft: actionsRect?.left ?? 0,
       navListGap,
       links,
       controls,
@@ -366,6 +376,19 @@ export async function assertNavbarGeometry(
         next.left - prev.right,
         `${label} gap between "${prev.text}" and "${next.text}"`,
       ).toBeGreaterThanOrEqual(2)
+    }
+    const lastLink = metrics.links[metrics.links.length - 1]
+    if (lastLink && metrics.actionsLeft > 0) {
+      expect(
+        metrics.actionsLeft - lastLink.right,
+        `${label} clearance between rightmost link "${lastLink.text}" and navbar actions`,
+      ).toBeGreaterThanOrEqual(4)
+    }
+    if (lastLink && metrics.navRight > 0) {
+      expect(
+        lastLink.right,
+        `${label} rightmost link "${lastLink.text}" must not clip past navbar-nav`,
+      ).toBeLessThanOrEqual(metrics.navRight + 1)
     }
   }
 }
