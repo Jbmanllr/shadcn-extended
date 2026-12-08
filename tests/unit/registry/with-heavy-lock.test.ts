@@ -796,11 +796,13 @@ describe.concurrent(
         const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml")
         const ciContent = fs.readFileSync(ciPath, "utf8")
 
+        expect(ciContent).toContain('NODE_VERSION: "22.22.0"')
         expect(ciContent).toContain("browser-webkit:")
         expect(ciContent).toContain(
           "pnpm exec playwright install --with-deps webkit",
         )
         expect(ciContent).toContain("pnpm test:browser:webkit")
+        expect(ciContent).toContain("docs_affected")
         expect(ciContent).toContain("webkit_parity")
 
         const classifyMatch =
@@ -902,6 +904,39 @@ describe.concurrent(
             eventName: "pull_request",
             changedRelPaths: ["docs/components/navbar.md"],
           },
+          {
+            id: "repo-markdown-and-license-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["docs/testing.md", "README.md", "LICENSE"],
+          },
+          {
+            id: "site-mdx-component-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["docs/components/responsive-dialog.mdx"],
+          },
+          {
+            id: "site-mdx-guide-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["docs/guides/getting-started.mdx"],
+          },
+          {
+            id: "site-mdx-package-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["docs/packages/time/dst.mdx"],
+          },
+          {
+            id: "mixed-site-mdx-and-readme-pr",
+            eventName: "pull_request",
+            changedRelPaths: [
+              "docs/components/responsive-dialog.mdx",
+              "README.md",
+            ],
+          },
+          {
+            id: "non-site-mdx-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["docs/adr/sample.mdx"],
+          },
           ...[...webkitPaths].map((triggerPath) => ({
             id: `webkit:${triggerPath}`,
             eventName: "pull_request",
@@ -974,28 +1009,66 @@ describe.concurrent(
           }
         }
 
-        // 1. workflow_dispatch always enables webkit_parity
+        // 1. workflow_dispatch always enables full pipeline outputs
         expect(resultsByCase.get("workflow_dispatch")).toMatchObject({
           docs_only: "false",
+          docs_affected: "true",
           registry_or_scripts: "true",
           webkit_parity: "true",
         })
 
-        // 2. FacetedFilter source & test PRs skip webkit_parity
+        // 2. FacetedFilter source & test PRs skip webkit_parity and docs_affected
         expect(resultsByCase.get("faceted-filter-src-pr")).toMatchObject({
           docs_only: "false",
+          docs_affected: "false",
           registry_or_scripts: "true",
           webkit_parity: "false",
         })
         expect(resultsByCase.get("faceted-filter-test-pr")).toMatchObject({
           docs_only: "false",
+          docs_affected: "false",
           registry_or_scripts: "false",
           webkit_parity: "false",
         })
 
-        // 3. Docs-only PR skips T2, T3, and webkit_parity
+        // 3. Repo/process markdown & LICENSE stay docs_only=true, docs_affected=false
         expect(resultsByCase.get("docs-only-pr")).toMatchObject({
           docs_only: "true",
+          docs_affected: "false",
+          registry_or_scripts: "false",
+          webkit_parity: "false",
+        })
+        expect(resultsByCase.get("repo-markdown-and-license-pr")).toMatchObject(
+          {
+            docs_only: "true",
+            docs_affected: "false",
+            registry_or_scripts: "false",
+            webkit_parity: "false",
+          },
+        )
+
+        // 4. Site MDX docs under docs/{components,guides,packages} classify as docs_affected=true, docs_only=false
+        for (const caseId of [
+          "site-mdx-component-pr",
+          "site-mdx-guide-pr",
+          "site-mdx-package-pr",
+          "mixed-site-mdx-and-readme-pr",
+        ]) {
+          expect(
+            resultsByCase.get(caseId),
+            `Expected docs_affected=true, docs_only=false for ${caseId}`,
+          ).toMatchObject({
+            docs_only: "false",
+            docs_affected: "true",
+            registry_or_scripts: "false",
+            webkit_parity: "false",
+          })
+        }
+
+        // Non-site MDX does not qualify as docs_only
+        expect(resultsByCase.get("non-site-mdx-pr")).toMatchObject({
+          docs_only: "false",
+          docs_affected: "false",
           registry_or_scripts: "false",
           webkit_parity: "false",
         })

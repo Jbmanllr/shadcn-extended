@@ -1,3 +1,9 @@
+export type {
+  SyncRootLlmsTxtOptions,
+  SyncRootLlmsTxtResult,
+} from "./lib/llms-catalog.mjs"
+export { syncRootLlmsTxt } from "./lib/llms-catalog.mjs"
+
 export interface ManifestEntry {
   readonly category: string
   readonly fullPath: string

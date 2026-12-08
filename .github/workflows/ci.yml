@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "22"
+  NODE_VERSION: "22.22.0"
   PNPM_VERSION: "12.23.0"
   DESLOP_PLEASE_REPO: https://github.com/deterministic-machines/deslop-please
   DESLOP_PLEASE_REV: 827930d9ea027e07f0f7d42a66455ec053dd44c7
@@ -29,6 +29,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
+      docs_affected: ${{ steps.classify.outputs.docs_affected }}
       registry_or_scripts: ${{ steps.classify.outputs.registry_or_scripts }}
       webkit_parity: ${{ steps.classify.outputs.webkit_parity }}
       reason: ${{ steps.classify.outputs.reason }}
@@ -48,47 +49,54 @@ jobs:
 
           write_outputs() {
             local docs_only="$1"
-            local registry_or_scripts="$2"
-            local webkit_parity="$3"
-            local reason="$4"
+            local docs_affected="$2"
+            local registry_or_scripts="$3"
+            local webkit_parity="$4"
+            local reason="$5"
             {
               echo "docs_only=${docs_only}"
+              echo "docs_affected=${docs_affected}"
               echo "registry_or_scripts=${registry_or_scripts}"
               echo "webkit_parity=${webkit_parity}"
               echo "reason=${reason}"
             } >> "$GITHUB_OUTPUT"
-            echo "[changes] docs_only=${docs_only} registry_or_scripts=${registry_or_scripts} webkit_parity=${webkit_parity} (${reason})"
+            echo "[changes] docs_only=${docs_only} docs_affected=${docs_affected} registry_or_scripts=${registry_or_scripts} webkit_parity=${webkit_parity} (${reason})"
           }
 
           if [ "$EVENT_NAME" != "pull_request" ]; then
-            write_outputs "false" "true" "true" "non-PR event (${EVENT_NAME}): full pipeline"
+            write_outputs "false" "true" "true" "true" "non-PR event (${EVENT_NAME}): full pipeline"
             exit 0
           fi
 
           if [ -z "$BASE_SHA" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            write_outputs "false" "true" "true" "PR base commit unavailable: failing open"
+            write_outputs "false" "true" "true" "true" "PR base commit unavailable: failing open"
             exit 0
           fi
 
           if ! MERGE_BASE="$(git merge-base "$BASE_SHA" HEAD 2>/dev/null)" || [ -z "$MERGE_BASE" ]; then
-            write_outputs "false" "true" "true" "git merge-base failed: failing open"
+            write_outputs "false" "true" "true" "true" "git merge-base failed: failing open"
             exit 0
           fi
 
           CHANGED_FILES="$(git diff --name-only "${MERGE_BASE}..HEAD")"
           if [ -z "$CHANGED_FILES" ]; then
-            write_outputs "false" "true" "true" "empty diff against base: failing open"
+            write_outputs "false" "true" "true" "true" "empty diff against base: failing open"
             exit 0
           fi
 
           docs_only="true"
+          docs_affected="false"
           registry_or_scripts="false"
           webkit_parity="false"
 
           while IFS= read -r file; do
             [ -z "$file" ] && continue
 
-            if [[ ! "$file" =~ ^(docs/.*\.(md|mdx|txt)|[^/]+\.(md|mdx)|LICENSE)$ ]]; then
+            if [[ "$file" =~ ^docs/(components|guides|packages)/.*\.mdx$ ]]; then
+              docs_affected="true"
+            fi
+
+            if [[ ! "$file" =~ ^(docs/.*\.(md|txt)|[^/]+\.md|LICENSE)$ ]]; then
               docs_only="false"
             fi
 
@@ -102,15 +110,17 @@ jobs:
           done <<< "$CHANGED_FILES"
 
           if [ "$docs_only" = "true" ]; then
-            write_outputs "true" "false" "false" "docs-only PR: skipping heavy T2/T3/WebKit suites"
+            write_outputs "true" "false" "false" "false" "docs-only PR: skipping heavy T2/T3/WebKit suites"
           elif [ "$registry_or_scripts" = "true" ] && [ "$webkit_parity" = "true" ]; then
-            write_outputs "false" "true" "true" "PR touches navigation, time/datetime pickers, or shared browser infrastructure: running T1 + T2 + WebKit + T3"
+            write_outputs "false" "$docs_affected" "true" "true" "PR touches navigation, time/datetime pickers, or shared browser infrastructure: running T1 + T2 + WebKit + T3"
           elif [ "$registry_or_scripts" = "true" ]; then
-            write_outputs "false" "true" "false" "PR touches registry, scripts, dependencies, or CI: running T1 + T2 + T3"
+            write_outputs "false" "$docs_affected" "true" "false" "PR touches registry, scripts, dependencies, or CI: running T1 + T2 + T3"
           elif [ "$webkit_parity" = "true" ]; then
-            write_outputs "false" "false" "true" "PR touches navigation or time/datetime picker browser tests or setup: running T1 + T2 + WebKit"
+            write_outputs "false" "$docs_affected" "false" "true" "PR touches navigation or time/datetime picker browser tests or setup: running T1 + T2 + WebKit"
+          elif [ "$docs_affected" = "true" ]; then
+            write_outputs "false" "true" "false" "false" "PR touches site MDX docs: running T1 + T2"
           else
-            write_outputs "false" "false" "false" "standard PR: running T1 + T2"
+            write_outputs "false" "$docs_affected" "false" "false" "standard PR: running T1 + T2"
           fi
 
   t1:
@@ -353,6 +363,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          DOCS_AFFECTED: ${{ needs.changes.outputs.docs_affected }}
           REGISTRY_OR_SCRIPTS: ${{ needs.changes.outputs.registry_or_scripts }}
           WEBKIT_PARITY: ${{ needs.changes.outputs.webkit_parity }}
           CHANGE_REASON: ${{ needs.changes.outputs.reason }}

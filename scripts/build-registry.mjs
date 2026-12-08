@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { syncRootLlmsTxt } from "./lib/llms-catalog.mjs"
 import {
   INTERNAL_GITHUB_PREFIX,
   REGISTRY_BASE_DIR,
@@ -11,6 +12,8 @@ import {
   ROOT_REGISTRY_PATH,
   walkFiles,
 } from "./lib/registry-scan.mjs"
+
+export { syncRootLlmsTxt }
 
 const CATEGORY_ORDER = ["lib", "hooks", "ui", "examples"]
 const DEFAULT_REGISTRY_HOMEPAGE = "https://github.com/Jbmanllr/shadcn-extended"
@@ -384,6 +387,7 @@ function main() {
 
   if (!noSync) {
     fs.writeFileSync(ROOT_REGISTRY_PATH, serialized, "utf8")
+    syncRootLlmsTxt(registryObj)
     if (syncOnly) {
       return
     }
