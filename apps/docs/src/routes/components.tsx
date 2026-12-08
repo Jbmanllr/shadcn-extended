@@ -1,6 +1,13 @@
 import { cn } from "cn"
-import { BookmarkIcon, RotateCcwIcon, SearchIcon, XIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  BookmarkIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react"
 import { useMemo, useState, useSyncExternalStore } from "react"
+import { Link } from "react-router"
 
 import {
   type AdaptationKind,
@@ -230,8 +237,14 @@ export default function ComponentsCatalogPage() {
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
             {CATALOG_STATS.publicComponents} Base UI components partitioned
-            across Overlays, Menus, Navigation, and Pickers. Switch styles or
-            themes above to inspect live token rendering.
+            across Overlays, Menus, Navigation, and Pickers (powered by{" "}
+            <Link
+              to="/docs/packages/time"
+              className="font-mono text-xs text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              @shadcn-extended/time
+            </Link>
+            ). Switch styles or themes above to inspect live token rendering.
           </p>
         </div>
 
@@ -408,6 +421,34 @@ export default function ComponentsCatalogPage() {
             </div>
           </div>
         </div>
+
+        {filter.category === "pickers" && (
+          <div
+            data-slot="pickers-category-header"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs"
+          >
+            <div className="flex flex-col gap-0.5">
+              <span className="font-semibold text-foreground">
+                Pickers &amp; Temporal Engines
+              </span>
+              <span className="text-muted-foreground">
+                Date, time, and time-range pickers share the zero-dependency{" "}
+                <code className="font-mono text-foreground">
+                  @shadcn-extended/time
+                </code>{" "}
+                package for Wall Time grids, Sticky Duration, and DST
+                Disambiguation.
+              </span>
+            </div>
+            <Link
+              to="/docs/packages/time"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 font-medium text-foreground shadow-2xs transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+            >
+              <span>@shadcn-extended/time docs</span>
+              <ArrowRightIcon aria-hidden="true" className="size-3" />
+            </Link>
+          </div>
+        )}
 
         {/* 3 / 2 / 1-column responsive grid */}
         {filteredComponents.length > 0 ? (

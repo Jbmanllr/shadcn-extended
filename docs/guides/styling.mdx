@@ -1,0 +1,45 @@
+---
+title: Base UI Styling & 5-Style Presets
+description: Stock-first host primitive wrapping, automatic Nova-to-Mira preset inheritance, non-modal CSS rules, and safe-area tokens.
+---
+
+`shadcn-extended` targets `@base-ui/react` exclusively and follows a strict **stock-first, zero-restyle** contract: components wrap your unmodified `shadcn/ui` host primitives (`@/components/ui/*`) so every button, dialog, drawer, sheet, input, popover, and select automatically inherits your project's theme tokens and `shadcn/create` style preset.
+
+## 5 Official Base UI Style Presets
+
+Use the **Style** switcher in the top navigation bar on this site to inspect any component preview or playground across all five official Base UI presets:
+
+| Preset                 | Font Family               | Radius     | Character                 |
+| ---------------------- | ------------------------- | ---------- | ------------------------- |
+| **Nova** (`base-nova`) | `Geist Variable`          | `0.625rem` | Compact & crisp (default) |
+| **Vega** (`base-vega`) | `Inter Variable`          | `0.625rem` | Classic & balanced        |
+| **Maia** (`base-maia`) | `Figtree Variable`        | `0.625rem` | Soft & rounded            |
+| **Lyra** (`base-lyra`) | `JetBrains Mono Variable` | `0rem`     | Sharp & monospace         |
+| **Mira** (`base-mira`) | `Inter Variable`          | `0.625rem` | Dense & compact           |
+
+Because `shadcn-extended` does not fork stock `@/components/ui/dialog`, `@/components/ui/sheet`, `@/components/ui/drawer`, or `@/components/ui/button` class strings, switching presets or customizing your local host primitives applies uniformly across **Native Surfaces**, **Drawers**, and **Sheets**.
+
+## Non-Modal Overlays Without Host Forks
+
+When rendering non-modal (`modal={false}`) or focus-trapped (`modal="trap-focus"`) overlays through unmodified stock `<DialogContent>` and `<SheetContent>`, `responsive-overlay` stamps `data-non-modal=""` on the popup and ships a narrow unlayered functional CSS rule via its registry manifest:
+
+```css
+[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),
+[data-slot="dialog-overlay"]:has(
+  ~ [data-slot="dialog-content"][data-non-modal]
+) {
+  display: none;
+}
+```
+
+Using the general sibling combinator `~` (instead of adjacent `+`) handles Base UI's `FloatingFocusManager` guard elements inside each portal while remaining scoped strictly to the active portal.
+
+## Safe-Area, Virtual Keyboard & RTL Tokens
+
+- **CSS custom-property gating:** Overlay and picker shells gate bottom safe-area and virtual-keyboard padding through custom properties such as `--responsive-overlay-bottom-inset`, `--drawer-keyboard-inset`, and `--picker-bottom-inset` at low `(0,1,0)` specificity rather than high-specificity `:has()` overrides, preserving full `cn()` `className` override precedence on consumer padding classes (`p-*`, `py-*`, `pb-*`).
+- **Logical RTL properties:** Positioning and close-button offsets use logical CSS properties (`start`, `end`, `ps-*`, `pe-*`, `ms-*`, `me-*`) so switching `dir="rtl"` mirrors **Sheets**, **Drawers**, **Action Sheets**, and `Navbar` edges cleanly.
+- **Coarse touch targets & reduced motion:** On `@media (any-pointer: coarse)`, close buttons expand hit areas to `44×44 px` (`2.75rem`) via `::after` pseudo-elements without altering desktop layout sizing, and `@media (prefers-reduced-motion: reduce)` removes transition durations on dialog backdrops.
+
+<RelatedComponents
+  names={["responsive-sheet", "responsive-popover", "navbar"]}
+/>

@@ -1,0 +1,59 @@
+---
+title: CLI, MCP & Coding Agents
+description: Use the shadcn CLI, shadcn mcp server, /llms.txt, /llms-full.txt, and per-page .md endpoints with coding agents.
+---
+
+`shadcn-extended` ships machine-readable static endpoints alongside every documentation page and registry item so `shadcn`, `shadcn mcp`, and coding agents can inspect components, hooks, and [`@shadcn-extended/time`](/docs/packages/time) APIs without scraping HTML.
+
+## `shadcn` CLI Addressing Modes
+
+Every registry item (`/r/<name>.json`) is published as static JSON with CORS enabled:
+
+| Mode                             | Command Format                                               | When to Use                                                        |
+| -------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------ |
+| **Hosted URL (Default)**         | `pnpm dlx shadcn@latest add https://<origin>/r/<item>.json`  | Zero-config installs without editing `components.json`             |
+| **`@shadcn-extended` Namespace** | `pnpm dlx shadcn@latest add @shadcn-extended/<item>`         | Projects with `"@shadcn-extended"` registered in `components.json` |
+| **GitHub Fallback**              | `pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>` | Direct repository manifest installs without a hosted site          |
+
+## `shadcn mcp` Configuration
+
+Configure your project's `components.json` registries map alongside the official `shadcn` MCP server so coding agents can search, inspect, and install `shadcn-extended` items natively:
+
+```json
+{
+  "registries": {
+    "@shadcn-extended": "https://shadcn-extended.dev/r/{name}.json"
+  },
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": ["shadcn@latest", "mcp"]
+    }
+  }
+}
+```
+
+The **MCP & llms.txt** modal inside the **Copy Page** dropdown on every documentation page provides a live-origin copy of this configuration snippet.
+
+## Static LLM & Markdown Endpoints
+
+Every documentation route has an accompanying clean Markdown artifact emitted statically at build time with all interactive tags expanded into fenced code blocks and GFM tables:
+
+| Endpoint                              | Contents                                                                                                                                        |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/llms.txt`                           | Compact site index, all 97 registry items across Tiers 1–3, all 30 components, all 7 hooks, `GLOSSARY.md` terms, and ADR links                  |
+| `/llms-full.txt`                      | Full concatenated Markdown across all guide, `@shadcn-extended/time`, and component documentation pages                                         |
+| `/docs/**/<slug>.md`                  | Per-page canonical Markdown (for example `/docs/guides/installation.md`, `/docs/packages/time/dst.md`, `/docs/components/responsive-dialog.md`) |
+| `/r/registry.json` & `/r/<item>.json` | Static `shadcn` registry index and per-item JSON payloads                                                                                       |
+
+## One-Click AI Handoff
+
+Use the **Copy Page** split button at the top right of any documentation page to:
+
+- Copy the pre-rendered Markdown page directly to your clipboard.
+- Open the page's `.md` and `/r/<slug>.json` payload in **Claude**, **ChatGPT**, **Cursor**, or **v0**.
+- View the live `/llms.txt`, `/llms-full.txt`, and `shadcn mcp` configuration endpoints.
+
+<RelatedComponents
+  names={["responsive-command", "responsive-dialog", "time-picker"]}
+/>

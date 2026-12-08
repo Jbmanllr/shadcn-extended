@@ -1,0 +1,61 @@
+---
+title: Selection Commit & Staged Draft
+description: Immediate vs Staged Draft commit lifecycles, dismissPolicy, Clear vs Reset, Partial Selection, and form serialization.
+---
+
+Tier 2 pickers (`ResponsiveSelect`, `ResponsiveCombobox`, `ResponsiveDatePicker`, `ResponsiveDateRangePicker`, `ResponsiveTimePicker`, `ResponsiveTimeRangePicker`, `ResponsiveDateTimePicker`, `ResponsiveFacetedFilter`, `ResponsiveFilters`, plus constant-**Surface** `TimePicker`, `TimeRangePicker`, and `DateTimePicker`) share a unified **Selection Commit** engine (`useSelectionCommit`) that separates immediate desktop selections from buffered mobile **Staged Draft** editing without `useEffect` sync bugs or boolean prop proliferation.
+
+## `commitMode` Policy & Defaults
+
+Configure `commitMode` as a global string (`"immediate"` | `"staged"`) or a per-**Surface** map (`Partial<Record<"native" | "drawer" | "sheet", "immediate" | "staged">>`):
+
+| Picker Family                                                                                                                                                           | Native Surface Default            | Drawer & Sheet Default                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------ |
+| `ResponsiveSelect`, single `ResponsiveCombobox`, single `ResponsiveDatePicker`, `ResponsiveTimePicker`                                                                  | `"immediate"`                     | `"immediate"` (supports opt-in `commitMode={{ drawer: "staged", sheet: "staged" }}`) |
+| `ResponsiveCommand`                                                                                                                                                     | `"immediate"` (fixed)             | `"immediate"` (fixed)                                                                |
+| Constant-**Surface** `TimePicker`, `TimeRangePicker`, `DateTimePicker`                                                                                                  | `"immediate"` (opt-in `"staged"`) | —                                                                                    |
+| Multi-select `ResponsiveCombobox`, `ResponsiveDateRangePicker`, `ResponsiveTimeRangePicker`, `ResponsiveDateTimePicker`, `ResponsiveFacetedFilter`, `ResponsiveFilters` | `"immediate"`                     | `"staged"`                                                                           |
+
+In `"immediate"` mode, each valid interaction updates the committed value directly (and closes the overlay when `closeOnSelect` applies, such as single-tap **Time Slots** or `List` views). In `"staged"` mode, edits mutate an isolated **Staged Draft** inside a discriminated `DraftBuffer` until explicitly applied or discarded.
+
+## `dismissPolicy` & Safe Abandonment
+
+When an overlay closes while a **Staged Draft** is dirty (`isDirty === true`), `dismissPolicy` governs how unintended dismissals (`outside-press`, `swipe`, `escape-key`, `close-watcher`) behave:
+
+- **`"discard"` (default):** Discards the **Staged Draft** back to `committedValue`, invokes `onCancel`, and closes the overlay.
+- **`"commit"`:** Flushes any dirty pending inputs, commits the valid **Staged Draft**, and closes the overlay.
+- **`"prevent"`:** Cancels the dismissal via `details.cancel()`, fires `onDirtyDismissAttempt(details)`, and keeps the overlay open until the user taps `Apply` or `Cancel`.
+
+## Composable Footer Actions: Clear vs Reset vs Cancel
+
+Sticky `SelectionCommitFooter` (`visibility="staged"` by default so it auto-hides in `"immediate"` mode) composes four distinct action primitives:
+
+| Action     | Target Value                                            | Closes Overlay        | Availability                                                                          |
+| ---------- | ------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------- |
+| **Apply**  | Active **Staged Draft** (flushing pending inputs first) | Yes (`closeOnCommit`) | Enabled when `canCommit` (`isDirty` and `isDraftValid(value)`)                        |
+| **Clear**  | `emptyValue` (`null`, `undefined`, or `[]`)             | No                    | Works in both modes when `!isEmpty` and `emptyValue` is valid                         |
+| **Reset**  | `resetValue ?? defaultValue ?? emptyValue`              | No                    | Works in both `"immediate"` and `"staged"` whenever `value` differs from the baseline |
+| **Cancel** | Reverts **Staged Draft** to `committedValue`            | Yes                   | Fires `onCancel` when dirty; `actions.discard()` reverts without closing              |
+
+> **Clear vs Reset:** **Clear** always empties the selection (`emptyValue`), whereas **Reset** restores a configured `resetValue` or `defaultValue` baseline (falling back to empty only when no baseline exists). Neither action closes the overlay.
+
+## Partial Selection & Surface-Swap Preservation
+
+Range pickers (`ResponsiveDateRangePicker`, `TimeRangePicker`, `ResponsiveTimeRangePicker`) distinguish a **Partial Selection**—such as entering only `from` without `to`—from a **Staged Draft**:
+
+- A **Partial Selection** lives outside committed state and is never emitted to `onValueChange` or serialized into `<form>` submissions until both bounds are complete, cleared, or reset.
+- Switching **Breakpoints** live while a picker is open (for example, resizing between a **Drawer** and a **Native Surface**) latches the active **Staged Draft** so work-in-progress selections and pending typed inputs are never dropped or silently committed mid-resize.
+- Look up the pure **Time Range** and **Partial Selection** helpers in [`@shadcn-extended/time/range`](/docs/packages/time/range).
+
+## `<form>` Serialization & Controlled `open` Symmetry
+
+- **Committed-value `<form>` proxy:** `<form>` `FormData` submission, `required` constraint validation, and native `<form>` `reset` events always reflect `committedValue`—never an uncommitted **Staged Draft**.
+- **Controlled `open` symmetry:** When `open !== undefined`, an ignored dismissal request (where the parent keeps `open={true}`) leaves **Staged Draft**, pending inputs, and search state intact without calling `onCancel` or auto-committing. An external `open: true → false` transition silently discards uncommitted draft state without invoking `onCancel` or `onValueChange`.
+
+<RelatedComponents
+  names={[
+    "responsive-combobox",
+    "responsive-date-range-picker",
+    "responsive-time-range-picker",
+  ]}
+/>

@@ -1,0 +1,111 @@
+---
+title: "@shadcn-extended/time/format"
+description: "Canonical 24-hour Wall Time parsing, bounded-cache UTC Intl Hour Cycle detection, label stabilization, and tolerant input parsing."
+---
+
+The `@shadcn-extended/time/format` subpath handles canonical 24-hour **Wall Time** parsing and formatting (`"HH:mm"` / `"HH:mm:ss"`), SSR-safe bounded-cache UTC `Intl.DateTimeFormat` **Hour Cycle** probing (`12` vs `24`, period placement, localized `AM`/`PM` labels), label/locale reference stabilization, and tolerant localized user input parsing.
+
+```ts
+import {
+  formatDisplayTime,
+  parseTimeInput,
+  resolveLocaleTimeFormat,
+} from "@shadcn-extended/time/format"
+
+const localeMeta = resolveLocaleTimeFormat("en-US")
+// { hourCycle: 12, intlHourCycle: "h12", periodPosition: "end", amLabel: "AM", pmLabel: "PM" }
+
+const label = formatDisplayTime("14:30", { locale: "en-US" })
+// "02:30 PM"
+
+const parsed = parseTimeInput("2:30 p.m.", { locale: "en-US" })
+// { parts: { hour: 14, minute: 30, second: 0 }, explicitPeriod: "pm", hadSeconds: false }
+```
+
+## Canonical Wall Time Parsing & Conversion
+
+| Function             | Signature                                                                           | Summary                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `pad2`               | `(value: number) => string`                                                         | Zero-pads a non-negative integer to at least two digits.                                                       |
+| `parseTimeValue`     | `(value: TimeValue \| undefined) => TimeParts \| null`                              | Strictly parses a canonical `"HH:mm"` or `"HH:mm:ss"` **Wall Time** string, returning `null` on invalid input. |
+| `truncateTimeParts`  | `(parts: TimeParts, granularity: TimeGranularity) => TimeParts`                     | Zeros out sub-granularity fields (`minute`/`second` for `"hour"`, `second` for `"minute"`).                    |
+| `formatTimeValue`    | `(parts: TimeParts, granularity?: TimeGranularity) => string`                       | Formats `TimeParts` as a canonical 24-hour **Wall Time** string (`"HH:mm"` or `"HH:mm:ss"`).                   |
+| `timePartsToSeconds` | `(parts: TimeParts) => number`                                                      | Converts `TimeParts` to total seconds elapsed since `00:00:00`.                                                |
+| `secondsToTimeParts` | `(seconds: number) => TimeParts`                                                    | Converts a second offset (wrapped modulo `86,400`) back into normalized `TimeParts`.                           |
+| `compareTimeParts`   | `(a: TimeParts, b: TimeParts) => number`                                            | Returns `a - b` in seconds since midnight for sorting or ordering `TimeParts`.                                 |
+| `areTimePartsEqual`  | `(a: TimeParts \| null \| undefined, b: TimeParts \| null \| undefined) => boolean` | Compares two nullable `TimeParts` values by `hour`, `minute`, and `second`.                                    |
+| `to12Hour`           | `(hour24: number) => { readonly hour12: number; readonly period: TimePeriod }`      | Converts a 24-hour integer (`0..23`) into 12-hour `{ hour12, period }`.                                        |
+| `to24Hour`           | `(hour12: number, period: TimePeriod) => number`                                    | Converts a 12-hour integer (`1..12`) and `TimePeriod` into a 24-hour integer (`0..23`).                        |
+| `resolveTimeParts`   | `(input: TimeValue \| TimeParts \| undefined) => TimeParts \| null`                 | Normalizes either a canonical **Wall Time** string or `TimeParts` object into validated `TimeParts`.           |
+
+## Locale Hour Cycle Probing & Display Formatting
+
+| Function                  | Signature                                                                                                 | Summary                                                                                                                 |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `normalizeTimeLocaleCode` | `(locale: TimeLocale \| undefined) => string \| undefined`                                                | Extracts a trimmed BCP-47 locale code string from a `TimeLocale`, or `undefined` when empty.                            |
+| `resolveLocaleTimeFormat` | `(locale?: TimeLocale, hourCycleOverride?: TimeHourCycle) => ResolvedLocaleTimeFormat`                    | Resolves **Hour Cycle**, `periodPosition`, and localized `AM`/`PM` tokens via bounded UTC `Intl` probing.               |
+| `formatTimeSegment`       | Overloaded: `("period", TimePeriod, opts?)` & `("hour" \| "minute" \| "second", number, opts?) => string` | Formats a single hour, minute, second, or meridiem period segment for display (2 overload signatures + implementation). |
+| `formatDisplayTime`       | `(value: TimeValue \| TimeParts \| undefined, options?: TimeDisplayFormatOptions) => string`              | Formats a canonical **Wall Time** for display using locale **Hour Cycle** and **Time Granularity**.                     |
+
+## Label Stabilization & Tolerant Input Parsing
+
+| Function                  | Signature                                                                                                                    | Summary                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `areFlatRecordsEqual`     | `(a?: Readonly<Record<string, unknown>>, b?: Readonly<Record<string, unknown>>) => boolean`                                  | Shallowly compares two flat string-keyed records by key order and `Object.is` values.                                                          |
+| `stabilizeTimeLabels`     | `<T extends TimePickerLabels>(previousSnapshot: Readonly<T> \| undefined, next: T \| undefined) => Readonly<T> \| undefined` | Returns `previousSnapshot` when shallowly equal to `next`, preventing spurious label re-renders.                                               |
+| `stabilizeTimeLocale`     | `(previousSnapshot: TimeLocale \| undefined, next: TimeLocale \| undefined) => TimeLocale \| undefined`                      | Returns `previousSnapshot` when structurally equal to `next` locale descriptors.                                                               |
+| `resolveTimePickerLabels` | `(overrides?: TimePickerLabels) => Readonly<Required<TimePickerLabels>>`                                                     | Merges partial `TimePickerLabels` overrides with `DEFAULT_TIME_PICKER_LABELS`.                                                                 |
+| `parseTimeInput`          | `(raw: string, options?: ParseTimeInputOptions) => ParsedTimeInput \| null`                                                  | Tolerantly parses free-form user input (`12h`/`24h`, separated or compact digits, ASCII or Arabic-Indic numerals, localized `AM`/`PM` tokens). |
+
+## Constants & Type Aliases
+
+| Constant / Type              | Value / Definition                                  | Summary                                                                                       |
+| ---------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `SECONDS_PER_MINUTE`         | `60`                                                | Number of seconds in one minute.                                                              |
+| `SECONDS_PER_HOUR`           | `3_600`                                             | Number of seconds in one hour.                                                                |
+| `SECONDS_PER_DAY`            | `86_400`                                            | Number of seconds in one 24-hour day.                                                         |
+| `MAX_FORMATTER_CACHE_SIZE`   | `64`                                                | Bounded LRU cache capacity shared across `Intl` locale probe and formatter caches.            |
+| `DEFAULT_TIME_PICKER_LABELS` | `Readonly<Required<TimePickerLabels>>`              | Frozen default English labels, ARIA strings, and validation messages for single-time pickers. |
+| `TimeValue`                  | `string \| null`                                    | Canonical 24-hour **Wall Time** string (`"HH:mm"` or `"HH:mm:ss"`) or `null` when empty.      |
+| `TimeGranularity`            | `"hour" \| "minute" \| "second"`                    | Finest selectable and formatted **Time Granularity** unit.                                    |
+| `TimeHourCycle`              | `12 \| 24`                                          | Display **Hour Cycle**, independent of canonical 24-hour **Wall Time** values.                |
+| `TimePeriod`                 | `"am" \| "pm"`                                      | 12-hour meridiem period.                                                                      |
+| `TimePeriodPosition`         | `"start" \| "end"`                                  | Placement of the localized `AM`/`PM` token relative to digits.                                |
+| `TimeLocale`                 | `string \| { readonly code?: string \| undefined }` | BCP-47 locale tag or `{ code }` object accepted by time formatting helpers.                   |
+| `TimeIntlHourCycle`          | `"h11" \| "h12" \| "h23"`                           | Resolved ECMAScript `Intl` hour-cycle identifier.                                             |
+| `TimeSegmentKind`            | `"hour" \| "minute" \| "second" \| "period"`        | Individual time-picker column or segment identifier.                                          |
+
+## Interfaces
+
+### `TimeParts`
+
+<auto-type-table path="packages/time/src/format.ts" name="TimeParts" />
+
+### `ResolvedLocaleTimeFormat`
+
+<auto-type-table
+  path="packages/time/src/format.ts"
+  name="ResolvedLocaleTimeFormat"
+/>
+
+### `TimeDisplayFormatOptions`
+
+<auto-type-table
+  path="packages/time/src/format.ts"
+  name="TimeDisplayFormatOptions"
+/>
+
+### `TimePickerLabels`
+
+<auto-type-table path="packages/time/src/format.ts" name="TimePickerLabels" />
+
+### `ParseTimeInputOptions`
+
+<auto-type-table
+  path="packages/time/src/format.ts"
+  name="ParseTimeInputOptions"
+/>
+
+### `ParsedTimeInput`
+
+<auto-type-table path="packages/time/src/format.ts" name="ParsedTimeInput" />

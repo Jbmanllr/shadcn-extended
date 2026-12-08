@@ -1,0 +1,118 @@
+---
+title: "@shadcn-extended/time/dst"
+description: "ECMAScript TimeClip validation, IANA/ISO timezone normalization, TC39 Temporal-aligned DST Disambiguation, and gap/fold detection."
+---
+
+The `@shadcn-extended/time/dst` subpath provides deterministic, host-`TZ`-independent **DST Disambiguation** (`"compatible"`, `"earlier"`, `"later"`, `"reject"`), ECMAScript `TimeClip` validation, IANA/ISO timezone normalization, wall-clock part reading via bounded `Intl` formatters, and `±25 h` envelope bisection for spring-forward gaps and fall-back folds.
+
+```ts
+import {
+  getDstFoldsForDay,
+  getDstGapsForDay,
+  resolveWallDateTime,
+} from "@shadcn-extended/time/dst"
+
+// Spring-forward gap in America/New_York (2026-03-08 02:30 does not exist)
+const gapResult = resolveWallDateTime(
+  { year: 2026, month: 3, day: 8, hour: 2, minute: 30 },
+  { timeZone: "America/New_York", disambiguation: "compatible" },
+)
+// gapResult.status === "nonexistent", gapResult.date -> 03:30 EDT
+
+// Fall-back fold in America/New_York (2026-11-01 01:30 occurs twice)
+const foldResult = resolveWallDateTime(
+  { year: 2026, month: 11, day: 1, hour: 1, minute: 30 },
+  { timeZone: "America/New_York", disambiguation: "later" },
+)
+// foldResult.status === "ambiguous", foldResult.candidates.length === 2
+
+const gaps = getDstGapsForDay(
+  { year: 2026, month: 3, day: 8 },
+  "America/New_York",
+)
+const folds = getDstFoldsForDay(
+  { year: 2026, month: 11, day: 1 },
+  "America/New_York",
+)
+```
+
+## DST Disambiguation & Wall-Clock Functions
+
+| Function               | Signature                                                                                       | Summary                                                                                                                                                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isValidDate`          | `(value: unknown) => value is Date`                                                             | Returns `true` only for `Date` instances whose finite timestamps fall within ECMAScript `TimeClip` limits (`[-8.64e15, 8.64e15]`).                                                                                                 |
+| `normalizeTimeZone`    | `(timeZone?: string) => string \| undefined`                                                    | Validates an IANA time zone or ISO offset string through a bounded cache (`MAX_FORMATTER_CACHE_SIZE = 64`), rejecting empty strings, `"UTC+2"`/`"GMT+2"` forms, and `-00:MM` offsets with a deduplicated dev warning.              |
+| `getWallDateTimeParts` | `(date: Date, timeZone?: string) => WallDateTimeParts \| undefined`                             | Reads wall-clock `{ year, month, day, hour, minute, second, millisecond }` exclusively via bounded-cache `Intl.DateTimeFormat.formatToParts` (`hourCycle: "h23"`), never reading host-TZ `Date` getters when `timeZone` is active. |
+| `wallPartsToUtcMs`     | `(parts: WallDateTimeInput) => number \| undefined`                                             | Converts validated wall-clock date/time parts into a UTC epoch timestamp (ms) without remapping years `0..99` to `1900..1999`, rejecting non-integer fields, calendar overflow, and `TimeClip` bounds.                             |
+| `resolveWallDateTime`  | `(parts: WallDateTimeInput, options?: ResolveWallDateTimeOptions) => ResolveWallDateTimeResult` | Hardened `±24 h` TC39 Temporal-aligned wall date-time resolver supporting `"compatible"`, `"earlier"`, `"later"`, and `"reject"` **DST Disambiguation** policies with bit-identical results across host time zones.                |
+| `getDstGapsForDay`     | `(ymd: WallDateParts, timeZone?: string) => readonly DstGap[]`                                  | Envelope spring-forward gap detector probing `[UTC(J) - 14 h, UTC(J+1) + 12 h]` at `+25 h` midpoint and sharing a 128-entry LRU cache with `getDstFoldsForDay`.                                                                    |
+| `getDstFoldsForDay`    | `(ymd: WallDateParts, timeZone?: string) => readonly DstFold[]`                                 | Envelope fall-back fold detector reusing `getDstGapsForDay`'s cached `±25 h` bisection to emit repeated `[startSecond, endSecond)` intervals with zero extra `Intl` calls.                                                         |
+
+## Constants & Type Aliases
+
+| Constant / Type             | Value / Definition                                                                                                                                  | Summary                                                                               |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `MAX_TIME_CLIP_MS`          | `8.64e15`                                                                                                                                           | Maximum absolute timestamp (ms) representable by ECMAScript `Date` (`TimeClip`).      |
+| `MAX_DST_GAP_CACHE_SIZE`    | `128`                                                                                                                                               | Maximum number of calendar-day DST envelope entries retained in the shared LRU cache. |
+| `MAX_FORMATTER_CACHE_SIZE`  | `64`                                                                                                                                                | Bounded LRU cache capacity shared across `Intl.DateTimeFormat` timezone formatters.   |
+| `EMPTY_DST_GAPS`            | `readonly DstGap[]`                                                                                                                                 | Shared frozen empty gap list returned when a calendar day has no spring-forward gaps. |
+| `EMPTY_DST_FOLDS`           | `readonly DstFold[]`                                                                                                                                | Shared frozen empty fold list returned when a calendar day has no fall-back folds.    |
+| `DstDisambiguation`         | `"compatible" \| "earlier" \| "later" \| "reject"`                                                                                                  | Policy governing **DST Disambiguation** for ambiguous folds and nonexistent gaps.     |
+| `ResolveWallDateTimeResult` | `ResolveWallDateTimeUniqueResult \| ResolveWallDateTimeAmbiguousResult \| ResolveWallDateTimeNonexistentResult \| ResolveWallDateTimeInvalidResult` | Discriminated union returned by `resolveWallDateTime`.                                |
+
+## Interfaces
+
+### `WallDateParts`
+
+<auto-type-table path="packages/time/src/dst.ts" name="WallDateParts" />
+
+### `WallDateTimeParts`
+
+<auto-type-table path="packages/time/src/dst.ts" name="WallDateTimeParts" />
+
+### `WallDateTimeInput`
+
+<auto-type-table path="packages/time/src/dst.ts" name="WallDateTimeInput" />
+
+### `ResolveWallDateTimeOptions`
+
+<auto-type-table
+  path="packages/time/src/dst.ts"
+  name="ResolveWallDateTimeOptions"
+/>
+
+### `ResolveWallDateTimeUniqueResult`
+
+<auto-type-table
+  path="packages/time/src/dst.ts"
+  name="ResolveWallDateTimeUniqueResult"
+/>
+
+### `ResolveWallDateTimeAmbiguousResult`
+
+<auto-type-table
+  path="packages/time/src/dst.ts"
+  name="ResolveWallDateTimeAmbiguousResult"
+/>
+
+### `ResolveWallDateTimeNonexistentResult`
+
+<auto-type-table
+  path="packages/time/src/dst.ts"
+  name="ResolveWallDateTimeNonexistentResult"
+/>
+
+### `ResolveWallDateTimeInvalidResult`
+
+<auto-type-table
+  path="packages/time/src/dst.ts"
+  name="ResolveWallDateTimeInvalidResult"
+/>
+
+### `DstGap`
+
+<auto-type-table path="packages/time/src/dst.ts" name="DstGap" />
+
+### `DstFold`
+
+<auto-type-table path="packages/time/src/dst.ts" name="DstFold" />

@@ -1,0 +1,180 @@
+---
+title: Standalone Hooks
+description: Reference for all 7 standalone public hooks across responsive surfaces, pointer capability, facets, scroll, and keyboard insets.
+---
+
+`shadcn-extended` exports **7 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
+
+| Hook                     | Tier   | Responsibility                                                                                   |
+| ------------------------ | ------ | ------------------------------------------------------------------------------------------------ |
+| `use-responsive-surface` | Tier 1 | Compiles **Resolution Cascade** tables and subscribes to minimal media-query transitions         |
+| `use-input-capability`   | Tier 1 | Observes `(hover: hover) and (pointer: fine)`, `(any-pointer: coarse)`, and `(any-hover: hover)` |
+| `use-async-facet-items`  | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection           |
+| `use-virtual-facet-list` | Tier 2 | Zero-dependency variable-height virtualized list for flat and grouped facet options              |
+| `use-scroll-state`       | Tier 3 | Discrete scroll thresholds, retraction state machine, **Scroll Landmarks**, and progress vars    |
+| `use-nav-indicator`      | Tier 3 | Zero-re-render 2D sliding **Nav Indicator** driving `--nav-indicator-*` CSS custom properties    |
+| `use-virtual-keyboard`   | Tier 3 | `visualViewport` & `resizes-content` inset tracking with pinch-zoom and orientation guards       |
+
+---
+
+## `use-responsive-surface`
+
+Resolves the active **Surface** and **Edge Direction** for the current viewport via a single `useSyncExternalStore` subscription covering only breakpoints where the resolved value actually changes.
+
+<InstallTabs name="use-responsive-surface" />
+
+```tsx
+import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+
+export function CustomPanel() {
+  const resolved = useResponsiveSurface(
+    { base: "drawer", sm: { surface: "sheet", edge: "left" }, lg: "dialog" },
+    "dialog",
+  )
+  // resolved: { surface: "drawer" | "sheet" | "dialog", edge?, swipeDirection? }
+  return <div data-surface={resolved.surface} />
+}
+```
+
+Also exports `useCompiledResponsiveSurface` and `useCompiledBreakpointValue` for pre-compiled lookup tables.
+
+<auto-type-table
+  path="registry/base/hooks/use-responsive-surface.ts"
+  name="UseCompiledBreakpointValueOptions"
+/>
+
+---
+
+## `use-input-capability`
+
+Exposes three atomic `useSyncExternalStore` hooks sharing a singleton `MediaQueryStore` and honoring `<ResponsiveProvider inputCapability={...}>` and `ssrInputCapability` overrides:
+
+- `useInputCapability(): "fine" | "coarse"` — `(hover: hover) and (pointer: fine)`
+- `useHasCoarsePointer(): boolean` — `(any-pointer: coarse)`
+- `useHasAnyHover(): boolean` — `(any-hover: hover)`
+
+<InstallTabs name="use-input-capability" />
+
+```tsx
+import {
+  useHasAnyHover,
+  useHasCoarsePointer,
+  useInputCapability,
+} from "@/hooks/use-input-capability"
+
+export function PointerSummary() {
+  const capability = useInputCapability()
+  const hasCoarse = useHasCoarsePointer()
+  const hasHover = useHasAnyHover()
+  return (
+    <span data-capability={capability}>
+      {hasCoarse && hasHover ? "Hybrid" : capability}
+    </span>
+  )
+}
+```
+
+---
+
+## `use-async-facet-items`
+
+Manages async (or sync) option loading for `FacetedFilter` and `ResponsiveFacetedFilter` with debounced querying, per-instance LRU + TTL caching, cursor pagination (`loadMore()`), stale-request cancellation via `AbortSignal`, SWR-style `keepPreviousData`, and a ready-to-spread `filterProps` bag.
+
+<InstallTabs name="use-async-facet-items" />
+
+```tsx
+import { useAsyncFacetItems } from "@/hooks/use-async-facet-items"
+
+const asyncState = useAsyncFacetItems({
+  enabled: open,
+  fetcher: async ({ query, cursor, signal }) => {
+    const res = await fetch(
+      `/api/tags?q=${encodeURIComponent(query)}&cursor=${cursor ?? ""}`,
+      { signal },
+    )
+    return res.json()
+  },
+})
+```
+
+<auto-type-table
+  path="registry/base/hooks/use-async-facet-items.ts"
+  name="UseAsyncFacetItemsOptions"
+/>
+
+<auto-type-table
+  path="registry/base/hooks/use-async-facet-items.ts"
+  name="UseAsyncFacetItemsResult"
+/>
+
+---
+
+## `use-virtual-facet-list`
+
+Provides zero-dependency prefix-sum virtualization for flat or grouped `FacetGroup` collections with `scrollToIndex`, `scrollToOffset`, keyboard overscan support, and deterministic SSR fallback viewport sizing.
+
+<InstallTabs name="use-virtual-facet-list" />
+
+<auto-type-table
+  path="registry/base/hooks/use-virtual-facet-list.ts"
+  name="UseVirtualFacetListOptions"
+/>
+
+<auto-type-table
+  path="registry/base/hooks/use-virtual-facet-list.ts"
+  name="UseVirtualFacetListResult"
+/>
+
+---
+
+## `use-scroll-state`
+
+Observes discrete scroll thresholds, directional retraction, named **Scroll Landmarks** (via pooled `IntersectionObserver` instances with zero scroll listeners when only landmarks are active), and opt-in continuous progress (`cssVars` / `onProgress`) via a shared ref-counted store that re-renders React strictly on discrete state transitions.
+
+<InstallTabs name="use-scroll-state" />
+
+<auto-type-table
+  path="registry/base/lib/navigation/scroll-state-store.ts"
+  name="UseScrollStateOptions"
+/>
+
+<auto-type-table
+  path="registry/base/lib/navigation/scroll-state-store.ts"
+  name="ScrollStateSnapshot"
+/>
+
+---
+
+## `use-nav-indicator`
+
+Drives `--nav-indicator-x`, `--nav-indicator-y`, `--nav-indicator-w`, `--nav-indicator-h`, `data-indicator-visible`, and `data-indicator-instant` directly on the DOM with zero React re-renders in default `::before` mode, while exposing a `useSyncExternalStore`-compatible `store` for custom renderers.
+
+<InstallTabs name="use-nav-indicator" />
+
+<auto-type-table
+  path="registry/base/hooks/use-nav-indicator.ts"
+  name="UseNavIndicatorOptions"
+/>
+
+<auto-type-table
+  path="registry/base/hooks/use-nav-indicator.ts"
+  name="UseNavIndicatorReturn"
+/>
+
+---
+
+## `use-virtual-keyboard`
+
+Tracks software keyboard occlusion via `window.visualViewport` and `resizes-content` height deltas with pinch-zoom and orientation-change guards, writing a configurable CSS custom property (default `"--virtual-keyboard-inset"`) and `data-keyboard-open` passively to `targetRef.current` with zero React re-renders by default.
+
+<InstallTabs name="use-virtual-keyboard" />
+
+<auto-type-table
+  path="registry/base/hooks/use-virtual-keyboard.ts"
+  name="UseVirtualKeyboardOptions"
+/>
+
+<auto-type-table
+  path="registry/base/hooks/use-virtual-keyboard.ts"
+  name="UseVirtualKeyboardReturn"
+/>
