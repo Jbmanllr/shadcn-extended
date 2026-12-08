@@ -18,6 +18,7 @@ import {
   ROOT_DIR,
   toPosixPath,
 } from "../../../scripts/lib/registry-scan.mjs"
+import { resolveSiteConfigFromEnv } from "../src/lib/site-config-core.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
@@ -56,97 +57,6 @@ const LARGE_HEIGHT_COMPONENTS = new Set([
   "date-time-picker",
   "responsive-command-dialog",
 ])
-
-function resolveCliConfigFromEnv(env) {
-  const rawSiteEnv = env.SITE_ENV?.trim()
-  const siteEnv =
-    rawSiteEnv && rawSiteEnv.length > 0 ? rawSiteEnv : "development"
-  if (
-    siteEnv !== "production" &&
-    siteEnv !== "preview" &&
-    siteEnv !== "development"
-  ) {
-    throw new Error(
-      `Invalid SITE_ENV "${rawSiteEnv}": expected "production", "preview", or "development".`,
-    )
-  }
-
-  const rawSiteUrl = env.SITE_URL?.trim()
-  const siteUrl = (
-    rawSiteUrl && rawSiteUrl.length > 0 ? rawSiteUrl : "http://localhost:5173"
-  ).replace(/\/+$/, "")
-
-  const rawOrigin = env.REGISTRY_ORIGIN?.trim()
-  const registryOrigin = (
-    rawOrigin && rawOrigin.length > 0 ? rawOrigin : siteUrl
-  ).replace(/\/+$/, "")
-
-  const rawAddressing = env.REGISTRY_CLI_ADDRESSING?.trim()
-  const registryCliAddressing =
-    rawAddressing && rawAddressing.length > 0 ? rawAddressing : "url"
-  if (
-    registryCliAddressing !== "url" &&
-    registryCliAddressing !== "namespace"
-  ) {
-    throw new Error(
-      `Invalid REGISTRY_CLI_ADDRESSING "${rawAddressing}": expected "url" or "namespace".`,
-    )
-  }
-
-  const hasExplicitDepPrefix = Object.hasOwn(env, "REGISTRY_DEP_PREFIX")
-  const rawDepPrefix = env.REGISTRY_DEP_PREFIX?.trim()
-  let registryDepPrefix
-  if (hasExplicitDepPrefix && env.REGISTRY_DEP_PREFIX !== undefined) {
-    if (!rawDepPrefix || rawDepPrefix.length === 0) {
-      throw new Error(
-        "REGISTRY_DEP_PREFIX must not be empty or whitespace when explicitly provided.",
-      )
-    }
-    registryDepPrefix = rawDepPrefix.replace(/\/+$/, "")
-  } else {
-    registryDepPrefix =
-      registryCliAddressing === "url"
-        ? `${registryOrigin}/r`
-        : "@shadcn-extended"
-  }
-
-  if (
-    registryDepPrefix.startsWith("./") ||
-    registryDepPrefix.startsWith("../") ||
-    registryDepPrefix === "." ||
-    registryDepPrefix === ".." ||
-    (!registryDepPrefix.startsWith("http://") &&
-      !registryDepPrefix.startsWith("https://") &&
-      !registryDepPrefix.startsWith("@"))
-  ) {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX must be an absolute http(s) URL or @namespace (got "${registryDepPrefix}").`,
-    )
-  }
-
-  if (registryCliAddressing === "url" && registryDepPrefix.startsWith("@")) {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX "${registryDepPrefix}" cannot use @namespace addressing while REGISTRY_CLI_ADDRESSING="url".`,
-    )
-  }
-
-  if (
-    registryCliAddressing === "namespace" &&
-    !registryDepPrefix.startsWith("@")
-  ) {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX "${registryDepPrefix}" must start with "@" when REGISTRY_CLI_ADDRESSING="namespace".`,
-    )
-  }
-
-  return {
-    siteEnv,
-    siteUrl,
-    registryOrigin,
-    registryCliAddressing,
-    registryDepPrefix,
-  }
-}
 
 function assertZeroGithubLeaks(itemsByName, registryIndexPath, readFile) {
   for (const [itemName, item] of itemsByName.entries()) {
@@ -551,7 +461,7 @@ export function prepareRegistry(options = {}) {
   const writeFile = options.writeFile ?? fs.writeFileSync
   const copyFile = options.copyFile ?? fs.copyFileSync
 
-  const config = resolveCliConfigFromEnv(env)
+  const config = resolveSiteConfigFromEnv(env)
   const registryObj = assembleRegistry({ homepage: config.siteUrl })
   const serialized = serialize(registryObj)
 

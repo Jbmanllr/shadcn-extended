@@ -25,15 +25,15 @@ import {
   type CatalogComponentEntry,
 } from "../.generated/catalog"
 import {
+  buildPreviewSyncMessage,
   buildPreviewUrl,
   computePreviewScale,
   DEFAULT_PREVIEW_OVERRIDES,
+  handlePreviewHostMessageEvent,
   PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_HEIGHT_TIERS,
   PREVIEW_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
-  PREVIEW_READY_MESSAGE_TYPE,
-  PREVIEW_STATE_MESSAGE_TYPE,
   PREVIEW_SYNC_MESSAGE_TYPE,
   type PreviewAlign,
   type PreviewBreakpointPresetId,
@@ -42,7 +42,6 @@ import {
   type PreviewStateMessage,
   type PreviewSyncMessage,
   type PreviewTheme,
-  readPreviewHostEvent,
   resetPreviewOverrides,
   resolveBreakpointFromWidth,
   resolveEffectivePreviewState,
@@ -297,6 +296,12 @@ export function ComponentPreview({
   const stageRef = useRef<HTMLDivElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latestSyncMessageRef = useRef<PreviewSyncMessage>(
+    buildPreviewSyncMessage(overrides, {
+      style: globalStyle,
+      theme: globalTheme,
+    }),
+  )
   const dragSessionRef = useRef<{
     readonly pointerX: number
     readonly startWidth: number
@@ -392,32 +397,36 @@ export function ComponentPreview({
 
   // Receive discrete PreviewHostMessage events strictly from this preview's iframe
   useEffect(() => {
+    latestSyncMessageRef.current = {
+      type: PREVIEW_SYNC_MESSAGE_TYPE,
+      style: effectiveStyle,
+      theme: effectiveTheme,
+      dir: localDir,
+      inputCapability: localInput,
+      resetNonce,
+    }
+  }, [effectiveStyle, effectiveTheme, localDir, localInput, resetNonce])
+
+  useEffect(() => {
     if (typeof window === "undefined") {
       return
     }
     const handleMessage = (event: MessageEvent) => {
-      if (event.source !== iframeRef.current?.contentWindow) {
-        return
-      }
-      const msg = readPreviewHostEvent(event, window.location.origin)
-      if (!msg) {
-        return
-      }
-      if (msg.type === PREVIEW_READY_MESSAGE_TYPE) {
-        setPreviewReady(true)
-        return
-      }
-      if (msg.type === PREVIEW_STATE_MESSAGE_TYPE) {
-        setPreviewReady(true)
-        setTelemetry(msg)
-      }
+      handlePreviewHostMessageEvent(event, {
+        iframeWindow: iframeRef.current?.contentWindow,
+        expectedOrigin: window.location.origin,
+        getLatestSyncMessage: () => latestSyncMessageRef.current,
+        onReady: () => setPreviewReady(true),
+        onState: (stateMsg) => setTelemetry(stateMsg),
+        postSync: postSyncToIframe,
+      })
     }
 
     window.addEventListener("message", handleMessage)
     return () => {
       window.removeEventListener("message", handleMessage)
     }
-  }, [])
+  }, [postSyncToIframe])
 
   // Push live style/theme/dir/input/reset changes over postMessage without mutating iframe.src
   useEffect(() => {
@@ -664,7 +673,6 @@ export function ComponentPreview({
                   title={`${displayTitle} interactive preview`}
                   src={frozenIframeSrc}
                   data-slot="component-preview-iframe"
-                  onLoad={() => setPreviewReady(true)}
                   className="block size-full border-0 bg-background"
                 />
               ) : (

@@ -159,6 +159,61 @@ export function resolveEffectivePreviewState(
   }
 }
 
+export function buildPreviewSyncMessage(
+  overrides: PreviewOverrideState,
+  globalPrefs: {
+    readonly style: StyleName
+    readonly theme: PreviewTheme
+  },
+): PreviewSyncMessage {
+  const effective = resolveEffectivePreviewState(overrides, globalPrefs)
+  return {
+    type: PREVIEW_SYNC_MESSAGE_TYPE,
+    style: effective.style,
+    theme: effective.theme,
+    dir: effective.dir,
+    inputCapability: effective.inputCapability,
+    resetNonce: effective.resetNonce,
+  }
+}
+
+export interface PreviewHostMessageCallbacks {
+  readonly iframeWindow: unknown
+  readonly expectedOrigin: string
+  readonly getLatestSyncMessage: () => PreviewSyncMessage
+  readonly onReady: () => void
+  readonly onState: (message: PreviewStateMessage) => void
+  readonly postSync: (message: PreviewSyncMessage) => void
+}
+
+export function handlePreviewHostMessageEvent(
+  event: {
+    readonly origin: string
+    readonly source: unknown
+    readonly data: unknown
+  },
+  callbacks: PreviewHostMessageCallbacks,
+): PreviewHostMessage | null {
+  if (!callbacks.iframeWindow || event.source !== callbacks.iframeWindow) {
+    return null
+  }
+  const msg = readPreviewHostEvent(event, callbacks.expectedOrigin)
+  if (!msg) {
+    return null
+  }
+  if (msg.type === PREVIEW_READY_MESSAGE_TYPE) {
+    callbacks.onReady()
+    callbacks.postSync(callbacks.getLatestSyncMessage())
+    return msg
+  }
+  if (msg.type === PREVIEW_STATE_MESSAGE_TYPE) {
+    callbacks.onReady()
+    callbacks.onState(msg)
+    return msg
+  }
+  return null
+}
+
 export function hasActivePopoverOverrides(
   overrides: PreviewOverrideState,
   inputCapabilityControl: "primary" | "override",

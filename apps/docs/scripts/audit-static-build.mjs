@@ -2,6 +2,12 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { findUnexpandedCustomTags } from "../src/build/custom-mdx-tags.mjs"
+import {
+  isIndexableSite,
+  resolveSiteConfigFromEnv,
+} from "../src/lib/site-config-core.mjs"
+
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
 export const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
@@ -17,23 +23,6 @@ const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
 const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
-const ALLOWLISTED_CUSTOM_TAGS = [
-  "ComponentPreview",
-  "InstallTabs",
-  "ComponentSource",
-  "auto-type-table",
-  "RelatedComponents",
-]
-
-const LOOPBACK_HOSTS = new Set([
-  "localhost",
-  "127.0.0.1",
-  "::1",
-  "[::1]",
-  "0.0.0.0",
-])
-const PR_PREVIEW_HOST_RE = /^pr-\d+-.*\.workers\.dev$/i
-
 const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
   "assets",
   "r",
@@ -45,41 +34,6 @@ const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
 
 function toPosix(relPath) {
   return relPath.split(path.sep).join("/")
-}
-
-function resolveSiteEnvAndUrl(env = process.env) {
-  const rawEnv = env.SITE_ENV?.trim()
-  const siteEnv = rawEnv && rawEnv.length > 0 ? rawEnv : "development"
-  const rawUrl = env.SITE_URL?.trim()
-  const siteUrl = (
-    rawUrl && rawUrl.length > 0 ? rawUrl : "http://localhost:5173"
-  ).replace(/\/+$/, "")
-  return { siteEnv, siteUrl }
-}
-
-function isIndexableSite({ siteEnv, siteUrl }) {
-  if (siteEnv !== "production") {
-    return false
-  }
-  let hostname
-  try {
-    hostname = new URL(siteUrl).hostname.toLowerCase()
-  } catch {
-    return false
-  }
-  if (!hostname || LOOPBACK_HOSTS.has(hostname)) {
-    return false
-  }
-  if (
-    hostname.endsWith(".localhost") ||
-    /^127(?:\.\d{1,3}){3}$/.test(hostname)
-  ) {
-    return false
-  }
-  if (PR_PREVIEW_HOST_RE.test(hostname)) {
-    return false
-  }
-  return true
 }
 
 function walkAllFiles(rootDir, currentDir = rootDir, results = []) {
@@ -108,87 +62,6 @@ function isAllowedRouterDataSidecar(relPosix) {
     return !relPosix.endsWith(".md.data")
   }
   return false
-}
-
-function findUnexpandedCustomTags(markdown) {
-  const found = []
-  const lines = markdown.split("\n")
-  let inFence = false
-  let fenceChar = ""
-  let fenceLength = 0
-
-  for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
-    const rawLine = lines[lineIdx] ?? ""
-    const trimmedStart = rawLine.trimStart()
-
-    if (trimmedStart.startsWith("```") || trimmedStart.startsWith("~~~")) {
-      const markerChar = trimmedStart[0] ?? "`"
-      let count = 0
-      while (trimmedStart[count] === markerChar) {
-        count += 1
-      }
-      const rest = trimmedStart.slice(count).trim()
-      if (!inFence) {
-        if (markerChar !== "`" || !rest.includes("`")) {
-          inFence = true
-          fenceChar = markerChar
-          fenceLength = count
-          continue
-        }
-      } else if (
-        markerChar === fenceChar &&
-        count >= fenceLength &&
-        rest.length === 0
-      ) {
-        inFence = false
-        fenceChar = ""
-        fenceLength = 0
-        continue
-      }
-    }
-
-    if (inFence) {
-      continue
-    }
-
-    let outsideInlineCode = ""
-    let i = 0
-    while (i < rawLine.length) {
-      if (rawLine[i] === "`") {
-        let ticks = 1
-        while (rawLine[i + ticks] === "`") {
-          ticks += 1
-        }
-        const closeIdx = rawLine.indexOf("`".repeat(ticks), i + ticks)
-        if (closeIdx >= 0) {
-          i = closeIdx + ticks
-          continue
-        }
-      }
-      outsideInlineCode += rawLine[i]
-      i += 1
-    }
-
-    for (const tagName of ALLOWLISTED_CUSTOM_TAGS) {
-      const needle = `<${tagName}`
-      let pos = outsideInlineCode.indexOf(needle)
-      while (pos >= 0) {
-        const nextChar = outsideInlineCode[pos + needle.length] ?? ""
-        if (
-          nextChar === "" ||
-          nextChar === " " ||
-          nextChar === "\t" ||
-          nextChar === "/" ||
-          nextChar === ">"
-        ) {
-          found.push(`line ${lineIdx + 1}: <${tagName}>`)
-        }
-        pos = outsideInlineCode.indexOf(needle, pos + needle.length)
-      }
-    }
-  }
-
-  return found
 }
 
 function parseTagAttributes(tagContent) {
@@ -358,7 +231,7 @@ function auditHeadersFile(clientDir, errors) {
 
 export function auditStaticBuild(options = {}) {
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR
-  const siteConfig = resolveSiteEnvAndUrl(options.env ?? process.env)
+  const siteConfig = resolveSiteConfigFromEnv(options.env ?? process.env)
   const indexable = isIndexableSite(siteConfig)
   const errors = []
 

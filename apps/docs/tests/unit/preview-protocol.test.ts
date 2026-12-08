@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
+  buildPreviewSyncMessage,
   buildPreviewUrl,
   computePreviewScale,
   DEFAULT_PREVIEW_OVERRIDES,
   formatPreviewTelemetry,
+  handlePreviewHostMessageEvent,
   hasActivePopoverOverrides,
   isAllowedPreviewOrigin,
   parsePreviewHostMessage,
@@ -12,6 +14,9 @@ import {
   parsePreviewSyncMessage,
   PREVIEW_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
+  PREVIEW_READY_MESSAGE_TYPE,
+  PREVIEW_STATE_MESSAGE_TYPE,
+  PREVIEW_SYNC_MESSAGE_TYPE,
   readPreviewHostEvent,
   readPreviewSyncEvent,
   resetPreviewOverrides,
@@ -338,5 +343,166 @@ describe("Reset preview state isolation and override indicators", () => {
       resetNonce: 2,
     })
     expect(globalPrefs).toEqual({ style: "vega", theme: "dark" })
+  })
+})
+
+describe("iframe postMessage handshake & pending override sync", () => {
+  it("syncs pending local overrides on PREVIEW_READY_MESSAGE_TYPE even when already ready, and rejects untrusted senders", () => {
+    const origin = "https://docs.shadcn-extended.dev"
+    const iframeWindow = { name: "preview-frame" }
+    const otherWindow = { name: "other-frame" }
+
+    let pendingSync = buildPreviewSyncMessage(
+      {
+        style: "lyra",
+        theme: "dark",
+        dir: "rtl",
+        inputCapability: "coarse",
+        resetNonce: 1,
+      },
+      { style: "nova", theme: "light" },
+    )
+
+    let ready = false
+    const onReady = vi.fn(() => {
+      ready = true
+    })
+    const onState = vi.fn()
+    const postSync = vi.fn()
+
+    // Untrusted origin or source is ignored
+    expect(
+      handlePreviewHostMessageEvent(
+        {
+          origin: "https://evil.example",
+          source: iframeWindow,
+          data: { type: PREVIEW_READY_MESSAGE_TYPE },
+        },
+        {
+          iframeWindow,
+          expectedOrigin: origin,
+          getLatestSyncMessage: () => pendingSync,
+          onReady,
+          onState,
+          postSync,
+        },
+      ),
+    ).toBeNull()
+    expect(
+      handlePreviewHostMessageEvent(
+        {
+          origin,
+          source: otherWindow,
+          data: { type: PREVIEW_READY_MESSAGE_TYPE },
+        },
+        {
+          iframeWindow,
+          expectedOrigin: origin,
+          getLatestSyncMessage: () => pendingSync,
+          onReady,
+          onState,
+          postSync,
+        },
+      ),
+    ).toBeNull()
+    expect(ready).toBe(false)
+    expect(postSync).not.toHaveBeenCalled()
+
+    // First PREVIEW_READY_MESSAGE_TYPE marks ready and syncs pending overrides
+    const readyResult = handlePreviewHostMessageEvent(
+      {
+        origin,
+        source: iframeWindow,
+        data: { type: PREVIEW_READY_MESSAGE_TYPE },
+      },
+      {
+        iframeWindow,
+        expectedOrigin: origin,
+        getLatestSyncMessage: () => pendingSync,
+        onReady,
+        onState,
+        postSync,
+      },
+    )
+    expect(readyResult).toEqual({ type: PREVIEW_READY_MESSAGE_TYPE })
+    expect(ready).toBe(true)
+    expect(postSync).toHaveBeenCalledTimes(1)
+    expect(postSync).toHaveBeenLastCalledWith({
+      type: PREVIEW_SYNC_MESSAGE_TYPE,
+      style: "lyra",
+      theme: "dark",
+      dir: "rtl",
+      inputCapability: "coarse",
+      resetNonce: 1,
+    })
+
+    // PREVIEW_STATE_MESSAGE_TYPE updates telemetry without losing ready state
+    handlePreviewHostMessageEvent(
+      {
+        origin,
+        source: iframeWindow,
+        data: {
+          type: PREVIEW_STATE_MESSAGE_TYPE,
+          width: 375,
+          breakpoint: "base",
+          inputCapability: "coarse",
+          surface: "drawer",
+          edge: "bottom",
+        },
+      },
+      {
+        iframeWindow,
+        expectedOrigin: origin,
+        getLatestSyncMessage: () => pendingSync,
+        onReady,
+        onState,
+        postSync,
+      },
+    )
+    expect(onState).toHaveBeenCalledWith({
+      type: PREVIEW_STATE_MESSAGE_TYPE,
+      width: 375,
+      breakpoint: "base",
+      inputCapability: "coarse",
+      surface: "drawer",
+      edge: "bottom",
+    })
+
+    // Subsequent PREVIEW_READY_MESSAGE_TYPE (e.g. after startTransition hydration/reload)
+    // still posts the latest pending overrides even though ready is already true.
+    pendingSync = buildPreviewSyncMessage(
+      {
+        style: "maia",
+        theme: null,
+        dir: "ltr",
+        inputCapability: "fine",
+        resetNonce: 2,
+      },
+      { style: "nova", theme: "light" },
+    )
+    handlePreviewHostMessageEvent(
+      {
+        origin,
+        source: iframeWindow,
+        data: { type: PREVIEW_READY_MESSAGE_TYPE },
+      },
+      {
+        iframeWindow,
+        expectedOrigin: origin,
+        getLatestSyncMessage: () => pendingSync,
+        onReady,
+        onState,
+        postSync,
+      },
+    )
+    expect(postSync).toHaveBeenCalledTimes(2)
+    expect(postSync).toHaveBeenLastCalledWith({
+      type: PREVIEW_SYNC_MESSAGE_TYPE,
+      style: "maia",
+      theme: "light",
+      dir: "ltr",
+      inputCapability: "fine",
+      resetNonce: 2,
+    })
   })
 })

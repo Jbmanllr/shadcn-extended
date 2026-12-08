@@ -296,13 +296,13 @@ function createValidStaticClientFixture(
 }
 
 describe("audit-static-build", () => {
-  it("passes cleanly on a compliant static build/client fixture", () => {
+  it("passes cleanly on a compliant static build/client fixture and normalizes SITE_URL query/hash/path to origin", () => {
     const clientDir = createValidStaticClientFixture()
     const result = auditStaticBuild({
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
       },
     })
 

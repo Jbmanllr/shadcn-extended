@@ -2,7 +2,8 @@ import {
   SITE_CONFIG,
   type RegistryCliAddressing,
   type SiteConfig,
-} from "./site-config"
+} from "./site-config.ts"
+import { normalizeOrigin } from "./site-config-core.mjs"
 
 export type PackageManager = "pnpm" | "npm" | "yarn" | "bun"
 
@@ -53,9 +54,9 @@ export function formatRegistryTarget(
     return `${ns}/${cleanItem}`
   }
 
-  const origin = (options.registryOrigin ?? config.registryOrigin).replace(
-    /\/+$/,
-    "",
+  const origin = normalizeOrigin(
+    options.registryOrigin ?? config.registryOrigin,
+    "registryOrigin",
   )
   return `${origin}/r/${cleanItem}.json`
 }

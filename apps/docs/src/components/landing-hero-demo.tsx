@@ -198,7 +198,7 @@ function HeroHybridTooltipCard({
                 <Button
                   variant="outline"
                   size="sm"
-                  aria-label="Resolution Cascade details"
+                  aria-label={`${isCoarse ? "Tap info" : "Hover info"}: Resolution Cascade details`}
                   className={cn(isCoarse && "min-h-11 min-w-11")}
                 />
               }

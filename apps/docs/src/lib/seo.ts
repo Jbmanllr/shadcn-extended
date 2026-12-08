@@ -1,6 +1,11 @@
 import type { MetaDescriptor } from "react-router"
 
 import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
+import {
+  isIndexableSite,
+  isLoopbackHostname,
+  normalizeOrigin,
+} from "./site-config-core.mjs"
 
 export type PageType =
   | "website"
@@ -38,18 +43,6 @@ export interface BuildPageMetaInput {
 
 const SITE_NAME = "shadcn-extended"
 const REPOSITORY_URL = "https://github.com/Jbmanllr/shadcn-extended"
-const PR_PREVIEW_HOST_PATTERN = /^pr-\d+-.*\.workers\.dev$/i
-const LOOPBACK_HOSTS = new Set([
-  "localhost",
-  "127.0.0.1",
-  "::1",
-  "[::1]",
-  "0.0.0.0",
-])
-
-function normalizeOrigin(siteUrl: string): string {
-  return siteUrl.trim().replace(/\/+$/, "")
-}
 
 export function normalizePathname(rawPath: string): string {
   const trimmed = rawPath.trim()
@@ -118,36 +111,12 @@ export function stripMarkdown(markdown: string): string {
     .trim()
 }
 
-export function isLoopbackHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase()
-  if (LOOPBACK_HOSTS.has(lower)) {
-    return true
-  }
-  if (lower.endsWith(".localhost")) {
-    return true
-  }
-  return /^127(?:\.\d{1,3}){3}$/.test(lower)
-}
+export { isLoopbackHostname }
 
 export function isIndexable(
   config: Pick<SiteConfig, "siteEnv" | "siteUrl"> = SITE_CONFIG,
 ): boolean {
-  if (config.siteEnv !== "production") {
-    return false
-  }
-  let hostname: string
-  try {
-    hostname = new URL(config.siteUrl).hostname
-  } catch {
-    return false
-  }
-  if (hostname.length === 0 || isLoopbackHostname(hostname)) {
-    return false
-  }
-  if (PR_PREVIEW_HOST_PATTERN.test(hostname)) {
-    return false
-  }
-  return true
+  return isIndexableSite(config)
 }
 
 export interface WebSiteJsonLdInput {

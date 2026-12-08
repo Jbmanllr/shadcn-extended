@@ -207,6 +207,9 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(html).toContain("Lyra")
     expect(html).toContain("Mira")
     expect(html).toContain("data-surface=")
+    expect(html).toContain(
+      'aria-label="Hover info: Resolution Cascade details"',
+    )
   })
 
   it("renders Landing (/) with ShowcaseShell, CLI pill, landing-hero preview, 6 vignettes, 3 pillars, and JSON-LD meta", () => {

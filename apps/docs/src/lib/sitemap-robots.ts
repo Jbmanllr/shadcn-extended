@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process"
 
 import { canonicalUrl, isIndexable, normalizePathname } from "./seo.ts"
 import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
+import { normalizeOrigin } from "./site-config-core.mjs"
 
 export type GitExecutor = (args: readonly string[], cwd: string) => string
 
@@ -222,6 +223,6 @@ export function buildRobotsTxt(
   if (!isIndexable(siteConfig)) {
     return "User-agent: *\nDisallow: /\n"
   }
-  const normalizedSiteUrl = siteConfig.siteUrl.trim().replace(/\/+$/, "")
+  const normalizedSiteUrl = normalizeOrigin(siteConfig.siteUrl, "siteUrl")
   return `User-agent: *\nAllow: /\n\nSitemap: ${normalizedSiteUrl}/sitemap.xml\n`
 }

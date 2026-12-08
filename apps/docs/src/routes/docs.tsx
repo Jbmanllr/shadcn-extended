@@ -39,21 +39,12 @@ import {
   type PrimaryCategory,
 } from "../.generated/catalog"
 import { AIHandoffMenu } from "../components/ai-handoff-menu"
-import { ComponentPreview } from "../components/component-preview"
-import {
-  getMdxComponents,
-  InstallTabs,
-  MdxPageContext,
-} from "../components/mdx-components"
+import { getMdxComponents, MdxPageContext } from "../components/mdx-components"
 import { SHOWCASE_GITHUB_URL } from "../components/showcase-shell"
 import { SiteSearchTrigger } from "../components/site-search"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
-import {
-  getGitHubDocEditUrl,
-  getGitHubDocViewUrl,
-  getMarkdownPath,
-} from "../lib/ai-handoff"
+import { getGitHubDocEditUrl, getMarkdownPath } from "../lib/ai-handoff"
 import { type BreadcrumbItem, buildPageMeta } from "../lib/seo"
 import { type DocsPageRecord, source } from "../lib/source"
 
@@ -81,7 +72,7 @@ const DOCS_TOP_LINKS = [
   { label: "Playgrounds", to: "/playgrounds" },
 ] as const
 
-type DocsPageKind = "mdx" | "overview" | "unmigrated-component"
+type DocsPageKind = "mdx" | "overview"
 
 interface SerializableTocItem {
   readonly title: string
@@ -241,37 +232,6 @@ async function resolveDocsData(
       ],
       articleSection: "Documentation",
       tree,
-    }
-  }
-
-  if (slugs[0] === "components" && slugs.length === 2) {
-    const slug = slugs[1]
-    const catalogEntry = slug ? CATALOG_COMPONENTS_BY_NAME[slug] : undefined
-    if (catalogEntry) {
-      const { breadcrumbs, articleSection } = buildSectionBreadcrumbs(
-        slugs,
-        catalogEntry.title,
-        catalogEntry,
-      )
-      return {
-        kind: "unmigrated-component",
-        pathname: `/docs/components/${catalogEntry.name}`,
-        slugs,
-        title: catalogEntry.title,
-        description: catalogEntry.description,
-        componentSlug: catalogEntry.name,
-        status: catalogEntry.status,
-        playground: catalogEntry.playground,
-        related: catalogEntry.related,
-        filePath: `docs/components/${catalogEntry.name}.md`,
-        toc: [
-          { title: "Preview", url: "#preview", depth: 2 },
-          { title: "Installation", url: "#installation", depth: 2 },
-        ],
-        breadcrumbs,
-        articleSection,
-        tree,
-      }
     }
   }
 
@@ -576,45 +536,6 @@ function DocsOverviewFallback() {
   )
 }
 
-function UnmigratedComponentFallback({
-  entry,
-}: {
-  readonly entry: CatalogComponentEntry
-}) {
-  return (
-    <div className="mt-4 flex flex-col gap-6">
-      <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
-        Full interactive MDX reference is being migrated for{" "}
-        <code className="font-mono text-foreground">{entry.name}</code>. Use the
-        live preview, CLI installer, or{" "}
-        <a
-          href={getGitHubDocViewUrl(`docs/components/${entry.name}.md`)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline hover:text-foreground"
-        >
-          view the source Markdown on GitHub
-        </a>
-        .
-      </div>
-
-      <section>
-        <h2 id="preview" className="text-lg font-semibold text-foreground">
-          Preview
-        </h2>
-        <ComponentPreview name={entry.demoName} title={entry.title} />
-      </section>
-
-      <section>
-        <h2 id="installation" className="text-lg font-semibold text-foreground">
-          Installation
-        </h2>
-        <InstallTabs name={entry.name} />
-      </section>
-    </div>
-  )
-}
-
 const DOCS_LAYOUT_GRID_STYLE: CSSProperties = {
   gridTemplate: `"header header header header header"
 "sidebar sidebar toc-popover toc toc"
@@ -742,8 +663,6 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
             <MdxPageContext value={{ related: loaderData.related }}>
               <mdxPage.data.body components={mdxComponents} />
             </MdxPageContext>
-          ) : loaderData.kind === "unmigrated-component" && catalogEntry ? (
-            <UnmigratedComponentFallback entry={catalogEntry} />
           ) : (
             <DocsOverviewFallback />
           )}

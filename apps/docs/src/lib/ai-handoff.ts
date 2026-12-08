@@ -1,5 +1,6 @@
 import { canonicalUrl, normalizePathname } from "./seo.ts"
 import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
+import { normalizeOrigin } from "./site-config-core.mjs"
 
 export const REPOSITORY_BASE_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
@@ -36,7 +37,7 @@ export function getRegistryItemJsonUrl(
   slug: string,
   registryOrigin: string = SITE_CONFIG.registryOrigin,
 ): string {
-  const cleanOrigin = registryOrigin.trim().replace(/\/+$/, "")
+  const cleanOrigin = normalizeOrigin(registryOrigin, "registryOrigin")
   const cleanSlug = slug.trim().replace(/\.json$/, "")
   return `${cleanOrigin}/r/${cleanSlug}.json`
 }
@@ -52,11 +53,6 @@ function normalizeRepoFilePath(rawPath: string): string {
 export function getGitHubDocEditUrl(relativeRepoFilePath: string): string {
   const cleanPath = normalizeRepoFilePath(relativeRepoFilePath)
   return `${REPOSITORY_BASE_URL}/edit/main/${cleanPath}`
-}
-
-export function getGitHubDocViewUrl(relativeRepoFilePath: string): string {
-  const cleanPath = normalizeRepoFilePath(relativeRepoFilePath)
-  return `${REPOSITORY_BASE_URL}/blob/main/${cleanPath}`
 }
 
 export function buildAiHandoffPrompt(input: {
@@ -107,7 +103,7 @@ export function buildAiHandoffLinks(input: AiHandoffInput): AiHandoffLinks {
 export function buildMcpConfigSnippet(
   siteConfig: Pick<SiteConfig, "registryOrigin"> = SITE_CONFIG,
 ): string {
-  const origin = siteConfig.registryOrigin.trim().replace(/\/+$/, "")
+  const origin = normalizeOrigin(siteConfig.registryOrigin, "registryOrigin")
   return JSON.stringify(
     {
       registries: {

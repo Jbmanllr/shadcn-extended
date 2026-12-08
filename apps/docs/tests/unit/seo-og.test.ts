@@ -100,6 +100,12 @@ describe("seo helpers", () => {
     expect(
       canonicalUrl("https://other.example.com/playgrounds/navbar/", origin),
     ).toBe("https://shadcn-extended.dev/playgrounds/navbar")
+    expect(
+      canonicalUrl("/docs", "https://shadcn-extended.dev/docs?utm=1#top"),
+    ).toBe("https://shadcn-extended.dev/docs")
+    expect(() => canonicalUrl("/docs", "ftp://bad.example")).toThrow(
+      /http: or https:/,
+    )
   })
 
   it("maps route pathnames to deterministic /og/*.png paths", () => {

@@ -63,6 +63,7 @@ import { resolveSiteConfig } from "../../src/lib/site-config"
 import {
   buildOrderedDocsPageTree,
   DOCS_POSTPROCESS_OPTIONS,
+  source,
 } from "../../src/lib/source"
 import type { StorageLike } from "../../src/lib/style-preference"
 import DocsRoute, {
@@ -1139,11 +1140,53 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(tableHtml).toContain("Escape")
   })
 
-  it("renders DocsRoute metadata, JSON-LD, markdown link, breadcrumbs, and badges synchronously", async () => {
+  it("renders DocsRoute metadata, JSON-LD, markdown link, breadcrumbs, and badges synchronously, and returns 404 for unknown docs routes", async () => {
+    await expect(
+      docsLoader({
+        params: { "*": "components/does-not-exist" },
+      } as never),
+    ).rejects.toMatchObject({ init: { status: 404 } })
+
+    // Without a matching MDX page in source, even a known catalog slug returns 404 (no legacy fallback).
+    await expect(
+      docsLoader({
+        params: { "*": "components/responsive-dialog" },
+      } as never),
+    ).rejects.toMatchObject({ init: { status: 404 } })
+
+    const stubPage = {
+      url: "/docs/components/responsive-dialog",
+      slugs: ["components", "responsive-dialog"],
+      data: {
+        title: "Responsive Dialog",
+        description: "Adaptive dialog, drawer, and sheet.",
+        component: "responsive-dialog",
+        related: ["responsive-alert-dialog", "responsive-sheet"],
+        info: { fullPath: "docs/components/responsive-dialog.mdx" },
+        preload: async () => {},
+        load: async () => ({
+          toc: [{ title: "Usage", url: "#usage", depth: 2 }],
+        }),
+        body: () => createElement("p", null, "Stub MDX body"),
+      },
+    }
+    vi.spyOn(source, "getPage").mockImplementation(((slugs?: string[]) => {
+      if (
+        Array.isArray(slugs) &&
+        slugs.length === 2 &&
+        slugs[0] === "components" &&
+        slugs[1] === "responsive-dialog"
+      ) {
+        return stubPage as never
+      }
+      return undefined as never
+    }) as typeof source.getPage)
+
     const loaderData = await docsLoader({
       params: { "*": "components/responsive-dialog" },
     } as never)
 
+    expect(loaderData.kind).toBe("mdx")
     expect(loaderData.pathname).toBe("/docs/components/responsive-dialog")
     const metaTags = docsMeta({ loaderData } as never)
     expect(

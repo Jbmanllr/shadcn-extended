@@ -123,6 +123,7 @@ async function main() {
     NO_COLOR: "1",
   }
 
+  const MAX_STDERR_BYTES = 64 * 1024
   const wranglerState = {
     exited: false,
     exitCode: null,
@@ -147,12 +148,16 @@ async function main() {
     {
       cwd: DOCS_DIR,
       env: childEnv,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", "ignore", "pipe"],
     },
   )
 
   wranglerChild.stderr?.on("data", (chunk) => {
-    wranglerState.stderr += String(chunk)
+    const combined = wranglerState.stderr + String(chunk)
+    wranglerState.stderr =
+      combined.length > MAX_STDERR_BYTES
+        ? combined.slice(-MAX_STDERR_BYTES)
+        : combined
   })
   wranglerChild.once("close", (code) => {
     wranglerState.exited = true

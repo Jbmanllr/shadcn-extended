@@ -65,6 +65,34 @@ describe("site-config and CLI addressing guards", () => {
     expect(nsCfg.registryDepPrefix).toBe("@shadcn-extended")
   })
 
+  it("normalizes query/hash/path inputs to pure origin and rejects invalid schemes", () => {
+    const cfg = resolveSiteConfig({
+      SITE_ENV: "production",
+      SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
+      REGISTRY_ORIGIN: "https://cdn.shadcn-extended.dev/r/?v=2#cdn",
+    })
+    expect(cfg).toEqual({
+      siteEnv: "production",
+      siteUrl: "https://shadcn-extended.dev",
+      registryOrigin: "https://cdn.shadcn-extended.dev",
+      registryCliAddressing: "url",
+      registryDepPrefix: "https://cdn.shadcn-extended.dev/r",
+    })
+    expect(formatRegistryAddCommand("responsive-dialog", "pnpm", {}, cfg)).toBe(
+      "pnpm dlx shadcn@latest add https://cdn.shadcn-extended.dev/r/responsive-dialog.json",
+    )
+
+    expect(() => resolveSiteConfig({ SITE_URL: "ftp://bad.example" })).toThrow(
+      /http: or https:/,
+    )
+    expect(() =>
+      resolveSiteConfig({ REGISTRY_ORIGIN: "ftp://bad.example" }),
+    ).toThrow(/http: or https:/)
+    expect(() => resolveSiteConfig({ SITE_URL: "not-a-valid-url" })).toThrow(
+      /valid http\(s\) URL/i,
+    )
+  })
+
   it("fails fast on pre-directory @shadcn-extended under url mode, missing/relative prefix, or invalid addressing", () => {
     expect(() =>
       resolveSiteConfig({
@@ -586,5 +614,66 @@ describe("prepare-registry single-pass orchestrator", () => {
         rewriteOutput: () => leakedItems,
       }),
     ).toThrow(/Jbmanllr\/shadcn-extended\//)
+  })
+
+  it("normalizes SITE_URL query/hash/path to origin and rejects invalid origin schemes in prepareRegistry", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const rootDir = makeTempDir("docs-origin-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    expect(() =>
+      prepareRegistry({
+        rootDir,
+        docsDir,
+        componentDocsDir,
+        env: { SITE_URL: "ftp://bad.example" },
+      }),
+    ).toThrow(/http: or https:/)
+
+    const capturedHomepages: string[] = []
+    const capturedPrefixes: string[] = []
+    const result = prepareRegistry({
+      rootDir,
+      docsDir,
+      componentDocsDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
+      },
+      assembleRegistry: (options) => {
+        const homepage = options?.homepage ?? ""
+        capturedHomepages.push(homepage)
+        return {
+          $schema: "https://ui.shadcn.com/schema/registry.json",
+          name: "shadcn-extended",
+          homepage,
+          items: [],
+        }
+      },
+      runBuild: ({ outputDir }) => {
+        fs.mkdirSync(outputDir, { recursive: true })
+        fs.writeFileSync(
+          path.join(outputDir, "registry.json"),
+          '{"items":[]}\n',
+          "utf8",
+        )
+        return 0
+      },
+      rewriteOutput: (_outputDir, prefix) => {
+        capturedPrefixes.push(prefix)
+        return new Map()
+      },
+    })
+
+    expect(result.config.siteUrl).toBe("https://shadcn-extended.dev")
+    expect(result.config.registryDepPrefix).toBe(
+      "https://shadcn-extended.dev/r",
+    )
+    expect(capturedHomepages).toEqual(["https://shadcn-extended.dev"])
+    expect(capturedPrefixes).toEqual(["https://shadcn-extended.dev/r"])
   })
 })
