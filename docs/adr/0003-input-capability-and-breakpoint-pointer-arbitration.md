@@ -29,7 +29,7 @@ Hover- and pointer-dependent components (`HybridTooltip`, `ResponsiveHoverCard`,
      - **`ResponsiveContextMenu`**: keep right-click active, no long-press by default, expose explicit touch trigger (`⋮`).
      - **`ResponsiveMenubar`**: keep `Menubar` surface, hide `Shortcut` via CSS `@media (any-hover: none)` (preserving shortcuts on iPad + Magic Keyboard).
 4. **Zero Boolean Prop Proliferation:**
-   - Use explicit composition variants plus at most one narrow discriminated prop: `surface?: "auto" | "tooltip" | "popover"` on `HybridTooltip`, and `coarseSurface?: SurfaceEntry<AllowedCoarseSurfaces>` (reusing ADR-0001's `SurfaceEntry<S>`) on 2-axis overlays.
+   - Use explicit composition variants plus at most one narrow discriminated prop: `surface?: "auto" | "tooltip" | "popover"` on `HybridTooltip`, and `coarseSurface?: ResponsiveSurfaceSpec<AllowedCoarseSurfaces>` (reusing ADR-0001's canonical hyphenated `ResponsiveSurfaceSpec<S>` literals, routed through `resolveAdaptedSurfaceVariant` with fallback to the **Default Fallback Surface** `"drawer"`) on 2-axis overlays.
 
 ## Consequences
 

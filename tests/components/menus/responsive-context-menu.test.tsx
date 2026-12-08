@@ -191,11 +191,11 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
 
     await defaultCoarseView.unmount()
 
-    // Stage 2 respects custom coarseSurface={{ surface: "sheet", edge: "left" }}.
+    // Stage 2 respects custom coarseSurface="sheet-left".
     const sheetCoarseView = await render(
       <ResponsiveContextMenu
         responsive={{ base: "drawer", lg: "context-menu" }}
-        coarseSurface={{ surface: "sheet", edge: "left" }}
+        coarseSurface="sheet-left"
       >
         <ResponsiveContextMenuTrigger>
           <div>
@@ -543,9 +543,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
             <Button
               type="button"
               variant="outline"
-              onClick={() =>
-                setCoarseSurface({ surface: "drawer", edge: "top" })
-              }
+              onClick={() => setCoarseSurface("drawer-top")}
             >
               Use Top Drawer Fallback
             </Button>
@@ -559,9 +557,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
             <Button
               type="button"
               variant="outline"
-              onClick={() =>
-                setCoarseSurface({ surface: "sheet", edge: "left" })
-              }
+              onClick={() => setCoarseSurface("sheet-left")}
             >
               Use Left Sheet Fallback
             </Button>
@@ -750,8 +746,8 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       return (
         <ResponsiveContextMenu
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            sm: { surface: "sheet", edge: "right" },
+            base: "drawer-bottom",
+            sm: "sheet-right",
             lg: "context-menu",
           }}
           modal="trap-focus"

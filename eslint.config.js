@@ -128,7 +128,7 @@ export default defineConfig(
   },
   {
     // `ResponsiveNavigationMenuList` merges the shared static `NAV_INDICATOR_*`
-    // class constants imported from `@/hooks/use-nav-indicator` onto host
+    // class constants imported from `@/components/ui/nav-indicator-classes` onto host
     // `NavigationMenuList` when `indicator` is enabled.
     files: ["registry/base/ui/navigation/responsive-navigation-menu-core.tsx"],
     rules: {
@@ -173,7 +173,7 @@ export default defineConfig(
   {
     // `Navbar` content preserves safe-area padding expressions alongside both
     // orientation-scoped morphing transition lists (ADR-0012).
-    files: ["registry/base/ui/navigation/navbar-content.tsx"],
+    files: ["registry/base/ui/navigation/navbar/navbar-content.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -193,7 +193,7 @@ export default defineConfig(
     // `Navbar` structural parts preserve safe-area padding expressions,
     // `forced-colors` system active-link highlights, and orientation-scoped
     // transition lists (ADR-0012).
-    files: ["registry/base/ui/navigation/navbar-parts.tsx"],
+    files: ["registry/base/ui/navigation/navbar/navbar-parts.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",

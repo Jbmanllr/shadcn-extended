@@ -75,7 +75,7 @@ describe("ResponsiveAlertDialog SSR & manifest invariants", () => {
       <ResponsiveAlertDialog
         responsive={{
           base: "drawer",
-          md: { surface: "sheet", edge: "left" },
+          md: "sheet-left",
         }}
       >
         <ResponsiveAlertDialogTrigger>

@@ -7,10 +7,12 @@ export { syncRootLlmsTxt } from "./lib/llms-catalog.mjs"
 export interface ManifestEntry {
   readonly category: string
   readonly fullPath: string
+  readonly item?: Record<string, unknown> | undefined
 }
 
 export interface AssembleRegistryOptions {
   readonly homepage?: string | undefined
+  readonly manifestEntries?: readonly ManifestEntry[] | undefined
 }
 
 export interface BuiltRegistryFile {

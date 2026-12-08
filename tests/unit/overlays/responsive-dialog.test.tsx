@@ -65,9 +65,7 @@ describe("ResponsiveDialog SSR", () => {
     expect(drawerHtml).toContain('data-edge="bottom"')
 
     const sheetHtml = renderToString(
-      <ResponsiveDialog
-        responsive={{ base: "drawer", md: { surface: "sheet", edge: "left" } }}
-      >
+      <ResponsiveDialog responsive={{ base: "drawer", md: "sheet-left" }}>
         <ResponsiveDialogTrigger>Open panel</ResponsiveDialogTrigger>
         <ResponsiveDialogContent>
           <ResponsiveDialogTitle>Side sheet</ResponsiveDialogTitle>

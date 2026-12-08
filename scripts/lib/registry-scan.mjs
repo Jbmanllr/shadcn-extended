@@ -31,6 +31,7 @@ export const INTERNAL_UI_ITEMS = new Set([
   "time-range-picker-base",
   "date-picker-base",
   "date-time-picker-base",
+  "nav-indicator-classes",
 ])
 
 export const VALID_SHADCN_TARGET_ALIASES = new Set([

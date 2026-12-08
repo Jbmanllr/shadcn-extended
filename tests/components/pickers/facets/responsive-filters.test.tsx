@@ -674,7 +674,7 @@ describe("ResponsiveFilters nested Drawer", () => {
     const view = await render(
       <MultiFacetHubHarness
         responsive={{
-          base: { surface: "drawer", edge: "right" },
+          base: "drawer-right",
           lg: "bar",
         }}
       />,

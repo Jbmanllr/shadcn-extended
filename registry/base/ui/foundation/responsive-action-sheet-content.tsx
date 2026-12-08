@@ -3,8 +3,11 @@
 import {
   createContext,
   use,
+  useCallback,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
   type HTMLAttributes,
@@ -17,7 +20,17 @@ import {
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 import { DrawerTitle } from "@/components/ui/drawer"
-import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
+import {
+  DrilldownControllerContext,
+  DrilldownHostContext,
+  DrilldownStoreContext,
+  type DrilldownController,
+  type DrilldownEntry,
+  type DrilldownHost,
+  type DrilldownHostAdapter,
+  type DrilldownHostAdapterFactory,
+  type DrilldownStore,
+} from "@/components/ui/responsive-drilldown"
 import {
   OverlaySlotsProvider,
   ResponsiveAdaptedOverlayClose,
@@ -64,8 +77,290 @@ import {
   ActionSheetList,
 } from "@/components/ui/responsive-action-sheet-items"
 
-const ActionSheetInsideHeaderContext = createContext<boolean>(false)
-const ActionSheetInsideFooterContext = createContext<boolean>(false)
+const ActionSheetInsideHeaderContext =
+  /*#__PURE__*/ createContext<boolean>(false)
+const ActionSheetInsideFooterContext =
+  /*#__PURE__*/ createContext<boolean>(false)
+
+interface ActionSheetHostSnapshot {
+  readonly store: DrilldownStore | null
+  readonly depth: number
+  readonly path: readonly DrilldownEntry[] | null
+}
+
+const IDLE_HOST_SNAPSHOT: ActionSheetHostSnapshot = /*#__PURE__*/ Object.freeze(
+  {
+    store: null,
+    depth: 0,
+    path: null,
+  },
+)
+
+function getIdleHostSnapshot(): ActionSheetHostSnapshot {
+  return IDLE_HOST_SNAPSHOT
+}
+
+interface ActionSheetSheetDrilldownHostState {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => ActionSheetHostSnapshot
+  readonly ensureStore: (
+    createAdapter: DrilldownHostAdapterFactory,
+    nextController: DrilldownController | null,
+  ) => DrilldownStore
+  readonly attachRoot: (node: HTMLDivElement | null) => void
+  readonly attachSlot: (node: HTMLDivElement | null) => void
+  readonly setMounted: (nextMounted: boolean) => void
+  readonly syncController: (nextController: DrilldownController | null) => void
+  readonly unbindController: () => void
+  readonly syncFocusOnCommit: () => void
+  readonly syncRootHeading: () => void
+}
+
+function createActionSheetSheetDrilldownHostState(): ActionSheetSheetDrilldownHostState {
+  let adapter: DrilldownHostAdapter | null = null
+  let rootElement: HTMLDivElement | null = null
+  let slotElement: HTMLDivElement | null = null
+  let boundController: DrilldownController | null = null
+  let unbindBoundController: (() => void) | null = null
+  let unsubStore: (() => void) | null = null
+  let cachedSnapshot: ActionSheetHostSnapshot = IDLE_HOST_SNAPSHOT
+  const listeners = new Set<() => void>()
+
+  function notifyListeners(): void {
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) {
+        listener()
+      }
+    }
+  }
+
+  function reconcileSnapshot(): ActionSheetHostSnapshot {
+    if (adapter === null) {
+      cachedSnapshot = IDLE_HOST_SNAPSHOT
+      return cachedSnapshot
+    }
+    const nextStore = adapter.store
+    const storeSnapshot = nextStore.getSnapshot()
+    if (
+      cachedSnapshot.store === nextStore &&
+      cachedSnapshot.depth === storeSnapshot.depth &&
+      Object.is(cachedSnapshot.path, storeSnapshot.path)
+    ) {
+      return cachedSnapshot
+    }
+    cachedSnapshot = Object.freeze({
+      store: nextStore,
+      depth: storeSnapshot.depth,
+      path: storeSnapshot.path,
+    })
+    return cachedSnapshot
+  }
+
+  function attachStoreSubscription(): void {
+    if (adapter === null || unsubStore !== null || listeners.size === 0) {
+      return
+    }
+    unsubStore = adapter.store.subscribe(() => {
+      reconcileSnapshot()
+      notifyListeners()
+    })
+  }
+
+  function detachStoreSubscription(): void {
+    if (unsubStore !== null) {
+      unsubStore()
+      unsubStore = null
+    }
+  }
+
+  function releaseControllerBinding(): void {
+    if (unbindBoundController !== null) {
+      unbindBoundController()
+      unbindBoundController = null
+    }
+  }
+
+  function bindController(nextController: DrilldownController | null): void {
+    if (adapter === null) {
+      boundController = nextController
+      return
+    }
+    if (boundController === nextController && unbindBoundController !== null) {
+      return
+    }
+    releaseControllerBinding()
+    boundController = nextController
+    if (nextController !== null) {
+      unbindBoundController = nextController.bind(adapter.binding)
+    }
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      attachStoreSubscription()
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0) {
+          detachStoreSubscription()
+        }
+      }
+    },
+    getSnapshot() {
+      return reconcileSnapshot()
+    },
+    ensureStore(createAdapter, nextController) {
+      const isNew = adapter === null
+      if (adapter === null) {
+        adapter = createAdapter()
+      }
+      adapter.setMounted(true)
+      adapter.setRootElement(rootElement)
+      adapter.setSlotElement(slotElement)
+      bindController(nextController)
+      attachStoreSubscription()
+      const prevSnapshot = cachedSnapshot
+      const nextSnapshot = reconcileSnapshot()
+      if (isNew || !Object.is(prevSnapshot, nextSnapshot)) {
+        notifyListeners()
+      }
+      return adapter.store
+    },
+    attachRoot(node) {
+      if (Object.is(rootElement, node)) {
+        return
+      }
+      rootElement = node
+      adapter?.setRootElement(node)
+    },
+    attachSlot(node) {
+      if (Object.is(slotElement, node)) {
+        return
+      }
+      slotElement = node
+      adapter?.setSlotElement(node)
+    },
+    setMounted(nextMounted) {
+      if (adapter === null) {
+        return
+      }
+      adapter.setMounted(nextMounted)
+      if (nextMounted) {
+        adapter.setRootElement(rootElement)
+        adapter.setSlotElement(slotElement)
+      }
+    },
+    syncController(nextController) {
+      bindController(nextController)
+    },
+    unbindController() {
+      releaseControllerBinding()
+    },
+    syncFocusOnCommit() {
+      adapter?.syncFocusOnCommit()
+    },
+    syncRootHeading() {
+      adapter?.syncRootHeading()
+    },
+  }
+}
+
+/**
+ * Passive opt-in Sheet drill-down host (per ADR-0006): keeps flat menus free
+ * of `DrilldownProvider` and `createDrilldownStore` code at bundle time while
+ * preserving the identical `[data-slot="drilldown"]` DOM shell and activating
+ * lazily when an `ActionSheetSub` invokes `ensureStore`.
+ */
+function ActionSheetSheetDrilldownHost({
+  className,
+  children,
+}: {
+  readonly className: string | undefined
+  readonly children: ReactNode
+}) {
+  const bridgedController = use(DrilldownControllerContext)
+  const [hostState] = useState(createActionSheetSheetDrilldownHostState)
+  const { store, depth, path } = useSyncExternalStore(
+    hostState.subscribe,
+    hostState.getSnapshot,
+    getIdleHostSnapshot,
+  )
+
+  const drilldownHost = useMemo<DrilldownHost>(
+    () => ({
+      ensureStore(createAdapter) {
+        return hostState.ensureStore(createAdapter, bridgedController)
+      },
+    }),
+    [bridgedController, hostState],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    hostState.setMounted(true)
+    return () => {
+      hostState.setMounted(false)
+    }
+  }, [hostState])
+
+  useIsomorphicLayoutEffect(() => {
+    hostState.syncController(bridgedController)
+    return () => {
+      hostState.unbindController()
+    }
+  }, [bridgedController, hostState])
+
+  useIsomorphicLayoutEffect(() => {
+    if (store !== null) {
+      hostState.syncFocusOnCommit()
+    }
+  }, [hostState, path, store])
+
+  useIsomorphicLayoutEffect(() => {
+    if (store !== null && depth > 0) {
+      hostState.syncRootHeading()
+    }
+  }, [children, depth, hostState, store])
+
+  const attachRoot = useCallback(
+    (node: HTMLDivElement | null) => {
+      hostState.attachRoot(node)
+    },
+    [hostState],
+  )
+  const attachSlot = useCallback(
+    (node: HTMLDivElement | null) => {
+      hostState.attachSlot(node)
+    },
+    [hostState],
+  )
+
+  return (
+    <DrilldownHostContext value={drilldownHost}>
+      <DrilldownStoreContext value={store}>
+        <div
+          data-slot="drilldown"
+          data-depth={depth}
+          className={cn("relative flex min-h-0 flex-1 flex-col", className)}
+        >
+          <div
+            ref={attachRoot}
+            data-slot="drilldown-root"
+            hidden={depth > 0}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            {children}
+          </div>
+          <div
+            ref={attachSlot}
+            data-slot="drilldown-slot"
+            hidden={depth === 0}
+            className="flex min-h-0 flex-1 flex-col"
+          />
+        </div>
+      </DrilldownStoreContext>
+    </DrilldownHostContext>
+  )
+}
 
 const DRAWER_ACTION_SHEET_TRAILING_CLASS =
   "[:where(&:not(:has(>[data-slot=action-sheet-trailing-slot]_[data-action-sheet-trailing]))>[data-responsive-overlay-body]>[data-slot=action-sheet-list])]:[--action-sheet-list-pb:1rem]"
@@ -324,7 +619,7 @@ export function ActionSheetSurfaceContent({
         {...popupAriaProps}
         {...props}
       >
-        <DrilldownProvider
+        <ActionSheetSheetDrilldownHost
           className={
             resolvedShowCloseButton
               ? SHEET_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS
@@ -343,7 +638,7 @@ export function ActionSheetSurfaceContent({
             </ActionSheetList>
           </ResponsiveOverlayBody>
           {trailingSlotNode}
-        </DrilldownProvider>
+        </ActionSheetSheetDrilldownHost>
       </ResponsiveSheetContentShell>
     </OverlaySlotsProvider>
   )

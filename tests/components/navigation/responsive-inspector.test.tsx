@@ -144,7 +144,7 @@ describe("ResponsiveInspector", () => {
         <div>
           <ResponsiveInspector
             defaultOpen
-            responsive={{ base: { surface: "sheet", edge: "right" } }}
+            responsive={{ base: "sheet-right" }}
             modal={{ sheet: isModal }}
           >
             <ResponsiveInspectorContent>
@@ -210,8 +210,8 @@ describe("ResponsiveInspector", () => {
             open={open}
             onOpenChange={setOpen}
             responsive={{
-              base: { surface: "drawer", edge: "bottom" },
-              sm: { surface: "sheet", edge: "right" },
+              base: "drawer-bottom",
+              sm: "sheet-right",
               lg: "panel",
             }}
           >
@@ -444,7 +444,7 @@ describe("ResponsiveInspector", () => {
           defaultOpen
           snapPoints={["148px", 0.5, 1]}
           snapPoint={snapPoint}
-          responsive={{ base: { surface: "drawer", edge } }}
+          responsive={{ base: `drawer-${edge}` }}
         >
           <ResponsiveInspectorContent>
             <ResponsiveInspectorHeader>
@@ -584,7 +584,7 @@ describe("ResponsiveInspector", () => {
           onOpenChange={(next) => onControlledOpenChange?.(next)}
           dismissBehavior={behavior}
           snapPoints={["148px", 0.5, 1]}
-          responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+          responsive={{ base: "drawer-bottom" }}
         >
           <ResponsiveInspectorContent>
             <ResponsiveInspectorHeader>
@@ -812,8 +812,8 @@ describe("ResponsiveInspector", () => {
         <ResponsiveInspector
           handle={handle}
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            sm: { surface: "sheet", edge: "right" },
+            base: "drawer-bottom",
+            sm: "sheet-right",
             lg: "panel",
           }}
         >
@@ -904,8 +904,8 @@ describe("ResponsiveInspector", () => {
       <ResponsiveInspector
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "drawer", edge: "right" },
+          base: "drawer-bottom",
+          md: "drawer-right",
         }}
       >
         <ResponsiveInspectorContent>
@@ -982,7 +982,7 @@ describe("ResponsiveInspector", () => {
           defaultOpen
           defaultSnapPoint={0.5}
           snapPoints={["148px", 0.5, 1]}
-          responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+          responsive={{ base: "drawer-bottom" }}
         >
           <ResponsiveInspectorContent>
             <ResponsiveInspectorHeader data-testid="draggable-header">
@@ -1354,7 +1354,7 @@ describe("ResponsiveInspector", () => {
             modal={opts.modal}
             disablePointerDismissal={opts.disablePointerDismissal}
             sheetProps={opts.sheetProps}
-            responsive={{ base: { surface, edge } }}
+            responsive={{ base: `${surface}-${edge}` }}
           >
             <ResponsiveInspectorContent>
               <ResponsiveInspectorHeader>
@@ -1862,7 +1862,7 @@ describe("ResponsiveInspector", () => {
         open={isOpen}
         onOpenChange={() => {}}
         onSnapPointChange={(next) => snapEvents.push(next)}
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
       >
         <Content>
           <ResponsiveInspectorHeader>

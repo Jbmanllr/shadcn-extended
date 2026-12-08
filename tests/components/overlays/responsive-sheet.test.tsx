@@ -105,8 +105,8 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
       <ResponsiveSheet
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "drawer", edge: "right" },
+          base: "drawer-bottom",
+          md: "drawer-right",
         }}
         drawerProps={{ showSwipeHandle: true }}
       >
@@ -213,8 +213,8 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
       <ResponsiveSheet
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "drawer", edge: "right" },
+          base: "drawer-bottom",
+          md: "drawer-right",
         }}
         drawerProps={{ snapPoints: [0.5, 1], defaultSnapPoint: 0.5 }}
       >
@@ -292,8 +292,8 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
       <ResponsiveSheet
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "left" },
-          md: { surface: "drawer", edge: "right" },
+          base: "drawer-left",
+          md: "drawer-right",
         }}
         drawerProps={{ snapPoints: [0.5, 1] }}
       >
@@ -331,8 +331,8 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
       <ResponsiveSheet
         defaultOpen
         responsive={{
-          base: { surface: "sheet", edge: "bottom" },
-          md: { surface: "sheet", edge: "right" },
+          base: "sheet-bottom",
+          md: "sheet-right",
         }}
       >
         <ResponsiveSheetContent>

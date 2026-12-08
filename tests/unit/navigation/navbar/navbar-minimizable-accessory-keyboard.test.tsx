@@ -144,7 +144,10 @@ describe("Navbar minimizable (iOS 26) SSR, CSS :has() selection, and per-slot mi
 
     const navbarManifest = JSON.parse(
       fs.readFileSync(
-        path.join(ROOT_DIR, "registry/base/ui/navigation/navbar.manifest.json"),
+        path.join(
+          ROOT_DIR,
+          "registry/base/ui/navigation/navbar/navbar.manifest.json",
+        ),
         "utf8",
       ),
     ) as { readonly css?: unknown; readonly cssVars?: unknown }

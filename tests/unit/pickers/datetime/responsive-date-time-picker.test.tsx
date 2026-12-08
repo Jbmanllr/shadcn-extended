@@ -107,14 +107,14 @@ describe("ResponsiveDateTimePicker Node SSR & contract", () => {
           <Inspector tag="popover" />
         </ResponsiveDateTimePicker>
         <ResponsiveDateTimePicker
-          responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+          responsive={{ base: "drawer-bottom" }}
           defaultValue={SAMPLE_UTC}
           timeZone="America/New_York"
         >
           <Inspector tag="drawer" />
         </ResponsiveDateTimePicker>
         <ResponsiveDateTimePicker
-          responsive={{ base: { surface: "sheet", edge: "right" } }}
+          responsive={{ base: "sheet-right" }}
           defaultValue={SAMPLE_UTC}
           timeZone="America/New_York"
         >
@@ -162,7 +162,7 @@ describe("ResponsiveDateTimePicker Node SSR & contract", () => {
 
     const drawerHtml = renderToString(
       <ResponsiveDateTimePicker
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
         defaultActiveTab="time"
         defaultValue={SAMPLE_UTC}
         timeZone="America/New_York"

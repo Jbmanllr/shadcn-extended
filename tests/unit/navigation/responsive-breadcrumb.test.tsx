@@ -269,7 +269,7 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
 
     const responsive = {
       base: "drawer",
-      sm: { surface: "sheet", edge: "left" },
+      sm: "sheet-left",
       md: "dropdown",
     } as const
 

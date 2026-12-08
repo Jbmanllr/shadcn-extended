@@ -60,10 +60,8 @@ export const ACTION_SHEET_ROW_BASE_CLASS =
 const ACTION_SHEET_DESTRUCTIVE_CLASS =
   "data-[variant=destructive]:text-destructive data-[variant=destructive]:hover:bg-destructive/15 data-[variant=destructive]:hover:text-destructive data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive"
 
-const CHECK_ICON = <CheckIcon aria-hidden="true" />
-const EMPTY_ACTION_SHEET_STATE: Readonly<Record<string, never>> = Object.freeze(
-  {},
-)
+const EMPTY_ACTION_SHEET_STATE: Readonly<Record<string, never>> =
+  /*#__PURE__*/ Object.freeze({})
 
 export function resolveActionSheetStyle<TState>(
   style:
@@ -140,9 +138,8 @@ function isOwnMenuItemTarget(
   return menuItem !== null && menuItem.closest('[role="menu"]') === container
 }
 
-export const ActionSheetRovingContext = createContext<ActiveOptionStore | null>(
-  null,
-)
+export const ActionSheetRovingContext =
+  /*#__PURE__*/ createContext<ActiveOptionStore | null>(null)
 
 export function useActionSheetRovingTabIndex(
   disabled: boolean,
@@ -205,7 +202,7 @@ export interface ActionSheetListRuntime {
 }
 
 export const ActionSheetListRuntimeContext =
-  createContext<ActionSheetListRuntime | null>(null)
+  /*#__PURE__*/ createContext<ActionSheetListRuntime | null>(null)
 
 export interface ActionSheetListProps<
   TState extends ActionSheetListState = ActionSheetListState,
@@ -556,7 +553,7 @@ type ActionSheetGroupLabelSetter = (
 ) => void
 
 export const ActionSheetGroupContext =
-  createContext<ActionSheetGroupLabelSetter | null>(null)
+  /*#__PURE__*/ createContext<ActionSheetGroupLabelSetter | null>(null)
 
 export type ActionSheetGroupState = Record<string, never>
 
@@ -990,7 +987,7 @@ function ActionSheetSelectableRow({
         data-slot={indicatorSlot}
         className="pointer-events-none absolute end-3 flex items-center justify-center"
       >
-        {checked ? CHECK_ICON : null}
+        {checked ? <CheckIcon aria-hidden="true" /> : null}
       </span>
       {children}
     </ActionSheetRow>
@@ -1095,10 +1092,10 @@ interface ActionSheetRadioGroupActionsValue {
 }
 
 const ActionSheetRadioGroupStateContext =
-  createContext<ActionSheetRadioGroupStateValue | null>(null)
+  /*#__PURE__*/ createContext<ActionSheetRadioGroupStateValue | null>(null)
 
 const ActionSheetRadioGroupActionsContext =
-  createContext<ActionSheetRadioGroupActionsValue | null>(null)
+  /*#__PURE__*/ createContext<ActionSheetRadioGroupActionsValue | null>(null)
 
 export type ActionSheetRadioGroupState = {
   readonly disabled: boolean

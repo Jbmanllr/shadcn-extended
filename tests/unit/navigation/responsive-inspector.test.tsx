@@ -278,8 +278,8 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
     const drawerHtml = renderToString(
       <ResponsiveInspector
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "drawer", edge: "bottom" },
+          base: "drawer-bottom",
+          md: "drawer-bottom",
         }}
       >
         <ResponsiveInspectorTrigger>Inspect</ResponsiveInspectorTrigger>
@@ -300,8 +300,8 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
     const sheetHtml = renderToString(
       <ResponsiveInspector
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "sheet", edge: "right" },
+          base: "drawer-bottom",
+          md: "sheet-right",
         }}
       >
         <ResponsiveInspectorTrigger>Inspect sheet</ResponsiveInspectorTrigger>

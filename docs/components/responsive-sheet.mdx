@@ -135,9 +135,9 @@ export function EdgeMorphingSheet() {
   return (
     <ResponsiveSheet
       responsive={{
-        base: { surface: "drawer", edge: "bottom" },
-        md: { surface: "drawer", edge: "right" },
-        lg: { surface: "sheet", edge: "left" },
+        base: "drawer-bottom",
+        md: "drawer-right",
+        lg: "sheet-left",
       }}
       drawerProps={{ snapPoints: [0.5, 1], showSwipeHandle: true }}
     >
@@ -172,15 +172,15 @@ export function EdgeMorphingSheet() {
 `ResponsiveSheet` uses the 2-way **Surface** union `"sheet" | "drawer"`:
 
 - **Omitted (`undefined`)**: defaults to `responsive="md"` via `responsiveConfig.defaultResponsive` — bottom **Drawer** below `md` (`base` / `sm`), right **Sheet** at `md` and above (SSR resolves to right **Sheet**).
-- **Edge Direction lives solely in `responsive`**: `ResponsiveSheetContent` intentionally omits any competing `side` prop. Replace `<SheetContent side="left">` with `<ResponsiveSheet responsive={{ md: { surface: "sheet", edge: "left" } }}>`.
+- **Edge Direction lives solely in `responsive`**: `ResponsiveSheetContent` intentionally omits any competing `side` prop. Replace `<SheetContent side="left">` with `<ResponsiveSheet responsive={{ md: "sheet-left" }}>`.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Tiers below the lowest configured **Breakpoint** fall back to the **Default Fallback Surface** (**Drawer** with `defaultEdge.drawer`).
-- **No cross-Surface Edge Direction bleed**: switching from `"drawer"` to `"sheet"` without an explicit `edge` uses **Sheet**'s configured default **Edge Direction** (`"right"`), and switching to `"drawer"` without `edge` uses **Drawer**'s configured default (`"bottom"`).
+- **No cross-Surface Edge Direction bleed**: switching from `"drawer"` to `"sheet"` without an explicit **Edge Direction** suffix uses **Sheet**'s configured default **Edge Direction** (`"right"`), and switching to `"drawer"` without an explicit **Edge Direction** suffix uses **Drawer**'s configured default (`"bottom"`).
 
 ### Edge Direction Morphing, `snapPoints` & Host Boundaries
 
 Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) map losslessly to Base UI **Drawer** `swipeDirection` (`bottom → down`, `top → up`, `left → left`, `right → right`) and **Sheet** `side` (identity):
 
-- **Zero-unmount same-Surface Edge Direction morphing**: `ResponsiveSheet` dispatches strictly on `resolved.surface` (never keyed by `resolved.edge`). Resizing across a **Breakpoint** where both tiers resolve to `"drawer"` with different **Edge Directions** (e.g. `{ base: { surface: "drawer", edge: "bottom" }, md: { surface: "drawer", edge: "right" } }`) or both resolve to `"sheet"` with different **Edge Directions** morphs in place on the single mounted primitive with zero DOM unmount, preserving uncontrolled `<input>` values and scroll position.
+- **Zero-unmount same-Surface Edge Direction morphing**: `ResponsiveSheet` dispatches strictly on `resolved.surface` (never keyed by `resolved.edge`). Resizing across a **Breakpoint** where both tiers resolve to `"drawer"` with different **Edge Directions** (e.g. `{ base: "drawer-bottom", md: "drawer-right" }`) or both resolve to `"sheet"` with different **Edge Directions** morphs in place on the single mounted primitive with zero DOM unmount, preserving uncontrolled `<input>` values and scroll position.
 - **Live `snapPoints` suspension**: when `drawerProps.snapPoints` is configured on a `ResponsiveSheet` that morphs between a vertical **Drawer** (`"bottom"` | `"top"`) and a horizontal **Drawer** (`"left"` | `"right"`), `snapPoints` apply on vertical edges, suspend cleanly on horizontal edges (clearing snap attributes and overlay minimum opacity), and re-engage when returning to vertical. A dev-only warning fires only if no configured **Breakpoint** resolves to a vertical **Drawer** edge.
 - **Cross-Surface swap (`Drawer ↔ Sheet`)**: renders host `Sheet` on `"sheet"` (zero unwanted desktop swipe gestures) and host `Drawer` on `"drawer"` (authentic drag physics). Uncontrolled `open` state persists and `triggerRef` supplies `finalFocus` recovery.
 - **Harmonized `showCloseButton`, `closeIcon`, and `innerClassName` on `ResponsiveSheetContent`**:

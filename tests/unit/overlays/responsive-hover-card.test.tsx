@@ -83,15 +83,15 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
     "hover-card",
     "popover",
     "drawer",
-    { surface: "drawer", edge: "bottom" },
-    { surface: "drawer", edge: "top" },
-    { surface: "drawer", edge: "left" },
-    { surface: "drawer", edge: "right" },
+    "drawer-bottom",
+    "drawer-top",
+    "drawer-left",
+    "drawer-right",
     "sheet",
-    { surface: "sheet", edge: "bottom" },
-    { surface: "sheet", edge: "top" },
-    { surface: "sheet", edge: "left" },
-    { surface: "sheet", edge: "right" },
+    "sheet-bottom",
+    "sheet-top",
+    "sheet-left",
+    "sheet-right",
   ]
 
   it("keeps hover-card whenever Input Capability is fine regardless of coarseSurface", () => {
@@ -144,7 +144,7 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
     for (const edge of drawerEdges) {
       const resolved = resolveHoverCardViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "drawer", edge },
+        coarseSurface: `drawer-${edge}`,
       }).resolved
       expect(resolved).toEqual({
         surface: "drawer",
@@ -155,7 +155,7 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
       expect(
         resolveHoverCardViaSsr({
           inputCapability: "coarse",
-          coarseSurface: { surface: "drawer", edge },
+          coarseSurface: `drawer-${edge}`,
         }).resolved,
       ).toBe(resolved)
       seenSingletons.add(resolved)
@@ -164,7 +164,7 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
     for (const edge of sheetEdges) {
       const resolved = resolveHoverCardViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "sheet", edge },
+        coarseSurface: `sheet-${edge}`,
       }).resolved
       expect(resolved).toEqual({
         surface: "sheet",
@@ -174,7 +174,7 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
       expect(
         resolveHoverCardViaSsr({
           inputCapability: "coarse",
-          coarseSurface: { surface: "sheet", edge },
+          coarseSurface: `sheet-${edge}`,
         }).resolved,
       ).toBe(resolved)
       seenSingletons.add(resolved)
@@ -189,7 +189,7 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
     ).toBe(
       resolveHoverCardViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "drawer", edge: "bottom" },
+        coarseSurface: "drawer-bottom",
       }).resolved,
     )
     expect(
@@ -201,7 +201,7 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
     ).toBe(
       resolveHoverCardViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "drawer", edge: "top" },
+        coarseSurface: "drawer-top",
       }).resolved,
     )
     expect(
@@ -212,7 +212,7 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
     ).toBe(
       resolveHoverCardViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "sheet", edge: "right" },
+        coarseSurface: "sheet-right",
       }).resolved,
     )
     expect(
@@ -224,21 +224,39 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
     ).toBe(
       resolveHoverCardViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "sheet", edge: "left" },
+        coarseSurface: "sheet-left",
       }).resolved,
     )
 
     expect(seenSingletons.size).toBe(10)
   })
 
+  it("falls back to Default Fallback Surface (drawer) with a dev warning when coarseSurface is malformed", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const resolved = resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface:
+          "sheet-hover-invalid" as unknown as ResponsiveHoverCardCoarseSurface,
+      }).resolved
+      expect(resolved).toEqual({
+        surface: "drawer",
+        edge: "bottom",
+        swipeDirection: "down",
+      })
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
   it("never downgrades a Stage 1 Drawer or Sheet across any Input Capability or coarseSurface", () => {
     const capabilities: readonly InputCapability[] = ["fine", "coarse"]
     const stage1Entries: readonly (
-      | { readonly surface: "drawer"; readonly edge: EdgeDirection }
-      | { readonly surface: "sheet"; readonly edge: EdgeDirection }
+      `drawer-${EdgeDirection}` | `sheet-${EdgeDirection}`
     )[] = [
-      ...drawerEdges.map((edge) => ({ surface: "drawer" as const, edge })),
-      ...sheetEdges.map((edge) => ({ surface: "sheet" as const, edge })),
+      ...drawerEdges.map((edge) => `drawer-${edge}` as const),
+      ...sheetEdges.map((edge) => `sheet-${edge}` as const),
     ]
 
     for (const stage1Entry of stage1Entries) {
@@ -264,8 +282,8 @@ describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
 
   it("resolves the full Breakpoint x Input Capability x coarseSurface matrix cleanly", () => {
     const responsive: ResponsiveHoverCardProps["responsive"] = {
-      base: { surface: "drawer", edge: "bottom" },
-      sm: { surface: "sheet", edge: "left" },
+      base: "drawer-bottom",
+      sm: "sheet-left",
       md: "hover-card",
     }
 
@@ -424,7 +442,7 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
 
     const coarseSheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
-        <ResponsiveHoverCard coarseSurface={{ surface: "sheet", edge: "left" }}>
+        <ResponsiveHoverCard coarseSurface="sheet-left">
           <ResponsiveHoverCardTrigger>@ada</ResponsiveHoverCardTrigger>
           <ResponsiveHoverCardContent>
             <ResponsiveHoverCardTitle>Ada Lovelace</ResponsiveHoverCardTitle>
@@ -551,7 +569,7 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
         label: "sheet",
         ssrBreakpoint: "md" as const,
         inputCapability: "coarse" as const,
-        coarseSurface: { surface: "sheet" as const, edge: "right" as const },
+        coarseSurface: "sheet-right" as const,
         expectedSlot: "sheet-trigger",
       },
     ]
@@ -800,9 +818,7 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
 
     const sheetBodyHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
-        <ResponsiveHoverCard
-          coarseSurface={{ surface: "sheet", edge: "right" }}
-        >
+        <ResponsiveHoverCard coarseSurface="sheet-right">
           <ResponsiveHoverCardBody data-testid="hc-sheet-body">
             Sheet details
           </ResponsiveHoverCardBody>

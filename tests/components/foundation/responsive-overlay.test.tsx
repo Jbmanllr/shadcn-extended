@@ -755,8 +755,8 @@ describe("responsive-overlay runtime", () => {
         <TestOverlayHarness
           defaultOpen
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            md: { surface: "drawer", edge: "right" },
+            base: "drawer-bottom",
+            md: "drawer-right",
           }}
           drawerSnapPoints={{ snapPoints: [0.5, 1], defaultSnapPoint: 0.5 }}
         >
@@ -1021,8 +1021,8 @@ describe("responsive-overlay runtime", () => {
       <TestOverlayHarness
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "left" },
-          md: { surface: "drawer", edge: "right" },
+          base: "drawer-left",
+          md: "drawer-right",
         }}
         drawerSnapPoints={{ snapPoints: [0.5, 1] }}
       >
@@ -1067,7 +1067,7 @@ describe("responsive-overlay runtime", () => {
       <TestOverlayHarness
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
+          base: "drawer-bottom",
           md: "dialog",
         }}
         drawerSnapPoints={{ snapPoints: [0.5, 1] }}

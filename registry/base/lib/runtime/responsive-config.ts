@@ -19,14 +19,24 @@ export type NamedBreakpoint = keyof typeof responsiveBreakpoints
 
 export type Breakpoint = "base" | NamedBreakpoint
 
-export type DefaultResponsiveSurfaceEntry =
-  | "native"
-  | "drawer"
-  | "sheet"
-  | { readonly surface: "drawer" | "sheet"; readonly edge?: EdgeDirection }
+export type AdaptedSurface = "drawer" | "sheet"
+
+export type AdaptedSurfaceWithEdge = `${AdaptedSurface}-${EdgeDirection}`
+
+/**
+ * Canonical adapted Surface literal: bare `"drawer"` or `"sheet"` (inherits
+ * `config.defaultEdge`), or an explicit hyphenated Edge Direction literal such
+ * as `"drawer-bottom"` or `"sheet-left"`.
+ */
+export type AdaptedSurfaceSpec = AdaptedSurface | AdaptedSurfaceWithEdge
+
+export type DefaultResponsiveSurfaceSpec = "native" | AdaptedSurfaceSpec
 
 export type DefaultResponsiveInput<TBreakpoint extends string = Breakpoint> =
-  TBreakpoint | Partial<Record<TBreakpoint, DefaultResponsiveSurfaceEntry>>
+  | TBreakpoint
+  | Readonly<
+      Partial<Record<TBreakpoint, DefaultResponsiveSurfaceSpec | undefined>>
+    >
 
 export interface ResponsiveConfig<
   TBreakpoints extends Readonly<Record<string, string>> =

@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -144,8 +145,8 @@ interface PendingControlledPop {
 const MAX_ENTRY_METADATA = 64
 const ROOT_HEADING_SELECTOR =
   'h1, h2, [role="heading"][aria-level="1"], [role="heading"][aria-level="2"]'
-const NO_CONTROLLED_PROJECTION = Symbol("NO_CONTROLLED_PROJECTION")
-const EMPTY_DRILLDOWN_PATH: readonly DrilldownEntry[] = Object.freeze([])
+const EMPTY_DRILLDOWN_PATH: readonly DrilldownEntry[] =
+  /*#__PURE__*/ Object.freeze([])
 
 function detectRootHeadingOutsideSlot(
   rootElement: HTMLDivElement | null,
@@ -168,15 +169,20 @@ function detectRootHeadingOutsideSlot(
   }
   return false
 }
-const EMPTY_DRILLDOWN_SNAPSHOT: DrilldownSnapshot = Object.freeze({
-  path: EMPTY_DRILLDOWN_PATH,
-  depth: 0,
-  activeId: null,
-  activeEntry: null,
-  rootSectionId: null,
-  slotElement: null,
-})
-const storeInternals = new WeakMap<DrilldownStore, DrilldownStoreInternals>()
+const EMPTY_DRILLDOWN_SNAPSHOT: DrilldownSnapshot = /*#__PURE__*/ Object.freeze(
+  {
+    path: EMPTY_DRILLDOWN_PATH,
+    depth: 0,
+    activeId: null,
+    activeEntry: null,
+    rootSectionId: null,
+    slotElement: null,
+  },
+)
+const storeInternals = /*#__PURE__*/ new WeakMap<
+  DrilldownStore,
+  DrilldownStoreInternals
+>()
 
 function getEmptySnapshot(): DrilldownSnapshot {
   return EMPTY_DRILLDOWN_SNAPSHOT
@@ -812,7 +818,7 @@ export interface DrilldownController extends DrilldownControllerBinding {
 }
 
 export const DrilldownControllerContext =
-  createContext<DrilldownController | null>(null)
+  /*#__PURE__*/ createContext<DrilldownController | null>(null)
 
 function createDrilldownController(): DrilldownController {
   let binding: DrilldownControllerBinding | null = null
@@ -869,11 +875,79 @@ export function useDrilldownController(): DrilldownController {
   return controller
 }
 
-export const DrilldownStoreContext = createContext<DrilldownStore | null>(null)
-const DrilldownControlledSectionContext = createContext<
-  string | null | undefined | typeof NO_CONTROLLED_PROJECTION
->(NO_CONTROLLED_PROJECTION)
-const DrilldownRootHeadingContext = createContext<boolean | null>(null)
+export interface DrilldownHostAdapter {
+  readonly store: DrilldownStore
+  readonly binding: DrilldownControllerBinding
+  readonly setRootElement: (element: HTMLDivElement | null) => void
+  readonly setSlotElement: (element: HTMLDivElement | null) => void
+  readonly setMounted: (nextMounted: boolean) => void
+  readonly syncFocusOnCommit: () => void
+  readonly syncRootHeading: () => void
+}
+
+export type DrilldownHostAdapterFactory = () => DrilldownHostAdapter
+
+export interface DrilldownHost {
+  readonly ensureStore: (
+    createAdapter: DrilldownHostAdapterFactory,
+  ) => DrilldownStore
+}
+
+export const DrilldownHostContext =
+  /*#__PURE__*/ createContext<DrilldownHost | null>(null)
+
+/** Returns the enclosing passive `DrilldownHost` (or `null`) without subscribing. */
+export function useOptionalDrilldownHost(): DrilldownHost | null {
+  return use(DrilldownHostContext)
+}
+
+export function createDrilldownHostAdapter(): DrilldownHostAdapter {
+  const store = createDrilldownStore()
+  const internals = storeInternals.get(store)
+  const binding: DrilldownControllerBinding = {
+    getDepth: () => store.getSnapshot().depth,
+    pop: store.actions.pop,
+    reset: store.actions.reset,
+  }
+  return {
+    store,
+    binding,
+    setRootElement(element) {
+      internals?.setInternalRootElement(element)
+    },
+    setSlotElement(element) {
+      internals?.setInternalSlotElement(element)
+    },
+    setMounted(nextMounted) {
+      internals?.setMounted(nextMounted)
+    },
+    syncFocusOnCommit() {
+      internals?.syncFocusOnCommit()
+    },
+    syncRootHeading() {
+      internals?.syncRootHeading()
+    },
+  }
+}
+
+interface DrilldownControlledSectionContextValue {
+  readonly store: DrilldownStore
+  readonly value: string | null | undefined
+}
+
+interface DrilldownRootHeadingContextValue {
+  readonly store: DrilldownStore
+  readonly value: boolean | null
+}
+
+export const DrilldownStoreContext =
+  /*#__PURE__*/ createContext<DrilldownStore | null>(null)
+const DrilldownControlledSectionContext =
+  /*#__PURE__*/ createContext<DrilldownControlledSectionContextValue | null>(
+    null,
+  )
+const DrilldownRootHeadingContext =
+  /*#__PURE__*/ createContext<DrilldownRootHeadingContextValue | null>(null)
 
 /** Returns the stable `DrilldownStore` (or `null`) without subscribing to changes. */
 export function useOptionalDrilldownStore(): DrilldownStore | null {
@@ -886,19 +960,28 @@ export function useDrilldownSelector<TSelected>(
   isEqual: (a: TSelected, b: TSelected) => boolean = Object.is,
 ): TSelected {
   const store = use(DrilldownStoreContext)
-  const projectedControlledSectionId = use(DrilldownControlledSectionContext)
+  const controlledSectionRecord = use(DrilldownControlledSectionContext)
   const internals = store !== null ? storeInternals.get(store) : undefined
+  const hasMatchingControlledSection =
+    store !== null &&
+    controlledSectionRecord !== null &&
+    controlledSectionRecord.store === store
+  const projectedControlledSectionId = hasMatchingControlledSection
+    ? controlledSectionRecord.value
+    : undefined
   const getProjectedSnapshot = useCallback(() => {
     if (store === null) return EMPTY_DRILLDOWN_SNAPSHOT
     const base = store.getSnapshot()
-    if (
-      internals === undefined ||
-      projectedControlledSectionId === NO_CONTROLLED_PROJECTION
-    ) {
+    if (internals === undefined || !hasMatchingControlledSection) {
       return base
     }
     return internals.projectSnapshot(base, projectedControlledSectionId)
-  }, [internals, projectedControlledSectionId, store])
+  }, [
+    hasMatchingControlledSection,
+    internals,
+    projectedControlledSectionId,
+    store,
+  ])
   return useCachedStoreSelector(
     store === null ? subscribeNoop : store.subscribe,
     getProjectedSnapshot,
@@ -1040,20 +1123,39 @@ export function DrilldownProvider({
     })
   }, [resolvedController, store])
 
+  const normalizedHasRootHeading = hasRootHeading ?? null
+  const controlledSectionValue =
+    useMemo<DrilldownControlledSectionContextValue>(
+      () => ({
+        store,
+        value: controlledSectionId,
+      }),
+      [controlledSectionId, store],
+    )
+  const rootHeadingValue = useMemo<DrilldownRootHeadingContextValue>(
+    () => ({
+      store,
+      value: normalizedHasRootHeading,
+    }),
+    [normalizedHasRootHeading, store],
+  )
+
   return (
-    <DrilldownStoreContext value={store}>
-      <DrilldownControlledSectionContext value={controlledSectionId}>
-        <DrilldownRootHeadingContext value={hasRootHeading ?? null}>
-          <DrilldownBuiltInShell
-            store={store}
-            controlledSectionId={controlledSectionId}
-            className={className}
-          >
-            {children}
-          </DrilldownBuiltInShell>
-        </DrilldownRootHeadingContext>
-      </DrilldownControlledSectionContext>
-    </DrilldownStoreContext>
+    <DrilldownHostContext value={null}>
+      <DrilldownStoreContext value={store}>
+        <DrilldownControlledSectionContext value={controlledSectionValue}>
+          <DrilldownRootHeadingContext value={rootHeadingValue}>
+            <DrilldownBuiltInShell
+              store={store}
+              controlledSectionId={controlledSectionId}
+              className={className}
+            >
+              {children}
+            </DrilldownBuiltInShell>
+          </DrilldownRootHeadingContext>
+        </DrilldownControlledSectionContext>
+      </DrilldownStoreContext>
+    </DrilldownHostContext>
   )
 }
 
@@ -1103,14 +1205,6 @@ export function useNestedDrawerFinalFocus({
 
   return userFinalFocus !== undefined ? userFinalFocus : defaultFinalFocus
 }
-
-const DEFAULT_BACK_ICON = (
-  <ChevronLeftIcon
-    aria-hidden="true"
-    data-icon="inline-start"
-    className="rtl:rotate-180"
-  />
-)
 
 const SUB_BACK_BUTTON_CLASS =
   "relative shrink-0 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
@@ -1164,7 +1258,13 @@ export function DrilldownSubHeader({
   ...props
 }: DrilldownSubHeaderProps) {
   const store = use(DrilldownStoreContext)
-  const providerHasRootHeading = use(DrilldownRootHeadingContext)
+  const rootHeadingRecord = use(DrilldownRootHeadingContext)
+  const providerHasRootHeading =
+    store !== null &&
+    rootHeadingRecord !== null &&
+    rootHeadingRecord.store === store
+      ? rootHeadingRecord.value
+      : null
   const internals = store !== null ? storeInternals.get(store) : undefined
   const getDetectedRootHeading = useCallback(
     () => internals?.getDetectedRootHeading() ?? null,
@@ -1178,7 +1278,11 @@ export function DrilldownSubHeader({
 
   const resolvedBackIcon =
     backIcon === undefined ? (
-      DEFAULT_BACK_ICON
+      <ChevronLeftIcon
+        aria-hidden="true"
+        data-icon="inline-start"
+        className="rtl:rotate-180"
+      />
     ) : backIcon === null || backIcon === false ? null : (
       <span aria-hidden="true" className="contents">
         {backIcon}

@@ -56,8 +56,8 @@ function RouterLink({ to, onNavigate, onClick, ...props }: RouterLinkProps) {
 }
 
 const THREE_WAY = {
-  base: { surface: "drawer", edge: "bottom" },
-  sm: { surface: "sheet", edge: "right" },
+  base: "drawer-bottom",
+  sm: "sheet-right",
   md: "dropdown",
 } as const
 
@@ -615,7 +615,7 @@ describe("ResponsiveBreadcrumb", () => {
       <main dir="rtl" className="p-8">
         <ResponsiveBreadcrumb
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
+            base: "drawer-bottom",
             md: "dropdown",
           }}
         >
@@ -892,12 +892,12 @@ describe("ResponsiveBreadcrumb", () => {
 
       const inlineResponsive = useLeftSheet
         ? {
-            base: { surface: "sheet" as const, edge: "left" as const },
+            base: "sheet-left" as const,
             md: "dropdown" as const,
           }
         : {
-            base: { surface: "drawer" as const, edge: "bottom" as const },
-            sm: { surface: "sheet" as const, edge: "right" as const },
+            base: "drawer-bottom" as const,
+            sm: "sheet-right" as const,
             md: "dropdown" as const,
           }
 

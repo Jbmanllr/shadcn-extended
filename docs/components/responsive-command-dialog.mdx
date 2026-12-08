@@ -242,11 +242,11 @@ export function ControlledPagesExample() {
 
 ### The `responsive` Prop & Resolution Cascade
 
-`ResponsiveCommandDialog` composes Tier 1 `ResponsiveDialog` and accepts `responsive` as either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"dialog" | "drawer" | "sheet"`:
+`ResponsiveCommandDialog` composes Tier 1 `ResponsiveDialog` and accepts `responsive` as either a **Breakpoint** shorthand or a per-**Breakpoint** map over `"dialog" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
 
 - **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable via `<ResponsiveProvider>`).
 - **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"dialog"` **Native Surface** at `md` and above.
-- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit `edge` resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
 ### Shortcuts, Sub-Pages & Input Capability Behavior
 

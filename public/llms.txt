@@ -159,7 +159,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (24 Items — 97 Registry Items · 30 Public UI Components · 7 Public Hooks · 30 Runnable Demos Total)
+## Tier 3 Registry Catalog (25 Items — 98 Registry Items · 30 Public UI Components · 7 Public Hooks · 30 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
@@ -196,6 +196,7 @@
 ### Internal Tier 3 Foundation
 
 - `bar-retraction-lock-context` (`registry:lib`): Zero-dependency leaf React context exporting BarRetractionLockContext, createBarRetractionLockController, useBarRetractionLock, and useBarRetractionLockContext to coordinate re-entrant Retraction Lock holds and 4-edge layout metadata (positionMethod, popupSide, orientation, insideNavigationLandmark) without coupling navigation bars to menus or overlays.
+- `nav-indicator-classes` (`registry:ui`): Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling shared by Navbar and ResponsiveNavigationMenu.
 
 ## Domain Glossary & Architecture Decisions
 

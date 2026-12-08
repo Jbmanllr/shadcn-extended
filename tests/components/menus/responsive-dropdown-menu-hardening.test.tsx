@@ -1,3 +1,4 @@
+import { StrictMode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -35,6 +36,9 @@ import {
   ResponsiveMenubarContent,
   ResponsiveMenubarItem,
   ResponsiveMenubarMenu,
+  ResponsiveMenubarSub,
+  ResponsiveMenubarSubContent,
+  ResponsiveMenubarSubTrigger,
   ResponsiveMenubarTrigger,
 } from "@/components/ui/responsive-menubar"
 import type { ResponsiveOverlayPrimitiveActions } from "@/components/ui/responsive-overlay"
@@ -402,6 +406,164 @@ describe("ResponsiveDropdownMenu & sibling menu hardening (browser)", () => {
       expect(errorSpy).not.toHaveBeenCalled()
     } finally {
       await mobileTriggerView.unmount()
+    }
+  })
+
+  it("preserves two-level Menubar Sheet drill-down and live Breakpoint Surface swap under React 19 StrictMode", async () => {
+    await page.viewport(700, 844)
+
+    // 1. Two-level ResponsiveMenubar Sheet drill-down (Root -> Menu -> Sub) under StrictMode
+    const menubarView = await render(
+      <StrictMode>
+        <ResponsiveMenubar responsive={{ base: "sheet" }} defaultOpen>
+          <ResponsiveMenubarMenu id="file-menu" title="File">
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+              <ResponsiveMenubarSub id="export-sub" title="Export">
+                <ResponsiveMenubarSubTrigger>
+                  Export
+                </ResponsiveMenubarSubTrigger>
+                <ResponsiveMenubarSubContent>
+                  <ResponsiveMenubarItem closeOnClick={false}>
+                    PDF Document
+                  </ResponsiveMenubarItem>
+                </ResponsiveMenubarSubContent>
+              </ResponsiveMenubarSub>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </StrictMode>,
+    )
+    try {
+      await expect
+        .element(page.getByRole("menuitem", { name: "File" }))
+        .toBeVisible()
+
+      // Level 1: Root -> File
+      await page.getByRole("menuitem", { name: "File" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Export" }))
+        .toBeVisible()
+      expect(
+        document.querySelector<HTMLElement>('[data-slot="drilldown"]')?.dataset
+          .depth,
+      ).toBe("1")
+
+      // Level 2: File -> Export
+      await page.getByRole("menuitem", { name: "Export" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "PDF Document" }))
+        .toBeVisible()
+      expect(
+        document.querySelector<HTMLElement>('[data-slot="drilldown"]')?.dataset
+          .depth,
+      ).toBe("2")
+
+      // Escape #1 pops Export -> File (depth 1) and returns focus to Export
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .element(page.getByRole("menuitem", { name: "Export" }))
+        .toBeVisible()
+      expect(
+        document.querySelector<HTMLElement>('[data-slot="drilldown"]')?.dataset
+          .depth,
+      ).toBe("1")
+      await expect
+        .poll(() => document.activeElement?.textContent?.trim())
+        .toBe("Export")
+
+      // Escape #2 pops File -> Root (depth 0) and returns focus to File
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .element(page.getByRole("menuitem", { name: "File" }))
+        .toBeVisible()
+      expect(
+        document.querySelector<HTMLElement>('[data-slot="drilldown"]')?.dataset
+          .depth,
+      ).toBe("0")
+      await expect
+        .poll(() => document.activeElement?.textContent?.trim())
+        .toBe("File")
+
+      // Escape #3 dismisses the Menubar Sheet cleanly
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => page.getByRole("menuitem", { name: "File" }).query())
+        .toBeNull()
+    } finally {
+      await menubarView.unmount()
+    }
+
+    // 2. Live Breakpoint Surface swap (Sheet -> Drawer -> Sheet) with open submenu under StrictMode
+    await page.viewport(700, 844)
+    const swapView = await render(
+      <StrictMode>
+        <ResponsiveDropdownMenu
+          responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+          defaultOpen
+        >
+          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+            Menu
+          </ResponsiveDropdownMenuTrigger>
+          <ResponsiveDropdownMenuContent>
+            <ResponsiveDropdownMenuItem>Rename</ResponsiveDropdownMenuItem>
+            <ResponsiveDropdownMenuSub id="swap-share" title="Share">
+              <ResponsiveDropdownMenuSubTrigger>
+                Share
+              </ResponsiveDropdownMenuSubTrigger>
+              <ResponsiveDropdownMenuSubContent>
+                <ResponsiveDropdownMenuItem closeOnClick={false}>
+                  Email Link
+                </ResponsiveDropdownMenuItem>
+              </ResponsiveDropdownMenuSubContent>
+            </ResponsiveDropdownMenuSub>
+          </ResponsiveDropdownMenuContent>
+        </ResponsiveDropdownMenu>
+      </StrictMode>,
+    )
+    try {
+      // Starts on Sheet (700px >= sm 640px): drill down into Share
+      await expect
+        .element(page.getByRole("menuitem", { name: "Share" }))
+        .toBeVisible()
+      await page.getByRole("menuitem", { name: "Share" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Email Link" }))
+        .toBeVisible()
+
+      // Swap to Drawer (390px < sm 640px): root stays open, submenu resets cleanly
+      await page.viewport(390, 844)
+      await nextFrames(3)
+      await expect
+        .element(page.getByRole("menuitem", { name: "Rename" }))
+        .toBeVisible()
+      expect(
+        document.querySelector('[data-slot="drawer-content"]'),
+      ).not.toBeNull()
+
+      // Open nested Drawer submenu after swap
+      await page.getByRole("menuitem", { name: "Share" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Email Link" }))
+        .toBeVisible()
+
+      // Swap back to Sheet (700px): passive host re-activates cleanly on demand
+      await page.viewport(700, 844)
+      await nextFrames(3)
+      await expect
+        .element(page.getByRole("menuitem", { name: "Rename" }))
+        .toBeVisible()
+      await page.getByRole("menuitem", { name: "Share" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Email Link" }))
+        .toBeVisible()
+      expect(
+        document.querySelector<HTMLElement>('[data-slot="drilldown"]')?.dataset
+          .depth,
+      ).toBe("1")
+    } finally {
+      await swapView.unmount()
     }
   })
 })

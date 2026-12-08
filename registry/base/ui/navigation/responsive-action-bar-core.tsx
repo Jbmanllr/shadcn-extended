@@ -100,13 +100,11 @@ const DEFAULT_OPENED_ANNOUNCEMENT = "Selection actions available"
 const DEFAULT_CLOSED_ANNOUNCEMENT = "Selection cleared"
 
 const DEFAULT_ACTION_BAR_RESPONSIVE: Readonly<{ readonly base: "bar" }> =
-  Object.freeze({ base: "bar" })
+  /*#__PURE__*/ Object.freeze({ base: "bar" })
 
 const DEFAULT_ACTION_BAR_MODAL: Readonly<
   Record<ResponsiveActionBarSurface, OverlayModalMode>
-> = Object.freeze({ bar: false, drawer: false, sheet: false })
-
-const DEFAULT_INPUT_RENDER = <Input />
+> = /*#__PURE__*/ Object.freeze({ bar: false, drawer: false, sheet: false })
 
 // Symmetrical >= 44x44px hit-area expansion on coarse pointers and Drawer/Sheet
 // without overriding stock buttonVariants height/width classes.
@@ -161,11 +159,13 @@ interface ResponsiveActionBarActionsValue {
   readonly announceSelectionCount: (message: string) => void
 }
 
-const ResponsiveActionBarOpenContext = createContext<boolean | null>(null)
+const ResponsiveActionBarOpenContext = /*#__PURE__*/ createContext<
+  boolean | null
+>(null)
 const ResponsiveActionBarConfigContext =
-  createContext<ResponsiveActionBarConfigValue | null>(null)
+  /*#__PURE__*/ createContext<ResponsiveActionBarConfigValue | null>(null)
 const ResponsiveActionBarActionsContext =
-  createContext<ResponsiveActionBarActionsValue | null>(null)
+  /*#__PURE__*/ createContext<ResponsiveActionBarActionsValue | null>(null)
 
 function useResponsiveActionBarOpen(): boolean {
   return useRequiredContext(
@@ -941,7 +941,7 @@ export function ResponsiveActionBarInput({
   const config = useResponsiveActionBarConfig()
   return (
     <ToolbarPrimitive.Input
-      render={render ?? DEFAULT_INPUT_RENDER}
+      render={render ?? <Input />}
       data-slot="responsive-action-bar-input"
       data-surface={config.surface}
       focusableWhenDisabled={focusableWhenDisabled}

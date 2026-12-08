@@ -14,8 +14,10 @@ import {
   buildDefaultResponsiveInput,
   CASCADE_PRESETS,
   compileCascadeInspection,
+  formatResponsiveProviderSnippet,
   INITIAL_CASCADE_CONFIG,
   ResolutionCascadePlayground,
+  type CascadeWorkbenchConfig,
 } from "../../src/playgrounds/resolution-cascade-playground"
 import routeConfig from "../../src/routes"
 import PlaygroundSlugPage, {
@@ -71,6 +73,90 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
     })
     expect(threeWayInspection.compiled.table.lg).toEqual({ surface: "dialog" })
     expect(threeWayInspection.compiled.transitions).toEqual(["sm", "lg"])
+  })
+
+  it("emits canonical hyphenated literals from buildDefaultResponsiveInput and formats idiomatic JSX provider snippets including empty-object formatting", () => {
+    const explicitEdgesConfig: CascadeWorkbenchConfig = {
+      ...INITIAL_CASCADE_CONFIG,
+      tiers: {
+        base: { surface: "drawer", edge: "top" },
+        sm: { surface: "sheet", edge: "left" },
+        md: { surface: "inherit", edge: "default" },
+        lg: { surface: "sheet", edge: "default" },
+        xl: { surface: "inherit", edge: "default" },
+        "2xl": { surface: "native", edge: "default" },
+      },
+      inputCapability: "coarse",
+    }
+
+    const built = buildDefaultResponsiveInput(explicitEdgesConfig)
+    expect(built).toEqual({
+      base: "drawer-top",
+      sm: "sheet-left",
+      lg: "sheet",
+      "2xl": "native",
+    })
+
+    const inspection = compileCascadeInspection(explicitEdgesConfig)
+    expect(
+      formatResponsiveProviderSnippet({
+        defaultResponsive: inspection.defaultResponsive,
+        defaultEdge: inspection.defaultEdge,
+        inputCapability: explicitEdgesConfig.inputCapability,
+      }),
+    ).toBe(
+      [
+        "<ResponsiveProvider",
+        '  defaultResponsive={{ base: "drawer-top", sm: "sheet-left", lg: "sheet", "2xl": "native" }}',
+        '  defaultEdge={{ drawer: "bottom", sheet: "right" }}',
+        '  inputCapability="coarse"',
+        "/>",
+      ].join("\n"),
+    )
+
+    // All-inherit produces an empty map formatted cleanly as defaultResponsive={{}}
+    const allInheritConfig: CascadeWorkbenchConfig = {
+      ...INITIAL_CASCADE_CONFIG,
+      tiers: {
+        base: { surface: "inherit", edge: "default" },
+        sm: { surface: "inherit", edge: "default" },
+        md: { surface: "inherit", edge: "default" },
+        lg: { surface: "inherit", edge: "default" },
+        xl: { surface: "inherit", edge: "default" },
+        "2xl": { surface: "inherit", edge: "default" },
+      },
+    }
+    expect(buildDefaultResponsiveInput(allInheritConfig)).toEqual({})
+    expect(
+      formatResponsiveProviderSnippet({
+        defaultResponsive: buildDefaultResponsiveInput(allInheritConfig),
+        defaultEdge: { drawer: "bottom", sheet: "right" },
+        inputCapability: "auto",
+      }),
+    ).toBe(
+      [
+        "<ResponsiveProvider",
+        "  defaultResponsive={{}}",
+        '  defaultEdge={{ drawer: "bottom", sheet: "right" }}',
+        "/>",
+      ].join("\n"),
+    )
+
+    // String breakpoint shorthand formats cleanly too
+    expect(
+      formatResponsiveProviderSnippet({
+        defaultResponsive: "md",
+        defaultEdge: { drawer: "top", sheet: "left" },
+        inputCapability: "auto",
+      }),
+    ).toBe(
+      [
+        "<ResponsiveProvider",
+        '  defaultResponsive="md"',
+        '  defaultEdge={{ drawer: "top", sheet: "left" }}',
+        "/>",
+      ].join("\n"),
+    )
   })
 
   it("renders ResolutionCascadePlayground cleanly without router context", () => {

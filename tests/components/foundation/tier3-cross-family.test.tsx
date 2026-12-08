@@ -64,7 +64,7 @@ function CrossFamilyCompositionFixture({
             open={alertOpen}
             onOpenChange={setAlertOpen}
             responsive={{
-              base: { surface: "drawer", edge: "bottom" },
+              base: "drawer-bottom",
               md: "alert-dialog",
             }}
           >

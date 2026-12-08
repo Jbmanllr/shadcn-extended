@@ -630,7 +630,7 @@ describe("ResponsiveFilters constraints and insets", () => {
         commitMode="immediate"
         defaultOpen
         listClassName="p-4"
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
       />,
     )
     const listSel = '[data-slot="responsive-filters-list"]'

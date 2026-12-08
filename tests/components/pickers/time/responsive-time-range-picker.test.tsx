@@ -650,7 +650,7 @@ describe("ResponsiveTimeRangePicker multi-trigger, tabs, list & overnight", () =
       return (
         <ResponsiveTimeRangePicker
           responsive={{
-            base: { surface: "drawer", edge: "right" },
+            base: "drawer-right",
             sm: "sheet",
             lg: "popover",
           }}

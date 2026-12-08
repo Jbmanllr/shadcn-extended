@@ -282,11 +282,11 @@ export function BoundedDeploymentFormExample() {
 
 ### 3-Surface Resolution Cascade
 
-`responsive` accepts a **Breakpoint** shorthand or a per-**Breakpoint** map over `"popover" | "drawer" | "sheet"`:
+`responsive` accepts a **Breakpoint** shorthand or a per-**Breakpoint** map over `"popover" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
 
 - **Omitted (`undefined`)**: inherits `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
 - **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (bottom **Drawer**) below `md` and `"popover"` **Native Surface** at `md+`.
-- **Mobile-first ascending Resolution Cascade**: unspecified higher **Breakpoints** inherit the nearest lower configured **Breakpoint**; switching **Surface** without an explicit `edge` resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
+- **Mobile-first ascending Resolution Cascade**: unspecified higher **Breakpoints** inherit the nearest lower configured **Breakpoint**; switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 - Configure overlay behavior declaratively with `modal`, `drawerProps`, and `sheetProps`. Detached `handle` is intentionally omitted in v1 — relay `triggerId`, `open`, and `actionsRef` instead. For inline embedded panels without responsive/tab runtimes, use [DateTimePicker](/docs/components/date-time-picker) (`DateTimePickerPanel`).
 
 ### `ResponsiveDateTimePickerTabs` & Pure-CSS `0 px` Stability

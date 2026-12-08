@@ -16,7 +16,6 @@ import {
   type RefObject,
 } from "react"
 import { createPortal } from "react-dom"
-import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { mergeProps } from "@base-ui/react/merge-props"
 import type { BaseUIEvent, HTMLProps } from "@base-ui/react/types"
@@ -26,28 +25,23 @@ import { ChevronRightIcon } from "lucide-react"
 import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
 import {
   DrilldownSubHeader,
+  createDrilldownHostAdapter,
   useDrilldownSelector,
   useNestedDrawerFinalFocus,
+  useOptionalDrilldownHost,
   useOptionalDrilldownStore,
-  type DrilldownController,
   type DrilldownSnapshot,
 } from "@/components/ui/responsive-drilldown"
 import {
-  ResponsiveAdaptedOverlayRoot,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
-  ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useOverlayShowCloseButton,
-  type DrawerSnapPointsConfig,
-  type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayContextValue,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
-  type ResponsiveSheetOptions,
   type SyntheticOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { isEditableEventTarget, isRtlElement } from "@/lib/dom-utils"
@@ -56,9 +50,7 @@ import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   resolveSurfaceEdge,
   toDrawerSwipeDirection,
-  type DrawerSwipeDirection,
   type EdgeDirection,
-  type OverlayModalMode,
 } from "@/lib/responsive-engine"
 import { NOOP } from "@/lib/runtime-primitives"
 import {
@@ -77,10 +69,6 @@ import {
   useActionSheetRovingTabIndex,
 } from "@/components/ui/responsive-action-sheet-items"
 
-const CHEVRON_RIGHT_ICON = (
-  <ChevronRightIcon aria-hidden="true" className="ms-auto rtl:rotate-180" />
-)
-
 export {
   useMenuAdaptedOpenChangeHandlers,
   type UseMenuAdaptedOpenChangeHandlersOptions,
@@ -95,6 +83,8 @@ export {
   useResponsiveMenuDisabled,
   type ResponsiveMenuProviderProps,
   ResponsiveMenuProvider,
+  type ResponsiveAdaptedMenuRootProps,
+  ResponsiveAdaptedMenuRoot,
 } from "@/components/ui/responsive-action-sheet-core"
 export {
   ActionSheetRovingContext,
@@ -143,138 +133,16 @@ export {
   ActionSheetClose,
 } from "@/components/ui/responsive-action-sheet-content"
 
-export interface ResponsiveAdaptedMenuRootProps<
-  S extends string = string,
-  Payload = unknown,
-> {
-  readonly overlayContextValue: ResponsiveOverlayContextValue<S, Payload>
-  readonly surface: S
-  readonly edge?: EdgeDirection | undefined
-  readonly open: boolean
-  readonly isOpenControlled?: boolean | undefined
-  readonly modal?: OverlayModalMode | undefined
-  readonly swipeDirection?: DrawerSwipeDirection | undefined
-  readonly loopFocus?: boolean | undefined
-  readonly closeParentOnEsc?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly closeAll?: (() => boolean | void) | undefined
-  readonly drilldownController: DrilldownController
-  readonly drawerProps?: ResponsiveDrawerOptions | undefined
-  readonly sheetProps?: ResponsiveSheetOptions | undefined
-  readonly onDrawerOpenChange?:
-    | ((
-        open: boolean,
-        eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
-      ) => void)
-    | undefined
-  readonly onSheetOpenChange?:
-    | ((
-        open: boolean,
-        eventDetails: DialogPrimitive.Root.ChangeEventDetails,
-      ) => void)
-    | undefined
-  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
-  readonly actionsRef?:
-    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
-  readonly drawerHandle?: DrawerPrimitive.Handle<Payload> | undefined
-  readonly sheetHandle?: DialogPrimitive.Handle<Payload> | undefined
-  readonly triggerId?: string | null | undefined
-  readonly defaultTriggerId?: string | null | undefined
-  readonly snapPointsProps?: DrawerSnapPointsConfig | undefined
-  readonly children?: ReactNode | undefined
-}
-
-/**
- * Shared menu root wiring `<ResponsiveOverlayProvider>`, `<ResponsiveMenuProvider>`
- * (including `disabled` -> `ResponsiveMenuDisabledContext` and `drilldownController`
- * bridging), and `<ResponsiveAdaptedOverlayRoot>` when `surface` is `"drawer"` or
- * `"sheet"`. On a Native Surface, renders `children` directly inside the providers.
- */
-export function ResponsiveAdaptedMenuRoot<
-  S extends string = string,
-  Payload = unknown,
->({
-  overlayContextValue,
-  surface,
-  edge,
-  open,
-  isOpenControlled,
-  modal,
-  swipeDirection,
-  loopFocus,
-  closeParentOnEsc,
-  disabled,
-  closeAll,
-  drilldownController,
-  drawerProps,
-  sheetProps,
-  onDrawerOpenChange,
-  onSheetOpenChange,
-  onOpenChangeComplete,
-  actionsRef,
-  drawerHandle,
-  sheetHandle,
-  triggerId,
-  defaultTriggerId,
-  snapPointsProps,
-  children,
-}: ResponsiveAdaptedMenuRootProps<S, Payload>) {
-  const adaptedSurface: "drawer" | "sheet" | null =
-    surface === "drawer" ? "drawer" : surface === "sheet" ? "sheet" : null
-
-  return (
-    <ResponsiveOverlayProvider value={overlayContextValue}>
-      <ResponsiveMenuProvider
-        surface={surface}
-        edge={adaptedSurface !== null ? edge : undefined}
-        open={open}
-        isOpenControlled={isOpenControlled}
-        loopFocus={loopFocus}
-        closeParentOnEsc={closeParentOnEsc}
-        disabled={disabled}
-        closeAll={closeAll}
-        drilldownController={drilldownController}
-      >
-        {adaptedSurface !== null ? (
-          <ResponsiveAdaptedOverlayRoot
-            surface={adaptedSurface}
-            open={open}
-            modal={modal}
-            swipeDirection={
-              adaptedSurface === "drawer" ? swipeDirection : undefined
-            }
-            showSwipeHandle={drawerProps?.showSwipeHandle}
-            drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
-            sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-            onDrawerOpenChange={onDrawerOpenChange}
-            onSheetOpenChange={onSheetOpenChange}
-            onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={actionsRef}
-            drawerHandle={drawerHandle}
-            sheetHandle={sheetHandle}
-            triggerId={triggerId}
-            defaultTriggerId={defaultTriggerId}
-            snapPointsProps={snapPointsProps}
-          >
-            {children}
-          </ResponsiveAdaptedOverlayRoot>
-        ) : (
-          children
-        )}
-      </ResponsiveMenuProvider>
-    </ResponsiveOverlayProvider>
-  )
-}
-
 interface ActionSheetSubDrilldownSlice {
   readonly inPath: boolean
   readonly isActive: boolean
 }
 
-const EMPTY_SUB_DRILLDOWN_SLICE: ActionSheetSubDrilldownSlice = Object.freeze({
-  inPath: false,
-  isActive: false,
-})
+const EMPTY_SUB_DRILLDOWN_SLICE: ActionSheetSubDrilldownSlice =
+  /*#__PURE__*/ Object.freeze({
+    inPath: false,
+    isActive: false,
+  })
 
 function areSubDrilldownSlicesEqual(
   a: ActionSheetSubDrilldownSlice,
@@ -289,7 +157,7 @@ interface ActionSheetSubContentDrilldownSlice {
 }
 
 const EMPTY_SUB_CONTENT_DRILLDOWN_SLICE: ActionSheetSubContentDrilldownSlice =
-  Object.freeze({
+  /*#__PURE__*/ Object.freeze({
     slotElement: null,
     entryTitle: "",
   })
@@ -346,12 +214,11 @@ interface ActionSheetSubMetaValue {
 }
 
 const ActionSheetSubStateContext =
-  createContext<ActionSheetSubStateValue | null>(null)
+  /*#__PURE__*/ createContext<ActionSheetSubStateValue | null>(null)
 const ActionSheetSubActionsContext =
-  createContext<ActionSheetSubActionsValue | null>(null)
-const ActionSheetSubMetaContext = createContext<ActionSheetSubMetaValue | null>(
-  null,
-)
+  /*#__PURE__*/ createContext<ActionSheetSubActionsValue | null>(null)
+const ActionSheetSubMetaContext =
+  /*#__PURE__*/ createContext<ActionSheetSubMetaValue | null>(null)
 
 function useActionSheetSubState(): ActionSheetSubStateValue {
   return useRequiredContext(
@@ -410,6 +277,7 @@ export function ActionSheetSub({
   const defaultEdge = useResponsiveDefaultEdge()
   const menuContext = useOptionalResponsiveMenuStable()
   const drilldownStore = useOptionalDrilldownStore()
+  const drilldownHost = useOptionalDrilldownHost()
   const generatedId = useId()
   const subId = idProp ?? generatedId
   const resolvedCloseParentOnEsc =
@@ -417,7 +285,8 @@ export function ActionSheetSub({
 
   const resolvedSurface: "drawer" | "sheet" =
     menuContext?.state.surface === "sheet" ||
-    (menuContext === null && drilldownStore !== null)
+    (menuContext === null &&
+      (drilldownStore !== null || drilldownHost !== null))
       ? "sheet"
       : "drawer"
   const resolvedEdge = resolveSurfaceEdge(
@@ -567,6 +436,15 @@ export function ActionSheetSub({
     return triggerElementRef.current?.textContent?.trim() ?? ""
   }, [])
 
+  // Lazily activate the passive Sheet drill-down host (and restore mounted
+  // state, root/slot refs, and controller binding on StrictMode remounts)
+  // before defaultOpen / controlled open push effects run.
+  useIsomorphicLayoutEffect(() => {
+    if (resolvedSurface === "sheet" && drilldownHost !== null) {
+      drilldownHost.ensureStore(createDrilldownHostAdapter)
+    }
+  }, [drilldownHost, resolvedSurface])
+
   // Unmount cleanup on Sheet: remove subId from drilldown path so unmounting
   // an open submenu never strands the Sheet on a blank hidden root panel.
   useIsomorphicLayoutEffect(() => {
@@ -696,7 +574,10 @@ export function ActionSheetSub({
           typeof titleRef.current === "string" && titleRef.current.length > 0
             ? titleRef.current
             : capturedLabel
-        drilldownPush?.({
+        const targetPush =
+          drilldownPush ??
+          drilldownHost?.ensureStore(createDrilldownHostAdapter).actions.push
+        targetPush?.({
           id: subId,
           title: entryTitle,
           triggerElement,
@@ -725,6 +606,7 @@ export function ActionSheetSub({
     },
     [
       disabled,
+      drilldownHost,
       drilldownPush,
       handleDrawerOpenChange,
       isControlled,
@@ -1132,7 +1014,10 @@ export function ActionSheetSubTrigger({
             rowRestProps={props}
           >
             {children}
-            {CHEVRON_RIGHT_ICON}
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="ms-auto rtl:rotate-180"
+            />
           </ActionSheetDrawerSubTriggerRow>
         )}
       />
@@ -1169,7 +1054,7 @@ export function ActionSheetSubTrigger({
       restProps={props}
     >
       {children}
-      {CHEVRON_RIGHT_ICON}
+      <ChevronRightIcon aria-hidden="true" className="ms-auto rtl:rotate-180" />
     </ActionSheetRow>
   )
 }

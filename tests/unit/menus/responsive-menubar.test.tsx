@@ -109,7 +109,7 @@ describe("ResponsiveMenubar SSR", () => {
   it("renders drawer, sheet, and menubar deterministically across ResponsiveProvider ssrBreakpoint overrides", () => {
     const responsive = {
       base: "drawer",
-      sm: { surface: "sheet", edge: "left" },
+      sm: "sheet-left",
       lg: "menubar",
     } as const
 

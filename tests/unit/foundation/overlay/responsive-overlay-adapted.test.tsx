@@ -628,7 +628,7 @@ describe("Wave 2A shared overlay DRY helpers", () => {
 
     function ParentSheet({ children }: { readonly children: ReactNode }) {
       const controller = useResponsiveOverlayController<DialogSurface>({
-        responsive: { base: { surface: "sheet", edge: "left" } },
+        responsive: { base: "sheet-left" },
         nativeSurface: "dialog",
         defaultModal: true,
       })
@@ -750,7 +750,7 @@ describe("Wave 2A shared overlay DRY helpers", () => {
     function AdaptedControllerRootProbe() {
       const { controller, drawerHandle, sheetHandle } =
         useUnanchoredOverlayController<"sheet" | "drawer">({
-          responsive: { base: { surface: "drawer", edge: "left" } },
+          responsive: { base: "drawer-left" },
           nativeSurface: "sheet",
           defaultModal: true,
         })

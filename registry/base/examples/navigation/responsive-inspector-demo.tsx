@@ -56,7 +56,7 @@ const SURFACE_LABELS: Readonly<Record<ResponsiveInspectorSurface, string>> = {
 }
 
 const SHEET_SURFACE_RESPONSIVE = {
-  base: { surface: "sheet", edge: "right" },
+  base: "sheet-right",
 } as const
 
 const INITIAL_NODES: readonly [WorkspaceNode, ...WorkspaceNode[]] = [

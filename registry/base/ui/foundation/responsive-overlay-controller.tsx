@@ -320,6 +320,8 @@ export interface UseResponsiveOverlayControllerOptions<
 > {
   readonly responsive?: ResponsiveInput<S, TBreakpoint> | undefined
   readonly nativeSurface: S
+  /** Overrides `defaultEdge.drawer` for bare `"drawer"` and fallback resolutions while preserving explicit `"drawer-<edge>"` overrides. */
+  readonly defaultDrawerEdge?: EdgeDirection | undefined
   readonly transformResolved?:
     | ((
         stage1: ResolvedSurfaceVariant<S | "drawer" | "sheet">,
@@ -409,6 +411,7 @@ export function useResponsiveOverlayController<
 export function useResponsiveOverlayController({
   responsive,
   nativeSurface,
+  defaultDrawerEdge,
   transformResolved,
   extraSnapSurfaces,
   open: openProp,
@@ -440,7 +443,12 @@ export function useResponsiveOverlayController({
   string
 > {
   const breakpointConfig = useResponsiveBreakpointConfig()
-  const defaultEdge = useResponsiveDefaultEdge()
+  const contextDefaultEdge = useResponsiveDefaultEdge()
+  const defaultEdge =
+    defaultDrawerEdge !== undefined &&
+    defaultDrawerEdge !== contextDefaultEdge.drawer
+      ? { drawer: defaultDrawerEdge, sheet: contextDefaultEdge.sheet }
+      : contextDefaultEdge
   const defaultResponsive =
     responsive === undefined
       ? use(ResponsiveDefaultResponsiveContext)

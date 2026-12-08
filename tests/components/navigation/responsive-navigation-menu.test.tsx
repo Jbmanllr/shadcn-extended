@@ -483,7 +483,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       <main>
         <ResponsiveNavigationMenuDrilldown
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
+            base: "drawer-bottom",
             md: "navigation-menu",
           }}
         >
@@ -648,7 +648,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       <main>
         <ResponsiveNavigationMenuDrilldown
           responsive={{
-            base: { surface: "drawer", edge: "left" },
+            base: "drawer-left",
             md: "navigation-menu",
           }}
         >

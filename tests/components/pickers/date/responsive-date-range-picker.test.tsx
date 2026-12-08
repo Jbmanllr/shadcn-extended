@@ -725,7 +725,7 @@ describe("ResponsiveDateRangePicker", () => {
     const lateralView = await render(
       <ResponsiveDateRangePicker
         responsive={{
-          base: { surface: "drawer", edge: "right" },
+          base: "drawer-right",
           lg: "popover",
         }}
         defaultOpen
@@ -887,8 +887,8 @@ describe("ResponsiveDateRangePicker", () => {
     const view = await render(
       <ResponsiveDateRangePicker
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "sheet", edge: "bottom" },
+          base: "drawer-bottom",
+          md: "sheet-bottom",
           lg: "popover",
         }}
         defaultOpen

@@ -54,8 +54,8 @@ describe("ResponsiveSheet SSR and type contracts", () => {
     const html = renderToString(
       <ResponsiveSheet
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "drawer", edge: "right" },
+          base: "drawer-bottom",
+          md: "drawer-right",
         }}
       >
         <ResponsiveSheetTrigger>Open drawer</ResponsiveSheetTrigger>
@@ -167,8 +167,8 @@ describe("ResponsiveSheet SSR and type contracts", () => {
 
   it("enforces 2-way surface union, omits side from Content, and narrows harmonized showCloseButton to sheet | drawer", () => {
     const validResponsive: ResponsiveSheetProps["responsive"] = {
-      base: { surface: "drawer", edge: "bottom" },
-      md: { surface: "sheet", edge: "left" },
+      base: "drawer-bottom",
+      md: "sheet-left",
     }
     expect(validResponsive).toBeDefined()
 

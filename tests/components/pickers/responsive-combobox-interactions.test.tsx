@@ -981,7 +981,7 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
         itemToStringValue={(item) => item.id}
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
+          base: "drawer-bottom",
           sm: "sheet",
         }}
       >
@@ -1064,7 +1064,7 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
         itemToStringLabel={(item) => item.name}
         itemToStringValue={(item) => item.id}
         defaultOpen
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
       >
         <ResponsiveComboboxTrigger render={<Button variant="outline" />}>
           <ResponsiveComboboxValue placeholder="Pick framework" />

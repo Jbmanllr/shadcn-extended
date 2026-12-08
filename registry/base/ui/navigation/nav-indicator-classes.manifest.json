@@ -1,0 +1,21 @@
+{
+  "name": "nav-indicator-classes",
+  "type": "registry:ui",
+  "title": "Nav Indicator Classes",
+  "description": "Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling shared by Navbar and ResponsiveNavigationMenu.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/base/ui/navigation/nav-indicator-classes.ts",
+      "type": "registry:ui",
+      "target": "@ui/nav-indicator-classes.ts"
+    }
+  ],
+  "categories": ["responsive", "navigation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal zero-dependency Tailwind v4 class constants (`NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_ELEMENT_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `NAV_INDICATOR_REST_ACTIVE_RESET_CLASS`) shared by `Navbar` and `ResponsiveNavigationMenu`.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

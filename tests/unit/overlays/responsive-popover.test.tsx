@@ -81,7 +81,7 @@ describe("ResponsivePopover SSR", () => {
   it("renders drawer, sheet, and popover deterministically across ResponsiveProvider ssrBreakpoint overrides", () => {
     const responsive = {
       base: "drawer",
-      sm: { surface: "sheet", edge: "left" },
+      sm: "sheet-left",
       lg: "popover",
     } as const
 

@@ -8,6 +8,7 @@ import {
   serializeRegistry,
 } from "./build-registry.mjs"
 import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
+import { validateCoreTargetAgnosticPurity } from "./lib/core-purity-invariants.mjs"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
   isOverlayShellTagName,
@@ -59,6 +60,7 @@ export {
   ADR_0012_BAR_INDICATOR_FILES,
   isOverlayShellTagName,
   validateBarAndIndicatorCssInvariants,
+  validateCoreTargetAgnosticPurity,
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
@@ -539,6 +541,19 @@ export function validateManifestItemMetadata(item, relManifest) {
   return errors
 }
 
+export function collectFoundationUiNames(
+  foundationUiDir = path.join(registryBaseDir, "ui", "foundation"),
+) {
+  const names = new Set()
+  for (const filePath of walkFiles(foundationUiDir)) {
+    const baseName = path.basename(filePath)
+    if (SOURCE_EXTENSIONS_RE.test(baseName)) {
+      names.add(stripSourceExtension(baseName))
+    }
+  }
+  return names
+}
+
 export function validateManifestFilesCoverage(
   manifestEntries,
   registryFiles,
@@ -550,9 +565,13 @@ export function validateManifestFilesCoverage(
   )
   const claimedSourcePaths = new Set()
 
-  for (const { fullPath } of manifestEntries) {
+  for (const entry of manifestEntries) {
+    const { fullPath } = entry
     const relManifest = toPosixPath(path.relative(scanRootDir, fullPath))
-    const item = JSON.parse(fs.readFileSync(fullPath, "utf8"))
+    const item =
+      entry.item !== undefined
+        ? entry.item
+        : JSON.parse(fs.readFileSync(fullPath, "utf8"))
     let hasExampleFile = false
     for (const file of item.files ?? []) {
       if (typeof file.path !== "string") {
@@ -719,7 +738,12 @@ function detectInternalDependencyCycles(internalDepsGraph) {
 
 export function validateManifestDependencySync(
   items,
-  { rootDir: scanRootDir = rootDir, stockUiNames = new Set() } = {},
+  {
+    rootDir: scanRootDir = rootDir,
+    stockUiNames = new Set(),
+    parsedSourceByRelPath,
+    specifiersByRelPath,
+  } = {},
 ) {
   const errors = []
   const itemByName = new Map()
@@ -839,18 +863,29 @@ export function validateManifestDependencySync(
       if (typeof file?.path !== "string") {
         continue
       }
-      let content = file.content
-      if (typeof content !== "string") {
-        const fullPath = path.join(scanRootDir, file.path)
-        if (!fs.existsSync(fullPath)) {
-          continue
-        }
-        content = fs.readFileSync(fullPath, "utf8")
-      }
-
       const filePosix = toPosixPath(file.path)
       const isExampleFile = filePosix.startsWith("registry/base/examples/")
-      const specifiers = extractImportSpecifiers(content, file.path)
+      let specifiers
+      if (typeof file.content === "string") {
+        specifiers = extractImportSpecifiers(file.content, file.path)
+      } else {
+        const cachedSpecifiers = specifiersByRelPath?.get(filePosix)
+        if (cachedSpecifiers !== undefined) {
+          specifiers = cachedSpecifiers
+        } else {
+          const parsedSource = parsedSourceByRelPath?.get(filePosix)
+          if (parsedSource !== undefined) {
+            specifiers = extractImportSpecifiers(parsedSource, file.path)
+          } else {
+            const fullPath = path.join(scanRootDir, file.path)
+            if (!fs.existsSync(fullPath)) {
+              continue
+            }
+            const content = fs.readFileSync(fullPath, "utf8")
+            specifiers = extractImportSpecifiers(content, file.path)
+          }
+        }
+      }
       for (const spec of specifiers) {
         if (spec.startsWith("@/")) {
           const normalized = stripSourceExtension(spec)
@@ -950,7 +985,7 @@ export function validateManifestDependencySync(
   return errors
 }
 
-function main() {
+export function runRegistryInvariants() {
   const errors = []
 
   errors.push(...validateWorkspaceManifests(rootDir))
@@ -994,21 +1029,15 @@ function main() {
     }
   }
 
-  const foundationUiDir = path.join(registryBaseDir, "ui", "foundation")
-  const foundationUiNames = new Set()
-  if (fs.existsSync(foundationUiDir)) {
-    for (const entry of fs.readdirSync(foundationUiDir, {
-      withFileTypes: true,
-    })) {
-      if (entry.isFile() && SOURCE_EXTENSIONS_RE.test(entry.name)) {
-        foundationUiNames.add(stripSourceExtension(entry.name))
-      }
-    }
-  }
+  const foundationUiNames = collectFoundationUiNames(
+    path.join(registryBaseDir, "ui", "foundation"),
+  )
 
   const registryFiles = walkFiles(registryBaseDir)
   const rscSourceEntries = []
   const registrySourceByRelPath = new Map()
+  const parsedSourceByRelPath = new Map()
+  const specifiersByRelPath = new Map()
   for (const filePath of registryFiles) {
     const relPath = toPosixPath(path.relative(rootDir, filePath))
     const baseName = path.basename(filePath)
@@ -1027,12 +1056,14 @@ function main() {
       const content = fs.readFileSync(filePath, "utf8")
       registrySourceByRelPath.set(relPath, content)
       const parsedSource = parseWithParents(content, relPath)
+      parsedSourceByRelPath.set(relPath, parsedSource)
       rscSourceEntries.push({
         relPath,
         source: content,
         parsedSourceFile: parsedSource,
       })
       const specifiers = extractImportSpecifiers(parsedSource)
+      specifiersByRelPath.set(relPath, specifiers)
       for (const spec of specifiers) {
         const importError = validateImportSpecifier(spec, relPath)
         if (importError !== null) {
@@ -1049,6 +1080,9 @@ function main() {
 
       errors.push(
         ...validateTimePackageSubpathIsolation(content, relPath, parsedSource),
+      )
+      errors.push(
+        ...validateCoreTargetAgnosticPurity(content, relPath, parsedSource),
       )
       errors.push(
         ...validateStockFirstZeroRestyle(content, relPath, parsedSource),
@@ -1138,10 +1172,15 @@ function main() {
 
   const loadedManifestEntries = []
   const loadedManifestByRelPath = new Map()
-  for (const { fullPath } of manifestEntries) {
+  for (const { category, fullPath } of manifestEntries) {
     const relManifest = toPosixPath(path.relative(rootDir, fullPath))
     const item = JSON.parse(fs.readFileSync(fullPath, "utf8"))
-    loadedManifestEntries.push({ relPath: relManifest, item })
+    loadedManifestEntries.push({
+      category,
+      fullPath,
+      relPath: relManifest,
+      item,
+    })
     loadedManifestByRelPath.set(relManifest, item)
 
     if (item.type === "registry:example") {
@@ -1222,12 +1261,24 @@ function main() {
         responsiveOverlaySource,
         responsiveDialogSource,
         indexCssSource,
+        {
+          parsedOverlaySource: parsedSourceByRelPath.get(
+            "registry/base/ui/foundation/responsive-overlay.tsx",
+          ),
+          parsedDialogSource: parsedSourceByRelPath.get(
+            "registry/base/ui/overlays/responsive-dialog.tsx",
+          ),
+        },
       ),
     )
   }
 
   errors.push(
-    ...validateManifestFilesCoverage(manifestEntries, registryFiles, rootDir),
+    ...validateManifestFilesCoverage(
+      loadedManifestEntries,
+      registryFiles,
+      rootDir,
+    ),
   )
   errors.push(...validateManifestDepSpecifierConsistency(loadedManifestEntries))
   if (typeof indexCssSource === "string") {
@@ -1236,7 +1287,9 @@ function main() {
     )
   }
 
-  const assembledRegistry = assembleRegistryObject()
+  const assembledRegistry = assembleRegistryObject({
+    manifestEntries: loadedManifestEntries,
+  })
   const itemByName = new Map(
     assembledRegistry.items.map((item) => [item.name, item]),
   )
@@ -1307,12 +1360,16 @@ function main() {
     ...validateManifestDependencySync(assembledRegistry.items, {
       rootDir,
       stockUiNames,
+      parsedSourceByRelPath,
+      specifiersByRelPath,
     }),
   )
   errors.push(
     ...validateCapabilityIsolation(itemByName, {
       rootDir,
       strictRuleKeys: true,
+      parsedSourceByRelPath,
+      specifiersByRelPath,
     }),
   )
 
@@ -1330,6 +1387,15 @@ function main() {
     }
   }
 
+  return {
+    errors,
+    manifestCount: manifestEntries.length,
+  }
+}
+
+function main() {
+  const { errors, manifestCount } = runRegistryInvariants()
+
   if (errors.length > 0) {
     console.error("Registry invariant check failed:\n")
     for (const err of errors) {
@@ -1339,7 +1405,7 @@ function main() {
   }
 
   console.log(
-    `Registry invariants passed (${manifestEntries.length} item manifest(s) verified).`,
+    `Registry invariants passed (${manifestCount} item manifest(s) verified).`,
   )
 }
 

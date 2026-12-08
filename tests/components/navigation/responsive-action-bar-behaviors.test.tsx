@@ -669,7 +669,7 @@ describe("ResponsiveActionBar behaviors", () => {
           <ResponsiveActionBarContent>
             <ResponsiveActionBarOverflow
               actionsRef={sheetActionsRef}
-              responsive={{ base: { surface: "sheet", edge: "right" } }}
+              responsive={{ base: "sheet-right" }}
             >
               <ResponsiveActionBarOverflowTrigger />
               <ResponsiveActionBarOverflowContent>
@@ -747,10 +747,7 @@ describe("ResponsiveActionBar behaviors", () => {
     await page.viewport(390, 844)
     const drawerView = await render(
       <main>
-        <ResponsiveActionBar
-          open
-          responsive={{ base: { surface: "drawer", edge: "bottom" } }}
-        >
+        <ResponsiveActionBar open responsive={{ base: "drawer-bottom" }}>
           <ResponsiveActionBarContent
             render={(props) => (
               <div
@@ -816,10 +813,7 @@ describe("ResponsiveActionBar behaviors", () => {
     // 3. "sheet" Content, Title, Description, and OverflowContent render
     const sheetView = await render(
       <main>
-        <ResponsiveActionBar
-          open
-          responsive={{ base: { surface: "sheet", edge: "bottom" } }}
-        >
+        <ResponsiveActionBar open responsive={{ base: "sheet-bottom" }}>
           <ResponsiveActionBarContent
             render={
               <div
@@ -838,9 +832,7 @@ describe("ResponsiveActionBar behaviors", () => {
             >
               Sheet description
             </ResponsiveActionBarDescription>
-            <ResponsiveActionBarOverflow
-              responsive={{ base: { surface: "sheet", edge: "right" } }}
-            >
+            <ResponsiveActionBarOverflow responsive={{ base: "sheet-right" }}>
               <ResponsiveActionBarOverflowTrigger />
               <ResponsiveActionBarOverflowContent
                 render={(props) => (
@@ -1099,7 +1091,7 @@ describe("ResponsiveActionBar behaviors", () => {
       const edge = surface === "drawer" ? "bottom" : "right"
       const renderSurface = (tick: number) => (
         <main data-tick={tick}>
-          <ResponsiveActionBar open responsive={{ base: { surface, edge } }}>
+          <ResponsiveActionBar open responsive={{ base: `${surface}-${edge}` }}>
             <ResponsiveActionBarContent showCloseButton={surface === "sheet"}>
               <WrappedActionBarHeader
                 title={title}
@@ -1307,7 +1299,7 @@ describe("ResponsiveActionBar behaviors", () => {
             <ResponsiveActionBarContent>
               <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
               <ResponsiveActionBarOverflow
-                responsive={{ base: { surface: "sheet", edge: "right" } }}
+                responsive={{ base: "sheet-right" }}
                 open={overflowOpen}
                 onOpenChange={(next) => {
                   overflowOpenChanges.push(next)

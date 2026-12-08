@@ -106,24 +106,28 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     expect(getDefaultBarItemDisplay("right", "expanded")).toBe("icon-label")
 
     expect(getBarTrackSize("top", undefined, undefined)).toBe(
-      "calc(var(--spacing) * 14)",
+      "calc(var(--spacing, 0.25rem) * 14)",
     )
     expect(getBarTrackSize("bottom", "sm", undefined)).toBe(
-      "calc(var(--spacing) * 12)",
+      "calc(var(--spacing, 0.25rem) * 12)",
     )
     expect(getBarTrackSize("left", undefined, "icon")).toBe(
-      "calc(var(--spacing) * 16)",
+      "calc(var(--spacing, 0.25rem) * 16)",
     )
     expect(getBarTrackSize("left", undefined, "collapsed")).toBe(
-      "calc(var(--spacing) * 20)",
+      "calc(var(--spacing, 0.25rem) * 20)",
     )
     expect(getBarTrackSize("right", undefined, "expanded")).toBe(
-      "calc(var(--spacing) * 60)",
+      "calc(var(--spacing, 0.25rem) * 60)",
     )
 
     expect(getBarEdgeOffsetValue("none")).toBe("0px")
-    expect(getBarEdgeOffsetValue("sm")).toBe("calc(var(--spacing) * 2)")
-    expect(getBarEdgeOffsetValue("md")).toBe("calc(var(--spacing) * 3)")
+    expect(getBarEdgeOffsetValue("sm")).toBe(
+      "calc(var(--spacing, 0.25rem) * 2)",
+    )
+    expect(getBarEdgeOffsetValue("md")).toBe(
+      "calc(var(--spacing, 0.25rem) * 3)",
+    )
 
     expect(resolveBarSafeArea(undefined, true)).toEqual({
       top: true,
@@ -660,7 +664,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
         safeArea: true,
       }),
     ).toBe(
-      "calc(var(--spacing) * 14 + max(calc(var(--spacing) * 3), env(safe-area-inset-bottom, 0px)))",
+      "calc(var(--spacing, 0.25rem) * 14 + max(calc(var(--spacing, 0.25rem) * 3), env(safe-area-inset-bottom, 0px)))",
     )
 
     expect(
@@ -674,7 +678,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
         safeArea: true,
       }),
     ).toBe(
-      "calc(var(--spacing) * 14 + max(calc(var(--spacing) * 2), env(safe-area-inset-top, 0px)))",
+      "calc(var(--spacing, 0.25rem) * 14 + max(calc(var(--spacing, 0.25rem) * 2), env(safe-area-inset-top, 0px)))",
     )
 
     expect(
@@ -688,7 +692,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
         safeArea: true,
       }),
     ).toBe(
-      "calc(var(--navbar-rail-icon-width, calc(var(--spacing) * 16)) + max(calc(var(--spacing) * 2), env(safe-area-inset-left, 0px)))",
+      "calc(var(--navbar-rail-icon-width, calc(var(--spacing, 0.25rem) * 16)) + max(calc(var(--spacing, 0.25rem) * 2), env(safe-area-inset-left, 0px)))",
     )
 
     // Non-safeArea pill retains edgeOffset directly; non-pill safeArea retains env() directly
@@ -702,7 +706,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
         maxScrollEdgeOffset: "md",
         safeArea: false,
       }),
-    ).toBe("calc(var(--spacing) * 14 + var(--spacing) * 3)")
+    ).toBe("calc(var(--spacing, 0.25rem) * 14 + var(--spacing, 0.25rem) * 3)")
 
     expect(
       getBarEdgeOffsetToken({
@@ -714,7 +718,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
         maxScrollEdgeOffset: "none",
         safeArea: true,
       }),
-    ).toBe("calc(var(--spacing) * 14 + env(safe-area-inset-top, 0px))")
+    ).toBe("calc(var(--spacing, 0.25rem) * 14 + env(safe-area-inset-top, 0px))")
   })
 
   it("avoids cache key collisions when landmark or threshold names contain delimiter characters", () => {
@@ -756,7 +760,8 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
   it("defaults safeArea edges to false when parentOffsets already occupies that edge unless explicitly configured", () => {
     const parentOffsets = {
       top: "0px",
-      bottom: "calc(var(--spacing) * 14 + env(safe-area-inset-bottom, 0px))",
+      bottom:
+        "calc(var(--spacing, 0.25rem) * 14 + env(safe-area-inset-bottom, 0px))",
       left: "0px",
       right: "0px",
     } as const

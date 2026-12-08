@@ -40,7 +40,9 @@ describe("Navigation Rail tokens, itemDisplay defaults, scroll list, and right-e
         maxScrollEdgeOffset: "none",
         safeArea: false,
       }),
-    ).toBe("calc(var(--navbar-rail-icon-width, calc(var(--spacing) * 16)))")
+    ).toBe(
+      "calc(var(--navbar-rail-icon-width, calc(var(--spacing, 0.25rem) * 16)))",
+    )
 
     expect(
       getBarEdgeOffsetToken({
@@ -53,7 +55,7 @@ describe("Navigation Rail tokens, itemDisplay defaults, scroll list, and right-e
         safeArea: true,
       }),
     ).toBe(
-      "calc(var(--navbar-rail-collapsed-width, calc(var(--spacing) * 20)) + env(safe-area-inset-left, 0px))",
+      "calc(var(--navbar-rail-collapsed-width, calc(var(--spacing, 0.25rem) * 20)) + env(safe-area-inset-left, 0px))",
     )
 
     expect(
@@ -66,7 +68,9 @@ describe("Navigation Rail tokens, itemDisplay defaults, scroll list, and right-e
         maxScrollEdgeOffset: "none",
         safeArea: false,
       }),
-    ).toBe("calc(var(--navbar-rail-expanded-width, calc(var(--spacing) * 60)))")
+    ).toBe(
+      "calc(var(--navbar-rail-expanded-width, calc(var(--spacing, 0.25rem) * 60)))",
+    )
 
     const iconHtml = renderToString(
       <NavbarProvider edge="left" preset="rail" railMode="icon">
@@ -448,15 +452,15 @@ describe("Dual-Navbar offset merging, stacked same-edge offsetting, NavbarInset 
     expect(navTags).toHaveLength(2)
     // Inner bottom bar offsets its own `bottom` position by parent's 56px offset
     expect(navTags?.[1]).toContain(
-      "--navbar-parent-offset:calc(var(--spacing) * 14)",
+      "--navbar-parent-offset:calc(var(--spacing, 0.25rem) * 14)",
     )
-    expect(navTags?.[1]).toContain(";bottom:calc(var(--spacing) * 14)")
+    expect(navTags?.[1]).toContain(";bottom:calc(var(--spacing, 0.25rem) * 14)")
     // Merged bottom offset accumulates both bars (14 + 12)
     const stackedInsetTag =
       /<div [^>]*data-slot="navbar-inset"[^>]*>/.exec(stackedBottomHtml)?.[0] ??
       ""
     expect(stackedInsetTag).toContain(
-      "--navbar-offset-bottom:calc(calc(var(--spacing) * 14) + calc(var(--spacing) * 12))",
+      "--navbar-offset-bottom:calc(calc(var(--spacing, 0.25rem) * 14) + calc(var(--spacing, 0.25rem) * 12))",
     )
 
     // 3. Static top bar contributes 0px and inner static top bar does NOT set relative `top:` offset

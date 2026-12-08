@@ -79,8 +79,8 @@ export function Example() {
   return (
     <ResponsiveAlertDialog
       responsive={{
-        base: { surface: "drawer", edge: "bottom" },
-        sm: { surface: "sheet", edge: "right" },
+        base: "drawer-bottom",
+        sm: "sheet-right",
         lg: "alert-dialog",
       }}
     >
@@ -321,13 +321,13 @@ export function DetachedMultiRowConfirm() {
 
 ### The `responsive` Prop & Resolution Cascade
 
-`responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"alert-dialog" | "drawer" | "sheet"`:
+`responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** map over `"alert-dialog" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
 
 - **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
 - **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"alert-dialog"` **Native Surface** at `md` and above.
 - **Locked Native Surface (`responsive="base"`)**: renders `"alert-dialog"` at every **Breakpoint** with zero `matchMedia` listeners.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Tiers below the lowest configured **Breakpoint** fall back to the **Default Fallback Surface** (**Drawer** with `defaultEdge.drawer`).
-- **No cross-Surface Edge Direction bleed**: switching **Surface** at a higher **Breakpoint** without an explicit `edge` resets to the new **Surface**'s own default **Edge Direction** (`"right"` for **Sheet**, `"bottom"` for **Drawer**).
+- **No cross-Surface Edge Direction bleed**: switching **Surface** at a higher **Breakpoint** without an explicit **Edge Direction** suffix (for example bare `"sheet"`) resets to the new **Surface**'s own default **Edge Direction** (`"right"` for **Sheet**, `"bottom"` for **Drawer**).
 
 ### Zero-Bypass Modal Lock & Mobile Drawer Hygiene
 

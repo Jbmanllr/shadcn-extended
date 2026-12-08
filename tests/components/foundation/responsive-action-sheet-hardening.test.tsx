@@ -1,3 +1,4 @@
+import { StrictMode, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -15,8 +16,25 @@ import {
   ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
+  useMenuAdaptedOpenChangeHandlers,
 } from "@/components/ui/responsive-action-sheet"
-import { useDrilldownController } from "@/components/ui/responsive-drilldown"
+import {
+  DrilldownProvider,
+  useDrilldownController,
+  useOptionalDrilldownHost,
+  useOptionalDrilldownStore,
+} from "@/components/ui/responsive-drilldown"
+import {
+  ResponsiveDropdownMenu,
+  ResponsiveDropdownMenuContent,
+  ResponsiveDropdownMenuHeader,
+  ResponsiveDropdownMenuItem,
+  ResponsiveDropdownMenuSub,
+  ResponsiveDropdownMenuSubContent,
+  ResponsiveDropdownMenuSubTrigger,
+  ResponsiveDropdownMenuTitle,
+  ResponsiveDropdownMenuTrigger,
+} from "@/components/ui/responsive-dropdown-menu"
 import {
   useOverlayShowCloseButton,
   useOverlaySlotActions,
@@ -566,6 +584,322 @@ describe("ActionSheet hardening (browser)", () => {
       } finally {
         await view.unmount()
       }
+    }
+  })
+
+  it("handles React 19 StrictMode remounts for defaultOpen and controlled Sheet ActionSheetSub, standalone ActionSheetSurfaceContent, and outer DrilldownProvider isolation", async () => {
+    await page.viewport(700, 844)
+
+    // 1. StrictMode remount with defaultOpen Sheet ActionSheetSub + Escape 1-level pop + focus return
+    function StrictDefaultOpenSheetFixture() {
+      const [sheetOpen, setSheetOpen] = useState(true)
+      const drilldown = useDrilldownController()
+      const { handleSheetOpenChange } = useMenuAdaptedOpenChangeHandlers({
+        disabled: false,
+        drilldownController: drilldown,
+        onOpenChange: (nextOpen) => setSheetOpen(nextOpen),
+        isOpenControlled: true,
+        open: sheetOpen,
+      })
+
+      return (
+        <ResponsiveMenuProvider
+          surface="sheet"
+          edge="right"
+          open={sheetOpen}
+          drilldownController={drilldown}
+          closeAll={() => setSheetOpen(false)}
+        >
+          <Sheet open={sheetOpen} onOpenChange={handleSheetOpenChange}>
+            <ActionSheetSurfaceContent surface="sheet">
+              <ActionSheetItem>Root Edit</ActionSheetItem>
+              <ActionSheetSub id="share-default" title="Share" defaultOpen>
+                <ActionSheetSubTrigger>Share</ActionSheetSubTrigger>
+                <ActionSheetSubContent>
+                  <ActionSheetItem closeOnClick={false}>
+                    Copy Link
+                  </ActionSheetItem>
+                </ActionSheetSubContent>
+              </ActionSheetSub>
+            </ActionSheetSurfaceContent>
+          </Sheet>
+        </ResponsiveMenuProvider>
+      )
+    }
+
+    const defaultOpenView = await render(
+      <StrictMode>
+        <StrictDefaultOpenSheetFixture />
+      </StrictMode>,
+    )
+    try {
+      await expect
+        .element(page.getByRole("menuitem", { name: "Copy Link" }))
+        .toBeVisible()
+      const drilldown = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown"]',
+      )!
+      const rootPanel = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown-root"]',
+      )!
+      const slotPanel = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown-slot"]',
+      )!
+      expect(drilldown.dataset.depth).toBe("1")
+      expect(rootPanel.hidden).toBe(true)
+      expect(slotPanel.hidden).toBe(false)
+
+      // Escape pops 1 drill-down level without closing the Sheet and returns focus to Share
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .element(page.getByRole("menuitem", { name: "Root Edit" }))
+        .toBeVisible()
+      expect(drilldown.dataset.depth).toBe("0")
+      expect(rootPanel.hidden).toBe(false)
+      expect(slotPanel.hidden).toBe(true)
+      await expect
+        .poll(() => document.activeElement?.textContent?.trim())
+        .toBe("Share")
+    } finally {
+      await defaultOpenView.unmount()
+    }
+
+    // 2. StrictMode remount with controlled open={true} -> false -> true on Sheet ActionSheetSub
+    function StrictControlledSubFixture() {
+      const [subOpen, setSubOpen] = useState(true)
+      const drilldown = useDrilldownController()
+      const { handleSheetOpenChange } = useMenuAdaptedOpenChangeHandlers({
+        disabled: false,
+        drilldownController: drilldown,
+        onOpenChange: () => {},
+        isOpenControlled: true,
+        open: true,
+      })
+
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="toggle-controlled-sub"
+            onClick={() => setSubOpen((prev) => !prev)}
+          >
+            Toggle Sub
+          </button>
+          <ResponsiveMenuProvider
+            surface="sheet"
+            edge="right"
+            open
+            drilldownController={drilldown}
+          >
+            <Sheet open onOpenChange={handleSheetOpenChange}>
+              <ActionSheetSurfaceContent surface="sheet">
+                <ActionSheetItem>Root Item</ActionSheetItem>
+                <ActionSheetSub
+                  id="controlled-sub"
+                  title="Controlled"
+                  open={subOpen}
+                  onOpenChange={(next) => setSubOpen(next)}
+                >
+                  <ActionSheetSubTrigger>Controlled Sub</ActionSheetSubTrigger>
+                  <ActionSheetSubContent>
+                    <ActionSheetItem closeOnClick={false}>
+                      Controlled Leaf
+                    </ActionSheetItem>
+                  </ActionSheetSubContent>
+                </ActionSheetSub>
+              </ActionSheetSurfaceContent>
+            </Sheet>
+          </ResponsiveMenuProvider>
+        </div>
+      )
+    }
+
+    const controlledView = await render(
+      <StrictMode>
+        <StrictControlledSubFixture />
+      </StrictMode>,
+    )
+    try {
+      await expect
+        .element(page.getByRole("menuitem", { name: "Controlled Leaf" }))
+        .toBeVisible()
+      // Back click requests close via onOpenChange(false)
+      await page.getByRole("button", { name: "Back" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Root Item" }))
+        .toBeVisible()
+      // Reopen via trigger click (controlled onOpenChange(true))
+      await page.getByRole("menuitem", { name: "Controlled Sub" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Controlled Leaf" }))
+        .toBeVisible()
+    } finally {
+      await controlledView.unmount()
+    }
+
+    // 3. Flat & standalone ActionSheetSurfaceContent surface="sheet" without ResponsiveMenuProvider:
+    // mounts passively with DrilldownHostContext and null store when no submenu is present,
+    // and lazily allocates the store once an ActionSheetSub mounts.
+    function SheetHostProbe() {
+      const host = useOptionalDrilldownHost()
+      const store = useOptionalDrilldownStore()
+      return (
+        <output
+          data-testid="sheet-host-probe"
+          data-has-host={String(host !== null)}
+          data-has-store={String(store !== null)}
+        />
+      )
+    }
+
+    const passiveFlatView = await render(
+      <StrictMode>
+        <Sheet open>
+          <ActionSheetSurfaceContent surface="sheet">
+            <SheetHostProbe />
+            <ActionSheetItem>Flat Sheet Item</ActionSheetItem>
+          </ActionSheetSurfaceContent>
+        </Sheet>
+      </StrictMode>,
+    )
+    try {
+      await expect
+        .element(page.getByRole("menuitem", { name: "Flat Sheet Item" }))
+        .toBeVisible()
+      const probe = document.querySelector<HTMLElement>(
+        '[data-testid="sheet-host-probe"]',
+      )!
+      const drilldown = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown"]',
+      )!
+      const rootPanel = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown-root"]',
+      )!
+      const slotPanel = document.querySelector<HTMLElement>(
+        '[data-slot="drilldown-slot"]',
+      )!
+      expect(probe.dataset.hasHost).toBe("true")
+      expect(probe.dataset.hasStore).toBe("false")
+      expect(drilldown.dataset.depth).toBe("0")
+      expect(rootPanel.hidden).toBe(false)
+      expect(slotPanel.hidden).toBe(true)
+    } finally {
+      await passiveFlatView.unmount()
+    }
+
+    const standaloneView = await render(
+      <StrictMode>
+        <Sheet open>
+          <ActionSheetSurfaceContent surface="sheet">
+            <SheetHostProbe />
+            <ActionSheetItem>Standalone Root</ActionSheetItem>
+            <ActionSheetSub id="standalone-more" title="More">
+              <ActionSheetSubTrigger>More</ActionSheetSubTrigger>
+              <ActionSheetSubContent>
+                <ActionSheetItem closeOnClick={false}>Export</ActionSheetItem>
+              </ActionSheetSubContent>
+            </ActionSheetSub>
+          </ActionSheetSurfaceContent>
+        </Sheet>
+      </StrictMode>,
+    )
+    try {
+      await expect
+        .element(page.getByRole("menuitem", { name: "Standalone Root" }))
+        .toBeVisible()
+      const standaloneProbe = document.querySelector<HTMLElement>(
+        '[data-testid="sheet-host-probe"]',
+      )!
+      expect(standaloneProbe.dataset.hasHost).toBe("true")
+      expect(standaloneProbe.dataset.hasStore).toBe("true")
+      await page.getByRole("menuitem", { name: "More" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Export" }))
+        .toBeVisible()
+      // Rendered inside Sheet drill-down slot (NOT a nested Drawer)
+      expect(
+        document.querySelector('[data-slot="action-sheet-sub-content"]'),
+      ).not.toBeNull()
+      expect(
+        document.querySelector('[data-slot="action-sheet-sub-panel"]'),
+      ).toBeNull()
+      await page.getByRole("button", { name: "Back" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Standalone Root" }))
+        .toBeVisible()
+    } finally {
+      await standaloneView.unmount()
+    }
+
+    // 4. Outer DrilldownProvider isolation: outer controlledSectionId & hasRootHeading={false} never bleed into nested menu Sheet
+    const outerIsolationView = await render(
+      <StrictMode>
+        <DrilldownProvider
+          controlledSectionId="outer-facet"
+          hasRootHeading={false}
+        >
+          <ResponsiveDropdownMenu responsive={{ base: "sheet" }} defaultOpen>
+            <ResponsiveDropdownMenuTrigger
+              render={<Button variant="outline" />}
+            >
+              Inner Actions
+            </ResponsiveDropdownMenuTrigger>
+            <ResponsiveDropdownMenuContent>
+              <ResponsiveDropdownMenuHeader>
+                <ResponsiveDropdownMenuTitle>
+                  Inner Menu
+                </ResponsiveDropdownMenuTitle>
+              </ResponsiveDropdownMenuHeader>
+              <ResponsiveDropdownMenuItem>Edit</ResponsiveDropdownMenuItem>
+              <ResponsiveDropdownMenuSub id="inner-sub" title="Inner Sub">
+                <ResponsiveDropdownMenuSubTrigger>
+                  Inner Sub
+                </ResponsiveDropdownMenuSubTrigger>
+                <ResponsiveDropdownMenuSubContent>
+                  <ResponsiveDropdownMenuItem closeOnClick={false}>
+                    Inner Leaf
+                  </ResponsiveDropdownMenuItem>
+                </ResponsiveDropdownMenuSubContent>
+              </ResponsiveDropdownMenuSub>
+            </ResponsiveDropdownMenuContent>
+          </ResponsiveDropdownMenu>
+        </DrilldownProvider>
+      </StrictMode>,
+    )
+    try {
+      await expect
+        .element(page.getByRole("menuitem", { name: "Edit" }))
+        .toBeVisible()
+      const innerSheet = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-content"]',
+      )!
+      const innerDrilldown = innerSheet.querySelector<HTMLElement>(
+        '[data-slot="drilldown"]',
+      )!
+      // Not hijacked by outer controlledSectionId="outer-facet"
+      expect(innerDrilldown.dataset.depth).toBe("0")
+
+      await page.getByRole("menuitem", { name: "Inner Sub" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Inner Leaf" }))
+        .toBeVisible()
+      expect(innerDrilldown.dataset.depth).toBe("1")
+
+      // Inner Sheet has its own detected root heading (<SheetTitle> h2), so DrilldownSubHeader must render <h3> (not forced to <h2> by outer hasRootHeading={false})
+      const innerSubTitle = innerSheet.querySelector<HTMLElement>(
+        '[data-slot="drilldown-sub-title"]',
+      )!
+      expect(innerSubTitle.tagName).toBe("H3")
+      expect(innerSubTitle.textContent).toBe("Inner Sub")
+
+      // Escape pops inner submenu without closing inner Sheet
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .element(page.getByRole("menuitem", { name: "Edit" }))
+        .toBeVisible()
+      expect(innerDrilldown.dataset.depth).toBe("0")
+    } finally {
+      await outerIsolationView.unmount()
     }
   })
 })

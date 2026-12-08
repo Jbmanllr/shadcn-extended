@@ -47,8 +47,13 @@ import {
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import {
-  createResponsiveMenuParts,
-  type ResponsiveMenuPrimitivesMap,
+  createResponsiveMenuCheckboxItem,
+  createResponsiveMenuItem,
+  createResponsiveMenuPortal,
+  createResponsiveMenuRadioItem,
+  createResponsiveMenuSub,
+  createResponsiveMenuSubContent,
+  createResponsiveMenuSubTrigger,
 } from "@/components/ui/responsive-menu-parts"
 import { isEditableEventTarget } from "@/lib/dom-utils"
 import { useSlotRegistrationCounter } from "@/lib/react-utils"
@@ -420,7 +425,7 @@ describe("responsive-action-sheet unit contract", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false, outsideDetails)
   })
 
-  it("derives native Surface directly from useResponsiveOverlay() in createResponsiveMenuParts without useIsNativeSurface", () => {
+  it("derives native Surface directly from useResponsiveOverlay() in per-part menu creators without useIsNativeSurface", () => {
     function StubPrimitive({
       children,
       "data-surface": dataSurface,
@@ -435,24 +440,10 @@ describe("responsive-action-sheet unit contract", () => {
       )
     }
 
-    const primitives = {
-      Group: StubPrimitive,
-      Label: StubPrimitive,
-      Item: StubPrimitive,
-      CheckboxItem: StubPrimitive,
-      RadioGroup: StubPrimitive,
-      RadioItem: StubPrimitive,
-      Separator: StubPrimitive,
-      Shortcut: StubPrimitive,
-      Sub: StubPrimitive,
-      SubTrigger: StubPrimitive,
-      SubContent: StubPrimitive,
-    } satisfies ResponsiveMenuPrimitivesMap
-
-    const parts = createResponsiveMenuParts({
-      nativeSurface: "dropdown",
-      primitives,
-    })
+    const StubItem = createResponsiveMenuItem(
+      { nativeSurface: "dropdown" },
+      StubPrimitive,
+    )
 
     const nativeOverlayCtx = createMockOverlayContext({
       resolved: {
@@ -464,7 +455,7 @@ describe("responsive-action-sheet unit contract", () => {
     })
     const nativeHtml = renderToString(
       <ResponsiveOverlayProvider value={nativeOverlayCtx}>
-        <parts.Item>Native item</parts.Item>
+        <StubItem>Native item</StubItem>
       </ResponsiveOverlayProvider>,
     )
     expect(nativeHtml).toContain('data-stub-native=""')
@@ -476,7 +467,7 @@ describe("responsive-action-sheet unit contract", () => {
     const adaptedHtml = renderToString(
       <ResponsiveOverlayProvider value={drawerOverlayCtx}>
         <ResponsiveMenuProvider surface="drawer" edge="bottom">
-          <parts.Item>Adapted item</parts.Item>
+          <StubItem>Adapted item</StubItem>
         </ResponsiveMenuProvider>
       </ResponsiveOverlayProvider>,
     )
@@ -733,7 +724,7 @@ describe("responsive-action-sheet unit contract", () => {
     )
   })
 
-  it("cascades ResponsiveMenuProvider disabled and Sub disabled automatically through createResponsiveMenuParts and applies default nativeItemClassName", () => {
+  it("cascades ResponsiveMenuProvider disabled and Sub disabled automatically through per-part menu creators and applies default nativeItemClassName", () => {
     function StubPrimitive({
       children,
       className,
@@ -754,25 +745,18 @@ describe("responsive-action-sheet unit contract", () => {
       )
     }
 
-    const primitives = {
-      Group: StubPrimitive,
-      Label: StubPrimitive,
-      Item: StubPrimitive,
-      CheckboxItem: StubPrimitive,
-      RadioGroup: StubPrimitive,
-      RadioItem: StubPrimitive,
-      Separator: StubPrimitive,
-      Shortcut: StubPrimitive,
-      Sub: StubPrimitive,
-      SubTrigger: StubPrimitive,
-      SubContent: StubPrimitive,
-    } satisfies ResponsiveMenuPrimitivesMap
-
-    const parts = createResponsiveMenuParts({
+    const config = {
       nativeSurface: "context-menu",
       nativeSubContentClassName: "shadow-lg",
-      primitives,
-    })
+    } as const
+    const parts = {
+      Item: createResponsiveMenuItem(config, StubPrimitive),
+      CheckboxItem: createResponsiveMenuCheckboxItem(config, StubPrimitive),
+      RadioItem: createResponsiveMenuRadioItem(config, StubPrimitive),
+      Sub: createResponsiveMenuSub(config, StubPrimitive),
+      SubTrigger: createResponsiveMenuSubTrigger(config, StubPrimitive),
+      SubContent: createResponsiveMenuSubContent(config, StubPrimitive),
+    }
 
     const sheetOverlayCtx = createMockOverlayContext({
       resolved: { surface: "sheet", edge: "right" },
@@ -1648,38 +1632,9 @@ describe("responsive-action-sheet unit contract", () => {
       )
     }
 
-    function StubPortal({
-      children,
-      container,
-    }: {
-      readonly children?: React.ReactNode
-      readonly container?: string | undefined
-    }) {
-      return (
-        <div data-stub-portal="" data-container={container ?? "default"}>
-          {children}
-        </div>
-      )
-    }
-
-    const basePrimitives = {
-      Group: StubPrimitive,
-      Label: StubPrimitive,
-      Item: StubPrimitive,
-      CheckboxItem: StubPrimitive,
-      RadioGroup: StubPrimitive,
-      RadioItem: StubPrimitive,
-      Separator: StubPrimitive,
-      Shortcut: StubPrimitive,
-      Sub: StubPrimitive,
-      SubTrigger: StubPrimitive,
-      SubContent: StubPrimitive,
-    } satisfies ResponsiveMenuPrimitivesMap
-
-    // Optional Portal omitted (e.g. ResponsiveActionBar) passes children through safely
-    const withoutPortal = createResponsiveMenuParts({
+    // Default Portal creator without type arg passes children through safely
+    const DefaultPortal = createResponsiveMenuPortal({
       nativeSurface: "dropdown",
-      primitives: basePrimitives,
     })
     const nativeDropdownCtx = createMockOverlayContext({
       resolved: {
@@ -1692,21 +1647,29 @@ describe("responsive-action-sheet unit contract", () => {
     expect(
       renderToString(
         <ResponsiveOverlayProvider value={nativeDropdownCtx}>
-          <withoutPortal.Portal>
+          <DefaultPortal>
             <span>passthrough</span>
-          </withoutPortal.Portal>
+          </DefaultPortal>
         </ResponsiveOverlayProvider>,
       ),
     ).toBe("<span>passthrough</span>")
 
-    // Portal with custom useIsNative override avoids double-portaling on Native Surface
-    // and passes children through on both native and adapted sessions
+    // Portal with custom useIsNative override and typed portal props avoids
+    // double-portaling on Native Surface and passes children through on both sessions
     let isNativeSession = true
-    const withPortal = createResponsiveMenuParts({
+    const customConfig = {
       nativeSurface: "context-menu",
       useIsNative: () => isNativeSession,
-      primitives: { ...basePrimitives, Portal: StubPortal },
-    })
+    } as const
+    const withPortal = {
+      Portal: createResponsiveMenuPortal<{
+        readonly children?: React.ReactNode
+        readonly container?: string | undefined
+      }>(customConfig),
+      Item: createResponsiveMenuItem(customConfig, StubPrimitive),
+      Sub: createResponsiveMenuSub(customConfig, StubPrimitive),
+      SubTrigger: createResponsiveMenuSubTrigger(customConfig, StubPrimitive),
+    }
 
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const nativePortalHtml = renderToString(

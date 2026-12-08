@@ -98,8 +98,8 @@ describe("resolveDrawerSnapPoints vertical-only guard", () => {
   it("forwards snapPoints* when resolved Surface is a vertical Drawer (bottom or top)", () => {
     const compiled = compileResponsiveTable<"dialog" | "drawer" | "sheet">(
       {
-        base: { surface: "drawer", edge: "bottom" },
-        sm: { surface: "drawer", edge: "top" },
+        base: "drawer-bottom",
+        sm: "drawer-top",
         md: "dialog",
       },
       "dialog",
@@ -127,8 +127,8 @@ describe("resolveDrawerSnapPoints vertical-only guard", () => {
   it("strips snapPoints* to undefined on horizontal Drawer edges without warning when another Breakpoint is vertical", () => {
     const compiled = compileResponsiveTable<"sheet" | "drawer">(
       {
-        base: { surface: "drawer", edge: "bottom" },
-        md: { surface: "drawer", edge: "right" },
+        base: "drawer-bottom",
+        md: "drawer-right",
       },
       "sheet",
     )
@@ -172,8 +172,8 @@ describe("resolveDrawerSnapPoints vertical-only guard", () => {
   it("strips snapPoints* and flags a warning strictly when NO configured Breakpoint resolves to a vertical Drawer edge", () => {
     const horizontalOnly = compileResponsiveTable<"sheet" | "drawer">(
       {
-        base: { surface: "drawer", edge: "left" },
-        md: { surface: "drawer", edge: "right" },
+        base: "drawer-left",
+        md: "drawer-right",
       },
       "sheet",
     )

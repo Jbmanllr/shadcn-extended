@@ -343,11 +343,11 @@ export function ResponsiveFacetExamples() {
 
 ### The `responsive` Prop, Custom `TBreakpoint` & Resolution Cascade
 
-`ResponsiveFacetedFilter<TItem, TBreakpoint = Breakpoint>` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"popover" | "drawer" | "sheet"` (including custom `<ResponsiveProvider<TBreakpoint>>` breakpoint maps without type casts):
+`ResponsiveFacetedFilter<TItem, TBreakpoint = Breakpoint>` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** map over `"popover" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals, including custom `<ResponsiveProvider<TBreakpoint>>` breakpoint maps without type casts):
 
 - **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
 - **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"popover"` **Native Surface** at `md` and above.
-- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit `edge` resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
 ### DRY Composition Over `FacetedFilterCore` & Sub-Module Interoperability
 

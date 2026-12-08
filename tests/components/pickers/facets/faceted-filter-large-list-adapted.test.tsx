@@ -169,7 +169,7 @@ describe("FacetedFilter large-list adapted", () => {
             hasMore={hasMore}
             onLoadMore={handleLoadMore}
             responsive={{
-              base: { surface: "drawer", edge: "bottom" },
+              base: "drawer-bottom",
               lg: "popover",
             }}
           >

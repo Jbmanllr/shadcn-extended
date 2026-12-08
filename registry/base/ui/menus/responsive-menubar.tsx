@@ -42,7 +42,6 @@ import {
   MenubarItem,
   MenubarLabel,
   MenubarMenu,
-  MenubarPortal,
   MenubarRadioGroup,
   MenubarRadioItem,
   MenubarSeparator,
@@ -51,6 +50,7 @@ import {
   MenubarSubContent,
   MenubarSubTrigger,
   MenubarTrigger,
+  type MenubarPortal,
 } from "@/components/ui/menubar"
 import {
   ActionSheetListRuntimeContext,
@@ -70,19 +70,39 @@ import {
   type ActionSheetSubTriggerProps,
 } from "@/components/ui/responsive-action-sheet"
 import {
+  DrilldownHostContext,
   DrilldownStoreContext,
   useDrilldownController,
+  useOptionalDrilldownHost,
   useOptionalDrilldownStore,
+  type DrilldownHost,
   type DrilldownStore,
 } from "@/components/ui/responsive-drilldown"
 import {
   NativeMenuContentSurface,
-  createResponsiveMenuParts,
+  createResponsiveMenuCheckboxItem,
+  createResponsiveMenuClose,
+  createResponsiveMenuDescription,
+  createResponsiveMenuFooter,
+  createResponsiveMenuGroup,
+  createResponsiveMenuHeader,
+  createResponsiveMenuItem,
+  createResponsiveMenuLabel,
+  createResponsiveMenuPortal,
+  createResponsiveMenuRadioGroup,
+  createResponsiveMenuRadioItem,
+  createResponsiveMenuSeparator,
+  createResponsiveMenuShortcut,
+  createResponsiveMenuSub,
+  createResponsiveMenuSubContent,
+  createResponsiveMenuSubTrigger,
+  createResponsiveMenuTitle,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
   type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemState,
+  type ResponsiveMenuPartConfig,
   type ResponsiveMenuSelectableItemState,
   type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
@@ -130,14 +150,6 @@ export type ResponsiveMenubarDrawerProps = ResponsiveDrawerOptions
 
 export type ResponsiveMenubarSheetProps = ResponsiveSheetOptions
 
-const MENU_ICON_INLINE_START = (
-  <MenuIcon aria-hidden="true" data-icon="inline-start" />
-)
-const MENU_ICON_ONLY = <MenuIcon aria-hidden="true" />
-const DEFAULT_MOBILE_TRIGGER_BUTTON = <Button variant="outline" />
-const DEFAULT_ICON_MOBILE_TRIGGER_BUTTON = (
-  <Button variant="outline" size="icon" />
-)
 const DEFAULT_MOBILE_TRIGGER_TOUCH_CLASS =
   "relative any-pointer-coarse:min-h-11 any-pointer-coarse:after:absolute any-pointer-coarse:after:top-1/2 any-pointer-coarse:after:left-1/2 any-pointer-coarse:after:size-full any-pointer-coarse:after:min-h-11 any-pointer-coarse:after:min-w-11 any-pointer-coarse:after:-translate-x-1/2 any-pointer-coarse:after:-translate-y-1/2 any-pointer-coarse:after:content-['']"
 
@@ -147,13 +159,13 @@ interface ResponsiveMenubarMenuLabelContextValue {
 }
 
 const DEFAULT_MENU_LABEL_CONTEXT_VALUE: ResponsiveMenubarMenuLabelContextValue =
-  Object.freeze({
+  /*#__PURE__*/ Object.freeze({
     label: "Menu",
     fallbackAriaLabel: "Menu",
   })
 
 const ResponsiveMenubarMenuLabelContext =
-  createContext<ResponsiveMenubarMenuLabelContextValue>(
+  /*#__PURE__*/ createContext<ResponsiveMenubarMenuLabelContextValue>(
     DEFAULT_MENU_LABEL_CONTEXT_VALUE,
   )
 interface MenubarActionSheetBridgeValue {
@@ -162,6 +174,7 @@ interface MenubarActionSheetBridgeValue {
   readonly slotActions: OverlaySlotActionsContextValue
   readonly showCloseButton: boolean
   readonly drilldownStore: DrilldownStore | null
+  readonly drilldownHost: DrilldownHost | null
 }
 
 interface MenubarActionSheetBridgeStore {
@@ -195,7 +208,8 @@ function areBridgeValuesEqual(
     a.slotElements === b.slotElements &&
     a.slotActions === b.slotActions &&
     a.showCloseButton === b.showCloseButton &&
-    a.drilldownStore === b.drilldownStore
+    a.drilldownStore === b.drilldownStore &&
+    a.drilldownHost === b.drilldownHost
   )
 }
 
@@ -238,6 +252,7 @@ function MenubarActionSheetBridge({
   const slotActions = useOverlaySlotActions()
   const showCloseButton = useOverlayShowCloseButton()
   const drilldownStore = useOptionalDrilldownStore()
+  const drilldownHost = useOptionalDrilldownHost()
 
   useIsomorphicLayoutEffect(() => {
     if (
@@ -254,8 +269,10 @@ function MenubarActionSheetBridge({
       slotActions,
       showCloseButton,
       drilldownStore,
+      drilldownHost,
     })
   }, [
+    drilldownHost,
     drilldownStore,
     listRuntime,
     showCloseButton,
@@ -290,18 +307,20 @@ function MenubarPortalContextProvider({
       registerTrailing={bridge.slotActions.registerTrailing}
     >
       <ActionSheetRovingContext value={bridge.listRuntime.rovingStore}>
-        <DrilldownStoreContext value={bridge.drilldownStore}>
-          {children}
-        </DrilldownStoreContext>
+        <DrilldownHostContext value={bridge.drilldownHost}>
+          <DrilldownStoreContext value={bridge.drilldownStore}>
+            {children}
+          </DrilldownStoreContext>
+        </DrilldownHostContext>
       </ActionSheetRovingContext>
     </OverlaySlotsProvider>
   )
 }
 
-const ResponsiveMenubarTriggerRegistryContext = createContext<
+const ResponsiveMenubarTriggerRegistryContext = /*#__PURE__*/ createContext<
   (() => () => void) | null
 >(null)
-const ResponsiveMenubarAdaptedHostContext = createContext<
+const ResponsiveMenubarAdaptedHostContext = /*#__PURE__*/ createContext<
   MenubarActionSheetBridgeStore | undefined
 >(undefined)
 
@@ -324,7 +343,7 @@ interface MenubarMenuOrderRegistry {
 }
 
 const ResponsiveMenubarMenuOrderContext =
-  createContext<MenubarMenuOrderRegistry | null>(null)
+  /*#__PURE__*/ createContext<MenubarMenuOrderRegistry | null>(null)
 
 function getNullSlot(): HTMLDivElement | null {
   return null
@@ -432,16 +451,18 @@ function MenubarMobileTriggerBase({
     children === undefined && render === undefined && menuLabel.length === 0
   const resolvedRender =
     render ??
-    (isDefaultIconOnly
-      ? DEFAULT_ICON_MOBILE_TRIGGER_BUTTON
-      : DEFAULT_MOBILE_TRIGGER_BUTTON)
+    (isDefaultIconOnly ? (
+      <Button variant="outline" size="icon" />
+    ) : (
+      <Button variant="outline" />
+    ))
   let resolvedChildren = children
   if (resolvedChildren === undefined && render === undefined) {
     resolvedChildren = isDefaultIconOnly ? (
-      MENU_ICON_ONLY
+      <MenuIcon aria-hidden="true" />
     ) : (
       <>
-        {MENU_ICON_INLINE_START}
+        <MenuIcon aria-hidden="true" data-icon="inline-start" />
         <span>{menuLabel}</span>
       </>
     )
@@ -1275,37 +1296,78 @@ export function ResponsiveMenubarContent({
   )
 }
 
-const menubarParts = createResponsiveMenuParts({
+const MENUBAR_PART_CONFIG: ResponsiveMenuPartConfig<"menubar"> = {
   nativeSurface: "menubar",
   displayNamePrefix: "ResponsiveMenubar",
-  primitives: {
-    Portal: MenubarPortal,
-    Group: MenubarGroup,
-    Label: MenubarLabel,
-    Item: MenubarItem,
-    CheckboxItem: MenubarCheckboxItem,
-    RadioGroup: MenubarRadioGroup,
-    RadioItem: MenubarRadioItem,
-    Separator: MenubarSeparator,
-    Shortcut: MenubarShortcut,
-    Sub: MenubarSub,
-    SubTrigger: MenubarSubTrigger,
-    SubContent: MenubarSubContent,
-  },
-})
+}
 
-export const ResponsiveMenubarPortal = menubarParts.Portal
-export const ResponsiveMenubarGroup = menubarParts.Group
-export const ResponsiveMenubarLabel = menubarParts.Label
-export const ResponsiveMenubarItem = menubarParts.Item
-export const ResponsiveMenubarCheckboxItem = menubarParts.CheckboxItem
-export const ResponsiveMenubarRadioGroup = menubarParts.RadioGroup
-export const ResponsiveMenubarRadioItem = menubarParts.RadioItem
-export const ResponsiveMenubarSeparator = menubarParts.Separator
-export const ResponsiveMenubarShortcut = menubarParts.Shortcut
-export const ResponsiveMenubarSub = menubarParts.Sub
-export const ResponsiveMenubarSubTrigger = menubarParts.SubTrigger
-export const ResponsiveMenubarSubContent = menubarParts.SubContent
+export const ResponsiveMenubarPortal =
+  /*#__PURE__*/ createResponsiveMenuPortal<
+    ComponentProps<typeof MenubarPortal>
+  >(MENUBAR_PART_CONFIG)
+export const ResponsiveMenubarGroup = /*#__PURE__*/ createResponsiveMenuGroup(
+  MENUBAR_PART_CONFIG,
+  MenubarGroup,
+)
+export const ResponsiveMenubarLabel = /*#__PURE__*/ createResponsiveMenuLabel(
+  MENUBAR_PART_CONFIG,
+  MenubarLabel,
+)
+export const ResponsiveMenubarItem = /*#__PURE__*/ createResponsiveMenuItem(
+  MENUBAR_PART_CONFIG,
+  MenubarItem,
+)
+export const ResponsiveMenubarCheckboxItem =
+  /*#__PURE__*/ createResponsiveMenuCheckboxItem(
+    MENUBAR_PART_CONFIG,
+    MenubarCheckboxItem,
+  )
+export const ResponsiveMenubarRadioGroup =
+  /*#__PURE__*/ createResponsiveMenuRadioGroup(
+    MENUBAR_PART_CONFIG,
+    MenubarRadioGroup,
+  )
+export const ResponsiveMenubarRadioItem =
+  /*#__PURE__*/ createResponsiveMenuRadioItem(
+    MENUBAR_PART_CONFIG,
+    MenubarRadioItem,
+  )
+export const ResponsiveMenubarSeparator =
+  /*#__PURE__*/ createResponsiveMenuSeparator(
+    MENUBAR_PART_CONFIG,
+    MenubarSeparator,
+  )
+export const ResponsiveMenubarShortcut =
+  /*#__PURE__*/ createResponsiveMenuShortcut(
+    MENUBAR_PART_CONFIG,
+    MenubarShortcut,
+  )
+export const ResponsiveMenubarSub = /*#__PURE__*/ createResponsiveMenuSub(
+  MENUBAR_PART_CONFIG,
+  MenubarSub,
+)
+export const ResponsiveMenubarSubTrigger =
+  /*#__PURE__*/ createResponsiveMenuSubTrigger(
+    MENUBAR_PART_CONFIG,
+    MenubarSubTrigger,
+  )
+export const ResponsiveMenubarSubContent =
+  /*#__PURE__*/ createResponsiveMenuSubContent(
+    MENUBAR_PART_CONFIG,
+    MenubarSubContent,
+  )
+
+const MenubarAdaptedHeader =
+  /*#__PURE__*/ createResponsiveMenuHeader(MENUBAR_PART_CONFIG)
+const MenubarAdaptedTitle =
+  /*#__PURE__*/ createResponsiveMenuTitle(MENUBAR_PART_CONFIG)
+const MenubarAdaptedDescription =
+  /*#__PURE__*/ createResponsiveMenuDescription(MENUBAR_PART_CONFIG)
+const MenubarAdaptedFooter =
+  /*#__PURE__*/ createResponsiveMenuFooter(MENUBAR_PART_CONFIG)
+const MenubarAdaptedClose =
+  /*#__PURE__*/ createResponsiveMenuClose(MENUBAR_PART_CONFIG)
+
 function MenubarAdaptedChromePortal({
   children,
 }: {
@@ -1328,7 +1390,7 @@ function MenubarAdaptedChromePortal({
 export function ResponsiveMenubarHeader(props: ResponsiveMenuHeaderProps) {
   return (
     <MenubarAdaptedChromePortal>
-      <menubarParts.Header {...props} />
+      <MenubarAdaptedHeader {...props} />
     </MenubarAdaptedChromePortal>
   )
 }
@@ -1336,7 +1398,7 @@ export function ResponsiveMenubarHeader(props: ResponsiveMenuHeaderProps) {
 export function ResponsiveMenubarTitle(props: ResponsiveMenuTitleProps) {
   return (
     <MenubarAdaptedChromePortal>
-      <menubarParts.Title {...props} />
+      <MenubarAdaptedTitle {...props} />
     </MenubarAdaptedChromePortal>
   )
 }
@@ -1346,7 +1408,7 @@ export function ResponsiveMenubarDescription(
 ) {
   return (
     <MenubarAdaptedChromePortal>
-      <menubarParts.Description {...props} />
+      <MenubarAdaptedDescription {...props} />
     </MenubarAdaptedChromePortal>
   )
 }
@@ -1354,7 +1416,7 @@ export function ResponsiveMenubarDescription(
 export function ResponsiveMenubarFooter(props: ResponsiveMenuFooterProps) {
   return (
     <MenubarAdaptedChromePortal>
-      <menubarParts.Footer {...props} />
+      <MenubarAdaptedFooter {...props} />
     </MenubarAdaptedChromePortal>
   )
 }
@@ -1362,7 +1424,7 @@ export function ResponsiveMenubarFooter(props: ResponsiveMenuFooterProps) {
 export function ResponsiveMenubarClose(props: ResponsiveMenuCloseProps) {
   return (
     <MenubarAdaptedChromePortal>
-      <menubarParts.Close {...props} />
+      <MenubarAdaptedClose {...props} />
     </MenubarAdaptedChromePortal>
   )
 }
