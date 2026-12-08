@@ -66,6 +66,11 @@ import {
   source,
 } from "../../src/lib/source"
 import type { StorageLike } from "../../src/lib/style-preference"
+import { runServerE2e, stopProcess } from "../../scripts/e2e-runner.mjs"
+import {
+  parseDocsPathnameSlugs,
+  preloadInitialDocsChunk,
+} from "../../src/entry.client"
 import DocsRoute, {
   clientLoader as docsClientLoader,
   loader as docsLoader,
@@ -1277,5 +1282,61 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(serverLoader).toHaveBeenCalledTimes(1)
     expect(serializeTreeSpy).not.toHaveBeenCalled()
     expect(result).toBe(sentinel)
+  })
+
+  it("guards decodeURIComponent for malformed /docs/%ZZ paths in entry.client preload helpers", async () => {
+    expect(parseDocsPathnameSlugs("/components")).toBeNull()
+    expect(parseDocsPathnameSlugs("/docs")).toEqual([])
+    expect(
+      parseDocsPathnameSlugs("/docs/components/responsive-dialog"),
+    ).toEqual(["components", "responsive-dialog"])
+    expect(parseDocsPathnameSlugs("/docs/%ZZ")).toBeNull()
+
+    await expect(preloadInitialDocsChunk("/docs/%ZZ")).resolves.toBeUndefined()
+  })
+
+  it("fails fast on spawn error and falls back to child.kill in e2e-runner", async () => {
+    await expect(
+      runServerE2e({
+        label: "missing-binary",
+        logPrefix: "[test]",
+        docsDir: process.cwd(),
+        bin: "/nonexistent/docs-e2e-binary-does-not-exist",
+        serverArgs: [],
+        baseUrl: "http://127.0.0.1:1",
+        env: process.env,
+        defaultSpec: "tests/browser/dev-smoke.spec.ts",
+        readyTimeoutMs: 2_000,
+      }),
+    ).rejects.toThrow(/missing-binary failed to spawn/i)
+
+    const fakeChild = new EventEmitter() as EventEmitter & {
+      pid: number
+      exitCode: number | null
+      signalCode: NodeJS.Signals | null
+      kill: (signal?: NodeJS.Signals) => boolean
+    }
+    fakeChild.pid = 999_999_999
+    fakeChild.exitCode = null
+    fakeChild.signalCode = null
+    const killedSignals: Array<NodeJS.Signals | undefined> = []
+    fakeChild.kill = (signal) => {
+      killedSignals.push(signal)
+      fakeChild.signalCode = signal ?? "SIGTERM"
+      queueMicrotask(() => {
+        fakeChild.emit("close", null)
+      })
+      return true
+    }
+
+    const killSpy = vi.spyOn(process, "kill").mockImplementation(() => {
+      throw new Error("ESRCH")
+    })
+    try {
+      await stopProcess(fakeChild as never)
+      expect(killedSignals).toEqual(["SIGTERM"])
+    } finally {
+      killSpy.mockRestore()
+    }
   })
 })
