@@ -1,23 +1,37 @@
-# ResponsiveCombobox
+---
+title: Responsive Combobox
+description: Single and multi-select responsive combobox adapting across Combobox, Drawer, and Sheet with Staged Draft commits and async/virtual support.
+component: responsive-combobox
+related:
+  - responsive-select
+  - responsive-command
+  - responsive-faceted-filter
+  - responsive-popover
+---
 
 Single and multi-select responsive combobox adapting across **Combobox** (**Native Surface**), **Drawer**, and **Sheet** by **Breakpoint** on a single `<Combobox.Root inline={surface !== "combobox"}>` tree with **Selection Commit** / **Staged Draft** support, non-nested touch triggers, and async / virtualized list ergonomics.
 
-## Prerequisites
+<ComponentPreview name="responsive-combobox-demo" />
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`drawer`, `sheet`, `input-group`, `button`) are resolved from your project's configured `base-*` style and never overwritten. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) to avoid barrel bloat and neutralize stock inline `ComboboxEmpty` / `--available-height` clipping.
+## When to use
+
+### Use when
+
+- Users need to filter medium-to-large option sets (`30–50+` items), search asynchronously (`filter={null}`), or virtualize large lists.
+- You need single- or multi-select chip inputs (Pattern A) or button-triggered searchable panels (Pattern B) that adapt cleanly into **Drawer** and **Sheet** on smaller **Breakpoints**.
+- Multi-select edits should buffer in a **Staged Draft** on **Drawer** and **Sheet** without flickering page chips before `Apply`.
+
+### Avoid when
+
+- **Search is not needed for 6–30 items**: prefer [ResponsiveSelect](/docs/components/responsive-select) for searchless long lists or rich multi-line option rows.
+- **You need an embedded action launcher or `⌘K` command palette**: use [ResponsiveCommand](/docs/components/responsive-command) or [ResponsiveCommandDialog](/docs/components/responsive-command-dialog) instead.
 
 ## Installation
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-combobox
-```
+<InstallTabs name="responsive-combobox" />
 
-Runnable demo:
-
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-combobox-demo
-```
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- **ADR-0002 exception**: Official host primitives (`drawer`, `sheet`, `input-group`, `button`) are resolved from your project's configured `base-*` style and never overwritten. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) to avoid barrel bloat and neutralize stock inline `ComboboxEmpty` / `--available-height` clipping.
 
 ## Usage
 
@@ -110,11 +124,221 @@ export function Example() {
 }
 ```
 
-### Pattern B — Button Trigger + Panel Input (Async / Large Lists)
+## Composition
 
-Place `ResponsiveComboboxTrigger` on the page and `ResponsiveComboboxInput` inside `ResponsiveComboboxContent`. Combine `filter={null}`, `ResponsiveComboboxStatus`, `aria-busy`, and `virtualized` (disabling `[content-visibility:auto]` when pairing with `@tanstack/react-virtual` via React 19 `ref` forwarding on `ResponsiveComboboxList`).
+```text
+ResponsiveCombobox
+├── Pattern A (Page Input / Chips)
+│   ├── ResponsiveComboboxInput                     (page input on "combobox", trigger on Drawer/Sheet)
+│   └── ResponsiveComboboxChips                     (page chips rail; non-nested trigger on Drawer/Sheet)
+│       ├── ResponsiveComboboxValue
+│       │   └── ResponsiveComboboxChip
+│       └── ResponsiveComboboxChipsInput
+├── Pattern B (Button Trigger + Panel Input)
+│   └── ResponsiveComboboxTrigger
+│       └── ResponsiveComboboxValue
+└── ResponsiveComboboxContent
+    ├── ResponsiveComboboxHeader
+    │   ├── ResponsiveComboboxTitle
+    │   └── ResponsiveComboboxDescription
+    ├── ResponsiveComboboxSearch | ResponsiveComboboxInput
+    ├── ResponsiveComboboxStatus
+    ├── ResponsiveComboboxList
+    │   ├── ResponsiveComboboxGroup
+    │   │   ├── ResponsiveComboboxLabel
+    │   │   └── ResponsiveComboboxCollection
+    │   │       └── ResponsiveComboboxItem
+    │   └── ResponsiveComboboxSeparator
+    ├── ResponsiveComboboxEmpty
+    └── ResponsiveComboboxFooter                    (Selection Commit Zone 3)
+        ├── ResponsiveComboboxClear
+        ├── ResponsiveComboboxReset
+        ├── ResponsiveComboboxCancel
+        └── ResponsiveComboboxApply
+```
 
-## The `responsive` Prop & Resolution Cascade
+## Examples
+
+### Pattern B — Button Trigger + Panel Input (Async / Virtualized Lists)
+
+Place `ResponsiveComboboxTrigger` on the page and `ResponsiveComboboxInput` inside `ResponsiveComboboxContent`. Combine `filter={null}` (or `filteredItems`), `ResponsiveComboboxStatus`, `aria-busy`, and `virtualized` (disabling `[content-visibility:auto]` when pairing with `@tanstack/react-virtual` via React 19 `ref` forwarding on `ResponsiveComboboxList`).
+
+```tsx
+import { useMemo, useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveCombobox,
+  ResponsiveComboboxContent,
+  ResponsiveComboboxEmpty,
+  ResponsiveComboboxHeader,
+  ResponsiveComboboxInput,
+  ResponsiveComboboxItem,
+  ResponsiveComboboxList,
+  ResponsiveComboboxStatus,
+  ResponsiveComboboxTitle,
+  ResponsiveComboboxTrigger,
+  ResponsiveComboboxValue,
+  createComboboxItems,
+  useComboboxFilter,
+} from "@/components/ui/responsive-combobox"
+
+interface RegionOption {
+  readonly id: string
+  readonly name: string
+  readonly category: string
+}
+
+const REGIONS: readonly RegionOption[] = [
+  { id: "us-east-1", name: "US East (Virginia)", category: "Americas" },
+  { id: "eu-central-1", name: "EU Central (Frankfurt)", category: "Europe" },
+  { id: "ap-northeast-1", name: "AP Northeast (Tokyo)", category: "Asia" },
+]
+
+const REGION_ITEMS = createComboboxItems(REGIONS, {
+  getValue: (item) => item.id,
+  getLabel: (item) => item.name,
+})
+
+export function TriggerComboboxExample() {
+  const [region, setRegion] = useState<string | null>("eu-central-1")
+  const [query, setQuery] = useState("")
+  const comboboxFilter = useComboboxFilter()
+
+  const filteredRegions = useMemo(() => {
+    const trimmed = query.trim()
+    if (trimmed.length === 0) return REGIONS
+    return REGIONS.filter(
+      (entry) =>
+        comboboxFilter.contains(entry.name, trimmed) ||
+        comboboxFilter.contains(entry.category, trimmed),
+    )
+  }, [comboboxFilter, query])
+
+  return (
+    <ResponsiveCombobox
+      items={REGION_ITEMS}
+      filteredItems={filteredRegions}
+      virtualized
+      value={region}
+      onValueChange={setRegion}
+      inputValue={query}
+      onInputValueChange={(next) => setQuery(next)}
+      responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+    >
+      <ResponsiveComboboxTrigger
+        render={<Button variant="outline" className="w-full" />}
+      >
+        <ResponsiveComboboxValue placeholder="Choose region…" />
+      </ResponsiveComboboxTrigger>
+      <ResponsiveComboboxContent>
+        <ResponsiveComboboxHeader>
+          <ResponsiveComboboxTitle>Deployment region</ResponsiveComboboxTitle>
+        </ResponsiveComboboxHeader>
+        <ResponsiveComboboxInput placeholder="Filter regions…" />
+        <ResponsiveComboboxStatus>
+          {filteredRegions.length} region
+          {filteredRegions.length === 1 ? "" : "s"} available
+        </ResponsiveComboboxStatus>
+        <ResponsiveComboboxList aria-busy={false}>
+          {(item: RegionOption) => (
+            <ResponsiveComboboxItem key={item.id} value={item.id}>
+              {item.name}
+            </ResponsiveComboboxItem>
+          )}
+        </ResponsiveComboboxList>
+        <ResponsiveComboboxEmpty>No matching region.</ResponsiveComboboxEmpty>
+      </ResponsiveComboboxContent>
+    </ResponsiveCombobox>
+  )
+}
+```
+
+### Custom Filter & `<Field.Root>` Integration
+
+Pass a custom `filter` predicate and wrap `ResponsiveCombobox` inside `@base-ui/react`'s `<Field.Root name="...">` for native form submission and validation.
+
+```tsx
+import { Field } from "@base-ui/react/field"
+
+import {
+  ResponsiveCombobox,
+  ResponsiveComboboxContent,
+  ResponsiveComboboxEmpty,
+  ResponsiveComboboxHeader,
+  ResponsiveComboboxInput,
+  ResponsiveComboboxItem,
+  ResponsiveComboboxList,
+  ResponsiveComboboxSearch,
+  ResponsiveComboboxTitle,
+  createComboboxItems,
+  useComboboxFilter,
+} from "@/components/ui/responsive-combobox"
+
+interface FrameworkOption {
+  readonly id: string
+  readonly name: string
+  readonly category: string
+}
+
+const FRAMEWORKS: readonly FrameworkOption[] = [
+  { id: "next", name: "Next.js", category: "Full-stack" },
+  { id: "vite", name: "Vite", category: "Build tool" },
+  { id: "astro", name: "Astro", category: "Content" },
+]
+
+const FRAMEWORK_ITEMS = createComboboxItems(FRAMEWORKS, {
+  getValue: (item) => item.id,
+  getLabel: (item) => item.name,
+})
+
+export function FieldComboboxExample() {
+  const comboboxFilter = useComboboxFilter()
+
+  return (
+    <Field.Root name="primary_framework" className="flex flex-col gap-2">
+      <Field.Label className="text-sm font-medium">
+        Primary framework
+      </Field.Label>
+      <ResponsiveCombobox<string, false, FrameworkOption>
+        items={FRAMEWORK_ITEMS}
+        defaultValue="next"
+        required
+        filter={(item, query) =>
+          comboboxFilter.contains(item.name, query) ||
+          comboboxFilter.contains(item.category, query)
+        }
+      >
+        <ResponsiveComboboxInput
+          placeholder="Search by name or category…"
+          showClear
+        />
+        <ResponsiveComboboxContent>
+          <ResponsiveComboboxHeader>
+            <ResponsiveComboboxTitle>Select framework</ResponsiveComboboxTitle>
+          </ResponsiveComboboxHeader>
+          <ResponsiveComboboxSearch placeholder="Search frameworks…" />
+          <ResponsiveComboboxList>
+            {(item: FrameworkOption) => (
+              <ResponsiveComboboxItem key={item.id} value={item.id}>
+                <span>{item.name}</span>
+                <span className="ms-auto text-xs text-muted-foreground">
+                  {item.category}
+                </span>
+              </ResponsiveComboboxItem>
+            )}
+          </ResponsiveComboboxList>
+          <ResponsiveComboboxEmpty>No framework found.</ResponsiveComboboxEmpty>
+        </ResponsiveComboboxContent>
+      </ResponsiveCombobox>
+    </Field.Root>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
 
 `responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"combobox" | "drawer" | "sheet"`:
 
@@ -122,7 +346,7 @@ Place `ResponsiveComboboxTrigger` on the page and `ResponsiveComboboxInput` insi
 - **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"combobox"` **Native Surface** at `md` and above.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit `edge` resets to that **Surface**'s configured default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
-## Surface, Edge Direction & Selection Commit Behavior
+### Surface, Edge Direction & Selection Commit Behavior
 
 - **Single `<Combobox.Input>` invariant**: `@base-ui/react/combobox` permits one `<Combobox.Input>` per root. In Pattern A, page `ResponsiveComboboxInput` / `ResponsiveComboboxChips` mounts `<Combobox.Input>` on `"combobox"` (while `ResponsiveComboboxSearch` returns `null`) and adapts into a non-nested trigger with sibling clear / `ChipRemove` buttons on **Drawer** and **Sheet** (zero `axe` `nested-interactive` violations, allowing closed chip removal without opening the overlay) while `ResponsiveComboboxSearch` mounts `<Combobox.Input>` in Zone 1 of `ResponsivePickerFrame`. In Pattern B, `ResponsiveComboboxInput` inside `Content` serves as the single `<Combobox.Input>` across all three **Surfaces**.
 - **Selection Commit & Staged Draft (ADR-0005)**:
@@ -133,18 +357,97 @@ Place `ResponsiveComboboxTrigger` on the page and `ResponsiveComboboxInput` insi
   - **Clear, Reset, `discard`, and Cancel**: `ResponsiveComboboxClear` empties selection without closing when `canClear` is true; `ResponsiveComboboxReset` restores `resetValue ?? defaultValue ?? emptyValue` in both `"immediate"` and `"staged"` modes without closing whenever `canReset` is true (configure `resetValue` on controlled instances); `ResponsiveComboboxCancel` discards the **Staged Draft** back to `committedValue` and closes (use `actions.discard()` programmatically to discard without closing).
 - **Touch-safe focus & inline fixes**: `createTouchSafeInitialFocus` focuses the popup on `touch` (avoiding automatic software keyboard pop-up) and focuses the search input on keyboard/mouse open. Adapted **Drawer**/**Sheet** surfaces keep `ResponsiveComboboxEmpty` (`role="status" aria-live="polite"`) visible when empty and let `ResponsiveComboboxList` fill Zone 2 without `--available-height` clipping.
 - **Cancelable input callbacks & valid trigger ARIA**: `onInputValueChange` executes before uncontrolled input mutation (including search clear) and respects `details.cancel()`, adapted **Drawer**/**Sheet** close resets notify `onInputValueChange` once exit transitions finish, and read-only button triggers expose `data-readonly` without emitting invalid `aria-readonly` on native `<button>` elements.
-- **DOM attributes, host `data-slot` preservation & naming**: stamps `data-surface` (`"combobox" | "drawer" | "sheet"`), `data-edge` on **Drawer** and **Sheet**, and `data-combobox-part="input-group|header|title|description"` consistently across all three **Surfaces** while preserving stock host `data-slot` attributes (`input-group`, `drawer-*`, `sheet-*`) on adapted host primitives. Adapted `Content` defaults to `aria-label="Combobox"` superseded automatically by `ResponsiveComboboxTitle`, `aria-label`, or `aria-labelledby`. Both `ResponsiveComboboxTitle` (`h2` default) and `ResponsiveComboboxDescription` (`p` default) accept Base UI `render` across all three Surfaces, and adapted `ResponsiveComboboxChipsInput` composes WCAG 2.5.3 accessible names (`${ariaLabel}: ${visibleLabel}`) when both `aria-label` and `placeholder` are provided.
 - **Committed-value HTML `<form>` & `<Field>` parity**: across adapted **Drawer**/**Sheet** **Surfaces** and whenever `commitMode` resolves to `"staged"` on `"combobox"`, `ResponsiveCombobox` serializes strictly from `committedValue` (silencing host `Combobox.Root` with `form=""` so uncommitted **Staged Drafts** never leak and `<Field.Root name>` never duplicates inputs), enforces strict HTML `form` attribute precedence (`form=""` or a missing ID dissociates cleanly while omitted `form` re-syncs late-mounted input/trigger refs), isolates in-content search inputs with `form=""`, forwards `aria-required`/`data-required` onto triggers and page inputs, and redirects `required` `onInvalid`/`onFocus` to the visible page input or trigger.
 
-## Composable Parts & Helpers
+### Inherited Host Primitive Boundaries
 
-- **Core parts**: `ResponsiveCombobox`, `ResponsiveComboboxValue`, `ResponsiveComboboxTrigger`, `ResponsiveComboboxInput`, `ResponsiveComboboxSearch`, `ResponsiveComboboxContent`, `ResponsiveComboboxHeader`, `ResponsiveComboboxTitle`, `ResponsiveComboboxDescription`, `ResponsiveComboboxList`, `ResponsiveComboboxItem`, `ResponsiveComboboxGroup`, `ResponsiveComboboxLabel`, `ResponsiveComboboxCollection`, `ResponsiveComboboxSeparator`, `ResponsiveComboboxEmpty`, `ResponsiveComboboxStatus`, `ResponsiveComboboxChips`, `ResponsiveComboboxChip`, `ResponsiveComboboxChipsInput`.
-- **Selection Commit footer parts**: `ResponsiveComboboxFooter` (`visibility?: "staged" | "always"`, default `"staged"`), `ResponsiveComboboxApply`, `ResponsiveComboboxClear`, `ResponsiveComboboxReset`, `ResponsiveComboboxCancel`.
-- **Helpers**: `createComboboxItems`, `useComboboxAnchor`, `useComboboxFilter`.
+- **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/input-group`, `@/components/ui/button`) untouched.
+- **No `isLoading` or `creatable` root booleans**: compose async states via `filter={null}`, `aria-busy`, and `ResponsiveComboboxStatus`, and compose creation rows explicitly inside `ResponsiveComboboxList` or `ResponsiveComboboxEmpty`.
+- **Drawer `snapPoints`**: automatically guarded to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on `"left"` | `"right"`.
 
-## Base UI Quick Start Peer CSS & Mobile Drawer Hygiene
+## API Reference
 
-Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
+### `ResponsiveCombobox`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-combobox.tsx"
+  name="ResponsiveComboboxProps"
+/>
+
+### `ResponsiveComboboxInput` & `ResponsiveComboboxContent`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-combobox.tsx"
+  name="ResponsiveComboboxInputProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-combobox.tsx"
+  name="ResponsiveComboboxContentProps"
+/>
+
+### `ResponsiveComboboxList` & `ResponsiveComboboxFooter`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-combobox.tsx"
+  name="ResponsiveComboboxListProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-combobox.tsx"
+  name="ResponsiveComboboxFooterProps"
+/>
+
+### Selection Commit Controls (`Footer`, `Apply`, `Clear`, `Reset`, `Cancel`)
+
+| Control                    | Visibility                                    | Behavior & `disabled` Guard                                                                     | Notes                                                                                          |
+| -------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `ResponsiveComboboxFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.         | Defaults to `ResponsiveComboboxClear` + `ResponsiveComboboxApply` when no children are passed. |
+| `ResponsiveComboboxApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.            | Returns `null` in `"immediate"` mode.                                                          |
+| `ResponsiveComboboxClear`  | Immediate & staged                            | Empties selection without closing; disabled when `!canClear`.                                   | Updates draft in staged mode or committed value in immediate mode.                             |
+| `ResponsiveComboboxReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? emptyValue` without closing; disabled when `!canReset`. | Configure `resetValue` on controlled instances.                                                |
+| `ResponsiveComboboxCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                  | Use `actions.discard()` programmatically to discard without closing.                           |
+
+### Composable Parts & Helpers
+
+| Export                                                                    | Kind               | Role & Notes                                                                                                                       |
+| ------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ResponsiveComboboxTrigger` / `Value`                                     | Trigger & display  | Button trigger (Pattern B) and deterministic `committedValue` label/chip renderer.                                                 |
+| `ResponsiveComboboxSearch`                                                | Adapted search     | Zone 1 search `<Combobox.Input>` inside `Content` for Pattern A (`null` on `"combobox"`).                                          |
+| `ResponsiveComboboxHeader` / `Title` / `Description`                      | Adapted header     | Header shell, `<h2>` title, and `<p>` description supporting Base UI `render` across all 3 **Surfaces**.                           |
+| `ResponsiveComboboxChips` / `Chip` / `ChipsInput`                         | Multi-select chips | Page chip rail (non-nested trigger on **Drawer**/**Sheet**) and live horizontal in-content rail (`data-base-ui-swipe-ignore="x"`). |
+| `ResponsiveComboboxGroup` / `Label` / `Collection` / `Separator` / `Item` | List parts         | Option grouping, labels, dynamic item collections, dividers, and selectable rows.                                                  |
+| `ResponsiveComboboxEmpty` / `Status`                                      | Feedback parts     | Polite live-region empty state and async/count status banner.                                                                      |
+| `createComboboxItems` / `useComboboxAnchor` / `useComboboxFilter`         | Helpers            | `O(1)` item-collection builder, chips anchor ref, and Base UI `Intl.Collator` filter hook.                                         |
+
+## Data Attributes
+
+| Attribute                                          | Element / Part                          | Values                                                                | Notes                                                                                                  |
+| -------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `data-surface`                                     | Content, trigger, footer, actions       | `"combobox" \| "drawer" \| "sheet"`                                   | Reflects active resolved **Surface**.                                                                  |
+| `data-edge`                                        | Adapted content & footer                | `"top" \| "bottom" \| "left" \| "right"`                              | Present on **Drawer** and **Sheet** **Surfaces**.                                                      |
+| `data-combobox-part`                               | Input group, header, title, description | `"input-group" \| "header" \| "title" \| "description"`               | Consistent structural selector across all 3 **Surfaces** while preserving host `data-slot` attributes. |
+| `data-slot`                                        | Host & picker primitives                | `"input-group"`, `"drawer-*"`, `"sheet-*"`, `"responsive-combobox-*"` | Preserves stock host `data-slot` attributes on adapted host primitives.                                |
+| `data-base-ui-swipe-ignore`                        | In-content chips rail & search input    | `"x"` / `""`                                                          | Preserves vertical **Drawer** swipe while allowing horizontal chip scrolling or text selection.        |
+| `data-highlighted` / `data-selected`               | `ResponsiveComboboxItem`                | `""`                                                                  | Tracks highlighted and selected option state.                                                          |
+| `data-readonly` / `data-required` / `data-invalid` | Triggers & inputs                       | `""`                                                                  | Exposes read-only, required, and invalid states without invalid `aria-readonly` on `<button>`.         |
+| `data-picker-zone`                                 | Adapted header/body/footer              | `"header" \| "body" \| "footer"`                                      | Marks the 3 layout zones of `ResponsivePickerFrame`.                                                   |
+| `data-mode`                                        | `ResponsiveComboboxFooter`              | `"immediate" \| "staged"`                                             | Reflects active **Selection Commit** policy.                                                           |
+
+## Keyboard Interactions
+
+| Key                     | Context                     | Behavior                                                                                     |
+| ----------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
+| `ArrowDown` / `ArrowUp` | Input or open popup         | Opens popup if closed and moves highlight across enabled options.                            |
+| `Home` / `End`          | Open list                   | Moves highlight to the first or last enabled option.                                         |
+| `Enter`                 | Highlighted option          | Selects or toggles option; closes immediately in single-select `"immediate"` mode.           |
+| `Backspace`             | Empty `ChipsInput`          | Removes the last selected chip on `"combobox"` when backspace removal is enabled.            |
+| `Escape`                | Open overlay                | Clears search or closes/cancels according to Base UI / **Selection Commit** `dismissPolicy`. |
+| `Tab`                   | Open **Drawer** / **Sheet** | Moves focus into Zone 3 footer controls (`Clear`, `Reset`, `Cancel`, `Apply`).               |
+
+## Accessibility, Motion & RTL
+
+- **Base UI Quick Start Peer CSS & Mobile Drawer Hygiene**: Whenever `ResponsiveCombobox` resolves to a **Drawer**, it unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** and mounts `ResponsivePickerFrame` (which owns CSS-gated bottom safe-area and `--drawer-keyboard-inset` clearance directly at the frame level) with a pinned `16px` (`any-pointer-coarse:text-base`) Zone 1 header/search, scrollable Zone 2 list (`overscroll-contain`), and sticky Zone 3 footer carrying design padding only. On **Sheet**, `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`.
 
 ```css
 body {
@@ -156,10 +459,9 @@ body {
 }
 ```
 
-Whenever `ResponsiveCombobox` resolves to a **Drawer**, it unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** and mounts `ResponsivePickerFrame` (which owns CSS-gated bottom safe-area and `--drawer-keyboard-inset` clearance directly at the frame level) with a pinned `16px` (`any-pointer-coarse:text-base`) Zone 1 header/search, scrollable Zone 2 list (`overscroll-contain`), and sticky Zone 3 footer carrying design padding only. On **Sheet**, `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`.
+- **Accessible naming & WCAG 2.5.3 labels**: Adapted `Content` defaults to `aria-label="Combobox"`, superseded automatically by `ResponsiveComboboxTitle`, `aria-label`, or `aria-labelledby`. Both `ResponsiveComboboxTitle` (`h2` default) and `ResponsiveComboboxDescription` (`p` default) accept Base UI `render` across all three **Surfaces**, and adapted `ResponsiveComboboxChipsInput` composes WCAG 2.5.3 accessible names (`${ariaLabel}: ${visibleLabel}`) when both `aria-label` and `placeholder` are provided.
+- **Zero nested-interactive & RTL parity**: Adapted page triggers separate sibling `Clear` and `ChipRemove` buttons cleanly (`axe-core` `nested-interactive` free), and logical spacing (`ms-*`, `me-*`, `pe-*`) aligns cleanly under `dir="rtl"`.
 
-## Inherited Host Primitive Boundaries
+## Related
 
-- **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/input-group`, `@/components/ui/button`) untouched.
-- **No `isLoading` or `creatable` root booleans**: compose async states via `filter={null}`, `aria-busy`, and `ResponsiveComboboxStatus`, and compose creation rows explicitly inside `ResponsiveComboboxList` or `ResponsiveComboboxEmpty`.
-- **Drawer `snapPoints`**: automatically guarded to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on `"left"` | `"right"`.
+<RelatedComponents />

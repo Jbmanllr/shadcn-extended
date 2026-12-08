@@ -1,66 +1,51 @@
-# FacetedFilter & FacetedFilterInline
+---
+title: Faceted Filter
+description: Standalone, state-agnostic faceted filter (Popover and inline panel) with O(1) trigger badges, selection bounds, async search, and virtualization.
+component: faceted-filter
+playground: /playgrounds/faceted-filter
+related:
+  - responsive-faceted-filter
+  - responsive-filters
+  - responsive-combobox
+  - responsive-popover
+---
 
 Standalone, 100% state-agnostic non-responsive faceted filter built directly on `@base-ui/react/combobox` (`<Combobox.Root multiple inline open>`) and unmodified host `shadcn/ui` **Base UI** primitives. Provides both `<FacetedFilter>` (wrapping unmodified host `Popover`) and `<FacetedFilterInline>` (always-visible embedded panel with zero overlay wrapper).
 
-## 1. Prerequisites & Installation
+<ComponentPreview name="faceted-filter-demo" />
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitive files (`badge`, `button`, `input-group`, `popover`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
-- Strictly capability-isolated: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, `ResponsivePopover`, `SelectionCommit`, `ResponsiveFilters`, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
+> Interactive workbench: test async search, pagination, large-list virtualization, and selection bounds in the [Faceted Filter Playground](/playgrounds/faceted-filter).
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/faceted-filter
-```
+## When to use
 
-Runnable standalone demo:
+### Use when
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/faceted-filter-demo
-```
+- You want a lightweight `Popover` filter (`<FacetedFilter>`) or always-visible embedded sidebar filter (`<FacetedFilterInline>`) with immediate updates.
+- You need zero responsive **Drawer**, **Sheet**, or **Selection Commit** bundle footprint while keeping full `O(1)` `createFacetItems()` badges, split-button quick clear, selection bounds, async search, pagination, or 50,000+ item virtualization.
+- You want seamless root-only upgradeability to `<ResponsiveFacetedFilter>` later, since both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
 
-Optional zero-dependency hooks (install only when needed):
+### Avoid when
+
+- **The filter must adapt into a Drawer or Sheet by Breakpoint or stage edits in a Staged Draft**: use [ResponsiveFacetedFilter](/docs/components/responsive-faceted-filter) instead.
+- **You need a unified multi-facet hub with nested Drawers or Sheet drill-down**: use [ResponsiveFilters](/docs/components/responsive-filters) instead.
+
+## Installation
+
+<InstallTabs name="faceted-filter" />
+
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- **Unmodified host primitives**: Official host primitive files (`alert`, `badge`, `button`, `input-group`, `label`, `popover`, `separator`, `spinner`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, `ResponsivePopover`, `SelectionCommit`, `ResponsiveFilters`, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
+- **Optional zero-dependency hooks** (install only when needed):
 
 ```bash
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-async-facet-items
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-virtual-facet-list
 ```
 
-## 2. Architecture, Composable Parts & API Reference
+## Usage
 
-`FacetedFilter` and `FacetedFilterInline` share one unified `FacetedFilterCore` engine (`<Combobox.Root multiple inline open>`) and `facet-items` pure data foundation:
-
-### Root Props (`FacetedFilter` & `FacetedFilterInline`)
-
-| Prop                                                                                            | Type                                                                          | Default                    | Notes                                                                                                                           |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `selectionMode`                                                                                 | `"multiple" \| "single"`                                                      | `"multiple"`               | Discriminated union controlling `value` (`string[]` vs `string \| null`), `minSelection`, `maxSelection`, and `closeOnSelect`.  |
-| `items`                                                                                         | `FacetItemCollection \| FacetOption[] \| FacetGroup[]`                        | —                          | Pre-indexed via `createFacetItems(...)` for `O(1)` badge and label lookups.                                                     |
-| `value` / `defaultValue`                                                                        | `string[]` (`multiple`) or `string \| null` (`single`)                        | `[]` / `null`              | Controlled or uncontrolled selection value.                                                                                     |
-| `resetValue`                                                                                    | Same as `value`                                                               | `defaultValue ?? empty`    | Baseline restored by **Reset** without closing. Never captures initial controlled `value` in a ref.                             |
-| `onValueChange`                                                                                 | `(value) => void`                                                             | —                          | Invoked on user selection, **Clear**, and **Reset** (never spontaneously on out-of-bounds initial values).                      |
-| `minSelection` / `maxSelection`                                                                 | `number` (`0 \| 1` min & `never` max in `single`)                             | `0` / unlimited            | Declarative bounds enforced at interaction time with keyboard-navigable `aria-disabled="true"` and polite `aria-live` feedback. |
-| `onSelectionLimit` / `formatSelectionLimit`                                                     | `(event: FacetedFilterSelectionLimitEvent) => void \| string`                 | Built-in English text      | Callback and localizable screen-reader message for `"min-reached" \| "min-blocked" \| "max-reached" \| "max-blocked"`.          |
-| `closeOnSelect`                                                                                 | `boolean` (`FacetedFilter` `single` only)                                     | `true`                     | Disallowed at compile time on `multiple` and `FacetedFilterInline`.                                                             |
-| `selectedOrder` / `selectedGroupLabel`                                                          | `"natural" \| "pinned-on-open" \| "pinned-unmatched"` / `ReactNode`           | `"natural"` / `"Selected"` | Pins selected options on open (snapshot without click-time jumping) or prefixes unmatched selections when query is empty.       |
-| `filter`                                                                                        | `null \| ((item, query) => boolean)`                                          | Base UI collator           | Pass `filter={null}` for controlled remote async filtering.                                                                     |
-| `inputValue` / `defaultInputValue` / `onInputValueChange`                                       | `string` / `(val, details: FacetInputChangeDetails) => void`                  | —                          | Controlled or uncontrolled search query with reason metadata (`"input-change"`, `"clear-button"`, `"close-reset"`, etc.).       |
-| `resetInputOnClose`                                                                             | `boolean` (`FacetedFilter` only)                                              | `true`                     | Clears query on overlay close (`reason: "close-reset"`).                                                                        |
-| `isLoading` / `error` / `onRetry`                                                               | `boolean` / `unknown` / `() => void`                                          | `false` / `null`           | Drives `FacetedFilterLoading`, `FacetedFilterError`, `FacetedFilterRetry`, and guarded `FacetedFilterEmpty`.                    |
-| `selectedOptions` / `resolveOption` / `formatSelectedLabel`                                     | `FacetOption[]` / `(value) => FacetOption \| undefined` / `(value) => string` | —                          | 5-step `O(1)` out-of-window label persistence chain alongside internal React-state cache.                                       |
-| `virtualized` / `onItemHighlighted`                                                             | `boolean` / `(value, details: FacetHighlightDetails) => void`                 | `false`                    | Disables `content-visibility: auto` on items and exposes highlight details for virtualizers.                                    |
-| `hasMore` / `isLoadingMore` / `loadMoreError` / `onLoadMore` / `onRetryLoadMore` / `totalCount` | Pagination state & callbacks                                                  | —                          | State-agnostic pagination contract consumed by `FacetedFilterViewport` and `FacetedFilterLoadMore`.                             |
-
-### Exports & Canonical `data-slot` Convention
-
-- **Roots & Overlay Shell**: `FacetedFilter`, `FacetedFilterInline` (`data-slot="faceted-filter-inline"`), `FacetedFilterContent`, `FacetedFilterHeader`, `FacetedFilterTitle` (defaults to `<h2>`, supports Base UI `render` to match surrounding heading outlines in both Popover and `FacetedFilterInline`), `FacetedFilterDescription` (defaults to `<p>`, supports Base UI `render`), `FacetedFilterClose` (returns `null` inside `FacetedFilterInline`).
-- **Triggers & Badges**: `FacetedFilterTrigger` (preserves host `data-slot="popover-trigger"`, stamps `data-faceted-filter-part="trigger"`), `FacetedFilterTriggerGroup` (`faceted-filter-trigger-group`), `FacetedFilterTriggerClear` (`faceted-filter-trigger-clear`), `FacetedFilterTriggerBadges` (`faceted-filter-trigger-badges`, mobile count preserves host `data-slot="badge"` + `data-faceted-filter-part="count-mobile"`).
-- **Body, Groups & Pagination**: `FacetedFilterInput` (`faceted-filter-input-wrapper`; preserves host `data-slot="input-group-control"` + `data-faceted-filter-part="input"`), `FacetedFilterSelectAll` (`faceted-filter-select-all`, wrapped in `faceted-filter-select-all-wrapper`, emitting Base UI `data-checked`, `data-indeterminate`, and `data-unchecked` presence attributes), `FacetedFilterViewport` (`faceted-filter-viewport`), `FacetedFilterList` (`faceted-filter-list`), `FacetedFilterItem` (`faceted-filter-item`), `FacetedFilterGroup` (`faceted-filter-group`), `FacetedFilterGroupLabel` (`faceted-filter-group-label`), `FacetedFilterCollection` (`faceted-filter-collection`), `FacetedFilterSeparator` (`faceted-filter-separator`, `role="presentation"`), `FacetedFilterLoadMore` (`faceted-filter-load-more`, emitting `data-status="error" | "loading" | "idle"` alongside `data-loading` / `data-error` presence attributes and `faceted-filter-load-more-button`, `faceted-filter-load-more-error`, `faceted-filter-load-more-retry`, and `faceted-filter-load-more-sentinel` slots).
-- **Status & Actions**: `FacetedFilterEmpty` (`faceted-filter-empty`), `FacetedFilterLoading` (`faceted-filter-loading`), `FacetedFilterStatus` (`faceted-filter-status`), `FacetedFilterError` (`faceted-filter-error`), `FacetedFilterRetry` (`faceted-filter-retry`), `FacetedFilterFooter` (`faceted-filter-footer`), `FacetedFilterClear` (`faceted-filter-clear`), `FacetedFilterReset` (`faceted-filter-reset`), plus the internal assertive/polite announcement region (`faceted-filter-live-region`).
-- **Hooks & Pure `facet-items` Helpers**: `useFacetedFilter`, `useFacetedFilterFilteredItems`, `useFacetedFilterVirtualSync`, `createFacetItems`, `groupFacetOptions`, `isFacetItemCollection`, `isGroupedFacetItems`, `mergeFacetPages`, `flattenFacetVirtualRows`.
-
-## 3. Copy-Paste Recipes
-
-### Recipe 1: Synchronous Multi-Select, Split-Button Clear, Custom Trigger & Searchless Single-Select
+### Synchronous Multi-Select, Split-Button Clear, Custom Trigger & Searchless Single-Select
 
 ```tsx
 "use client"
@@ -196,7 +181,41 @@ export function SyncFacetToolbar() {
 }
 ```
 
-### Recipe 2: Embedded `FacetedFilterInline`
+## Composition
+
+```text
+FacetedFilter (Popover)  |  FacetedFilterInline (Embedded Panel)
+├── FacetedFilterTriggerGroup               (Popover only)
+│   ├── FacetedFilterTrigger
+│   │   └── FacetedFilterTriggerBadges
+│   └── FacetedFilterTriggerClear           (sibling clear, zero nested-interactive)
+└── FacetedFilterContent                    (PopoverContent or inline panel)
+    ├── FacetedFilterHeader
+    │   ├── FacetedFilterTitle
+    │   └── FacetedFilterDescription
+    ├── FacetedFilterInput
+    ├── FacetedFilterSelectAll              (tri-state, outside listbox)
+    ├── FacetedFilterStatus                 (outside listbox)
+    ├── FacetedFilterError / Retry          (outside listbox)
+    ├── FacetedFilterLoading                (outside listbox)
+    ├── FacetedFilterViewport               (scroll container for LoadMore/Virtual)
+    │   ├── FacetedFilterList               (role="listbox")
+    │   │   ├── FacetedFilterItem           (flat items)
+    │   │   └── FacetedFilterGroup          (grouped items)
+    │   │       ├── FacetedFilterGroupLabel
+    │   │       ├── FacetedFilterCollection
+    │   │       └── FacetedFilterSeparator
+    │   └── FacetedFilterLoadMore           (load-more | infinite, outside listbox)
+    ├── FacetedFilterEmpty                  (outside listbox)
+    └── FacetedFilterFooter
+        ├── FacetedFilterClear
+        ├── FacetedFilterReset
+        └── FacetedFilterClose              (returns null inside FacetedFilterInline)
+```
+
+## Examples
+
+### Embedded `FacetedFilterInline`
 
 Mount the exact same engine permanently inside a sidebar, card, or filter rail with zero `Popover` wrapper. Overlay-only props (`open`, `closeOnSelect`, `resetInputOnClose`) are rejected at compile time, and `FacetedFilterClose` returns `null`.
 
@@ -268,7 +287,7 @@ export function SidebarEnvironmentFilter() {
 }
 ```
 
-### Recipe 3: Grouped Collections, Auto-Hiding Empty Groups & `selectedOrder`
+### Grouped Collections, Auto-Hiding Empty Groups & `selectedOrder`
 
 Use `groupFacetOptions` to build explicit `FacetGroup[]` collections from flat arrays, or construct `FacetGroup[]` directly. Empty groups automatically hide while filtering, and `FacetedFilterSeparator` emits `role="presentation"` for valid ARIA listbox children. Set `selectedOrder="pinned-on-open"` to pin active items at the top on open without mid-click row jumping, or `"pinned-unmatched"` for remote/paginated lists.
 
@@ -347,7 +366,7 @@ export function GroupedStatusFilter() {
 }
 ```
 
-### Recipe 4: Declarative Selection Bounds (`minSelection` / `maxSelection`) & Clear vs Reset
+### Declarative Selection Bounds (`minSelection` / `maxSelection`) & Clear vs Reset
 
 - **Clear** empties the selection without closing and disables itself when empty or when `minSelection > 0`.
 - **Reset** restores `resetValue ?? defaultValue ?? emptyValue` without closing, works in immediate mode, and disables itself when the selection already matches the reset baseline (or when the baseline violates bounds).
@@ -416,7 +435,7 @@ export function ExactTwoRegionsFilter() {
 }
 ```
 
-### Recipe 5: Zero-Dependency Remote Async Search & Pagination (`useAsyncFacetItems`)
+### Zero-Dependency Remote Async Search & Pagination (`useAsyncFacetItems`)
 
 Install `use-async-facet-items` for zero-dependency debounce, `AbortController` + monotonic request ID race protection, per-instance SSR-safe LRU caching, SWR (`keepPreviousData`), lazy open loading (`enabled: open`), and cursor/page pagination returning a ready-to-spread `filterProps`.
 
@@ -537,7 +556,7 @@ export function AsyncProductsFilter() {
 }
 ```
 
-### Recipe 6: `@tanstack/react-query` `useInfiniteQuery` Integration (`load-more` & `infinite`)
+### `@tanstack/react-query` `useInfiniteQuery` Integration (`load-more` & `infinite`)
 
 Because `FacetedFilter` is 100% state-agnostic, its pagination props wire 1-to-1 with TanStack Query's `useInfiniteQuery` and `mergeFacetPages` without installing any library inside `shadcn-extended`:
 
@@ -662,7 +681,7 @@ export function TanStackQueryFacetFilter({
 }
 ```
 
-### Recipe 7: Large Lists (1,000–50,000+ Options) — `useVirtualFacetList` vs `@tanstack/react-virtual`
+### Large Lists (1,000–50,000+ Options) — `useVirtualFacetList` vs `@tanstack/react-virtual`
 
 Lists up to ~300–500 items stay fast out of the box via `[content-visibility:auto]` (`virtualized={false}`). For 1,000 to 50,000+ flat or grouped items, enable `virtualized={true}` and connect `useFacetedFilterFilteredItems()` + `useFacetedFilterVirtualSync(...)` to either the zero-dependency `useVirtualFacetList` hook or `@tanstack/react-virtual`.
 
@@ -880,20 +899,111 @@ export function TanStackVirtualBody() {
 }
 ```
 
-## 4. Keyboard Navigation & Accessibility Guarantees
+## Surface & Selection Behavior
 
-- **2-step `Escape`**: First `Escape` clears a non-empty search input while keeping focus in the input and the overlay open; second `Escape` closes the `Popover` (and never clears selections inside `FacetedFilterInline`).
-- **Searchless listbox & typeahead**: Omitting `FacetedFilterInput` sets `tabIndex={0}` on `FacetedFilterList` with `ArrowDown`, `ArrowUp`, `Home`, `End`, `Space`, `Enter`, and 500 ms `Intl.Collator` prefix typeahead (extending seamlessly to virtualized lists via `useFacetedFilterVirtualSync`).
+### Unified `FacetedFilterCore` & Surface Choice
+
+`FacetedFilter` and `FacetedFilterInline` share one unified `FacetedFilterCore` engine (`<Combobox.Root multiple inline open>`) and `facet-items` pure data foundation:
+
+- **Fixed Native Surface**: `<FacetedFilter>` renders inside unmodified host `Popover`, and `<FacetedFilterInline>` mounts directly in normal document flow with zero overlay wrapper.
+- **Immediate Selection Commit**: Every click/toggle updates `value` and fires `onValueChange` immediately without a **Staged Draft** buffer (except during transient exact-count `minSelection === maxSelection` replacements, where closing early reverts to the last valid selection).
+- **Out-of-window label persistence**: `selectedOptions`, `resolveOption`, and `formatSelectedLabel` form a 5-step `O(1)` lookup chain (`collection` → `selectedOptions` → internal cache → `resolveOption` → `formatSelectedLabel`) so selected badges stay human-readable across remote search queries and paginated pages.
+- **Choosing between `FacetedFilter` and `ResponsiveFacetedFilter`**:
+  - Choose **`FacetedFilter` / `FacetedFilterInline`** for a lightweight Popover or embedded sidebar filter with immediate updates and zero **Drawer**/**Sheet**/**Selection Commit** footprint.
+  - Choose [ResponsiveFacetedFilter](/docs/components/responsive-faceted-filter) when the filter should adapt across **Popover**, **Drawer**, and **Sheet** by **Breakpoint**, buffer edits in a **Staged Draft**, or participate automatically in a `ResponsiveFilters` multi-facet hub. Both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
+
+## API Reference
+
+### `FacetedFilter` (`selectionMode="multiple"` vs `"single"`)
+
+<auto-type-table
+  path="registry/base/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterMultipleProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterSingleProps"
+/>
+
+### `FacetedFilterInline` (`selectionMode="multiple"` vs `"single"`)
+
+<auto-type-table
+  path="registry/base/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterInlineMultipleProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterInlineSingleProps"
+/>
+
+### `FacetedFilterTrigger`, `Content` & `LoadMore`
+
+<auto-type-table
+  path="registry/base/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterContentProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterLoadMoreProps"
+/>
+
+### Selection Commit & Footer Actions
+
+| Control               | Availability               | Behavior & `disabled` Guard                                                                                                                       | Notes                                                                |
+| --------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `FacetedFilterFooter` | `FacetedFilter` & `Inline` | Renders footer action bar.                                                                                                                        | Defaults to `FacetedFilterClear` when given no children.             |
+| `FacetedFilterClear`  | Immediate mode             | Empties selection without closing; disabled when empty or `minSelection > 0`.                                                                     | Moves focus synchronously to input or listbox if it disables itself. |
+| `FacetedFilterReset`  | Immediate mode             | Restores `resetValue ?? defaultValue ?? emptyValue` without closing; disabled when selection already equals baseline or baseline violates bounds. | Moves focus synchronously to input or listbox if it disables itself. |
+| `FacetedFilterClose`  | `FacetedFilter` only       | Closes the enclosing `Popover`.                                                                                                                   | Returns `null` inside `FacetedFilterInline`.                         |
+
+### Structural Slots, Hooks & `facet-items` Helpers
+
+| Export                                                                                                                                     | Kind            | Canonical `data-slot` & Notes                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FacetedFilterHeader` / `Title` / `Description`                                                                                            | Header slots    | `faceted-filter-header`, `title` (`<h2>`, supports `render`), `description` (`<p>`, supports `render`).                                                          |
+| `FacetedFilterTriggerGroup` / `TriggerClear` / `TriggerBadges`                                                                             | Trigger slots   | `faceted-filter-trigger-group`, `trigger-clear`, `trigger-badges` (mobile badge preserves host `data-slot="badge"` + `data-faceted-filter-part="count-mobile"`). |
+| `FacetedFilterInput` / `SelectAll`                                                                                                         | Filter controls | `faceted-filter-input-wrapper` (host `input-group-control` + `data-faceted-filter-part="input"`), `faceted-filter-select-all` (tri-state).                       |
+| `FacetedFilterViewport` / `List` / `Item` / `Group` / `GroupLabel` / `Collection` / `Separator`                                            | Body slots      | `faceted-filter-viewport`, `list`, `item`, `group`, `group-label`, `collection`, `separator` (`role="presentation"`).                                            |
+| `FacetedFilterEmpty` / `Loading` / `Status` / `Error` / `Retry`                                                                            | Status slots    | Rendered outside `role="listbox"` for zero `aria-required-children` errors.                                                                                      |
+| `useFacetedFilter` / `useFacetedFilterFilteredItems` / `useFacetedFilterVirtualSync`                                                       | Hooks           | Context access, filtered collection subscription, and virtualizer keyboard/typeahead sync.                                                                       |
+| `createFacetItems` / `groupFacetOptions` / `mergeFacetPages` / `flattenFacetVirtualRows` / `isFacetItemCollection` / `isGroupedFacetItems` | Pure helpers    | `O(1)` indexing, grouping, infinite-query page merging, and virtual row flattening.                                                                              |
+
+## Data Attributes
+
+| Attribute                                                      | Element / Part               | Values                                                                        | Notes                                                                                    |
+| -------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `data-slot`                                                    | All parts & host primitives  | `"faceted-filter-*"`, `"popover-trigger"`, `"input-group-control"`, `"badge"` | Preserves host primitive `data-slot` values while stamping canonical facet slots.        |
+| `data-faceted-filter-part`                                     | Trigger, input, mobile count | `"trigger" \| "input" \| "count-mobile"`                                      | Disambiguates wrapped host primitive parts.                                              |
+| `data-checked` / `data-indeterminate` / `data-unchecked`       | `FacetedFilterSelectAll`     | `""`                                                                          | Base UI tri-state checkbox presence attributes.                                          |
+| `data-status` / `data-loading` / `data-error`                  | `FacetedFilterLoadMore`      | `"error" \| "loading" \| "idle"` / `""`                                       | Exposes pagination fetch state.                                                          |
+| `data-highlighted` / `data-disabled` / `data-selection-locked` | `FacetedFilterItem`          | `""`                                                                          | Reflects active highlight, disabled items, and `minSelection`/`maxSelection` lock state. |
+| `data-surface`                                                 | Root & body parts            | `"popover" \| "inline"`                                                       | Distinguishes `FacetedFilter` from `FacetedFilterInline`.                                |
+
+## Keyboard Interactions
+
+| Key                                      | Context                                         | Behavior                                                                                                      |
+| ---------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Escape` (1st press)                     | Non-empty `FacetedFilterInput`                  | Clears the search query while keeping focus in the input and the `Popover` open.                              |
+| `Escape` (2nd press or empty query)      | Open `FacetedFilter`                            | Closes the `Popover` (never clears selections inside `FacetedFilterInline`).                                  |
+| `ArrowDown` / `ArrowUp` / `Home` / `End` | Input or searchless `FacetedFilterList`         | Moves highlight across options (including virtualized items via `useFacetedFilterVirtualSync`).               |
+| `Enter` / `Space`                        | Highlighted `FacetedFilterItem`                 | Toggles option (respecting `minSelection`/`maxSelection`); closes in single mode when `closeOnSelect={true}`. |
+| Printable characters                     | Searchless `FacetedFilterList` (`tabIndex={0}`) | Runs 500 ms `Intl.Collator` prefix typeahead across items and virtualized lists.                              |
+
+## Accessibility, Motion & RTL
+
 - **Strictly outside `role="listbox"`**: `FacetedFilterSelectAll` (never hijacking `Cmd/Ctrl+A`), `FacetedFilterClear`, `FacetedFilterReset`, `FacetedFilterLoadMore`, `FacetedFilterError`, `FacetedFilterRetry`, `FacetedFilterLoading`, `FacetedFilterStatus`, and `FacetedFilterEmpty` all render outside `role="listbox"` to guarantee zero `axe-core` `aria-required-children` violations.
 - **Virtualized & paginated ARIA**: Passing `index` on `FacetedFilterItem` automatically sets accurate `aria-posinset` and `aria-setsize` (`L` for complete virtual lists, `Math.max(L, totalCount + K)` when `totalCount` is known with `K` pinned out-of-window items, or `-1` when `hasMore` has unknown total).
-- **Focus management**: Activating `FacetedFilterClear` or `FacetedFilterReset` when it disables itself moves focus synchronously to the search input or listbox (never `document.body`). Activating `FacetedFilterLoadMore` (`mode="load-more"`) via keyboard transfers focus/active index to the first newly appended option without stealing focus on pointer clicks.
+- **Focus management & assertive/polite announcements**: Activating `FacetedFilterClear` or `FacetedFilterReset` when it disables itself moves focus synchronously to the search input or listbox (never `document.body`). Activating `FacetedFilterLoadMore` (`mode="load-more"`) via keyboard transfers focus/active index to the first newly appended option without stealing focus on pointer clicks. `faceted-filter-live-region` announces `minSelection`/`maxSelection` bounds politely via `formatSelectionLimit`.
+- **RTL & heading outline**: `FacetedFilterTitle` supports Base UI `render` (e.g. `render={<h3 />}`) to match surrounding heading outlines in `FacetedFilterInline`, and logical spacing (`ms-*`, `me-*`) adapts cleanly under `dir="rtl"`.
 
-## 5. Capability Isolation & Host Primitive Boundaries
+## Related
 
-- **Zero responsive coupling**: `faceted-filter` excludes `responsive-engine`, `use-responsive-surface`, `use-input-capability`, `responsive-overlay`, `responsive-popover`, `selection-commit`, `drawer`, `sheet`, `use-async-facet-items`, and `use-virtual-facet-list`.
-- **Unmodified host primitives**: Wraps your host `@/components/ui/popover`, `@/components/ui/button`, `@/components/ui/badge`, `@/components/ui/input-group`, and `@/components/ui/separator` untouched while preserving stock `data-slot="popover-trigger"`, `data-slot="input-group-control"`, and `data-slot="badge"` attributes.
-
-## 6. Choosing Between `FacetedFilter` and `ResponsiveFacetedFilter`
-
-- Choose **`FacetedFilter` / `FacetedFilterInline`** when you want a lightweight Popover or always-visible embedded sidebar filter with immediate updates and zero responsive **Drawer**/**Sheet**/**Selection Commit** footprint.
-- Choose **[ResponsiveFacetedFilter](./responsive-faceted-filter.md)** when the filter should adapt across **Popover**, **Drawer**, and **Sheet** by **Breakpoint**, buffer edits in a **Staged Draft**, or participate automatically in a `ResponsiveFilters` multi-facet hub. Both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
+<RelatedComponents />

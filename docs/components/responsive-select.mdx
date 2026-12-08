@@ -1,29 +1,37 @@
-# ResponsiveSelect
+---
+title: Responsive Select
+description: Dual-engine responsive select adapting across Select, Drawer, and Sheet with stateless value resolution, rich rows, and form parity.
+component: responsive-select
+related:
+  - responsive-combobox
+  - responsive-faceted-filter
+  - responsive-popover
+  - responsive-dropdown-menu
+---
 
 Dual-engine single-root responsive select (**ADR-0008**) adapting across **Select** (**Native Surface**), **Drawer**, and **Sheet** by **Breakpoint** — built for long lists (`>= 6` options) or rich rows (icon, avatar, subtitle, badge) without search, with stateless `ResponsiveSelectValue` resolution and full HTML `<form>` parity.
 
-## When to Use & Usage Guardrails
+<ComponentPreview name="responsive-select-demo" />
 
-- **Use `ResponsiveSelect`** for long option lists (`>= 6` options) or rich multi-line option rows (icon/avatar + title + subtitle/badge) where search is not required.
-- **Do NOT use `ResponsiveSelect` for short 2–4 plain-text selects**: adapting 2–4 plain-text options into a **Drawer** or **Sheet** adds unnecessary friction. Use `NativeSelect`, `ToggleGroup`, or stock `Select` instead.
-- **Route searchable lists or `> 30–50`-item lists to `ResponsiveCombobox`**: once users need filtering or scan more than `30–50` items, switch to [ResponsiveCombobox](./responsive-combobox.md).
+## When to use
 
-## Prerequisites
+### Use when
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`select`, `drawer`, `sheet`, `button`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
+- You have a long option list (`>= 6` options) where adapting into a **Drawer** or **Sheet** improves scanability on small viewports.
+- Options require rich multi-line rows (icon or avatar, title, subtitle, or badge) without text search.
+- You need single- or multi-select form controls with **Selection Commit** (**Staged Draft** on **Drawer** and **Sheet** for `multiple`) and full HTML `<form>` / `<Field>` parity.
+
+### Avoid when
+
+- **Short 2–4 plain-text selects**: adapting 2–4 plain-text options into a **Drawer** or **Sheet** adds unnecessary friction. Use `NativeSelect`, `ToggleGroup`, or stock `Select` instead.
+- **Searchable lists or `> 30–50`-item lists**: once users need filtering or scan more than `30–50` items, switch to [ResponsiveCombobox](/docs/components/responsive-combobox).
 
 ## Installation
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-select
-```
+<InstallTabs name="responsive-select" />
 
-Runnable demo:
-
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-select-demo
-```
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- **Unmodified host wrapping**: Official host primitives (`select`, `drawer`, `sheet`, `button`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
 
 ## Usage
 
@@ -131,7 +139,204 @@ export function Example() {
 }
 ```
 
-## The `responsive` Prop & Resolution Cascade
+## Composition
+
+```text
+ResponsiveSelect
+├── ResponsiveSelectTrigger
+│   └── ResponsiveSelectValue
+└── ResponsiveSelectContent
+    ├── ResponsiveSelectHeader
+    │   ├── ResponsiveSelectTitle
+    │   └── ResponsiveSelectDescription
+    ├── ResponsiveSelectScrollUpButton       ("select" only)
+    ├── ResponsiveSelectGroup
+    │   ├── ResponsiveSelectLabel
+    │   └── ResponsiveSelectItem
+    │       ├── ResponsiveSelectItemMedia
+    │       └── ResponsiveSelectItemContent
+    │           ├── ResponsiveSelectItemTitle
+    │           └── ResponsiveSelectItemDescription
+    ├── ResponsiveSelectSeparator
+    ├── ResponsiveSelectScrollDownButton     ("select" only)
+    └── ResponsiveSelectFooter               (Selection Commit Zone 3)
+        ├── ResponsiveSelectClear
+        ├── ResponsiveSelectReset
+        ├── ResponsiveSelectCancel
+        └── ResponsiveSelectApply
+```
+
+## Examples
+
+### Multi-Select with Staged Draft Footer & HTML Form Parity
+
+Enable `multiple` to buffer edits in a **Staged Draft** on **Drawer** and **Sheet** (`{ native: "immediate", drawer: "staged", sheet: "staged" }`). `ResponsiveSelectValue` and `<form>` submission always read `committedValue` so uncommitted draft changes never leak before `Apply`.
+
+```tsx
+import { ServerIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { Field, FieldLabel } from "@/components/ui/field"
+import {
+  ResponsiveSelect,
+  ResponsiveSelectApply,
+  ResponsiveSelectCancel,
+  ResponsiveSelectClear,
+  ResponsiveSelectContent,
+  ResponsiveSelectDescription,
+  ResponsiveSelectFooter,
+  ResponsiveSelectGroup,
+  ResponsiveSelectHeader,
+  ResponsiveSelectItem,
+  ResponsiveSelectItemContent,
+  ResponsiveSelectItemDescription,
+  ResponsiveSelectItemMedia,
+  ResponsiveSelectItemTitle,
+  ResponsiveSelectLabel,
+  ResponsiveSelectReset,
+  ResponsiveSelectTitle,
+  ResponsiveSelectTrigger,
+  ResponsiveSelectValue,
+} from "@/components/ui/responsive-select"
+
+const CLUSTERS = [
+  { value: "us-east-1", label: "US East", subtitle: "N. Virginia" },
+  { value: "eu-west-1", label: "EU West", subtitle: "Dublin" },
+  { value: "ap-northeast-1", label: "AP Northeast", subtitle: "Tokyo" },
+] as const
+
+export function MultiSelectFormExample() {
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        const formData = new FormData(event.currentTarget)
+        console.log(formData.getAll("replica_regions"))
+      }}
+      className="flex flex-col gap-4"
+    >
+      <Field>
+        <FieldLabel htmlFor="replica-regions">Read replica regions</FieldLabel>
+        <ResponsiveSelect
+          id="replica-regions"
+          name="replica_regions"
+          multiple
+          items={CLUSTERS}
+          defaultValue={["us-east-1", "ap-northeast-1"]}
+          responsive={{ base: "drawer", sm: "sheet", lg: "select" }}
+        >
+          <ResponsiveSelectTrigger className="w-full">
+            <ResponsiveSelectValue placeholder="Select read replicas" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectHeader>
+              <ResponsiveSelectTitle>Read replicas</ResponsiveSelectTitle>
+              <ResponsiveSelectDescription>
+                Choose one or more edge regions to replicate reads.
+              </ResponsiveSelectDescription>
+            </ResponsiveSelectHeader>
+            <ResponsiveSelectGroup>
+              <ResponsiveSelectLabel>Available clusters</ResponsiveSelectLabel>
+              {CLUSTERS.map((cluster) => (
+                <ResponsiveSelectItem
+                  key={cluster.value}
+                  value={cluster.value}
+                  label={cluster.label}
+                >
+                  <ResponsiveSelectItemMedia>
+                    <ServerIcon />
+                  </ResponsiveSelectItemMedia>
+                  <ResponsiveSelectItemContent>
+                    <ResponsiveSelectItemTitle>
+                      {cluster.label}
+                    </ResponsiveSelectItemTitle>
+                    <ResponsiveSelectItemDescription>
+                      {cluster.subtitle}
+                    </ResponsiveSelectItemDescription>
+                  </ResponsiveSelectItemContent>
+                </ResponsiveSelectItem>
+              ))}
+            </ResponsiveSelectGroup>
+            <ResponsiveSelectFooter>
+              <ResponsiveSelectClear />
+              <ResponsiveSelectReset />
+              <ResponsiveSelectCancel />
+              <ResponsiveSelectApply />
+            </ResponsiveSelectFooter>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </Field>
+      <Button type="submit">Save topology</Button>
+    </form>
+  )
+}
+```
+
+### Record-Backed `items` with Custom Trigger `render`
+
+Pass a `Record<string, string>` (or `Map`-indexed array) to `items` for `O(1)` closed-label resolution, and supply a custom element via `ResponsiveSelectTrigger`'s `render` prop.
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveSelect,
+  ResponsiveSelectContent,
+  ResponsiveSelectGroup,
+  ResponsiveSelectHeader,
+  ResponsiveSelectItem,
+  ResponsiveSelectTitle,
+  ResponsiveSelectTrigger,
+  ResponsiveSelectValue,
+} from "@/components/ui/responsive-select"
+
+const FAILOVER_TIERS: Readonly<Record<string, string>> = {
+  hot: "Hot standby (zero RPO)",
+  warm: "Warm standby (sub-minute RTO)",
+  cold: "Cold archive (on-demand restore)",
+  pilot: "Pilot light (core database only)",
+  regional: "Regional burst (auto-provisioned)",
+  local: "Single-AZ local snapshot",
+}
+
+export function CustomTriggerExample() {
+  return (
+    <ResponsiveSelect
+      name="failover_tier"
+      items={FAILOVER_TIERS}
+      defaultValue="warm"
+      responsive={{ base: "drawer", sm: "sheet", lg: "select" }}
+    >
+      <ResponsiveSelectTrigger
+        size="sm"
+        render={<Button variant="secondary" size="sm" />}
+        className="w-full"
+      >
+        <ResponsiveSelectValue placeholder="Choose failover tier" />
+      </ResponsiveSelectTrigger>
+      <ResponsiveSelectContent showCloseButton={false}>
+        <ResponsiveSelectHeader>
+          <ResponsiveSelectTitle>Failover tier</ResponsiveSelectTitle>
+        </ResponsiveSelectHeader>
+        <ResponsiveSelectGroup>
+          {Object.entries(FAILOVER_TIERS).map(([tierValue, tierLabel]) => (
+            <ResponsiveSelectItem
+              key={tierValue}
+              value={tierValue}
+              label={tierLabel}
+            >
+              {tierLabel}
+            </ResponsiveSelectItem>
+          ))}
+        </ResponsiveSelectGroup>
+      </ResponsiveSelectContent>
+    </ResponsiveSelect>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
 
 `responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"select" | "drawer" | "sheet"`:
 
@@ -139,7 +344,7 @@ export function Example() {
 - **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"select"` **Native Surface** at `md` and above.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit `edge` resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
-## Dual-Engine Architecture, Stateless Value & Form Parity (ADR-0008)
+### Dual-Engine Architecture, Stateless Value & Form Parity (ADR-0008)
 
 - **Never mounts `@base-ui/react/select` inside Drawer/Sheet**: `@base-ui/react/select` has no `inline` mode and requires `<Select.Positioner>`. On `"select"`, `ResponsiveSelect` delegates to unmodified host `Select` (scoping `align`, `side`, and `alignItemWithTrigger` to `"select"`). On `"drawer"` and `"sheet"`, it renders a dedicated WAI-ARIA listbox (`role="listbox"` / `role="option"`) inside `ResponsivePickerFrame` with roving `tabIndex` (allowing `Tab` to reach `ResponsiveSelectFooter`), `Arrow` / `Home` / `End` / `PageUp` / `PageDown` skipping disabled options, `Enter` / `Space`, 500 ms typeahead on option `label`, `createTouchSafeInitialFocus`, and `finalFocus` restoration to `ResponsiveSelectTrigger`.
 - **Stateless `ResponsiveSelectValue` (`O(1)` / `O(N)` / `O(K)` complexity)**: resolves closed and SSR labels deterministically via `resolveSelectValueLabel` with zero DOM registration and zero `keepMounted`, mirroring Base UI's 7-tier precedence (`children` render function → static `children` → `placeholder` unless `{ value: null }` exists in `items` → `itemToStringLabel` → `value.label` → `Map`-indexed `items` / `Record` lookup → serialized value) and always reading `committedValue` so uncommitted **Staged Draft** changes never flicker in the trigger. Lookup is `O(1)` per single value with a `Record` or memoized `itemsIndex` (`O(N)` once when `items` is an `N`-item array), `O(K)` for `K` selected values in `multiple` mode, and `O(N)` linear scan per unmatched value when a custom `isItemEqualToValue` predicate is supplied.
@@ -148,13 +353,113 @@ export function Example() {
 - **Cross-Surface `render` contracts**: `ResponsiveSelectTrigger` narrows its `render` callback state to `{ open, disabled }` across `"select"`, **Drawer**, and **Sheet**, and `ResponsiveSelectContent` forwards `render` (typed with `{ open, transitionStatus }`) across all three **Surfaces**.
 - **Rich rows & performance**: `ResponsiveSelectItemMedia`, `ResponsiveSelectItemContent`, `ResponsiveSelectItemTitle`, and `ResponsiveSelectItemDescription` wrap multi-line text cleanly on `"select"` and enforce `min-h-12` (`48px`) targets on **Drawer**/**Sheet**. `[content-visibility:auto]` applies only on adapted **Surfaces** so stock `"select"` `alignItemWithTrigger` stays intact.
 
-## Composable Parts
+### Inherited Host Primitive Boundaries
 
-Exports all 10 stock `Select` parts (`ResponsiveSelect`, `ResponsiveSelectTrigger`, `ResponsiveSelectValue`, `ResponsiveSelectContent`, `ResponsiveSelectGroup`, `ResponsiveSelectLabel`, `ResponsiveSelectItem`, `ResponsiveSelectSeparator`, `ResponsiveSelectScrollUpButton`, `ResponsiveSelectScrollDownButton`), adapted header parts (`ResponsiveSelectHeader`, `ResponsiveSelectTitle`, `ResponsiveSelectDescription`), rich-row slots (`ResponsiveSelectItemMedia`, `ResponsiveSelectItemContent`, `ResponsiveSelectItemTitle`, `ResponsiveSelectItemDescription`), **Selection Commit** footer parts (`ResponsiveSelectFooter`, `ResponsiveSelectApply`, `ResponsiveSelectClear`, `ResponsiveSelectReset`, `ResponsiveSelectCancel`), and public context/value helpers (`useResponsiveSelect`, `resolveSelectValueLabel`, `buildSelectItemsIndex`).
+- **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/select`, `@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/button`, `@/components/ui/separator`) untouched.
+- **Scroll buttons on adapted Surfaces**: `ResponsiveSelectScrollUpButton` and `ResponsiveSelectScrollDownButton` delegate to host `Select` on `"select"` and return `null` on **Drawer** and **Sheet**.
+- **Accessible naming**: adapted **Drawer** and **Sheet** surfaces default to `aria-label="Select an option"`, automatically superseded when `ResponsiveSelectTitle` mounts.
 
-## Base UI Quick Start Peer CSS & Mobile Drawer Hygiene
+## API Reference
 
-Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
+### `ResponsiveSelect`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-select.tsx"
+  name="ResponsiveSelectProps"
+/>
+
+### `ResponsiveSelectTrigger` & `ResponsiveSelectValue`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-select.tsx"
+  name="ResponsiveSelectTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-select.tsx"
+  name="ResponsiveSelectValueProps"
+/>
+
+### `ResponsiveSelectContent` & `ResponsiveSelectItem`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-select.tsx"
+  name="ResponsiveSelectContentProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-select.tsx"
+  name="ResponsiveSelectItemProps"
+/>
+
+### Selection Commit Controls (`Footer`, `Apply`, `Clear`, `Reset`, `Cancel`)
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-select.tsx"
+  name="ResponsiveSelectFooterProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-select.tsx"
+  name="ResponsiveSelectApplyProps"
+/>
+
+| Control                  | Visibility                                    | Behavior & `disabled` Guard                                                                     | Notes                                                                                 |
+| ------------------------ | --------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `ResponsiveSelectFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.         | Defaults to `ResponsiveSelectClear` + `ResponsiveSelectApply` when given no children. |
+| `ResponsiveSelectApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.            | Returns `null` in `"immediate"` mode.                                                 |
+| `ResponsiveSelectClear`  | Immediate & staged                            | Empties selection without closing; disabled when `!canClear`.                                   | Clears draft in staged mode or committed value in immediate mode.                     |
+| `ResponsiveSelectReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? emptyValue` without closing; disabled when `!canReset`. | Active whenever baseline differs from current value.                                  |
+| `ResponsiveSelectCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                  | Use `actions.discard()` programmatically to discard without closing.                  |
+
+### Structural Slots, Rich-Row Parts & Helpers
+
+| Export                                                            | Kind            | Role & Notes                                                                                                       |
+| ----------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ResponsiveSelectGroup`                                           | Structural slot | Wraps grouped options (`Select.Group` on `"select"`, `role="group"` on adapted **Surfaces**).                      |
+| `ResponsiveSelectLabel`                                           | Structural slot | Group heading (`Select.Label` on `"select"`, `aria-labelledby` label on adapted **Surfaces**).                     |
+| `ResponsiveSelectSeparator`                                       | Structural slot | Visual divider (`Select.Separator` on `"select"`, `Separator` with `role="presentation"` on adapted **Surfaces**). |
+| `ResponsiveSelectScrollUpButton` / `DownButton`                   | Scroll button   | Delegates to host `Select` on `"select"`; returns `null` on **Drawer** and **Sheet**.                              |
+| `ResponsiveSelectHeader` / `Title` / `Description`                | Adapted header  | Header region, `<h2>` title, and `<p>` description inside **Drawer** and **Sheet** (`null` on `"select"`).         |
+| `ResponsiveSelectItemMedia` / `Content` / `Title` / `Description` | Rich-row slots  | Multi-line icon/avatar/title/subtitle layout with `min-h-12` touch targets on adapted **Surfaces**.                |
+| `useResponsiveSelect`                                             | Hook            | Returns `{ state, actions, meta }` context (including `committedValue`, `draftValue`, `actions.discard()`).        |
+| `resolveSelectValueLabel` / `buildSelectItemsIndex`               | Pure helpers    | Deterministic 7-tier label resolver and `O(N)` `Map` indexer exported for custom triggers or SSR.                  |
+
+## Data Attributes
+
+| Attribute                                   | Element / Part                         | Values                               | Notes                                                                                                      |
+| ------------------------------------------- | -------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `data-surface`                              | Root content, trigger, footer, actions | `"select" \| "drawer" \| "sheet"`    | Reflects active resolved **Surface** across all three modes.                                               |
+| `data-slot`                                 | Sub-components                         | `"responsive-select-*"` / host slots | Preserves host `select-trigger`, `select-content`, `drawer-popup`, `sheet-content` alongside picker slots. |
+| `data-select-content` / `data-select-frame` | Adapted content & frame                | `""`                                 | Marks adapted listbox content and `ResponsivePickerFrame` shell.                                           |
+| `data-highlighted`                          | `ResponsiveSelectItem`                 | `""`                                 | Present on the keyboard- or pointer-highlighted option.                                                    |
+| `data-selected`                             | `ResponsiveSelectItem`                 | `""`                                 | Present when option value matches active committed or draft selection.                                     |
+| `data-disabled`                             | Trigger / `ResponsiveSelectItem`       | `""`                                 | Present when root or option is disabled.                                                                   |
+| `data-readonly`                             | `ResponsiveSelectTrigger`              | `""`                                 | Present when `readOnly` is true (avoids invalid `aria-readonly` on `<button>`).                            |
+| `data-required` / `data-invalid`            | `ResponsiveSelectTrigger`              | `""`                                 | Mirrors `required` and validation state from `<Field>` or root props.                                      |
+| `data-placeholder`                          | `ResponsiveSelectTrigger` / `Value`    | `""`                                 | Present when showing placeholder text with empty committed value.                                          |
+| `data-size`                                 | `ResponsiveSelectTrigger`              | `"sm" \| "default"`                  | Mirrors trigger size variant.                                                                              |
+| `data-mode`                                 | `ResponsiveSelectFooter`               | `"immediate" \| "staged"`            | Active **Selection Commit** mode.                                                                          |
+| `data-horizontal`                           | `ResponsiveSelectSeparator`            | `""`                                 | Applied to horizontal group separators.                                                                    |
+
+## Keyboard Interactions
+
+| Key                                         | Context                          | Behavior                                                                                                                         |
+| ------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` / `ArrowDown` / `ArrowUp` | Closed `ResponsiveSelectTrigger` | Opens the **Select**, **Drawer**, or **Sheet** and focuses the selected or first enabled option.                                 |
+| `ArrowDown` / `ArrowUp`                     | Open listbox                     | Moves highlight to next or previous enabled option (wraps or clamps per listbox rules, skipping disabled items).                 |
+| `Home` / `End`                              | Open listbox                     | Jumps to the first or last enabled option.                                                                                       |
+| `PageUp` / `PageDown`                       | Open adapted listbox             | Moves highlight by page step across enabled options.                                                                             |
+| `Enter` / `Space`                           | Highlighted option               | Selects (or toggles in `multiple` mode) the focused option; closes immediately in single-select `"immediate"` mode.              |
+| `Tab`                                       | Open **Drawer** / **Sheet**      | Moves focus from roving listbox (`tabIndex`) to Zone 3 `ResponsiveSelectFooter` controls (`Clear`, `Reset`, `Cancel`, `Apply`).  |
+| `Escape`                                    | Open overlay                     | Cancels/closes according to **Selection Commit** `dismissPolicy` and restores focus (`finalFocus`) to `ResponsiveSelectTrigger`. |
+| Printable characters                        | Open listbox                     | Performs 500 ms prefix typeahead matching against option `label`.                                                                |
+
+## Accessibility, Motion & RTL
+
+- **Touch-safe focus & iOS Safari Drawer hygiene**: When resolved to `"drawer"`, `ResponsiveSelect` unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with `ResponsivePickerFrame` scrolling and CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On **Sheet**, it enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`. `createTouchSafeInitialFocus` avoids virtual keyboard pop-ups on touch, and `finalFocus` restores focus to `ResponsiveSelectTrigger`.
+- **WAI-ARIA & `<Field>` integration**: Adapted **Drawer** and **Sheet** surfaces mount a compliant `role="listbox"` (`aria-multiselectable` when `multiple`) with `role="option"` (`aria-selected`, `aria-disabled`) and default `aria-label="Select an option"` superseded automatically by `ResponsiveSelectTitle`. `aria-required` and `required` `onInvalid`/`onFocus` redirect cleanly to `ResponsiveSelectTrigger`.
+- **RTL & reduced motion**: Logical spacing (`ms-*`, `me-*`, `pe-*`) and directional icons mirror automatically under `dir="rtl"`. Base UI peer CSS rules keep iOS Safari stacking and Drawer transitions reliable:
 
 ```css
 body {
@@ -166,10 +471,6 @@ body {
 }
 ```
 
-When resolved to `"drawer"`, `ResponsiveSelect` unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with `ResponsivePickerFrame` scrolling and CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On **Sheet**, it enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`.
+## Related
 
-## Inherited Host Primitive Boundaries
-
-- **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/select`, `@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/button`, `@/components/ui/separator`) untouched.
-- **Scroll buttons on adapted Surfaces**: `ResponsiveSelectScrollUpButton` and `ResponsiveSelectScrollDownButton` delegate to host `Select` on `"select"` and return `null` on **Drawer** and **Sheet**.
-- **Accessible naming**: adapted **Drawer** and **Sheet** surfaces default to `aria-label="Select an option"`, automatically superseded when `ResponsiveSelectTitle` mounts.
+<RelatedComponents />

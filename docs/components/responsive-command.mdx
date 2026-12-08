@@ -1,25 +1,38 @@
-# ResponsiveCommand
+---
+title: Responsive Command
+description: Standalone embedded command list built on @base-ui/react/autocomplete with zero cmdk, accent-insensitive filtering, and virtualized items.
+component: responsive-command
+related:
+  - responsive-command-dialog
+  - responsive-combobox
+  - responsive-filters
+---
 
 Standalone embedded command list built directly on `@base-ui/react/autocomplete` per **ADR-0007** — with zero `cmdk`, zero `@radix-ui/*`, zero overlay/dialog/responsive-engine dependencies, zero `selection-commit` dependency, lossless `virtualized` `items` support, and zero host `command.tsx` collision.
 
-For a 3-way `⌘K` modal command palette (`"dialog" | "drawer" | "sheet"`) with deduplicated global keyboard shortcuts and in-place nested sub-pages, see [`ResponsiveCommandDialog`](./responsive-command-dialog.md).
+For a 3-way `⌘K` modal command palette (`"dialog" | "drawer" | "sheet"`) with deduplicated global keyboard shortcuts and in-place nested sub-pages, see [ResponsiveCommandDialog](/docs/components/responsive-command-dialog).
 
-## Prerequisites & ADR-0007 Exception
+<ComponentPreview name="responsive-command-demo" />
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- **Explicit ADR-0007 exception to host primitive wrapping**: stock `shadcn/ui` `command.tsx` wraps `cmdk` (which pulls four non-tree-shakable `@radix-ui/*` packages, mutates DOM order via `appendChild()`, breaks virtualization, and triggers `axe` `aria-required-children` errors). `ResponsiveCommand` keeps the `responsive-command` filename (`@ui/responsive-command.tsx` and `@ui/responsive-command-core.tsx`) so it never overwrites a pre-existing host `@/components/ui/command.tsx` file, building directly on `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`) and unmodified host `input-group`, `kbd`, and `separator`.
+## When to use
+
+### Use when
+
+- You want an always-visible embedded command list inside sidebars, cards, popovers, or `<ResponsiveFilters>` panels without nested focus traps or overlay bundle overhead.
+- You need accent- and punctuation-insensitive `Intl.Collator` filtering across `value` and `keywords`, custom filters, or lossless `virtualized` `items` support.
+- You already have a host `@/components/ui/command.tsx` file and must avoid filename collisions or `cmdk` / `@radix-ui/*` dependencies.
+
+### Avoid when
+
+- **You need a modal `⌘K` command palette adapting across Dialog, Drawer, and Sheet**: use [ResponsiveCommandDialog](/docs/components/responsive-command-dialog) instead.
+- **You need value selection with form inputs, chips, or Staged Draft commits**: use [ResponsiveCombobox](/docs/components/responsive-combobox) or [ResponsiveSelect](/docs/components/responsive-select).
 
 ## Installation
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-command
-```
+<InstallTabs name="responsive-command" />
 
-Runnable demo:
-
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-command-demo
-```
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- **Explicit ADR-0007 exception to host primitive wrapping**: stock `shadcn/ui` `command.tsx` wraps `cmdk` (which pulls four non-tree-shakable `@radix-ui/*` packages, mutates DOM order via `appendChild()`, breaks virtualization, and triggers `axe` `aria-required-children` errors). `ResponsiveCommand` keeps the `responsive-command` filename (`@ui/responsive-command.tsx` and `@ui/responsive-command-core.tsx`) so it never overwrites a pre-existing host `@/components/ui/command.tsx` file, building directly on `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`) and unmodified host `input-group`, `kbd`, and `separator`.
 
 ## Usage
 
@@ -80,45 +93,209 @@ export function Example() {
 }
 ```
 
+## Composition
+
+```text
+ResponsiveCommand
+├── ResponsiveCommandInput
+├── ResponsiveCommandList
+│   ├── ResponsiveCommandGroup
+│   │   ├── ResponsiveCommandItem
+│   │   │   └── ResponsiveCommandShortcut
+│   │   └── ResponsiveCommandSeparator
+│   └── ResponsiveCommandCollection      (virtualized / items mode)
+│       └── ResponsiveCommandItem
+├── ResponsiveCommandEmpty               (Autocomplete.Status outside listbox)
+├── ResponsiveCommandLoading             (Autocomplete.Status outside listbox)
+└── ResponsiveCommandFooter
+```
+
+## Examples
+
 ### Virtualized & Generic `items` Mode
 
 Pass `items` (and optionally `filteredItems` and `itemToStringValue`) when setting `virtualized={true}` so Base UI registers indices for full keyboard navigation without triggering a `ResizeObserver` `0px` empty-list deadlock:
 
 ```tsx
-<ResponsiveCommand<ActionItem>
-  virtualized
-  items={actions}
-  itemToStringValue={(item) => item.label}
->
-  <ResponsiveCommandInput placeholder="Filter actions..." />
-  <ResponsiveCommandList>
-    <ResponsiveCommandCollection>
-      {(item, index) => (
-        <ResponsiveCommandItem key={item.id} value={item} index={index}>
-          {item.label}
-        </ResponsiveCommandItem>
-      )}
-    </ResponsiveCommandCollection>
-  </ResponsiveCommandList>
-  <ResponsiveCommandEmpty>No actions found.</ResponsiveCommandEmpty>
-</ResponsiveCommand>
+import { RocketIcon } from "lucide-react"
+
+import {
+  ResponsiveCommand,
+  ResponsiveCommandCollection,
+  ResponsiveCommandEmpty,
+  ResponsiveCommandInput,
+  ResponsiveCommandItem,
+  ResponsiveCommandList,
+} from "@/components/ui/responsive-command"
+
+interface ActionItem {
+  readonly id: string
+  readonly label: string
+  readonly keywords: readonly string[]
+}
+
+const ACTIONS: readonly ActionItem[] = [
+  { id: "deploy", label: "Deploy Production", keywords: ["release", "ship"] },
+  { id: "logs", label: "Inspect Logs", keywords: ["debug", "telemetry"] },
+  { id: "rollback", label: "Rollback Release", keywords: ["revert", "undo"] },
+]
+
+export function VirtualizedCommandExample() {
+  return (
+    <ResponsiveCommand<ActionItem>
+      virtualized
+      items={ACTIONS}
+      itemToStringValue={(item) => item.label}
+    >
+      <ResponsiveCommandInput placeholder="Filter actions..." />
+      <ResponsiveCommandList>
+        <ResponsiveCommandCollection>
+          {(item: ActionItem, index: number) => (
+            <ResponsiveCommandItem<ActionItem>
+              key={item.id}
+              value={item}
+              index={index}
+              keywords={item.keywords}
+              onSelect={(selected) => console.log(selected.label)}
+            >
+              <RocketIcon />
+              <span>{item.label}</span>
+            </ResponsiveCommandItem>
+          )}
+        </ResponsiveCommandCollection>
+      </ResponsiveCommandList>
+      <ResponsiveCommandEmpty>No actions found.</ResponsiveCommandEmpty>
+    </ResponsiveCommand>
+  )
+}
 ```
 
-## Filtering, Accessibility & Keyboard Behavior
+### Custom Filter & Determinate / Indeterminate Loading
 
+Combine `filter`, `shouldFilter={false}`, and `ResponsiveCommandLoading` (with optional `progress` for determinate indexing indicators) outside `ResponsiveCommandList`.
+
+```tsx
+import {
+  ResponsiveCommand,
+  ResponsiveCommandEmpty,
+  ResponsiveCommandInput,
+  ResponsiveCommandItem,
+  ResponsiveCommandList,
+  ResponsiveCommandLoading,
+  type ResponsiveCommandFilter,
+} from "@/components/ui/responsive-command"
+
+const PREFIX_FILTER: ResponsiveCommandFilter = (value, search) =>
+  value.toLowerCase().startsWith(search.toLowerCase())
+
+export function LoadingCommandExample() {
+  return (
+    <ResponsiveCommand filter={PREFIX_FILTER}>
+      <ResponsiveCommandInput placeholder="Filter by prefix..." />
+      <ResponsiveCommandList>
+        <ResponsiveCommandItem value="calendar">Calendar</ResponsiveCommandItem>
+        <ResponsiveCommandItem value="settings">Settings</ResponsiveCommandItem>
+      </ResponsiveCommandList>
+      <ResponsiveCommandLoading progress={65} label="Indexing commands">
+        Indexing workspace (65%)…
+      </ResponsiveCommandLoading>
+      <ResponsiveCommandEmpty>No results found.</ResponsiveCommandEmpty>
+    </ResponsiveCommand>
+  )
+}
+```
+
+## Surface & Behavior
+
+### Filtering, Accessibility & Keyboard Behavior
+
+- **Fixed **Native Surface** (no **Drawer**/**Sheet** adaptation)**: `ResponsiveCommand` renders inline as an embedded panel (`data-surface="inline"` when standalone, or inheriting the parent **Surface** when composed via `ResponsiveCommandBody` inside `ResponsiveCommandDialog`).
 - **Zero-DOM-mutation declarative filtering**: an internal `useSyncExternalStore` visibility registry registers items and groups in the commit phase and hides empty groups via `hidden` (zero DOM mutation, zero `useEffect`). Default filtering uses accent- and punctuation-insensitive `Intl.Collator` (`Autocomplete.useFilter`) across `value` and `keywords`, with custom `filter`, `shouldFilter={false}`, and `virtualized` escape hatches.
 - **Cancelable `onValueChange` & `item-press` guard**: `onValueChange` ignores `eventDetails.reason === "item-press"` so activating a command never overwrites the search query, and runs before mutating uncontrolled search so `eventDetails.cancel()` vetoes cleanly.
 - **Base UI & `axe-core` hygiene**: `ResponsiveCommandEmpty` and indeterminate `ResponsiveCommandLoading` render Base UI `<Autocomplete.Status>` outside `ResponsiveCommandList` (`role="listbox"`), and `ResponsiveCommandSeparator` composes stock `<Separator role="presentation" aria-hidden="true" />` so `role="listbox"` stays free of `aria-required-children` violations.
 - **Touch & hover ergonomics**: `ResponsiveCommandInput` marks `data-base-ui-swipe-ignore` and enforces `16px` (`text-base`) on coarse pointers to prevent iOS Safari focus auto-zoom. `ResponsiveCommandShortcut` and `ResponsiveCommandFooter` hide via `[@media(any-hover:none)]:hidden`. Standalone `ResponsiveCommand` defaults `highlightItemOnHover` to `true` (pass `highlightItemOnHover={false}` to disable explicitly; `ResponsiveCommandDialog` derives `!isCoarse` automatically from `useInputCapability`).
 
-## Composable Parts & Hooks
-
-- **Embedded core**: `ResponsiveCommand`, `ResponsiveCommandInput`, `ResponsiveCommandList`, `ResponsiveCommandCollection`, `ResponsiveCommandEmpty`, `ResponsiveCommandLoading`, `ResponsiveCommandGroup`, `ResponsiveCommandItem` (`closeOnSelect`, defaults to `true` inside `ResponsiveCommandDialog` and `false` standalone), `ResponsiveCommandSeparator`, `ResponsiveCommandShortcut`, `ResponsiveCommandFooter`.
-- **Hooks**: `useResponsiveCommand`, `useCommandFilteredItems`, `useCommandSearch`.
-- **Overlay composition bridge**: `ResponsiveCommandBody` (consumed by `responsive-command-dialog`).
-
-## Capability Isolation & Host Boundaries
+### Capability Isolation & Host Boundaries
 
 - **Zero overlay or responsive-engine overhead**: `responsive-command` depends only on host `input-group`, `kbd`, `separator` and pure/tiny runtime leaves (`picker-value-utils`, `react-utils`, `runtime-primitives`). It never pulls `responsive-dialog`, `responsive-overlay`, `responsive-picker-frame`, `responsive-engine`, `use-input-capability`, `keyboard-shortcut-store`, `selection-commit`, `breadcrumb`, `button`, `dialog`, `drawer`, `sheet`, `cmdk`, `@radix-ui/*`, or host `command`.
 - **Coexists with pre-existing host `command.tsx`**: consumers with an existing `@/components/ui/command.tsx` file experience zero overwrites and zero filename collisions.
 - **Fixed `"immediate"` Selection Commit**: zero `selection-commit` bundle overhead.
+
+## API Reference
+
+### `ResponsiveCommand`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-command.tsx"
+  name="ResponsiveCommandProps"
+/>
+
+### `ResponsiveCommandCollection` & `ResponsiveCommandItem`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-command.tsx"
+  name="ResponsiveCommandCollectionProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-command.tsx"
+  name="ResponsiveCommandItemProps"
+/>
+
+### `ResponsiveCommandInput` & `ResponsiveCommandList`
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-command.tsx"
+  name="ResponsiveCommandInputProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/responsive-command.tsx"
+  name="ResponsiveCommandListProps"
+/>
+
+### Composable Parts, Bridge & Hooks
+
+| Export                                                                  | Kind            | Role & Notes                                                                                         |
+| ----------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------- |
+| `ResponsiveCommandGroup`                                                | Structural slot | Registers group visibility via `useSyncExternalStore` and hides via `hidden` when empty.             |
+| `ResponsiveCommandEmpty`                                                | Status region   | Renders Base UI `<Autocomplete.Status>` outside `role="listbox"` when zero items match.              |
+| `ResponsiveCommandLoading`                                              | Status region   | Supports indeterminate (`<Autocomplete.Status>`) and determinate (`progress`) loading announcements. |
+| `ResponsiveCommandSeparator`                                            | Structural slot | Composes stock `<Separator role="presentation" aria-hidden="true" />` cleanly inside lists.          |
+| `ResponsiveCommandShortcut`                                             | Hint badge      | Renders `<Kbd>` shortcut hint; hidden on `any-hover: none` touch devices.                            |
+| `ResponsiveCommandFooter`                                               | Footer bar      | Keyboard hint bar; hidden on `any-hover: none` touch devices.                                        |
+| `ResponsiveCommandBody`                                                 | Overlay bridge  | Internal composition bridge consumed by `responsive-command-dialog`.                                 |
+| `useResponsiveCommand` / `useCommandSearch` / `useCommandFilteredItems` | Hooks           | Access command context, search slice, and filtered items list without prop drilling.                 |
+
+## Data Attributes
+
+| Attribute                   | Element / Part               | Values                                                                                                                                                                                                                                                                                                       | Notes                                                                |
+| --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| `data-slot`                 | All command parts            | `"responsive-command"`, `"responsive-command-input"`, `"responsive-command-list"`, `"responsive-command-group"`, `"responsive-command-item"`, `"responsive-command-empty"`, `"responsive-command-loading"`, `"responsive-command-separator"`, `"responsive-command-shortcut"`, `"responsive-command-footer"` | Canonical slot selectors for styling and testing.                    |
+| `data-surface`              | Root, list, item, footer     | `"inline"` (or inherited dialog surface)                                                                                                                                                                                                                                                                     | Identifies standalone inline vs overlay presentation.                |
+| `data-virtualized`          | `ResponsiveCommand`          | `""`                                                                                                                                                                                                                                                                                                         | Present when `virtualized` mode is active.                           |
+| `data-highlighted`          | `ResponsiveCommandItem`      | `""`                                                                                                                                                                                                                                                                                                         | Present on the active auto-highlighted or navigated item.            |
+| `data-disabled`             | `ResponsiveCommand` / `Item` | `""`                                                                                                                                                                                                                                                                                                         | Present when root or command item is disabled.                       |
+| `data-empty`                | `ResponsiveCommandEmpty`     | `""`                                                                                                                                                                                                                                                                                                         | Present when zero visible items remain after filtering.              |
+| `data-base-ui-swipe-ignore` | `ResponsiveCommandInput`     | `""`                                                                                                                                                                                                                                                                                                         | Prevents drag conflicts when embedded inside touch swipe containers. |
+| `data-horizontal`           | `ResponsiveCommandSeparator` | `""`                                                                                                                                                                                                                                                                                                         | Marks horizontal group dividers.                                     |
+
+## Keyboard Interactions
+
+| Key                     | Context                                                                | Behavior                                                                                                      |
+| ----------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `ArrowDown` / `ArrowUp` | `ResponsiveCommandInput`                                               | Moves active highlight across visible enabled command items (supports `loopFocus`).                           |
+| `Home` / `End`          | `ResponsiveCommandInput`                                               | Jumps highlight to the first or last visible enabled command item.                                            |
+| `Enter`                 | Highlighted `ResponsiveCommandItem`                                    | Invokes `onSelect` (`closeOnSelect` defaults to `false` standalone, `true` inside `ResponsiveCommandDialog`). |
+| `Space`                 | Highlighted `ResponsiveCommandItem` (when input empty / focus on item) | Invokes `onSelect` without injecting stale text when focus is on an item.                                     |
+| `Backspace`             | Empty `ResponsiveCommandInput`                                         | Propagates cleanly (used by `ResponsiveCommandDialog` to pop nested sub-pages outside IME composition).       |
+
+## Accessibility, Motion & RTL
+
+- **Clean `role="listbox"` hierarchy**: Keeping `ResponsiveCommandEmpty` and `ResponsiveCommandLoading` outside `ResponsiveCommandList` and marking `ResponsiveCommandSeparator` `role="presentation" aria-hidden="true"` prevents `axe-core` `aria-required-children` errors.
+- **Coarse-pointer ergonomics**: `ResponsiveCommandInput` enforces `16px` (`text-base`) on coarse pointers to eliminate iOS Safari auto-zoom, while `ResponsiveCommandShortcut` and `ResponsiveCommandFooter` automatically hide on hoverless touch devices (`[@media(any-hover:none)]:hidden`).
+- **Logical RTL**: Directional padding and shortcut alignment (`ms-auto`) adapt cleanly under `dir="rtl"`, and `<Kbd>` hints stay readable.
+
+## Related
+
+<RelatedComponents />
