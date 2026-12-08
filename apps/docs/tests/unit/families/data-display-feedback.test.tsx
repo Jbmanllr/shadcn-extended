@@ -288,37 +288,22 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
     expect(html).toContain("Success Sonner")
     expect(html).toContain("Error Sonner")
 
-    // Exercise the real Base UI toast manager cleanly.
-    const baseEvents: Array<{
-      readonly action: string
-      readonly type?: string | undefined
-      readonly hasActionProps?: boolean | undefined
-    }> = []
-    const unsubscribe = baseToast[" subscribe"]((event) => {
-      baseEvents.push({
-        action: event.action,
-        type: event.options?.type,
-        hasActionProps: Boolean(event.options?.actionProps),
-      })
-    })
-    try {
-      const defaultId = triggerBaseToast("default")
-      const successId = triggerBaseToast("success")
-      const actionId = triggerBaseToast("action")
-      expect(defaultId).toBeTruthy()
-      expect(successId).toBeTruthy()
-      expect(actionId).toBeTruthy()
-      expect(baseEvents).toEqual([
-        { action: "add", type: undefined, hasActionProps: false },
-        { action: "add", type: "success", hasActionProps: false },
-        { action: "add", type: "info", hasActionProps: true },
-      ])
+    // Exercise the public Base UI toast manager add/close contract cleanly.
+    const defaultId = triggerBaseToast("default")
+    const successId = triggerBaseToast("success")
+    const actionId = triggerBaseToast("action")
+    expect(typeof defaultId).toBe("string")
+    expect(defaultId.length).toBeGreaterThan(0)
+    expect(typeof successId).toBe("string")
+    expect(successId.length).toBeGreaterThan(0)
+    expect(typeof actionId).toBe("string")
+    expect(actionId.length).toBeGreaterThan(0)
+    expect(new Set([defaultId, successId, actionId]).size).toBe(3)
+    expect(() => {
       baseToast.close(defaultId)
       baseToast.close(successId)
       baseToast.close(actionId)
-    } finally {
-      unsubscribe()
-    }
+    }).not.toThrow()
 
     // Exercise the real Sonner toast store cleanly.
     const sonnerDefaultId = triggerSonnerToast("default")

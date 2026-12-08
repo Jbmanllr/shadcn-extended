@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react"
-import { Suspense, useSyncExternalStore } from "react"
+import { Suspense } from "react"
 import { Link, useParams } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
@@ -14,67 +14,8 @@ import {
 import { FAMILY_PAGE_REGISTRY } from "../families/registry"
 import { getAdjacentFamilies, isFamilySlug } from "../families/taxonomy"
 import { getFamilySummary } from "../families/unified-catalog"
-import {
-  formatUnifiedAddCommand,
-  type PackageManager,
-} from "../lib/cli-command"
+import { formatUnifiedAddCommand, usePackageManager } from "../lib/cli-command"
 import { buildPageMeta } from "../lib/seo"
-import {
-  normalizePackageManager,
-  PM_STORAGE_KEY,
-} from "../lib/style-preference"
-
-const pmListeners = new Set<() => void>()
-
-function getPackageManagerSnapshot(): PackageManager {
-  if (typeof window === "undefined") {
-    return "pnpm"
-  }
-  try {
-    return (
-      normalizePackageManager(window.localStorage.getItem(PM_STORAGE_KEY)) ??
-      "pnpm"
-    )
-  } catch {
-    return "pnpm"
-  }
-}
-
-function getServerPackageManagerSnapshot(): PackageManager {
-  return "pnpm"
-}
-
-function subscribePackageManager(listener: () => void): () => void {
-  pmListeners.add(listener)
-  if (typeof window === "undefined") {
-    return () => {
-      pmListeners.delete(listener)
-    }
-  }
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === PM_STORAGE_KEY) {
-      listener()
-    }
-  }
-  window.addEventListener("storage", handleStorage)
-  return () => {
-    pmListeners.delete(listener)
-    window.removeEventListener("storage", handleStorage)
-  }
-}
-
-function setPackageManagerPreference(nextPm: PackageManager): void {
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(PM_STORAGE_KEY, nextPm)
-    } catch {
-      // Ignore storage write errors in restricted environments.
-    }
-  }
-  for (const listener of pmListeners) {
-    listener()
-  }
-}
 
 export function meta({ params }: Route.MetaArgs) {
   const rawFamily = params.family
@@ -117,11 +58,7 @@ function FamilyPageLoadingFallback({ label }: { readonly label: string }) {
 
 export default function FamilyDetailPage() {
   const { family } = useParams()
-  const activePm = useSyncExternalStore(
-    subscribePackageManager,
-    getPackageManagerSnapshot,
-    getServerPackageManagerSnapshot,
-  )
+  const [activePm, setActivePm] = usePackageManager()
 
   if (!isFamilySlug(family)) {
     return <NotFoundApp />
@@ -139,7 +76,7 @@ export default function FamilyDetailPage() {
     >
       <FamilyShowcaseProvider
         pm={activePm}
-        setPm={setPackageManagerPreference}
+        setPm={setActivePm}
         formatCliCommand={formatUnifiedAddCommand}
       >
         <div

@@ -74,9 +74,9 @@ const HEAVY_LAZY_LIBRARIES = [
 ]
 
 const STATIC_IMPORT_FROM_RE =
-  /(?:^|[;}\n])\s*(?:import|export)\s+[^"'();]*?\bfrom\s*["']\.\/([^"']+\.js)["']/gm
+  /(?:^|[;}\n]|\*\/)\s*(?:import|export)(?:\s+|\s*(?=[{*]))[^"'();=]*?\bfrom\s*["'](\.\.?\/[^"']+\.js)["']/gm
 const STATIC_SIDE_EFFECT_IMPORT_RE =
-  /(?:^|[;}\n])\s*import\s*["']\.\/([^"']+\.js)["']/gm
+  /(?:^|[;}\n]|\*\/)\s*import\s*["'](\.\.?\/[^"']+\.js)["']/gm
 
 function stripCssComments(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, "")
@@ -364,6 +364,14 @@ function extractEagerAssetScripts(html) {
   return [...scripts]
 }
 
+function resolveRelativeAssetChunk(fromChunk, specifier) {
+  const fromDir = path.posix.dirname(fromChunk)
+  const resolved = path.posix.normalize(
+    fromDir === "." ? specifier : path.posix.join(fromDir, specifier),
+  )
+  return resolved.startsWith("../") ? null : resolved
+}
+
 function collectTransitiveStaticJsChunks(assetsDir, entryChunks, chunkCache) {
   const visited = new Set()
   const queue = [...entryChunks]
@@ -383,13 +391,19 @@ function collectTransitiveStaticJsChunks(assetsDir, entryChunks, chunkCache) {
     }
 
     for (const match of code.matchAll(STATIC_IMPORT_FROM_RE)) {
-      if (match[1]) {
-        queue.push(match[1])
+      const nextChunk = match[1]
+        ? resolveRelativeAssetChunk(chunkName, match[1])
+        : null
+      if (nextChunk) {
+        queue.push(nextChunk)
       }
     }
     for (const match of code.matchAll(STATIC_SIDE_EFFECT_IMPORT_RE)) {
-      if (match[1]) {
-        queue.push(match[1])
+      const nextChunk = match[1]
+        ? resolveRelativeAssetChunk(chunkName, match[1])
+        : null
+      if (nextChunk) {
+        queue.push(nextChunk)
       }
     }
   }

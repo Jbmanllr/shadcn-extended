@@ -12,10 +12,7 @@ import {
   FamilySection,
   FamilyShowcaseCard,
 } from "../../src/families/family-section"
-import {
-  FAMILY_PAGE_REGISTRY,
-  getFamilyPageComponent,
-} from "../../src/families/registry"
+import { FAMILY_PAGE_REGISTRY } from "../../src/families/registry"
 import {
   getStockCliCommand,
   getStockDocsUrl,
@@ -39,10 +36,7 @@ import {
   UNIFIED_COMPONENTS,
   UNIFIED_COUNTS,
 } from "../../src/families/unified-catalog"
-import {
-  formatStockAddCommand,
-  formatUnifiedAddCommand,
-} from "../../src/lib/cli-command"
+import { formatUnifiedAddCommand } from "../../src/lib/cli-command"
 import routeConfig from "../../src/routes"
 import * as familyDetailRouteModule from "../../src/routes/families.$family"
 import * as familiesIndexRouteModule from "../../src/routes/families.index"
@@ -188,16 +182,16 @@ describe("63-item stock @shadcn Base UI catalog", () => {
       "https://ui.shadcn.com/docs/components/base/code-block",
     )
 
-    expect(formatStockAddCommand("dialog", "pnpm")).toBe(
+    expect(getStockCliCommand("dialog", "pnpm")).toBe(
       "pnpm dlx shadcn@latest add dialog",
     )
-    expect(formatStockAddCommand("dialog", "npm")).toBe(
+    expect(getStockCliCommand("dialog", "npm")).toBe(
       "npx shadcn@latest add dialog",
     )
-    expect(formatStockAddCommand("dialog", "yarn")).toBe(
+    expect(getStockCliCommand("dialog", "yarn")).toBe(
       "yarn dlx shadcn@latest add dialog",
     )
-    expect(formatStockAddCommand("dialog", "bun")).toBe(
+    expect(getStockCliCommand("dialog", "bun")).toBe(
       "bunx --bun shadcn@latest add dialog",
     )
     expect(getStockCliCommand("code-block", "pnpm")).toBe(
@@ -206,7 +200,15 @@ describe("63-item stock @shadcn Base UI catalog", () => {
     expect(getStockCliCommand("code-block", "npm")).toBe(
       "npx shadcn@latest add code-block",
     )
-    expect(() => formatStockAddCommand("   ")).toThrow(/empty/i)
+    expect(() => getStockCliCommand("   ")).toThrow(/empty/i)
+
+    const stockDialog = UNIFIED_COMPONENT_MAP.get("dialog")!
+    expect(formatUnifiedAddCommand(stockDialog, "npm")).toBe(
+      "npx shadcn@latest add dialog",
+    )
+    expect(formatUnifiedAddCommand(stockDialog, "bun")).toBe(
+      "bunx --bun shadcn@latest add dialog",
+    )
   })
 })
 
@@ -417,7 +419,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
     async () => {
       for (const slug of FAMILY_ORDER) {
         expect(Object.hasOwn(FAMILY_PAGE_REGISTRY, slug)).toBe(true)
-        expect(getFamilyPageComponent(slug)).toBe(FAMILY_PAGE_REGISTRY[slug])
+        expect(FAMILY_PAGE_REGISTRY[slug]).toBeDefined()
 
         const html = await renderStreamToString(
           createElement(

@@ -43,8 +43,13 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
-import { FAMILY_ORDER } from "../families/taxonomy"
-import { UNIFIED_COUNTS } from "../families/unified-catalog"
+import { FAMILY_META, FAMILY_ORDER, isFamilySlug } from "../families/taxonomy"
+import {
+  ALL_FAMILY_SUMMARIES,
+  UNIFIED_COMPONENTS,
+  UNIFIED_COUNTS,
+  type UnifiedCatalogItem,
+} from "../families/unified-catalog"
 
 const SEARCH_RESPONSIVE_MAP = {
   base: "drawer",
@@ -64,6 +69,8 @@ export interface SearchDestinationItem {
   readonly kind: "home" | "components" | "families" | "docs" | "playgrounds"
 }
 
+export const SITE_SEARCH_DESCRIPTION = `Search docs headings, prose, props, ${FAMILY_ORDER.length} families, and all ${UNIFIED_COUNTS.total} components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock).`
+
 export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
     id: "dest-home",
@@ -75,7 +82,7 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
     id: "dest-components",
     title: "Components",
-    subtitle: "30 Base UI adaptive & standalone components",
+    subtitle: `${UNIFIED_COUNTS.total} Base UI components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock) across ${FAMILY_ORDER.length} families`,
     url: "/components",
     kind: "components",
   },
@@ -101,6 +108,18 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
     kind: "playgrounds",
   },
 ] as const
+
+export const FAMILY_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] =
+  ALL_FAMILY_SUMMARIES.map((summary) => ({
+    id: `dest-family-${summary.meta.slug}`,
+    title: summary.meta.label,
+    subtitle:
+      summary.extendedCount > 0
+        ? `${summary.total} components (${summary.extendedCount} extended + ${summary.stockCount} stock)`
+        : `${summary.stockCount} stock Base UI components`,
+    url: `/families/${summary.meta.slug}`,
+    kind: "families",
+  }))
 
 const FEATURED_COMPONENT_SLUGS: readonly string[] = [
   "responsive-dialog",
@@ -181,37 +200,115 @@ export function flattenStaticSearchResults(
   return hits
 }
 
-export function filterCatalogQuickMatches(
+export function getCatalogMatchHref(item: UnifiedCatalogItem): string {
+  return item.source === "extended" ? item.docsHref : item.familyHref
+}
+
+function hasWordPrefixMatch(text: string, query: string): boolean {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9-]+/)
+    .some((token) => token.length > 0 && token.startsWith(query))
+}
+
+export function filterFamilyQuickMatches(
   query: string,
-  components: readonly CatalogComponentEntry[] = CATALOG_COMPONENTS,
-  limit = 8,
-): readonly CatalogComponentEntry[] {
+  families: readonly SearchDestinationItem[] = FAMILY_SEARCH_DESTINATIONS,
+): readonly SearchDestinationItem[] {
   const normalized = query.trim().toLowerCase()
   if (normalized.length === 0) {
     return []
   }
 
-  const matches: CatalogComponentEntry[] = []
+  const primary: SearchDestinationItem[] = []
+  const secondary: SearchDestinationItem[] = []
+
+  for (const family of families) {
+    const slug = family.url.slice("/families/".length)
+    const meta = isFamilySlug(slug) ? FAMILY_META[slug] : undefined
+    const labelText = [family.title, meta?.shortLabel ?? "", slug]
+      .join(" ")
+      .toLowerCase()
+
+    if (
+      slug === normalized ||
+      hasWordPrefixMatch(labelText, normalized) ||
+      (normalized.length >= 3 && labelText.includes(normalized))
+    ) {
+      primary.push(family)
+      continue
+    }
+
+    if (meta && hasWordPrefixMatch(meta.description, normalized)) {
+      secondary.push(family)
+    }
+  }
+
+  return [...primary, ...secondary]
+}
+
+export function filterCatalogQuickMatches(
+  query: string,
+  components: readonly UnifiedCatalogItem[] = UNIFIED_COMPONENTS,
+  limit = 8,
+): readonly UnifiedCatalogItem[] {
+  const normalized = query.trim().toLowerCase()
+  if (normalized.length === 0) {
+    return []
+  }
+
+  const exactOrPrefix: UnifiedCatalogItem[] = []
+  const titleOrNameSubstring: UnifiedCatalogItem[] = []
+  const metadataMatches: UnifiedCatalogItem[] = []
+
   for (const component of components) {
+    const lowerName = component.name.toLowerCase()
+    const lowerTitle = component.title.toLowerCase()
+
+    if (
+      lowerName === normalized ||
+      lowerTitle === normalized ||
+      lowerName.startsWith(normalized) ||
+      lowerTitle.startsWith(normalized)
+    ) {
+      exactOrPrefix.push(component)
+      continue
+    }
+
+    if (lowerName.includes(normalized) || lowerTitle.includes(normalized)) {
+      titleOrNameSubstring.push(component)
+      continue
+    }
+
+    const familyMeta = FAMILY_META[component.family]
+    const extraTokens =
+      component.source === "extended"
+        ? [
+            component.entry.primaryCategory,
+            component.entry.adaptation,
+            ...component.entry.categories,
+          ]
+        : ["shadcn"]
     const haystack = [
-      component.title,
-      component.name,
-      component.primaryCategory,
-      component.adaptation,
+      component.family,
+      familyMeta.label,
+      familyMeta.shortLabel,
+      component.source,
       component.description,
-      ...component.categories,
+      ...extraTokens,
     ]
       .join(" ")
       .toLowerCase()
 
     if (haystack.includes(normalized)) {
-      matches.push(component)
-      if (matches.length >= limit) {
-        break
-      }
+      metadataMatches.push(component)
     }
   }
-  return matches
+
+  return [...exactOrPrefix, ...titleOrNameSubstring, ...metadataMatches].slice(
+    0,
+    limit,
+  )
 }
 
 interface SiteSearchContextValue {
@@ -318,11 +415,17 @@ export function SiteSearchDialog({
     [docHits],
   )
 
+  const familyHits = useMemo(
+    () => (hasQuery ? filterFamilyQuickMatches(search) : []),
+    [hasQuery, search],
+  )
+
   const catalogHits = useMemo(
     () =>
       hasQuery
-        ? filterCatalogQuickMatches(search, CATALOG_COMPONENTS, 8).filter(
-            (entry) => !docHitUrls.has(`/docs/components/${entry.name}`),
+        ? filterCatalogQuickMatches(search, UNIFIED_COMPONENTS, 8).filter(
+            (entry) =>
+              entry.source === "stock" || !docHitUrls.has(entry.docsHref),
           )
         : [],
     [docHitUrls, hasQuery, search],
@@ -378,14 +481,14 @@ export function SiteSearchDialog({
         responsive={SEARCH_RESPONSIVE_MAP}
         drawerProps={SEARCH_DRAWER_PROPS}
         title="Search documentation and components"
-        description="Search docs headings, prose, props, and all 30 components."
+        description={SITE_SEARCH_DESCRIPTION}
       >
         <ResponsiveCommandDialogContent
           data-site-search-dialog=""
           showCloseButton={false}
           className="animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
         >
-          <ResponsiveCommandInput placeholder="Search docs, components, props…" />
+          <ResponsiveCommandInput placeholder="Search docs, families, components, props…" />
           <ResponsiveCommandList aria-label="Site search results">
             {!hasQuery ? (
               <>
@@ -410,6 +513,26 @@ export function SiteSearchDialog({
                       </ResponsiveCommandItem>
                     )
                   })}
+                </ResponsiveCommandGroup>
+                <ResponsiveCommandSeparator />
+                <ResponsiveCommandGroup heading="Families">
+                  {FAMILY_SEARCH_DESTINATIONS.map((family) => (
+                    <ResponsiveCommandItem
+                      key={family.id}
+                      value={family.url}
+                      onSelect={() => navigateTo(family.url)}
+                    >
+                      <LayoutGridIcon aria-hidden="true" className="size-4" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium">
+                          {family.title}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {family.subtitle}
+                        </span>
+                      </span>
+                    </ResponsiveCommandItem>
+                  ))}
                 </ResponsiveCommandGroup>
                 <ResponsiveCommandSeparator />
                 <ResponsiveCommandGroup heading="Featured Components">
@@ -467,27 +590,57 @@ export function SiteSearchDialog({
                   </ResponsiveCommandGroup>
                 )}
 
-                {catalogHits.length > 0 && (
-                  <ResponsiveCommandGroup heading="Components">
-                    {catalogHits.map((component) => (
+                {familyHits.length > 0 && (
+                  <ResponsiveCommandGroup heading="Families">
+                    {familyHits.map((family) => (
                       <ResponsiveCommandItem
-                        key={component.name}
-                        value={`/docs/components/${component.name}`}
-                        onSelect={() =>
-                          navigateTo(`/docs/components/${component.name}`)
-                        }
+                        key={family.id}
+                        value={family.url}
+                        onSelect={() => navigateTo(family.url)}
                       >
-                        <ComponentIcon aria-hidden="true" className="size-4" />
+                        <LayoutGridIcon aria-hidden="true" className="size-4" />
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="truncate font-medium">
-                            {component.title}
+                            {family.title}
                           </span>
                           <span className="truncate text-xs text-muted-foreground">
-                            {component.primaryCategory} · {component.adaptation}
+                            {family.subtitle}
                           </span>
                         </span>
                       </ResponsiveCommandItem>
                     ))}
+                  </ResponsiveCommandGroup>
+                )}
+
+                {catalogHits.length > 0 && (
+                  <ResponsiveCommandGroup heading="Components">
+                    {catalogHits.map((component) => {
+                      const href = getCatalogMatchHref(component)
+                      const subtitle =
+                        component.source === "extended"
+                          ? `${FAMILY_META[component.family].shortLabel} · ${component.entry.adaptation}`
+                          : `${FAMILY_META[component.family].shortLabel} · Stock showcase`
+                      return (
+                        <ResponsiveCommandItem
+                          key={component.name}
+                          value={href}
+                          onSelect={() => navigateTo(href)}
+                        >
+                          <ComponentIcon
+                            aria-hidden="true"
+                            className="size-4"
+                          />
+                          <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate font-medium">
+                              {component.title}
+                            </span>
+                            <span className="truncate text-xs text-muted-foreground">
+                              {subtitle}
+                            </span>
+                          </span>
+                        </ResponsiveCommandItem>
+                      )
+                    })}
                   </ResponsiveCommandGroup>
                 )}
 

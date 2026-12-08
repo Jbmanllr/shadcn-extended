@@ -22,11 +22,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-import {
-  type AdaptationKind,
-  CATALOG_COMPONENTS_BY_NAME,
-} from "../.generated/catalog"
+import { CATALOG_COMPONENTS_BY_NAME } from "../.generated/catalog"
 import { type DemoName, LAZY_DEMOS } from "../.generated/demos"
+import { copyTextToClipboard } from "./clipboard"
 import {
   formatDlxCommand,
   getStockCliCommand,
@@ -34,18 +32,10 @@ import {
   PACKAGE_MANAGERS,
   type PackageManager,
 } from "./stock-catalog"
-import type { FamilySlug } from "./taxonomy"
 import {
-  getFamilySummary,
   UNIFIED_COMPONENT_MAP,
   type UnifiedCatalogItem,
 } from "./unified-catalog"
-
-const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
-  breakpoint: "Breakpoint-Adaptive",
-  hybrid: "Hybrid Component",
-  standalone: "Standalone",
-}
 
 export type FamilyCliFormatter = (
   item: UnifiedCatalogItem,
@@ -111,34 +101,6 @@ function isPackageManager(value: unknown): value is PackageManager {
     typeof value === "string" &&
     (PACKAGE_MANAGERS as readonly string[]).includes(value)
   )
-}
-
-async function copyText(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // Fall back to execCommand when Clipboard API is unavailable.
-    }
-  }
-  if (typeof document === "undefined") {
-    return false
-  }
-  try {
-    const textarea = document.createElement("textarea")
-    textarea.value = text
-    textarea.setAttribute("readonly", "")
-    textarea.style.position = "fixed"
-    textarea.style.opacity = "0"
-    document.body.appendChild(textarea)
-    textarea.select()
-    const copied = document.execCommand("copy")
-    textarea.remove()
-    return copied
-  } catch {
-    return false
-  }
 }
 
 export interface FamilyPackageManagerControlProps {
@@ -325,7 +287,10 @@ export function FamilyShowcaseCard(props: FamilyShowcaseCardProps) {
   const isCopied = copiedCommand !== null
 
   const handleCopyCli = () => {
-    void copyText(meta.cliCommand).finally(() => {
+    void copyTextToClipboard(meta.cliCommand).then((copied) => {
+      if (!copied) {
+        return
+      }
       setCopiedCommand(meta.cliCommand)
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current)
@@ -437,9 +402,9 @@ export function FamilyShowcaseCard(props: FamilyShowcaseCardProps) {
         </code>
       </div>
 
-      <span role="status" aria-live="polite" className="sr-only">
+      <output aria-live="polite" className="sr-only">
         {copiedCommand ? `Copied ${copiedCommand}` : ""}
-      </span>
+      </output>
     </article>
   )
 }
@@ -495,108 +460,6 @@ export function ExtendedDemoCanvas({
       <Suspense fallback={<ExtendedDemoFallback />}>
         <DemoComponent />
       </Suspense>
-    </div>
-  )
-}
-
-function FamilyItemListingSummary({
-  item,
-}: {
-  readonly item: UnifiedCatalogItem
-}) {
-  if (item.source === "extended") {
-    return (
-      <div className="flex w-full flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline">
-            {ADAPTATION_LABELS[item.entry.adaptation]}
-          </Badge>
-          <Badge variant="secondary">Tier {item.entry.tier}</Badge>
-          {item.entry.usesInputCapability && (
-            <Badge variant="outline">Input Capability</Badge>
-          )}
-          {item.entry.hostDependencies.slice(0, 3).map((host) => (
-            <Badge
-              key={host}
-              variant="outline"
-              className="font-mono text-[10px]"
-            >
-              host:{host}
-            </Badge>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Link
-            to={item.docsHref}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2.5 font-medium text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-          >
-            <span>Open API reference</span>
-            <ArrowUpRightIcon aria-hidden="true" className="size-3" />
-          </Link>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex w-full flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="outline">@shadcn Base UI</Badge>
-        <Badge variant="secondary" className="font-mono text-[10px]">
-          {item.name}
-        </Badge>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <a
-          href={item.docsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2.5 font-medium text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-        >
-          <span>View upstream docs</span>
-          <ExternalLinkIcon aria-hidden="true" className="size-3" />
-        </a>
-      </div>
-    </div>
-  )
-}
-
-export interface FamilyShowcaseListingProps {
-  readonly family: FamilySlug
-}
-
-export function FamilyShowcaseListing({ family }: FamilyShowcaseListingProps) {
-  const summary = getFamilySummary(family)
-
-  return (
-    <div className="flex min-w-0 flex-col gap-8">
-      {summary.extended.length > 0 && (
-        <FamilySection
-          id="extended"
-          title="Extended Components"
-          count={summary.extendedCount}
-          description={`Adaptive shadcn-extended Base UI components in the ${summary.meta.label} family.`}
-        >
-          {summary.extended.map((item) => (
-            <FamilyShowcaseCard key={item.name} slug={item.name}>
-              <FamilyItemListingSummary item={item} />
-            </FamilyShowcaseCard>
-          ))}
-        </FamilySection>
-      )}
-
-      <FamilySection
-        id="stock"
-        title="Stock shadcn/ui Components"
-        count={summary.stockCount}
-        description={`Official @shadcn Base UI primitives in the ${summary.meta.label} family, synced across all 5 visual styles.`}
-      >
-        {summary.stock.map((item) => (
-          <FamilyShowcaseCard key={item.name} slug={item.name}>
-            <FamilyItemListingSummary item={item} />
-          </FamilyShowcaseCard>
-        ))}
-      </FamilySection>
     </div>
   )
 }

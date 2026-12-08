@@ -40,10 +40,7 @@ import {
   getMdxComponents,
   InstallTabs,
   MdxPageContext,
-  readStoredPackageManager,
   RelatedComponents,
-  setPackageManagerPreference,
-  subscribePackageManager,
 } from "../../src/components/mdx-components"
 import {
   buildAiHandoffLinks,
@@ -51,6 +48,11 @@ import {
   getMarkdownPath,
   getRegistryItemJsonUrl,
 } from "../../src/lib/ai-handoff"
+import {
+  readStoredPackageManager,
+  setPackageManagerPreference,
+  subscribePackageManager,
+} from "../../src/lib/cli-command"
 import {
   CORE_HTML_PROP_ALLOWLIST,
   createFilteredTypeTableCache,

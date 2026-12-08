@@ -104,7 +104,7 @@ const STOCK_COMPONENT_SEEDS: readonly StockComponentSeed[] = [
     name: "sheet",
     title: "Sheet",
     description:
-      "Slide-over dialog anchored to any viewport edge for secondary workflows and panels.",
+      "Edge-anchored dialog Surface at any viewport edge for secondary workflows without swipe gestures.",
     family: "overlays",
   },
   {

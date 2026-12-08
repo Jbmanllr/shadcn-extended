@@ -215,6 +215,7 @@ export interface SubmitChatPromptInput {
   readonly modelId: string
   readonly effort: ReasoningEffort
   readonly attachments: readonly string[]
+  readonly isStreaming?: boolean | undefined
 }
 
 export interface SubmitChatPromptResult {
@@ -223,10 +224,34 @@ export interface SubmitChatPromptResult {
   readonly replyChunks: readonly string[]
 }
 
+export function shouldSubmitPromptKeyDown(event: {
+  readonly key: string
+  readonly shiftKey: boolean
+  readonly isComposing: boolean
+  readonly keyCode: number
+  readonly isStreaming: boolean
+}): boolean {
+  return (
+    event.key === "Enter" &&
+    !event.shiftKey &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.isStreaming
+  )
+}
+
 export function submitChatPrompt(
   messages: readonly WorkbenchMessage[],
   input: SubmitChatPromptInput,
 ): SubmitChatPromptResult {
+  if (input.isStreaming) {
+    return {
+      messages: [...messages],
+      streamingMessageId: null,
+      replyChunks: [],
+    }
+  }
+
   const trimmed = input.prompt.trim()
   if (trimmed.length === 0) {
     return {
@@ -379,11 +404,15 @@ export function AiElementsChatSection() {
   }, [activeStream])
 
   const dispatchPrompt = (text: string) => {
+    if (activeStream !== null) {
+      return
+    }
     const result = submitChatPrompt(messages, {
       prompt: text,
       modelId,
       effort,
       attachments,
+      isStreaming: activeStream !== null,
     })
     if (!result.streamingMessageId) {
       return
@@ -398,6 +427,9 @@ export function AiElementsChatSection() {
   }
 
   const handleRegenerate = (targetId: string) => {
+    if (activeStream !== null) {
+      return
+    }
     const targetIndex = messages.findIndex((msg) => msg.id === targetId)
     if (targetIndex < 0) {
       return
@@ -763,6 +795,7 @@ export function AiElementsChatSection() {
               type="button"
               variant="outline"
               size="sm"
+              disabled={activeStream !== null}
               onClick={() => dispatchPrompt(suggestion.prompt)}
             >
               <SparklesIcon aria-hidden="true" data-icon="inline-start" />
@@ -775,6 +808,9 @@ export function AiElementsChatSection() {
           data-ai-element="prompt-input"
           onSubmit={(event) => {
             event.preventDefault()
+            if (activeStream !== null) {
+              return
+            }
             dispatchPrompt(prompt)
           }}
           className="min-w-0"
@@ -817,7 +853,17 @@ export function AiElementsChatSection() {
                   event.keyCode !== 229
                 ) {
                   event.preventDefault()
-                  dispatchPrompt(prompt)
+                  if (
+                    shouldSubmitPromptKeyDown({
+                      key: event.key,
+                      shiftKey: event.shiftKey,
+                      isComposing: event.nativeEvent.isComposing,
+                      keyCode: event.keyCode,
+                      isStreaming: activeStream !== null,
+                    })
+                  ) {
+                    dispatchPrompt(prompt)
+                  }
                 }
               }}
               placeholder="Ask about Base UI primitives or click a suggestion chip above…"

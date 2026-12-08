@@ -1,13 +1,8 @@
-import { cn } from "cn"
 import { ArrowRightIcon, CheckIcon, CopyIcon } from "lucide-react"
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router"
+
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 import type { Route } from "./+types/home"
 import {
@@ -18,17 +13,15 @@ import {
 import { ComponentCard } from "../components/component-card"
 import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
+import { copyTextToClipboard } from "../families/clipboard"
 import { useBookmarks } from "../lib/bookmarks"
 import {
   formatRegistryAddCommand,
   PACKAGE_MANAGERS,
-  type PackageManager,
+  usePackageManager,
 } from "../lib/cli-command"
 import { buildPageMeta } from "../lib/seo"
-import {
-  normalizePackageManager,
-  PM_STORAGE_KEY,
-} from "../lib/style-preference"
+import { normalizePackageManager } from "../lib/style-preference"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [
   "responsive-dialog",
@@ -60,86 +53,6 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
   },
 ]
 
-const pmListeners = new Set<() => void>()
-
-function subscribePackageManager(listener: () => void): () => void {
-  pmListeners.add(listener)
-  if (typeof window === "undefined") {
-    return () => {
-      pmListeners.delete(listener)
-    }
-  }
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === PM_STORAGE_KEY) {
-      listener()
-    }
-  }
-  window.addEventListener("storage", handleStorage)
-  return () => {
-    pmListeners.delete(listener)
-    window.removeEventListener("storage", handleStorage)
-  }
-}
-
-function getPackageManagerSnapshot(): PackageManager {
-  if (typeof window === "undefined") {
-    return "pnpm"
-  }
-  try {
-    return (
-      normalizePackageManager(window.localStorage.getItem(PM_STORAGE_KEY)) ??
-      "pnpm"
-    )
-  } catch {
-    return "pnpm"
-  }
-}
-
-function getServerPackageManagerSnapshot(): PackageManager {
-  return "pnpm"
-}
-
-function setPackageManagerPreference(nextPm: PackageManager): void {
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(PM_STORAGE_KEY, nextPm)
-    } catch {
-      // Ignore storage write errors.
-    }
-  }
-  for (const listener of pmListeners) {
-    listener()
-  }
-}
-
-async function copyInstallCommand(command: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(command)
-      return true
-    } catch {
-      // Fallback below.
-    }
-  }
-  if (typeof document === "undefined") {
-    return false
-  }
-  try {
-    const textarea = document.createElement("textarea")
-    textarea.value = command
-    textarea.setAttribute("readonly", "")
-    textarea.style.position = "fixed"
-    textarea.style.opacity = "0"
-    document.body.appendChild(textarea)
-    textarea.select()
-    const copied = document.execCommand("copy")
-    textarea.remove()
-    return copied
-  } catch {
-    return false
-  }
-}
-
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
     title: "shadcn-extended — Responsive Base UI Registry",
@@ -150,11 +63,7 @@ export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
 }
 
 export default function HomePage() {
-  const activePm = useSyncExternalStore(
-    subscribePackageManager,
-    getPackageManagerSnapshot,
-    getServerPackageManagerSnapshot,
-  )
+  const [activePm, setActivePm] = usePackageManager()
   const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { bookmarkSet, toggle: toggleBookmark } = useBookmarks()
@@ -178,7 +87,10 @@ export default function HomePage() {
   )
 
   const handleCopyInstall = () => {
-    void copyInstallCommand(installCommand).finally(() => {
+    void copyTextToClipboard(installCommand).then((copied) => {
+      if (!copied) {
+        return
+      }
       setCopiedCommand(installCommand)
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current)
@@ -246,31 +158,29 @@ export default function HomePage() {
           </div>
 
           <div className="flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/40 p-1">
-            <div
-              role="group"
+            <ToggleGroup
               aria-label="Package manager"
-              className="inline-flex items-center gap-0.5"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[activePm]}
+              onValueChange={(values) => {
+                const next = normalizePackageManager(values[0])
+                if (next) {
+                  setActivePm(next)
+                }
+              }}
             >
-              {PACKAGE_MANAGERS.map((pm) => {
-                const selected = activePm === pm
-                return (
-                  <button
-                    key={pm}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setPackageManagerPreference(pm)}
-                    className={cn(
-                      "inline-flex h-6 items-center rounded-md px-2 font-mono text-[11px] font-medium transition-[transform,background-color,color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
-                      selected
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {pm}
-                  </button>
-                )
-              })}
-            </div>
+              {PACKAGE_MANAGERS.map((pm) => (
+                <ToggleGroupItem
+                  key={pm}
+                  value={pm}
+                  className="font-mono text-[11px]"
+                >
+                  {pm}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
 
             <button
               type="button"

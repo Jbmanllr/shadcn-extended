@@ -175,8 +175,12 @@ export function resolveOgSpecForPathname(
       title: fallback?.title ?? "Component Catalog",
       description:
         fallback?.description ??
-        `${CATALOG_STATS.publicComponents} responsive components across Overlays, Menus, Navigation, and Pickers.`,
-      pills: ["Breakpoint", "Hybrid Component", "Input Capability"],
+        `${UNIFIED_COUNTS.total} components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock) across ${FAMILY_ORDER.length} Base UI families.`,
+      pills: [
+        `${UNIFIED_COUNTS.total} Components`,
+        `${FAMILY_ORDER.length} Families`,
+        "5 Base UI Styles",
+      ],
     }
   }
 

@@ -15,7 +15,6 @@ import {
 import {
   ComponentCard,
   getComponentCliCommand,
-  readPersistedPackageManager,
 } from "../../src/components/component-card"
 import {
   ALL_VIGNETTE_SLUGS,
@@ -80,6 +79,7 @@ import {
   STOCK_PICKERS_VIGNETTE_SLUGS,
   StockPickersVignette,
 } from "../../src/components/vignettes/stock/pickers"
+import { copyTextToClipboard } from "../../src/families/clipboard"
 import { STOCK_COMPONENTS } from "../../src/families/stock-catalog"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
 import {
@@ -87,6 +87,7 @@ import {
   UNIFIED_COMPONENTS,
   type UnifiedCatalogItem,
 } from "../../src/families/unified-catalog"
+import * as bookmarksModule from "../../src/lib/bookmarks"
 import {
   applyBookmarksStorageEvent,
   clearBookmarks,
@@ -100,6 +101,7 @@ import {
   toggleBookmarkInList,
   writeBookmarks,
 } from "../../src/lib/bookmarks"
+import { readStoredPackageManager } from "../../src/lib/cli-command"
 import {
   BOOKMARKS_STORAGE_KEY,
   PM_STORAGE_KEY,
@@ -954,9 +956,9 @@ describe("localStorage bookmarks store and PM-aware CLI copy", () => {
   })
 
   it("formats Copy CLI commands using persisted shadcn-extended:pm preference", () => {
-    expect(readPersistedPackageManager(createMemoryStorage())).toBe("pnpm")
+    expect(readStoredPackageManager(createMemoryStorage())).toBe("pnpm")
     expect(
-      readPersistedPackageManager(
+      readStoredPackageManager(
         createMemoryStorage({ [PM_STORAGE_KEY]: "invalid" }),
       ),
     ).toBe("pnpm")
@@ -1267,6 +1269,81 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     expect(sonnerHtml).toContain(
       'href="https://ui.shadcn.com/docs/components/radix/sonner"',
     )
+  })
+
+  it("skips useBookmarks() when ComponentCard receives controlled bookmark props and subscribes only when uncontrolled", () => {
+    const dialogItem = UNIFIED_COMPONENT_MAP.get("responsive-dialog")!
+    const useBookmarksSpy = vi.spyOn(bookmarksModule, "useBookmarks")
+
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(ComponentCard, {
+          component: dialogItem,
+          isBookmarked: true,
+          onToggleBookmark: () => {},
+        }),
+      ),
+    )
+    expect(useBookmarksSpy).not.toHaveBeenCalled()
+
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(ComponentCard, {
+          component: dialogItem,
+        }),
+      ),
+    )
+    expect(useBookmarksSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("copyTextToClipboard resolves false when clipboard APIs are unavailable or fail and true on writeText success", async () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "navigator",
+    )
+    try {
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: undefined,
+      })
+      expect(
+        await copyTextToClipboard("pnpm dlx shadcn@latest add badge"),
+      ).toBe(false)
+
+      const failingWriteText = vi
+        .fn()
+        .mockRejectedValue(new Error("Permission denied"))
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: { clipboard: { writeText: failingWriteText } },
+      })
+      expect(
+        await copyTextToClipboard("pnpm dlx shadcn@latest add badge"),
+      ).toBe(false)
+      expect(failingWriteText).toHaveBeenCalledTimes(1)
+
+      const okWriteText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: { clipboard: { writeText: okWriteText } },
+      })
+      expect(
+        await copyTextToClipboard("pnpm dlx shadcn@latest add badge"),
+      ).toBe(true)
+      expect(okWriteText).toHaveBeenCalledWith(
+        "pnpm dlx shadcn@latest add badge",
+      )
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(globalThis, "navigator", originalDescriptor)
+      } else {
+        Reflect.deleteProperty(globalThis, "navigator")
+      }
+    }
   })
 })
 

@@ -73,6 +73,27 @@ export function isPublicSitemapRoute(rawPath: string): boolean {
   return true
 }
 
+function pickLatestIsoTimestamp(
+  current: string | undefined,
+  candidate: string | undefined,
+): string | undefined {
+  if (!candidate) {
+    return current
+  }
+  const candidateMs = Date.parse(candidate)
+  if (Number.isNaN(candidateMs)) {
+    return current
+  }
+  if (!current) {
+    return candidate
+  }
+  const currentMs = Date.parse(current)
+  if (Number.isNaN(currentMs) || candidateMs > currentMs) {
+    return candidate
+  }
+  return current
+}
+
 export function resolveGitLastmodMap(
   options: ResolveGitLastmodOptions,
 ): ReadonlyMap<string, string> {
@@ -111,8 +132,11 @@ export function resolveGitLastmodMap(
       currentDate = iso.length > 0 ? iso : null
       continue
     }
-    if (currentDate !== null && !fileDates.has(line)) {
-      fileDates.set(line, currentDate)
+    if (currentDate !== null) {
+      const latest = pickLatestIsoTimestamp(fileDates.get(line), currentDate)
+      if (latest) {
+        fileDates.set(line, latest)
+      }
     }
   }
 
@@ -142,7 +166,7 @@ export function routeToCandidateSourcePaths(
     const slug = normalized.slice("/families/".length)
     const familyPagePath =
       slug === "ai"
-        ? "apps/docs/src/families/pages/ai/index.tsx"
+        ? "apps/docs/src/families/pages/ai"
         : `apps/docs/src/families/pages/${slug}.tsx`
     return [
       familyPagePath,
@@ -206,17 +230,36 @@ export function buildSitemapXml(
       ? resolveGitLastmodMap({ cwd: options.cwd, execGit: options.execGit })
       : null
 
+  const dirLastmodMap = new Map<string, string>()
+  if (fileLastmodMap && fileLastmodMap.size > 0) {
+    for (const [filePath, iso] of fileLastmodMap) {
+      let slashIndex = filePath.lastIndexOf("/")
+      while (slashIndex > 0) {
+        const dirPath = filePath.slice(0, slashIndex)
+        const latest = pickLatestIsoTimestamp(dirLastmodMap.get(dirPath), iso)
+        if (latest) {
+          dirLastmodMap.set(dirPath, latest)
+        }
+        slashIndex = filePath.lastIndexOf("/", slashIndex - 1)
+      }
+    }
+  }
+
   const urlBlocks = sortedPaths.map((pathname) => {
     const loc = escapeXml(canonicalUrl(pathname, siteUrl))
     let lastmod = options.lastmodByRoute?.get(pathname)
 
     if (!lastmod && fileLastmodMap && fileLastmodMap.size > 0) {
       for (const candidate of routeToCandidateSourcePaths(pathname)) {
-        const hit = fileLastmodMap.get(candidate)
-        if (hit) {
-          lastmod = hit
-          break
-        }
+        const normalizedCandidate = candidate.replace(/\/+$/, "")
+        lastmod = pickLatestIsoTimestamp(
+          lastmod,
+          fileLastmodMap.get(normalizedCandidate),
+        )
+        lastmod = pickLatestIsoTimestamp(
+          lastmod,
+          dirLastmodMap.get(normalizedCandidate),
+        )
       }
     }
 

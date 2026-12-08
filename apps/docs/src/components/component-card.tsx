@@ -16,6 +16,7 @@ import type {
   AdaptationKind,
   CatalogComponentEntry,
 } from "../.generated/catalog"
+import { copyTextToClipboard } from "../families/clipboard"
 import { FAMILY_META } from "../families/taxonomy"
 import {
   UNIFIED_COMPONENT_MAP,
@@ -25,13 +26,9 @@ import { useBookmarks } from "../lib/bookmarks"
 import {
   formatRegistryAddCommand,
   formatUnifiedAddCommand,
-  type PackageManager,
+  readStoredPackageManager,
 } from "../lib/cli-command"
-import {
-  normalizePackageManager,
-  PM_STORAGE_KEY,
-  type StorageLike,
-} from "../lib/style-preference"
+import type { StorageLike } from "../lib/style-preference"
 import { LiveVignette } from "./vignettes"
 
 const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
@@ -42,27 +39,6 @@ const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
 
 export function formatAdaptationLabel(adaptation: AdaptationKind): string {
   return ADAPTATION_LABELS[adaptation]
-}
-
-export function readPersistedPackageManager(
-  storage?: StorageLike | null,
-): PackageManager {
-  const targetStorage =
-    storage !== undefined
-      ? storage
-      : typeof window !== "undefined"
-        ? window.localStorage
-        : null
-  if (!targetStorage) {
-    return "pnpm"
-  }
-  try {
-    return (
-      normalizePackageManager(targetStorage.getItem(PM_STORAGE_KEY)) ?? "pnpm"
-    )
-  } catch {
-    return "pnpm"
-  }
 }
 
 export type ComponentCardInput = UnifiedCatalogItem | CatalogComponentEntry
@@ -93,7 +69,7 @@ export function getComponentCliCommand(
   target: ComponentCardInput | string,
   storage?: StorageLike | null,
 ): string {
-  const pm = readPersistedPackageManager(storage)
+  const pm = readStoredPackageManager(storage)
   if (typeof target === "string") {
     const unified = UNIFIED_COMPONENT_MAP.get(target)
     if (unified) {
@@ -104,36 +80,6 @@ export function getComponentCliCommand(
   return formatUnifiedAddCommand(normalizeCardComponent(target), pm)
 }
 
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // Fallback below when Clipboard API is blocked.
-    }
-  }
-
-  if (typeof document === "undefined") {
-    return false
-  }
-
-  try {
-    const textarea = document.createElement("textarea")
-    textarea.value = text
-    textarea.setAttribute("readonly", "")
-    textarea.style.position = "fixed"
-    textarea.style.opacity = "0"
-    document.body.appendChild(textarea)
-    textarea.select()
-    const copied = document.execCommand("copy")
-    textarea.remove()
-    return copied
-  } catch {
-    return false
-  }
-}
-
 export interface ComponentCardProps {
   readonly component: ComponentCardInput
   readonly headingLevel?: "h2" | "h3" | "div" | undefined
@@ -142,16 +88,21 @@ export interface ComponentCardProps {
   readonly className?: string | undefined
 }
 
-export function ComponentCard({
-  component,
-  headingLevel = "h2",
-  isBookmarked: controlledBookmarked,
+interface ComponentCardViewProps {
+  readonly item: UnifiedCatalogItem
+  readonly headingLevel: "h2" | "h3" | "div"
+  readonly bookmarked: boolean
+  readonly onToggleBookmark: (slug: string) => void
+  readonly className?: string | undefined
+}
+
+function ComponentCardView({
+  item,
+  headingLevel,
+  bookmarked,
   onToggleBookmark,
   className,
-}: ComponentCardProps) {
-  const item = normalizeCardComponent(component)
-  const { isBookmarked: isStoredBookmarked, toggle: toggleStoredBookmark } =
-    useBookmarks()
+}: ComponentCardViewProps) {
   const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -163,22 +114,16 @@ export function ComponentCard({
     }
   }, [])
 
-  const bookmarked =
-    controlledBookmarked !== undefined
-      ? controlledBookmarked
-      : isStoredBookmarked(item.name)
-
   const handleToggleBookmark = () => {
-    if (onToggleBookmark) {
-      onToggleBookmark(item.name)
-      return
-    }
-    toggleStoredBookmark(item.name)
+    onToggleBookmark(item.name)
   }
 
   const handleCopyCli = () => {
     const command = getComponentCliCommand(item)
-    void copyTextToClipboard(command).finally(() => {
+    void copyTextToClipboard(command).then((copied) => {
+      if (!copied) {
+        return
+      }
       setCopiedCommand(command)
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current)
@@ -291,5 +236,65 @@ export function ComponentCard({
         {copiedCommand ? `Copied ${copiedCommand}` : ""}
       </output>
     </article>
+  )
+}
+
+interface UncontrolledComponentCardProps {
+  readonly item: UnifiedCatalogItem
+  readonly headingLevel: "h2" | "h3" | "div"
+  readonly isBookmarked?: boolean | undefined
+  readonly onToggleBookmark?: ((slug: string) => void) | undefined
+  readonly className?: string | undefined
+}
+
+function UncontrolledComponentCard({
+  item,
+  headingLevel,
+  isBookmarked: controlledBookmarked,
+  onToggleBookmark,
+  className,
+}: UncontrolledComponentCardProps) {
+  const { isBookmarked: isStoredBookmarked, toggle: toggleStoredBookmark } =
+    useBookmarks()
+
+  return (
+    <ComponentCardView
+      item={item}
+      headingLevel={headingLevel}
+      bookmarked={controlledBookmarked ?? isStoredBookmarked(item.name)}
+      onToggleBookmark={onToggleBookmark ?? toggleStoredBookmark}
+      className={className}
+    />
+  )
+}
+
+export function ComponentCard({
+  component,
+  headingLevel = "h2",
+  isBookmarked,
+  onToggleBookmark,
+  className,
+}: ComponentCardProps) {
+  const item = normalizeCardComponent(component)
+  if (isBookmarked !== undefined && onToggleBookmark !== undefined) {
+    return (
+      <ComponentCardView
+        item={item}
+        headingLevel={headingLevel}
+        bookmarked={isBookmarked}
+        onToggleBookmark={onToggleBookmark}
+        className={className}
+      />
+    )
+  }
+
+  return (
+    <UncontrolledComponentCard
+      item={item}
+      headingLevel={headingLevel}
+      isBookmarked={isBookmarked}
+      onToggleBookmark={onToggleBookmark}
+      className={className}
+    />
   )
 }

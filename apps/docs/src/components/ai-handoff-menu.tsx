@@ -14,38 +14,11 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
+import { copyTextToClipboard } from "../families/clipboard"
 import { buildAiHandoffLinks, buildMcpConfigSnippet } from "../lib/ai-handoff"
 import { SITE_CONFIG } from "../lib/site-config"
 
 const markdownCache = new Map<string, string>()
-
-async function copyPlainText(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // Fallback below.
-    }
-  }
-  if (typeof document === "undefined") {
-    return false
-  }
-  try {
-    const textarea = document.createElement("textarea")
-    textarea.value = text
-    textarea.setAttribute("readonly", "")
-    textarea.style.position = "fixed"
-    textarea.style.opacity = "0"
-    document.body.appendChild(textarea)
-    textarea.select()
-    const copied = document.execCommand("copy")
-    textarea.remove()
-    return copied
-  } catch {
-    return false
-  }
-}
 
 export interface AIHandoffMenuProps {
   readonly title: string
@@ -105,7 +78,11 @@ export function AIHandoffMenu({
         markdown = await res.text()
         markdownCache.set(links.markdownPath, markdown)
       }
-      await copyPlainText(markdown)
+      const copied = await copyTextToClipboard(markdown)
+      if (!copied) {
+        setCopyError("Could not copy Markdown")
+        return
+      }
       setCopiedPage(true)
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current)
@@ -122,7 +99,10 @@ export function AIHandoffMenu({
   }
 
   const handleCopySnippet = () => {
-    void copyPlainText(mcpSnippet).finally(() => {
+    void copyTextToClipboard(mcpSnippet).then((copied) => {
+      if (!copied) {
+        return
+      }
       setCopiedSnippet(true)
       if (snippetTimerRef.current !== null) {
         clearTimeout(snippetTimerRef.current)

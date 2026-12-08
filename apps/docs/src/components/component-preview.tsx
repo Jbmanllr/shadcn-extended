@@ -24,6 +24,7 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
+import { copyTextToClipboard } from "../families/clipboard"
 import {
   buildPreviewUrl,
   computePreviewScale,
@@ -80,34 +81,6 @@ function findCatalogEntry(name: string): CatalogComponentEntry | undefined {
   return CATALOG_COMPONENTS.find(
     (entry) => entry.demoName === name || entry.name === name,
   )
-}
-
-async function copyText(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // Fallback below.
-    }
-  }
-  if (typeof document === "undefined") {
-    return false
-  }
-  try {
-    const textarea = document.createElement("textarea")
-    textarea.value = text
-    textarea.setAttribute("readonly", "")
-    textarea.style.position = "fixed"
-    textarea.style.opacity = "0"
-    document.body.appendChild(textarea)
-    textarea.select()
-    const copied = document.execCommand("copy")
-    textarea.remove()
-    return copied
-  } catch {
-    return false
-  }
 }
 
 interface PreviewCodeSurfaceProps {
@@ -481,7 +454,10 @@ export function ComponentPreview({
     if (!code) {
       return
     }
-    void copyText(code).finally(() => {
+    void copyTextToClipboard(code).then((didCopy) => {
+      if (!didCopy) {
+        return
+      }
       setCopied(true)
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current)

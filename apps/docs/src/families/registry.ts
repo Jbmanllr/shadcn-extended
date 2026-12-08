@@ -15,9 +15,3 @@ export const FAMILY_PAGE_REGISTRY: Readonly<
   feedback: lazy(() => import("./pages/feedback")),
   ai: lazy(() => import("./pages/ai/index")),
 })
-
-export function getFamilyPageComponent(
-  slug: FamilySlug,
-): LazyExoticComponent<ComponentType> {
-  return FAMILY_PAGE_REGISTRY[slug]
-}

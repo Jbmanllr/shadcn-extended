@@ -128,7 +128,20 @@ describe("seo helpers", () => {
     expect(ogImagePath("/families/ai")).toBe("/og/families/ai.png")
   })
 
-  it("resolves OG card specs and sitemap source paths for /families and all 9 /families/<slug> routes", () => {
+  it("resolves OG card specs and sitemap source paths for /components, /families, and all 9 /families/<slug> routes", () => {
+    const componentsSpec = resolveOgSpecForPathname("/components")
+    expect(componentsSpec.pathname).toBe("/components")
+    expect(componentsSpec.eyebrow).toBe("CATALOG")
+    expect(componentsSpec.title).toBe("Component Catalog")
+    expect(componentsSpec.description).toBe(
+      "93 components (30 extended + 63 stock) across 9 Base UI families.",
+    )
+    expect(componentsSpec.pills).toEqual([
+      "93 Components",
+      "9 Families",
+      "5 Base UI Styles",
+    ])
+
     const indexSpec = resolveOgSpecForPathname("/families")
     expect(indexSpec.pathname).toBe("/families")
     expect(indexSpec.eyebrow).toBe("FAMILIES")
@@ -161,7 +174,7 @@ describe("seo helpers", () => {
       "apps/docs/src/families/taxonomy.ts",
     ])
     expect(routeToCandidateSourcePaths("/families/ai")).toEqual([
-      "apps/docs/src/families/pages/ai/index.tsx",
+      "apps/docs/src/families/pages/ai",
       "apps/docs/src/routes/families.$family.tsx",
       "apps/docs/src/families/taxonomy.ts",
     ])
@@ -669,6 +682,43 @@ describe("sitemap.xml and robots.txt generation", () => {
       execGit: shallowExec,
     })
     expect(shallowXml).not.toContain("<lastmod>")
+  })
+
+  it("tracks the entire /families/ai directory and picks the latest <lastmod> across all candidate source paths", () => {
+    const multiCandidateExec = vi.fn((args: readonly string[]) => {
+      if (args[0] === "rev-parse") {
+        return "false\n"
+      }
+      if (args[0] === "log") {
+        return [
+          "COMMIT:2026-12-09T09:00:00+01:00",
+          "apps/docs/src/families/pages/ai/ai-elements-chat.tsx",
+          "",
+          "COMMIT:2026-12-08T18:00:00+01:00",
+          "apps/docs/src/families/taxonomy.ts",
+          "",
+          "COMMIT:2026-12-08T12:00:00+01:00",
+          "apps/docs/src/routes/families.$family.tsx",
+          "apps/docs/src/families/pages/overlays.tsx",
+          "apps/docs/src/families/pages/ai/index.tsx",
+        ].join("\n")
+      }
+      return ""
+    })
+
+    const xml = buildSitemapXml(["/families/ai", "/families/overlays"], {
+      siteUrl: "https://shadcn-extended.dev",
+      cwd: "/repo",
+      execGit: multiCandidateExec,
+    })
+
+    expect(multiCandidateExec).toHaveBeenCalledTimes(2)
+    expect(xml).toContain(
+      "<loc>https://shadcn-extended.dev/families/ai</loc>\n    <lastmod>2026-12-09T09:00:00+01:00</lastmod>",
+    )
+    expect(xml).toContain(
+      "<loc>https://shadcn-extended.dev/families/overlays</loc>\n    <lastmod>2026-12-08T18:00:00+01:00</lastmod>",
+    )
   })
 
   it("emits Allow + Sitemap in /robots.txt only when indexable, and Disallow: / otherwise", () => {

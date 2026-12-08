@@ -19,6 +19,7 @@ import {
   computeContextUsage,
   INITIAL_CHAT_MESSAGES,
   restoreChatCheckpoint,
+  shouldSubmitPromptKeyDown,
   submitChatPrompt,
 } from "../../../src/families/pages/ai/ai-elements-chat"
 import {
@@ -262,6 +263,63 @@ describe("AI family page — Part 2A: Chat, Prompt & Context AI Elements", () =>
     })
     expect(blank.messages).toEqual(INITIAL_CHAT_MESSAGES)
     expect(blank.replyChunks).toEqual([])
+
+    const blockedWhileStreaming = submitChatPrompt(submitted.messages, {
+      prompt: CHAT_SUGGESTIONS[1]!.prompt,
+      modelId: CHAT_MODELS[0]!.id,
+      effort: "high",
+      attachments: [],
+      isStreaming: true,
+    })
+    expect(blockedWhileStreaming.messages).toEqual(submitted.messages)
+    expect(blockedWhileStreaming.streamingMessageId).toBeNull()
+    expect(blockedWhileStreaming.replyChunks).toEqual([])
+
+    expect(
+      shouldSubmitPromptKeyDown({
+        key: "Enter",
+        shiftKey: false,
+        isComposing: false,
+        keyCode: 13,
+        isStreaming: false,
+      }),
+    ).toBe(true)
+    expect(
+      shouldSubmitPromptKeyDown({
+        key: "Enter",
+        shiftKey: false,
+        isComposing: false,
+        keyCode: 13,
+        isStreaming: true,
+      }),
+    ).toBe(false)
+    expect(
+      shouldSubmitPromptKeyDown({
+        key: "Enter",
+        shiftKey: true,
+        isComposing: false,
+        keyCode: 13,
+        isStreaming: false,
+      }),
+    ).toBe(false)
+    expect(
+      shouldSubmitPromptKeyDown({
+        key: "Enter",
+        shiftKey: false,
+        isComposing: true,
+        keyCode: 13,
+        isStreaming: false,
+      }),
+    ).toBe(false)
+    expect(
+      shouldSubmitPromptKeyDown({
+        key: "Enter",
+        shiftKey: false,
+        isComposing: false,
+        keyCode: 229,
+        isStreaming: false,
+      }),
+    ).toBe(false)
 
     const restored = restoreChatCheckpoint(
       submitted.messages,

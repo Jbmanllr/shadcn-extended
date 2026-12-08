@@ -771,4 +771,115 @@ describe("audit-static-build", () => {
       ),
     ).toBe(true)
   })
+
+  it("catches transitive recharts and shiki leaks across minified Rolldown ESM import/export syntax while ignoring dynamic import()", () => {
+    const clientDir = createValidStaticClientFixture()
+    const assetsDir = path.join(clientDir, "assets")
+    fs.mkdirSync(assetsDir, { recursive: true })
+
+    // Route /: minified named import -> minified namespace import -> recharts chunk
+    fs.writeFileSync(
+      path.join(assetsDir, "home-entry.js"),
+      'import{a}from"./bridge-a.js";const lazy=()=>import("./ignored-lazy.js");console.log(a,lazy);',
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "bridge-a.js"),
+      'import*as r from"./charts-min.js";export const a=r;',
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "charts-min.js"),
+      'export const cls="recharts-wrapper";',
+    )
+
+    // Route /components: minified export*from -> minified export{a as b}from -> shiki chunk
+    fs.writeFileSync(
+      path.join(assetsDir, "components-entry.js"),
+      'export*from"./bridge-b.js";',
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "bridge-b.js"),
+      'export{a as b}from"./shiki-min.js";',
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "shiki-min.js"),
+      "export function a(){return createHighlighterCore({});}",
+    )
+
+    // Route /families: minified side-effect import (no whitespace) -> recharts chunk
+    fs.writeFileSync(
+      path.join(assetsDir, "families-min.js"),
+      'import"./side-effect-recharts.js";export const ok=1;',
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "side-effect-recharts.js"),
+      'globalThis.__x="recharts-cartesian-grid";',
+    )
+
+    // Unreachable dynamic-only chunk should not trigger false positives
+    fs.writeFileSync(
+      path.join(assetsDir, "ignored-lazy.js"),
+      "export function x(){return ShikiError;}",
+    )
+
+    fs.writeFileSync(
+      path.join(clientDir, "index.html"),
+      buildHtmlDocument({
+        title: "shadcn-extended",
+        robots: "index, follow",
+        canonical: "https://shadcn-extended.dev/",
+        ogImage: "https://shadcn-extended.dev/og/index.png",
+        jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
+        scripts: ["/assets/home-entry.js"],
+      }),
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "components", "index.html"),
+      buildHtmlDocument({
+        title: "Components",
+        robots: "index, follow",
+        canonical: "https://shadcn-extended.dev/components",
+        ogImage: "https://shadcn-extended.dev/og/components.png",
+        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+        scripts: ["/assets/components-entry.js"],
+      }),
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "families", "index.html"),
+      buildHtmlDocument({
+        title: "Component Families",
+        robots: "index, follow",
+        canonical: "https://shadcn-extended.dev/families",
+        ogImage: "https://shadcn-extended.dev/og/families.png",
+        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+        scripts: ["/assets/families-min.js"],
+      }),
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev",
+      },
+    })
+    expect(result.ok).toBe(false)
+    expect(
+      result.errors.some(
+        (e) => e.includes("Route / ") && e.includes("recharts"),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some((e) => e.includes("Route / ") && e.includes("shiki")),
+    ).toBe(false)
+    expect(
+      result.errors.some(
+        (e) => e.includes("/components") && e.includes("shiki"),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) => e.includes("/families") && e.includes("recharts"),
+      ),
+    ).toBe(true)
+  })
 })

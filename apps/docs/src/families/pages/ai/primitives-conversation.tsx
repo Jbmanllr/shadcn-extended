@@ -510,7 +510,7 @@ export function QuestionnaireDemo() {
           >
             <span>Drawer</span>
             <QuestionnaireChoiceDescription className="text-foreground/75">
-              Swipe-to-dismiss edge sheet with drag physics.
+              Edge-anchored overlay Surface with swipe-to-dismiss drag physics.
             </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
           <QuestionnaireChoice
@@ -524,7 +524,7 @@ export function QuestionnaireDemo() {
           >
             <span>Sheet</span>
             <QuestionnaireChoiceDescription className="text-foreground/75">
-              Anchored slide-over panel without swipe gestures.
+              Edge-anchored dialog Surface without swipe gestures.
             </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
           <QuestionnaireChoice
