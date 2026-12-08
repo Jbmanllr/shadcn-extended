@@ -1,17 +1,37 @@
-# ScrollProgress
+---
+title: Scroll Progress
+description: Composable zero-re-render scroll progress primitives on use-scroll-state with 4-edge bars, clockwise SVG rings, stepped tracks, and live readouts.
+component: scroll-progress
+status: stable
+related:
+  - navbar
+  - responsive-inspector
+  - responsive-action-bar
+---
 
-Standalone, composable zero-re-render scroll progress primitives built on `use-scroll-state` (`subscribeScrollProgress` + `readScrollMetrics`) and `@base-ui/react/use-render`. Supports all four **Edge Directions** (`top`, `bottom`, `left`, `right`) across three distinct visual styles: a linear GPU-composited bar (`ScrollProgressBar`), a clockwise circular SVG ring (`ScrollProgressRing`), and a stepped multi-segment track (`ScrollProgressSegments`), plus a live `tabular-nums` readout (`ScrollProgressValue`).
+<ComponentPreview name="scroll-progress-demo" />
 
-## Prerequisites
+## When to use
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Zero `navbar`, `drawer`, `sheet`, `responsive-engine`, `motion/react`, or icon-library dependencies — installs only `scroll-progress` and `use-scroll-state`.
+### Use when
+
+- Visualizing window or container scroll progress with zero React re-renders per scroll pixel via `subscribeScrollProgress`.
+- Anchoring GPU-composited progress bars or multi-segment tracks along any of the four **Edge Directions** (`top`, `bottom`, `left`, `right`).
+- Composing synchronized circular SVG rings (`ScrollProgressRing` — passive `role="progressbar"` or interactive Back-to-Top button/link) and live `tabular-nums` percentage or chapter readouts (`ScrollProgressValue`).
+
+### Avoid when
+
+- Building a full 4-edge navigation bar with presets, landmarks, or **Retraction Lock** — use **Navbar**.
+- Rendering a determinate task-loading bar unrelated to scroll position — use a standard progress indicator.
 
 ## Installation
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/scroll-progress
-```
+<InstallTabs name="scroll-progress" />
+
+### Prerequisites & Related Registry Items
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Zero `navbar`, `drawer`, `sheet`, `responsive-engine`, `motion/react`, or icon-library dependencies — installs only `scroll-progress` and `use-scroll-state`.
 
 Runnable demo:
 
@@ -21,7 +41,7 @@ pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/scroll-progress-demo
 
 ## Usage
 
-### Sticky top bar (standalone, zero provider boilerplate)
+### Sticky Top Bar (Standalone, Zero Provider Boilerplate)
 
 ```tsx
 import { ScrollProgressBar } from "@/components/ui/scroll-progress"
@@ -36,7 +56,24 @@ export function SiteLayout({ children }: { children: React.ReactNode }) {
 }
 ```
 
-### Shared provider composing all 3 styles + live readout
+## Composition
+
+```text
+ScrollProgress (optional shared rAF subscription provider)
+├── ScrollProgressBar (linear GPU scale-x / scale-y bar)
+│   └── [data-slot="scroll-progress-indicator"]
+├── ScrollProgressSegments (2–24 stepped tracks)
+│   └── [data-slot="scroll-progress-segment"] × N
+│       └── [data-slot="scroll-progress-segment-indicator"]
+└── ScrollProgressRing (clockwise pathLength=100 SVG ring)
+    ├── <circle data-slot="scroll-progress-ring-track" />
+    ├── <circle data-slot="scroll-progress-ring-indicator" />
+    └── Optional centered child (Icon or ScrollProgressValue)
+```
+
+## Examples
+
+### Shared Provider Composing All 3 Styles + Live Readout
 
 Wrap multiple indicators in `<ScrollProgress>` to share a single passive scroll listener and rAF frame across every child with zero React re-renders per scroll pixel:
 
@@ -85,19 +122,133 @@ export function ArticleProgress() {
 }
 ```
 
-## Composable Parts & Key Exports
+### Scoped Scroll Container, Custom `range` & Chapter Formatter
 
-- **`ScrollProgress`**: Optional context provider accepting `container`, `range`, `enabled`, and `onProgress`. Shares a single rAF-batched subscription across any number of child indicators. Every indicator also works standalone outside `<ScrollProgress>` with the same props.
-- **`ScrollProgressBar`**: Linear GPU-composited bar (CSS `scale` via `scale-x-0` on `top`/`bottom`, `scale-y-0` on `left`/`right`). Supports `edge` (`"top" | "bottom" | "left" | "right"`), `position` (`"sticky"` default on horizontal edges, `"fixed"` default on vertical edges, or `"static"` inline), `size` (`"xs" | "sm" | "md"`), `indicatorClassName`, and Base UI `render`.
-- **`ScrollProgressRing`**: Clockwise SVG ring filling from 12 o'clock via normalized `pathLength={100}` `stroke-dashoffset`. Supports `size` (`"sm" | "md" | "lg"`), `placement` (`"inline" | "top-left" | "top-right" | "bottom-left" | "bottom-right"`), `strokeWidth` (`1`–`6`), `trackClassName`, `indicatorClassName`, centered `children`, `render` (auto-infers interactive mode from `<button>`/`<a>`, `onClick`, `href`, `to`, `role="button" | "link"`, or `type="button" | "submit" | "reset"`), and explicit `interactive?: boolean` for function-form `render` callbacks, encapsulated button/link wrappers, or opting out back to `role="progressbar"`.
-- **`ScrollProgressSegments`**: Multi-segment stepped progress track (`segments` clamped to `2`–`24`, default `5`) anchored to any of the four edges (`top`, `bottom`, `left`, `right`) in `sticky`, `fixed`, or `static` flow. Each segment fills progressively across its `[i / N, (i + 1) / N]` slice via GPU transforms.
-- **`ScrollProgressValue`**: Zero-re-render `tabular-nums` percentage readout (`<span>`) updating `textContent` imperatively, with an optional `format?: (progress: number) => string` prop.
+Pass a `RefObject<HTMLElement | null>` to `container` and a pixel slice `{ start, end }` to `range`, while customizing `ScrollProgressValue` via `format`:
 
-## Scoped Containers & Custom Scroll Ranges
+```tsx
+import { useRef } from "react"
+import {
+  ScrollProgress,
+  ScrollProgressBar,
+  ScrollProgressRing,
+  ScrollProgressValue,
+} from "@/components/ui/scroll-progress"
+
+export function ScopedArticleProgress() {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+
+  return (
+    <ScrollProgress container={containerRef} range={{ start: 0, end: 320 }}>
+      <div className="mb-2 flex items-center justify-between">
+        <ScrollProgressRing size="sm" aria-label="Chapter progress">
+          <ScrollProgressValue
+            format={(progress) => `${Math.round(progress * 4)}/4`}
+          />
+        </ScrollProgressRing>
+      </div>
+
+      <div
+        ref={containerRef}
+        className="h-48 overflow-y-auto rounded-lg border"
+      >
+        <ScrollProgressBar edge="top" position="sticky" size="sm" />
+        <div className="h-96 p-4">Long scrollable article content...</div>
+      </div>
+    </ScrollProgress>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+Standalone, composable zero-re-render scroll progress primitives built on `use-scroll-state` (`subscribeScrollProgress` + `readScrollMetrics`) and `@base-ui/react/use-render`. Supports all four **Edge Directions** (`top`, `bottom`, `left`, `right`) across three distinct visual styles: a linear GPU-composited bar (`ScrollProgressBar`), a clockwise circular SVG ring (`ScrollProgressRing`), and a stepped multi-segment track (`ScrollProgressSegments`), plus a live `tabular-nums` readout (`ScrollProgressValue`).
+
+### Scoped Containers & Custom Scroll Ranges
 
 Pass a `RefObject<HTMLElement | null>` (or `HTMLElement`) to `container` to track any scrollable container instead of `window`, and pass `range={{ start, end }}` to map an arbitrary pixel slice (such as an article body) linearly onto `0%–100%`.
 
-## Architecture & Capability Isolation
+- **Partial child overrides inside `<ScrollProgress>`**: child indicators inherit unset `container`, `range`, and `enabled` options from the ambient `<ScrollProgress>` provider, or subscribe independently when overriding any option.
+- **Interactive vs progressbar `ScrollProgressRing`**: automatically infers interactive semantics from native `<button>`/`<a>`, `onClick`, `href`, `to`, `role="button" | "link"`, or `type="button" | "submit" | "reset"`, and accepts explicit `interactive?: boolean` for function-form `render` callbacks, wrapped button/link components, or forcing `role="progressbar"`.
+
+### Architecture & Capability Isolation
 
 - **Zero React re-renders per scroll pixel**: All DOM writes (CSS `scale`, SVG `strokeDashoffset`, `textContent`, and deduplicated integer `aria-valuenow`) happen inside the passive `subscribeScrollProgress` rAF pipeline.
 - **No coupling to `Navbar`**: `ScrollProgress` lives in its own registry item and never pulls in `navbar`, `drawer`, `sheet`, or Breakpoint/media-query stores.
+
+## API Reference
+
+### `ScrollProgress` (Provider)
+
+<auto-type-table
+  path="registry/base/ui/navigation/scroll-progress.tsx"
+  name="ScrollProgressProps"
+/>
+
+### `ScrollProgressBar`
+
+<auto-type-table
+  path="registry/base/ui/navigation/scroll-progress.tsx"
+  name="ScrollProgressBarProps"
+/>
+
+### `ScrollProgressRing`
+
+<auto-type-table
+  path="registry/base/ui/navigation/scroll-progress.tsx"
+  name="ScrollProgressRingProps"
+/>
+
+### `ScrollProgressSegments`
+
+<auto-type-table
+  path="registry/base/ui/navigation/scroll-progress.tsx"
+  name="ScrollProgressSegmentsProps"
+/>
+
+### `ScrollProgressValue`
+
+<auto-type-table
+  path="registry/base/ui/navigation/scroll-progress.tsx"
+  name="ScrollProgressValueProps"
+/>
+
+### Composable Parts & Key Exports
+
+| Export                   | Group     | Role                                                                                                                                                                                                                     |
+| ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ScrollProgress`         | Provider  | Optional context provider accepting `container`, `range`, `enabled`, and `onProgress`; shares one rAF-batched subscription across any number of child indicators.                                                        |
+| `ScrollProgressBar`      | Indicator | Linear GPU-composited bar (`scale` via `scale-x-0` on `top`/`bottom`, `scale-y-0` on `left`/`right`); defaults `position` to `"sticky"` on horizontal edges and `"fixed"` on vertical edges.                             |
+| `ScrollProgressRing`     | Indicator | Clockwise SVG ring filling from 12 o'clock via normalized `pathLength={100}` `stroke-dashoffset` with `size`, `placement`, `strokeWidth` (`1`–`6`), `trackClassName`, `indicatorClassName`, `render`, and `interactive`. |
+| `ScrollProgressSegments` | Indicator | Multi-segment stepped progress track (`segments` clamped to `2`–`24`, default `5`) anchored to any of the four **Edge Directions** in `sticky`, `fixed`, or `static` flow.                                               |
+| `ScrollProgressValue`    | Readout   | Zero-re-render `tabular-nums` percentage readout (`<span>`) updating `textContent` imperatively, with optional `format?: (progress: number) => string`.                                                                  |
+
+## Data Attributes
+
+| Attribute          | Element(s)                                                          | Values / Description                                                                                                                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`        | All parts                                                           | `scroll-progress-bar`, `scroll-progress-indicator`, `scroll-progress-ring`, `scroll-progress-ring-track`, `scroll-progress-ring-indicator`, `scroll-progress-segments`, `scroll-progress-segment`, `scroll-progress-segment-indicator`, `scroll-progress-value`. |
+| `data-edge`        | `ScrollProgressBar`, `ScrollProgressSegments`                       | **Edge Direction**: `"top" \| "bottom" \| "left" \| "right"`.                                                                                                                                                                                                    |
+| `data-orientation` | `ScrollProgressBar`, `ScrollProgressSegments`                       | Axis derived from edge: `"horizontal" \| "vertical"`.                                                                                                                                                                                                            |
+| `data-position`    | `ScrollProgressBar`, `ScrollProgressSegments`                       | Flow mode: `"sticky" \| "fixed" \| "static"`.                                                                                                                                                                                                                    |
+| `data-size`        | `ScrollProgressBar`, `ScrollProgressSegments`, `ScrollProgressRing` | Thickness or diameter token (`"xs" \| "sm" \| "md"` or `"sm" \| "md" \| "lg"`).                                                                                                                                                                                  |
+| `data-placement`   | `ScrollProgressRing`                                                | `"inline" \| "top-left" \| "top-right" \| "bottom-left" \| "bottom-right"`.                                                                                                                                                                                      |
+| `data-segments`    | `ScrollProgressSegments`                                            | Normalized segment count string (`"2"`–`"24"`).                                                                                                                                                                                                                  |
+
+## Keyboard Interactions
+
+| Key               | Element                                       | Behavior                                                                                                      |
+| ----------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Tab`             | Interactive `ScrollProgressRing`              | Focuses interactive ring buttons/links (passive progressbars are non-interactive with `pointer-events-none`). |
+| `Enter` / `Space` | Interactive `ScrollProgressRing` (`button`)   | Triggers the rendered action (such as smooth-scrolling back to top).                                          |
+| `Enter`           | Interactive `ScrollProgressRing` (`a` / link) | Follows the rendered link destination.                                                                        |
+
+## Accessibility, Motion & RTL
+
+- **ARIA Progressbar Semantics & Deduplication:** `ScrollProgressBar`, `ScrollProgressSegments`, and non-interactive `ScrollProgressRing` apply `role="progressbar"`, `aria-valuemin={0}`, `aria-valuemax={100}`, deduplicated integer `aria-valuenow`, and default `aria-label="Reading progress"` when unlabelled. When `<ScrollProgressValue />` is nested inside a `role="progressbar"` ring, it automatically receives `aria-hidden="true"` to prevent duplicate screen-reader announcements; pass `role="presentation"` and `aria-hidden="true"` for decorative duplicate indicators.
+- **RTL Horizontal Scale Origin:** `ScrollProgressBar` and `ScrollProgressSegments` apply `origin-left scale-x-0 rtl:origin-right` on `top` and `bottom` edges so horizontal progress fills cleanly from inline-start in both LTR and RTL layouts.
+- **Safe Area, High Contrast & Reduced Transparency:** Fixed edge bars and corner rings include `env(safe-area-inset-*)` offsets, `forced-colors` system `Highlight` / `GrayText` strokes and fills, and solid `bg-background` fallbacks under `contrast-more:` and `prefers-reduced-transparency: reduce`.
+
+## Related
+
+<RelatedComponents />

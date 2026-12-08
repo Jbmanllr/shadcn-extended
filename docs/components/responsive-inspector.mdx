@@ -1,17 +1,40 @@
-# ResponsiveInspector & useResponsiveInspector
+---
+title: Responsive Inspector
+description: 9-part persistent companion workspace adapting across an inline docked aside panel, non-modal snap-point Drawer, and non-modal or modal Sheet.
+component: responsive-inspector
+status: stable
+related:
+  - responsive-sheet
+  - responsive-dialog
+  - navbar
+  - responsive-popover
+---
 
-9-part persistent companion workspace and `useResponsiveInspector()` hook adapting across an inline docked **`<aside>` `"panel"` Native Surface**, a non-modal snap-point **Drawer**, and a zero-backdrop non-modal (or modal) **Sheet** by **Breakpoint**—with zero extra root wrapper DOM, lifted snap-point persistence, direct `Drawer.Popup` dynamic snap-point padding, detached handle support, zero `use-input-capability`, and zero `responsive-action-sheet`.
+<ComponentPreview name="responsive-inspector-demo" />
 
-## Prerequisites
+## When to use
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+### Use when
+
+- Providing a persistent property inspector, layer panel, or telemetry companion alongside an interactive canvas or map (`modal={false}` by default).
+- Adapting seamlessly between an inline docked `<aside>` `"panel"` **Native Surface** on desktop, a snap-point **Drawer** (`[0.3, 0.6, 1]`) on phones, and a zero-backdrop non-modal **Sheet**.
+- Updating inspector payloads from outside the panel via `createResponsiveOverlayHandle<Payload>()` without closing or re-animating the open surface.
+
+### Avoid when
+
+- Presenting a blocking modal task form or multi-field dialog — use **Responsive Dialog** or **Responsive Sheet**.
+- Requiring a destructive confirmation alert with `role="alertdialog"` — use **Responsive Alert Dialog**.
+- Rendering a persistent navigation bar or **Navigation Rail** — use **Navbar**.
 
 ## Installation
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-inspector
-```
+<InstallTabs name="responsive-inspector" />
+
+### Prerequisites & Related Registry Items
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- Installs zero `use-input-capability` and zero `responsive-action-sheet`.
 
 Runnable demo:
 
@@ -86,7 +109,119 @@ export function Example() {
 }
 ```
 
-## The `responsive` Prop & Resolution Cascade
+## Composition
+
+```text
+Flex / Grid Workspace Container (zero extra root wrapper DOM)
+├── Canvas / Main Content Sibling
+│   └── ResponsiveInspectorTrigger (inline or detached handle)
+└── ResponsiveInspector (Fragment root + context provider)
+    └── ResponsiveInspectorContent ("panel" <aside> | Drawer | Sheet)
+        ├── ResponsiveInspectorHeader
+        │   ├── ResponsiveInspectorTitle
+        │   └── ResponsiveInspectorDescription
+        ├── ResponsiveInspectorBody (scrollable middle zone)
+        ├── ResponsiveInspectorFooter
+        │   └── ResponsiveInspectorClose
+        └── Corner Close Button (resolvedShowClose)
+```
+
+## Examples
+
+### Detached Handle Payloads & Peek-Locked Snap Drawer
+
+Use `createResponsiveOverlayHandle<Payload>()` to switch the inspected node in place from anywhere in the canvas without closing the inspector, and set `dismissBehavior="peek-locked"` so swipes or `Escape` step down to the peek snap point instead of dismissing:
+
+```tsx
+import { useState } from "react"
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveInspector,
+  ResponsiveInspectorBody,
+  ResponsiveInspectorClose,
+  ResponsiveInspectorContent,
+  ResponsiveInspectorDescription,
+  ResponsiveInspectorFooter,
+  ResponsiveInspectorHeader,
+  ResponsiveInspectorTitle,
+  ResponsiveInspectorTrigger,
+} from "@/components/ui/responsive-inspector"
+import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+
+interface WorkspaceNode {
+  readonly id: string
+  readonly name: string
+  readonly region: string
+}
+
+const NODES: readonly WorkspaceNode[] = [
+  { id: "gateway", name: "Edge Gateway", region: "eu-west-1" },
+  { id: "worker", name: "Queue Worker", region: "us-east-1" },
+]
+
+export function DetachedInspectorExample() {
+  const [handle] = useState(() =>
+    createResponsiveOverlayHandle<WorkspaceNode>(),
+  )
+
+  return (
+    <div className="flex min-h-96 overflow-hidden rounded-lg border border-border">
+      <ResponsiveInspector
+        handle={handle}
+        dismissBehavior="peek-locked"
+        panelProps={{ side: "right", keepMounted: true }}
+      >
+        {({ payload }) => {
+          const active = payload ?? NODES[0]
+          return (
+            <>
+              <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2 p-4">
+                {NODES.map((node) => (
+                  <ResponsiveInspectorTrigger
+                    key={node.id}
+                    handle={handle}
+                    id={node.id}
+                    payload={node}
+                    render={<Button variant="outline" size="sm" />}
+                  >
+                    Inspect {node.name}
+                  </ResponsiveInspectorTrigger>
+                ))}
+              </div>
+              <ResponsiveInspectorContent>
+                <ResponsiveInspectorHeader>
+                  <ResponsiveInspectorTitle>
+                    {active?.name}
+                  </ResponsiveInspectorTitle>
+                  <ResponsiveInspectorDescription>
+                    Region: {active?.region}
+                  </ResponsiveInspectorDescription>
+                </ResponsiveInspectorHeader>
+                <ResponsiveInspectorBody>
+                  Live telemetry for {active?.id}.
+                </ResponsiveInspectorBody>
+                <ResponsiveInspectorFooter>
+                  <ResponsiveInspectorClose
+                    render={<Button variant="outline" size="sm" />}
+                  >
+                    Close
+                  </ResponsiveInspectorClose>
+                </ResponsiveInspectorFooter>
+              </ResponsiveInspectorContent>
+            </>
+          )
+        }}
+      </ResponsiveInspector>
+    </div>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+9-part persistent companion workspace and `useResponsiveInspector()` hook adapting across an inline docked **`<aside>` `"panel"` Native Surface**, a non-modal snap-point **Drawer**, and a zero-backdrop non-modal (or modal) **Sheet** by **Breakpoint**—with zero extra root wrapper DOM, lifted snap-point persistence, direct `Drawer.Popup` dynamic snap-point padding, detached handle support, zero `use-input-capability`, and zero `responsive-action-sheet`.
+
+### The `responsive` Prop & Resolution Cascade
 
 `responsive` accepts a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"panel" | "drawer" | "sheet"`:
 
@@ -94,7 +229,7 @@ export function Example() {
 - **Zero extra root wrapper DOM**: `ResponsiveInspector` renders a React fragment so your flex/grid workspace container owns both the canvas sibling and the inline `<aside>` panel directly; when the inspector adapts to a portaled **Drawer** or **Sheet**, the canvas automatically expands to 100% width.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward; switching **Surface** without an explicit `edge` resets to that **Surface**'s configured default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
-## Surface, Snap Points & Companion Ergonomics
+### Surface, Snap Points & Companion Ergonomics
 
 - **Non-modal companion defaults & pointer dismissal**: defaults to `modal={false}` across `"panel"`, **Drawer**, and **Sheet** (with `initialFocus={false}` on non-modal **Drawer**/**Sheet** and unmodified stock `SheetContent` hiding `SheetOverlay` via Option 2 CSS `:has(~)` per ADR-0015) so the underlying canvas or map remains clickable and scrollable. Default `disablePointerDismissal` tracks `modal === false`: non-modal companion **Surfaces** ignore outside canvas clicks, while modal **Sheet**/**Drawer** backdrops dismiss on click by default; explicit `disablePointerDismissal`, `drawerProps.disablePointerDismissal`, or `sheetProps.disablePointerDismissal` overrides always win.
 - **`dismissBehavior="dismissible" | "peek-locked"`**:
@@ -105,17 +240,101 @@ export function Example() {
 - **Direct `Drawer.Popup` dynamic snap-point padding**: on vertical **Drawer**s, applies dynamic bottom padding (`env(safe-area-inset-bottom)` + active snap clearance) so scrollable content near the bottom of partial snap points stays reachable.
 - **Detached handles**: supports `createResponsiveOverlayHandle<Payload>()` so clicking different canvas nodes updates the inspector payload in place without closing or re-animating the panel.
 
-## Composable Parts & Hook
+### Inherited Host Primitive Boundaries & Platform Notes
 
-Exports 9 composable parts and 1 context hook:
+- **Unmodified host wrapping**: wraps your project's host `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` files untouched.
+- **Capability isolation**: installs zero `use-input-capability` and zero `responsive-action-sheet`.
+- **Non-modal Sheet CSS `:has(~)` & `"panel"` button exceptions (ADR-0002 / ADR-0015)**: **Sheet** always renders 100% unmodified host `SheetContent` (hiding `SheetOverlay` via `data-non-modal=""` CSS `:has(~)` when `modal !== true`). `"panel"` Trigger and Close delegate to `@base-ui/react/button` (ADR-0002 Exception #5) for `nativeButton={false}`, `disabled`, keyboard Enter/Space, and `data-popup-open` parity outside Dialog/Sheet root contexts.
+- **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
+- **Base UI non-passive `touchmove` on persistent non-modal Drawers**: Base UI registers a non-passive `touchmove` listener on open **Drawers** (including persistent non-modal snap-point **Drawers**) to arbitrate vertical drag gestures against inner scrollable containers. Keep canvas pan/zoom handlers scoped to the canvas element outside the **Drawer** popup, and mark interactive inner drag controls selectively with `data-base-ui-swipe-ignore=""`.
+- **Android `CloseWatcher` single-cancel behavior**: when `dismissBehavior="peek-locked"` or custom `onOpenChange` calls `details.cancel()` on `reason: "close-watcher"`, Chromium's `CloseWatcher` API honors canceling a single hardware Back gesture, while a second consecutive Back press without an intervening user activation inside the document may bypass cancellation natively.
 
-- `ResponsiveInspector` — accepts `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal`, `disablePointerDismissal`, `snapPoints`, `snapPoint`, `defaultSnapPoint`, `onSnapPointChange`, `snapToSequentialPoints`, `dismissBehavior`, `actionsRef`, `handle`, `triggerId`, `defaultTriggerId`, `panelProps`, `drawerProps` (`showSwipeHandle`, `disablePointerDismissal`), and `sheetProps` (`disablePointerDismissal`).
-- `ResponsiveInspectorTrigger` — supports inline and detached `handle` / `id` / `payload`, delegating `"panel"` rendering to `@base-ui/react/button` with `nativeButton={false}`, `disabled`, keyboard Enter/Space, and `data-popup-open` parity with `DrawerTrigger` / `SheetTrigger`.
-- `ResponsiveInspectorContent` — renders `<aside data-slot="responsive-inspector-panel">` on `"panel"`, host `DrawerContent` on `"drawer"`, and unmodified host `SheetContent` (with `data-non-modal=""` CSS `:has(~)` backdrop hiding when `modal !== true`) on `"sheet"`, stamping `data-surface` and `data-edge`. Accepts `showCloseButton?: ResponsiveShowCloseButton<"panel" | "drawer" | "sheet">` (defaults to `true` on `"panel"` and `"sheet"`, `false` on `"drawer"`) and `closeIcon`, using logical inline-end (`end-3` / RTL) close positioning and `>= 44×44px` close hit areas on **Drawer** and coarse-pointer `"panel"` / **Sheet**.
-- `ResponsiveInspectorHeader`, `ResponsiveInspectorTitle`, `ResponsiveInspectorDescription`, `ResponsiveInspectorBody`, `ResponsiveInspectorFooter`, `ResponsiveInspectorClose` — `"panel"` Header and Footer delegate to unmodified host `SheetHeader` and `SheetFooter` (preserving `shrink-0` and close-button `pe-12` clearance), and `"panel"` Close delegates to `@base-ui/react/button`.
-- `useResponsiveInspector()` — returns `{ state, actions }` where `state` exposes `open`, `surface`, `edge`, `resolvedModal`, `dismissBehavior`, `snapPoints`, `activeSnapPoint`, `isVerticalSnapActive`, `isExpanded`, and `isAtMinSnapPoint`, and `actions` exposes `setOpen`, `setSnapPoint`, and `cycleSnapPoint`.
+## API Reference
 
-## Base UI Quick Start Peer CSS, Viewport Safe Area & Platform Notes
+### `ResponsiveInspector` & Surface Option Props
+
+<auto-type-table
+  path="registry/base/ui/navigation/responsive-inspector.tsx"
+  name="ResponsiveInspectorProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/navigation/responsive-inspector.tsx"
+  name="ResponsiveInspectorPanelProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/navigation/responsive-inspector.tsx"
+  name="ResponsiveInspectorDrawerProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/navigation/responsive-inspector.tsx"
+  name="ResponsiveInspectorSheetProps"
+/>
+
+### `ResponsiveInspectorTrigger` & `ResponsiveInspectorContent`
+
+<auto-type-table
+  path="registry/base/ui/navigation/responsive-inspector.tsx"
+  name="ResponsiveInspectorTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/navigation/responsive-inspector.tsx"
+  name="ResponsiveInspectorContentProps"
+/>
+
+### `useResponsiveInspector()` State & Actions
+
+<auto-type-table
+  path="registry/base/ui/navigation/responsive-inspector.tsx"
+  name="ResponsiveInspectorState"
+/>
+
+<auto-type-table
+  path="registry/base/ui/navigation/responsive-inspector.tsx"
+  name="ResponsiveInspectorActions"
+/>
+
+### Composable Parts & Hooks
+
+| Export                                     | Group   | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ResponsiveInspector`                      | Root    | Fragment controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal`, `disablePointerDismissal`, `snapPoints`, `snapPoint`, `defaultSnapPoint`, `onSnapPointChange`, `snapToSequentialPoints`, `dismissBehavior`, `actionsRef`, `handle`, `triggerId`, `defaultTriggerId`, `panelProps`, `drawerProps`, and `sheetProps`.                                                                                           |
+| `ResponsiveInspectorTrigger`               | Trigger | Supports inline and detached `handle` / `id` / `payload`, delegating `"panel"` rendering to `@base-ui/react/button` with `nativeButton={false}`, `disabled`, keyboard Enter/Space, and `data-popup-open` parity with `DrawerTrigger` / `SheetTrigger`.                                                                                                                                                                                                            |
+| `ResponsiveInspectorContent`               | Surface | Renders `<aside data-slot="responsive-inspector-panel">` on `"panel"`, host `DrawerContent` on `"drawer"`, and unmodified host `SheetContent` (with `data-non-modal=""` CSS `:has(~)` backdrop hiding when `modal !== true`) on `"sheet"`, stamping `data-surface` and `data-edge`. Accepts `showCloseButton?: ResponsiveShowCloseButton<"panel" \| "drawer" \| "sheet">` (defaults to `true` on `"panel"` and `"sheet"`, `false` on `"drawer"`) and `closeIcon`. |
+| `ResponsiveInspectorHeader` / `Footer`     | Chrome  | `"panel"` Header and Footer delegate to unmodified host `SheetHeader` and `SheetFooter` (preserving `shrink-0` and close-button `pe-12` clearance).                                                                                                                                                                                                                                                                                                               |
+| `ResponsiveInspectorTitle` / `Description` | Chrome  | Accessible heading (`<h2>` on panel) and description (`<p>` on panel) wired to `aria-labelledby` / `aria-describedby`.                                                                                                                                                                                                                                                                                                                                            |
+| `ResponsiveInspectorBody`                  | Content | Scrollable body region across `"panel"`, **Drawer**, and **Sheet**.                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ResponsiveInspectorClose`                 | Action  | Dismisses the inspector (`"panel"` delegates to `@base-ui/react/button`).                                                                                                                                                                                                                                                                                                                                                                                         |
+| `useResponsiveInspector`                   | Hook    | Returns `{ state, actions }` (`open`, `surface`, `edge`, `resolvedModal`, `dismissBehavior`, `snapPoints`, `activeSnapPoint`, `isVerticalSnapActive`, `isExpanded`, `isAtMinSnapPoint`; `setOpen`, `setSnapPoint`, `cycleSnapPoint`).                                                                                                                                                                                                                             |
+| `useResponsiveInspectorActions`            | Hook    | Subscribes only to stable `actions` without re-rendering on state changes.                                                                                                                                                                                                                                                                                                                                                                                        |
+
+## Data Attributes
+
+| Attribute                   | Element(s)                                                                                 | Values / Description                                                                                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data-slot`                 | All parts                                                                                  | `responsive-inspector-trigger`, `responsive-inspector-panel`, `responsive-inspector-inner`, `responsive-inspector-title`, `responsive-inspector-description`, `responsive-inspector-body`, `responsive-inspector-close`. |
+| `data-surface`              | `Trigger`, `Content`, `Inner`, `Header`, `Title`, `Description`, `Body`, `Footer`, `Close` | Active **Surface**: `"panel" \| "drawer" \| "sheet"`.                                                                                                                                                                    |
+| `data-edge`                 | `Content`, `Inner`, `Body`, `Close`                                                        | Resolved **Edge Direction** (`"left" \| "right" \| "top" \| "bottom"`).                                                                                                                                                  |
+| `data-side`                 | `"panel"` `<aside>`                                                                        | Panel docking side (`"left" \| "right"`).                                                                                                                                                                                |
+| `data-open` / `data-closed` | `"panel"` `<aside>`                                                                        | Present when open or hidden (`keepMounted`).                                                                                                                                                                             |
+| `data-popup-open`           | `ResponsiveInspectorTrigger`                                                               | Present while the controlled inspector is open for that trigger.                                                                                                                                                         |
+| `data-non-modal`            | Adapted **Sheet**                                                                          | Present when `modal !== true` to hide stock `SheetOverlay`.                                                                                                                                                              |
+| `data-swipe-axis`           | Adapted **Drawer**                                                                         | `"y"` or `"x"` for forced-colors swipe handle styling.                                                                                                                                                                   |
+
+## Keyboard Interactions
+
+| Key               | Element                      | Behavior                                                                                                                                                  |
+| ----------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` | `ResponsiveInspectorTrigger` | Opens, switches payload (on detached handles), or toggles the inspector across `"panel"`, **Drawer**, and **Sheet**.                                      |
+| `Enter` / `Space` | `ResponsiveInspectorClose`   | Closes the inspector and restores focus to the active trigger.                                                                                            |
+| `Escape`          | Open **Drawer** / **Sheet**  | Steps down to the peek snap point when `dismissBehavior="peek-locked"` on a vertical snap **Drawer**, or dismisses and restores focus when `dismissible`. |
+
+## Accessibility, Motion & RTL
+
+### Viewport Safe Area & Base UI Quick Start Peer CSS
 
 Include `viewport-fit=cover` in your HTML viewport meta tag so bottom **Drawer** safe-area clearance (`env(safe-area-inset-bottom)`) activates on notched devices:
 
@@ -138,12 +357,10 @@ body {
 }
 ```
 
-- **Base UI non-passive `touchmove` on persistent non-modal Drawers**: Base UI registers a non-passive `touchmove` listener on open **Drawers** (including persistent non-modal snap-point **Drawers**) to arbitrate vertical drag gestures against inner scrollable containers. Keep canvas pan/zoom handlers scoped to the canvas element outside the **Drawer** popup, and mark interactive inner drag controls selectively with `data-base-ui-swipe-ignore=""`.
-- **Android `CloseWatcher` single-cancel behavior**: when `dismissBehavior="peek-locked"` or custom `onOpenChange` calls `details.cancel()` on `reason: "close-watcher"`, Chromium's `CloseWatcher` API honors canceling a single hardware Back gesture, while a second consecutive Back press without an intervening user activation inside the document may bypass cancellation natively.
+- **Accessible Naming:** On `"panel"`, `ResponsiveInspector` warns in development if an open `<aside>` lacks an accessible name (`ResponsiveInspectorTitle`, `aria-label`, or `aria-labelledby`).
+- **Logical Close Clearance & Coarse Targets:** Close buttons use logical inline-end (`end-3`) positioning with `pe-12` header clearance in both LTR and RTL, and expand to `>= 44×44px` hit areas on **Drawer** and coarse-pointer `"panel"` / **Sheet** surfaces.
+- **Forced Colors & Swipe Handles:** Vertical snap **Drawer**s add high-contrast `forced-colors` borders to `[data-slot="drawer-swipe-handle"]`.
 
-## Inherited Host Primitive Boundaries
+## Related
 
-- **Unmodified host wrapping**: wraps your project's host `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` files untouched.
-- **Capability isolation**: installs zero `use-input-capability` and zero `responsive-action-sheet`.
-- **Non-modal Sheet CSS `:has(~)` & `"panel"` button exceptions (ADR-0002 / ADR-0015)**: **Sheet** always renders 100% unmodified host `SheetContent` (hiding `SheetOverlay` via `data-non-modal=""` CSS `:has(~)` when `modal !== true`). `"panel"` Trigger and Close delegate to `@base-ui/react/button` (ADR-0002 Exception #5) for `nativeButton={false}`, `disabled`, keyboard Enter/Space, and `data-popup-open` parity outside Dialog/Sheet root contexts.
-- **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
+<RelatedComponents />

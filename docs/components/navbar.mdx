@@ -1,17 +1,42 @@
-# Navbar
+---
+title: Navbar
+description: Unified 4-edge responsive navigation bar with 6 presets, Breakpoint and scroll axis resolution, minimizable pills, toggleable bars, and Navigation Rail.
+component: navbar
+playground: /playgrounds/navbar
+status: stable
+related:
+  - responsive-navigation-menu
+  - scroll-progress
+  - responsive-action-bar
+  - responsive-breadcrumb
+---
 
-Unified 4-edge responsive navigation bar (`top`, `bottom`, `left`, `right`) built on `@base-ui/react/use-render` with 6 opinionated presets, effective-edge TypeScript narrowing, **Breakpoint × Scroll × Threshold × Direction × Scroll Landmark** axis resolution, a zero-CLS double-layer opacity-only backdrop, **Bar Item Display**, static landmark deduplication, 2D **Nav Indicator**, Safari 26 post-transition hiding, and **Retraction Lock** coordination.
+<ComponentPreview name="navbar-demo" />
 
-## Prerequisites
+> Explore all 4 **Edge Directions**, 6 presets, **Navigation Rail** modes, and live **Scroll Landmark** controls in the [Navbar Playground](/playgrounds/navbar).
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- `Navbar` does not overwrite any stock host primitive ([ADR-0012](../adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md)) and installs zero `drawer`, `sheet`, `sidebar`, `navigation-menu`, `accordion`, `responsive-navigation-menu`, `use-input-capability`, `motion/react`, or icon-library dependencies.
+## When to use
+
+### Use when
+
+- Building persistent top, bottom, left, or right application navigation with unified **Breakpoint**, scroll, **Scroll Landmark**, and **Bar Behavior** resolution.
+- Transitioning a single React tree across **Edge Directions** (such as a `bottom` floating pill on phones morphing into a `left` **Navigation Rail** or `top` bar on `md`+).
+- Pairing navigation with iOS 26 scroll-minimizable bottom pills (`behavior="minimizable"`), on-demand `behavior="toggleable"` bars via `createNavbarHandle()`, dual-scope `NavbarAccessory`, virtual-keyboard handling, and 2D **Nav Indicator** highlights.
+
+### Avoid when
+
+- Displaying a contextual row of bulk-selection actions for table rows or canvas items — use **Responsive Action Bar**.
+- Rendering hierarchical path segments with middle-item collapsing — use **Responsive Breadcrumb**.
+- Rendering a standalone scroll-progress bar, ring, or segmented readout without bar chrome — use **Scroll Progress**.
 
 ## Installation
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/navbar
-```
+<InstallTabs name="navbar" />
+
+### Prerequisites & Related Registry Items
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- `Navbar` does not overwrite any stock host primitive ([ADR-0012](../adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md)) and installs zero `drawer`, `sheet`, `sidebar`, `navigation-menu`, `accordion`, `responsive-navigation-menu`, `use-input-capability`, `motion/react`, or icon-library dependencies.
 
 Runnable 5-view demo:
 
@@ -88,61 +113,35 @@ export function Example() {
 }
 ```
 
-## 4-Edge × 6-Preset Matrix & Effective-Edge Narrowing
+## Composition
 
-| Preset                | Default Edge | **Bar Behavior** | **Bar Flow** | **Bar Chrome** (`atTop` → `scrolled`) | **Bar Fill** (`atTop` → `scrolled`) | `border` (`atTop` → `scrolled`) | `shadow` (`atTop` → `scrolled`) |
-| --------------------- | ------------ | ---------------- | ------------ | ------------------------------------- | ----------------------------------- | ------------------------------- | ------------------------------- |
-| `"solid"` _(default)_ | `"top"`      | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"solid"` → `"solid"`               | `"hairline"` → `"hairline"`     | `"none"` → `"sm"`               |
-| `"glass"`             | `"top"`      | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"glass"` → `"glass"`               | `"hairline"` → `"hairline"`     | `"none"` → `"sm"`               |
-| `"morph-pill"`        | `"top"`      | `"pinned"`       | `"overlay"`  | `"full"` → `"pill"`                   | `"transparent"` → `"glass"`         | `"none"` → `"hairline"`         | `"none"` → `"md"`               |
-| `"floating-pill"`     | `"top"`      | `"pinned"`       | `"overlay"`  | `"pill"` → `"pill"`                   | `"glass"` → `"glass"`               | `"hairline"` → `"hairline"`     | `"sm"` → `"md"`                 |
-| `"minimal"`           | `"top"`      | `"retractable"`  | `"inline"`   | `"full"` → `"full"`                   | `"transparent"` → `"solid"`         | `"none"` → `"hairline"`         | `"none"` → `"none"`             |
-| `"rail"`              | `"left"`     | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"solid"` → `"solid"`               | `"hairline"` → `"hairline"`     | `"none"` → `"none"`             |
+```text
+NavbarProvider
+├── NavbarTrigger (optional, ambient or detached handle)
+└── NavbarLayout
+    ├── Navbar (outer track: edge, preset, behavior, flow, chrome, fill)
+    │   ├── NavbarContent (double-layer backdrop + primary bar shell)
+    │   │   ├── NavbarBrand
+    │   │   ├── NavbarAccessory (optional inner rail slot, inContent === true)
+    │   │   ├── NavbarNav
+    │   │   │   └── NavbarList (scrollable list + 2D Nav Indicator)
+    │   │   │       ├── NavbarItem
+    │   │   │       │   └── NavbarLink
+    │   │   │       │       ├── Icon
+    │   │   │       │       ├── NavbarLabel
+    │   │   │       │       └── NavbarBadge
+    │   │   │       └── NavbarSeparator
+    │   │   ├── NavbarActions
+    │   │   └── NavbarClose (optional, toggleable dismissal)
+    │   └── NavbarAccessory (optional sibling slot: leading | trailing | above | below)
+    └── NavbarInset (4-edge offset clearance + scroll-padding host)
+```
 
-| **Edge Direction** | `orientation`  | Inward `popupSide` | Permitted **Bar Flow**                                                   | Permitted **Bar Behavior**                                   | Edge-Specific Capabilities & Exclusions                                                                                                                                                                                                   |
-| ------------------ | -------------- | ------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"top"`            | `"horizontal"` | `"bottom"`         | `"inline" \| "overlay"` (`"overlay"` when `toggleable`)                  | `"static" \| "pinned" \| "retractable" \| "toggleable"`      | Supports `chrome="contained"`; excludes `railMode`, `minimizable`, `visibility="minimized"`, and `keyboardBehavior`.                                                                                                                      |
-| `"bottom"`         | `"horizontal"` | `"top"`            | `"overlay"` (mandatory)                                                  | `"pinned" \| "retractable" \| "minimizable" \| "toggleable"` | Supports `minimizable` (`minimize`), `visibility="minimized"`, and `keyboardBehavior`; excludes `flow="inline"`, `behavior="static"`, `chrome="contained"`, and `railMode`.                                                               |
-| `"left"`           | `"vertical"`   | `"right"`          | `"inline" \| "overlay"` (`"overlay"` when `retractable` or `toggleable`) | `"static" \| "pinned" \| "retractable" \| "toggleable"`      | Supports **Navigation Rail** (`railMode`: `"icon" \| "collapsed" \| "expanded"`, default `"icon"` on `chrome="pill"` else `"collapsed"`); excludes `chrome="contained"`, `minimizable`, `visibility="minimized"`, and `keyboardBehavior`. |
-| `"right"`          | `"vertical"`   | `"left"`           | `"inline" \| "overlay"` (`"overlay"` when `retractable` or `toggleable`) | `"static" \| "pinned" \| "retractable" \| "toggleable"`      | Identical vertical rail capabilities to `"left"`, placed visually in column 2 via CSS Grid when `flow="inline"` while keeping constant DOM order (`Navbar` before `NavbarInset`).                                                         |
+## Examples
 
-- **Effective-edge narrowing (`edge ?? preset.defaultEdge ?? "top"`):** Static effective edges reject impossible combinations at compile time (for example, `preset="rail"` with `railMode="expanded"` compiles cleanly when `edge` is omitted, while `railMode` on `"top"`/`"bottom"`, `flow="inline"` / `behavior="static"` / `chrome="contained"` on `"bottom"`, `behavior="minimizable"` / `visibility="minimized"` / `scrollBehavior="minimizable"` off `"bottom"`, `behavior="retractable"` on inline `"left"`/`"right"`, and `flow="inline"` with `behavior="toggleable"` fail typechecking).
-- **Responsive Breakpoint maps:** Both `edge` and `preset` accept **Breakpoint** maps on the canonical **Resolution Cascade**. Preset-originated edge coercions apply silently; explicit contradictory consumer props emit a deduplicated development warning before normalizing.
+### Icon-Only Rail Tooltips (`HybridActionTooltip`)
 
-## Scroll Visibility Precedence, Landmarks & Safari 26 Hiding
-
-- **Deterministic axis precedence:** `landmarks` (last passed **Scroll Landmark**) → `thresholds` (last passed named threshold in declared order) → `scrollingDown` / `scrollingUp` (auto-enabling direction tracking) → `scrolled` → `atTop`.
-- **`BarVisibility` (`"visible" | "retracted" | "minimized" | "auto"`):** `"auto"` defers to automatic **Bar Behavior**; explicit values supersede directional retraction while still respecting **Retraction Lock** (`retractionLocked || BarRetractionLockContext || hasFocusWithin`).
-- **Static `landmark` (`"navigation" | "banner" | "none"`):** Emits zero hardcoded `aria-label="Navigation"` defaults, warns once in development if a navigation landmark lacks an accessible name or includes `"navigation"`, and automatically deduplicates nested `<nav>` in `NavbarNav` (adding `role="group"` on the deduplicated `<div>` strictly when an explicit label is supplied without an explicit `role`).
-- **Safari 26 Liquid Glass hiding lifecycle:** Retracted and hidden bars apply `inert` on the outer `Navbar` track immediately and post-transition HTML `hidden` (`display: none`) strictly on `NavbarContent` (and sibling accessories) after filtered `transform` `transitionend` or a computed-style-bounded fallback timeout—starting directly with `inert` + `hidden` on initial hidden mounts and clearing `data-starting-style` on the next animation frame on re-entry (`prefers-reduced-motion: reduce` completes immediately).
-
-## Split Contexts, Bar Item Display & 2D Nav Indicator
-
-- **Four public contexts:** `useNavbarLayout()`, `useNavbarDisclosure()`, `useNavbarActions()`, and `useNavbarScroll()` isolate scroll updates so `NavbarLayout` and `NavbarInset` incur zero re-renders on scroll.
-- **Navigation Rail (`railMode`):** `"icon"`, `"collapsed"`, and `"expanded"` across **Breakpoints** on `left` and `right` edges use locally overridable Tailwind v4 width tokens (`--navbar-rail-icon-width` `64px`, `--navbar-rail-collapsed-width` `80px`, `--navbar-rail-expanded-width` `240px`, zero `:root` globals), derive default **Bar Item Display** (`"icon"` → `"icon"`, `"collapsed"` → `"stacked"`, `"expanded"` → `"icon-label"`), hide `<NavbarLabel>` inside `<NavbarBrand>`, `<NavbarAccessory>`, and `<NavbarActions>` via `sr-only` in `railMode="collapsed"` while preserving visible stacked `<NavbarLink>` destination labels, place `edge="right"` `flow="inline"` visually in column 2 via CSS Grid while keeping constant DOM order (`Navbar` before `NavbarInset`), and keep `NavbarList` (`<ul>`) as the single scrollable vertical rail container with focus-ring clearance.
-- **Bar Item Display (`itemDisplay`), Narrow Viewports, `NavbarLabel`, `NavbarBadge`, & `NavbarSeparator`:** `"icon-label"`, `"stacked"`, `"icon"` (`sr-only` label), and `"label"` (hiding only the leading icon directly preceding `NavbarLabel`, preserving trailing chevrons) work uniformly across `NavbarLink`, stock `Button`, stock `NavigationMenu`, and `ResponsiveNavigationMenu`. For narrow viewports, configure responsive `itemDisplay` (for example `itemDisplay={{ base: "icon", sm: "icon-label" }}` on top bars or `itemDisplay={{ base: "icon", sm: "stacked" }}` on bottom bars with accessories) as the primary adaptation; `edge="top"` `<NavbarList>` also provides a defensive horizontal scroll safety net (`overflow-x-auto` with focus-ring clearance, never applied to `edge="bottom"`). When centering a custom horizontal `<NavbarList>`, use `justify-center-safe` instead of plain `justify-center` so overflowing leading items stay reachable in Chromium and WebKit (whereas `edge="bottom"`'s `justify-around` stays safe at `0`). Zero-dependency `NavbarBadge` (`dot`, `count`, `max` default `99` → `"99+"`, `children`, `srLabel`) switches via group CSS between corner-anchored dots/counters (`icon`/`stacked` and `data-minimized`) and inline `ms-auto` pills (`icon-label`/`label` and `railMode="expanded"`). Zero-dependency `NavbarSeparator` (`@base-ui/react/separator`) auto-inverts its orientation from `useNavbarLayout().orientation` (`data-vertical:self-center` in horizontal bars), accepts explicit `orientation` overrides, and hides when minimized.
-- **Dual-`Navbar` Offset Merging & WCAG 2.2 SC 2.4.11 Focus Clearance:** Nested `NavbarProvider` instances inherit sibling edges' offsets and additively accumulate stacked same-edge offsets (offsetting the inner stacked bar along that edge), emitting all non-zero merged `--navbar-offset-{top,bottom,left,right}` tokens on the innermost `NavbarLayout` and `NavbarInset` even without an outer `NavbarLayout`. `NavbarInset` reserves bottom clearance (`--navbar-offset-bottom`) without adding top/left/right padding in `flow="overlay"` and applies local `scroll-padding-*` when scrolling inside a custom container; `syncDocumentScrollPadding` defaults to `true` on `window` (opt-out via `false`), synchronizing active-edge `scrollPadding*` on `document.documentElement` with per-edge reference counting and clean restoration.
-- **2D Nav Indicator:** Defaults `indicatorActivePolicy` to `"separate"` on `top` and `"rest"` on `bottom`/`left`/`right` (resetting active `NavbarLink` background under `"rest"`), snaps instantaneously (`sync({ instant: true })`) on structural transitions (`edge`, `orientation`, `railMode`, `itemDisplay`, `minimized`), and supports custom `<NavbarIndicator>` renderers including scrollable vertical rails.
-
-## Minimizable Bottom Bars (iOS 26), `NavbarAccessory` & Virtual Keyboard
-
-- **`behavior="minimizable"` (`edge="bottom"` only):** Reuses the scroll-state retraction state machine with iOS 26 defaults (`threshold: 64`, `revealAtTop: 32`, `hideDelta: 16`, `showDelta: 10`, `minVelocity: 0`, `showOnScrollUp: true`, configurable via `minimize`), never applies `inert` or `hidden` while minimized, selects visible items strictly via CSS `:has()` (active `data-active` or `aria-current="page"` item with automatic `:first-child` fallback so the pill is never empty), honors per-slot `minimizeBehavior` (`"auto" | "keep" | "hide"`) on `NavbarItem`, `NavbarBrand`, `NavbarActions`, and `NavbarAccessory`, compacts `icon-label` and `stacked` **Bar Item Display** to `icon` while preserving `label`, intercepts taps on the minimized pill via capture-phase `pointerdown` → `click` to expand without route reloads or stale pointer-focus locks, and re-expands immediately on keyboard `Tab` focus entry.
-- **4-edge dual-scope `NavbarAccessory`:** Automatically distinguishes sibling-of-`<NavbarContent>` (`inContent === false`, supporting `placement`: `"trailing" | "leading" | "above" | "below"` with its own double-layer backdrop, safe-area/retraction/`inert`/post-transition `hidden`/virtual-keyboard handling, `>= 16px` input text sizing, bottom `above -> inline` CSS Grid collapse beside a minimized pill without unmounting, and `order-first` repositioning on single-tree `bottom <-> left` transitions) from inside-`<NavbarContent>` **Navigation Rail** placement (`inContent === true`, rendering between `NavbarBrand` and `NavbarNav` without a double backdrop while exposing `data-rail-mode` and `state.railMode` in `render` to morph between circular FAB and Extended FAB).
-- **Virtual Keyboard (`keyboardBehavior` on `edge="bottom"` & standalone `use-virtual-keyboard`):**
-  - `Navbar` defaults `keyboardBehavior` to `"hide"` (applying `inert` + post-transition `hidden` only when an external editable control outside `Navbar` and sibling `NavbarAccessory` is focused while an on-screen keyboard is open: `inset >= 120px`, `navigator.virtualKeyboard.boundingRect.height > 0`, or `window.innerHeight` reduction `>= 150px` at constant `innerWidth`; focusing an internal input inside `Navbar` or `NavbarAccessory` keeps the bar visible and temporarily tracks passively in `"lift"` mode). `"lift"` applies passive zero-re-render DOM writes (`--navbar-keyboard-inset` + `data-keyboard-open`), disables transform transition lag while open, and zeroes `--navbar-safe-area-bottom` to eliminate 34px iOS double safe-area padding across both `full` and `pill` chromes; `"none"` attaches zero `visualViewport` listeners.
-  - Standalone `use-virtual-keyboard` (`useVirtualKeyboard`, `computeKeyboardInset`, `isVirtualKeyboardEditableTarget`, `VisualViewportLike`) installs with zero non-React npm or registry dependencies, guards against pinch-zoom (`scale > 1.01`) and orientation/viewport-width shifts, writes a configurable `cssVarName` with zero React re-renders by default (`subscribeKeyboardOpen: false`), and is shared DRY with `ResponsiveActionBar`.
-
-## Toggleable Lifecycle, `createNavbarHandle()` & Focus Management
-
-- **Controlled / uncontrolled `behavior="toggleable"`:** Supports `open`, `defaultOpen` (default `false`), cancelable `onOpenChange(open, details)` invoked before uncontrolled state mutation (`reason`: `"trigger-press" | "close-press" | "escape-key" | "shortcut" | "imperative-action" | "none"`, `cancel()`), `onOpenChangeComplete(open)`, and `scrollBehavior` (`"pinned" | "retractable" | "minimizable"`, calling `reveal()` automatically on `open: false -> true`).
-- **Global LIFO `Escape` & opt-in `shortcut`:** `closeOnEscape` defaults to `true` via `keyboard-shortcut-store` (`preventDefault: false`), yielding to editable targets and child overlays holding a **Retraction Lock** while unwinding in LIFO order alongside `ResponsiveActionBar`. `shortcut` is strictly opt-in (`undefined` by default) so it never collides with stock `Sidebar` (`Cmd/Ctrl+B`) or `ResponsiveCommand` (`Cmd/Ctrl+K`).
-- **Ambient vs handle-wired triggers (`createNavbarHandle()`):** `createNavbarHandle()` returns a `NavbarHandle` exposing strictly its public imperative and external-store surface (`open`, `close`, `toggle`, `reveal`, `expand`, `minimize`, `isOpen`, `subscribe`, `getSnapshot`, `getServerSnapshot`). Ambient context-wired `NavbarTrigger` and `NavbarClose` return `null` on non-`toggleable` **Breakpoints** (resolved via `ssrBreakpoint`). Detached `createNavbarHandle()` triggers stay mounted across SSR and hydration with `data-toggleable`, execute safe no-op clicks when non-`toggleable`, override any ambient `NavbarProvider` for cross-bar triggers, and pair cleanly with responsive visibility utilities such as `md:hidden`. Default `NavbarTrigger` and icon-only `NavbarClose` buttons expand to `>= 44×44px` hit areas on coarse pointers while keeping a compact `32px` visual height.
-- **Keyboard-safe focus (`focusOnOpen="auto"`):** Moves focus into the bar strictly on keyboard open (`Enter`/`Space` or `shortcut`), never stealing focus on touch tap or mouse click, and restores focus to `triggerRef` on voluntary dismissal (`"close-press"`, `"escape-key"`, `"shortcut"`) only when focus was inside the bar.
-
-## Zero-Coupling Compositions: Menus, Tooltips & Stock `Sidebar`
-
-- **`ResponsiveNavigationMenu` & stock `NavigationMenu`:** Compose `ResponsiveNavigationMenu` directly inside `NavbarContent` for automatic 4-edge **Retraction Lock**, `positionMethod="fixed"`, inward `popupSide`, vertical `ResponsiveNavigationMenuList` layout on `left`/`right`, and nested `<nav>` deduplication (`role="group"` on labelled deduplicated `<div>` roots). When composing stock `NavigationMenu` directly inside `Navbar`, pair `<Navbar landmark="banner">` with `<NavigationMenu aria-label="Primary">` (or pass `render={<div />}` to `NavigationMenu` inside `landmark="navigation"`) to avoid nested `<nav>` landmarks.
-- **Icon-only tooltips (`HybridActionTooltip`, never `HybridTooltip` on links):** Wrap icon-only `NavbarLink` items in `HybridActionTooltip` + `HybridActionTooltipTrigger` (`render={<NavbarLink href="..." />}`) with `HybridTooltipContent side={useNavbarLayout().popupSide}` so desktop hover shows inward tooltips while coarse touch taps navigate immediately without hijacking navigation into a popover or pulling `tooltip` / `use-input-capability` into `navbar`:
+Wrap icon-only `NavbarLink` items in `HybridActionTooltip` + `HybridActionTooltipTrigger` (`render={<NavbarLink href="..." />}`) with `HybridTooltipContent side={useNavbarLayout().popupSide}` so desktop hover shows inward tooltips while coarse touch taps navigate immediately without hijacking navigation into a popover or pulling `tooltip` / `use-input-capability` into `navbar`:
 
 ```tsx
 import { Compass } from "lucide-react"
@@ -174,14 +173,195 @@ export function RailDestination() {
 }
 ```
 
+### Minimizable iOS 26 Bottom Pill with `NavbarAccessory`
+
+Pair `edge="bottom"` and `behavior="minimizable"` with a sibling `NavbarAccessory` (`placement="trailing"` or `placement="above"`) and `minimizeBehavior` slots:
+
+```tsx
+import { HomeIcon, SearchIcon, SparklesIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  Navbar,
+  NavbarAccessory,
+  NavbarContent,
+  NavbarItem,
+  NavbarLabel,
+  NavbarLink,
+  NavbarList,
+  NavbarNav,
+  NavbarSeparator,
+} from "@/components/ui/navbar"
+
+export function MinimizableBottomBar() {
+  return (
+    <Navbar
+      edge="bottom"
+      preset="floating-pill"
+      behavior="minimizable"
+      aria-label="Workspace"
+    >
+      <NavbarContent>
+        <NavbarNav>
+          <NavbarList>
+            <NavbarItem>
+              <NavbarLink href="/home" active>
+                <HomeIcon aria-hidden="true" />
+                <NavbarLabel>Home</NavbarLabel>
+              </NavbarLink>
+            </NavbarItem>
+            <NavbarItem minimizeBehavior="keep">
+              <NavbarLink href="/explore">
+                <SparklesIcon aria-hidden="true" />
+                <NavbarLabel>Explore</NavbarLabel>
+              </NavbarLink>
+            </NavbarItem>
+            <NavbarSeparator />
+            <NavbarItem minimizeBehavior="hide">
+              <NavbarLink href="/search">
+                <SearchIcon aria-hidden="true" />
+                <NavbarLabel>Search</NavbarLabel>
+              </NavbarLink>
+            </NavbarItem>
+          </NavbarList>
+        </NavbarNav>
+      </NavbarContent>
+      <NavbarAccessory placement="trailing" minimizeBehavior="keep">
+        <Button size="icon-sm" variant="ghost" aria-label="Quick search">
+          <SearchIcon aria-hidden="true" />
+        </Button>
+      </NavbarAccessory>
+    </Navbar>
+  )
+}
+```
+
+### Toggleable Bar with Detached `createNavbarHandle()`
+
+Wire a detached `NavbarHandle` across separate bars or external triggers so triggers stay mounted across **Breakpoints**:
+
+```tsx
+import { MenuIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  createNavbarHandle,
+  Navbar,
+  NavbarClose,
+  NavbarContent,
+  NavbarItem,
+  NavbarLabel,
+  NavbarLink,
+  NavbarList,
+  NavbarNav,
+  NavbarTrigger,
+} from "@/components/ui/navbar"
+
+const quickBarHandle = createNavbarHandle()
+
+export function ToggleableBarExample() {
+  return (
+    <>
+      <NavbarTrigger
+        handle={quickBarHandle}
+        render={<Button variant="outline" size="sm" />}
+      >
+        <MenuIcon aria-hidden="true" />
+        Quick bar
+      </NavbarTrigger>
+
+      <Navbar
+        handle={quickBarHandle}
+        edge="bottom"
+        preset="floating-pill"
+        behavior="toggleable"
+        shortcut="mod+shift+m"
+        aria-label="Quick actions"
+      >
+        <NavbarContent>
+          <NavbarNav>
+            <NavbarList>
+              <NavbarItem>
+                <NavbarLink href="/inbox">
+                  <NavbarLabel>Inbox</NavbarLabel>
+                </NavbarLink>
+              </NavbarItem>
+            </NavbarList>
+          </NavbarNav>
+          <NavbarClose render={<Button variant="ghost" size="sm" />}>
+            Close
+          </NavbarClose>
+        </NavbarContent>
+      </Navbar>
+    </>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+Unified 4-edge responsive navigation bar (`top`, `bottom`, `left`, `right`) built on `@base-ui/react/use-render` with 6 opinionated presets, effective-edge TypeScript narrowing, **Breakpoint × Scroll × Threshold × Direction × Scroll Landmark** axis resolution, a zero-CLS double-layer opacity-only backdrop, **Bar Item Display**, static landmark deduplication, 2D **Nav Indicator**, Safari 26 post-transition hiding, and **Retraction Lock** coordination.
+
+### 4-Edge × 6-Preset Matrix & Effective-Edge Narrowing
+
+| Preset                | Default Edge | **Bar Behavior** | **Bar Flow** | **Bar Chrome** (`atTop` → `scrolled`) | **Bar Fill** (`atTop` → `scrolled`) | `border` (`atTop` → `scrolled`) | `shadow` (`atTop` → `scrolled`) |
+| --------------------- | ------------ | ---------------- | ------------ | ------------------------------------- | ----------------------------------- | ------------------------------- | ------------------------------- |
+| `"solid"` _(default)_ | `"top"`      | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"solid"` → `"solid"`               | `"hairline"` → `"hairline"`     | `"none"` → `"sm"`               |
+| `"glass"`             | `"top"`      | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"glass"` → `"glass"`               | `"hairline"` → `"hairline"`     | `"none"` → `"sm"`               |
+| `"morph-pill"`        | `"top"`      | `"pinned"`       | `"overlay"`  | `"full"` → `"pill"`                   | `"transparent"` → `"glass"`         | `"none"` → `"hairline"`         | `"none"` → `"md"`               |
+| `"floating-pill"`     | `"top"`      | `"pinned"`       | `"overlay"`  | `"pill"` → `"pill"`                   | `"glass"` → `"glass"`               | `"hairline"` → `"hairline"`     | `"sm"` → `"md"`                 |
+| `"minimal"`           | `"top"`      | `"retractable"`  | `"inline"`   | `"full"` → `"full"`                   | `"transparent"` → `"solid"`         | `"none"` → `"hairline"`         | `"none"` → `"none"`             |
+| `"rail"`              | `"left"`     | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"solid"` → `"solid"`               | `"hairline"` → `"hairline"`     | `"none"` → `"none"`             |
+
+| **Edge Direction** | `orientation`  | Inward `popupSide` | Permitted **Bar Flow**                                                   | Permitted **Bar Behavior**                                   | Edge-Specific Capabilities & Exclusions                                                                                                                                                                                                   |
+| ------------------ | -------------- | ------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"top"`            | `"horizontal"` | `"bottom"`         | `"inline" \| "overlay"` (`"overlay"` when `toggleable`)                  | `"static" \| "pinned" \| "retractable" \| "toggleable"`      | Supports `chrome="contained"`; excludes `railMode`, `minimizable`, `visibility="minimized"`, and `keyboardBehavior`.                                                                                                                      |
+| `"bottom"`         | `"horizontal"` | `"top"`            | `"overlay"` (mandatory)                                                  | `"pinned" \| "retractable" \| "minimizable" \| "toggleable"` | Supports `minimizable` (`minimize`), `visibility="minimized"`, and `keyboardBehavior`; excludes `flow="inline"`, `behavior="static"`, `chrome="contained"`, and `railMode`.                                                               |
+| `"left"`           | `"vertical"`   | `"right"`          | `"inline" \| "overlay"` (`"overlay"` when `retractable` or `toggleable`) | `"static" \| "pinned" \| "retractable" \| "toggleable"`      | Supports **Navigation Rail** (`railMode`: `"icon" \| "collapsed" \| "expanded"`, default `"icon"` on `chrome="pill"` else `"collapsed"`); excludes `chrome="contained"`, `minimizable`, `visibility="minimized"`, and `keyboardBehavior`. |
+| `"right"`          | `"vertical"`   | `"left"`           | `"inline" \| "overlay"` (`"overlay"` when `retractable` or `toggleable`) | `"static" \| "pinned" \| "retractable" \| "toggleable"`      | Identical vertical rail capabilities to `"left"`, placed visually in column 2 via CSS Grid when `flow="inline"` while keeping constant DOM order (`Navbar` before `NavbarInset`).                                                         |
+
+- **Effective-edge narrowing (`edge ?? preset.defaultEdge ?? "top"`):** Static effective edges reject impossible combinations at compile time (for example, `preset="rail"` with `railMode="expanded"` compiles cleanly when `edge` is omitted, while `railMode` on `"top"`/`"bottom"`, `flow="inline"` / `behavior="static"` / `chrome="contained"` on `"bottom"`, `behavior="minimizable"` / `visibility="minimized"` / `scrollBehavior="minimizable"` off `"bottom"`, `behavior="retractable"` on inline `"left"`/`"right"`, and `flow="inline"` with `behavior="toggleable"` fail typechecking).
+- **Responsive Breakpoint maps:** Both `edge` and `preset` accept **Breakpoint** maps on the canonical **Resolution Cascade**. Preset-originated edge coercions apply silently; explicit contradictory consumer props emit a deduplicated development warning before normalizing.
+
+### Scroll Visibility Precedence, Landmarks & Safari 26 Hiding
+
+- **Deterministic axis precedence:** `landmarks` (last passed **Scroll Landmark**) → `thresholds` (last passed named threshold in declared order) → `scrollingDown` / `scrollingUp` (auto-enabling direction tracking) → `scrolled` → `atTop`.
+- **`BarVisibility` (`"visible" | "retracted" | "minimized" | "auto"`):** `"auto"` defers to automatic **Bar Behavior**; explicit values supersede directional retraction while still respecting **Retraction Lock** (`retractionLocked || BarRetractionLockContext || hasFocusWithin`).
+- **Static `landmark` (`"navigation" | "banner" | "none"`):** Emits zero hardcoded `aria-label="Navigation"` defaults, warns once in development if a navigation landmark lacks an accessible name or includes `"navigation"`, and automatically deduplicates nested `<nav>` in `NavbarNav` (adding `role="group"` on the deduplicated `<div>` strictly when an explicit label is supplied without an explicit `role`).
+- **Safari 26 Liquid Glass hiding lifecycle:** Retracted and hidden bars apply `inert` on the outer `Navbar` track immediately and post-transition HTML `hidden` (`display: none`) strictly on `NavbarContent` (and sibling accessories) after filtered `transform` `transitionend` or a computed-style-bounded fallback timeout—starting directly with `inert` + `hidden` on initial hidden mounts and clearing `data-starting-style` on the next animation frame on re-entry (`prefers-reduced-motion: reduce` completes immediately).
+
+### Split Contexts, Bar Item Display & 2D Nav Indicator
+
+- **Four public contexts:** `useNavbarLayout()`, `useNavbarDisclosure()`, `useNavbarActions()`, and `useNavbarScroll()` isolate scroll updates so `NavbarLayout` and `NavbarInset` incur zero re-renders on scroll.
+- **Navigation Rail (`railMode`):** `"icon"`, `"collapsed"`, and `"expanded"` across **Breakpoints** on `left` and `right` edges use locally overridable Tailwind v4 width tokens (`--navbar-rail-icon-width` `64px`, `--navbar-rail-collapsed-width` `80px`, `--navbar-rail-expanded-width` `240px`, zero `:root` globals), derive default **Bar Item Display** (`"icon"` → `"icon"`, `"collapsed"` → `"stacked"`, `"expanded"` → `"icon-label"`), hide `<NavbarLabel>` inside `<NavbarBrand>`, `<NavbarAccessory>`, and `<NavbarActions>` via `sr-only` in `railMode="collapsed"` while preserving visible stacked `<NavbarLink>` destination labels, place `edge="right"` `flow="inline"` visually in column 2 via CSS Grid while keeping constant DOM order (`Navbar` before `NavbarInset`), and keep `NavbarList` (`<ul>`) as the single scrollable vertical rail container with focus-ring clearance.
+- **Bar Item Display (`itemDisplay`), Narrow Viewports, `NavbarLabel`, `NavbarBadge`, & `NavbarSeparator`:** `"icon-label"`, `"stacked"`, `"icon"` (`sr-only` label), and `"label"` (hiding only the leading icon directly preceding `NavbarLabel`, preserving trailing chevrons) work uniformly across `NavbarLink`, stock `Button`, stock `NavigationMenu`, and `ResponsiveNavigationMenu`. For narrow viewports, configure responsive `itemDisplay` (for example `itemDisplay={{ base: "icon", sm: "icon-label" }}` on top bars or `itemDisplay={{ base: "icon", sm: "stacked" }}` on bottom bars with accessories) as the primary adaptation; `edge="top"` `<NavbarList>` also provides a defensive horizontal scroll safety net (`overflow-x-auto` with focus-ring clearance, never applied to `edge="bottom"`). When centering a custom horizontal `<NavbarList>`, use `justify-center-safe` instead of plain `justify-center` so overflowing leading items stay reachable in Chromium and WebKit (whereas `edge="bottom"`'s `justify-around` stays safe at `0`). Zero-dependency `NavbarBadge` (`dot`, `count`, `max` default `99` → `"99+"`, `children`, `srLabel`) switches via group CSS between corner-anchored dots/counters (`icon`/`stacked` and `data-minimized`) and inline `ms-auto` pills (`icon-label`/`label` and `railMode="expanded"`). Zero-dependency `NavbarSeparator` (`@base-ui/react/separator`) auto-inverts its orientation from `useNavbarLayout().orientation` (`data-vertical:self-center` in horizontal bars), accepts explicit `orientation` overrides, and hides when minimized.
+- **Dual-`Navbar` Offset Merging & WCAG 2.2 SC 2.4.11 Focus Clearance:** Nested `NavbarProvider` instances inherit sibling edges' offsets and additively accumulate stacked same-edge offsets (offsetting the inner stacked bar along that edge), emitting all non-zero merged `--navbar-offset-{top,bottom,left,right}` tokens on the innermost `NavbarLayout` and `NavbarInset` even without an outer `NavbarLayout`. `NavbarInset` reserves bottom clearance (`--navbar-offset-bottom`) without adding top/left/right padding in `flow="overlay"` and applies local `scroll-padding-*` when scrolling inside a custom container; `syncDocumentScrollPadding` defaults to `true` on `window` (opt-out via `false`), synchronizing active-edge `scrollPadding*` on `document.documentElement` with per-edge reference counting and clean restoration.
+- **2D Nav Indicator:** Defaults `indicatorActivePolicy` to `"separate"` on `top` and `"rest"` on `bottom`/`left`/`right` (resetting active `NavbarLink` background under `"rest"`), snaps instantaneously (`sync({ instant: true })`) on structural transitions (`edge`, `orientation`, `railMode`, `itemDisplay`, `minimized`), and supports custom `<NavbarIndicator>` renderers including scrollable vertical rails.
+
+### Minimizable Bottom Bars (iOS 26), `NavbarAccessory` & Virtual Keyboard
+
+- **`behavior="minimizable"` (`edge="bottom"` only):** Reuses the scroll-state retraction state machine with iOS 26 defaults (`threshold: 64`, `revealAtTop: 32`, `hideDelta: 16`, `showDelta: 10`, `minVelocity: 0`, `showOnScrollUp: true`, configurable via `minimize`), never applies `inert` or `hidden` while minimized, selects visible items strictly via CSS `:has()` (active `data-active` or `aria-current="page"` item with automatic `:first-child` fallback so the pill is never empty), honors per-slot `minimizeBehavior` (`"auto" | "keep" | "hide"`) on `NavbarItem`, `NavbarBrand`, `NavbarActions`, and `NavbarAccessory`, compacts `icon-label` and `stacked` **Bar Item Display** to `icon` while preserving `label`, intercepts taps on the minimized pill via capture-phase `pointerdown` → `click` to expand without route reloads or stale pointer-focus locks, and re-expands immediately on keyboard `Tab` focus entry.
+- **4-edge dual-scope `NavbarAccessory`:** Automatically distinguishes sibling-of-`<NavbarContent>` (`inContent === false`, supporting `placement`: `"trailing" | "leading" | "above" | "below"` with its own double-layer backdrop, safe-area/retraction/`inert`/post-transition `hidden`/virtual-keyboard handling, `>= 16px` input text sizing, bottom `above -> inline` CSS Grid collapse beside a minimized pill without unmounting, and `order-first` repositioning on single-tree `bottom <-> left` transitions) from inside-`<NavbarContent>` **Navigation Rail** placement (`inContent === true`, rendering between `NavbarBrand` and `NavbarNav` without a double backdrop while exposing `data-rail-mode` and `state.railMode` in `render` to morph between circular FAB and Extended FAB).
+- **Virtual Keyboard (`keyboardBehavior` on `edge="bottom"` & standalone `use-virtual-keyboard`):**
+  - `Navbar` defaults `keyboardBehavior` to `"hide"` (applying `inert` + post-transition `hidden` only when an external editable control outside `Navbar` and sibling `NavbarAccessory` is focused while an on-screen keyboard is open: `inset >= 120px`, `navigator.virtualKeyboard.boundingRect.height > 0`, or `window.innerHeight` reduction `>= 150px` at constant `innerWidth`; focusing an internal input inside `Navbar` or `NavbarAccessory` keeps the bar visible and temporarily tracks passively in `"lift"` mode). `"lift"` applies passive zero-re-render DOM writes (`--navbar-keyboard-inset` + `data-keyboard-open`), disables transform transition lag while open, and zeroes `--navbar-safe-area-bottom` to eliminate 34px iOS double safe-area padding across both `full` and `pill` chromes; `"none"` attaches zero `visualViewport` listeners.
+  - Standalone `use-virtual-keyboard` (`useVirtualKeyboard`, `computeKeyboardInset`, `isVirtualKeyboardEditableTarget`, `VisualViewportLike`) installs with zero non-React npm or registry dependencies, guards against pinch-zoom (`scale > 1.01`) and orientation/viewport-width shifts, writes a configurable `cssVarName` with zero React re-renders by default (`subscribeKeyboardOpen: false`), and is shared DRY with **Responsive Action Bar**.
+
+### Toggleable Lifecycle, `createNavbarHandle()` & Focus Management
+
+- **Controlled / uncontrolled `behavior="toggleable"`:** Supports `open`, `defaultOpen` (default `false`), cancelable `onOpenChange(open, details)` invoked before uncontrolled state mutation (`reason`: `"trigger-press" | "close-press" | "escape-key" | "shortcut" | "imperative-action" | "none"`, `cancel()`), `onOpenChangeComplete(open)`, and `scrollBehavior` (`"pinned" | "retractable" | "minimizable"`, calling `reveal()` automatically on `open: false -> true`).
+- **Global LIFO `Escape` & opt-in `shortcut`:** `closeOnEscape` defaults to `true` via `keyboard-shortcut-store` (`preventDefault: false`), yielding to editable targets and child overlays holding a **Retraction Lock** while unwinding in LIFO order alongside `ResponsiveActionBar`. `shortcut` is strictly opt-in (`undefined` by default) so it never collides with stock `Sidebar` (`Cmd/Ctrl+B`) or `ResponsiveCommand` (`Cmd/Ctrl+K`).
+- **Ambient vs handle-wired triggers (`createNavbarHandle()`):** `createNavbarHandle()` returns a `NavbarHandle` exposing strictly its public imperative and external-store surface (`open`, `close`, `toggle`, `reveal`, `expand`, `minimize`, `isOpen`, `subscribe`, `getSnapshot`, `getServerSnapshot`). Ambient context-wired `NavbarTrigger` and `NavbarClose` return `null` on non-`toggleable` **Breakpoints** (resolved via `ssrBreakpoint`). Detached `createNavbarHandle()` triggers stay mounted across SSR and hydration with `data-toggleable`, execute safe no-op clicks when non-`toggleable`, override any ambient `NavbarProvider` for cross-bar triggers, and pair cleanly with responsive visibility utilities such as `md:hidden`. Default `NavbarTrigger` and icon-only `NavbarClose` buttons expand to `>= 44×44px` hit areas on coarse pointers while keeping a compact `32px` visual height.
+- **Keyboard-safe focus (`focusOnOpen="auto"`):** Moves focus into the bar strictly on keyboard open (`Enter`/`Space` or `shortcut`), never stealing focus on touch tap or mouse click, and restores focus to `triggerRef` on voluntary dismissal (`"close-press"`, `"escape-key"`, `"shortcut"`) only when focus was inside the bar.
+
+### Zero-Coupling Compositions: Menus, Tooltips & Stock `Sidebar`
+
+- **`ResponsiveNavigationMenu` & stock `NavigationMenu`:** Compose `ResponsiveNavigationMenu` directly inside `NavbarContent` for automatic 4-edge **Retraction Lock**, `positionMethod="fixed"`, inward `popupSide`, vertical `ResponsiveNavigationMenuList` layout on `left`/`right`, and nested `<nav>` deduplication (`role="group"` on labelled deduplicated `<div>` roots). When composing stock `NavigationMenu` directly inside `Navbar`, pair `<Navbar landmark="banner">` with `<NavigationMenu aria-label="Primary">` (or pass `render={<div />}` to `NavigationMenu` inside `landmark="navigation"`) to avoid nested `<nav>` landmarks.
 - **Three read-only stock `Sidebar` patterns (zero coupling, aligned on `768px` `md`):**
   1. **Desktop `Sidebar` (`md+`) + mobile bottom `Navbar` (`md:hidden`):** Render stock `Sidebar` (`z-10`) alongside `<Navbar edge="bottom" className="md:hidden" aria-label="Primary">` (`z-40`) and place `<NavbarInset>` (`<div>`) inside `<SidebarInset>` (`<main>`) so the page keeps a single `<main>` landmark with zero hamburger button on mobile.
   2. **Mobile bottom `Navbar` + 5th "More" item opening stock `Sidebar` `Sheet`:** Invoke `const { openMobile, setOpenMobile } = useSidebar()` from a 5th item in the mobile bottom `Navbar` (`setOpenMobile(true)`) to open stock `Sidebar`'s mobile `Sheet` (`z-50 > z-40`), passing `retractionLocked={openMobile}` to `<Navbar>` so the bottom bar holds a **Retraction Lock** while the drawer sheet is open.
   3. **Desktop `SidebarTrigger` + mobile `NavbarTrigger` (`Cmd/Ctrl+B` shortcut coexistence):** Pair `<SidebarTrigger className="hidden md:inline-flex" />` with a handle-wired `<NavbarTrigger handle={mobileNavHandle} className="md:hidden" />` controlling `<Navbar handle={mobileNavHandle} edge="bottom" behavior="toggleable" className="md:hidden">`. Stock `SidebarProvider` binds `Cmd/Ctrl+B` globally (`useSidebar().toggleSidebar`), so leave `Navbar`'s `shortcut` omitted (`undefined`, the default) or bind a distinct shortcut (such as `"mod+shift+m"`) so desktop `Cmd/Ctrl+B` and mobile `Navbar` disclosure never collide.
 
-## Canonical 14 Real-World Scenarios
+### Canonical 14 Real-World Scenarios
 
-All 14 configurations are verified in browser tests and interactively inspectable in the local `#playground/navbar` showcase (`pnpm dev`):
+All 14 configurations are verified in browser tests and interactively inspectable in the [Navbar Playground](/playgrounds/navbar):
 
 | #      | Scenario                                                                   | Canonical `Navbar` Configuration & Composition                                                                                                                                                                                                                                                                          |
 | ------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -199,3 +379,141 @@ All 14 configurations are verified in browser tests and interactively inspectabl
 | **12** | **Stock `Sidebar` desktop + mobile bottom `Navbar`**                       | Host stock `Sidebar` (`md+`, `z-10`) + `Navbar` on `edge="bottom"` (`className="md:hidden"`, `z-40`) + `NavbarInset` (`<div>`) inside `SidebarInset` (`<main>`).                                                                                                                                                        |
 | **13** | **Stock `Sidebar` desktop + mobile bottom `Navbar` "More" sheet**          | 5th `NavbarItem` button invokes `useSidebar().setOpenMobile(true)` (`z-50 > z-40`) while passing `retractionLocked={openMobile}` to `Navbar`.                                                                                                                                                                           |
 | **14** | **Stock `Sidebar` desktop + mobile `NavbarTrigger` (`toggleable`)**        | Desktop `SidebarTrigger` (`hidden md:inline-flex`, stock `Cmd/Ctrl+B` preserved) paired with handle-wired `NavbarTrigger` (`md:hidden`) opening a `bottom` `toggleable` `Navbar`.                                                                                                                                       |
+
+## API Reference
+
+### `Navbar` (All Four Edge Directions)
+
+`NavbarAllEdgesProps` exposes the full unnarrowed `<Navbar>` configuration across `top`, `bottom`, `left`, and `right` **Edge Directions**, including `railMode`, `keyboardBehavior`, `minimize`, and `scrollBehavior`.
+
+<auto-type-table
+  path="registry/base/ui/navigation/navbar.tsx"
+  name="NavbarAllEdgesProps"
+/>
+
+### `NavbarProvider`
+
+<auto-type-table
+  path="registry/base/ui/navigation/navbar.tsx"
+  name="NavbarProviderProps"
+/>
+
+### `NavbarAccessory`
+
+<auto-type-table
+  path="registry/base/ui/navigation/navbar.tsx"
+  name="NavbarAccessoryProps"
+/>
+
+### `NavbarLink`
+
+<auto-type-table
+  path="registry/base/ui/navigation/navbar.tsx"
+  name="NavbarLinkProps"
+/>
+
+### `NavbarBadge`
+
+<auto-type-table
+  path="registry/base/ui/navigation/navbar.tsx"
+  name="NavbarBadgeProps"
+/>
+
+### `NavbarTrigger` & `NavbarClose`
+
+<auto-type-table
+  path="registry/base/ui/navigation/navbar.tsx"
+  name="NavbarTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/navigation/navbar.tsx"
+  name="NavbarCloseProps"
+/>
+
+### Composable Parts, Context Hooks & Imperative Handle
+
+| Export                | Group         | Role                                                                                                                                                 |
+| --------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NavbarProvider`      | Root & Layout | Splits configuration, scroll, disclosure, and action contexts; accepts `edge`, `preset`, `thresholds`, `landmarks`, and `syncDocumentScrollPadding`. |
+| `NavbarLayout`        | Root & Layout | CSS Grid shell placing `Navbar` and `NavbarInset` with zero-CLS edge tracks and merged `--navbar-offset-*` tokens.                                   |
+| `NavbarInset`         | Root & Layout | Main content track reserving active **Edge Direction** offsets and local `scroll-padding-*` clearance.                                               |
+| `Navbar`              | Bar Shell     | Outer track applying `inert`, effective **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, and `data-*` state attributes.                 |
+| `NavbarContent`       | Bar Shell     | Inner shell housing the double-layer opacity-only `navbar-backdrop` and post-transition `hidden` lifecycle.                                          |
+| `NavbarAccessory`     | Bar Shell     | Dual-scope companion slot (`placement="leading" \| "trailing" \| "above" \| "below"` as sibling, or inner **Navigation Rail** FAB).                  |
+| `NavbarBrand`         | Navigation    | Brand slot honoring `minimizeBehavior` and `sr-only` compaction in `railMode="collapsed"`.                                                           |
+| `NavbarNav`           | Navigation    | Semantic `<nav>` (or deduplicated `<div>` / `role="group"`).                                                                                         |
+| `NavbarList`          | Navigation    | Scrollable `<ul>` container hosting 2D **Nav Indicator** CSS variables and minimized `:has()` item filtering.                                        |
+| `NavbarItem`          | Navigation    | List item `<li>` accepting `minimizeBehavior` (`"auto" \| "keep" \| "hide"`).                                                                        |
+| `NavbarLink`          | Navigation    | Destination anchor/control supporting `active` (`aria-current="page"` + `data-active`) and `render`.                                                 |
+| `NavbarLabel`         | Navigation    | Text label adapting across **Bar Item Display** (`"icon-label"`, `"stacked"`, `"icon"`, `"label"`).                                                  |
+| `NavbarBadge`         | Navigation    | Counter (`count`, `max`) or indicator (`dot`) switching between corner dots and inline `ms-auto` pills.                                              |
+| `NavbarSeparator`     | Navigation    | Orientation-inverting divider wrapping `@base-ui/react/separator`.                                                                                   |
+| `NavbarIndicator`     | Navigation    | Optional custom renderer for the 2D **Nav Indicator** highlight.                                                                                     |
+| `NavbarActions`       | Navigation    | Trailing/bottom action cluster honoring `minimizeBehavior` and `railMode` vertical stacking.                                                         |
+| `NavbarTrigger`       | Disclosure    | Context- or `handle`-wired button toggling `behavior="toggleable"` bars with `>= 44×44px` coarse-pointer hit area.                                   |
+| `NavbarClose`         | Disclosure    | Voluntary dismissal button for `behavior="toggleable"` bars.                                                                                         |
+| `createNavbarHandle`  | Imperative    | Creates a detached `NavbarHandle` (`open`, `close`, `toggle`, `reveal`, `expand`, `minimize`, `isOpen`, `subscribe`, `getSnapshot`).                 |
+| `useNavbarLayout`     | Context Hook  | Reads stable layout metrics (`edge`, `orientation`, `popupSide`, `flow`, `railMode`, `itemDisplay`, `minimized`).                                    |
+| `useNavbarDisclosure` | Context Hook  | Reads `open`, `toggleable`, and `dismiss` controls for `behavior="toggleable"`.                                                                      |
+| `useNavbarActions`    | Context Hook  | Reads imperative `reveal`, `expand`, `minimize`, `open`, `close`, `toggle`, and `lockRetraction` actions.                                            |
+| `useNavbarScroll`     | Context Hook  | Subscribes only consumers that explicitly read live scroll metrics without re-rendering layout shells.                                               |
+
+## Data Attributes
+
+| Attribute                                                                                    | Element(s)                                                                              | Values / Description                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`                                                                                  | All `Navbar*` parts                                                                     | Identifies each structural slot (`navbar`, `navbar-layout`, `navbar-inset`, `navbar-content`, `navbar-backdrop`, `navbar-accessory`, `navbar-brand`, `navbar-nav`, `navbar-list`, `navbar-item`, `navbar-link`, `navbar-label`, `navbar-badge`, `navbar-separator`, `navbar-indicator`, `navbar-actions`, `navbar-trigger`, `navbar-close`). |
+| `data-edge`                                                                                  | `Navbar`, `NavbarLayout`, `NavbarContent`, `NavbarAccessory`                            | Active **Edge Direction**: `"top" \| "bottom" \| "left" \| "right"`.                                                                                                                                                                                                                                                                         |
+| `data-orientation`                                                                           | `Navbar`, `NavbarLayout`, `NavbarContent`, `NavbarAccessory`, `NavbarNav`, `NavbarList` | Layout axis: `"horizontal" \| "vertical"`.                                                                                                                                                                                                                                                                                                   |
+| `data-preset`                                                                                | `Navbar`                                                                                | Active preset name (`"solid" \| "glass" \| "morph-pill" \| "floating-pill" \| "minimal" \| "rail"`).                                                                                                                                                                                                                                         |
+| `data-behavior`                                                                              | `Navbar`, `NavbarLayout`                                                                | Resolved **Bar Behavior**: `"static" \| "pinned" \| "retractable" \| "minimizable" \| "toggleable"`.                                                                                                                                                                                                                                         |
+| `data-flow`                                                                                  | `Navbar`, `NavbarLayout`                                                                | Resolved **Bar Flow**: `"inline" \| "overlay"`.                                                                                                                                                                                                                                                                                              |
+| `data-chrome`                                                                                | `Navbar`                                                                                | Resolved **Bar Chrome**: `"full" \| "contained" \| "pill"`.                                                                                                                                                                                                                                                                                  |
+| `data-fill`                                                                                  | `Navbar`                                                                                | Resolved **Bar Fill**: `"transparent" \| "solid" \| "glass"`.                                                                                                                                                                                                                                                                                |
+| `data-border`                                                                                | `Navbar`                                                                                | Border state: `"none" \| "hairline"`.                                                                                                                                                                                                                                                                                                        |
+| `data-shadow`                                                                                | `Navbar`                                                                                | Elevation state: `"none" \| "sm" \| "md"`.                                                                                                                                                                                                                                                                                                   |
+| `data-edge-offset`                                                                           | `Navbar`                                                                                | Offset preset token along the anchored edge.                                                                                                                                                                                                                                                                                                 |
+| `data-density`                                                                               | `Navbar`                                                                                | Opt-in **Bar Density**: `"xs" \| "sm" \| "md" \| "lg"`.                                                                                                                                                                                                                                                                                      |
+| `data-item-display`                                                                          | `Navbar`                                                                                | Active **Bar Item Display**: `"icon-label" \| "stacked" \| "icon" \| "label"`.                                                                                                                                                                                                                                                               |
+| `data-rail-mode`                                                                             | `Navbar`, `NavbarLayout`, `NavbarAccessory`                                             | **Navigation Rail** mode when on `left` / `right`: `"icon" \| "collapsed" \| "expanded"`.                                                                                                                                                                                                                                                    |
+| `data-scrolled`                                                                              | `Navbar`                                                                                | Present when scroll position exceeds `threshold`.                                                                                                                                                                                                                                                                                            |
+| `data-retracted`                                                                             | `Navbar`                                                                                | Present while retracted outward along **Edge Direction**.                                                                                                                                                                                                                                                                                    |
+| `data-minimized`                                                                             | `Navbar`, `NavbarContent`, `NavbarList`, `NavbarAccessory`                              | Present while compacted into a minimized bottom pill (`behavior="minimizable"`).                                                                                                                                                                                                                                                             |
+| `data-hidden`                                                                                | `Navbar`, `NavbarContent`, `NavbarAccessory`                                            | Present when visibility resolves to hidden (`inert` + post-transition `hidden`).                                                                                                                                                                                                                                                             |
+| `data-keyboard-behavior`                                                                     | `Navbar`                                                                                | Bottom virtual keyboard policy: `"hide" \| "lift" \| "none"`.                                                                                                                                                                                                                                                                                |
+| `data-keyboard-open`                                                                         | `Navbar`                                                                                | Present when an on-screen virtual keyboard is detected open.                                                                                                                                                                                                                                                                                 |
+| `data-visibility`                                                                            | `Navbar`                                                                                | Resolved `BarVisibility` state (`"visible" \| "retracted" \| "minimized" \| "auto"`).                                                                                                                                                                                                                                                        |
+| `data-landmark`                                                                              | `Navbar`                                                                                | Configured static landmark mode (`"navigation" \| "banner" \| "none"`).                                                                                                                                                                                                                                                                      |
+| `data-locked`                                                                                | `Navbar`                                                                                | Present when a **Retraction Lock** is active.                                                                                                                                                                                                                                                                                                |
+| `data-open` / `data-closed`                                                                  | `Navbar` (`behavior="toggleable"`)                                                      | Open/closed disclosure state.                                                                                                                                                                                                                                                                                                                |
+| `data-starting-style` / `data-ending-style`                                                  | `NavbarContent`, `NavbarAccessory`                                                      | Entry/exit transition states used for Safari 26 post-transition hiding.                                                                                                                                                                                                                                                                      |
+| `data-active`                                                                                | `NavbarLink`                                                                            | Present when `active` is `true` (paired with `aria-current="page"`).                                                                                                                                                                                                                                                                         |
+| `data-minimize-behavior`                                                                     | `NavbarBrand`, `NavbarItem`, `NavbarActions`, `NavbarAccessory`                         | Minimized slot policy (`"auto" \| "keep" \| "hide"`).                                                                                                                                                                                                                                                                                        |
+| `data-placement` / `data-scope`                                                              | `NavbarAccessory`                                                                       | Accessory placement (`"leading" \| "trailing" \| "above" \| "below"`) and scope (`"content" \| "sibling"`).                                                                                                                                                                                                                                  |
+| `data-dot`                                                                                   | `NavbarBadge`                                                                           | Present when rendering in dot mode.                                                                                                                                                                                                                                                                                                          |
+| `data-indicator`                                                                             | `NavbarNav`                                                                             | Present when 2D **Nav Indicator** tracking is active.                                                                                                                                                                                                                                                                                        |
+| `data-visible` / `data-instant` / `data-reason`                                              | `NavbarIndicator`                                                                       | Indicator visibility, instant-snap flag, and latest transition reason.                                                                                                                                                                                                                                                                       |
+| `data-toggleable`                                                                            | `NavbarTrigger`, `NavbarClose`                                                          | Present when wired to a `toggleable` bar or detached `NavbarHandle`.                                                                                                                                                                                                                                                                         |
+| `data-navbar-edge` / `data-navbar-orientation` / `data-navbar-behavior` / `data-navbar-flow` | `NavbarInset`                                                                           | Mirrors active bar geometry on the inset region for downstream styling.                                                                                                                                                                                                                                                                      |
+
+## Keyboard Interactions
+
+| Key               | Element                            | Behavior                                                                                                                                                                                                                 |
+| ----------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Tab`             | Document / `Navbar`                | Moves focus across `NavbarLink`, `NavbarTrigger`, `NavbarClose`, and actions; expands a minimized bottom pill immediately on focus entry and holds a **Retraction Lock** while focus stays within the bar.               |
+| `Enter` / `Space` | `NavbarTrigger`                    | Opens or closes a `behavior="toggleable"` bar and moves focus inside when `focusOnOpen="auto"` is enabled.                                                                                                               |
+| `Enter` / `Space` | `NavbarClose`                      | Dismisses a `behavior="toggleable"` bar (`reason: "close-press"`) and restores focus to `triggerRef` when focus was inside the bar.                                                                                      |
+| `Escape`          | Document (`behavior="toggleable"`) | Dismisses open `toggleable` bars in LIFO order via `keyboard-shortcut-store` (`closeOnEscape={true}`), yielding to editable inputs and child overlays holding a **Retraction Lock**, and restores focus to `triggerRef`. |
+| Custom `shortcut` | Document (`behavior="toggleable"`) | Toggles the bar when opt-in `shortcut` (such as `"mod+shift+m"`) is pressed without colliding with stock `Sidebar` (`Cmd/Ctrl+B`) or `ResponsiveCommand` (`Cmd/Ctrl+K`).                                                 |
+
+## Accessibility, Motion & RTL
+
+- **Landmarks & Accessible Naming:** `Navbar` supports static `landmark` (`"navigation" | "banner" | "none"`), avoids emitting hardcoded `aria-label="Navigation"` defaults, warns once in development if a navigation landmark lacks an accessible name or redundantly contains `"navigation"`, and deduplicates nested `<nav>` elements inside `NavbarNav` (`role="group"` when labelled without an explicit `role`).
+- **Safari 26 Post-Transition Hiding & Reduced Motion:** Retracted and hidden tracks immediately apply `inert` on `<Navbar>`, deferring `hidden` (`display: none`) on `NavbarContent` and sibling accessories until filtered `transform` `transitionend` completes—or immediately when `prefers-reduced-motion: reduce` is active.
+- **WCAG 2.2 SC 2.4.11 Focus Clearance:** `NavbarInset` reserves edge clearance via merged `--navbar-offset-*` tokens and `scroll-padding-*`, and `syncDocumentScrollPadding` (default `true` on `window`) keeps focused elements unobscured by sticky or fixed bars.
+- **RTL & Coarse Touch Targets:** `NavbarBadge` uses logical `ms-auto` inline-end margins in expanded modes, `NavbarLayout` grid columns keep constant DOM order (`Navbar` before `NavbarInset`) in both LTR and RTL, and `NavbarTrigger` / icon-only `NavbarClose` expand to `>= 44×44px` hit targets under `any-pointer: coarse`.
+
+## Related
+
+<RelatedComponents />
