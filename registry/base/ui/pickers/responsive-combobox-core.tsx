@@ -558,7 +558,7 @@ type ComboboxInputValue<
 > = Multiple extends true ? readonly Value[] : Value | null
 
 export type ResponsiveComboboxProps<
-  Value,
+  Value = unknown,
   Multiple extends boolean | undefined = false,
   Item = Value,
   TBreakpoint extends string = Breakpoint,
@@ -631,7 +631,7 @@ export type ResponsiveComboboxProps<
  *   default for `multiple`).
  */
 export function ResponsiveCombobox<
-  Value,
+  Value = unknown,
   Multiple extends boolean | undefined = false,
   Item = Value,
   TBreakpoint extends string = Breakpoint,

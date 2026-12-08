@@ -141,10 +141,12 @@ export function DateTimePickerTriggerBase({
   )
 }
 
+/** Shared value-readout props displaying the committed date-time instant. */
 export interface DateTimePickerValueBaseProps extends Omit<
   PickerValueProps<Date | undefined, Date>,
   "dataSlot" | "value" | "open" | "hasValue" | "defaultFormat"
 > {
+  /** `Intl.DateTimeFormatOptions` overriding the root date-time display format. */
   readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
 }
 
@@ -300,10 +302,12 @@ export const DateTimePickerCloseBase = PickerShellClose
 // Calendar Adapter Part (`required={true}` internally)
 // ---------------------------------------------------------------------------
 
+/** Shared calendar grid props for date-time pickers (`required={true}` internally). */
 export type DateTimePickerCalendarBaseProps = Omit<
   DatePickerCalendarBaseProps,
   "numberOfMonths"
 > & {
+  /** Number of visible calendar months. Defaults to `1`. */
   readonly numberOfMonths?: number | undefined
 }
 
@@ -626,17 +630,21 @@ export type DateTimePickerPresetsBaseProps = Omit<
 export const DateTimePickerPresetsBase: ComponentType<DateTimePickerPresetsBaseProps> =
   PickerPresets
 
+/** Context passed to `DateTimePickerPreset` `resolveOnSelect` callbacks. */
 export interface DateTimePickerPresetResolveContext {
   readonly now: () => Date
   readonly todayParts: WallDateParts
   readonly timeZone: string | undefined
 }
 
+/** Shared preset button props accepting a static `Date` or `(context) => Date | undefined` resolver. */
 export interface DateTimePickerPresetBaseProps extends Omit<
   PickerPresetProps<DateTimeDraft>,
   "dataSlot" | "value" | "resolveOnSelect" | "isActive" | "onSelectPreset"
 > {
+  /** Static `Date` instant preset. */
   readonly value?: Date | undefined
+  /** Dynamic preset resolver computed on click from `now()`, `todayParts`, and `timeZone`. */
   readonly resolveOnSelect?:
     | ((context: DateTimePickerPresetResolveContext) => Date | undefined)
     | undefined

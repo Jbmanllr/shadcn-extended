@@ -13,7 +13,9 @@ import {
 
 export { MAX_FORMATTER_CACHE_SIZE }
 
+/** Maximum absolute timestamp (ms) representable by ECMAScript `Date` (`TimeClip`). */
 export const MAX_TIME_CLIP_MS = 8.64e15
+/** Maximum number of calendar-day DST envelope entries retained in the shared LRU cache. */
 export const MAX_DST_GAP_CACHE_SIZE = 128
 
 export interface WallDateParts {
@@ -36,20 +38,30 @@ export interface WallDateTimeParts extends WallDateParts {
   readonly millisecond: number
 }
 
+/** Partial or complete calendar date-time wall-clock input passed to `wallPartsToUtcMs` and `resolveWallDateTime`. */
 export interface WallDateTimeInput extends WallDateParts {
+  /** Hour in 24-hour `h23` cycle (`0` .. `23`). Defaults to `0`. */
   readonly hour?: number | undefined
+  /** Minute (`0` .. `59`). Defaults to `0`. */
   readonly minute?: number | undefined
+  /** Second (`0` .. `59`). Defaults to `0`. */
   readonly second?: number | undefined
+  /** Millisecond (`0` .. `999`). Defaults to `0`. */
   readonly millisecond?: number | undefined
 }
 
+/** Policy governing **DST Disambiguation** for ambiguous folds and nonexistent gaps. */
 export type DstDisambiguation = "compatible" | "earlier" | "later" | "reject"
 
+/** Options for `resolveWallDateTime`. */
 export interface ResolveWallDateTimeOptions {
+  /** Target IANA time zone or ISO offset string. Defaults to the host time zone. */
   readonly timeZone?: string | undefined
+  /** **DST Disambiguation** policy (`"compatible"` default, `"earlier"`, `"later"`, or `"reject"`). */
   readonly disambiguation?: DstDisambiguation | undefined
 }
 
+/** Resolution result when a wall date-time maps to a single unambiguous UTC instant. */
 export interface ResolveWallDateTimeUniqueResult {
   readonly status: "unique"
   readonly epochMs: number
@@ -58,6 +70,7 @@ export interface ResolveWallDateTimeUniqueResult {
   readonly rejected: false
 }
 
+/** Resolution result when a wall date-time occurs twice during a fall-back fold. */
 export interface ResolveWallDateTimeAmbiguousResult {
   readonly status: "ambiguous"
   readonly epochMs: number | undefined
@@ -66,6 +79,7 @@ export interface ResolveWallDateTimeAmbiguousResult {
   readonly rejected: boolean
 }
 
+/** Resolution result when a wall date-time falls inside a spring-forward gap or skipped dateline day. */
 export interface ResolveWallDateTimeNonexistentResult {
   readonly status: "nonexistent"
   readonly epochMs: number | undefined
@@ -76,6 +90,7 @@ export interface ResolveWallDateTimeNonexistentResult {
   readonly skippedDay: boolean
 }
 
+/** Resolution result when input parts fail integer, calendar-range, or `TimeClip` validation. */
 export interface ResolveWallDateTimeInvalidResult {
   readonly status: "invalid"
   readonly epochMs: undefined
@@ -84,12 +99,14 @@ export interface ResolveWallDateTimeInvalidResult {
   readonly rejected: true
 }
 
+/** Discriminated union returned by `resolveWallDateTime`. */
 export type ResolveWallDateTimeResult =
   | ResolveWallDateTimeUniqueResult
   | ResolveWallDateTimeAmbiguousResult
   | ResolveWallDateTimeNonexistentResult
   | ResolveWallDateTimeInvalidResult
 
+/** Contiguous spring-forward gap `[startSecond, endSecond)` on a calendar day. */
 export interface DstGap {
   /** Inclusive start of the nonexistent wall-time gap in seconds from midnight (`0` .. `86400`). */
   readonly startSecond: number
@@ -97,6 +114,7 @@ export interface DstGap {
   readonly endSecond: number
 }
 
+/** Repeated fall-back fold `[startSecond, endSecond)` on a calendar day. */
 export interface DstFold {
   /** Inclusive start of the repeated wall-time fold in seconds from midnight (`0` .. `86400`). */
   readonly startSecond: number
@@ -124,7 +142,9 @@ const ENVELOPE_HALF_MS = 25 * MS_PER_HOUR
 const PROBE_MIN_MS = -MAX_TIME_CLIP_MS + MS_PER_DAY
 const PROBE_MAX_MS = MAX_TIME_CLIP_MS - MS_PER_DAY
 const EMPTY_CANDIDATES: readonly [] = Object.freeze([])
+/** Shared frozen empty gap list returned when a calendar day has no spring-forward gaps. */
 export const EMPTY_DST_GAPS: readonly DstGap[] = Object.freeze([])
+/** Shared frozen empty fold list returned when a calendar day has no fall-back folds. */
 export const EMPTY_DST_FOLDS: readonly DstFold[] = Object.freeze([])
 const EMPTY_DAY_DST_ENVELOPE: CachedDayDstEnvelope = Object.freeze({
   gaps: EMPTY_DST_GAPS,

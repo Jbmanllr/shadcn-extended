@@ -1,0 +1,221 @@
+---
+title: "@shadcn-extended/time/range"
+description: "Time Range validation, Partial Selection guards, duration formatting, Sticky Duration shifting, and two-click Time Slot transitions."
+---
+
+The `@shadcn-extended/time/range` subpath powers **Time Range** validation, **Partial Selection** detection (`from` or `to` missing), duration formatting, **Sticky Duration** shifting (`durationPolicy="preserve"`), derived `to` grids, and two-click **Time Slot** transitions.
+
+```ts
+import {
+  computeStickyDurationTarget,
+  createTimeRangeGridSet,
+  formatDuration,
+  resolveBoundRangeTransition,
+} from "@shadcn-extended/time/range"
+
+const { rules } = createTimeRangeGridSet({
+  granularity: "minute",
+  minuteStep: 15,
+  minDurationSeconds: 1800,
+  allowOvernight: true,
+})
+
+const transition = resolveBoundRangeTransition({
+  currentRange: { from: "09:00", to: "10:30" },
+  bound: "from",
+  next: "23:00",
+  rules,
+  durationPolicy: "preserve",
+  stickyDurationSeconds: 5400,
+  granularity: "minute",
+  source: "overlay",
+})
+// transition.nextRange -> { from: "23:00", to: "00:30" }
+```
+
+## Normalization, Partial Selection & Labels
+
+| Function                       | Signature                                                                          | Summary                                                                                                |
+| ------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `normalizeTimeRangeValue`      | `(value: TimeRangeValue \| undefined) => TimeRangeValue`                           | Collapses `{ from: null, to: null }` or `undefined` to `null` for canonical **Time Range** comparison. |
+| `areTimeRangesEqual`           | `(a: TimeRangeValue \| undefined, b: TimeRangeValue \| undefined) => boolean`      | Compares two `TimeRangeValue` inputs after canonical normalization.                                    |
+| `isTimeRangeEmpty`             | `(value: TimeRangeValue) => boolean`                                               | Returns `true` when `value` normalizes to `null` (neither bound set).                                  |
+| `isTimeRangeHalf`              | `(value: TimeRangeValue) => boolean`                                               | Returns `true` when `value` is a **Partial Selection** (exactly one of `from` or `to` is populated).   |
+| `parseTimeRangeParts`          | `(value: TimeRangeValue) => TimeRangeParts \| null`                                | Parses both bounds of a `TimeRangeValue` into `TimeRangeParts`, or `null` when empty.                  |
+| `resolveTimeRangePickerLabels` | `(overrides?: TimeRangePickerLabels) => Readonly<Required<TimeRangePickerLabels>>` | Merges partial `TimeRangePickerLabels` overrides with `DEFAULT_TIME_RANGE_PICKER_LABELS`.              |
+
+## Duration, Overnight & Grid Validation
+
+| Function                                 | Signature                                                                                             | Summary                                                                                                                   |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `formatDuration`                         | `(durationSeconds: number, granularity?: TimeGranularity) => string`                                  | Formats a non-negative duration in seconds (e.g. `"1 h 30 min"`) according to **Time Granularity**.                       |
+| `isOvernightTimeRange`                   | `(from: TimeValue \| TimeParts \| undefined, to: TimeValue \| TimeParts \| undefined) => boolean`     | Returns `true` when `from > to`, indicating a **Time Range** crossing midnight.                                           |
+| `computeTimeRangeDurationSeconds`        | `(from, to, options?: ComputeTimeRangeDurationOptions) => number \| null`                             | Computes elapsed duration in seconds between `from` and `to`, or `null` when invalid or overnight-disallowed.             |
+| `computeValidatedTimeRangeDuration`      | `(rules: TimeRangeValidationRules, from, to, requireWindowContainment?: boolean) => number \| null`   | Computes duration in seconds when `(from, to)` satisfies `rules`; otherwise returns `null`.                               |
+| `isCompleteTimeRangeValid`               | `(rules: TimeRangeValidationRules, range: TimeRangeValue) => range is CompleteTimeRange`              | Type guard returning `true` when `range` is complete and satisfies all `rules`.                                           |
+| `deriveTimeRangeToGrid`                  | `(rules: TimeRangeValidationRules, fromParts: TimeParts \| null, forceSameDay?: boolean) => TimeGrid` | Derives the permitted `TimeGrid` for the `to` bound given `fromParts` and `rules`.                                        |
+| `createMemoizedRangeFromDisabledChecker` | `(rules: TimeRangeValidationRules) => (parts: TimeParts, canonical?: string) => boolean`              | Returns a memoized predicate checking whether a `from` candidate has zero reachable valid `to` times.                     |
+| `createTimeRangeGridSet`                 | `(options: CreateTimeRangeGridSetParams) => TimeRangeGridSet`                                         | Creates the base/`from` `TimeGrid` pair, validation rules, and memoized reachability checker for a **Time Range** picker. |
+
+## Sticky Duration & Shifting
+
+| Function                        | Signature                                                                                                        | Summary                                                                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `shiftTimeBySeconds`            | `(time: TimeParts, deltaSeconds: number) => ShiftedTime`                                                         | Shifts `time` by `deltaSeconds` and reports both wrapped `TimeParts` and signed `dayOffset`.                   |
+| `isStickyDurationWithinWindow`  | `(grid: TimeGrid, from: TimeValue \| TimeParts \| undefined, stickyDurationSeconds: number) => boolean`          | Returns `true` when shifting `from` by `stickyDurationSeconds` stays inside `grid`'s window.                   |
+| `computeStickyDurationTarget`   | `(rules: TimeRangeValidationRules, newFromParts: TimeParts, targetDurationSeconds: number) => TimeParts \| null` | Computes the clamped `to` target when shifting `from` under **Sticky Duration** (`durationPolicy="preserve"`). |
+| `computeAppliedDurationRange`   | `(params: ComputeAppliedDurationRangeParams) => CompleteTimeRange \| null`                                       | Computes a complete validated **Time Range** by adding `durationSeconds` to the current `from` bound.          |
+| `formatStickyShiftAnnouncement` | `(params: FormatStickyShiftAnnouncementParams) => string`                                                        | Formats an `aria-live` announcement describing a range shifted by **Sticky Duration**.                         |
+
+## Time Slot Evaluation & Transitions
+
+| Function                          | Signature                                                                                                                                    | Summary                                                                                                                     |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `isTimeBetweenRange`              | `(baseGrid: TimeGrid, candidateParts: TimeParts, fromParts: TimeParts \| null, toParts: TimeParts \| null, isOvernight: boolean) => boolean` | Returns `true` when `candidateParts` lies strictly between `fromParts` and `toParts` (including overnight ranges).          |
+| `isSlotNextDayForRange`           | `(baseGrid: TimeGrid, candidateParts: TimeParts, fromParts: TimeParts \| null, effectiveAllowOvernight: boolean) => boolean`                 | Returns `true` when a **Time Slot** represents the next calendar day (`+1d`) in an overnight range or **Overnight Window**. |
+| `resolveBoundRangeTransition`     | `(params: ResolveBoundRangeTransitionParams) => BoundRangeTransitionResult`                                                                  | Resolves the next **Time Range** and **Sticky Duration** state after editing `from` or `to`.                                |
+| `resolveTwoClickSlotTransition`   | `(params: ResolveTwoClickSlotTransitionParams) => TwoClickSlotTransitionResult`                                                              | Resolves start/end selection transitions when clicking a **Time Slot** in standalone two-click mode.                        |
+| `resolveExternalRangeEnterAction` | `(params: ResolveExternalRangeEnterActionParams) => ExternalRangeEnterAction`                                                                | Determines whether pressing `Enter` in an external range input commits/syncs or focuses the missing bound.                  |
+| `evaluateTimeRangeSlotState`      | `(params: EvaluateTimeRangeSlotStateParams) => EvaluatedTimeRangeSlotState`                                                                  | Evaluates range-boundary, middle-span, next-day, and disabled flags for a single **Time Slot**.                             |
+| `resolveTimeRangeSlotDisplayMeta` | `(params: ResolveTimeRangeSlotDisplayMetaParams) => { durationLabel; secondaryLabel; srOnlySuffix }`                                         | Derives formatted duration and screen-reader suffix metadata for an evaluated **Time Range** slot.                          |
+| `resolveEnabledTimeRangePreset`   | `(params: ResolveEnabledTimeRangePresetParams) => { valid: boolean; canonical: TimeRangeValue \| undefined }`                                | Canonicalizes and validates a static or dynamic **Time Range** preset against active `rules`.                               |
+
+## Constants & Type Aliases
+
+| Constant / Type                    | Definition                                                                                          | Summary                                                                                               |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `DEFAULT_TIME_RANGE_PICKER_LABELS` | `Readonly<Required<TimeRangePickerLabels>>`                                                         | Frozen default English labels, `+1d` announcements, and validation errors for **Time Range** pickers. |
+| `TimeRangeValue`                   | `{ readonly from: TimeValue; readonly to: TimeValue } \| null`                                      | Nullable **Time Range** state allowing **Partial Selection**.                                         |
+| `TimeRangeBound`                   | `"from" \| "to"`                                                                                    | Bound identifier inside a **Time Range**.                                                             |
+| `TimeRangeDurationPolicy`          | `"free" \| "preserve"`                                                                              | Editing policy governing **Sticky Duration** (`"preserve"`) vs independent end selection (`"free"`).  |
+| `ExternalRangeEnterAction`         | `{ kind: "sync"; from: string; to: string } \| { kind: "focus-other"; otherBound: TimeRangeBound }` | Discriminated follow-up action emitted on `Enter` in external range inputs.                           |
+
+## Interfaces & Parameter Types
+
+### `CompleteTimeRange`
+
+<auto-type-table path="packages/time/src/range.ts" name="CompleteTimeRange" />
+
+### `TimeRangePickerLabels`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="TimeRangePickerLabels"
+/>
+
+### `ComputeTimeRangeDurationOptions`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="ComputeTimeRangeDurationOptions"
+/>
+
+### `ShiftedTime`
+
+<auto-type-table path="packages/time/src/range.ts" name="ShiftedTime" />
+
+### `TimeRangeParts`
+
+<auto-type-table path="packages/time/src/range.ts" name="TimeRangeParts" />
+
+### `TimeRangeValidationRules`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="TimeRangeValidationRules"
+/>
+
+### `BoundRangeTransitionResult`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="BoundRangeTransitionResult"
+/>
+
+### `ResolveBoundRangeTransitionParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="ResolveBoundRangeTransitionParams"
+/>
+
+### `TwoClickSlotTransitionResult`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="TwoClickSlotTransitionResult"
+/>
+
+### `ResolveTwoClickSlotTransitionParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="ResolveTwoClickSlotTransitionParams"
+/>
+
+### `TimeRangeGridSet`
+
+<auto-type-table path="packages/time/src/range.ts" name="TimeRangeGridSet" />
+
+### `CreateTimeRangeGridSetParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="CreateTimeRangeGridSetParams"
+/>
+
+### `ResolveExternalRangeEnterActionParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="ResolveExternalRangeEnterActionParams"
+/>
+
+### `FormatStickyShiftAnnouncementParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="FormatStickyShiftAnnouncementParams"
+/>
+
+### `ComputeAppliedDurationRangeParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="ComputeAppliedDurationRangeParams"
+/>
+
+### `EvaluatedTimeRangeSlotState`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="EvaluatedTimeRangeSlotState"
+/>
+
+### `EvaluateTimeRangeSlotStateParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="EvaluateTimeRangeSlotStateParams"
+/>
+
+### `TimeRangeSlotLabelsSubset`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="TimeRangeSlotLabelsSubset"
+/>
+
+### `ResolveTimeRangeSlotDisplayMetaParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="ResolveTimeRangeSlotDisplayMetaParams"
+/>
+
+### `ResolveEnabledTimeRangePresetParams`
+
+<auto-type-table
+  path="packages/time/src/range.ts"
+  name="ResolveEnabledTimeRangePresetParams"
+/>

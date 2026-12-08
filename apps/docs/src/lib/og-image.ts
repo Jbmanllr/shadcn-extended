@@ -1,0 +1,694 @@
+import crypto from "node:crypto"
+import fsPromises from "node:fs/promises"
+import { createRequire } from "node:module"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { render } from "takumi-js"
+import { container, text, type Node } from "takumi-js/helpers"
+import { Renderer } from "takumi-js/node"
+
+import {
+  CATALOG_COMPONENTS,
+  CATALOG_HOOKS,
+  CATALOG_STATS,
+  type CatalogComponentEntry,
+  type CatalogHookEntry,
+  type PrimaryCategory,
+} from "../.generated/catalog.ts"
+import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
+
+export const OG_WIDTH = 1200
+export const OG_HEIGHT = 630
+export const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
+export const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
+export const OG_DEFAULT_CONCURRENCY = 4
+const OG_TEMPLATE_VERSION = 1
+
+export interface OgCardSpec {
+  readonly pathname: string
+  readonly title: string
+  readonly description: string
+  readonly eyebrow?: string | undefined
+  readonly pills?: readonly string[] | undefined
+}
+
+export interface OgGeneratedImage {
+  readonly spec: OgCardSpec
+  readonly ogPath: string
+  readonly hash: string
+  readonly cacheHit: boolean
+  readonly buffer: Uint8Array
+}
+
+export interface OgBatchResult {
+  readonly items: readonly OgGeneratedImage[]
+  readonly totalBytes: number
+  readonly cacheHits: number
+  readonly renderedCount: number
+  readonly prunedCount: number
+}
+
+export type TakumiRenderer = Renderer
+
+export interface OgGeneratorAdapters {
+  readonly readFontFile: (fontPath: string) => Promise<Uint8Array>
+  readonly createRenderer: (fonts: {
+    readonly geist: Uint8Array
+    readonly mono: Uint8Array
+  }) => Promise<TakumiRenderer>
+  readonly renderNode: (
+    node: Node,
+    renderer: TakumiRenderer,
+  ) => Promise<Uint8Array>
+}
+
+export interface CreateOgGeneratorOptions {
+  readonly cacheDir?: string | undefined
+  readonly concurrency?: number | undefined
+  readonly readFontFile?: OgGeneratorAdapters["readFontFile"] | undefined
+  readonly createRenderer?: OgGeneratorAdapters["createRenderer"] | undefined
+  readonly renderNode?: OgGeneratorAdapters["renderNode"] | undefined
+}
+
+export interface OgGenerator {
+  readonly cacheDir: string
+  readonly internals: OgGeneratorAdapters
+  renderCard: (spec: OgCardSpec) => Promise<OgGeneratedImage>
+  generateBatch: (
+    specs: readonly OgCardSpec[],
+    options?: { readonly pruneStale?: boolean | undefined },
+  ) => Promise<OgBatchResult>
+}
+
+const require = createRequire(import.meta.url)
+
+const DEFAULT_CACHE_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../.cache/og",
+)
+
+const GEIST_FONT_PATH =
+  require.resolve("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2")
+const MONO_FONT_PATH =
+  require.resolve("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+
+const CATEGORY_LABELS: Readonly<Record<PrimaryCategory, string>> = {
+  overlays: "Overlays",
+  menus: "Menus",
+  navigation: "Navigation",
+  pickers: "Pickers",
+}
+
+function clampText(value: string, maxLength: number): string {
+  const normalized = value.replace(/\s+/g, " ").trim()
+  if (normalized.length <= maxLength) {
+    return normalized
+  }
+  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`
+}
+
+export function buildComponentCapabilityPills(
+  component: CatalogComponentEntry,
+): readonly string[] {
+  const pills: string[] = []
+  if (component.adaptation === "breakpoint") {
+    pills.push("Native Surface · Drawer · Sheet")
+  } else if (component.adaptation === "hybrid") {
+    pills.push("Hybrid Component")
+  } else {
+    pills.push("Native Surface")
+  }
+
+  if (component.usesInputCapability) {
+    pills.push("Input Capability")
+  }
+
+  pills.push(CATEGORY_LABELS[component.primaryCategory])
+  pills.push(`Tier ${component.tier}`)
+  return pills
+}
+
+export function buildHookCapabilityPills(
+  hook: CatalogHookEntry,
+): readonly string[] {
+  return ["Hook", `Tier ${hook.tier}`, "Zero Radix"]
+}
+
+const COMPONENT_BY_SLUG = new Map(
+  CATALOG_COMPONENTS.map((entry) => [entry.name, entry] as const),
+)
+const HOOK_BY_SLUG = new Map(
+  CATALOG_HOOKS.map((entry) => [entry.name, entry] as const),
+)
+
+export function resolveOgSpecForPathname(
+  pathname: string,
+  fallback?: {
+    readonly title?: string | undefined
+    readonly description?: string | undefined
+  },
+): OgCardSpec {
+  const normalized = normalizePathname(pathname)
+
+  if (normalized === "/") {
+    return {
+      pathname: "/",
+      eyebrow: "REGISTRY",
+      title: fallback?.title ?? "shadcn-extended",
+      description:
+        fallback?.description ??
+        `${CATALOG_STATS.publicComponents} adaptive Base UI components and ${CATALOG_STATS.hooks} standalone hooks with zero Radix UI dependencies.`,
+      pills: [
+        "Native Surface · Drawer · Sheet",
+        "Input Capability",
+        "Zero Radix",
+      ],
+    }
+  }
+
+  if (normalized === "/components") {
+    return {
+      pathname: "/components",
+      eyebrow: "CATALOG",
+      title: fallback?.title ?? "Component Catalog",
+      description:
+        fallback?.description ??
+        `${CATALOG_STATS.publicComponents} responsive components across Overlays, Menus, Navigation, and Pickers.`,
+      pills: ["Breakpoint", "Hybrid Component", "Input Capability"],
+    }
+  }
+
+  if (normalized === "/docs") {
+    return {
+      pathname: "/docs",
+      eyebrow: "DOCUMENTATION",
+      title: fallback?.title ?? "Documentation",
+      description:
+        fallback?.description ??
+        "Architecture, responsive primitives, and API reference for shadcn-extended.",
+      pills: ["Breakpoint", "Selection Commit", "Base UI"],
+    }
+  }
+
+  if (normalized.startsWith("/components/")) {
+    const slug = normalized.slice("/components/".length)
+    const component = COMPONENT_BY_SLUG.get(slug)
+    if (component) {
+      return {
+        pathname: normalized,
+        eyebrow: CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
+        title: component.title,
+        description: component.description,
+        pills: buildComponentCapabilityPills(component),
+      }
+    }
+  }
+
+  if (normalized.startsWith("/docs/components/")) {
+    const slug = normalized.slice("/docs/components/".length)
+    const component = COMPONENT_BY_SLUG.get(slug)
+    if (component) {
+      return {
+        pathname: normalized,
+        eyebrow: CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
+        title: fallback?.title ?? component.title,
+        description: fallback?.description ?? component.description,
+        pills: buildComponentCapabilityPills(component),
+      }
+    }
+  }
+
+  if (normalized.startsWith("/docs/hooks/")) {
+    const slug = normalized.slice("/docs/hooks/".length)
+    const hook = HOOK_BY_SLUG.get(slug)
+    if (hook) {
+      return {
+        pathname: normalized,
+        eyebrow: "HOOK",
+        title: fallback?.title ?? hook.title,
+        description: fallback?.description ?? hook.description,
+        pills: buildHookCapabilityPills(hook),
+      }
+    }
+  }
+
+  if (normalized.startsWith("/playgrounds/")) {
+    const slug = normalized.slice("/playgrounds/".length)
+    const component = COMPONENT_BY_SLUG.get(slug)
+    const titleBase = component ? component.title : slug
+    return {
+      pathname: normalized,
+      eyebrow: "PLAYGROUND",
+      title: fallback?.title ?? `${titleBase} Playground`,
+      description:
+        fallback?.description ??
+        (component
+          ? component.description
+          : "Interactive Breakpoint, Edge Direction, and Input Capability simulator."),
+      pills: component
+        ? buildComponentCapabilityPills(component)
+        : ["Breakpoint", "Input Capability"],
+    }
+  }
+
+  return {
+    pathname: normalized,
+    eyebrow: normalized.startsWith("/docs")
+      ? "DOCUMENTATION"
+      : "SHADCN-EXTENDED",
+    title: fallback?.title ?? "shadcn-extended",
+    description:
+      fallback?.description ??
+      "Open-source responsive component registry for shadcn/ui targeting @base-ui/react.",
+    pills: ["Breakpoint", "Input Capability", "Zero Radix"],
+  }
+}
+
+export function buildOgNode(spec: OgCardSpec): Node {
+  const normalizedPath = normalizePathname(spec.pathname)
+  const titleText = clampText(spec.title, 64)
+  const descriptionText = clampText(stripMarkdown(spec.description), 165)
+  const eyebrowText = (spec.eyebrow ?? "SHADCN-EXTENDED").toUpperCase()
+  const pills = (spec.pills ?? ["Breakpoint", "Base UI"]).slice(0, 4)
+
+  return container({
+    style: {
+      width: OG_WIDTH,
+      height: OG_HEIGHT,
+      display: "flex",
+      flexDirection: "column",
+      padding: 48,
+      backgroundColor: "#09090b",
+      color: "#fafafa",
+      fontFamily: "Geist, sans-serif",
+    },
+    children: [
+      container({
+        style: {
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          padding: 44,
+          backgroundColor: "#09090b",
+          borderWidth: 1,
+          borderStyle: "solid",
+          borderColor: "#27272a",
+          borderRadius: 20,
+        },
+        children: [
+          container({
+            style: {
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              width: "100%",
+            },
+            children: [
+              container({
+                style: {
+                  display: "flex",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 14,
+                },
+                children: [
+                  container({
+                    style: {
+                      width: 24,
+                      height: 24,
+                      borderRadius: 6,
+                      backgroundColor: "#fafafa",
+                    },
+                  }),
+                  text("shadcn-extended", {
+                    fontFamily: "JetBrains Mono, monospace",
+                    fontSize: 20,
+                    fontWeight: 600,
+                    color: "#fafafa",
+                  }),
+                ],
+              }),
+              container({
+                style: {
+                  display: "flex",
+                  alignItems: "center",
+                  paddingTop: 6,
+                  paddingBottom: 6,
+                  paddingLeft: 14,
+                  paddingRight: 14,
+                  backgroundColor: "#18181b",
+                  borderWidth: 1,
+                  borderStyle: "solid",
+                  borderColor: "#27272a",
+                  borderRadius: 9999,
+                },
+                children: [
+                  text(eyebrowText, {
+                    fontFamily: "JetBrains Mono, monospace",
+                    fontSize: 14,
+                    fontWeight: 500,
+                    letterSpacing: "0.08em",
+                    color: "#a1a1aa",
+                  }),
+                ],
+              }),
+            ],
+          }),
+          container({
+            style: {
+              display: "flex",
+              flexDirection: "column",
+              gap: 18,
+              width: "100%",
+            },
+            children: [
+              text(titleText, {
+                fontFamily: "Geist, sans-serif",
+                fontSize: 56,
+                fontWeight: 600,
+                lineHeight: 1.12,
+                letterSpacing: "-0.03em",
+                color: "#fafafa",
+              }),
+              text(descriptionText, {
+                fontFamily: "Geist, sans-serif",
+                fontSize: 24,
+                fontWeight: 400,
+                lineHeight: 1.4,
+                color: "#a1a1aa",
+                maxWidth: 940,
+              }),
+            ],
+          }),
+          container({
+            style: {
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              width: "100%",
+              gap: 16,
+            },
+            children: [
+              container({
+                style: {
+                  display: "flex",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  flexWrap: "wrap",
+                },
+                children: pills.map((pill) =>
+                  container({
+                    style: {
+                      display: "flex",
+                      alignItems: "center",
+                      paddingTop: 7,
+                      paddingBottom: 7,
+                      paddingLeft: 14,
+                      paddingRight: 14,
+                      backgroundColor: "#18181b",
+                      borderWidth: 1,
+                      borderStyle: "solid",
+                      borderColor: "#27272a",
+                      borderRadius: 9999,
+                    },
+                    children: [
+                      text(pill, {
+                        fontFamily: "JetBrains Mono, monospace",
+                        fontSize: 15,
+                        fontWeight: 500,
+                        color: "#e4e4e7",
+                      }),
+                    ],
+                  }),
+                ),
+              }),
+              text(normalizedPath, {
+                fontFamily: "JetBrains Mono, monospace",
+                fontSize: 15,
+                fontWeight: 400,
+                color: "#71717a",
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  })
+}
+
+export function computeOgContentHash(spec: OgCardSpec): string {
+  const payload = {
+    version: OG_TEMPLATE_VERSION,
+    pathname: normalizePathname(spec.pathname),
+    eyebrow: spec.eyebrow ?? "SHADCN-EXTENDED",
+    title: clampText(spec.title, 64),
+    description: clampText(stripMarkdown(spec.description), 165),
+    pills: [...(spec.pills ?? ["Breakpoint", "Base UI"]).slice(0, 4)],
+  }
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(payload))
+    .digest("hex")
+    .slice(0, 32)
+}
+
+async function defaultReadFontFile(fontPath: string): Promise<Uint8Array> {
+  return fsPromises.readFile(fontPath)
+}
+
+async function defaultCreateRenderer(fonts: {
+  readonly geist: Uint8Array
+  readonly mono: Uint8Array
+}): Promise<TakumiRenderer> {
+  const renderer = new Renderer()
+  await renderer.registerFont({
+    name: "Geist",
+    data: fonts.geist,
+    style: "normal",
+    generic: "sans-serif",
+  })
+  await renderer.registerFont({
+    name: "JetBrains Mono",
+    data: fonts.mono,
+    style: "normal",
+    generic: "monospace",
+  })
+  return renderer
+}
+
+async function defaultRenderNode(
+  node: Node,
+  renderer: TakumiRenderer,
+): Promise<Uint8Array> {
+  return render(node, {
+    renderer,
+    width: OG_WIDTH,
+    height: OG_HEIGHT,
+    format: "png",
+    emoji: "from-font",
+    fontFamilies: ["Geist", "JetBrains Mono"],
+  })
+}
+
+async function writeFileAtomic(
+  targetPath: string,
+  data: Uint8Array,
+): Promise<void> {
+  const dir = path.dirname(targetPath)
+  await fsPromises.mkdir(dir, { recursive: true })
+  const tempPath = `${targetPath}.tmp-${process.pid}-${crypto.randomUUID()}`
+  try {
+    await fsPromises.writeFile(tempPath, data)
+    await fsPromises.rename(tempPath, targetPath)
+  } catch (error) {
+    await fsPromises.rm(tempPath, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array<R>(items.length)
+  let nextIndex = 0
+
+  async function runWorker(): Promise<void> {
+    while (nextIndex < items.length) {
+      const current = nextIndex
+      nextIndex += 1
+      results[current] = await worker(items[current], current)
+    }
+  }
+
+  const workerCount = Math.min(Math.max(1, limit), items.length)
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+  return results
+}
+
+async function pruneStaleCacheEntries(
+  cacheDir: string,
+  activeHashes: ReadonlySet<string>,
+): Promise<number> {
+  let entries: string[]
+  try {
+    entries = await fsPromises.readdir(cacheDir)
+  } catch {
+    return 0
+  }
+
+  let pruned = 0
+  for (const name of entries) {
+    if (name.includes(".tmp-")) {
+      await fsPromises.rm(path.join(cacheDir, name), { force: true })
+      continue
+    }
+    if (!name.endsWith(".png")) {
+      continue
+    }
+    const hash = name.slice(0, -".png".length)
+    if (!activeHashes.has(hash)) {
+      await fsPromises.rm(path.join(cacheDir, name), { force: true })
+      pruned += 1
+    }
+  }
+  return pruned
+}
+
+export function createOgGenerator(
+  options: CreateOgGeneratorOptions = {},
+): OgGenerator {
+  const cacheDir = options.cacheDir ?? DEFAULT_CACHE_DIR
+  const concurrency = options.concurrency ?? OG_DEFAULT_CONCURRENCY
+  const internals: OgGeneratorAdapters = {
+    readFontFile: options.readFontFile ?? defaultReadFontFile,
+    createRenderer: options.createRenderer ?? defaultCreateRenderer,
+    renderNode: options.renderNode ?? defaultRenderNode,
+  }
+
+  let rendererPromise: Promise<TakumiRenderer> | null = null
+
+  function ensureRenderer(): Promise<TakumiRenderer> {
+    if (rendererPromise === null) {
+      rendererPromise = (async () => {
+        const [geist, mono] = await Promise.all([
+          internals.readFontFile(GEIST_FONT_PATH),
+          internals.readFontFile(MONO_FONT_PATH),
+        ])
+        return internals.createRenderer({ geist, mono })
+      })().catch((error) => {
+        rendererPromise = null
+        throw error
+      })
+    }
+    return rendererPromise
+  }
+
+  async function renderCard(spec: OgCardSpec): Promise<OgGeneratedImage> {
+    const hash = computeOgContentHash(spec)
+    const ogPath = ogImagePath(spec.pathname)
+    const cacheFile = path.join(cacheDir, `${hash}.png`)
+
+    try {
+      const cachedBuffer = await fsPromises.readFile(cacheFile)
+      if (cachedBuffer.byteLength > 0) {
+        return {
+          spec,
+          ogPath,
+          hash,
+          cacheHit: true,
+          buffer: cachedBuffer,
+        }
+      }
+    } catch {
+      // Cache miss; proceed to render.
+    }
+
+    const renderer = await ensureRenderer()
+    const node = buildOgNode(spec)
+    const buffer = await internals.renderNode(node, renderer)
+
+    if (buffer.byteLength > OG_MAX_BYTES_PER_IMAGE) {
+      throw new Error(
+        `Generated OG image for "${spec.pathname}" (${buffer.byteLength} bytes) exceeds ${OG_MAX_BYTES_PER_IMAGE} bytes (100 KiB) cap.`,
+      )
+    }
+
+    await writeFileAtomic(cacheFile, buffer)
+
+    return {
+      spec,
+      ogPath,
+      hash,
+      cacheHit: false,
+      buffer,
+    }
+  }
+
+  async function generateBatch(
+    specs: readonly OgCardSpec[],
+    batchOptions: { readonly pruneStale?: boolean | undefined } = {},
+  ): Promise<OgBatchResult> {
+    await fsPromises.mkdir(cacheDir, { recursive: true })
+    const items = await runWithConcurrency(specs, concurrency, (spec) =>
+      renderCard(spec),
+    )
+
+    let totalBytes = 0
+    let cacheHits = 0
+    let renderedCount = 0
+    const activeHashes = new Set<string>()
+
+    for (const item of items) {
+      totalBytes += item.buffer.byteLength
+      if (item.cacheHit) {
+        cacheHits += 1
+      } else {
+        renderedCount += 1
+      }
+      activeHashes.add(item.hash)
+    }
+
+    if (totalBytes > OG_MAX_TOTAL_BYTES) {
+      throw new Error(
+        `Total generated /og/ size (${totalBytes} bytes) exceeds ${OG_MAX_TOTAL_BYTES} bytes (3 MiB) cap.`,
+      )
+    }
+
+    const prunedCount =
+      batchOptions.pruneStale !== false
+        ? await pruneStaleCacheEntries(cacheDir, activeHashes)
+        : 0
+
+    return {
+      items,
+      totalBytes,
+      cacheHits,
+      renderedCount,
+      prunedCount,
+    }
+  }
+
+  return {
+    cacheDir,
+    internals,
+    renderCard,
+    generateBatch,
+  }
+}
+
+let defaultSingletonGenerator: OgGenerator | null = null
+
+export function getDefaultOgGenerator(): OgGenerator {
+  if (defaultSingletonGenerator === null) {
+    defaultSingletonGenerator = createOgGenerator()
+  }
+  return defaultSingletonGenerator
+}

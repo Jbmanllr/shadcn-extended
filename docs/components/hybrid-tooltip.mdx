@@ -1,0 +1,342 @@
+---
+title: Hybrid Tooltip
+description: Input-capability hybrid infotip and action tooltip adapting between Tooltip and compact Popover without Drawer or Sheet escalation.
+component: hybrid-tooltip
+related:
+  - responsive-hover-card
+  - responsive-popover
+  - responsive-action-bar
+---
+
+<ComponentPreview name="hybrid-tooltip-demo" />
+
+## When to use
+
+### Use when
+
+- You need dedicated infotips (`ⓘ` icon buttons or field hints) that hover on fine pointers and tap cleanly on coarse touch devices via `HybridTooltip`.
+- You need tooltips on clickable action buttons or `<a href>` links via `HybridActionTooltip` so coarse touch taps invoke the action or navigate immediately without a double-tap trap.
+- You want to share warmup `delay`, `closeDelay`, and `timeout` across sibling `HybridTooltip` and `HybridActionTooltip` instances via `HybridTooltipProvider`.
+
+### Avoid when
+
+- You need rich structured content, forms, or **Breakpoint**-driven **Drawer** and **Sheet** escalation—use `ResponsivePopover` or `ResponsiveHoverCard` instead.
+- You need a touch-accessible confirmation or navigation surface rather than a compact hint.
+
+## Installation
+
+<InstallTabs name="hybrid-tooltip" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`tooltip`, `popover`) are resolved from your project's configured `base-*` style and never overwritten.
+- Base UI recommends `body { position: relative; }` and `.root { isolation: isolate; }` in your app's global CSS for reliable portal stacking across browsers.
+
+Runnable demo:
+
+```bash
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/hybrid-tooltip-demo
+```
+
+## Usage
+
+```tsx
+import { ArchiveIcon, InfoIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  HybridActionTooltip,
+  HybridTooltip,
+  HybridTooltipContent,
+  HybridTooltipProvider,
+  HybridTooltipTrigger,
+} from "@/components/ui/hybrid-tooltip"
+
+export function Example() {
+  return (
+    <HybridTooltipProvider delay={200} closeDelay={0}>
+      {/* Dedicated infotip: adapts by Input Capability */}
+      <HybridTooltip>
+        <HybridTooltipTrigger
+          render={
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Billing cycle details"
+            />
+          }
+        >
+          <InfoIcon />
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>
+          Invoices renew on the first day of each billing period.
+        </HybridTooltipContent>
+      </HybridTooltip>
+
+      {/* Action button: stays on Tooltip so coarse taps invoke onClick directly */}
+      <HybridActionTooltip>
+        <HybridTooltipTrigger render={<Button variant="outline" size="sm" />}>
+          <ArchiveIcon data-icon="inline-start" />
+          Archive
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>
+          Move selected items to the archive
+        </HybridTooltipContent>
+      </HybridActionTooltip>
+    </HybridTooltipProvider>
+  )
+}
+```
+
+## Composition
+
+```text
+HybridTooltipProvider
+├── HybridTooltip (dedicated infotip; adapts fine → Tooltip, coarse → Popover)
+│   ├── HybridTooltipTrigger
+│   └── HybridTooltipContent
+└── HybridActionTooltip (locked to Tooltip; action buttons, <a href>, detached handles)
+    ├── HybridTooltipTrigger / HybridActionTooltipTrigger
+    └── HybridTooltipContent
+```
+
+## Examples
+
+### Explicit Surface Overrides & Disabled State
+
+Override `surface="popover"` for essential hints that should open on both hover and tap across all pointers, `surface="tooltip"` for desktop-only hints, or `disabled` to suppress popup opening while keeping the trigger interactive.
+
+```tsx
+import { InfoIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  HybridTooltip,
+  HybridTooltipContent,
+  HybridTooltipProvider,
+  HybridTooltipTrigger,
+} from "@/components/ui/hybrid-tooltip"
+
+export function ExplicitSurfaceOverrides() {
+  return (
+    <HybridTooltipProvider delay={200} closeDelay={0}>
+      <div className="flex flex-wrap items-center gap-2">
+        <HybridTooltip surface="popover">
+          <HybridTooltipTrigger render={<Button variant="outline" size="sm" />}>
+            <InfoIcon data-icon="inline-start" aria-hidden="true" />
+            Essential info
+          </HybridTooltipTrigger>
+          <HybridTooltipContent>
+            Opens on both hover and tap across fine and coarse pointers.
+          </HybridTooltipContent>
+        </HybridTooltip>
+
+        <HybridTooltip surface="tooltip">
+          <HybridTooltipTrigger render={<Button variant="outline" size="sm" />}>
+            Desktop-only hint
+          </HybridTooltipTrigger>
+          <HybridTooltipContent side="bottom">
+            Forced Tooltip Surface (never promotes to Popover).
+          </HybridTooltipContent>
+        </HybridTooltip>
+
+        <HybridTooltip disabled>
+          <HybridTooltipTrigger render={<Button variant="outline" size="sm" />}>
+            Disabled tooltip
+          </HybridTooltipTrigger>
+          <HybridTooltipContent>
+            Suppressed while disabled.
+          </HybridTooltipContent>
+        </HybridTooltip>
+      </div>
+    </HybridTooltipProvider>
+  )
+}
+```
+
+### Action Links & Detached `TooltipPrimitive.Handle`
+
+Use `HybridActionTooltip` with `nativeButton={false}` for `<a href>` links, and pair `HybridActionTooltipTrigger` with `TooltipPrimitive.createHandle<Payload>()` when sharing a single tooltip popup across multiple action triggers.
+
+```tsx
+import { useState } from "react"
+import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
+import { cn } from "cn"
+import { CopyIcon, ExternalLinkIcon, Share2Icon } from "lucide-react"
+
+import { Button, buttonVariants } from "@/components/ui/button"
+import {
+  HybridActionTooltip,
+  HybridActionTooltipTrigger,
+  HybridTooltipContent,
+  HybridTooltipProvider,
+  HybridTooltipTrigger,
+} from "@/components/ui/hybrid-tooltip"
+
+export function ActionLinksAndDetachedHandle() {
+  const [sharedHandle] = useState(() =>
+    TooltipPrimitive.createHandle<{ readonly tip: string }>(),
+  )
+
+  return (
+    <HybridTooltipProvider delay={200} closeDelay={0}>
+      <div className="flex flex-wrap items-center gap-2">
+        <HybridActionTooltip>
+          <HybridTooltipTrigger
+            nativeButton={false}
+            render={
+              <a
+                href="#hybrid-tooltip-docs"
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "sm" }),
+                )}
+              />
+            }
+          >
+            Documentation
+            <ExternalLinkIcon data-icon="inline-end" aria-hidden="true" />
+          </HybridTooltipTrigger>
+          <HybridTooltipContent>
+            Open the hybrid tooltip reference
+          </HybridTooltipContent>
+        </HybridActionTooltip>
+
+        <HybridActionTooltipTrigger
+          handle={sharedHandle}
+          payload={{ tip: "Copy permalink to clipboard" }}
+          render={<Button variant="outline" size="sm" />}
+        >
+          <CopyIcon data-icon="inline-start" aria-hidden="true" />
+          Copy link
+        </HybridActionTooltipTrigger>
+
+        <HybridActionTooltipTrigger
+          handle={sharedHandle}
+          payload={{ tip: "Share with collaborators" }}
+          render={<Button variant="outline" size="sm" />}
+        >
+          <Share2Icon data-icon="inline-start" aria-hidden="true" />
+          Share link
+        </HybridActionTooltipTrigger>
+
+        <HybridActionTooltip handle={sharedHandle}>
+          {({ payload }) => (
+            <HybridTooltipContent>
+              {payload?.tip ?? "Action"}
+            </HybridTooltipContent>
+          )}
+        </HybridActionTooltip>
+      </div>
+    </HybridTooltipProvider>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### Explicit Root Separation (`HybridTooltip` vs `HybridActionTooltip`)
+
+`HybridTooltip` and `HybridActionTooltip` are intentionally separate roots so tap behavior is explicit and safe on touch devices:
+
+- **`HybridTooltip` (dedicated infotips, e.g. `ⓘ` buttons)**:
+  - Calls `useInputCapability()` so `surface="auto"` (default) resolves dynamically (`fine` → `"tooltip"` **Native Surface**; `coarse` → compact stock `"popover"` with `openOnHover` so hybrid devices such as iPad + Magic Keyboard or touch laptops still hover cleanly while finger taps toggle the tooltip).
+  - `surface="popover"`: forces the compact stock dual-modality `"popover"` **Surface** across all pointers.
+  - `surface="tooltip"`: locks the infotip root to `"tooltip"` **Native Surface** across all pointers (use `HybridActionTooltip` when you want zero `MediaQueryStore` listeners).
+- **`HybridActionTooltip` (action buttons and `<a href>` links)**:
+  - Statically locked to `"tooltip"` **Native Surface** with zero `MediaQueryStore` listeners.
+  - Coarse touch taps execute the button's `onClick` or follow `<a href>` immediately without double-tap traps, dual-fire mutations, or `aria-haspopup="dialog"` pollution.
+  - For disabled toolbar actions (such as `<ResponsiveActionBarAction disabled>`), wrap the disabled button inside `<HybridTooltipTrigger>` using the inverted composition pattern so keyboard focus (`focusableWhenDisabled`), hover, and coarse touch semantics stay intact without corrupting toolbar roving focus.
+
+### Strict Hybrid Component Boundary & Inherited Host Primitives
+
+- **Strict Hybrid Component boundary**: `hybrid-tooltip` never escalates to a **Drawer** or **Sheet** and installs zero `drawer`, `sheet`, `responsive-engine`, `use-responsive-surface`, or `responsive-overlay` dependencies.
+- **Compact stock Popover styling**: on `"popover"`, `HybridTooltipContent` renders unmodified host `<PopoverContent className={cn("w-fit max-w-xs", className)}>` with no forked arrow or duplicated `TooltipContent` visual tokens, inheriting the host project's `base-*` preset cleanly.
+- **Unmodified host wrapping**: wraps your project's host `@/components/ui/tooltip` and `@/components/ui/popover` files untouched, inheriting every `shadcn/create` `base-*` visual preset automatically.
+- **No forked arrow**: relies strictly on unmodified host `<PopoverContent className={cn("w-fit max-w-xs", className)}>` with zero runtime `@base-ui/react/popover` sub-part imports.
+
+## API Reference
+
+### `HybridTooltipProvider`
+
+Wraps Base UI `Tooltip.Provider` for shared warmup `delay`, `closeDelay`, and `timeout` across sibling `HybridTooltip` and `HybridActionTooltip` instances.
+
+<auto-type-table
+  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  name="HybridTooltipProviderProps"
+/>
+
+### `HybridTooltip`
+
+Infotip root accepting `surface?: "auto" | "tooltip" | "popover"` (default `"auto"`), controlled/uncontrolled `open`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `disableHoverablePopup`, `trackCursorAxis`, and `disabled` (`delay` and `closeDelay` are configured on `HybridTooltipProvider` or `HybridTooltipTrigger`).
+
+<auto-type-table
+  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  name="HybridTooltipProps"
+/>
+
+### `HybridActionTooltip`
+
+Statically locked `"tooltip"` root for action buttons and `<a href>` links; omits `surface` so it cannot accidentally hijack taps into a **Popover**, and supports typed detached `Tooltip.Handle<Payload>` handles.
+
+<auto-type-table
+  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  name="HybridActionTooltipProps"
+/>
+
+### `HybridTooltipTrigger`
+
+Inline trigger for `HybridTooltip` and `HybridActionTooltip`; preserves Base UI `render` and `nativeButton` (`nativeButton={false}` when rendering an `<a href>` link) and accepts `delay` and `closeDelay` (rejects `handle` and `payload` at compile time so detached tooltip handles cannot silently drop on `"popover"`).
+
+<auto-type-table
+  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  name="HybridTooltipTriggerProps"
+/>
+
+### `HybridActionTooltipTrigger`
+
+Tooltip-only trigger typed over `Tooltip.Trigger.Props<Payload>` strictly for `HybridActionTooltip` and detached `Tooltip.Handle<Payload>` usage; emits a dev warning if nested inside `HybridTooltip`.
+
+<auto-type-table
+  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  name="HybridActionTooltipTriggerProps"
+/>
+
+### `HybridTooltipContent`
+
+Positioned popup container rendering host `TooltipContent` on `"tooltip"` or compact `PopoverContent` on `"popover"`.
+
+<auto-type-table
+  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  name="HybridTooltipContentProps"
+/>
+
+## Data Attributes
+
+| Attribute                   | Target                 | Values                                   | Description                                                                                                                         |
+| --------------------------- | ---------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `data-surface`              | Trigger, Content       | `"tooltip" \| "popover"`                 | Active **Surface** resolved from `surface` and **Input Capability**.                                                                |
+| `data-trigger-disabled`     | `HybridTooltipTrigger` | `""`                                     | Stamped when `disabled` is active on the `"popover"` **Surface** to suppress opening while preserving trigger click/focus behavior. |
+| `data-slot`                 | Trigger, Content       | Host slot token                          | Preserves unmodified host `tooltip-trigger`, `tooltip-content`, `popover-trigger`, or `popover-content` slot attributes.            |
+| `data-side`                 | Content                | `"top" \| "bottom" \| "left" \| "right"` | Resolved placement side from Base UI positioner.                                                                                    |
+| `data-align`                | Content                | `"start" \| "center" \| "end"`           | Resolved alignment from Base UI positioner.                                                                                         |
+| `data-open` / `data-closed` | Trigger, Content       | `""`                                     | Transition presence attributes inherited from Base UI Tooltip and Popover primitives.                                               |
+
+## Keyboard Interactions
+
+| Key               | Interaction                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Tab`             | Moves focus onto `HybridTooltipTrigger` or `HybridActionTooltipTrigger` (opening the tooltip on focus when configured) and advances past the trigger.                    |
+| `Enter` / `Space` | On `HybridTooltip` (`"popover"` **Surface**), toggles the non-modal **Popover**. On `HybridActionTooltip`, invokes the trigger's primary button or link action directly. |
+| `Escape`          | Dismisses the open tooltip or non-modal **Popover** popup.                                                                                                               |
+
+## Accessibility, Motion & RTL
+
+- **Focus & modal defaults**: adapted `"popover"` renders non-modal (`modal={false}`) using unmodified host `PopoverContent` (inheriting Base UI's default non-modal popover focus behavior without forcing `initialFocus={false}`), so `openOnHover` previews without trapping the page and tapping/clicking toggles the non-modal popup cleanly.
+- **Accessible naming on `"popover"`**: `HybridTooltipContent` automatically wires `aria-labelledby` to the trigger element's synchronized `id` on `"popover"` when `aria-label` and `aria-labelledby` are omitted.
+- **SSR safety**: `useInputCapability()` defaults to `ssrInputCapability: "fine"` (overridable per subtree via `<ResponsiveProvider inputCapability="coarse" />`), hydrating cleanly with zero hydration mismatches.
+- **Motion & RTL**: popup open/close animations and logical positioning are inherited directly from the host `Tooltip` and `Popover` primitives.
+
+## Related
+
+<RelatedComponents />

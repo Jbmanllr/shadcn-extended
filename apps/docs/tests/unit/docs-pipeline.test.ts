@@ -1,0 +1,1347 @@
+import { EventEmitter } from "node:events"
+import fs from "node:fs"
+import fsPromises from "node:fs/promises"
+import type { IncomingMessage, ServerResponse } from "node:http"
+import os from "node:os"
+import path from "node:path"
+
+import type * as PageTree from "fumadocs-core/page-tree"
+import { RootProvider } from "fumadocs-ui/provider/react-router"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { MemoryRouter } from "react-router"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("fumadocs-mdx/macro", () => ({
+  defineDocs: () => ({
+    toFumadocsSource: () => ({ files: [] }),
+  }),
+}))
+
+import {
+  CATALOG_COMPONENTS,
+  CATALOG_COMPONENTS_BY_NAME,
+} from "../../src/.generated/catalog"
+import { REGISTRY_SOURCES } from "../../src/.generated/sources"
+import { handleDevLlmsRequest } from "../../src/build/dev-llms-middleware"
+import {
+  emitLlmsArtifacts,
+  type LlmsDocPageLike,
+  type LlmsSourceLike,
+  renderDocPageMarkdown,
+} from "../../src/build/emit-llms"
+import {
+  assertNoUnexpandedCustomTags,
+  findUnexpandedCustomTags,
+  remarkExpandMdx,
+} from "../../src/build/remark-expand-mdx"
+import { AIHandoffMenu } from "../../src/components/ai-handoff-menu"
+import {
+  getMdxComponents,
+  InstallTabs,
+  MdxPageContext,
+  readStoredPackageManager,
+  RelatedComponents,
+  setPackageManagerPreference,
+  subscribePackageManager,
+} from "../../src/components/mdx-components"
+import {
+  buildAiHandoffLinks,
+  buildMcpConfigSnippet,
+  getMarkdownPath,
+  getRegistryItemJsonUrl,
+} from "../../src/lib/ai-handoff"
+import {
+  CORE_HTML_PROP_ALLOWLIST,
+  createFilteredTypeTableCache,
+  createFilteredTypeTablePipeline,
+  isDomNoiseOrigin,
+  shouldKeepTypeProperty,
+  wrapGeneratorWithDomFilter,
+} from "../../src/lib/filtered-type-table"
+import { resolveSiteConfig } from "../../src/lib/site-config"
+import {
+  buildOrderedDocsPageTree,
+  DOCS_POSTPROCESS_OPTIONS,
+  source,
+} from "../../src/lib/source"
+import type { StorageLike } from "../../src/lib/style-preference"
+import { runServerE2e, stopProcess } from "../../scripts/e2e-runner.mjs"
+import {
+  parseDocsPathnameSlugs,
+  preloadInitialDocsChunk,
+} from "../../src/entry.client"
+import DocsRoute, {
+  clientLoader as docsClientLoader,
+  loader as docsLoader,
+  meta as docsMeta,
+  serializeToc,
+} from "../../src/routes/docs"
+
+function createMemoryStorage(
+  initial: Record<string, string> = {},
+): StorageLike & {
+  readonly dump: () => Record<string, string>
+} {
+  const store = new Map(Object.entries(initial))
+  return {
+    getItem(key) {
+      return store.get(key) ?? null
+    },
+    setItem(key, value) {
+      store.set(key, value)
+    },
+    dump() {
+      return Object.fromEntries(store.entries())
+    },
+  }
+}
+
+function createMockHttpPair(url: string, method = "GET") {
+  const req = new EventEmitter() as IncomingMessage
+  req.url = url
+  req.method = method
+  req.headers = {}
+
+  const headers = new Map<string, string>()
+  let body = ""
+  const res = new EventEmitter() as ServerResponse
+  res.statusCode = 200
+  res.setHeader = ((
+    name: string,
+    value: string | number | readonly string[],
+  ) => {
+    headers.set(
+      name.toLowerCase(),
+      Array.isArray(value) ? value.join(",") : String(value),
+    )
+    return res
+  }) as ServerResponse["setHeader"]
+  res.end = ((chunk?: unknown) => {
+    if (typeof chunk === "string") {
+      body += chunk
+    } else if (Buffer.isBuffer(chunk)) {
+      body += chunk.toString("utf8")
+    }
+    return res
+  }) as ServerResponse["end"]
+
+  return {
+    req,
+    res,
+    getBody: () => body,
+    getHeaders: () => headers,
+  }
+}
+
+function makeFakeSymbol(fileName: string) {
+  return {
+    declarations: [
+      {
+        getSourceFile: () => ({ fileName }),
+      },
+    ],
+  }
+}
+
+function createSyntheticDocEntries() {
+  const reactHtmlPath = "/workspace/node_modules/@types/react/index.d.ts"
+  const libDomPath = "/workspace/node_modules/typescript/lib/lib.dom.d.ts"
+  const baseUiPath =
+    "/workspace/node_modules/@base-ui/react/esm/dialog/DialogRoot.d.ts"
+  const authoredPath =
+    "/workspace/registry/base/responsive-dialog/responsive-dialog.tsx"
+
+  const domNoiseNames = Array.from({ length: 260 }, (_, idx) => {
+    if (idx < 60) {
+      return `aria-noise-${idx}`
+    }
+    if (idx < 120) {
+      return `onMouseSynthetic${idx}`
+    }
+    return `domAttrSynthetic${idx}`
+  })
+
+  const buildEntry = (name: string) => ({
+    name,
+    entries: [
+      // Authored registry props
+      {
+        name: "variant",
+        type: '"dialog" | "drawer" | "sheet"',
+        required: false,
+        tags: {},
+        description: "Surface override for testing.",
+        symbol: makeFakeSymbol(authoredPath),
+      },
+      {
+        name: "breakpoint",
+        type: '"sm" | "md" | "lg"',
+        required: false,
+        tags: {},
+        description: "Responsive threshold.",
+        symbol: makeFakeSymbol(authoredPath),
+      },
+      // Semantic @base-ui/react/* props
+      {
+        name: "modal",
+        type: "boolean",
+        required: false,
+        tags: {},
+        description: "Whether interaction outside the overlay is disabled.",
+        symbol: makeFakeSymbol(baseUiPath),
+      },
+      {
+        name: "render",
+        type: "ReactElement",
+        required: false,
+        tags: {},
+        description: "Base UI render prop.",
+        symbol: makeFakeSymbol(baseUiPath),
+      },
+      // Core HTML allowlist props coming from @types/react
+      ...[...CORE_HTML_PROP_ALLOWLIST].map((propName) => ({
+        name: propName,
+        type: propName === "disabled" ? "boolean" : "string",
+        required: false,
+        tags: {},
+        description: `Allowlisted HTML prop ${propName}`,
+        symbol: makeFakeSymbol(reactHtmlPath),
+      })),
+      // 260 noisy DOM/ARIA props declared inside @types/react / lib.dom.d.ts
+      ...domNoiseNames.map((propName, idx) => ({
+        name: propName,
+        type: "string",
+        required: false,
+        tags: {},
+        description: `Noisy DOM prop ${propName}`,
+        symbol: makeFakeSymbol(idx % 2 === 0 ? reactHtmlPath : libDomPath),
+      })),
+    ],
+  })
+
+  return {
+    domNoiseNames,
+    entriesByName: {
+      ResponsiveDialogContentProps: [
+        buildEntry("ResponsiveDialogContentProps"),
+      ],
+      NavbarProps: [buildEntry("NavbarProps")],
+      ResponsiveComboboxProps: [buildEntry("ResponsiveComboboxProps")],
+    } as Record<string, ReturnType<typeof buildEntry>[]>,
+  }
+}
+
+function makeFakeMdxTree(bodyNodes: unknown[]) {
+  return {
+    type: "root",
+    children: [
+      {
+        type: "heading",
+        depth: 2,
+        children: [{ type: "text", value: "Overview" }],
+      },
+      ...bodyNodes,
+    ],
+  }
+}
+
+const createdTempDirs: string[] = []
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  while (createdTempDirs.length > 0) {
+    const dir = createdTempDirs.pop()
+    if (dir) {
+      await fsPromises.rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe("Filtered TypeTable pipeline & O(1) invariants", () => {
+  it("classifies DOM noise origins and preserves allowlisted, authored, and Base UI props", () => {
+    expect(isDomNoiseOrigin("/repo/node_modules/@types/react/index.d.ts")).toBe(
+      true,
+    )
+    expect(
+      isDomNoiseOrigin("/repo/node_modules/@types/react-dom/client.d.ts"),
+    ).toBe(true)
+    expect(
+      isDomNoiseOrigin("/repo/node_modules/typescript/lib/lib.dom.d.ts"),
+    ).toBe(true)
+    expect(
+      isDomNoiseOrigin(
+        "/repo/node_modules/@base-ui/react/dialog/DialogRoot.d.ts",
+      ),
+    ).toBe(false)
+    expect(
+      isDomNoiseOrigin(
+        "/repo/registry/base/responsive-dialog/responsive-dialog.tsx",
+      ),
+    ).toBe(false)
+
+    for (const allowlisted of CORE_HTML_PROP_ALLOWLIST) {
+      expect(
+        shouldKeepTypeProperty(
+          allowlisted,
+          makeFakeSymbol("/repo/node_modules/@types/react/index.d.ts"),
+          {},
+        ),
+      ).toBe(true)
+    }
+
+    expect(
+      shouldKeepTypeProperty(
+        "aria-activedescendant",
+        makeFakeSymbol("/repo/node_modules/@types/react/index.d.ts"),
+        {},
+      ),
+    ).toBe(false)
+    expect(
+      shouldKeepTypeProperty(
+        "onPointerEnterCapture",
+        makeFakeSymbol("/repo/node_modules/typescript/lib/lib.dom.d.ts"),
+        {},
+      ),
+    ).toBe(false)
+    expect(
+      shouldKeepTypeProperty(
+        "render",
+        makeFakeSymbol(
+          "/repo/node_modules/@base-ui/react/esm/dialog/Dialog.d.ts",
+        ),
+        {},
+      ),
+    ).toBe(true)
+    expect(
+      shouldKeepTypeProperty(
+        "responsiveBreakpoint",
+        makeFakeSymbol("/repo/registry/base/navbar/navbar.tsx"),
+        {},
+      ),
+    ).toBe(true)
+  })
+
+  it("initializes TypeScript generator and Shiki highlighter once across 3+ components while stripping >= 250 DOM props", async () => {
+    const { domNoiseNames, entriesByName } = createSyntheticDocEntries()
+    const cacheStore = new Map<string, unknown>()
+    const createCacheFn = vi.fn(() => ({
+      read: (key: string) => cacheStore.get(key) as never,
+      write: (key: string, data: unknown) => {
+        cacheStore.set(key, data)
+      },
+    }))
+
+    const createGeneratorFn = vi.fn(
+      (options?: {
+        cache?: { write?: (hash: string, value: unknown) => void }
+      }) => {
+        return {
+          generateDocumentation: vi.fn(async (_file, name, opts) => {
+            const rawDocs =
+              entriesByName[name ?? "ResponsiveDialogContentProps"] ?? []
+            const transform = opts?.transform
+            if (transform) {
+              for (const doc of rawDocs) {
+                for (const entry of doc.entries) {
+                  transform.call(
+                    { program: {} as never, typeChecker: {} as never },
+                    entry as never,
+                    {} as never,
+                    entry.symbol as never,
+                  )
+                }
+              }
+            }
+            options?.cache?.write?.(`${name ?? "doc"}`, rawDocs as never)
+            return rawDocs as never
+          }),
+          generateTypeTable: vi.fn(async (props, opts) => {
+            const key = props.name ?? "ResponsiveDialogContentProps"
+            const rawDocs = entriesByName[key] ?? []
+            const transform = opts?.transform
+            if (transform) {
+              for (const doc of rawDocs) {
+                for (const entry of doc.entries) {
+                  transform.call(
+                    { program: {} as never, typeChecker: {} as never },
+                    entry as never,
+                    {} as never,
+                    entry.symbol as never,
+                  )
+                }
+              }
+            }
+            options?.cache?.write?.(`${key}`, rawDocs as never)
+            return rawDocs as never
+          }),
+        }
+      },
+    )
+
+    const createHighlighterFn = vi.fn(() => ({
+      loadLanguage: vi.fn(async () => {}),
+      highlight: vi.fn(async () => []),
+    }))
+
+    const pipeline = createFilteredTypeTablePipeline({
+      createGeneratorFn: createGeneratorFn as never,
+      createCacheFn: createCacheFn as never,
+      createHighlighterFn: createHighlighterFn as never,
+    })
+
+    const generatorA = pipeline.getGenerator()
+    const generatorB = pipeline.getGenerator()
+    expect(generatorA).toBe(generatorB)
+    expect(createGeneratorFn).toHaveBeenCalledTimes(1)
+    expect(createCacheFn).toHaveBeenCalledTimes(1)
+
+    pipeline.getHighlighter()
+    pipeline.getHighlighter()
+    expect(createHighlighterFn).toHaveBeenCalledTimes(1)
+
+    const targets = [
+      {
+        path: "registry/base/responsive-dialog/responsive-dialog.tsx",
+        name: "ResponsiveDialogContentProps",
+      },
+      {
+        path: "registry/base/navbar/navbar.tsx",
+        name: "NavbarProps",
+      },
+      {
+        path: "registry/base/responsive-combobox/responsive-combobox.tsx",
+        name: "ResponsiveComboboxProps",
+      },
+    ]
+
+    for (const target of targets) {
+      const generated = await generatorA.generateTypeTable(target)
+      expect(generated).toHaveLength(1)
+      const propNames = generated[0]!.entries.map((entry) => entry.name)
+
+      // Strips all 260 noisy DOM/ARIA props while preserving authored, Base UI, and core HTML allowlist props.
+      for (const noisy of domNoiseNames) {
+        expect(propNames).not.toContain(noisy)
+      }
+      expect(propNames).toContain("variant")
+      expect(propNames).toContain("breakpoint")
+      expect(propNames).toContain("modal")
+      expect(propNames).toContain("render")
+      for (const allowlisted of CORE_HTML_PROP_ALLOWLIST) {
+        expect(propNames).toContain(allowlisted)
+      }
+    }
+
+    expect(createGeneratorFn).toHaveBeenCalledTimes(1)
+  })
+
+  it("filters DOM noise inside cached entries cleanly without stale DOM leakage", async () => {
+    const rawCache = new Map<string, unknown>()
+    const wrappedCache = createFilteredTypeTableCache({
+      read: (key) => rawCache.get(key) as never,
+      write: (key, data) => {
+        rawCache.set(key, data)
+      },
+    })
+
+    const { entriesByName } = createSyntheticDocEntries()
+    // Run wrapGeneratorWithDomFilter backed by a generator that writes into wrappedCache,
+    // mirroring fumadocs-typescript's transform + cache.write flow.
+    const spyBase = {
+      generateDocumentation: vi.fn(
+        async () => entriesByName.NavbarProps as never,
+      ),
+      generateTypeTable: vi.fn(async (_props, opts) => {
+        const docs = entriesByName.NavbarProps ?? []
+        for (const doc of docs) {
+          for (const entry of doc.entries) {
+            opts?.transform?.call(
+              { program: {} as never, typeChecker: {} as never },
+              entry as never,
+              {} as never,
+              entry.symbol as never,
+            )
+          }
+        }
+        wrappedCache.write("navbar.tsx:NavbarProps", docs as never)
+        return docs as never
+      }),
+    }
+    const wrappedGen = wrapGeneratorWithDomFilter(spyBase)
+    const table = await wrappedGen.generateTypeTable({
+      path: "registry/base/navbar/navbar.tsx",
+      name: "NavbarProps",
+    })
+    expect(table[0]!.entries.length).toBe(2 + 2 + CORE_HTML_PROP_ALLOWLIST.size)
+
+    const cached = wrappedCache.read(
+      "navbar.tsx:NavbarProps",
+    ) as unknown as Array<{
+      entries: Array<{ name: string }>
+    }>
+    expect(cached).toBeDefined()
+    const names = cached[0]!.entries.map((entry) => entry.name)
+    expect(names).not.toContain("aria-noise-0")
+    expect(names).not.toContain("domAttrSynthetic250")
+    expect(names).toContain("className")
+    expect(names).toContain("modal")
+    expect(names).toContain("variant")
+  })
+})
+
+describe("Multi-source pageTree programmatic ordering", () => {
+  it("orders Getting Started, Guides, Packages (@shadcn-extended/time), and 4 component categories with exact counts", () => {
+    const rawChildren: PageTree.Node[] = [
+      { type: "page", name: "Overview", url: "/docs" },
+      { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
+      { type: "page", name: "Installation", url: "/docs/guides/installation" },
+      { type: "page", name: "DST Guide", url: "/docs/packages/time/dst" },
+      { type: "page", name: "Time", url: "/docs/packages/time" },
+      { type: "page", name: "Grid", url: "/docs/packages/time/grid" },
+      ...CATALOG_COMPONENTS.map((entry): PageTree.Item => ({
+        type: "page",
+        name: entry.title,
+        url: `/docs/components/${entry.name}`,
+      })),
+    ]
+
+    const rawTree: PageTree.Root = {
+      name: "Docs",
+      children: rawChildren,
+    }
+
+    const ordered = buildOrderedDocsPageTree(rawTree, CATALOG_COMPONENTS)
+    const folderNames = ordered.children
+      .filter((node): node is PageTree.Folder => node.type === "folder")
+      .map((node) => node.name)
+
+    expect(folderNames).toEqual([
+      "Getting Started",
+      "Guides",
+      "Packages",
+      "Overlays 6",
+      "Menus 3",
+      "Navigation 6",
+      "Pickers 15",
+    ])
+
+    const guidesFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Guides",
+    )
+    expect(
+      guidesFolder?.children.map((node) =>
+        node.type === "page" ? node.url : "",
+      ),
+    ).toEqual(["/docs/guides/installation", "/docs/guides/cli-and-mcp"])
+
+    const packagesFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Packages",
+    )
+    const timeFolder = packagesFolder?.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "@shadcn-extended/time",
+    )
+    expect(timeFolder?.index?.url).toBe("/docs/packages/time")
+    expect(
+      timeFolder?.children.map((node) =>
+        node.type === "page" ? node.url : "",
+      ),
+    ).toEqual(["/docs/packages/time/grid", "/docs/packages/time/dst"])
+  })
+})
+
+describe("AST MDX expansion & static LLM/Markdown emission", () => {
+  it("expands all allowlisted MDX tags using in-memory sources with 0 disk reads", async () => {
+    const readFileSyncSpy = vi.spyOn(fs, "readFileSync")
+    const readFileSpy = vi.spyOn(fsPromises, "readFile")
+
+    const plugin = remarkExpandMdx({
+      sources: REGISTRY_SOURCES,
+      catalogComponentsByName: CATALOG_COMPONENTS_BY_NAME,
+      catalogItems: [],
+      siteConfig: resolveSiteConfig({
+        SITE_ENV: "preview",
+        SITE_URL: "https://example.test",
+      }),
+      highlightCode: async (code) => `<pre><code>${code.length}</code></pre>`,
+    })
+
+    const syntheticPages = [
+      makeFakeMdxTree([
+        {
+          type: "mdxJsxFlowElement",
+          name: "ComponentPreview",
+          attributes: [
+            {
+              type: "mdxJsxAttribute",
+              name: "name",
+              value: "responsive-dialog-demo",
+            },
+          ],
+          children: [],
+        },
+        {
+          type: "mdxJsxFlowElement",
+          name: "InstallTabs",
+          attributes: [
+            {
+              type: "mdxJsxAttribute",
+              name: "name",
+              value: "responsive-dialog",
+            },
+          ],
+          children: [],
+        },
+      ]),
+      makeFakeMdxTree([
+        {
+          type: "mdxJsxFlowElement",
+          name: "InstallTabs",
+          attributes: [
+            {
+              type: "mdxJsxAttribute",
+              name: "package",
+              value: "@shadcn-extended/time",
+            },
+          ],
+          children: [],
+        },
+        {
+          type: "mdxJsxFlowElement",
+          name: "ComponentSource",
+          attributes: [
+            { type: "mdxJsxAttribute", name: "name", value: "navbar" },
+          ],
+          children: [],
+        },
+      ]),
+      makeFakeMdxTree([
+        {
+          type: "mdxJsxFlowElement",
+          name: "RelatedComponents",
+          attributes: [
+            {
+              type: "mdxJsxAttribute",
+              name: "names",
+              value: {
+                type: "mdxJsxAttributeValueExpression",
+                value: '["responsive-dialog", "navbar"]',
+                data: {
+                  estree: {
+                    body: [
+                      {
+                        type: "ExpressionStatement",
+                        expression: {
+                          type: "ArrayExpression",
+                          elements: [
+                            { type: "Literal", value: "responsive-dialog" },
+                            { type: "Literal", value: "navbar" },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+          children: [],
+        },
+      ]),
+    ]
+
+    for (const tree of syntheticPages) {
+      await (plugin as (tree: unknown, file: unknown) => Promise<void>)(tree, {
+        path: "docs/components/responsive-dialog.mdx",
+      })
+    }
+
+    expect(readFileSyncSpy).not.toHaveBeenCalled()
+    expect(readFileSpy).not.toHaveBeenCalled()
+
+    // Confirm build-time highlighting payload attributes were injected on ComponentSource and ComponentPreview.
+    const previewNode = (
+      syntheticPages[0]!.children as Array<Record<string, unknown>>
+    )[1] as {
+      attributes: Array<{ name: string; value?: string }>
+    }
+    expect(
+      previewNode.attributes.some((attr) => attr.name === "highlightedHtml"),
+    ).toBe(true)
+
+    const sourceNode = (
+      syntheticPages[1]!.children as Array<Record<string, unknown>>
+    )[2] as {
+      attributes: Array<{ name: string; value?: string }>
+    }
+    expect(
+      sourceNode.attributes.some((attr) => attr.name === "filesJson"),
+    ).toBe(true)
+  })
+
+  it("detects unexpanded custom tags outside code fences while ignoring fenced and inline code", () => {
+    const clean = [
+      "# Safe Doc",
+      "",
+      "Reference `<ComponentPreview />` inline.",
+      "",
+      "```mdx",
+      '<InstallTabs name="responsive-dialog" />',
+      "```",
+    ].join("\n")
+    expect(findUnexpandedCustomTags(clean)).toEqual([])
+    expect(() => assertNoUnexpandedCustomTags(clean, "safe.md")).not.toThrow()
+
+    const broken = [
+      "# Broken Doc",
+      "",
+      '<ComponentSource name="navbar" />',
+    ].join("\n")
+    expect(findUnexpandedCustomTags(broken)).toEqual([
+      "line 3: <ComponentSource>",
+    ])
+    expect(() => assertNoUnexpandedCustomTags(broken, "broken.md")).toThrow(
+      /Unexpanded custom MDX tag/,
+    )
+  })
+
+  it("emits /llms.txt, /llms-full.txt, and arbitrary-depth /docs/**.md without .md.data sidecars", async () => {
+    const tempDir = await fsPromises.mkdtemp(
+      path.join(os.tmpdir(), "llms-emit-test-"),
+    )
+    createdTempDirs.push(tempDir)
+    const clientDir = path.join(tempDir, "client")
+    await fsPromises.mkdir(path.join(clientDir, "docs"), { recursive: true })
+    await fsPromises.writeFile(
+      path.join(clientDir, "docs/stale.md.data"),
+      "stale",
+      "utf8",
+    )
+
+    const pages: LlmsDocPageLike[] = [
+      {
+        url: "/docs",
+        slugs: [],
+        data: {
+          title: "Overview",
+          description: "Docs home.",
+          getText: async () => "## Welcome\n\nOverview text.",
+        },
+      },
+      {
+        url: "/docs/guides/installation",
+        slugs: ["guides", "installation"],
+        data: {
+          title: "Installation",
+          description: "Install guide.",
+          getText: async () =>
+            "```bash\npnpm dlx shadcn@latest add responsive-dialog\n```",
+        },
+      },
+      {
+        url: "/docs/components/responsive-dialog",
+        slugs: ["components", "responsive-dialog"],
+        data: {
+          title: "Responsive Dialog",
+          description: "Adaptive dialog/drawer/sheet.",
+          getText: async () =>
+            "```tsx\nexport function Demo() { return null }\n```",
+        },
+      },
+    ]
+
+    const fakeTree: PageTree.Root = {
+      name: "Docs",
+      children: pages.map((page): PageTree.Item => ({
+        type: "page",
+        name: page.data.title ?? page.url,
+        url: page.url,
+      })),
+    }
+    const fakeSource: LlmsSourceLike = {
+      getPages: () => pages,
+      getPage: () => undefined,
+      getPageByHref: () => undefined,
+      getNodeMeta: () => undefined,
+      getNodePage: (node: PageTree.Item) =>
+        pages.find((page) => page.url === node.url),
+      generateParams: () => [],
+      pageTree: fakeTree,
+      getPageTree: () => fakeTree,
+    } as unknown as LlmsSourceLike
+
+    const assembleSpy = vi.fn(() => ({ items: [] }))
+    const collectSpy = vi.fn(() => ({
+      items: [],
+      primitives: [],
+      packages: [],
+      guides: [],
+      catalog: [],
+    }))
+
+    const emitResult = await emitLlmsArtifacts({
+      buildDirectory: tempDir,
+      source: fakeSource,
+      siteConfig: {
+        siteEnv: "production",
+        siteUrl: "https://ui.shadcn-extended.dev",
+      },
+      assembleRegistry: assembleSpy as never,
+      collectCatalogInputs: collectSpy as never,
+    })
+
+    expect(assembleSpy).toHaveBeenCalledTimes(1)
+    expect(collectSpy).toHaveBeenCalledTimes(1)
+    expect(emitResult.pageCount).toBe(3)
+
+    const llmsTxt = await fsPromises.readFile(emitResult.llmsTxtPath, "utf8")
+    expect(llmsTxt).toContain("https://ui.shadcn-extended.dev/llms.txt")
+    expect(llmsTxt).toContain("## Hosted Documentation & Registry Index")
+    expect(llmsTxt).toContain("/docs/components/responsive-dialog")
+
+    const llmsFullTxt = await fsPromises.readFile(
+      emitResult.llmsFullTxtPath,
+      "utf8",
+    )
+    expect(llmsFullTxt).toContain("# Responsive Dialog")
+    expect(llmsFullTxt).toContain("export function Demo()")
+
+    const nestedMd = await fsPromises.readFile(
+      path.join(clientDir, "docs/components/responsive-dialog.md"),
+      "utf8",
+    )
+    expect(nestedMd).toContain("# Responsive Dialog")
+    await expect(
+      fsPromises.access(path.join(clientDir, "docs/stale.md.data")),
+    ).rejects.toThrow()
+
+    // Dev middleware serves the exact same bundle parity.
+    const { req, res, getBody, getHeaders } = createMockHttpPair(
+      "/docs/components/responsive-dialog.md",
+    )
+    const next = vi.fn()
+    await handleDevLlmsRequest(req, res, next, {
+      siteConfig: { siteUrl: "https://ui.shadcn-extended.dev" },
+      getSource: async () => fakeSource,
+    })
+    expect(res.statusCode).toBe(200)
+    expect(getHeaders().get("content-type")).toBe(
+      "text/markdown; charset=utf-8",
+    )
+    expect(getBody()).toContain("# Responsive Dialog")
+    expect(next).not.toHaveBeenCalled()
+
+    const { req: missingReq, res: missingRes } = createMockHttpPair(
+      "/docs/does-not-exist.md",
+    )
+    await handleDevLlmsRequest(missingReq, missingRes, next, {
+      siteConfig: { siteUrl: "https://ui.shadcn-extended.dev" },
+      getSource: async () => fakeSource,
+    })
+    expect(missingRes.statusCode).toBe(404)
+  })
+
+  it("expands all 5 allowlisted custom tags inside real fumadocs-mdx remarkPostprocess / includeProcessedMarkdown", async () => {
+    expect(DOCS_POSTPROCESS_OPTIONS.includeProcessedMarkdown).toEqual({
+      output: "string",
+    })
+
+    const docsAppDir = path.resolve(import.meta.dirname, "../..")
+    const repoRoot = path.resolve(docsAppDir, "../..")
+    const cacheRoot = path.join(docsAppDir, ".cache")
+    await fsPromises.mkdir(cacheRoot, { recursive: true })
+    const tempDir = await fsPromises.mkdtemp(
+      path.join(cacheRoot, "fumadocs-mdx-real-test-"),
+    )
+    createdTempDirs.push(tempDir)
+
+    const fixtureDocsDir = path.join(tempDir, "docs")
+    await fsPromises.mkdir(fixtureDocsDir, { recursive: true })
+    await fsPromises.writeFile(
+      path.join(fixtureDocsDir, "component-source-fixture.mdx"),
+      [
+        "---",
+        "title: Component Source Fixture",
+        "description: Verifies ComponentSource expansion through fumadocs-mdx.",
+        "---",
+        "",
+        "## Source",
+        "",
+        '<ComponentSource name="navbar" />',
+        "",
+        '<RelatedComponents names={["responsive-dialog"]} />',
+        "",
+      ].join("\n"),
+      "utf8",
+    )
+
+    const macroEntryPath = path.join(tempDir, "source-fixture.ts")
+    await fsPromises.writeFile(
+      macroEntryPath,
+      [
+        'import { loader } from "fumadocs-core/source"',
+        'import { defineDocs } from "fumadocs-mdx/macro"',
+        "",
+        `const postprocess = ${JSON.stringify(DOCS_POSTPROCESS_OPTIONS)}`,
+        "",
+        "const componentDocs = defineDocs({",
+        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/components"))},`,
+        '  docs: { files: ["responsive-dialog.mdx"], postprocess },',
+        "})",
+        "const guideDocs = defineDocs({",
+        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/guides"))},`,
+        '  docs: { files: ["getting-started.mdx"], postprocess },',
+        "})",
+        "const fixtureDocs = defineDocs({",
+        `  dir: ${JSON.stringify(fixtureDocsDir)},`,
+        '  docs: { files: ["**/*.mdx"], postprocess },',
+        "})",
+        "",
+        "export const testSource = loader({",
+        '  baseUrl: "/docs",',
+        "  source: {",
+        '    components: componentDocs.toFumadocsSource({ baseDir: "components" }),',
+        '    guides: guideDocs.toFumadocsSource({ baseDir: "guides" }),',
+        '    fixtures: fixtureDocs.toFumadocsSource({ baseDir: "fixtures" }),',
+        "  },",
+        "})",
+        "",
+      ].join("\n"),
+      "utf8",
+    )
+
+    const [{ createServer }, { default: mdx }, sourceConfig] =
+      await Promise.all([
+        import("vite"),
+        import("fumadocs-mdx/vite"),
+        import("../../source.config"),
+      ])
+
+    const server = await createServer({
+      configFile: false,
+      root: docsAppDir,
+      appType: "custom",
+      logLevel: "silent",
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
+      optimizeDeps: { noDiscovery: true },
+      resolve: {
+        tsconfigPaths: true,
+        dedupe: ["react", "fumadocs-core"],
+      },
+      ssr: {
+        external: ["typescript"],
+      },
+      plugins: [
+        mdx(sourceConfig, {
+          outDir: path.join(tempDir, ".source"),
+          macro: { include: ["**/*.ts"] },
+        }),
+      ],
+    })
+
+    try {
+      const mod = (await server.ssrLoadModule(macroEntryPath)) as {
+        readonly testSource: {
+          getPages(): readonly LlmsDocPageLike[]
+        }
+      }
+
+      const dialogPage = mod.testSource
+        .getPages()
+        .find((page) => page.url === "/docs/components/responsive-dialog")
+      expect(dialogPage).toBeDefined()
+      const dialogMarkdown = await renderDocPageMarkdown(dialogPage!)
+      expect(findUnexpandedCustomTags(dialogMarkdown)).toEqual([])
+      expect(dialogMarkdown).toContain("export function ResponsiveDialogDemo")
+      expect(dialogMarkdown).toContain("pnpm dlx shadcn@latest add")
+      expect(dialogMarkdown).toContain(
+        "[Responsive Alert Dialog](/docs/components/responsive-alert-dialog)",
+      )
+      expect(dialogMarkdown).toMatch(/\|\s*Prop\s*\|\s*Type\s*\|/)
+      expect(dialogMarkdown).toContain("### ResponsiveDialogProps")
+      expect(dialogMarkdown).toContain("`modal?`")
+      expect(dialogMarkdown).toContain("`initialFocus?`")
+      expect(dialogMarkdown).not.toContain("`aria-activedescendant?`")
+
+      const gettingStartedPage = mod.testSource
+        .getPages()
+        .find((page) => page.url === "/docs/guides/getting-started")
+      expect(gettingStartedPage).toBeDefined()
+      const gettingStartedMarkdown = await renderDocPageMarkdown(
+        gettingStartedPage!,
+      )
+      expect(findUnexpandedCustomTags(gettingStartedMarkdown)).toEqual([])
+      expect(gettingStartedMarkdown).toContain("pnpm dlx shadcn@latest add")
+      expect(gettingStartedMarkdown).toContain(
+        "export function ResponsiveDialogDemo",
+      )
+
+      const fixturePage = mod.testSource
+        .getPages()
+        .find((page) => page.url === "/docs/fixtures/component-source-fixture")
+      expect(fixturePage).toBeDefined()
+      const fixtureMarkdown = await renderDocPageMarkdown(fixturePage!)
+      expect(findUnexpandedCustomTags(fixtureMarkdown)).toEqual([])
+      expect(fixtureMarkdown).toContain("@ui/navbar.tsx")
+      expect(fixtureMarkdown).toContain("NavbarAllEdgesProps")
+      expect(fixtureMarkdown).toContain(
+        "[Responsive Dialog](/docs/components/responsive-dialog)",
+      )
+    } finally {
+      await server.close()
+    }
+  }, 30_000)
+})
+
+describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs", () => {
+  it("builds Claude/ChatGPT/Cursor/v0 URLs pointing to CORS-enabled /r/<slug>.json and renders AIHandoffMenu", () => {
+    expect(getMarkdownPath("/docs")).toBe("/docs.md")
+    expect(getMarkdownPath("/docs/components/responsive-dialog/")).toBe(
+      "/docs/components/responsive-dialog.md",
+    )
+    expect(
+      getRegistryItemJsonUrl(
+        "responsive-dialog",
+        "https://ui.shadcn-extended.dev/",
+      ),
+    ).toBe("https://ui.shadcn-extended.dev/r/responsive-dialog.json")
+
+    const links = buildAiHandoffLinks({
+      title: "Responsive Dialog",
+      pathname: "/docs/components/responsive-dialog",
+      componentSlug: "responsive-dialog",
+      siteConfig: {
+        siteUrl: "https://ui.shadcn-extended.dev",
+        registryOrigin: "https://ui.shadcn-extended.dev",
+      },
+    })
+    expect(links.markdownPath).toBe("/docs/components/responsive-dialog.md")
+    expect(links.claudeUrl).toContain("https://claude.ai/new?q=")
+    expect(links.chatgptUrl).toContain("https://chatgpt.com/?prompt=")
+    expect(links.chatgptUrl).toContain("hints=search")
+    expect(links.cursorUrl).toContain("https://cursor.com/link/prompt?text=")
+    expect(links.v0Url).toContain(
+      encodeURIComponent(
+        "https://ui.shadcn-extended.dev/r/responsive-dialog.json",
+      ),
+    )
+
+    const mcpSnippet = JSON.parse(
+      buildMcpConfigSnippet({
+        registryOrigin: "https://ui.shadcn-extended.dev",
+      }),
+    ) as {
+      registries: Record<string, string>
+      mcpServers: { shadcn: { command: string; args: string[] } }
+    }
+    expect(mcpSnippet.registries["@shadcn-extended"]).toBe(
+      "https://ui.shadcn-extended.dev/r/{name}.json",
+    )
+    expect(mcpSnippet.mcpServers.shadcn.args).toContain("mcp")
+
+    const html = renderToStaticMarkup(
+      createElement(AIHandoffMenu, {
+        title: "Responsive Dialog",
+        pathname: "/docs/components/responsive-dialog",
+        componentSlug: "responsive-dialog",
+      }),
+    )
+    expect(html).toContain('data-slot="ai-handoff-control"')
+    expect(html).toContain('data-slot="ai-handoff-copy"')
+    expect(html).toContain("Copy Page")
+    expect(html).toContain('data-slot="ai-handoff-dropdown"')
+    expect(html).toContain("Open AI handoff options")
+  })
+
+  it("synchronizes package manager preference via shadcn-extended:pm and enforces InstallTabs name XOR package", () => {
+    const storage = createMemoryStorage()
+    const listener = vi.fn()
+    const unsubscribe = subscribePackageManager(listener)
+
+    expect(readStoredPackageManager(storage)).toBe("pnpm")
+    setPackageManagerPreference("bun", storage)
+    expect(storage.dump()["shadcn-extended:pm"]).toBe("bun")
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
+
+    expect(() =>
+      renderToStaticMarkup(
+        createElement(
+          InstallTabs as unknown as React.ComponentType<
+            Record<string, unknown>
+          >,
+          {
+            name: "responsive-dialog",
+            package: "@shadcn-extended/time",
+          },
+        ),
+      ),
+    ).toThrow(/accepts "name" XOR "package"/i)
+
+    const cliHtml = renderToStaticMarkup(
+      createElement(InstallTabs, { name: "responsive-dialog" }),
+    )
+    expect(cliHtml).toContain("shadcn@latest add")
+    expect(cliHtml).toContain("responsive-dialog")
+
+    const pkgHtml = renderToStaticMarkup(
+      createElement(InstallTabs, { package: "@shadcn-extended/time" }),
+    )
+    expect(pkgHtml).toContain("pnpm add @shadcn-extended/time")
+  })
+
+  it("renders RelatedComponents from page context and styles backticked keys inside Keyboard Interactions tables as <kbd>", () => {
+    const relatedHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          MdxPageContext,
+          { value: { related: ["navbar", "responsive-combobox"] } },
+          createElement(RelatedComponents),
+        ),
+      ),
+    )
+    expect(relatedHtml).toContain("Navbar")
+    expect(relatedHtml).toContain("Responsive Combobox")
+
+    const mdxComponents = getMdxComponents()
+    const TableComp = mdxComponents.table!
+    const TrComp = mdxComponents.tr!
+    const CodeComp = mdxComponents.code!
+
+    const tableHtml = renderToStaticMarkup(
+      createElement(
+        TableComp,
+        null,
+        createElement(
+          "thead",
+          null,
+          createElement(
+            TrComp,
+            null,
+            createElement("th", null, "Key"),
+            createElement("th", null, "Behavior"),
+          ),
+        ),
+        createElement(
+          "tbody",
+          null,
+          createElement(
+            TrComp,
+            null,
+            createElement("td", null, createElement(CodeComp, null, "Escape")),
+            createElement("td", null, "Closes the active overlay."),
+          ),
+        ),
+      ),
+    )
+    expect(tableHtml).toContain('data-slot="kbd"')
+    expect(tableHtml).toContain("Escape")
+  })
+
+  it("renders DocsRoute metadata, JSON-LD, markdown link, breadcrumbs, and badges synchronously, and returns 404 for unknown docs routes", async () => {
+    await expect(
+      docsLoader({
+        params: { "*": "components/does-not-exist" },
+      } as never),
+    ).rejects.toMatchObject({ init: { status: 404 } })
+
+    // Without a matching MDX page in source, even a known catalog slug returns 404 (no legacy fallback).
+    await expect(
+      docsLoader({
+        params: { "*": "components/responsive-dialog" },
+      } as never),
+    ).rejects.toMatchObject({ init: { status: 404 } })
+
+    const stubPage = {
+      url: "/docs/components/responsive-dialog",
+      slugs: ["components", "responsive-dialog"],
+      data: {
+        title: "Responsive Dialog",
+        description: "Adaptive dialog, drawer, and sheet.",
+        component: "responsive-dialog",
+        related: ["responsive-alert-dialog", "responsive-sheet"],
+        info: { fullPath: "docs/components/responsive-dialog.mdx" },
+        preload: async () => {},
+        load: async () => ({
+          toc: [{ title: "Usage", url: "#usage", depth: 2 }],
+        }),
+        body: () => createElement("p", null, "Stub MDX body"),
+      },
+    }
+    vi.spyOn(source, "getPage").mockImplementation(((slugs?: string[]) => {
+      if (
+        Array.isArray(slugs) &&
+        slugs.length === 2 &&
+        slugs[0] === "components" &&
+        slugs[1] === "responsive-dialog"
+      ) {
+        return stubPage as never
+      }
+      return undefined as never
+    }) as typeof source.getPage)
+
+    const loaderData = await docsLoader({
+      params: { "*": "components/responsive-dialog" },
+    } as never)
+
+    expect(loaderData.kind).toBe("mdx")
+    expect(loaderData.pathname).toBe("/docs/components/responsive-dialog")
+    const metaTags = docsMeta({ loaderData } as never)
+    expect(
+      metaTags.some(
+        (tag) =>
+          "tagName" in tag &&
+          tag.tagName === "link" &&
+          tag.rel === "alternate" &&
+          tag.type === "text/markdown" &&
+          typeof tag.href === "string" &&
+          tag.href.endsWith("/docs/components/responsive-dialog.md"),
+      ),
+    ).toBe(true)
+
+    const jsonLdScripts = metaTags.filter(
+      (tag): tag is { "script:ld+json": Record<string, unknown> } =>
+        "script:ld+json" in tag,
+    )
+    expect(
+      jsonLdScripts.some(
+        (entry) => entry["script:ld+json"]["@type"] === "TechArticle",
+      ),
+    ).toBe(true)
+    expect(
+      jsonLdScripts.some(
+        (entry) => entry["script:ld+json"]["@type"] === "BreadcrumbList",
+      ),
+    ).toBe(true)
+
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: [loaderData.pathname] },
+        createElement(
+          RootProvider,
+          { search: { enabled: false } },
+          createElement(DocsRoute, { loaderData } as never),
+        ),
+      ),
+    )
+    expect(html).toContain('data-slot="docs-topbar"')
+    expect(html).toContain('data-sidebar-variant="sidebar"')
+    expect(html).toContain('data-slot="sidebar-variant-select-trigger"')
+    expect(html).toContain('data-sidebar-variant-option="sidebar"')
+    expect(html).toContain('data-sidebar-variant-option="floating"')
+    expect(html).toContain('data-sidebar-variant-option="inset"')
+    expect(html).toContain('data-slot="ai-handoff-copy"')
+    expect(html).toContain('data-slot="docs-component-badges"')
+    expect(html).toContain("Responsive Dialog")
+  })
+
+  it("extracts plain text from ReactNode TOC headings and preloads MDX without calling serializePageTree in clientLoader", async () => {
+    const serialized = serializeToc([
+      {
+        title: [
+          "The ",
+          createElement("code", { key: "c1" }, "responsive"),
+          " Prop & ",
+          createElement("span", { key: "s1" }, [
+            createElement("code", { key: "c2" }, "Navbar"),
+          ]),
+        ],
+        url: "#responsive-prop",
+        depth: 3,
+      },
+    ])
+    expect(serialized).toEqual([
+      {
+        title: "The responsive Prop & Navbar",
+        url: "#responsive-prop",
+        depth: 3,
+      },
+    ])
+
+    const preload = vi.fn(async () => {})
+    const serializeTreeSpy = vi.spyOn(source, "serializePageTree")
+    vi.spyOn(source, "getPage").mockReturnValue({
+      data: { preload },
+    } as never)
+
+    const sentinel = { kind: "mdx", title: "Responsive Dialog" }
+    const serverLoader = vi.fn(async () => sentinel)
+
+    expect(docsClientLoader.hydrate).toBe(true)
+    const result = await docsClientLoader({
+      params: { "*": "components/responsive-dialog" },
+      serverLoader,
+    } as never)
+
+    expect(preload).toHaveBeenCalledTimes(1)
+    expect(serverLoader).toHaveBeenCalledTimes(1)
+    expect(serializeTreeSpy).not.toHaveBeenCalled()
+    expect(result).toBe(sentinel)
+  })
+
+  it("guards decodeURIComponent for malformed /docs/%ZZ paths in entry.client preload helpers", async () => {
+    expect(parseDocsPathnameSlugs("/components")).toBeNull()
+    expect(parseDocsPathnameSlugs("/docs")).toEqual([])
+    expect(
+      parseDocsPathnameSlugs("/docs/components/responsive-dialog"),
+    ).toEqual(["components", "responsive-dialog"])
+    expect(parseDocsPathnameSlugs("/docs/%ZZ")).toBeNull()
+
+    await expect(preloadInitialDocsChunk("/docs/%ZZ")).resolves.toBeUndefined()
+  })
+
+  it("fails fast on spawn error and falls back to child.kill in e2e-runner", async () => {
+    await expect(
+      runServerE2e({
+        label: "missing-binary",
+        logPrefix: "[test]",
+        docsDir: process.cwd(),
+        bin: "/nonexistent/docs-e2e-binary-does-not-exist",
+        serverArgs: [],
+        baseUrl: "http://127.0.0.1:1",
+        env: process.env,
+        defaultSpec: "tests/browser/dev-smoke.spec.ts",
+        readyTimeoutMs: 2_000,
+      }),
+    ).rejects.toThrow(/missing-binary failed to spawn/i)
+
+    const fakeChild = new EventEmitter() as EventEmitter & {
+      pid: number
+      exitCode: number | null
+      signalCode: NodeJS.Signals | null
+      kill: (signal?: NodeJS.Signals) => boolean
+    }
+    fakeChild.pid = 999_999_999
+    fakeChild.exitCode = null
+    fakeChild.signalCode = null
+    const killedSignals: Array<NodeJS.Signals | undefined> = []
+    fakeChild.kill = (signal) => {
+      killedSignals.push(signal)
+      fakeChild.signalCode = signal ?? "SIGTERM"
+      queueMicrotask(() => {
+        fakeChild.emit("close", null)
+      })
+      return true
+    }
+
+    const killSpy = vi.spyOn(process, "kill").mockImplementation(() => {
+      throw new Error("ESRCH")
+    })
+    try {
+      await stopProcess(fakeChild as never)
+      expect(killedSignals).toEqual(["SIGTERM"])
+    } finally {
+      killSpy.mockRestore()
+    }
+  })
+})

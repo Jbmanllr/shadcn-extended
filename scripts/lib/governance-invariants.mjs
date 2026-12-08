@@ -1022,7 +1022,7 @@ export function validateTimePackageSubpathIsolation(
   const relPosix = toPosixPath(relPath)
   if (
     (!relPosix.startsWith("registry/") &&
-      !relPosix.startsWith("dev/") &&
+      !relPosix.startsWith("apps/docs/src/playgrounds/") &&
       !relPosix.startsWith("tests/")) ||
     !SOURCE_EXTENSIONS_RE.test(relPosix)
   ) {

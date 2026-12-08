@@ -22,6 +22,16 @@
       "type": "registry:lib"
     },
     {
+      "path": "registry/base/ui/pickers/date/date-picker-base-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/date-picker-base-core.tsx"
+    },
+    {
+      "path": "registry/base/ui/pickers/date/date-picker-base-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/date-picker-base-parts.tsx"
+    },
+    {
       "path": "registry/base/ui/pickers/date/date-picker-base.tsx",
       "type": "registry:ui",
       "target": "@ui/date-picker-base.tsx"

@@ -150,6 +150,42 @@ function createSafeDateTimeFormat(
   }
 }
 
+function resolveCachedFormatOptions(
+  formatOptions: Intl.DateTimeFormatOptions | undefined,
+  resolvedTimeZone: string | undefined,
+): Intl.DateTimeFormatOptions {
+  if (formatOptions === undefined) {
+    return resolvedTimeZone !== undefined
+      ? { dateStyle: "medium", timeZone: resolvedTimeZone }
+      : DEFAULT_DATE_FORMAT_OPTIONS
+  }
+  if (formatOptions.timeZone !== undefined) {
+    if (resolvedTimeZone !== undefined) {
+      return resolvedTimeZone === formatOptions.timeZone
+        ? formatOptions
+        : { ...formatOptions, timeZone: resolvedTimeZone }
+    }
+    const { timeZone: _invalidTimeZone, ...rest } = formatOptions
+    return rest
+  }
+  return resolvedTimeZone !== undefined
+    ? { ...formatOptions, timeZone: resolvedTimeZone }
+    : formatOptions
+}
+
+function insertCachedFormatter(
+  cacheKey: string,
+  formatter: Intl.DateTimeFormat,
+): void {
+  if (DATE_TIME_FORMAT_CACHE.size >= MAX_FORMATTER_CACHE_SIZE) {
+    const oldestKey = DATE_TIME_FORMAT_CACHE.keys().next().value
+    if (oldestKey !== undefined) {
+      DATE_TIME_FORMAT_CACHE.delete(oldestKey)
+    }
+  }
+  DATE_TIME_FORMAT_CACHE.set(cacheKey, formatter)
+}
+
 /**
  * Returns a cached `Intl.DateTimeFormat` instance keyed by locale, normalized
  * IANA/ISO `timeZone`, and canonicalized format options (bounded to
@@ -178,43 +214,16 @@ export function getCachedDateTimeFormat(
     return cached
   }
 
-  let resolvedOptions: Intl.DateTimeFormatOptions
-  if (formatOptions !== undefined) {
-    if (formatOptions.timeZone !== undefined) {
-      if (resolvedTimeZone !== undefined) {
-        resolvedOptions =
-          resolvedTimeZone === formatOptions.timeZone
-            ? formatOptions
-            : { ...formatOptions, timeZone: resolvedTimeZone }
-      } else {
-        const { timeZone: _invalidTimeZone, ...rest } = formatOptions
-        resolvedOptions = rest
-      }
-    } else if (resolvedTimeZone !== undefined) {
-      resolvedOptions = { ...formatOptions, timeZone: resolvedTimeZone }
-    } else {
-      resolvedOptions = formatOptions
-    }
-  } else {
-    resolvedOptions =
-      resolvedTimeZone !== undefined
-        ? { dateStyle: "medium", timeZone: resolvedTimeZone }
-        : DEFAULT_DATE_FORMAT_OPTIONS
-  }
-
+  const resolvedOptions = resolveCachedFormatOptions(
+    formatOptions,
+    resolvedTimeZone,
+  )
   const formatter = createSafeDateTimeFormat(
     localeCode,
     resolvedTimeZone,
     resolvedOptions,
   )
-
-  if (DATE_TIME_FORMAT_CACHE.size >= MAX_FORMATTER_CACHE_SIZE) {
-    const oldestKey = DATE_TIME_FORMAT_CACHE.keys().next().value
-    if (oldestKey !== undefined) {
-      DATE_TIME_FORMAT_CACHE.delete(oldestKey)
-    }
-  }
-  DATE_TIME_FORMAT_CACHE.set(cacheKey, formatter)
+  insertCachedFormatter(cacheKey, formatter)
 
   return formatter
 }

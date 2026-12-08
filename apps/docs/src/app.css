@@ -1,0 +1,442 @@
+@import "./styles/theme.css";
+@import "@fontsource-variable/geist";
+@import "./styles/fonts.css";
+@import "fumadocs-ui/css/shadcn.css";
+@import "fumadocs-ui/css/preset.css";
+@import "./styles/style-nova.css";
+@import "./styles/simulated-input.css";
+@source "../../../registry/base";
+
+:root {
+  --spacing: 0.25rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --docs-active-font-sans: "Geist Variable", sans-serif;
+  --docs-active-font-heading: "Geist Variable", sans-serif;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+html.style-nova {
+  --docs-style-font-sans: "Geist Variable", sans-serif;
+  --docs-style-font-heading: var(--docs-style-font-sans);
+  --docs-style-radius: 0.625rem;
+}
+
+html.style-vega {
+  --docs-style-font-sans: "Inter Variable", sans-serif;
+  --docs-style-font-heading: var(--docs-style-font-sans);
+  --docs-style-radius: 0.625rem;
+}
+
+html.style-maia {
+  --docs-style-font-sans: "Figtree Variable", sans-serif;
+  --docs-style-font-heading: var(--docs-style-font-sans);
+  --docs-style-radius: 0.625rem;
+}
+
+html.style-lyra {
+  --docs-style-font-sans: "JetBrains Mono Variable", monospace;
+  --docs-style-font-heading: var(--docs-style-font-sans);
+  --docs-style-radius: 0rem;
+}
+
+html.style-mira {
+  --docs-style-font-sans: "Inter Variable", sans-serif;
+  --docs-style-font-heading: var(--docs-style-font-sans);
+  --docs-style-radius: 0.625rem;
+}
+
+/* Host docs prose remains Geist while preview surfaces and Base UI portals inherit the active style tokens. */
+.docs-preview-surface,
+[data-base-ui-portal],
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"],
+[data-slot="drawer-popup"],
+[data-slot="sheet-content"],
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="context-menu-content"],
+[data-slot="context-menu-sub-content"],
+[data-slot="menubar-content"],
+[data-slot="menubar-sub-content"],
+[data-slot="hover-card-content"],
+[data-slot="tooltip-content"],
+[data-slot="select-content"],
+[data-slot="navigation-menu-content"],
+[data-slot="combobox-content"],
+[data-slot="autocomplete-content"] {
+  --docs-active-font-sans: var(
+    --docs-style-font-sans,
+    "Geist Variable",
+    sans-serif
+  );
+  --docs-active-font-heading: var(
+    --docs-style-font-heading,
+    var(--docs-active-font-sans)
+  );
+  --radius: var(--docs-style-radius, 0.625rem);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  font-family: var(--docs-active-font-sans);
+}
+
+/* /preview/* and /playgrounds/* apply active style tokens directly onto :root. */
+html[data-docs-scope="root"] {
+  --docs-active-font-sans: var(
+    --docs-style-font-sans,
+    "Geist Variable",
+    sans-serif
+  );
+  --docs-active-font-heading: var(
+    --docs-style-font-heading,
+    var(--docs-active-font-sans)
+  );
+  --radius: var(--docs-style-radius, 0.625rem);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  font-family: var(--docs-active-font-sans);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    font-family: "Geist Variable", sans-serif;
+  }
+  html[data-docs-scope="root"] {
+    font-family: var(--docs-active-font-sans);
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    position: relative;
+  }
+  .root {
+    isolation: isolate;
+  }
+}
+
+.cn-font-heading {
+  @apply font-heading;
+}
+
+/* Hide stock Sheet/Dialog backdrop when rendered non-modal or trap-focus (ADR-0015 Option 2) */
+[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),
+[data-slot="dialog-overlay"]:has(
+  ~ [data-slot="dialog-content"][data-non-modal]
+) {
+  display: none;
+}
+
+/* Fix drawer-close-never-finishes (shadcn-ui/ui#12665) */
+[data-slot="drawer-popup"][data-ending-style] {
+  transition-property: transform, opacity, filter;
+}
+
+/* Collapse inactive/non-first auto NavbarList items when minimized (mirrors navbar.manifest.json "css") */
+:where(
+  [data-slot="navbar-list"][data-minimized]:has(
+      [data-slot="navbar-item"]:not([data-minimize-behavior="hide"])
+        :is([data-active], [aria-current]:not([aria-current="false"]))
+    )
+    > [data-slot="navbar-item"][data-minimize-behavior="auto"]:not(
+      :has(:is([data-active], [aria-current]:not([aria-current="false"])))
+    )
+),
+:where(
+  [data-slot="navbar-list"][data-minimized]:not(
+      :has(
+        [data-slot="navbar-item"]:not([data-minimize-behavior="hide"])
+          :is([data-active], [aria-current]:not([aria-current="false"]))
+      )
+    )
+    > [data-slot="navbar-item"][data-minimize-behavior="auto"]:not(
+      :nth-child(1 of [data-slot="navbar-item"][data-minimize-behavior="auto"])
+    )
+) {
+  display: none;
+}
+
+@supports not (interpolate-size: allow-keywords) {
+  :where([data-slot="navbar-list"][data-minimized]) {
+    gap: 0px;
+  }
+
+  :where(
+    [data-slot="navbar-list"][data-minimized]:has(
+        [data-slot="navbar-item"]:not([data-minimize-behavior="hide"])
+          :is([data-active], [aria-current]:not([aria-current="false"]))
+      )
+      > [data-slot="navbar-item"][data-minimize-behavior="auto"]:not(
+        :has(:is([data-active], [aria-current]:not([aria-current="false"])))
+      )
+  ),
+  :where(
+    [data-slot="navbar-list"][data-minimized]:not(
+        :has(
+          [data-slot="navbar-item"]:not([data-minimize-behavior="hide"])
+            :is([data-active], [aria-current]:not([aria-current="false"]))
+        )
+      )
+      > [data-slot="navbar-item"][data-minimize-behavior="auto"]:not(
+        :nth-child(
+          1 of [data-slot="navbar-item"][data-minimize-behavior="auto"]
+        )
+      )
+  ) {
+    display: flex;
+    max-width: 0px;
+    opacity: 0;
+    visibility: hidden;
+    overflow: hidden;
+    pointer-events: none;
+  }
+}
+
+/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors responsive-overlay.manifest.json "css") */
+@media (any-pointer: coarse) {
+  :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    height: 100%;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    transform: translate(-50%, -50%);
+  }
+
+  :where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    height: 100%;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Disable stock DialogOverlay animations and transitions under prefers-reduced-motion (mirrors responsive-overlay.manifest.json "css") */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-overlay"] {
+    animation: none;
+    animation-duration: 0s;
+    transition: none;
+    transition-duration: 0s;
+  }
+}
+
+/* Zero open/close animation on global ⌘K site search dialog and its backdrop */
+[data-slot="dialog-overlay"]:has(~ [data-site-search-dialog]),
+[data-slot="sheet-overlay"]:has(~ [data-site-search-dialog]),
+[data-slot="drawer-overlay"]:has(
+  ~ [data-slot="drawer-viewport"] [data-site-search-dialog]
+),
+[data-site-search-dialog] {
+  animation: none;
+  animation-duration: 0s;
+  transition: none;
+  transition-duration: 0s;
+}
+
+/* Keep light-mode Shiki tokens (>= 4.5:1) accessible on muted codeblock surfaces */
+html:not(.dark) .shiki code span[style*="#6A737D" i] {
+  --shiki-light: #57606a;
+  color: #57606a;
+}
+html:not(.dark) .shiki code span[style*="#E36209" i] {
+  --shiki-light: #b34700;
+  color: #b34700;
+}
+html:not(.dark) .shiki code span[style*="#22863A" i] {
+  --shiki-light: #1a7f37;
+  color: #1a7f37;
+}
+
+/* Docs sidebar layout variants matching shadcn/ui Sidebar (`sidebar` | `floating` | `inset`) */
+@media (min-width: 768px) {
+  html[data-sidebar-variant="floating"]
+    #nd-docs-layout
+    #nd-sidebar:not([data-collapsed="true"]) {
+    inset-block: 0.5rem;
+    inset-inline-start: auto;
+    inset-inline-end: 0.5rem;
+    width: calc(var(--fd-sidebar-width) - 1rem);
+    border: 1px solid var(--sidebar-border);
+    border-radius: var(--radius, 0.625rem);
+    box-shadow:
+      0 1px 2px 0 rgb(0 0 0 / 0.05),
+      0 4px 12px -2px rgb(0 0 0 / 0.06);
+    overflow: hidden;
+  }
+
+  html.dark[data-sidebar-variant="floating"]
+    #nd-docs-layout
+    #nd-sidebar:not([data-collapsed="true"]) {
+    box-shadow:
+      0 1px 2px 0 rgb(0 0 0 / 0.35),
+      0 8px 20px -4px rgb(0 0 0 / 0.4);
+  }
+
+  html[data-sidebar-variant="floating"]
+    #nd-docs-layout
+    #nd-sidebar:not([data-collapsed="true"])
+    > * {
+    width: 100%;
+  }
+
+  html[data-sidebar-variant="inset"] #nd-docs-layout {
+    background-color: var(--sidebar);
+  }
+
+  html[data-sidebar-variant="inset"] #nd-docs-layout [data-slot="docs-topbar"] {
+    background-color: color-mix(in oklab, var(--sidebar) 90%, transparent);
+    border-bottom-color: color-mix(
+      in oklab,
+      var(--sidebar-border) 75%,
+      transparent
+    );
+  }
+
+  html[data-sidebar-variant="inset"]
+    #nd-docs-layout
+    #nd-sidebar:not([data-collapsed="true"]) {
+    background-color: transparent;
+    border-inline-end-color: transparent;
+  }
+
+  html[data-sidebar-variant="inset"]
+    #nd-docs-layout
+    [data-toc-popover]
+    > header {
+    background-color: color-mix(in oklab, var(--sidebar) 90%, transparent);
+    border-bottom-color: color-mix(
+      in oklab,
+      var(--sidebar-border) 75%,
+      transparent
+    );
+  }
+
+  html[data-sidebar-variant="inset"] #nd-docs-layout main[data-layout-main] {
+    background-color: var(--background);
+    border: 1px solid var(--sidebar-border);
+    border-radius: calc(var(--radius, 0.625rem) + 0.125rem);
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    margin-block: 0.5rem;
+    margin-inline-start: 0;
+    margin-inline-end: 0.5rem;
+    overflow-x: clip;
+    transition: margin 200ms ease;
+  }
+
+  html.dark[data-sidebar-variant="inset"]
+    #nd-docs-layout
+    main[data-layout-main] {
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.35);
+  }
+
+  html[data-sidebar-variant="inset"]
+    #nd-docs-layout[data-sidebar-collapsed="true"]
+    main[data-layout-main] {
+    margin-inline-start: 0.5rem;
+  }
+
+  html[data-sidebar-variant="inset"] #nd-docs-layout #nd-toc {
+    padding-inline-start: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-sidebar-variant="inset"] #nd-docs-layout main[data-layout-main] {
+    transition: none;
+  }
+}

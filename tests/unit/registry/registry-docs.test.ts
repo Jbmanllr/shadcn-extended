@@ -1,18 +1,29 @@
 import fs from "node:fs"
 import path from "node:path"
 import ts from "typescript"
-import { describe, expect, it } from "vitest"
+import { vi, describe, expect, it } from "vitest"
 
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
+import {
+  assembleRegistryObject,
+  syncRootLlmsTxt,
+} from "../../../scripts/build-registry.mjs"
 import { validateManifestItemMetadata } from "../../../scripts/check-registry-invariants.mjs"
+import {
+  discoverComponentDocExtensions,
+  extractAdrTitle,
+  parseGlossaryTerms,
+  renderLlmsCatalogAppendix,
+  renderRootLlmsTxt,
+} from "../../../scripts/lib/llms-catalog.mjs"
 import {
   extractImportSpecifiers,
   INTERNAL_UI_ITEMS,
   ROOT_DIR,
   walkFiles,
 } from "../../../scripts/lib/registry-scan.mjs"
+import { withTempDir } from "../../setup/registry-test-helpers"
 
-function collectDevAppImportedDemos(
+function collectSmokeFixtureImportedDemos(
   entryFilePath: string,
 ): ReadonlySet<string> {
   const visitedFiles = new Set<string>()
@@ -54,7 +65,7 @@ function collectDevAppImportedDemos(
         .join("/")
       if (relPosix.startsWith("registry/base/examples/")) {
         importedDemos.add(path.basename(relPosix).replace(/\.(ts|tsx)$/, ""))
-      } else if (relPosix.startsWith("dev/")) {
+      } else if (relPosix.startsWith("apps/docs/src/playgrounds/")) {
         queue.push(resolvedFile)
       }
     }
@@ -293,6 +304,854 @@ function findOversizedScreenshotTitles(
   return violations
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+const ALLOWED_MDX_FRONTMATTER_KEYS = new Set([
+  "title",
+  "description",
+  "component",
+  "related",
+  "playground",
+  "status",
+])
+
+const FORBIDDEN_REGISTRY_METADATA_KEYS = new Set([
+  "categories",
+  "tier",
+  "adaptation",
+  "usesInputCapability",
+  "dependencies",
+  "registryDependencies",
+  "files",
+  "demoName",
+])
+
+const VALID_MDX_STATUSES = new Set(["stable", "new", "beta", "experimental"])
+
+const PLAYGROUND_ROUTE_RE = /^\/playgrounds\/[a-z0-9-]+$/
+
+const ALLOWLISTED_MDX_TAGS = new Set([
+  "ComponentPreview",
+  "InstallTabs",
+  "ComponentSource",
+  "auto-type-table",
+  "RelatedComponents",
+])
+
+type MdxDocKind = "component" | "guide" | "package"
+
+interface MdxValidationOptions {
+  readonly filePath: string
+  readonly content: string
+  readonly kind: MdxDocKind
+  readonly publicUiSlugs: ReadonlySet<string>
+  readonly demoSlugs?: ReadonlySet<string> | undefined
+}
+
+function unquoteYamlScalar(raw: string): {
+  readonly value: string | null
+  readonly error?: string
+} {
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) return { value: "" }
+  if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
+    const quote = trimmed[0]
+    let out = ""
+    for (let i = 1; i < trimmed.length; i += 1) {
+      const ch = trimmed[i]
+      if (quote === '"' && ch === "\\" && i + 1 < trimmed.length) {
+        const next = trimmed[i + 1]
+        out += next === "n" ? "\n" : next === "t" ? "\t" : next
+        i += 1
+        continue
+      }
+      if (quote === "'" && ch === "'" && trimmed[i + 1] === "'") {
+        out += "'"
+        i += 1
+        continue
+      }
+      if (ch === quote) {
+        const rest = trimmed.slice(i + 1).trim()
+        if (rest.length > 0 && !rest.startsWith("#")) {
+          return { value: null, error: `Unexpected trailing chars: ${rest}` }
+        }
+        return { value: out }
+      }
+      out += ch
+    }
+    return { value: null, error: "Unterminated quoted YAML string" }
+  }
+  const commentIdx = trimmed.indexOf(" #")
+  return {
+    value: commentIdx >= 0 ? trimmed.slice(0, commentIdx).trim() : trimmed,
+  }
+}
+
+function parseYamlFrontmatter(rawYaml: string): {
+  readonly data: Record<string, unknown>
+  readonly errors: string[]
+} {
+  const data: Record<string, unknown> = {}
+  const errors: string[] = []
+  let currentListKey: string | null = null
+
+  for (const [idx, line] of rawYaml.split(/\r?\n/).entries()) {
+    if (/^\t/.test(line)) {
+      errors.push(`Frontmatter line ${idx + 1} uses tabs for indentation`)
+      continue
+    }
+    const trimmed = line.trim()
+    if (trimmed.length === 0 || trimmed.startsWith("#")) continue
+
+    const listMatch = /^ {2,}-\s*(.*)$/.exec(line)
+    if (listMatch) {
+      if (currentListKey === null || !Array.isArray(data[currentListKey])) {
+        errors.push(`Frontmatter line ${idx + 1} unexpected list item`)
+        continue
+      }
+      const parsed = unquoteYamlScalar(listMatch[1] ?? "")
+      if (parsed.error !== undefined || parsed.value === null) {
+        errors.push(`Frontmatter line ${idx + 1}: ${parsed.error ?? "Invalid"}`)
+      } else {
+        ;(data[currentListKey] as string[]).push(parsed.value)
+      }
+      continue
+    }
+
+    const kvMatch = /^([A-Za-z_][A-Za-z0-9_-]*):(?:\s*(.*))?$/.exec(line)
+    if (!kvMatch) {
+      errors.push(`Malformed YAML frontmatter line ${idx + 1}: "${trimmed}"`)
+      currentListKey = null
+      continue
+    }
+    const key = kvMatch[1] ?? ""
+    if (Object.hasOwn(data, key)) {
+      errors.push(`Duplicate YAML frontmatter key "${key}"`)
+      currentListKey = null
+      continue
+    }
+    const rawVal = (kvMatch[2] ?? "").trim()
+    const val = rawVal.startsWith("#") || rawVal.length === 0 ? "" : rawVal
+    if (val.length === 0) {
+      data[key] = []
+      currentListKey = key
+      continue
+    }
+    currentListKey = null
+    if (val.startsWith("[") && val.endsWith("]")) {
+      const inner = val.slice(1, -1).trim()
+      const items: string[] = []
+      if (inner.length > 0) {
+        for (const part of inner.split(",")) {
+          const parsed = unquoteYamlScalar(part)
+          if (parsed.error !== undefined || parsed.value === null) {
+            errors.push(`Frontmatter "${key}": ${parsed.error ?? "Invalid"}`)
+          } else {
+            items.push(parsed.value)
+          }
+        }
+      }
+      data[key] = items
+      continue
+    }
+    const scalar = unquoteYamlScalar(val)
+    if (scalar.error !== undefined || scalar.value === null) {
+      errors.push(`Frontmatter "${key}": ${scalar.error ?? "Invalid scalar"}`)
+    } else {
+      data[key] = scalar.value
+    }
+  }
+  return { data, errors }
+}
+
+interface ParsedTagAttr {
+  readonly name: string
+  readonly kind: "string" | "expr" | "boolean"
+  readonly value: string
+}
+
+function parseTagAttributes(rawAttrs: string): readonly ParsedTagAttr[] {
+  const attrs: ParsedTagAttr[] = []
+  let i = 0
+  const len = rawAttrs.length
+  while (i < len) {
+    while (i < len && /\s/.test(rawAttrs[i] ?? "")) i += 1
+    if (i >= len) break
+    const nameMatch = /^([A-Za-z_][A-Za-z0-9_:-]*)/.exec(rawAttrs.slice(i))
+    if (!nameMatch) {
+      i += 1
+      continue
+    }
+    const attrName = nameMatch[1] ?? ""
+    i += attrName.length
+    while (i < len && /\s/.test(rawAttrs[i] ?? "")) i += 1
+    if (rawAttrs[i] !== "=") {
+      attrs.push({ name: attrName, kind: "boolean", value: "" })
+      continue
+    }
+    i += 1
+    while (i < len && /\s/.test(rawAttrs[i] ?? "")) i += 1
+    const quote = rawAttrs[i]
+    if (quote === '"' || quote === "'") {
+      i += 1
+      const start = i
+      while (i < len && rawAttrs[i] !== quote) {
+        i += rawAttrs[i] === "\\" && i + 1 < len ? 2 : 1
+      }
+      attrs.push({
+        name: attrName,
+        kind: "string",
+        value: rawAttrs.slice(start, i),
+      })
+      i += 1
+      continue
+    }
+    if (quote === "{") {
+      i += 1
+      const start = i
+      let depth = 1
+      let activeQuote: string | null = null
+      while (i < len && depth > 0) {
+        const ch = rawAttrs[i] ?? ""
+        if (activeQuote !== null) {
+          if (ch === "\\" && i + 1 < len) {
+            i += 2
+            continue
+          }
+          if (ch === activeQuote) activeQuote = null
+          i += 1
+          continue
+        }
+        if (ch === '"' || ch === "'" || ch === "`") activeQuote = ch
+        else if (ch === "{") depth += 1
+        else if (ch === "}") {
+          depth -= 1
+          if (depth === 0) break
+        }
+        i += 1
+      }
+      const exprValue = rawAttrs.slice(start, i).trim()
+      i += 1
+      const strExpr = /^(["'])([\s\S]*)\1$/.exec(exprValue)
+      attrs.push(
+        strExpr
+          ? { name: attrName, kind: "string", value: strExpr[2] ?? "" }
+          : { name: attrName, kind: "expr", value: exprValue },
+      )
+      continue
+    }
+    const bareStart = i
+    while (i < len && !/\s/.test(rawAttrs[i] ?? "")) i += 1
+    attrs.push({
+      name: attrName,
+      kind: "string",
+      value: rawAttrs.slice(bareStart, i),
+    })
+  }
+  return attrs
+}
+
+function hasNonEmptyStringAttr(attr: ParsedTagAttr | undefined): boolean {
+  return (
+    attr !== undefined && attr.kind === "string" && attr.value.trim().length > 0
+  )
+}
+
+function validateAllowlistedTagAttributes(
+  tagName: string,
+  rawAttrs: string,
+  line: number,
+  options: MdxValidationOptions,
+): string[] {
+  const errors: string[] = []
+  const attrs = parseTagAttributes(rawAttrs)
+  const attrMap = new Map(attrs.map((attr) => [attr.name, attr]))
+  const loc = `${options.filePath}:${line}`
+
+  if (tagName === "ComponentPreview") {
+    const nameAttr = attrMap.get("name")
+    if (!hasNonEmptyStringAttr(nameAttr)) {
+      errors.push(
+        `${loc}: <ComponentPreview /> requires a non-empty string "name" prop`,
+      )
+    } else if (
+      options.demoSlugs &&
+      options.demoSlugs.size > 0 &&
+      !options.demoSlugs.has(nameAttr!.value.trim())
+    ) {
+      errors.push(
+        `${loc}: <ComponentPreview name="${nameAttr!.value}" /> references unknown demo slug`,
+      )
+    }
+  } else if (tagName === "InstallTabs") {
+    if (
+      hasNonEmptyStringAttr(attrMap.get("name")) ===
+      hasNonEmptyStringAttr(attrMap.get("package"))
+    ) {
+      errors.push(
+        `${loc}: <InstallTabs /> requires non-empty "name" XOR "package"`,
+      )
+    }
+  } else if (tagName === "ComponentSource") {
+    if (!hasNonEmptyStringAttr(attrMap.get("name"))) {
+      errors.push(
+        `${loc}: <ComponentSource /> requires a non-empty string "name" prop`,
+      )
+    }
+  } else if (tagName === "auto-type-table") {
+    if (!hasNonEmptyStringAttr(attrMap.get("path"))) {
+      errors.push(
+        `${loc}: <auto-type-table /> requires a non-empty string "path" prop`,
+      )
+    }
+    if (
+      !hasNonEmptyStringAttr(attrMap.get("name")) &&
+      !hasNonEmptyStringAttr(attrMap.get("type"))
+    ) {
+      errors.push(
+        `${loc}: <auto-type-table /> requires a non-empty string "name" or "type" prop`,
+      )
+    }
+  } else if (tagName === "RelatedComponents") {
+    if (options.kind === "component" && attrs.length > 0) {
+      errors.push(
+        `${loc}: <RelatedComponents /> must be zero-arg on component docs`,
+      )
+    } else if (options.kind !== "component") {
+      const namesAttr = attrMap.get("names")
+      if (namesAttr && namesAttr.value.trim().length === 0) {
+        errors.push(
+          `${loc}: <RelatedComponents names={...} /> must not be empty`,
+        )
+      }
+    }
+  }
+  return errors
+}
+
+function findTagEndIndex(
+  body: string,
+  startIdx: number,
+  initialLine: number,
+): {
+  readonly endIdx: number
+  readonly endLine: number
+  readonly closed: boolean
+} {
+  const len = body.length
+  let i = startIdx
+  let line = initialLine
+  let activeQuote: string | null = null
+  let braceDepth = 0
+
+  while (i < len) {
+    const ch = body[i] ?? ""
+    if (ch === "\n") {
+      line += 1
+    }
+    if (activeQuote !== null) {
+      if (ch === "\\" && i + 1 < len) {
+        if (body[i + 1] === "\n") {
+          line += 1
+        }
+        i += 2
+        continue
+      }
+      if (ch === activeQuote) {
+        activeQuote = null
+      }
+      i += 1
+      continue
+    }
+    if (ch === '"' || ch === "'" || (braceDepth > 0 && ch === "`")) {
+      activeQuote = ch
+      i += 1
+      continue
+    }
+    if (ch === "{") {
+      braceDepth += 1
+      i += 1
+      continue
+    }
+    if (ch === "}" && braceDepth > 0) {
+      braceDepth -= 1
+      i += 1
+      continue
+    }
+    if (braceDepth === 0 && ch === ">") {
+      return { endIdx: i, endLine: line, closed: true }
+    }
+    i += 1
+  }
+
+  return { endIdx: len, endLine: line, closed: false }
+}
+
+function validateMdxBody(
+  body: string,
+  bodyStartLine: number,
+  options: MdxValidationOptions,
+): string[] {
+  const errors: string[] = []
+  const len = body.length
+  let i = 0
+  let line = bodyStartLine
+  let inFence = false
+  let fenceChar = ""
+  let fenceLen = 0
+  let prevLineWasSetextCandidate = false
+
+  while (i < len) {
+    // Line-level checks at start of every line
+    const lineEnd = body.indexOf("\n", i)
+    const rawLine =
+      lineEnd >= 0 ? body.slice(i, lineEnd).replace(/\r$/, "") : body.slice(i)
+
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(rawLine)
+    if (fenceMatch) {
+      const marker = fenceMatch[1] ?? ""
+      const info = fenceMatch[2] ?? ""
+      if (!inFence) {
+        if (marker[0] !== "`" || !info.includes("`")) {
+          inFence = true
+          fenceChar = marker[0] ?? "`"
+          fenceLen = marker.length
+          prevLineWasSetextCandidate = false
+          i = lineEnd >= 0 ? lineEnd + 1 : len
+          line += 1
+          continue
+        }
+      } else if (
+        marker[0] === fenceChar &&
+        marker.length >= fenceLen &&
+        info.trim().length === 0
+      ) {
+        inFence = false
+        fenceChar = ""
+        fenceLen = 0
+        prevLineWasSetextCandidate = false
+        i = lineEnd >= 0 ? lineEnd + 1 : len
+        line += 1
+        continue
+      }
+    }
+
+    if (inFence) {
+      i = lineEnd >= 0 ? lineEnd + 1 : len
+      line += 1
+      continue
+    }
+
+    if (/^ {0,3}#(?:\s|$)/.test(rawLine)) {
+      errors.push(
+        `${options.filePath}:${line}: Body ATX "# Title" (<h1>) is forbidden; frontmatter.title is the sole <h1>`,
+      )
+    } else if (prevLineWasSetextCandidate && /^ {0,3}=+\s*$/.test(rawLine)) {
+      errors.push(
+        `${options.filePath}:${line}: Body Setext <h1> heading is forbidden; frontmatter.title is the sole <h1>`,
+      )
+    }
+
+    const trimmedLine = rawLine.trim()
+    prevLineWasSetextCandidate =
+      trimmedLine.length > 0 &&
+      !/^ {0,3}(?:#|>|[-*+]\s|\d+\.\s|[-*_]{3,}\s*$|```|~~~|<)/.test(rawLine)
+
+    // Inline scan for JSX / HTML tags on the current line (spanning multi-line tags/code spans)
+    const currentLineLimit = lineEnd >= 0 ? lineEnd : len
+    while (i < currentLineLimit) {
+      const ch = body[i] ?? ""
+
+      if (ch === "`") {
+        let tickCount = 1
+        while (body[i + tickCount] === "`") {
+          tickCount += 1
+        }
+        const closeNeedle = "`".repeat(tickCount)
+        let scan = i + tickCount
+        let foundClose = false
+        while (scan < len) {
+          if (body[scan] === "\n") {
+            if (
+              body[scan + 1] === "\n" ||
+              body.slice(scan + 1, scan + 3) === "\r\n"
+            ) {
+              break
+            }
+          }
+          if (
+            body.startsWith(closeNeedle, scan) &&
+            body[scan + tickCount] !== "`"
+          ) {
+            foundClose = true
+            for (let k = i + tickCount; k < scan + tickCount; k += 1) {
+              if (body[k] === "\n") {
+                line += 1
+              }
+            }
+            i = scan + tickCount
+            break
+          }
+          scan += 1
+        }
+        if (!foundClose) {
+          i += tickCount
+        }
+        continue
+      }
+
+      if (body.startsWith("{/*", i)) {
+        const closeIdx = body.indexOf("*/}", i + 3)
+        if (closeIdx >= 0) {
+          for (let k = i; k < closeIdx + 3; k += 1) {
+            if (body[k] === "\n") {
+              line += 1
+            }
+          }
+          i = closeIdx + 3
+          continue
+        }
+      }
+
+      if (ch === "<") {
+        const slice = body.slice(i)
+        const autolinkMatch =
+          /^<(?:https?:\/\/[^\s>]+|mailto:[^\s>]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>/i.exec(
+            slice,
+          )
+        if (autolinkMatch) {
+          i += autolinkMatch[0].length
+          continue
+        }
+
+        if (slice.startsWith("<>") || slice.startsWith("</>")) {
+          errors.push(
+            `${options.filePath}:${line}: Disallowed JSX fragment "<>" / "</>"; only the 5 self-closing allowlisted tags are permitted`,
+          )
+          i += slice.startsWith("</>") ? 3 : 2
+          continue
+        }
+
+        const closeMatch = /^<\/([A-Za-z_][A-Za-z0-9_.-]*)\s*>/.exec(slice)
+        if (closeMatch) {
+          const closeTag = closeMatch[1] ?? ""
+          errors.push(
+            `${options.filePath}:${line}: Closing tag "</${closeTag}>" is forbidden; JSX wrappers and wrapped prose are disallowed`,
+          )
+          i += closeMatch[0].length
+          continue
+        }
+
+        const openMatch = /^<([A-Za-z_][A-Za-z0-9_.-]*)(?=[\s/>])/.exec(slice)
+        if (openMatch) {
+          const tagName = openMatch[1] ?? ""
+          const tagLine = line
+          const attrStart = i + 1 + tagName.length
+          const tagEnd = findTagEndIndex(body, attrStart, line)
+          if (!tagEnd.closed) {
+            errors.push(
+              `${options.filePath}:${tagLine}: Unclosed JSX/HTML tag "<${tagName}>"`,
+            )
+            i = len
+            break
+          }
+
+          const rawInner = body.slice(attrStart, tagEnd.endIdx)
+          const trimmedInner = rawInner.trimEnd()
+          const isSelfClosing = trimmedInner.endsWith("/")
+          const rawAttrs = isSelfClosing ? trimmedInner.slice(0, -1) : rawInner
+
+          if (tagName.toLowerCase() === "h1") {
+            errors.push(
+              `${options.filePath}:${tagLine}: Body <h1> tag is forbidden; frontmatter.title is the sole <h1>`,
+            )
+          } else if (!ALLOWLISTED_MDX_TAGS.has(tagName)) {
+            errors.push(
+              `${options.filePath}:${tagLine}: Disallowed JSX/HTML tag "<${tagName}>"; only ${[...ALLOWLISTED_MDX_TAGS].join(", ")} are allowed`,
+            )
+          } else {
+            if (!isSelfClosing) {
+              errors.push(
+                `${options.filePath}:${tagLine}: Tag "<${tagName}>" must be self-closing (/>) with zero wrapped prose`,
+              )
+            }
+            errors.push(
+              ...validateAllowlistedTagAttributes(
+                tagName,
+                rawAttrs,
+                tagLine,
+                options,
+              ),
+            )
+          }
+
+          line = tagEnd.endLine
+          i = tagEnd.endIdx + 1
+          if (i > currentLineLimit) {
+            prevLineWasSetextCandidate = false
+            if (body[i] === "\r" && body[i + 1] === "\n") {
+              i += 2
+              line += 1
+            } else if (body[i] === "\n") {
+              i += 1
+              line += 1
+            }
+            break
+          }
+          continue
+        }
+      }
+
+      i += 1
+    }
+
+    if (i === currentLineLimit && lineEnd >= 0) {
+      i = lineEnd + 1
+      line += 1
+    }
+  }
+
+  return errors
+}
+
+function validateMdxDocument(options: MdxValidationOptions): string[] {
+  const { filePath, content, kind, publicUiSlugs } = options
+  const errors: string[] = []
+
+  const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)
+  if (!fmMatch) {
+    return [
+      `${filePath}: Missing YAML frontmatter block delimited by leading "---"`,
+    ]
+  }
+
+  const rawYaml = fmMatch[1] ?? ""
+  const { data, errors: yamlErrors } = parseYamlFrontmatter(rawYaml)
+  for (const err of yamlErrors) {
+    errors.push(`${filePath}: ${err}`)
+  }
+
+  for (const key of Object.keys(data)) {
+    if (FORBIDDEN_REGISTRY_METADATA_KEYS.has(key)) {
+      errors.push(
+        `${filePath}: Frontmatter key "${key}" duplicates registry.json metadata and is forbidden`,
+      )
+    } else if (!ALLOWED_MDX_FRONTMATTER_KEYS.has(key)) {
+      errors.push(`${filePath}: Unknown frontmatter key "${key}"`)
+    }
+  }
+
+  if (typeof data.title !== "string" || data.title.trim().length === 0) {
+    errors.push(`${filePath}: Frontmatter requires non-empty string "title"`)
+  }
+
+  if (
+    typeof data.description !== "string" ||
+    data.description.trim().length === 0
+  ) {
+    errors.push(
+      `${filePath}: Frontmatter requires non-empty string "description"`,
+    )
+  } else {
+    const desc = data.description.trim()
+    if (desc.length > 160) {
+      errors.push(
+        `${filePath}: Frontmatter "description" exceeds 160 chars (${desc.length})`,
+      )
+    }
+    if (
+      /\[[^\]]+\]\([^)]+\)/.test(desc) ||
+      /<[A-Za-z]/.test(desc) ||
+      /^#\s/.test(desc)
+    ) {
+      errors.push(
+        `${filePath}: Frontmatter "description" must be plain text without markdown links or HTML`,
+      )
+    }
+  }
+
+  const fileSlug = path.basename(filePath, ".mdx")
+  let componentSlug: string | null = null
+  if (kind === "component") {
+    if (
+      typeof data.component !== "string" ||
+      data.component.trim().length === 0
+    ) {
+      errors.push(
+        `${filePath}: Component MDX requires frontmatter "component" slug`,
+      )
+    } else {
+      componentSlug = data.component.trim()
+      if (!publicUiSlugs.has(componentSlug)) {
+        errors.push(
+          `${filePath}: Frontmatter "component" "${componentSlug}" is not a public UI registry slug`,
+        )
+      } else if (componentSlug !== fileSlug) {
+        errors.push(
+          `${filePath}: Frontmatter "component" "${componentSlug}" does not match filename slug "${fileSlug}"`,
+        )
+      }
+    }
+  } else if (data.component !== undefined) {
+    if (
+      typeof data.component !== "string" ||
+      !publicUiSlugs.has(data.component.trim())
+    ) {
+      errors.push(
+        `${filePath}: Optional frontmatter "component" must be a valid public UI slug`,
+      )
+    } else {
+      componentSlug = data.component.trim()
+    }
+  }
+
+  const validateRelatedList = (rawRelated: unknown) => {
+    if (
+      !Array.isArray(rawRelated) ||
+      rawRelated.some((item) => typeof item !== "string" || item.trim() === "")
+    ) {
+      errors.push(
+        `${filePath}: Frontmatter "related" must be an array of 2-5 unique public UI slugs`,
+      )
+      return
+    }
+    const slugs = rawRelated.map((item) => String(item).trim())
+    if (slugs.length < 2 || slugs.length > 5) {
+      errors.push(
+        `${filePath}: Frontmatter "related" must contain 2-5 slugs (got ${slugs.length})`,
+      )
+    }
+    const seen = new Set<string>()
+    for (const relSlug of slugs) {
+      if (!publicUiSlugs.has(relSlug)) {
+        errors.push(
+          `${filePath}: Frontmatter "related" includes unknown public UI slug "${relSlug}"`,
+        )
+      }
+      if (
+        (componentSlug !== null && relSlug === componentSlug) ||
+        (kind === "component" && relSlug === fileSlug)
+      ) {
+        errors.push(
+          `${filePath}: Frontmatter "related" must not reference self ("${relSlug}")`,
+        )
+      }
+      if (seen.has(relSlug)) {
+        errors.push(
+          `${filePath}: Frontmatter "related" contains duplicate slug "${relSlug}"`,
+        )
+      }
+      seen.add(relSlug)
+    }
+  }
+
+  if (kind === "component") {
+    validateRelatedList(data.related)
+  } else if (data.related !== undefined) {
+    validateRelatedList(data.related)
+  }
+
+  if (data.playground !== undefined) {
+    if (
+      typeof data.playground !== "string" ||
+      !PLAYGROUND_ROUTE_RE.test(data.playground.trim())
+    ) {
+      errors.push(
+        `${filePath}: Frontmatter "playground" must match ^/playgrounds/[a-z0-9-]+$`,
+      )
+    }
+  }
+
+  if (data.status !== undefined) {
+    if (
+      typeof data.status !== "string" ||
+      !VALID_MDX_STATUSES.has(data.status.trim())
+    ) {
+      errors.push(
+        `${filePath}: Frontmatter "status" must be one of stable, new, beta, experimental`,
+      )
+    }
+  }
+
+  const fmLineCount = fmMatch[0].split(/\r?\n/).length - 1
+  const body = content.slice(fmMatch[0].length)
+  errors.push(...validateMdxBody(body, fmLineCount + 1, options))
+
+  return errors
+}
+
+function collectStrictMdxComponentDocs(docsComponentsDir: string): {
+  readonly slugs: string[]
+  readonly errors: string[]
+} {
+  const slugs: string[] = []
+  const errors: string[] = []
+  if (!fs.existsSync(docsComponentsDir)) {
+    return {
+      slugs,
+      errors: [`Missing directory: ${docsComponentsDir}`],
+    }
+  }
+
+  const entries = fs
+    .readdirSync(docsComponentsDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .sort((a, b) => a.name.localeCompare(b.name, "en"))
+
+  for (const entry of entries) {
+    if (entry.name.endsWith(".mdx")) {
+      slugs.push(entry.name.slice(0, -".mdx".length))
+    } else if (entry.name.endsWith(".md")) {
+      errors.push(
+        `Legacy .md component documentation is forbidden (strict .mdx-only required): ${entry.name}`,
+      )
+    }
+  }
+
+  return { slugs, errors }
+}
+
+function validateSiteMdxTree(
+  rootDir: string,
+  publicUiSlugs: ReadonlySet<string>,
+  demoSlugs: ReadonlySet<string>,
+): string[] {
+  const collections: ReadonlyArray<{
+    readonly dir: string
+    readonly kind: MdxDocKind
+  }> = [
+    { dir: path.join(rootDir, "docs", "components"), kind: "component" },
+    { dir: path.join(rootDir, "docs", "guides"), kind: "guide" },
+    { dir: path.join(rootDir, "docs", "packages"), kind: "package" },
+  ]
+
+  const errors: string[] = []
+  for (const collection of collections) {
+    if (!fs.existsSync(collection.dir)) {
+      continue
+    }
+    const mdxFiles = walkFiles(collection.dir)
+      .filter((filePath) => filePath.endsWith(".mdx"))
+      .sort((a, b) => a.localeCompare(b, "en"))
+
+    for (const filePath of mdxFiles) {
+      const content = fs.readFileSync(filePath, "utf8")
+      errors.push(
+        ...validateMdxDocument({
+          filePath: path.relative(rootDir, filePath).split(path.sep).join("/"),
+          content,
+          kind: collection.kind,
+          publicUiSlugs,
+          demoSlugs,
+        }),
+      )
+    }
+  }
+  return errors
+}
+
 describe("Registry documentation & metadata coverage", () => {
   it("validates complete metadata across every assembled registry item", () => {
     const registry = assembleRegistryObject()
@@ -328,7 +1187,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("keeps docs/components, public/llms.txt, README.md, demos, and dev/App.tsx bidirectionally aligned with the assembled catalog", () => {
+  it("keeps docs/components (.mdx-only 30/30), public/llms.txt, README.md, demos, and the 30-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
     const totalCount = registry.items.length
     expect(totalCount).toBeGreaterThan(0)
@@ -419,24 +1278,44 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Bidirectional docs/components/*.md check (every public UI has a doc, zero orphan docs)
+    // Strict docs/components/*.mdx check (30 === 30, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
-    const docNames = fs
-      .readdirSync(docsComponentsDir)
-      .filter((entry) => entry.endsWith(".md"))
-      .map((entry) => entry.slice(0, -".md".length))
-      .sort((a, b) => a.localeCompare(b, "en"))
+    const { slugs: docSlugs, errors: componentDocErrors } =
+      collectStrictMdxComponentDocs(docsComponentsDir)
+    expect(componentDocErrors).toEqual([])
+    expect(docSlugs).toHaveLength(30)
+    expect(publicUiNames).toHaveLength(30)
+
+    const docNames = [...docSlugs].sort((a, b) => a.localeCompare(b, "en"))
     expect(docNames).toEqual(publicUiNames)
 
     for (const name of publicUiNames) {
-      const docRelPath = `docs/components/${name}.md`
-      expect(llmsContent, `public/llms.txt missing ${docRelPath}`).toContain(
-        docRelPath,
+      const docRelPath = `docs/components/${name}.mdx`
+      const docBoundaryRe = new RegExp(`${escapeRegExp(docRelPath)}(?![a-z])`)
+      expect(llmsContent, `public/llms.txt missing ${docRelPath}`).toMatch(
+        docBoundaryRe,
       )
-      expect(readmeContent, `README.md missing ${docRelPath}`).toContain(
-        docRelPath,
+      expect(readmeContent, `README.md missing ${docRelPath}`).toMatch(
+        docBoundaryRe,
       )
     }
+
+    expect(
+      llmsContent,
+      "public/llms.txt must reference .mdx component docs exclusively",
+    ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
+    expect(
+      readmeContent,
+      "README.md must reference .mdx component docs exclusively",
+    ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
+
+    // Single-pass MDX schema validation across all existing docs/{components,guides,packages}/**/*.mdx
+    const mdxErrors = validateSiteMdxTree(
+      ROOT_DIR,
+      new Set(publicUiNames),
+      new Set(demoNames),
+    )
+    expect(mdxErrors).toEqual([])
 
     // Every public registry:hook is indexed in README.md
     for (const hookName of publicHookNames) {
@@ -452,14 +1331,20 @@ describe("Registry documentation & metadata coverage", () => {
         .sort((a, b) => a.localeCompare(b, "en")),
     )
 
-    // dev/App.tsx (and its local showcase modules) mounts every *-demo
-    const importedDemos = collectDevAppImportedDemos(
-      path.join(ROOT_DIR, "dev", "App.tsx"),
+    // Root 30-demo smoke fixture mounts every *-demo
+    const importedDemos = collectSmokeFixtureImportedDemos(
+      path.join(
+        ROOT_DIR,
+        "tests",
+        "components",
+        "foundation",
+        "showcase-smoke.test.tsx",
+      ),
     )
     for (const demoName of demoNames) {
       expect(
         importedDemos.has(demoName),
-        `dev/App.tsx missing import for demo "${demoName}"`,
+        `showcase-smoke.test.tsx missing import for demo "${demoName}"`,
       ).toBe(true)
     }
 
@@ -482,16 +1367,30 @@ describe("Registry documentation & metadata coverage", () => {
     ).toContain(latestAdrRelPath)
   })
 
-  it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos and shared showcase modules in dev/App.tsx", () => {
+  it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos, pure playgrounds, and the root smoke fixture", () => {
     const examplesDir = path.join(ROOT_DIR, "registry", "base", "examples")
-    const devDir = path.join(ROOT_DIR, "dev")
+    const playgroundsDir = path.join(
+      ROOT_DIR,
+      "apps",
+      "docs",
+      "src",
+      "playgrounds",
+    )
+    const smokeFixturePath = path.join(
+      ROOT_DIR,
+      "tests",
+      "components",
+      "foundation",
+      "showcase-smoke.test.tsx",
+    )
     const scannedFiles = [
       ...walkFiles(examplesDir).filter((filePath) => /\.tsx?$/.test(filePath)),
-      ...walkFiles(devDir).filter(
+      ...walkFiles(playgroundsDir).filter(
         (filePath) =>
           /\.tsx?$/.test(filePath) &&
           !path.basename(filePath).startsWith("navbar-playground"),
       ),
+      smokeFixturePath,
     ]
 
     const sources = scannedFiles.map((filePath) => ({
@@ -499,31 +1398,49 @@ describe("Registry documentation & metadata coverage", () => {
       src: fs.readFileSync(filePath, "utf8"),
     }))
     const scannedRelSet = new Set(sources.map((entry) => entry.rel))
-    expect(scannedRelSet.has("dev/App.tsx")).toBe(true)
-    expect(scannedRelSet.has("dev/faceted-filter-showcase.tsx")).toBe(true)
-    expect(scannedRelSet.has("dev/time-pickers-playground.tsx")).toBe(true)
-    expect(scannedRelSet.has("dev/time-pickers-playground-time.tsx")).toBe(true)
-    expect(scannedRelSet.has("dev/time-pickers-playground-datetime.tsx")).toBe(
-      true,
-    )
-    expect(scannedRelSet.has("dev/navbar-playground.tsx")).toBe(false)
+    expect(
+      scannedRelSet.has("tests/components/foundation/showcase-smoke.test.tsx"),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/faceted-filter-showcase.tsx",
+      ),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/time-pickers-playground.tsx",
+      ),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
+      ),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/time-pickers-playground-datetime.tsx",
+      ),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has("apps/docs/src/playgrounds/navbar-playground.tsx"),
+    ).toBe(false)
 
     const collisions = collectLandmarkCollisions(sources)
 
     expect(
       collisions,
-      `Duplicate landmark role+aria-label across demos and dev/App.tsx showcase causes axe landmark-unique failure: ${collisions.join("; ")}`,
+      `Duplicate landmark role+aria-label across demos, playgrounds, and showcase smoke fixture causes axe landmark-unique failure: ${collisions.join("; ")}`,
     ).toEqual([])
   })
 
-  it("catches duplicate landmark labels across dev/ showcase and examples while allowing distinct roles", () => {
+  it("catches duplicate landmark labels across relocated playgrounds and examples while allowing distinct roles", () => {
     const collisions = collectLandmarkCollisions([
       {
-        rel: "dev/App.tsx",
+        rel: "tests/components/foundation/showcase-smoke.test.tsx",
         src: `export function App() { return <nav aria-label={"Workspace" as const} /> }`,
       },
       {
-        rel: "dev/faceted-filter-showcase.tsx",
+        rel: "apps/docs/src/playgrounds/faceted-filter-showcase.tsx",
         src: `export function S() { return (<><section aria-label="Workspace" /><div role={"navigation" satisfies string} aria-label="Workspace" /></>) }`,
       },
       {
@@ -533,7 +1450,7 @@ describe("Registry documentation & metadata coverage", () => {
     ])
 
     expect(collisions).toEqual([
-      '"navigation:workspace" at dev/App.tsx:1, dev/faceted-filter-showcase.tsx:1',
+      '"navigation:workspace" at tests/components/foundation/showcase-smoke.test.tsx:1, apps/docs/src/playgrounds/faceted-filter-showcase.tsx:1',
       '"complementary:filters" at registry/base/examples/navigation/sample-demo.tsx:1, registry/base/examples/navigation/sample-demo.tsx:1',
     ])
   })
@@ -637,5 +1554,382 @@ describe("Registry documentation & metadata coverage", () => {
     expect(
       violations.every((entry) => entry.startsWith("sample.test.tsx:")),
     ).toBe(true)
+  })
+})
+
+describe("Shared llms catalog renderer & registry:sync integration", () => {
+  it("renders extension-aware .md/.mdx links, optional SITE_URL pointer, and reusable catalog appendix deterministically", () => {
+    const registry = assembleRegistryObject()
+    const glossaryTerms = parseGlossaryTerms(
+      fs.readFileSync(path.join(ROOT_DIR, "GLOSSARY.md"), "utf8"),
+    )
+    const adrDir = path.join(ROOT_DIR, "docs", "adr")
+    const adrs = fs
+      .readdirSync(adrDir)
+      .filter((entry) => entry.endsWith(".md"))
+      .sort((a, b) => a.localeCompare(b, "en"))
+      .map((fileName) => ({
+        fileName,
+        title: extractAdrTitle(
+          fs.readFileSync(path.join(adrDir, fileName), "utf8"),
+          fileName,
+        ),
+      }))
+
+    const mixedExtensions = new Map<string, ".md" | ".mdx">([
+      ["responsive-dialog", ".mdx"],
+      ["navbar", ".mdx"],
+      ["responsive-sheet", ".md"],
+    ])
+
+    const withoutSiteUrl = renderRootLlmsTxt({
+      registry,
+      componentDocExtensions: mixedExtensions,
+      glossaryTerms,
+      adrs,
+    })
+    expect(withoutSiteUrl).toContain("docs/components/responsive-dialog.mdx")
+    expect(withoutSiteUrl).toContain("docs/components/navbar.mdx")
+    expect(withoutSiteUrl).toContain("docs/components/responsive-sheet.md")
+    expect(withoutSiteUrl).not.toContain(
+      "docs/components/responsive-dialog.md)",
+    )
+    expect(withoutSiteUrl).not.toContain("/llms.txt)")
+
+    const withSiteUrl = renderRootLlmsTxt({
+      registry,
+      componentDocExtensions: mixedExtensions,
+      glossaryTerms,
+      adrs,
+      siteUrl: "https://shadcn-extended.dev/",
+    })
+    expect(withSiteUrl).toContain("https://shadcn-extended.dev/llms.txt")
+
+    const appendix = renderLlmsCatalogAppendix({
+      registry,
+      glossaryTerms,
+      adrs,
+    })
+    expect(appendix).toContain(`${registry.items.length} Registry Items`)
+    expect(appendix).toContain("30 Public UI Components")
+    expect(appendix).toContain("7 Public Hooks")
+    expect(appendix).toContain("30 Runnable Demos")
+    expect(appendix).toContain("DST Disambiguation")
+    expect(appendix).toContain("docs/adr/0015-")
+  })
+
+  it("rejects duplicate .md and .mdx files for the same component slug in discoverComponentDocExtensions", () => {
+    withTempDir("shadcn-extended-llms-dup-", (tmpDir) => {
+      fs.writeFileSync(path.join(tmpDir, "responsive-dialog.md"), "# MD\n")
+      fs.writeFileSync(path.join(tmpDir, "responsive-dialog.mdx"), "---\n---\n")
+
+      expect(() => discoverComponentDocExtensions(tmpDir)).toThrow(
+        /responsive-dialog/,
+      )
+    })
+  })
+
+  it("syncs custom output llms.txt deterministically using the provided single assembled registry", () => {
+    withTempDir("shadcn-extended-llms-sync-", (tmpDir) => {
+      const registry = assembleRegistryObject()
+      const targetPath = path.join(tmpDir, "llms.txt")
+
+      const first = syncRootLlmsTxt(registry, {
+        outputPath: targetPath,
+        siteUrl: "https://docs.example.com",
+      })
+      expect(first.changed).toBe(true)
+      expect(fs.readFileSync(targetPath, "utf8")).toContain(
+        "https://docs.example.com/llms.txt",
+      )
+
+      const second = syncRootLlmsTxt(registry, {
+        outputPath: targetPath,
+        siteUrl: "https://docs.example.com",
+      })
+      expect(second.changed).toBe(false)
+      expect(second.content).toBe(first.content)
+    })
+  })
+})
+
+describe("Strict .mdx-only component docs parity and single-pass MDX schema validator", () => {
+  const publicUiSlugs = new Set([
+    "responsive-dialog",
+    "responsive-alert-dialog",
+    "responsive-sheet",
+    "responsive-popover",
+    "navbar",
+  ])
+  const demoSlugs = new Set([
+    "responsive-dialog-demo",
+    "responsive-sheet-demo",
+    "navbar-demo",
+  ])
+
+  const VALID_COMPONENT_MDX = `---
+title: Responsive Dialog
+description: 3-way responsive dialog adapting across Dialog, Drawer, and Sheet by Breakpoint.
+component: responsive-dialog
+related:
+  - responsive-alert-dialog
+  - responsive-sheet
+  - responsive-popover
+playground: /playgrounds/navbar
+status: new
+---
+
+<ComponentPreview name="responsive-dialog-demo" />
+
+## Installation
+
+<InstallTabs name="responsive-dialog" />
+
+## Usage
+
+\`\`\`tsx
+# Comment inside code block is allowed
+export function Example() {
+  return <ResponsiveDialog><Button>Open</Button></ResponsiveDialog>
+}
+\`\`\`
+
+Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-ui.com> are allowed.
+
+## API Reference
+
+<auto-type-table
+  path="registry/base/ui/overlays/responsive-dialog.tsx"
+  name="ResponsiveDialogProps"
+/>
+
+## Source
+
+<ComponentSource name="responsive-dialog" />
+
+## Related
+
+<RelatedComponents />
+`
+
+  it("accepts a valid component MDX with all 5 self-closing allowlisted tags and reads each .mdx file once", () => {
+    expect(
+      validateMdxDocument({
+        filePath: "docs/components/responsive-dialog.mdx",
+        content: VALID_COMPONENT_MDX,
+        kind: "component",
+        publicUiSlugs,
+        demoSlugs,
+      }),
+    ).toEqual([])
+
+    withTempDir("shadcn-extended-mdx-single-read-", (tmpRoot) => {
+      const compDir = path.join(tmpRoot, "docs", "components")
+      const guidesDir = path.join(tmpRoot, "docs", "guides")
+      fs.mkdirSync(compDir, { recursive: true })
+      fs.mkdirSync(guidesDir, { recursive: true })
+      fs.writeFileSync(
+        path.join(compDir, "responsive-dialog.mdx"),
+        VALID_COMPONENT_MDX,
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(compDir, "responsive-sheet.mdx"),
+        VALID_COMPONENT_MDX.replaceAll("responsive-dialog", "responsive-sheet")
+          .replace("Responsive Dialog", "Responsive Sheet")
+          .replace("- responsive-sheet", "- responsive-dialog"),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(guidesDir, "getting-started.mdx"),
+        `---
+title: Getting Started
+description: Install and configure shadcn-extended in a Base UI project.
+---
+
+## Install
+
+<InstallTabs package="@shadcn-extended/time" />
+
+<RelatedComponents names={["responsive-dialog", "responsive-sheet"]} />
+`,
+        "utf8",
+      )
+
+      const { slugs, errors: dirErrors } =
+        collectStrictMdxComponentDocs(compDir)
+      expect(dirErrors).toEqual([])
+      expect(slugs).toEqual(["responsive-dialog", "responsive-sheet"])
+
+      const readSpy = vi.spyOn(fs, "readFileSync")
+      try {
+        const treeErrors = validateSiteMdxTree(
+          tmpRoot,
+          publicUiSlugs,
+          demoSlugs,
+        )
+        expect(treeErrors).toEqual([])
+        const mdxReads = readSpy.mock.calls.filter(([filePath]) =>
+          String(filePath).endsWith(".mdx"),
+        )
+        expect(mdxReads).toHaveLength(3)
+      } finally {
+        readSpy.mockRestore()
+      }
+    })
+  })
+
+  it("rejects any .md component docs (standalone or alongside .mdx)", () => {
+    withTempDir("shadcn-extended-mdx-only-check-", (tmpDir) => {
+      fs.writeFileSync(path.join(tmpDir, "responsive-dialog.md"), "# MD\n")
+      fs.writeFileSync(
+        path.join(tmpDir, "responsive-dialog.mdx"),
+        VALID_COMPONENT_MDX,
+      )
+      fs.writeFileSync(path.join(tmpDir, "responsive-sheet.md"), "# Legacy\n")
+      const { slugs, errors } = collectStrictMdxComponentDocs(tmpDir)
+      expect(slugs).toEqual(["responsive-dialog"])
+      expect(errors).toHaveLength(2)
+      expect(errors[0]).toMatch(/\.md component documentation is forbidden/i)
+      expect(errors[0]).toContain("responsive-dialog.md")
+      expect(errors[1]).toContain("responsive-sheet.md")
+    })
+  })
+
+  it("rejects invalid frontmatter, self/duplicate/out-of-range related slugs, and duplicated registry.json metadata", () => {
+    const missingFrontmatter = validateMdxDocument({
+      filePath: "docs/components/responsive-dialog.mdx",
+      content: "## Overview\n",
+      kind: "component",
+      publicUiSlugs,
+      demoSlugs,
+    })
+    expect(missingFrontmatter[0]).toMatch(/frontmatter/i)
+
+    const badSchema = validateMdxDocument({
+      filePath: "docs/components/responsive-dialog.mdx",
+      content: `---
+title: ""
+description: "[link](https://example.com) ${"x".repeat(160)}"
+component: responsive-sheet
+related:
+  - responsive-dialog
+  - responsive-alert-dialog
+  - responsive-alert-dialog
+  - unknown-slug
+playground: /not-a-playground
+status: deprecated
+categories:
+  - overlay
+tier: "1"
+adaptation: breakpoint
+usesInputCapability: "false"
+dependencies:
+  - react
+registryDependencies:
+  - dialog
+files:
+  - foo.tsx
+demoName: responsive-dialog-demo
+---
+
+## Overview
+`,
+      kind: "component",
+      publicUiSlugs,
+      demoSlugs,
+    })
+
+    const joined = badSchema.join("\n")
+    expect(joined).toContain('"title"')
+    expect(joined).toContain("exceeds 160 chars")
+    expect(joined).toContain("plain text")
+    expect(joined).toContain("does not match filename slug")
+    expect(joined).toContain("must not reference self")
+    expect(joined).toContain("duplicate slug")
+    expect(joined).toContain("unknown public UI slug")
+    expect(joined).toContain("playground")
+    expect(joined).toContain("status")
+    for (const forbiddenKey of FORBIDDEN_REGISTRY_METADATA_KEYS) {
+      expect(joined).toContain(`"${forbiddenKey}"`)
+    }
+  })
+
+  it("rejects body # Title (ATX, Setext, and HTML <h1>) while permitting ## headings", () => {
+    const atxErrors = validateMdxDocument({
+      filePath: "docs/components/responsive-dialog.mdx",
+      content: VALID_COMPONENT_MDX.replace(
+        "## Installation",
+        "# Responsive Dialog",
+      ),
+      kind: "component",
+      publicUiSlugs,
+      demoSlugs,
+    })
+    expect(atxErrors.some((msg) => /ATX "# Title"/i.test(msg))).toBe(true)
+
+    const setextErrors = validateMdxDocument({
+      filePath: "docs/components/responsive-dialog.mdx",
+      content: VALID_COMPONENT_MDX.replace(
+        "## Installation",
+        "Responsive Dialog\n=================",
+      ),
+      kind: "component",
+      publicUiSlugs,
+      demoSlugs,
+    })
+    expect(setextErrors.some((msg) => /Setext <h1>/i.test(msg))).toBe(true)
+
+    const htmlH1Errors = validateMdxDocument({
+      filePath: "docs/components/responsive-dialog.mdx",
+      content: `${VALID_COMPONENT_MDX}\n<h1 className="x">Heading</h1>\n`,
+      kind: "component",
+      publicUiSlugs,
+      demoSlugs,
+    })
+    expect(htmlH1Errors.some((msg) => /<h1>/i.test(msg))).toBe(true)
+  })
+
+  it("rejects disallowed JSX/HTML tags, non-self-closing allowlisted tags, wrapped prose, and invalid tag props", () => {
+    const badJsxErrors = validateMdxDocument({
+      filePath: "docs/components/responsive-dialog.mdx",
+      content: `---
+title: Responsive Dialog
+description: 3-way responsive dialog adapting across Dialog, Drawer, and Sheet by Breakpoint.
+component: responsive-dialog
+related:
+  - responsive-alert-dialog
+  - responsive-sheet
+---
+
+<Callout title="Note" />
+
+<div>Wrapped prose inside HTML</div>
+
+<ComponentPreview name="responsive-dialog-demo">
+  Wrapped prose inside allowlisted tag
+</ComponentPreview>
+
+<InstallTabs name="responsive-dialog" package="foo" />
+
+<RelatedComponents names={["responsive-sheet"]} />
+`,
+      kind: "component",
+      publicUiSlugs,
+      demoSlugs,
+    })
+
+    const joined = badJsxErrors.join("\n")
+    expect(joined).toContain('Disallowed JSX/HTML tag "<Callout>"')
+    expect(joined).toContain('Disallowed JSX/HTML tag "<div>"')
+    expect(joined).toContain('Closing tag "</div>" is forbidden')
+    expect(joined).toContain('Tag "<ComponentPreview>" must be self-closing')
+    expect(joined).toContain('Closing tag "</ComponentPreview>" is forbidden')
+    expect(joined).toContain(
+      '<InstallTabs /> requires non-empty "name" XOR "package"',
+    )
+    expect(joined).toContain(
+      "<RelatedComponents /> must be zero-arg on component docs",
+    )
   })
 })

@@ -33,3 +33,13 @@ npm-debug.log*
 # generated registry build output
 public/r/
 
+# docs site build & generated artifacts
+apps/docs/build/
+apps/docs/.react-router/
+apps/docs/.source/
+apps/docs/.cache/
+apps/docs/src/.generated/
+apps/docs/public/r/
+apps/docs/public/registry.json
+apps/docs/.wrangler/
+

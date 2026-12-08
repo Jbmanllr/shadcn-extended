@@ -1,0 +1,482 @@
+import { createRequire } from "node:module"
+import type { Browser, BrowserContext, Locator, Page } from "playwright"
+import { expect } from "vitest"
+
+const require = createRequire(import.meta.url)
+const AXE_SCRIPT_PATH = require.resolve("axe-core")
+
+export function getE2eBaseUrl(): string {
+  const baseUrl = process.env.E2E_BASE_URL?.trim()
+  if (!baseUrl) {
+    throw new Error(
+      "Missing E2E_BASE_URL. Run via apps/docs/scripts/run-wrangler-e2e.mjs or run-dev-e2e.mjs.",
+    )
+  }
+  return baseUrl.replace(/\/+$/, "")
+}
+
+export interface MonitoredPageSession {
+  readonly context: BrowserContext
+  readonly page: Page
+  readonly consoleErrors: string[]
+  readonly consoleWarnings: string[]
+  readonly pageErrors: string[]
+  readonly serverErrors: string[]
+  assertZeroErrors: (label?: string) => void
+  clearErrors: () => void
+  close: () => Promise<void>
+}
+
+export async function createMonitoredPage(
+  browser: Browser,
+  options: {
+    readonly viewport?: { readonly width: number; readonly height: number }
+    readonly grantClipboard?: boolean
+  } = {},
+): Promise<MonitoredPageSession> {
+  const context = await browser.newContext({
+    viewport: options.viewport ?? { width: 1440, height: 900 },
+    ...(options.grantClipboard
+      ? { permissions: ["clipboard-read", "clipboard-write"] }
+      : {}),
+  })
+  const page = await context.newPage()
+  const consoleErrors: string[] = []
+  const consoleWarnings: string[] = []
+  const pageErrors: string[] = []
+  const serverErrors: string[] = []
+
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      consoleErrors.push(msg.text())
+    } else if (msg.type() === "warning") {
+      consoleWarnings.push(msg.text())
+    }
+  })
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message)
+  })
+  page.on("response", (response) => {
+    if (response.status() >= 500) {
+      serverErrors.push(`${response.status()} ${response.url()}`)
+    }
+  })
+
+  return {
+    context,
+    page,
+    consoleErrors,
+    consoleWarnings,
+    pageErrors,
+    serverErrors,
+    assertZeroErrors(label = "page") {
+      expect(pageErrors, `${label} uncaught pageerrors`).toEqual([])
+      expect(consoleErrors, `${label} console errors`).toEqual([])
+      expect(serverErrors, `${label} HTTP 5xx responses`).toEqual([])
+    },
+    clearErrors() {
+      consoleErrors.length = 0
+      consoleWarnings.length = 0
+      pageErrors.length = 0
+      serverErrors.length = 0
+    },
+    async close() {
+      await context.close()
+    },
+  }
+}
+
+interface AxeViolationSummary {
+  readonly id: string
+  readonly impact: string | null | undefined
+  readonly description: string
+  readonly nodes: readonly string[]
+}
+
+export async function runAxeAudit(
+  page: Page,
+  options: {
+    readonly label?: string
+    readonly includeRules?: readonly string[]
+  } = {},
+): Promise<void> {
+  await page.addScriptTag({ path: AXE_SCRIPT_PATH })
+  const violations = await page.evaluate(async (ruleIds) => {
+    const axe = (
+      window as unknown as {
+        axe: {
+          run: (
+            context: Document,
+            opts?: Record<string, unknown>,
+          ) => Promise<{
+            violations: Array<{
+              id: string
+              impact?: string | null
+              description: string
+              nodes: Array<{ target: string[] }>
+            }>
+          }>
+        }
+      }
+    ).axe
+
+    const runOptions =
+      Array.isArray(ruleIds) && ruleIds.length > 0
+        ? { runOnly: { type: "rule", values: ruleIds } }
+        : {}
+
+    const results = await axe.run(document, runOptions)
+    return results.violations.map((v) => ({
+      id: v.id,
+      impact: v.impact,
+      description: v.description,
+      nodes: v.nodes.map((n) => n.target.join(" > ")),
+    }))
+  }, options.includeRules ?? null)
+
+  expect(
+    violations as AxeViolationSummary[],
+    `axe-core violations on ${options.label ?? page.url()}`,
+  ).toEqual([])
+}
+
+export async function getModShortcutKey(page: Page): Promise<string> {
+  const isApple = await page.evaluate(() =>
+    /mac|iphone|ipad|ipod/i.test(navigator.platform),
+  )
+  return isApple ? "Meta+k" : "Control+k"
+}
+
+export async function waitForPreviewReady(previewRoot: Locator): Promise<void> {
+  const iframe = previewRoot.locator(
+    'iframe[data-slot="component-preview-iframe"]',
+  )
+  await iframe.waitFor({ state: "visible", timeout: 15_000 })
+  const telemetry = previewRoot.locator('[data-slot="preview-telemetry"]')
+  await expect
+    .poll(async () => (await telemetry.textContent()) ?? "", {
+      timeout: 15_000,
+    })
+    .not.toContain("connecting")
+}
+
+export async function measureClsDuringAction(
+  page: Page,
+  action: () => Promise<void>,
+): Promise<number> {
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __e2eClsTotal?: number
+      __e2eClsObserver?: PerformanceObserver
+    }
+    w.__e2eClsTotal = 0
+    w.__e2eClsObserver?.disconnect()
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const shift = entry as PerformanceEntry & {
+          value?: number
+          hadRecentInput?: boolean
+        }
+        if (!shift.hadRecentInput && typeof shift.value === "number") {
+          w.__e2eClsTotal = (w.__e2eClsTotal ?? 0) + shift.value
+        }
+      }
+    })
+    observer.observe({ type: "layout-shift", buffered: false })
+    w.__e2eClsObserver = observer
+  })
+
+  await action()
+
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const w = window as unknown as {
+              __e2eClsTotal?: number
+              __e2eClsObserver?: PerformanceObserver
+            }
+            w.__e2eClsObserver?.disconnect()
+            resolve(w.__e2eClsTotal ?? 0)
+          })
+        })
+      }),
+  )
+}
+
+export async function assertRootCssTokens(
+  page: Page,
+  label = "page",
+): Promise<void> {
+  const tokens = await page.evaluate(() => {
+    const styles = getComputedStyle(document.documentElement)
+    return {
+      spacing: styles.getPropertyValue("--spacing").trim(),
+      textSm: styles.getPropertyValue("--text-sm").trim(),
+      radiusSm: styles.getPropertyValue("--radius-sm").trim(),
+      radiusMd: styles.getPropertyValue("--radius-md").trim(),
+      radiusXl: styles.getPropertyValue("--radius-xl").trim(),
+      radius4xl: styles.getPropertyValue("--radius-4xl").trim(),
+    }
+  })
+  expect(tokens.spacing, `${label} --spacing token`).toMatch(/^0?\.25rem$/)
+  expect(tokens.textSm, `${label} --text-sm token`).toMatch(/^0?\.875rem$/)
+  expect(tokens.radiusSm, `${label} --radius-sm token`).not.toBe("")
+  expect(tokens.radiusMd, `${label} --radius-md token`).not.toBe("")
+  expect(tokens.radiusXl, `${label} --radius-xl token`).not.toBe("")
+  expect(tokens.radius4xl, `${label} --radius-4xl token`).not.toBe("")
+}
+
+export async function assertFaviconServed(
+  page: Page,
+  baseUrl: string,
+): Promise<void> {
+  const iconHref = await page
+    .locator('head link[rel="icon"]')
+    .first()
+    .getAttribute("href")
+  expect(iconHref).toBe("/favicon.svg")
+  const res = await page.request.get(`${baseUrl}/favicon.svg`)
+  expect(res.status()).toBe(200)
+  expect(res.headers()["content-type"]).toContain("image/svg+xml")
+}
+
+export async function assertNavbarGeometry(
+  page: Page,
+  options: { readonly desktop: boolean; readonly label?: string },
+): Promise<void> {
+  const label = options.label ?? page.url()
+  const metrics = await page.evaluate(() => {
+    const overflowX =
+      document.documentElement.scrollWidth - window.innerWidth > 0
+    const content = document.querySelector<HTMLElement>(
+      '[data-slot="navbar-content"]',
+    )
+    const contentRect = content?.getBoundingClientRect()
+    const navList = document.querySelector<HTMLElement>(
+      '[data-slot="navbar-list"]',
+    )
+    const navListGap = navList
+      ? parseFloat(getComputedStyle(navList).columnGap || "0") ||
+        parseFloat(getComputedStyle(navList).gap || "0")
+      : 0
+
+    const links = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-slot="navbar-link"]'),
+    )
+      .map((el) => {
+        const r = el.getBoundingClientRect()
+        const cs = getComputedStyle(el)
+        return {
+          text: (el.textContent ?? "").trim(),
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          width: r.width,
+          height: r.height,
+          paddingLeft: parseFloat(cs.paddingLeft || "0"),
+          paddingRight: parseFloat(cs.paddingRight || "0"),
+        }
+      })
+      .filter((item) => item.width > 0 && item.height > 0)
+
+    const controls = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '[data-slot="navbar-content"] [data-slot="site-search-trigger"], [data-slot="navbar-content"] [role="radiogroup"][aria-label="Theme"], [data-slot="navbar-content"] [aria-label="Design style"], [data-slot="navbar-content"] [data-slot="navbar-link"], [data-slot="navbar-content"] [data-slot="mobile-nav-trigger"]',
+      ),
+    )
+      .map((el) => {
+        const r = el.getBoundingClientRect()
+        return {
+          name:
+            el.getAttribute("data-slot") ||
+            el.getAttribute("aria-label") ||
+            el.tagName,
+          top: r.top,
+          bottom: r.bottom,
+          width: r.width,
+          height: r.height,
+        }
+      })
+      .filter((item) => item.width > 0 && item.height > 0)
+
+    return {
+      overflowX,
+      contentHeight: contentRect?.height ?? 0,
+      contentTop: contentRect?.top ?? 0,
+      contentBottom: contentRect?.bottom ?? 0,
+      navListGap,
+      links,
+      controls,
+    }
+  })
+
+  expect(metrics.overflowX, `${label} horizontal overflow`).toBe(false)
+  expect(
+    metrics.contentHeight,
+    `${label} [data-slot="navbar-content"] height`,
+  ).toBeGreaterThanOrEqual(52)
+
+  for (const ctrl of metrics.controls) {
+    const topClearance = ctrl.top - metrics.contentTop
+    const bottomClearance = metrics.contentBottom - ctrl.bottom
+    expect(
+      topClearance,
+      `${label} ${ctrl.name} top breathing room`,
+    ).toBeGreaterThanOrEqual(6)
+    expect(
+      bottomClearance,
+      `${label} ${ctrl.name} bottom breathing room`,
+    ).toBeGreaterThanOrEqual(6)
+  }
+
+  if (options.desktop) {
+    expect(
+      metrics.navListGap,
+      `${label} [data-slot="navbar-list"] gap`,
+    ).toBeGreaterThan(0)
+    expect(
+      metrics.links.length,
+      `${label} visible navbar links`,
+    ).toBeGreaterThanOrEqual(4)
+    for (const link of metrics.links) {
+      expect(
+        link.height,
+        `${label} link "${link.text}" height`,
+      ).toBeGreaterThanOrEqual(32)
+      expect(
+        link.paddingLeft,
+        `${label} link "${link.text}" paddingLeft`,
+      ).toBeGreaterThan(0)
+      expect(
+        link.paddingRight,
+        `${label} link "${link.text}" paddingRight`,
+      ).toBeGreaterThan(0)
+    }
+    for (let i = 1; i < metrics.links.length; i += 1) {
+      const prev = metrics.links[i - 1]!
+      const next = metrics.links[i]!
+      expect(
+        next.left - prev.right,
+        `${label} gap between "${prev.text}" and "${next.text}"`,
+      ).toBeGreaterThanOrEqual(2)
+    }
+  }
+}
+
+export async function assertDocsLayoutGeometry(
+  page: Page,
+  options: { readonly desktop: boolean; readonly label?: string },
+): Promise<void> {
+  const label = options.label ?? page.url()
+  const metrics = await page.evaluate(() => {
+    const overflowX =
+      document.documentElement.scrollWidth - window.innerWidth > 0
+    const ndPage = document.querySelector<HTMLElement>("#nd-page")
+    const ndPageRect = ndPage?.getBoundingClientRect()
+    const ndToc = document.querySelector<HTMLElement>("#nd-toc")
+    const ndTocRect = ndToc?.getBoundingClientRect()
+    const ndTocStyle = ndToc ? getComputedStyle(ndToc) : null
+
+    const h1Rect = document
+      .querySelector<HTMLElement>("#nd-page h1")
+      ?.getBoundingClientRect()
+    const badgesRect = document
+      .querySelector<HTMLElement>('[data-slot="docs-component-badges"]')
+      ?.getBoundingClientRect()
+    const handoffBtn =
+      document.querySelector<HTMLElement>('[data-slot="ai-handoff-trigger"]') ??
+      document.querySelector<HTMLElement>('[data-slot="ai-handoff-menu"]')
+    const handoffRect = handoffBtn?.getBoundingClientRect()
+
+    const tocText = ndToc?.textContent ?? ""
+    const bodyHasObjectObject = (document.body.innerText ?? "").includes(
+      "[object Object]",
+    )
+
+    const nestedSidebarLink = document.querySelector<HTMLElement>(
+      '#nd-sidebar a[href^="/docs/components/"], #nd-sidebar a[href^="/docs/guides/"]',
+    )
+    const sidebarPaddingStart = nestedSidebarLink
+      ? parseFloat(
+          getComputedStyle(nestedSidebarLink).paddingInlineStart || "0",
+        )
+      : 0
+
+    const rectsOverlap = (
+      a: DOMRect | undefined,
+      b: DOMRect | undefined,
+    ): boolean => {
+      if (!a || !b || a.width === 0 || b.width === 0) return false
+      return !(
+        a.right <= b.left + 1 ||
+        b.right <= a.left + 1 ||
+        a.bottom <= b.top + 1 ||
+        b.bottom <= a.top + 1
+      )
+    }
+
+    return {
+      overflowX,
+      ndPageWidth: ndPageRect?.width ?? 0,
+      ndPageRight: ndPageRect?.right ?? 0,
+      ndTocLeft: ndTocRect?.left ?? 0,
+      ndTocWidth: ndTocRect?.width ?? 0,
+      ndTocDisplay: ndTocStyle?.display ?? "none",
+      tocHasObjectObject: tocText.includes("[object Object]"),
+      bodyHasObjectObject,
+      sidebarPaddingStart,
+      overlapTitleBadges: rectsOverlap(h1Rect, badgesRect),
+      overlapTitleHandoff: rectsOverlap(h1Rect, handoffRect),
+      overlapBadgesHandoff: rectsOverlap(badgesRect, handoffRect),
+      overlapPageToc:
+        ndTocStyle?.display !== "none" && rectsOverlap(ndPageRect, ndTocRect),
+    }
+  })
+
+  expect(metrics.overflowX, `${label} horizontal overflow`).toBe(false)
+  expect(
+    metrics.tocHasObjectObject,
+    `${label} TOC contains [object Object]`,
+  ).toBe(false)
+  expect(
+    metrics.bodyHasObjectObject,
+    `${label} body contains [object Object]`,
+  ).toBe(false)
+  expect(metrics.overlapTitleBadges, `${label} title/badges overlap`).toBe(
+    false,
+  )
+  expect(metrics.overlapTitleHandoff, `${label} title/handoff overlap`).toBe(
+    false,
+  )
+  expect(metrics.overlapBadgesHandoff, `${label} badges/handoff overlap`).toBe(
+    false,
+  )
+
+  if (options.desktop) {
+    expect(
+      metrics.ndPageWidth,
+      `${label} desktop #nd-page width`,
+    ).toBeGreaterThanOrEqual(600)
+    expect(
+      metrics.overlapPageToc,
+      `${label} desktop #nd-page / #nd-toc overlap`,
+    ).toBe(false)
+    expect(
+      metrics.ndTocLeft,
+      `${label} desktop #nd-toc starts after #nd-page`,
+    ).toBeGreaterThanOrEqual(metrics.ndPageRight - 2)
+    expect(
+      metrics.sidebarPaddingStart,
+      `${label} sidebar nested item paddingInlineStart`,
+    ).toBeGreaterThanOrEqual(12)
+  } else {
+    expect(
+      metrics.ndPageWidth,
+      `${label} mobile #nd-page width`,
+    ).toBeGreaterThanOrEqual(320)
+    expect(metrics.ndTocDisplay, `${label} mobile #nd-toc hidden`).toBe("none")
+  }
+}

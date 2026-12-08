@@ -1,0 +1,451 @@
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { afterEach, describe, expect, it } from "vitest"
+
+import { auditStaticBuild } from "../../scripts/audit-static-build.mjs"
+
+const tempDirs: string[] = []
+
+function makeTempDir(prefix = "docs-audit-test-"): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+function buildMinimalValidPng(
+  width = 1200,
+  height = 630,
+  extraBytes = 0,
+): Uint8Array {
+  const header = new Uint8Array(24 + extraBytes)
+  // PNG signature
+  header.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+  // IHDR chunk length = 13
+  const view = new DataView(header.buffer)
+  view.setUint32(8, 13, false)
+  header.set([0x49, 0x48, 0x44, 0x52], 12) // "IHDR"
+  view.setUint32(16, width, false)
+  view.setUint32(20, height, false)
+  return header
+}
+
+const VALID_HEADERS = `/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/r/*
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, HEAD, OPTIONS
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/r/registry.json
+  ! Cache-Control
+  Cache-Control: public, max-age=60, stale-while-revalidate=3600
+
+/registry.json
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, HEAD, OPTIONS
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: public, max-age=60, stale-while-revalidate=3600
+
+/llms.txt
+  Access-Control-Allow-Origin: *
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/llms-full.txt
+  Access-Control-Allow-Origin: *
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/docs/*.md
+  Access-Control-Allow-Origin: *
+  Content-Type: text/markdown; charset=utf-8
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/api/search.json
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/og/*
+  Content-Type: image/png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/robots.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/preview/*
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+`
+
+function buildHtmlDocument(options: {
+  readonly title: string
+  readonly robots: string
+  readonly canonical?: string | undefined
+  readonly ogImage?: string | undefined
+  readonly markdownAlternate?: string | undefined
+  readonly jsonLdTypes?: readonly string[] | undefined
+  readonly htmlAttrs?: string | undefined
+}): string {
+  const tags = [
+    `<title>${options.title}</title>`,
+    `<meta name="robots" content="${options.robots}">`,
+  ]
+  if (options.canonical) {
+    tags.push(`<link rel="canonical" href="${options.canonical}">`)
+  }
+  if (options.markdownAlternate) {
+    tags.push(
+      `<link rel="alternate" type="text/markdown" href="${options.markdownAlternate}">`,
+    )
+  }
+  if (options.ogImage) {
+    tags.push(`<meta property="og:image" content="${options.ogImage}">`)
+    tags.push(`<meta property="og:image:width" content="1200">`)
+    tags.push(`<meta property="og:image:height" content="630">`)
+  }
+  for (const type of options.jsonLdTypes ?? []) {
+    tags.push(
+      `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": type })}</script>`,
+    )
+  }
+  const attrs = options.htmlAttrs ? ` ${options.htmlAttrs}` : ""
+  return `<!doctype html><html lang="en"${attrs}><head>${tags.join("")}</head><body><main><h1>${options.title}</h1></main></body></html>`
+}
+
+function createValidStaticClientFixture(
+  siteUrl = "https://shadcn-extended.dev",
+  siteEnv: "production" | "preview" | "development" = "production",
+): string {
+  const clientDir = makeTempDir("audit-client-")
+  const isProd = siteEnv === "production" && !siteUrl.includes("localhost")
+  const robotsContent = isProd ? "index, follow" : "noindex, nofollow"
+
+  const write = (rel: string, content: string | Uint8Array) => {
+    const abs = path.join(clientDir, rel)
+    fs.mkdirSync(path.dirname(abs), { recursive: true })
+    fs.writeFileSync(abs, content)
+  }
+
+  write("_headers", VALID_HEADERS)
+  write(
+    "robots.txt",
+    isProd
+      ? `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`
+      : "User-agent: *\nDisallow: /\n",
+  )
+
+  const registryJson = JSON.stringify({
+    name: "shadcn-extended",
+    homepage: siteUrl,
+    items: [
+      {
+        name: "responsive-dialog",
+        type: "registry:ui",
+        registryDependencies: [
+          "dialog",
+          `${siteUrl}/r/responsive-overlay.json`,
+        ],
+      },
+    ],
+  })
+  write("registry.json", registryJson)
+  write("r/registry.json", registryJson)
+  write(
+    "r/responsive-dialog.json",
+    JSON.stringify({
+      name: "responsive-dialog",
+      registryDependencies: [`${siteUrl}/r/responsive-overlay.json`],
+    }),
+  )
+
+  write("api/search.json", JSON.stringify({ indexes: [] }))
+  write(
+    "llms.txt",
+    "# shadcn-extended\n\n- [Responsive Dialog](/docs/components/responsive-dialog.md)\n",
+  )
+  write(
+    "llms-full.txt",
+    '# Responsive Dialog\n\n```tsx\n<ComponentPreview name="responsive-dialog-demo" />\n```\n',
+  )
+  write("docs.md", "# Documentation\n")
+  write(
+    "docs/components/responsive-dialog.md",
+    "# Responsive Dialog\n\nUsage docs.\n",
+  )
+
+  const png = buildMinimalValidPng()
+  write("og/index.png", png)
+  write("og/components.png", png)
+  write("og/docs.png", png)
+  write("og/docs/components/responsive-dialog.png", png)
+  write("og/playgrounds.png", png)
+  write("og/playgrounds/navbar.png", png)
+
+  write(
+    "index.html",
+    buildHtmlDocument({
+      title: "shadcn-extended",
+      robots: robotsContent,
+      canonical: `${siteUrl}/`,
+      ogImage: `${siteUrl}/og/index.png`,
+      jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
+    }),
+  )
+  write(
+    "components/index.html",
+    buildHtmlDocument({
+      title: "Components",
+      robots: robotsContent,
+      canonical: `${siteUrl}/components`,
+      ogImage: `${siteUrl}/og/components.png`,
+      jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+    }),
+  )
+  write(
+    "docs/index.html",
+    buildHtmlDocument({
+      title: "Documentation",
+      robots: robotsContent,
+      canonical: `${siteUrl}/docs`,
+      markdownAlternate: `${siteUrl}/docs.md`,
+      ogImage: `${siteUrl}/og/docs.png`,
+      jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+    }),
+  )
+  write(
+    "docs/components/responsive-dialog/index.html",
+    buildHtmlDocument({
+      title: "Responsive Dialog",
+      robots: robotsContent,
+      canonical: `${siteUrl}/docs/components/responsive-dialog`,
+      markdownAlternate: `${siteUrl}/docs/components/responsive-dialog.md`,
+      ogImage: `${siteUrl}/og/docs/components/responsive-dialog.png`,
+      jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+    }),
+  )
+  write(
+    "playgrounds/index.html",
+    buildHtmlDocument({
+      title: "Playgrounds",
+      robots: robotsContent,
+      canonical: `${siteUrl}/playgrounds`,
+      ogImage: `${siteUrl}/og/playgrounds.png`,
+      jsonLdTypes: ["WebApplication", "BreadcrumbList"],
+    }),
+  )
+  write(
+    "playgrounds/navbar/index.html",
+    buildHtmlDocument({
+      title: "Navbar Playground",
+      robots: robotsContent,
+      canonical: `${siteUrl}/playgrounds/navbar`,
+      ogImage: `${siteUrl}/og/playgrounds/navbar.png`,
+      jsonLdTypes: ["WebApplication", "BreadcrumbList"],
+    }),
+  )
+  write(
+    "preview/responsive-dialog-demo/index.html",
+    buildHtmlDocument({
+      title: "Responsive Dialog Preview",
+      robots: "noindex, nofollow",
+    }),
+  )
+  write(
+    "404.html",
+    buildHtmlDocument({
+      title: "404 — Page not found",
+      robots: "noindex, nofollow",
+      htmlAttrs: 'data-static-404="true"',
+    }),
+  )
+
+  const sitemapUrls = [
+    `${siteUrl}/`,
+    `${siteUrl}/components`,
+    `${siteUrl}/docs`,
+    `${siteUrl}/docs/components/responsive-dialog`,
+    `${siteUrl}/playgrounds`,
+    `${siteUrl}/playgrounds/navbar`,
+  ]
+  write(
+    "sitemap.xml",
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls
+      .map((u) => `  <url>\n    <loc>${u}</loc>\n  </url>`)
+      .join("\n")}\n</urlset>\n`,
+  )
+
+  return clientDir
+}
+
+describe("audit-static-build", () => {
+  it("passes cleanly on a compliant static build/client fixture and normalizes SITE_URL query/hash/path to origin", () => {
+    const clientDir = createValidStaticClientFixture()
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
+      },
+    })
+
+    expect(result.errors).toEqual([])
+    expect(result.ok).toBe(true)
+    expect(result.stats.ogCount).toBe(6)
+    expect(result.stats.sitemapUrls).toBe(6)
+  })
+
+  it("rejects .md.data / .png.data sidecars, leftover 404/ dir, and __spa-fallback.html", () => {
+    const clientDir = createValidStaticClientFixture()
+    fs.writeFileSync(path.join(clientDir, "docs.md.data"), "sidecar")
+    fs.writeFileSync(path.join(clientDir, "og", "index.png.data"), "sidecar")
+    fs.mkdirSync(path.join(clientDir, "404"), { recursive: true })
+    fs.writeFileSync(path.join(clientDir, "404", "index.html"), "stray")
+    fs.writeFileSync(path.join(clientDir, "__spa-fallback.html"), "spa")
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev",
+      },
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.errors.some((e) => e.includes("docs.md.data"))).toBe(true)
+    expect(result.errors.some((e) => e.includes("index.png.data"))).toBe(true)
+    expect(result.errors.some((e) => e.includes("404/"))).toBe(true)
+    expect(result.errors.some((e) => e.includes("__spa-fallback.html"))).toBe(
+      true,
+    )
+  })
+
+  it("rejects /registry.json mismatch and GitHub leaks in /r/*.json", () => {
+    const clientDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(clientDir, "registry.json"),
+      '{"different":true}',
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "r", "responsive-dialog.json"),
+      JSON.stringify({
+        name: "responsive-dialog",
+        registryDependencies: ["Jbmanllr/shadcn-extended/responsive-overlay"],
+      }),
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev",
+      },
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.errors.some((e) => e.includes("byte-identical"))).toBe(true)
+    expect(
+      result.errors.some((e) => e.includes("Jbmanllr/shadcn-extended/")),
+    ).toBe(true)
+  })
+
+  it("rejects unexpanded MDX tags outside fenced/inline code in .md and /llms-full.txt", () => {
+    const clientDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(clientDir, "docs", "components", "responsive-dialog.md"),
+      '# Responsive Dialog\n\n<ComponentPreview name="responsive-dialog-demo" />\n',
+    )
+    fs.appendFileSync(
+      path.join(clientDir, "llms-full.txt"),
+      '\n<auto-type-table path="foo.ts" name="Bar" />\n',
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev",
+      },
+    })
+
+    expect(result.ok).toBe(false)
+    expect(
+      result.errors.some(
+        (e) =>
+          e.includes("responsive-dialog.md") && e.includes("ComponentPreview"),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) => e.includes("llms-full.txt") && e.includes("auto-type-table"),
+      ),
+    ).toBe(true)
+  })
+
+  it("rejects sitemap mismatch, oversized OG PNGs, preview canonical leaks, robots mismatch, and invalid _headers", () => {
+    const clientDir = createValidStaticClientFixture()
+    // Break sitemap parity
+    fs.writeFileSync(
+      path.join(clientDir, "sitemap.xml"),
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://shadcn-extended.dev/</loc></url></urlset>',
+    )
+    // Oversize OG image (> 100 KiB)
+    fs.writeFileSync(
+      path.join(clientDir, "og", "index.png"),
+      buildMinimalValidPng(1200, 630, 110 * 1024),
+    )
+    // Preview canonical leak
+    fs.writeFileSync(
+      path.join(clientDir, "preview", "responsive-dialog-demo", "index.html"),
+      buildHtmlDocument({
+        title: "Preview",
+        robots: "index, follow",
+        canonical: "https://shadcn-extended.dev/preview/responsive-dialog-demo",
+      }),
+    )
+    // Bad robots.txt
+    fs.writeFileSync(
+      path.join(clientDir, "robots.txt"),
+      "User-agent: *\nDisallow: /\n",
+    )
+    // Missing ! Cache-Control in _headers
+    fs.writeFileSync(
+      path.join(clientDir, "_headers"),
+      "/assets/*\n  Cache-Control: public\n",
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev",
+      },
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.errors.some((e) => e.includes("sitemap.xml"))).toBe(true)
+    expect(result.errors.some((e) => e.includes("100 KiB"))).toBe(true)
+    expect(
+      result.errors.some((e) => e.includes("preview/responsive-dialog-demo")),
+    ).toBe(true)
+    expect(result.errors.some((e) => e.includes("robots.txt"))).toBe(true)
+    expect(result.errors.some((e) => e.includes("_headers"))).toBe(true)
+  })
+})

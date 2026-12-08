@@ -55,6 +55,7 @@ const warnedExternalTimeInput = new Set<string>()
 // Public Domain Types, Draft Model, DST & Form-Value Helpers
 // ---------------------------------------------------------------------------
 
+/** Explicit fold choice (`"earlier"` or `"later"`) during an ambiguous fall-back DST transition. */
 export type AmbiguousOccurrence = "earlier" | "later"
 
 export interface DateTimeDraft {
@@ -65,6 +66,7 @@ export interface DateTimeDraft {
   readonly rejectedNonexistent?: boolean | undefined
 }
 
+/** Public snapshot of the active **Partial Selection** or resolved date-time draft. */
 export interface DateTimeSelectionDraft {
   readonly ymd: WallDateParts | null
   readonly wallTime: TimeParts | null
@@ -73,19 +75,23 @@ export interface DateTimeSelectionDraft {
   readonly isPartial: boolean
 }
 
+/** Resolution status emitted by **DST Disambiguation** for the selected calendar date and **Wall Time**. */
 export type DateTimeDstStatus =
   "unique" | "ambiguous" | "shifted" | "rejected-nonexistent"
 
+/** Active DST transition diagnostics and fold candidate instants for the selected date-time. */
 export interface DateTimeDstState {
   readonly status: DateTimeDstStatus
   readonly ambiguousCandidates?: readonly [Date, Date] | undefined
 }
 
+/** Form serialization format (`"iso-utc"`, `"iso-offset"`, or custom formatter) for `<DateTimePicker>`. */
 export type DateTimeFormValueFormat =
   | "iso-utc"
   | "iso-offset"
   | ((value: Date, ctx: { readonly timeZone?: string | undefined }) => string)
 
+/** Localizable labels, tab titles, DST notices, and validation errors for date-time pickers. */
 export interface DateTimePickerLabels extends TimePickerLabels {
   readonly calendar?: string | undefined
   readonly dateTab?: string | undefined

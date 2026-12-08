@@ -361,9 +361,13 @@ const TimeColumnOption = memo(function TimeColumnOption({
   )
 })
 
+/** Props for a single scrollable column inside a `Columns` **Time View**. */
 export interface TimePickerColumnBaseProps extends ComponentProps<"div"> {
+  /** Column segment kind (`"hour"`, `"minute"`, `"second"`, or `"period"`). */
   readonly type: TimeColumnKind
+  /** Optional custom column heading overriding `labels[type]`. */
   readonly label?: ReactNode | undefined
+  /** Class name applied to the scrollable `listbox` element. */
   readonly listClassName?: string | undefined
 }
 
@@ -903,6 +907,7 @@ export function TimePickerColumnBase({
   )
 }
 
+/** Props for the `Columns` **Time View** container. */
 export type TimePickerColumnsBaseProps = ComponentProps<"div">
 
 export function TimePickerColumnsBase({
@@ -1071,13 +1076,17 @@ function resolveSteppedWallTime(
 // Input View (`TimePickerInputBase`)
 // ---------------------------------------------------------------------------
 
+/** Props for the `Input` **Time View** supporting tolerant localized parsing and arrow stepping. */
 export interface TimePickerInputBaseProps extends Omit<
   ComponentProps<"input">,
   "type" | "value" | "defaultValue" | "name" | "onChange" | "ref"
 > {
   readonly ref?: Ref<HTMLInputElement> | undefined
+  /** Class name applied to the outer `InputGroup` wrapper. */
   readonly containerClassName?: string | undefined
+  /** Custom trailing overlay trigger element inside the input group, or `null` to omit. */
   readonly trigger?: ReactNode | null | undefined
+  /** Optional native `change` event listener invoked before internal edit state updates. */
   readonly onChange?:
     ((event: ChangeEvent<HTMLInputElement>) => void) | undefined
 }

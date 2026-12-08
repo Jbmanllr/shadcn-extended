@@ -790,9 +790,14 @@ function TopLevelNavigationMenuDrilldown<
   )
 }
 
+/** Props for `<ResponsiveNavigationMenuDrilldown>`. */
+export type ResponsiveNavigationMenuDrilldownProps<
+  TBreakpoint extends string = Breakpoint,
+> = ResponsiveNavigationMenuProps<TBreakpoint>
+
 export function ResponsiveNavigationMenuDrilldown<
   TBreakpoint extends string = Breakpoint,
->(props: ResponsiveNavigationMenuProps<TBreakpoint>) {
+>(props: ResponsiveNavigationMenuDrilldownProps<TBreakpoint>) {
   const parentStatic = use(ResponsiveNavigationMenuStaticContext)
   const parentState = use(ResponsiveNavigationMenuStateContext)
   const isNestedInAccordion =

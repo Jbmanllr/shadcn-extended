@@ -1,0 +1,652 @@
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import vm from "node:vm"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import {
+  DOCS_DIR,
+  ROOT_DIR,
+  SUPPORTED_STYLES,
+  transformUpstreamStyleCss,
+  verifySyncedStyles,
+} from "../../scripts/sync-styles.mjs"
+import { buildAntiFoucBootScript } from "../../src/lib/boot-script"
+import {
+  applySidebarVariantToDocument,
+  applyStyleAttributesToDocument,
+  normalizeSidebarVariant,
+  normalizeStyleName,
+  normalizeThemePreference,
+  prefetchStyle,
+  resolveDocsScope,
+  resolveInitialPreferences,
+  SIDEBAR_VARIANT_STORAGE_KEY,
+  STYLE_STORAGE_KEY,
+  swapStyleSheet,
+  syncActiveQueryParams,
+  THEME_STORAGE_KEY,
+} from "../../src/lib/style-preference"
+
+const tempDirs: string[] = []
+
+function makeTempDir(prefix = "docs-style-unit-"): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+interface MockElement {
+  tagName: string
+  rel: string
+  as: string
+  href: string
+  sheet: Record<string, unknown> | null
+  attributes: Map<string, string>
+  listeners: Map<string, Set<() => void>>
+  classSet: Set<string>
+  styleProps: Map<string, string>
+  colorScheme: string
+  onload: (() => void) | null
+  children: MockElement[]
+  parent: MockElement | null
+  setAttribute(name: string, value: string): void
+  getAttribute(name: string): string | null
+  hasAttribute(name: string): boolean
+  addEventListener(event: string, cb: () => void): void
+  removeEventListener(event: string, cb: () => void): void
+  dispatchLoad(): void
+  dispatchError(): void
+  appendChild(child: MockElement): MockElement
+  remove(): void
+  querySelector(selector: string): MockElement | null
+  querySelectorAll(selector: string): MockElement[]
+  classList: {
+    add(name: string): void
+    remove(...names: string[]): void
+    contains(name: string): boolean
+  }
+  style: {
+    colorScheme: string
+    setProperty(name: string, value: string): void
+    getPropertyValue(name: string): string
+  }
+}
+
+function createMockDom(pathname = "/") {
+  const allLinks = new Set<MockElement>()
+
+  function createEl(tagName: string): MockElement {
+    const attributes = new Map<string, string>()
+    const listeners = new Map<string, Set<() => void>>()
+    const classSet = new Set<string>()
+    const styleProps = new Map<string, string>()
+
+    const el: MockElement = {
+      tagName: tagName.toUpperCase(),
+      rel: "",
+      as: "",
+      href: "",
+      sheet: null,
+      attributes,
+      listeners,
+      classSet,
+      styleProps,
+      colorScheme: "",
+      onload: null,
+      children: [],
+      parent: null,
+      setAttribute(name, value) {
+        attributes.set(name, value)
+      },
+      getAttribute(name) {
+        return attributes.get(name) ?? null
+      },
+      hasAttribute(name) {
+        return attributes.has(name)
+      },
+      addEventListener(event, cb) {
+        let set = listeners.get(event)
+        if (!set) {
+          set = new Set()
+          listeners.set(event, set)
+        }
+        set.add(cb)
+      },
+      removeEventListener(event, cb) {
+        listeners.get(event)?.delete(cb)
+      },
+      dispatchLoad() {
+        el.sheet = {}
+        el.onload?.()
+        for (const cb of [...(listeners.get("load") ?? [])]) {
+          cb()
+        }
+      },
+      dispatchError() {
+        for (const cb of [...(listeners.get("error") ?? [])]) {
+          cb()
+        }
+      },
+      appendChild(child) {
+        child.parent = el
+        el.children.push(child)
+        if (child.tagName === "LINK") {
+          allLinks.add(child)
+        }
+        return child
+      },
+      remove() {
+        if (el.parent) {
+          el.parent.children = el.parent.children.filter((c) => c !== el)
+          el.parent = null
+        }
+        allLinks.delete(el)
+      },
+      querySelector(selector) {
+        return el.querySelectorAll(selector)[0] ?? null
+      },
+      querySelectorAll(selector) {
+        const attrMatch = /^link\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(selector)
+        if (!attrMatch) {
+          return []
+        }
+        const [, attrName, attrValue] = attrMatch
+        return [...allLinks].filter((link) => {
+          if (!link.hasAttribute(attrName)) {
+            return false
+          }
+          return attrValue === undefined
+            ? true
+            : link.getAttribute(attrName) === attrValue
+        })
+      },
+      classList: {
+        add(name) {
+          classSet.add(name)
+        },
+        remove(...names) {
+          for (const name of names) {
+            classSet.delete(name)
+          }
+        },
+        contains(name) {
+          return classSet.has(name)
+        },
+      },
+      style: {
+        get colorScheme() {
+          return el.colorScheme
+        },
+        set colorScheme(value: string) {
+          el.colorScheme = value
+        },
+        setProperty(name, value) {
+          styleProps.set(name, value)
+        },
+        getPropertyValue(name) {
+          return styleProps.get(name) ?? ""
+        },
+      },
+    }
+
+    return el
+  }
+
+  const head = createEl("head")
+  const documentElement = createEl("html")
+
+  const doc = {
+    head,
+    documentElement,
+    location: { pathname },
+    createElement(tagName: string) {
+      return createEl(tagName)
+    },
+  }
+
+  return {
+    doc: doc as unknown as Document,
+    head,
+    documentElement,
+    getStyleLinks: () =>
+      head.children.filter((el) => el.hasAttribute("data-docs-style-sheet")),
+    getPrefetchLinks: () =>
+      head.children.filter((el) => el.hasAttribute("data-docs-style-prefetch")),
+  }
+}
+
+describe("offline style sync and manifest guard", () => {
+  it("verifies pinned shadcn version, 33-filename parity, SHA-256 checksums, and CSS/TSX invariants offline", () => {
+    const result = verifySyncedStyles({ rootDir: ROOT_DIR, docsDir: DOCS_DIR })
+    expect(result.ok).toBe(true)
+    expect(result.errors).toEqual([])
+    expect(result.primitivesCount).toBe(33)
+    expect(result.stylesCount).toBe(SUPPORTED_STYLES.length)
+    expect(result.checkedFiles).toBe(38)
+  })
+
+  it("detects checksum drift and filename parity mismatch offline", () => {
+    const tempRoot = makeTempDir()
+    const tempStockDir = path.join(tempRoot, "src", "components", "ui")
+    const tempStyledDir = path.join(
+      tempRoot,
+      "apps",
+      "docs",
+      "src",
+      "styled-ui",
+    )
+    const tempStylesDir = path.join(tempRoot, "apps", "docs", "src", "styles")
+
+    fs.mkdirSync(tempStockDir, { recursive: true })
+    fs.mkdirSync(tempStyledDir, { recursive: true })
+    fs.mkdirSync(tempStylesDir, { recursive: true })
+
+    fs.copyFileSync(
+      path.join(ROOT_DIR, "package.json"),
+      path.join(tempRoot, "package.json"),
+    )
+
+    for (const file of fs.readdirSync(
+      path.join(ROOT_DIR, "src", "components", "ui"),
+    )) {
+      if (file.endsWith(".tsx")) {
+        fs.copyFileSync(
+          path.join(ROOT_DIR, "src", "components", "ui", file),
+          path.join(tempStockDir, file),
+        )
+      }
+    }
+
+    for (const file of fs.readdirSync(
+      path.join(DOCS_DIR, "src", "styled-ui"),
+    )) {
+      fs.copyFileSync(
+        path.join(DOCS_DIR, "src", "styled-ui", file),
+        path.join(tempStyledDir, file),
+      )
+    }
+
+    for (const styleName of SUPPORTED_STYLES) {
+      fs.copyFileSync(
+        path.join(DOCS_DIR, "src", "styles", `style-${styleName}.css`),
+        path.join(tempStylesDir, `style-${styleName}.css`),
+      )
+    }
+
+    const tempDocsDir = path.join(tempRoot, "apps", "docs")
+    expect(
+      verifySyncedStyles({ rootDir: tempRoot, docsDir: tempDocsDir }).ok,
+    ).toBe(true)
+
+    // Tamper with one synced file -> checksum mismatch
+    fs.appendFileSync(
+      path.join(tempStyledDir, "button.tsx"),
+      "\n// drift\n",
+      "utf8",
+    )
+    const tamperedResult = verifySyncedStyles({
+      rootDir: tempRoot,
+      docsDir: tempDocsDir,
+    })
+    expect(tamperedResult.ok).toBe(false)
+    expect(tamperedResult.errors.some((e) => e.includes("button.tsx"))).toBe(
+      true,
+    )
+  })
+
+  it("prunes unused .cn-* rules, strips translucent menus, converts close right-* to end-*, and wraps in @layer base", () => {
+    const sampleCss = `
+.style-lyra {
+  .cn-dialog-close {
+    @apply absolute top-2 right-2;
+  }
+  .cn-sheet-close {
+    @apply absolute top-3 right-3;
+  }
+  .cn-menu-translucent {
+    @apply bg-popover/70;
+  }
+  .cn-unused-widget {
+    @apply p-4;
+  }
+}
+`
+    const output = transformUpstreamStyleCss(sampleCss, {
+      styleName: "lyra",
+      usedCnClasses: new Set([
+        "cn-dialog-close",
+        "cn-sheet-close",
+        "cn-menu-translucent",
+      ]),
+    })
+
+    expect(output).toContain('@reference "./theme.css";')
+    expect(output).toContain("@layer base {")
+    expect(output).toContain(".style-lyra {")
+    expect(output).toContain("end-2")
+    expect(output).toContain("end-3")
+    expect(output).not.toContain("right-2")
+    expect(output).not.toContain("right-3")
+    expect(output).not.toContain("cn-menu-translucent")
+    expect(output).not.toContain("cn-unused-widget")
+  })
+
+  it("declares --radius-sm through --radius-4xl runtime tokens in app.css across :root, preview surfaces, and root-scoped routes", () => {
+    const appCss = fs.readFileSync(
+      path.join(DOCS_DIR, "src", "app.css"),
+      "utf8",
+    )
+    const radiusScale = [
+      "--radius-sm: calc(var(--radius) * 0.6);",
+      "--radius-md: calc(var(--radius) * 0.8);",
+      "--radius-lg: var(--radius);",
+      "--radius-xl: calc(var(--radius) * 1.4);",
+      "--radius-2xl: calc(var(--radius) * 1.8);",
+      "--radius-3xl: calc(var(--radius) * 2.2);",
+      "--radius-4xl: calc(var(--radius) * 2.6);",
+    ]
+
+    for (const declaration of radiusScale) {
+      const occurrences = appCss.split(declaration).length - 1
+      expect(
+        occurrences,
+        `expected ${declaration} in :root, .docs-preview-surface, and html[data-docs-scope="root"]`,
+      ).toBe(3)
+    }
+  })
+})
+
+describe("style and theme URL/storage resolution", () => {
+  it("normalizes short and base-* style slugs and theme preferences", () => {
+    expect(normalizeStyleName("nova")).toBe("nova")
+    expect(normalizeStyleName("base-lyra")).toBe("lyra")
+    expect(normalizeStyleName("  BASE-MAIA  ")).toBe("maia")
+    expect(normalizeStyleName("unknown")).toBeNull()
+    expect(normalizeStyleName(null)).toBeNull()
+
+    expect(normalizeThemePreference("DARK")).toBe("dark")
+    expect(normalizeThemePreference("light")).toBe("light")
+    expect(normalizeThemePreference("system")).toBe("system")
+    expect(normalizeThemePreference("midnight")).toBeNull()
+
+    expect(normalizeSidebarVariant("sidebar")).toBe("sidebar")
+    expect(normalizeSidebarVariant("  FLOATING ")).toBe("floating")
+    expect(normalizeSidebarVariant("Inset")).toBe("inset")
+    expect(normalizeSidebarVariant("dock")).toBeNull()
+    expect(normalizeSidebarVariant(null)).toBeNull()
+  })
+
+  it("resolves URL -> localStorage -> default precedence and normalizes active query via history.replaceState", () => {
+    const store = new Map<string, string>([
+      [STYLE_STORAGE_KEY, "vega"],
+      [THEME_STORAGE_KEY, "light"],
+      [SIDEBAR_VARIANT_STORAGE_KEY, "floating"],
+    ])
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+    }
+
+    expect(
+      resolveInitialPreferences({
+        search: "?style=base-lyra&theme=DARK&sidebar=INSET",
+        storage,
+      }),
+    ).toMatchObject({
+      style: "lyra",
+      theme: "dark",
+      sidebarVariant: "inset",
+      styleFromQuery: true,
+      themeFromQuery: true,
+      sidebarVariantFromQuery: true,
+    })
+
+    expect(resolveInitialPreferences({ search: "", storage })).toMatchObject({
+      style: "vega",
+      theme: "light",
+      sidebarVariant: "floating",
+      styleFromQuery: false,
+      themeFromQuery: false,
+      sidebarVariantFromQuery: false,
+    })
+
+    expect(
+      resolveInitialPreferences({ search: "", storage: null }),
+    ).toMatchObject({
+      style: "nova",
+      theme: "system",
+      sidebarVariant: "sidebar",
+    })
+
+    const replaceState = vi.fn()
+    const changed = syncActiveQueryParams({
+      style: "lyra",
+      theme: "dark",
+      sidebarVariant: "inset",
+      location: {
+        pathname: "/docs",
+        search: "?style=base-lyra&theme=DARK&sidebar=FLOATING",
+        hash: "#section",
+      },
+      history: { state: null, replaceState },
+    })
+    expect(changed).toBe(true)
+    expect(replaceState).toHaveBeenCalledWith(
+      null,
+      "",
+      "/docs?style=lyra&theme=dark&sidebar=inset#section",
+    )
+
+    const dom = createMockDom("/docs")
+    applySidebarVariantToDocument("inset", { doc: dom.doc })
+    expect(dom.documentElement.getAttribute("data-sidebar-variant")).toBe(
+      "inset",
+    )
+
+    // /preview/* routes must not rewrite their URL query params
+    const previewReplace = vi.fn()
+    expect(
+      syncActiveQueryParams({
+        style: "lyra",
+        location: { pathname: "/preview/dialog", search: "?style=base-lyra" },
+        history: { state: null, replaceState: previewReplace },
+      }),
+    ).toBe(false)
+    expect(previewReplace).not.toHaveBeenCalled()
+  })
+
+  it("resolves host vs root scope for docs, preview, and playground routes", () => {
+    expect(resolveDocsScope("/")).toBe("host")
+    expect(resolveDocsScope("/docs/components/responsive-dialog")).toBe("host")
+    expect(resolveDocsScope("/components")).toBe("host")
+    expect(resolveDocsScope("/preview/responsive-dialog-demo")).toBe("root")
+    expect(resolveDocsScope("/playgrounds/navbar")).toBe("root")
+  })
+})
+
+describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
+  const urls = {
+    vega: "/assets/style-vega.css",
+    maia: "/assets/style-maia.css",
+    lyra: "/assets/style-lyra.css",
+    mira: "/assets/style-mira.css",
+  }
+
+  it("prefetches lazy stylesheets idempotently and skips eager nova", () => {
+    const dom = createMockDom("/")
+    prefetchStyle("nova", urls, dom.doc)
+    expect(dom.getPrefetchLinks()).toHaveLength(0)
+
+    prefetchStyle("lyra", urls, dom.doc)
+    prefetchStyle("lyra", urls, dom.doc)
+    expect(dom.getPrefetchLinks()).toHaveLength(1)
+    expect(dom.getPrefetchLinks()[0]?.href).toBe("/assets/style-lyra.css")
+  })
+
+  it("waits for onload before removing previous lazy stylesheet and prevents stale race overrides", async () => {
+    const dom = createMockDom("/")
+
+    const p1 = swapStyleSheet("vega", urls, {
+      doc: dom.doc,
+      onBeforeRemovePrevious: () =>
+        applyStyleAttributesToDocument("vega", { doc: dom.doc }),
+    })
+    expect(dom.getStyleLinks()).toHaveLength(1)
+    dom.getStyleLinks()[0]?.dispatchLoad()
+    await p1
+    expect(dom.documentElement.classList.contains("style-vega")).toBe(true)
+
+    // Start switching to maia, then immediately switch to lyra before maia loads
+    const p2 = swapStyleSheet("maia", urls, {
+      doc: dom.doc,
+      onBeforeRemovePrevious: () =>
+        applyStyleAttributesToDocument("maia", { doc: dom.doc }),
+    })
+    const p3 = swapStyleSheet("lyra", urls, {
+      doc: dom.doc,
+      onBeforeRemovePrevious: () =>
+        applyStyleAttributesToDocument("lyra", { doc: dom.doc }),
+    })
+
+    // While maia and lyra are still loading, vega stylesheet remains mounted (zero unstyled flash)
+    expect(
+      dom.getStyleLinks().map((l) => l.getAttribute("data-docs-style-sheet")),
+    ).toEqual(["vega", "maia", "lyra"])
+    expect(dom.documentElement.classList.contains("style-vega")).toBe(true)
+
+    // Maia loads late -> must be discarded without removing vega or switching to maia
+    const maiaLink = dom
+      .getStyleLinks()
+      .find((l) => l.getAttribute("data-docs-style-sheet") === "maia")
+    maiaLink?.dispatchLoad()
+    await p2
+    expect(dom.documentElement.classList.contains("style-maia")).toBe(false)
+
+    // Lyra loads -> applies style-lyra and removes vega
+    const lyraLink = dom
+      .getStyleLinks()
+      .find((l) => l.getAttribute("data-docs-style-sheet") === "lyra")
+    lyraLink?.dispatchLoad()
+    await p3
+
+    expect(
+      dom.getStyleLinks().map((l) => l.getAttribute("data-docs-style-sheet")),
+    ).toEqual(["lyra"])
+    expect(dom.documentElement.classList.contains("style-lyra")).toBe(true)
+    expect(dom.documentElement.classList.contains("style-vega")).toBe(false)
+
+    // Switching back to eager nova removes lazy link cleanly
+    await swapStyleSheet("nova", urls, {
+      doc: dom.doc,
+      onBeforeRemovePrevious: () =>
+        applyStyleAttributesToDocument("nova", { doc: dom.doc }),
+    })
+    expect(dom.getStyleLinks()).toHaveLength(0)
+    expect(dom.documentElement.classList.contains("style-nova")).toBe(true)
+  })
+
+  it("runs inline anti-FOUC boot script before first paint on host and /preview/* routes", () => {
+    const scriptSource = buildAntiFoucBootScript(urls)
+
+    // Case 1: Host page with ?style=base-lyra&theme=dark&sidebar=INSET
+    const hostDom = createMockDom("/docs/components/responsive-dialog")
+    const hostStorage = new Map<string, string>()
+    const hostReplaceState = vi.fn()
+    vm.runInNewContext(scriptSource, {
+      document: hostDom.doc,
+      window: {
+        location: {
+          pathname: "/docs/components/responsive-dialog",
+          search: "?style=base-lyra&theme=dark&sidebar=INSET",
+          hash: "",
+        },
+        history: { state: null, replaceState: hostReplaceState },
+        matchMedia: () => ({ matches: false }),
+      },
+      localStorage: {
+        getItem: (k: string) => hostStorage.get(k) ?? null,
+        setItem: (k: string, v: string) => hostStorage.set(k, v),
+      },
+      URLSearchParams,
+    })
+
+    expect(hostDom.documentElement.classList.contains("dark")).toBe(true)
+    expect(hostDom.documentElement.style.colorScheme).toBe("dark")
+    expect(hostDom.documentElement.classList.contains("style-lyra")).toBe(true)
+    expect(hostDom.documentElement.getAttribute("data-style")).toBe("lyra")
+    expect(hostDom.documentElement.getAttribute("data-sidebar-variant")).toBe(
+      "inset",
+    )
+    expect(hostDom.documentElement.getAttribute("data-docs-scope")).toBe("host")
+    expect(
+      hostDom.documentElement.style.getPropertyValue("--docs-style-radius"),
+    ).toBe("0rem")
+    expect(hostStorage.get(STYLE_STORAGE_KEY)).toBe("lyra")
+    expect(hostStorage.get(THEME_STORAGE_KEY)).toBe("dark")
+    expect(hostStorage.get(SIDEBAR_VARIANT_STORAGE_KEY)).toBe("inset")
+    expect(hostReplaceState).toHaveBeenCalledWith(
+      null,
+      "",
+      "/docs/components/responsive-dialog?style=lyra&theme=dark&sidebar=inset",
+    )
+    expect(
+      hostDom
+        .getStyleLinks()
+        .map((l) => l.getAttribute("data-docs-style-sheet")),
+    ).toEqual(["lyra"])
+
+    // Case 2: /preview/* route with ?style=maia&theme=light&dir=rtl&sidebar=floating must not mutate host localStorage
+    const previewDom = createMockDom("/preview/responsive-dialog-demo")
+    const previewStorage = new Map<string, string>([
+      [STYLE_STORAGE_KEY, "nova"],
+      [THEME_STORAGE_KEY, "dark"],
+      [SIDEBAR_VARIANT_STORAGE_KEY, "sidebar"],
+    ])
+    const previewReplaceState = vi.fn()
+    vm.runInNewContext(scriptSource, {
+      document: previewDom.doc,
+      window: {
+        location: {
+          pathname: "/preview/responsive-dialog-demo",
+          search: "?style=maia&theme=light&dir=rtl&sidebar=floating",
+          hash: "",
+        },
+        history: { state: null, replaceState: previewReplaceState },
+        matchMedia: () => ({ matches: true }),
+      },
+      localStorage: {
+        getItem: (k: string) => previewStorage.get(k) ?? null,
+        setItem: (k: string, v: string) => previewStorage.set(k, v),
+      },
+      URLSearchParams,
+    })
+
+    expect(previewDom.documentElement.classList.contains("light")).toBe(true)
+    expect(previewDom.documentElement.style.colorScheme).toBe("light")
+    expect(previewDom.documentElement.classList.contains("style-maia")).toBe(
+      true,
+    )
+    expect(previewDom.documentElement.getAttribute("data-docs-scope")).toBe(
+      "root",
+    )
+    expect(previewDom.documentElement.getAttribute("dir")).toBe("rtl")
+    expect(previewStorage.get(STYLE_STORAGE_KEY)).toBe("nova")
+    expect(previewStorage.get(THEME_STORAGE_KEY)).toBe("dark")
+    expect(previewStorage.get(SIDEBAR_VARIANT_STORAGE_KEY)).toBe("sidebar")
+    expect(previewReplaceState).not.toHaveBeenCalled()
+    expect(
+      previewDom
+        .getStyleLinks()
+        .map((l) => l.getAttribute("data-docs-style-sheet")),
+    ).toEqual(["maia"])
+  })
+})

@@ -28,16 +28,19 @@ import {
   type TimeGrid,
 } from "./grid.js"
 
+/** Complete **Time Range** with both `from` and `to` canonical 24-hour **Wall Time** strings. */
 export interface CompleteTimeRange {
   readonly from: string
   readonly to: string
 }
 
+/** Nullable **Time Range** state allowing **Partial Selection** (`from` or `to` may be `null`). */
 export type TimeRangeValue = {
   readonly from: TimeValue
   readonly to: TimeValue
 } | null
 
+/** Localizable labels, announcements, and validation errors for **Time Range** pickers. */
 export interface TimeRangePickerLabels extends TimePickerLabels {
   readonly start?: string | undefined
   readonly end?: string | undefined
@@ -51,6 +54,7 @@ export interface TimeRangePickerLabels extends TimePickerLabels {
   readonly inRange?: string | undefined
 }
 
+/** Default English labels and ARIA strings for **Time Range** pickers. */
 export const DEFAULT_TIME_RANGE_PICKER_LABELS: Readonly<
   Required<TimeRangePickerLabels>
 > = Object.freeze({
@@ -67,6 +71,7 @@ export const DEFAULT_TIME_RANGE_PICKER_LABELS: Readonly<
   inRange: "In selected range",
 })
 
+/** Merges partial `TimeRangePickerLabels` overrides with `DEFAULT_TIME_RANGE_PICKER_LABELS`. */
 export function resolveTimeRangePickerLabels(
   overrides?: TimeRangePickerLabels,
 ): Readonly<Required<TimeRangePickerLabels>> {
@@ -99,6 +104,7 @@ export function resolveTimeRangePickerLabels(
   }
 }
 
+/** Formats a non-negative duration in seconds (e.g. `"1 h 30 min"`) according to `granularity`. */
 export function formatDuration(
   durationSeconds: number,
   granularity: TimeGranularity = "minute",
@@ -132,6 +138,7 @@ export function formatDuration(
   return tokens.join(" ")
 }
 
+/** Returns `true` when `from > to`, indicating a **Time Range** crossing midnight. */
 export function isOvernightTimeRange(
   from: TimeValue | TimeParts | undefined,
   to: TimeValue | TimeParts | undefined,
@@ -144,10 +151,13 @@ export function isOvernightTimeRange(
   return timePartsToSeconds(fromParts) > timePartsToSeconds(toParts)
 }
 
+/** Options for `computeTimeRangeDurationSeconds`. */
 export interface ComputeTimeRangeDurationOptions {
+  /** Whether a range with `from > to` is treated as crossing midnight (`+24 h`). */
   readonly allowOvernight?: boolean | undefined
 }
 
+/** Computes elapsed duration in seconds between `from` and `to`, or `null` if invalid or overnight-disallowed. */
 export function computeTimeRangeDurationSeconds(
   from: TimeValue | TimeParts | undefined,
   to: TimeValue | TimeParts | undefined,
@@ -171,11 +181,13 @@ export function computeTimeRangeDurationSeconds(
     : null
 }
 
+/** Result of `shiftTimeBySeconds` including normalized `TimeParts` and signed day rollover offset. */
 export interface ShiftedTime {
   readonly time: TimeParts
   readonly dayOffset: number
 }
 
+/** Shifts `time` by `deltaSeconds` and reports both the wrapped `TimeParts` and integer `dayOffset`. */
 export function shiftTimeBySeconds(
   time: TimeParts,
   deltaSeconds: number,
@@ -188,6 +200,7 @@ export function shiftTimeBySeconds(
   }
 }
 
+/** Returns `true` when shifting `from` by `stickyDurationSeconds` stays inside `grid`'s window. */
 export function isStickyDurationWithinWindow(
   grid: TimeGrid,
   from: TimeValue | TimeParts | undefined,
@@ -203,6 +216,7 @@ export function isStickyDurationWithinWindow(
   return offset + stickyDurationSeconds <= grid.windowLengthSeconds
 }
 
+/** Collapses `{ from: null, to: null }` or `undefined` to `null` for canonical **Time Range** comparison. */
 export function normalizeTimeRangeValue(
   value: TimeRangeValue | undefined,
 ): TimeRangeValue {
@@ -217,6 +231,7 @@ export function normalizeTimeRangeValue(
   return { from, to }
 }
 
+/** Compares two `TimeRangeValue` inputs after canonical normalization. */
 export function areTimeRangesEqual(
   a: TimeRangeValue | undefined,
   b: TimeRangeValue | undefined,
@@ -229,14 +244,18 @@ export function areTimeRangesEqual(
   return normA.from === normB.from && normA.to === normB.to
 }
 
+/** Bound identifier (`"from"` or `"to"`) inside a **Time Range**. */
 export type TimeRangeBound = "from" | "to"
+/** Editing policy governing **Sticky Duration** (`"preserve"`) vs independent end-time selection (`"free"`). */
 export type TimeRangeDurationPolicy = "free" | "preserve"
 
+/** Parsed `TimeParts` pair for an active **Time Range** (or **Partial Selection**). */
 export interface TimeRangeParts {
   readonly from: TimeParts | null
   readonly to: TimeParts | null
 }
 
+/** Normalized validation rules shared across **Time Range** duration, grid derivation, and slot evaluation. */
 export interface TimeRangeValidationRules {
   readonly baseGrid: TimeGrid
   readonly minDurationSeconds: number
@@ -244,15 +263,18 @@ export interface TimeRangeValidationRules {
   readonly effectiveAllowOvernight: boolean
 }
 
+/** Returns `true` when `value` normalizes to `null` (neither bound set). */
 export function isTimeRangeEmpty(value: TimeRangeValue): boolean {
   return normalizeTimeRangeValue(value) === null
 }
 
+/** Returns `true` when `value` is a **Partial Selection** (exactly one of `from` or `to` is populated). */
 export function isTimeRangeHalf(value: TimeRangeValue): boolean {
   const norm = normalizeTimeRangeValue(value)
   return norm !== null && (norm.from === null) !== (norm.to === null)
 }
 
+/** Parses both bounds of a `TimeRangeValue` into `TimeRangeParts`, or `null` when empty. */
 export function parseTimeRangeParts(
   value: TimeRangeValue,
 ): TimeRangeParts | null {
@@ -263,6 +285,7 @@ export function parseTimeRangeParts(
   return { from: parseTimeValue(norm.from), to: parseTimeValue(norm.to) }
 }
 
+/** Computes duration in seconds when `(from, to)` satisfies `rules`; otherwise returns `null`. */
 export function computeValidatedTimeRangeDuration(
   rules: TimeRangeValidationRules,
   from: TimeValue | TimeParts | undefined,
@@ -311,6 +334,7 @@ export function computeValidatedTimeRangeDuration(
   return duration
 }
 
+/** Type guard returning `true` when `range` is complete and satisfies all `rules`. */
 export function isCompleteTimeRangeValid(
   rules: TimeRangeValidationRules,
   range: TimeRangeValue,
@@ -336,6 +360,7 @@ function createAllDisabledGrid(baseGrid: TimeGrid): TimeGrid {
   })
 }
 
+/** Derives the permitted `TimeGrid` for the `to` bound given `fromParts` and `rules`. */
 export function deriveTimeRangeToGrid(
   rules: TimeRangeValidationRules,
   fromParts: TimeParts | null,
@@ -430,6 +455,7 @@ export function deriveTimeRangeToGrid(
   })
 }
 
+/** Returns a memoized predicate checking whether a `from` candidate has zero reachable valid `to` times. */
 export function createMemoizedRangeFromDisabledChecker(
   rules: TimeRangeValidationRules,
 ): (parts: TimeParts, canonical?: string) => boolean {
@@ -450,6 +476,7 @@ export function createMemoizedRangeFromDisabledChecker(
   }
 }
 
+/** Computes the clamped `to` target when shifting `from` under **Sticky Duration** (`durationPolicy="preserve"`). */
 export function computeStickyDurationTarget(
   rules: TimeRangeValidationRules,
   newFromParts: TimeParts,
@@ -497,6 +524,7 @@ export function computeStickyDurationTarget(
     : nearestEnabledTime(targetGrid, shifted.time)
 }
 
+/** Returns `true` when `candidateParts` lies strictly between `fromParts` and `toParts` (including overnight ranges). */
 export function isTimeBetweenRange(
   baseGrid: TimeGrid,
   candidateParts: TimeParts,
@@ -525,6 +553,7 @@ export function isTimeBetweenRange(
   return isOvernight ? cSec > fSec || cSec < tSec : cSec > fSec && cSec < tSec
 }
 
+/** Returns `true` when a `Time Slot` represents the next calendar day (`+1d`) in an overnight range or **Overnight Window**. */
 export function isSlotNextDayForRange(
   baseGrid: TimeGrid,
   candidateParts: TimeParts,
@@ -540,6 +569,7 @@ export function isSlotNextDayForRange(
     : false
 }
 
+/** Outcome of updating a single bound on a **Time Range** (including **Sticky Duration** shifts). */
 export interface BoundRangeTransitionResult {
   readonly nextRange: TimeRangeValue
   readonly nextStickyDurationSeconds: number | null
@@ -547,7 +577,8 @@ export interface BoundRangeTransitionResult {
   readonly clearedToByInvalidation: boolean
 }
 
-export function resolveBoundRangeTransition(params: {
+/** Parameters for `resolveBoundRangeTransition`. */
+export interface ResolveBoundRangeTransitionParams {
   readonly currentRange: TimeRangeValue
   readonly bound: TimeRangeBound
   readonly next: TimeValue
@@ -556,7 +587,12 @@ export function resolveBoundRangeTransition(params: {
   readonly stickyDurationSeconds: number | null
   readonly granularity: TimeGranularity
   readonly source: "overlay" | "external" | "inline"
-}): BoundRangeTransitionResult {
+}
+
+/** Resolves the next **Time Range** and **Sticky Duration** state after editing `from` or `to`. */
+export function resolveBoundRangeTransition(
+  params: ResolveBoundRangeTransitionParams,
+): BoundRangeTransitionResult {
   const {
     currentRange,
     bound,
@@ -665,6 +701,7 @@ export function resolveBoundRangeTransition(params: {
   }
 }
 
+/** Outcome of a two-click **Time Slot** interaction on a unified **Time Range** grid. */
 export interface TwoClickSlotTransitionResult {
   readonly handled: boolean
   readonly nextRange: TimeRangeValue
@@ -672,12 +709,18 @@ export interface TwoClickSlotTransitionResult {
   readonly resetStickyDuration: boolean
 }
 
-export function resolveTwoClickSlotTransition(params: {
+/** Parameters for `resolveTwoClickSlotTransition`. */
+export interface ResolveTwoClickSlotTransitionParams {
   readonly currentRange: TimeRangeValue
   readonly clickedValue: string
   readonly rules: TimeRangeValidationRules
   readonly isRangeDisabled: (parts: TimeParts, canonical?: string) => boolean
-}): TwoClickSlotTransitionResult {
+}
+
+/** Resolves start/end selection transitions when clicking a **Time Slot** in standalone two-click mode. */
+export function resolveTwoClickSlotTransition(
+  params: ResolveTwoClickSlotTransitionParams,
+): TwoClickSlotTransitionResult {
   const { currentRange, clickedValue, rules, isRangeDisabled } = params
   const clickedParts = parseTimeValue(clickedValue)
   if (clickedParts === null || !isTimeEnabled(rules.baseGrid, clickedParts)) {
@@ -789,6 +832,7 @@ export function resolveTwoClickSlotTransition(params: {
   }
 }
 
+/** Precomputed grids and validation rules produced by `createTimeRangeGridSet`. */
 export interface TimeRangeGridSet {
   readonly baseGrid: TimeGrid
   readonly fromGrid: TimeGrid
@@ -799,7 +843,8 @@ export interface TimeRangeGridSet {
   readonly allowOvernight: boolean
 }
 
-export function createTimeRangeGridSet(options: {
+/** Parameters for `createTimeRangeGridSet`. */
+export interface CreateTimeRangeGridSetParams {
   readonly granularity: TimeGranularity
   readonly hourStep?: number | undefined
   readonly minuteStep?: number | undefined
@@ -810,7 +855,12 @@ export function createTimeRangeGridSet(options: {
   readonly minDurationSeconds?: number | undefined
   readonly maxDurationSeconds?: number | undefined
   readonly allowOvernight?: boolean | undefined
-}): TimeRangeGridSet {
+}
+
+/** Creates the base/from `TimeGrid` pair, validation rules, and memoized reachability checker for a **Time Range** picker. */
+export function createTimeRangeGridSet(
+  options: CreateTimeRangeGridSetParams,
+): TimeRangeGridSet {
   const baseGrid = createTimeGrid({
     granularity: options.granularity,
     hourStep: options.hourStep,
@@ -861,16 +911,23 @@ export function createTimeRangeGridSet(options: {
   }
 }
 
+/** Follow-up action emitted when pressing `Enter` in an external range input. */
 export type ExternalRangeEnterAction =
   | { readonly kind: "sync"; readonly from: string; readonly to: string }
   | { readonly kind: "focus-other"; readonly otherBound: TimeRangeBound }
 
-export function resolveExternalRangeEnterAction(params: {
+/** Parameters for `resolveExternalRangeEnterAction`. */
+export interface ResolveExternalRangeEnterActionParams {
   readonly bound: TimeRangeBound
   readonly nextCanonical: TimeValue
   readonly currentRange: TimeRangeValue
   readonly rules: TimeRangeValidationRules
-}): ExternalRangeEnterAction {
+}
+
+/** Determines whether pressing `Enter` in an external range input commits/syncs or focuses the missing bound. */
+export function resolveExternalRangeEnterAction(
+  params: ResolveExternalRangeEnterActionParams,
+): ExternalRangeEnterAction {
   const normCurrent = normalizeTimeRangeValue(params.currentRange)
   const fromVal =
     params.bound === "from" ? params.nextCanonical : (normCurrent?.from ?? null)
@@ -892,7 +949,8 @@ export function resolveExternalRangeEnterAction(params: {
   return { kind: "sync", from: "", to: "" }
 }
 
-export function formatStickyShiftAnnouncement(params: {
+/** Parameters for `formatStickyShiftAnnouncement`. */
+export interface FormatStickyShiftAnnouncementParams {
   readonly nextRange: CompleteTimeRange
   readonly rules: TimeRangeValidationRules
   readonly granularity: TimeGranularity
@@ -903,7 +961,12 @@ export function formatStickyShiftAnnouncement(params: {
   ) => string
   readonly rangeSeparator: string
   readonly nextDayAnnouncement: string
-}): string {
+}
+
+/** Formats an `aria-live` announcement describing a range shifted by **Sticky Duration**. */
+export function formatStickyShiftAnnouncement(
+  params: FormatStickyShiftAnnouncementParams,
+): string {
   const dur = computeValidatedTimeRangeDuration(
     params.rules,
     params.nextRange.from,
@@ -921,12 +984,18 @@ export function formatStickyShiftAnnouncement(params: {
   return `${params.format(params.nextRange.from)} ${params.rangeSeparator} ${params.format(params.nextRange.to)}${nextDayText}${durText}`
 }
 
-export function computeAppliedDurationRange(params: {
+/** Parameters for `computeAppliedDurationRange`. */
+export interface ComputeAppliedDurationRangeParams {
   readonly currentRange: TimeRangeValue
   readonly durationSeconds: number
   readonly rules: TimeRangeValidationRules
   readonly granularity: TimeGranularity
-}): CompleteTimeRange | null {
+}
+
+/** Computes a complete validated **Time Range** by adding `durationSeconds` to the current `from` bound. */
+export function computeAppliedDurationRange(
+  params: ComputeAppliedDurationRangeParams,
+): CompleteTimeRange | null {
   const current = normalizeTimeRangeValue(params.currentRange)
   const fromParts = parseTimeValue(current?.from)
   if (
@@ -964,6 +1033,7 @@ export function computeAppliedDurationRange(params: {
   return isCompleteTimeRangeValid(params.rules, nextRange) ? nextRange : null
 }
 
+/** Computed selection, range-position, and accessibility flags for a **Time Range** **Time Slot**. */
 export interface EvaluatedTimeRangeSlotState {
   readonly isRangeStart: boolean
   readonly isRangeMiddle: boolean
@@ -975,7 +1045,8 @@ export interface EvaluatedTimeRangeSlotState {
   readonly ariaPressed: boolean
 }
 
-export function evaluateTimeRangeSlotState(params: {
+/** Parameters for `evaluateTimeRangeSlotState`. */
+export interface EvaluateTimeRangeSlotStateParams {
   readonly value: string
   readonly parts: TimeParts
   readonly entryIsNextDay: boolean
@@ -986,7 +1057,12 @@ export function evaluateTimeRangeSlotState(params: {
   readonly rules: TimeRangeValidationRules
   readonly isRangeDisabled: (parts: TimeParts, canonical?: string) => boolean
   readonly mode: "standalone" | TimeRangeBound
-}): EvaluatedTimeRangeSlotState {
+}
+
+/** Evaluates range-boundary, middle-span, next-day, and disabled flags for a single **Time Slot**. */
+export function evaluateTimeRangeSlotState(
+  params: EvaluateTimeRangeSlotStateParams,
+): EvaluatedTimeRangeSlotState {
   const {
     value,
     parts,
@@ -1073,6 +1149,7 @@ export function evaluateTimeRangeSlotState(params: {
   }
 }
 
+/** Subset of `TimeRangePickerLabels` required to format **Time Slot** secondary and screen-reader labels. */
 export interface TimeRangeSlotLabelsSubset {
   readonly rangeStart: string
   readonly rangeEnd: string
@@ -1081,7 +1158,8 @@ export interface TimeRangeSlotLabelsSubset {
   readonly nextDayAnnouncement: string
 }
 
-export function resolveTimeRangeSlotDisplayMeta(params: {
+/** Parameters for `resolveTimeRangeSlotDisplayMeta`. */
+export interface ResolveTimeRangeSlotDisplayMetaParams {
   readonly state: EvaluatedTimeRangeSlotState
   readonly mode: "standalone" | TimeRangeBound
   readonly granularity: TimeGranularity
@@ -1090,7 +1168,12 @@ export function resolveTimeRangeSlotDisplayMeta(params: {
     granularity: TimeGranularity,
   ) => string
   readonly labels: TimeRangeSlotLabelsSubset
-}): {
+}
+
+/** Derives formatted duration and screen-reader suffix metadata for an evaluated **Time Range** slot. */
+export function resolveTimeRangeSlotDisplayMeta(
+  params: ResolveTimeRangeSlotDisplayMetaParams,
+): {
   readonly durationLabel: string | null
   readonly secondaryLabel: string | undefined
   readonly srOnlySuffix: string | undefined
@@ -1122,12 +1205,18 @@ export function resolveTimeRangeSlotDisplayMeta(params: {
   }
 }
 
-export function resolveEnabledTimeRangePreset(params: {
+/** Parameters for `resolveEnabledTimeRangePreset`. */
+export interface ResolveEnabledTimeRangePresetParams {
   readonly raw: TimeRangeValue | undefined
   readonly rules: TimeRangeValidationRules
   readonly granularity: TimeGranularity
   readonly required: boolean
-}): {
+}
+
+/** Canonicalizes and validates a static or dynamic **Time Range** preset against active `rules`. */
+export function resolveEnabledTimeRangePreset(
+  params: ResolveEnabledTimeRangePresetParams,
+): {
   readonly valid: boolean
   readonly canonical: TimeRangeValue | undefined
 } {

@@ -1,0 +1,82 @@
+/*
+ * Docs-only simulated Input Capability companion rules for /preview/* routes.
+ * Mirrors coarse 44x44px hit targets, touch menu item heights, and hidden menu
+ * shortcuts without mutating registry/base/ or host OS pointer media queries.
+ */
+
+html[data-simulated-input="coarse"] {
+  --selection-commit-action-min: 2.75rem;
+}
+
+html[data-simulated-input="coarse"]
+  [data-slot="sheet-content"]
+  > [data-slot="sheet-close"]::after,
+html[data-simulated-input="coarse"]
+  [data-slot="dialog-content"]
+  > [data-slot="dialog-close"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  transform: translate(-50%, -50%);
+}
+
+html[data-simulated-input="coarse"] [data-slot="dropdown-menu-shortcut"],
+html[data-simulated-input="coarse"] [data-slot="context-menu-shortcut"],
+html[data-simulated-input="coarse"] [data-slot="menubar-shortcut"],
+html[data-simulated-input="coarse"] [data-slot="action-sheet-shortcut"] {
+  display: none;
+}
+
+html[data-simulated-input="coarse"] [data-slot="dropdown-menu-item"],
+html[data-simulated-input="coarse"] [data-slot="dropdown-menu-checkbox-item"],
+html[data-simulated-input="coarse"] [data-slot="dropdown-menu-radio-item"],
+html[data-simulated-input="coarse"] [data-slot="dropdown-menu-sub-trigger"],
+html[data-simulated-input="coarse"] [data-slot="context-menu-item"],
+html[data-simulated-input="coarse"] [data-slot="context-menu-checkbox-item"],
+html[data-simulated-input="coarse"] [data-slot="context-menu-radio-item"],
+html[data-simulated-input="coarse"] [data-slot="context-menu-sub-trigger"],
+html[data-simulated-input="coarse"] [data-slot="menubar-item"],
+html[data-simulated-input="coarse"] [data-slot="menubar-trigger"] {
+  min-height: 2.75rem;
+}
+
+html[data-simulated-input="coarse"]
+  [data-slot="context-menu-mobile-trigger"][data-visibility="auto"],
+html[data-simulated-input="coarse"]
+  [data-slot="context-menu-mobile-trigger"][data-visibility="coarse"] {
+  display: inline-flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+html[data-simulated-input="fine"] {
+  --selection-commit-action-min: auto;
+}
+
+html[data-simulated-input="fine"]
+  [data-slot="sheet-content"]
+  > [data-slot="sheet-close"]::after,
+html[data-simulated-input="fine"]
+  [data-slot="dialog-content"]
+  > [data-slot="dialog-close"]::after {
+  content: none;
+}
+
+html[data-simulated-input="fine"] [data-slot="dropdown-menu-shortcut"],
+html[data-simulated-input="fine"] [data-slot="context-menu-shortcut"],
+html[data-simulated-input="fine"] [data-slot="menubar-shortcut"],
+html[data-simulated-input="fine"] [data-slot="action-sheet-shortcut"] {
+  display: inline;
+}
+
+html[data-simulated-input="fine"]
+  [data-slot="context-menu-mobile-trigger"][data-visibility="auto"],
+html[data-simulated-input="fine"]
+  [data-slot="context-menu-mobile-trigger"][data-visibility="coarse"] {
+  display: none;
+}

@@ -1,10 +1,44 @@
+export type {
+  SyncRootLlmsTxtOptions,
+  SyncRootLlmsTxtResult,
+} from "./lib/llms-catalog.mjs"
+export { syncRootLlmsTxt } from "./lib/llms-catalog.mjs"
+
 export interface ManifestEntry {
   readonly category: string
   readonly fullPath: string
 }
 
+export interface AssembleRegistryOptions {
+  readonly homepage?: string | undefined
+}
+
+export interface BuiltRegistryFile {
+  readonly path: string
+  readonly type: string
+  readonly target?: string | undefined
+  readonly content?: string | undefined
+}
+
+export interface BuiltRegistryItem {
+  readonly $schema?: string | undefined
+  readonly name: string
+  readonly type: string
+  readonly title?: string | undefined
+  readonly description?: string | undefined
+  readonly categories?: readonly string[] | undefined
+  readonly docs?: string | undefined
+  readonly meta?: Record<string, unknown> | undefined
+  readonly dependencies?: readonly string[] | undefined
+  readonly devDependencies?: readonly string[] | undefined
+  readonly registryDependencies?: readonly string[] | undefined
+  readonly files?: readonly BuiltRegistryFile[] | undefined
+  readonly cssVars?: Record<string, unknown> | undefined
+  readonly css?: Record<string, unknown> | undefined
+}
+
 export function discoverManifestPaths(): ManifestEntry[]
-export function assembleRegistryObject(): {
+export function assembleRegistryObject(options?: AssembleRegistryOptions): {
   readonly $schema: string
   readonly name: string
   readonly homepage: string
@@ -12,10 +46,15 @@ export function assembleRegistryObject(): {
 }
 export function serializeRegistry(registryObj: unknown): string
 export function rewriteDependency(dep: string, prefix: string): string
+export function rewriteBuiltOutput(
+  outputDir: string,
+  prefix: string,
+): Map<string, BuiltRegistryItem>
 export interface BuildRegistryArgs {
   readonly syncOnly: boolean
   readonly noSync: boolean
   readonly outputDir: string
+  readonly homepage?: string | undefined
 }
 
 export interface RunRegistryBuildCommandResult {

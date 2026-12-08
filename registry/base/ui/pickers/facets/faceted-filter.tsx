@@ -284,6 +284,7 @@ interface FacetedFilterPopoverSingleExtra {
 type FacetedFilterPopoverBaseProps<TItem extends FacetOption<string>> =
   FacetedFilterSharedProps<TItem> & FacetedFilterOverlayProps
 
+/** Props for `<FacetedFilter>` in `"multiple"` selection mode (default). */
 export type FacetedFilterMultipleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
 > = FacetedFilterMultipleModeProps<
@@ -291,6 +292,7 @@ export type FacetedFilterMultipleProps<
   FacetedFilterPopoverMultipleExtra
 >
 
+/** Props for `<FacetedFilter>` in `"single"` selection mode (`selectionMode="single"`). */
 export type FacetedFilterSingleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
 > = FacetedFilterSingleModeProps<
@@ -330,10 +332,12 @@ type FacetedFilterInlineBaseProps<TItem extends FacetOption<string>> =
     FacetedFilterInlineContainerProps &
     FacetedFilterDisallowedOverlayProps
 
+/** Props for `<FacetedFilterInline>` in `"multiple"` selection mode (default). */
 export type FacetedFilterInlineMultipleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
 > = FacetedFilterMultipleModeProps<FacetedFilterInlineBaseProps<TItem>>
 
+/** Props for `<FacetedFilterInline>` in `"single"` selection mode (`selectionMode="single"`). */
 export type FacetedFilterInlineSingleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
 > = FacetedFilterSingleModeProps<FacetedFilterInlineBaseProps<TItem>>

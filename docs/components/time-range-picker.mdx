@@ -1,0 +1,361 @@
+---
+title: Time Range Picker
+description: Standalone non-responsive Time Range picker with Columns, Slots, List, and Input views, Sticky Duration, Overnight Window, and dual form inputs.
+component: time-range-picker
+playground: /playgrounds/time-pickers
+related:
+  - responsive-time-range-picker
+  - time-picker
+  - date-time-picker
+  - responsive-date-range-picker
+---
+
+Standalone non-responsive **Wall Time** **Time Range** picker (`{ from: string; to: string } | null`) built over unmodified host `shadcn/ui` `Popover`, `Tabs`, `Button`, and `InputGroup` primitives with inline `TimeRangePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), **Sticky Duration**, **Overnight Window** support (`+1d`), **Partial Selection** protection, dual native HTML `<form>` submission (`startName`/`endName`), and `useTimeRangePicker()`, powered by [`@shadcn-extended/time`](/docs/packages/time) (see [`@shadcn-extended/time/dst`](/docs/packages/time/dst) when combining **Wall Time** intervals with calendar dates).
+
+<ComponentPreview name="time-range-picker-demo" />
+
+> Interactive workbench: test **Sticky Duration**, **Overnight Windows**, **Partial Selection** guards, and 2-click **Time Slots** in the [Time Pickers Playground](/playgrounds/time-pickers).
+
+## When to use
+
+### Use when
+
+- You need a standalone **Time Range** picker (`{ from, to } | null`) in a desktop `Popover` or always-visible inline `TimeRangePickerPanel` with zero responsive **Drawer**/**Sheet** runtime.
+- You want dual external `Input` fields, `TimeRangePickerTabs` (`from`/`to`) with auto-advance, 2-click `TimeRangePickerSlots`, or `TimeRangePickerDurationPreset` shortcuts.
+- You need **Sticky Duration** (`durationPolicy="preserve"`), **Overnight Window** (`+1d`) rollover, **Partial Selection** validation, and dual HTML `<form>` fields (`startName`/`endName`).
+
+### Avoid when
+
+- **The range picker must adapt into a Drawer or Sheet by Breakpoint**: use [ResponsiveTimeRangePicker](/docs/components/responsive-time-range-picker).
+- **You only need a single Wall Time**: use [TimePicker](/docs/components/time-picker).
+- **You need a multi-day calendar date range**: use [ResponsiveDateRangePicker](/docs/components/responsive-date-range-picker).
+
+## Installation
+
+<InstallTabs name="time-range-picker" />
+
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@shadcn-extended/time@^0.1.0` ([package docs](/docs/packages/time)).
+- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `ResponsivePopover`), `Calendar`, `date-fns`, or `react-day-picker`.
+- **Unmodified host primitives**: Official host primitives (`popover`, `tabs`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
+
+Runnable demo:
+
+```bash
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/time-range-picker-demo
+```
+
+## Usage
+
+### Dual Inputs, Sticky Duration & Tabbed Popover
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  TimeRangePicker,
+  TimeRangePickerContent,
+  TimeRangePickerDuration,
+  TimeRangePickerDurationPreset,
+  TimeRangePickerFooter,
+  TimeRangePickerHeader,
+  TimeRangePickerInput,
+  TimeRangePickerList,
+  TimeRangePickerNow,
+  TimeRangePickerPresets,
+  TimeRangePickerTab,
+  TimeRangePickerTabPanel,
+  TimeRangePickerTabs,
+  TimeRangePickerTabsList,
+  TimeRangePickerTitle,
+} from "@/components/ui/time-range-picker"
+
+export function ShiftFormExample() {
+  return (
+    <form>
+      <TimeRangePicker
+        id="shift-start"
+        startName="shiftStart"
+        endName="shiftEnd"
+        defaultValue={{ from: "09:00", to: "10:00" }}
+        min="08:00"
+        max="18:00"
+        minuteStep={15}
+        durationPolicy="preserve"
+        required
+      >
+        <div className="flex items-center gap-2">
+          <TimeRangePickerInput bound="from" />
+          <TimeRangePickerInput bound="to" />
+          <TimeRangePickerDuration />
+        </div>
+        <TimeRangePickerPresets aria-label="Quick durations">
+          <TimeRangePickerDurationPreset durationSeconds={1800}>
+            30m
+          </TimeRangePickerDurationPreset>
+          <TimeRangePickerDurationPreset durationSeconds={3600}>
+            1h
+          </TimeRangePickerDurationPreset>
+        </TimeRangePickerPresets>
+        <TimeRangePickerContent align="start" className="w-72">
+          <TimeRangePickerHeader>
+            <TimeRangePickerTitle>Shift window</TimeRangePickerTitle>
+          </TimeRangePickerHeader>
+          <TimeRangePickerTabs>
+            <TimeRangePickerTabsList>
+              <TimeRangePickerTab bound="from" />
+              <TimeRangePickerTab bound="to" />
+            </TimeRangePickerTabsList>
+            <TimeRangePickerTabPanel bound="from">
+              <TimeRangePickerList />
+            </TimeRangePickerTabPanel>
+            <TimeRangePickerTabPanel bound="to">
+              <TimeRangePickerList />
+            </TimeRangePickerTabPanel>
+          </TimeRangePickerTabs>
+          <TimeRangePickerFooter visibility="always">
+            <TimeRangePickerNow className="mr-auto" />
+          </TimeRangePickerFooter>
+        </TimeRangePickerContent>
+      </TimeRangePicker>
+      <Button type="submit">Save</Button>
+      <Button type="reset" variant="outline">
+        Reset
+      </Button>
+    </form>
+  )
+}
+```
+
+## Composition
+
+```text
+TimeRangePicker
+├── TimeRangePickerTrigger                         (bound="from" | "to" | omitted)
+│   └── TimeRangePickerValue
+├── TimeRangePickerInput                           (external requires bound="from" | "to")
+├── TimeRangePickerDuration
+└── TimeRangePickerContent | TimeRangePickerPanel  ("popover" overlay or inline panel)
+    ├── TimeRangePickerHeader
+    │   ├── TimeRangePickerTitle
+    │   ├── TimeRangePickerDescription
+    │   └── TimeRangePickerClose                   ("TimeRangePickerContent" only)
+    ├── TimeRangePickerPresets
+    │   ├── TimeRangePickerPreset
+    │   └── TimeRangePickerDurationPreset
+    ├── TimeRangePickerTabs
+    │   ├── TimeRangePickerTabsList
+    │   │   ├── TimeRangePickerTab                 (bound="from")
+    │   │   └── TimeRangePickerTab                 (bound="to")
+    │   └── TimeRangePickerTabPanel                (bound="from" | "to" | dynamic)
+    │       ├── TimeRangePickerInput
+    │       ├── TimeRangePickerColumns
+    │       │   └── TimeRangePickerColumn
+    │       ├── TimeRangePickerSlots
+    │       │   └── TimeRangePickerSlot
+    │       └── TimeRangePickerList
+    ├── TimeRangePickerSlots                       (standalone 2-click range selection)
+    └── TimeRangePickerFooter                      (Selection Commit Zone 3)
+        ├── TimeRangePickerNow
+        ├── TimeRangePickerClear
+        ├── TimeRangePickerReset
+        ├── TimeRangePickerCancel
+        └── TimeRangePickerApply
+```
+
+## Examples
+
+### Inline Panel with 2-Click Slots
+
+```tsx
+import { useState } from "react"
+
+import {
+  TimeRangePicker,
+  TimeRangePickerDescription,
+  TimeRangePickerDuration,
+  TimeRangePickerFooter,
+  TimeRangePickerHeader,
+  TimeRangePickerPanel,
+  TimeRangePickerSlots,
+  TimeRangePickerTitle,
+} from "@/components/ui/time-range-picker"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
+
+export function InlineTwoClickSlotsExample() {
+  const [range, setRange] = useState<CompleteTimeRange | null>({
+    from: "09:30",
+    to: "11:00",
+  })
+
+  return (
+    <TimeRangePicker
+      value={range}
+      onValueChange={setRange}
+      min="09:00"
+      max="14:30"
+      minuteStep={30}
+      minDurationSeconds={1800}
+    >
+      <TimeRangePickerPanel className="w-full max-w-md">
+        <TimeRangePickerHeader>
+          <TimeRangePickerTitle>Book a focus block</TimeRangePickerTitle>
+          <TimeRangePickerDescription>
+            First click sets Start; second click sets End.
+          </TimeRangePickerDescription>
+        </TimeRangePickerHeader>
+        <TimeRangePickerSlots className="grid-cols-4" />
+        <TimeRangePickerFooter visibility="always">
+          <TimeRangePickerDuration className="ml-auto" />
+        </TimeRangePickerFooter>
+      </TimeRangePickerPanel>
+    </TimeRangePicker>
+  )
+}
+```
+
+## Surface & Temporal Behavior
+
+### Time Range Rules, Sticky Duration, Tabs & Form Behavior
+
+- **Strict `CompleteTimeRange | null` commits & Partial Selection**: `emptyValue` is `null` (`{ from: null, to: null }` normalizes to `null`). `onValueChange` emits strictly `CompleteTimeRange | null`. Controlled partial values render bound + separator + placeholder in `TimeRangePickerValue`, submit `""`, and derive `canReset` via `isDraftValid(resolvedResetValue)`. Closed external half-ranges live in external **Partial Selection** state (outside **Staged Draft**), survive open/close without completion, seed the draft on open, clear on completion/**Clear**/**Reset**/form `reset`, and expose `state.isPartial`, `data-incomplete=""`, and `aria-invalid` on unresolved blur.
+- **Duration, Overnight Window & reachability**: `minDurationSeconds` defaults to `1` (`from === to` forbidden unless `0`, 24h unrepresentable) and `maxDurationSeconds` caps upper length. `effectiveAllowOvernight = allowOvernight || isOvernightWindow(min, max)` enforces chronological order inside an **Overnight Window** (`22:00 -> 02:00` valid, `02:00 -> 22:00` invalid) and renders `+1d` (`data-next-day=""`) with `labels.nextDay` / `labels.nextDayAnnouncement`. Memoized `O(1)` `isRangeDisabled` disables unreachable `from` slots, while committed out-of-grid values never block `Apply`.
+- **Sticky Duration (`durationPolicy?: "free" | "preserve"`)**: Defaults to `"free"` (preserving external `<TimeRangePickerInput bound="to" />` while typing `from`, clearing `to` on overlay invalidation). In `"preserve"`, editing `from` shifts `to` to preserve the active target duration (and restores a retained target duration when `to` is empty): when `allowOvernight` is enabled outside a bounded **Overnight Window**, shifting `from` near midnight rolls `to` across midnight into `+1d` (clamping to `maxDurationSeconds` / the 24-hour ceiling without wrapping backward); when overnight ranges are disallowed (`allowOvernight={false}` on a non-overnight window), `to` clamps to the last valid same-day time if `>= minDurationSeconds` (or clears `to`) without silently crossing midnight, and inside an explicit **Overnight Window** (`min > max`), `to` crosses midnight inside the window and clamps at `max`. The target duration stays preserved across clamps until manual `to` edit or **Clear**/**Reset**/close, and emits a single `aria-live` announcement (including `labels.nextDayAnnouncement` on `+1d` rollover) per **Sticky Duration** shift.
+- **Unified `bound`, multi-trigger & `TimeRangePickerTabs`**: `bound?: "from" | "to"` works across `Trigger`, `Value`, `Input` (external requires `bound`), `Columns`, `Slots`, `List`, and `Now`. Multi-trigger setups honor `triggerId`, read `details.trigger?.id` post-`!isCanceled`, and restore `finalFocus` to the opening trigger. `TimeRangePickerTabs` supports both two `keepMounted` `<TimeRangePickerTabPanel bound="from" | "to">` panels and one dynamic `<TimeRangePickerTabPanel>` wrapping `<Fragment key={activeBound}>` after `flushPendingInputs()`, auto-advancing from `"from"` to `"to"` by moving focus strictly before the departing panel becomes `hidden` and `inert`.
+- **Standalone 2-click `Slots` & `List` duration hints**: Standalone `TimeRangePickerSlots` (outside `Tabs`, no `bound`) implements 2-click range selection (`aria-pressed="true"` plus `sr-only` `rangeStart`/`rangeEnd`/`inRange` labels; derived disabling never hides), while `TimeRangePickerList` follows `activeBound` and appends duration hints (`09:30 (30 min)` + `+1d`) via `formatDuration`.
+- **Presets, DurationPreset, Now & Selection Commit**: `TimeRangePickerPreset` splits pure `value` (`aria-current="true"`) from click-only `resolveOnSelect({ now, from, to, grid })` (no `aria-current`, validated on click). `TimeRangePickerDurationPreset` computes from the derived grid with `aria-current="true"`, auto-disables when `from === null` or invalid, and passes `{ close: closeOnSelect }`. `TimeRangePickerNow` targets `bound ?? activeBound` with `{ close: false }`. Defaults to `"immediate"` (`IMMEDIATE_COMMIT_DEFAULTS`) with opt-in `commitMode="staged"`.
+- **Dual `<form>` integration**: Requires explicit `startName`/`endName` (warns in development if only one is supplied; no `name` prop), exposes `startInputRef`/`endInputRef`, renders two 24-hour hidden proxies (`data-slot="time-range-picker-field-from"` / `-to`), sets `setCustomValidity(labels.incompleteRangeError)` on the missing visible `<input>` (with proxy fallback), jumps focus from valid external `from` `Enter` to empty `to` (or runs `flushSync` + synchronous DOM sync of both proxies when complete), and resets inputs, **Staged Draft**, **Partial Selection**, `stickyDurationSeconds`, and `ColumnGoal` atomically on `<form>` `reset`.
+- **DST-safe date + range composition**: Pure **Time Range** values store **Wall Time** intervals independent of calendar dates via [`@shadcn-extended/time`](/docs/packages/time); when mapping range endpoints onto calendar instants across DST transitions, resolve each bound with [`@shadcn-extended/time/dst`](/docs/packages/time/dst).
+
+## API Reference
+
+### `TimeRangePicker`
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerProps"
+/>
+
+### `TimeRangePickerTrigger`, `Value`, `Duration` & `Input`
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerValueProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerDurationProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerInputProps"
+/>
+
+### `TimeRangePickerContent`, `Panel` & `Tabs`
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerContentProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerPanelProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerTabsProps"
+/>
+
+### Time Views (`Columns`, `Slots`, `List`) & `DurationPreset`
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerColumnsProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerSlotsProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerListProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerDurationPresetProps"
+/>
+
+### Selection Commit Controls (`Footer`, `Now`, `Apply`, `Clear`, `Reset`, `Cancel`)
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerFooterProps"
+/>
+
+<auto-type-table
+  path="registry/base/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerApplyProps"
+/>
+
+| Control                 | Visibility                                    | Behavior & `disabled` Guard                                                                         | Notes                                                                   |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `TimeRangePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                | Defaults to `TimeRangePickerClear` + `TimeRangePickerApply` when empty. |
+| `TimeRangePickerNow`    | Always when mounted                           | Sets `bound ?? activeBound` to the nearest enabled **Wall Time** from `getNow()`.                   | Keeps overlays open (`{ close: false }`).                               |
+| `TimeRangePickerApply`  | Staged mode only                              | Commits complete `{ from, to }` **Staged Draft** and closes; disabled when `!canCommit` or partial. | Returns `null` in `"immediate"` mode.                                   |
+| `TimeRangePickerClear`  | Immediate & staged                            | Empties range to `null` and clears **Partial Selection** without closing; disabled when `required`. | Clears draft in staged mode or committed value in immediate mode.       |
+| `TimeRangePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? null` without closing; disabled when `!canReset`.           | Derives `canReset` via `isDraftValid(resolvedResetValue)`.              |
+| `TimeRangePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                      | Use `actions.discard()` programmatically to discard without closing.    |
+
+### Structural Slots & Hook
+
+| Export                                                      | Kind      | Role & Notes                                                                         |
+| ----------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------ |
+| `TimeRangePickerHeader` / `Title` / `Description` / `Close` | Chrome    | Header region (`<h2>` title, `<p>` description) and Popover close (`null` in Panel). |
+| `TimeRangePickerTabsList` / `Tab` / `TabPanel`              | Tab slots | Start/End bound switcher (`"from"` and `"to"`) with focus-before-hidden advance.     |
+| `TimeRangePickerColumn` / `Slot` / `Presets` / `Preset`     | Sub-views | Column primitive, explicit slot button, preset group, and complete-range preset.     |
+| `useTimeRangePicker`                                        | Hook      | Returns `{ state, actions, meta }` including `state.isPartial` and sticky state.     |
+
+## Data Attributes
+
+| Attribute                                          | Element / Part                       | Values                               | Notes                                                                            |
+| -------------------------------------------------- | ------------------------------------ | ------------------------------------ | -------------------------------------------------------------------------------- |
+| `data-slot`                                        | All parts & host primitives          | `"time-range-picker-*"` / host slots | Preserves host `popover-*`, `tabs-*`, and `input-group-*` slots.                 |
+| `data-bound`                                       | Trigger, Value, Input, Tab, Views    | `"from" \| "to"`                     | Identifies bound scope on multi-trigger, dual-input, and tabbed sub-components.  |
+| `data-incomplete`                                  | Trigger, Value, Duration, Input      | `""`                                 | Present during **Partial Selection** when only one bound is entered.             |
+| `data-next-day`                                    | Value, Duration, Tab, `Slot`, `List` | `""`                                 | Marks overnight `+1d` endpoints (`from > to` or **Overnight Window**).           |
+| `data-range-start` / `-middle` / `-end`            | `Slot` / `List` item                 | `""`                                 | Marks selected range bounds and intervening slots in 2-click `Slots` and `List`. |
+| `data-selected` / `data-highlighted`               | Option, `Slot`, `List` item          | `""`                                 | Active selection and roving highlight indicators.                                |
+| `data-disabled` / `data-readonly` / `data-invalid` | Root parts, inputs, options          | `""`                                 | Disabled, `readOnly`, and validation error states.                               |
+| `data-overflow-start` / `-end`                     | `Columns` / `List` scrollers         | `""`                                 | Drives CSS mask overflow fades with zero React re-renders.                       |
+
+## Keyboard Interactions
+
+| Key                               | Context                         | Behavior                                                                                        |
+| --------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` / `ArrowDown`   | Closed `TimeRangePickerTrigger` | Opens `Popover` and focuses the bound matching `trigger.bound ?? activeBound`.                  |
+| `ArrowLeft` / `ArrowRight`        | `TimeRangePickerTabsList`       | Switches between `"from"` (Start) and `"to"` (End) tabs.                                        |
+| `ArrowUp` / `ArrowDown` / `Page*` | `Column` / `List`               | Navigates options with `ColumnGoal` retention (`PageUp`/`PageDown` ±5 on Columns, ±10 on List). |
+| `ArrowUp`/`Down`/`Left`/`Right`   | `TimeRangePickerSlots`          | 2D spatial roving across slot grid; 1st activation sets Start, 2nd sets End.                    |
+| `Enter`                           | External `TimeRangePickerInput` | Valid `from` jumps focus to empty `to`; complete valid range runs `flushSync` before submit.    |
+| `Alt+ArrowDown`                   | External `TimeRangePickerInput` | Flushes pending typed input and opens `TimeRangePickerContent`.                                 |
+| `Escape` / `Alt+ArrowUp`          | Open `TimeRangePickerContent`   | Closes `Popover` per `dismissPolicy` and restores focus to the opening trigger.                 |
+
+## Accessibility, Motion & RTL
+
+- **Focus-safe `from -> to` auto-advance**: When selecting `"from"` in `TimeRangePickerTabs`, focus moves to the `"to"` tab panel strictly before the departing `"from"` panel becomes `hidden` and `inert`, preventing lost focus on keyboard and screen-reader navigation.
+- **2-click `Slots` ARIA labels & single `aria-live` shifts**: `TimeRangePickerSlots` renders `sr-only` `rangeStart`/`rangeEnd`/`inRange` labels alongside `aria-pressed`, and **Sticky Duration** shifts emit a single `aria-live` announcement (including `labels.nextDayAnnouncement` on `+1d` rollover).
+- **RTL & 16 px anti-zoom**: `TimeRangePickerColumns` locks `dir="ltr"` internally for clock digit ordering while `Tabs`, dual inputs, and range spacing mirror under `dir="rtl"`; `TimeRangePickerInput` applies `any-pointer-coarse:text-base` (`16 px`) to prevent iOS Safari auto-zoom.
+
+## Related
+
+<RelatedComponents />

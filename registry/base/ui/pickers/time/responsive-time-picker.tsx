@@ -75,11 +75,16 @@ import type {
 
 export { useTimePicker }
 
+/** Active presentation **Surface** rendered by `<ResponsiveTimePicker>`. */
 export type ResponsiveTimePickerSurface = ResponsivePopoverSurface
+/** Imperative overlay actions handle for `<ResponsiveTimePicker>`. */
 export type ResponsiveTimePickerActions = ResponsivePopoverActions
+/** Change-event details emitted by `<ResponsiveTimePicker>` across Popover, **Drawer**, and **Sheet**. */
 export type ResponsiveTimePickerChangeEventDetails =
   ResponsivePopoverChangeEventDetails
+/** Options forwarded to the adapted **Drawer** surface. */
 export type ResponsiveTimePickerDrawerProps = ResponsivePopoverDrawerProps
+/** Options forwarded to the adapted **Sheet** surface. */
 export type ResponsiveTimePickerSheetProps = ResponsivePopoverSheetProps
 
 export type {
@@ -93,6 +98,7 @@ export type {
 const getResponsiveTimePickerInitialFocusTarget =
   createTimeViewInitialFocusTarget("time-picker")
 
+/** Props for `<ResponsiveTimePicker>`. */
 export interface ResponsiveTimePickerProps<
   TBreakpoint extends string = Breakpoint,
 > extends Omit<
@@ -111,15 +117,24 @@ export interface ResponsiveTimePickerProps<
   | "defaultCommitMode"
   | "onResolveTypedWallTime"
 > {
+  /** Breakpoint-to-Surface map adapting between `"popover"` (**Native Surface**), **Drawer**, and **Sheet**. */
   readonly responsive?:
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
+  /** Per-Surface modal configuration. */
   readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
+  /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?:
     RefObject<ResponsiveTimePickerActions | null> | undefined
+  /** Props forwarded to the adapted **Drawer** surface. */
   readonly drawerProps?: ResponsiveTimePickerDrawerProps | undefined
+  /** Props forwarded to the adapted **Sheet** surface. */
   readonly sheetProps?: ResponsiveTimePickerSheetProps | undefined
 }
 
+/**
+ * Responsive **Wall Time** picker adapting across `"popover"` (**Native Surface**),
+ * **Drawer**, and **Sheet** with `Columns`, `Slots`, `List`, and `Input` **Time Views**.
+ */
 export function ResponsiveTimePicker<TBreakpoint extends string = Breakpoint>(
   props: ResponsiveTimePickerProps<TBreakpoint>,
 ) {
@@ -157,21 +172,29 @@ export function ResponsiveTimePicker<TBreakpoint extends string = Breakpoint>(
   )
 }
 
+/** Props for `<ResponsiveTimePickerTrigger>`. */
 export type ResponsiveTimePickerTriggerProps = Omit<
   TimePickerTriggerBaseProps,
   "handle"
 >
+/** Trigger button opening `<ResponsiveTimePickerContent>`. */
 export const ResponsiveTimePickerTrigger: ComponentType<ResponsiveTimePickerTriggerProps> =
   TimePickerTriggerBase
 
+/** Props for `<ResponsiveTimePickerValue>`. */
 export type ResponsiveTimePickerValueProps = TimePickerValueBaseProps
+/** Formatted readout of the committed **Wall Time** inside `<ResponsiveTimePickerTrigger>`. */
 export const ResponsiveTimePickerValue = TimePickerValueBase
 
+/** Props for `<ResponsiveTimePickerInput>`. */
 export type ResponsiveTimePickerInputProps = TimePickerInputBaseProps
+/** `Input` **Time View** supporting tolerant localized parsing and arrow-key stepping. */
 export const ResponsiveTimePickerInput = TimePickerInputBase
 
+/** Props for `<ResponsiveTimePickerContent>`. */
 export type ResponsiveTimePickerContentProps = ResponsivePickerShellContentProps
 
+/** Adaptive overlay container rendering time views on `"popover"`, **Drawer**, or **Sheet**. */
 export function ResponsiveTimePickerContent({
   children,
   ...props
@@ -185,58 +208,92 @@ export function ResponsiveTimePickerContent({
   )
 }
 
+/** Props for `<ResponsiveTimePickerHeader>`. */
 export type ResponsiveTimePickerHeaderProps = Omit<
   ResponsivePickerShellHeaderProps,
   "dataSlot" | "wrapperClassName"
 >
+/** Header region for `<ResponsiveTimePickerTitle>` and `<ResponsiveTimePickerDescription>`. */
 export const ResponsiveTimePickerHeader: ComponentType<ResponsiveTimePickerHeaderProps> =
   ResponsivePickerShellHeader
 
+/** Props for `<ResponsiveTimePickerTitle>`. */
 export type ResponsiveTimePickerTitleProps = ResponsivePickerShellTitleProps
+/** Accessible title for `<ResponsiveTimePickerContent>`. */
 export const ResponsiveTimePickerTitle = ResponsivePickerShellTitle
 
+/** Props for `<ResponsiveTimePickerDescription>`. */
 export type ResponsiveTimePickerDescriptionProps =
   ResponsivePickerShellDescriptionProps
+/** Accessible description for `<ResponsiveTimePickerContent>`. */
 export const ResponsiveTimePickerDescription = ResponsivePickerShellDescription
 
+/** Props for `<ResponsiveTimePickerClose>`. */
 export type ResponsiveTimePickerCloseProps = ResponsivePickerShellCloseProps
+/** Overlay close button for `<ResponsiveTimePickerContent>`. */
 export const ResponsiveTimePickerClose = ResponsivePickerShellClose
 
+/** Props for `<ResponsiveTimePickerColumns>`. */
 export type ResponsiveTimePickerColumnsProps = TimePickerColumnsBaseProps
+/** Multi-column `Columns` **Time View** (`hour`, `minute`, `second`, `period`). */
 export const ResponsiveTimePickerColumns = TimePickerColumnsBase
 
+/** Props for `<ResponsiveTimePickerColumn>`. */
 export type ResponsiveTimePickerColumnProps = TimePickerColumnBaseProps
+/** Individual scrollable column inside `<ResponsiveTimePickerColumns>`. */
 export const ResponsiveTimePickerColumn = TimePickerColumnBase
 
+/** Props for `<ResponsiveTimePickerSlots>`. */
 export type ResponsiveTimePickerSlotsProps = TimePickerSlotsBaseProps
+/** Grid `Slots` **Time View** rendering pickable **Time Slot** buttons. */
 export const ResponsiveTimePickerSlots = TimePickerSlotsBase
 
+/** Props for `<ResponsiveTimePickerSlot>`. */
 export type ResponsiveTimePickerSlotProps = TimePickerSlotBaseProps
+/** Individual pickable **Time Slot** button inside `<ResponsiveTimePickerSlots>`. */
 export const ResponsiveTimePickerSlot = TimePickerSlotBase
 
+/** Props for `<ResponsiveTimePickerList>`. */
 export type ResponsiveTimePickerListProps = TimePickerListBaseProps
+/** Single-column `List` **Time View** rendering scrollable time options. */
 export const ResponsiveTimePickerList = TimePickerListBase
 
+/** Props for `<ResponsiveTimePickerPresets>`. */
 export type ResponsiveTimePickerPresetsProps = TimePickerPresetsBaseProps
+/** Container grouping `<ResponsiveTimePickerPreset>` shortcuts. */
 export const ResponsiveTimePickerPresets = TimePickerPresetsBase
 
+/** Props for `<ResponsiveTimePickerPreset>`. */
 export type ResponsiveTimePickerPresetProps = TimePickerPresetBaseProps
+/** Quick-select **Wall Time** preset button. */
 export const ResponsiveTimePickerPreset = TimePickerPresetBase
 
+/** Props for `<ResponsiveTimePickerFooter>`. */
 export type ResponsiveTimePickerFooterProps = TimePickerFooterBaseProps
+/** Footer container for `<ResponsiveTimePickerNow>`, commit, **Clear**, **Reset**, and cancel actions. */
 export const ResponsiveTimePickerFooter = TimePickerFooterBase
 
+/** Props for `<ResponsiveTimePickerNow>`. */
 export type ResponsiveTimePickerNowProps = TimePickerNowBaseProps
+/** Action button selecting the nearest enabled **Wall Time** to `getNow()`. */
 export const ResponsiveTimePickerNow = TimePickerNowBase
 
+/** Props for `<ResponsiveTimePickerApply>`. */
 export type ResponsiveTimePickerApplyProps = TimePickerActionBaseProps
+/** Confirms the active **Staged Draft** and closes the overlay. */
 export const ResponsiveTimePickerApply = TimePickerApplyBase
 
+/** Props for `<ResponsiveTimePickerClear>`. */
 export type ResponsiveTimePickerClearProps = TimePickerActionBaseProps
+/** Empties the current selection (**Clear**) when permitted without closing the overlay. */
 export const ResponsiveTimePickerClear = TimePickerClearBase
 
+/** Props for `<ResponsiveTimePickerReset>`. */
 export type ResponsiveTimePickerResetProps = TimePickerActionBaseProps
+/** Restores `resetValue` (or empty baseline) (**Reset**) without closing the overlay. */
 export const ResponsiveTimePickerReset = TimePickerResetBase
 
+/** Props for `<ResponsiveTimePickerCancel>`. */
 export type ResponsiveTimePickerCancelProps = TimePickerActionBaseProps
+/** Discards the active **Staged Draft** and closes the overlay. */
 export const ResponsiveTimePickerCancel = TimePickerCancelBase

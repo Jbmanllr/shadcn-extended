@@ -1,0 +1,268 @@
+---
+title: Responsive Sheet
+description: 2-way responsive side panel adapting between Sheet and Drawer by Breakpoint with zero-unmount edge morphing and vertical snapPoints.
+component: responsive-sheet
+related:
+  - responsive-dialog
+  - responsive-alert-dialog
+  - responsive-popover
+  - responsive-inspector
+---
+
+<ComponentPreview name="responsive-sheet-demo" />
+
+## When to use
+
+### Use when
+
+- You need a side **Sheet** on wider **Breakpoints** that adapts automatically into a swipeable bottom (or edge) **Drawer** on phones.
+- You want **Edge Direction** changes across **Breakpoints** (e.g., bottom **Drawer** → right **Drawer**) to morph in place without unmounting DOM or losing form/scroll state.
+- You want `snapPoints` that apply cleanly on vertical **Drawer** edges and suspend automatically when resized to horizontal **Drawer** edges.
+
+### Avoid when
+
+- You want a centered modal dialog on desktop—use `ResponsiveDialog` instead.
+- You want a strict non-dismissible confirmation prompt—use `ResponsiveAlertDialog`.
+- You need a persistent, layout-occupying non-overlay side inspector—use `ResponsiveInspector`.
+
+## Installation
+
+<InstallTabs name="responsive-sheet" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`sheet`, `drawer`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+
+Base UI recommends adding the following peer CSS rules to your application's global stylesheet for reliable iOS Safari stacking and backdrop behavior:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+Runnable demo:
+
+```bash
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-sheet-demo
+```
+
+## Usage
+
+```tsx
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  ResponsiveSheet,
+  ResponsiveSheetBody,
+  ResponsiveSheetClose,
+  ResponsiveSheetContent,
+  ResponsiveSheetDescription,
+  ResponsiveSheetFooter,
+  ResponsiveSheetHeader,
+  ResponsiveSheetTitle,
+  ResponsiveSheetTrigger,
+} from "@/components/ui/responsive-sheet"
+
+export function Example() {
+  return (
+    <ResponsiveSheet>
+      <ResponsiveSheetTrigger render={<Button variant="outline" />}>
+        Edit profile
+      </ResponsiveSheetTrigger>
+      <ResponsiveSheetContent>
+        <ResponsiveSheetHeader>
+          <ResponsiveSheetTitle>Edit profile</ResponsiveSheetTitle>
+          <ResponsiveSheetDescription>
+            Renders as a bottom Drawer below md and a right Sheet at md and
+            above.
+          </ResponsiveSheetDescription>
+        </ResponsiveSheetHeader>
+        <ResponsiveSheetBody>
+          <Input defaultValue="Alex Morgan" aria-label="Name" />
+        </ResponsiveSheetBody>
+        <ResponsiveSheetFooter>
+          <ResponsiveSheetClose render={<Button />}>Save</ResponsiveSheetClose>
+          <ResponsiveSheetClose render={<Button variant="outline" />}>
+            Cancel
+          </ResponsiveSheetClose>
+        </ResponsiveSheetFooter>
+      </ResponsiveSheetContent>
+    </ResponsiveSheet>
+  )
+}
+```
+
+## Composition
+
+```text
+ResponsiveSheet
+├── ResponsiveSheetTrigger
+└── ResponsiveSheetContent
+    ├── ResponsiveSheetHeader
+    │   ├── ResponsiveSheetTitle
+    │   └── ResponsiveSheetDescription
+    ├── ResponsiveSheetBody
+    └── ResponsiveSheetFooter
+        └── ResponsiveSheetClose
+```
+
+## Examples
+
+### Left-Edge Sheet & Same-Surface Edge Morphing
+
+Configure **Edge Direction** inside `responsive` (`ResponsiveSheetContent` intentionally omits any competing `side` prop). When adjacent **Breakpoints** resolve to the same **Surface** with different edges, `ResponsiveSheet` morphs in place without unmounting.
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveSheet,
+  ResponsiveSheetBody,
+  ResponsiveSheetContent,
+  ResponsiveSheetDescription,
+  ResponsiveSheetFooter,
+  ResponsiveSheetHeader,
+  ResponsiveSheetTitle,
+  ResponsiveSheetTrigger,
+} from "@/components/ui/responsive-sheet"
+
+export function EdgeMorphingSheet() {
+  return (
+    <ResponsiveSheet
+      responsive={{
+        base: { surface: "drawer", edge: "bottom" },
+        md: { surface: "drawer", edge: "right" },
+        lg: { surface: "sheet", edge: "left" },
+      }}
+      drawerProps={{ snapPoints: [0.5, 1], showSwipeHandle: true }}
+    >
+      <ResponsiveSheetTrigger render={<Button variant="outline" />}>
+        Filters
+      </ResponsiveSheetTrigger>
+      <ResponsiveSheetContent showCloseButton={{ sheet: true, drawer: true }}>
+        <ResponsiveSheetHeader>
+          <ResponsiveSheetTitle>Filter Results</ResponsiveSheetTitle>
+          <ResponsiveSheetDescription>
+            Morphs from bottom Drawer to right Drawer without unmounting, then
+            swaps to a left Sheet at lg.
+          </ResponsiveSheetDescription>
+        </ResponsiveSheetHeader>
+        <ResponsiveSheetBody>
+          <p className="text-sm text-muted-foreground">
+            Vertical snapPoints engage on bottom/top Drawer edges and suspend
+            cleanly on left/right edges.
+          </p>
+        </ResponsiveSheetBody>
+        <ResponsiveSheetFooter showCloseButton />
+      </ResponsiveSheetContent>
+    </ResponsiveSheet>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
+
+`ResponsiveSheet` uses the 2-way **Surface** union `"sheet" | "drawer"`:
+
+- **Omitted (`undefined`)**: defaults to `responsive="md"` via `responsiveConfig.defaultResponsive` — bottom **Drawer** below `md` (`base` / `sm`), right **Sheet** at `md` and above (SSR resolves to right **Sheet**).
+- **Edge Direction lives solely in `responsive`**: `ResponsiveSheetContent` intentionally omits any competing `side` prop. Replace `<SheetContent side="left">` with `<ResponsiveSheet responsive={{ md: { surface: "sheet", edge: "left" } }}>`.
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Tiers below the lowest configured **Breakpoint** fall back to the **Default Fallback Surface** (**Drawer** with `defaultEdge.drawer`).
+- **No cross-Surface Edge Direction bleed**: switching from `"drawer"` to `"sheet"` without an explicit `edge` uses **Sheet**'s configured default **Edge Direction** (`"right"`), and switching to `"drawer"` without `edge` uses **Drawer**'s configured default (`"bottom"`).
+
+### Edge Direction Morphing, `snapPoints` & Host Boundaries
+
+Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) map losslessly to Base UI **Drawer** `swipeDirection` (`bottom → down`, `top → up`, `left → left`, `right → right`) and **Sheet** `side` (identity):
+
+- **Zero-unmount same-Surface Edge Direction morphing**: `ResponsiveSheet` dispatches strictly on `resolved.surface` (never keyed by `resolved.edge`). Resizing across a **Breakpoint** where both tiers resolve to `"drawer"` with different **Edge Directions** (e.g. `{ base: { surface: "drawer", edge: "bottom" }, md: { surface: "drawer", edge: "right" } }`) or both resolve to `"sheet"` with different **Edge Directions** morphs in place on the single mounted primitive with zero DOM unmount, preserving uncontrolled `<input>` values and scroll position.
+- **Live `snapPoints` suspension**: when `drawerProps.snapPoints` is configured on a `ResponsiveSheet` that morphs between a vertical **Drawer** (`"bottom"` | `"top"`) and a horizontal **Drawer** (`"left"` | `"right"`), `snapPoints` apply on vertical edges, suspend cleanly on horizontal edges (clearing snap attributes and overlay minimum opacity), and re-engage when returning to vertical. A dev-only warning fires only if no configured **Breakpoint** resolves to a vertical **Drawer** edge.
+- **Cross-Surface swap (`Drawer ↔ Sheet`)**: renders host `Sheet` on `"sheet"` (zero unwanted desktop swipe gestures) and host `Drawer` on `"drawer"` (authentic drag physics). Uncontrolled `open` state persists and `triggerRef` supplies `finalFocus` recovery.
+- **Harmonized `showCloseButton`, `closeIcon`, and `innerClassName` on `ResponsiveSheetContent`**:
+  - `showCloseButton?: ResponsiveShowCloseButton<"sheet" | "drawer">` (`boolean | Partial<Record<"sheet" | "drawer", boolean>>`): `undefined` defaults to `true` on **Sheet** and `false` on **Drawer**; scalar `boolean` applies to both **Surfaces**; a per-**Surface** map overrides named keys while falling back to each **Surface**'s default.
+  - `innerClassName` merges onto the inner scrollable shell on both **Surfaces** (with a zero-specificity `:where(...)` `gap-4` fallback for unstructured **Drawer** content that consumer `innerClassName` overrides cleanly, while structured `ResponsiveSheetBody` spacing remains unchanged).
+- **Mobile Drawer hygiene**: whenever `ResponsiveSheet` resolves to `"drawer"`, `<Drawer.VirtualKeyboardProvider>` wraps host `<DrawerContent>` unconditionally across all four **Edge Directions** — guaranteeing identical React element tree depth so `Drawer ↔ Drawer` edge morphs never unmount — while gating bottom safe-area and `--drawer-keyboard-inset` clearance purely via CSS to `edge === "bottom"`.
+- **Unmodified host wrapping & omitted parts**: wraps `@/components/ui/sheet`, `@/components/ui/drawer`, and `@/components/ui/button` untouched. `Portal`, `Overlay`, and `SwipeHandle` are intentionally omitted to keep host wrappers unmodified; stock `*Content` does not forward `Portal` `container` or `keepMounted`.
+- **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015)**: **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `responsive-overlay`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.
+- **Stock Drawer defaults**: `showSwipeHandle` preserves stock `Drawer`'s default (`false`) unless passed via `drawerProps`, and stock `DrawerContent` omits `DrawerOverlay` under `modal="trap-focus"`.
+
+## API Reference
+
+### `ResponsiveSheet`
+
+Root controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal` (defaults to `true` on both **Surfaces**), `disablePointerDismissal`, `actionsRef`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
+
+<auto-type-table
+  path="registry/base/ui/overlays/responsive-sheet.tsx"
+  name="ResponsiveSheetProps"
+/>
+
+### `ResponsiveSheetTrigger`
+
+Preserves Base UI `render` and `nativeButton`; supports detached `handle`, `id`, and `payload`.
+
+<auto-type-table
+  path="registry/base/ui/overlays/responsive-sheet.tsx"
+  name="ResponsiveSheetTriggerProps"
+/>
+
+### `ResponsiveSheetContent`
+
+Accepts `showCloseButton?: ResponsiveShowCloseButton<"sheet" | "drawer">`, optional `closeIcon`, and `innerClassName` (no competing `side` prop).
+
+<auto-type-table
+  path="registry/base/ui/overlays/responsive-sheet.tsx"
+  name="ResponsiveSheetContentProps"
+/>
+
+### `ResponsiveSheetFooter`
+
+Normalized footer across both **Surfaces** with opt-in `showCloseButton`.
+
+<auto-type-table
+  path="registry/base/ui/overlays/responsive-sheet.tsx"
+  name="ResponsiveSheetFooterProps"
+/>
+
+### Structural Slots
+
+| Part                         | Role                         | Props Base                          | Notes                                                              |
+| ---------------------------- | ---------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
+| `ResponsiveSheetHeader`      | Header region                | `ComponentProps<"div">`             | Adapts across `"sheet"` and `"drawer"`.                            |
+| `ResponsiveSheetTitle`       | Heading (`aria-labelledby`)  | `DialogPrimitive.Title.Props`       | Synced across both **Surfaces**.                                   |
+| `ResponsiveSheetDescription` | Summary (`aria-describedby`) | `DialogPrimitive.Description.Props` | Synced across both **Surfaces**.                                   |
+| `ResponsiveSheetBody`        | Scrollable body              | `ComponentProps<"div">`             | `min-h-0 flex-1 overflow-y-auto overscroll-contain` scroll region. |
+| `ResponsiveSheetClose`       | Dismiss control              | `DialogPrimitive.Close.Props`       | Delegates to `SheetClose` or `DrawerClose`.                        |
+
+## Data Attributes
+
+| Attribute        | Target                                                            | Values                                                | Description                                                                                |
+| ---------------- | ----------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `data-surface`   | Trigger, Content, Header, Body, Footer, Title, Description, Close | `"sheet" \| "drawer"`                                 | Active resolved **Surface**.                                                               |
+| `data-edge`      | Trigger, Content, Header, Body, Footer, Title, Description, Close | `"bottom" \| "top" \| "left" \| "right"`              | Resolved **Edge Direction** on both **Sheet** and **Drawer**.                              |
+| `data-non-modal` | Content (**Sheet**)                                               | `""`                                                  | Stamped whenever `modal !== true` on **Sheet** so manifest CSS hides stock `SheetOverlay`. |
+| `data-has-close` | Header                                                            | `""`                                                  | Stamped when a corner close button is active.                                              |
+| `data-slot`      | Body, inner shell, host parts                                     | `"responsive-sheet-body"`, `"responsive-sheet-inner"` | Structural scroll markers paired with host `data-slot` tokens.                             |
+
+## Keyboard Interactions
+
+| Key                     | Interaction                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `Tab` / `Shift` + `Tab` | Cycles focus within the open **Sheet** or **Drawer** (trapped when `modal={true}` or `modal="trap-focus"`). |
+| `Enter` / `Space`       | Activates `ResponsiveSheetTrigger` or focused buttons inside content.                                       |
+| `Escape`                | Dismisses the open **Sheet** or **Drawer** unless canceled in `onOpenChange`.                               |
+
+## Accessibility, Motion & RTL
+
+- **Accessible naming**: mount `ResponsiveSheetTitle` or pass `aria-label` / `aria-labelledby` on `ResponsiveSheetContent`.
+- **Reduced motion**: applies `motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none` (plus `motion-reduce:data-ending-style:duration-0` on **Drawer**).
+- **Touch targets & RTL**: opt-in **Drawer** close buttons mount as siblings of the inner shell with a `>= 44×44px` `::after` hit area, logical `end-3` (`end-5` on left-swipe **Drawer**s) RTL alignment, and optional `closeIcon`. Modal **Sheet** applies a preset-aware RTL flip to stock `<SheetContent>` close controls with zero stock edits.
+
+## Related
+
+<RelatedComponents />

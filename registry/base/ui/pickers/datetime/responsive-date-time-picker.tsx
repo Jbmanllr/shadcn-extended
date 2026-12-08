@@ -134,14 +134,21 @@ import {
 
 export { useDateTimePicker }
 
+/** Active presentation **Surface** rendered by `<ResponsiveDateTimePicker>`. */
 export type ResponsiveDateTimePickerSurface = ResponsivePopoverSurface
+/** Imperative overlay actions handle for `<ResponsiveDateTimePicker>`. */
 export type ResponsiveDateTimePickerActions = ResponsivePopoverActions
+/** Change-event details emitted by `<ResponsiveDateTimePicker>` across Popover, **Drawer**, and **Sheet**. */
 export type ResponsiveDateTimePickerChangeEventDetails =
   ResponsivePopoverChangeEventDetails
+/** Options forwarded to the adapted **Drawer** surface. */
 export type ResponsiveDateTimePickerDrawerProps = ResponsivePopoverDrawerProps
+/** Options forwarded to the adapted **Sheet** surface. */
 export type ResponsiveDateTimePickerSheetProps = ResponsivePopoverSheetProps
 
+/** Tab identifier (`"date"` or `"time"`) inside `<ResponsiveDateTimePickerTabs>`. */
 export type ResponsiveDateTimePickerTabValue = "date" | "time"
+/** Layout mode (`"auto"`, `"tabs"`, or `"side-by-side"`) for `<ResponsiveDateTimePickerTabs>`. */
 export type ResponsiveDateTimePickerTabsLayout =
   "auto" | "tabs" | "side-by-side"
 
@@ -295,6 +302,7 @@ const ResponsiveDateTimePickerTabsContext =
 // Public Root Component
 // ---------------------------------------------------------------------------
 
+/** Props for `<ResponsiveDateTimePicker>`. */
 export interface ResponsiveDateTimePickerProps<
   TBreakpoint extends string = Breakpoint,
 > extends Omit<
@@ -314,19 +322,33 @@ export interface ResponsiveDateTimePickerProps<
   | "onApplyCountChange"
   | "onDaySelect"
 > {
+  /** Breakpoint-to-Surface map adapting between `"popover"` (**Native Surface**), **Drawer**, and **Sheet**. */
   readonly responsive?:
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
+  /** Per-Surface modal configuration. */
   readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
+  /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?:
     RefObject<ResponsiveDateTimePickerActions | null> | undefined
+  /** Props forwarded to the adapted **Drawer** surface. */
   readonly drawerProps?: ResponsiveDateTimePickerDrawerProps | undefined
+  /** Props forwarded to the adapted **Sheet** surface. */
   readonly sheetProps?: ResponsiveDateTimePickerSheetProps | undefined
+  /** Controlled active tab (`"date"` or `"time"`) when `ResponsiveDateTimePickerTabs` is in `"tabs"` layout. */
   readonly activeTab?: ResponsiveDateTimePickerTabValue | undefined
+  /** Initial uncontrolled active tab (`"date"` default). */
   readonly defaultActiveTab?: ResponsiveDateTimePickerTabValue | undefined
+  /** Callback fired when the active tab switches between `"date"` and `"time"`. */
   readonly onActiveTabChange?:
     ((tab: ResponsiveDateTimePickerTabValue) => void) | undefined
 }
 
+/**
+ * Responsive combined date and **Wall Time** picker adapting across `"popover"`
+ * (**Native Surface**), **Drawer**, and **Sheet** with staged **Selection Commit**
+ * defaults on adapted Surfaces, adaptive `Tabs` layout, **DST Disambiguation**,
+ * and **Partial Selection** guards.
+ */
 export function ResponsiveDateTimePicker<
   TBreakpoint extends string = Breakpoint,
 >(props: ResponsiveDateTimePickerProps<TBreakpoint>) {
@@ -467,14 +489,18 @@ export function ResponsiveDateTimePicker<
 // Overlay Shell Parts (preserve host `data-slot`, stamp `data-date-time-picker-part`)
 // ---------------------------------------------------------------------------
 
+/** Props for `<ResponsiveDateTimePickerTrigger>`. */
 export type ResponsiveDateTimePickerTriggerProps = Omit<
   DateTimePickerTriggerBaseProps,
   "handle"
 >
+/** Trigger button opening `<ResponsiveDateTimePickerContent>`. */
 export const ResponsiveDateTimePickerTrigger: ComponentType<ResponsiveDateTimePickerTriggerProps> =
   DateTimePickerTriggerBase
 
+/** Props for `<ResponsiveDateTimePickerValue>`. */
 export type ResponsiveDateTimePickerValueProps = DateTimePickerValueBaseProps
+/** Formatted readout of the committed date-time inside `<ResponsiveDateTimePickerTrigger>`. */
 export const ResponsiveDateTimePickerValue = DateTimePickerValueBase
 
 function ResponsiveDateTimePickerApplyWarningGuard() {
@@ -501,9 +527,11 @@ function ResponsiveDateTimePickerApplyWarningGuard() {
   return null
 }
 
+/** Props for `<ResponsiveDateTimePickerContent>`. */
 export type ResponsiveDateTimePickerContentProps =
   ResponsivePickerShellContentProps
 
+/** Adaptive overlay container rendering calendar and time views on `"popover"`, **Drawer**, or **Sheet**. */
 export function ResponsiveDateTimePickerContent({
   className,
   frameClassName,
@@ -535,11 +563,13 @@ export function ResponsiveDateTimePickerContent({
   )
 }
 
+/** Props for `<ResponsiveDateTimePickerHeader>`. */
 export type ResponsiveDateTimePickerHeaderProps = Omit<
   ResponsivePickerShellHeaderProps,
   "dataSlot" | "wrapperClassName"
 >
 
+/** Header region for `<ResponsiveDateTimePickerTitle>` and `<ResponsiveDateTimePickerDescription>`. */
 export function ResponsiveDateTimePickerHeader({
   className,
   ...props
@@ -559,35 +589,48 @@ export function ResponsiveDateTimePickerHeader({
   )
 }
 
+/** Props for `<ResponsiveDateTimePickerTitle>`. */
 export type ResponsiveDateTimePickerTitleProps = ResponsivePickerShellTitleProps
+/** Accessible title for `<ResponsiveDateTimePickerContent>`. */
 export const ResponsiveDateTimePickerTitle = ResponsivePickerShellTitle
 
+/** Props for `<ResponsiveDateTimePickerDescription>`. */
 export type ResponsiveDateTimePickerDescriptionProps =
   ResponsivePickerShellDescriptionProps
+/** Accessible description for `<ResponsiveDateTimePickerContent>`. */
 export const ResponsiveDateTimePickerDescription =
   ResponsivePickerShellDescription
 
+/** Props for `<ResponsiveDateTimePickerClose>`. */
 export type ResponsiveDateTimePickerCloseProps = ResponsivePickerShellCloseProps
+/** Overlay close button for `<ResponsiveDateTimePickerContent>`. */
 export const ResponsiveDateTimePickerClose = ResponsivePickerShellClose
 
 // ---------------------------------------------------------------------------
 // Pure-CSS 0 px ResponsiveDateTimePickerTabs
 // ---------------------------------------------------------------------------
 
+/** Props for `<ResponsiveDateTimePickerTabs>`. */
 export interface ResponsiveDateTimePickerTabsProps extends Omit<
   ComponentProps<"div">,
   "value" | "defaultValue" | "onValueChange" | "className"
 > {
+  /** Layout mode (`"auto"` switches `"side-by-side"` on Popover and `"tabs"` on Drawer/Sheet). */
   readonly layout?: ResponsiveDateTimePickerTabsLayout | undefined
+  /** Automatically advances focus from `"date"` to `"time"` tab after day selection in `"tabs"` layout. Defaults to `true`. */
   readonly autoAdvanceToTime?: boolean | undefined
+  /** Controlled active tab (`"date"` or `"time"`). */
   readonly value?: ResponsiveDateTimePickerTabValue | undefined
+  /** Initial uncontrolled active tab. */
   readonly defaultValue?: ResponsiveDateTimePickerTabValue | undefined
+  /** Callback fired when the active tab changes. */
   readonly onValueChange?:
     ((value: ResponsiveDateTimePickerTabValue) => void) | undefined
   readonly className?: string | undefined
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
+/** Adaptive layout coordinator switching between side-by-side panels and Date/Time tabs. */
 export function ResponsiveDateTimePickerTabs({
   layout = "auto",
   autoAdvanceToTime = true,
@@ -797,8 +840,10 @@ export function ResponsiveDateTimePickerTabs({
   )
 }
 
+/** Props for `<ResponsiveDateTimePickerTabsList>`. */
 export type ResponsiveDateTimePickerTabsListProps = PickerTabsListProps
 
+/** Tab list rendering Date and Time tab triggers when in `"tabs"` layout. */
 export function ResponsiveDateTimePickerTabsList({
   className,
   ...props
@@ -821,13 +866,16 @@ export function ResponsiveDateTimePickerTabsList({
   )
 }
 
+/** Props for `<ResponsiveDateTimePickerTab>`. */
 export interface ResponsiveDateTimePickerTabProps extends Omit<
   PickerTabsTriggerProps,
   "value"
 > {
+  /** Tab section (`"date"` or `"time"`). */
   readonly value: ResponsiveDateTimePickerTabValue
 }
 
+/** Individual Date or Time tab trigger inside `<ResponsiveDateTimePickerTabsList>`. */
 export function ResponsiveDateTimePickerTab({
   value,
   className,
@@ -857,10 +905,12 @@ export function ResponsiveDateTimePickerTab({
   )
 }
 
+/** Props for `<ResponsiveDateTimePickerTabPanel>`. */
 export interface ResponsiveDateTimePickerTabPanelProps extends Omit<
   PickerTabsPanelProps,
   "value" | "keepMounted"
 > {
+  /** Tab section (`"date"` or `"time"`) rendered by this panel. */
   readonly value: ResponsiveDateTimePickerTabValue
 }
 
@@ -921,6 +971,7 @@ function ResponsiveDateTimePickerSideBySideTabPanel({
   })
 }
 
+/** Panel container wrapping the `"date"` calendar or `"time"` view section. */
 export function ResponsiveDateTimePickerTabPanel({
   value,
   className,
@@ -990,9 +1041,11 @@ export function ResponsiveDateTimePickerTabPanel({
 // Calendar, Four Spec 1 Time Views (`Time*`), Presets, Now & Commit Actions
 // ---------------------------------------------------------------------------
 
+/** Props for `<ResponsiveDateTimePickerCalendar>`. */
 export type ResponsiveDateTimePickerCalendarProps =
   DateTimePickerCalendarBaseProps
 
+/** Calendar grid selecting the date part of the combined date-time draft. */
 export function ResponsiveDateTimePickerCalendar({
   className,
   ...props
@@ -1005,9 +1058,11 @@ export function ResponsiveDateTimePickerCalendar({
   )
 }
 
+/** Props for `<ResponsiveDateTimePickerTimeColumns>`. */
 export type ResponsiveDateTimePickerTimeColumnsProps =
   DateTimePickerTimeColumnsBaseProps
 
+/** Multi-column `Columns` **Time View** selecting the **Wall Time** part. */
 export function ResponsiveDateTimePickerTimeColumns({
   className,
   ...props
@@ -1023,35 +1078,51 @@ export function ResponsiveDateTimePickerTimeColumns({
   )
 }
 
+/** Props for `<ResponsiveDateTimePickerTimeColumn>`. */
 export type ResponsiveDateTimePickerTimeColumnProps =
   DateTimePickerTimeColumnBaseProps
+/** Individual scrollable column inside `<ResponsiveDateTimePickerTimeColumns>`. */
 export const ResponsiveDateTimePickerTimeColumn = DateTimePickerTimeColumnBase
 
+/** Props for `<ResponsiveDateTimePickerTimeSlots>`. */
 export type ResponsiveDateTimePickerTimeSlotsProps =
   DateTimePickerTimeSlotsBaseProps
+/** Grid `Slots` **Time View** rendering pickable **Time Slot** buttons. */
 export const ResponsiveDateTimePickerTimeSlots = DateTimePickerTimeSlotsBase
 
+/** Props for `<ResponsiveDateTimePickerTimeSlot>`. */
 export type ResponsiveDateTimePickerTimeSlotProps =
   DateTimePickerTimeSlotBaseProps
+/** Individual pickable **Time Slot** button inside `<ResponsiveDateTimePickerTimeSlots>`. */
 export const ResponsiveDateTimePickerTimeSlot = DateTimePickerTimeSlotBase
 
+/** Props for `<ResponsiveDateTimePickerTimeList>`. */
 export type ResponsiveDateTimePickerTimeListProps =
   DateTimePickerTimeListBaseProps
+/** Single-column `List` **Time View** rendering scrollable time options. */
 export const ResponsiveDateTimePickerTimeList = DateTimePickerTimeListBase
 
+/** Props for `<ResponsiveDateTimePickerTimeInput>`. */
 export type ResponsiveDateTimePickerTimeInputProps =
   DateTimePickerTimeInputBaseProps
+/** Contextual `Input` **Time View** inside `<ResponsiveDateTimePickerContent>`. */
 export const ResponsiveDateTimePickerTimeInput = DateTimePickerTimeInputBase
 
+/** Props for `<ResponsiveDateTimePickerPresets>`. */
 export type ResponsiveDateTimePickerPresetsProps =
   DateTimePickerPresetsBaseProps
+/** Container grouping `<ResponsiveDateTimePickerPreset>` shortcuts. */
 export const ResponsiveDateTimePickerPresets = DateTimePickerPresetsBase
 
+/** Props for `<ResponsiveDateTimePickerPreset>`. */
 export type ResponsiveDateTimePickerPresetProps = DateTimePickerPresetBaseProps
+/** Quick-select date-time preset button. */
 export const ResponsiveDateTimePickerPreset = DateTimePickerPresetBase
 
+/** Props for `<ResponsiveDateTimePickerFooter>`. */
 export type ResponsiveDateTimePickerFooterProps = DateTimePickerFooterBaseProps
 
+/** Footer container for `<ResponsiveDateTimePickerNow>`, commit, **Clear**, **Reset**, and cancel actions. */
 export function ResponsiveDateTimePickerFooter({
   className,
   ...props
@@ -1064,17 +1135,27 @@ export function ResponsiveDateTimePickerFooter({
   )
 }
 
+/** Props for `<ResponsiveDateTimePickerNow>`. */
 export type ResponsiveDateTimePickerNowProps = DateTimePickerNowBaseProps
+/** Action button selecting the nearest valid date-time to `getNow()`. */
 export const ResponsiveDateTimePickerNow = DateTimePickerNowBase
 
+/** Props for `<ResponsiveDateTimePickerApply>`. */
 export type ResponsiveDateTimePickerApplyProps = DateTimePickerActionBaseProps
+/** Confirms a complete **Staged Draft** and closes the overlay. */
 export const ResponsiveDateTimePickerApply = DateTimePickerApplyBase
 
+/** Props for `<ResponsiveDateTimePickerClear>`. */
 export type ResponsiveDateTimePickerClearProps = DateTimePickerActionBaseProps
+/** Empties the current selection (**Clear**) when permitted without closing the overlay. */
 export const ResponsiveDateTimePickerClear = DateTimePickerClearBase
 
+/** Props for `<ResponsiveDateTimePickerReset>`. */
 export type ResponsiveDateTimePickerResetProps = DateTimePickerActionBaseProps
+/** Restores `resetValue` (or empty baseline) (**Reset**) without closing the overlay. */
 export const ResponsiveDateTimePickerReset = DateTimePickerResetBase
 
+/** Props for `<ResponsiveDateTimePickerCancel>`. */
 export type ResponsiveDateTimePickerCancelProps = DateTimePickerActionBaseProps
+/** Discards the active **Staged Draft** and closes the overlay. */
 export const ResponsiveDateTimePickerCancel = DateTimePickerCancelBase

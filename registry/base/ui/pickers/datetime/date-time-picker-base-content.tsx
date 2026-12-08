@@ -292,6 +292,7 @@ export function useDateTimePickerContainer(): PickerContainerKind {
   return container !== "external" ? container : scope.container
 }
 
+/** Active state snapshot returned by `useDateTimePicker()`, including **Partial Selection** and **DST Disambiguation** diagnostics. */
 export interface DateTimePickerHookState {
   readonly value: Date | undefined
   readonly committedValue: Date | undefined
@@ -316,6 +317,7 @@ export interface DateTimePickerHookState {
   readonly invalid: boolean
 }
 
+/** Imperative actions returned by `useDateTimePicker()`. */
 export interface DateTimePickerHookActions {
   readonly select: (
     next: Date | undefined,
@@ -333,6 +335,7 @@ export interface DateTimePickerHookActions {
   readonly setOpen: (nextOpen: boolean) => void
 }
 
+/** Configuration metadata returned by `useDateTimePicker()`. */
 export interface DateTimePickerHookMeta {
   readonly id: string | undefined
   readonly timeZone: string | undefined
@@ -343,12 +346,14 @@ export interface DateTimePickerHookMeta {
   readonly format: DateTimePickerFormatFn
 }
 
+/** Return shape of `useDateTimePicker()`. */
 export interface UseDateTimePickerResult {
   readonly state: DateTimePickerHookState
   readonly actions: DateTimePickerHookActions
   readonly meta: DateTimePickerHookMeta
 }
 
+/** Reads combined date-time state, **Partial Selection**, **DST Disambiguation** status, and actions. */
 export function useDateTimePicker(): UseDateTimePickerResult {
   const config = useDateTimePickerConfig()
   const actions = useDateTimePickerActions()

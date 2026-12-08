@@ -1,0 +1,120 @@
+---
+title: "@shadcn-extended/time/grid"
+description: "00:00:00-anchored Wall Time step grids, O(1) enablement, Overnight Window bounds, ColumnGoal resolution, and typed time parsing."
+---
+
+The `@shadcn-extended/time/grid` subpath provides `00:00:00`-anchored **Wall Time** step grids, O(1) field-by-field boundary search, **Overnight Window** wrapping (`min > max`), `Columns` **Time View** goal resolution, chronological enumeration for `Slots` and `List` views, and typed `Input` disambiguation.
+
+```ts
+import {
+  createTimeGrid,
+  enumerateGridTimes,
+  firstEnabledTime,
+  resolveColumnPick,
+  resolveTypedTime,
+} from "@shadcn-extended/time/grid"
+
+const grid = createTimeGrid({
+  granularity: "minute",
+  minuteStep: 15,
+  min: "22:00",
+  max: "06:00",
+})
+
+const first = firstEnabledTime(grid)
+const slots = enumerateGridTimes(grid)
+```
+
+## Grid Construction & Window Membership
+
+| Function         | Signature                                                                | Summary                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `createTimeGrid` | `(options?: TimeGridOptions) => TimeGrid`                                | Builds a frozen `TimeGrid` with `00:00:00`-anchored step series and **Overnight Window** metadata.                      |
+| `isTimeInWindow` | `(grid: TimeGrid, time: TimeValue \| TimeParts \| undefined) => boolean` | Returns `true` when `time` falls inside `[grid.min, grid.max]`, accounting for **Overnight Window** wrap (`min > max`). |
+| `isTimeOnGrid`   | `(grid: TimeGrid, time: TimeValue \| TimeParts \| undefined) => boolean` | Returns `true` when `time` aligns with `grid` **Time Granularity** and step intervals.                                  |
+| `isTimeEnabled`  | `(grid: TimeGrid, time: TimeValue \| TimeParts \| undefined) => boolean` | Returns `true` when `time` is on the grid, inside the window, and not disabled by `isTimeDisabled`.                     |
+
+## O(1) Boundary Queries & Circular Stepping
+
+| Function             | Signature                                                                                                                              | Summary                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `countGridTimes`     | `(grid: TimeGrid) => number`                                                                                                           | Counts total grid entries inside the window in O(1) arithmetic (before `isTimeDisabled` filtering).    |
+| `firstEnabledTime`   | `(grid: TimeGrid, filter?: TimeGridFilter) => TimeParts \| null`                                                                       | Returns the earliest enabled `TimeParts` on `grid` matching `filter`, or `null` if none exist.         |
+| `lastEnabledTime`    | `(grid: TimeGrid, filter?: TimeGridFilter) => TimeParts \| null`                                                                       | Returns the latest enabled `TimeParts` on `grid` matching `filter`, or `null` if none exist.           |
+| `hasEnabledTime`     | `(grid: TimeGrid, filter?: TimeGridFilter) => boolean`                                                                                 | Returns `true` when at least one enabled time on `grid` matches `filter`.                              |
+| `nearestEnabledTime` | `(grid: TimeGrid, target: TimeValue \| TimeParts \| undefined, filter?: TimeGridFilter) => TimeParts \| null`                          | Finds the enabled `TimeParts` on `grid` nearest to `target` (ties break toward earlier times).         |
+| `stepEnabledTime`    | `(grid: TimeGrid, current: TimeValue \| TimeParts \| undefined, delta: number, options?: StepEnabledTimeOptions) => TimeParts \| null` | Steps `delta` enabled grid entries forward or backward from `current`, optionally wrapping via `loop`. |
+
+## Columns Navigation & Enumeration
+
+| Function             | Signature                                                                                                                          | Summary                                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `updateColumnGoal`   | `(goal: ColumnGoal \| null \| undefined, pick: ColumnPick, resolved?: TimeParts \| null) => ColumnGoal`                            | Updates sticky `ColumnGoal` memory after picking a value in a `Columns` **Time View**.                                                                               |
+| `resolveColumnPick`  | `(grid: TimeGrid, current: TimeValue \| TimeParts \| undefined, pick: ColumnPick, goal?: ColumnGoal \| null) => TimeParts \| null` | Resolves the nearest enabled `TimeParts` honoring a single `ColumnPick` and sticky `ColumnGoal`.                                                                     |
+| `enumerateGridTimes` | `(grid: TimeGrid, options?: EnumerateGridTimesOptions) => readonly TimeGridEntry[]`                                                | Enumerates ordered `TimeGridEntry` items across `grid`'s window for `Slots` and `List` **Time Views** (`isNextDay: true` after midnight in an **Overnight Window**). |
+
+## Typed Input Resolution & Overnight Windows
+
+| Function                      | Signature                                                                             | Summary                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `disambiguateBare12HourParts` | `(truncated: TimeParts, options: DisambiguateBare12HourOptions) => TimeParts \| null` | Disambiguates a bare `1..12` hour input in a 12-hour **Hour Cycle** against `grid` and `referenceTime`. |
+| `resolveTypedTime`            | `(raw: string, options: ResolveTypedTimeOptions) => TimeParts \| null`                | Parses typed time text, resolves 12-hour ambiguity, validates bounds, and optionally snaps to `grid`.   |
+| `isOvernightWindow`           | `(min?: TimeValue \| TimeParts, max?: TimeValue \| TimeParts) => boolean`             | Returns `true` when `min > max`, indicating an **Overnight Window** spanning midnight.                  |
+| `getWindowLengthSeconds`      | `(grid: TimeGrid) => number`                                                          | Returns the total length of `grid`'s permitted window in seconds.                                       |
+| `offsetInWindow`              | `(grid: TimeGrid, time: TimeValue \| TimeParts \| undefined) => number \| null`       | Returns seconds elapsed from `grid.min` to `time` within the window, or `null` if outside.              |
+
+## Type Definitions
+
+| Type / Alias            | Definition                                                                                             | Summary                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `TimeDisabledPredicate` | `(parts: TimeParts, value: string) => boolean`                                                         | Predicate disabling specific **Wall Time** entries on a `TimeGrid`.                               |
+| `TimeColumnKind`        | `"hour" \| "minute" \| "second" \| "period"`                                                           | Column identifier inside a `Columns` **Time View**.                                               |
+| `ColumnPick`            | `{ column: "hour" \| "minute" \| "second"; value: number } \| { column: "period"; value: TimePeriod }` | Discriminated single-column selection event passed to `resolveColumnPick` and `updateColumnGoal`. |
+
+### `TimeGridOptions`
+
+<auto-type-table path="packages/time/src/grid.ts" name="TimeGridOptions" />
+
+### `TimeGrid`
+
+<auto-type-table path="packages/time/src/grid.ts" name="TimeGrid" />
+
+### `TimeGridFilter`
+
+<auto-type-table path="packages/time/src/grid.ts" name="TimeGridFilter" />
+
+### `StepEnabledTimeOptions`
+
+<auto-type-table
+  path="packages/time/src/grid.ts"
+  name="StepEnabledTimeOptions"
+/>
+
+### `ColumnGoal`
+
+<auto-type-table path="packages/time/src/grid.ts" name="ColumnGoal" />
+
+### `TimeGridEntry`
+
+<auto-type-table path="packages/time/src/grid.ts" name="TimeGridEntry" />
+
+### `EnumerateGridTimesOptions`
+
+<auto-type-table
+  path="packages/time/src/grid.ts"
+  name="EnumerateGridTimesOptions"
+/>
+
+### `ResolveTypedTimeOptions`
+
+<auto-type-table
+  path="packages/time/src/grid.ts"
+  name="ResolveTypedTimeOptions"
+/>
+
+### `DisambiguateBare12HourOptions`
+
+<auto-type-table
+  path="packages/time/src/grid.ts"
+  name="DisambiguateBare12HourOptions"
+/>

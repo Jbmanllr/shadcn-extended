@@ -12,7 +12,7 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 30 component demos plus fullscreen `Navbar` and `#playground/time-pickers` playgrounds):
+Run the `@shadcn-extended/docs` public site, 30-component visual catalog, and interactive `/playgrounds/*` workbenches locally:
 
 ```bash
 pnpm install
@@ -23,42 +23,42 @@ pnpm dev
 
 ### Tier 1 — Core Overlays & Shared Responsive Engine (21 items)
 
-- [ResponsiveDialog](./docs/components/responsive-dialog.md) (`responsive-dialog`)
-- [ResponsivePopover](./docs/components/responsive-popover.md) (`responsive-popover`)
-- [ResponsiveDropdownMenu](./docs/components/responsive-dropdown-menu.md) (`responsive-dropdown-menu`)
-- [ResponsiveSheet](./docs/components/responsive-sheet.md) (`responsive-sheet`)
+- [ResponsiveDialog](./docs/components/responsive-dialog.mdx) (`responsive-dialog`)
+- [ResponsivePopover](./docs/components/responsive-popover.mdx) (`responsive-popover`)
+- [ResponsiveDropdownMenu](./docs/components/responsive-dropdown-menu.mdx) (`responsive-dropdown-menu`)
+- [ResponsiveSheet](./docs/components/responsive-sheet.mdx) (`responsive-sheet`)
 
 ### Tier 2 — SaaS Pickers & Menus (52 items)
 
-- [ResponsiveCombobox](./docs/components/responsive-combobox.md) (`responsive-combobox`)
-- [ResponsiveCommand](./docs/components/responsive-command.md) (`responsive-command`)
-- [ResponsiveCommandDialog](./docs/components/responsive-command-dialog.md) (`responsive-command-dialog`)
-- [ResponsiveDatePicker](./docs/components/responsive-date-picker.md) (`responsive-date-picker`)
-- [ResponsiveDateRangePicker](./docs/components/responsive-date-range-picker.md) (`responsive-date-range-picker`)
-- [TimePicker](./docs/components/time-picker.md) (`time-picker`)
-- [ResponsiveTimePicker](./docs/components/responsive-time-picker.md) (`responsive-time-picker`)
-- [TimeRangePicker](./docs/components/time-range-picker.md) (`time-range-picker`)
-- [ResponsiveTimeRangePicker](./docs/components/responsive-time-range-picker.md) (`responsive-time-range-picker`)
-- [DateTimePicker](./docs/components/date-time-picker.md) (`date-time-picker`)
-- [ResponsiveDateTimePicker](./docs/components/responsive-date-time-picker.md) (`responsive-date-time-picker`)
-- [ResponsiveSelect](./docs/components/responsive-select.md) (`responsive-select`)
-- [ResponsiveContextMenu](./docs/components/responsive-context-menu.md) (`responsive-context-menu`)
-- [FacetedFilter & FacetedFilterInline](./docs/components/faceted-filter.md) (`faceted-filter`)
-- [ResponsiveFacetedFilter](./docs/components/responsive-faceted-filter.md) (`responsive-faceted-filter`)
-- [ResponsiveFilters](./docs/components/responsive-filters.md) (`responsive-filters`)
+- [ResponsiveCombobox](./docs/components/responsive-combobox.mdx) (`responsive-combobox`)
+- [ResponsiveCommand](./docs/components/responsive-command.mdx) (`responsive-command`)
+- [ResponsiveCommandDialog](./docs/components/responsive-command-dialog.mdx) (`responsive-command-dialog`)
+- [ResponsiveDatePicker](./docs/components/responsive-date-picker.mdx) (`responsive-date-picker`)
+- [ResponsiveDateRangePicker](./docs/components/responsive-date-range-picker.mdx) (`responsive-date-range-picker`)
+- [TimePicker](./docs/components/time-picker.mdx) (`time-picker`)
+- [ResponsiveTimePicker](./docs/components/responsive-time-picker.mdx) (`responsive-time-picker`)
+- [TimeRangePicker](./docs/components/time-range-picker.mdx) (`time-range-picker`)
+- [ResponsiveTimeRangePicker](./docs/components/responsive-time-range-picker.mdx) (`responsive-time-range-picker`)
+- [DateTimePicker](./docs/components/date-time-picker.mdx) (`date-time-picker`)
+- [ResponsiveDateTimePicker](./docs/components/responsive-date-time-picker.mdx) (`responsive-date-time-picker`)
+- [ResponsiveSelect](./docs/components/responsive-select.mdx) (`responsive-select`)
+- [ResponsiveContextMenu](./docs/components/responsive-context-menu.mdx) (`responsive-context-menu`)
+- [FacetedFilter & FacetedFilterInline](./docs/components/faceted-filter.mdx) (`faceted-filter`)
+- [ResponsiveFacetedFilter](./docs/components/responsive-faceted-filter.mdx) (`responsive-faceted-filter`)
+- [ResponsiveFilters](./docs/components/responsive-filters.mdx) (`responsive-filters`)
 
 ### Tier 3 — Specialized, Contextual, Navigation & Hybrid Touch Components (24 items)
 
-- [HybridTooltip & HybridActionTooltip](./docs/components/hybrid-tooltip.md) (`hybrid-tooltip`)
-- [ResponsiveAlertDialog](./docs/components/responsive-alert-dialog.md) (`responsive-alert-dialog`)
-- [ResponsiveHoverCard & ResponsiveLinkHoverCard](./docs/components/responsive-hover-card.md) (`responsive-hover-card`)
-- [ResponsiveBreadcrumb](./docs/components/responsive-breadcrumb.md) (`responsive-breadcrumb`)
-- [ResponsiveNavigationMenu](./docs/components/responsive-navigation-menu.md) (`responsive-navigation-menu`)
-- [ResponsiveMenubar](./docs/components/responsive-menubar.md) (`responsive-menubar`)
-- [ResponsiveActionBar](./docs/components/responsive-action-bar.md) (`responsive-action-bar`)
-- [ResponsiveInspector](./docs/components/responsive-inspector.md) (`responsive-inspector`)
-- [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.md) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
-- [ScrollProgress](./docs/components/scroll-progress.md) (`scroll-progress`, `scroll-progress-demo`)
+- [HybridTooltip & HybridActionTooltip](./docs/components/hybrid-tooltip.mdx) (`hybrid-tooltip`)
+- [ResponsiveAlertDialog](./docs/components/responsive-alert-dialog.mdx) (`responsive-alert-dialog`)
+- [ResponsiveHoverCard & ResponsiveLinkHoverCard](./docs/components/responsive-hover-card.mdx) (`responsive-hover-card`)
+- [ResponsiveBreadcrumb](./docs/components/responsive-breadcrumb.mdx) (`responsive-breadcrumb`)
+- [ResponsiveNavigationMenu](./docs/components/responsive-navigation-menu.mdx) (`responsive-navigation-menu`)
+- [ResponsiveMenubar](./docs/components/responsive-menubar.mdx) (`responsive-menubar`)
+- [ResponsiveActionBar](./docs/components/responsive-action-bar.mdx) (`responsive-action-bar`)
+- [ResponsiveInspector](./docs/components/responsive-inspector.mdx) (`responsive-inspector`)
+- [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.mdx) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
+- [ScrollProgress](./docs/components/scroll-progress.mdx) (`scroll-progress`, `scroll-progress-demo`)
 
 ### Public Hooks (7 hooks)
 
@@ -75,14 +75,17 @@ pnpm dev
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0015](./docs/adr/0015-standalone-time-package-and-stock-first-registry.md))
+- Guides & `@shadcn-extended/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@shadcn-extended/time`](./docs/packages/time/index.mdx)
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0016](./docs/adr/0016-static-docs-site-and-multi-style-preview.md))
 
 ## Verification
 
 ```bash
 pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
-pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli + Vite build
+pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
+pnpm docs:check:t1       # @shadcn-extended/docs format, lint, deslop, tsc, sync:styles --check, doc parity, docs unit
+pnpm docs:check:t2       # @shadcn-extended/docs build + static artifact audit + wrangler dev Playwright/axe E2E
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
 pnpm test:browser:webkit # Targeted Playwright WebKit browser suite for 4-edge Navbar & time/datetime picker parity
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures

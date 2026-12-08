@@ -101,9 +101,14 @@ function extractCommandPlainText(node: ReactNode): string {
 const ResponsiveCommandGroupContext = createContext<string | null>(null)
 const InsideCommandCollectionContext = createContext<boolean>(false)
 
+/** Props for `<ResponsiveCommandCollection>`. */
+export type ResponsiveCommandCollectionProps = ComponentProps<
+  typeof Autocomplete.Collection
+>
+
 export function ResponsiveCommandCollection({
   children,
-}: ComponentProps<typeof Autocomplete.Collection>) {
+}: ResponsiveCommandCollectionProps) {
   return (
     <InsideCommandCollectionContext value={true}>
       <Autocomplete.Collection>{children}</Autocomplete.Collection>

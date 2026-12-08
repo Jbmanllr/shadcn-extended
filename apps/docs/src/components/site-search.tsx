@@ -1,0 +1,604 @@
+import { cn } from "cn"
+import { useStaticSearch } from "fumadocs-core/search/client"
+import { useSearchContext } from "fumadocs-ui/contexts/search"
+import {
+  BookOpenIcon,
+  ComponentIcon,
+  FileTextIcon,
+  HashIcon,
+  LayersIcon,
+  SearchIcon,
+  SparklesIcon,
+} from "lucide-react"
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { useInRouterContext, useNavigate } from "react-router"
+
+import { Kbd } from "@/components/ui/kbd"
+import {
+  ResponsiveCommandEmpty,
+  ResponsiveCommandFooter,
+  ResponsiveCommandGroup,
+  ResponsiveCommandInput,
+  ResponsiveCommandItem,
+  ResponsiveCommandList,
+  ResponsiveCommandSeparator,
+} from "@/components/ui/responsive-command"
+import {
+  ResponsiveCommandDialog,
+  ResponsiveCommandDialogContent,
+} from "@/components/ui/responsive-command-dialog"
+
+import {
+  CATALOG_COMPONENTS,
+  type CatalogComponentEntry,
+} from "../.generated/catalog"
+
+const SEARCH_RESPONSIVE_MAP = {
+  base: "drawer",
+  sm: "sheet",
+  md: "dialog",
+} as const
+
+const SEARCH_DRAWER_PROPS = {
+  showSwipeHandle: true,
+} as const
+
+export interface SearchDestinationItem {
+  readonly id: string
+  readonly title: string
+  readonly subtitle: string
+  readonly url: string
+  readonly kind: "home" | "components" | "docs" | "playgrounds"
+}
+
+export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
+  {
+    id: "dest-home",
+    title: "Showcase",
+    subtitle: "Landing & live Resolution Cascade simulator",
+    url: "/",
+    kind: "home",
+  },
+  {
+    id: "dest-components",
+    title: "Components",
+    subtitle: "30 Base UI adaptive & standalone components",
+    url: "/components",
+    kind: "components",
+  },
+  {
+    id: "dest-docs",
+    title: "Documentation",
+    subtitle: "Guides, API references, and @shadcn-extended/time",
+    url: "/docs",
+    kind: "docs",
+  },
+  {
+    id: "dest-playgrounds",
+    title: "Playgrounds",
+    subtitle: "Full-screen interactive Navbar, Time, Facet & Cascade labs",
+    url: "/playgrounds",
+    kind: "playgrounds",
+  },
+] as const
+
+const FEATURED_COMPONENT_SLUGS: readonly string[] = [
+  "responsive-dialog",
+  "navbar",
+  "hybrid-tooltip",
+  "responsive-time-picker",
+  "responsive-faceted-filter",
+  "responsive-command-dialog",
+]
+
+export interface StaticSearchRecordLike {
+  readonly id: string
+  readonly type: "page" | "heading" | "text"
+  readonly url: string
+  readonly content: string
+  readonly breadcrumbs?: readonly string[] | undefined
+}
+
+export interface StaticSearchTableLike {
+  readonly type: "table"
+  readonly id: string
+  readonly rows: readonly StaticSearchRecordLike[]
+}
+
+export type StaticSearchItemLike =
+  StaticSearchRecordLike | StaticSearchTableLike
+
+export interface FlattenedSearchHit {
+  readonly id: string
+  readonly kind: "page" | "heading" | "text"
+  readonly url: string
+  readonly title: string
+  readonly breadcrumbs: readonly string[]
+}
+
+export function flattenStaticSearchResults(
+  items: readonly StaticSearchItemLike[] | undefined,
+  limit = 20,
+): readonly FlattenedSearchHit[] {
+  if (!items || items.length === 0) {
+    return []
+  }
+  const seenUrls = new Set<string>()
+  const hits: FlattenedSearchHit[] = []
+
+  const pushRecord = (record: StaticSearchRecordLike) => {
+    if (hits.length >= limit) {
+      return
+    }
+    const url = record.url.trim()
+    const title = record.content.trim()
+    if (url.length === 0 || title.length === 0 || seenUrls.has(url)) {
+      return
+    }
+    seenUrls.add(url)
+    hits.push({
+      id: record.id,
+      kind: record.type,
+      url,
+      title,
+      breadcrumbs: record.breadcrumbs ?? [],
+    })
+  }
+
+  for (const item of items) {
+    if (hits.length >= limit) {
+      break
+    }
+    if (item.type === "table") {
+      for (const row of item.rows) {
+        pushRecord(row)
+      }
+    } else {
+      pushRecord(item)
+    }
+  }
+
+  return hits
+}
+
+export function filterCatalogQuickMatches(
+  query: string,
+  components: readonly CatalogComponentEntry[] = CATALOG_COMPONENTS,
+  limit = 8,
+): readonly CatalogComponentEntry[] {
+  const normalized = query.trim().toLowerCase()
+  if (normalized.length === 0) {
+    return []
+  }
+
+  const matches: CatalogComponentEntry[] = []
+  for (const component of components) {
+    const haystack = [
+      component.title,
+      component.name,
+      component.primaryCategory,
+      component.adaptation,
+      component.description,
+      ...component.categories,
+    ]
+      .join(" ")
+      .toLowerCase()
+
+    if (haystack.includes(normalized)) {
+      matches.push(component)
+      if (matches.length >= limit) {
+        break
+      }
+    }
+  }
+  return matches
+}
+
+interface SiteSearchContextValue {
+  readonly open: boolean
+  readonly setOpen: (open: boolean) => void
+}
+
+const SiteSearchContext = createContext<SiteSearchContextValue | null>(null)
+
+function RouterNavigationBridge({
+  navigateRef,
+}: {
+  readonly navigateRef: RefObject<((to: string) => void) | null>
+}) {
+  const navigate = useNavigate()
+  useEffect(() => {
+    navigateRef.current = (to: string) => {
+      void navigate(to)
+    }
+    return () => {
+      navigateRef.current = null
+    }
+  }, [navigate, navigateRef])
+  return null
+}
+
+export interface SiteSearchDialogProps {
+  readonly open: boolean
+  readonly onOpenChange: (open: boolean) => void
+  readonly dialogHandle?: unknown
+  readonly links?: readonly (readonly [string, string])[] | undefined
+}
+
+const KIND_LABELS: Readonly<Record<FlattenedSearchHit["kind"], string>> = {
+  page: "Page",
+  heading: "Heading",
+  text: "Prose",
+}
+
+function getDestinationIcon(kind: SearchDestinationItem["kind"]) {
+  switch (kind) {
+    case "home":
+      return SparklesIcon
+    case "components":
+      return LayersIcon
+    case "docs":
+      return BookOpenIcon
+    case "playgrounds":
+      return ComponentIcon
+  }
+}
+
+export function SiteSearchDialog({
+  open,
+  onOpenChange,
+  links,
+}: SiteSearchDialogProps) {
+  const inRouter = useInRouterContext()
+  const navigateRef = useRef<((to: string) => void) | null>(null)
+  const { search, onSearchChange, isLoading, data } = useStaticSearch({
+    from: "/api/search.json",
+    delayMs: 80,
+  })
+
+  const navigateTo = useCallback((url: string) => {
+    if (
+      url.startsWith("http://") ||
+      url.startsWith("https://") ||
+      url.startsWith("//")
+    ) {
+      if (typeof window !== "undefined") {
+        window.location.assign(url)
+      }
+      return
+    }
+
+    if (navigateRef.current) {
+      navigateRef.current(url)
+      return
+    }
+
+    if (typeof window !== "undefined") {
+      window.location.assign(url)
+    }
+  }, [])
+
+  const hasQuery = search.trim().length > 0
+
+  const docHits = useMemo(
+    () =>
+      hasQuery
+        ? flattenStaticSearchResults(
+            data?.items as readonly StaticSearchItemLike[] | undefined,
+            16,
+          )
+        : [],
+    [data?.items, hasQuery],
+  )
+
+  const docHitUrls = useMemo(
+    () => new Set(docHits.map((hit) => hit.url.split("#")[0])),
+    [docHits],
+  )
+
+  const catalogHits = useMemo(
+    () =>
+      hasQuery
+        ? filterCatalogQuickMatches(search, CATALOG_COMPONENTS, 8).filter(
+            (entry) => !docHitUrls.has(`/docs/components/${entry.name}`),
+          )
+        : [],
+    [docHitUrls, hasQuery, search],
+  )
+
+  const featuredComponents = useMemo(
+    () =>
+      FEATURED_COMPONENT_SLUGS.map((slug) =>
+        CATALOG_COMPONENTS.find((entry) => entry.name === slug),
+      ).filter((entry): entry is CatalogComponentEntry => entry !== undefined),
+    [],
+  )
+
+  const destinationItems = useMemo<readonly SearchDestinationItem[]>(() => {
+    if (!links || links.length === 0) {
+      return DEFAULT_SEARCH_DESTINATIONS
+    }
+    const existing = new Set(DEFAULT_SEARCH_DESTINATIONS.map((d) => d.url))
+    const extra: SearchDestinationItem[] = links
+      .filter(([, href]) => !existing.has(href))
+      .map(([name, href]) => ({
+        id: `link-${href}`,
+        title: name,
+        subtitle: href,
+        url: href,
+        kind: "docs",
+      }))
+    return [...DEFAULT_SEARCH_DESTINATIONS, ...extra]
+  }, [links])
+
+  const matchingDestinations = useMemo(() => {
+    if (!hasQuery) {
+      return destinationItems
+    }
+    const q = search.trim().toLowerCase()
+    return destinationItems.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q),
+    )
+  }, [destinationItems, hasQuery, search])
+
+  return (
+    <>
+      {inRouter ? <RouterNavigationBridge navigateRef={navigateRef} /> : null}
+      <ResponsiveCommandDialog
+        shortcut="mod+k"
+        open={open}
+        onOpenChange={onOpenChange}
+        shouldFilter={false}
+        value={search}
+        onValueChange={onSearchChange}
+        responsive={SEARCH_RESPONSIVE_MAP}
+        drawerProps={SEARCH_DRAWER_PROPS}
+        title="Search documentation and components"
+        description="Search docs headings, prose, props, and all 30 components."
+      >
+        <ResponsiveCommandDialogContent
+          data-site-search-dialog=""
+          showCloseButton={false}
+          className="animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
+        >
+          <ResponsiveCommandInput placeholder="Search docs, components, props…" />
+          <ResponsiveCommandList aria-label="Site search results">
+            {!hasQuery ? (
+              <>
+                <ResponsiveCommandGroup heading="Destinations">
+                  {destinationItems.map((dest) => {
+                    const Icon = getDestinationIcon(dest.kind)
+                    return (
+                      <ResponsiveCommandItem
+                        key={dest.id}
+                        value={dest.url}
+                        onSelect={() => navigateTo(dest.url)}
+                      >
+                        <Icon aria-hidden="true" className="size-4" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate font-medium">
+                            {dest.title}
+                          </span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {dest.subtitle}
+                          </span>
+                        </span>
+                      </ResponsiveCommandItem>
+                    )
+                  })}
+                </ResponsiveCommandGroup>
+                <ResponsiveCommandSeparator />
+                <ResponsiveCommandGroup heading="Featured Components">
+                  {featuredComponents.map((component) => (
+                    <ResponsiveCommandItem
+                      key={component.name}
+                      value={`/docs/components/${component.name}`}
+                      onSelect={() =>
+                        navigateTo(`/docs/components/${component.name}`)
+                      }
+                    >
+                      <ComponentIcon aria-hidden="true" className="size-4" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium">
+                          {component.title}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {component.primaryCategory} · {component.adaptation}
+                        </span>
+                      </span>
+                    </ResponsiveCommandItem>
+                  ))}
+                </ResponsiveCommandGroup>
+              </>
+            ) : (
+              <>
+                {docHits.length > 0 && (
+                  <ResponsiveCommandGroup heading="Documentation">
+                    {docHits.map((hit) => (
+                      <ResponsiveCommandItem
+                        key={`${hit.id}:${hit.url}`}
+                        value={hit.url}
+                        onSelect={() => navigateTo(hit.url)}
+                      >
+                        {hit.kind === "heading" ? (
+                          <HashIcon aria-hidden="true" className="size-4" />
+                        ) : (
+                          <FileTextIcon aria-hidden="true" className="size-4" />
+                        )}
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate font-medium">
+                            {hit.title}
+                          </span>
+                          {hit.breadcrumbs.length > 0 && (
+                            <span className="truncate text-xs text-muted-foreground">
+                              {hit.breadcrumbs.join(" › ")}
+                            </span>
+                          )}
+                        </span>
+                        <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                          {KIND_LABELS[hit.kind]}
+                        </span>
+                      </ResponsiveCommandItem>
+                    ))}
+                  </ResponsiveCommandGroup>
+                )}
+
+                {catalogHits.length > 0 && (
+                  <ResponsiveCommandGroup heading="Components">
+                    {catalogHits.map((component) => (
+                      <ResponsiveCommandItem
+                        key={component.name}
+                        value={`/docs/components/${component.name}`}
+                        onSelect={() =>
+                          navigateTo(`/docs/components/${component.name}`)
+                        }
+                      >
+                        <ComponentIcon aria-hidden="true" className="size-4" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate font-medium">
+                            {component.title}
+                          </span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {component.primaryCategory} · {component.adaptation}
+                          </span>
+                        </span>
+                      </ResponsiveCommandItem>
+                    ))}
+                  </ResponsiveCommandGroup>
+                )}
+
+                {matchingDestinations.length > 0 && (
+                  <ResponsiveCommandGroup heading="Pages">
+                    {matchingDestinations.map((dest) => {
+                      const Icon = getDestinationIcon(dest.kind)
+                      return (
+                        <ResponsiveCommandItem
+                          key={dest.id}
+                          value={dest.url}
+                          onSelect={() => navigateTo(dest.url)}
+                        >
+                          <Icon aria-hidden="true" className="size-4" />
+                          <span className="truncate font-medium">
+                            {dest.title}
+                          </span>
+                        </ResponsiveCommandItem>
+                      )
+                    })}
+                  </ResponsiveCommandGroup>
+                )}
+              </>
+            )}
+          </ResponsiveCommandList>
+          <ResponsiveCommandEmpty>
+            {isLoading
+              ? "Searching static index…"
+              : "No documentation or components matched."}
+          </ResponsiveCommandEmpty>
+          <ResponsiveCommandFooter>
+            <span>↑↓ Navigate</span>
+            <span>↵ Open · Esc Close</span>
+          </ResponsiveCommandFooter>
+        </ResponsiveCommandDialogContent>
+      </ResponsiveCommandDialog>
+    </>
+  )
+}
+
+export function SiteSearchProvider({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const value = useMemo<SiteSearchContextValue>(
+    () => ({ open, setOpen }),
+    [open],
+  )
+
+  return (
+    <SiteSearchContext value={value}>
+      <SiteSearchDialog open={open} onOpenChange={setOpen} />
+      {children}
+    </SiteSearchContext>
+  )
+}
+
+export function useSiteSearch(): {
+  readonly enabled: boolean
+  readonly open: boolean
+  readonly setOpen: (open: boolean) => void
+} {
+  const localCtx = use(SiteSearchContext)
+  const fumadocsCtx = useSearchContext()
+
+  if (localCtx !== null) {
+    return {
+      enabled: true,
+      open: localCtx.open,
+      setOpen: localCtx.setOpen,
+    }
+  }
+
+  return {
+    enabled: fumadocsCtx.enabled,
+    open: fumadocsCtx.open,
+    setOpen: fumadocsCtx.setOpenSearch,
+  }
+}
+
+export interface SiteSearchTriggerProps {
+  readonly compact?: boolean | undefined
+  readonly label?: string | undefined
+  readonly className?: string | undefined
+}
+
+export function SiteSearchTrigger({
+  compact = false,
+  label = "Search…",
+  className,
+}: SiteSearchTriggerProps) {
+  const { setOpen } = useSiteSearch()
+
+  return (
+    <button
+      type="button"
+      data-slot="site-search-trigger"
+      onClick={() => setOpen(true)}
+      className={cn(
+        "inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-background/80 text-xs font-medium text-muted-foreground shadow-2xs transition-[transform,background-color,color,border-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
+        compact ? "px-2 sm:px-2.5" : "min-w-44 justify-between px-2.5",
+        className,
+      )}
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <SearchIcon aria-hidden="true" className="size-3.5 shrink-0" />
+        {compact ? (
+          <span className="sr-only">Search documentation </span>
+        ) : (
+          <span>{label}</span>
+        )}
+      </span>
+      <Kbd
+        dir="ltr"
+        className={cn(
+          "border border-border/80 bg-muted/80 px-1.5 py-0 font-mono text-[10px] text-foreground/80 [unicode-bidi:isolate]",
+          compact && "hidden sm:inline-flex",
+        )}
+      >
+        ⌘K
+      </Kbd>
+    </button>
+  )
+}

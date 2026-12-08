@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react"
 import { playwright } from "@vitest/browser-playwright"
 import { defineConfig } from "vitest/config"
 
-import { registryAliasPlugin } from "./vite.config.ts"
+import { registryAliasPlugin } from "./scripts/lib/vite-aliases.mjs"
 
 const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/accordion",

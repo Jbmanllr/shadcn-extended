@@ -2,7 +2,6 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import viteConfig, { ALIAS_ROOTS } from "../../../vite.config"
 import { withTempDir } from "../../setup/registry-test-helpers"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
@@ -351,82 +350,6 @@ describe(
       ).toBe(true)
     })
 
-    it("keeps tsconfig.json and vite.config.ts alias resolution precedence and picker chunking aligned", () => {
-      const tsconfig = JSON.parse(
-        fs.readFileSync(path.join(ROOT_DIR, "tsconfig.json"), "utf8"),
-      ) as { compilerOptions: { paths: Record<string, readonly string[]> } }
-
-      const uiPaths = tsconfig.compilerOptions.paths["@/components/ui/*"] ?? []
-      expect(uiPaths[0]).toBe("./src/components/ui/*")
-      expect(uiPaths).toEqual([
-        "./src/components/ui/*",
-        "./registry/base/ui/foundation/*",
-        "./registry/base/ui/overlays/*",
-        "./registry/base/ui/menus/*",
-        "./registry/base/ui/pickers/*",
-        "./registry/base/ui/pickers/date/*",
-        "./registry/base/ui/pickers/facets/*",
-        "./registry/base/ui/pickers/shared/*",
-        "./registry/base/ui/pickers/time/*",
-        "./registry/base/ui/pickers/datetime/*",
-        "./registry/base/ui/navigation/*",
-      ])
-
-      const uiAlias = ALIAS_ROOTS.find(
-        (entry) => entry.prefix === "@/components/ui/",
-      )
-      expect(uiAlias?.directories).toEqual(
-        uiPaths.map((target) =>
-          path.resolve(ROOT_DIR, target.replace(/\/\*$/, "")),
-        ),
-      )
-
-      const libPaths = tsconfig.compilerOptions.paths["@/lib/*"] ?? []
-      expect(libPaths).toEqual([
-        "./src/lib/*",
-        "./registry/base/lib/*",
-        "./registry/base/lib/navigation/*",
-        "./registry/base/lib/pickers/*",
-        "./registry/base/lib/runtime/*",
-      ])
-
-      const libAlias = ALIAS_ROOTS.find((entry) => entry.prefix === "@/lib/")
-      expect(libAlias?.directories).toEqual([
-        path.resolve(ROOT_DIR, "src/lib"),
-        path.resolve(ROOT_DIR, "registry/base/lib"),
-        path.resolve(ROOT_DIR, "registry/base/lib/navigation"),
-        path.resolve(ROOT_DIR, "registry/base/lib/pickers"),
-        path.resolve(ROOT_DIR, "registry/base/lib/runtime"),
-      ])
-
-      const rolldownOutput = viteConfig.build?.rolldownOptions?.output
-      const singleOutput = Array.isArray(rolldownOutput)
-        ? rolldownOutput[0]
-        : rolldownOutput
-      const codeSplitting =
-        singleOutput && typeof singleOutput.codeSplitting === "object"
-          ? singleOutput.codeSplitting
-          : undefined
-      const groups = codeSplitting?.groups ?? []
-      const resolveChunk = (moduleId: string) =>
-        groups.find((group) =>
-          group.test instanceof RegExp ? group.test.test(moduleId) : false,
-        )?.name
-
-      expect(
-        resolveChunk("registry/base/lib/pickers/calendar-date-helpers.ts"),
-      ).toBe("registry-pickers")
-      expect(
-        resolveChunk("registry/base/ui/pickers/time/time-picker.tsx"),
-      ).toBe("registry-pickers")
-      expect(resolveChunk("registry/base/lib/runtime/react-utils.ts")).toBe(
-        "registry-foundation",
-      )
-      expect(
-        resolveChunk("registry/base/lib/navigation/bar-axis-engine.ts"),
-      ).toBe("registry-navigation")
-    })
-
     it("forbids Base UI data-selected Tailwind variants in registry/base/ui/ while exempting calendar-adapter.tsx", () => {
       const badSource = `
       // Comment mentioning data-selected: should not trigger
@@ -548,7 +471,7 @@ describe(
       ).toEqual([])
     })
 
-    it("requires data-vertical:self-center or my-auto on vertical Separators with fixed height in registry/base/ and dev/", () => {
+    it("requires data-vertical:self-center or my-auto on vertical Separators with fixed height in registry/base/ and apps/docs/src/playgrounds/", () => {
       const badSource = `
       export function Trigger() {
         const dynamicDir = "vertical" as const
@@ -570,12 +493,18 @@ describe(
       expect(errors[0]).toContain("data-vertical:self-center")
       expect(errors[0]).toContain("my-auto")
 
-      // Also applies to dev/ files.
+      // Applies to relocated apps/docs/src/playgrounds/ files (legacy dev/ shims retired).
       const devErrors = validateVerticalSeparatorAlignment(
         `export const x = <Separator orientation="vertical" className="h-4" />`,
         "dev/faceted-filter-showcase.tsx",
       )
-      expect(devErrors).toHaveLength(1)
+      expect(devErrors).toEqual([])
+      expect(
+        validateVerticalSeparatorAlignment(
+          `export const x = <Separator orientation="vertical" className="h-4" />`,
+          "apps/docs/src/playgrounds/faceted-filter-showcase.tsx",
+        ),
+      ).toHaveLength(1)
 
       // Valid vertical separators and non-vertical separators pass.
       const goodSource = `
@@ -837,7 +766,7 @@ describe(
     })
 
     it("enforces hardened overlay shell patterns, vertical SeparatorPrimitive/NavbarSeparator, overflow-y-scroll/overflow-auto, and dynamic ADR-0012 navigation CSS rules", () => {
-      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & dev/ while excluding NavbarContent & ResponsiveSelectItemContent
+      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & apps/docs/src/playgrounds/ while excluding NavbarContent & ResponsiveSelectItemContent
       const wrapperShellBad = `
       export function Shells() {
         return (
@@ -874,6 +803,12 @@ describe(
         validateNoOverlayShellDataSlotOverride(
           `export const D = <ResponsiveDialogContent data-slot="bad" />`,
           "dev/sample.tsx",
+        ),
+      ).toEqual([])
+      expect(
+        validateNoOverlayShellDataSlotOverride(
+          `export const D = <ResponsiveDialogContent data-slot="bad" />`,
+          "apps/docs/src/playgrounds/sample.tsx",
         ),
       ).toHaveLength(1)
 
@@ -966,11 +901,17 @@ describe(
         ),
       ).toHaveLength(1)
 
-      // 5. dev/ files are scanned for data-selected: variant
+      // 5. apps/docs/src/playgrounds/ files are scanned for data-selected: variant (legacy dev/ shims retired)
       expect(
         validateNoBaseUiDataSelectedVariant(
           'export const BAD = "data-selected:bg-primary"',
           "dev/sample.tsx",
+        ),
+      ).toEqual([])
+      expect(
+        validateNoBaseUiDataSelectedVariant(
+          'export const BAD = "data-selected:bg-primary"',
+          "apps/docs/src/playgrounds/sample.tsx",
         ),
       ).toHaveLength(1)
     })
@@ -1135,7 +1076,12 @@ describe(
           "registry/base/ui/overlays/good.tsx",
         ),
       ).toEqual([])
-      expect(validateNoTestId(testIdBad, "dev/playground.tsx")).toEqual([])
+      expect(
+        validateNoTestId(
+          testIdBad,
+          "apps/docs/src/playgrounds/navbar-playground.tsx",
+        ),
+      ).toEqual([])
 
       // 5. [non-modal-has-css-sync]
       const realOverlayManifest = JSON.parse(
@@ -1823,7 +1769,7 @@ describe(
       expect(
         validateOverflowXAutoClearance(
           badDirectAndDuplicates,
-          "dev/sample.tsx",
+          "apps/docs/src/playgrounds/sample.tsx",
         ),
       ).toEqual([])
     })

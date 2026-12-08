@@ -1,18 +1,16 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
-import { NavbarPlayground } from "../../../../dev/navbar-playground"
-import { SCENARIO_CATALOG } from "../../../../dev/navbar-playground-scenarios"
+import { NavbarPlayground } from "../../../../apps/docs/src/playgrounds/navbar-playground"
+import { SCENARIO_CATALOG } from "../../../../apps/docs/src/playgrounds/navbar-playground-scenarios"
 import {
   INITIAL_WORKBENCH_CONFIG,
   buildWorkbenchProviderProps,
   createDomRenderCounter,
   getPlaygroundDockCorner,
-} from "../../../../dev/navbar-playground-sections"
+} from "../../../../apps/docs/src/playgrounds/navbar-playground-sections"
 
 describe("navbar playground sections, scenarios & SSR", () => {
   it("anchors the floating control dock in a free corner opposite the active Edge Direction in LTR and RTL", () => {
@@ -179,27 +177,4 @@ describe("navbar playground sections, scenarios & SSR", () => {
       }
     },
   )
-
-  it("includes favicon, meta description, and static robots.txt hygiene for the development HTML entry document", () => {
-    const repoRoot = path.resolve(import.meta.dirname, "../../../..")
-    const indexHtml = fs.readFileSync(path.join(repoRoot, "index.html"), "utf8")
-
-    expect(indexHtml).toMatch(/<meta\s+name="description"\s+content="[^"]+"/i)
-
-    const iconMatch = indexHtml.match(
-      /<link\s+[^>]*rel="icon"[^>]*href="([^"]+)"[^>]*>/i,
-    )
-    expect(iconMatch).not.toBeNull()
-    const iconHref = iconMatch![1]!
-    expect(iconHref.startsWith("/")).toBe(true)
-
-    const iconPath = path.join(repoRoot, "public", iconHref.slice(1))
-    expect(fs.existsSync(iconPath)).toBe(true)
-    const iconContent = fs.readFileSync(iconPath, "utf8")
-    expect(iconContent).toContain("<svg")
-
-    const robotsPath = path.join(repoRoot, "public", "robots.txt")
-    expect(fs.existsSync(robotsPath)).toBe(true)
-    expect(fs.readFileSync(robotsPath, "utf8")).toContain("User-agent:")
-  })
 })

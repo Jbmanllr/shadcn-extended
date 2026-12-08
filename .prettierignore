@@ -14,4 +14,12 @@ registry.json
 .claude
 .prettiercache
 .eslintcache
+apps/docs/build
+apps/docs/.react-router
+apps/docs/.source
+apps/docs/.cache
+apps/docs/src/.generated
+apps/docs/public/r
+apps/docs/public/registry.json
+apps/docs/.wrangler
 

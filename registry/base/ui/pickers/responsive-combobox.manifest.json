@@ -25,6 +25,11 @@
       "target": "@ui/responsive-combobox-core.tsx"
     },
     {
+      "path": "registry/base/ui/pickers/responsive-combobox-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-combobox-parts.tsx"
+    },
+    {
       "path": "registry/base/ui/pickers/responsive-combobox.tsx",
       "type": "registry:ui",
       "target": "@ui/responsive-combobox.tsx"

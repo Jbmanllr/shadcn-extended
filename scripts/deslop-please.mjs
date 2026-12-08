@@ -1,32 +1,171 @@
 import { spawnSync } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 
-import { ROOT_DIR } from "./lib/registry-scan.mjs"
+import { ROOT_DIR, SOURCE_EXTENSIONS_RE } from "./lib/registry-scan.mjs"
 
-const allowFile = path.join(ROOT_DIR, ".deslop-please.allow")
-const rawExtraArgs = process.argv.slice(2)
-const extraArgs =
-  rawExtraArgs[0] === "--" ? rawExtraArgs.slice(1) : rawExtraArgs
+export const TIME_WORKSPACE_PACKAGE = "@shadcn-extended/time"
 
-const result = spawnSync(
-  "deslop-please",
-  ["--allow", allowFile, "--lang", "ts", "--lang", "js", ...extraArgs],
-  {
-    cwd: ROOT_DIR,
-    stdio: "inherit",
-  },
-)
+const ROOT_SOURCE_DIRS = ["src", "registry", "scripts", "tests"]
 
-if (result.error) {
-  if ("code" in result.error && result.error.code === "ENOENT") {
-    console.error(
-      "error: `deslop-please` is not installed or not on PATH.\n" +
-        "Install from upstream git:\n" +
-        "  cargo install --git https://github.com/deterministic-machines/deslop-please --locked deslop-please",
-    )
-    process.exit(1)
+const EXCLUDED_DIR_NAMES = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  "build",
+  "apps",
+  "packages",
+  ".vitest",
+  ".scratch",
+  ".agents",
+  ".claude",
+  ".githooks",
+  ".github",
+  "coverage",
+  "test-results",
+  "playwright-report",
+])
+
+const ROOT_CONFIG_FILES = new Set(["tsconfig.json", ".deslop-please.allow"])
+
+function copyNonSymlinkDirectory(srcDir, dstDir) {
+  fs.mkdirSync(dstDir, { recursive: true })
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) {
+      continue
+    }
+    if (EXCLUDED_DIR_NAMES.has(entry.name)) {
+      continue
+    }
+    const srcPath = path.join(srcDir, entry.name)
+    const dstPath = path.join(dstDir, entry.name)
+    if (entry.isDirectory()) {
+      copyNonSymlinkDirectory(srcPath, dstPath)
+    } else if (entry.isFile()) {
+      fs.copyFileSync(srcPath, dstPath)
+    }
   }
-  throw result.error
 }
 
-process.exit(result.status ?? 1)
+function stageWorkspaceFreePackageJson(srcPath, dstPath) {
+  const raw = fs.readFileSync(srcPath, "utf8")
+  const parsed = JSON.parse(raw)
+  if (
+    parsed !== null &&
+    typeof parsed === "object" &&
+    !Array.isArray(parsed) &&
+    "workspaces" in parsed
+  ) {
+    const rest = { ...parsed }
+    delete rest.workspaces
+    fs.writeFileSync(dstPath, `${JSON.stringify(rest, null, 2)}\n`, "utf8")
+    return
+  }
+  fs.writeFileSync(dstPath, raw, "utf8")
+}
+
+export function stageWorkspaceFreeRootTree(rootDir, stageDir) {
+  fs.mkdirSync(stageDir, { recursive: true })
+
+  for (const dirName of ROOT_SOURCE_DIRS) {
+    const srcSubDir = path.join(rootDir, dirName)
+    if (!fs.existsSync(srcSubDir)) {
+      continue
+    }
+    const stat = fs.lstatSync(srcSubDir)
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      continue
+    }
+    copyNonSymlinkDirectory(srcSubDir, path.join(stageDir, dirName))
+  }
+
+  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink() || !entry.isFile()) {
+      continue
+    }
+    if (entry.name === "pnpm-workspace.yaml") {
+      continue
+    }
+    const srcPath = path.join(rootDir, entry.name)
+    const dstPath = path.join(stageDir, entry.name)
+    if (entry.name === "package.json") {
+      stageWorkspaceFreePackageJson(srcPath, dstPath)
+      continue
+    }
+    if (
+      ROOT_CONFIG_FILES.has(entry.name) ||
+      SOURCE_EXTENSIONS_RE.test(entry.name)
+    ) {
+      fs.copyFileSync(srcPath, dstPath)
+    }
+  }
+}
+
+function handleSpawnResult(result) {
+  if (result.error) {
+    if ("code" in result.error && result.error.code === "ENOENT") {
+      console.error(
+        "error: `deslop-please` is not installed or not on PATH.\n" +
+          "Install from upstream git:\n" +
+          "  cargo install --git https://github.com/deterministic-machines/deslop-please --locked deslop-please",
+      )
+      return 1
+    }
+    throw result.error
+  }
+  return result.status ?? 1
+}
+
+export function runDeslopPlease({
+  rootDir = ROOT_DIR,
+  extraArgs = [],
+  spawn = spawnSync,
+  tmpDir = os.tmpdir(),
+  stagePrefix = "shadcn-extended-deslop-",
+} = {}) {
+  const timeResult = spawn(
+    "deslop-please",
+    [TIME_WORKSPACE_PACKAGE, "--lang", "ts", "--lang", "js", ...extraArgs],
+    {
+      cwd: rootDir,
+      stdio: "inherit",
+    },
+  )
+  const timeStatus = handleSpawnResult(timeResult)
+  if (timeStatus !== 0) {
+    return timeStatus
+  }
+
+  const stageDir = fs.mkdtempSync(path.join(tmpDir, stagePrefix))
+  try {
+    stageWorkspaceFreeRootTree(rootDir, stageDir)
+    const stagedAllowFile = path.join(stageDir, ".deslop-please.allow")
+    const allowArgs = fs.existsSync(stagedAllowFile)
+      ? ["--allow", stagedAllowFile]
+      : []
+    const rootResult = spawn(
+      "deslop-please",
+      [...allowArgs, "--lang", "ts", "--lang", "js", ...extraArgs],
+      {
+        cwd: stageDir,
+        stdio: "inherit",
+      },
+    )
+    return handleSpawnResult(rootResult)
+  } finally {
+    fs.rmSync(stageDir, { recursive: true, force: true })
+  }
+}
+
+const isMainModule =
+  typeof process.argv[1] === "string" &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (isMainModule) {
+  const rawExtraArgs = process.argv.slice(2)
+  const extraArgs =
+    rawExtraArgs[0] === "--" ? rawExtraArgs.slice(1) : rawExtraArgs
+  process.exitCode = runDeslopPlease({ extraArgs })
+}

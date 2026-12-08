@@ -1,0 +1,281 @@
+import fs from "node:fs"
+import path from "node:path"
+import { createElement } from "react"
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
+import { MemoryRouter, Route, Routes } from "react-router"
+import { describe, expect, it } from "vitest"
+
+import reactRouterConfig from "../../react-router.config"
+import {
+  buildDefaultResponsiveInput,
+  CASCADE_PRESETS,
+  compileCascadeInspection,
+  INITIAL_CASCADE_CONFIG,
+  ResolutionCascadePlayground,
+} from "../../src/playgrounds/resolution-cascade-playground"
+import routeConfig from "../../src/routes"
+import PlaygroundSlugPage, {
+  meta as playgroundSlugMeta,
+  PLAYGROUND_SLUGS,
+} from "../../src/routes/playgrounds.$slug"
+import PlaygroundsIndexPage, {
+  meta as playgroundsIndexMeta,
+  PLAYGROUND_CARDS,
+} from "../../src/routes/playgrounds.index"
+
+async function renderStreamToString(
+  element: React.ReactElement,
+): Promise<string> {
+  const stream = await renderToReadableStream(element)
+  await stream.allReady
+  return await new Response(stream).text()
+}
+
+describe("ResolutionCascadePlayground pure engine & SSR", () => {
+  it("builds mobile-first ascending Resolution Cascade maps and resets Edge Direction across Surface changes", () => {
+    const baseInput = buildDefaultResponsiveInput(INITIAL_CASCADE_CONFIG)
+    expect(baseInput).toEqual({ md: "native" })
+
+    const inspection = compileCascadeInspection(INITIAL_CASCADE_CONFIG)
+    expect(inspection.compiled.table.base).toEqual({
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    })
+    expect(inspection.compiled.table.sm).toEqual({
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    })
+    expect(inspection.compiled.table.md).toEqual({ surface: "dialog" })
+    expect(inspection.compiled.transitions).toEqual(["md"])
+
+    // Switching Surface to Sheet without an explicit Edge Direction uses Sheet's defaultEdge ("right"),
+    // rather than inheriting Drawer's "bottom" edge.
+    const threeWay = CASCADE_PRESETS.find((p) => p.id === "three-way")!
+    const threeWayInspection = compileCascadeInspection(threeWay.config)
+    expect(threeWayInspection.compiled.table.base).toEqual({
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    })
+    expect(threeWayInspection.compiled.table.sm).toEqual({
+      surface: "sheet",
+      edge: "right",
+    })
+    expect(threeWayInspection.compiled.table.md).toEqual({
+      surface: "sheet",
+      edge: "right",
+    })
+    expect(threeWayInspection.compiled.table.lg).toEqual({ surface: "dialog" })
+    expect(threeWayInspection.compiled.transitions).toEqual(["sm", "lg"])
+  })
+
+  it("renders ResolutionCascadePlayground cleanly without router context", () => {
+    const html = renderToStaticMarkup(
+      createElement(ResolutionCascadePlayground, {
+        onBackToShowcase: () => {},
+        backLabel: "Back to Playgrounds",
+        asMain: false,
+      }),
+    )
+
+    expect(html).toContain("Resolution Cascade Workbench")
+    expect(html).toContain("Back to Playgrounds")
+    expect(html).toContain("Default Fallback Surface")
+    expect(html).toContain("Compiled Resolution Output")
+    expect(html).toContain("ResponsiveDialog")
+    expect(html).toContain("HybridTooltip")
+    expect(html).not.toContain("<main")
+    expect(html).not.toContain("<header")
+  })
+})
+
+describe("Pure playground modules router/Fumadocs isolation", () => {
+  it("contains zero react-router or fumadocs-* imports inside apps/docs/src/playgrounds/", () => {
+    const playgroundsDir = path.resolve(
+      import.meta.dirname,
+      "../../src/playgrounds",
+    )
+    const files = fs
+      .readdirSync(playgroundsDir)
+      .filter((name) => /\.(ts|tsx)$/.test(name))
+
+    expect(files.length).toBeGreaterThanOrEqual(11)
+
+    for (const file of files) {
+      const content = fs.readFileSync(path.join(playgroundsDir, file), "utf8")
+      expect(content, `${file} must not import react-router`).not.toMatch(
+        /from\s+["']react-router(?:\/[^"']*)?["']/,
+      )
+      expect(content, `${file} must not import fumadocs-*`).not.toMatch(
+        /from\s+["'](?:fumadocs-|@fumadocs\/)[^"']*["']/,
+      )
+    }
+  })
+})
+
+describe("/playgrounds/* route registration, prerendering, meta, and SSR", () => {
+  it("registers and prerenders /playgrounds and all 4 /playgrounds/<slug> routes", () => {
+    const routePaths = routeConfig.map((entry) => entry.path)
+    expect(routePaths).toContain("playgrounds")
+    expect(routePaths).toContain("playgrounds/:slug")
+
+    expect(reactRouterConfig.prerender).toContain("/playgrounds")
+    for (const slug of PLAYGROUND_SLUGS) {
+      expect(reactRouterConfig.prerender).toContain(`/playgrounds/${slug}`)
+    }
+  })
+
+  it("emits WebApplication + BreadcrumbList JSON-LD meta for /playgrounds and all 4 playground slugs, and noindex for unknown slugs", () => {
+    const indexMeta = playgroundsIndexMeta()
+    const indexLd = indexMeta.filter(
+      (entry): entry is { "script:ld+json": Record<string, unknown> } =>
+        typeof entry === "object" &&
+        entry !== null &&
+        "script:ld+json" in entry,
+    )
+    expect(indexLd).toHaveLength(2)
+    expect(indexLd[0]?.["script:ld+json"]["@type"]).toBe("WebApplication")
+    expect(indexLd[1]?.["script:ld+json"]["@type"]).toBe("BreadcrumbList")
+
+    for (const slug of PLAYGROUND_SLUGS) {
+      const slugMeta = playgroundSlugMeta({
+        params: { slug },
+        loaderData: undefined,
+        matches: [],
+        location: {
+          pathname: `/playgrounds/${slug}`,
+          search: "",
+          hash: "",
+          state: null,
+          key: "",
+        },
+      } as never)
+      const slugLd = slugMeta.filter(
+        (entry): entry is { "script:ld+json": Record<string, unknown> } =>
+          typeof entry === "object" &&
+          entry !== null &&
+          "script:ld+json" in entry,
+      )
+      expect(slugLd).toHaveLength(2)
+      expect(slugLd[0]?.["script:ld+json"]["@type"]).toBe("WebApplication")
+      expect(slugLd[1]?.["script:ld+json"]["@type"]).toBe("BreadcrumbList")
+    }
+
+    const notFoundMeta = playgroundSlugMeta({
+      params: { slug: "unknown-lab" },
+      loaderData: undefined,
+      matches: [],
+      location: {
+        pathname: "/playgrounds/unknown-lab",
+        search: "",
+        hash: "",
+        state: null,
+        key: "",
+      },
+    } as never)
+    const robots = notFoundMeta.find(
+      (entry): entry is { name: string; content: string } =>
+        typeof entry === "object" &&
+        entry !== null &&
+        "name" in entry &&
+        entry.name === "robots",
+    )
+    expect(robots?.content).toBe("noindex, nofollow")
+  })
+
+  it("renders /playgrounds index wrapped in ShowcaseShell linking to all 4 playgrounds", () => {
+    expect(PLAYGROUND_CARDS).toHaveLength(4)
+
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/playgrounds"] },
+        createElement(PlaygroundsIndexPage),
+      ),
+    )
+
+    expect(html).toContain('data-slot="navbar"')
+    expect(html.match(/<header\b/g) ?? []).toHaveLength(1)
+    expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
+    expect(html).toContain("<h1")
+    expect(html).toContain("<h2")
+    for (const slug of PLAYGROUND_SLUGS) {
+      expect(html).toContain(`href="/playgrounds/${slug}"`)
+    }
+  })
+
+  it(
+    "renders chromeless /playgrounds/navbar with dock style/theme controls and ShowcaseShell-wrapped /playgrounds/{time-pickers,faceted-filter,resolution-cascade}",
+    { timeout: 15_000 },
+    async () => {
+      const renderSlug = (slug: string) =>
+        renderStreamToString(
+          createElement(
+            MemoryRouter,
+            { initialEntries: [`/playgrounds/${slug}`] },
+            createElement(
+              Routes,
+              null,
+              createElement(Route, {
+                path: "/playgrounds/:slug",
+                element: createElement(PlaygroundSlugPage),
+              }),
+            ),
+          ),
+        )
+
+      const navbarHtml = await renderSlug("navbar")
+      expect(navbarHtml.match(/<header\b/g) ?? []).toHaveLength(0)
+      expect(navbarHtml.match(/<main\b/g) ?? []).toHaveLength(1)
+      expect(navbarHtml).toContain('data-testid="playground-control-dock"')
+      expect(navbarHtml).toContain(
+        'data-testid="navbar-playground-style-controls"',
+      )
+      expect(navbarHtml).toContain("Back to Playgrounds")
+      expect(navbarHtml).toContain('aria-label="Design style"')
+      expect(navbarHtml).toContain('aria-label="Theme"')
+
+      const timeHtml = await renderSlug("time-pickers")
+      expect(timeHtml.match(/<header\b/g) ?? []).toHaveLength(1)
+      expect(timeHtml.match(/<main\b/g) ?? []).toHaveLength(1)
+      expect(timeHtml).toContain('data-testid="time-pickers-playground-root"')
+      expect(timeHtml).toContain("Back to Playgrounds")
+      expect(timeHtml).toContain("VirtualKeyboardProvider Simulator")
+      expect(timeHtml).toContain("DST Disambiguation")
+
+      const facetHtml = await renderSlug("faceted-filter")
+      expect(facetHtml.match(/<header\b/g) ?? []).toHaveLength(1)
+      expect(facetHtml.match(/<main\b/g) ?? []).toHaveLength(1)
+      expect(facetHtml).toContain(
+        'data-testid="faceted-filter-playground-root"',
+      )
+      expect(facetHtml).toContain("Back to Playgrounds")
+      const backLinkTag = /<a\b[^>]*data-slot="button"[^>]*>/.exec(
+        facetHtml,
+      )?.[0]
+      expect(backLinkTag).toBeDefined()
+      expect(backLinkTag).toContain('href="/playgrounds"')
+      expect(backLinkTag).toContain('role="button"')
+      expect(backLinkTag).not.toContain('type="button"')
+      expect(facetHtml).toContain("<h1")
+      expect(facetHtml).toContain("<h2")
+      expect(facetHtml).toContain("<h3")
+      expect(facetHtml).toContain("<h4")
+      expect(facetHtml).toContain("1,200 flat items")
+
+      const cascadeHtml = await renderSlug("resolution-cascade")
+      expect(cascadeHtml.match(/<header\b/g) ?? []).toHaveLength(1)
+      expect(cascadeHtml.match(/<main\b/g) ?? []).toHaveLength(1)
+      expect(cascadeHtml).toContain(
+        'data-testid="resolution-cascade-playground-root"',
+      )
+      expect(cascadeHtml).toContain("Back to Playgrounds")
+      expect(cascadeHtml).toContain("Compiled Resolution Output")
+
+      const unknownHtml = await renderSlug("does-not-exist")
+      expect(unknownHtml).toContain("Page not found")
+    },
+  )
+})
