@@ -4,6 +4,7 @@ export default [
   index("routes/home.tsx"),
   route("components", "routes/components.tsx"),
   route("docs", "routes/docs.tsx"),
+  route("preview/:demo", "routes/preview.$demo.tsx"),
   route("api/search.json", "routes/search.ts"),
   route("404", "routes/404.tsx"),
 ] satisfies RouteConfig

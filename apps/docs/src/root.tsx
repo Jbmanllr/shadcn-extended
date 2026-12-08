@@ -7,12 +7,13 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useLocation,
 } from "react-router"
 
 import type { Route } from "./+types/root"
 import "./app.css"
 import { buildAntiFoucBootScript } from "./lib/boot-script"
-import { initStylePreference } from "./lib/style-preference"
+import { initStylePreference, isPreviewRoute } from "./lib/style-preference"
 import { LAZY_STYLE_STYLESHEET_URLS } from "./lib/style-stylesheets"
 
 const ANTI_FOUC_BOOT_SCRIPT = buildAntiFoucBootScript(
@@ -39,9 +40,19 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  const previewRoute = isPreviewRoute(pathname)
+
   useEffect(() => {
+    if (previewRoute) {
+      return
+    }
     return initStylePreference({ stylesheetUrls: LAZY_STYLE_STYLESHEET_URLS })
-  }, [])
+  }, [previewRoute])
+
+  if (previewRoute) {
+    return <Outlet />
+  }
 
   return (
     <RootProvider search={{ enabled: false }}>

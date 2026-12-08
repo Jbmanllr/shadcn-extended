@@ -5,6 +5,7 @@
 @import "fumadocs-ui/css/shadcn.css";
 @import "fumadocs-ui/css/preset.css";
 @import "./styles/style-nova.css";
+@import "./styles/simulated-input.css";
 
 :root {
   --background: oklch(1 0 0);
