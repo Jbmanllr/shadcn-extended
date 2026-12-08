@@ -1,9 +1,12 @@
 import {
   responsiveBreakpoints,
   responsiveConfig,
+  type AdaptedSurface,
+  type AdaptedSurfaceSpec,
+  type AdaptedSurfaceWithEdge,
   type Breakpoint,
   type DefaultResponsiveInput,
-  type DefaultResponsiveSurfaceEntry,
+  type DefaultResponsiveSurfaceSpec,
   type InputCapability,
   type NamedBreakpoint,
   type ResponsiveConfig,
@@ -22,9 +25,12 @@ export {
   isEdgeDirection,
   normalizeSurfaceKind,
   warnDevOnce,
+  type AdaptedSurface,
+  type AdaptedSurfaceSpec,
+  type AdaptedSurfaceWithEdge,
   type Breakpoint,
   type DefaultResponsiveInput,
-  type DefaultResponsiveSurfaceEntry,
+  type DefaultResponsiveSurfaceSpec,
   type EdgeDirection,
   type InputCapability,
   type NamedBreakpoint,
@@ -34,14 +40,19 @@ export {
 
 export type DrawerSwipeDirection = "down" | "up" | "left" | "right"
 
-export type SurfaceEntry<S extends string> = S extends "drawer" | "sheet"
-  ? S | { readonly surface: S; readonly edge?: EdgeDirection }
+/**
+ * Canonical Surface spec for a component's allowed Surface union `S`:
+ * bare `"drawer"` / `"sheet"` (uses `defaultEdge`), explicit hyphenated
+ * `"drawer-<edge>"` / `"sheet-<edge>"`, or a concrete Native Surface literal.
+ */
+export type ResponsiveSurfaceSpec<S extends string> = S extends AdaptedSurface
+  ? S | `${S}-${EdgeDirection}`
   : S
 
 export type ResponsiveSurfaceMap<
   S extends string,
   TBreakpoint extends string = Breakpoint,
-> = Partial<Record<TBreakpoint, SurfaceEntry<S>>>
+> = Readonly<Partial<Record<TBreakpoint, ResponsiveSurfaceSpec<S> | undefined>>>
 
 export type ResponsiveInput<
   S extends string,
@@ -51,15 +62,16 @@ export type ResponsiveInput<
 export type ResponsiveOverlayInput<
   Native extends string,
   TBreakpoint extends string = Breakpoint,
-> = ResponsiveInput<Native | "drawer" | "sheet", TBreakpoint>
+> = ResponsiveInput<Native | AdaptedSurface, TBreakpoint>
 
-export type ResolvedSurfaceVariant<S extends string> = S extends "drawer"
+export type ResolvedSurfaceVariant<S extends string> = S extends
+  "drawer" | `drawer-${EdgeDirection}`
   ? {
       readonly surface: "drawer"
       readonly edge: EdgeDirection
       readonly swipeDirection: DrawerSwipeDirection
     }
-  : S extends "sheet"
+  : S extends "sheet" | `sheet-${EdgeDirection}`
     ? { readonly surface: "sheet"; readonly edge: EdgeDirection }
     : { readonly surface: S }
 
@@ -100,9 +112,9 @@ const CSS_COMPARABLE_LENGTH_PATTERN =
   /^\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*(px|rem|em)\s*$/i
 const DEFAULT_MEDIA_QUERY_ROOT_FONT_PX = 16
 
-const warnedUnknownBreakpoints = new Set<string>()
-const warnedBreakpointOrder = new Set<string>()
-const warnedUnknownSurfaces = new Set<string>()
+const warnedUnknownBreakpoints = /* @__PURE__ */ new Set<string>()
+const warnedBreakpointOrder = /* @__PURE__ */ new Set<string>()
+const warnedUnknownSurfaces = /* @__PURE__ */ new Set<string>()
 
 function isKnownBreakpoint(
   tier: string,
@@ -157,6 +169,51 @@ function warnNonAscendingBreakpoints(
   }
 }
 
+function describeInvalidEntry(entry: unknown): string {
+  if (entry === null) {
+    return "null"
+  }
+  if (typeof entry === "object") {
+    if ("surface" in entry && typeof entry.surface === "string") {
+      const edge =
+        "edge" in entry && typeof entry.edge === "string"
+          ? entry.edge
+          : undefined
+      return edge !== undefined
+        ? `{ surface: "${entry.surface}", edge: "${edge}" }`
+        : `{ surface: "${entry.surface}" }`
+    }
+    return Array.isArray(entry) ? "array" : "object"
+  }
+  return `${typeof entry} (${String(entry)})`
+}
+
+function emitInvalidEdgeWarning(
+  field: "responsive" | "defaultResponsive" | "coarseSurface",
+  tier: string | undefined,
+  spec: string,
+): void {
+  const location = tier !== undefined ? ` at Breakpoint "${tier}"` : ""
+  const dedupeKey = `edge:${field}:${tier ?? ""}:${spec}`
+  warnDevOnce(
+    warnedUnknownSurfaces,
+    dedupeKey,
+    `[shadcn-extended] Invalid Edge Direction in "${spec}"${location} in \`${field}\`. Expected one of: "bottom", "top", "left", "right".`,
+    MAX_WARNED_UNKNOWN_BREAKPOINTS,
+  )
+}
+
+function emitNonStringSurfaceWarning(tier: string, entry: unknown): void {
+  const described = describeInvalidEntry(entry)
+  const dedupeKey = `non-string:${tier}:${described}`
+  warnDevOnce(
+    warnedUnknownSurfaces,
+    dedupeKey,
+    `[shadcn-extended] Invalid Surface value ${described} at Breakpoint "${tier}". Expected a Surface string literal (e.g. "drawer", "sheet", "drawer-bottom", "sheet-left").`,
+    MAX_WARNED_UNKNOWN_BREAKPOINTS,
+  )
+}
+
 function emitUnknownSurfaceWarning(
   field: "responsive" | "defaultResponsive",
   tier: string,
@@ -164,10 +221,15 @@ function emitUnknownSurfaceWarning(
   nativeSurface: string,
 ): void {
   const validSurfaces =
-    nativeSurface === "drawer" || nativeSurface === "sheet"
-      ? ['"drawer"', '"sheet"']
-      : [`"${nativeSurface}"`, '"drawer"', '"sheet"']
-  const dedupeKey = `${field}:${tier}:${surface}:${nativeSurface}`
+    field === "defaultResponsive"
+      ? ['"native"', '"drawer"', '"sheet"']
+      : nativeSurface === "drawer" || nativeSurface === "sheet"
+        ? ['"drawer"', '"sheet"']
+        : [`"${nativeSurface}"`, '"drawer"', '"sheet"']
+  const dedupeKey =
+    field === "defaultResponsive"
+      ? `${field}:${tier}:${surface}`
+      : `${field}:${tier}:${surface}:${nativeSurface}`
   warnDevOnce(
     warnedUnknownSurfaces,
     dedupeKey,
@@ -203,6 +265,9 @@ function warnUnknownBreakpointsInInput(
     }
     return
   }
+  if (input == null || typeof input !== "object") {
+    return
+  }
   for (const tier of Object.keys(input)) {
     if (input[tier] !== undefined && !isKnownBreakpoint(tier, breakpoints)) {
       emitUnknownBreakpointWarning(field, tier, allTiers)
@@ -231,6 +296,19 @@ export function warnUnknownResponsiveConfig(
       allTiers,
       "defaultResponsive",
     )
+    if (
+      typeof config.defaultResponsive === "object" &&
+      config.defaultResponsive !== null
+    ) {
+      const defaultMap: Readonly<Record<string, unknown>> =
+        config.defaultResponsive
+      for (const tier of allTiers) {
+        const entry = Object.hasOwn(defaultMap, tier)
+          ? defaultMap[tier]
+          : undefined
+        normalizeEntryForCompilation(entry, tier, "native", "defaultResponsive")
+      }
+    }
   }
   if (
     config.ssrBreakpoint !== undefined &&
@@ -355,65 +433,163 @@ export function resolveSurfaceEdge(
   return edge ?? (surface === "drawer" ? defaultEdge.drawer : defaultEdge.sheet)
 }
 
+interface ParsedAdaptedSurface {
+  readonly surface: AdaptedSurface
+  readonly edge: EdgeDirection | undefined
+}
+
+const BARE_DRAWER_ENTRY: ParsedAdaptedSurface = /* @__PURE__ */ Object.freeze({
+  surface: "drawer",
+  edge: undefined,
+})
+
+const BARE_SHEET_ENTRY: ParsedAdaptedSurface = /* @__PURE__ */ Object.freeze({
+  surface: "sheet",
+  edge: undefined,
+})
+
+const ADAPTED_SURFACE_LITERALS: Readonly<
+  Record<
+    AdaptedSurfaceWithEdge,
+    { readonly surface: AdaptedSurface; readonly edge: EdgeDirection }
+  >
+> = /* @__PURE__ */ Object.freeze({
+  "drawer-bottom": /* @__PURE__ */ Object.freeze({
+    surface: "drawer",
+    edge: "bottom",
+  }),
+  "drawer-top": /* @__PURE__ */ Object.freeze({
+    surface: "drawer",
+    edge: "top",
+  }),
+  "drawer-left": /* @__PURE__ */ Object.freeze({
+    surface: "drawer",
+    edge: "left",
+  }),
+  "drawer-right": /* @__PURE__ */ Object.freeze({
+    surface: "drawer",
+    edge: "right",
+  }),
+  "sheet-bottom": /* @__PURE__ */ Object.freeze({
+    surface: "sheet",
+    edge: "bottom",
+  }),
+  "sheet-top": /* @__PURE__ */ Object.freeze({
+    surface: "sheet",
+    edge: "top",
+  }),
+  "sheet-left": /* @__PURE__ */ Object.freeze({
+    surface: "sheet",
+    edge: "left",
+  }),
+  "sheet-right": /* @__PURE__ */ Object.freeze({
+    surface: "sheet",
+    edge: "right",
+  }),
+})
+
+function isAdaptedSurfaceWithEdge(
+  value: string,
+): value is AdaptedSurfaceWithEdge {
+  return Object.hasOwn(ADAPTED_SURFACE_LITERALS, value)
+}
+
+function parseAdaptedSurfaceLiteral(
+  raw: string,
+): ParsedAdaptedSurface | undefined {
+  if (raw === "drawer") {
+    return BARE_DRAWER_ENTRY
+  }
+  if (raw === "sheet") {
+    return BARE_SHEET_ENTRY
+  }
+  if (isAdaptedSurfaceWithEdge(raw)) {
+    return ADAPTED_SURFACE_LITERALS[raw]
+  }
+  return undefined
+}
+
 const ADAPTED_SURFACE_VARIANTS: Readonly<
   Record<
     `drawer:${EdgeDirection}` | `sheet:${EdgeDirection}`,
-    ResolvedSurfaceVariant<"drawer" | "sheet">
+    ResolvedSurfaceVariant<AdaptedSurface>
   >
-> = Object.freeze({
-  "drawer:bottom": Object.freeze({
+> = /* @__PURE__ */ Object.freeze({
+  "drawer:bottom": /* @__PURE__ */ Object.freeze({
     surface: "drawer",
     edge: "bottom",
     swipeDirection: "down",
   } as const),
-  "drawer:top": Object.freeze({
+  "drawer:top": /* @__PURE__ */ Object.freeze({
     surface: "drawer",
     edge: "top",
     swipeDirection: "up",
   } as const),
-  "drawer:left": Object.freeze({
+  "drawer:left": /* @__PURE__ */ Object.freeze({
     surface: "drawer",
     edge: "left",
     swipeDirection: "left",
   } as const),
-  "drawer:right": Object.freeze({
+  "drawer:right": /* @__PURE__ */ Object.freeze({
     surface: "drawer",
     edge: "right",
     swipeDirection: "right",
   } as const),
-  "sheet:bottom": Object.freeze({
+  "sheet:bottom": /* @__PURE__ */ Object.freeze({
     surface: "sheet",
     edge: "bottom",
   } as const),
-  "sheet:top": Object.freeze({
+  "sheet:top": /* @__PURE__ */ Object.freeze({
     surface: "sheet",
     edge: "top",
   } as const),
-  "sheet:left": Object.freeze({
+  "sheet:left": /* @__PURE__ */ Object.freeze({
     surface: "sheet",
     edge: "left",
   } as const),
-  "sheet:right": Object.freeze({
+  "sheet:right": /* @__PURE__ */ Object.freeze({
     surface: "sheet",
     edge: "right",
   } as const),
 })
 
 export function resolveAdaptedSurfaceVariant(
-  entry: SurfaceEntry<"drawer" | "sheet">,
+  spec: AdaptedSurfaceSpec,
   defaultEdge: ResponsiveConfig["defaultEdge"] = responsiveConfig.defaultEdge,
-): ResolvedSurfaceVariant<"drawer" | "sheet"> {
-  if (typeof entry === "string") {
-    return entry === "drawer"
-      ? ADAPTED_SURFACE_VARIANTS[`drawer:${defaultEdge.drawer}`]
-      : ADAPTED_SURFACE_VARIANTS[`sheet:${defaultEdge.sheet}`]
+): ResolvedSurfaceVariant<AdaptedSurface> {
+  if (typeof spec === "string") {
+    const parsed = parseAdaptedSurfaceLiteral(spec)
+    if (parsed !== undefined) {
+      return parsed.surface === "drawer"
+        ? ADAPTED_SURFACE_VARIANTS[
+            `drawer:${parsed.edge ?? defaultEdge.drawer}`
+          ]
+        : ADAPTED_SURFACE_VARIANTS[`sheet:${parsed.edge ?? defaultEdge.sheet}`]
+    }
+    if (isDevEnvironment()) {
+      if (spec.startsWith("drawer-") || spec.startsWith("sheet-")) {
+        emitInvalidEdgeWarning("coarseSurface", undefined, spec)
+      } else {
+        const dedupeKey = `coarseSurface:${spec}`
+        warnDevOnce(
+          warnedUnknownSurfaces,
+          dedupeKey,
+          `[shadcn-extended] Unknown adapted Surface "${spec}" in \`coarseSurface\`. Expected "drawer", "sheet", or a hyphenated Edge Direction literal (e.g. "drawer-bottom", "sheet-left"). Falling back to "drawer".`,
+          MAX_WARNED_UNKNOWN_BREAKPOINTS,
+        )
+      }
+    }
+  } else if (isDevEnvironment()) {
+    const described = describeInvalidEntry(spec)
+    const dedupeKey = `non-string:coarseSurface:${described}`
+    warnDevOnce(
+      warnedUnknownSurfaces,
+      dedupeKey,
+      `[shadcn-extended] Invalid adapted Surface value ${described} in \`coarseSurface\`. Expected "drawer", "sheet", or a hyphenated Edge Direction literal (e.g. "drawer-bottom", "sheet-left"). Falling back to "drawer".`,
+      MAX_WARNED_UNKNOWN_BREAKPOINTS,
+    )
   }
-  if (entry.surface === "drawer") {
-    return ADAPTED_SURFACE_VARIANTS[
-      `drawer:${entry.edge ?? defaultEdge.drawer}`
-    ]
-  }
-  return ADAPTED_SURFACE_VARIANTS[`sheet:${entry.edge ?? defaultEdge.sheet}`]
+  return ADAPTED_SURFACE_VARIANTS[`drawer:${defaultEdge.drawer}`]
 }
 
 export function toDrawerSwipeDirection(
@@ -438,51 +614,48 @@ interface NormalizedEntry {
   readonly edge: EdgeDirection | undefined
 }
 
-function extractRawEntry(raw: unknown): NormalizedEntry | undefined {
+function normalizeEntryForCompilation(
+  raw: unknown,
+  tier: string,
+  nativeSurface: string,
+  field: "responsive" | "defaultResponsive",
+): NormalizedEntry | undefined {
   if (raw === undefined) {
     return undefined
   }
-  if (typeof raw === "string") {
-    return { surface: raw, edge: undefined }
+  if (typeof raw !== "string") {
+    if (isDevEnvironment()) {
+      emitNonStringSurfaceWarning(tier, raw)
+    }
+    return undefined
   }
-  if (typeof raw === "object" && raw !== null && "surface" in raw) {
-    const surfaceValue = raw.surface
-    const edgeValue = "edge" in raw ? raw.edge : undefined
-    if (typeof surfaceValue === "string") {
-      return {
-        surface: surfaceValue,
-        edge: isEdgeDirection(edgeValue) ? edgeValue : undefined,
-      }
+  if (field === "defaultResponsive" && raw === "native") {
+    return { surface: nativeSurface, edge: undefined }
+  }
+  if (raw === nativeSurface) {
+    return { surface: nativeSurface, edge: undefined }
+  }
+  const adapted = parseAdaptedSurfaceLiteral(raw)
+  if (adapted !== undefined) {
+    return adapted
+  }
+  if (isDevEnvironment()) {
+    if (raw.startsWith("drawer-") || raw.startsWith("sheet-")) {
+      emitInvalidEdgeWarning(field, tier, raw)
+    } else {
+      emitUnknownSurfaceWarning(field, tier, raw, nativeSurface)
     }
   }
   return undefined
 }
 
-function normalizeRawEntry(
-  raw: unknown,
-  nativeSurface: string,
-): NormalizedEntry | undefined {
-  const extracted = extractRawEntry(raw)
-  if (extracted === undefined) {
-    return undefined
-  }
-  return {
-    surface: extracted.surface === "native" ? nativeSurface : extracted.surface,
-    edge: extracted.edge,
-  }
-}
-
-type AnyResponsiveSurfaceEntry =
-  | string
-  | { readonly surface: string; readonly edge?: EdgeDirection | undefined }
-
 type AnyResponsiveInput =
-  string | Partial<Record<string, AnyResponsiveSurfaceEntry>>
+  string | Readonly<Partial<Record<string, string | undefined>>>
 
 /**
  * Shallow-compares two `ResponsiveInput` / `DefaultResponsiveInput` values
- * (breakpoint shorthand string or per-tier map) ignoring keys with `undefined`
- * values and equating `"drawer"` with `{ surface: "drawer" }`.
+ * (breakpoint shorthand string or per-tier map) ignoring `undefined` and
+ * non-string entries while comparing string surface specs with strict `===`.
  */
 export function areResponsiveInputsEqual(
   a: AnyResponsiveInput | undefined,
@@ -492,10 +665,10 @@ export function areResponsiveInputsEqual(
     return true
   }
   if (
-    a === undefined ||
-    b === undefined ||
-    typeof a === "string" ||
-    typeof b === "string"
+    a == null ||
+    b == null ||
+    typeof a !== "object" ||
+    typeof b !== "object"
   ) {
     return false
   }
@@ -503,23 +676,19 @@ export function areResponsiveInputsEqual(
   const recordB: Readonly<Record<string, unknown>> = b
   let definedCountA = 0
   for (const key of Object.keys(recordA)) {
-    const entryA = extractRawEntry(recordA[key])
-    if (entryA === undefined) {
+    const entryA = recordA[key]
+    if (typeof entryA !== "string") {
       continue
     }
     definedCountA += 1
-    const entryB = extractRawEntry(recordB[key])
-    if (
-      entryB === undefined ||
-      entryA.surface !== entryB.surface ||
-      entryA.edge !== entryB.edge
-    ) {
+    const entryB = Object.hasOwn(recordB, key) ? recordB[key] : undefined
+    if (typeof entryB !== "string" || entryA !== entryB) {
       return false
     }
   }
   let definedCountB = 0
   for (const key of Object.keys(recordB)) {
-    if (extractRawEntry(recordB[key]) !== undefined) {
+    if (typeof recordB[key] === "string") {
       definedCountB += 1
     }
   }
@@ -527,36 +696,34 @@ export function areResponsiveInputsEqual(
 }
 
 /**
- * Clones and deeply freezes a `ResponsiveInput` / `DefaultResponsiveInput` map,
- * normalizing edge-less object entries (`{ surface: "drawer" }`) to their
- * canonical string form while returning `undefined` and string shorthands as-is.
+ * Clones and freezes a `ResponsiveInput` / `DefaultResponsiveInput` map,
+ * preserving string entries verbatim (so stabilized inputs compare equal to raw
+ * inputs and invalid string literals still reach downstream validation),
+ * emitting deduplicated dev warnings for non-string entries before stripping
+ * them, and returning `undefined`, `null`, primitives, and string shorthands as-is.
  */
 export function cloneAndFreezeResponsiveInput<
   TInput extends AnyResponsiveInput | undefined,
->(value: TInput): TInput {
-  if (value === undefined || typeof value === "string") {
-    return value
+>(value: TInput): Readonly<TInput> {
+  if (value == null || typeof value !== "object") {
+    return value as Readonly<TInput>
   }
-  const result: Record<string, unknown> = {}
+  const result: Record<string, string> = {}
   const record: Readonly<Record<string, unknown>> = value
   for (const tier of Object.keys(record)) {
     const entry = record[tier]
     if (entry === undefined) {
       continue
     }
-    const extracted = extractRawEntry(entry)
-    if (extracted === undefined) {
+    if (typeof entry !== "string") {
+      if (isDevEnvironment()) {
+        emitNonStringSurfaceWarning(tier, entry)
+      }
       continue
     }
-    result[tier] =
-      extracted.edge !== undefined
-        ? Object.freeze({
-            surface: extracted.surface,
-            edge: extracted.edge,
-          })
-        : extracted.surface
+    result[tier] = entry
   }
-  return Object.freeze(result) as TInput
+  return Object.freeze(result) as Readonly<TInput>
 }
 
 function getVariantKey(variant: ResolvedSurfaceVariant<string>): string {
@@ -647,25 +814,21 @@ export function compileResponsiveTable(
       surface: nativeSurface,
       edge: undefined,
     })
-  } else {
+  } else if (typeof effectiveInput === "object" && effectiveInput !== null) {
     const surfaceField =
       input === undefined ? "defaultResponsive" : "responsive"
+    const inputRecord: Readonly<Record<string, unknown>> = effectiveInput
     for (const tier of allTiers) {
-      const normalized = normalizeRawEntry(effectiveInput[tier], nativeSurface)
+      const rawEntry = Object.hasOwn(inputRecord, tier)
+        ? inputRecord[tier]
+        : undefined
+      const normalized = normalizeEntryForCompilation(
+        rawEntry,
+        tier,
+        nativeSurface,
+        surfaceField,
+      )
       if (normalized !== undefined) {
-        if (
-          isDevEnvironment() &&
-          normalized.surface !== nativeSurface &&
-          normalized.surface !== "drawer" &&
-          normalized.surface !== "sheet"
-        ) {
-          emitUnknownSurfaceWarning(
-            surfaceField,
-            tier,
-            normalized.surface,
-            nativeSurface,
-          )
-        }
         normalizedByTier.set(tier, normalized)
       }
     }
@@ -675,7 +838,13 @@ export function compileResponsiveTable(
   for (const tier of allTiers) {
     const entry = normalizedByTier.get(tier)
     if (entry !== undefined) {
-      cacheKey += `|${tier}=${entry.surface}:${entry.edge ?? ""}`
+      const effectiveEdge =
+        entry.surface === "drawer"
+          ? (entry.edge ?? config.defaultEdge.drawer)
+          : entry.surface === "sheet"
+            ? (entry.edge ?? config.defaultEdge.sheet)
+            : ""
+      cacheKey += `|${tier}=${entry.surface}:${effectiveEdge}`
     }
   }
 

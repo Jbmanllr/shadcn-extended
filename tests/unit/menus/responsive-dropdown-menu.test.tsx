@@ -96,7 +96,7 @@ describe("ResponsiveDropdownMenu SSR", () => {
   it("renders drawer, sheet, and dropdown deterministically across ResponsiveProvider ssrBreakpoint overrides", () => {
     const responsive = {
       base: "drawer",
-      sm: { surface: "sheet", edge: "left" },
+      sm: "sheet-left",
       lg: "dropdown",
     } as const
 

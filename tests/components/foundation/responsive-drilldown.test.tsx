@@ -547,7 +547,7 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
       <ResponsiveProvider>
         <ResponsiveDropdownMenu
           defaultOpen
-          responsive={{ base: { surface: "drawer", edge: "left" } }}
+          responsive={{ base: "drawer-left" }}
         >
           <ResponsiveDropdownMenuTrigger>Actions</ResponsiveDropdownMenuTrigger>
           <ResponsiveDropdownMenuContent aria-label="Actions">
@@ -581,7 +581,7 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
       <ResponsiveProvider>
         <ResponsiveFilters
           defaultOpen
-          responsive={{ base: { surface: "drawer", edge: "right" } }}
+          responsive={{ base: "drawer-right" }}
           value={{ status: [] }}
           onValueChange={() => {}}
         >
@@ -621,7 +621,7 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
       <ResponsiveProvider>
         <ResponsiveNavigationMenuDrilldown
           defaultOpen
-          responsive={{ base: { surface: "drawer", edge: "top" } }}
+          responsive={{ base: "drawer-top" }}
           aria-label="Site"
         >
           <ResponsiveNavigationMenuList>

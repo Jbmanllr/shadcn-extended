@@ -153,10 +153,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
 
       for (const edge of ["left", "right"] as const) {
         const drawerView = await render(
-          <ResponsiveActionBar
-            open
-            responsive={{ base: { surface: "drawer", edge } }}
-          >
+          <ResponsiveActionBar open responsive={{ base: `drawer-${edge}` }}>
             <ResponsiveActionBarContent>
               <ResponsiveActionBarTitle>Actions</ResponsiveActionBarTitle>
               <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
@@ -186,7 +183,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
             <ResponsiveActionBar
               defaultOpen
               modal={modal}
-              responsive={{ base: { surface: "sheet", edge: "bottom" } }}
+              responsive={{ base: "sheet-bottom" }}
             >
               <ResponsiveActionBarContent showCloseButton>
                 {titled ? (

@@ -99,7 +99,7 @@ describe("ResponsiveContextMenu Stage 1 x Stage 2 arbitration", () => {
     expect(
       resolveContextMenuViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "drawer", edge: "left" },
+        coarseSurface: "drawer-left",
       }),
     ).toEqual({
       surface: "drawer",
@@ -120,7 +120,7 @@ describe("ResponsiveContextMenu Stage 1 x Stage 2 arbitration", () => {
     expect(
       resolveContextMenuViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "sheet", edge: "left" },
+        coarseSurface: "sheet-left",
       }),
     ).toEqual({
       surface: "sheet",
@@ -137,23 +137,42 @@ describe("ResponsiveContextMenu Stage 1 x Stage 2 arbitration", () => {
     })
   })
 
+  it("falls back to Default Fallback Surface (drawer) with a dev warning when coarseSurface is malformed", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      expect(
+        resolveContextMenuViaSsr({
+          inputCapability: "coarse",
+          coarseSurface: "sheet-context-invalid" as unknown as "sheet",
+        }),
+      ).toEqual({
+        surface: "drawer",
+        edge: "bottom",
+        swipeDirection: "down",
+      })
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
   it("never downgrades a Stage 1 Drawer or Sheet regardless of inputCapability or coarseSurface", () => {
     const stage1Drawer = resolveContextMenuViaSsr({
       ssrBreakpoint: "base",
       inputCapability: "fine",
-      responsive: { base: { surface: "drawer", edge: "bottom" } },
+      responsive: { base: "drawer-bottom" },
     })
     const stage1Sheet = resolveContextMenuViaSsr({
       ssrBreakpoint: "base",
       inputCapability: "fine",
-      responsive: { base: { surface: "sheet", edge: "left" } },
+      responsive: { base: "sheet-left" },
     })
 
     expect(
       resolveContextMenuViaSsr({
         ssrBreakpoint: "base",
         inputCapability: "coarse",
-        responsive: { base: { surface: "drawer", edge: "bottom" } },
+        responsive: { base: "drawer-bottom" },
         coarseSurface: "context-menu",
       }),
     ).toBe(stage1Drawer)
@@ -161,7 +180,7 @@ describe("ResponsiveContextMenu Stage 1 x Stage 2 arbitration", () => {
       resolveContextMenuViaSsr({
         ssrBreakpoint: "base",
         inputCapability: "coarse",
-        responsive: { base: { surface: "drawer", edge: "bottom" } },
+        responsive: { base: "drawer-bottom" },
         coarseSurface: "sheet",
       }),
     ).toBe(stage1Drawer)
@@ -169,7 +188,7 @@ describe("ResponsiveContextMenu Stage 1 x Stage 2 arbitration", () => {
       resolveContextMenuViaSsr({
         ssrBreakpoint: "base",
         inputCapability: "coarse",
-        responsive: { base: { surface: "sheet", edge: "left" } },
+        responsive: { base: "sheet-left" },
         coarseSurface: "context-menu",
       }),
     ).toBe(stage1Sheet)
@@ -177,7 +196,7 @@ describe("ResponsiveContextMenu Stage 1 x Stage 2 arbitration", () => {
       resolveContextMenuViaSsr({
         ssrBreakpoint: "base",
         inputCapability: "coarse",
-        responsive: { base: { surface: "sheet", edge: "left" } },
+        responsive: { base: "sheet-left" },
         coarseSurface: "drawer",
       }),
     ).toBe(stage1Sheet)
@@ -254,7 +273,7 @@ describe("ResponsiveContextMenu SSR", () => {
   it("renders Drawer, Sheet, and Stage 2 coarse escalation deterministically via ResponsiveProvider", () => {
     const responsive = {
       base: "drawer",
-      sm: { surface: "sheet", edge: "left" },
+      sm: "sheet-left",
       lg: "context-menu",
     } as const
 
@@ -301,7 +320,7 @@ describe("ResponsiveContextMenu SSR", () => {
       <ResponsiveProvider ssrBreakpoint="lg" inputCapability="coarse">
         <ResponsiveContextMenu
           responsive={responsive}
-          coarseSurface={{ surface: "sheet", edge: "right" }}
+          coarseSurface="sheet-right"
         >
           <ResponsiveContextMenuTrigger>
             <span>Coarse tablet row</span>
@@ -347,13 +366,13 @@ describe("ResponsiveContextMenu SSR", () => {
 
     const sheetLeftFirst = resolveContextMenuViaSsr({
       inputCapability: "coarse",
-      coarseSurface: { surface: "sheet", edge: "left" },
+      coarseSurface: "sheet-left",
     })
     expect(Object.isFrozen(sheetLeftFirst)).toBe(true)
     expect(
       resolveContextMenuViaSsr({
         inputCapability: "coarse",
-        coarseSurface: { surface: "sheet", edge: "left" },
+        coarseSurface: "sheet-left",
       }),
     ).toBe(sheetLeftFirst)
   })

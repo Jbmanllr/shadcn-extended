@@ -5,6 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   responsiveBreakpoints,
   responsiveConfig,
+  type AdaptedSurface,
+  type AdaptedSurfaceSpec,
+  type AdaptedSurfaceWithEdge,
+  type DefaultResponsiveInput,
+  type DefaultResponsiveSurfaceSpec,
 } from "@/lib/responsive-config"
 import {
   areResponsiveInputsEqual,
@@ -14,6 +19,12 @@ import {
   getResolvedSurfaceEdge,
   resolveAdaptedSurfaceVariant,
   toDrawerSwipeDirection,
+  warnUnknownResponsiveConfig,
+  type AdaptedSurface as EngineAdaptedSurface,
+  type AdaptedSurfaceSpec as EngineAdaptedSurfaceSpec,
+  type AdaptedSurfaceWithEdge as EngineAdaptedSurfaceWithEdge,
+  type DefaultResponsiveInput as EngineDefaultResponsiveInput,
+  type DefaultResponsiveSurfaceSpec as EngineDefaultResponsiveSurfaceSpec,
   type EdgeDirection,
   type OverlayModalMode,
   type ResolvedSurfaceVariant,
@@ -21,6 +32,7 @@ import {
   type ResponsiveInput,
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
+  type ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
 
 afterEach(() => {
@@ -154,7 +166,7 @@ describe("compileResponsiveTable Resolution Cascade", () => {
   it("inherits complete Surface and Edge Direction across unspecified Breakpoints", () => {
     const compiled = compileResponsiveTable<"dialog" | "drawer" | "sheet">(
       {
-        base: { surface: "drawer", edge: "left" },
+        base: "drawer-left",
         lg: "dialog",
       },
       "dialog",
@@ -194,7 +206,7 @@ describe("compileResponsiveTable Resolution Cascade", () => {
   it("resets Edge Direction to the Surface default when a Surface is re-specified without edge", () => {
     const compiled = compileResponsiveTable<"dialog" | "drawer" | "sheet">(
       {
-        base: { surface: "drawer", edge: "left" },
+        base: "drawer-left",
         sm: "drawer",
       },
       "dialog",
@@ -216,7 +228,7 @@ describe("compileResponsiveTable Resolution Cascade", () => {
   it("omits transitions when an explicit tier resolves to the same Surface and Edge Direction", () => {
     const compiled = compileResponsiveTable<"dialog" | "drawer" | "sheet">(
       {
-        base: { surface: "drawer", edge: "bottom" },
+        base: "drawer-bottom",
         sm: "drawer",
       },
       "dialog",
@@ -231,7 +243,7 @@ describe("compileResponsiveTable Resolution Cascade", () => {
       ...responsiveConfig,
       defaultResponsive: {
         base: "drawer",
-        sm: { surface: "sheet", edge: "left" },
+        sm: "sheet-left",
         lg: "native",
       },
     }
@@ -264,8 +276,8 @@ describe("compileResponsiveTable Resolution Cascade", () => {
     expect(shorthand.table.md).toEqual({ surface: "sheet", edge: "right" })
 
     const morphInput: ResponsiveInput<"sheet" | "drawer"> = {
-      base: { surface: "drawer", edge: "bottom" },
-      md: { surface: "drawer", edge: "right" },
+      base: "drawer-bottom",
+      md: "drawer-right",
     }
     const morph = compileResponsiveTable(morphInput, "sheet")
     expect(morph.transitions).toEqual(["md"])
@@ -278,6 +290,60 @@ describe("compileResponsiveTable Resolution Cascade", () => {
       surface: "drawer",
       edge: "right",
       swipeDirection: "right",
+    })
+  })
+
+  it("protects all four hyphenated Native Surfaces and hyphenated custom Breakpoints without hyphen splitting", () => {
+    const hyphenatedNativeSurfaces = [
+      "hover-card",
+      "alert-dialog",
+      "context-menu",
+      "navigation-menu",
+    ] as const
+
+    for (const nativeSurface of hyphenatedNativeSurfaces) {
+      const compiled = compileResponsiveTable(
+        { base: "drawer-top", sm: "sheet-left", lg: nativeSurface },
+        nativeSurface,
+      )
+      expect(compiled.table.base).toEqual({
+        surface: "drawer",
+        edge: "top",
+        swipeDirection: "up",
+      })
+      expect(compiled.table.sm).toEqual({ surface: "sheet", edge: "left" })
+      expect(compiled.table.lg).toEqual({ surface: nativeSurface })
+      expect(compiled.transitions).toEqual(["sm", "lg"])
+    }
+
+    const customBreakpoints = {
+      "phone-lg": "30rem",
+      "tablet-md": "48rem",
+    } as const
+    const customConfig = {
+      breakpoints: customBreakpoints,
+      defaultResponsive: "tablet-md",
+      defaultEdge: { drawer: "bottom", sheet: "right" },
+      ssrBreakpoint: "tablet-md",
+      ssrInputCapability: "fine",
+    } as const satisfies ResponsiveConfig<typeof customBreakpoints>
+
+    const customCompiled = compileResponsiveTable(
+      { "phone-lg": "sheet-top", "tablet-md": "alert-dialog" },
+      "alert-dialog",
+      customConfig,
+    )
+    expect(customCompiled.table.base).toEqual({
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    })
+    expect(customCompiled.table["phone-lg"]).toEqual({
+      surface: "sheet",
+      edge: "top",
+    })
+    expect(customCompiled.table["tablet-md"]).toEqual({
+      surface: "alert-dialog",
     })
   })
 })
@@ -329,17 +395,21 @@ describe("custom Breakpoint configs, freezing, and WeakMap cache", () => {
     expect(compiled.table["3xl"]).toEqual({ surface: "dialog" })
   })
 
-  it("returns referentially identical frozen tables for repeated inline object literals regardless of key order", () => {
+  it("returns referentially identical frozen tables for repeated inline object literals regardless of key order or bare vs matching default edge", () => {
     const first = compileResponsiveTable<"dialog" | "drawer" | "sheet">(
-      { base: "drawer", sm: { surface: "sheet", edge: "left" }, lg: "dialog" },
+      { base: "drawer", sm: "sheet-left", lg: "dialog" },
       "dialog",
     )
     const second = compileResponsiveTable<"dialog" | "drawer" | "sheet">(
-      { lg: "dialog", base: "drawer", sm: { surface: "sheet", edge: "left" } },
+      { lg: "dialog", base: "drawer", sm: "sheet-left" },
       "dialog",
     )
+    const matchingDefaultEdge = compileResponsiveTable<
+      "dialog" | "drawer" | "sheet"
+    >({ base: "drawer-bottom", sm: "sheet-left", lg: "dialog" }, "dialog")
 
     expect(first).toBe(second)
+    expect(first).toBe(matchingDefaultEdge)
     expect(Object.isFrozen(first)).toBe(true)
     expect(Object.isFrozen(first.table)).toBe(true)
     expect(Object.isFrozen(first.transitions)).toBe(true)
@@ -403,10 +473,29 @@ describe("custom Breakpoint configs, freezing, and WeakMap cache", () => {
 })
 
 describe("discriminated TypeScript contract", () => {
-  it("rejects attaching Edge Direction to non-edge Native Surfaces at compile time", () => {
+  it("exports canonical surface spec types from config and engine, normalizes ResolvedSurfaceVariant, and rejects invalid specs at compile time", () => {
+    const adaptedSurface: AdaptedSurface = "drawer"
+    const engineAdaptedSurface: EngineAdaptedSurface = adaptedSurface
+    const adaptedWithEdge: AdaptedSurfaceWithEdge = "sheet-left"
+    const engineAdaptedWithEdge: EngineAdaptedSurfaceWithEdge = adaptedWithEdge
+    const adaptedSpec: AdaptedSurfaceSpec = "drawer-top"
+    const engineAdaptedSpec: EngineAdaptedSurfaceSpec = adaptedSpec
+    const defaultSpec: DefaultResponsiveSurfaceSpec = "native"
+    const engineDefaultSpec: EngineDefaultResponsiveSurfaceSpec = defaultSpec
+    const defaultInput: DefaultResponsiveInput = {
+      base: "drawer-bottom",
+      sm: undefined,
+      lg: "native",
+    }
+    const engineDefaultInput: EngineDefaultResponsiveInput = defaultInput
+    const hoverCardSpec: ResponsiveSurfaceSpec<
+      "hover-card" | "popover" | "drawer" | "sheet"
+    > = "sheet-left"
+
+    const maybeSheet: AdaptedSurfaceSpec | undefined = undefined
     const validDialog: ResponsiveOverlayInput<"dialog"> = {
-      base: { surface: "drawer", edge: "bottom" },
-      sm: { surface: "sheet", edge: "left" },
+      base: "drawer-bottom",
+      sm: maybeSheet,
       md: "dialog",
     }
     const validPopover: ResponsiveOverlayInput<"popover"> = {
@@ -428,30 +517,58 @@ describe("discriminated TypeScript contract", () => {
 
     const invalidDialogEdge: ResponsiveOverlayInput<"dialog"> = {
       // @ts-expect-error non-edge Native Surface "dialog" cannot carry an edge
-      md: { surface: "dialog", edge: "left" },
+      md: "dialog-left",
     }
     const invalidPopoverEdge: ResponsiveOverlayInput<"popover"> = {
       // @ts-expect-error non-edge Native Surface "popover" cannot carry an edge
-      md: { surface: "popover", edge: "bottom" },
+      md: "popover-bottom",
     }
     const invalidDropdownEdge: ResponsiveOverlayInput<"dropdown"> = {
       // @ts-expect-error non-edge Native Surface "dropdown" cannot carry an edge
-      md: { surface: "dropdown", edge: "right" },
+      md: "dropdown-right",
     }
+    const invalidLegacyObject: ResponsiveOverlayInput<"dialog"> = {
+      // @ts-expect-error legacy { surface, edge } object syntax is removed in place
+      base: { surface: "drawer", edge: "bottom" },
+    }
+    const invalidSwipeWord: ResponsiveOverlayInput<"dialog"> = {
+      // @ts-expect-error swipe direction "down" is not a valid Edge Direction
+      base: "drawer-down",
+    }
+
+    // Inline call without explicit generic arguments normalizes hyphenated adapted literals
+    // back to canonical "drawer" | "sheet" surface names in ResolvedSurfaceVariant.
+    const inlineResolved: ResolvedSurfaceVariant<
+      "dialog" | "drawer" | "sheet"
+    > = compileResponsiveTable(
+      { base: "drawer-bottom", sm: "sheet-left", lg: "dialog" },
+      "dialog",
+    ).table.sm
 
     const sampleResolved: ResolvedSurfaceVariant<
       "dialog" | "drawer" | "sheet"
     > = compileResponsiveTable(validDialog, "dialog").table.base
 
     expect(sampleResolved.surface).toBe("drawer")
-    expect(validPopover).toBeDefined()
-    expect(validDropdown).toBeDefined()
-    expect(validModalScalar).toBe("trap-focus")
-    expect(validModalMap.drawer).toBe(false)
-    expect(modalMode).toBe(false)
-    expect(invalidDialogEdge).toBeDefined()
-    expect(invalidPopoverEdge).toBeDefined()
-    expect(invalidDropdownEdge).toBeDefined()
+    expect(inlineResolved).toEqual({ surface: "sheet", edge: "left" })
+    expect([
+      engineAdaptedSurface,
+      engineAdaptedWithEdge,
+      engineAdaptedSpec,
+      engineDefaultSpec,
+      engineDefaultInput,
+      hoverCardSpec,
+      validPopover,
+      validDropdown,
+      validModalScalar,
+      validModalMap.drawer,
+      modalMode,
+      invalidDialogEdge,
+      invalidPopoverEdge,
+      invalidDropdownEdge,
+      invalidLegacyObject,
+      invalidSwipeWord,
+    ]).toBeDefined()
   })
 
   it("includes 'sheet' in compileResponsiveTable return type when input can be undefined", () => {
@@ -794,17 +911,24 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
 
-  it("emits deduplicated dev warnings when compileResponsiveTable receives an unknown Surface string", () => {
+  it("emits deduplicated dev warnings for unknown Surface strings, malformed Edge Direction literals, prototype keys, and legacy non-string values while falling back cleanly", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    compileResponsiveTable(
+    // Unknown surface string is rejected (omitted so tier cascades from base)
+    const unknownCompiled = compileResponsiveTable(
       {
         base: "drawer",
         md: "modal" as unknown as "dialog",
       },
       "dialog",
     )
+    expect(unknownCompiled.table.md).toEqual({
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    })
     expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[shadcn-extended]")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("modal")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("dialog")
 
@@ -818,68 +942,170 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     )
     expect(warnSpy).toHaveBeenCalledTimes(1)
 
-    // Object-form unknown surface also warns
-    compileResponsiveTable(
+    // Explicit "native" in a component responsive map warns and is rejected
+    const explicitNativeCompiled = compileResponsiveTable(
+      {
+        base: "sheet-left",
+        lg: "native" as unknown as "dialog",
+      },
+      "dialog",
+    )
+    expect(explicitNativeCompiled.table.lg).toEqual({
+      surface: "sheet",
+      edge: "left",
+    })
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+    expect(String(warnSpy.mock.calls[1]?.[0])).toContain("native")
+
+    // Malformed edge literals ("drawer-", "sheet-foo", "drawer-down", "sheet-LEFT", "drawer-bottom-extra")
+    const malformedEdges = [
+      "drawer-",
+      "sheet-foo",
+      "drawer-down",
+      "sheet-LEFT",
+      "drawer-bottom-extra",
+    ] as const
+    for (const badEdge of malformedEdges) {
+      const callsBefore = warnSpy.mock.calls.length
+      const res = compileResponsiveTable(
+        {
+          base: "sheet-left",
+          md: badEdge as unknown as "sheet",
+        },
+        "dialog",
+      )
+      expect(res.table.md).toEqual({ surface: "sheet", edge: "left" })
+      expect(warnSpy).toHaveBeenCalledTimes(callsBefore + 1)
+      const msg = String(warnSpy.mock.calls[callsBefore]?.[0])
+      expect(msg).toContain("[shadcn-extended]")
+      expect(msg).toContain(badEdge)
+      expect(msg).toContain("Edge Direction")
+      expect(msg).toContain('"bottom"')
+      expect(msg).toContain('"top"')
+      expect(msg).toContain('"left"')
+      expect(msg).toContain('"right"')
+
+      // Deduplicated on repeat
+      compileResponsiveTable(
+        { base: "sheet-left", md: badEdge as unknown as "sheet" },
+        "dialog",
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(callsBefore + 1)
+    }
+
+    // Prototype keys are rejected safely without leaking Object.prototype members
+    for (const protoKey of [
+      "toString",
+      "constructor",
+      "__proto__",
+      "valueOf",
+      "hasOwnProperty",
+    ]) {
+      const callsBefore = warnSpy.mock.calls.length
+      const protoCompiled = compileResponsiveTable(
+        { base: protoKey as unknown as "dialog" },
+        "dialog",
+      )
+      expect(protoCompiled.table.base).toEqual({
+        surface: "drawer",
+        edge: "bottom",
+        swipeDirection: "down",
+      })
+      expect(warnSpy).toHaveBeenCalledTimes(callsBefore + 1)
+    }
+
+    // Legacy object-form entry warns as non-string and falls back cleanly
+    const callsBeforeLegacy = warnSpy.mock.calls.length
+    const legacyCompiled = compileResponsiveTable(
       {
         sm: { surface: "slideover" } as unknown as "sheet",
       },
       "popover",
     )
-    expect(warnSpy).toHaveBeenCalledTimes(2)
-    expect(String(warnSpy.mock.calls[1]?.[0])).toContain("slideover")
+    expect(legacyCompiled.table.sm).toEqual({
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    })
+    expect(warnSpy).toHaveBeenCalledTimes(callsBeforeLegacy + 1)
+    expect(String(warnSpy.mock.calls[callsBeforeLegacy]?.[0])).toContain(
+      "slideover",
+    )
 
-    // Production mode suppresses unknown Surface warnings
+    // Production mode suppresses warnings
+    const callsBeforeProd = warnSpy.mock.calls.length
     vi.stubEnv("NODE_ENV", "production")
     compileResponsiveTable(
-      { md: "prod-invalid-surface" as unknown as "dialog" },
+      {
+        md: "prod-invalid-surface" as unknown as "dialog",
+        lg: "sheet-prod-bad" as unknown as "sheet",
+      },
       "dialog",
     )
-    expect(warnSpy).toHaveBeenCalledTimes(2)
+    expect(warnSpy).toHaveBeenCalledTimes(callsBeforeProd)
+  })
+
+  it("emits a single deduplicated dev warning for invalid defaultResponsive entries across warnUnknownResponsiveConfig and compileResponsiveTable", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const badSurfaceConfig: ResponsiveConfig = {
+      ...responsiveConfig,
+      defaultResponsive: {
+        base: "modal-default-dedup" as unknown as "drawer",
+        sm: "sheet-bad-default" as unknown as "sheet",
+        md: {
+          surface: "sheet",
+          edge: "left",
+        } as unknown as "sheet",
+      },
+    }
+
+    warnUnknownResponsiveConfig(badSurfaceConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(3)
+    expect(
+      warnSpy.mock.calls.every((c) =>
+        String(c[0]).includes("[shadcn-extended]"),
+      ),
+    ).toBe(true)
+
+    // Subsequent compilations across different components must emit zero duplicate warnings
+    compileResponsiveTable(undefined, "dialog", badSurfaceConfig)
+    compileResponsiveTable(undefined, "popover", badSurfaceConfig)
+    compileResponsiveTable(undefined, "dropdown", badSurfaceConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(3)
   })
 })
 
 describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdaptedSurfaceVariant, and getResolvedSurfaceEdge", () => {
-  it("equates shorthand strings with edge-less surface objects and ignores undefined map keys", () => {
+  it("compares flat string inputs strictly, ignores undefined and non-string entries, and guards null/non-object inputs", () => {
     expect(
-      areResponsiveInputsEqual(
-        { base: "drawer" },
-        { base: { surface: "drawer" } },
-      ),
+      areResponsiveInputsEqual({ base: "drawer" }, { base: "drawer" }),
     ).toBe(true)
     expect(
       areResponsiveInputsEqual(
-        { base: "drawer" },
-        { base: { surface: "drawer", edge: undefined } },
+        { base: "drawer-left" },
+        { base: "drawer-left" },
       ),
     ).toBe(true)
     expect(
-      areResponsiveInputsEqual(
-        { base: { surface: "drawer", edge: "left" } },
-        { base: { surface: "drawer", edge: "left" } },
-      ),
-    ).toBe(true)
-    expect(
-      areResponsiveInputsEqual(
-        { base: "drawer" },
-        { base: { surface: "drawer", edge: "left" } },
-      ),
+      areResponsiveInputsEqual({ base: "drawer" }, { base: "drawer-left" }),
     ).toBe(false)
     expect(
-      areResponsiveInputsEqual(
-        { base: { surface: "sheet", edge: "left" } },
-        { base: { surface: "sheet", edge: "right" } },
-      ),
+      areResponsiveInputsEqual({ base: "drawer" }, { base: "drawer-bottom" }),
+    ).toBe(false)
+    expect(
+      areResponsiveInputsEqual({ base: "sheet-left" }, { base: "sheet-right" }),
     ).toBe(false)
 
     expect(
       areResponsiveInputsEqual(
         { base: "drawer", md: "dialog" },
-        { base: { surface: "drawer" }, sm: undefined, md: "dialog" },
+        { base: "drawer", sm: undefined, md: "dialog" },
       ),
     ).toBe(true)
     expect(
       areResponsiveInputsEqual(
-        { base: { surface: "drawer", edge: "bottom" }, md: "dialog" },
+        { base: "drawer-bottom", md: "dialog" },
         { base: "drawer", md: "dialog" },
       ),
     ).toBe(false)
@@ -894,63 +1120,111 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdapte
         { base: "drawer", sm: "sheet", md: "dialog" },
       ),
     ).toBe(false)
+
+    // Runtime null and non-object inputs must never throw TypeError
+    const nullInput = null as unknown as ResponsiveInput<"dialog">
+    const numInput = 42 as unknown as ResponsiveInput<"dialog">
+    expect(areResponsiveInputsEqual({ base: "drawer" }, nullInput)).toBe(false)
+    expect(areResponsiveInputsEqual(nullInput, { base: "drawer" })).toBe(false)
+    expect(areResponsiveInputsEqual(nullInput, nullInput)).toBe(true)
+    expect(areResponsiveInputsEqual({ base: "drawer" }, numInput)).toBe(false)
+    expect(areResponsiveInputsEqual(undefined, nullInput)).toBe(false)
   })
 
-  it("resolves all 8 adapted surface variants as frozen singletons and extracts edges safely", () => {
+  it("resolves all 8 adapted surface literals as frozen singletons, extracts edges safely, and falls back to drawer on invalid input", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const edges: readonly EdgeDirection[] = ["bottom", "top", "left", "right"]
     const seen = new Set<object>()
 
     for (const edge of edges) {
-      const drawer = resolveAdaptedSurfaceVariant({ surface: "drawer", edge })
+      const drawer = resolveAdaptedSurfaceVariant(`drawer-${edge}`)
       expect(drawer).toEqual({
         surface: "drawer",
         edge,
         swipeDirection: toDrawerSwipeDirection(edge),
       })
       expect(Object.isFrozen(drawer)).toBe(true)
-      expect(resolveAdaptedSurfaceVariant({ surface: "drawer", edge })).toBe(
-        drawer,
-      )
+      expect(resolveAdaptedSurfaceVariant(`drawer-${edge}`)).toBe(drawer)
+      expect(
+        compileResponsiveTable({ base: `drawer-${edge}` }, "dialog").table.base,
+      ).toBe(drawer)
       expect(getResolvedSurfaceEdge(drawer)).toBe(edge)
       seen.add(drawer)
 
-      const sheet = resolveAdaptedSurfaceVariant({ surface: "sheet", edge })
+      const sheet = resolveAdaptedSurfaceVariant(`sheet-${edge}`)
       expect(sheet).toEqual({ surface: "sheet", edge })
       expect(Object.isFrozen(sheet)).toBe(true)
-      expect(resolveAdaptedSurfaceVariant({ surface: "sheet", edge })).toBe(
-        sheet,
-      )
+      expect(resolveAdaptedSurfaceVariant(`sheet-${edge}`)).toBe(sheet)
+      expect(
+        compileResponsiveTable({ base: `sheet-${edge}` }, "dialog").table.base,
+      ).toBe(sheet)
       expect(getResolvedSurfaceEdge(sheet)).toBe(edge)
       seen.add(sheet)
     }
 
     expect(seen.size).toBe(8)
     expect(resolveAdaptedSurfaceVariant("drawer")).toBe(
-      resolveAdaptedSurfaceVariant({ surface: "drawer", edge: "bottom" }),
+      resolveAdaptedSurfaceVariant("drawer-bottom"),
     )
     expect(
       resolveAdaptedSurfaceVariant("drawer", { drawer: "top", sheet: "left" }),
-    ).toBe(resolveAdaptedSurfaceVariant({ surface: "drawer", edge: "top" }))
+    ).toBe(resolveAdaptedSurfaceVariant("drawer-top"))
     expect(resolveAdaptedSurfaceVariant("sheet")).toBe(
-      resolveAdaptedSurfaceVariant({ surface: "sheet", edge: "right" }),
+      resolveAdaptedSurfaceVariant("sheet-right"),
     )
     expect(
       resolveAdaptedSurfaceVariant("sheet", { drawer: "top", sheet: "left" }),
-    ).toBe(resolveAdaptedSurfaceVariant({ surface: "sheet", edge: "left" }))
+    ).toBe(resolveAdaptedSurfaceVariant("sheet-left"))
+
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Invalid adapted surface inputs must warn and fall back to Default Fallback Surface ("drawer"), never right-anchored Sheet
+    const invalidCoarseCases = [
+      "drawer-",
+      "sheet-foo",
+      "drawer-down",
+      "toString",
+      "constructor",
+      { surface: "sheet", edge: "left" },
+      null,
+    ] as unknown as readonly AdaptedSurfaceSpec[]
+
+    for (const badSpec of invalidCoarseCases) {
+      const callsBefore = warnSpy.mock.calls.length
+      expect(resolveAdaptedSurfaceVariant(badSpec)).toBe(
+        resolveAdaptedSurfaceVariant("drawer-bottom"),
+      )
+      expect(
+        resolveAdaptedSurfaceVariant(badSpec, {
+          drawer: "top",
+          sheet: "left",
+        }),
+      ).toBe(resolveAdaptedSurfaceVariant("drawer-top"))
+      expect(warnSpy).toHaveBeenCalledTimes(callsBefore + 1)
+    }
 
     expect(getResolvedSurfaceEdge({ surface: "dialog" })).toBeUndefined()
     expect(getResolvedSurfaceEdge(null)).toBeUndefined()
     expect(getResolvedSurfaceEdge(undefined)).toBeUndefined()
   })
 
-  it("clones, normalizes, and deeply freezes responsive input maps against caller mutation", () => {
+  it("clones and freezes responsive input maps as readonly, preserves string entries verbatim, guards null/non-objects, and emits deduplicated non-string warnings", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
     expect(cloneAndFreezeResponsiveInput(undefined)).toBeUndefined()
     expect(cloneAndFreezeResponsiveInput("md")).toBe("md")
+    expect(
+      cloneAndFreezeResponsiveInput(
+        null as unknown as ResponsiveInput<"dialog">,
+      ),
+    ).toBeNull()
+    expect(
+      cloneAndFreezeResponsiveInput(42 as unknown as ResponsiveInput<"dialog">),
+    ).toBe(42)
 
-    const mutableEntry = { surface: "sheet" as const, edge: "left" as const }
     const mutableInput = {
-      base: { surface: "drawer" as const },
-      sm: mutableEntry,
+      base: "drawer" as const,
+      sm: "sheet-left" as const,
       lg: undefined,
       xl: "dialog" as const,
     }
@@ -958,24 +1232,64 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdapte
     const frozen = cloneAndFreezeResponsiveInput(mutableInput)
     expect(frozen).toEqual({
       base: "drawer",
-      sm: { surface: "sheet", edge: "left" },
+      sm: "sheet-left",
       xl: "dialog",
     })
     expect(Object.isFrozen(frozen)).toBe(true)
-    expect(Object.isFrozen(frozen.sm)).toBe(true)
     expect("lg" in frozen).toBe(false)
 
+    // Return type is Readonly<TInput>
+    const verifyReadonly = () => {
+      // @ts-expect-error frozen snapshot properties are readonly
+      frozen.sm = "sheet-top"
+    }
+    expect(typeof verifyReadonly).toBe("function")
+
     // Mutating the original input must not affect the frozen snapshot
-    ;(mutableEntry as { edge: string }).edge = "top"
-    expect(frozen.sm).toEqual({ surface: "sheet", edge: "left" })
+    ;(mutableInput as { sm: string }).sm = "sheet-top"
+    expect(frozen.sm).toBe("sheet-left")
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Invalid string literals survive stabilization verbatim so validation warns downstream
+    const invalidStringInput = {
+      base: "drawer",
+      md: "sheet-invalid-kept",
+    } as unknown as ResponsiveInput<"dialog">
+    const frozenInvalidStr = cloneAndFreezeResponsiveInput(invalidStringInput)
+    expect(frozenInvalidStr).toEqual({
+      base: "drawer",
+      md: "sheet-invalid-kept",
+    })
+    expect(areResponsiveInputsEqual(frozenInvalidStr, invalidStringInput)).toBe(
+      true,
+    )
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Non-string / legacy object entries emit deduplicated dev warnings inside the stabilizer
+    const legacyInput = {
+      base: "drawer",
+      xl: { surface: "drawer", edge: "top" },
+    } as unknown as ResponsiveInput<"dialog">
+    const frozenLegacy = cloneAndFreezeResponsiveInput(legacyInput)
+    expect(frozenLegacy).toEqual({ base: "drawer" })
+    expect(areResponsiveInputsEqual(frozenLegacy, legacyInput)).toBe(true)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[shadcn-extended]")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("xl")
+
+    // Repeating stabilization with the same legacy entry is deduplicated
+    cloneAndFreezeResponsiveInput(legacyInput)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
   })
 
   it("keeps areResponsiveInputsEqual idempotent with cloneAndFreezeResponsiveInput for malformed entries", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const malformedInputs = [
-      { md: null },
+      { sm: null },
       { base: "drawer", md: {} },
-      { base: { surface: "drawer", edge: "invalid" } },
-      { base: 42, lg: "dialog" },
+      { base: { surface: "drawer", edge: "invalid-idempotent" } },
+      { base: 4242, lg: "dialog" },
+      { base: "sheet-foo", lg: "dialog" },
     ] as unknown as ReadonlyArray<ResponsiveInput<"dialog">>
 
     for (const input of malformedInputs) {
@@ -983,6 +1297,7 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdapte
       expect(areResponsiveInputsEqual(normalized, input)).toBe(true)
       expect(areResponsiveInputsEqual(input, normalized)).toBe(true)
     }
+    expect(warnSpy).toHaveBeenCalled()
   })
 
   it("keeps responsive-config.ts 100% pure RSC-safe with zero client-module imports", () => {

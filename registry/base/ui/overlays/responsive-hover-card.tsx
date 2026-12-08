@@ -86,7 +86,7 @@ import {
   type ResponsiveConfig,
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
-  type SurfaceEntry,
+  type ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
 import type {
   ResponsiveOverlayHandle,
@@ -105,7 +105,7 @@ export type ResponsiveHoverCardSurface =
   "hover-card" | "popover" | "drawer" | "sheet"
 
 export type ResponsiveHoverCardCoarseSurface =
-  SurfaceEntry<ResponsiveHoverCardSurface>
+  ResponsiveSurfaceSpec<ResponsiveHoverCardSurface>
 
 export type ResponsiveHoverCardChangeEventDetails =
   | PreviewCardPrimitive.Root.ChangeEventDetails

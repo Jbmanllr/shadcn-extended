@@ -80,7 +80,7 @@ import {
   responsiveBreakpoints,
   type Breakpoint,
   type DefaultResponsiveInput,
-  type DefaultResponsiveSurfaceEntry,
+  type DefaultResponsiveSurfaceSpec,
   type InputCapability,
 } from "@/lib/responsive-config"
 import {
@@ -329,7 +329,7 @@ function areCascadeConfigsEqual(
 export function buildDefaultResponsiveInput(
   config: CascadeWorkbenchConfig,
 ): DefaultResponsiveInput<Breakpoint> {
-  const map: Partial<Record<Breakpoint, DefaultResponsiveSurfaceEntry>> = {}
+  const map: Partial<Record<Breakpoint, DefaultResponsiveSurfaceSpec>> = {}
 
   for (const tier of BREAKPOINT_TIERS) {
     const rule = config.tiers[tier]
@@ -341,12 +341,59 @@ export function buildDefaultResponsiveInput(
       continue
     }
     map[tier] =
-      rule.edge !== "default"
-        ? { surface: rule.surface, edge: rule.edge }
-        : rule.surface
+      rule.edge !== "default" ? `${rule.surface}-${rule.edge}` : rule.surface
   }
 
   return map
+}
+
+const JS_IDENTIFIER_KEY_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+function formatJsxObjectLiteral(
+  record: Readonly<Record<string, string | undefined>>,
+): string {
+  const pairs: string[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (value === undefined) {
+      continue
+    }
+    const formattedKey = JS_IDENTIFIER_KEY_PATTERN.test(key)
+      ? key
+      : JSON.stringify(key)
+    pairs.push(`${formattedKey}: ${JSON.stringify(value)}`)
+  }
+  if (pairs.length === 0) {
+    return "{}"
+  }
+  return `{ ${pairs.join(", ")} }`
+}
+
+export interface FormatResponsiveProviderSnippetOptions {
+  readonly defaultResponsive: DefaultResponsiveInput<Breakpoint>
+  readonly defaultEdge: {
+    readonly drawer: EdgeDirection
+    readonly sheet: EdgeDirection
+  }
+  readonly inputCapability: CascadeInputOverride
+}
+
+export function formatResponsiveProviderSnippet({
+  defaultResponsive,
+  defaultEdge,
+  inputCapability,
+}: FormatResponsiveProviderSnippetOptions): string {
+  const defaultResponsiveProp =
+    typeof defaultResponsive === "string"
+      ? `defaultResponsive=${JSON.stringify(defaultResponsive)}`
+      : `defaultResponsive={${formatJsxObjectLiteral(defaultResponsive)}}`
+  const propsLines: string[] = [
+    defaultResponsiveProp,
+    `defaultEdge={${formatJsxObjectLiteral(defaultEdge)}}`,
+  ]
+  if (inputCapability !== "auto") {
+    propsLines.push(`inputCapability="${inputCapability}"`)
+  }
+  return `<ResponsiveProvider\n  ${propsLines.join("\n  ")}\n/>`
 }
 
 export interface CascadeCompiledInspection {
@@ -686,20 +733,19 @@ export function ResolutionCascadePlayground({
     })
   }
 
-  const serializedProviderSnippet = useMemo(() => {
-    const propsLines: string[] = [
-      `defaultResponsive={${JSON.stringify(inspection.defaultResponsive)}}`,
-      `defaultEdge={${JSON.stringify(inspection.defaultEdge)}}`,
-    ]
-    if (config.inputCapability !== "auto") {
-      propsLines.push(`inputCapability="${config.inputCapability}"`)
-    }
-    return `<ResponsiveProvider\n  ${propsLines.join("\n  ")}\n/>`
-  }, [
-    config.inputCapability,
-    inspection.defaultEdge,
-    inspection.defaultResponsive,
-  ])
+  const serializedProviderSnippet = useMemo(
+    () =>
+      formatResponsiveProviderSnippet({
+        defaultResponsive: inspection.defaultResponsive,
+        defaultEdge: inspection.defaultEdge,
+        inputCapability: config.inputCapability,
+      }),
+    [
+      config.inputCapability,
+      inspection.defaultEdge,
+      inspection.defaultResponsive,
+    ],
+  )
 
   const headerContent = (
     <>

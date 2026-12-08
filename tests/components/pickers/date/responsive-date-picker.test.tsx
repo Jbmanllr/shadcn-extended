@@ -568,7 +568,7 @@ describe("ResponsiveDatePicker", () => {
     const placementView = await render(
       <ResponsiveDatePicker
         responsive={{
-          base: { surface: "drawer", edge: "right" },
+          base: "drawer-right",
           lg: "popover",
         }}
         defaultOpen
@@ -1118,8 +1118,8 @@ describe("ResponsiveDatePicker", () => {
     const stagedView = await render(
       <ResponsiveDatePicker
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "sheet", edge: "bottom" },
+          base: "drawer-bottom",
+          md: "sheet-bottom",
           lg: "popover",
         }}
         defaultOpen
@@ -1230,7 +1230,7 @@ describe("ResponsiveDatePicker", () => {
     await page.viewport(390, 844)
     const immediateView = await render(
       <ResponsiveDatePicker
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
         defaultOpen
         defaultValue={new Date(2026, 6, 20)}
         defaultMonth={new Date(2026, 6, 1)}

@@ -99,19 +99,19 @@ describe("ResponsiveTimeRangePicker Node SSR & contract", () => {
           <Inspector tag="popover" />
         </ResponsiveTimeRangePicker>
         <ResponsiveTimeRangePicker
-          responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+          responsive={{ base: "drawer-bottom" }}
           defaultValue={{ from: "09:00", to: "10:00" }}
         >
           <Inspector tag="drawer" />
         </ResponsiveTimeRangePicker>
         <ResponsiveTimeRangePicker
-          responsive={{ base: { surface: "sheet", edge: "right" } }}
+          responsive={{ base: "sheet-right" }}
           defaultValue={{ from: "09:00", to: "10:00" }}
         >
           <Inspector tag="sheet" />
         </ResponsiveTimeRangePicker>
         <ResponsiveTimeRangePicker
-          responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+          responsive={{ base: "drawer-bottom" }}
           commitMode="immediate"
           defaultValue={{ from: "09:00", to: "10:00" }}
         >
@@ -134,7 +134,7 @@ describe("ResponsiveTimeRangePicker Node SSR & contract", () => {
   it("injects ResponsivePickerScrollBody for adapted Slots and List while preserving Columns own scrollers with swipe-ignore=y", () => {
     const html = renderToString(
       <ResponsiveTimeRangePicker
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
         defaultValue={{ from: "09:00", to: "10:00" }}
         min="09:00"
         max="10:30"

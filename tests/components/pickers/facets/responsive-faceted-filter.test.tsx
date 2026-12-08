@@ -950,8 +950,8 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
         defaultOpen
         defaultValue={["todo"]}
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "sheet", edge: "bottom" },
+          base: "drawer-bottom",
+          md: "sheet-bottom",
           lg: "popover",
         }}
       >
@@ -1051,7 +1051,7 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
         items={PRIORITY_ITEMS}
         defaultOpen
         defaultValue="high"
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
       >
         <ResponsiveFacetedFilterTrigger />
         <ResponsiveFacetedFilterContent>

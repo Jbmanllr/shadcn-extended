@@ -123,8 +123,8 @@ describe("ResponsiveMenubar", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
     const responsive = {
-      base: { surface: "drawer", edge: "bottom" },
-      sm: { surface: "sheet", edge: "right" },
+      base: "drawer-bottom",
+      sm: "sheet-right",
       lg: "menubar",
     } as const
 
@@ -1109,8 +1109,8 @@ describe("ResponsiveMenubar", () => {
     const morphView = await render(
       <ResponsiveMenubar
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          sm: { surface: "drawer", edge: "right" },
+          base: "drawer-bottom",
+          sm: "drawer-right",
           lg: "menubar",
         }}
       >
@@ -1211,8 +1211,8 @@ describe("ResponsiveMenubar", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const responsive = {
-      base: { surface: "drawer", edge: "bottom" },
-      sm: { surface: "sheet", edge: "right" },
+      base: "drawer-bottom",
+      sm: "sheet-right",
       lg: "menubar",
     } as const
 
@@ -1391,8 +1391,8 @@ describe("ResponsiveMenubar", () => {
     }
 
     const responsive = {
-      base: { surface: "drawer", edge: "bottom" },
-      sm: { surface: "sheet", edge: "right" },
+      base: "drawer-bottom",
+      sm: "sheet-right",
       lg: "menubar",
     } as const
 

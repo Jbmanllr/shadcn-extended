@@ -23,6 +23,7 @@ import {
 } from "@/lib/responsive-config-context"
 import {
   compileBreakpointCascade,
+  type ResolvedSurfaceVariant,
   type ResponsiveInput,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
@@ -202,7 +203,7 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
         />
         <ResponsiveProvider
           breakpoints={{ xs: "30rem", md: "48rem" } as const}
-          defaultResponsive={{ md: "native", base: { surface: "drawer" } }}
+          defaultResponsive={{ md: "native", base: "drawer" }}
           ssrBreakpoint="md"
         >
           <CaptureConfig
@@ -292,11 +293,14 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
-  it("does not enter an infinite render loop when ResponsiveProvider receives malformed defaultResponsive entries", () => {
+  it("does not enter an infinite render loop when ResponsiveProvider receives malformed defaultResponsive entries and emits single deduplicated dev warnings", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const malformed = {
       base: "drawer",
-      md: null,
-      lg: { surface: "native", edge: "bogus" },
+      md: 777,
+      lg: { surface: "provider-legacy", edge: "bogus" },
+      xl: "sheet-bad-provider",
+      "2xl": "native",
     } as unknown as "md"
 
     const mdHtml = renderToString(
@@ -311,7 +315,70 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
         <DialogSurfaceProbe />
       </ResponsiveProvider>,
     )
-    expect(lgHtml).toContain('data-surface="dialog"')
+    expect(lgHtml).toContain('data-surface="drawer"')
+
+    const xlHtml = renderToString(
+      <ResponsiveProvider defaultResponsive={malformed} ssrBreakpoint="xl">
+        <DialogSurfaceProbe />
+      </ResponsiveProvider>,
+    )
+    expect(xlHtml).toContain('data-surface="drawer"')
+
+    const twoXlHtml = renderToString(
+      <ResponsiveProvider defaultResponsive={malformed} ssrBreakpoint="2xl">
+        <DialogSurfaceProbe />
+      </ResponsiveProvider>,
+    )
+    expect(twoXlHtml).toContain('data-surface="dialog"')
+
+    // Exactly 3 warnings total across all 4 renders (md: null, lg: legacy object, xl: invalid edge)
+    expect(warnSpy).toHaveBeenCalledTimes(3)
+    expect(
+      warnSpy.mock.calls.every((call) =>
+        String(call[0]).includes("[shadcn-extended]"),
+      ),
+    ).toBe(true)
+  })
+
+  it("emits a single deduplicated warning when ResponsiveProvider has an invalid defaultResponsive surface consumed by multiple components and normalizes inline useResponsiveSurface", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    function PopoverSurfaceProbe() {
+      const resolved = useResponsiveSurface(undefined, "popover")
+      return <output data-popover-surface={resolved.surface} />
+    }
+
+    function InlineHyphenatedProbe() {
+      const resolved = useResponsiveSurface(
+        { base: "drawer", sm: "sheet-left", lg: "dialog" },
+        "dialog",
+      )
+      const typed: ResolvedSurfaceVariant<"dialog" | "drawer" | "sheet"> =
+        resolved
+      return <output data-inline-surface={typed.surface} />
+    }
+
+    const html = renderToString(
+      <ResponsiveProvider
+        defaultResponsive={
+          { base: "provider-unknown-surface" } as unknown as "md"
+        }
+        ssrBreakpoint="md"
+      >
+        <DialogSurfaceProbe />
+        <PopoverSurfaceProbe />
+        <InlineHyphenatedProbe />
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('data-surface="drawer"')
+    expect(html).toContain('data-popover-surface="drawer"')
+    expect(html).toContain('data-inline-surface="sheet"')
+    // Single warning across ResponsiveProvider + DialogSurfaceProbe + PopoverSurfaceProbe
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain(
+      "provider-unknown-surface",
+    )
   })
 
   it("returns undefined from useCompiledBreakpointValue when disabled is true and disabledValue is explicitly undefined", () => {

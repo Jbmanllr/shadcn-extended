@@ -105,7 +105,7 @@ const DEFAULT_BAR_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> = {
 const DRAWER_PRESET_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> =
   "md"
 const SHEET_PRESET_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> = {
-  base: { surface: "sheet", edge: "bottom" },
+  base: "sheet-bottom",
   lg: "bar",
 }
 const DRAWER_PRESET_DRAWER_PROPS: ResponsiveActionBarDrawerProps = {

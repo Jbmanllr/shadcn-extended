@@ -93,8 +93,8 @@ describe("ResponsiveDialog", () => {
     await render(
       <ResponsiveDialog
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          sm: { surface: "sheet", edge: "right" },
+          base: "drawer-bottom",
+          sm: "sheet-right",
           lg: "dialog",
         }}
       >
@@ -216,9 +216,9 @@ describe("ResponsiveDialog", () => {
       <ResponsiveDialog
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          sm: { surface: "drawer", edge: "right" },
-          md: { surface: "sheet", edge: "right" },
+          base: "drawer-bottom",
+          sm: "drawer-right",
+          md: "sheet-right",
         }}
       >
         <ResponsiveDialogTrigger>Open structured</ResponsiveDialogTrigger>
@@ -278,8 +278,8 @@ describe("ResponsiveDialog", () => {
       <ResponsiveDialog
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "sheet", edge: "right" },
+          base: "drawer-bottom",
+          md: "sheet-right",
         }}
       >
         <ResponsiveDialogTrigger>Open unstructured</ResponsiveDialogTrigger>
@@ -446,8 +446,8 @@ describe("ResponsiveDialog", () => {
           <ResponsiveDialog
             defaultOpen
             responsive={{
-              base: { surface: "drawer", edge: "bottom" },
-              sm: { surface: "sheet", edge: "right" },
+              base: "drawer-bottom",
+              sm: "sheet-right",
               lg: "dialog",
             }}
             modal={{ sheet: false, drawer: true, dialog: true }}
@@ -527,7 +527,7 @@ describe("ResponsiveDialog", () => {
       <ResponsiveDialog
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "left" },
+          base: "drawer-left",
           lg: "dialog",
         }}
         drawerProps={{ snapPoints: [0.5, 1] }}

@@ -817,7 +817,7 @@ describe("selection-commit in real Chromium", () => {
     for (const edge of ["bottom", "top", "left", "right"] as const) {
       const view = await render(
         <MultiSelectPickerHarness
-          responsive={{ base: { surface: "drawer", edge }, lg: "popover" }}
+          responsive={{ base: `drawer-${edge}`, lg: "popover" }}
         />,
       )
       const telemetry = page.getByTestId("commit-telemetry")

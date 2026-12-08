@@ -297,10 +297,7 @@ describe("ResponsiveActionBar", () => {
     // Right-edge Sheet -> vertical toolbar -> Separator auto-inverts to horizontal
     const verticalView = await render(
       <main>
-        <ResponsiveActionBar
-          open
-          responsive={{ base: { surface: "sheet", edge: "right" } }}
-        >
+        <ResponsiveActionBar open responsive={{ base: "sheet-right" }}>
           <ResponsiveActionBarContent>
             <ResponsiveActionBarAction>One</ResponsiveActionBarAction>
             <ResponsiveActionBarSeparator />
@@ -443,14 +440,7 @@ describe("ResponsiveActionBar", () => {
     function NonModalTableFixture({
       responsive,
     }: {
-      readonly responsive:
-        | "md"
-        | {
-            readonly base: {
-              readonly surface: "sheet"
-              readonly edge: "bottom"
-            }
-          }
+      readonly responsive: "md" | { readonly base: "sheet-bottom" }
     }) {
       const [selected, setSelected] = useState<readonly string[]>([])
 
@@ -585,9 +575,7 @@ describe("ResponsiveActionBar", () => {
     reasons.length = 0
     cancelNext = false
     const sheetView = await render(
-      <NonModalTableFixture
-        responsive={{ base: { surface: "sheet", edge: "bottom" } }}
-      />,
+      <NonModalTableFixture responsive={{ base: "sheet-bottom" }} />,
     )
 
     const sheetRow1 = page
@@ -642,11 +630,7 @@ describe("ResponsiveActionBar", () => {
     function OverflowFixture({
       overflowResponsive,
     }: {
-      readonly overflowResponsive?:
-        | undefined
-        | {
-            readonly base: { readonly surface: "sheet"; readonly edge: "right" }
-          }
+      readonly overflowResponsive?: undefined | { readonly base: "sheet-right" }
     }) {
       const [barOpen, setBarOpen] = useState(true)
       const [notify, setNotify] = useState(false)
@@ -801,9 +785,7 @@ describe("ResponsiveActionBar", () => {
     // 2. Sheet Overflow single-level Escape pop via enclosing Sheet onOpenChange + details.cancel()
     barDismissReasons.length = 0
     const sheetOverflowView = await render(
-      <OverflowFixture
-        overflowResponsive={{ base: { surface: "sheet", edge: "right" } }}
-      />,
+      <OverflowFixture overflowResponsive={{ base: "sheet-right" }} />,
     )
 
     await page.getByRole("button", { name: "More actions" }).click()
@@ -889,7 +871,7 @@ describe("ResponsiveActionBar", () => {
       <main>
         <ResponsiveActionBar
           open
-          responsive={{ base: { surface: "drawer", edge: "top" } }}
+          responsive={{ base: "drawer-top" }}
           drawerProps={{ snapPoints: ["96px", 0.5] }}
         >
           <ResponsiveActionBarContent>
@@ -957,7 +939,7 @@ describe("ResponsiveActionBar", () => {
       <main>
         <ResponsiveActionBar
           open
-          responsive={{ base: { surface: "drawer", edge: "right" } }}
+          responsive={{ base: "drawer-right" }}
           drawerProps={{ snapPoints: ["120px", 0.5] }}
         >
           <ResponsiveActionBarContent>
@@ -1082,7 +1064,7 @@ describe("ResponsiveActionBar", () => {
           defaultOpen
           responsive={{
             base: "drawer",
-            sm: { surface: "sheet", edge: "bottom" },
+            sm: "sheet-bottom",
             lg: "bar",
           }}
         >

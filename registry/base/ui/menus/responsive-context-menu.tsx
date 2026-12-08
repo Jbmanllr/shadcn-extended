@@ -109,7 +109,7 @@ import {
   type ResponsiveConfig,
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
-  type SurfaceEntry,
+  type ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
 
 export type ResponsiveContextMenuSurface = "context-menu" | "drawer" | "sheet"
@@ -427,7 +427,8 @@ const MORE_VERTICAL_ICON = <MoreVerticalIcon aria-hidden="true" />
 function resolveContextMenuSurface(
   stage1: ResolvedSurfaceVariant<ResponsiveContextMenuSurface>,
   inputCapability: InputCapability,
-  coarseSurface: SurfaceEntry<ResponsiveContextMenuSurface> | undefined,
+  coarseSurface:
+    ResponsiveSurfaceSpec<ResponsiveContextMenuSurface> | undefined,
   defaultEdge: ResponsiveConfig["defaultEdge"],
 ): ResolvedSurfaceVariant<ResponsiveContextMenuSurface> {
   if (stage1.surface !== "context-menu" || inputCapability !== "coarse") {
@@ -444,10 +445,11 @@ function resolveContextMenuSurface(
  * Resolves the Action Sheet Surface used by the non-remounting fallback portal
  * when `MobileTrigger` is activated on `"context-menu"` (hybrid touch laptop or
  * `visibility="always"`) or when opened programmatically without pointer
- * coordinates: uses `coarseSurface` if `"drawer" | "sheet"`, else `"drawer"`.
+ * coordinates: uses `coarseSurface` if adapted (`"drawer"` / `"sheet"` spec), else `"drawer"`.
  */
 function resolveContextMenuFallbackSurface(
-  coarseSurface: SurfaceEntry<ResponsiveContextMenuSurface> | undefined,
+  coarseSurface:
+    ResponsiveSurfaceSpec<ResponsiveContextMenuSurface> | undefined,
   defaultEdge: ResponsiveConfig["defaultEdge"],
 ): ResolvedSurfaceVariant<"drawer" | "sheet"> {
   if (coarseSurface !== undefined && coarseSurface !== "context-menu") {
@@ -552,7 +554,7 @@ export interface ResponsiveContextMenuProps<
   readonly responsive?:
     ResponsiveOverlayInput<"context-menu", TBreakpoint> | undefined
   readonly coarseSurface?:
-    SurfaceEntry<ResponsiveContextMenuSurface> | undefined
+    ResponsiveSurfaceSpec<ResponsiveContextMenuSurface> | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:

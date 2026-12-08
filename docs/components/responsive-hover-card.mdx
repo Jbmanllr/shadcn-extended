@@ -301,7 +301,7 @@ export function DetachedHoverCardHandle() {
 1. **Stage 1 (**Breakpoint\*\* **Resolution Cascade**)**: resolves `responsive` over `"hover-card" | "drawer" | "sheet"`. If Stage 1 resolves to **Drawer** or **Sheet**, that viewport **Surface** wins regardless of **Input Capability\*\*.
 2. **Stage 2 (**Input Capability** refinement when Stage 1 is `"hover-card"`)**:
    - On fine pointers (`inputCapability === "fine"`): renders host **HoverCard** (`PreviewCard`) **Native Surface** preserving stock `delay` and `w-64` styling.
-   - On coarse pointers (`inputCapability === "coarse"`): resolves `coarseSurface` (`"hover-card" | "popover" | "drawer" | "sheet"`).
+   - On coarse pointers (`inputCapability === "coarse"`): resolves `coarseSurface` (`ResponsiveSurfaceSpec<"hover-card" | "popover" | "drawer" | "sheet">`, supporting bare and canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals).
 
 Defaults by explicit root:
 
@@ -311,7 +311,7 @@ Defaults by explicit root:
 ### Single 4-Surface Controller & Host Primitive Boundaries
 
 - **Single 4-Surface controller**: `ResponsiveHoverCard` and `ResponsiveLinkHoverCard` own a single `useResponsiveOverlayController` directly over host `HoverCard`, `Popover` (with `Popover.Close` modal trap support and `w-64` width), `Drawer` (`ResponsiveDrawerContentShell` + `VirtualKeyboardProvider`), and `Sheet` (`ResponsiveSheetContentShell` wrapping unmodified host `SheetContent` + CSS `:has(~)` non-modal backdrop hiding per ADR-0015), with per-**Surface** `modal` defaults (`{ "hover-card": false, popover: false, drawer: true, sheet: true }`) and zero controller contention across live **Surface** swaps.
-- **No cross-Surface Edge Direction bleed**: **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach strictly to `"drawer"` and `"sheet"` entries.
+- **No cross-Surface Edge Direction bleed**: **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach strictly to `"drawer-<edge>"` and `"sheet-<edge>"` literals.
 - **Detached handles**: supports `createResponsiveOverlayHandle<Payload>()` with anchored anchor-id resolution across all four **Surfaces**.
 - **Unmodified host wrapping & omitted parts**: wraps `@/components/ui/hover-card`, `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched. `Portal`, `Overlay`, and `Arrow` are intentionally omitted because stock host `*Content` wrappers own their internal portal and backdrop.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).

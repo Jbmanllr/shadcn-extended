@@ -225,7 +225,7 @@ describe("ResponsiveInspectorDemo 3-stage peek", () => {
       return (
         <ResponsiveInspector
           defaultOpen
-          responsive={{ base: { surface: "drawer", edge } }}
+          responsive={{ base: `drawer-${edge}` }}
         >
           <CycleButton />
           <ResponsiveInspectorContent showCloseButton={showCloseButton}>
@@ -485,7 +485,7 @@ describe("ResponsiveInspector hardening", () => {
           </Button>
           <ResponsiveInspector
             snapPoints={inlineSnapPoints}
-            responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+            responsive={{ base: "drawer-bottom" }}
           >
             <MemoStateConsumer />
             <MemoActionOnlyControl />

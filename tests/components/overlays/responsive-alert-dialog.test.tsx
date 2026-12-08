@@ -131,8 +131,8 @@ describe("ResponsiveAlertDialog", () => {
         </main>
         <ResponsiveAlertDialog
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            sm: { surface: "sheet", edge: "right" },
+            base: "drawer-bottom",
+            sm: "sheet-right",
             lg: "alert-dialog",
           }}
         >
@@ -280,7 +280,7 @@ describe("ResponsiveAlertDialog", () => {
         <ResponsiveAlertDialog
           defaultOpen
           onOpenChange={onOpenChange}
-          responsive={{ base: { surface: "drawer", edge } }}
+          responsive={{ base: `drawer-${edge}` }}
         >
           <ResponsiveAlertDialogContent>
             <ResponsiveAlertDialogHeader>
@@ -411,8 +411,8 @@ describe("ResponsiveAlertDialog", () => {
           defaultOpen
           onOpenChange={onOpenChange}
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            sm: { surface: "sheet", edge: "right" },
+            base: "drawer-bottom",
+            sm: "sheet-right",
             lg: "alert-dialog",
           }}
         >
@@ -806,8 +806,8 @@ describe("ResponsiveAlertDialog", () => {
       <ResponsiveAlertDialog
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          sm: { surface: "drawer", edge: "right" },
+          base: "drawer-bottom",
+          sm: "drawer-right",
         }}
       >
         <ResponsiveAlertDialogContent>

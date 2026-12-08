@@ -280,10 +280,7 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     function MatrixHarness() {
       const [capability, setCapability] = useState<InputCapability>("coarse")
       const [coarseSurface, setCoarseSurface] =
-        useState<ResponsiveHoverCardCoarseSurface>({
-          surface: "sheet",
-          edge: "left",
-        })
+        useState<ResponsiveHoverCardCoarseSurface>("sheet-left")
 
       setCapabilityControl = setCapability
       setCoarseSurfaceControl = setCoarseSurface
@@ -309,13 +306,13 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
 
     const matrixView = await render(<MatrixHarness />)
 
-    // md+ coarse + coarseSurface={surface:"sheet",edge:"left"} -> Sheet left
+    // md+ coarse + coarseSurface="sheet-left" -> Sheet left
     const matrixDialog = page.getByRole("dialog", { name: "Matrix card" })
     await expect.element(matrixDialog).toHaveAttribute("data-surface", "sheet")
     await expect.element(matrixDialog).toHaveAttribute("data-edge", "left")
 
     // Switch coarseSurface -> drawer bottom
-    setCoarseSurfaceControl!({ surface: "drawer", edge: "bottom" })
+    setCoarseSurfaceControl!("drawer-bottom")
     await expect.element(matrixDialog).toHaveAttribute("data-surface", "drawer")
     await expect.element(matrixDialog).toHaveAttribute("data-edge", "bottom")
 
@@ -537,8 +534,8 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
           <ResponsiveProvider inputCapability={capability}>
             <ResponsiveHoverCard
               responsive={{
-                base: { surface: "drawer", edge: "bottom" },
-                sm: { surface: "sheet", edge: "right" },
+                base: "drawer-bottom",
+                sm: "sheet-right",
                 lg: "hover-card",
               }}
               coarseSurface="popover"

@@ -28,7 +28,7 @@ import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 
 export function CustomPanel() {
   const resolved = useResponsiveSurface(
-    { base: "drawer", sm: { surface: "sheet", edge: "left" }, lg: "dialog" },
+    { base: "drawer", sm: "sheet-left", lg: "dialog" },
     "dialog",
   )
   // resolved: { surface: "drawer" | "sheet" | "dialog", edge?, swipeDirection? }

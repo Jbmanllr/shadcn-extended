@@ -76,13 +76,13 @@ import { useRequiredContext } from "@/lib/react-utils"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   getResolvedSurfaceEdge,
+  type AdaptedSurfaceWithEdge,
   type Breakpoint,
   type DefaultResponsiveInput,
-  type DefaultResponsiveSurfaceEntry,
   type EdgeDirection,
   type ResponsiveInput,
   type ResponsiveModalProp,
-  type SurfaceEntry,
+  type ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
 import {
   type ResponsiveActionBarSurface,
@@ -158,8 +158,10 @@ const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
 
 /**
  * Propagates the outer `ResponsiveActionBar` Drawer edge into a nested
- * Overflow `responsive` input whenever the Overflow resolves to `"drawer"`
- * without an explicit `edge`, preserving Base UI nested Drawer stacking.
+ * Overflow `responsive` input whenever the Overflow resolves to bare `"drawer"`
+ * (without an explicit `"drawer-<edge>"`), preserving Base UI nested Drawer
+ * stacking while letting explicit `"drawer-<edge>"` literals override it.
+ * Translates `"native"` to `"dropdown"` strictly for inherited `defaultResponsive`.
  */
 function applyInheritedDrawerEdge(
   responsive:
@@ -171,49 +173,65 @@ function applyInheritedDrawerEdge(
   if (outerSurface !== "drawer" || outerEdge === undefined) {
     return responsive
   }
-  const source:
-    | string
-    | Partial<
-        Record<
-          string,
-          | SurfaceEntry<ResponsiveActionBarOverflowSurface>
-          | DefaultResponsiveSurfaceEntry
-        >
-      > = responsive ?? defaultResponsive
+  const inheritedDrawer: AdaptedSurfaceWithEdge = `drawer-${outerEdge}`
 
-  if (typeof source === "string") {
-    if (source === "base") {
+  if (responsive === undefined) {
+    if (typeof defaultResponsive === "string") {
+      if (defaultResponsive === "base") {
+        return undefined
+      }
+      return {
+        base: inheritedDrawer,
+        [defaultResponsive]: "dropdown",
+      }
+    }
+    if (defaultResponsive == null || typeof defaultResponsive !== "object") {
+      return undefined
+    }
+    const nextMap: Record<
+      string,
+      ResponsiveSurfaceSpec<ResponsiveActionBarOverflowSurface>
+    > = defaultResponsive.base === undefined ? { base: inheritedDrawer } : {}
+
+    for (const [tier, entry] of Object.entries(defaultResponsive)) {
+      if (entry === undefined) {
+        continue
+      }
+      if (entry === "native") {
+        nextMap[tier] = "dropdown"
+      } else if (entry === "drawer") {
+        nextMap[tier] = inheritedDrawer
+      } else {
+        nextMap[tier] = entry
+      }
+    }
+
+    return nextMap
+  }
+
+  if (typeof responsive === "string") {
+    if (responsive === "base") {
       return responsive
     }
     return {
-      base: { surface: "drawer", edge: outerEdge },
-      [source]: "dropdown",
+      base: inheritedDrawer,
+      [responsive]: "dropdown",
     }
+  }
+  if (responsive == null || typeof responsive !== "object") {
+    return responsive
   }
 
   const nextMap: Record<
     string,
-    SurfaceEntry<ResponsiveActionBarOverflowSurface>
-  > = source.base === undefined
-    ? { base: { surface: "drawer", edge: outerEdge } }
-    : {}
+    ResponsiveSurfaceSpec<ResponsiveActionBarOverflowSurface>
+  > = responsive.base === undefined ? { base: inheritedDrawer } : {}
 
-  for (const [tier, entry] of Object.entries(source)) {
+  for (const [tier, entry] of Object.entries(responsive)) {
     if (entry === undefined) {
       continue
     }
-    if (entry === "native") {
-      nextMap[tier] = "dropdown"
-    } else if (
-      entry === "drawer" ||
-      (typeof entry === "object" &&
-        entry.surface === "drawer" &&
-        entry.edge === undefined)
-    ) {
-      nextMap[tier] = { surface: "drawer", edge: outerEdge }
-    } else {
-      nextMap[tier] = entry
-    }
+    nextMap[tier] = entry === "drawer" ? inheritedDrawer : entry
   }
 
   return nextMap

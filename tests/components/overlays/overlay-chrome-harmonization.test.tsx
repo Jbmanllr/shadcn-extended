@@ -587,7 +587,7 @@ describe("Overlay chrome harmonization (#200)", () => {
       <ResponsiveFilters<SimpleFilters>
         defaultOpen
         defaultValue={{ status: [] }}
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
       >
         <ResponsiveFiltersContent showCloseButton={{ drawer: true }}>
           <ResponsiveFiltersHeader>
@@ -629,10 +629,7 @@ describe("Overlay chrome harmonization (#200)", () => {
     await bottomDrawerRtl.unmount()
 
     const leftDrawerRtl = await render(
-      <ResponsiveSheet
-        defaultOpen
-        responsive={{ base: { surface: "drawer", edge: "left" } }}
-      >
+      <ResponsiveSheet defaultOpen responsive={{ base: "drawer-left" }}>
         <ResponsiveSheetContent showCloseButton={{ drawer: true }}>
           <ResponsiveSheetHeader className="pe-12">
             <ResponsiveSheetTitle>درج جانبي</ResponsiveSheetTitle>

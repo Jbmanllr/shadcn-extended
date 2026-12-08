@@ -39,6 +39,7 @@ import {
   ResponsiveActionBarSelection,
   ResponsiveActionBarSeparator,
   ResponsiveActionBarTitle,
+  type ResponsiveActionBarOverflowProps,
   type ResponsiveActionBarSheetProps,
 } from "@/components/ui/responsive-action-bar"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
@@ -310,7 +311,7 @@ describe("ResponsiveActionBar SSR", () => {
       <ResponsiveActionBar open>
         <ResponsiveActionBarContent>
           <ResponsiveActionBarOverflow
-            responsive={{ base: { surface: "sheet", edge: "right" } }}
+            responsive={{ base: "sheet-right" }}
             disabled
             loopFocus={false}
           >
@@ -412,34 +413,121 @@ describe("ResponsiveActionBar SSR", () => {
     expect(fnRenderHtml).toContain('data-fn-bar=""')
   })
 
-  it("translates defaultResponsive 'native' entries cleanly when inheriting outer Drawer edge into nested Overflow", () => {
-    const html = renderToString(
-      <ResponsiveProvider
-        ssrBreakpoint="md"
-        defaultResponsive={{ base: "drawer", md: "native" }}
-      >
-        <ResponsiveActionBar
-          open
-          responsive={{
-            base: { surface: "drawer", edge: "top" },
-            md: { surface: "drawer", edge: "top" },
-          }}
+  it("inherits parent Drawer edge for bare 'drawer' and inherited defaultResponsive, preserves explicit 'drawer-<edge>' overrides, and restricts 'native' -> 'dropdown' translation strictly to defaultResponsive", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      function OverflowEdgeProbe() {
+        const { state } = useResponsiveMenu()
+        return (
+          <output
+            data-overflow-surface={state.surface}
+            data-overflow-edge={state.edge ?? "none"}
+          />
+        )
+      }
+
+      // 1. Inherited defaultResponsive: base "drawer" inherits parent "top" edge, md "native" translates to "dropdown"
+      const inheritedBaseHtml = renderToString(
+        <ResponsiveProvider
+          ssrBreakpoint="base"
+          defaultResponsive={{ base: "drawer", md: "native" }}
         >
-          <ResponsiveActionBarContent>
+          <ResponsiveActionBar
+            open
+            responsive={{ base: "drawer-top", md: "drawer-top" }}
+          >
             <ResponsiveActionBarOverflow>
-              <ResponsiveActionBarOverflowTrigger />
-              <ResponsiveActionBarOverflowContent>
-                <ResponsiveActionBarOverflowItem>
-                  Duplicate
-                </ResponsiveActionBarOverflowItem>
-              </ResponsiveActionBarOverflowContent>
+              <OverflowEdgeProbe />
             </ResponsiveActionBarOverflow>
-          </ResponsiveActionBarContent>
-        </ResponsiveActionBar>
-      </ResponsiveProvider>,
-    )
-    // Top-level Drawer Content doesn't portal on SSR, so verify SSR succeeds without throwing
-    expect(html).toContain('data-slot="responsive-action-bar-live-region"')
+          </ResponsiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(inheritedBaseHtml).toContain(
+        'data-overflow-surface="drawer" data-overflow-edge="top"',
+      )
+
+      const inheritedMdHtml = renderToString(
+        <ResponsiveProvider
+          ssrBreakpoint="md"
+          defaultResponsive={{ base: "drawer", md: "native" }}
+        >
+          <ResponsiveActionBar
+            open
+            responsive={{ base: "drawer-top", md: "drawer-top" }}
+          >
+            <ResponsiveActionBarOverflow>
+              <OverflowEdgeProbe />
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(inheritedMdHtml).toContain(
+        'data-overflow-surface="dropdown" data-overflow-edge="none"',
+      )
+
+      // 2. Explicit bare "drawer" inherits parent "top" edge
+      const bareDrawerHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveActionBar open responsive={{ base: "drawer-top" }}>
+            <ResponsiveActionBarOverflow
+              responsive={{ base: "drawer", lg: "dropdown" }}
+            >
+              <OverflowEdgeProbe />
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(bareDrawerHtml).toContain(
+        'data-overflow-surface="drawer" data-overflow-edge="top"',
+      )
+
+      // 3. Explicit "drawer-bottom" overrides parent "top" edge
+      const overrideDrawerHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveActionBar open responsive={{ base: "drawer-top" }}>
+            <ResponsiveActionBarOverflow
+              responsive={{ base: "drawer-bottom", lg: "dropdown" }}
+            >
+              <OverflowEdgeProbe />
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(overrideDrawerHtml).toContain(
+        'data-overflow-surface="drawer" data-overflow-edge="bottom"',
+      )
+
+      // Zero warnings so far
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // 4. Explicit invalid component responsive={{ base: "native" }} must NOT translate to "dropdown" and must emit a dev warning
+      const explicitInvalidNativeHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveActionBar open responsive={{ base: "drawer-top" }}>
+            <ResponsiveActionBarOverflow
+              responsive={
+                {
+                  base: "native",
+                } as unknown as ResponsiveActionBarOverflowProps["responsive"]
+              }
+            >
+              <OverflowEdgeProbe />
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(explicitInvalidNativeHtml).toContain(
+        'data-overflow-surface="drawer"',
+      )
+      expect(explicitInvalidNativeHtml).not.toContain(
+        'data-overflow-surface="dropdown"',
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[shadcn-extended]")
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("native")
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 
   it("has zero direct class-variance-authority imports or manifest dependencies", () => {
@@ -539,10 +627,7 @@ describe("ResponsiveActionBar SSR", () => {
 
   it("renders adapted Title/Description under shared OverlaySlotsProvider and preserves standard provider error outside ResponsiveActionBar", () => {
     const sheetLeadingHtml = renderToString(
-      <ResponsiveActionBar
-        open
-        responsive={{ base: { surface: "sheet", edge: "right" } }}
-      >
+      <ResponsiveActionBar open responsive={{ base: "sheet-right" }}>
         <OverlaySlotsProvider showCloseButton={true}>
           <ResponsiveActionBarTitle>Selected items</ResponsiveActionBarTitle>
           <ResponsiveActionBarDescription>

@@ -76,7 +76,7 @@ describe("ResponsiveHoverCard popover ID sync", () => {
       <ResponsiveProvider inputCapability="fine">
         <ResponsiveHoverCard
           responsive="base"
-          coarseSurface={{ surface: "drawer", edge: "bottom" }}
+          coarseSurface="drawer-bottom"
           drawerProps={{ snapPoints: [0.4, 1] }}
         >
           <ResponsiveHoverCardTrigger>
@@ -100,7 +100,7 @@ describe("ResponsiveHoverCard popover ID sync", () => {
         <div data-tick={tick}>
           <ResponsiveHoverCard
             responsive="base"
-            coarseSurface={{ surface: "drawer", edge: "left" }}
+            coarseSurface="drawer-left"
             drawerProps={{ snapPoints: [0.4, 1] }}
           >
             <ResponsiveHoverCardTrigger>

@@ -321,8 +321,8 @@ export function ControlledContextMenu() {
 
 `ResponsiveContextMenu` resolves its active **Surface** via a two-stage pipeline (**ADR-0003**):
 
-1. **Stage 1 (`responsive`)**: accepts a **Breakpoint** shorthand or per-**Breakpoint** discriminated map over `"context-menu" | "drawer" | "sheet"`. Omitting `responsive` inherits `responsiveConfig.defaultResponsive` (`"md"`). Mobile-first ascending **Resolution Cascade** applies at `>= breakpoint`, falling back to the **Default Fallback Surface** (**Drawer** at `"bottom"`) below the lowest configured tier, without bleeding **Edge Direction** across **Surfaces**.
-2. **Stage 2 (`coarseSurface`)**: defaults to `"drawer"` (`SurfaceEntry<"context-menu" | "drawer" | "sheet">`). When Stage 1 resolves to `"context-menu"` and `useInputCapability() === "coarse"` (for example, a wide coarse-touch tablet), Stage 2 escalates to `coarseSurface`. Stage 2 never downgrades a Stage 1 **Drawer** or **Sheet**.
+1. **Stage 1 (`responsive`)**: accepts a **Breakpoint** shorthand or per-**Breakpoint** map over `"context-menu" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals). Omitting `responsive` inherits `responsiveConfig.defaultResponsive` (`"md"`). Mobile-first ascending **Resolution Cascade** applies at `>= breakpoint`, falling back to the **Default Fallback Surface** (**Drawer** at `"bottom"`) below the lowest configured tier, without bleeding **Edge Direction** across **Surfaces**.
+2. **Stage 2 (`coarseSurface`)**: defaults to `"drawer"` (`ResponsiveSurfaceSpec<"context-menu" | "drawer" | "sheet">`, supporting bare `"drawer"` / `"sheet"` and hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals). When Stage 1 resolves to `"context-menu"` and `useInputCapability() === "coarse"` (for example, a wide coarse-touch tablet), Stage 2 escalates to `coarseSurface`. Stage 2 never downgrades a Stage 1 **Drawer** or **Sheet**.
 
 ### Zero Long-Press, Universal Right-Click & `MobileTrigger`
 

@@ -134,8 +134,8 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
       return (
         <ResponsiveDropdownMenu
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            sm: { surface: "sheet", edge: "right" },
+            base: "drawer-bottom",
+            sm: "sheet-right",
             lg: "dropdown",
           }}
           modal="trap-focus"
@@ -463,7 +463,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     const horizontalSnapView = await render(
       <ResponsiveDropdownMenu
         responsive={{
-          base: { surface: "drawer", edge: "left" },
+          base: "drawer-left",
           lg: "dropdown",
         }}
         drawerProps={{
@@ -499,7 +499,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     const verticalSnapView = await render(
       <ResponsiveDropdownMenu
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
+          base: "drawer-bottom",
           sm: "sheet",
           lg: "dropdown",
         }}

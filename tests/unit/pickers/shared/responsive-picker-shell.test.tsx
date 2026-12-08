@@ -88,7 +88,7 @@ describe("ResponsivePickerShell", () => {
 
     const drawerHtml = renderToString(
       <ResponsivePickerShell<string | null>
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
         emptyValue={null}
         defaultValue="14:00"
         commitMode="staged"
@@ -117,7 +117,7 @@ describe("ResponsivePickerShell", () => {
 
     renderToString(
       <ResponsivePickerShell<string | null>
-        responsive={{ base: { surface: "sheet", edge: "right" } }}
+        responsive={{ base: "sheet-right" }}
         emptyValue={null}
         defaultValue="18:00"
       >
@@ -144,7 +144,7 @@ describe("ResponsivePickerShell", () => {
 
     function StabilizeProbe() {
       captured = useStabilizedResponsiveInput({
-        base: { surface: "drawer" },
+        base: "drawer",
         lg: "popover",
       })
       return null

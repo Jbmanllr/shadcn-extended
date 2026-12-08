@@ -111,8 +111,8 @@ describe("ResponsivePopover in Playwright Chromium", () => {
     await render(
       <ResponsivePopover
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          sm: { surface: "sheet", edge: "right" },
+          base: "drawer-bottom",
+          sm: "sheet-right",
           lg: "popover",
         }}
       >
@@ -305,8 +305,8 @@ describe("ResponsivePopover in Playwright Chromium", () => {
       <div className="flex min-h-80 items-center justify-center">
         <ResponsivePopover
           responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            sm: { surface: "sheet", edge: "right" },
+            base: "drawer-bottom",
+            sm: "sheet-right",
             lg: "popover",
           }}
         >
@@ -939,8 +939,8 @@ describe("ResponsivePopover in Playwright Chromium", () => {
       <ResponsivePopover
         defaultOpen
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          sm: { surface: "sheet", edge: "bottom" },
+          base: "drawer-bottom",
+          sm: "sheet-bottom",
           lg: "popover",
         }}
       >

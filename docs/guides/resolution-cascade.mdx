@@ -9,10 +9,10 @@ Every adaptive component in `shadcn-extended` resolves its active **Surface** an
 
 By default, `shadcn-extended` aligns with Tailwind CSS v4's six ascending tiers (`"base"` at `0px` plus `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`):
 
-1. Start at `"base"` (`0px`). If `"base"` is omitted from a `responsive` map, it resolves to the **Default Fallback Surface** (`"drawer"` with `edge: "bottom"`).
+1. Start at `"base"` (`0px`). If `"base"` is omitted from a `responsive` map, it resolves to the **Default Fallback Surface** (`"drawer"` with `"bottom"` **Edge Direction**).
 2. Walk upward through each configured **Breakpoint** (`sm` → `md` → `lg` → `xl` → `2xl`).
 3. Any unspecified **Breakpoint** inherits the active **Surface** and **Edge Direction** from the nearest lower configured tier.
-4. When a tier explicitly switches **Surface** without specifying `edge`, it resets to that **Surface**'s own default **Edge Direction** (`drawer` → `"bottom"`, `sheet` → `"right"`) rather than inheriting across **Surfaces**.
+4. When a tier explicitly switches **Surface** without an explicit **Edge Direction** suffix (for example bare `"sheet"` instead of `"sheet-left"`), it resets to that **Surface**'s own default **Edge Direction** (`drawer` → `"bottom"`, `sheet` → `"right"`) rather than inheriting across **Surfaces**.
 
 For example, `responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}` produces:
 
@@ -24,6 +24,16 @@ For example, `responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}` produc
 | `lg`–`2xl`    | `>= 64rem` | `dialog` (**Native Surface**) | —                                                                     |
 
 Passing a single **Breakpoint** shorthand such as `responsive="lg"` is equivalent to `{ base: "drawer", lg: "<native-surface>" }`.
+
+To pin an explicit **Edge Direction** (`"bottom" | "top" | "left" | "right"`) on **Drawer** or **Sheet**, use canonical hyphenated literals (`"drawer-bottom"`, `"drawer-top"`, `"drawer-left"`, `"drawer-right"`, `"sheet-bottom"`, `"sheet-top"`, `"sheet-left"`, `"sheet-right"`):
+
+```tsx
+<ResponsiveDialog
+  responsive={{ base: "drawer-bottom", sm: "sheet-left", lg: "dialog" }}
+/>
+```
+
+Bare `"drawer"` and `"sheet"` track `defaultEdge`, while explicit hyphenated literals pin the chosen **Edge Direction** regardless of `defaultEdge`. **Edge Direction** suffixes attach exclusively to `"drawer"` and `"sheet"` (TypeScript rejects attaching an edge to **Native Surfaces** such as `"dialog"` or `"hover-card"`).
 
 ## Global Config & `<ResponsiveProvider>`
 

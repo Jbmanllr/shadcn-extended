@@ -300,7 +300,7 @@ describe("ResponsiveTimePicker touch gestures, focus & coarse ergonomics", () =>
     // 1. Bottom Drawer: Hour at scrollTop=0 & AM/PM stay open; header closes
     const bottomView = await render(
       <ResponsiveTimePicker
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
         defaultOpen
         defaultValue="00:00"
         locale="en-US"
@@ -361,7 +361,7 @@ describe("ResponsiveTimePicker touch gestures, focus & coarse ergonomics", () =>
     if (hasCdp) {
       const handleView = await render(
         <ResponsiveTimePicker
-          responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+          responsive={{ base: "drawer-bottom" }}
           defaultOpen
           defaultValue="09:00"
           drawerProps={{ showSwipeHandle: true }}
@@ -389,7 +389,7 @@ describe("ResponsiveTimePicker touch gestures, focus & coarse ergonomics", () =>
     // 3. Right Drawer: vertical drag on Hour stays open; horizontal swipe closes
     const rightView = await render(
       <ResponsiveTimePicker
-        responsive={{ base: { surface: "drawer", edge: "right" } }}
+        responsive={{ base: "drawer-right" }}
         defaultOpen
         defaultValue="09:00"
         hourCycle={24}
@@ -685,7 +685,7 @@ describe("ResponsiveTimePicker touch gestures, focus & coarse ergonomics", () =>
 
     const view = await render(
       <ResponsiveTimePicker
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        responsive={{ base: "drawer-bottom" }}
         commitMode={{ drawer: "staged" }}
         defaultOpen
         defaultValue="09:30"

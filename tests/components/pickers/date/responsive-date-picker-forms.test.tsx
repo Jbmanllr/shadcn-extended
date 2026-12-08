@@ -681,8 +681,8 @@ describe("DatePicker form & control parity", () => {
       <ResponsiveDatePicker
         modal={false}
         responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          md: { surface: "drawer", edge: "right" },
+          base: "drawer-bottom",
+          md: "drawer-right",
           lg: "popover",
         }}
         defaultMonth={new Date(2026, 6, 1)}

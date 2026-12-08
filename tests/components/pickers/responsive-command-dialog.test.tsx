@@ -1857,7 +1857,7 @@ describe("ResponsiveCommandDialog", () => {
       <PaletteHarness
         defaultOpen
         includeLongList
-        responsive={{ base: { surface: "drawer", edge: "top" } }}
+        responsive={{ base: "drawer-top" }}
       />,
     )
     await nextFrames(4)
