@@ -1,19 +1,20 @@
 import { Link } from "react-router"
 
+import type { Route } from "./+types/home"
 import { CATALOG_STATS } from "../.generated/catalog"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
 import { formatRegistryAddCommand } from "../lib/cli-command"
+import { buildPageMeta } from "../lib/seo"
 
-export function meta() {
-  return [
-    { title: "shadcn-extended — Responsive Base UI Registry" },
-    {
-      name: "description",
-      content:
-        "Open-source responsive component registry for shadcn/ui targeting @base-ui/react.",
-    },
-  ]
+export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
+  return buildPageMeta({
+    title: "shadcn-extended — Responsive Base UI Registry",
+    description:
+      "Open-source responsive component registry for shadcn/ui targeting @base-ui/react.",
+    pathname: "/",
+    pageType: "home",
+  })
 }
 
 export default function HomePage() {

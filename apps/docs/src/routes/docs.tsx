@@ -2,19 +2,20 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Link } from "react-router"
 
+import type { Route } from "./+types/docs"
 import { CATALOG_COMPONENTS, CATALOG_STATS } from "../.generated/catalog"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
+import { buildPageMeta } from "../lib/seo"
 
-export function meta() {
-  return [
-    { title: "Documentation — shadcn-extended" },
-    {
-      name: "description",
-      content:
-        "Documentation smoke shell for @shadcn-extended/docs static build.",
-    },
-  ]
+export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
+  return buildPageMeta({
+    title: "Documentation — shadcn-extended",
+    description:
+      "Documentation and API reference for @shadcn-extended/docs responsive Base UI components.",
+    pathname: "/docs",
+    pageType: "docs",
+  })
 }
 
 export default function DocsSmokePage() {

@@ -1,0 +1,813 @@
+import { EventEmitter } from "node:events"
+import fs from "node:fs"
+import fsPromises from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import type { IncomingMessage, ServerResponse } from "node:http"
+import type { MetaDescriptor } from "react-router"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { handleDevSeoRequest } from "../../src/build/dev-seo-middleware"
+import { emitSeoArtifacts } from "../../src/build/emit-seo-artifacts"
+
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  isPublicSitemapRoute,
+  resolveGitLastmodMap,
+} from "../../src/lib/sitemap-robots"
+import {
+  createOgGenerator,
+  OG_HEIGHT,
+  OG_MAX_BYTES_PER_IMAGE,
+  OG_WIDTH,
+  type OgCardSpec,
+} from "../../src/lib/og-image"
+import {
+  buildBreadcrumbListJsonLd,
+  buildCollectionPageJsonLd,
+  buildPageMeta,
+  buildSoftwareSourceCodeJsonLd,
+  buildTechArticleJsonLd,
+  buildWebApplicationJsonLd,
+  buildWebSiteJsonLd,
+  canonicalUrl,
+  isIndexable,
+  ogImagePath,
+  stripMarkdown,
+} from "../../src/lib/seo"
+
+const tempDirs: string[] = []
+
+function makeTempDir(prefix = "docs-seo-og-"): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+function extractJsonLd(descriptors: readonly MetaDescriptor[]): unknown[] {
+  const results: unknown[] = []
+  for (const entry of descriptors) {
+    if ("script:ld+json" in entry) {
+      results.push(entry["script:ld+json"])
+    }
+  }
+  return results
+}
+
+function readPngDimensions(buffer: Uint8Array): {
+  readonly width: number
+  readonly height: number
+  readonly signatureValid: boolean
+} {
+  const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  const signatureValid =
+    buffer.byteLength >= 24 && pngSig.every((byte, idx) => buffer[idx] === byte)
+  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+  return {
+    signatureValid,
+    width: signatureValid ? view.getUint32(16, false) : 0,
+    height: signatureValid ? view.getUint32(20, false) : 0,
+  }
+}
+
+describe("seo helpers", () => {
+  it("normalizes canonical URLs identically by stripping queries, hashes, and non-root trailing slashes", () => {
+    const origin = "https://shadcn-extended.dev/"
+    expect(canonicalUrl("/", origin)).toBe("https://shadcn-extended.dev/")
+    expect(canonicalUrl("/?style=lyra#hero", origin)).toBe(
+      "https://shadcn-extended.dev/",
+    )
+    expect(canonicalUrl("/components/", origin)).toBe(
+      "https://shadcn-extended.dev/components",
+    )
+    expect(
+      canonicalUrl(
+        "/docs/components/responsive-dialog///?theme=dark#api",
+        origin,
+      ),
+    ).toBe("https://shadcn-extended.dev/docs/components/responsive-dialog")
+    expect(
+      canonicalUrl("https://other.example.com/playgrounds/navbar/", origin),
+    ).toBe("https://shadcn-extended.dev/playgrounds/navbar")
+  })
+
+  it("maps route pathnames to deterministic /og/*.png paths", () => {
+    expect(ogImagePath("/")).toBe("/og/index.png")
+    expect(ogImagePath("/components/")).toBe("/og/components.png")
+    expect(ogImagePath("/components/responsive-dialog")).toBe(
+      "/og/components/responsive-dialog.png",
+    )
+    expect(ogImagePath("/docs/components/navbar?style=nova#top")).toBe(
+      "/og/docs/components/navbar.png",
+    )
+    expect(ogImagePath("/playgrounds/navbar")).toBe(
+      "/og/playgrounds/navbar.png",
+    )
+  })
+
+  it("strips markdown syntax cleanly into single-line plain text", () => {
+    const md = [
+      "---",
+      "title: Responsive Dialog",
+      "---",
+      "",
+      "# Responsive Dialog",
+      "",
+      "Adapts **Native Surface** into a [Drawer](/docs/drawer) or `Sheet` across `Breakpoints`.",
+      "",
+      "```tsx",
+      "<ResponsiveDialog />",
+      "```",
+      "",
+      "> Accessible _by default_ with ![icon](https://example.com/a.png) support.",
+    ].join("\n")
+
+    expect(stripMarkdown(md)).toBe(
+      "Responsive Dialog Adapts Native Surface into a Drawer or Sheet across Breakpoints. Accessible by default with icon support.",
+    )
+  })
+
+  it("enforces isIndexable strictly for production non-PR non-loopback hosts", () => {
+    expect(
+      isIndexable({
+        siteEnv: "production",
+        siteUrl: "https://shadcn-extended.dev",
+      }),
+    ).toBe(true)
+    expect(
+      isIndexable({
+        siteEnv: "production",
+        siteUrl: "https://shadcn-extended-docs.team.workers.dev",
+      }),
+    ).toBe(true)
+
+    expect(
+      isIndexable({
+        siteEnv: "production",
+        siteUrl: "https://pr-42-shadcn-extended-docs.team.workers.dev",
+      }),
+    ).toBe(false)
+    expect(
+      isIndexable({
+        siteEnv: "production",
+        siteUrl: "http://localhost:5173",
+      }),
+    ).toBe(false)
+    expect(
+      isIndexable({
+        siteEnv: "production",
+        siteUrl: "http://127.0.0.1:8787",
+      }),
+    ).toBe(false)
+    expect(
+      isIndexable({
+        siteEnv: "production",
+        siteUrl: "http://[::1]:5173",
+      }),
+    ).toBe(false)
+    expect(
+      isIndexable({
+        siteEnv: "preview",
+        siteUrl: "https://shadcn-extended.dev",
+      }),
+    ).toBe(false)
+    expect(
+      isIndexable({
+        siteEnv: "development",
+        siteUrl: "https://shadcn-extended.dev",
+      }),
+    ).toBe(false)
+  })
+
+  it("builds JSON-LD schemas for WebSite, SoftwareSourceCode, CollectionPage, TechArticle, WebApplication, and BreadcrumbList", () => {
+    const siteUrl = "https://shadcn-extended.dev"
+
+    expect(
+      buildWebSiteJsonLd({
+        siteUrl,
+        name: "shadcn-extended",
+        description: "Adaptive Base UI components.",
+      }),
+    ).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      url: "https://shadcn-extended.dev/",
+    })
+
+    expect(
+      buildSoftwareSourceCodeJsonLd({
+        siteUrl,
+        name: "shadcn-extended",
+        description: "Adaptive Base UI components.",
+      }),
+    ).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "SoftwareSourceCode",
+      url: "https://shadcn-extended.dev/",
+      codeRepository: "https://github.com/Jbmanllr/shadcn-extended",
+    })
+
+    expect(
+      buildCollectionPageJsonLd({
+        siteUrl,
+        pathname: "/components/",
+        title: "Components",
+        description: "30 adaptive components",
+        numberOfItems: 30,
+      }),
+    ).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      url: "https://shadcn-extended.dev/components",
+    })
+
+    expect(
+      buildTechArticleJsonLd({
+        siteUrl,
+        pathname: "/docs/components/navbar",
+        title: "Navbar",
+        description: "Adaptive 4-edge navbar",
+      }),
+    ).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      url: "https://shadcn-extended.dev/docs/components/navbar",
+      image: "https://shadcn-extended.dev/og/docs/components/navbar.png",
+    })
+
+    expect(
+      buildWebApplicationJsonLd({
+        siteUrl,
+        pathname: "/playgrounds/navbar",
+        title: "Navbar Playground",
+        description: "Interactive navbar simulator",
+      }),
+    ).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      url: "https://shadcn-extended.dev/playgrounds/navbar",
+    })
+
+    expect(
+      buildBreadcrumbListJsonLd(
+        [
+          { name: "Home", pathname: "/" },
+          { name: "Docs", pathname: "/docs" },
+          { name: "Navbar", pathname: "/docs/components/navbar/" },
+        ],
+        siteUrl,
+      ),
+    ).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: "Home",
+          item: "https://shadcn-extended.dev/",
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: "Docs",
+          item: "https://shadcn-extended.dev/docs",
+        },
+        {
+          "@type": "ListItem",
+          position: 3,
+          name: "Navbar",
+          item: "https://shadcn-extended.dev/docs/components/navbar",
+        },
+      ],
+    })
+  })
+
+  it("synthesizes page meta with canonical, OG 1200x630 PNG, Twitter card, markdown alternate, JSON-LD, and preview/404 noindex rules", () => {
+    const prodConfig = {
+      siteEnv: "production" as const,
+      siteUrl: "https://shadcn-extended.dev",
+    }
+
+    const homeMeta = buildPageMeta({
+      title: "shadcn-extended",
+      description: "**Responsive** Base UI registry.",
+      pathname: "/",
+      pageType: "home",
+      siteConfig: prodConfig,
+    })
+    expect(homeMeta).toContainEqual({
+      name: "robots",
+      content: "index, follow",
+    })
+    expect(homeMeta).toContainEqual({
+      tagName: "link",
+      rel: "canonical",
+      href: "https://shadcn-extended.dev/",
+    })
+    expect(homeMeta).toContainEqual({
+      property: "og:image",
+      content: "https://shadcn-extended.dev/og/index.png",
+    })
+    expect(homeMeta).toContainEqual({
+      property: "og:image:width",
+      content: "1200",
+    })
+    expect(homeMeta).toContainEqual({
+      property: "og:image:height",
+      content: "630",
+    })
+    expect(homeMeta).toContainEqual({
+      name: "twitter:card",
+      content: "summary_large_image",
+    })
+    const homeLd = extractJsonLd(homeMeta)
+    expect(homeLd).toHaveLength(2)
+    expect(homeLd.map((s) => (s as { "@type": string })["@type"])).toEqual([
+      "WebSite",
+      "SoftwareSourceCode",
+    ])
+
+    const docsMeta = buildPageMeta({
+      title: "Navbar",
+      description: "Adaptive 4-edge navbar",
+      pathname: "/docs/components/navbar/",
+      pageType: "docs",
+      siteConfig: prodConfig,
+    })
+    expect(docsMeta).toContainEqual({
+      tagName: "link",
+      rel: "alternate",
+      type: "text/markdown",
+      href: "https://shadcn-extended.dev/docs/components/navbar.md",
+    })
+    const docsLd = extractJsonLd(docsMeta)
+    expect(docsLd.map((s) => (s as { "@type": string })["@type"])).toEqual([
+      "TechArticle",
+      "BreadcrumbList",
+    ])
+
+    const previewMeta = buildPageMeta({
+      title: "Preview",
+      description: "Preview frame",
+      pathname: "/preview/navbar-demo",
+      pageType: "preview",
+      siteConfig: prodConfig,
+    })
+    expect(previewMeta).toContainEqual({
+      name: "robots",
+      content: "noindex, nofollow",
+    })
+    expect(
+      previewMeta.some((entry) => "rel" in entry && entry.rel === "canonical"),
+    ).toBe(false)
+
+    const notFoundMeta = buildPageMeta({
+      title: "404",
+      description: "Not found",
+      pathname: "/404.html",
+      pageType: "notFound",
+      siteConfig: prodConfig,
+    })
+    expect(notFoundMeta).toContainEqual({
+      name: "robots",
+      content: "noindex, nofollow",
+    })
+    expect(
+      notFoundMeta.some((entry) => "rel" in entry && entry.rel === "canonical"),
+    ).toBe(false)
+
+    const prPreviewMeta = buildPageMeta({
+      title: "Home",
+      description: "PR preview",
+      pathname: "/",
+      pageType: "home",
+      siteConfig: {
+        siteEnv: "production",
+        siteUrl: "https://pr-123-shadcn-extended-docs.team.workers.dev",
+      },
+    })
+    expect(prPreviewMeta).toContainEqual({
+      name: "robots",
+      content: "noindex, nofollow",
+    })
+  })
+})
+
+describe("takumi-js static OG image pipeline (system-qualities)", () => {
+  it("loads 2 fonts and 1 renderer once across >=3 routes, hits disk cache (0 renders), re-renders 1 on mutation, prunes stale cache, and makes zero network calls", async () => {
+    const cacheDir = makeTempDir("og-cache-")
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(
+        new Error("Network access is forbidden during OG rendering"),
+      )
+
+    const readFontSpy = vi.fn((fontPath: string) =>
+      fsPromises.readFile(fontPath),
+    )
+
+    const defaultGen = createOgGenerator({ cacheDir })
+    const createRendererSpy = vi.fn(defaultGen.internals.createRenderer)
+    const renderNodeSpy = vi.fn(defaultGen.internals.renderNode)
+
+    const generator = createOgGenerator({
+      cacheDir,
+      concurrency: 4,
+      readFontFile: readFontSpy,
+      createRenderer: createRendererSpy,
+      renderNode: renderNodeSpy,
+    })
+
+    const routes: OgCardSpec[] = [
+      {
+        pathname: "/",
+        eyebrow: "REGISTRY",
+        title: "shadcn-extended",
+        description:
+          "Open-source responsive component registry for shadcn/ui targeting @base-ui/react.",
+        pills: [
+          "Native Surface · Drawer · Sheet",
+          "Input Capability",
+          "Zero Radix",
+        ],
+      },
+      {
+        pathname: "/components",
+        eyebrow: "CATALOG",
+        title: "30 Adaptive Components",
+        description:
+          "Overlays, menus, navigation, and pickers adapting across Breakpoints.",
+        pills: ["Breakpoint", "Hybrid Component", "Pickers"],
+      },
+      {
+        pathname: "/docs/components/navbar",
+        eyebrow: "NAVIGATION",
+        title: "Navbar",
+        description:
+          "Adaptive 4-edge navigation bar with Bar Behavior and Retraction Lock.",
+        pills: ["Native Surface · Drawer · Sheet", "Tier 3"],
+      },
+      {
+        pathname: "/playgrounds/navbar",
+        eyebrow: "PLAYGROUND",
+        title: "Navbar Simulator",
+        description:
+          "Interactive playground for Edge Direction, Bar Chrome, and Bar Density.",
+        pills: ["Breakpoint", "Input Capability"],
+      },
+    ]
+
+    // Cold batch: 4 routes -> 2 font reads, 1 renderer init, 4 renders
+    const firstPass = await generator.generateBatch(routes)
+    expect(firstPass.items).toHaveLength(4)
+    expect(readFontSpy).toHaveBeenCalledTimes(2)
+    expect(createRendererSpy).toHaveBeenCalledTimes(1)
+    expect(renderNodeSpy).toHaveBeenCalledTimes(4)
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    for (const item of firstPass.items) {
+      const dims = readPngDimensions(item.buffer)
+      expect(dims.signatureValid).toBe(true)
+      expect(dims.width).toBe(OG_WIDTH)
+      expect(dims.height).toBe(OG_HEIGHT)
+      expect(item.buffer.byteLength).toBeLessThan(OG_MAX_BYTES_PER_IMAGE)
+    }
+    expect(firstPass.totalBytes).toBeLessThan(3 * 1024 * 1024)
+
+    // Warm batch (exact cache hit): 0 new font reads, 0 renderer inits, 0 renders
+    renderNodeSpy.mockClear()
+    const secondPass = await generator.generateBatch(routes)
+    expect(secondPass.items).toHaveLength(4)
+    expect(readFontSpy).toHaveBeenCalledTimes(2)
+    expect(createRendererSpy).toHaveBeenCalledTimes(1)
+    expect(renderNodeSpy).toHaveBeenCalledTimes(0)
+
+    // Mutate 1 route + drop 1 route -> exactly 1 render, stale cache entry pruned
+    const mutatedRoutes: OgCardSpec[] = [
+      routes[0],
+      routes[1],
+      {
+        ...routes[2],
+        description:
+          "Adaptive 4-edge navigation bar with updated Navigation Rail modes.",
+      },
+    ]
+    const thirdPass = await generator.generateBatch(mutatedRoutes)
+    expect(thirdPass.items).toHaveLength(3)
+    expect(readFontSpy).toHaveBeenCalledTimes(2)
+    expect(createRendererSpy).toHaveBeenCalledTimes(1)
+    expect(renderNodeSpy).toHaveBeenCalledTimes(1)
+
+    const cachedPngFiles = fs
+      .readdirSync(cacheDir)
+      .filter((name) => name.endsWith(".png"))
+    expect(cachedPngFiles).toHaveLength(3)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe("sitemap.xml and robots.txt generation", () => {
+  it("filters out /preview/*, /404*, /api/*, /r/*, /og/*, and .md routes and emits deterministic Sitemaps 0.9 XML", () => {
+    expect(isPublicSitemapRoute("/")).toBe(true)
+    expect(isPublicSitemapRoute("/components")).toBe(true)
+    expect(isPublicSitemapRoute("/docs/components/navbar")).toBe(true)
+    expect(isPublicSitemapRoute("/playgrounds/navbar")).toBe(true)
+
+    expect(isPublicSitemapRoute("/preview/navbar-demo")).toBe(false)
+    expect(isPublicSitemapRoute("/404")).toBe(false)
+    expect(isPublicSitemapRoute("/404.html")).toBe(false)
+    expect(isPublicSitemapRoute("/api/search.json")).toBe(false)
+    expect(isPublicSitemapRoute("/r/navbar.json")).toBe(false)
+    expect(isPublicSitemapRoute("/og/index.png")).toBe(false)
+    expect(isPublicSitemapRoute("/docs/components/navbar.md")).toBe(false)
+
+    const xml = buildSitemapXml(
+      [
+        "/docs/components/navbar/",
+        "/",
+        "/preview/navbar-demo",
+        "/404.html",
+        "/api/search.json",
+        "/r/registry.json",
+        "/og/index.png",
+        "/docs/components/navbar.md",
+        "/components?style=lyra",
+        "/docs",
+      ],
+      {
+        siteUrl: "https://shadcn-extended.dev/",
+        lastmodByRoute: new Map([
+          ["/", "2026-12-08T01:00:00Z"],
+          ["/docs/components/navbar", "2026-12-07T12:00:00Z"],
+        ]),
+      },
+    )
+
+    expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
+    expect(xml).toContain("<loc>https://shadcn-extended.dev/</loc>")
+    expect(xml).toContain("<lastmod>2026-12-08T01:00:00Z</lastmod>")
+    expect(xml).toContain("<loc>https://shadcn-extended.dev/components</loc>")
+    expect(xml).toContain("<loc>https://shadcn-extended.dev/docs</loc>")
+    expect(xml).toContain(
+      "<loc>https://shadcn-extended.dev/docs/components/navbar</loc>",
+    )
+    expect(xml).not.toContain("/preview/")
+    expect(xml).not.toContain("/404")
+    expect(xml).not.toContain("/api/")
+    expect(xml).not.toContain("/r/")
+    expect(xml).not.toContain("/og/")
+    expect(xml).not.toContain(".md</loc>")
+  })
+
+  it("computes <lastmod> via a single batched git log on full clones and omits it cleanly on shallow clones", () => {
+    const fullCloneExec = vi.fn((args: readonly string[]) => {
+      if (args[0] === "rev-parse") {
+        return "false\n"
+      }
+      if (args[0] === "log") {
+        return [
+          "COMMIT:2026-12-08T02:00:00+01:00",
+          "apps/docs/src/routes/home.tsx",
+          "docs/components/navbar.mdx",
+          "",
+          "COMMIT:2026-12-01T10:00:00+01:00",
+          "apps/docs/src/routes/home.tsx",
+        ].join("\n")
+      }
+      return ""
+    })
+
+    const fullDates = resolveGitLastmodMap({
+      cwd: "/repo",
+      execGit: fullCloneExec,
+    })
+    expect(fullCloneExec).toHaveBeenCalledTimes(2)
+    expect(fullDates.get("apps/docs/src/routes/home.tsx")).toBe(
+      "2026-12-08T02:00:00+01:00",
+    )
+
+    const shallowExec = vi.fn((args: readonly string[]) => {
+      if (args[0] === "rev-parse") {
+        return "true\n"
+      }
+      throw new Error("git log must not be called on shallow clones")
+    })
+
+    const shallowDates = resolveGitLastmodMap({
+      cwd: "/repo",
+      execGit: shallowExec,
+    })
+    expect(shallowExec).toHaveBeenCalledTimes(1)
+    expect(shallowDates.size).toBe(0)
+
+    const shallowXml = buildSitemapXml(["/", "/docs"], {
+      siteUrl: "https://shadcn-extended.dev",
+      cwd: "/repo",
+      execGit: shallowExec,
+    })
+    expect(shallowXml).not.toContain("<lastmod>")
+  })
+
+  it("emits Allow + Sitemap in /robots.txt only when indexable, and Disallow: / otherwise", () => {
+    expect(
+      buildRobotsTxt({
+        siteEnv: "production",
+        siteUrl: "https://shadcn-extended.dev",
+      }),
+    ).toBe(
+      "User-agent: *\nAllow: /\n\nSitemap: https://shadcn-extended.dev/sitemap.xml\n",
+    )
+
+    expect(
+      buildRobotsTxt({
+        siteEnv: "production",
+        siteUrl: "https://pr-77-shadcn-extended-docs.team.workers.dev",
+      }),
+    ).toBe("User-agent: *\nDisallow: /\n")
+
+    expect(
+      buildRobotsTxt({
+        siteEnv: "production",
+        siteUrl: "http://localhost:5173",
+      }),
+    ).toBe("User-agent: *\nDisallow: /\n")
+
+    expect(
+      buildRobotsTxt({
+        siteEnv: "preview",
+        siteUrl: "https://shadcn-extended.dev",
+      }),
+    ).toBe("User-agent: *\nDisallow: /\n")
+  })
+})
+
+describe("emit-seo-artifacts and dev-seo-middleware", () => {
+  it("emits /og/*.png, /sitemap.xml, and /robots.txt in build/client with zero .png.data sidecars", async () => {
+    const buildDir = makeTempDir("docs-build-")
+    const cacheDir = makeTempDir("docs-build-og-cache-")
+    const clientDir = path.join(buildDir, "client")
+
+    fs.mkdirSync(path.join(clientDir, "docs", "components", "navbar"), {
+      recursive: true,
+    })
+    fs.mkdirSync(path.join(clientDir, "preview", "navbar-demo"), {
+      recursive: true,
+    })
+    fs.mkdirSync(path.join(clientDir, "og"), { recursive: true })
+
+    fs.writeFileSync(
+      path.join(clientDir, "index.html"),
+      "<!doctype html><html><head><title>Home</title></head><body></body></html>",
+      "utf8",
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "docs", "index.html"),
+      "<!doctype html><html><head><title>Docs</title></head><body></body></html>",
+      "utf8",
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "docs", "components", "navbar", "index.html"),
+      "<!doctype html><html><head><title>Navbar</title></head><body></body></html>",
+      "utf8",
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "preview", "navbar-demo", "index.html"),
+      "<!doctype html><html><head><title>Preview</title></head><body></body></html>",
+      "utf8",
+    )
+    fs.writeFileSync(path.join(clientDir, "404.html"), "404", "utf8")
+    // Stray sidecar that must not survive buildEnd
+    fs.writeFileSync(
+      path.join(clientDir, "og", "index.png.data"),
+      "stray",
+      "utf8",
+    )
+
+    const ogGenerator = createOgGenerator({ cacheDir })
+    const result = await emitSeoArtifacts({
+      buildDirectory: buildDir,
+      siteConfig: {
+        siteEnv: "production",
+        siteUrl: "https://shadcn-extended.dev",
+      },
+      ogGenerator,
+    })
+
+    expect(result.routes).toEqual(["/", "/docs", "/docs/components/navbar"])
+    expect(fs.existsSync(path.join(clientDir, "og", "index.png"))).toBe(true)
+    expect(fs.existsSync(path.join(clientDir, "og", "docs.png"))).toBe(true)
+    expect(
+      fs.existsSync(
+        path.join(clientDir, "og", "docs", "components", "navbar.png"),
+      ),
+    ).toBe(true)
+    expect(fs.existsSync(path.join(clientDir, "og", "index.png.data"))).toBe(
+      false,
+    )
+    expect(
+      fs.existsSync(path.join(clientDir, "og", "preview", "navbar-demo.png")),
+    ).toBe(false)
+
+    const sitemap = fs.readFileSync(path.join(clientDir, "sitemap.xml"), "utf8")
+    expect(sitemap).toContain("<loc>https://shadcn-extended.dev/</loc>")
+    expect(sitemap).toContain(
+      "<loc>https://shadcn-extended.dev/docs/components/navbar</loc>",
+    )
+    expect(sitemap).not.toContain("/preview/")
+    expect(sitemap).not.toContain("/404")
+
+    const robots = fs.readFileSync(path.join(clientDir, "robots.txt"), "utf8")
+    expect(robots).toBe(
+      "User-agent: *\nAllow: /\n\nSitemap: https://shadcn-extended.dev/sitemap.xml\n",
+    )
+  })
+
+  it("serves /og/*.png, /sitemap.xml, and /robots.txt in dev middleware parity", async () => {
+    const cacheDir = makeTempDir("docs-dev-og-cache-")
+    const ogGenerator = createOgGenerator({ cacheDir })
+    const siteConfig = {
+      siteEnv: "development" as const,
+      siteUrl: "http://localhost:5173",
+    }
+
+    async function invoke(url: string) {
+      const headers = new Map<string, string>()
+      let body: Buffer | undefined
+      let ended = false
+      let nextCalled = false
+
+      const req = Object.assign(new EventEmitter(), {
+        method: "GET",
+        url,
+      }) as IncomingMessage
+
+      const res = {
+        statusCode: 0,
+        setHeader(key: string, value: string) {
+          headers.set(key.toLowerCase(), value)
+        },
+        end(chunk?: unknown) {
+          if (chunk !== undefined) {
+            body = Buffer.isBuffer(chunk)
+              ? chunk
+              : Buffer.from(String(chunk), "utf8")
+          }
+          ended = true
+        },
+      } as unknown as ServerResponse
+
+      await handleDevSeoRequest(
+        req,
+        res,
+        () => {
+          nextCalled = true
+        },
+        { siteConfig, ogGenerator },
+      )
+
+      return { statusCode: res.statusCode, headers, body, ended, nextCalled }
+    }
+
+    const robotsRes = await invoke("/robots.txt")
+    expect(robotsRes.ended).toBe(true)
+    expect(robotsRes.statusCode).toBe(200)
+    expect(robotsRes.headers.get("content-type")).toContain("text/plain")
+    expect(robotsRes.body?.toString("utf8")).toBe(
+      "User-agent: *\nDisallow: /\n",
+    )
+
+    const sitemapRes = await invoke("/sitemap.xml")
+    expect(sitemapRes.ended).toBe(true)
+    expect(sitemapRes.statusCode).toBe(200)
+    expect(sitemapRes.headers.get("content-type")).toContain("application/xml")
+    expect(sitemapRes.body?.toString("utf8")).toContain(
+      "<loc>http://localhost:5173/</loc>",
+    )
+
+    const ogRes = await invoke("/og/components/navbar.png")
+    expect(ogRes.ended).toBe(true)
+    expect(ogRes.statusCode).toBe(200)
+    expect(ogRes.headers.get("content-type")).toBe("image/png")
+    expect(ogRes.body).toBeDefined()
+    const dims = readPngDimensions(ogRes.body ?? new Uint8Array())
+    expect(dims.signatureValid).toBe(true)
+    expect(dims.width).toBe(OG_WIDTH)
+    expect(dims.height).toBe(OG_HEIGHT)
+
+    const passThrough = await invoke("/docs/components/navbar")
+    expect(passThrough.nextCalled).toBe(true)
+    expect(passThrough.ended).toBe(false)
+  })
+})

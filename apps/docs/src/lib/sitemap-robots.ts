@@ -1,0 +1,227 @@
+import { execFileSync } from "node:child_process"
+
+import { canonicalUrl, isIndexable, normalizePathname } from "./seo.ts"
+import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
+
+export type GitExecutor = (args: readonly string[], cwd: string) => string
+
+export interface ResolveGitLastmodOptions {
+  readonly cwd: string
+  readonly execGit?: GitExecutor | undefined
+}
+
+export interface BuildSitemapOptions {
+  readonly siteUrl?: string | undefined
+  readonly lastmodByRoute?: ReadonlyMap<string, string> | undefined
+  readonly cwd?: string | undefined
+  readonly execGit?: GitExecutor | undefined
+}
+
+const EXCLUDED_EXTENSIONS = new Set([
+  ".md",
+  ".mdx",
+  ".txt",
+  ".json",
+  ".xml",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".svg",
+  ".ico",
+  ".css",
+  ".js",
+  ".mjs",
+  ".woff2",
+])
+
+function defaultExecGit(args: readonly string[], cwd: string): string {
+  return execFileSync("git", [...args], {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    maxBuffer: 16 * 1024 * 1024,
+  })
+}
+
+export function isPublicSitemapRoute(rawPath: string): boolean {
+  const pathname = normalizePathname(rawPath)
+  if (
+    pathname === "/404" ||
+    pathname.startsWith("/404/") ||
+    pathname === "/404.html" ||
+    pathname === "/__spa-fallback.html" ||
+    pathname === "/preview" ||
+    pathname.startsWith("/preview/") ||
+    pathname === "/api" ||
+    pathname.startsWith("/api/") ||
+    pathname === "/r" ||
+    pathname.startsWith("/r/") ||
+    pathname === "/og" ||
+    pathname.startsWith("/og/")
+  ) {
+    return false
+  }
+
+  const lower = pathname.toLowerCase()
+  for (const ext of EXCLUDED_EXTENSIONS) {
+    if (lower.endsWith(ext)) {
+      return false
+    }
+  }
+  return true
+}
+
+export function resolveGitLastmodMap(
+  options: ResolveGitLastmodOptions,
+): ReadonlyMap<string, string> {
+  const execGit = options.execGit ?? defaultExecGit
+  const fileDates = new Map<string, string>()
+
+  let shallowRaw: string
+  try {
+    shallowRaw = execGit(["rev-parse", "--is-shallow-repository"], options.cwd)
+  } catch {
+    return fileDates
+  }
+
+  if (shallowRaw.trim() === "true") {
+    return fileDates
+  }
+
+  let logOutput: string
+  try {
+    logOutput = execGit(
+      ["log", "--format=COMMIT:%cI", "--name-only"],
+      options.cwd,
+    )
+  } catch {
+    return fileDates
+  }
+
+  let currentDate: string | null = null
+  for (const rawLine of logOutput.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (line.length === 0) {
+      continue
+    }
+    if (line.startsWith("COMMIT:")) {
+      const iso = line.slice("COMMIT:".length).trim()
+      currentDate = iso.length > 0 ? iso : null
+      continue
+    }
+    if (currentDate !== null && !fileDates.has(line)) {
+      fileDates.set(line, currentDate)
+    }
+  }
+
+  return fileDates
+}
+
+export function routeToCandidateSourcePaths(
+  pathname: string,
+): readonly string[] {
+  const normalized = normalizePathname(pathname)
+  if (normalized === "/") {
+    return ["apps/docs/src/routes/home.tsx"]
+  }
+  if (normalized === "/docs") {
+    return ["apps/docs/src/routes/docs.tsx"]
+  }
+  if (normalized === "/components") {
+    return ["apps/docs/src/routes/components.tsx"]
+  }
+  if (normalized.startsWith("/components/")) {
+    const slug = normalized.slice("/components/".length)
+    return [
+      "apps/docs/src/routes/components.tsx",
+      `docs/components/${slug}.mdx`,
+      `docs/components/${slug}.md`,
+    ]
+  }
+  if (normalized.startsWith("/docs/")) {
+    const rest = normalized.slice("/docs/".length)
+    return [
+      `docs/${rest}.mdx`,
+      `docs/${rest}.md`,
+      "apps/docs/src/routes/docs.tsx",
+    ]
+  }
+  if (normalized.startsWith("/playgrounds/")) {
+    const slug = normalized.slice("/playgrounds/".length)
+    return [
+      `apps/docs/src/playgrounds/${slug}.tsx`,
+      `apps/docs/src/routes/playgrounds.$slug.tsx`,
+    ]
+  }
+  return []
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;")
+}
+
+export function buildSitemapXml(
+  routes: readonly string[],
+  options: BuildSitemapOptions = {},
+): string {
+  const siteUrl = options.siteUrl ?? SITE_CONFIG.siteUrl
+  const uniquePaths = new Set<string>()
+  for (const route of routes) {
+    if (isPublicSitemapRoute(route)) {
+      uniquePaths.add(normalizePathname(route))
+    }
+  }
+
+  const sortedPaths = [...uniquePaths].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )
+
+  const fileLastmodMap =
+    options.lastmodByRoute === undefined && options.cwd
+      ? resolveGitLastmodMap({ cwd: options.cwd, execGit: options.execGit })
+      : null
+
+  const urlBlocks = sortedPaths.map((pathname) => {
+    const loc = escapeXml(canonicalUrl(pathname, siteUrl))
+    let lastmod = options.lastmodByRoute?.get(pathname)
+
+    if (!lastmod && fileLastmodMap && fileLastmodMap.size > 0) {
+      for (const candidate of routeToCandidateSourcePaths(pathname)) {
+        const hit = fileLastmodMap.get(candidate)
+        if (hit) {
+          lastmod = hit
+          break
+        }
+      }
+    }
+
+    if (lastmod) {
+      return `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${escapeXml(lastmod)}</lastmod>\n  </url>`
+    }
+    return `  <url>\n    <loc>${loc}</loc>\n  </url>`
+  })
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urlBlocks,
+    "</urlset>",
+    "",
+  ].join("\n")
+}
+
+export function buildRobotsTxt(
+  siteConfig: Pick<SiteConfig, "siteEnv" | "siteUrl"> = SITE_CONFIG,
+): string {
+  if (!isIndexable(siteConfig)) {
+    return "User-agent: *\nDisallow: /\n"
+  }
+  const normalizedSiteUrl = siteConfig.siteUrl.trim().replace(/\/+$/, "")
+  return `User-agent: *\nAllow: /\n\nSitemap: ${normalizedSiteUrl}/sitemap.xml\n`
+}

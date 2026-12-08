@@ -11,6 +11,7 @@ import {
   ROLLDOWN_CODE_SPLITTING_GROUPS,
 } from "../../scripts/lib/vite-aliases.mjs"
 import * as sourceConfig from "./source.config.ts"
+import { devSeoMiddleware } from "./src/build/dev-seo-middleware.ts"
 import { resolveSiteConfig } from "./src/lib/site-config.ts"
 
 const docsDir = path.dirname(fileURLToPath(import.meta.url))
@@ -25,6 +26,7 @@ export default defineConfig({
     }),
     mdx(sourceConfig),
     tailwindcss(),
+    devSeoMiddleware(),
     reactRouter(),
   ],
   define: {
