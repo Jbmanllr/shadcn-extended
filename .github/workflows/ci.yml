@@ -702,7 +702,6 @@ jobs:
       needs.docs-t2.result == 'success' &&
       needs.ci.result == 'success' &&
       needs.changes.outputs.docs_only != 'true' &&
-      secrets.CLOUDFLARE_API_TOKEN != '' &&
       (
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (
@@ -718,7 +717,22 @@ jobs:
       pull-requests: write
       deployments: write
     steps:
+      - name: Check Cloudflare deployment secrets
+        id: check-cf
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Cloudflare deployment secrets not configured; skipping deploy."
+          fi
+
       - name: Checkout wrangler configuration
+        if: steps.check-cf.outputs.enabled == 'true'
         uses: actions/checkout@v7
         with:
           sparse-checkout: |
@@ -726,13 +740,14 @@ jobs:
             apps/docs/package.json
 
       - name: Download built static assets artifact
+        if: steps.check-cf.outputs.enabled == 'true'
         uses: actions/download-artifact@v5
         with:
           name: docs-build-client
           path: apps/docs/build/client
 
       - name: Deploy Cloudflare Worker PR preview
-        if: github.event_name == 'pull_request'
+        if: steps.check-cf.outputs.enabled == 'true' && github.event_name == 'pull_request'
         id: cf-preview
         uses: cloudflare/wrangler-action@v4
         with:
@@ -742,7 +757,7 @@ jobs:
           command: preview --name pr-${{ github.event.pull_request.number }}
 
       - name: Comment PR preview URL
-        if: github.event_name == 'pull_request'
+        if: steps.check-cf.outputs.enabled == 'true' && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -755,7 +770,7 @@ jobs:
           gh pr comment "$PR_NUMBER" --edit-last --body "$body" || gh pr comment "$PR_NUMBER" --body "$body"
 
       - name: Deploy Cloudflare Worker production
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.check-cf.outputs.enabled == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
