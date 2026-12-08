@@ -104,7 +104,7 @@ jobs:
               docs_only="false"
             fi
 
-            if [[ "$file" =~ ^(docs/(components|guides|packages)/.*\.mdx$|docs/index\.mdx$|apps/docs/) ]]; then
+            if [[ "$file" =~ ^(docs/.*\.mdx$|apps/docs/|tsconfig\.json$|\.prettierrc$|\.prettierignore$) ]]; then
               docs_affected="true"
             fi
 
@@ -113,7 +113,7 @@ jobs:
               webkit_parity="true"
             fi
 
-            if [[ "$file" =~ ^(packages/time/|registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|src/hooks/use-mobile\.ts$|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(packages/time/|registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|src/hooks/|\.github/workflows/) ]]; then
               registry_or_scripts="true"
               docs_affected="true"
               registry_tests_needed="true"
@@ -437,12 +437,11 @@ jobs:
           echo "${HOME}/.local/deslop-please/bin" >> "$GITHUB_PATH"
           "${HOME}/.local/deslop-please/bin/deslop-please" --version
 
-      - name: Cache TS 7 type-table generator
-        uses: actions/cache@v6
+      - name: Restore TS 7 type-table generator cache
+        uses: actions/cache/restore@v6
         with:
           path: apps/docs/.cache/fumadocs-typescript
-          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'packages/time/src/**', 'registry/base/**', 'apps/docs/src/lib/filtered-type-table.ts') }}
-          restore-keys: docs-ts7-${{ runner.os }}-
+          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'packages/time/src/**', 'registry/base/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
 
       - name: Run Docs T1 checks
         run: pnpm docs:check:t1
@@ -491,14 +490,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: apps/docs/.cache/fumadocs-typescript
-          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'packages/time/src/**', 'registry/base/**', 'apps/docs/src/lib/filtered-type-table.ts') }}
-          restore-keys: docs-ts7-${{ runner.os }}-
+          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'packages/time/src/**', 'registry/base/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
 
       - name: Cache takumi-js static OG images
         uses: actions/cache@v6
         with:
           path: apps/docs/.cache/og
-          key: docs-og-${{ runner.os }}-${{ hashFiles('apps/docs/src/lib/og-image.ts', 'docs/**/*.mdx', 'registry/base/**/*.manifest.json') }}
+          key: docs-og-${{ runner.os }}-${{ hashFiles('apps/docs/src/lib/og-image.ts', 'apps/docs/src/lib/seo.ts', 'apps/docs/src/families/taxonomy.ts', 'apps/docs/src/families/stock-catalog.ts', 'apps/docs/src/families/unified-catalog.ts', 'apps/docs/src/routes/*.tsx', 'docs/**/*.mdx', 'registry/base/**/*.manifest.json') }}
           restore-keys: docs-og-${{ runner.os }}-
 
       - name: Resolve Playwright version

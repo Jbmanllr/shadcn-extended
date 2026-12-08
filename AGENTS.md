@@ -15,7 +15,7 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 
 - Target `@base-ui/react` exclusively for all primitives and drawers (forbidden packages are blocked by `pnpm registry:check`).
 - Author registry code under `registry/base/` by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
-- Treat `src/components/ui/`, `src/hooks/use-mobile.ts`, and synced `apps/docs/src/{styled-ui/,styles/style-*.css}` as read-only upstream output (regenerate docs mirrors via `sync:styles`, never hand-edit).
+- Treat `src/components/ui/`, `src/hooks/use-mobile.ts`, `src/hooks/use-highlighted-code.ts`, `src/lib/highlighter.tsx`, and synced `apps/docs/src/{styled-ui/,styles/style-*.css}` as read-only upstream output (regenerate docs mirrors via `sync:styles`, never hand-edit).
 
 ## Verification
 

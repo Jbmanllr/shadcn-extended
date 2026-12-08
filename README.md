@@ -12,7 +12,7 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the `@shadcn-extended/docs` public site, 30-component visual catalog, and interactive `/playgrounds/*` workbenches locally:
+Run the `@shadcn-extended/docs` public site, 93-component visual catalog (30 extended + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
 
 ```bash
 pnpm install

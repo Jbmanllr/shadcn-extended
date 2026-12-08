@@ -8,7 +8,6 @@ minimumReleaseAgeExclude:
   - globals@17.15.0
   - "@cloudflare/workers-utils@0.62.0"
   - "@fumadocs/base-ui@16.20.0"
-  - "@fumadocs/story@1.5.6"
   - fumadocs-core@16.20.0
   - fumadocs-mdx@16.0.0
   - miniflare@5.20261203.0-beta

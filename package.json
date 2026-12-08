@@ -11,9 +11,9 @@
     "pnpm": ">=12.23.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @shadcn-extended/docs dev",
-    "dev:clean": "rm -rf dist public/r node_modules/.vite .vitest apps/docs/build apps/docs/.react-router apps/docs/.source apps/docs/.cache apps/docs/src/.generated apps/docs/public/r apps/docs/public/registry.json && pnpm dev",
-    "build": "pnpm --filter @shadcn-extended/docs build",
+    "dev": "pnpm time:build && pnpm --filter @shadcn-extended/docs dev",
+    "dev:clean": "rm -rf public/r node_modules/.vite .vitest packages/time/dist apps/docs/build apps/docs/.react-router apps/docs/.source apps/docs/.cache apps/docs/.wrangler apps/docs/src/.generated apps/docs/public/r apps/docs/public/registry.json apps/docs/node_modules/.vite && pnpm dev",
+    "build": "pnpm time:build && pnpm --filter @shadcn-extended/docs build",
     "preview": "pnpm --filter @shadcn-extended/docs preview",
     "prepare": "git config core.hooksPath .githooks || true",
     "format": "prettier --write --cache --log-level warn .",

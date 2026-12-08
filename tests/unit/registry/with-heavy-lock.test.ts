@@ -515,11 +515,12 @@ describe.concurrent(
         })
         expect(tagCalls.map((call) => call.args)).toEqual([["check:t1"]])
 
-        // 5. Docs-affecting branches (apps/docs/, docs/**/*.mdx, tsconfig.json) -> both gates
+        // 5. Docs-affecting branches (apps/docs/, docs/**/*.mdx, tsconfig.json, src/hooks/) -> both gates
         for (const [branch, relPath] of [
           ["feat/docs-app", "apps/docs/src/app.css"],
           ["feat/docs-mdx", "docs/components/dialog.mdx"],
           ["feat/tsconfig", "tsconfig.json"],
+          ["feat/stock-hook", "src/hooks/use-highlighted-code.ts"],
         ] as const) {
           runGit(["checkout", "-b", branch, "main"], repoDir)
           const sha = commitFile(repoDir, relPath, "changed\n", branch)
@@ -1184,6 +1185,26 @@ describe.concurrent(
             changedRelPaths: ["src/components/ui/dialog.tsx"],
           },
           {
+            id: "stock-hook-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["src/hooks/use-highlighted-code.ts"],
+          },
+          {
+            id: "root-tsconfig-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["tsconfig.json"],
+          },
+          {
+            id: "root-prettier-pr",
+            eventName: "pull_request",
+            changedRelPaths: [".prettierrc"],
+          },
+          {
+            id: "root-prettierignore-pr",
+            eventName: "pull_request",
+            changedRelPaths: [".prettierignore"],
+          },
+          {
             id: "time-package-pr",
             eventName: "pull_request",
             changedRelPaths: ["packages/time/src/grid.ts"],
@@ -1339,14 +1360,16 @@ describe.concurrent(
           webkit_parity: "true",
         })
 
-        // 6. Stock UI & @shadcn-extended/time edits trigger full registry + docs gates
-        expect(resultsByCase.get("stock-ui-pr")).toMatchObject({
-          docs_only: "false",
-          docs_affected: "true",
-          registry_or_scripts: "true",
-          registry_tests_needed: "true",
-          webkit_parity: "false",
-        })
+        // 6. Stock UI, stock hooks & @shadcn-extended/time edits trigger full registry + docs gates
+        for (const caseId of ["stock-ui-pr", "stock-hook-pr"]) {
+          expect(resultsByCase.get(caseId), caseId).toMatchObject({
+            docs_only: "false",
+            docs_affected: "true",
+            registry_or_scripts: "true",
+            registry_tests_needed: "true",
+            webkit_parity: "false",
+          })
+        }
         expect(resultsByCase.get("time-package-pr")).toMatchObject({
           docs_only: "false",
           docs_affected: "true",
@@ -1355,15 +1378,22 @@ describe.concurrent(
           webkit_parity: "true",
         })
 
-        // Non-site MDX does not qualify as docs_only and keeps registry_tests_needed=true
-        expect(resultsByCase.get("non-site-mdx-pr")).toMatchObject({
-          docs_only: "false",
-          docs_affected: "false",
-          registry_or_scripts: "false",
-          registry_tests_needed: "true",
-          shared_playgrounds: "false",
-          webkit_parity: "false",
-        })
+        // Root tsconfig/prettier & non-site MDX trigger docs_affected=true and keep registry_tests_needed=true
+        for (const caseId of [
+          "root-tsconfig-pr",
+          "root-prettier-pr",
+          "root-prettierignore-pr",
+          "non-site-mdx-pr",
+        ]) {
+          expect(resultsByCase.get(caseId), caseId).toMatchObject({
+            docs_only: "false",
+            docs_affected: "true",
+            registry_or_scripts: "false",
+            registry_tests_needed: "true",
+            shared_playgrounds: "false",
+            webkit_parity: "false",
+          })
+        }
 
         // 4. Every navigation, shared/time/datetime picker, picker lib, PickerTabs, and picker test path triggers webkit_parity
         for (const triggerPath of webkitPaths) {
