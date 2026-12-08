@@ -59,3 +59,19 @@ export declare function validateManifestDependencySync(
     readonly stockUiNames?: ReadonlySet<string> | undefined
   },
 ): string[]
+
+export declare function discoverWorkspacePackageJsonPaths(
+  scanRootDir?: string,
+): string[]
+
+export declare function validateWorkspaceManifests(
+  scanRootDir?: string,
+): string[]
+
+export declare function extractLockfileResolvedPackageKeys(
+  lockfileContent: string,
+): { readonly section: string; readonly rawKey: string }[]
+
+export declare function validateLockfileForbiddenPackages(
+  targetLockfilePath?: string,
+): string[]

@@ -83,7 +83,7 @@ const timePackageSrcDir = path.join(rootDir, "packages", "time", "src")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
 const rootRegistryPath = ROOT_REGISTRY_PATH
-const packageJsonPath = path.join(rootDir, "package.json")
+const lockfilePath = path.join(rootDir, "pnpm-lock.yaml")
 
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
@@ -114,6 +114,225 @@ function parseWithParents(source, relPosix) {
 
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
+}
+
+function stripYamlQuotes(value) {
+  if (
+    (value.startsWith("'") && value.endsWith("'")) ||
+    (value.startsWith('"') && value.endsWith('"'))
+  ) {
+    return value.slice(1, -1)
+  }
+  return value
+}
+
+function parseWorkspacePackageGlobs(workspaceYamlContent) {
+  const patterns = []
+  let inPackages = false
+  for (const line of workspaceYamlContent.split(/\r?\n/)) {
+    if (/^[A-Za-z0-9_-]+:/.test(line)) {
+      inPackages = line.startsWith("packages:")
+      continue
+    }
+    if (!inPackages) {
+      continue
+    }
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue
+    }
+    if (trimmed.startsWith("-")) {
+      let item = trimmed.slice(1).trim()
+      if (!item.startsWith("'") && !item.startsWith('"')) {
+        const commentIdx = item.indexOf(" #")
+        if (commentIdx >= 0) {
+          item = item.slice(0, commentIdx).trim()
+        }
+      }
+      const unquoted = stripYamlQuotes(item).trim()
+      if (unquoted.length > 0) {
+        patterns.push(unquoted)
+      }
+    }
+  }
+  return patterns
+}
+
+function collectNestedPackageJsons(dir) {
+  if (!fs.existsSync(dir)) {
+    return []
+  }
+  const results = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    if (entry.name === "node_modules" || entry.name === ".git") {
+      continue
+    }
+    const subDir = path.join(dir, entry.name)
+    const pkgPath = path.join(subDir, "package.json")
+    if (fs.existsSync(pkgPath) && fs.statSync(pkgPath).isFile()) {
+      results.push(pkgPath)
+    }
+    results.push(...collectNestedPackageJsons(subDir))
+  }
+  return results
+}
+
+function expandWorkspacePattern(scanRootDir, pattern) {
+  const clean = pattern.replace(/\/+$/, "")
+  if (clean.endsWith("/**")) {
+    return collectNestedPackageJsons(path.join(scanRootDir, clean.slice(0, -3)))
+  }
+  if (clean.endsWith("/*")) {
+    const parentDir = path.join(scanRootDir, clean.slice(0, -2))
+    if (!fs.existsSync(parentDir)) {
+      return []
+    }
+    const matches = []
+    for (const entry of fs.readdirSync(parentDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) {
+        continue
+      }
+      const pkgPath = path.join(parentDir, entry.name, "package.json")
+      if (fs.existsSync(pkgPath) && fs.statSync(pkgPath).isFile()) {
+        matches.push(pkgPath)
+      }
+    }
+    return matches
+  }
+  const directPkg = path.join(scanRootDir, clean, "package.json")
+  return fs.existsSync(directPkg) && fs.statSync(directPkg).isFile()
+    ? [directPkg]
+    : []
+}
+
+export function discoverWorkspacePackageJsonPaths(scanRootDir = rootDir) {
+  const found = new Set()
+  const rootPkg = path.join(scanRootDir, "package.json")
+  if (fs.existsSync(rootPkg) && fs.statSync(rootPkg).isFile()) {
+    found.add(path.resolve(rootPkg))
+  }
+
+  const workspaceFile = path.join(scanRootDir, "pnpm-workspace.yaml")
+  const patterns = fs.existsSync(workspaceFile)
+    ? parseWorkspacePackageGlobs(fs.readFileSync(workspaceFile, "utf8"))
+    : ["packages/*", "apps/*"]
+
+  const excluded = new Set()
+  for (const pattern of patterns) {
+    if (pattern.startsWith("!")) {
+      for (const p of expandWorkspacePattern(scanRootDir, pattern.slice(1))) {
+        excluded.add(path.resolve(p))
+      }
+      continue
+    }
+    for (const p of expandWorkspacePattern(scanRootDir, pattern)) {
+      found.add(path.resolve(p))
+    }
+  }
+
+  return [...found]
+    .filter((p) => !excluded.has(p))
+    .sort((a, b) => a.localeCompare(b, "en"))
+}
+
+export function validateWorkspaceManifests(scanRootDir = rootDir) {
+  const errors = []
+  const pkgPaths = discoverWorkspacePackageJsonPaths(scanRootDir)
+  for (const pkgPath of pkgPaths) {
+    const relPkg = toPosixPath(path.relative(scanRootDir, pkgPath))
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"))
+    for (const section of [
+      "dependencies",
+      "devDependencies",
+      "peerDependencies",
+      "optionalDependencies",
+    ]) {
+      const deps = pkg[section] ?? {}
+      for (const [depName, depSpec] of Object.entries(deps)) {
+        if (isForbiddenSpecifier(depName)) {
+          errors.push(
+            `Forbidden dependency "${depName}" in ${relPkg} (${section})`,
+          )
+        }
+        if (typeof depSpec === "string") {
+          const trimmedSpec = depSpec.trim()
+          if (trimmedSpec.startsWith("npm:")) {
+            const aliasedTarget = trimmedSpec.slice("npm:".length)
+            if (isForbiddenSpecifier(aliasedTarget)) {
+              errors.push(
+                `Forbidden aliased dependency "${depName}" -> "${trimmedSpec}" in ${relPkg} (${section})`,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+  return errors
+}
+
+export function extractLockfileResolvedPackageKeys(lockfileContent) {
+  const keys = []
+  let section = ""
+  for (const line of lockfileContent.split(/\r?\n/)) {
+    if (/^[A-Za-z0-9_-]+:/.test(line)) {
+      section = line.slice(0, line.indexOf(":"))
+      continue
+    }
+    if (
+      (section !== "packages" && section !== "snapshots") ||
+      !/^ {2}\S/.test(line)
+    ) {
+      continue
+    }
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue
+    }
+    const match = /^(['"])(.+?)\1\s*:|^([^:\s]+)\s*:/.exec(trimmed)
+    const rawKey = match ? (match[2] ?? match[3]) : null
+    if (rawKey) {
+      keys.push({ section, rawKey })
+    }
+  }
+  return keys
+}
+
+export function validateLockfileForbiddenPackages(
+  targetLockfilePath = lockfilePath,
+) {
+  if (!fs.existsSync(targetLockfilePath)) {
+    return [`Missing pnpm-lock.yaml at ${targetLockfilePath}`]
+  }
+  const content = fs.readFileSync(targetLockfilePath, "utf8")
+  const entries = extractLockfileResolvedPackageKeys(content)
+  const errors = []
+  const seenKeys = new Set()
+
+  for (const { section, rawKey } of entries) {
+    if (seenKeys.has(rawKey)) {
+      continue
+    }
+    const candidate = rawKey.startsWith("/") ? rawKey.slice(1) : rawKey
+    const npmAliasIdx = candidate.indexOf("@npm:")
+    const aliasedTarget =
+      npmAliasIdx >= 0 ? candidate.slice(npmAliasIdx + "@npm:".length) : null
+
+    if (
+      isForbiddenSpecifier(candidate) ||
+      (aliasedTarget !== null && isForbiddenSpecifier(aliasedTarget))
+    ) {
+      seenKeys.add(rawKey)
+      errors.push(
+        `Forbidden resolved package "${rawKey}" in pnpm-lock.yaml (${section})`,
+      )
+    }
+  }
+
+  return errors
 }
 
 export function validateImportSpecifier(specifier, relPath) {
@@ -734,21 +953,8 @@ export function validateManifestDependencySync(
 function main() {
   const errors = []
 
-  const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"))
-  for (const section of [
-    "dependencies",
-    "devDependencies",
-    "peerDependencies",
-  ]) {
-    const deps = pkg[section] ?? {}
-    for (const depName of Object.keys(deps)) {
-      if (isForbiddenSpecifier(depName)) {
-        errors.push(
-          `Forbidden dependency "${depName}" in package.json (${section})`,
-        )
-      }
-    }
-  }
+  errors.push(...validateWorkspaceManifests(rootDir))
+  errors.push(...validateLockfileForbiddenPackages(lockfilePath))
 
   const stockBasenames = new Set(RESERVED_STOCK_FILENAMES)
   const stockUiNames = new Set()

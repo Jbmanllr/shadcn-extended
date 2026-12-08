@@ -13,6 +13,7 @@ import {
 } from "./lib/registry-scan.mjs"
 
 const CATEGORY_ORDER = ["lib", "hooks", "ui", "examples"]
+const DEFAULT_REGISTRY_HOMEPAGE = "https://github.com/Jbmanllr/shadcn-extended"
 
 export function discoverManifestPaths() {
   const manifestPaths = []
@@ -38,7 +39,17 @@ export function discoverManifestPaths() {
   return manifestPaths
 }
 
-export function assembleRegistryObject() {
+export function assembleRegistryObject(options = {}) {
+  const rawHomepage = options?.homepage
+  if (
+    rawHomepage !== undefined &&
+    (typeof rawHomepage !== "string" || rawHomepage.trim().length === 0)
+  ) {
+    throw new Error("Registry homepage must be a non-empty string.")
+  }
+  const homepage =
+    rawHomepage !== undefined ? rawHomepage.trim() : DEFAULT_REGISTRY_HOMEPAGE
+
   const manifestPaths = discoverManifestPaths()
   const items = []
   const seenNames = new Map()
@@ -61,7 +72,7 @@ export function assembleRegistryObject() {
   return {
     $schema: "https://ui.shadcn.com/schema/registry.json",
     name: "shadcn-extended",
-    homepage: "https://github.com/Jbmanllr/shadcn-extended",
+    homepage,
     items,
   }
 }
@@ -106,9 +117,10 @@ function rewriteItemRegistryDependencies(target, prefix) {
   return true
 }
 
-function rewriteBuiltOutput(outputDir, prefix) {
+export function rewriteBuiltOutput(outputDir, prefix) {
+  const itemsByName = new Map()
   if (!fs.existsSync(outputDir)) {
-    return
+    return itemsByName
   }
 
   const files = fs
@@ -131,7 +143,19 @@ function rewriteBuiltOutput(outputDir, prefix) {
     if (changed) {
       fs.writeFileSync(filePath, `${JSON.stringify(json, null, 2)}\n`, "utf8")
     }
+
+    if (
+      entry.name !== "registry.json" &&
+      json.$schema !== "https://ui.shadcn.com/schema/registry.json" &&
+      !Array.isArray(json.items) &&
+      typeof json.name === "string" &&
+      json.name.length > 0
+    ) {
+      itemsByName.set(json.name, json)
+    }
   }
+
+  return itemsByName
 }
 
 const UNSAFE_OUTPUT_MARKER_FILES = new Set([
@@ -221,6 +245,7 @@ export function parseBuildRegistryArgs(argv) {
   let syncOnly = false
   let noSync = false
   let outputDir = path.join(ROOT_DIR, "public", "r")
+  let homepage
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -241,12 +266,30 @@ export function parseBuildRegistryArgs(argv) {
         throw new Error("Flag --output requires a non-empty directory path.")
       }
       outputDir = path.resolve(ROOT_DIR, value)
+    } else if (arg === "--homepage") {
+      const next = argv[i + 1]
+      if (!next || next.startsWith("-")) {
+        throw new Error("Flag --homepage requires a URL argument.")
+      }
+      homepage = next
+      i += 1
+    } else if (arg.startsWith("--homepage=")) {
+      const value = arg.slice("--homepage=".length)
+      if (!value || value.startsWith("-")) {
+        throw new Error("Flag --homepage requires a non-empty URL.")
+      }
+      homepage = value
     } else {
       throw new Error(`Unknown build-registry flag: "${arg}"`)
     }
   }
 
-  return { syncOnly, noSync, outputDir }
+  return {
+    syncOnly,
+    noSync,
+    outputDir,
+    ...(homepage !== undefined ? { homepage } : {}),
+  }
 }
 
 export function runRegistryBuild({
@@ -318,14 +361,25 @@ export function runRegistryBuild({
 }
 
 function main() {
-  const { syncOnly, noSync, outputDir } = parseBuildRegistryArgs(
+  const { syncOnly, noSync, outputDir, homepage } = parseBuildRegistryArgs(
     process.argv.slice(2),
   )
   if (syncOnly && noSync) {
     throw new Error("Cannot combine --sync-only and --no-sync")
   }
+  if (homepage !== undefined && !noSync) {
+    throw new Error("Flag --homepage is only supported with --no-sync.")
+  }
 
-  const registryObj = assembleRegistryObject()
+  const envHomepage = noSync
+    ? process.env.REGISTRY_HOMEPAGE?.trim() || undefined
+    : undefined
+  const effectiveHomepage = homepage ?? envHomepage
+  const registryObj = assembleRegistryObject(
+    effectiveHomepage !== undefined
+      ? { homepage: effectiveHomepage }
+      : undefined,
+  )
   const serialized = serializeRegistry(registryObj)
 
   if (!noSync) {

@@ -5,10 +5,13 @@ import { describe, expect, it } from "vitest"
 
 import { withTempDir } from "../../setup/registry-test-helpers"
 import {
+  assembleRegistryObject,
   cleanStaleRegistryOutputs,
   parseBuildRegistryArgs,
+  rewriteBuiltOutput,
   rewriteDependency,
   runRegistryBuild,
+  serializeRegistry,
 } from "../../../scripts/build-registry.mjs"
 import {
   ROOT_DIR,
@@ -233,4 +236,165 @@ describe("build-registry CLI args and --no-sync mode", () => {
       expect(fs.existsSync(capturedThrowDir ?? "")).toBe(false)
     })
   })
+})
+
+describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
+  it("rewrites built output once and returns Map<string, BuiltRegistryItem> excluding registry.json", () => {
+    expect(
+      rewriteBuiltOutput("/tmp/does-not-exist-shadcn-r", "https://x.test/r"),
+    ).toEqual(new Map())
+
+    withTempDir("shadcn-extended-rewrite-map-", (tmpOut) => {
+      const alphaPath = path.join(tmpOut, "alpha.json")
+      const betaPath = path.join(tmpOut, "beta.json")
+      const indexPath = path.join(tmpOut, "registry.json")
+
+      fs.writeFileSync(
+        alphaPath,
+        JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
+          name: "alpha",
+          type: "registry:ui",
+          registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
+          files: [],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        betaPath,
+        JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
+          name: "beta",
+          type: "registry:lib",
+          registryDependencies: [],
+          files: [],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        indexPath,
+        JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry.json",
+          name: "shadcn-extended",
+          homepage: "https://docs.example.com",
+          items: [
+            {
+              name: "alpha",
+              registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
+            },
+          ],
+        }),
+        "utf8",
+      )
+
+      const itemMap = rewriteBuiltOutput(tmpOut, "https://docs.example.com/r")
+      expect(itemMap).toBeInstanceOf(Map)
+      expect([...itemMap.keys()].sort()).toEqual(["alpha", "beta"])
+      expect(itemMap.has("registry")).toBe(false)
+      expect(itemMap.get("alpha")?.registryDependencies).toEqual([
+        "dialog",
+        "https://docs.example.com/r/beta.json",
+      ])
+
+      const diskAlpha = JSON.parse(fs.readFileSync(alphaPath, "utf8"))
+      expect(diskAlpha.registryDependencies).toEqual([
+        "dialog",
+        "https://docs.example.com/r/beta.json",
+      ])
+      const diskIndex = JSON.parse(fs.readFileSync(indexPath, "utf8"))
+      expect(diskIndex.items[0].registryDependencies).toEqual([
+        "dialog",
+        "https://docs.example.com/r/beta.json",
+      ])
+    })
+  })
+
+  it("keeps zero-arg assembleRegistryObject byte-identical to default GitHub homepage while allowing custom homepage", () => {
+    const defaultRegistry = assembleRegistryObject()
+    expect(defaultRegistry.homepage).toBe(
+      "https://github.com/Jbmanllr/shadcn-extended",
+    )
+    expect(serializeRegistry(defaultRegistry)).toBe(
+      serializeRegistry(
+        assembleRegistryObject({
+          homepage: "https://github.com/Jbmanllr/shadcn-extended",
+        }),
+      ),
+    )
+
+    const checkedInRaw = fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")
+    expect(serializeRegistry(JSON.parse(checkedInRaw))).toBe(checkedInRaw)
+
+    const hostedRegistry = assembleRegistryObject({
+      homepage: "https://docs.shadcn-extended.dev",
+    })
+    expect(hostedRegistry.homepage).toBe("https://docs.shadcn-extended.dev")
+    expect(hostedRegistry.items).toEqual(defaultRegistry.items)
+  })
+
+  it(
+    "supports --homepage with --no-sync without modifying root registry.json and rejects --homepage without --no-sync",
+    { timeout: 30_000 },
+    () => {
+      expect(
+        parseBuildRegistryArgs([
+          "--no-sync",
+          "--homepage",
+          "https://docs.example.com",
+        ]),
+      ).toMatchObject({
+        noSync: true,
+        homepage: "https://docs.example.com",
+      })
+      expect(
+        parseBuildRegistryArgs([
+          "--no-sync",
+          "--homepage=https://docs.example.com",
+        ]),
+      ).toMatchObject({
+        noSync: true,
+        homepage: "https://docs.example.com",
+      })
+      expect(() => parseBuildRegistryArgs(["--homepage"])).toThrow(
+        /--homepage/i,
+      )
+      expect(() => parseBuildRegistryArgs(["--homepage="])).toThrow(
+        /--homepage/i,
+      )
+
+      const rejectSync = spawnSync(
+        process.execPath,
+        [
+          "scripts/build-registry.mjs",
+          "--sync-only",
+          "--homepage",
+          "https://docs.example.com",
+        ],
+        { cwd: ROOT_DIR, encoding: "utf8" },
+      )
+      expect(rejectSync.status).not.toBe(0)
+
+      withTempDir("shadcn-extended-no-sync-homepage-", (tmpOut) => {
+        const beforeContent = fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")
+        const result = spawnSync(
+          process.execPath,
+          [
+            "scripts/build-registry.mjs",
+            "--no-sync",
+            "--homepage",
+            "https://docs.example.com",
+            "--output",
+            tmpOut,
+          ],
+          { cwd: ROOT_DIR, encoding: "utf8" },
+        )
+        expect(result.status, result.stderr).toBe(0)
+        expect(fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")).toBe(beforeContent)
+        const builtIndex = JSON.parse(
+          fs.readFileSync(path.join(tmpOut, "registry.json"), "utf8"),
+        )
+        expect(builtIndex.homepage).toBe("https://docs.example.com")
+      })
+    },
+  )
 })

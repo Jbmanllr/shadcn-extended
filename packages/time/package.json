@@ -5,6 +5,9 @@
   "license": "MIT",
   "author": "Jean-Baptiste Manillier",
   "description": "Zero-dependency, pure TypeScript wall-time, time-range, formatting, and DST disambiguation engines for shadcn-extended.",
+  "engines": {
+    "node": ">=22.22.0"
+  },
   "sideEffects": false,
   "dependencies": {},
   "peerDependencies": {},

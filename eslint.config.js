@@ -10,6 +10,7 @@ export default defineConfig(
     ignores: [
       "dist/**",
       "packages/*/dist/**",
+      "apps/docs/**",
       "public/r/**",
       "coverage/**",
       "node_modules/**",

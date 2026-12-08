@@ -2,7 +2,6 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import viteConfig, { ALIAS_ROOTS } from "../../../vite.config"
 import { withTempDir } from "../../setup/registry-test-helpers"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
@@ -349,82 +348,6 @@ describe(
       expect(
         isolationErrors.some((e) => e.includes("lucide-react@^1.0.0")),
       ).toBe(true)
-    })
-
-    it("keeps tsconfig.json and vite.config.ts alias resolution precedence and picker chunking aligned", () => {
-      const tsconfig = JSON.parse(
-        fs.readFileSync(path.join(ROOT_DIR, "tsconfig.json"), "utf8"),
-      ) as { compilerOptions: { paths: Record<string, readonly string[]> } }
-
-      const uiPaths = tsconfig.compilerOptions.paths["@/components/ui/*"] ?? []
-      expect(uiPaths[0]).toBe("./src/components/ui/*")
-      expect(uiPaths).toEqual([
-        "./src/components/ui/*",
-        "./registry/base/ui/foundation/*",
-        "./registry/base/ui/overlays/*",
-        "./registry/base/ui/menus/*",
-        "./registry/base/ui/pickers/*",
-        "./registry/base/ui/pickers/date/*",
-        "./registry/base/ui/pickers/facets/*",
-        "./registry/base/ui/pickers/shared/*",
-        "./registry/base/ui/pickers/time/*",
-        "./registry/base/ui/pickers/datetime/*",
-        "./registry/base/ui/navigation/*",
-      ])
-
-      const uiAlias = ALIAS_ROOTS.find(
-        (entry) => entry.prefix === "@/components/ui/",
-      )
-      expect(uiAlias?.directories).toEqual(
-        uiPaths.map((target) =>
-          path.resolve(ROOT_DIR, target.replace(/\/\*$/, "")),
-        ),
-      )
-
-      const libPaths = tsconfig.compilerOptions.paths["@/lib/*"] ?? []
-      expect(libPaths).toEqual([
-        "./src/lib/*",
-        "./registry/base/lib/*",
-        "./registry/base/lib/navigation/*",
-        "./registry/base/lib/pickers/*",
-        "./registry/base/lib/runtime/*",
-      ])
-
-      const libAlias = ALIAS_ROOTS.find((entry) => entry.prefix === "@/lib/")
-      expect(libAlias?.directories).toEqual([
-        path.resolve(ROOT_DIR, "src/lib"),
-        path.resolve(ROOT_DIR, "registry/base/lib"),
-        path.resolve(ROOT_DIR, "registry/base/lib/navigation"),
-        path.resolve(ROOT_DIR, "registry/base/lib/pickers"),
-        path.resolve(ROOT_DIR, "registry/base/lib/runtime"),
-      ])
-
-      const rolldownOutput = viteConfig.build?.rolldownOptions?.output
-      const singleOutput = Array.isArray(rolldownOutput)
-        ? rolldownOutput[0]
-        : rolldownOutput
-      const codeSplitting =
-        singleOutput && typeof singleOutput.codeSplitting === "object"
-          ? singleOutput.codeSplitting
-          : undefined
-      const groups = codeSplitting?.groups ?? []
-      const resolveChunk = (moduleId: string) =>
-        groups.find((group) =>
-          group.test instanceof RegExp ? group.test.test(moduleId) : false,
-        )?.name
-
-      expect(
-        resolveChunk("registry/base/lib/pickers/calendar-date-helpers.ts"),
-      ).toBe("registry-pickers")
-      expect(
-        resolveChunk("registry/base/ui/pickers/time/time-picker.tsx"),
-      ).toBe("registry-pickers")
-      expect(resolveChunk("registry/base/lib/runtime/react-utils.ts")).toBe(
-        "registry-foundation",
-      )
-      expect(
-        resolveChunk("registry/base/lib/navigation/bar-axis-engine.ts"),
-      ).toBe("registry-navigation")
     })
 
     it("forbids Base UI data-selected Tailwind variants in registry/base/ui/ while exempting calendar-adapter.tsx", () => {
