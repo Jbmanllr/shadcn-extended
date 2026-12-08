@@ -17,15 +17,16 @@
     "build": "pnpm prepare-registry && react-router build",
     "preview": "wrangler dev",
     "typegen": "react-router typegen",
-    "typecheck": "react-router typegen && tsc --noEmit",
+    "typecheck": "pnpm prepare-registry && react-router typegen && tsc --noEmit",
     "lint": "eslint --cache .",
     "deslop": "deslop-please --allow .deslop-please.allow --lang ts --lang js",
     "format:check": "prettier --check --cache --ignore-path ../../.prettierignore --log-level warn .",
     "test:unit": "vitest run",
     "audit:build": "node scripts/audit-static-build.mjs",
     "test:e2e": "node ../../scripts/with-heavy-lock.mjs --check-chromium -- node scripts/run-wrangler-e2e.mjs",
+    "test:e2e:dev": "node ../../scripts/with-heavy-lock.mjs --check-chromium -- node scripts/run-dev-e2e.mjs",
     "check:t1": "pnpm format:check && pnpm lint && pnpm deslop && pnpm typecheck && pnpm sync:styles --check && pnpm --dir ../.. registry:check && pnpm --dir ../.. vitest run --project unit tests/unit/registry/registry-docs.test.ts tests/unit/registry/time-package-docs.test.ts && pnpm test:unit",
-    "check:t2": "pnpm build && pnpm audit:build && pnpm test:e2e"
+    "check:t2": "pnpm build && pnpm audit:build && pnpm test:e2e && pnpm test:e2e:dev"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

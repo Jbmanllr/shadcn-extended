@@ -67,8 +67,10 @@ import {
 } from "../../src/lib/source"
 import type { StorageLike } from "../../src/lib/style-preference"
 import DocsRoute, {
+  clientLoader as docsClientLoader,
   loader as docsLoader,
   meta as docsMeta,
+  serializeToc,
 } from "../../src/routes/docs"
 
 function createMemoryStorage(
@@ -1231,5 +1233,49 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(html).toContain('data-slot="ai-handoff-copy"')
     expect(html).toContain('data-slot="docs-component-badges"')
     expect(html).toContain("Responsive Dialog")
+  })
+
+  it("extracts plain text from ReactNode TOC headings and preloads MDX without calling serializePageTree in clientLoader", async () => {
+    const serialized = serializeToc([
+      {
+        title: [
+          "The ",
+          createElement("code", { key: "c1" }, "responsive"),
+          " Prop & ",
+          createElement("span", { key: "s1" }, [
+            createElement("code", { key: "c2" }, "Navbar"),
+          ]),
+        ],
+        url: "#responsive-prop",
+        depth: 3,
+      },
+    ])
+    expect(serialized).toEqual([
+      {
+        title: "The responsive Prop & Navbar",
+        url: "#responsive-prop",
+        depth: 3,
+      },
+    ])
+
+    const preload = vi.fn(async () => {})
+    const serializeTreeSpy = vi.spyOn(source, "serializePageTree")
+    vi.spyOn(source, "getPage").mockReturnValue({
+      data: { preload },
+    } as never)
+
+    const sentinel = { kind: "mdx", title: "Responsive Dialog" }
+    const serverLoader = vi.fn(async () => sentinel)
+
+    expect(docsClientLoader.hydrate).toBe(true)
+    const result = await docsClientLoader({
+      params: { "*": "components/responsive-dialog" },
+      serverLoader,
+    } as never)
+
+    expect(preload).toHaveBeenCalledTimes(1)
+    expect(serverLoader).toHaveBeenCalledTimes(1)
+    expect(serializeTreeSpy).not.toHaveBeenCalled()
+    expect(result).toBe(sentinel)
   })
 })

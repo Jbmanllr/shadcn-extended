@@ -168,9 +168,11 @@ async function main() {
     await waitForServerReady(baseUrl, wranglerState)
     console.log(`[wrangler-e2e] Serving static build at ${baseUrl}`)
     const extraArgs = process.argv.slice(2)
+    const testArgs =
+      extraArgs.length > 0 ? extraArgs : ["tests/browser/site-e2e.spec.ts"]
     const exitCode = await runCommand(
       vitestBin,
-      ["run", "--config", "vitest.e2e.config.ts", ...extraArgs],
+      ["run", "--config", "vitest.e2e.config.ts", ...testArgs],
       {
         cwd: DOCS_DIR,
         env: {

@@ -2,6 +2,10 @@ import { chromium, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
+  assertDocsLayoutGeometry,
+  assertFaviconServed,
+  assertNavbarGeometry,
+  assertRootCssTokens,
   createMonitoredPage,
   getE2eBaseUrl,
   getModShortcutKey,
@@ -550,6 +554,79 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         (msg) => !msg.includes("status of 404"),
       )
       expect(unexpectedConsoleErrors).toEqual([])
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("Journey 6 (Geometry, CSS tokens, favicon, and client-side nav): enforces :root --spacing/--text-sm, ShowcaseShell Navbar geometry, and Docs 3-column layout at 1280x900 and 390x844", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 1280, height: 900 },
+    })
+    try {
+      const { page } = session
+
+      for (const routePath of ["/", "/components"]) {
+        const res = await page.goto(`${baseUrl}${routePath}`, {
+          waitUntil: "networkidle",
+        })
+        expect(res?.status()).toBe(200)
+        await assertRootCssTokens(page, `wrangler desktop ${routePath}`)
+        await assertFaviconServed(page, baseUrl)
+        await assertNavbarGeometry(page, {
+          desktop: true,
+          label: `wrangler desktop ${routePath}`,
+        })
+      }
+
+      // Client-side navigation /components -> /docs/components/responsive-dialog
+      await page
+        .locator(
+          '[data-component-card="responsive-dialog"] a[href="/docs/components/responsive-dialog"]',
+        )
+        .click()
+      await page.waitForURL("**/docs/components/responsive-dialog")
+      await page.locator("#nd-page h1").waitFor({ state: "visible" })
+      await assertDocsLayoutGeometry(page, {
+        desktop: true,
+        label: "wrangler desktop client-nav /docs/components/responsive-dialog",
+      })
+
+      // Direct load on /docs/components/responsive-dialog at 1280x900
+      const docsDesktopRes = await page.goto(
+        `${baseUrl}/docs/components/responsive-dialog`,
+        { waitUntil: "networkidle" },
+      )
+      expect(docsDesktopRes?.status()).toBe(200)
+      await assertDocsLayoutGeometry(page, {
+        desktop: true,
+        label: "wrangler desktop direct /docs/components/responsive-dialog",
+      })
+
+      // Mobile 390x844 checks
+      await page.setViewportSize({ width: 390, height: 844 })
+      for (const routePath of ["/", "/components", "/playgrounds"]) {
+        const res = await page.goto(`${baseUrl}${routePath}`, {
+          waitUntil: "networkidle",
+        })
+        expect(res?.status()).toBe(200)
+        await assertNavbarGeometry(page, {
+          desktop: false,
+          label: `wrangler mobile ${routePath}`,
+        })
+      }
+
+      const docsMobileRes = await page.goto(
+        `${baseUrl}/docs/components/responsive-dialog`,
+        { waitUntil: "networkidle" },
+      )
+      expect(docsMobileRes?.status()).toBe(200)
+      await assertDocsLayoutGeometry(page, {
+        desktop: false,
+        label: "wrangler mobile /docs/components/responsive-dialog",
+      })
+
+      session.assertZeroErrors("Wrangler geometry & client-side navigation")
     } finally {
       await session.close()
     }

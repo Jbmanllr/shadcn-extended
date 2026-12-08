@@ -17,7 +17,12 @@ import {
   FlaskConicalIcon,
   PanelLeftIcon,
 } from "lucide-react"
-import { type CSSProperties, useMemo } from "react"
+import {
+  type CSSProperties,
+  isValidElement,
+  type ReactNode,
+  useMemo,
+} from "react"
 import { data, Link } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
@@ -97,15 +102,27 @@ interface DocsLoaderData {
   readonly tree: Awaited<ReturnType<typeof source.serializePageTree>>
 }
 
-function serializeToc(
+export function extractTocText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node)
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractTocText).join("")
+  }
+  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
+    return extractTocText(node.props.children)
+  }
+  return ""
+}
+
+export function serializeToc(
   toc: readonly TOCItemType[] | undefined,
 ): SerializableTocItem[] {
   if (!toc || toc.length === 0) {
     return []
   }
   return toc.map((item) => ({
-    title:
-      typeof item.title === "string" ? item.title : String(item.title ?? ""),
+    title: extractTocText(item.title),
     url: item.url,
     depth: item.depth,
   }))
@@ -252,12 +269,11 @@ export async function clientLoader({
   serverLoader,
 }: Route.ClientLoaderArgs) {
   const slugs = parseDocsSlugs(params["*"])
-  const resolved = await resolveDocsData(slugs)
-  if (resolved) {
-    return resolved
-  }
-  return serverLoader()
+  const page = source.getPage(slugs) as DocsPageRecord | undefined
+  await page?.data.preload()
+  return await serverLoader()
 }
+clientLoader.hydrate = true as const
 
 export function meta({ loaderData }: Route.MetaArgs) {
   if (!loaderData) {
@@ -375,7 +391,7 @@ function DocsBreadcrumbBar({
     .map((entry, idx, arr) => {
       const isLast = idx === arr.length - 1
       return {
-        key: entry.pathname,
+        key: `${entry.pathname}:${entry.name}`,
         label: entry.name,
         ...(isLast
           ? { current: true }
@@ -540,7 +556,7 @@ const DOCS_LAYOUT_GRID_STYLE: CSSProperties = {
   gridTemplate: `"header header header header header"
 "sidebar sidebar toc-popover toc toc"
 "sidebar sidebar tabs toc toc"
-"sidebar sidebar main toc toc" 1fr / minmax(min-content, 1fr) var(--fd-sidebar-col) minmax(0, calc(var(--fd-layout-width,97rem) - var(--fd-sidebar-width) - var(--fd-toc-width))) var(--fd-toc-width) minmax(min-content, 1fr)`,
+"sidebar sidebar main toc toc" 1fr / minmax(0, 1fr) var(--fd-sidebar-col) minmax(0, calc(var(--fd-layout-width,97rem) - var(--fd-sidebar-width) - var(--fd-toc-width))) var(--fd-toc-width) minmax(0, 1fr)`,
   ["--fd-banner-height" as string]: "52px",
 }
 
@@ -609,8 +625,7 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
         header: DocsTopBar,
       }}
       containerProps={{
-        className:
-          "[--fd-header-height:0px] xl:layout:[--fd-toc-width:224px] [--fd-toc-width:224px]",
+        className: "[--fd-header-height:0px] xl:layout:[--fd-toc-width:224px]",
         style: DOCS_LAYOUT_GRID_STYLE,
       }}
     >
