@@ -1,0 +1,325 @@
+---
+title: Responsive Dropdown Menu
+description: 3-way responsive dropdown menu adapting across DropdownMenu, Action Sheet Drawer, and Action Sheet Sheet by Breakpoint.
+component: responsive-dropdown-menu
+related:
+  - responsive-context-menu
+  - responsive-menubar
+  - responsive-select
+---
+
+<ComponentPreview name="responsive-dropdown-menu-demo" />
+
+## When to use
+
+### Use when
+
+- You need a button-triggered action menu (**DropdownMenu** **Native Surface**) on desktop that automatically transforms into a touch-friendly **Action Sheet** inside a **Drawer** or **Sheet** on smaller **Breakpoints**.
+- You want full 15-part drop-in `DropdownMenu` parity (items, checkboxes, radio groups, nested submenus, shortcuts) plus opt-in **Action Sheet** header/title/footer/close chrome.
+- You want nested submenus to stack natively on **Drawer** and drill down inside a single **Sheet** portal with zero `motion/react` dependency.
+
+### Avoid when
+
+- The menu opens from right-clicking a surface rather than clicking a button—use `ResponsiveContextMenu`.
+- You need a multi-menu top application bar—use `ResponsiveMenubar`.
+- You are picking a single or multiple form value with search/staging—use `ResponsiveSelect` or `ResponsiveCombobox`.
+
+## Installation
+
+<InstallTabs name="responsive-dropdown-menu" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`dropdown-menu`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+
+Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and nested **Drawer** transitions:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+Runnable demo:
+
+```bash
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dropdown-menu-demo
+```
+
+## Usage
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveDropdownMenu,
+  ResponsiveDropdownMenuCheckboxItem,
+  ResponsiveDropdownMenuClose,
+  ResponsiveDropdownMenuContent,
+  ResponsiveDropdownMenuFooter,
+  ResponsiveDropdownMenuGroup,
+  ResponsiveDropdownMenuHeader,
+  ResponsiveDropdownMenuItem,
+  ResponsiveDropdownMenuLabel,
+  ResponsiveDropdownMenuSeparator,
+  ResponsiveDropdownMenuShortcut,
+  ResponsiveDropdownMenuSub,
+  ResponsiveDropdownMenuSubContent,
+  ResponsiveDropdownMenuSubTrigger,
+  ResponsiveDropdownMenuTitle,
+  ResponsiveDropdownMenuTrigger,
+} from "@/components/ui/responsive-dropdown-menu"
+
+export function Example() {
+  return (
+    <ResponsiveDropdownMenu
+      responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+    >
+      <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+        Actions
+      </ResponsiveDropdownMenuTrigger>
+      <ResponsiveDropdownMenuContent align="start" sideOffset={6}>
+        <ResponsiveDropdownMenuHeader>
+          <ResponsiveDropdownMenuTitle>
+            Document Actions
+          </ResponsiveDropdownMenuTitle>
+        </ResponsiveDropdownMenuHeader>
+        <ResponsiveDropdownMenuGroup>
+          <ResponsiveDropdownMenuLabel>Document</ResponsiveDropdownMenuLabel>
+          <ResponsiveDropdownMenuItem>
+            Rename
+            <ResponsiveDropdownMenuShortcut>⌘R</ResponsiveDropdownMenuShortcut>
+          </ResponsiveDropdownMenuItem>
+          <ResponsiveDropdownMenuSub>
+            <ResponsiveDropdownMenuSubTrigger>
+              Share
+            </ResponsiveDropdownMenuSubTrigger>
+            <ResponsiveDropdownMenuSubContent>
+              <ResponsiveDropdownMenuItem>Copy link</ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuSubContent>
+          </ResponsiveDropdownMenuSub>
+        </ResponsiveDropdownMenuGroup>
+        <ResponsiveDropdownMenuSeparator />
+        <ResponsiveDropdownMenuCheckboxItem defaultChecked>
+          Status bar
+        </ResponsiveDropdownMenuCheckboxItem>
+        <ResponsiveDropdownMenuSeparator />
+        <ResponsiveDropdownMenuItem variant="destructive">
+          Delete
+        </ResponsiveDropdownMenuItem>
+        <ResponsiveDropdownMenuFooter>
+          <ResponsiveDropdownMenuClose render={<Button variant="outline" />}>
+            Cancel
+          </ResponsiveDropdownMenuClose>
+        </ResponsiveDropdownMenuFooter>
+      </ResponsiveDropdownMenuContent>
+    </ResponsiveDropdownMenu>
+  )
+}
+```
+
+## Composition
+
+```text
+ResponsiveDropdownMenu
+├── ResponsiveDropdownMenuTrigger
+└── ResponsiveDropdownMenuContent
+    ├── ResponsiveDropdownMenuHeader (adapted Action Sheet only)
+    │   ├── ResponsiveDropdownMenuTitle
+    │   └── ResponsiveDropdownMenuDescription
+    ├── ResponsiveDropdownMenuGroup
+    │   ├── ResponsiveDropdownMenuLabel
+    │   ├── ResponsiveDropdownMenuItem (+ ResponsiveDropdownMenuShortcut)
+    │   ├── ResponsiveDropdownMenuCheckboxItem
+    │   ├── ResponsiveDropdownMenuRadioGroup
+    │   │   └── ResponsiveDropdownMenuRadioItem
+    │   └── ResponsiveDropdownMenuSub
+    │       ├── ResponsiveDropdownMenuSubTrigger
+    │       └── ResponsiveDropdownMenuSubContent
+    ├── ResponsiveDropdownMenuSeparator
+    └── ResponsiveDropdownMenuFooter (adapted Action Sheet only)
+        └── ResponsiveDropdownMenuClose
+```
+
+## Examples
+
+### Detached Handle Across Multiple Action Triggers
+
+Share one `<ResponsiveDropdownMenu>` with `createResponsiveOverlayHandle<Payload>()` across table row buttons while keeping `"dropdown"` positioning anchored to the active trigger.
+
+```tsx
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveDropdownMenu,
+  ResponsiveDropdownMenuClose,
+  ResponsiveDropdownMenuContent,
+  ResponsiveDropdownMenuFooter,
+  ResponsiveDropdownMenuHeader,
+  ResponsiveDropdownMenuItem,
+  ResponsiveDropdownMenuTitle,
+  ResponsiveDropdownMenuTrigger,
+} from "@/components/ui/responsive-dropdown-menu"
+import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+
+interface RowPayload {
+  readonly id: string
+  readonly title: string
+}
+
+export function DetachedDropdownRowMenu() {
+  const [menuHandle] = useState(() =>
+    createResponsiveOverlayHandle<RowPayload>(),
+  )
+
+  return (
+    <>
+      <div className="flex gap-2">
+        <ResponsiveDropdownMenuTrigger
+          handle={menuHandle}
+          id="row-alpha"
+          payload={{ id: "alpha", title: "Alpha Spec" }}
+          render={<Button variant="outline" size="sm" />}
+        >
+          Alpha Spec
+        </ResponsiveDropdownMenuTrigger>
+        <ResponsiveDropdownMenuTrigger
+          handle={menuHandle}
+          id="row-beta"
+          payload={{ id: "beta", title: "Beta Spec" }}
+          render={<Button variant="outline" size="sm" />}
+        >
+          Beta Spec
+        </ResponsiveDropdownMenuTrigger>
+      </div>
+
+      <ResponsiveDropdownMenu
+        handle={menuHandle}
+        responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+      >
+        {({ payload }) => (
+          <ResponsiveDropdownMenuContent align="start">
+            <ResponsiveDropdownMenuHeader>
+              <ResponsiveDropdownMenuTitle>
+                {payload?.title ?? "Row Actions"}
+              </ResponsiveDropdownMenuTitle>
+            </ResponsiveDropdownMenuHeader>
+            <ResponsiveDropdownMenuItem>Duplicate</ResponsiveDropdownMenuItem>
+            <ResponsiveDropdownMenuItem variant="destructive">
+              Archive
+            </ResponsiveDropdownMenuItem>
+            <ResponsiveDropdownMenuFooter>
+              <ResponsiveDropdownMenuClose
+                render={<Button variant="outline" />}
+              >
+                Cancel
+              </ResponsiveDropdownMenuClose>
+            </ResponsiveDropdownMenuFooter>
+          </ResponsiveDropdownMenuContent>
+        )}
+      </ResponsiveDropdownMenu>
+    </>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
+
+`responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"dropdown" | "drawer" | "sheet"`:
+
+- **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
+- **Shorthand (e.g. `responsive="md"`)**: renders an **Action Sheet** inside the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"dropdown"` **Native Surface** at `md` and above.
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit `edge` resets to that **Surface**'s configured default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
+
+### Surface, Edge Direction & Action Sheet Behavior
+
+- **Decoupled Action Sheet layer**: adapted **Drawer** and **Sheet** **Surfaces** never mount `@base-ui/react/menu` parts (which throw outside `<Menu.Root>`). Instead, they render touch-friendly **Action Sheet** rows (`min-h-11` / `44px` hit areas), semantic hover/destructive styling, `role="menu"` / `"menuitem"` / `"menuitemcheckbox"` / `"menuitemradio"`, and `ArrowUp` / `ArrowDown` / `Home` / `End` keyboard movement alongside `Tab`.
+- **`closeOnClick` parity**: matches Base UI `Menu` across all 3 **Surfaces** — `Item` defaults to `true` (dismissing the full overlay stack and returning focus to the root trigger), while `CheckboxItem` and `RadioItem` default to `false` (honoring explicit overrides).
+- **Surface-native nested `Sub` navigation (zero `motion/react`)**:
+  - **Drawer**: opens a React-tree-nested host `Drawer` inheriting the parent's **Edge Direction** with native Base UI stacking (`--nested-drawers`, `--stack-scale`) and a `44px` Back header.
+  - **Sheet**: drills down inside the single `SheetContent` portal via `DrilldownProvider` (`responsive-drilldown`) (zero stacked backdrops), keeping inactive parent panels `hidden` so checkbox/radio state persists, intercepting `Escape` / `close-watcher` via `details.cancel()` to pop one level at a time, animating subtly via CSS `@starting-style` (`motion-reduce:transition-none`), and returning focus to the originating `SubTrigger` on Back.
+  - **Live Breakpoint resize**: resets open `Sub` levels cleanly while keeping the root overlay open.
+- **Shortcuts, Touch Sizing & Input Capability**: `ResponsiveDropdownMenuShortcut` hides via pure CSS `@media (any-hover: none)` (`[@media(any-hover:none)]:hidden`) on `"dropdown"` and **Sheet** (preserving shortcuts on hybrid devices like iPad + Magic Keyboard per ADR-0003) and renders `null` on **Drawer**. On `"dropdown"` **Native Surface**, interactive items (`Item`, `CheckboxItem`, `RadioItem`, `SubTrigger`) apply pure-CSS `pointer-coarse:min-h-11` (`44px`) touch targets with zero `use-input-capability` runtime dependency, and `DropdownMenuContent` / `DropdownMenuSubContent` honor `prefers-reduced-motion` via `motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none`.
+- **Accessible naming**: sets default `aria-label="Menu"` on adapted **Drawer**/**Sheet** content when neither `aria-label` nor `aria-labelledby` is provided, automatically superseded whenever `ResponsiveDropdownMenuTitle` mounts.
+- **Positioning, modal & detached handle**: positioning props (`align`, `alignOffset`, `side`, `sideOffset`) apply strictly on `"dropdown"`; `modal` defaults to `true` (narrowing `"trap-focus"` to `true` on `"dropdown"`); detached `createResponsiveOverlayHandle<Payload>()` guards anchored `"dropdown"` calls identically to `ResponsivePopover`.
+- **Mobile Drawer hygiene & host boundaries**: when resolved to `"drawer"`, `ResponsiveDropdownMenu` unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with a scrollable inner flex shell (`min-h-0 flex-1`) and CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). Wraps `@/components/ui/dropdown-menu`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched. `ResponsiveDropdownMenuPortal` delegates to `DropdownMenuPortal` on `"dropdown"` and renders a fragment on **Drawer** and **Sheet**. **Sheet** stamps `data-non-modal=""` when `modal !== true` (ADR-0015), and **Drawer** `snapPoints` are guarded strictly to vertical **Edge Directions**.
+
+## API Reference
+
+### `ResponsiveDropdownMenu`
+
+Root controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `modal`, `handle`, `triggerId`, `defaultTriggerId`, `loopFocus`, `highlightItemOnHover`, `orientation`, `disabled`, `closeParentOnEsc`, `onItemHighlighted`, `drawerProps`, and `sheetProps`.
+
+<auto-type-table
+  path="registry/base/ui/menus/responsive-dropdown-menu.tsx"
+  name="ResponsiveDropdownMenuProps"
+/>
+
+### `ResponsiveDropdownMenuTrigger`
+
+Preserves Base UI `render`, `nativeButton`, hover props (`openOnHover`, `delay`, `closeDelay` on `"dropdown"`), and detached `handle` / `id` / `payload`.
+
+<auto-type-table
+  path="registry/base/ui/menus/responsive-dropdown-menu.tsx"
+  name="ResponsiveDropdownMenuTriggerProps"
+/>
+
+### `ResponsiveDropdownMenuContent`
+
+Applies positioning props (`align`, `alignOffset`, `side`, `sideOffset`) strictly on `"dropdown"` and `showCloseButton` / `closeIcon` on adapted **Drawer** and **Sheet** **Surfaces**.
+
+<auto-type-table
+  path="registry/base/ui/menus/responsive-dropdown-menu.tsx"
+  name="ResponsiveDropdownMenuContentProps"
+/>
+
+### Menu & Action Sheet Parts
+
+| Part                                                      | Role                           | Notes                                                                                             |
+| --------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `ResponsiveDropdownMenuPortal`                            | Native menu portal             | Delegates to `DropdownMenuPortal` on `"dropdown"`; fragment on **Drawer** / **Sheet**.            |
+| `ResponsiveDropdownMenuGroup` / `Label`                   | Section grouping               | Semantic menu group and label across all 3 **Surfaces**.                                          |
+| `ResponsiveDropdownMenuItem`                              | Menu action item               | Preserves `render`, `variant="default" \| "destructive"`, `inset`, `disabled`, `closeOnClick`.    |
+| `ResponsiveDropdownMenuCheckboxItem`                      | Toggleable item                | Cancelable `onCheckedChange` `ChangeEventDetails` across all **Surfaces**.                        |
+| `ResponsiveDropdownMenuRadioGroup` / `RadioItem`          | Single-select radio items      | Widened `Object.is` values, `render`, and cancelable `onValueChange` `ChangeEventDetails`.        |
+| `ResponsiveDropdownMenuSeparator` / `Shortcut`            | Divider & shortcut hint        | `orientation` and `render`; shortcut hides on `any-hover: none` and returns `null` on **Drawer**. |
+| `ResponsiveDropdownMenuSub` / `SubTrigger` / `SubContent` | Nested submenus                | Cancelable `onOpenChange`, `OffsetFunction` offsets, and `render`.                                |
+| `ResponsiveDropdownMenuHeader` / `Title` / `Description`  | Opt-in **Action Sheet** chrome | Render `null` on `"dropdown"` (keeping native `role="menu"` ARIA-valid).                          |
+| `ResponsiveDropdownMenuFooter` / `Close`                  | Opt-in **Action Sheet** footer | Render `null` on `"dropdown"`; `Close` delegates to host `DrawerClose` / `SheetClose`.            |
+
+## Data Attributes
+
+| Attribute                      | Target                          | Values                                     | Description                                                                                |
+| ------------------------------ | ------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `data-surface`                 | Trigger, Content, parts         | `"dropdown" \| "drawer" \| "sheet"`        | Active resolved **Surface**.                                                               |
+| `data-edge`                    | Adapted Trigger, Content, parts | `"bottom" \| "top" \| "left" \| "right"`   | Resolved **Edge Direction** on **Drawer** and **Sheet**.                                   |
+| `data-non-modal`               | Content (**Sheet**)             | `""`                                       | Stamped whenever `modal !== true` on **Sheet** so manifest CSS hides stock `SheetOverlay`. |
+| `data-popup-open`              | Trigger, SubTrigger             | `""`                                       | Present while the menu or submenu is open.                                                 |
+| `data-disabled` / `data-inset` | Items, SubTrigger               | `""`                                       | Present when disabled or inset-indented.                                                   |
+| `data-slot`                    | SubTrigger, host parts          | `"action-sheet-sub-trigger"` or host token | Component slot markers paired with host `dropdown-menu-*` tokens.                          |
+
+## Keyboard Interactions
+
+| Key                        | Interaction                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space`          | Opens `ResponsiveDropdownMenuTrigger` or activates the focused item / checkbox / radio / submenu. |
+| `ArrowDown` / `ArrowUp`    | Moves focus across enabled menu items on `"dropdown"` and adapted **Action Sheet** **Surfaces**.  |
+| `ArrowRight` / `ArrowLeft` | Enters or exits nested `ResponsiveDropdownMenuSub` submenus.                                      |
+| `Home` / `End`             | Moves focus to the first or last enabled menu item.                                               |
+| `Escape`                   | Pops one submenu level inside **Sheet** drill-down (`details.cancel()`) or closes the menu.       |
+
+## Accessibility, Motion & RTL
+
+- **ARIA validity**: opt-in **Action Sheet** chrome (`Header`, `Title`, `Description`, `Footer`, `Close`) renders `null` on `"dropdown"` so native `role="menu"` stays valid, while adapted **Drawer**/**Sheet** dialogs always receive an accessible name (`ResponsiveDropdownMenuTitle` or default `aria-label="Menu"`).
+- **Motion & RTL**: honors `prefers-reduced-motion` across `"dropdown"`, **Drawer**, and **Sheet** drill-down `@starting-style` transitions, and flips submenu/close indicators cleanly under `dir="rtl"`.
+
+## Related
+
+<RelatedComponents />
