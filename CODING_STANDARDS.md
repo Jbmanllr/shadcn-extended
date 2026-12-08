@@ -17,11 +17,12 @@ Judgement-based review criteria for `code-review`. Mechanical checks belong in E
 - Emit at most one `aria-live` announcement per state transition — never pair `actions.announce(...)` with a duplicate `<p role="status">` live region for the same event.
 - Pass **post-transition** state (not a stale pre-update closure) to boundary callbacks such as `onSelectionLimit`, commit, and reset handlers.
 
-## 4. Custom `render` parity & WCAG accessible naming
+## 4. Custom `render` parity, WCAG naming & contrast
 
 - Support both element and function forms of Base UI's `render` prop with full parity: preserve `ref`, merged `...props`, semantic attributes (`href`, ARIA), and `data-*-part` attributes.
 - When a `Title` part supports function-form `render={(props) => <h4 {...props} id="..." />}`, sync the mounted DOM element's `id` so `aria-labelledby` stays wired; scope DOM-sync state (for example `mountedIdState`) to `(render, fallbackId)` and never feed the derived mounted DOM `id` back into the native rendered `id` prop (prevents sticky feedback loops when `render` changes or is removed).
 - Ensure interactive `render` elements with visible text include that text inside their `aria-label` (WCAG 2.5.3 `label-content-name-mismatch`).
+- Verify WCAG AA text contrast (≥ 4.5:1) on tinted or elevated surfaces (`bg-muted`, `bg-sidebar`, `bg-secondary`, segmented tracks/pills) in both light and dark modes — pair tinted surfaces with higher-contrast foreground alphas (for example `text-foreground/75`, `text-sidebar-foreground/80`) rather than `text-muted-foreground` when contrast drops below AA.
 
 ## 5. CSS custom-property cascade gating, safe-area deduplication & `pre-release` discipline
 

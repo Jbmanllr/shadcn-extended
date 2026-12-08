@@ -1,18 +1,109 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Skip check:t1 when pushing only remote branch/tag deletions (zero local OID).
+# Clear git hook repository overrides (e.g. absolute GIT_DIR in worktrees) BEFORE
+# any git inspection or child process so commands resolve the active worktree cleanly.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
+
+remote_name="${1:-origin}"
+docs_affecting_pattern='^(apps/docs/|docs/.*\.mdx$|registry/|scripts/|packages/time/|src/components/ui/|src/lib/|src/hooks/use-mobile\.ts$|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|\.prettierrc$|\.prettierignore$)'
+
+resolve_base_ref() {
+  local candidate
+  for candidate in \
+    "refs/remotes/${remote_name}/main^{commit}" \
+    "refs/remotes/origin/main^{commit}" \
+    "refs/heads/main^{commit}"; do
+    if git rev-parse --verify --quiet "$candidate" </dev/null >/dev/null 2>&1; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+run_docs_t1=false
+docs_reason=""
+
+inspect_ref_for_docs() {
+  local local_oid="$1"
+  local remote_ref="${2:-}"
+  local remote_oid="${3:-}"
+
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    run_docs_t1=true
+    docs_reason="push to main"
+    return 0
+  fi
+
+  if ! git cat-file -e "${local_oid}^{commit}" </dev/null 2>/dev/null; then
+    run_docs_t1=true
+    docs_reason="unresolvable local commit"
+    return 0
+  fi
+
+  local diff_range=""
+  local base_ref=""
+  local merge_base=""
+
+  if [ -n "$remote_oid" ] && [[ ! "$remote_oid" =~ ^0+$ ]]; then
+    if ! git cat-file -e "${remote_oid}^{commit}" </dev/null 2>/dev/null; then
+      run_docs_t1=true
+      docs_reason="unresolvable remote commit"
+      return 0
+    fi
+    if git merge-base --is-ancestor "${remote_oid}^{commit}" "${local_oid}^{commit}" </dev/null 2>/dev/null; then
+      diff_range="${remote_oid}^{commit}..${local_oid}^{commit}"
+    else
+      if ! base_ref="$(resolve_base_ref)" || ! merge_base="$(git merge-base "$base_ref" "${local_oid}^{commit}" </dev/null 2>/dev/null)"; then
+        run_docs_t1=true
+        docs_reason="unable to resolve merge-base for non-fast-forward push"
+        return 0
+      fi
+      diff_range="${merge_base}..${local_oid}^{commit}"
+    fi
+  else
+    if ! base_ref="$(resolve_base_ref)" || ! merge_base="$(git merge-base "$base_ref" "${local_oid}^{commit}" </dev/null 2>/dev/null)"; then
+      run_docs_t1=true
+      docs_reason="unable to resolve merge-base for new ref"
+      return 0
+    fi
+    diff_range="${merge_base}..${local_oid}^{commit}"
+  fi
+
+  local changed_files=""
+  if ! changed_files="$(git diff --name-only "$diff_range" </dev/null 2>/dev/null)"; then
+    run_docs_t1=true
+    docs_reason="git diff failed"
+    return 0
+  fi
+
+  local changed_path=""
+  while IFS= read -r changed_path; do
+    if [[ -n "$changed_path" && "$changed_path" =~ $docs_affecting_pattern ]]; then
+      run_docs_t1=true
+      docs_reason="docs-affecting change (${changed_path})"
+      return 0
+    fi
+  done <<< "$changed_files"
+}
+
+# Inspect stdin ref updates: skip gates on deletion-only pushes, and enable
+# pnpm docs:check:t1 on pushes to main or diffs touching docs-affecting paths.
 if [ ! -t 0 ]; then
   has_push_ref=false
   saw_any_ref=false
-  while read -r _local_ref local_oid _remote_ref _remote_oid; do
+  while read -r _local_ref local_oid remote_ref remote_oid || [ -n "${local_oid:-}" ]; do
     if [ -z "${local_oid:-}" ]; then
       continue
     fi
     saw_any_ref=true
-    if [[ ! "$local_oid" =~ ^0+$ ]]; then
-      has_push_ref=true
-      break
+    if [[ "$local_oid" =~ ^0+$ ]]; then
+      continue
+    fi
+    has_push_ref=true
+    if [ "$run_docs_t1" = false ]; then
+      inspect_ref_for_docs "$local_oid" "${remote_ref:-}" "${remote_oid:-}"
     fi
   done
 
@@ -20,11 +111,21 @@ if [ ! -t 0 ]; then
     echo "[pre-push] Remote ref deletion only; skipping pnpm check:t1."
     exit 0
   fi
+
+  if [ "$saw_any_ref" = false ]; then
+    run_docs_t1=true
+    docs_reason="no push ref metadata on stdin"
+  fi
+else
+  run_docs_t1=true
+  docs_reason="interactive stdin without ref metadata"
 fi
 
-# Clear git hook repository overrides (e.g. absolute GIT_DIR in worktrees) so
-# child commands and temp-repo tests never target or mutate the host repository.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
-
 echo "[pre-push] Running fast local gate (pnpm check:t1)..."
+if [ "$run_docs_t1" = true ]; then
+  pnpm check:t1
+  echo "[pre-push] Running docs fast gate (pnpm docs:check:t1; reason: ${docs_reason})..."
+  exec pnpm docs:check:t1
+fi
+
 exec pnpm check:t1

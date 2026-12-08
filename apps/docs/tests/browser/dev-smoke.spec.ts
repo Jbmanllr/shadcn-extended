@@ -99,6 +99,41 @@ describe("Live react-router dev regression suite", () => {
             label: `dev desktop ${routePath}`,
           })
         }
+
+        await runAxeAudit(page, { label: `dev desktop ${routePath}` })
+
+        if (routePath === "/") {
+          await page.locator('[data-theme-option="dark"]').click()
+          await expect
+            .poll(async () =>
+              page.evaluate(() =>
+                document.documentElement.classList.contains("dark"),
+              ),
+            )
+            .toBe(true)
+          await runAxeAudit(page, { label: "dev desktop / (dark)" })
+          await page.locator('[data-theme-option="light"]').click()
+          await expect
+            .poll(async () =>
+              page.evaluate(() =>
+                document.documentElement.classList.contains("dark"),
+              ),
+            )
+            .toBe(false)
+        }
+
+        if (routePath === "/playgrounds/faceted-filter") {
+          const smRadius = await page
+            .locator('[data-slot="button"].cn-button-size-sm')
+            .first()
+            .evaluate((el) =>
+              Number.parseFloat(getComputedStyle(el).borderTopLeftRadius),
+            )
+          expect(
+            smRadius,
+            "dev desktop /playgrounds/faceted-filter small button border-radius must stay > 0 under default style",
+          ).toBeGreaterThan(0)
+        }
       }
 
       // 2. Real client-side navigation: /components -> /docs/components/responsive-dialog
@@ -149,6 +184,27 @@ describe("Live react-router dev regression suite", () => {
           label: `dev desktop /docs/components/responsive-dialog (${variant})`,
         })
       }
+
+      // 2c. Dark-mode axe-core audit on docs layout (sidebar + Shiki + badges)
+      await page.locator('[data-theme-option="dark"]').click()
+      await expect
+        .poll(async () =>
+          page.evaluate(() =>
+            document.documentElement.classList.contains("dark"),
+          ),
+        )
+        .toBe(true)
+      await runAxeAudit(page, {
+        label: "dev desktop /docs/components/responsive-dialog (dark)",
+      })
+      await page.locator('[data-theme-option="light"]').click()
+      await expect
+        .poll(async () =>
+          page.evaluate(() =>
+            document.documentElement.classList.contains("dark"),
+          ),
+        )
+        .toBe(false)
 
       // 3. Mobile 390x844 geometry checks
       await page.setViewportSize({ width: 390, height: 844 })

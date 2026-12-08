@@ -39,6 +39,7 @@ import {
 } from "../lib/preview-protocol"
 import { buildPageMeta } from "../lib/seo"
 import {
+  applyDocsScopeToDocument,
   DEFAULT_STYLE,
   normalizeStyleName,
   normalizeThemePreference,
@@ -391,7 +392,7 @@ export default function PreviewDemoRoute() {
       return
     }
     const root = document.documentElement
-    root.setAttribute("data-docs-scope", "root")
+    applyDocsScopeToDocument("/preview")
     root.setAttribute("dir", runtime.dir)
 
     root.classList.remove("light", "dark")

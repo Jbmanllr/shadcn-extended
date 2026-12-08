@@ -1,3 +1,5 @@
+/* Referenced via @reference by style-{nova..mira}.css; `@theme inline` compiles utility tokens without emitting runtime custom properties. */
+/* Mirror any var(--*) runtime tokens (such as --radius-sm..4xl, --color-popover) in ../app.css across :root, .docs-preview-surface/portals, and html[data-docs-scope="root"]. */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -5,7 +7,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--docs-active-font-heading, var(--font-sans));
+  --font-heading: var(--docs-active-font-heading, "Geist Variable", sans-serif);
   --font-sans: var(--docs-active-font-sans, "Geist Variable", sans-serif);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);

@@ -537,7 +537,7 @@ function DocsOverviewFallback() {
               <h2 className="text-base font-semibold tracking-tight text-foreground">
                 {CATEGORY_LABELS[category]}
               </h2>
-              <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
+              <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground/80">
                 {items.length}
               </span>
             </div>

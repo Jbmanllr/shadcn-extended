@@ -32,6 +32,70 @@ const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
   "404",
 ])
 
+const TAILWIND_THEME_TOKEN_RE =
+  /^--(spacing|text-|radius-|font-|tracking-|leading-|shadow-|inset-shadow-|drop-shadow-|blur-|color-|breakpoint-|container-|ease-|animate-)/
+
+function stripCssComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "")
+}
+
+function auditBuiltCssThemeTokens(allFiles, errors) {
+  const cssFiles = allFiles.filter(
+    (entry) =>
+      entry.relPosix.startsWith("assets/") && entry.relPosix.endsWith(".css"),
+  )
+  if (cssFiles.length === 0) {
+    return
+  }
+
+  const declaredVars = new Set()
+  const parsedFiles = cssFiles.map((entry) => {
+    const cleaned = stripCssComments(fs.readFileSync(entry.fullPath, "utf8"))
+    for (const m of cleaned.matchAll(/(?:^|[{;,\s])(--[A-Za-z0-9_-]+)\s*:/g)) {
+      declaredVars.add(m[1])
+    }
+    for (const m of cleaned.matchAll(/@property\s+(--[A-Za-z0-9_-]+)\b/g)) {
+      declaredVars.add(m[1])
+    }
+    return { relPosix: entry.relPosix, cleaned }
+  })
+
+  for (const { relPosix, cleaned } of parsedFiles) {
+    const missing = new Set()
+    for (const m of cleaned.matchAll(/\bvar\(\s*(--[A-Za-z0-9_-]+)/g)) {
+      const name = m[1]
+      if (!TAILWIND_THEME_TOKEN_RE.test(name) || declaredVars.has(name)) {
+        continue
+      }
+      let depth = 1
+      let hasTopLevelComma = false
+      for (
+        let i = m.index + m[0].length;
+        i < cleaned.length && depth > 0;
+        i += 1
+      ) {
+        const ch = cleaned[i]
+        if (ch === "(") {
+          depth += 1
+        } else if (ch === ")") {
+          depth -= 1
+        } else if (ch === "," && depth === 1) {
+          hasTopLevelComma = true
+          break
+        }
+      }
+      if (!hasTopLevelComma) {
+        missing.add(name)
+      }
+    }
+    if (missing.size > 0) {
+      errors.push(
+        `Built stylesheet ${relPosix} references undeclared Tailwind theme tokens without fallback: ${[...missing].sort().join(", ")}`,
+      )
+    }
+  }
+}
+
 function toPosix(relPath) {
   return relPath.split(path.sep).join("/")
 }
@@ -587,6 +651,9 @@ export function auditStaticBuild(options = {}) {
 
   // 9. _headers contract
   auditHeadersFile(clientDir, errors)
+
+  // 10. Built assets/*.css Tailwind theme-token declarations
+  auditBuiltCssThemeTokens(allFiles, errors)
 
   return {
     ok: errors.length === 0,

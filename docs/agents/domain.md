@@ -30,7 +30,7 @@ Unidirectional registry layers: `examples/ -> ui/{overlays,menus,navigation,pick
 - `registry/base/ui/{overlays,menus,navigation,pickers}/` — public adaptive components.
 - `registry/base/examples/` — registry demo components (top registry layer).
 - `src/components/ui/` and `src/hooks/use-mobile.ts` — stock `shadcn/ui` CLI output (read-only).
-- `apps/docs/` — `@shadcn-extended/docs`, static Fumadocs Base UI documentation site, 30-component visual catalog, `/preview/*` simulator, and `/playgrounds/*` workbenches (`apps/docs/ -> registry/ -> src/`; synced `apps/docs/src/styled-ui/` mirrors `src/components/ui/` via `sync:styles`, per [ADR-0016](../adr/0016-static-docs-site-and-multi-style-preview.md)).
+- `apps/docs/` — `@shadcn-extended/docs`, static Fumadocs Base UI documentation site, 30-component visual catalog, `/preview/*` simulator, and `/playgrounds/*` workbenches (`apps/docs/ -> registry/ -> src/`; synced `apps/docs/src/styled-ui/` and `styles/style-*.css` mirror stock UI via `sync:styles`, per [ADR-0016](../adr/0016-static-docs-site-and-multi-style-preview.md); `root.tsx` + `lib/style-preference.ts` are the single owner of host `<html>` style/scope/sidebar attributes and preference URL sync, while `/preview/*` owns its isolated iframe).
 
 ## Structural budgets & showcase coupling
 

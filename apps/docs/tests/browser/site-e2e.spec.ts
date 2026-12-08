@@ -148,6 +148,17 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           .toBe("true")
       }
 
+      // Dark-mode axe-core check on landing page
+      await page.locator('[data-theme-option="dark"]').click()
+      await expect
+        .poll(async () =>
+          page.evaluate(() =>
+            document.documentElement.classList.contains("dark"),
+          ),
+        )
+        .toBe(true)
+      await runAxeAudit(page, { label: "Landing (/) dark" })
+
       session.assertZeroErrors("Landing (/)")
     } finally {
       await session.close()
@@ -248,6 +259,16 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => page.locator("[data-component-card]").count())
         .toBe(1)
 
+      await page.locator('[data-theme-option="dark"]').click()
+      await expect
+        .poll(async () =>
+          page.evaluate(() =>
+            document.documentElement.classList.contains("dark"),
+          ),
+        )
+        .toBe(true)
+      await runAxeAudit(page, { label: "Catalog (/components) dark" })
+
       session.assertZeroErrors("Catalog (/components)")
     } finally {
       await session.close()
@@ -279,6 +300,27 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await runAxeAudit(page, {
         label: "Docs (/docs/components/responsive-dialog)",
       })
+
+      // Dark-mode axe-core audit on docs layout before switching back to light
+      await page.locator('[data-theme-option="dark"]').click()
+      await expect
+        .poll(async () =>
+          page.evaluate(() =>
+            document.documentElement.classList.contains("dark"),
+          ),
+        )
+        .toBe(true)
+      await runAxeAudit(page, {
+        label: "Docs (/docs/components/responsive-dialog) dark",
+      })
+      await page.locator('[data-theme-option="light"]').click()
+      await expect
+        .poll(async () =>
+          page.evaluate(() =>
+            document.documentElement.classList.contains("dark"),
+          ),
+        )
+        .toBe(false)
 
       const preview = page.locator(
         '[data-slot="component-preview"][data-demo="responsive-dialog-demo"]',
@@ -450,6 +492,36 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         expect(res?.status()).toBe(200)
         await runAxeAudit(page, { label: routePath })
 
+        const readSmallButtonRadius = async (): Promise<number> =>
+          page
+            .locator('[data-slot="button"].cn-button-size-sm')
+            .first()
+            .evaluate((el) =>
+              Number.parseFloat(getComputedStyle(el).borderTopLeftRadius),
+            )
+
+        if (routePath !== "/playgrounds") {
+          expect(
+            await readSmallButtonRadius(),
+            `${routePath} small button radius under Nova must be > 0`,
+          ).toBeGreaterThan(0)
+        }
+
+        if (routePath === "/playgrounds/faceted-filter") {
+          await page.locator('[data-style-option="vega"]').click()
+          await expect
+            .poll(async () =>
+              page.evaluate(() =>
+                document.documentElement.getAttribute("data-style"),
+              ),
+            )
+            .toBe("vega")
+          expect(
+            await readSmallButtonRadius(),
+            `${routePath} small button radius under Vega must be > 0`,
+          ).toBeGreaterThan(0)
+        }
+
         // Verify live :root style switching
         await page.locator('[data-style-option="lyra"]').click()
         await expect
@@ -471,6 +543,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
             radius: "0rem",
           })
 
+        if (routePath !== "/playgrounds") {
+          await expect.poll(readSmallButtonRadius).toBe(0)
+        }
+
         // Reset back to nova for clean next check
         await page.locator('[data-style-option="nova"]').click()
         await expect
@@ -480,6 +556,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
             ),
           )
           .toBe("nova")
+
+        if (routePath !== "/playgrounds") {
+          await expect.poll(readSmallButtonRadius).toBeGreaterThan(0)
+        }
       }
 
       // ?style=lyra&theme=dark FOUC-free boot check
@@ -503,6 +583,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         dataStyle: "lyra",
         colorScheme: "dark",
         radius: "0rem",
+      })
+      await page.waitForLoadState("networkidle")
+      await runAxeAudit(page, {
+        label: "Playgrounds (/playgrounds/resolution-cascade lyra dark)",
       })
 
       session.assertZeroErrors("Playgrounds")
@@ -535,6 +619,8 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await expect
         .poll(async () => (await page.locator("h1").textContent()) ?? "")
         .toContain("Page not found")
+
+      await runAxeAudit(page, { label: "Static 404 (/docs/does-not-exist)" })
 
       // ⌘K site search works on static 404 page
       const shortcutKey = await getModShortcutKey(page)

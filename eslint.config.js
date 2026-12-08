@@ -289,6 +289,30 @@ export default defineConfig(
     },
   },
   {
+    // Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} and forbids button `type`.
+    files: [
+      "registry/base/**/*.{ts,tsx}",
+      "apps/docs/src/playgrounds/**/*.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='render'] > JSXExpressionContainer > JSXElement > JSXOpeningElement[name.name=/^(Link|a|div|span)$/]):not(:has(JSXAttribute[name.name='nativeButton'][value.expression.value=false]))",
+          message:
+            "Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} to avoid dev console errors and invalid button semantics.",
+        },
+        {
+          selector:
+            "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='nativeButton'][value.expression.value=false]):has(JSXAttribute[name.name='type'])",
+          message:
+            "Do not pass HTML button `type` alongside `nativeButton={false}` on <Button> (rendered host element is not a native <button>).",
+        },
+      ],
+    },
+  },
+  {
     // Synthetic test harnesses may exercise layout/style edge cases directly.
     files: ["tests/**/*.{ts,tsx}"],
     rules: {

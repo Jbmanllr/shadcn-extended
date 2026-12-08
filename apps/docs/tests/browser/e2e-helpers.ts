@@ -100,7 +100,12 @@ export async function runAxeAudit(
     readonly includeRules?: readonly string[]
   } = {},
 ): Promise<void> {
-  await page.addScriptTag({ path: AXE_SCRIPT_PATH })
+  const hasAxe = await page.evaluate(() =>
+    Boolean((window as unknown as { axe?: unknown }).axe),
+  )
+  if (!hasAxe) {
+    await page.addScriptTag({ path: AXE_SCRIPT_PATH })
+  }
   const violations = await page.evaluate(async (ruleIds) => {
     const axe = (
       window as unknown as {

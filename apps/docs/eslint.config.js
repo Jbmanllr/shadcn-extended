@@ -4,6 +4,30 @@ import reactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
 import tseslint from "typescript-eslint"
 
+const BUTTON_NATIVE_BUTTON_RESTRICTIONS = [
+  {
+    selector:
+      "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='render'] > JSXExpressionContainer > JSXElement > JSXOpeningElement[name.name=/^(Link|a|div|span)$/]):not(:has(JSXAttribute[name.name='nativeButton'][value.expression.value=false]))",
+    message:
+      "Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} to avoid dev console errors and invalid button semantics.",
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='nativeButton'][value.expression.value=false]):has(JSXAttribute[name.name='type'])",
+    message:
+      "Do not pass HTML button `type` alongside `nativeButton={false}` on <Button> (rendered host element is not a native <button>).",
+  },
+]
+
+const STYLE_DOM_ATTR_RESTRICTIONS = [
+  {
+    selector:
+      "CallExpression[callee.property.name=/^(setAttribute|removeAttribute)$/][arguments.0.value=/^(data-docs-scope|data-style|data-sidebar-variant)$/]",
+    message:
+      "Mutate data-docs-scope, data-style, and data-sidebar-variant only through src/lib/style-preference.ts helpers (single owner).",
+  },
+]
+
 export default defineConfig(
   {
     ignores: [
@@ -37,6 +61,18 @@ export default defineConfig(
           varsIgnorePattern: "^_",
         },
       ],
+      "no-restricted-syntax": [
+        "error",
+        ...BUTTON_NATIVE_BUTTON_RESTRICTIONS,
+        ...STYLE_DOM_ATTR_RESTRICTIONS,
+      ],
+    },
+  },
+  {
+    // Canonical owner of documentElement style/scope/sidebar attributes.
+    files: ["src/lib/style-preference.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...BUTTON_NATIVE_BUTTON_RESTRICTIONS],
     },
   },
   {
@@ -56,6 +92,17 @@ export default defineConfig(
       globals: {
         ...globals.node,
       },
+    },
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "TryStatement[finalizer] CallExpression[callee.object.name='process'][callee.property.name='exit']",
+          message:
+            "Avoid process.exit() inside try/finally — it skips finally cleanup. Set process.exitCode and return instead.",
+        },
+      ],
     },
   },
 )

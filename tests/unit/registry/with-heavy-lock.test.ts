@@ -314,71 +314,282 @@ describe.concurrent(
   "with-heavy-lock subprocess and CI workflow integration",
   { timeout: 15_000 },
   () => {
-    it("unsets inherited GIT_* repository variables in .githooks/pre-push before running pnpm check:t1", async () => {
-      await withLockTestSandbox(async ({ makeTempDir }) => {
-        const stubBinDir = makeTempDir("pre-push-stub-bin-")
-        const stubPnpmPath = path.join(stubBinDir, "pnpm")
-        const resultFile = path.join(stubBinDir, "result.json")
+    const runPrePushWithStub = async (options: {
+      readonly cwd: string
+      readonly stdin: string
+      readonly args?: readonly string[]
+      readonly envOverrides?: NodeJS.ProcessEnv
+      readonly makeTempDir: (prefix: string) => string
+    }): Promise<
+      ReadonlyArray<{
+        readonly args: readonly string[]
+        readonly gitEnv: Record<string, string | null>
+      }>
+    > => {
+      const stubBinDir = options.makeTempDir("pre-push-stub-bin-")
+      const stubPnpmPath = path.join(stubBinDir, "pnpm")
+      const resultFile = path.join(stubBinDir, "results.jsonl")
 
-        fs.writeFileSync(
-          stubPnpmPath,
-          [
-            `#!${process.execPath}`,
-            'const fs = require("node:fs");',
-            `const keys = ${JSON.stringify(GIT_REPO_ENV_VARS)};`,
-            "const gitEnv = Object.fromEntries(keys.map((key) => [key, process.env[key] ?? null]));",
-            `fs.writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ args: process.argv.slice(2), gitEnv }), "utf8");`,
-          ].join("\n"),
-          { mode: 0o755 },
-        )
+      fs.writeFileSync(
+        stubPnpmPath,
+        [
+          `#!${process.execPath}`,
+          'const fs = require("node:fs");',
+          `const keys = ${JSON.stringify(GIT_REPO_ENV_VARS)};`,
+          "const gitEnv = Object.fromEntries(keys.map((key) => [key, process.env[key] ?? null]));",
+          `fs.appendFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ args: process.argv.slice(2), gitEnv }) + "\\n", "utf8");`,
+        ].join("\n"),
+        { mode: 0o755 },
+      )
 
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn("bash", [PRE_PUSH_HOOK_PATH], {
-            cwd: REPO_ROOT,
-            env: {
-              ...process.env,
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(
+          "bash",
+          [PRE_PUSH_HOOK_PATH, ...(options.args ?? [])],
+          {
+            cwd: options.cwd,
+            env: createCleanGitEnv({
               PATH: `${stubBinDir}${path.delimiter}${process.env.PATH ?? ""}`,
-              GIT_DIR: "/tmp/leaked-host/.git/worktrees/subagent",
-              GIT_WORK_TREE: "/tmp/leaked-host",
-              GIT_COMMON_DIR: "/tmp/leaked-host/.git",
-              GIT_INDEX_FILE: "/tmp/leaked-host/.git/index",
-              GIT_OBJECT_DIRECTORY: "/tmp/leaked-host/.git/objects",
-              GIT_ALTERNATE_OBJECT_DIRECTORIES: "/tmp/leaked-host/.git/alt",
-              GIT_PREFIX: "nested/",
-            },
+              ...options.envOverrides,
+            }),
             stdio: ["pipe", "ignore", "pipe"],
-          })
-          let stderr = ""
-          child.stderr?.on("data", (chunk) => {
-            stderr += String(chunk)
-          })
-          child.once("error", reject)
-          child.once("close", (code) => {
-            if (code === 0) {
-              resolve()
-            } else {
-              reject(
-                new Error(
-                  `pre-push exited with code ${String(code)}: ${stderr}`,
-                ),
-              )
-            }
-          })
-          child.stdin?.end(
-            "refs/heads/test 1111111111111111111111111111111111111111 refs/heads/test 0000000000000000000000000000000000000000\n",
-          )
-        })
-
-        const captured: unknown = JSON.parse(
-          fs.readFileSync(resultFile, "utf8"),
+          },
         )
-
-        expect(captured).toEqual({
-          args: ["check:t1"],
-          gitEnv: Object.fromEntries(
-            GIT_REPO_ENV_VARS.map((key) => [key, null]),
-          ),
+        let stderr = ""
+        child.stderr?.on("data", (chunk) => {
+          stderr += String(chunk)
         })
+        child.once("error", reject)
+        child.once("close", (code) => {
+          if (code === 0) {
+            resolve()
+          } else {
+            reject(
+              new Error(`pre-push exited with code ${String(code)}: ${stderr}`),
+            )
+          }
+        })
+        child.stdin?.end(options.stdin)
+      })
+
+      if (!fs.existsSync(resultFile)) {
+        return []
+      }
+      return fs
+        .readFileSync(resultFile, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              readonly args: readonly string[]
+              readonly gitEnv: Record<string, string | null>
+            },
+        )
+    }
+
+    it("unsets inherited GIT_* variables and fails open to check:t1 + docs:check:t1 on unresolvable OIDs", async () => {
+      await withLockTestSandbox(async ({ makeTempDir }) => {
+        const calls = await runPrePushWithStub({
+          cwd: REPO_ROOT,
+          stdin:
+            "refs/heads/test 1111111111111111111111111111111111111111 refs/heads/test 0000000000000000000000000000000000000000\n",
+          envOverrides: {
+            GIT_DIR: "/tmp/leaked-host/.git/worktrees/subagent",
+            GIT_WORK_TREE: "/tmp/leaked-host",
+            GIT_COMMON_DIR: "/tmp/leaked-host/.git",
+            GIT_INDEX_FILE: "/tmp/leaked-host/.git/index",
+            GIT_OBJECT_DIRECTORY: "/tmp/leaked-host/.git/objects",
+            GIT_ALTERNATE_OBJECT_DIRECTORIES: "/tmp/leaked-host/.git/alt",
+            GIT_PREFIX: "nested/",
+          },
+          makeTempDir,
+        })
+
+        const cleanGitEnv = Object.fromEntries(
+          GIT_REPO_ENV_VARS.map((key) => [key, null]),
+        )
+        expect(calls).toEqual([
+          { args: ["check:t1"], gitEnv: cleanGitEnv },
+          { args: ["docs:check:t1"], gitEnv: cleanGitEnv },
+        ])
+      })
+    })
+
+    it("gates pnpm docs:check:t1 in .githooks/pre-push by pushed diff, main ref, deletions, tags, force-pushes, and worktrees", async () => {
+      await withLockTestSandbox(async ({ makeTempDir }) => {
+        const repoDir = makeTempDir("pre-push-repo-")
+        initTempGitRepo(repoDir)
+        const commitFile = (
+          cwd: string,
+          relPath: string,
+          content: string,
+          message: string,
+        ): string => {
+          const fullPath = path.join(cwd, relPath)
+          fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+          fs.writeFileSync(fullPath, content, "utf8")
+          runGit(["add", relPath], cwd)
+          runGit(
+            [
+              "-c",
+              "user.email=test@example.com",
+              "-c",
+              "user.name=Test User",
+              "commit",
+              "-m",
+              message,
+            ],
+            cwd,
+          )
+          return execFileSync("git", ["rev-parse", "HEAD"], {
+            cwd,
+            encoding: "utf8",
+            env: createCleanGitEnv(),
+          }).trim()
+        }
+
+        const baseSha = commitFile(repoDir, "README.md", "# base\n", "base")
+        const zeroSha = "0".repeat(40)
+
+        // 1. Remote deletion only -> skips both gates
+        expect(
+          await runPrePushWithStub({
+            cwd: repoDir,
+            stdin: `(delete) ${zeroSha} refs/heads/old ${baseSha}\n`,
+            makeTempDir,
+          }),
+        ).toEqual([])
+
+        // 2. Non-docs feature branch (README.md only) -> check:t1 only
+        runGit(["checkout", "-b", "feat/readme"], repoDir)
+        const readmeSha = commitFile(
+          repoDir,
+          "README.md",
+          "# updated\n",
+          "readme",
+        )
+        const readmeOnlyCalls = await runPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/feat/readme ${readmeSha} refs/heads/feat/readme ${zeroSha}\n`,
+          makeTempDir,
+        })
+        expect(readmeOnlyCalls.map((call) => call.args)).toEqual([["check:t1"]])
+
+        // 3. Push to refs/heads/main (even markdown-only diff) -> both gates
+        const mainPushCalls = await runPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/main ${readmeSha} refs/heads/main ${baseSha}\n`,
+          makeTempDir,
+        })
+        expect(mainPushCalls.map((call) => call.args)).toEqual([
+          ["check:t1"],
+          ["docs:check:t1"],
+        ])
+
+        // 4. Annotated tag pointing at main (empty diff vs main) -> check:t1 only
+        runGit(
+          [
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test User",
+            "tag",
+            "-a",
+            "v0.1.0",
+            baseSha,
+            "-m",
+            "release tag",
+          ],
+          repoDir,
+        )
+        const tagOid = execFileSync("git", ["rev-parse", "v0.1.0"], {
+          cwd: repoDir,
+          encoding: "utf8",
+          env: createCleanGitEnv(),
+        }).trim()
+        const tagCalls = await runPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/tags/v0.1.0 ${tagOid} refs/tags/v0.1.0 ${zeroSha}\n`,
+          makeTempDir,
+        })
+        expect(tagCalls.map((call) => call.args)).toEqual([["check:t1"]])
+
+        // 5. Docs-affecting branches (apps/docs/, docs/**/*.mdx, tsconfig.json) -> both gates
+        for (const [branch, relPath] of [
+          ["feat/docs-app", "apps/docs/src/app.css"],
+          ["feat/docs-mdx", "docs/components/dialog.mdx"],
+          ["feat/tsconfig", "tsconfig.json"],
+        ] as const) {
+          runGit(["checkout", "-b", branch, "main"], repoDir)
+          const sha = commitFile(repoDir, relPath, "changed\n", branch)
+          const calls = await runPrePushWithStub({
+            cwd: repoDir,
+            stdin: `refs/heads/${branch} ${sha} refs/heads/${branch} ${zeroSha}\n`,
+            makeTempDir,
+          })
+          expect(
+            calls.map((call) => call.args),
+            `branch ${branch}`,
+          ).toEqual([["check:t1"], ["docs:check:t1"]])
+        }
+
+        // 6. Mixed push (deletion + docs-affecting ref) -> must NOT stop at deletion or skip docs
+        const docsAppSha = execFileSync(
+          "git",
+          ["rev-parse", "refs/heads/feat/docs-app"],
+          { cwd: repoDir, encoding: "utf8", env: createCleanGitEnv() },
+        ).trim()
+        const mixedCalls = await runPrePushWithStub({
+          cwd: repoDir,
+          stdin: [
+            `(delete) ${zeroSha} refs/heads/stale ${baseSha}`,
+            `refs/heads/feat/readme ${readmeSha} refs/heads/feat/readme ${zeroSha}`,
+            `refs/heads/feat/docs-app ${docsAppSha} refs/heads/feat/docs-app ${zeroSha}`,
+          ].join("\n"),
+          makeTempDir,
+        })
+        expect(mixedCalls.map((call) => call.args)).toEqual([
+          ["check:t1"],
+          ["docs:check:t1"],
+        ])
+
+        // 7. Force-push (non-ancestor remote OID) computes diff from merge-base with main
+        const forceNonDocsCalls = await runPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/feat/readme ${readmeSha} refs/heads/feat/readme ${docsAppSha}\n`,
+          makeTempDir,
+        })
+        expect(forceNonDocsCalls.map((call) => call.args)).toEqual([
+          ["check:t1"],
+        ])
+        const forceDocsCalls = await runPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/feat/docs-app ${docsAppSha} refs/heads/feat/docs-app ${readmeSha}\n`,
+          makeTempDir,
+        })
+        expect(forceDocsCalls.map((call) => call.args)).toEqual([
+          ["check:t1"],
+          ["docs:check:t1"],
+        ])
+
+        // 8. Linked git worktree with leaked GIT_DIR still resolves worktree history accurately
+        const wtDir = path.join(makeTempDir("pre-push-wt-"), "wt")
+        runGit(
+          ["worktree", "add", "-b", "feat/wt-readme", wtDir, "main"],
+          repoDir,
+        )
+        const wtSha = commitFile(wtDir, "README.md", "# wt\n", "wt readme")
+        const wtCalls = await runPrePushWithStub({
+          cwd: wtDir,
+          stdin: `refs/heads/feat/wt-readme ${wtSha} refs/heads/feat/wt-readme ${zeroSha}\n`,
+          envOverrides: {
+            GIT_DIR: "/tmp/bogus-leaked-git-dir",
+            GIT_WORK_TREE: "/tmp/bogus-leaked-work-tree",
+          },
+          makeTempDir,
+        })
+        expect(wtCalls.map((call) => call.args)).toEqual([["check:t1"]])
       })
     })
 
@@ -1165,6 +1376,183 @@ describe.concurrent(
           })
         }
       })
+    })
+
+    it("rejects GitHub Actions secrets context references in job-level and step-level if: conditions across all workflows", () => {
+      const stripYamlComment = (line: string): string => {
+        let inSingle = false
+        let inDouble = false
+        for (let i = 0; i < line.length; i += 1) {
+          const ch = line[i]
+          if (inSingle) {
+            if (ch === "'") {
+              if (line[i + 1] === "'") {
+                i += 1
+              } else {
+                inSingle = false
+              }
+            }
+            continue
+          }
+          if (inDouble) {
+            if (ch === "\\") {
+              i += 1
+            } else if (ch === '"') {
+              inDouble = false
+            }
+            continue
+          }
+          if (ch === "'") {
+            inSingle = true
+          } else if (ch === '"') {
+            inDouble = true
+          } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1] ?? ""))) {
+            return line.slice(0, i)
+          }
+        }
+        return line
+      }
+
+      const SECRETS_CONTEXT_RE = /\bsecrets(?:\.[A-Za-z_][A-Za-z0-9_]*|\s*\[)/
+      const findSecretsInWorkflowIfConditions = (
+        yamlContent: string,
+      ): Array<{ readonly line: number; readonly expression: string }> => {
+        const violations: Array<{
+          readonly line: number
+          readonly expression: string
+        }> = []
+        const lines = yamlContent.split(/\r?\n/)
+        let blockMode: "none" | "skip" | "if" = "none"
+        let blockParentIndent = -1
+        let plainIfParentIndent: number | null = null
+
+        for (let idx = 0; idx < lines.length; idx += 1) {
+          const rawLine = lines[idx] ?? ""
+          const trimmed = rawLine.trim()
+          const indent = rawLine.length - rawLine.trimStart().length
+
+          if (blockMode !== "none") {
+            if (trimmed === "" || indent > blockParentIndent) {
+              if (blockMode === "if" && trimmed !== "") {
+                if (SECRETS_CONTEXT_RE.test(trimmed)) {
+                  violations.push({ line: idx + 1, expression: trimmed })
+                }
+              }
+              continue
+            }
+            blockMode = "none"
+            blockParentIndent = -1
+          }
+
+          if (plainIfParentIndent !== null) {
+            if (trimmed === "") {
+              continue
+            }
+            if (indent > plainIfParentIndent) {
+              const code = stripYamlComment(rawLine).trim()
+              if (SECRETS_CONTEXT_RE.test(code)) {
+                violations.push({ line: idx + 1, expression: code })
+              }
+              continue
+            }
+            plainIfParentIndent = null
+          }
+
+          if (trimmed === "" || trimmed.startsWith("#")) {
+            continue
+          }
+
+          const ifMatch = /^(\s*)(?:-\s+)?if\s*:\s*(.*)$/.exec(rawLine)
+          if (ifMatch) {
+            const keyIndent = (ifMatch[1] ?? "").length
+            const rest = stripYamlComment(ifMatch[2] ?? "").trim()
+            if (/^[|>][+-]?\d*$/.test(rest)) {
+              blockMode = "if"
+              blockParentIndent = keyIndent
+            } else {
+              if (SECRETS_CONTEXT_RE.test(rest)) {
+                violations.push({ line: idx + 1, expression: rest })
+              }
+              plainIfParentIndent = keyIndent
+            }
+            continue
+          }
+
+          const otherBlockMatch =
+            /^(\s*)(?:-\s+)?[^:#\s][^:]*:\s*([|>][+-]?\d*)\s*(?:#.*)?$/.exec(
+              rawLine,
+            )
+          if (otherBlockMatch) {
+            blockMode = "skip"
+            blockParentIndent = (otherBlockMatch[1] ?? "").length
+          }
+        }
+        return violations
+      }
+
+      // Synthetic negatives: job-level single-line, job-level multiline block, step-level, bracket access
+      expect(
+        findSecretsInWorkflowIfConditions(
+          [
+            "jobs:",
+            "  deploy:",
+            "    if: secrets.CLOUDFLARE_API_TOKEN != ''",
+            "    steps:",
+            "      - name: Step",
+            "        if: secrets['DEPLOY_KEY'] != ''",
+          ].join("\n"),
+        ),
+      ).toHaveLength(2)
+
+      expect(
+        findSecretsInWorkflowIfConditions(
+          [
+            "jobs:",
+            "  deploy:",
+            "    if: >-",
+            "      github.event_name == 'push' &&",
+            "      secrets.CLOUDFLARE_API_TOKEN != ''",
+            "    steps:",
+            "      - if: |",
+            "          secrets.FOO != ''",
+          ].join("\n"),
+        ),
+      ).toHaveLength(2)
+
+      // Synthetic positives: env/with secrets, comments, and shell scripts inside run: |
+      expect(
+        findSecretsInWorkflowIfConditions(
+          [
+            "jobs:",
+            "  deploy:",
+            "    # if: secrets.COMMENTED_OUT != ''",
+            "    if: github.event_name == 'push' # secrets.TRAILING != ''",
+            "    env:",
+            "      TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}",
+            "    steps:",
+            "      - name: Run shell",
+            "        run: |",
+            "          if: secrets.NOT_A_YAML_IF",
+            '          echo "secrets.CLOUDFLARE_API_TOKEN"',
+          ].join("\n"),
+        ),
+      ).toEqual([])
+
+      // Live scan across every workflow file in .github/workflows/
+      const workflowsDir = path.join(REPO_ROOT, ".github", "workflows")
+      const workflowFiles = fs
+        .readdirSync(workflowsDir)
+        .filter((name) => /\.(?:yml|yaml)$/i.test(name))
+        .sort()
+      expect(workflowFiles.length).toBeGreaterThan(0)
+
+      for (const file of workflowFiles) {
+        const content = fs.readFileSync(path.join(workflowsDir, file), "utf8")
+        expect(
+          findSecretsInWorkflowIfConditions(content),
+          `Workflow ${file} must not reference secrets.* inside job/step if: conditions`,
+        ).toEqual([])
+      }
     })
   },
 )

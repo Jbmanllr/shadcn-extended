@@ -447,7 +447,7 @@ export function SiteSearchDialog({
                             </span>
                           )}
                         </span>
-                        <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
                           {KIND_LABELS[hit.kind]}
                         </span>
                       </ResponsiveCommandItem>

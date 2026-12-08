@@ -227,7 +227,7 @@ export function ShowcaseShell({
                             >
                               <span>{item.label}</span>
                               {item.badgeCount !== undefined && (
-                                <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                                <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/80">
                                   {item.badgeCount}
                                 </span>
                               )}

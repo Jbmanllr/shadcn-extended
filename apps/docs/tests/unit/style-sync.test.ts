@@ -365,6 +365,94 @@ describe("offline style sync and manifest guard", () => {
       ).toBe(3)
     }
   })
+
+  it("declares every custom property referenced without fallback in source style-*.css stylesheets", () => {
+    const appCss = fs.readFileSync(
+      path.join(DOCS_DIR, "src", "app.css"),
+      "utf8",
+    )
+    const stripCssComments = (css: string): string =>
+      css.replace(/\/\*[\s\S]*?\*\//g, "")
+
+    const collectDeclaredVars = (css: string): Set<string> => {
+      const declared = new Set<string>()
+      const cleaned = stripCssComments(css)
+      for (const m of cleaned.matchAll(
+        /(?:^|[{;,\s[])(--[A-Za-z0-9_-]+)\s*:/g,
+      )) {
+        if (m[1]) declared.add(m[1])
+      }
+      for (const m of cleaned.matchAll(/@property\s+(--[A-Za-z0-9_-]+)\b/g)) {
+        if (m[1]) declared.add(m[1])
+      }
+      return declared
+    }
+
+    const collectUnfallbackVars = (css: string): Set<string> => {
+      const cleaned = stripCssComments(css)
+      const referenced = new Set<string>()
+
+      // 1. Balanced scan of var(--name) calls (including nested inner var() without fallback)
+      for (const m of cleaned.matchAll(/\bvar\(\s*(--[A-Za-z0-9_-]+)/g)) {
+        const name = m[1]
+        if (!name || m.index === undefined) continue
+        let depth = 1
+        let hasTopLevelComma = false
+        for (
+          let i = m.index + m[0].length;
+          i < cleaned.length && depth > 0;
+          i += 1
+        ) {
+          const ch = cleaned[i]
+          if (ch === "(") depth += 1
+          else if (ch === ")") depth -= 1
+          else if (ch === "," && depth === 1) {
+            hasTopLevelComma = true
+            break
+          }
+        }
+        if (!hasTopLevelComma) {
+          referenced.add(name)
+        }
+      }
+
+      // 2. Tailwind v4 utility shorthand `(--custom-prop)` (e.g. `p-(--card-spacing)`)
+      for (const m of cleaned.matchAll(
+        /(?<![A-Za-z0-9_-])-\(\s*(--[A-Za-z0-9_-]+)\s*\)/g,
+      )) {
+        if (m[1]) referenced.add(m[1])
+      }
+
+      // 3. Tailwind v4 `--spacing(...)` function relies on runtime `--spacing`
+      if (/--spacing\(/.test(cleaned)) {
+        referenced.add("--spacing")
+      }
+
+      return referenced
+    }
+
+    const appDeclared = collectDeclaredVars(appCss)
+    for (const styleName of SUPPORTED_STYLES) {
+      const cssPath = path.join(
+        DOCS_DIR,
+        "src",
+        "styles",
+        `style-${styleName}.css`,
+      )
+      const styleCss = fs.readFileSync(cssPath, "utf8")
+      const available = new Set([
+        ...appDeclared,
+        ...collectDeclaredVars(styleCss),
+      ])
+      const undeclared = [...collectUnfallbackVars(styleCss)]
+        .filter((name) => !available.has(name))
+        .sort()
+      expect(
+        undeclared,
+        `style-${styleName}.css references undeclared unfallback custom properties`,
+      ).toEqual([])
+    }
+  })
 })
 
 describe("style and theme URL/storage resolution", () => {

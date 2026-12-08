@@ -1,0 +1,374 @@
+import fs from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { describe, expect, it } from "vitest"
+
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "..",
+)
+
+const PNPM_BUILTINS = new Set([
+  "add",
+  "approve-builds",
+  "audit",
+  "config",
+  "create",
+  "dlx",
+  "env",
+  "exec",
+  "fetch",
+  "help",
+  "i",
+  "init",
+  "install",
+  "link",
+  "list",
+  "ls",
+  "outdated",
+  "pack",
+  "patch",
+  "patch-commit",
+  "prune",
+  "publish",
+  "rebuild",
+  "remove",
+  "rm",
+  "self-update",
+  "setup",
+  "store",
+  "unlink",
+  "up",
+  "update",
+  "why",
+])
+
+function stripFencedCodeBlocks(markdown: string): string {
+  const lines = markdown.split(/\r?\n/)
+  let activeFence: { readonly char: string; readonly len: number } | null = null
+  return lines
+    .map((line) => {
+      const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line)
+      if (activeFence) {
+        const closeMatch = new RegExp(
+          `^\\s*${activeFence.char}{${String(activeFence.len)},}\\s*$`,
+        )
+        if (closeMatch.test(line)) {
+          activeFence = null
+        }
+        return ""
+      }
+      if (fenceMatch) {
+        const token = fenceMatch[1] ?? "```"
+        activeFence = { char: token[0] ?? "`", len: token.length }
+        return ""
+      }
+      return line
+    })
+    .join("\n")
+}
+
+function extractRelativeMarkdownLinks(markdown: string): string[] {
+  const stripped = stripFencedCodeBlocks(markdown)
+  const targets: string[] = []
+  let i = 0
+
+  while (i < stripped.length) {
+    // Skip standalone inline code spans so `[foo](bar)` inside `` `...` `` is ignored.
+    if (stripped[i] === "`") {
+      let tickCount = 0
+      while (stripped[i + tickCount] === "`") {
+        tickCount += 1
+      }
+      const closeIndex = stripped.indexOf("`".repeat(tickCount), i + tickCount)
+      if (closeIndex === -1) {
+        i += tickCount
+      } else {
+        i = closeIndex + tickCount
+      }
+      continue
+    }
+
+    if (stripped[i] === "[") {
+      // Find matching `]` while respecting inline code spans inside the link label.
+      let j = i + 1
+      let depth = 1
+      while (j < stripped.length && depth > 0) {
+        if (stripped[j] === "\\") {
+          j += 2
+          continue
+        }
+        if (stripped[j] === "`") {
+          let tickCount = 0
+          while (stripped[j + tickCount] === "`") {
+            tickCount += 1
+          }
+          const closeIndex = stripped.indexOf(
+            "`".repeat(tickCount),
+            j + tickCount,
+          )
+          j = closeIndex === -1 ? j + tickCount : closeIndex + tickCount
+          continue
+        }
+        if (stripped[j] === "[") {
+          depth += 1
+        } else if (stripped[j] === "]") {
+          depth -= 1
+        }
+        j += 1
+      }
+
+      if (depth === 0 && stripped[j] === "(") {
+        let k = j + 1
+        let parenDepth = 1
+        while (k < stripped.length && parenDepth > 0 && stripped[k] !== "\n") {
+          if (stripped[k] === "\\") {
+            k += 2
+            continue
+          }
+          if (stripped[k] === "(") {
+            parenDepth += 1
+          } else if (stripped[k] === ")") {
+            parenDepth -= 1
+          }
+          k += 1
+        }
+
+        if (parenDepth === 0) {
+          const rawInside = stripped.slice(j + 1, k - 1).trim()
+          const targetToken = rawInside.startsWith("<")
+            ? rawInside.slice(1, rawInside.indexOf(">"))
+            : (rawInside.split(/\s+/)[0] ?? "")
+          if (targetToken && !/^(?:https?:|mailto:|#)/i.test(targetToken)) {
+            targets.push(targetToken)
+          }
+          i = k
+          continue
+        }
+      }
+    }
+
+    i += 1
+  }
+
+  return targets
+}
+
+function validateAgentDocLinks(filePath: string, content: string): string[] {
+  const dir = path.dirname(filePath)
+  const broken: string[] = []
+  for (const rawTarget of extractRelativeMarkdownLinks(content)) {
+    const cleanTarget = rawTarget.replace(/[?#].*$/, "")
+    if (!cleanTarget) {
+      continue
+    }
+    const resolved = path.resolve(dir, cleanTarget)
+    if (!fs.existsSync(resolved)) {
+      broken.push(
+        `${rawTarget} (resolved: ${path.relative(REPO_ROOT, resolved)})`,
+      )
+    }
+  }
+  return broken
+}
+
+interface PnpmValidationContext {
+  readonly rootScripts: ReadonlySet<string>
+  readonly docsScripts: ReadonlySet<string>
+  readonly binExists: (bin: string) => boolean
+}
+
+function validateAgentDocPnpmCommands(
+  content: string,
+  ctx: PnpmValidationContext,
+): string[] {
+  const unknown: string[] = []
+  const tokenPattern =
+    /\bpnpm\s+([^\s`",.);'\]}>]+)(?:\s+([^\s`",.);'\]}>]+))?(?:\s+([^\s`",.);'\]}>]+))?/g
+
+  for (const match of content.matchAll(tokenPattern)) {
+    const arg1 = match[1] ?? ""
+    const arg2 = match[2] ?? ""
+    const arg3 = match[3] ?? ""
+
+    if (!arg1 || arg1.startsWith("<")) {
+      continue
+    }
+
+    if (arg1 === "run") {
+      if (arg2 && !arg2.startsWith("<") && !ctx.rootScripts.has(arg2)) {
+        unknown.push(`pnpm run ${arg2}`)
+      }
+      continue
+    }
+
+    if (arg1 === "--filter") {
+      if (
+        arg2 === "@shadcn-extended/docs" &&
+        arg3 &&
+        !arg3.startsWith("-") &&
+        !arg3.startsWith("<") &&
+        arg3 !== "run" &&
+        !PNPM_BUILTINS.has(arg3) &&
+        !ctx.docsScripts.has(arg3) &&
+        !ctx.binExists(arg3)
+      ) {
+        unknown.push(`pnpm --filter @shadcn-extended/docs ${arg3}`)
+      }
+      continue
+    }
+
+    if (arg1.startsWith("-") || PNPM_BUILTINS.has(arg1)) {
+      continue
+    }
+
+    if (!ctx.rootScripts.has(arg1) && !ctx.binExists(arg1)) {
+      unknown.push(`pnpm ${arg1}`)
+    }
+  }
+
+  return unknown
+}
+
+const RETIRED_PATH_PATTERNS: ReadonlyArray<{
+  readonly label: string
+  readonly regex: RegExp
+}> = [
+  {
+    label: "retired dev/ path",
+    regex: /(?<![A-Za-z0-9._/-])(?:\.\/)?dev\//g,
+  },
+  {
+    label: "retired root vite.config.ts path",
+    regex: /(?<![A-Za-z0-9._/-])(?:\.\/)?vite\.config\.ts\b/g,
+  },
+]
+
+function validateAgentDocRetiredPaths(content: string): string[] {
+  const findings: string[] = []
+  const lines = content.split(/\r?\n/)
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx] ?? ""
+    for (const { label, regex } of RETIRED_PATH_PATTERNS) {
+      regex.lastIndex = 0
+      const match = regex.exec(line)
+      if (match) {
+        findings.push(`line ${String(idx + 1)}: ${label} (${match[0]})`)
+      }
+    }
+  }
+  return findings
+}
+
+function loadPackageScripts(pkgJsonPath: string): ReadonlySet<string> {
+  const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8")) as {
+    readonly scripts?: Record<string, string>
+  }
+  return new Set(Object.keys(pkg.scripts ?? {}))
+}
+
+function getAgentDocFiles(): string[] {
+  const agentsDir = path.join(REPO_ROOT, "docs", "agents")
+  const agentDirFiles = fs
+    .readdirSync(agentsDir)
+    .filter((name) => name.endsWith(".md"))
+    .sort()
+    .map((name) => path.join(agentsDir, name))
+
+  return [
+    path.join(REPO_ROOT, "AGENTS.md"),
+    path.join(REPO_ROOT, "CODING_STANDARDS.md"),
+    path.join(REPO_ROOT, "docs", "testing.md"),
+    ...agentDirFiles,
+  ]
+}
+
+describe("agent-facing documentation invariants", () => {
+  const rootScripts = loadPackageScripts(path.join(REPO_ROOT, "package.json"))
+  const docsScripts = loadPackageScripts(
+    path.join(REPO_ROOT, "apps", "docs", "package.json"),
+  )
+  const pnpmCtx: PnpmValidationContext = {
+    rootScripts,
+    docsScripts,
+    binExists: (bin) =>
+      fs.existsSync(path.join(REPO_ROOT, "node_modules", ".bin", bin)),
+  }
+
+  it("detects broken links, unknown pnpm commands, and retired paths while allowing valid references", () => {
+    const syntheticDocPath = path.join(REPO_ROOT, "docs", "agents", "sample.md")
+
+    // Links: broken file/dir rejected; valid relative file, directory, external URL, inline-code expression accepted
+    expect(
+      validateAgentDocLinks(
+        syntheticDocPath,
+        [
+          "See [missing](./does-not-exist.md) and [missing dir](../nope/).",
+          "Valid: [ADR-0016](../adr/0016-static-docs-site-and-multi-style-preview.md), [ADRs](../adr/), [site](https://shadcn-extended.dev/docs), `#section`.",
+          "Inline code `[not-a-link](./nope.md)` is ignored.",
+          "```md",
+          "[fenced](./also-ignored.md)",
+          "```",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "./does-not-exist.md (resolved: docs/agents/does-not-exist.md)",
+      "../nope/ (resolved: docs/nope)",
+    ])
+
+    // pnpm commands: bogus scripts rejected; real scripts, builtins, bins, and valid --filter commands accepted
+    expect(
+      validateAgentDocPnpmCommands(
+        [
+          "Run `pnpm check:t1`, `pnpm vitest run`, `pnpm exec playwright install chromium`, `pnpm --filter @shadcn-extended/docs test:e2e:dev`, and `pnpm <script>`.",
+          "Bad: `pnpm bogus:script`, `pnpm run bogus:run`, `pnpm --filter @shadcn-extended/docs bogus:docs`.",
+        ].join("\n"),
+        pnpmCtx,
+      ),
+    ).toEqual([
+      "pnpm bogus:script",
+      "pnpm run bogus:run",
+      "pnpm --filter @shadcn-extended/docs bogus:docs",
+    ])
+
+    // Retired paths: dev/ and root vite.config.ts rejected; apps/docs/vite.config.ts, vitest.config.ts, .dev URLs accepted
+    expect(
+      validateAgentDocRetiredPaths(
+        [
+          "Keep https://shadcn-extended.dev/docs, `apps/docs/vite.config.ts`, `vitest.config.ts`, `pnpm dev:clean`, and `wrangler dev`.",
+          "Retired: `dev/App.tsx` and `./dev/` and `vite.config.ts`.",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "line 2: retired dev/ path (dev/)",
+      "line 2: retired root vite.config.ts path (vite.config.ts)",
+    ])
+  })
+
+  it("keeps relative links, pnpm scripts, and retired-path references valid across all agent docs", () => {
+    const docFiles = getAgentDocFiles()
+    expect(docFiles.length).toBeGreaterThanOrEqual(6)
+
+    for (const filePath of docFiles) {
+      const rel = path.relative(REPO_ROOT, filePath)
+      const content = fs.readFileSync(filePath, "utf8")
+
+      expect(
+        validateAgentDocLinks(filePath, content),
+        `${rel} has broken relative markdown links`,
+      ).toEqual([])
+
+      expect(
+        validateAgentDocPnpmCommands(content, pnpmCtx),
+        `${rel} references unknown pnpm scripts or binaries`,
+      ).toEqual([])
+
+      expect(
+        validateAgentDocRetiredPaths(content),
+        `${rel} references retired dev/ or root vite.config.ts paths`,
+      ).toEqual([])
+    }
+  })
+})

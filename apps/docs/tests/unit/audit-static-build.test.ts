@@ -448,4 +448,57 @@ describe("audit-static-build", () => {
     expect(result.errors.some((e) => e.includes("robots.txt"))).toBe(true)
     expect(result.errors.some((e) => e.includes("_headers"))).toBe(true)
   })
+
+  it("audits built assets/*.css for undeclared unfallback Tailwind theme-token var(--*) references while ignoring runtime vars", () => {
+    const validClientDir = createValidStaticClientFixture()
+    fs.mkdirSync(path.join(validClientDir, "assets"), { recursive: true })
+    fs.writeFileSync(
+      path.join(validClientDir, "assets", "app-valid.css"),
+      [
+        ":root { --radius-md: 0.5rem; --text-2xl: 1.5rem; --color-popover: #fff; }",
+        "@property --spacing { syntax: '<length>'; inherits: true; initial-value: 0.25rem; }",
+        "@supports (backdrop-filter: var(--tw)) { .x { width: var(--anchor-width); color: var(--shiki-dark); } }",
+        ".btn { border-radius: min(var(--radius-md), 10px); font-size: calc(var(--text-2xl) * 1); background: var(--drawer-bleed-background, var(--color-popover)); padding: calc(var(--spacing) * 2); font-family: var(--font-unknown, sans-serif); }",
+      ].join("\n"),
+    )
+
+    const validResult = auditStaticBuild({
+      clientDir: validClientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev",
+      },
+    })
+    expect(validResult.ok, validResult.errors.join("\n")).toBe(true)
+
+    const brokenClientDir = createValidStaticClientFixture()
+    fs.mkdirSync(path.join(brokenClientDir, "assets"), { recursive: true })
+    fs.writeFileSync(
+      path.join(brokenClientDir, "assets", "app-broken.css"),
+      [
+        ":root { --radius: 0.625rem; }",
+        ".btn { border-radius: min(var(--radius-md), 10px); background: var(--drawer-bleed-background, var(--color-popover)); }",
+        ".prose h1 { font-size: calc(var(--text-2xl) * var(--tw-prose-size)); }",
+      ].join("\n"),
+    )
+
+    const brokenResult = auditStaticBuild({
+      clientDir: brokenClientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev",
+      },
+    })
+    expect(brokenResult.ok).toBe(false)
+    expect(brokenResult.errors.some((e) => e.includes("--radius-md"))).toBe(
+      true,
+    )
+    expect(brokenResult.errors.some((e) => e.includes("--color-popover"))).toBe(
+      true,
+    )
+    expect(brokenResult.errors.some((e) => e.includes("--text-2xl"))).toBe(true)
+    expect(brokenResult.errors.some((e) => e.includes("--tw-prose-size"))).toBe(
+      false,
+    )
+  })
 })
