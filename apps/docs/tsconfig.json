@@ -19,6 +19,7 @@
     "paths": {
       "~/*": ["./src/*"],
       "@/components/ui/*": [
+        "./src/styled-ui/*",
         "../../src/components/ui/*",
         "../../registry/base/ui/foundation/*",
         "../../registry/base/ui/overlays/*",

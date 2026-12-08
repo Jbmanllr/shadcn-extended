@@ -1,6 +1,8 @@
 import { Link } from "react-router"
 
 import { CATALOG_STATS } from "../.generated/catalog"
+import { StyleSwitcher } from "../components/style-switcher"
+import { ThemeToggle } from "../components/theme-toggle"
 import { formatRegistryAddCommand } from "../lib/cli-command"
 
 export function meta() {
@@ -19,9 +21,15 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-16">
-      <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-        @shadcn-extended/docs
-      </p>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+          @shadcn-extended/docs
+        </p>
+        <div className="flex items-center gap-2">
+          <StyleSwitcher />
+          <ThemeToggle />
+        </div>
+      </div>
       <h1 className="mt-3 text-4xl font-semibold tracking-tight text-foreground">
         Responsive components for Base UI
       </h1>

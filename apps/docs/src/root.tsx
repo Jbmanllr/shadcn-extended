@@ -1,5 +1,5 @@
 import { RootProvider } from "fumadocs-ui/provider/react-router"
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect } from "react"
 import {
   isRouteErrorResponse,
   Links,
@@ -11,6 +11,13 @@ import {
 
 import type { Route } from "./+types/root"
 import "./app.css"
+import { buildAntiFoucBootScript } from "./lib/boot-script"
+import { initStylePreference } from "./lib/style-preference"
+import { LAZY_STYLE_STYLESHEET_URLS } from "./lib/style-stylesheets"
+
+const ANTI_FOUC_BOOT_SCRIPT = buildAntiFoucBootScript(
+  LAZY_STYLE_STYLESHEET_URLS,
+)
 
 export function Layout({ children }: { children: ReactNode }) {
   return (
@@ -18,6 +25,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script dangerouslySetInnerHTML={{ __html: ANTI_FOUC_BOOT_SCRIPT }} />
         <Meta />
         <Links />
       </head>
@@ -31,6 +39,10 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  useEffect(() => {
+    return initStylePreference({ stylesheetUrls: LAZY_STYLE_STYLESHEET_URLS })
+  }, [])
+
   return (
     <RootProvider search={{ enabled: false }}>
       <Outlet />

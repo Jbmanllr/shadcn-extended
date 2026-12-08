@@ -1,3 +1,6 @@
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { reactRouter } from "@react-router/dev/vite"
 import tailwindcss from "@tailwindcss/vite"
 import mdx from "fumadocs-mdx/vite"
@@ -10,11 +13,16 @@ import {
 import * as sourceConfig from "./source.config.ts"
 import { resolveSiteConfig } from "./src/lib/site-config.ts"
 
+const docsDir = path.dirname(fileURLToPath(import.meta.url))
 const siteConfig = resolveSiteConfig()
 
 export default defineConfig({
   plugins: [
-    registryAliasPlugin(),
+    registryAliasPlugin({
+      prependDirectories: {
+        "@/components/ui/": [path.resolve(docsDir, "src/styled-ui")],
+      },
+    }),
     mdx(sourceConfig),
     tailwindcss(),
     reactRouter(),

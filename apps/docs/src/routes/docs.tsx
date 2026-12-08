@@ -1,6 +1,10 @@
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Link } from "react-router"
 
 import { CATALOG_COMPONENTS, CATALOG_STATS } from "../.generated/catalog"
+import { StyleSwitcher } from "../components/style-switcher"
+import { ThemeToggle } from "../components/theme-toggle"
 
 export function meta() {
   return [
@@ -16,7 +20,7 @@ export function meta() {
 export default function DocsSmokePage() {
   return (
     <main className="mx-auto max-w-4xl px-6 py-16">
-      <div className="flex items-center justify-between gap-4 border-b border-border pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
         <div>
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
             Documentation
@@ -25,13 +29,31 @@ export default function DocsSmokePage() {
             shadcn-extended Registry Reference
           </h1>
         </div>
-        <Link
-          to="/"
-          className="inline-flex h-9 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-        >
-          Home
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <StyleSwitcher />
+          <ThemeToggle />
+          <Link
+            to="/"
+            className="inline-flex h-9 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          >
+            Home
+          </Link>
+        </div>
       </div>
+      <section className="docs-preview-surface mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground">
+        <div className="flex items-center gap-2">
+          <Badge variant="secondary">Live Style Surface</Badge>
+          <span className="text-sm text-muted-foreground">
+            Host primitives compile via @/components/ui/* into cn-* classes.
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button size="sm">Primary</Button>
+          <Button size="sm" variant="outline">
+            Outline
+          </Button>
+        </div>
+      </section>
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-border p-4">
           <div className="text-xs text-muted-foreground">Overlays</div>
