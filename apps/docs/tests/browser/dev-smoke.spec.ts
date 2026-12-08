@@ -78,6 +78,7 @@ describe("Live react-router dev regression suite", () => {
         "/docs/guides/getting-started",
         "/docs/components/responsive-dialog",
         "/playgrounds",
+        "/playgrounds/faceted-filter",
       ]) {
         const res = await page.goto(`${baseUrl}${routePath}`, {
           waitUntil: "networkidle",
@@ -120,6 +121,30 @@ describe("Live react-router dev regression suite", () => {
         desktop: true,
         label: "dev desktop client-nav /docs/components/responsive-dialog",
       })
+
+      // 2b. Switch shadcn sidebar layout variants (floating -> inset -> sidebar) with persistence
+      for (const variant of ["floating", "inset", "sidebar"] as const) {
+        await page.locator(`[data-sidebar-variant-option="${variant}"]`).click()
+        await expect
+          .poll(async () =>
+            page.evaluate(() => ({
+              html: document.documentElement.getAttribute(
+                "data-sidebar-variant",
+              ),
+              layout: document
+                .querySelector("#nd-docs-layout")
+                ?.getAttribute("data-sidebar-variant"),
+              stored: window.localStorage.getItem(
+                "shadcn-extended:sidebar-variant",
+              ),
+            })),
+          )
+          .toEqual({ html: variant, layout: variant, stored: variant })
+        await assertDocsLayoutGeometry(page, {
+          desktop: true,
+          label: `dev desktop /docs/components/responsive-dialog (${variant})`,
+        })
+      }
 
       // 3. Mobile 390x844 geometry checks
       await page.setViewportSize({ width: 390, height: 844 })

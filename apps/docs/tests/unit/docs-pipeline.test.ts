@@ -1235,6 +1235,11 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
       ),
     )
     expect(html).toContain('data-slot="docs-topbar"')
+    expect(html).toContain('data-sidebar-variant="sidebar"')
+    expect(html).toContain('data-slot="sidebar-variant-select-trigger"')
+    expect(html).toContain('data-sidebar-variant-option="sidebar"')
+    expect(html).toContain('data-sidebar-variant-option="floating"')
+    expect(html).toContain('data-sidebar-variant-option="inset"')
     expect(html).toContain('data-slot="ai-handoff-copy"')
     expect(html).toContain('data-slot="docs-component-badges"')
     expect(html).toContain("Responsive Dialog")

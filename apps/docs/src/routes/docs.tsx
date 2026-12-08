@@ -19,9 +19,11 @@ import {
 } from "lucide-react"
 import {
   type CSSProperties,
+  type HTMLAttributes,
   isValidElement,
   type ReactNode,
   useMemo,
+  useSyncExternalStore,
 } from "react"
 import { data, Link } from "react-router"
 
@@ -46,12 +48,19 @@ import {
 import { AIHandoffMenu } from "../components/ai-handoff-menu"
 import { getMdxComponents, MdxPageContext } from "../components/mdx-components"
 import { SHOWCASE_GITHUB_URL } from "../components/showcase-shell"
+import { SidebarVariantSwitcher } from "../components/sidebar-variant-switcher"
 import { SiteSearchTrigger } from "../components/site-search"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
 import { getGitHubDocEditUrl, getMarkdownPath } from "../lib/ai-handoff"
 import { type BreadcrumbItem, buildPageMeta } from "../lib/seo"
 import { type DocsPageRecord, source } from "../lib/source"
+import {
+  getActiveSidebarVariantSnapshot,
+  getServerSidebarVariantSnapshot,
+  type SidebarVariant,
+  subscribeSidebarVariant,
+} from "../lib/style-preference"
 
 const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
   breakpoint: "Breakpoint-Adaptive",
@@ -358,6 +367,10 @@ function DocsTopBar() {
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <SiteSearchTrigger compact />
         <StyleSwitcher className="hidden sm:inline-flex" />
+        <SidebarVariantSwitcher
+          mode="select"
+          className="hidden md:inline-flex"
+        />
         <ThemeToggle />
         <a
           href={SHOWCASE_GITHUB_URL}
@@ -560,9 +573,23 @@ const DOCS_LAYOUT_GRID_STYLE: CSSProperties = {
   ["--fd-banner-height" as string]: "52px",
 }
 
+interface DocsContainerProps extends HTMLAttributes<HTMLDivElement> {
+  "data-sidebar-variant"?: SidebarVariant | undefined
+}
+
 export default function DocsRoute({ loaderData }: Route.ComponentProps) {
   const { tree } = useFumadocsLoader({ tree: loaderData.tree })
   const mdxComponents = useMemo(() => getMdxComponents(), [])
+  const sidebarVariant = useSyncExternalStore(
+    subscribeSidebarVariant,
+    getActiveSidebarVariantSnapshot,
+    getServerSidebarVariantSnapshot,
+  )
+  const containerProps: DocsContainerProps = {
+    "data-sidebar-variant": sidebarVariant,
+    className: "[--fd-header-height:0px] xl:layout:[--fd-toc-width:224px]",
+    style: DOCS_LAYOUT_GRID_STYLE,
+  }
 
   const catalogEntry = loaderData.componentSlug
     ? CATALOG_COMPONENTS_BY_NAME[loaderData.componentSlug]
@@ -613,21 +640,26 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
       sidebar={{
         defaultOpenLevel: 1,
         footer: (
-          <div className="flex items-center justify-between gap-2 pt-2 sm:hidden">
-            <span className="text-xs font-medium text-muted-foreground">
-              Style
-            </span>
-            <StyleSwitcher />
+          <div className="flex flex-col gap-2">
+            <div className="hidden flex-col gap-1.5 border-t border-sidebar-border/80 pt-3 md:flex">
+              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                Sidebar Layout
+              </span>
+              <SidebarVariantSwitcher mode="segmented" />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2 sm:hidden">
+              <span className="text-xs font-medium text-muted-foreground">
+                Style
+              </span>
+              <StyleSwitcher />
+            </div>
           </div>
         ),
       }}
       slots={{
         header: DocsTopBar,
       }}
-      containerProps={{
-        className: "[--fd-header-height:0px] xl:layout:[--fd-toc-width:224px]",
-        style: DOCS_LAYOUT_GRID_STYLE,
-      }}
+      containerProps={containerProps}
     >
       <DocsPage
         toc={[...loaderData.toc] as TOCItemType[]}

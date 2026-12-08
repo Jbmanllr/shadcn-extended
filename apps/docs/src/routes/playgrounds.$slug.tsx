@@ -215,9 +215,9 @@ export default function PlaygroundSlugPage() {
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Button
-                type="button"
                 size="sm"
                 variant="outline"
+                nativeButton={false}
                 render={<Link to="/playgrounds" />}
               >
                 <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />

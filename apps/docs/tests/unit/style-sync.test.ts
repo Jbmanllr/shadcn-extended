@@ -13,12 +13,15 @@ import {
 } from "../../scripts/sync-styles.mjs"
 import { buildAntiFoucBootScript } from "../../src/lib/boot-script"
 import {
+  applySidebarVariantToDocument,
   applyStyleAttributesToDocument,
+  normalizeSidebarVariant,
   normalizeStyleName,
   normalizeThemePreference,
   prefetchStyle,
   resolveDocsScope,
   resolveInitialPreferences,
+  SIDEBAR_VARIANT_STORAGE_KEY,
   STYLE_STORAGE_KEY,
   swapStyleSheet,
   syncActiveQueryParams,
@@ -337,6 +340,30 @@ describe("offline style sync and manifest guard", () => {
     expect(output).not.toContain("cn-menu-translucent")
     expect(output).not.toContain("cn-unused-widget")
   })
+
+  it("declares --radius-sm through --radius-4xl runtime tokens in app.css across :root, preview surfaces, and root-scoped routes", () => {
+    const appCss = fs.readFileSync(
+      path.join(DOCS_DIR, "src", "app.css"),
+      "utf8",
+    )
+    const radiusScale = [
+      "--radius-sm: calc(var(--radius) * 0.6);",
+      "--radius-md: calc(var(--radius) * 0.8);",
+      "--radius-lg: var(--radius);",
+      "--radius-xl: calc(var(--radius) * 1.4);",
+      "--radius-2xl: calc(var(--radius) * 1.8);",
+      "--radius-3xl: calc(var(--radius) * 2.2);",
+      "--radius-4xl: calc(var(--radius) * 2.6);",
+    ]
+
+    for (const declaration of radiusScale) {
+      const occurrences = appCss.split(declaration).length - 1
+      expect(
+        occurrences,
+        `expected ${declaration} in :root, .docs-preview-surface, and html[data-docs-scope="root"]`,
+      ).toBe(3)
+    }
+  })
 })
 
 describe("style and theme URL/storage resolution", () => {
@@ -351,12 +378,19 @@ describe("style and theme URL/storage resolution", () => {
     expect(normalizeThemePreference("light")).toBe("light")
     expect(normalizeThemePreference("system")).toBe("system")
     expect(normalizeThemePreference("midnight")).toBeNull()
+
+    expect(normalizeSidebarVariant("sidebar")).toBe("sidebar")
+    expect(normalizeSidebarVariant("  FLOATING ")).toBe("floating")
+    expect(normalizeSidebarVariant("Inset")).toBe("inset")
+    expect(normalizeSidebarVariant("dock")).toBeNull()
+    expect(normalizeSidebarVariant(null)).toBeNull()
   })
 
   it("resolves URL -> localStorage -> default precedence and normalizes active query via history.replaceState", () => {
     const store = new Map<string, string>([
       [STYLE_STORAGE_KEY, "vega"],
       [THEME_STORAGE_KEY, "light"],
+      [SIDEBAR_VARIANT_STORAGE_KEY, "floating"],
     ])
     const storage = {
       getItem: (key: string) => store.get(key) ?? null,
@@ -364,21 +398,25 @@ describe("style and theme URL/storage resolution", () => {
 
     expect(
       resolveInitialPreferences({
-        search: "?style=base-lyra&theme=DARK",
+        search: "?style=base-lyra&theme=DARK&sidebar=INSET",
         storage,
       }),
     ).toMatchObject({
       style: "lyra",
       theme: "dark",
+      sidebarVariant: "inset",
       styleFromQuery: true,
       themeFromQuery: true,
+      sidebarVariantFromQuery: true,
     })
 
     expect(resolveInitialPreferences({ search: "", storage })).toMatchObject({
       style: "vega",
       theme: "light",
+      sidebarVariant: "floating",
       styleFromQuery: false,
       themeFromQuery: false,
+      sidebarVariantFromQuery: false,
     })
 
     expect(
@@ -386,15 +424,17 @@ describe("style and theme URL/storage resolution", () => {
     ).toMatchObject({
       style: "nova",
       theme: "system",
+      sidebarVariant: "sidebar",
     })
 
     const replaceState = vi.fn()
     const changed = syncActiveQueryParams({
       style: "lyra",
       theme: "dark",
+      sidebarVariant: "inset",
       location: {
         pathname: "/docs",
-        search: "?style=base-lyra&theme=DARK",
+        search: "?style=base-lyra&theme=DARK&sidebar=FLOATING",
         hash: "#section",
       },
       history: { state: null, replaceState },
@@ -403,7 +443,13 @@ describe("style and theme URL/storage resolution", () => {
     expect(replaceState).toHaveBeenCalledWith(
       null,
       "",
-      "/docs?style=lyra&theme=dark#section",
+      "/docs?style=lyra&theme=dark&sidebar=inset#section",
+    )
+
+    const dom = createMockDom("/docs")
+    applySidebarVariantToDocument("inset", { doc: dom.doc })
+    expect(dom.documentElement.getAttribute("data-sidebar-variant")).toBe(
+      "inset",
     )
 
     // /preview/* routes must not rewrite their URL query params
@@ -511,7 +557,7 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
   it("runs inline anti-FOUC boot script before first paint on host and /preview/* routes", () => {
     const scriptSource = buildAntiFoucBootScript(urls)
 
-    // Case 1: Host page with ?style=base-lyra&theme=dark
+    // Case 1: Host page with ?style=base-lyra&theme=dark&sidebar=INSET
     const hostDom = createMockDom("/docs/components/responsive-dialog")
     const hostStorage = new Map<string, string>()
     const hostReplaceState = vi.fn()
@@ -520,7 +566,7 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
       window: {
         location: {
           pathname: "/docs/components/responsive-dialog",
-          search: "?style=base-lyra&theme=dark",
+          search: "?style=base-lyra&theme=dark&sidebar=INSET",
           hash: "",
         },
         history: { state: null, replaceState: hostReplaceState },
@@ -537,16 +583,20 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
     expect(hostDom.documentElement.style.colorScheme).toBe("dark")
     expect(hostDom.documentElement.classList.contains("style-lyra")).toBe(true)
     expect(hostDom.documentElement.getAttribute("data-style")).toBe("lyra")
+    expect(hostDom.documentElement.getAttribute("data-sidebar-variant")).toBe(
+      "inset",
+    )
     expect(hostDom.documentElement.getAttribute("data-docs-scope")).toBe("host")
     expect(
       hostDom.documentElement.style.getPropertyValue("--docs-style-radius"),
     ).toBe("0rem")
     expect(hostStorage.get(STYLE_STORAGE_KEY)).toBe("lyra")
     expect(hostStorage.get(THEME_STORAGE_KEY)).toBe("dark")
+    expect(hostStorage.get(SIDEBAR_VARIANT_STORAGE_KEY)).toBe("inset")
     expect(hostReplaceState).toHaveBeenCalledWith(
       null,
       "",
-      "/docs/components/responsive-dialog?style=lyra&theme=dark",
+      "/docs/components/responsive-dialog?style=lyra&theme=dark&sidebar=inset",
     )
     expect(
       hostDom
@@ -554,11 +604,12 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
         .map((l) => l.getAttribute("data-docs-style-sheet")),
     ).toEqual(["lyra"])
 
-    // Case 2: /preview/* route with ?style=maia&theme=light&dir=rtl must not mutate host localStorage
+    // Case 2: /preview/* route with ?style=maia&theme=light&dir=rtl&sidebar=floating must not mutate host localStorage
     const previewDom = createMockDom("/preview/responsive-dialog-demo")
     const previewStorage = new Map<string, string>([
       [STYLE_STORAGE_KEY, "nova"],
       [THEME_STORAGE_KEY, "dark"],
+      [SIDEBAR_VARIANT_STORAGE_KEY, "sidebar"],
     ])
     const previewReplaceState = vi.fn()
     vm.runInNewContext(scriptSource, {
@@ -566,7 +617,7 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
       window: {
         location: {
           pathname: "/preview/responsive-dialog-demo",
-          search: "?style=maia&theme=light&dir=rtl",
+          search: "?style=maia&theme=light&dir=rtl&sidebar=floating",
           hash: "",
         },
         history: { state: null, replaceState: previewReplaceState },
@@ -590,6 +641,7 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
     expect(previewDom.documentElement.getAttribute("dir")).toBe("rtl")
     expect(previewStorage.get(STYLE_STORAGE_KEY)).toBe("nova")
     expect(previewStorage.get(THEME_STORAGE_KEY)).toBe("dark")
+    expect(previewStorage.get(SIDEBAR_VARIANT_STORAGE_KEY)).toBe("sidebar")
     expect(previewReplaceState).not.toHaveBeenCalled()
     expect(
       previewDom

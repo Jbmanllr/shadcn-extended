@@ -1,6 +1,8 @@
 export const STYLE_NAMES = ["nova", "vega", "maia", "lyra", "mira"] as const
 export type StyleName = (typeof STYLE_NAMES)[number]
 export type LazyStyleName = Exclude<StyleName, "nova">
+export const SIDEBAR_VARIANTS = ["sidebar", "floating", "inset"] as const
+export type SidebarVariant = (typeof SIDEBAR_VARIANTS)[number]
 export type ThemePreference = "light" | "dark" | "system"
 export type ResolvedTheme = "light" | "dark"
 export type PackageManagerName = "pnpm" | "npm" | "yarn" | "bun"
@@ -9,17 +11,47 @@ export type DocsScope = "host" | "root"
 export type LazyStyleStylesheetMap = Partial<Record<LazyStyleName, string>>
 
 export const DEFAULT_STYLE: StyleName = "nova"
+export const DEFAULT_SIDEBAR_VARIANT: SidebarVariant = "sidebar"
 export const DEFAULT_THEME: ThemePreference = "system"
 export const STYLE_STORAGE_KEY = "shadcn-extended:style" as const
+export const SIDEBAR_VARIANT_STORAGE_KEY =
+  "shadcn-extended:sidebar-variant" as const
 export const PM_STORAGE_KEY = "shadcn-extended:pm" as const
 export const BOOKMARKS_STORAGE_KEY = "shadcn-extended:bookmarks" as const
 export const THEME_STORAGE_KEY = "theme" as const
 
 export interface DocsLocalStorageContract {
   readonly "shadcn-extended:style": StyleName
+  readonly "shadcn-extended:sidebar-variant": SidebarVariant
   readonly "shadcn-extended:pm": PackageManagerName
   readonly "shadcn-extended:bookmarks": readonly string[]
   // Theme ("system" | "light" | "dark") owned by Fumadocs' single ThemeProvider key
+}
+
+export interface SidebarVariantMeta {
+  readonly name: SidebarVariant
+  readonly label: string
+  readonly shortSummary: string
+}
+
+export const SIDEBAR_VARIANT_META: Readonly<
+  Record<SidebarVariant, SidebarVariantMeta>
+> = {
+  sidebar: {
+    name: "sidebar",
+    label: "Sidebar",
+    shortSummary: "Docked edge",
+  },
+  floating: {
+    name: "floating",
+    label: "Floating",
+    shortSummary: "Detached card",
+  },
+  inset: {
+    name: "inset",
+    label: "Inset",
+    shortSummary: "Elevated canvas",
+  },
 }
 
 export interface StylePresetMeta {
@@ -99,6 +131,7 @@ export const STYLE_PRESETS: Readonly<Record<StyleName, StylePresetMeta>> = {
 }
 
 const VALID_STYLE_SET = new Set<string>(STYLE_NAMES)
+const VALID_SIDEBAR_VARIANT_SET = new Set<string>(SIDEBAR_VARIANTS)
 const VALID_THEME_SET = new Set<string>(["light", "dark", "system"])
 const VALID_PM_SET = new Set<string>(["pnpm", "npm", "yarn", "bun"])
 
@@ -113,6 +146,18 @@ export function normalizeStyleName(
     .toLowerCase()
     .replace(/^base-/, "")
   return VALID_STYLE_SET.has(normalized) ? (normalized as StyleName) : null
+}
+
+export function normalizeSidebarVariant(
+  raw: string | null | undefined,
+): SidebarVariant | null {
+  if (typeof raw !== "string") {
+    return null
+  }
+  const normalized = raw.trim().toLowerCase()
+  return VALID_SIDEBAR_VARIANT_SET.has(normalized)
+    ? (normalized as SidebarVariant)
+    : null
 }
 
 export function normalizeThemePreference(
@@ -163,10 +208,13 @@ export interface StorageLike {
 export interface ResolvedPreferences {
   readonly style: StyleName
   readonly theme: ThemePreference
+  readonly sidebarVariant: SidebarVariant
   readonly rawQueryStyle: string | null
   readonly rawQueryTheme: string | null
+  readonly rawQuerySidebarVariant: string | null
   readonly styleFromQuery: boolean
   readonly themeFromQuery: boolean
+  readonly sidebarVariantFromQuery: boolean
 }
 
 export function resolveInitialPreferences(options: {
@@ -176,18 +224,24 @@ export function resolveInitialPreferences(options: {
   const params = new URLSearchParams(options.search ?? "")
   const rawQueryStyle = params.get("style")
   const rawQueryTheme = params.get("theme")
+  const rawQuerySidebarVariant = params.get("sidebar")
 
   const queryStyle = normalizeStyleName(rawQueryStyle)
   const queryTheme = normalizeThemePreference(rawQueryTheme)
+  const querySidebarVariant = normalizeSidebarVariant(rawQuerySidebarVariant)
 
   let storageStyle: StyleName | null = null
   let storageTheme: ThemePreference | null = null
+  let storageSidebarVariant: SidebarVariant | null = null
   try {
     storageStyle = normalizeStyleName(
       options.storage?.getItem(STYLE_STORAGE_KEY),
     )
     storageTheme = normalizeThemePreference(
       options.storage?.getItem(THEME_STORAGE_KEY),
+    )
+    storageSidebarVariant = normalizeSidebarVariant(
+      options.storage?.getItem(SIDEBAR_VARIANT_STORAGE_KEY),
     )
   } catch {
     // Ignore storage access failures in restricted environments.
@@ -196,10 +250,14 @@ export function resolveInitialPreferences(options: {
   return {
     style: queryStyle ?? storageStyle ?? DEFAULT_STYLE,
     theme: queryTheme ?? storageTheme ?? DEFAULT_THEME,
+    sidebarVariant:
+      querySidebarVariant ?? storageSidebarVariant ?? DEFAULT_SIDEBAR_VARIANT,
     rawQueryStyle,
     rawQueryTheme,
+    rawQuerySidebarVariant,
     styleFromQuery: queryStyle !== null,
     themeFromQuery: queryTheme !== null,
+    sidebarVariantFromQuery: querySidebarVariant !== null,
   }
 }
 
@@ -217,6 +275,7 @@ export interface HistoryLike {
 export function syncActiveQueryParams(options: {
   readonly style?: StyleName | undefined
   readonly theme?: ThemePreference | undefined
+  readonly sidebarVariant?: SidebarVariant | undefined
   readonly location?: LocationLike | undefined
   readonly history?: HistoryLike | undefined
 }): boolean {
@@ -250,6 +309,13 @@ export function syncActiveQueryParams(options: {
     }
   }
 
+  if (options.sidebarVariant !== undefined && params.has("sidebar")) {
+    if (params.get("sidebar") !== options.sidebarVariant) {
+      params.set("sidebar", options.sidebarVariant)
+      changed = true
+    }
+  }
+
   if (!changed) {
     return false
   }
@@ -258,6 +324,20 @@ export function syncActiveQueryParams(options: {
   const nextUrl = `${loc.pathname}${nextSearch ? `?${nextSearch}` : ""}${loc.hash ?? ""}`
   hist.replaceState(hist.state, "", nextUrl)
   return true
+}
+
+export function applySidebarVariantToDocument(
+  variant: SidebarVariant,
+  options: {
+    readonly doc?: Document | undefined
+  } = {},
+): void {
+  const doc =
+    options.doc ?? (typeof document !== "undefined" ? document : undefined)
+  if (!doc) {
+    return
+  }
+  doc.documentElement.setAttribute("data-sidebar-variant", variant)
 }
 
 export function applyStyleAttributesToDocument(
@@ -447,12 +527,20 @@ export function swapStyleSheet(
 type StoreListener = () => void
 
 let activeStyle: StyleName = DEFAULT_STYLE
+let activeSidebarVariant: SidebarVariant = DEFAULT_SIDEBAR_VARIANT
 let activeStylesheetUrls: LazyStyleStylesheetMap = {}
 let storeInitialized = false
 const storeListeners = new Set<StoreListener>()
+const sidebarVariantListeners = new Set<StoreListener>()
 
 function notifyStyleListeners() {
   for (const listener of storeListeners) {
+    listener()
+  }
+}
+
+function notifySidebarVariantListeners() {
+  for (const listener of sidebarVariantListeners) {
     listener()
   }
 }
@@ -470,6 +558,48 @@ export function subscribeStylePreference(listener: StoreListener): () => void {
   return () => {
     storeListeners.delete(listener)
   }
+}
+
+export function getActiveSidebarVariantSnapshot(): SidebarVariant {
+  return activeSidebarVariant
+}
+
+export function getServerSidebarVariantSnapshot(): SidebarVariant {
+  return DEFAULT_SIDEBAR_VARIANT
+}
+
+export function subscribeSidebarVariant(listener: StoreListener): () => void {
+  sidebarVariantListeners.add(listener)
+  return () => {
+    sidebarVariantListeners.delete(listener)
+  }
+}
+
+export function setSidebarVariantPreference(
+  nextVariant: SidebarVariant,
+  options: {
+    readonly persist?: boolean | undefined
+  } = {},
+): void {
+  const persist = options.persist ?? true
+
+  if (activeSidebarVariant !== nextVariant) {
+    activeSidebarVariant = nextVariant
+    notifySidebarVariantListeners()
+  }
+
+  if (typeof window !== "undefined" && persist) {
+    if (!isPreviewRoute(window.location.pathname)) {
+      try {
+        window.localStorage.setItem(SIDEBAR_VARIANT_STORAGE_KEY, nextVariant)
+      } catch {
+        // Ignore storage write errors.
+      }
+      syncActiveQueryParams({ sidebarVariant: nextVariant })
+    }
+  }
+
+  applySidebarVariantToDocument(nextVariant)
 }
 
 export async function setStylePreference(
@@ -534,6 +664,11 @@ export function initStylePreference(
     notifyStyleListeners()
   }
 
+  if (activeSidebarVariant !== resolved.sidebarVariant) {
+    activeSidebarVariant = resolved.sidebarVariant
+    notifySidebarVariantListeners()
+  }
+
   if (!isPreviewRoute(window.location.pathname)) {
     try {
       if (resolved.styleFromQuery) {
@@ -542,17 +677,27 @@ export function initStylePreference(
       if (resolved.themeFromQuery) {
         window.localStorage.setItem(THEME_STORAGE_KEY, resolved.theme)
       }
+      if (resolved.sidebarVariantFromQuery) {
+        window.localStorage.setItem(
+          SIDEBAR_VARIANT_STORAGE_KEY,
+          resolved.sidebarVariant,
+        )
+      }
     } catch {
       // Ignore storage write errors.
     }
     syncActiveQueryParams({
       style: resolved.styleFromQuery ? resolved.style : undefined,
       theme: resolved.themeFromQuery ? resolved.theme : undefined,
+      sidebarVariant: resolved.sidebarVariantFromQuery
+        ? resolved.sidebarVariant
+        : undefined,
     })
   }
 
   if (!storeInitialized) {
     storeInitialized = true
+    applySidebarVariantToDocument(resolved.sidebarVariant)
     void swapStyleSheet(resolved.style, activeStylesheetUrls, {
       onBeforeRemovePrevious: () => {
         applyStyleAttributesToDocument(resolved.style)
@@ -561,11 +706,16 @@ export function initStylePreference(
   }
 
   const handleStorage = (event: StorageEvent) => {
-    if (event.key !== STYLE_STORAGE_KEY) {
+    if (event.key === STYLE_STORAGE_KEY) {
+      const next = normalizeStyleName(event.newValue) ?? DEFAULT_STYLE
+      void setStylePreference(next, { persist: false })
       return
     }
-    const next = normalizeStyleName(event.newValue) ?? DEFAULT_STYLE
-    void setStylePreference(next, { persist: false })
+    if (event.key === SIDEBAR_VARIANT_STORAGE_KEY) {
+      const nextVariant =
+        normalizeSidebarVariant(event.newValue) ?? DEFAULT_SIDEBAR_VARIANT
+      setSidebarVariantPreference(nextVariant, { persist: false })
+    }
   }
 
   window.addEventListener("storage", handleStorage)

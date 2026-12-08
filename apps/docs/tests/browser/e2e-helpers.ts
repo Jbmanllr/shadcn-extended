@@ -214,10 +214,18 @@ export async function assertRootCssTokens(
     return {
       spacing: styles.getPropertyValue("--spacing").trim(),
       textSm: styles.getPropertyValue("--text-sm").trim(),
+      radiusSm: styles.getPropertyValue("--radius-sm").trim(),
+      radiusMd: styles.getPropertyValue("--radius-md").trim(),
+      radiusXl: styles.getPropertyValue("--radius-xl").trim(),
+      radius4xl: styles.getPropertyValue("--radius-4xl").trim(),
     }
   })
   expect(tokens.spacing, `${label} --spacing token`).toMatch(/^0?\.25rem$/)
   expect(tokens.textSm, `${label} --text-sm token`).toMatch(/^0?\.875rem$/)
+  expect(tokens.radiusSm, `${label} --radius-sm token`).not.toBe("")
+  expect(tokens.radiusMd, `${label} --radius-md token`).not.toBe("")
+  expect(tokens.radiusXl, `${label} --radius-xl token`).not.toBe("")
+  expect(tokens.radius4xl, `${label} --radius-4xl token`).not.toBe("")
 }
 
 export async function assertFaviconServed(

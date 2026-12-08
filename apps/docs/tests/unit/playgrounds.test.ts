@@ -252,6 +252,13 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
         'data-testid="faceted-filter-playground-root"',
       )
       expect(facetHtml).toContain("Back to Playgrounds")
+      const backLinkTag = /<a\b[^>]*data-slot="button"[^>]*>/.exec(
+        facetHtml,
+      )?.[0]
+      expect(backLinkTag).toBeDefined()
+      expect(backLinkTag).toContain('href="/playgrounds"')
+      expect(backLinkTag).toContain('role="button"')
+      expect(backLinkTag).not.toContain('type="button"')
       expect(facetHtml).toContain("<h1")
       expect(facetHtml).toContain("<h2")
       expect(facetHtml).toContain("<h3")
