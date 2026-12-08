@@ -25,7 +25,6 @@ import {
   type CatalogComponentEntry,
 } from "../.generated/catalog"
 import {
-  buildPreviewSyncMessage,
   buildPreviewUrl,
   computePreviewScale,
   DEFAULT_PREVIEW_OVERRIDES,
@@ -296,26 +295,14 @@ export function ComponentPreview({
   const stageRef = useRef<HTMLDivElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const latestSyncMessageRef = useRef<PreviewSyncMessage>(
-    buildPreviewSyncMessage(overrides, {
-      style: globalStyle,
-      theme: globalTheme,
-    }),
-  )
+  const latestSyncMessageRef = useRef<PreviewSyncMessage | null>(null)
   const dragSessionRef = useRef<{
     readonly pointerX: number
     readonly startWidth: number
     readonly isCentered: boolean
   } | null>(null)
 
-  const latestInitialUrlRef = useRef<string>(
-    buildPreviewUrl(demoName, {
-      style: effectiveStyle,
-      theme: effectiveTheme,
-      dir: localDir,
-      input: localInput,
-    }),
-  )
+  const latestInitialUrlRef = useRef<string | null>(null)
 
   useEffect(() => {
     latestInitialUrlRef.current = buildPreviewUrl(demoName, {
@@ -412,10 +399,14 @@ export function ComponentPreview({
       return
     }
     const handleMessage = (event: MessageEvent) => {
+      const latestSyncMessage = latestSyncMessageRef.current
+      if (latestSyncMessage === null) {
+        return
+      }
       handlePreviewHostMessageEvent(event, {
         iframeWindow: iframeRef.current?.contentWindow,
         expectedOrigin: window.location.origin,
-        getLatestSyncMessage: () => latestSyncMessageRef.current,
+        getLatestSyncMessage: () => latestSyncMessage,
         onReady: () => setPreviewReady(true),
         onState: (stateMsg) => setTelemetry(stateMsg),
         postSync: postSyncToIframe,

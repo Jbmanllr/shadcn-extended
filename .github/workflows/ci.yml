@@ -549,7 +549,7 @@ jobs:
         run: pnpm docs:check:t2
 
       - name: Upload built static assets artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: docs-build-client
           path: apps/docs/build/client
@@ -741,7 +741,7 @@ jobs:
 
       - name: Download built static assets artifact
         if: steps.check-cf.outputs.enabled == 'true'
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: docs-build-client
           path: apps/docs/build/client

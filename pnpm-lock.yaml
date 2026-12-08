@@ -123,9 +123,6 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fumadocs/story':
-        specifier: ^1.5.6
-        version: 1.5.6(5a9e82305cf85a4d24fb3e3fe4d02e1c)
       '@shadcn-extended/time':
         specifier: workspace:*
         version: link:../../packages/time
@@ -723,27 +720,6 @@ packages:
       takumi-js:
         optional: true
 
-  '@fumadocs/story@1.5.6':
-    resolution: {integrity: sha512-QSRp3s/D4YmWAFBLKm1yTskSxDL7pDgpsdqHuDqhZJIrLGIshnHW8Vo4L0rMKwgQitDU7Ml0F/78tSiMhJFKGA==}
-    peerDependencies:
-      '@types/react': '*'
-      fumadocs-core: ^16.10.0
-      fumadocs-ui: ^16.10.0
-      next: ^15.3.0 || ^16.0.0
-      react: ^19.2.0
-      react-dom: ^19.2.0
-      vite: ^8
-      webpack: ^5
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      next:
-        optional: true
-      vite:
-        optional: true
-      webpack:
-        optional: true
-
   '@fumadocs/tailwind@0.1.5':
     resolution: {integrity: sha512-ohzmuLTfNNRvP6B/Xx31lWJ58xu40NcmI+6mc/jivYeOoofnmdxBKu5gCErTgOE/mUqyVv4GvYeqd9FhoLHphg==}
     peerDependencies:
@@ -761,16 +737,6 @@ packages:
       '@oxc-project/types': '*'
     peerDependenciesMeta:
       '@oxc-project/types':
-        optional: true
-
-  '@fumari/stf@1.1.2':
-    resolution: {integrity: sha512-8PuvETmnMRJjof6BJLFNJBKq9at6Ar1oJWRkedSJ0K/GJ73QPHVSZqTkgXh3hb6uXkQhbbWkv+5WD0Fh50YUGA==}
-    peerDependencies:
-      '@types/react': '*'
-      react: ^19.2.0
-      react-dom: ^19.2.0
-    peerDependenciesMeta:
-      '@types/react':
         optional: true
 
   '@humanfs/core@0.19.2':
@@ -4507,24 +4473,6 @@ snapshots:
       - date-fns
       - tailwindcss
 
-  '@fumadocs/story@1.5.6(5a9e82305cf85a4d24fb3e3fe4d02e1c)':
-    dependencies:
-      '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@fuma-translate/react': 1.0.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@fumari/stf': 1.1.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      cn: 0.5.2
-      fumadocs-core: 16.20.0(@mdx-js/mdx@3.1.1(supports-color@10.2.2))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.84.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7)
-      fumadocs-ui: '@fumadocs/base-ui@16.20.0(@date-fns/tz@1.5.0)(@types/mdx@2.0.14)(@types/react@19.3.3)(date-fns@4.4.0)(fumadocs-core@16.20.0(@mdx-js/mdx@3.1.1(supports-color@10.2.2))(@modelcontextprotocol/server@2.4.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.84.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(takumi-js@2.22.1(csstype@3.2.4)(react@19.3.1))'
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-      typescript: 7.1.0-beta
-    optionalDependencies:
-      '@types/react': 19.3.3
-      vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
-    transitivePeerDependencies:
-      - '@date-fns/tz'
-      - date-fns
-
   '@fumadocs/tailwind@0.1.5(tailwindcss@4.3.5)':
     optionalDependencies:
       tailwindcss: 4.3.5
@@ -4534,13 +4482,6 @@ snapshots:
   '@fumari/oxc-wasm@0.1.0(@oxc-project/types@0.160.0)':
     optionalDependencies:
       '@oxc-project/types': 0.160.0
-
-  '@fumari/stf@1.1.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-    optionalDependencies:
-      '@types/react': 19.3.3
 
   '@humanfs/core@0.19.2':
     dependencies:
