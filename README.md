@@ -12,7 +12,7 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 30 component demos plus fullscreen `Navbar` and `#playground/time-pickers` playgrounds):
+Run the `@shadcn-extended/docs` public site, 30-component visual catalog, and interactive `/playgrounds/*` workbenches locally:
 
 ```bash
 pnpm install
@@ -75,14 +75,17 @@ pnpm dev
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0015](./docs/adr/0015-standalone-time-package-and-stock-first-registry.md))
+- Guides & `@shadcn-extended/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@shadcn-extended/time`](./docs/packages/time/index.mdx)
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0016](./docs/adr/0016-static-docs-site-and-multi-style-preview.md))
 
 ## Verification
 
 ```bash
 pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
-pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli + Vite build
+pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
+pnpm docs:check:t1       # @shadcn-extended/docs format, lint, deslop, tsc, sync:styles --check, doc parity, docs unit
+pnpm docs:check:t2       # @shadcn-extended/docs build + static artifact audit + wrangler dev Playwright/axe E2E
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
 pnpm test:browser:webkit # Targeted Playwright WebKit browser suite for 4-edge Navbar & time/datetime picker parity
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures

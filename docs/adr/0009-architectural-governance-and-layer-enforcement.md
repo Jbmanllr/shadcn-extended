@@ -1,8 +1,8 @@
 # ADR-0009: Architectural Governance, Canonical Shared Primitives, and Machine-Enforced Layer Invariants
 
-- **Status:** Accepted (layer boundary extended to `packages/time/ <- registry/base/` and stock-first/RSC static gates by [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md))
+- **Status:** Accepted (layer boundary extended to `packages/time/ <- registry/base/` and stock-first/RSC static gates by [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md); extended to workspace-wide zero-Radix/lockfile checks, relocated pure `apps/docs/src/playgrounds/` guards, `.mdx`-only `30/30` doc alignment, and retirement of `dev/` by [ADR-0016](0016-static-docs-site-and-multi-style-preview.md))
 - **Date:** 2026-12-02
-- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md)
+- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0016](0016-static-docs-site-and-multi-style-preview.md)
 
 ## Context
 
@@ -29,7 +29,7 @@ Across Tiers 1–3, `shadcn-extended` grew to 52 registry items and 20 public re
      - `validateLayerImport`: enforces unidirectional `lib/ <- hooks/ <- ui/ <- examples/` dependencies and forbids relative imports inside `registry/base/` (all authored cross-file imports must use `@/` aliases for `shadcn` `transformImport`).
      - `validateManifestFilesCoverage`: rejects orphan authored files, undiscovered manifests, and nested `registry/base/ui/<group>/*.tsx` files missing an explicit `@ui/<basename>.tsx` target.
      - `validateManifestDependencySync`: verifies that every direct `@/*` internal import and npm dependency is declared in the owning manifest, rejects versioned forbidden npm packages, and rejects unused stock host or internal `registryDependencies`.
-   - Extend `tests/unit/registry/registry-docs.test.ts` to dynamically verify that every public `registry:ui` manifest ships `docs/components/<name>.md` and is indexed in both `public/llms.txt` and `README.md`.
+   - Extend `tests/unit/registry/registry-docs.test.ts` to dynamically verify that every public `registry:ui` manifest ships strict `.mdx`-only documentation (`docs/components/<name>.mdx`, `30 === 30` per [ADR-0016](0016-static-docs-site-and-multi-style-preview.md)) and is indexed exclusively via `.mdx` links in both `public/llms.txt` and `README.md`.
 
 3. **Canonical Runtime & UI Abstractions (Zero Duplicated Surface Dispatch):**
    - **Core Engine (`registry/base/lib/responsive-engine.ts` + `registry/base/hooks/use-responsive-surface.ts`):** Canonical `isEdgeDirection`, `SurfaceKind`, `normalizeSurfaceKind`, `resolveAdaptedSurfaceVariant`, `compileBreakpointCascade`, `createBreakpointConfigCache`, and `useCompiledBreakpointValue`.
@@ -40,7 +40,7 @@ Across Tiers 1–3, `shadcn-extended` grew to 52 registry items and 20 public re
 
 4. **Shared Test & Showcase Infrastructure:**
    - Centralize Playwright CDP/emulation helpers in `tests/setup/browser-helpers.ts` (`nextFrames`, `resetEmulation`, `emulateCoarseTouch`, `emulateFineDesktop`, `dispatchTouchTapAt`, `dispatchTouchTap`, `dispatchTouchDrag`, `isScrollUnlocked`, `waitForSettledOpacity`, `waitForNoEndingOverlays`), settle finite running CSS animations in `tests/setup/axe.ts` (`runAxe` / `runPortalAxe`), and consume `resolveTransitiveRegistryGraph` in registry unit tests.
-   - Drive `dev/App.tsx` from a single typed showcase catalog (`SHOWCASE_PRESETS`, `SHOWCASE_TIERS`) and scope demo form/field IDs with React `useId()`.
+   - Replace the legacy `dev/` showcase with `@shadcn-extended/docs` (`apps/docs/src/playgrounds/` pure playground modules enforced router/Fumadocs-free by `scripts/check-registry-invariants.mjs` plus a lean test-only 30-demo smoke fixture in `tests/components/foundation/showcase-smoke.test.tsx`, per [ADR-0016](0016-static-docs-site-and-multi-style-preview.md)), while scoping demo form/field IDs with React `useId()`.
 
 ## Consequences
 

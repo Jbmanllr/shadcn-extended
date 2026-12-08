@@ -215,3 +215,4 @@
 - [ADR-0013](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0013-architectural-entropy-normalization-and-enforceable-invariants.md): Whole-Codebase Architectural Normalization, Split Runtime Contexts, and Enforceable Invariants
 - [ADR-0014](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0014-composable-time-and-date-time-pickers.md): Composable Time, Time-Range, and Date-Time Pickers, Pure Temporal Engines, and Pure-CSS Mobile Tabs
 - [ADR-0015](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0015-standalone-time-package-and-stock-first-registry.md): Standalone `@shadcn-extended/time` Package, Stock-First Zero-Restyle Registry, and CSS `:has()` Non-Modal Overlays
+- [ADR-0016](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0016-static-docs-site-and-multi-style-preview.md): Static `@shadcn-extended/docs` Site, Multi-Style Base UI Previews, Single-Source MDX Pipeline, and Legacy Showcase Retirement

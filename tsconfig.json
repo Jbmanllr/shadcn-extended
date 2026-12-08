@@ -40,12 +40,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": [
-    "src",
-    "dev",
-    "registry",
-    "tests",
-    "vite.config.ts",
-    "vitest.config.ts"
-  ]
+  "include": ["src", "registry", "tests", "vitest.config.ts"]
 }

@@ -23,7 +23,7 @@ import {
 } from "../../../scripts/lib/registry-scan.mjs"
 import { withTempDir } from "../../setup/registry-test-helpers"
 
-function collectDevAppImportedDemos(
+function collectSmokeFixtureImportedDemos(
   entryFilePath: string,
 ): ReadonlySet<string> {
   const visitedFiles = new Set<string>()
@@ -65,10 +65,7 @@ function collectDevAppImportedDemos(
         .join("/")
       if (relPosix.startsWith("registry/base/examples/")) {
         importedDemos.add(path.basename(relPosix).replace(/\.(ts|tsx)$/, ""))
-      } else if (
-        relPosix.startsWith("dev/") ||
-        relPosix.startsWith("apps/docs/src/playgrounds/")
-      ) {
+      } else if (relPosix.startsWith("apps/docs/src/playgrounds/")) {
         queue.push(resolvedFile)
       }
     }
@@ -1085,15 +1082,15 @@ function validateMdxDocument(options: MdxValidationOptions): string[] {
   return errors
 }
 
-function collectComponentDocExtensions(docsComponentsDir: string): {
-  readonly extensionsBySlug: Map<string, ".md" | ".mdx">
+function collectStrictMdxComponentDocs(docsComponentsDir: string): {
+  readonly slugs: string[]
   readonly errors: string[]
 } {
-  const extensionsBySlug = new Map<string, ".md" | ".mdx">()
+  const slugs: string[] = []
   const errors: string[] = []
   if (!fs.existsSync(docsComponentsDir)) {
     return {
-      extensionsBySlug,
+      slugs,
       errors: [`Missing directory: ${docsComponentsDir}`],
     }
   }
@@ -1104,27 +1101,16 @@ function collectComponentDocExtensions(docsComponentsDir: string): {
     .sort((a, b) => a.name.localeCompare(b.name, "en"))
 
   for (const entry of entries) {
-    const ext: ".md" | ".mdx" | null = entry.name.endsWith(".mdx")
-      ? ".mdx"
-      : entry.name.endsWith(".md")
-        ? ".md"
-        : null
-    if (ext === null) {
-      continue
-    }
-    const slug = entry.name.slice(0, -ext.length)
-
-    const existing = extensionsBySlug.get(slug)
-    if (existing !== undefined && existing !== ext) {
+    if (entry.name.endsWith(".mdx")) {
+      slugs.push(entry.name.slice(0, -".mdx".length))
+    } else if (entry.name.endsWith(".md")) {
       errors.push(
-        `Duplicate component documentation for "${slug}": both ${slug}${existing} and ${slug}${ext} exist`,
+        `Legacy .md component documentation is forbidden (strict .mdx-only required): ${entry.name}`,
       )
-      continue
     }
-    extensionsBySlug.set(slug, ext)
   }
 
-  return { extensionsBySlug, errors }
+  return { slugs, errors }
 }
 
 function validateSiteMdxTree(
@@ -1201,7 +1187,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("keeps docs/components, public/llms.txt, README.md, demos, and dev/App.tsx bidirectionally aligned with the assembled catalog", () => {
+  it("keeps docs/components (.mdx-only 30/30), public/llms.txt, README.md, demos, and the 30-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
     const totalCount = registry.items.length
     expect(totalCount).toBeGreaterThan(0)
@@ -1292,20 +1278,19 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Bidirectional docs/components/*.{md,mdx} check (every public UI has .md XOR .mdx, zero duplicates, zero orphans)
+    // Strict docs/components/*.mdx check (30 === 30, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
-    const { extensionsBySlug, errors: componentDocErrors } =
-      collectComponentDocExtensions(docsComponentsDir)
+    const { slugs: docSlugs, errors: componentDocErrors } =
+      collectStrictMdxComponentDocs(docsComponentsDir)
     expect(componentDocErrors).toEqual([])
+    expect(docSlugs).toHaveLength(30)
+    expect(publicUiNames).toHaveLength(30)
 
-    const docNames = [...extensionsBySlug.keys()].sort((a, b) =>
-      a.localeCompare(b, "en"),
-    )
+    const docNames = [...docSlugs].sort((a, b) => a.localeCompare(b, "en"))
     expect(docNames).toEqual(publicUiNames)
 
     for (const name of publicUiNames) {
-      const ext = extensionsBySlug.get(name) ?? ".md"
-      const docRelPath = `docs/components/${name}${ext}`
+      const docRelPath = `docs/components/${name}.mdx`
       const docBoundaryRe = new RegExp(`${escapeRegExp(docRelPath)}(?![a-z])`)
       expect(llmsContent, `public/llms.txt missing ${docRelPath}`).toMatch(
         docBoundaryRe,
@@ -1314,6 +1299,15 @@ describe("Registry documentation & metadata coverage", () => {
         docBoundaryRe,
       )
     }
+
+    expect(
+      llmsContent,
+      "public/llms.txt must reference .mdx component docs exclusively",
+    ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
+    expect(
+      readmeContent,
+      "README.md must reference .mdx component docs exclusively",
+    ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
 
     // Single-pass MDX schema validation across all existing docs/{components,guides,packages}/**/*.mdx
     const mdxErrors = validateSiteMdxTree(
@@ -1337,14 +1331,20 @@ describe("Registry documentation & metadata coverage", () => {
         .sort((a, b) => a.localeCompare(b, "en")),
     )
 
-    // dev/App.tsx (and its local showcase modules) mounts every *-demo
-    const importedDemos = collectDevAppImportedDemos(
-      path.join(ROOT_DIR, "dev", "App.tsx"),
+    // Root 30-demo smoke fixture mounts every *-demo
+    const importedDemos = collectSmokeFixtureImportedDemos(
+      path.join(
+        ROOT_DIR,
+        "tests",
+        "components",
+        "foundation",
+        "showcase-smoke.test.tsx",
+      ),
     )
     for (const demoName of demoNames) {
       expect(
         importedDemos.has(demoName),
-        `dev/App.tsx missing import for demo "${demoName}"`,
+        `showcase-smoke.test.tsx missing import for demo "${demoName}"`,
       ).toBe(true)
     }
 
@@ -1367,9 +1367,8 @@ describe("Registry documentation & metadata coverage", () => {
     ).toContain(latestAdrRelPath)
   })
 
-  it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos and shared showcase modules in dev/App.tsx", () => {
+  it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos, pure playgrounds, and the root smoke fixture", () => {
     const examplesDir = path.join(ROOT_DIR, "registry", "base", "examples")
-    const devDir = path.join(ROOT_DIR, "dev")
     const playgroundsDir = path.join(
       ROOT_DIR,
       "apps",
@@ -1377,18 +1376,21 @@ describe("Registry documentation & metadata coverage", () => {
       "src",
       "playgrounds",
     )
+    const smokeFixturePath = path.join(
+      ROOT_DIR,
+      "tests",
+      "components",
+      "foundation",
+      "showcase-smoke.test.tsx",
+    )
     const scannedFiles = [
       ...walkFiles(examplesDir).filter((filePath) => /\.tsx?$/.test(filePath)),
-      ...walkFiles(devDir).filter(
-        (filePath) =>
-          /\.tsx?$/.test(filePath) &&
-          !path.basename(filePath).startsWith("navbar-playground"),
-      ),
       ...walkFiles(playgroundsDir).filter(
         (filePath) =>
           /\.tsx?$/.test(filePath) &&
           !path.basename(filePath).startsWith("navbar-playground"),
       ),
+      smokeFixturePath,
     ]
 
     const sources = scannedFiles.map((filePath) => ({
@@ -1396,7 +1398,9 @@ describe("Registry documentation & metadata coverage", () => {
       src: fs.readFileSync(filePath, "utf8"),
     }))
     const scannedRelSet = new Set(sources.map((entry) => entry.rel))
-    expect(scannedRelSet.has("dev/App.tsx")).toBe(true)
+    expect(
+      scannedRelSet.has("tests/components/foundation/showcase-smoke.test.tsx"),
+    ).toBe(true)
     expect(
       scannedRelSet.has(
         "apps/docs/src/playgrounds/faceted-filter-showcase.tsx",
@@ -1417,7 +1421,6 @@ describe("Registry documentation & metadata coverage", () => {
         "apps/docs/src/playgrounds/time-pickers-playground-datetime.tsx",
       ),
     ).toBe(true)
-    expect(scannedRelSet.has("dev/navbar-playground.tsx")).toBe(false)
     expect(
       scannedRelSet.has("apps/docs/src/playgrounds/navbar-playground.tsx"),
     ).toBe(false)
@@ -1426,18 +1429,18 @@ describe("Registry documentation & metadata coverage", () => {
 
     expect(
       collisions,
-      `Duplicate landmark role+aria-label across demos and dev/App.tsx showcase causes axe landmark-unique failure: ${collisions.join("; ")}`,
+      `Duplicate landmark role+aria-label across demos, playgrounds, and showcase smoke fixture causes axe landmark-unique failure: ${collisions.join("; ")}`,
     ).toEqual([])
   })
 
-  it("catches duplicate landmark labels across dev/ showcase and examples while allowing distinct roles", () => {
+  it("catches duplicate landmark labels across relocated playgrounds and examples while allowing distinct roles", () => {
     const collisions = collectLandmarkCollisions([
       {
-        rel: "dev/App.tsx",
+        rel: "tests/components/foundation/showcase-smoke.test.tsx",
         src: `export function App() { return <nav aria-label={"Workspace" as const} /> }`,
       },
       {
-        rel: "dev/faceted-filter-showcase.tsx",
+        rel: "apps/docs/src/playgrounds/faceted-filter-showcase.tsx",
         src: `export function S() { return (<><section aria-label="Workspace" /><div role={"navigation" satisfies string} aria-label="Workspace" /></>) }`,
       },
       {
@@ -1447,7 +1450,7 @@ describe("Registry documentation & metadata coverage", () => {
     ])
 
     expect(collisions).toEqual([
-      '"navigation:workspace" at dev/App.tsx:1, dev/faceted-filter-showcase.tsx:1',
+      '"navigation:workspace" at tests/components/foundation/showcase-smoke.test.tsx:1, apps/docs/src/playgrounds/faceted-filter-showcase.tsx:1',
       '"complementary:filters" at registry/base/examples/navigation/sample-demo.tsx:1, registry/base/examples/navigation/sample-demo.tsx:1',
     ])
   })
@@ -1650,7 +1653,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
   })
 })
 
-describe("Phase 1 .md/.mdx parity and single-pass MDX schema validator", () => {
+describe("Strict .mdx-only component docs parity and single-pass MDX schema validator", () => {
   const publicUiSlugs = new Set([
     "responsive-dialog",
     "responsive-alert-dialog",
@@ -1658,7 +1661,11 @@ describe("Phase 1 .md/.mdx parity and single-pass MDX schema validator", () => {
     "responsive-popover",
     "navbar",
   ])
-  const demoSlugs = new Set(["responsive-dialog-demo", "navbar-demo"])
+  const demoSlugs = new Set([
+    "responsive-dialog-demo",
+    "responsive-sheet-demo",
+    "navbar-demo",
+  ])
 
   const VALID_COMPONENT_MDX = `---
 title: Responsive Dialog
@@ -1727,8 +1734,10 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
         "utf8",
       )
       fs.writeFileSync(
-        path.join(compDir, "responsive-sheet.md"),
-        "# ResponsiveSheet\n",
+        path.join(compDir, "responsive-sheet.mdx"),
+        VALID_COMPONENT_MDX.replaceAll("responsive-dialog", "responsive-sheet")
+          .replace("Responsive Dialog", "Responsive Sheet")
+          .replace("- responsive-sheet", "- responsive-dialog"),
         "utf8",
       )
       fs.writeFileSync(
@@ -1747,11 +1756,10 @@ description: Install and configure shadcn-extended in a Base UI project.
         "utf8",
       )
 
-      const { extensionsBySlug, errors: dirErrors } =
-        collectComponentDocExtensions(compDir)
+      const { slugs, errors: dirErrors } =
+        collectStrictMdxComponentDocs(compDir)
       expect(dirErrors).toEqual([])
-      expect(extensionsBySlug.get("responsive-dialog")).toBe(".mdx")
-      expect(extensionsBySlug.get("responsive-sheet")).toBe(".md")
+      expect(slugs).toEqual(["responsive-dialog", "responsive-sheet"])
 
       const readSpy = vi.spyOn(fs, "readFileSync")
       try {
@@ -1764,24 +1772,27 @@ description: Install and configure shadcn-extended in a Base UI project.
         const mdxReads = readSpy.mock.calls.filter(([filePath]) =>
           String(filePath).endsWith(".mdx"),
         )
-        expect(mdxReads).toHaveLength(2)
+        expect(mdxReads).toHaveLength(3)
       } finally {
         readSpy.mockRestore()
       }
     })
   })
 
-  it("rejects duplicate .md and .mdx component docs for the same slug", () => {
-    withTempDir("shadcn-extended-mdx-dup-check-", (tmpDir) => {
+  it("rejects any .md component docs (standalone or alongside .mdx)", () => {
+    withTempDir("shadcn-extended-mdx-only-check-", (tmpDir) => {
       fs.writeFileSync(path.join(tmpDir, "responsive-dialog.md"), "# MD\n")
       fs.writeFileSync(
         path.join(tmpDir, "responsive-dialog.mdx"),
         VALID_COMPONENT_MDX,
       )
-      const { errors } = collectComponentDocExtensions(tmpDir)
-      expect(errors).toHaveLength(1)
-      expect(errors[0]).toMatch(/duplicate/i)
-      expect(errors[0]).toContain("responsive-dialog")
+      fs.writeFileSync(path.join(tmpDir, "responsive-sheet.md"), "# Legacy\n")
+      const { slugs, errors } = collectStrictMdxComponentDocs(tmpDir)
+      expect(slugs).toEqual(["responsive-dialog"])
+      expect(errors).toHaveLength(2)
+      expect(errors[0]).toMatch(/\.md component documentation is forbidden/i)
+      expect(errors[0]).toContain("responsive-dialog.md")
+      expect(errors[1]).toContain("responsive-sheet.md")
     })
   })
 

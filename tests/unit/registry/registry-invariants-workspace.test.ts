@@ -2,20 +2,20 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import viteConfig, { ALIAS_ROOTS } from "../../../vite.config"
 import {
   validateLockfileForbiddenPackages,
   validateWorkspaceManifests,
 } from "../../../scripts/check-registry-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
-  ALIAS_ROOTS as SHARED_ALIAS_ROOTS,
+  ALIAS_ROOTS,
+  ROLLDOWN_CODE_SPLITTING_GROUPS,
   registryAliasPlugin,
 } from "../../../scripts/lib/vite-aliases.mjs"
 import { withTempDir } from "../../setup/registry-test-helpers"
 
 describe("workspace manifests, lockfile, and vite alias seam invariants", () => {
-  it("keeps tsconfig.json and vite.config.ts alias resolution precedence and picker chunking aligned", () => {
+  it("keeps tsconfig.json and scripts/lib/vite-aliases.mjs alias resolution precedence and picker chunking aligned", () => {
     const tsconfig = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, "tsconfig.json"), "utf8"),
     ) as { compilerOptions: { paths: Record<string, readonly string[]> } }
@@ -63,19 +63,9 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       path.resolve(ROOT_DIR, "registry/base/lib/runtime"),
     ])
 
-    const rolldownOutput = viteConfig.build?.rolldownOptions?.output
-    const singleOutput = Array.isArray(rolldownOutput)
-      ? rolldownOutput[0]
-      : rolldownOutput
-    const codeSplitting =
-      singleOutput && typeof singleOutput.codeSplitting === "object"
-        ? singleOutput.codeSplitting
-        : undefined
-    const groups = codeSplitting?.groups ?? []
     const resolveChunk = (moduleId: string) =>
-      groups.find((group) =>
-        group.test instanceof RegExp ? group.test.test(moduleId) : false,
-      )?.name
+      ROLLDOWN_CODE_SPLITTING_GROUPS.find((group) => group.test.test(moduleId))
+        ?.name
 
     expect(
       resolveChunk("registry/base/lib/pickers/calendar-date-helpers.ts"),
@@ -93,7 +83,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
 
   it("prepends override directories in registryAliasPlugin without mutating ALIAS_ROOTS", () => {
     const uiBefore = [
-      ...(SHARED_ALIAS_ROOTS.find((e) => e.prefix === "@/components/ui/")
+      ...(ALIAS_ROOTS.find((e) => e.prefix === "@/components/ui/")
         ?.directories ?? []),
     ]
     withTempDir("shadcn-alias-prepend-", (tmpDir) => {
@@ -118,10 +108,8 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       )
     })
     expect(
-      SHARED_ALIAS_ROOTS.find((e) => e.prefix === "@/components/ui/")
-        ?.directories,
+      ALIAS_ROOTS.find((e) => e.prefix === "@/components/ui/")?.directories,
     ).toEqual(uiBefore)
-    expect(ALIAS_ROOTS).toEqual(SHARED_ALIAS_ROOTS)
   })
 
   it("rejects forbidden packages across workspace manifests and pnpm-lock.yaml", () => {

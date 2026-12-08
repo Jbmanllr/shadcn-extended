@@ -8,7 +8,7 @@ import { ROOT_DIR, SOURCE_EXTENSIONS_RE } from "./lib/registry-scan.mjs"
 
 export const TIME_WORKSPACE_PACKAGE = "@shadcn-extended/time"
 
-const ROOT_SOURCE_DIRS = ["src", "registry", "scripts", "tests", "dev"]
+const ROOT_SOURCE_DIRS = ["src", "registry", "scripts", "tests"]
 
 const EXCLUDED_DIR_NAMES = new Set([
   "node_modules",

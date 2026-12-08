@@ -918,7 +918,9 @@ describe.concurrent(
           {
             id: "docs-only-pr",
             eventName: "pull_request",
-            changedRelPaths: ["docs/components/navbar.md"],
+            changedRelPaths: [
+              "docs/adr/0016-static-docs-site-and-multi-style-preview.md",
+            ],
           },
           {
             id: "repo-markdown-and-license-pr",

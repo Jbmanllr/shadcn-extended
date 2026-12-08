@@ -77,7 +77,6 @@ export {
 const rootDir = ROOT_DIR
 const registryDir = path.join(rootDir, "registry")
 const registryBaseDir = REGISTRY_BASE_DIR
-const devDir = path.join(rootDir, "dev")
 const playgroundsDir = path.join(rootDir, "apps", "docs", "src", "playgrounds")
 const testsDir = path.join(rootDir, "tests")
 const timePackageSrcDir = path.join(rootDir, "packages", "time", "src")
@@ -1243,17 +1242,13 @@ function main() {
   )
   const nonEntryUiAliases = collectNonEntryUiAliases(assembledRegistry.items)
 
-  const showcaseAndPlaygroundFiles = [
-    ...walkFiles(devDir),
-    ...walkFiles(playgroundsDir),
-  ]
-  for (const filePath of showcaseAndPlaygroundFiles) {
+  const playgroundFiles = walkFiles(playgroundsDir)
+  for (const filePath of playgroundFiles) {
     const baseName = path.basename(filePath)
     if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
       continue
     }
     const relPath = toPosixPath(path.relative(rootDir, filePath))
-    const isPlaygroundFile = relPath.startsWith("apps/docs/src/playgrounds/")
     const content = fs.readFileSync(filePath, "utf8")
     const parsedSource = parseWithParents(content, relPath)
     for (const spec of extractImportSpecifiers(parsedSource)) {
@@ -1262,14 +1257,13 @@ function main() {
         errors.push(importError)
       }
       if (
-        isPlaygroundFile &&
-        (spec === "react-router" ||
-          spec.startsWith("react-router/") ||
-          spec === "fumadocs-core" ||
-          spec.startsWith("fumadocs-core/") ||
-          spec === "fumadocs-ui" ||
-          spec.startsWith("fumadocs-ui/") ||
-          spec.startsWith("@fumadocs/"))
+        spec === "react-router" ||
+        spec.startsWith("react-router/") ||
+        spec === "fumadocs-core" ||
+        spec.startsWith("fumadocs-core/") ||
+        spec === "fumadocs-ui" ||
+        spec.startsWith("fumadocs-ui/") ||
+        spec.startsWith("@fumadocs/")
       ) {
         errors.push(
           `Layer violation: pure playground module ${relPath} must not import router/docs package "${spec}"`,
@@ -1280,7 +1274,7 @@ function main() {
         const nonEntry = nonEntryUiAliases.get(normalized)
         if (nonEntry) {
           errors.push(
-            `Layer violation: ${isPlaygroundFile ? "playground" : "dev"} module ${relPath} must not import non-entry internal UI module "${spec}" (import "@/components/ui/${nonEntry.owner}" instead)`,
+            `Layer violation: playground module ${relPath} must not import non-entry internal UI module "${spec}" (import "@/components/ui/${nonEntry.owner}" instead)`,
           )
         }
       }

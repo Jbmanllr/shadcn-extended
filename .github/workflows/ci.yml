@@ -289,9 +289,6 @@ jobs:
       - name: Verify CLI install fixtures
         run: pnpm verify:cli
 
-      - name: Build application
-        run: pnpm build
-
   browser-webkit:
     name: Browser WebKit (Navbar & Time/DateTime parity)
     needs: [changes, t1]

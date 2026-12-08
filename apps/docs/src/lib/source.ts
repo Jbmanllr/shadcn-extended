@@ -84,8 +84,7 @@ export const DOCS_POSTPROCESS_OPTIONS = {
   },
 } as const
 
-// Filter strictly to `.mdx` during Phase 1 so unmigrated `docs/components/*.md`,
-// `docs/adr/*.md`, and `docs/agents/*.md` files are excluded cleanly.
+// Filter strictly to `.mdx` so ADR/agent markdown files under `docs/adr/` and `docs/agents/` are excluded cleanly.
 export const siteDocs = defineDocs({
   dir: "../../docs",
   docs: {

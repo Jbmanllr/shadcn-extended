@@ -876,7 +876,7 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
     expect(
       validateStockFirstZeroRestyle(
         `export function D() { return <button /> }`,
-        "dev/playground.tsx",
+        "apps/docs/src/playgrounds/navbar-playground.tsx",
       ),
     ).toEqual([])
   })
@@ -1145,7 +1145,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
 })
 
 describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-consistency]", () => {
-  it("bans bare root and unknown @shadcn-extended/time imports across registry/, dev/, and tests/ while exempting ERR_PACKAGE_PATH_NOT_EXPORTED dynamic test checks", () => {
+  it("bans bare root and unknown @shadcn-extended/time imports across registry/, apps/docs/src/playgrounds/, and tests/ while exempting ERR_PACKAGE_PATH_NOT_EXPORTED dynamic test checks", () => {
     const badAll = `
       import { x } from "@shadcn-extended/time"
       import type { Y } from "@shadcn-extended/time"
@@ -1155,7 +1155,6 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     `
     for (const relPath of [
       "registry/base/ui/pickers/time/time-picker.tsx",
-      "dev/time-playground.tsx",
       "apps/docs/src/playgrounds/time-playground.tsx",
       "tests/unit/pickers/time/bad.test.ts",
     ]) {
@@ -1165,6 +1164,9 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
         errors.every((e) => e.includes("[time-package-subpath-isolation]")),
       ).toBe(true)
     }
+    expect(
+      validateTimePackageSubpathIsolation(badAll, "dev/time-playground.tsx"),
+    ).toEqual([])
 
     // Dynamic import inside an ERR_PACKAGE_PATH_NOT_EXPORTED contract test is allowed; static import is still banned
     const contractTestOk = `
@@ -1213,7 +1215,6 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
       "registry/base/ui/pickers/time/responsive-time-range-picker.tsx",
       "registry/base/examples/pickers/time/time-range-picker-demo.tsx",
       "registry/base/examples/pickers/time/responsive-time-range-picker-demo.tsx",
-      "dev/time-pickers-playground-time.tsx",
       "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
       "tests/unit/pickers/time/time-range-picker.test.tsx",
     ]) {

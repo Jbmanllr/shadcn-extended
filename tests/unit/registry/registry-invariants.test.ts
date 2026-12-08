@@ -471,7 +471,7 @@ describe(
       ).toEqual([])
     })
 
-    it("requires data-vertical:self-center or my-auto on vertical Separators with fixed height in registry/base/ and dev/", () => {
+    it("requires data-vertical:self-center or my-auto on vertical Separators with fixed height in registry/base/ and apps/docs/src/playgrounds/", () => {
       const badSource = `
       export function Trigger() {
         const dynamicDir = "vertical" as const
@@ -493,12 +493,12 @@ describe(
       expect(errors[0]).toContain("data-vertical:self-center")
       expect(errors[0]).toContain("my-auto")
 
-      // Also applies to dev/ and relocated apps/docs/src/playgrounds/ files.
+      // Applies to relocated apps/docs/src/playgrounds/ files (legacy dev/ shims retired).
       const devErrors = validateVerticalSeparatorAlignment(
         `export const x = <Separator orientation="vertical" className="h-4" />`,
         "dev/faceted-filter-showcase.tsx",
       )
-      expect(devErrors).toHaveLength(1)
+      expect(devErrors).toEqual([])
       expect(
         validateVerticalSeparatorAlignment(
           `export const x = <Separator orientation="vertical" className="h-4" />`,
@@ -766,7 +766,7 @@ describe(
     })
 
     it("enforces hardened overlay shell patterns, vertical SeparatorPrimitive/NavbarSeparator, overflow-y-scroll/overflow-auto, and dynamic ADR-0012 navigation CSS rules", () => {
-      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & dev/ while excluding NavbarContent & ResponsiveSelectItemContent
+      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & apps/docs/src/playgrounds/ while excluding NavbarContent & ResponsiveSelectItemContent
       const wrapperShellBad = `
       export function Shells() {
         return (
@@ -804,7 +804,7 @@ describe(
           `export const D = <ResponsiveDialogContent data-slot="bad" />`,
           "dev/sample.tsx",
         ),
-      ).toHaveLength(1)
+      ).toEqual([])
       expect(
         validateNoOverlayShellDataSlotOverride(
           `export const D = <ResponsiveDialogContent data-slot="bad" />`,
@@ -901,13 +901,13 @@ describe(
         ),
       ).toHaveLength(1)
 
-      // 5. dev/ and apps/docs/src/playgrounds/ files are scanned for data-selected: variant
+      // 5. apps/docs/src/playgrounds/ files are scanned for data-selected: variant (legacy dev/ shims retired)
       expect(
         validateNoBaseUiDataSelectedVariant(
           'export const BAD = "data-selected:bg-primary"',
           "dev/sample.tsx",
         ),
-      ).toHaveLength(1)
+      ).toEqual([])
       expect(
         validateNoBaseUiDataSelectedVariant(
           'export const BAD = "data-selected:bg-primary"',
@@ -1076,7 +1076,12 @@ describe(
           "registry/base/ui/overlays/good.tsx",
         ),
       ).toEqual([])
-      expect(validateNoTestId(testIdBad, "dev/playground.tsx")).toEqual([])
+      expect(
+        validateNoTestId(
+          testIdBad,
+          "apps/docs/src/playgrounds/navbar-playground.tsx",
+        ),
+      ).toEqual([])
 
       // 5. [non-modal-has-css-sync]
       const realOverlayManifest = JSON.parse(
@@ -1764,7 +1769,7 @@ describe(
       expect(
         validateOverflowXAutoClearance(
           badDirectAndDuplicates,
-          "dev/sample.tsx",
+          "apps/docs/src/playgrounds/sample.tsx",
         ),
       ).toEqual([])
     })
