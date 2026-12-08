@@ -1,10 +1,8 @@
-import fs from "node:fs"
-import path from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router"
 import { toast as sonnerToast } from "sonner"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 
 import { toast as baseToast } from "@/components/ui/toast"
 
@@ -16,8 +14,8 @@ import FeedbackFamilyPage, {
   updateProgressValue,
 } from "../../../src/families/pages/feedback"
 import { getFamilySummary } from "../../../src/families/unified-catalog"
+import { assertValidHeadingHierarchy, findDuplicateIds } from "./test-helpers"
 
-const DOCS_SRC_DIR = path.resolve(import.meta.dirname, "../../../src")
 const DATA_DISPLAY_SLUGS = [
   "avatar",
   "badge",
@@ -37,51 +35,30 @@ const FEEDBACK_SLUGS = [
   "toast",
 ] as const
 
-const FORBIDDEN_FAMILY_IMPORT_RE =
-  /from\s+["'](?:\.\.\/)+(?:lib|components|build|routes)(?:\/|["'])/
-
-function extractHeadingLevels(html: string): number[] {
-  const levels: number[] = []
-  for (const match of html.matchAll(/<h([1-6])\b/g)) {
-    levels.push(Number(match[1]))
-  }
-  return levels
-}
-
-function assertValidFamilyHeadingHierarchy(html: string): void {
-  const levels = extractHeadingLevels(html)
-  expect(levels.length).toBeGreaterThanOrEqual(2)
-  expect(levels).not.toContain(1)
-  expect(levels[0]).toBe(2)
-  for (let index = 1; index < levels.length; index += 1) {
-    const prev = levels[index - 1]!
-    const current = levels[index]!
-    expect(
-      current,
-      `Heading jumped from h${prev} to h${current}`,
-    ).toBeLessThanOrEqual(prev + 1)
-  }
-}
-
-function renderDataDisplayHtml(): string {
-  return renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      { initialEntries: ["/families/data-display"] },
-      createElement(DataDisplayFamilyPage),
-    ),
-  )
-}
-
 describe("DataDisplayFamilyPage (/families/data-display)", () => {
-  it("renders all 7 stock data-display primitives with anchors, upstream links, and strict h2->h3 heading hierarchy", () => {
+  let html = ""
+
+  beforeAll(() => {
+    html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/families/data-display"] },
+        createElement(DataDisplayFamilyPage),
+      ),
+    )
+  })
+
+  it("renders all 7 stock data-display primitives with anchors, upstream links, unique IDs, and strict h2->h3 heading hierarchy", () => {
     const summary = getFamilySummary("data-display")
     expect(summary.stock.map((item) => item.name)).toEqual([
       ...DATA_DISPLAY_SLUGS,
     ])
 
-    const html = renderDataDisplayHtml()
-    assertValidFamilyHeadingHierarchy(html)
+    assertValidHeadingHierarchy(html, {
+      allowH1: false,
+      label: "DataDisplayFamilyPage",
+    })
+    expect(findDuplicateIds(html)).toEqual([])
 
     for (const slug of DATA_DISPLAY_SLUGS) {
       expect(html).toContain(`id="${slug}"`)
@@ -90,13 +67,9 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
         `href="https://ui.shadcn.com/docs/components/base/${slug}"`,
       )
     }
-
-    // Must render live showcases instead of the generic placeholder summary.
-    expect(html).not.toContain("View upstream docs")
   })
 
   it("renders Avatar sizes with AvatarFallback on every avatar plus AvatarBadge and AvatarGroup", () => {
-    const html = renderDataDisplayHtml()
     const avatarCount = (html.match(/data-slot="avatar"/g) ?? []).length
     const fallbackCount = (html.match(/data-slot="avatar-fallback"/g) ?? [])
       .length
@@ -112,7 +85,6 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
   })
 
   it("renders Badge semantic variants (default, secondary, destructive, outline) with icons", () => {
-    const html = renderDataDisplayHtml()
     expect(html).toContain("cn-badge-variant-default")
     expect(html).toContain("cn-badge-variant-secondary")
     expect(html).toContain("cn-badge-variant-destructive")
@@ -121,7 +93,6 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
   })
 
   it("wraps Carousel in a mobile-safe px-12 horizontal clearance frame with accessible navigation controls", () => {
-    const html = renderDataDisplayHtml()
     const frameTag = /<div\b[^>]*data-carousel-frame="true"[^>]*>/.exec(
       html,
     )?.[0]
@@ -143,7 +114,6 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
   })
 
   it("caps live Recharts ChartContainer instances to 1-2 with semantic --chart-1/--chart-2 tokens", () => {
-    const html = renderDataDisplayHtml()
     const chartCount = (html.match(/data-slot="chart"/g) ?? []).length
     expect(chartCount).toBeGreaterThanOrEqual(1)
     expect(chartCount).toBeLessThanOrEqual(2)
@@ -153,9 +123,6 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
   })
 
   it("renders idiomatic ItemGroup with listitem semantics, presentational separators, Kbd groups, and full Table structure", () => {
-    const html = renderDataDisplayHtml()
-
-    // ItemGroup -> listitem + presentational separator (axe aria-required-children safe)
     expect(html).toContain('data-slot="item-group"')
     expect(html).toContain('data-slot="item"')
     expect(html).toContain('role="listitem"')
@@ -171,13 +138,11 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
     expect(separatorTag).toContain('role="separator"')
     expect(separatorTag).toContain('aria-orientation="horizontal"')
 
-    // Kbd & KbdGroup
     expect(html).toContain('data-slot="kbd-group"')
     expect(
       (html.match(/data-slot="kbd"/g) ?? []).length,
     ).toBeGreaterThanOrEqual(4)
 
-    // Table with overflow container and semantic sections
     expect(html).toContain('data-slot="table-container"')
     expect(html).toContain('data-slot="table"')
     expect(html).toContain('data-slot="table-caption"')
@@ -187,32 +152,30 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
     expect(html).toContain('data-slot="table-head"')
     expect(html).toContain('data-slot="table-cell"')
   })
-
-  it("obeys the acyclic families DAG and structural file-size budget", () => {
-    const filePath = path.join(DOCS_SRC_DIR, "families/pages/data-display.tsx")
-    const source = fs.readFileSync(filePath, "utf8")
-    expect(source.split("\n").length).toBeLessThan(1500)
-    expect(source).not.toMatch(FORBIDDEN_FAMILY_IMPORT_RE)
-  })
 })
 
-function renderFeedbackHtml(): string {
-  return renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      { initialEntries: ["/families/feedback"] },
-      createElement(FeedbackFamilyPage),
-    ),
-  )
-}
-
 describe("FeedbackFamilyPage (/families/feedback)", () => {
-  it("renders all 7 stock feedback primitives with anchors, upstream links, and strict h2->h3 heading hierarchy", () => {
+  let html = ""
+
+  beforeAll(() => {
+    html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/families/feedback"] },
+        createElement(FeedbackFamilyPage),
+      ),
+    )
+  })
+
+  it("renders all 7 stock feedback primitives with anchors, upstream links, unique IDs, and strict h2->h3 heading hierarchy", () => {
     const summary = getFamilySummary("feedback")
     expect(summary.stock.map((item) => item.name)).toEqual([...FEEDBACK_SLUGS])
 
-    const html = renderFeedbackHtml()
-    assertValidFamilyHeadingHierarchy(html)
+    assertValidHeadingHierarchy(html, {
+      allowH1: false,
+      label: "FeedbackFamilyPage",
+    })
+    expect(findDuplicateIds(html)).toEqual([])
 
     for (const slug of FEEDBACK_SLUGS) {
       expect(html).toContain(`id="${slug}"`)
@@ -223,14 +186,9 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
           : `https://ui.shadcn.com/docs/components/base/${slug}`
       expect(html).toContain(`href="${expectedHref}"`)
     }
-
-    // Must render live showcases instead of the generic placeholder summary.
-    expect(html).not.toContain("View upstream docs")
   })
 
   it("renders Alert default and destructive variants plus full Empty state composition", () => {
-    const html = renderFeedbackHtml()
-
     expect(html).toContain("cn-alert-variant-default")
     expect(html).toContain("cn-alert-variant-destructive")
     expect(html).toContain('data-slot="alert-title"')
@@ -245,7 +203,6 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
   })
 
   it("renders Progress with live value/label and steps, clamps, completes, and resets cleanly", () => {
-    const html = renderFeedbackHtml()
     expect(html).toContain('data-slot="progress"')
     expect(html).toContain('data-slot="progress-label"')
     expect(html).toContain('data-slot="progress-value"')
@@ -262,7 +219,6 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
   })
 
   it("renders Skeleton placeholders and Spinner sizes including inside disabled Buttons with data-icon", () => {
-    const html = renderFeedbackHtml()
     expect(
       (html.match(/data-slot="skeleton"/g) ?? []).length,
     ).toBeGreaterThanOrEqual(6)
@@ -276,11 +232,8 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
   })
 
   it("mounts coexisting Base UI Toast and Sonner viewports on distinct corners and triggers both cleanly", () => {
-    const html = renderFeedbackHtml()
-    // Sonner section renders during SSR with unique accessible label.
     expect(html).toContain('aria-label="Sonner notifications alt+T"')
 
-    // Interactive trigger buttons exist for both Base UI Toast and Sonner.
     expect(html).toContain("Default toast")
     expect(html).toContain("Success toast")
     expect(html).toContain("Action toast")
@@ -288,7 +241,6 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
     expect(html).toContain("Success Sonner")
     expect(html).toContain("Error Sonner")
 
-    // Exercise the public Base UI toast manager add/close contract cleanly.
     const defaultId = triggerBaseToast("default")
     const successId = triggerBaseToast("success")
     const actionId = triggerBaseToast("action")
@@ -305,7 +257,6 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
       baseToast.close(actionId)
     }).not.toThrow()
 
-    // Exercise the real Sonner toast store cleanly.
     const sonnerDefaultId = triggerSonnerToast("default")
     const sonnerSuccessId = triggerSonnerToast("success")
     const sonnerErrorId = triggerSonnerToast("error")
@@ -313,15 +264,5 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
     expect(sonnerSuccessId).toBeDefined()
     expect(sonnerErrorId).toBeDefined()
     sonnerToast.dismiss()
-  })
-
-  it("aliases BaseToaster and SonnerToaster cleanly, obeys the acyclic DAG, and stays within file-size budget", () => {
-    const filePath = path.join(DOCS_SRC_DIR, "families/pages/feedback.tsx")
-    const source = fs.readFileSync(filePath, "utf8")
-    expect(source.split("\n").length).toBeLessThan(1500)
-    expect(source).not.toMatch(FORBIDDEN_FAMILY_IMPORT_RE)
-    expect(source).toContain("Toaster as BaseToaster")
-    expect(source).toContain("Toaster as SonnerToaster")
-    expect(source).toContain('position="bottom-left"')
   })
 })

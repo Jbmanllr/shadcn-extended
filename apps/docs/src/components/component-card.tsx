@@ -5,7 +5,6 @@ import {
   CopyIcon,
   ExternalLinkIcon,
 } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
@@ -16,7 +15,7 @@ import type {
   AdaptationKind,
   CatalogComponentEntry,
 } from "../.generated/catalog"
-import { copyTextToClipboard } from "../families/clipboard"
+import { useCopyFeedback } from "../families/clipboard"
 import { FAMILY_META } from "../families/taxonomy"
 import {
   UNIFIED_COMPONENT_MAP,
@@ -37,7 +36,7 @@ const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
   standalone: "Standalone",
 }
 
-export function formatAdaptationLabel(adaptation: AdaptationKind): string {
+function formatAdaptationLabel(adaptation: AdaptationKind): string {
   return ADAPTATION_LABELS[adaptation]
 }
 
@@ -103,40 +102,21 @@ function ComponentCardView({
   onToggleBookmark,
   className,
 }: ComponentCardViewProps) {
-  const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-    }
-  }, [])
+  const {
+    copied: isCopied,
+    copiedValue: copiedCommand,
+    copy,
+  } = useCopyFeedback()
 
   const handleToggleBookmark = () => {
     onToggleBookmark(item.name)
   }
 
   const handleCopyCli = () => {
-    const command = getComponentCliCommand(item)
-    void copyTextToClipboard(command).then((copied) => {
-      if (!copied) {
-        return
-      }
-      setCopiedCommand(command)
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-      copyTimerRef.current = setTimeout(() => {
-        setCopiedCommand(null)
-        copyTimerRef.current = null
-      }, 1800)
-    })
+    void copy(getComponentCliCommand(item))
   }
 
   const HeadingTag = headingLevel
-  const isCopied = copiedCommand !== null
   const primaryHref =
     item.source === "extended" ? item.docsHref : item.familyHref
   const subtitle =

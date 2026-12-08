@@ -37,6 +37,8 @@ import {
   TraceTitle,
 } from "@/components/ui/trace"
 
+import { AiPatternCard } from "./ai-pattern-card"
+
 type TerminalPresetId = "t1" | "sync"
 
 const TERMINAL_PRESETS: Readonly<
@@ -248,19 +250,22 @@ export const AI_FILE_TREE: readonly FileTreeNode[] = [
   },
 ] as const
 
-export const INITIAL_EXPANDED_FOLDERS: readonly string[] = [
+export const INITIAL_EXPANDED_FOLDERS: ReadonlySet<string> = new Set([
   "apps/docs/src/families/pages/ai",
   "apps/docs/tests/unit/families",
-] as const
+])
 
 export function toggleExpandedFolder(
-  expanded: readonly string[],
+  expanded: ReadonlySet<string>,
   folderPath: string,
-): string[] {
-  if (expanded.includes(folderPath)) {
-    return expanded.filter((entry) => entry !== folderPath)
+): ReadonlySet<string> {
+  const next = new Set(expanded)
+  if (next.has(folderPath)) {
+    next.delete(folderPath)
+  } else {
+    next.add(folderPath)
   }
-  return [...expanded, folderPath]
+  return next
 }
 
 export function findTreeFileByPath(
@@ -287,26 +292,13 @@ function TerminalCard() {
   const preset = TERMINAL_PRESETS[presetId]
 
   return (
-    <article
-      data-ai-element="terminal"
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xs"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border p-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold tracking-tight text-foreground">
-              Terminal Output
-            </h3>
-            <Badge variant="outline" className="font-mono">
-              terminal
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Shell command trace wrapping plain CLI output inside a copyable
-            CodeBlock.
-          </p>
-        </div>
-
+    <AiPatternCard
+      dataAiElement="terminal"
+      title="Terminal Output"
+      badges={["terminal"]}
+      description="Shell command trace wrapping plain CLI output inside a copyable CodeBlock."
+      bodyClassName="gap-0"
+      actions={
         <ToggleGroup
           aria-label="Terminal output preset"
           variant="outline"
@@ -327,92 +319,74 @@ function TerminalCard() {
             {TERMINAL_PRESETS.sync.label}
           </ToggleGroupItem>
         </ToggleGroup>
-      </div>
-
-      <div className="docs-preview-surface flex min-w-0 flex-1 flex-col bg-background/60 p-4 sm:p-5">
-        <Trace>
-          <TraceCollapsible defaultOpen>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
-                <TraceIcon>
-                  <TerminalIcon aria-hidden="true" />
-                </TraceIcon>
-                <TraceTitle>Ran {preset.command}</TraceTitle>
-                <TraceDescription>{preset.duration}</TraceDescription>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <CodeBlock size="sm">
-                <CodeBlockHeader>
-                  <CodeBlockTitle>Terminal</CodeBlockTitle>
-                  <CodeBlockActions>
-                    <CodeBlockCopyButton value={preset.output} />
-                  </CodeBlockActions>
-                </CodeBlockHeader>
-                <CodeBlockContent wrap className="max-h-56">
-                  {preset.output}
-                </CodeBlockContent>
-              </CodeBlock>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-      </div>
-    </article>
+      }
+    >
+      <Trace>
+        <TraceCollapsible defaultOpen>
+          <TraceCollapsibleTrigger>
+            <TraceLine>
+              <TraceIcon>
+                <TerminalIcon aria-hidden="true" />
+              </TraceIcon>
+              <TraceTitle>Ran {preset.command}</TraceTitle>
+              <TraceDescription>{preset.duration}</TraceDescription>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            <CodeBlock size="sm">
+              <CodeBlockHeader>
+                <CodeBlockTitle>Terminal</CodeBlockTitle>
+                <CodeBlockActions>
+                  <CodeBlockCopyButton value={preset.output} />
+                </CodeBlockActions>
+              </CodeBlockHeader>
+              <CodeBlockContent wrap className="max-h-56">
+                {preset.output}
+              </CodeBlockContent>
+            </CodeBlock>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+    </AiPatternCard>
   )
 }
 
 function StackTraceCard() {
   return (
-    <article
-      data-ai-element="stack-trace"
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xs"
+    <AiPatternCard
+      dataAiElement="stack-trace"
+      title="Stack Trace"
+      badges={["stack-trace"]}
+      description="Error TraceLine paired with destructive CodeBlock styling for runtime diagnostics."
+      bodyClassName="gap-0"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border p-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold tracking-tight text-foreground">
-              Stack Trace
-            </h3>
-            <Badge variant="outline" className="font-mono">
-              stack-trace
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Error TraceLine paired with destructive CodeBlock styling for
-            runtime diagnostics.
-          </p>
-        </div>
-      </div>
-
-      <div className="docs-preview-surface flex min-w-0 flex-1 flex-col bg-background/60 p-4 sm:p-5">
-        <Trace>
-          <TraceCollapsible defaultOpen>
-            <TraceCollapsibleTrigger>
-              <TraceLine status="error">
-                <TraceIcon>
-                  <AlertTriangleIcon aria-hidden="true" />
-                </TraceIcon>
-                <TraceTitle>Failed to open DropdownMenu popup</TraceTitle>
-                <TraceDescription>1 error</TraceDescription>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <CodeBlock variant="destructive" size="sm">
-                <CodeBlockHeader>
-                  <CodeBlockTitle>Runtime Stack Trace</CodeBlockTitle>
-                  <CodeBlockActions>
-                    <CodeBlockCopyButton value={STACK_TRACE_OUTPUT} />
-                  </CodeBlockActions>
-                </CodeBlockHeader>
-                <CodeBlockContent wrap className="max-h-56">
-                  {STACK_TRACE_OUTPUT}
-                </CodeBlockContent>
-              </CodeBlock>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-      </div>
-    </article>
+      <Trace>
+        <TraceCollapsible defaultOpen>
+          <TraceCollapsibleTrigger>
+            <TraceLine status="error">
+              <TraceIcon>
+                <AlertTriangleIcon aria-hidden="true" />
+              </TraceIcon>
+              <TraceTitle>Failed to open DropdownMenu popup</TraceTitle>
+              <TraceDescription>1 error</TraceDescription>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            <CodeBlock variant="destructive" size="sm">
+              <CodeBlockHeader>
+                <CodeBlockTitle>Runtime Stack Trace</CodeBlockTitle>
+                <CodeBlockActions>
+                  <CodeBlockCopyButton value={STACK_TRACE_OUTPUT} />
+                </CodeBlockActions>
+              </CodeBlockHeader>
+              <CodeBlockContent wrap className="max-h-56">
+                {STACK_TRACE_OUTPUT}
+              </CodeBlockContent>
+            </CodeBlock>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+    </AiPatternCard>
   )
 }
 
@@ -425,26 +399,13 @@ function TestResultsCard() {
   const failedCount = TEST_RESULT_CASES.length - passedCount
 
   return (
-    <article
-      data-ai-element="test-results"
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xs"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border p-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold tracking-tight text-foreground">
-              Test Results
-            </h3>
-            <Badge variant="outline" className="font-mono">
-              test-results
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Collapsible Vitest summary with expandable assertion diff on failed
-            specs.
-          </p>
-        </div>
-
+    <AiPatternCard
+      dataAiElement="test-results"
+      title="Test Results"
+      badges={["test-results"]}
+      description="Collapsible Vitest summary with expandable assertion diff on failed specs."
+      bodyClassName="gap-0"
+      actions={
         <ToggleGroup
           aria-label="Filter test results"
           variant="outline"
@@ -465,62 +426,58 @@ function TestResultsCard() {
             Failed ({failedCount})
           </ToggleGroupItem>
         </ToggleGroup>
-      </div>
-
-      <div className="docs-preview-surface flex min-w-0 flex-1 flex-col bg-background/60 p-4 sm:p-5">
-        <Trace>
-          <TraceCollapsible defaultOpen>
-            <TraceCollapsibleTrigger>
-              <TraceLine status={failedCount > 0 ? "error" : undefined}>
-                <TraceIcon>
-                  <FlaskConicalIcon aria-hidden="true" />
-                </TraceIcon>
-                <TraceTitle>Vitest · families/ai.test.tsx</TraceTitle>
-                <TraceDescription>
-                  {passedCount} passed · {failedCount} failed
-                </TraceDescription>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <Trace>
-                {visibleCases.map((testCase) =>
-                  testCase.diff ? (
-                    <TraceCollapsible key={testCase.id} defaultOpen>
-                      <TraceCollapsibleTrigger>
-                        <TraceLine status="error">
-                          <TraceIcon>
-                            <XCircleIcon aria-hidden="true" />
-                          </TraceIcon>
-                          <TraceTitle>{testCase.name}</TraceTitle>
-                          <TraceDescription>
-                            {testCase.duration}
-                          </TraceDescription>
-                        </TraceLine>
-                      </TraceCollapsibleTrigger>
-                      <TraceCollapsibleContent>
-                        <CodeBlock variant="destructive" size="sm">
-                          <CodeBlockContent wrap className="max-h-40">
-                            {testCase.diff}
-                          </CodeBlockContent>
-                        </CodeBlock>
-                      </TraceCollapsibleContent>
-                    </TraceCollapsible>
-                  ) : (
-                    <TraceLine key={testCase.id}>
-                      <TraceIcon>
-                        <CheckCircle2Icon aria-hidden="true" />
-                      </TraceIcon>
-                      <TraceTitle>{testCase.name}</TraceTitle>
-                      <TraceDescription>{testCase.duration}</TraceDescription>
-                    </TraceLine>
-                  ),
-                )}
-              </Trace>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-      </div>
-    </article>
+      }
+    >
+      <Trace>
+        <TraceCollapsible defaultOpen>
+          <TraceCollapsibleTrigger>
+            <TraceLine status={failedCount > 0 ? "error" : undefined}>
+              <TraceIcon>
+                <FlaskConicalIcon aria-hidden="true" />
+              </TraceIcon>
+              <TraceTitle>Vitest · families/ai.test.tsx</TraceTitle>
+              <TraceDescription>
+                {passedCount} passed · {failedCount} failed
+              </TraceDescription>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            <Trace>
+              {visibleCases.map((testCase) =>
+                testCase.diff ? (
+                  <TraceCollapsible key={testCase.id} defaultOpen>
+                    <TraceCollapsibleTrigger>
+                      <TraceLine status="error">
+                        <TraceIcon>
+                          <XCircleIcon aria-hidden="true" />
+                        </TraceIcon>
+                        <TraceTitle>{testCase.name}</TraceTitle>
+                        <TraceDescription>{testCase.duration}</TraceDescription>
+                      </TraceLine>
+                    </TraceCollapsibleTrigger>
+                    <TraceCollapsibleContent>
+                      <CodeBlock variant="destructive" size="sm">
+                        <CodeBlockContent wrap className="max-h-40">
+                          {testCase.diff}
+                        </CodeBlockContent>
+                      </CodeBlock>
+                    </TraceCollapsibleContent>
+                  </TraceCollapsible>
+                ) : (
+                  <TraceLine key={testCase.id}>
+                    <TraceIcon>
+                      <CheckCircle2Icon aria-hidden="true" />
+                    </TraceIcon>
+                    <TraceTitle>{testCase.name}</TraceTitle>
+                    <TraceDescription>{testCase.duration}</TraceDescription>
+                  </TraceLine>
+                ),
+              )}
+            </Trace>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+    </AiPatternCard>
   )
 }
 
@@ -532,7 +489,7 @@ function FileTreeBranch({
   onSelectFile,
 }: {
   readonly nodes: readonly FileTreeNode[]
-  readonly expandedFolders: readonly string[]
+  readonly expandedFolders: ReadonlySet<string>
   readonly selectedPath: string
   readonly onToggleFolder: (folderPath: string) => void
   readonly onSelectFile: (filePath: string) => void
@@ -541,7 +498,7 @@ function FileTreeBranch({
     <div className="flex min-w-0 flex-col gap-0.5">
       {nodes.map((node) => {
         if (node.kind === "folder") {
-          const isOpen = expandedFolders.includes(node.path)
+          const isOpen = expandedFolders.has(node.path)
           return (
             <Collapsible
               key={node.path}
@@ -600,7 +557,7 @@ function FileTreeBranch({
 }
 
 function FileTreeCard() {
-  const [expandedFolders, setExpandedFolders] = useState<readonly string[]>(
+  const [expandedFolders, setExpandedFolders] = useState<ReadonlySet<string>>(
     INITIAL_EXPANDED_FOLDERS,
   )
   const [selectedPath, setSelectedPath] = useState<string>(
@@ -610,65 +567,48 @@ function FileTreeCard() {
   const selectedFile = findTreeFileByPath(AI_FILE_TREE, selectedPath)
 
   return (
-    <article
-      data-ai-element="file-tree"
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xs"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border p-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold tracking-tight text-foreground">
-              File Tree
-            </h3>
-            <Badge variant="outline" className="font-mono">
-              file-tree
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Interactive folder explorer composed from nested Base UI Collapsible
-            panels and file selection buttons.
-          </p>
-        </div>
-
+    <AiPatternCard
+      dataAiElement="file-tree"
+      title="File Tree"
+      badges={["file-tree"]}
+      description="Interactive folder explorer composed from nested Base UI Collapsible panels and file selection buttons."
+      bodyClassName="gap-3"
+      actions={
         <Badge variant="secondary">
           <FolderTreeIcon aria-hidden="true" />
-          {expandedFolders.length} open
+          {expandedFolders.size} open
         </Badge>
+      }
+    >
+      <div className="rounded-lg border border-border bg-background/80 p-2">
+        <FileTreeBranch
+          nodes={AI_FILE_TREE}
+          expandedFolders={expandedFolders}
+          selectedPath={selectedPath}
+          onToggleFolder={(folderPath) =>
+            setExpandedFolders((prev) => toggleExpandedFolder(prev, folderPath))
+          }
+          onSelectFile={setSelectedPath}
+        />
       </div>
 
-      <div className="docs-preview-surface flex min-w-0 flex-1 flex-col gap-3 bg-background/60 p-4 sm:p-5">
-        <div className="rounded-lg border border-border bg-background/80 p-2">
-          <FileTreeBranch
-            nodes={AI_FILE_TREE}
-            expandedFolders={expandedFolders}
-            selectedPath={selectedPath}
-            onToggleFolder={(folderPath) =>
-              setExpandedFolders((prev) =>
-                toggleExpandedFolder(prev, folderPath),
-              )
-            }
-            onSelectFile={setSelectedPath}
-          />
-        </div>
-
-        {selectedFile && (
-          <CodeBlock size="sm">
-            <CodeBlockHeader>
-              <CodeBlockTitle>
-                <FileCodeIcon aria-hidden="true" />
-                <span>{selectedFile.name}</span>
-              </CodeBlockTitle>
-              <CodeBlockActions>
-                <CodeBlockCopyButton value={selectedFile.preview} />
-              </CodeBlockActions>
-            </CodeBlockHeader>
-            <CodeBlockContent wrap className="max-h-36">
-              {selectedFile.preview}
-            </CodeBlockContent>
-          </CodeBlock>
-        )}
-      </div>
-    </article>
+      {selectedFile && (
+        <CodeBlock size="sm">
+          <CodeBlockHeader>
+            <CodeBlockTitle>
+              <FileCodeIcon aria-hidden="true" />
+              <span>{selectedFile.name}</span>
+            </CodeBlockTitle>
+            <CodeBlockActions>
+              <CodeBlockCopyButton value={selectedFile.preview} />
+            </CodeBlockActions>
+          </CodeBlockHeader>
+          <CodeBlockContent wrap className="max-h-36">
+            {selectedFile.preview}
+          </CodeBlockContent>
+        </CodeBlock>
+      )}
+    </AiPatternCard>
   )
 }
 

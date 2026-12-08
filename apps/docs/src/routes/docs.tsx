@@ -114,7 +114,7 @@ interface DocsLoaderData {
   readonly tree: Awaited<ReturnType<typeof source.serializePageTree>>
 }
 
-export function extractTocText(node: ReactNode): string {
+function extractTocText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") {
     return String(node)
   }
@@ -462,11 +462,7 @@ function ComponentMetadataBadges({
         @base-ui/react
       </Badge>
       {entry.hostDependencies.map((host) => (
-        <Badge
-          key={host}
-          variant="outline"
-          className="font-mono text-[11px] text-muted-foreground"
-        >
+        <Badge key={host} variant="secondary" className="font-mono text-[11px]">
           host:{host}
         </Badge>
       ))}
@@ -486,18 +482,37 @@ function ComponentMetadataBadges({
 function DocsOverviewFallback() {
   return (
     <div className="not-prose mt-4 flex flex-col gap-8">
-      <section className="grid gap-3 sm:grid-cols-2">
+      <section className="grid gap-3 sm:grid-cols-3">
         <Link
           to="/components"
-          className="group flex items-center justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
+          className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
         >
           <div>
             <div className="text-sm font-semibold text-foreground">
               Visual Component Catalog
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Inspect all {CATALOG_STATS.publicComponents} adaptive and
-              standalone components across 5 Base UI styles.
+              Inspect all {UNIFIED_COUNTS.total} components across{" "}
+              {FAMILY_ORDER.length} families and 5 Base UI styles.
+            </p>
+          </div>
+          <ArrowRightIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+          />
+        </Link>
+
+        <Link
+          to="/families"
+          className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
+        >
+          <div>
+            <div className="text-sm font-semibold text-foreground">
+              Component Families
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Explore {FAMILY_ORDER.length} interactive family showcases uniting
+              extended and stock Base UI primitives.
             </p>
           </div>
           <ArrowRightIcon
@@ -508,7 +523,7 @@ function DocsOverviewFallback() {
 
         <Link
           to="/playgrounds"
-          className="group flex items-center justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
+          className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
         >
           <div>
             <div className="text-sm font-semibold text-foreground">

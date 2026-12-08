@@ -10,79 +10,18 @@ import { Link } from "react-router"
 import type { Route } from "./+types/playgrounds.index"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { buildPageMeta } from "../lib/seo"
+import {
+  PLAYGROUND_CATALOG,
+  type PlaygroundSlug,
+} from "../playgrounds/playground-catalog"
 
-interface PlaygroundCardSpec {
-  readonly slug: string
-  readonly title: string
-  readonly eyebrow: string
-  readonly description: string
-  readonly highlights: readonly string[]
-  readonly ctaLabel: string
-  readonly Icon: typeof PanelTopIcon
-}
-
-export const PLAYGROUND_CARDS: readonly PlaygroundCardSpec[] = [
+const PLAYGROUND_ICONS: Readonly<Record<PlaygroundSlug, typeof PanelTopIcon>> =
   {
-    slug: "navbar",
-    title: "Navbar Playground",
-    eyebrow: "Chromeless Fullscreen",
-    description:
-      "Exercise all four Edge Directions, single-tree Breakpoint transitions, 6 presets, Navigation Rails, virtual-keyboard behavior, and 14 canonical scenarios.",
-    highlights: [
-      "4 Edge Directions",
-      "6 Presets",
-      "14 Scenarios",
-      "2D Nav Indicator",
-    ],
-    ctaLabel: "Open Fullscreen Playground",
-    Icon: PanelTopIcon,
-  },
-  {
-    slug: "time-pickers",
-    title: "Time Pickers & DateTime/DST",
-    eyebrow: "Temporal Workbench",
-    description:
-      "Test Wall Time, Time Views (Columns, Slots, List, Input), Time Range with Sticky Duration and Overnight Window, DateTime, DST Disambiguation, and OSK clearance.",
-    highlights: [
-      "OSK Simulator",
-      "Wall Time & Range",
-      "Sticky Duration",
-      "DST Disambiguation",
-    ],
-    ctaLabel: "Open Time Pickers Workbench",
-    Icon: CalendarClockIcon,
-  },
-  {
-    slug: "faceted-filter",
-    title: "Faceted Filter Workbench",
-    eyebrow: "Pickers & Virtualization",
-    description:
-      "Inspect async remote search and pagination, 1,200-item flat and grouped virtualization, exact selection bounds, and immediate vs staged Selection Commit.",
-    highlights: [
-      "Async Pagination",
-      "1,200-Item Virtual",
-      "Selection Commit",
-      "Exact Bounds",
-    ],
-    ctaLabel: "Open Faceted Filter Workbench",
-    Icon: FilterIcon,
-  },
-  {
-    slug: "resolution-cascade",
-    title: "Resolution Cascade Workbench",
-    eyebrow: "Adaptive Engine",
-    description:
-      "Configure Breakpoint maps, default Edge Directions, and Input Capability overrides to inspect compiled mobile-first Resolution Cascade tables and live probes.",
-    highlights: [
-      "Breakpoint Cascade",
-      "Edge Direction",
-      "Input Capability",
-      "Compiled Output",
-    ],
-    ctaLabel: "Open Resolution Cascade Workbench",
-    Icon: LayersIcon,
-  },
-]
+    navbar: PanelTopIcon,
+    "time-pickers": CalendarClockIcon,
+    "faceted-filter": FilterIcon,
+    "resolution-cascade": LayersIcon,
+  }
 
 export function meta({
   loaderData: _loaderData,
@@ -129,8 +68,8 @@ export default function PlaygroundsIndexPage() {
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-          {PLAYGROUND_CARDS.map((card) => {
-            const Icon = card.Icon
+          {PLAYGROUND_CATALOG.map((card) => {
+            const Icon = PLAYGROUND_ICONS[card.slug]
             return (
               <article
                 key={card.slug}
@@ -150,10 +89,10 @@ export default function PlaygroundsIndexPage() {
 
                   <div>
                     <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                      {card.title}
+                      {card.cardTitle}
                     </h2>
                     <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                      {card.description}
+                      {card.cardDescription}
                     </p>
                   </div>
 

@@ -4,7 +4,6 @@ export type LazyStyleName = Exclude<StyleName, "nova">
 export const SIDEBAR_VARIANTS = ["sidebar", "floating", "inset"] as const
 export type SidebarVariant = (typeof SIDEBAR_VARIANTS)[number]
 export type ThemePreference = "light" | "dark" | "system"
-export type ResolvedTheme = "light" | "dark"
 export type PackageManagerName = "pnpm" | "npm" | "yarn" | "bun"
 export type DocsScope = "host" | "root"
 
@@ -19,14 +18,6 @@ export const SIDEBAR_VARIANT_STORAGE_KEY =
 export const PM_STORAGE_KEY = "shadcn-extended:pm" as const
 export const BOOKMARKS_STORAGE_KEY = "shadcn-extended:bookmarks" as const
 export const THEME_STORAGE_KEY = "theme" as const
-
-export interface DocsLocalStorageContract {
-  readonly "shadcn-extended:style": StyleName
-  readonly "shadcn-extended:sidebar-variant": SidebarVariant
-  readonly "shadcn-extended:pm": PackageManagerName
-  readonly "shadcn-extended:bookmarks": readonly string[]
-  // Theme ("system" | "light" | "dark") owned by Fumadocs' single ThemeProvider key
-}
 
 export interface SidebarVariantMeta {
   readonly name: SidebarVariant

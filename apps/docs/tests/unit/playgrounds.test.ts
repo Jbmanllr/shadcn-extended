@@ -7,6 +7,10 @@ import { describe, expect, it } from "vitest"
 
 import reactRouterConfig from "../../react-router.config"
 import {
+  PLAYGROUND_CATALOG,
+  PLAYGROUND_SLUGS,
+} from "../../src/playgrounds/playground-catalog"
+import {
   buildDefaultResponsiveInput,
   CASCADE_PRESETS,
   compileCascadeInspection,
@@ -16,11 +20,9 @@ import {
 import routeConfig from "../../src/routes"
 import PlaygroundSlugPage, {
   meta as playgroundSlugMeta,
-  PLAYGROUND_SLUGS,
 } from "../../src/routes/playgrounds.$slug"
 import PlaygroundsIndexPage, {
   meta as playgroundsIndexMeta,
-  PLAYGROUND_CARDS,
 } from "../../src/routes/playgrounds.index"
 
 async function renderStreamToString(
@@ -186,7 +188,7 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
   })
 
   it("renders /playgrounds index wrapped in ShowcaseShell linking to all 4 playgrounds", () => {
-    expect(PLAYGROUND_CARDS).toHaveLength(4)
+    expect(PLAYGROUND_CATALOG).toHaveLength(4)
 
     const html = renderToStaticMarkup(
       createElement(
@@ -252,12 +254,16 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
         'data-testid="faceted-filter-playground-root"',
       )
       expect(facetHtml).toContain("Back to Playgrounds")
-      const backLinkTag = /<a\b[^>]*data-slot="button"[^>]*>/.exec(
-        facetHtml,
+      const playgroundBody = facetHtml.slice(
+        facetHtml.indexOf('data-testid="faceted-filter-playground-root"'),
+      )
+      const backLinkTag = /<a\b[^>]*href="\/playgrounds"[^>]*>/.exec(
+        playgroundBody,
       )?.[0]
       expect(backLinkTag).toBeDefined()
-      expect(backLinkTag).toContain('href="/playgrounds"')
-      expect(backLinkTag).toContain('role="button"')
+      expect(backLinkTag).toContain("cn-button-variant-outline")
+      expect(backLinkTag).toContain("cn-button-size-sm")
+      expect(backLinkTag).not.toContain('role="button"')
       expect(backLinkTag).not.toContain('type="button"')
       expect(facetHtml).toContain("<h1")
       expect(facetHtml).toContain("<h2")

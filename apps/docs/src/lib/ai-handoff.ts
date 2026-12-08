@@ -4,8 +4,6 @@ import { normalizeOrigin } from "./site-config-core.mjs"
 
 export const REPOSITORY_BASE_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
-export type AiHandoffProvider = "claude" | "chatgpt" | "cursor" | "v0"
-
 export interface AiHandoffInput {
   readonly title: string
   readonly pathname: string

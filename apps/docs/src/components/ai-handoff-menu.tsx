@@ -12,9 +12,9 @@ import {
   TerminalIcon,
   XIcon,
 } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 
-import { copyTextToClipboard } from "../families/clipboard"
+import { useCopyFeedback } from "../families/clipboard"
 import { buildAiHandoffLinks, buildMcpConfigSnippet } from "../lib/ai-handoff"
 import { SITE_CONFIG } from "../lib/site-config"
 
@@ -36,22 +36,9 @@ export function AIHandoffMenu({
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false)
   const [isCopying, setIsCopying] = useState(false)
-  const [copiedPage, setCopiedPage] = useState(false)
-  const [copiedSnippet, setCopiedSnippet] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const snippetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-      if (snippetTimerRef.current !== null) {
-        clearTimeout(snippetTimerRef.current)
-      }
-    }
-  }, [])
+  const { copied: copiedPage, copy: copyPage } = useCopyFeedback()
+  const { copied: copiedSnippet, copy: copySnippet } = useCopyFeedback()
 
   const links = useMemo(
     () =>
@@ -78,19 +65,10 @@ export function AIHandoffMenu({
         markdown = await res.text()
         markdownCache.set(links.markdownPath, markdown)
       }
-      const copied = await copyTextToClipboard(markdown)
+      const copied = await copyPage(markdown)
       if (!copied) {
         setCopyError("Could not copy Markdown")
-        return
       }
-      setCopiedPage(true)
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-      copyTimerRef.current = setTimeout(() => {
-        setCopiedPage(false)
-        copyTimerRef.current = null
-      }, 1800)
     } catch {
       setCopyError("Could not load Markdown")
     } finally {
@@ -99,19 +77,7 @@ export function AIHandoffMenu({
   }
 
   const handleCopySnippet = () => {
-    void copyTextToClipboard(mcpSnippet).then((copied) => {
-      if (!copied) {
-        return
-      }
-      setCopiedSnippet(true)
-      if (snippetTimerRef.current !== null) {
-        clearTimeout(snippetTimerRef.current)
-      }
-      snippetTimerRef.current = setTimeout(() => {
-        setCopiedSnippet(false)
-        snippetTimerRef.current = null
-      }, 1800)
-    })
+    void copySnippet(mcpSnippet)
   }
 
   return (

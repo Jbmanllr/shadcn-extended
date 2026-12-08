@@ -375,8 +375,3 @@ export type DocsPageRecord = ReturnType<DocsSource["getPages"]>[number]
 
 const REGISTERED_SOURCE_KEY = Symbol.for("shadcn-extended:docs-source")
 ;(globalThis as Record<symbol, unknown>)[REGISTERED_SOURCE_KEY] = source
-
-export function getRegisteredDocsSource(): DocsSource | undefined {
-  return (globalThis as Record<symbol, unknown>)[REGISTERED_SOURCE_KEY] as
-    DocsSource | undefined
-}

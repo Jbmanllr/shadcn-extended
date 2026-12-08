@@ -1,7 +1,7 @@
-import { chromium, type Browser } from "playwright"
+import { chromium, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-import { FAMILY_ORDER } from "../../src/families/taxonomy"
+import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
 import {
   getFamilySummary,
   UNIFIED_COUNTS,
@@ -77,6 +77,61 @@ function assertNoForbiddenConsoleMessages(
   }
 }
 
+async function verifyDevFamilyRoutes(
+  page: Page,
+  slugs: readonly FamilySlug[],
+): Promise<void> {
+  for (const slug of slugs) {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    const res = await page.goto(`${baseUrl}/families/${slug}`, {
+      waitUntil: "networkidle",
+    })
+    expect(res?.status(), `dev GET /families/${slug}`).toBe(200)
+    await waitForFamilyPageReady(page, slug)
+
+    await assertFamilyAnchorsPresent(
+      page,
+      getFamilySummary(slug).items.map((item) => item.name),
+      `dev /families/${slug}`,
+    )
+    await assertNavbarGeometry(page, {
+      desktop: true,
+      label: `dev desktop /families/${slug}`,
+    })
+    await runAxeAudit(page, {
+      label: `dev desktop /families/${slug} light`,
+    })
+    await setColorTheme(page, "dark")
+    await runAxeAudit(page, { label: `dev desktop /families/${slug} dark` })
+    await setColorTheme(page, "light")
+
+    if (slug === "ai") {
+      await page.locator('[data-style-option="maia"]').click()
+      await expect
+        .poll(async () =>
+          page.evaluate(() =>
+            document.documentElement.getAttribute("data-style"),
+          ),
+        )
+        .toBe("maia")
+      await page.locator('[data-style-option="nova"]').click()
+      await expect
+        .poll(async () =>
+          page.evaluate(() =>
+            document.documentElement.getAttribute("data-style"),
+          ),
+        )
+        .toBe("nova")
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await assertNavbarGeometry(page, {
+      desktop: false,
+      label: `dev mobile /families/${slug}`,
+    })
+  }
+}
+
 describe("Live react-router dev regression suite", () => {
   it("serves /, /components, /docs, /docs/guides/getting-started, /docs/components/responsive-dialog, and /playgrounds with HTTP 200, zero console/React errors, and valid desktop/mobile geometry", async () => {
     const session = await createMonitoredPage(browser, {
@@ -117,23 +172,9 @@ describe("Live react-router dev regression suite", () => {
         await runAxeAudit(page, { label: `dev desktop ${routePath}` })
 
         if (routePath === "/") {
-          await page.locator('[data-theme-option="dark"]').click()
-          await expect
-            .poll(async () =>
-              page.evaluate(() =>
-                document.documentElement.classList.contains("dark"),
-              ),
-            )
-            .toBe(true)
+          await setColorTheme(page, "dark")
           await runAxeAudit(page, { label: "dev desktop / (dark)" })
-          await page.locator('[data-theme-option="light"]').click()
-          await expect
-            .poll(async () =>
-              page.evaluate(() =>
-                document.documentElement.classList.contains("dark"),
-              ),
-            )
-            .toBe(false)
+          await setColorTheme(page, "light")
         }
 
         if (routePath === "/playgrounds/faceted-filter") {
@@ -216,25 +257,11 @@ describe("Live react-router dev regression suite", () => {
       }
 
       // 2c. Dark-mode axe-core audit on docs layout (sidebar + Shiki + badges)
-      await page.locator('[data-theme-option="dark"]').click()
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            document.documentElement.classList.contains("dark"),
-          ),
-        )
-        .toBe(true)
+      await setColorTheme(page, "dark")
       await runAxeAudit(page, {
         label: "dev desktop /docs/components/responsive-dialog (dark)",
       })
-      await page.locator('[data-theme-option="light"]').click()
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            document.documentElement.classList.contains("dark"),
-          ),
-        )
-        .toBe(false)
+      await setColorTheme(page, "light")
 
       // 3. Mobile 390x844 geometry checks
       await page.setViewportSize({ width: 390, height: 844 })
@@ -269,14 +296,14 @@ describe("Live react-router dev regression suite", () => {
     }
   })
 
-  it("serves /families and all 9 /families/<family> routes in react-router dev with zero console/axe errors, valid anchors, style switching, and desktop/mobile geometry", async () => {
+  it("serves /families index and /families/{overlays,menus,navigation,layout,pickers} in react-router dev with zero console/axe errors, valid anchors, and desktop/mobile geometry", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1280, height: 900 },
     })
     try {
       const { page } = session
 
-      // 1. /families index desktop + mobile + light/dark axe
+      // 1. /families index desktop + light/dark axe
       const indexRes = await page.goto(`${baseUrl}/families`, {
         waitUntil: "networkidle",
       })
@@ -294,58 +321,52 @@ describe("Live react-router dev regression suite", () => {
       await runAxeAudit(page, { label: "dev desktop /families dark" })
       await setColorTheme(page, "light")
 
-      // 2. All 9 /families/<slug> routes on desktop + mobile + light/dark axe
-      for (const slug of FAMILY_ORDER) {
-        await page.setViewportSize({ width: 1280, height: 900 })
-        const res = await page.goto(`${baseUrl}/families/${slug}`, {
-          waitUntil: "networkidle",
-        })
-        expect(res?.status(), `dev GET /families/${slug}`).toBe(200)
-        await waitForFamilyPageReady(page, slug)
+      // 2. First 5 /families/<slug> routes on desktop + mobile + light/dark axe
+      await verifyDevFamilyRoutes(page, [
+        "overlays",
+        "menus",
+        "navigation",
+        "layout",
+        "pickers",
+      ])
 
-        await assertFamilyAnchorsPresent(
-          page,
-          getFamilySummary(slug).items.map((item) => item.name),
-          `dev /families/${slug}`,
-        )
-        await assertNavbarGeometry(page, {
-          desktop: true,
-          label: `dev desktop /families/${slug}`,
-        })
-        await runAxeAudit(page, {
-          label: `dev desktop /families/${slug} light`,
-        })
-        await setColorTheme(page, "dark")
-        await runAxeAudit(page, { label: `dev desktop /families/${slug} dark` })
-        await setColorTheme(page, "light")
+      // 3. Mobile 390x844 on /families index
+      await page.setViewportSize({ width: 390, height: 844 })
+      const mobileFamiliesRes = await page.goto(`${baseUrl}/families`, {
+        waitUntil: "networkidle",
+      })
+      expect(mobileFamiliesRes?.status()).toBe(200)
+      await assertNavbarGeometry(page, {
+        desktop: false,
+        label: "dev mobile /families",
+      })
 
-        if (slug === "ai") {
-          await page.locator('[data-style-option="maia"]').click()
-          await expect
-            .poll(async () =>
-              page.evaluate(() =>
-                document.documentElement.getAttribute("data-style"),
-              ),
-            )
-            .toBe("maia")
-          await page.locator('[data-style-option="nova"]').click()
-          await expect
-            .poll(async () =>
-              page.evaluate(() =>
-                document.documentElement.getAttribute("data-style"),
-              ),
-            )
-            .toBe("nova")
-        }
+      session.assertZeroErrors("react-router dev families batch 1")
+      assertNoForbiddenConsoleMessages(
+        session.consoleWarnings,
+        "react-router dev families batch 1 warnings",
+      )
+    } finally {
+      await session.close()
+    }
+  })
 
-        await page.setViewportSize({ width: 390, height: 844 })
-        await assertNavbarGeometry(page, {
-          desktop: false,
-          label: `dev mobile /families/${slug}`,
-        })
-      }
+  it("serves /families/{forms,data-display,feedback,ai} and /components family banner client nav in react-router dev with zero console/axe errors and live style switching", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 1280, height: 900 },
+    })
+    try {
+      const { page } = session
 
-      // 3. Client-side navigation from /components family filter banner -> /families/ai
+      // 1. Remaining 4 /families/<slug> routes on desktop + mobile + light/dark axe + AI style switching
+      await verifyDevFamilyRoutes(page, [
+        "forms",
+        "data-display",
+        "feedback",
+        "ai",
+      ])
+
+      // 2. Client-side navigation from /components family filter banner -> /families/ai
       await page.setViewportSize({ width: 1280, height: 900 })
       const compRes = await page.goto(`${baseUrl}/components`, {
         waitUntil: "networkidle",
@@ -363,21 +384,10 @@ describe("Live react-router dev regression suite", () => {
       await page.waitForURL("**/families/ai")
       await waitForFamilyPageReady(page, "ai")
 
-      // 4. Mobile 390x844 on /families index
-      await page.setViewportSize({ width: 390, height: 844 })
-      const mobileFamiliesRes = await page.goto(`${baseUrl}/families`, {
-        waitUntil: "networkidle",
-      })
-      expect(mobileFamiliesRes?.status()).toBe(200)
-      await assertNavbarGeometry(page, {
-        desktop: false,
-        label: "dev mobile /families",
-      })
-
-      session.assertZeroErrors("react-router dev families suite")
+      session.assertZeroErrors("react-router dev families batch 2")
       assertNoForbiddenConsoleMessages(
         session.consoleWarnings,
-        "react-router dev families warnings",
+        "react-router dev families batch 2 warnings",
       )
     } finally {
       await session.close()

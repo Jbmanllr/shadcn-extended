@@ -4,8 +4,6 @@ import {
   type StyleName,
 } from "./style-preference"
 
-export { STYLE_NAMES, type StyleName }
-
 export const PREVIEW_SYNC_MESSAGE_TYPE = "shadcn-extended:preview-sync" as const
 export const PREVIEW_READY_MESSAGE_TYPE =
   "shadcn-extended:preview-ready" as const

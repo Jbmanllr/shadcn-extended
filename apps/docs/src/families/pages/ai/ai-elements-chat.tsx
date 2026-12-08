@@ -77,6 +77,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
+import { AiPatternCard } from "./ai-pattern-card"
+
 export interface ChatModelOption {
   readonly id: string
   readonly label: string
@@ -481,32 +483,17 @@ export function AiElementsChatSection() {
   }
 
   return (
-    <article
-      data-ai-workbench="chat"
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xs"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold tracking-tight text-foreground">
-              Chat, Prompt Input, Model Selector, Checkpoint &amp; Context
-            </h3>
-            <Badge variant="secondary">7 patterns</Badge>
-          </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Submit a prompt or click a suggestion chip to run a simulated
-            streaming turn loop with model switching, checkpoint rewind, and
-            live token window accounting.
-          </p>
-          <div className="flex flex-wrap items-center gap-1 pt-1">
-            {CHAT_PATTERN_SLUGS.map((pattern) => (
-              <Badge key={pattern} variant="outline" className="font-mono">
-                {pattern}
-              </Badge>
-            ))}
-          </div>
-        </div>
-
+    <AiPatternCard
+      dataAiWorkbench="chat"
+      title="Chat, Prompt Input, Model Selector, Checkpoint & Context"
+      titleBadge={<Badge variant="secondary">7 patterns</Badge>}
+      badges={CHAT_PATTERN_SLUGS}
+      badgesPlacement="below"
+      description="Submit a prompt or click a suggestion chip to run a simulated streaming turn loop with model switching, checkpoint rewind, and live token window accounting."
+      descriptionClassName="leading-relaxed"
+      headerClassName="gap-3"
+      bodyClassName="flex-none sm:p-6"
+      actions={
         <div className="flex flex-wrap items-center gap-2">
           <div
             data-ai-element="model-selector"
@@ -601,315 +588,306 @@ export function AiElementsChatSection() {
             </HoverCard>
           </div>
         </div>
-      </div>
+      }
+    >
+      <TooltipProvider>
+        <div
+          data-ai-element="chat"
+          className="relative h-80 w-full min-w-0 overflow-hidden rounded-lg border border-border bg-background/80 p-3"
+        >
+          <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+            <MessageScroller>
+              <MessageScrollerViewport
+                aria-label="AI Elements live chat conversation"
+                className="px-1 py-1"
+              >
+                <MessageScrollerContent className="gap-4">
+                  {messages.map((message) => (
+                    <MessageScrollerItem
+                      key={message.id}
+                      messageId={message.id}
+                      scrollAnchor={message.role === "user"}
+                    >
+                      <div className="flex flex-col gap-3">
+                        <div data-ai-element="message">
+                          <Message
+                            align={message.role === "user" ? "end" : "start"}
+                          >
+                            <MessageAvatar>
+                              <Avatar size="sm">
+                                <AvatarFallback className="text-foreground/80">
+                                  {message.role === "user" ? "JB" : "AI"}
+                                </AvatarFallback>
+                              </Avatar>
+                            </MessageAvatar>
+                            <MessageContent>
+                              <MessageHeader>
+                                {message.role === "user"
+                                  ? "You"
+                                  : (message.modelLabel ?? selectedModel.label)}
+                              </MessageHeader>
 
-      <div className="docs-preview-surface flex min-w-0 flex-col gap-4 bg-background/60 p-4 sm:p-6">
-        <TooltipProvider>
-          <div
-            data-ai-element="chat"
-            className="relative h-80 w-full min-w-0 overflow-hidden rounded-lg border border-border bg-background/80 p-3"
-          >
-            <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-              <MessageScroller>
-                <MessageScrollerViewport
-                  aria-label="AI Elements live chat conversation"
-                  className="px-1 py-1"
-                >
-                  <MessageScrollerContent className="gap-4">
-                    {messages.map((message) => (
-                      <MessageScrollerItem
-                        key={message.id}
-                        messageId={message.id}
-                        scrollAnchor={message.role === "user"}
-                      >
-                        <div className="flex flex-col gap-3">
-                          <div data-ai-element="message">
-                            <Message
-                              align={message.role === "user" ? "end" : "start"}
-                            >
-                              <MessageAvatar>
-                                <Avatar size="sm">
-                                  <AvatarFallback className="text-foreground/80">
-                                    {message.role === "user" ? "JB" : "AI"}
-                                  </AvatarFallback>
-                                </Avatar>
-                              </MessageAvatar>
-                              <MessageContent>
-                                <MessageHeader>
-                                  {message.role === "user"
-                                    ? "You"
-                                    : (message.modelLabel ??
-                                      selectedModel.label)}
-                                </MessageHeader>
-
-                                <Bubble
-                                  variant={
-                                    message.role === "user"
-                                      ? "default"
-                                      : "muted"
-                                  }
-                                  align={
-                                    message.role === "user" ? "end" : "start"
-                                  }
-                                >
-                                  <BubbleContent>{message.text}</BubbleContent>
-                                </Bubble>
-
-                                {message.attachments &&
-                                  message.attachments.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {message.attachments.map((file) => (
-                                        <Attachment
-                                          key={file}
-                                          size="xs"
-                                          state="done"
-                                        >
-                                          <AttachmentMedia variant="icon">
-                                            <FileCodeIcon aria-hidden="true" />
-                                          </AttachmentMedia>
-                                          <AttachmentContent>
-                                            <AttachmentTitle>
-                                              {file}
-                                            </AttachmentTitle>
-                                          </AttachmentContent>
-                                        </Attachment>
-                                      ))}
-                                    </div>
-                                  )}
-
-                                <MessageFooter className="gap-1.5">
-                                  <span>{message.timestamp}</span>
-                                  {message.role === "assistant" && (
-                                    <>
-                                      <Tooltip>
-                                        <TooltipTrigger
-                                          render={
-                                            <Button
-                                              type="button"
-                                              variant="ghost"
-                                              size="icon-xs"
-                                              aria-label="Copy assistant response"
-                                              onClick={() =>
-                                                setCopiedId(message.id)
-                                              }
-                                            />
-                                          }
-                                        >
-                                          {copiedId === message.id ? (
-                                            <CheckIcon aria-hidden="true" />
-                                          ) : (
-                                            <CopyIcon aria-hidden="true" />
-                                          )}
-                                        </TooltipTrigger>
-                                        <TooltipContent>
-                                          {copiedId === message.id
-                                            ? "Copied"
-                                            : "Copy message"}
-                                        </TooltipContent>
-                                      </Tooltip>
-
-                                      <Tooltip>
-                                        <TooltipTrigger
-                                          render={
-                                            <Button
-                                              type="button"
-                                              variant="ghost"
-                                              size="icon-xs"
-                                              aria-label="Regenerate assistant response"
-                                              onClick={() =>
-                                                handleRegenerate(message.id)
-                                              }
-                                            />
-                                          }
-                                        >
-                                          <RefreshCwIcon aria-hidden="true" />
-                                        </TooltipTrigger>
-                                        <TooltipContent>
-                                          Regenerate with {selectedModel.label}
-                                        </TooltipContent>
-                                      </Tooltip>
-                                    </>
-                                  )}
-                                </MessageFooter>
-                              </MessageContent>
-                            </Message>
-                          </div>
-
-                          {message.checkpointLabel && (
-                            <div
-                              data-ai-element="checkpoint"
-                              className="flex flex-wrap items-center gap-2"
-                            >
-                              <Marker variant="separator" className="flex-1">
-                                <MarkerIcon>
-                                  <BookmarkCheckIcon aria-hidden="true" />
-                                </MarkerIcon>
-                                <MarkerContent>
-                                  {message.checkpointLabel}
-                                </MarkerContent>
-                              </Marker>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="xs"
-                                onClick={() =>
-                                  handleRestoreCheckpoint(message.id)
+                              <Bubble
+                                variant={
+                                  message.role === "user" ? "default" : "muted"
+                                }
+                                align={
+                                  message.role === "user" ? "end" : "start"
                                 }
                               >
-                                <RotateCcwIcon
-                                  aria-hidden="true"
-                                  data-icon="inline-start"
-                                />
-                                Restore checkpoint
-                              </Button>
-                              {restoredFromCheckpoint && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="xs"
-                                  onClick={handleResetConversation}
-                                >
-                                  Reset thread
-                                </Button>
-                              )}
-                            </div>
-                          )}
+                                <BubbleContent>{message.text}</BubbleContent>
+                              </Bubble>
+
+                              {message.attachments &&
+                                message.attachments.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {message.attachments.map((file) => (
+                                      <Attachment
+                                        key={file}
+                                        size="xs"
+                                        state="done"
+                                      >
+                                        <AttachmentMedia variant="icon">
+                                          <FileCodeIcon aria-hidden="true" />
+                                        </AttachmentMedia>
+                                        <AttachmentContent>
+                                          <AttachmentTitle>
+                                            {file}
+                                          </AttachmentTitle>
+                                        </AttachmentContent>
+                                      </Attachment>
+                                    ))}
+                                  </div>
+                                )}
+
+                              <MessageFooter className="gap-1.5">
+                                <span>{message.timestamp}</span>
+                                {message.role === "assistant" && (
+                                  <>
+                                    <Tooltip>
+                                      <TooltipTrigger
+                                        render={
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-xs"
+                                            aria-label="Copy assistant response"
+                                            onClick={() =>
+                                              setCopiedId(message.id)
+                                            }
+                                          />
+                                        }
+                                      >
+                                        {copiedId === message.id ? (
+                                          <CheckIcon aria-hidden="true" />
+                                        ) : (
+                                          <CopyIcon aria-hidden="true" />
+                                        )}
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        {copiedId === message.id
+                                          ? "Copied"
+                                          : "Copy message"}
+                                      </TooltipContent>
+                                    </Tooltip>
+
+                                    <Tooltip>
+                                      <TooltipTrigger
+                                        render={
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-xs"
+                                            aria-label="Regenerate assistant response"
+                                            onClick={() =>
+                                              handleRegenerate(message.id)
+                                            }
+                                          />
+                                        }
+                                      >
+                                        <RefreshCwIcon aria-hidden="true" />
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        Regenerate with {selectedModel.label}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </>
+                                )}
+                              </MessageFooter>
+                            </MessageContent>
+                          </Message>
                         </div>
-                      </MessageScrollerItem>
-                    ))}
-                  </MessageScrollerContent>
-                </MessageScrollerViewport>
-                <MessageScrollerButton />
-              </MessageScroller>
-            </MessageScrollerProvider>
-          </div>
-        </TooltipProvider>
 
-        <div
-          data-ai-element="suggestion"
-          className="flex flex-wrap items-center gap-2"
-        >
-          {CHAT_SUGGESTIONS.map((suggestion) => (
-            <Button
-              key={suggestion.id}
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={activeStream !== null}
-              onClick={() => dispatchPrompt(suggestion.prompt)}
-            >
-              <SparklesIcon aria-hidden="true" data-icon="inline-start" />
-              {suggestion.label}
-            </Button>
-          ))}
+                        {message.checkpointLabel && (
+                          <div
+                            data-ai-element="checkpoint"
+                            className="flex flex-wrap items-center gap-2"
+                          >
+                            <Marker variant="separator" className="flex-1">
+                              <MarkerIcon>
+                                <BookmarkCheckIcon aria-hidden="true" />
+                              </MarkerIcon>
+                              <MarkerContent>
+                                {message.checkpointLabel}
+                              </MarkerContent>
+                            </Marker>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() =>
+                                handleRestoreCheckpoint(message.id)
+                              }
+                            >
+                              <RotateCcwIcon
+                                aria-hidden="true"
+                                data-icon="inline-start"
+                              />
+                              Restore checkpoint
+                            </Button>
+                            {restoredFromCheckpoint && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                onClick={handleResetConversation}
+                              >
+                                Reset thread
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </MessageScrollerItem>
+                  ))}
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton />
+            </MessageScroller>
+          </MessageScrollerProvider>
         </div>
+      </TooltipProvider>
 
-        <form
-          data-ai-element="prompt-input"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (activeStream !== null) {
-              return
-            }
-            dispatchPrompt(prompt)
-          }}
-          className="min-w-0"
-        >
-          <InputGroup>
-            {attachments.length > 0 && (
-              <InputGroupAddon align="block-start" className="flex-wrap">
-                {attachments.map((file) => (
-                  <Attachment key={file} size="xs" state="done">
-                    <AttachmentMedia variant="icon">
-                      <FileCodeIcon aria-hidden="true" />
-                    </AttachmentMedia>
-                    <AttachmentContent>
-                      <AttachmentTitle>{file}</AttachmentTitle>
-                    </AttachmentContent>
-                    <AttachmentActions>
-                      <AttachmentAction
-                        type="button"
-                        aria-label={`Remove ${file} from prompt`}
-                        onClick={() => handleRemoveAttachment(file)}
-                      >
-                        <XIcon aria-hidden="true" />
-                      </AttachmentAction>
-                    </AttachmentActions>
-                  </Attachment>
-                ))}
-              </InputGroupAddon>
-            )}
-
-            <InputGroupTextarea
-              aria-label="Message prompt"
-              rows={2}
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing &&
-                  event.keyCode !== 229
-                ) {
-                  event.preventDefault()
-                  if (
-                    shouldSubmitPromptKeyDown({
-                      key: event.key,
-                      shiftKey: event.shiftKey,
-                      isComposing: event.nativeEvent.isComposing,
-                      keyCode: event.keyCode,
-                      isStreaming: activeStream !== null,
-                    })
-                  ) {
-                    dispatchPrompt(prompt)
-                  }
-                }
-              }}
-              placeholder="Ask about Base UI primitives or click a suggestion chip above…"
-            />
-
-            <InputGroupAddon align="block-end" className="justify-between">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<InputGroupButton size="xs" variant="ghost" />}
-                >
-                  <PaperclipIcon aria-hidden="true" data-icon="inline-start" />
-                  <span>Attach</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-auto min-w-44">
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>Attach workspace file</DropdownMenuLabel>
-                    {ATTACHABLE_FILES.map((file) => (
-                      <DropdownMenuItem
-                        key={file}
-                        onClick={() => handleAddAttachment(file)}
-                      >
-                        <FileCodeIcon aria-hidden="true" />
-                        <span>{file}</span>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              <InputGroupButton
-                type="submit"
-                variant="default"
-                size="icon-xs"
-                disabled={prompt.trim().length === 0 || activeStream !== null}
-                aria-label="Send message"
-              >
-                {activeStream ? (
-                  <Spinner />
-                ) : (
-                  <ArrowUpIcon aria-hidden="true" />
-                )}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-        </form>
+      <div
+        data-ai-element="suggestion"
+        className="flex flex-wrap items-center gap-2"
+      >
+        {CHAT_SUGGESTIONS.map((suggestion) => (
+          <Button
+            key={suggestion.id}
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={activeStream !== null}
+            onClick={() => dispatchPrompt(suggestion.prompt)}
+          >
+            <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+            {suggestion.label}
+          </Button>
+        ))}
       </div>
-    </article>
+
+      <form
+        data-ai-element="prompt-input"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (activeStream !== null) {
+            return
+          }
+          dispatchPrompt(prompt)
+        }}
+        className="min-w-0"
+      >
+        <InputGroup>
+          {attachments.length > 0 && (
+            <InputGroupAddon align="block-start" className="flex-wrap">
+              {attachments.map((file) => (
+                <Attachment key={file} size="xs" state="done">
+                  <AttachmentMedia variant="icon">
+                    <FileCodeIcon aria-hidden="true" />
+                  </AttachmentMedia>
+                  <AttachmentContent>
+                    <AttachmentTitle>{file}</AttachmentTitle>
+                  </AttachmentContent>
+                  <AttachmentActions>
+                    <AttachmentAction
+                      type="button"
+                      aria-label={`Remove ${file} from prompt`}
+                      onClick={() => handleRemoveAttachment(file)}
+                    >
+                      <XIcon aria-hidden="true" />
+                    </AttachmentAction>
+                  </AttachmentActions>
+                </Attachment>
+              ))}
+            </InputGroupAddon>
+          )}
+
+          <InputGroupTextarea
+            aria-label="Message prompt"
+            rows={2}
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                event.keyCode !== 229
+              ) {
+                event.preventDefault()
+                if (
+                  shouldSubmitPromptKeyDown({
+                    key: event.key,
+                    shiftKey: event.shiftKey,
+                    isComposing: event.nativeEvent.isComposing,
+                    keyCode: event.keyCode,
+                    isStreaming: activeStream !== null,
+                  })
+                ) {
+                  dispatchPrompt(prompt)
+                }
+              }
+            }}
+            placeholder="Ask about Base UI primitives or click a suggestion chip above…"
+          />
+
+          <InputGroupAddon align="block-end" className="justify-between">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<InputGroupButton size="xs" variant="ghost" />}
+              >
+                <PaperclipIcon aria-hidden="true" data-icon="inline-start" />
+                <span>Attach</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-auto min-w-44">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Attach workspace file</DropdownMenuLabel>
+                  {ATTACHABLE_FILES.map((file) => (
+                    <DropdownMenuItem
+                      key={file}
+                      onClick={() => handleAddAttachment(file)}
+                    >
+                      <FileCodeIcon aria-hidden="true" />
+                      <span>{file}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <InputGroupButton
+              type="submit"
+              variant="default"
+              size="icon-xs"
+              disabled={prompt.trim().length === 0 || activeStream !== null}
+              aria-label="Send message"
+            >
+              {activeStream ? <Spinner /> : <ArrowUpIcon aria-hidden="true" />}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
+    </AiPatternCard>
   )
 }

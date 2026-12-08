@@ -1,11 +1,7 @@
 import type { MetaDescriptor } from "react-router"
 
 import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
-import {
-  isIndexableSite,
-  isLoopbackHostname,
-  normalizeOrigin,
-} from "./site-config-core.mjs"
+import { isIndexableSite, normalizeOrigin } from "./site-config-core.mjs"
 
 export type PageType =
   | "website"
@@ -110,8 +106,6 @@ export function stripMarkdown(markdown: string): string {
     .replace(/\s+/g, " ")
     .trim()
 }
-
-export { isLoopbackHostname }
 
 export function isIndexable(
   config: Pick<SiteConfig, "siteEnv" | "siteUrl"> = SITE_CONFIG,

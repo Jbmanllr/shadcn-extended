@@ -202,10 +202,8 @@ export function ShowcaseShell({
                   <DrawerContent>
                     <DrawerHeader className="flex flex-row items-center justify-between border-b border-border px-4 py-3 text-left">
                       <div>
-                        <DrawerTitle className="text-sm font-semibold">
-                          shadcn-extended
-                        </DrawerTitle>
-                        <DrawerDescription className="text-xs text-muted-foreground">
+                        <DrawerTitle>shadcn-extended</DrawerTitle>
+                        <DrawerDescription>
                           Adaptive Base UI Registry
                         </DrawerDescription>
                       </div>

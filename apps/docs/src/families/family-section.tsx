@@ -10,11 +10,8 @@ import {
   type ReactNode,
   Suspense,
   use,
-  useEffect,
   useId,
   useMemo,
-  useRef,
-  useState,
 } from "react"
 import { Link } from "react-router"
 
@@ -24,7 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 import { CATALOG_COMPONENTS_BY_NAME } from "../.generated/catalog"
 import { type DemoName, LAZY_DEMOS } from "../.generated/demos"
-import { copyTextToClipboard } from "./clipboard"
+import { useCopyFeedback } from "./clipboard"
 import {
   formatDlxCommand,
   getStockCliCommand,
@@ -88,7 +85,7 @@ export function FamilyShowcaseProvider({
   return <FamilyShowcaseContext value={value}>{children}</FamilyShowcaseContext>
 }
 
-export function useFamilyPackageManager(): readonly [
+function useFamilyPackageManager(): readonly [
   PackageManager,
   (pm: PackageManager) => void,
 ] {
@@ -272,34 +269,16 @@ export function FamilyShowcaseCard(props: FamilyShowcaseCardProps) {
     children,
   } = props
   const { pm: activePm, formatCliCommand } = use(FamilyShowcaseContext)
-  const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-    }
-  }, [])
+  const {
+    copied: isCopied,
+    copiedValue: copiedCommand,
+    copy,
+  } = useCopyFeedback()
 
   const meta = resolveCardMetadata(props, activePm, formatCliCommand)
-  const isCopied = copiedCommand !== null
 
   const handleCopyCli = () => {
-    void copyTextToClipboard(meta.cliCommand).then((copied) => {
-      if (!copied) {
-        return
-      }
-      setCopiedCommand(meta.cliCommand)
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-      copyTimerRef.current = setTimeout(() => {
-        setCopiedCommand(null)
-        copyTimerRef.current = null
-      }, 1800)
-    })
+    void copy(meta.cliCommand)
   }
 
   return (

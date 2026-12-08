@@ -15,6 +15,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -24,7 +25,7 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
-import { copyTextToClipboard } from "../families/clipboard"
+import { useCopyFeedback } from "../families/clipboard"
 import {
   buildPreviewUrl,
   computePreviewScale,
@@ -238,7 +239,7 @@ export function ComponentPreview({
   const [telemetry, setTelemetry] = useState<PreviewStateMessage | null>(null)
   const [isCodeExpanded, setIsCodeExpanded] = useState<boolean>(false)
   const [isPeekOpen, setIsPeekOpen] = useState<boolean>(false)
-  const [copied, setCopied] = useState<boolean>(false)
+  const { copied, copy: copyCode } = useCopyFeedback()
 
   const {
     style: effectiveStyle,
@@ -267,24 +268,21 @@ export function ComponentPreview({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const latestSyncMessageRef = useRef<PreviewSyncMessage | null>(null)
   const dragSessionRef = useRef<{
     readonly pointerX: number
     readonly startWidth: number
     readonly isCentered: boolean
   } | null>(null)
 
-  const latestInitialUrlRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    latestInitialUrlRef.current = buildPreviewUrl(demoName, {
+  const freezeInitialPreviewUrl = useEffectEvent(() => {
+    const initialUrl = buildPreviewUrl(demoName, {
       style: effectiveStyle,
       theme: effectiveTheme,
       dir: localDir,
       input: localInput,
     })
-  }, [demoName, effectiveStyle, effectiveTheme, localDir, localInput])
+    setFrozenIframeSrc((prev) => prev ?? initialUrl)
+  })
 
   const postSyncToIframe = useCallback((message: PreviewSyncMessage) => {
     const win = iframeRef.current?.contentWindow
@@ -306,7 +304,7 @@ export function ComponentPreview({
 
     if (typeof IntersectionObserver === "undefined") {
       const timer = setTimeout(() => {
-        setFrozenIframeSrc((prev) => prev ?? latestInitialUrlRef.current)
+        freezeInitialPreviewUrl()
       }, 0)
       return () => clearTimeout(timer)
     }
@@ -315,7 +313,7 @@ export function ComponentPreview({
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            setFrozenIframeSrc((prev) => prev ?? latestInitialUrlRef.current)
+            freezeInitialPreviewUrl()
             observer.disconnect()
             break
           }
@@ -356,41 +354,37 @@ export function ComponentPreview({
   }, [])
 
   // Receive discrete PreviewHostMessage events strictly from this preview's iframe
-  useEffect(() => {
-    latestSyncMessageRef.current = {
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
-      style: effectiveStyle,
-      theme: effectiveTheme,
-      dir: localDir,
-      inputCapability: localInput,
-      resetNonce,
-    }
-  }, [effectiveStyle, effectiveTheme, localDir, localInput, resetNonce])
+  const onHostWindowMessage = useEffectEvent((event: MessageEvent) => {
+    handlePreviewHostMessageEvent(event, {
+      iframeWindow: iframeRef.current?.contentWindow,
+      expectedOrigin: window.location.origin,
+      getLatestSyncMessage: () => ({
+        type: PREVIEW_SYNC_MESSAGE_TYPE,
+        style: effectiveStyle,
+        theme: effectiveTheme,
+        dir: localDir,
+        inputCapability: localInput,
+        resetNonce,
+      }),
+      onReady: () => setPreviewReady(true),
+      onState: (stateMsg) => setTelemetry(stateMsg),
+      postSync: postSyncToIframe,
+    })
+  })
 
   useEffect(() => {
     if (typeof window === "undefined") {
       return
     }
     const handleMessage = (event: MessageEvent) => {
-      const latestSyncMessage = latestSyncMessageRef.current
-      if (latestSyncMessage === null) {
-        return
-      }
-      handlePreviewHostMessageEvent(event, {
-        iframeWindow: iframeRef.current?.contentWindow,
-        expectedOrigin: window.location.origin,
-        getLatestSyncMessage: () => latestSyncMessage,
-        onReady: () => setPreviewReady(true),
-        onState: (stateMsg) => setTelemetry(stateMsg),
-        postSync: postSyncToIframe,
-      })
+      onHostWindowMessage(event)
     }
 
     window.addEventListener("message", handleMessage)
     return () => {
       window.removeEventListener("message", handleMessage)
     }
-  }, [postSyncToIframe])
+  }, [])
 
   // Push live style/theme/dir/input/reset changes over postMessage without mutating iframe.src
   useEffect(() => {
@@ -414,14 +408,6 @@ export function ComponentPreview({
     previewReady,
     resetNonce,
   ])
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-    }
-  }, [])
 
   const presetEntry = PREVIEW_BREAKPOINT_PRESETS.find(
     (item) => item.id === selectedPreset,
@@ -454,19 +440,7 @@ export function ComponentPreview({
     if (!code) {
       return
     }
-    void copyTextToClipboard(code).then((didCopy) => {
-      if (!didCopy) {
-        return
-      }
-      setCopied(true)
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-      copyTimerRef.current = setTimeout(() => {
-        setCopied(false)
-        copyTimerRef.current = null
-      }, 1800)
-    })
+    void copyCode(code)
   }
 
   const handleResizePointerDown = (

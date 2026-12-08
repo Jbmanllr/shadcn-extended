@@ -1,0 +1,107 @@
+export const PLAYGROUND_SLUGS = [
+  "navbar",
+  "time-pickers",
+  "faceted-filter",
+  "resolution-cascade",
+] as const
+
+export type PlaygroundSlug = (typeof PLAYGROUND_SLUGS)[number]
+
+export interface PlaygroundCatalogEntry {
+  readonly slug: PlaygroundSlug
+  readonly name: string
+  readonly cardTitle: string
+  readonly pageTitle: string
+  readonly eyebrow: string
+  readonly cardDescription: string
+  readonly metaDescription: string
+  readonly highlights: readonly string[]
+  readonly ctaLabel: string
+}
+
+export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
+  {
+    slug: "navbar",
+    name: "Navbar Playground",
+    cardTitle: "Navbar Playground",
+    pageTitle: "Navbar Playground — shadcn-extended",
+    eyebrow: "Chromeless Fullscreen",
+    cardDescription:
+      "Exercise all four Edge Directions, single-tree Breakpoint transitions, 6 presets, Navigation Rails, virtual-keyboard behavior, and 14 canonical scenarios.",
+    metaDescription:
+      "Fullscreen 4-edge Navbar workbench covering all 4 Edge Directions, 6 presets, Navigation Rails, virtual-keyboard behavior, and 14 canonical scenarios.",
+    highlights: [
+      "4 Edge Directions",
+      "6 Presets",
+      "14 Scenarios",
+      "2D Nav Indicator",
+    ],
+    ctaLabel: "Open Fullscreen Playground",
+  },
+  {
+    slug: "time-pickers",
+    name: "Time Pickers & DateTime/DST Playground",
+    cardTitle: "Time Pickers & DateTime/DST",
+    pageTitle: "Time Pickers & DateTime/DST Playground — shadcn-extended",
+    eyebrow: "Temporal Workbench",
+    cardDescription:
+      "Test Wall Time, Time Views (Columns, Slots, List, Input), Time Range with Sticky Duration and Overnight Window, DateTime, DST Disambiguation, and OSK clearance.",
+    metaDescription:
+      "Interactive workbench for VirtualKeyboardProvider OSK simulation, Wall Time, Time Views, Time Range, Sticky Duration, Overnight Window, and DST Disambiguation.",
+    highlights: [
+      "OSK Simulator",
+      "Wall Time & Range",
+      "Sticky Duration",
+      "DST Disambiguation",
+    ],
+    ctaLabel: "Open Time Pickers Workbench",
+  },
+  {
+    slug: "faceted-filter",
+    name: "Faceted Filter Workbench",
+    cardTitle: "Faceted Filter Workbench",
+    pageTitle: "Faceted Filter Workbench — shadcn-extended",
+    eyebrow: "Pickers & Virtualization",
+    cardDescription:
+      "Inspect async remote search and pagination, 1,200-item flat and grouped virtualization, exact selection bounds, and immediate vs staged Selection Commit.",
+    metaDescription:
+      "Interactive workbench for async remote pagination, 1,200-item virtualization, exact selection bounds, and immediate vs staged Selection Commit.",
+    highlights: [
+      "Async Pagination",
+      "1,200-Item Virtual",
+      "Selection Commit",
+      "Exact Bounds",
+    ],
+    ctaLabel: "Open Faceted Filter Workbench",
+  },
+  {
+    slug: "resolution-cascade",
+    name: "Resolution Cascade Workbench",
+    cardTitle: "Resolution Cascade Workbench",
+    pageTitle: "Resolution Cascade Workbench — shadcn-extended",
+    eyebrow: "Adaptive Engine",
+    cardDescription:
+      "Configure Breakpoint maps, default Edge Directions, and Input Capability overrides to inspect compiled mobile-first Resolution Cascade tables and live probes.",
+    metaDescription:
+      "Interactive Breakpoint, Surface, Edge Direction, and Input Capability cascade configurator with a live compiled resolution output inspector.",
+    highlights: [
+      "Breakpoint Cascade",
+      "Edge Direction",
+      "Input Capability",
+      "Compiled Output",
+    ],
+    ctaLabel: "Open Resolution Cascade Workbench",
+  },
+]
+
+export const PLAYGROUND_CATALOG_BY_SLUG: Readonly<
+  Record<PlaygroundSlug, PlaygroundCatalogEntry>
+> = Object.fromEntries(
+  PLAYGROUND_CATALOG.map((entry) => [entry.slug, entry]),
+) as Record<PlaygroundSlug, PlaygroundCatalogEntry>
+
+export function isPlaygroundSlug(
+  value: string | undefined,
+): value is PlaygroundSlug {
+  return value !== undefined && Object.hasOwn(PLAYGROUND_CATALOG_BY_SLUG, value)
+}

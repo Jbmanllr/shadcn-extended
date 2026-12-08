@@ -338,7 +338,6 @@ function RouterNavigationBridge({
 export interface SiteSearchDialogProps {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
-  readonly dialogHandle?: unknown
   readonly links?: readonly (readonly [string, string])[] | undefined
 }
 
@@ -700,7 +699,7 @@ export function SiteSearchProvider({
   )
 }
 
-export function useSiteSearch(): {
+function useSiteSearch(): {
   readonly enabled: boolean
   readonly open: boolean
   readonly setOpen: (open: boolean) => void

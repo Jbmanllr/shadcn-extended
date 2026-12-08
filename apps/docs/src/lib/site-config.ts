@@ -3,15 +3,9 @@ import {
   resolveSiteConfigFromEnv,
   type SiteConfig,
   type SiteConfigEnvInput,
-  type SiteEnvironment,
 } from "./site-config-core.mjs"
 
-export type {
-  RegistryCliAddressing,
-  SiteConfig,
-  SiteConfigEnvInput,
-  SiteEnvironment,
-}
+export type { RegistryCliAddressing, SiteConfig, SiteConfigEnvInput }
 
 function readRuntimeEnv(): SiteConfigEnvInput {
   const importMetaEnv =
@@ -48,8 +42,3 @@ export function resolveSiteConfig(
 }
 
 export const SITE_CONFIG: SiteConfig = resolveSiteConfig()
-export const SITE_ENV = SITE_CONFIG.siteEnv
-export const SITE_URL = SITE_CONFIG.siteUrl
-export const REGISTRY_ORIGIN = SITE_CONFIG.registryOrigin
-export const REGISTRY_CLI_ADDRESSING = SITE_CONFIG.registryCliAddressing
-export const REGISTRY_DEP_PREFIX = SITE_CONFIG.registryDepPrefix

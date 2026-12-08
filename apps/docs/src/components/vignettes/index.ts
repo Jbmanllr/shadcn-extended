@@ -17,8 +17,7 @@ import type { StockOverlaysVignetteSlug } from "./stock/overlays"
 import type { StockPickersVignetteSlug } from "./stock/pickers"
 import { VignetteFrame, VignetteSkeleton } from "./vignette-frame"
 
-export { VignetteFrame, VignetteSkeleton } from "./vignette-frame"
-export type { VignetteFrameProps } from "./vignette-frame"
+export { VignetteFrame } from "./vignette-frame"
 
 export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
   overlays: [
@@ -136,25 +135,6 @@ export const STOCK_VIGNETTE_SLUGS_BY_FAMILY = {
   ],
 } as const satisfies Readonly<Record<FamilySlug, readonly string[]>>
 
-export type ExtendedVignetteSlug =
-  | OverlayVignetteSlug
-  | MenuVignetteSlug
-  | NavigationVignetteSlug
-  | PickerVignetteSlug
-
-export type StockVignetteSlug =
-  | StockOverlaysVignetteSlug
-  | StockMenusVignetteSlug
-  | StockNavigationVignetteSlug
-  | StockLayoutVignetteSlug
-  | StockPickersVignetteSlug
-  | StockFormsVignetteSlug
-  | StockDataDisplayVignetteSlug
-  | StockFeedbackVignetteSlug
-  | StockAiVignetteSlug
-
-export type VignetteSlug = ExtendedVignetteSlug | StockVignetteSlug
-
 export type VignetteChunkKey =
   `extended:${PrimaryCategory}` | `stock:${FamilySlug}`
 
@@ -185,7 +165,6 @@ export const VIGNETTE_SLUGS_BY_FAMILY: Readonly<
 })
 
 const CHUNK_BY_SLUG = new Map<string, VignetteChunkKey>()
-const FAMILY_BY_SLUG = new Map<string, FamilySlug>()
 
 for (const category of Object.keys(
   EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY,
@@ -193,7 +172,6 @@ for (const category of Object.keys(
   const chunk: VignetteChunkKey = `extended:${category}`
   for (const slug of EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY[category]) {
     CHUNK_BY_SLUG.set(slug, chunk)
-    FAMILY_BY_SLUG.set(slug, category)
   }
 }
 
@@ -201,7 +179,6 @@ for (const family of FAMILY_ORDER) {
   const chunk: VignetteChunkKey = `stock:${family}`
   for (const slug of STOCK_VIGNETTE_SLUGS_BY_FAMILY[family]) {
     CHUNK_BY_SLUG.set(slug, chunk)
-    FAMILY_BY_SLUG.set(slug, family)
   }
 }
 
@@ -217,18 +194,8 @@ export const ALL_VIGNETTE_SLUGS: readonly string[] = Object.freeze([
   ...CHUNK_BY_SLUG.keys(),
 ])
 
-export function getVignetteChunkKey(
-  slug: string,
-): VignetteChunkKey | undefined {
+function getVignetteChunkKey(slug: string): VignetteChunkKey | undefined {
   return CHUNK_BY_SLUG.get(slug)
-}
-
-export function getVignetteFamily(slug: string): FamilySlug | undefined {
-  return FAMILY_BY_SLUG.get(slug)
-}
-
-export function hasVignette(slug: string): boolean {
-  return CHUNK_BY_SLUG.has(slug)
 }
 
 const chunkLoaders: Readonly<Record<VignetteChunkKey, () => Promise<unknown>>> =
@@ -251,7 +218,7 @@ const chunkLoaders: Readonly<Record<VignetteChunkKey, () => Promise<unknown>>> =
 const preloadedChunks = new Set<VignetteChunkKey>()
 const preloadPromises = new Map<VignetteChunkKey, Promise<void>>()
 
-export function preloadVignetteChunk(chunk: VignetteChunkKey): Promise<void> {
+function preloadVignetteChunk(chunk: VignetteChunkKey): Promise<void> {
   if (preloadedChunks.has(chunk)) {
     return preloadPromises.get(chunk) ?? Promise.resolve()
   }

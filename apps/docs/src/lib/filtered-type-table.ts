@@ -320,14 +320,6 @@ export function createFilteredTypeTablePipeline(
 
 const defaultPipeline = createFilteredTypeTablePipeline()
 
-export function getSharedTypeGenerator(): Generator {
-  return defaultPipeline.getGenerator()
-}
-
-export function getSharedShikiHighlighter(): ShikiHighlighter {
-  return defaultPipeline.getHighlighter()
-}
-
 export function highlightCodeToHtml(
   code: string,
   lang: string,

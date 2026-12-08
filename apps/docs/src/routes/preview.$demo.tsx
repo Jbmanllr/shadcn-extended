@@ -76,9 +76,7 @@ interface CustomPreviewDemoEntry {
   readonly component: LazyExoticComponent<ComponentType>
 }
 
-export const CUSTOM_PREVIEW_DEMOS: Readonly<
-  Record<string, CustomPreviewDemoEntry>
-> = {
+const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
   "landing-hero": {
     title: "Resolution Cascade Simulator",
     description:

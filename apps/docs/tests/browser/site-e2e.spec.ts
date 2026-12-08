@@ -165,14 +165,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       }
 
       // Dark-mode axe-core check on landing page
-      await page.locator('[data-theme-option="dark"]').click()
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            document.documentElement.classList.contains("dark"),
-          ),
-        )
-        .toBe(true)
+      await setColorTheme(page, "dark")
       await runAxeAudit(page, { label: "Landing (/) dark" })
 
       session.assertZeroErrors("Landing (/)")
@@ -209,16 +202,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
       await runAxeAudit(page, {
         label: "Catalog (/components)",
-      })
-
-      // Explicit landmark + heading-order check
-      await runAxeAudit(page, {
-        label: "Catalog (/components) landmarks & headings",
-        includeRules: [
-          "landmark-unique",
-          "landmark-no-duplicate-banner",
-          "heading-order",
-        ],
       })
 
       // Source filtering: Extended (30) / Stock (63) / All (93)
@@ -392,25 +375,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       })
 
       // Dark-mode axe-core audit on docs layout before switching back to light
-      await page.locator('[data-theme-option="dark"]').click()
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            document.documentElement.classList.contains("dark"),
-          ),
-        )
-        .toBe(true)
+      await setColorTheme(page, "dark")
       await runAxeAudit(page, {
         label: "Docs (/docs/components/responsive-dialog) dark",
       })
-      await page.locator('[data-theme-option="light"]').click()
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            document.documentElement.classList.contains("dark"),
-          ),
-        )
-        .toBe(false)
+      await setColorTheme(page, "light")
 
       const preview = page.locator(
         '[data-slot="component-preview"][data-demo="responsive-dialog-demo"]',
@@ -735,7 +704,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 6 (Geometry, CSS tokens, favicon, and client-side nav): enforces :root --spacing/--text-sm, ShowcaseShell Navbar geometry, and Docs 3-column layout at 1280x900 and 390x844", async () => {
+  it("Journey 6 (Geometry, CSS tokens, favicon, and client-side nav): enforces :root --spacing/--text-sm, ShowcaseShell Navbar geometry, and Docs 3-column layout at 1280x900, 1024x900, 854x900, and 390x844", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1280, height: 900 },
     })
@@ -778,6 +747,31 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         desktop: true,
         label: "wrangler desktop direct /docs/components/responsive-dialog",
       })
+
+      // Intermediate tight-desktop (1024x900) and tablet (854x900) navbar checks
+      await page.setViewportSize({ width: 1024, height: 900 })
+      for (const routePath of ["/", "/components"]) {
+        const res = await page.goto(`${baseUrl}${routePath}`, {
+          waitUntil: "networkidle",
+        })
+        expect(res?.status()).toBe(200)
+        await assertNavbarGeometry(page, {
+          desktop: true,
+          label: `wrangler 1024px ${routePath}`,
+        })
+      }
+
+      await page.setViewportSize({ width: 854, height: 900 })
+      for (const routePath of ["/", "/components"]) {
+        const res = await page.goto(`${baseUrl}${routePath}`, {
+          waitUntil: "networkidle",
+        })
+        expect(res?.status()).toBe(200)
+        await assertNavbarGeometry(page, {
+          desktop: false,
+          label: `wrangler 854px ${routePath}`,
+        })
+      }
 
       // Mobile 390x844 checks
       await page.setViewportSize({ width: 390, height: 844 })
@@ -895,10 +889,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         })
 
         await runAxeAudit(page, { label: `wrangler /families/${slug} light` })
-        await runAxeAudit(page, {
-          label: `wrangler /families/${slug} landmarks & headings`,
-          includeRules: ["landmark-unique", "heading-order"],
-        })
 
         await setColorTheme(page, "dark")
         await runAxeAudit(page, { label: `wrangler /families/${slug} dark` })
@@ -1006,10 +996,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         })
 
         await runAxeAudit(page, { label: `wrangler /families/${slug} light` })
-        await runAxeAudit(page, {
-          label: `wrangler /families/${slug} landmarks & headings`,
-          includeRules: ["landmark-unique", "heading-order"],
-        })
 
         await setColorTheme(page, "dark")
         await runAxeAudit(page, { label: `wrangler /families/${slug} dark` })

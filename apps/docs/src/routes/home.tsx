@@ -1,5 +1,5 @@
 import { ArrowRightIcon, CheckIcon, CopyIcon } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo } from "react"
 import { Link } from "react-router"
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -13,7 +13,9 @@ import {
 import { ComponentCard } from "../components/component-card"
 import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
-import { copyTextToClipboard } from "../families/clipboard"
+import { useCopyFeedback } from "../families/clipboard"
+import { FAMILY_ORDER } from "../families/taxonomy"
+import { UNIFIED_COUNTS } from "../families/unified-catalog"
 import { useBookmarks } from "../lib/bookmarks"
 import {
   formatRegistryAddCommand,
@@ -64,17 +66,12 @@ export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
 
 export default function HomePage() {
   const [activePm, setActivePm] = usePackageManager()
-  const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const {
+    copied: isCopied,
+    copiedValue: copiedCommand,
+    copy: copyInstallCommand,
+  } = useCopyFeedback()
   const { bookmarkSet, toggle: toggleBookmark } = useBookmarks()
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-    }
-  }, [])
 
   const installCommand = formatRegistryAddCommand("responsive-dialog", activePm)
 
@@ -87,22 +84,8 @@ export default function HomePage() {
   )
 
   const handleCopyInstall = () => {
-    void copyTextToClipboard(installCommand).then((copied) => {
-      if (!copied) {
-        return
-      }
-      setCopiedCommand(installCommand)
-      if (copyTimerRef.current !== null) {
-        clearTimeout(copyTimerRef.current)
-      }
-      copyTimerRef.current = setTimeout(() => {
-        setCopiedCommand(null)
-        copyTimerRef.current = null
-      }, 1800)
-    })
+    void copyInstallCommand(installCommand)
   }
-
-  const isCopied = copiedCommand !== null
 
   return (
     <ShowcaseShell
@@ -146,8 +129,14 @@ export default function HomePage() {
               to="/components"
               className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs transition-[transform,background-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-primary/90"
             >
-              <span>Explore {CATALOG_STATS.publicComponents} Components</span>
+              <span>Explore {UNIFIED_COUNTS.total} Components</span>
               <ArrowRightIcon aria-hidden="true" className="size-4" />
+            </Link>
+            <Link
+              to="/families"
+              className="inline-flex h-10 items-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground shadow-2xs transition-[transform,background-color,color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent [@media(hover:hover)_and_(pointer:fine)]:hover:text-accent-foreground"
+            >
+              Browse {FAMILY_ORDER.length} Families
             </Link>
             <Link
               to="/docs"
@@ -236,7 +225,7 @@ export default function HomePage() {
             to="/components"
             className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground shadow-2xs transition-[transform,background-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent"
           >
-            <span>View all {CATALOG_STATS.publicComponents}</span>
+            <span>View all {UNIFIED_COUNTS.total}</span>
             <ArrowRightIcon aria-hidden="true" className="size-3.5" />
           </Link>
         </div>

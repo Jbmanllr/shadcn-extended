@@ -1,9 +1,10 @@
+import { cn } from "cn"
 import { ArrowLeftIcon } from "lucide-react"
 import { lazy, Suspense } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 
 import type { Route } from "./+types/playgrounds.$slug"
 import { NotFoundApp } from "../components/not-found-app"
@@ -11,6 +12,10 @@ import { ShowcaseShell } from "../components/showcase-shell"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
 import { buildPageMeta } from "../lib/seo"
+import {
+  isPlaygroundSlug,
+  PLAYGROUND_CATALOG_BY_SLUG,
+} from "../playgrounds/playground-catalog"
 
 const NavbarPlayground = lazy(() =>
   import("../playgrounds/navbar-playground").then((mod) => ({
@@ -36,61 +41,6 @@ const ResolutionCascadePlayground = lazy(() =>
   })),
 )
 
-export const PLAYGROUND_SLUGS = [
-  "navbar",
-  "time-pickers",
-  "faceted-filter",
-  "resolution-cascade",
-] as const
-
-export type PlaygroundSlug = (typeof PLAYGROUND_SLUGS)[number]
-
-interface PlaygroundRouteMeta {
-  readonly slug: PlaygroundSlug
-  readonly name: string
-  readonly title: string
-  readonly description: string
-}
-
-export const PLAYGROUND_ROUTE_META: Readonly<
-  Record<PlaygroundSlug, PlaygroundRouteMeta>
-> = {
-  navbar: {
-    slug: "navbar",
-    name: "Navbar Playground",
-    title: "Navbar Playground — shadcn-extended",
-    description:
-      "Fullscreen 4-edge Navbar workbench covering all 4 Edge Directions, 6 presets, Navigation Rails, virtual-keyboard behavior, and 14 canonical scenarios.",
-  },
-  "time-pickers": {
-    slug: "time-pickers",
-    name: "Time Pickers & DateTime/DST Playground",
-    title: "Time Pickers & DateTime/DST Playground — shadcn-extended",
-    description:
-      "Interactive workbench for VirtualKeyboardProvider OSK simulation, Wall Time, Time Views, Time Range, Sticky Duration, Overnight Window, and DST Disambiguation.",
-  },
-  "faceted-filter": {
-    slug: "faceted-filter",
-    name: "Faceted Filter Workbench",
-    title: "Faceted Filter Workbench — shadcn-extended",
-    description:
-      "Interactive workbench for async remote pagination, 1,200-item virtualization, exact selection bounds, and immediate vs staged Selection Commit.",
-  },
-  "resolution-cascade": {
-    slug: "resolution-cascade",
-    name: "Resolution Cascade Workbench",
-    title: "Resolution Cascade Workbench — shadcn-extended",
-    description:
-      "Interactive Breakpoint, Surface, Edge Direction, and Input Capability cascade configurator with a live compiled resolution output inspector.",
-  },
-}
-
-export function isPlaygroundSlug(
-  value: string | undefined,
-): value is PlaygroundSlug {
-  return value !== undefined && Object.hasOwn(PLAYGROUND_ROUTE_META, value)
-}
-
 export function meta({ params }: Route.MetaArgs) {
   const rawSlug = params.slug
   if (!isPlaygroundSlug(rawSlug)) {
@@ -103,10 +53,10 @@ export function meta({ params }: Route.MetaArgs) {
     })
   }
 
-  const entry = PLAYGROUND_ROUTE_META[rawSlug]
+  const entry = PLAYGROUND_CATALOG_BY_SLUG[rawSlug]
   return buildPageMeta({
-    title: entry.title,
-    description: entry.description,
+    title: entry.pageTitle,
+    description: entry.metaDescription,
     pathname: `/playgrounds/${entry.slug}`,
     pageType: "playground",
     breadcrumbs: [
@@ -198,15 +148,15 @@ export default function PlaygroundSlugPage() {
         <div className="mx-auto flex max-w-5xl flex-col gap-6 p-4 sm:p-6">
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                nativeButton={false}
-                render={<Link to="/playgrounds" />}
+              <Link
+                to="/playgrounds"
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "sm" }),
+                )}
               >
                 <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />
                 Back to Playgrounds
-              </Button>
+              </Link>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">Async Pagination</Badge>
                 <Badge variant="outline">1,200-Item Virtualization</Badge>

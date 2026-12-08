@@ -496,23 +496,26 @@ export interface ScenarioCommonProps {
   readonly onJumpToSection: (sectionId: SectionId) => void
 }
 
-export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
-  const {
-    scenarioId,
-    activeSection,
-    landmarks,
-    internalInputRef,
-    navbarCounter,
-    insetCounter,
-    dockSlot,
-    onJumpToSection,
-  } = props
-  const [railMode, setRailMode] = useState<BarRailMode>("collapsed")
-  const [toggleEdge, setToggleEdge] = useState<EdgeDirection>("bottom")
-  const [dualBottomHandle] = useState(createNavbarHandle)
-  const [sidebarMobileHandle] = useState(createNavbarHandle)
+interface ScenarioShellOptions {
+  readonly providerProps: ScenarioProviderConfig
+  readonly ariaLabel?: string
+  readonly content: ReactNode
+  readonly accessories?: ReactNode
+  readonly showAmbientTrigger?: boolean
+  readonly headerSlot?: ReactNode
+}
 
-  const scenario6HeaderSlot = useMemo(
+function Scenario6Scene({
+  activeSection,
+  onJumpToSection,
+  renderShell,
+}: {
+  readonly activeSection: SectionId
+  readonly onJumpToSection: (sectionId: SectionId) => void
+  readonly renderShell: (options: ScenarioShellOptions) => ReactNode
+}) {
+  const [toggleEdge, setToggleEdge] = useState<EdgeDirection>("bottom")
+  const headerSlot = useMemo(
     () => (
       <OptionGroup
         ariaLabel="Toggleable edge"
@@ -524,7 +527,47 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
     [toggleEdge],
   )
 
-  const scenario8HeaderSlot = useMemo(
+  return renderShell({
+    providerProps: {
+      edge: toggleEdge,
+      preset: "floating-pill",
+      behavior: "toggleable",
+      defaultOpen: false,
+      shortcut: "mod+j",
+      landmark: "navigation",
+    },
+    ariaLabel: "On-demand",
+    showAmbientTrigger: true,
+    headerSlot,
+    content: (
+      <>
+        <NavbarNav>
+          <PlaygroundNavList
+            activeSection={activeSection}
+            onJumpToSection={onJumpToSection}
+          />
+        </NavbarNav>
+        <NavbarActions>
+          <NavbarClose aria-label="Close bar">
+            <XIcon aria-hidden="true" />
+          </NavbarClose>
+        </NavbarActions>
+      </>
+    ),
+  })
+}
+
+function Scenario8Scene({
+  activeSection,
+  onJumpToSection,
+  renderShell,
+}: {
+  readonly activeSection: SectionId
+  readonly onJumpToSection: (sectionId: SectionId) => void
+  readonly renderShell: (options: ScenarioShellOptions) => ReactNode
+}) {
+  const [railMode, setRailMode] = useState<BarRailMode>("collapsed")
+  const headerSlot = useMemo(
     () => (
       <OptionGroup
         ariaLabel="Scenario railMode"
@@ -535,6 +578,74 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
     ),
     [railMode],
   )
+
+  return renderShell({
+    providerProps: {
+      preset: "rail",
+      flow: "inline",
+      railMode,
+      landmark: "navigation",
+    },
+    ariaLabel: "Workspace",
+    headerSlot,
+    content: (
+      <>
+        <NavbarBrand>
+          <CompassIcon aria-hidden="true" />
+          <NavbarLabel>Workspace</NavbarLabel>
+        </NavbarBrand>
+        <NavbarAccessory>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => onJumpToSection("pricing")}
+          >
+            <PlusIcon aria-hidden="true" data-icon="inline-start" />
+            <NavbarLabel>New</NavbarLabel>
+          </Button>
+        </NavbarAccessory>
+        <PlaygroundTooltipNav
+          activeSection={activeSection}
+          tooltipSide="right"
+          onJumpToSection={onJumpToSection}
+          extraItems={RAIL_EXTRA_ITEMS.map((extra) => (
+            <NavbarItem key={extra.id}>
+              <NavbarLink href="#hero">
+                <extra.Icon aria-hidden="true" />
+                <NavbarLabel>{extra.label}</NavbarLabel>
+              </NavbarLink>
+            </NavbarItem>
+          ))}
+        />
+        <NavbarActions>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onJumpToSection("footer")}
+          >
+            <BellIcon aria-hidden="true" data-icon="inline-start" />
+            <NavbarLabel>Alerts</NavbarLabel>
+          </Button>
+        </NavbarActions>
+      </>
+    ),
+  })
+}
+
+export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
+  const {
+    scenarioId,
+    activeSection,
+    landmarks,
+    internalInputRef,
+    navbarCounter,
+    insetCounter,
+    dockSlot,
+    onJumpToSection,
+  } = props
+  const [dualBottomHandle] = useState(createNavbarHandle)
+  const [sidebarMobileHandle] = useState(createNavbarHandle)
 
   const entry =
     SCENARIO_CATALOG.find((item) => item.id === scenarioId) ??
@@ -563,14 +674,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
     </Profiler>
   )
 
-  const renderShell = (options: {
-    readonly providerProps: ScenarioProviderConfig
-    readonly ariaLabel?: string
-    readonly content: ReactNode
-    readonly accessories?: ReactNode
-    readonly showAmbientTrigger?: boolean
-    readonly headerSlot?: ReactNode
-  }) => (
+  const renderShell = (options: ScenarioShellOptions) => (
     <NavbarProvider {...options.providerProps} landmarks={landmarks}>
       <NavbarLayout>
         <Profiler id="playground-navbar" onRender={navbarCounter.increment}>
@@ -710,89 +814,23 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
   }
 
   if (scenarioId === "6") {
-    return renderShell({
-      providerProps: {
-        edge: toggleEdge,
-        preset: "floating-pill",
-        behavior: "toggleable",
-        defaultOpen: false,
-        shortcut: "mod+j",
-        landmark: "navigation",
-      },
-      ariaLabel: "On-demand",
-      showAmbientTrigger: true,
-      headerSlot: scenario6HeaderSlot,
-      content: (
-        <>
-          <NavbarNav>
-            <PlaygroundNavList
-              activeSection={activeSection}
-              onJumpToSection={onJumpToSection}
-            />
-          </NavbarNav>
-          <NavbarActions>
-            <NavbarClose aria-label="Close bar">
-              <XIcon aria-hidden="true" />
-            </NavbarClose>
-          </NavbarActions>
-        </>
-      ),
-    })
+    return (
+      <Scenario6Scene
+        activeSection={activeSection}
+        onJumpToSection={onJumpToSection}
+        renderShell={renderShell}
+      />
+    )
   }
 
   if (scenarioId === "8") {
-    return renderShell({
-      providerProps: {
-        preset: "rail",
-        flow: "inline",
-        railMode,
-        landmark: "navigation",
-      },
-      ariaLabel: "Workspace",
-      headerSlot: scenario8HeaderSlot,
-      content: (
-        <>
-          <NavbarBrand>
-            <CompassIcon aria-hidden="true" />
-            <NavbarLabel>Workspace</NavbarLabel>
-          </NavbarBrand>
-          <NavbarAccessory>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => onJumpToSection("pricing")}
-            >
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
-              <NavbarLabel>New</NavbarLabel>
-            </Button>
-          </NavbarAccessory>
-          <PlaygroundTooltipNav
-            activeSection={activeSection}
-            tooltipSide="right"
-            onJumpToSection={onJumpToSection}
-            extraItems={RAIL_EXTRA_ITEMS.map((extra) => (
-              <NavbarItem key={extra.id}>
-                <NavbarLink href="#hero">
-                  <extra.Icon aria-hidden="true" />
-                  <NavbarLabel>{extra.label}</NavbarLabel>
-                </NavbarLink>
-              </NavbarItem>
-            ))}
-          />
-          <NavbarActions>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onJumpToSection("footer")}
-            >
-              <BellIcon aria-hidden="true" data-icon="inline-start" />
-              <NavbarLabel>Alerts</NavbarLabel>
-            </Button>
-          </NavbarActions>
-        </>
-      ),
-    })
+    return (
+      <Scenario8Scene
+        activeSection={activeSection}
+        onJumpToSection={onJumpToSection}
+        renderShell={renderShell}
+      />
+    )
   }
 
   if (scenarioId === "11") {

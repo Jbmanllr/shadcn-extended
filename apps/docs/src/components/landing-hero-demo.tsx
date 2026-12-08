@@ -421,7 +421,7 @@ export function LandingHeroDemo() {
 
         {/* Live Resolution Cascade telemetry + inline 5-style switcher */}
         <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-background p-3.5">
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-foreground">
                 Resolution Cascade
@@ -458,7 +458,7 @@ export function LandingHeroDemo() {
             </div>
           </div>
 
-          <div className="space-y-1.5 border-t border-border pt-2.5">
+          <div className="flex flex-col gap-1.5 border-t border-border pt-2.5">
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
               <span>Live Base UI Style</span>
               <span>{STYLE_PRESETS[activeStyle].fontLabel}</span>

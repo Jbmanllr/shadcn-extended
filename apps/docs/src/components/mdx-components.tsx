@@ -19,9 +19,7 @@ import {
   type ReactElement,
   type ReactNode,
   use,
-  useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react"
 
@@ -34,7 +32,7 @@ import {
   type CatalogComponentEntry,
 } from "../.generated/catalog"
 import type { HighlightedSourceFilePayload } from "../build/remark-expand-mdx"
-import { copyTextToClipboard } from "../families/clipboard"
+import { useCopyFeedback } from "../families/clipboard"
 import {
   formatPackageInstallCommand,
   formatRegistryAddCommand,
@@ -75,37 +73,6 @@ function parseNamesJson(rawJson: string | undefined): readonly string[] {
   }
 }
 
-function useCopiedFlag(): readonly [boolean, (text: string) => void] {
-  const [copied, setCopied] = useState(false)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current)
-      }
-    }
-  }, [])
-
-  const copy = (text: string) => {
-    void copyTextToClipboard(text).then((didCopy) => {
-      if (!didCopy) {
-        return
-      }
-      setCopied(true)
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current)
-      }
-      timerRef.current = setTimeout(() => {
-        setCopied(false)
-        timerRef.current = null
-      }, 1800)
-    })
-  }
-
-  return [copied, copy] as const
-}
-
 interface HighlightedSourceBlockProps {
   readonly file: HighlightedSourceFilePayload
   readonly collapsible?: boolean | undefined
@@ -118,7 +85,7 @@ function HighlightedSourceBlock({
   defaultExpanded = false,
 }: HighlightedSourceBlockProps) {
   const [expanded, setExpanded] = useState(defaultExpanded)
-  const [copied, copy] = useCopiedFlag()
+  const { copied, copy } = useCopyFeedback()
   const label = file.target ?? file.path
 
   return (
@@ -259,7 +226,8 @@ function TransitiveDependencyDisclosure({
   const [payload, setPayload] = useState<FetchedDependencyItem | null>(
     () => fetchedDependencyCache.get(depName) ?? null,
   )
-  const [copiedPath, setCopiedPath] = useState<string | null>(null)
+  const { copiedValue: copiedPath, copy: copyFileContent } =
+    useCopyFeedback(1600)
 
   const handleToggle = async () => {
     const nextOpen = !open
@@ -333,19 +301,7 @@ function TransitiveDependencyDisclosure({
                         variant="outline"
                         size="xs"
                         onClick={() => {
-                          void copyTextToClipboard(file.content).then(
-                            (copied) => {
-                              if (!copied) {
-                                return
-                              }
-                              setCopiedPath(label)
-                              setTimeout(() => {
-                                setCopiedPath((prev) =>
-                                  prev === label ? null : prev,
-                                )
-                              }, 1600)
-                            },
-                          )
+                          void copyFileContent(file.content, label)
                         }}
                         className="text-[11px]"
                       >
@@ -420,9 +376,9 @@ function formatHostPrimitiveAddCommand(
 export function InstallTabs(props: InstallTabsProps) {
   const [activeTab, setActiveTab] = useState<"cli" | "manual">("cli")
   const [activePm, setActivePm] = usePackageManager()
-  const [copiedCmd, copyCmd] = useCopiedFlag()
-  const [copiedNpm, copyNpm] = useCopiedFlag()
-  const [copiedHost, copyHost] = useCopiedFlag()
+  const { copied: copiedCmd, copy: copyCmd } = useCopyFeedback()
+  const { copied: copiedNpm, copy: copyNpm } = useCopyFeedback()
+  const { copied: copiedHost, copy: copyHost } = useCopyFeedback()
 
   const itemName = props.name
   const packageName = props.package

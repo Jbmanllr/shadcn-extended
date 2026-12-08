@@ -76,6 +76,32 @@ export default defineConfig(
     },
   },
   {
+    // Enforce acyclic DAG (.generated <- families <- lib <- (components, build) <- routes)
+    // and block forbidden third-party runtimes across apps/docs/src/families/**.
+    files: ["src/families/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex:
+                "^(?:(?:\\.\\./)+|~/)(?:lib|components|build|routes)(?:/|$)",
+              message:
+                "src/families/** must obey the acyclic DAG (.generated <- families <- lib <- (components, build) <- routes) and cannot import from lib/, components/, build/, or routes/.",
+            },
+            {
+              regex:
+                "^(?:motion|framer-motion|@ai-sdk|@radix-ui|cmdk|vaul)(?:/|$)",
+              message:
+                "Do not import forbidden animation, AI SDK, or non-Base-UI packages in src/families/**.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.mjs"],
     languageOptions: {
       ecmaVersion: 2022,
