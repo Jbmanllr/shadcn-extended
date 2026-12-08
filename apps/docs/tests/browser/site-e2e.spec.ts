@@ -1,16 +1,26 @@
 import { chromium, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
+import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
+import {
+  getFamilySummary,
+  UNIFIED_COUNTS,
+} from "../../src/families/unified-catalog"
 import {
   assertDocsLayoutGeometry,
+  assertFamilyAnchorsPresent,
   assertFaviconServed,
   assertNavbarGeometry,
+  assertNoHeavyLazyChunksLoaded,
   assertRootCssTokens,
   createMonitoredPage,
   getE2eBaseUrl,
   getModShortcutKey,
   measureClsDuringAction,
   runAxeAudit,
+  setColorTheme,
+  trackRequestedJsUrls,
+  waitForFamilyPageReady,
   waitForPreviewReady,
 } from "./e2e-helpers"
 
@@ -31,10 +41,16 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     const session = await createMonitoredPage(browser)
     try {
       const { page } = session
+      const jsTracker = trackRequestedJsUrls(page)
       const response = await page.goto(`${baseUrl}/`, {
-        waitUntil: "domcontentloaded",
+        waitUntil: "networkidle",
       })
+      jsTracker.detach()
       expect(response?.status()).toBe(200)
+
+      await assertNoHeavyLazyChunksLoaded(page, jsTracker.urls, "Landing (/)", {
+        inspectBodies: true,
+      })
 
       const preview = page.locator(
         '[data-slot="component-preview"][data-demo="landing-hero"]',
@@ -165,14 +181,31 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 2 (/components): zero axe violations, ⌘K search (zero shortcut leak), 5-style swap CLS = 0, PM-aware Copy CLI, and localStorage bookmarks", async () => {
+  it("Journey 2 (/components): 93-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, 5-style swap CLS = 0, bookmarks, and zero axe violations", async () => {
     const session = await createMonitoredPage(browser, { grantClipboard: true })
     try {
       const { page } = session
+      const jsTracker = trackRequestedJsUrls(page)
       const response = await page.goto(`${baseUrl}/components`, {
         waitUntil: "networkidle",
       })
+      jsTracker.detach()
       expect(response?.status()).toBe(200)
+
+      await assertNoHeavyLazyChunksLoaded(
+        page,
+        jsTracker.urls,
+        "Catalog (/components)",
+        { inspectBodies: true },
+      )
+
+      // Default view shows all 93 items with responsive-dialog visible
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.total)
+      await expect(
+        page.locator('[data-component-card="responsive-dialog"]').isVisible(),
+      ).resolves.toBe(true)
 
       await runAxeAudit(page, {
         label: "Catalog (/components)",
@@ -188,6 +221,44 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         ],
       })
 
+      // Source filtering: Extended (30) / Stock (63) / All (93)
+      const sourceGroup = page.locator('[aria-label="Filter by source"]')
+      await sourceGroup.getByRole("button", { name: /^Extended\b/ }).click()
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.extended)
+
+      await sourceGroup.getByRole("button", { name: /^Stock\b/ }).click()
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.stock)
+
+      await sourceGroup.getByRole("button", { name: /^All\b/ }).click()
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.total)
+
+      // Family filtering + direct showcase banner link to /families/<slug>
+      const familyGroup = page.locator('[aria-label="Filter by family"]')
+      await familyGroup
+        .getByRole("button", { name: /^AI, Chat & Code\b/ })
+        .click()
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(getFamilySummary("ai").total)
+      const familyBanner = page.locator(
+        '[data-slot="family-showcase-banner"][data-family="ai"]',
+      )
+      await familyBanner.waitFor({ state: "visible" })
+      expect(await familyBanner.locator('a[href="/families/ai"]').count()).toBe(
+        1,
+      )
+
+      await familyGroup.getByRole("button", { name: /^All\b/ }).click()
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.total)
+
       // ⌘K opens site search with zero shortcut leak
       const shortcutKey = await getModShortcutKey(page)
       await page.keyboard.press(shortcutKey)
@@ -202,7 +273,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await page.keyboard.press("Escape")
       await searchDialog.waitFor({ state: "hidden" })
 
-      // Live 5-style swap with CLS = 0
+      // Live 5-style swap with CLS = 0 across all 93 items
       const cls = await measureClsDuringAction(page, async () => {
         for (const styleName of [
           "vega",
@@ -223,7 +294,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       })
       expect(cls).toBe(0)
 
-      // PM-aware Copy CLI
+      // PM-aware Copy CLI: Extended card copies hosted registry URL
       await page.evaluate(() => {
         window.localStorage.setItem("shadcn-extended:pm", "npm")
       })
@@ -240,6 +311,32 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
       expect(copiedText).toContain("npx shadcn@latest add")
       expect(copiedText).toContain("/r/responsive-dialog.json")
+
+      // Stock card CLI copy (`shadcn@latest add <slug>`) + upstream ui.shadcn.com link + family link
+      const badgeCard = page.locator(
+        '[data-component-card="badge"][data-source="stock"]',
+      )
+      const badgeDocsLink = badgeCard.locator('a[data-action="external-docs"]')
+      expect(await badgeDocsLink.getAttribute("href")).toBe(
+        "https://ui.shadcn.com/docs/components/base/badge",
+      )
+      expect(await badgeDocsLink.getAttribute("target")).toBe("_blank")
+      expect(await badgeDocsLink.getAttribute("rel")).toContain("noopener")
+      expect(
+        await badgeCard
+          .locator('a[href="/families/data-display#badge"]')
+          .count(),
+      ).toBe(1)
+
+      const stockCopyBtn = badgeCard.locator('[data-action="copy-cli"]')
+      await stockCopyBtn.click()
+      await expect
+        .poll(async () => stockCopyBtn.getAttribute("data-copied"))
+        .toBe("true")
+      const copiedStockCli = await page.evaluate(() =>
+        navigator.clipboard.readText(),
+      )
+      expect(copiedStockCli).toBe("npx shadcn@latest add badge")
 
       // localStorage bookmarks persistence & filter
       const bookmarkBtn = dialogCard.locator('[data-action="toggle-bookmark"]')
@@ -259,14 +356,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => page.locator("[data-component-card]").count())
         .toBe(1)
 
-      await page.locator('[data-theme-option="dark"]').click()
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            document.documentElement.classList.contains("dark"),
-          ),
-        )
-        .toBe(true)
+      await setColorTheme(page, "dark")
       await runAxeAudit(page, { label: "Catalog (/components) dark" })
 
       session.assertZeroErrors("Catalog (/components)")
@@ -713,6 +803,320 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       })
 
       session.assertZeroErrors("Wrangler geometry & client-side navigation")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("Journey 7 (/families index): all 9 family overview cards, lazy chunk isolation, desktop/mobile zero overflow, and light/dark axe audit", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 1280, height: 900 },
+    })
+    try {
+      const { page } = session
+      const jsTracker = trackRequestedJsUrls(page)
+      const res = await page.goto(`${baseUrl}/families`, {
+        waitUntil: "networkidle",
+      })
+      jsTracker.detach()
+      expect(res?.status()).toBe(200)
+
+      await assertNoHeavyLazyChunksLoaded(
+        page,
+        jsTracker.urls,
+        "Families index (/families)",
+        { inspectBodies: true },
+      )
+
+      for (const slug of FAMILY_ORDER) {
+        const card = page.locator(`[data-family-overview-card="${slug}"]`)
+        await card.waitFor({ state: "visible" })
+        expect(await card.locator(`a[href="/families/${slug}"]`).count()).toBe(
+          1,
+        )
+      }
+
+      await assertNavbarGeometry(page, {
+        desktop: true,
+        label: "wrangler desktop /families",
+      })
+      await runAxeAudit(page, { label: "Families (/families) light" })
+
+      await setColorTheme(page, "dark")
+      await runAxeAudit(page, { label: "Families (/families) dark" })
+      await setColorTheme(page, "light")
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await assertNavbarGeometry(page, {
+        desktop: false,
+        label: "wrangler mobile /families",
+      })
+
+      session.assertZeroErrors("Families index (/families)")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("Journey 8 (/families/{overlays,menus,navigation,layout,pickers}): anchors, desktop/mobile zero overflow, light/dark axe, live style switching, and Direction LTR/RTL toggle", async () => {
+    const families: readonly FamilySlug[] = [
+      "overlays",
+      "menus",
+      "navigation",
+      "layout",
+      "pickers",
+    ]
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 1280, height: 900 },
+    })
+    try {
+      const { page } = session
+
+      for (const slug of families) {
+        await page.setViewportSize({ width: 1280, height: 900 })
+        const res = await page.goto(`${baseUrl}/families/${slug}`, {
+          waitUntil: "networkidle",
+        })
+        expect(res?.status(), `GET /families/${slug}`).toBe(200)
+        await waitForFamilyPageReady(page, slug)
+
+        const expectedSlugs = getFamilySummary(slug).items.map(
+          (item) => item.name,
+        )
+        await assertFamilyAnchorsPresent(
+          page,
+          expectedSlugs,
+          `wrangler /families/${slug}`,
+        )
+
+        await assertNavbarGeometry(page, {
+          desktop: true,
+          label: `wrangler desktop /families/${slug}`,
+        })
+
+        await runAxeAudit(page, { label: `wrangler /families/${slug} light` })
+        await runAxeAudit(page, {
+          label: `wrangler /families/${slug} landmarks & headings`,
+          includeRules: ["landmark-unique", "heading-order"],
+        })
+
+        await setColorTheme(page, "dark")
+        await runAxeAudit(page, { label: `wrangler /families/${slug} dark` })
+        await setColorTheme(page, "light")
+
+        if (slug === "overlays") {
+          for (const [styleName, expectedRadius] of [
+            ["vega", "0.625rem"],
+            ["maia", "0.625rem"],
+            ["lyra", "0rem"],
+            ["nova", "0.625rem"],
+          ] as const) {
+            await page.locator(`[data-style-option="${styleName}"]`).click()
+            await expect
+              .poll(async () =>
+                page.evaluate(() => {
+                  const surface = document.querySelector<HTMLElement>(
+                    '[data-slot="family-card-canvas"]',
+                  )
+                  return {
+                    style: document.documentElement.getAttribute("data-style"),
+                    radius: surface
+                      ? getComputedStyle(surface)
+                          .getPropertyValue("--radius")
+                          .trim()
+                      : "",
+                  }
+                }),
+              )
+              .toEqual({ style: styleName, radius: expectedRadius })
+          }
+        }
+
+        if (slug === "layout") {
+          const dirCard = page.locator("#direction")
+          const dirGroup = dirCard.locator('[aria-label="Reading direction"]')
+          await dirGroup
+            .getByRole("button", { name: "RTL", exact: true })
+            .click()
+          await expect
+            .poll(async () =>
+              dirCard
+                .locator("[data-direction-surface]")
+                .getAttribute("data-direction-surface"),
+            )
+            .toBe("rtl")
+          await dirGroup
+            .getByRole("button", { name: "LTR", exact: true })
+            .click()
+          await expect
+            .poll(async () =>
+              dirCard
+                .locator("[data-direction-surface]")
+                .getAttribute("data-direction-surface"),
+            )
+            .toBe("ltr")
+        }
+
+        await page.setViewportSize({ width: 390, height: 844 })
+        await assertNavbarGeometry(page, {
+          desktop: false,
+          label: `wrangler mobile /families/${slug}`,
+        })
+      }
+
+      session.assertZeroErrors("Families batch 1 (overlays..pickers)")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("Journey 9 (/families/{forms,data-display,feedback,ai}): anchors, desktop/mobile zero overflow, light/dark axe (incl. CodeBlock & Badge contrast), and interactive Toast/Sonner/AI smokes", async () => {
+    const families: readonly FamilySlug[] = [
+      "forms",
+      "data-display",
+      "feedback",
+      "ai",
+    ]
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 1280, height: 900 },
+    })
+    try {
+      const { page } = session
+
+      for (const slug of families) {
+        await page.setViewportSize({ width: 1280, height: 900 })
+        const res = await page.goto(`${baseUrl}/families/${slug}`, {
+          waitUntil: "networkidle",
+        })
+        expect(res?.status(), `GET /families/${slug}`).toBe(200)
+        await waitForFamilyPageReady(page, slug)
+
+        const expectedSlugs = getFamilySummary(slug).items.map(
+          (item) => item.name,
+        )
+        await assertFamilyAnchorsPresent(
+          page,
+          expectedSlugs,
+          `wrangler /families/${slug}`,
+        )
+
+        await assertNavbarGeometry(page, {
+          desktop: true,
+          label: `wrangler desktop /families/${slug}`,
+        })
+
+        await runAxeAudit(page, { label: `wrangler /families/${slug} light` })
+        await runAxeAudit(page, {
+          label: `wrangler /families/${slug} landmarks & headings`,
+          includeRules: ["landmark-unique", "heading-order"],
+        })
+
+        await setColorTheme(page, "dark")
+        await runAxeAudit(page, { label: `wrangler /families/${slug} dark` })
+        await setColorTheme(page, "light")
+
+        if (slug === "data-display") {
+          const chartCard = page.locator("#chart")
+          await expect
+            .poll(async () =>
+              chartCard.locator('[data-slot="chart"] svg').count(),
+            )
+            .toBeGreaterThan(0)
+          await chartCard
+            .locator('[aria-label="Chart interval"]')
+            .getByRole("button", { name: "Quarterly", exact: true })
+            .click()
+          await expect
+            .poll(async () => (await chartCard.textContent()) ?? "")
+            .toContain("Q1")
+        }
+
+        if (slug === "feedback") {
+          await page
+            .locator("#toast")
+            .getByRole("button", { name: "Default toast" })
+            .click()
+          await expect
+            .poll(async () => (await page.locator("body").textContent()) ?? "")
+            .toContain("Deployment queued")
+
+          await page
+            .locator("#sonner")
+            .getByRole("button", { name: "Default Sonner" })
+            .click()
+          await expect
+            .poll(async () => (await page.locator("body").textContent()) ?? "")
+            .toContain("Audit scheduled")
+        }
+
+        if (slug === "ai") {
+          // Verify Shiki syntax-highlighted spans render cleanly and support language switching
+          const codeCard = page.locator("#code-block")
+          expect(
+            await codeCard
+              .locator(
+                '[data-slot="code-block-content"] code span[style*="--shiki-light"]',
+              )
+              .count(),
+          ).toBeGreaterThan(0)
+          await codeCard
+            .locator('[aria-label="Code block language"]')
+            .getByRole("button", { name: "Bash CLI", exact: true })
+            .click()
+          await expect
+            .poll(async () => (await codeCard.textContent()) ?? "")
+            .toContain("install-ai-primitives.sh")
+          await expect
+            .poll(async () =>
+              codeCard
+                .locator(
+                  '[data-slot="code-block-content"] code span[style*="--shiki-light"]',
+                )
+                .count(),
+            )
+            .toBeGreaterThan(0)
+
+          // Interactive Trace status toggle
+          const traceCard = page.locator("#trace")
+          await traceCard
+            .locator('[aria-label="Trace line status"]')
+            .getByRole("button", { name: "error", exact: true })
+            .click()
+          await expect
+            .poll(async () => (await traceCard.textContent()) ?? "")
+            .toContain("Failed registry invariant check")
+
+          // Interactive Questionnaire step advance
+          const questionnaireCard = page.locator("#questionnaire")
+          await questionnaireCard.getByRole("button", { name: "Next" }).click()
+          await expect
+            .poll(async () => (await questionnaireCard.textContent()) ?? "")
+            .toContain("Which AI primitives should be scaffolded?")
+
+          // Interactive AI Elements suggestion chip appends user + simulated assistant message
+          const chatWorkbench = page.locator('[data-ai-workbench="chat"]')
+          await chatWorkbench
+            .locator('[data-ai-element="suggestion"]')
+            .getByRole("button", { name: /Audit dark-mode contrast/i })
+            .click()
+          await expect
+            .poll(
+              async () =>
+                (await chatWorkbench
+                  .locator('[data-ai-element="chat"]')
+                  .textContent()) ?? "",
+            )
+            .toContain("Audit dark-mode Shiki token contrast in CodeBlock.")
+        }
+
+        await page.setViewportSize({ width: 390, height: 844 })
+        await assertNavbarGeometry(page, {
+          desktop: false,
+          label: `wrangler mobile /families/${slug}`,
+        })
+      }
+
+      session.assertZeroErrors("Families batch 2 (forms..ai)")
     } finally {
       await session.close()
     }

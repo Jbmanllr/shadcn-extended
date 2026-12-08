@@ -597,7 +597,7 @@ export function AiElementsChatSection() {
                             >
                               <MessageAvatar>
                                 <Avatar size="sm">
-                                  <AvatarFallback>
+                                  <AvatarFallback className="text-foreground/80">
                                     {message.role === "user" ? "JB" : "AI"}
                                   </AvatarFallback>
                                 </Avatar>

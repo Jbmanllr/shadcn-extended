@@ -478,9 +478,7 @@ function ItemShowcase() {
                   </Button>
                 </ItemActions>
               </Item>
-              {index < WORKSPACE_ITEMS.length - 1 && (
-                <ItemSeparator role="none" />
-              )}
+              {index < WORKSPACE_ITEMS.length - 1 && <ItemSeparator />}
             </div>
           )
         })}

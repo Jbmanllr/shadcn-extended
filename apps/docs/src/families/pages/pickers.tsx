@@ -1,4 +1,5 @@
 import { format } from "date-fns"
+import { XIcon } from "lucide-react"
 import { useId, useState } from "react"
 
 import { Calendar } from "@/components/ui/calendar"
@@ -9,6 +10,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  ComboboxTrigger,
 } from "@/components/ui/combobox"
 import {
   Field,
@@ -16,6 +18,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
+import { InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
 import {
   NativeSelect,
   NativeSelectOptGroup,
@@ -81,6 +84,30 @@ const TIMEZONE_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
   ]),
 )
 
+const CALENDAR_DAY_LABEL_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+})
+
+function formatCalendarDayLabel(
+  date: Date,
+  modifiers: { readonly today?: boolean; readonly selected?: boolean },
+): string {
+  const base = CALENDAR_DAY_LABEL_FORMATTER.format(date)
+  if (modifiers.today && modifiers.selected) {
+    return `Today, ${base}, selected`
+  }
+  if (modifiers.today) {
+    return `Today, ${base}`
+  }
+  if (modifiers.selected) {
+    return `${base}, selected`
+  }
+  return base
+}
+
 function CalendarShowcase() {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(
     INITIAL_CALENDAR_DATE,
@@ -93,7 +120,10 @@ function CalendarShowcase() {
         selected={selectedDate}
         onSelect={setSelectedDate}
         defaultMonth={INITIAL_CALENDAR_DATE}
-        labels={{ labelNav: () => "Stock calendar month navigation" }}
+        labels={{
+          labelNav: () => "Stock calendar month navigation",
+          labelDayButton: formatCalendarDayLabel,
+        }}
         className="rounded-lg border border-border"
       />
       <p className="text-xs text-muted-foreground">
@@ -123,9 +153,30 @@ function ComboboxShowcase() {
           <ComboboxInput
             id={comboboxId}
             placeholder="Search frameworks…"
-            showClear
+            showTrigger={false}
+            showClear={false}
             className="w-full"
-          />
+          >
+            <InputGroupAddon align="inline-end">
+              {framework ? (
+                <InputGroupButton
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label="Clear selected framework"
+                  onClick={() => setFramework(null)}
+                >
+                  <XIcon aria-hidden="true" />
+                </InputGroupButton>
+              ) : null}
+              <InputGroupButton
+                size="icon-xs"
+                variant="ghost"
+                render={
+                  <ComboboxTrigger aria-label="Toggle framework options" />
+                }
+              />
+            </InputGroupAddon>
+          </ComboboxInput>
           <ComboboxContent>
             <ComboboxEmpty>No framework found.</ComboboxEmpty>
             <ComboboxList>

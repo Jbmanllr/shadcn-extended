@@ -83,7 +83,7 @@ export function MessageDemo() {
       <Message align="end">
         <MessageAvatar>
           <Avatar size="sm">
-            <AvatarFallback>JB</AvatarFallback>
+            <AvatarFallback className="text-foreground/80">JB</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
@@ -100,7 +100,7 @@ export function MessageDemo() {
       <Message align="start">
         <MessageAvatar>
           <Avatar size="sm">
-            <AvatarFallback>AI</AvatarFallback>
+            <AvatarFallback className="text-foreground/80">AI</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
@@ -141,10 +141,10 @@ export function MessageDemo() {
               variant="outline"
               pressed={helpful}
               onPressedChange={setHelpful}
-              aria-label="Mark response helpful"
             >
               <ThumbsUpIcon aria-hidden="true" />
               {helpful ? "Helpful" : "Rate"}
+              <span className="sr-only"> response</span>
             </Toggle>
           </MessageFooter>
         </MessageContent>
@@ -509,7 +509,7 @@ export function QuestionnaireDemo() {
             }}
           >
             <span>Drawer</span>
-            <QuestionnaireChoiceDescription>
+            <QuestionnaireChoiceDescription className="text-foreground/75">
               Swipe-to-dismiss edge sheet with drag physics.
             </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
@@ -523,7 +523,7 @@ export function QuestionnaireDemo() {
             }}
           >
             <span>Sheet</span>
-            <QuestionnaireChoiceDescription>
+            <QuestionnaireChoiceDescription className="text-foreground/75">
               Anchored slide-over panel without swipe gestures.
             </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
@@ -537,7 +537,7 @@ export function QuestionnaireDemo() {
             }}
           >
             <span>Native Surface</span>
-            <QuestionnaireChoiceDescription>
+            <QuestionnaireChoiceDescription className="text-foreground/75">
               Keep the centered dialog across every breakpoint.
             </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
@@ -561,7 +561,7 @@ export function QuestionnaireDemo() {
             }
           >
             <span>Message Scroller</span>
-            <QuestionnaireChoiceDescription>
+            <QuestionnaireChoiceDescription className="text-foreground/75">
               Auto-sticking viewport with jump-to-latest button.
             </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
@@ -571,7 +571,7 @@ export function QuestionnaireDemo() {
             onChange={(event) => togglePrimitive("trace", event.target.checked)}
           >
             <span>Trace</span>
-            <QuestionnaireChoiceDescription>
+            <QuestionnaireChoiceDescription className="text-foreground/75">
               Collapsible timeline for reasoning, tools, and sources.
             </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
@@ -583,7 +583,7 @@ export function QuestionnaireDemo() {
             }
           >
             <span>Code Block</span>
-            <QuestionnaireChoiceDescription>
+            <QuestionnaireChoiceDescription className="text-foreground/75">
               Dual-theme Shiki syntax highlighting with copy action.
             </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>

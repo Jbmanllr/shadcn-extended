@@ -386,9 +386,9 @@ function BubbleDemo() {
                     toggleBubbleReaction(prev, reaction.id),
                   )
                 }
-                aria-label={`${reaction.label} reaction (${reaction.count})`}
               >
                 <ThumbsUpIcon aria-hidden="true" />
+                <span className="sr-only">{reaction.label} reaction </span>
                 <span>{reaction.count}</span>
               </Toggle>
             ))}

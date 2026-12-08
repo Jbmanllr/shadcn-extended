@@ -29,8 +29,8 @@ Unidirectional registry layers: `examples/ -> ui/{overlays,menus,navigation,pick
 - `registry/base/ui/foundation/` — shared internal UI foundations (may import only `lib/`, `hooks/`, `ui/foundation/`, and stock `src/components/ui/`).
 - `registry/base/ui/{overlays,menus,navigation,pickers}/` — public adaptive components.
 - `registry/base/examples/` — registry demo components (top registry layer).
-- `src/components/ui/` and `src/hooks/use-mobile.ts` — stock `shadcn/ui` CLI output (read-only).
-- `apps/docs/` — `@shadcn-extended/docs`, static Fumadocs Base UI documentation site, 30-component visual catalog, `/preview/*` simulator, and `/playgrounds/*` workbenches (`apps/docs/ -> registry/ -> src/`; synced `apps/docs/src/styled-ui/` and `styles/style-*.css` mirror stock UI via `sync:styles`, per [ADR-0016](../adr/0016-static-docs-site-and-multi-style-preview.md); `root.tsx` + `lib/style-preference.ts` are the single owner of host `<html>` style/scope/sidebar attributes and preference URL sync, while `/preview/*` owns its isolated iframe).
+- `src/components/ui/`, `src/hooks/use-mobile.ts`, `src/hooks/use-highlighted-code.ts`, and `src/lib/highlighter.tsx` — stock `shadcn/ui` CLI output (read-only; 63 Base UI primitives plus Shiki highlighting helpers).
+- `apps/docs/` — `@shadcn-extended/docs`, static Fumadocs Base UI documentation site, 93-component unified visual catalog (30 extended + 63 stock across 9 families), 10 loader-free `/families*` interactive showcase routes (lazy-loaded per family under `apps/docs/src/families/` obeying the acyclic DAG `.generated <- families <- lib <- (components, build) <- routes`), `/preview/*` simulator, and `/playgrounds/*` workbenches (`apps/docs/ -> registry/ -> src/`; synced `apps/docs/src/styled-ui/` and `styles/style-*.css` mirror all 63 stock primitives via `sync:styles`, per [ADR-0016](../adr/0016-static-docs-site-and-multi-style-preview.md); `root.tsx` + `lib/style-preference.ts` are the single owner of host `<html>` style/scope/sidebar attributes and preference URL sync, while `/preview/*` owns its isolated iframe).
 
 ## Structural budgets & showcase coupling
 

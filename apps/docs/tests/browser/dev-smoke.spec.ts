@@ -1,14 +1,22 @@
 import { chromium, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
+import { FAMILY_ORDER } from "../../src/families/taxonomy"
+import {
+  getFamilySummary,
+  UNIFIED_COUNTS,
+} from "../../src/families/unified-catalog"
 import {
   assertDocsLayoutGeometry,
+  assertFamilyAnchorsPresent,
   assertFaviconServed,
   assertNavbarGeometry,
   assertRootCssTokens,
   createMonitoredPage,
   getE2eBaseUrl,
   runAxeAudit,
+  setColorTheme,
+  waitForFamilyPageReady,
 } from "./e2e-helpers"
 
 let browser: Browser
@@ -26,6 +34,12 @@ beforeAll(async () => {
     for (const routePath of [
       "/",
       "/components",
+      "/families",
+      "/families/layout",
+      "/families/forms",
+      "/families/data-display",
+      "/families/feedback",
+      "/families/ai",
       "/docs/components/responsive-dialog",
       "/playgrounds",
     ]) {
@@ -141,6 +155,22 @@ describe("Live react-router dev regression suite", () => {
         waitUntil: "networkidle",
       })
       expect(componentsRes?.status()).toBe(200)
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.total)
+      const devSourceGroup = page.locator('[aria-label="Filter by source"]')
+      await devSourceGroup.getByRole("button", { name: /^Extended\b/ }).click()
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.extended)
+      await devSourceGroup.getByRole("button", { name: /^Stock\b/ }).click()
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.stock)
+      await devSourceGroup.getByRole("button", { name: /^All\b/ }).click()
+      await expect
+        .poll(async () => page.locator("[data-component-card]").count())
+        .toBe(UNIFIED_COUNTS.total)
       await page
         .locator(
           '[data-component-card="responsive-dialog"] a[href="/docs/components/responsive-dialog"]',
@@ -233,6 +263,121 @@ describe("Live react-router dev regression suite", () => {
       assertNoForbiddenConsoleMessages(
         session.consoleWarnings,
         "react-router dev warnings",
+      )
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("serves /families and all 9 /families/<family> routes in react-router dev with zero console/axe errors, valid anchors, style switching, and desktop/mobile geometry", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 1280, height: 900 },
+    })
+    try {
+      const { page } = session
+
+      // 1. /families index desktop + mobile + light/dark axe
+      const indexRes = await page.goto(`${baseUrl}/families`, {
+        waitUntil: "networkidle",
+      })
+      expect(indexRes?.status()).toBe(200)
+      await assertRootCssTokens(page, "dev desktop /families")
+      await assertNavbarGeometry(page, {
+        desktop: true,
+        label: "dev desktop /families",
+      })
+      expect(await page.locator("[data-family-overview-card]").count()).toBe(
+        FAMILY_ORDER.length,
+      )
+      await runAxeAudit(page, { label: "dev desktop /families light" })
+      await setColorTheme(page, "dark")
+      await runAxeAudit(page, { label: "dev desktop /families dark" })
+      await setColorTheme(page, "light")
+
+      // 2. All 9 /families/<slug> routes on desktop + mobile + light/dark axe
+      for (const slug of FAMILY_ORDER) {
+        await page.setViewportSize({ width: 1280, height: 900 })
+        const res = await page.goto(`${baseUrl}/families/${slug}`, {
+          waitUntil: "networkidle",
+        })
+        expect(res?.status(), `dev GET /families/${slug}`).toBe(200)
+        await waitForFamilyPageReady(page, slug)
+
+        await assertFamilyAnchorsPresent(
+          page,
+          getFamilySummary(slug).items.map((item) => item.name),
+          `dev /families/${slug}`,
+        )
+        await assertNavbarGeometry(page, {
+          desktop: true,
+          label: `dev desktop /families/${slug}`,
+        })
+        await runAxeAudit(page, {
+          label: `dev desktop /families/${slug} light`,
+        })
+        await setColorTheme(page, "dark")
+        await runAxeAudit(page, { label: `dev desktop /families/${slug} dark` })
+        await setColorTheme(page, "light")
+
+        if (slug === "ai") {
+          await page.locator('[data-style-option="maia"]').click()
+          await expect
+            .poll(async () =>
+              page.evaluate(() =>
+                document.documentElement.getAttribute("data-style"),
+              ),
+            )
+            .toBe("maia")
+          await page.locator('[data-style-option="nova"]').click()
+          await expect
+            .poll(async () =>
+              page.evaluate(() =>
+                document.documentElement.getAttribute("data-style"),
+              ),
+            )
+            .toBe("nova")
+        }
+
+        await page.setViewportSize({ width: 390, height: 844 })
+        await assertNavbarGeometry(page, {
+          desktop: false,
+          label: `dev mobile /families/${slug}`,
+        })
+      }
+
+      // 3. Client-side navigation from /components family filter banner -> /families/ai
+      await page.setViewportSize({ width: 1280, height: 900 })
+      const compRes = await page.goto(`${baseUrl}/components`, {
+        waitUntil: "networkidle",
+      })
+      expect(compRes?.status()).toBe(200)
+      await page
+        .locator('[aria-label="Filter by family"]')
+        .getByRole("button", { name: /^AI, Chat & Code\b/ })
+        .click()
+      await page
+        .locator(
+          '[data-slot="family-showcase-banner"][data-family="ai"] a[href="/families/ai"]',
+        )
+        .click()
+      await page.waitForURL("**/families/ai")
+      await waitForFamilyPageReady(page, "ai")
+
+      // 4. Mobile 390x844 on /families index
+      await page.setViewportSize({ width: 390, height: 844 })
+      const mobileFamiliesRes = await page.goto(`${baseUrl}/families`, {
+        waitUntil: "networkidle",
+      })
+      expect(mobileFamiliesRes?.status()).toBe(200)
+      await assertNavbarGeometry(page, {
+        desktop: false,
+        label: "dev mobile /families",
+      })
+
+      session.assertZeroErrors("react-router dev families suite")
+      assertNoForbiddenConsoleMessages(
+        session.consoleWarnings,
+        "react-router dev families warnings",
       )
     } finally {
       await session.close()

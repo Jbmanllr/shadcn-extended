@@ -168,7 +168,8 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
       html,
     )?.[0]
     expect(separatorTag).toBeDefined()
-    expect(separatorTag).toContain('role="none"')
+    expect(separatorTag).toContain('role="separator"')
+    expect(separatorTag).toContain('aria-orientation="horizontal"')
 
     // Kbd & KbdGroup
     expect(html).toContain('data-slot="kbd-group"')

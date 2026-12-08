@@ -30,7 +30,7 @@
   --muted-foreground: oklch(0.556 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.505 0.213 27.518);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -355,6 +355,29 @@ html.dark .shiki code span[style*="#6A737D" i],
 html.dark [data-slot="code-block-content"] code span[style*="#6A737D" i] {
   --shiki-dark: #8b949e;
   color: #8b949e;
+}
+
+/* Keep stock Trace metadata and pending rows >= 4.5:1 across light and dark preview surfaces */
+[data-slot="trace-description"] {
+  color: var(--muted-foreground);
+}
+[data-slot="trace-line"][data-status="pending"] {
+  opacity: 1;
+  color: var(--muted-foreground);
+}
+
+/* Only dim stock InputGroup when its text control is disabled, not when an action button is disabled */
+[data-slot="input-group"]:has(:disabled):not(
+    :has([data-slot="input-group-control"]:disabled)
+  ) {
+  opacity: 1;
+  background-color: transparent;
+}
+html.dark
+  [data-slot="input-group"]:has(:disabled):not(
+    :has([data-slot="input-group-control"]:disabled)
+  ) {
+  background-color: color-mix(in oklab, var(--input) 30%, transparent);
 }
 
 /* Docs sidebar layout variants matching shadcn/ui Sidebar (`sidebar` | `floating` | `inset`) */

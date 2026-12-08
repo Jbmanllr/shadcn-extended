@@ -618,7 +618,7 @@ function PlanTaskQueueCard() {
           {queue.length > 0 ? (
             <ItemGroup>
               {queue.map((item, index) => (
-                <Item key={item.id} variant="outline" size="xs">
+                <Item key={item.id} role="listitem" variant="outline" size="xs">
                   <ItemMedia>
                     <Badge variant="secondary">{index + 1}</Badge>
                   </ItemMedia>
