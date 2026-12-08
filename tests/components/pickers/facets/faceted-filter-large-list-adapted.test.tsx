@@ -71,7 +71,7 @@ afterEach(async () => {
   window.scrollTo(0, 0)
 })
 
-describe("FacetedFilter large-list adapted & performance", () => {
+describe("FacetedFilter large-list adapted", () => {
   it("Scenario 4: mobile Drawer ResponsiveFacetedFilter virtualized + paginated single scroll, swipe-dismiss, sticky footer, and axe", async () => {
     await emulateCoarseTouch(390, 844)
     const onValueChange = vi.fn()
@@ -564,7 +564,7 @@ describe("FacetedFilter large-list adapted & performance", () => {
     await searchlessView.unmount()
   })
 
-  it("Scenario 6: checkbox toggles keep filteredItems/virtual layout stable and typing, clicking, or live-region announcements do not re-render unrelated Trigger/Header/Footer", async () => {
+  it("Scenario 6: checkbox toggles keep filteredItems/virtual layout stable without re-rendering unrelated Trigger/Header/Footer", async () => {
     const items = createFacetItems(buildFlatOptions(200, 0))
     const seenFilteredRefs = new Set<unknown>()
     let triggerRenders = 0
