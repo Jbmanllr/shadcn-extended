@@ -15,6 +15,7 @@
     "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+    "Jbmanllr/shadcn-extended/nav-indicator-classes",
     "Jbmanllr/shadcn-extended/use-nav-indicator"
   ],
   "files": [

@@ -1,3 +1,5 @@
+import type ts from "typescript"
+
 export interface RegistryItemLike {
   readonly name?: unknown
   readonly type?: unknown
@@ -53,6 +55,10 @@ export declare function validateCapabilityIsolation(
     readonly rules?:
       Readonly<Record<string, CapabilityIsolationRule>> | undefined
     readonly strictRuleKeys?: boolean | undefined
+    readonly parsedSourceByRelPath?:
+      ReadonlyMap<string, ts.SourceFile> | undefined
+    readonly specifiersByRelPath?:
+      ReadonlyMap<string, readonly string[]> | undefined
   },
 ): string[]
 

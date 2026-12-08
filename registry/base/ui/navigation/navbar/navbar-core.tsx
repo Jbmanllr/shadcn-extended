@@ -20,6 +20,10 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
+  getNavbarSafeAreaTokenClasses,
+  getNavbarTrackLayoutClasses,
+} from "@/components/ui/navbar-backdrop"
+import {
   compileBarTable,
   getBarEdgeOffsetToken,
   getBarTrackSize,
@@ -46,10 +50,6 @@ import {
   type BarVisibility,
   type UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
-import {
-  getNavbarSafeAreaTokenClasses,
-  getNavbarTrackLayoutClasses,
-} from "@/lib/bar-backdrop"
 import {
   BarRetractionLockContext,
   createBarRetractionLockController,

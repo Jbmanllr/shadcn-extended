@@ -27,7 +27,8 @@
         "./registry/base/ui/pickers/shared/*",
         "./registry/base/ui/pickers/time/*",
         "./registry/base/ui/pickers/datetime/*",
-        "./registry/base/ui/navigation/*"
+        "./registry/base/ui/navigation/*",
+        "./registry/base/ui/navigation/navbar/*"
       ],
       "@/lib/*": [
         "./src/lib/*",

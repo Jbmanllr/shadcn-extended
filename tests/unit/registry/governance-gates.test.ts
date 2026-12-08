@@ -5,10 +5,24 @@ import ts from "typescript"
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  assembleRegistryObject,
+  discoverManifestPaths,
+} from "../../../scripts/build-registry.mjs"
+import {
+  collectFoundationUiNames,
+  discoverWorkspacePackageJsonPaths,
+  runRegistryInvariants,
+  validateLayerImport,
+  validateManifestDependencySync,
+  validateManifestFilesCoverage,
+} from "../../../scripts/check-registry-invariants.mjs"
+import {
   TIME_WORKSPACE_PACKAGE,
   runDeslopPlease,
   stageWorkspaceFreeRootTree,
 } from "../../../scripts/deslop-please.mjs"
+import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
+import { validateCoreTargetAgnosticPurity } from "../../../scripts/lib/core-purity-invariants.mjs"
 
 import {
   parseWithParents,
@@ -33,7 +47,12 @@ import {
   validateTimePackagePurity,
   validateTimePackageSubpathIsolation,
 } from "../../../scripts/lib/governance-invariants.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  ROOT_DIR,
+  SOURCE_EXTENSIONS_RE,
+  toPosixPath,
+  walkFiles,
+} from "../../../scripts/lib/registry-scan.mjs"
 
 function findLastIdentifier(sourceFile: ts.SourceFile, name: string) {
   let found: ts.Identifier | undefined
@@ -895,7 +914,10 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
     ) as Record<string, unknown>
     const navbarManifest = JSON.parse(
       fs.readFileSync(
-        path.join(ROOT_DIR, "registry/base/ui/navigation/navbar.manifest.json"),
+        path.join(
+          ROOT_DIR,
+          "registry/base/ui/navigation/navbar/navbar.manifest.json",
+        ),
         "utf8",
       ),
     ) as Record<string, unknown>
@@ -913,7 +935,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
             item: overlayManifest,
           },
           {
-            relPath: "registry/base/ui/navigation/navbar.manifest.json",
+            relPath: "registry/base/ui/navigation/navbar/navbar.manifest.json",
             item: navbarManifest,
           },
         ],
@@ -1456,5 +1478,392 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true })
     }
+  })
+})
+
+describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan caches", () => {
+  it("discovers nested foundation UI sub-family files recursively for layer validation", () => {
+    const tmpRoot = fs.mkdtempSync(
+      path.join(os.tmpdir(), "shadcn-foundation-walk-"),
+    )
+    try {
+      const foundationDir = path.join(tmpRoot, "ui", "foundation")
+      const nestedDir = path.join(foundationDir, "overlay")
+      fs.mkdirSync(nestedDir, { recursive: true })
+      fs.writeFileSync(
+        path.join(foundationDir, "responsive-overlay.tsx"),
+        "export const A = 1\n",
+      )
+      fs.writeFileSync(
+        path.join(foundationDir, "responsive-overlay.manifest.json"),
+        "{}\n",
+      )
+      fs.writeFileSync(
+        path.join(nestedDir, "overlay-shell.tsx"),
+        "export const B = 2\n",
+      )
+      fs.writeFileSync(path.join(nestedDir, "README.md"), "# docs\n")
+
+      const names = collectFoundationUiNames(foundationDir)
+      expect([...names].sort()).toEqual(["overlay-shell", "responsive-overlay"])
+      expect(
+        validateLayerImport(
+          "registry/base/ui/foundation/responsive-overlay.tsx",
+          "@/components/ui/overlay-shell",
+          { foundationUiNames: names },
+        ),
+      ).toBeNull()
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it(
+    "reads and JSON-parses each manifest once and reads each registry/base source file once across runRegistryInvariants",
+    { timeout: 30_000 },
+    () => {
+      const manifestEntries = discoverManifestPaths()
+      const workspacePkgPaths = discoverWorkspacePackageJsonPaths(ROOT_DIR)
+      const registrySourcePaths = walkFiles(
+        path.join(ROOT_DIR, "registry", "base"),
+      ).filter((p) => SOURCE_EXTENSIONS_RE.test(path.basename(p)))
+
+      const readSpy = vi.spyOn(fs, "readFileSync")
+      const jsonParseSpy = vi.spyOn(JSON, "parse")
+      try {
+        const result = runRegistryInvariants()
+        expect(result.errors).toEqual([])
+        expect(result.manifestCount).toBe(manifestEntries.length)
+
+        const manifestReadCounts = new Map<string, number>()
+        const sourceReadCounts = new Map<string, number>()
+        for (const [rawPath] of readSpy.mock.calls) {
+          const rel = toPosixPath(path.relative(ROOT_DIR, String(rawPath)))
+          if (!rel.startsWith("registry/base/")) {
+            continue
+          }
+          if (rel.endsWith(".manifest.json")) {
+            manifestReadCounts.set(rel, (manifestReadCounts.get(rel) ?? 0) + 1)
+          } else if (SOURCE_EXTENSIONS_RE.test(path.basename(rel))) {
+            sourceReadCounts.set(rel, (sourceReadCounts.get(rel) ?? 0) + 1)
+          }
+        }
+
+        expect(manifestReadCounts.size).toBe(manifestEntries.length)
+        expect(
+          [...manifestReadCounts.entries()].filter(([, count]) => count !== 1),
+        ).toEqual([])
+
+        expect(sourceReadCounts.size).toBe(registrySourcePaths.length)
+        expect(
+          [...sourceReadCounts.entries()].filter(([, count]) => count !== 1),
+        ).toEqual([])
+
+        // Single JSON.parse per workspace package.json + single JSON.parse per manifest
+        expect(jsonParseSpy).toHaveBeenCalledTimes(
+          workspacePkgPaths.length + manifestEntries.length,
+        )
+      } finally {
+        readSpy.mockRestore()
+        jsonParseSpy.mockRestore()
+      }
+    },
+  )
+
+  it("reuses preloaded manifests, pre-parsed ASTs, and extracted specifiers with zero disk reads in helper validators", () => {
+    const syntheticPath = "registry/base/ui/navigation/virtual-cached-module.ts"
+    const manifestEntry = {
+      category: "ui",
+      fullPath: path.join(
+        ROOT_DIR,
+        "registry/base/ui/navigation/virtual-cached-module.manifest.json",
+      ),
+      item: {
+        name: "virtual-cached-module",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [],
+        files: [
+          {
+            path: syntheticPath,
+            type: "registry:ui",
+            target: "@ui/virtual-cached-module.ts",
+          },
+        ],
+      },
+    }
+    const parsedWithIconImport = parseWithParents(
+      'import { Star } from "lucide-react"\nexport { Star }\n',
+      syntheticPath,
+    )
+    const parsedSourceByRelPath = new Map([
+      [syntheticPath, parsedWithIconImport],
+    ])
+    const specifiersByRelPath = new Map<string, readonly string[]>([
+      [syntheticPath, []],
+    ])
+
+    const readSpy = vi.spyOn(fs, "readFileSync")
+    const jsonParseSpy = vi.spyOn(JSON, "parse")
+    try {
+      const assembled = assembleRegistryObject({
+        manifestEntries: [manifestEntry],
+      })
+      expect(assembled.items).toHaveLength(1)
+      expect(
+        validateManifestFilesCoverage(
+          [manifestEntry],
+          [manifestEntry.fullPath, path.join(ROOT_DIR, syntheticPath)],
+          ROOT_DIR,
+        ),
+      ).toEqual([])
+
+      // Pre-parsed AST cache is actively consulted without touching disk
+      const astOnlyErrors = validateManifestDependencySync(assembled.items, {
+        rootDir: ROOT_DIR,
+        parsedSourceByRelPath,
+      })
+      expect(
+        astOnlyErrors.some(
+          (err) =>
+            err.includes("lucide-react") &&
+            err.includes("virtual-cached-module"),
+        ),
+      ).toBe(true)
+
+      // Pre-extracted specifiers cache is reused without touching disk
+      expect(
+        validateManifestDependencySync(assembled.items, {
+          rootDir: ROOT_DIR,
+          parsedSourceByRelPath,
+          specifiersByRelPath,
+        }),
+      ).toEqual([])
+
+      // Capability isolation consults parsedSourceByRelPath without touching disk
+      const capErrors = validateCapabilityIsolation(assembled.items, {
+        rootDir: ROOT_DIR,
+        rules: {
+          "virtual-cached-module": {
+            forbidAllNonReactPackages: true,
+          },
+        },
+        parsedSourceByRelPath,
+      })
+      expect(capErrors.some((err) => err.includes("lucide-react"))).toBe(true)
+
+      // validateNonModalHasCssSync reuses pre-parsed ASTs directly
+      const preParsedBadDialog = parseWithParents(
+        'import { Dialog } from "@base-ui/react/dialog"\nexport const X = () => <Dialog.Portal />\n',
+        "registry/base/ui/overlays/responsive-dialog.tsx",
+      )
+      const nonModalErrors = validateNonModalHasCssSync(
+        {
+          css: {
+            '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])':
+              { display: "none" },
+          },
+        },
+        "",
+        "",
+        undefined,
+        {
+          parsedOverlaySource: parseWithParents(
+            "export const ok = 1\n",
+            "registry/base/ui/foundation/responsive-overlay.tsx",
+          ),
+          parsedDialogSource: preParsedBadDialog,
+        },
+      )
+      expect(nonModalErrors.some((err) => err.includes("Dialog.Portal"))).toBe(
+        true,
+      )
+
+      expect(readSpy).not.toHaveBeenCalled()
+      expect(jsonParseSpy).not.toHaveBeenCalled()
+    } finally {
+      readSpy.mockRestore()
+      jsonParseSpy.mockRestore()
+    }
+  })
+})
+
+describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants", () => {
+  it("enforces Rule C1: bans style helpers, icons, UI aliases, CSS, root barrels, .tsx in lib/hooks, and runtime @base-ui/react/* while allowing type-only Base UI subpaths", () => {
+    expect(
+      validateCoreTargetAgnosticPurity(
+        "export const x = 1\n",
+        "registry/base/lib/bad.tsx",
+      ).some((e) => e.includes("[core-purity-c1]") && e.includes(".ts")),
+    ).toBe(true)
+
+    const badImports = [
+      'import { cn } from "cn"',
+      'import clsx from "clsx"',
+      'import { twMerge } from "tailwind-merge"',
+      'import { cva } from "class-variance-authority"',
+      'import { Star } from "lucide-react"',
+      'import "./styles.css"',
+      'import { Button } from "@/components/ui/button"',
+      'import { Dialog } from "@base-ui/react/dialog"',
+      'export { Popover } from "@base-ui/react/popover"',
+      'import { format } from "date-fns"',
+      'import { x } from "@shadcn-extended/time"',
+      'const lazy = () => import("@base-ui/react/drawer")',
+      "export { cn, clsx, twMerge, cva, Star, Button, Dialog, format, x, lazy }",
+    ].join("\n")
+    const importErrors = validateCoreTargetAgnosticPurity(
+      badImports,
+      "registry/base/hooks/bad-hook.ts",
+    )
+    expect(importErrors).toHaveLength(12)
+    expect(importErrors.every((e) => e.includes("[core-purity-c1]"))).toBe(true)
+
+    const cleanCore = [
+      'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
+      'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
+      'import { startOfMonth } from "date-fns/startOfMonth"',
+      'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
+      'import { useEffect } from "react"',
+      "export type D = DialogPrimitive.Root.Props",
+      "export { startOfMonth, resolveWallDateTime, useEffect }",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(
+        cleanCore,
+        "registry/base/lib/clean-helper.ts",
+      ),
+    ).toEqual([])
+
+    // Non-core UI files are ignored
+    expect(
+      validateCoreTargetAgnosticPurity(
+        'import { cn } from "cn"\nexport const X = "hover:bg-accent"\n',
+        "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
+      ),
+    ).toEqual([])
+  })
+
+  it("enforces Rule C2: bans Tailwind utilities and provider intrinsic JSX/className/style (including const, computed keys, as/satisfies, hoisted JSX, shadowing, cross-function, duplicates) while allowing CSS media queries", () => {
+    const badStrings = [
+      'export const A = "before:bg-muted data-[open]:opacity-100"',
+      'export const B = "pointer-events-none absolute inset-0"',
+      'export const C = "[transform:translate3d(0,0,0)]"',
+      'export const D = "shadow-sm"',
+      'export const E = "hover:bg-accent"',
+    ].join("\n")
+    const stringErrors = validateCoreTargetAgnosticPurity(
+      badStrings,
+      "registry/base/lib/navigation/bad-style.ts",
+    )
+    expect(stringErrors).toHaveLength(5)
+    expect(stringErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(true)
+
+    // Media queries, selectors, and dev warnings must NOT false-positive
+    const safeStrings = [
+      'const Q1 = "(hover: hover) and (pointer: fine)"',
+      'const Q2 = "(any-hover: hover)"',
+      'const SEL = \'[data-slot="navbar-link"]:not([aria-disabled="true"])\'',
+      'warnDevOnce(set, "k", "Do not pass hover:bg-accent here")',
+      "export { Q1, Q2, SEL }",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(
+        safeStrings,
+        "registry/base/hooks/use-input-capability.ts",
+      ),
+    ).toEqual([])
+
+    // Headless core provider JSX checks: hoisted intrinsic JSX, direct + spread className/style, computed keys, shadowing, cross-function, duplicates
+    const providerSource = [
+      'const CLASS_KEY = "className" as const',
+      'const BAD_SPREAD = ({ [CLASS_KEY]: "p-2", style: { color: "red" } }) satisfies Record<string, unknown>',
+      "const HOISTED = <div />",
+      "function badProvider() {",
+      '  const a = <Ctx className="x" />',
+      "  const b = <Ctx {...BAD_SPREAD} />",
+      "  return <Ctx>{HOISTED}{a}{b}</Ctx>",
+      "}",
+      "function shadowedSafe(BAD_SPREAD: Record<string, unknown>) {",
+      "  return <Ctx {...BAD_SPREAD} />",
+      "}",
+      "function isolatedFn() {",
+      '  const LOCAL_OBJ = { value: "ok" }',
+      "  return <Ctx {...LOCAL_OBJ} />",
+      "}",
+      "export { badProvider, shadowedSafe, isolatedFn }",
+    ].join("\n")
+    const providerErrors = validateCoreTargetAgnosticPurity(
+      providerSource,
+      "registry/base/ui/foundation/responsive-provider.tsx",
+    )
+    // Expect: HOISTED <div />, direct className="x", spread className, spread style (shadowedSafe + isolatedFn clean)
+    expect(providerErrors).toHaveLength(4)
+    expect(providerErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(
+      true,
+    )
+  })
+
+  it("enforces Rule C3: bans Google Stitch 9-prefix declarations and bare var(--spacing) while allowing fallback spacing and domain CSS vars", () => {
+    const badVars = [
+      'const TOKEN = ("--color-primary" as string) satisfies string',
+      'const RAD = "--radius-md"',
+      "function writeBad(el: HTMLElement) {",
+      '  el.style.setProperty(TOKEN, "#000")',
+      '  el.style["setProperty"](RAD, "4px")',
+      '  el.style.setProperty("--spacing-4", "1rem")',
+      "}",
+      "function writeShadowed(el: HTMLElement, TOKEN: string) {",
+      '  el.style.setProperty(TOKEN, "1px")',
+      "}",
+      "function otherFn(el: HTMLElement) {",
+      '  const LOCAL = "--nav-indicator-x"',
+      '  el.style.setProperty(LOCAL, "12px")',
+      "}",
+      "export const S1 = `calc(var(--spacing) * ${14})`",
+      'export const S2 = "calc(var(--spacing) * 2)"',
+      "export { writeBad, writeShadowed, otherFn }",
+    ].join("\n")
+    const c3Errors = validateCoreTargetAgnosticPurity(
+      badVars,
+      "registry/base/lib/navigation/bad-tokens.ts",
+    )
+    // 3 setProperty Stitch violations (TOKEN, RAD, "--spacing-4") + 2 bare var(--spacing) violations (shadowed TOKEN & LOCAL clean)
+    expect(c3Errors).toHaveLength(5)
+    expect(c3Errors.every((e) => e.includes("[core-purity-c3]"))).toBe(true)
+
+    const cleanVars = [
+      'const X = "--nav-indicator-x"',
+      "const W = `calc(var(--spacing, 0.25rem) * ${14})`",
+      'const BP = getComputedStyle(document.documentElement).getPropertyValue("--breakpoint-md")',
+      'el.style.setProperty(X, "10px")',
+      "export { X, W, BP }",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(
+        cleanVars,
+        "registry/base/lib/navigation/clean-tokens.ts",
+      ),
+    ).toEqual([])
+  })
+
+  it("passes cleanly across every real core module in registry/base/{lib,hooks}/ and responsive-provider.tsx", () => {
+    const corePaths = [
+      ...walkFiles(path.join(ROOT_DIR, "registry/base/lib")),
+      ...walkFiles(path.join(ROOT_DIR, "registry/base/hooks")),
+      path.join(
+        ROOT_DIR,
+        "registry/base/ui/foundation/responsive-provider.tsx",
+      ),
+    ].filter((p) => SOURCE_EXTENSIONS_RE.test(path.basename(p)))
+
+    expect(corePaths.length).toBeGreaterThanOrEqual(40)
+    const allErrors: string[] = []
+    for (const fullPath of corePaths) {
+      const rel = toPosixPath(path.relative(ROOT_DIR, fullPath))
+      const src = fs.readFileSync(fullPath, "utf8")
+      allErrors.push(...validateCoreTargetAgnosticPurity(src, rel))
+    }
+    expect(allErrors).toEqual([])
   })
 })

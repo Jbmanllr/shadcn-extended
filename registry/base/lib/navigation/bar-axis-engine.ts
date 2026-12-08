@@ -650,15 +650,17 @@ export function getBarTrackSize(
 ): string {
   if (edge === "left" || edge === "right") {
     const multiplier = RAIL_WIDTH_MULTIPLIER[railMode ?? "collapsed"]
-    return `calc(var(--spacing) * ${multiplier})`
+    return `calc(var(--spacing, 0.25rem) * ${multiplier})`
   }
   const multiplier = TRACK_HEIGHT_MULTIPLIER[density ?? "md"]
-  return `calc(var(--spacing) * ${multiplier})`
+  return `calc(var(--spacing, 0.25rem) * ${multiplier})`
 }
 
 export function getBarEdgeOffsetValue(edgeOffset: BarEdgeOffset): string {
   const multiplier = EDGE_OFFSET_MULTIPLIER[edgeOffset]
-  return multiplier === 0 ? "0px" : `calc(var(--spacing) * ${multiplier})`
+  return multiplier === 0
+    ? "0px"
+    : `calc(var(--spacing, 0.25rem) * ${multiplier})`
 }
 
 export function resolveBarSafeArea(
@@ -711,10 +713,10 @@ export function getBarEdgeOffsetToken({
   if (edge === "left" || edge === "right") {
     const resolvedRailMode = railMode ?? "collapsed"
     const sizeMultiplier = RAIL_WIDTH_MULTIPLIER[resolvedRailMode]
-    sizeTerm = `var(--navbar-rail-${resolvedRailMode}-width, calc(var(--spacing) * ${sizeMultiplier}))`
+    sizeTerm = `var(--navbar-rail-${resolvedRailMode}-width, calc(var(--spacing, 0.25rem) * ${sizeMultiplier}))`
   } else {
     const sizeMultiplier = TRACK_HEIGHT_MULTIPLIER[trackDensity ?? "md"]
-    sizeTerm = `var(--spacing) * ${sizeMultiplier}`
+    sizeTerm = `var(--spacing, 0.25rem) * ${sizeMultiplier}`
   }
 
   const offsetMultiplier = EDGE_OFFSET_MULTIPLIER[maxScrollEdgeOffset]
@@ -722,10 +724,10 @@ export function getBarEdgeOffsetToken({
 
   if (offsetMultiplier > 0 && safeArea) {
     terms.push(
-      `max(calc(var(--spacing) * ${offsetMultiplier}), env(safe-area-inset-${edge}, 0px))`,
+      `max(calc(var(--spacing, 0.25rem) * ${offsetMultiplier}), env(safe-area-inset-${edge}, 0px))`,
     )
   } else if (offsetMultiplier > 0) {
-    terms.push(`var(--spacing) * ${offsetMultiplier}`)
+    terms.push(`var(--spacing, 0.25rem) * ${offsetMultiplier}`)
   } else if (safeArea) {
     terms.push(`env(safe-area-inset-${edge}, 0px)`)
   }

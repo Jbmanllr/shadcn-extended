@@ -1,6 +1,9 @@
+import type ts from "typescript"
+
 import type { ManifestEntry } from "./build-registry.mjs"
 import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
 
+export { validateCoreTargetAgnosticPurity } from "./lib/core-purity-invariants.mjs"
 export {
   ADR_0012_BAR_INDICATOR_FILES,
   isOverlayShellTagName,
@@ -46,6 +49,10 @@ export declare function validateManifestRegistryDependency(
   relManifest: string,
 ): string | null
 
+export declare function collectFoundationUiNames(
+  foundationUiDir?: string,
+): Set<string>
+
 export declare function validateManifestFilesCoverage(
   manifestEntries: readonly ManifestEntry[],
   registryFiles: readonly string[],
@@ -57,8 +64,17 @@ export declare function validateManifestDependencySync(
   options?: {
     readonly rootDir?: string | undefined
     readonly stockUiNames?: ReadonlySet<string> | undefined
+    readonly parsedSourceByRelPath?:
+      ReadonlyMap<string, ts.SourceFile> | undefined
+    readonly specifiersByRelPath?:
+      ReadonlyMap<string, readonly string[]> | undefined
   },
 ): string[]
+
+export declare function runRegistryInvariants(): {
+  readonly errors: string[]
+  readonly manifestCount: number
+}
 
 export declare function discoverWorkspacePackageJsonPaths(
   scanRootDir?: string,

@@ -53,13 +53,16 @@ export function assembleRegistryObject(options = {}) {
   const homepage =
     rawHomepage !== undefined ? rawHomepage.trim() : DEFAULT_REGISTRY_HOMEPAGE
 
-  const manifestPaths = discoverManifestPaths()
+  const manifestPaths = options?.manifestEntries ?? discoverManifestPaths()
   const items = []
   const seenNames = new Map()
 
-  for (const { fullPath } of manifestPaths) {
-    const raw = fs.readFileSync(fullPath, "utf8")
-    const item = JSON.parse(raw)
+  for (const entry of manifestPaths) {
+    const { fullPath } = entry
+    const item =
+      entry.item !== undefined
+        ? entry.item
+        : JSON.parse(fs.readFileSync(fullPath, "utf8"))
     if (typeof item.name !== "string" || item.name.length === 0) {
       throw new Error(`Manifest missing valid "name": ${fullPath}`)
     }

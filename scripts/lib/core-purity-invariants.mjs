@@ -1,0 +1,494 @@
+import ts from "typescript"
+
+import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
+import {
+  collectSpreadObjects,
+  getLineNumber,
+  parseWithParents,
+  resolveLexicalBindings,
+  resolveLexicalPropertyName,
+  resolveStaticKeyExpr,
+  unwrapTypeExpressions,
+} from "./css-invariants-ast.mjs"
+import {
+  FORBIDDEN_PACKAGES,
+  isPackageMatch,
+  SOURCE_EXTENSIONS_RE,
+  toPosixPath,
+} from "./registry-scan.mjs"
+
+const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
+  "cn",
+  "clsx",
+  "tailwind-merge",
+  "class-variance-authority",
+  "tailwindcss",
+  "tw-animate-css",
+])
+
+const CORE_ALWAYS_FORBIDDEN_PACKAGES = Object.freeze([
+  ...CORE_STYLE_HELPER_PACKAGES,
+  ...ICON_LIBRARY_PACKAGES,
+  ...FORBIDDEN_PACKAGES,
+])
+
+const CORE_FORBIDDEN_ROOT_BARRELS = new Set([
+  "@base-ui/react",
+  "date-fns",
+  "@shadcn-extended/time",
+])
+
+const STYLESHEET_IMPORT_RE = /\.(?:css|scss|sass|less|styl)(?:\?.*)?$/i
+
+// Variant-colon matcher requires a utility token immediately after `:` so CSS
+// media queries like `(hover: hover)` and `(any-hover: hover)` never trigger.
+const CORE_TAILWIND_VARIANT_RE =
+  /(?:^|\s)(?:before|after|hover|focus|focus-visible|dark|motion-safe|motion-reduce|contrast-more|forced-colors):[a-zA-Z[!]|(?:data|aria|has|group|peer)-\[[^\]]+\]:|\*\*:|\[:where\(&/
+
+const CORE_TAILWIND_SINGLE_TOKEN_RE =
+  /(?:^|\s)(?:backdrop-blur-[a-z0-9[\]-]+|pointer-events-none|grid-cols-\[[^\]]+\]|\[transform:translate3d\([^)]+\)\]|h-dvh)(?=$|\s)/
+
+const CORE_TAILWIND_MULTI_UTILITY_RE =
+  /(?:^|\s)(?:bg-[a-z]|border-[a-z]|shadow-[a-z]|rounded-[a-z]|px-\d|py-\d|w-full)/
+
+const CORE_TAILWIND_EXACT_UTILITY_RE =
+  /^(?:bg-[a-z][a-z0-9/-]*|border-[a-z][a-z0-9/-]*|shadow-(?:2xs|xs|sm|md|lg|xl|2xl|none)|rounded-(?:none|sm|md|lg|xl|2xl|full)|px-\d+(?:\.\d+)?|py-\d+(?:\.\d+)?|w-full)$/
+
+const STITCH_FORBIDDEN_PREFIX_RE =
+  /^--(?:color|font|text|leading|tracking|font-weight|radius|spacing|rounded)-/
+
+const STITCH_FORBIDDEN_CSS_DECL_RE =
+  /(?:^|[\s;{])--(?:color|font|text|leading|tracking|font-weight|radius|spacing|rounded)-[a-z0-9-]+\s*:/i
+
+const BARE_SPACING_VAR_RE = /var\(\s*--spacing\s*\)/g
+
+const DIAGNOSTIC_CALL_NAMES = new Set(["warnDevOnce"])
+const DIAGNOSTIC_CONSOLE_METHODS = new Set(["warn", "error"])
+const DIAGNOSTIC_ERROR_CTORS = new Set(["Error", "TypeError", "RangeError"])
+
+function getCoreModuleKind(relPosix) {
+  if (!SOURCE_EXTENSIONS_RE.test(relPosix)) {
+    return null
+  }
+  if (relPosix.startsWith("registry/base/lib/")) {
+    return "lib"
+  }
+  if (relPosix.startsWith("registry/base/hooks/")) {
+    return "hooks"
+  }
+  if (relPosix === "registry/base/ui/foundation/responsive-provider.tsx") {
+    return "providers"
+  }
+  return null
+}
+
+function isTypeOnlyImportDeclaration(stmt) {
+  const clause = stmt.importClause
+  if (!clause) {
+    return false
+  }
+  if (clause.isTypeOnly) {
+    return true
+  }
+  if (clause.name) {
+    return false
+  }
+  const nb = clause.namedBindings
+  if (!nb) {
+    return false
+  }
+  if (ts.isNamespaceImport(nb)) {
+    return false
+  }
+  if (ts.isNamedImports(nb)) {
+    return (
+      nb.elements.length > 0 && nb.elements.every((elem) => elem.isTypeOnly)
+    )
+  }
+  return false
+}
+
+function isTypeOnlyExportDeclaration(stmt) {
+  if (stmt.isTypeOnly) {
+    return true
+  }
+  const clause = stmt.exportClause
+  if (!clause || ts.isNamespaceExport(clause)) {
+    return false
+  }
+  if (ts.isNamedExports(clause)) {
+    return (
+      clause.elements.length > 0 &&
+      clause.elements.every((elem) => elem.isTypeOnly)
+    )
+  }
+  return false
+}
+
+function isStringChunkNode(node) {
+  return (
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateHead(node) ||
+    ts.isTemplateMiddle(node) ||
+    ts.isTemplateTail(node)
+  )
+}
+
+function isTypeOrModuleSpecifierContext(node) {
+  let current = node.parent
+  while (current) {
+    if (
+      ts.isImportDeclaration(current) ||
+      ts.isExportDeclaration(current) ||
+      ts.isLiteralTypeNode(current) ||
+      ts.isTemplateLiteralTypeNode(current) ||
+      ts.isImportTypeNode(current)
+    ) {
+      return true
+    }
+    if (
+      ts.isCallExpression(current) &&
+      current.expression.kind === ts.SyntaxKind.ImportKeyword
+    ) {
+      return true
+    }
+    if (
+      ts.isExpression(current) &&
+      !ts.isTemplateExpression(current) &&
+      !ts.isTemplateSpan(current) &&
+      !ts.isParenthesizedExpression(current)
+    ) {
+      return false
+    }
+    current = current.parent
+  }
+  return false
+}
+
+function isInsideDiagnosticMessage(node) {
+  let current = node.parent
+  while (current) {
+    if (ts.isCallExpression(current)) {
+      const callee = unwrapTypeExpressions(current.expression)
+      if (callee && ts.isIdentifier(callee)) {
+        if (DIAGNOSTIC_CALL_NAMES.has(callee.text)) {
+          return true
+        }
+      } else if (
+        callee &&
+        ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        callee.expression.text === "console" &&
+        DIAGNOSTIC_CONSOLE_METHODS.has(callee.name.text)
+      ) {
+        return true
+      }
+    } else if (ts.isNewExpression(current)) {
+      const ctor = unwrapTypeExpressions(current.expression)
+      if (
+        ctor &&
+        ts.isIdentifier(ctor) &&
+        DIAGNOSTIC_ERROR_CTORS.has(ctor.text)
+      ) {
+        return true
+      }
+    }
+    current = current.parent
+  }
+  return false
+}
+
+function isSetPropertyCallee(rawExpr) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr) {
+    return false
+  }
+  if (ts.isPropertyAccessExpression(expr)) {
+    return expr.name.text === "setProperty"
+  }
+  if (ts.isElementAccessExpression(expr)) {
+    return resolveStaticKeyExpr(expr.argumentExpression) === "setProperty"
+  }
+  return false
+}
+
+function resolveStaticStringNodes(rawExpr, visited = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return []
+  }
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return [{ text: expr.text, chunkNode: expr }]
+  }
+  if (ts.isIdentifier(expr)) {
+    const bindings = resolveLexicalBindings(expr.text, expr, {
+      constOnly: true,
+    })
+    if (bindings.length === 0) {
+      return []
+    }
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const results = []
+    for (const { initializer } of bindings) {
+      results.push(...resolveStaticStringNodes(initializer, nextVisited))
+    }
+    return results
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...resolveStaticStringNodes(expr.whenTrue, visited),
+      ...resolveStaticStringNodes(expr.whenFalse, visited),
+    ]
+  }
+  return []
+}
+
+function validateCoreSpecifier(spec, isTypeOnly, node, sourceFile, relPosix) {
+  const line = getLineNumber(sourceFile, node)
+  const alwaysForbiddenPkg = CORE_ALWAYS_FORBIDDEN_PACKAGES.find((pkg) =>
+    isPackageMatch(spec, pkg),
+  )
+  if (alwaysForbiddenPkg !== undefined) {
+    return `[core-purity-c1] Forbidden style/UI/icon package "${spec}" in core module ${relPosix}:${line}.`
+  }
+  if (STYLESHEET_IMPORT_RE.test(spec)) {
+    return `[core-purity-c1] Forbidden stylesheet import "${spec}" in core module ${relPosix}:${line}.`
+  }
+  if (spec.startsWith("@/components/ui/") || spec.startsWith("@/components/")) {
+    return `[core-purity-c1] Forbidden UI/component alias import "${spec}" in core module ${relPosix}:${line}.`
+  }
+  if (CORE_FORBIDDEN_ROOT_BARRELS.has(spec)) {
+    return `[core-purity-c1] Forbidden root barrel import "${spec}" in core module ${relPosix}:${line}.`
+  }
+  if (spec.startsWith("@base-ui/react/") && !isTypeOnly) {
+    return `[core-purity-c1] Forbidden runtime "@base-ui/react/*" import "${spec}" in core module ${relPosix}:${line} — use "import type" only.`
+  }
+  return null
+}
+
+function hasForbiddenTailwindString(text) {
+  if (CORE_TAILWIND_VARIANT_RE.test(text)) {
+    return true
+  }
+  if (CORE_TAILWIND_SINGLE_TOKEN_RE.test(text)) {
+    return true
+  }
+  const trimmed = text.trim()
+  if (trimmed.length === 0) {
+    return false
+  }
+  if (CORE_TAILWIND_EXACT_UTILITY_RE.test(trimmed)) {
+    return true
+  }
+  return text.includes(" ") && CORE_TAILWIND_MULTI_UTILITY_RE.test(text)
+}
+
+function isStitchTokenName(name) {
+  return name === "--spacing" || STITCH_FORBIDDEN_PREFIX_RE.test(name)
+}
+
+export function validateCoreTargetAgnosticPurity(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  const coreKind = getCoreModuleKind(relPosix)
+  if (coreKind === null) {
+    return []
+  }
+
+  const errors = []
+  if (
+    (coreKind === "lib" || coreKind === "hooks") &&
+    !relPosix.endsWith(".ts")
+  ) {
+    errors.push(
+      `[core-purity-c1] Core ${coreKind} module ${relPosix} must use a .ts extension (JSX/JS files are forbidden in style-agnostic core).`,
+    )
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const reportedStitchChunks = new Set()
+  const stringChunks = []
+
+  function visit(node) {
+    // Rule C1: Import/export/dynamic-import specifiers
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteralLike(node.moduleSpecifier)
+    ) {
+      const err = validateCoreSpecifier(
+        node.moduleSpecifier.text,
+        isTypeOnlyImportDeclaration(node),
+        node.moduleSpecifier,
+        sourceFile,
+        relPosix,
+      )
+      if (err !== null) {
+        errors.push(err)
+      }
+      return
+    }
+    if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteralLike(node.moduleSpecifier)
+    ) {
+      const err = validateCoreSpecifier(
+        node.moduleSpecifier.text,
+        isTypeOnlyExportDeclaration(node),
+        node.moduleSpecifier,
+        sourceFile,
+        relPosix,
+      )
+      if (err !== null) {
+        errors.push(err)
+      }
+      return
+    }
+    if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteralLike(node.argument.literal)
+    ) {
+      const err = validateCoreSpecifier(
+        node.argument.literal.text,
+        true,
+        node.argument.literal,
+        sourceFile,
+        relPosix,
+      )
+      if (err !== null) {
+        errors.push(err)
+      }
+      return
+    }
+
+    // Rule C1 (dynamic import) & Rule C3 (style.setProperty Stitch prefix check)
+    if (ts.isCallExpression(node)) {
+      if (
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments.length > 0 &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        const err = validateCoreSpecifier(
+          node.arguments[0].text,
+          false,
+          node.arguments[0],
+          sourceFile,
+          relPosix,
+        )
+        if (err !== null) {
+          errors.push(err)
+        }
+      } else if (
+        node.arguments.length >= 2 &&
+        isSetPropertyCallee(node.expression)
+      ) {
+        for (const { text, chunkNode } of resolveStaticStringNodes(
+          node.arguments[0],
+        )) {
+          const trimmed = text.trim()
+          if (isStitchTokenName(trimmed)) {
+            reportedStitchChunks.add(chunkNode)
+            const line = getLineNumber(sourceFile, node)
+            errors.push(
+              `[core-purity-c3] Forbidden Google Stitch @theme token declaration "${trimmed}" via setProperty() in core module ${relPosix}:${line}.`,
+            )
+          }
+        }
+      }
+    }
+
+    // Rule C2 (JSX in headless core providers): forbid intrinsic tags and className/style props
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tagName = node.tagName.getText(sourceFile)
+      if (/^[a-z]/.test(tagName)) {
+        const line = getLineNumber(sourceFile, node)
+        errors.push(
+          `[core-purity-c2] Forbidden intrinsic DOM/SVG JSX element <${tagName}> in headless core module ${relPosix}:${line}.`,
+        )
+      }
+      for (const attr of node.attributes.properties) {
+        if (ts.isJsxAttribute(attr)) {
+          const attrName = attr.name.getText(sourceFile)
+          if (attrName === "className" || attrName === "style") {
+            const line = getLineNumber(sourceFile, attr)
+            errors.push(
+              `[core-purity-c2] Forbidden JSX "${attrName}" attribute in headless core module ${relPosix}:${line}.`,
+            )
+          }
+        } else if (ts.isJsxSpreadAttribute(attr)) {
+          for (const spreadObj of collectSpreadObjects(attr.expression)) {
+            for (const prop of spreadObj.properties) {
+              const propName = ts.isShorthandPropertyAssignment(prop)
+                ? prop.name.text
+                : ts.isPropertyAssignment(prop)
+                  ? resolveLexicalPropertyName(prop.name)
+                  : null
+              if (propName === "className" || propName === "style") {
+                const line = getLineNumber(sourceFile, attr)
+                errors.push(
+                  `[core-purity-c2] Forbidden spread JSX "${propName}" attribute in headless core module ${relPosix}:${line}.`,
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (isStringChunkNode(node)) {
+      stringChunks.push(node)
+    }
+
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+
+  for (const chunk of stringChunks) {
+    if (
+      isTypeOrModuleSpecifierContext(chunk) ||
+      isInsideDiagnosticMessage(chunk)
+    ) {
+      continue
+    }
+
+    const text = chunk.text
+    const line = getLineNumber(sourceFile, chunk)
+
+    // Rule C2: Tailwind utility strings
+    if (hasForbiddenTailwindString(text)) {
+      errors.push(
+        `[core-purity-c2] Forbidden Tailwind utility/variant string in core module ${relPosix}:${line} ("${text.slice(0, 80)}").`,
+      )
+    }
+
+    // Rule C3: Google Stitch @theme prefix literals/declarations (skipping chunks already reported via setProperty)
+    if (!reportedStitchChunks.has(chunk)) {
+      const trimmed = text.trim()
+      if (
+        STITCH_FORBIDDEN_PREFIX_RE.test(trimmed) ||
+        STITCH_FORBIDDEN_CSS_DECL_RE.test(text)
+      ) {
+        errors.push(
+          `[core-purity-c3] Forbidden Google Stitch @theme token prefix in core module ${relPosix}:${line} ("${trimmed.slice(0, 80)}").`,
+        )
+      }
+    }
+
+    // Rule C3: Bare var(--spacing) without fallback
+    BARE_SPACING_VAR_RE.lastIndex = 0
+    while (BARE_SPACING_VAR_RE.exec(text) !== null) {
+      errors.push(
+        `[core-purity-c3] Bare "var(--spacing)" without fallback in core module ${relPosix}:${line} — emit "var(--spacing, 0.25rem)" for plain-CSS Style Target compatibility.`,
+      )
+    }
+  }
+
+  return errors
+}

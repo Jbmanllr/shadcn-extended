@@ -1,6 +1,6 @@
 # shadcn-extended
 
-An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (97 registry items across Tiers 1–3: 30 public UI components, 7 public hooks, and 30 runnable demos).
+An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (98 registry items across Tiers 1–3: 30 public UI components, 7 public hooks, and 30 runnable demos).
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -19,7 +19,7 @@ pnpm install
 pnpm dev
 ```
 
-## Components (30 Public UI Components · 97 Registry Items)
+## Components (30 Public UI Components · 98 Registry Items)
 
 ### Tier 1 — Core Overlays & Shared Responsive Engine (21 items)
 
@@ -47,7 +47,7 @@ pnpm dev
 - [ResponsiveFacetedFilter](./docs/components/responsive-faceted-filter.mdx) (`responsive-faceted-filter`)
 - [ResponsiveFilters](./docs/components/responsive-filters.mdx) (`responsive-filters`)
 
-### Tier 3 — Specialized, Contextual, Navigation & Hybrid Touch Components (24 items)
+### Tier 3 — Specialized, Contextual, Navigation & Hybrid Touch Components (25 items)
 
 - [HybridTooltip & HybridActionTooltip](./docs/components/hybrid-tooltip.mdx) (`hybrid-tooltip`)
 - [ResponsiveAlertDialog](./docs/components/responsive-alert-dialog.mdx) (`responsive-alert-dialog`)

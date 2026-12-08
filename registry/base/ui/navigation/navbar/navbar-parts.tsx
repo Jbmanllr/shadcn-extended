@@ -26,6 +26,12 @@ import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
+  NAV_INDICATOR_ELEMENT_CLASS,
+  NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
+  NAV_INDICATOR_TRIGGER_RESET_CLASS,
+} from "@/components/ui/nav-indicator-classes"
+import {
   getNavbarOffsetTokenStyle,
   MINIMIZED_SLOT_HIDE_CLASSES,
   NavbarHideLabelInCollapsedRailContext,
@@ -58,10 +64,6 @@ import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
-  NAV_INDICATOR_ELEMENT_CLASS,
-  NAV_INDICATOR_PSEUDO_CLASS,
-  NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
-  NAV_INDICATOR_TRIGGER_RESET_CLASS,
   useNavIndicator,
   type NavIndicatorActivePolicy,
   type NavIndicatorReason,

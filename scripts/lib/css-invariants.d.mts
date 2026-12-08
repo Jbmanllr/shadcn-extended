@@ -68,5 +68,7 @@ export declare function validateNonModalHasCssSync(
     readonly overlayPath?: string | undefined
     readonly dialogPath?: string | undefined
     readonly indexCssPath?: string | undefined
+    readonly parsedOverlaySource?: ts.SourceFile | undefined
+    readonly parsedDialogSource?: ts.SourceFile | undefined
   },
 ): string[]

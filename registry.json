@@ -489,7 +489,7 @@
         "hooks",
         "navigation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useNavIndicator`, `NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `IDLE_NAV_INDICATOR_STATE`, and public indicator types with zero npm or registry dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useNavIndicator`, `IDLE_NAV_INDICATOR_STATE`, `DEFAULT_NAV_INDICATOR_ITEM_SELECTOR`, `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`, and public indicator types with zero npm or registry dependencies.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -895,6 +895,30 @@
       }
     },
     {
+      "name": "nav-indicator-classes",
+      "type": "registry:ui",
+      "title": "Nav Indicator Classes",
+      "description": "Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling shared by Navbar and ResponsiveNavigationMenu.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/ui/navigation/nav-indicator-classes.ts",
+          "type": "registry:ui",
+          "target": "@ui/nav-indicator-classes.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal zero-dependency Tailwind v4 class constants (`NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_ELEMENT_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `NAV_INDICATOR_REST_ACTIVE_RESET_CLASS`) shared by `Navbar` and `ResponsiveNavigationMenu`.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
       "name": "navbar",
       "type": "registry:ui",
       "title": "Navbar",
@@ -915,6 +939,7 @@
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/use-scroll-state",
         "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+        "Jbmanllr/shadcn-extended/nav-indicator-classes",
         "Jbmanllr/shadcn-extended/use-nav-indicator",
         "Jbmanllr/shadcn-extended/use-virtual-keyboard",
         "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
@@ -944,11 +969,6 @@
           "target": "@lib/bar-axis-engine.ts"
         },
         {
-          "path": "registry/base/lib/navigation/bar-backdrop.ts",
-          "type": "registry:lib",
-          "target": "@lib/bar-backdrop.ts"
-        },
-        {
           "path": "registry/base/lib/navigation/bar-hiding.ts",
           "type": "registry:lib",
           "target": "@lib/bar-hiding.ts"
@@ -976,22 +996,27 @@
           "type": "registry:hook"
         },
         {
-          "path": "registry/base/ui/navigation/navbar-core.tsx",
+          "path": "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
+          "type": "registry:ui",
+          "target": "@ui/navbar-backdrop.ts"
+        },
+        {
+          "path": "registry/base/ui/navigation/navbar/navbar-core.tsx",
           "type": "registry:ui",
           "target": "@ui/navbar-core.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/navbar-content.tsx",
+          "path": "registry/base/ui/navigation/navbar/navbar-content.tsx",
           "type": "registry:ui",
           "target": "@ui/navbar-content.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/navbar-parts.tsx",
+          "path": "registry/base/ui/navigation/navbar/navbar-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/navbar-parts.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/navbar.tsx",
+          "path": "registry/base/ui/navigation/navbar/navbar.tsx",
           "type": "registry:ui",
           "target": "@ui/navbar.tsx"
         }
@@ -1895,6 +1920,7 @@
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+        "Jbmanllr/shadcn-extended/nav-indicator-classes",
         "Jbmanllr/shadcn-extended/use-nav-indicator"
       ],
       "files": [

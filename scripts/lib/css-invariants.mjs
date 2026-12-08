@@ -86,7 +86,8 @@ const PICKER_INSET_VALUE_RE =
 const PICKER_FRAME_GROUP_PB_RE = /\/picker-frame:pb-(?:\[|\()/
 
 const ADR_0012_BAR_INDICATOR_MANIFESTS = [
-  "registry/base/ui/navigation/navbar.manifest.json",
+  "registry/base/ui/navigation/navbar/navbar.manifest.json",
+  "registry/base/ui/navigation/nav-indicator-classes.manifest.json",
   "registry/base/hooks/use-nav-indicator.manifest.json",
 ]
 
@@ -1096,6 +1097,8 @@ export function validateNonModalHasCssSync(
     overlayPath = "registry/base/ui/foundation/responsive-overlay.tsx",
     dialogPath = "registry/base/ui/overlays/responsive-dialog.tsx",
     indexCssPath = "src/index.css",
+    parsedOverlaySource,
+    parsedDialogSource,
   } = {},
 ) {
   const errors = []
@@ -1154,11 +1157,11 @@ export function validateNonModalHasCssSync(
     }
   }
 
-  for (const [source, relPath, stockName] of [
-    [overlaySource, overlayPath, "SheetContent"],
-    [dialogSource, dialogPath, "DialogContent"],
+  for (const [source, relPath, stockName, preParsed] of [
+    [overlaySource, overlayPath, "SheetContent", parsedOverlaySource],
+    [dialogSource, dialogPath, "DialogContent", parsedDialogSource],
   ]) {
-    const sf = parseWithParents(source, toPosixPath(relPath))
+    const sf = preParsed ?? parseWithParents(source, toPosixPath(relPath))
     for (const v of findRawDialogJsxViolations(sf)) {
       errors.push(
         `[non-modal-has-css-sync] ${relPath}:${v.line} must not render raw @base-ui/react/dialog ${v.part} (<${v.tagText}>) — delegate to unmodified stock ${stockName} with data-non-modal (ADR-0015).`,

@@ -7,6 +7,7 @@ import {
   FORBIDDEN_PACKAGES,
   isPackageMatch,
   normalizeRegistryDependencyName,
+  toPosixPath,
 } from "./registry-scan.mjs"
 
 export const ICON_LIBRARY_PACKAGES = [
@@ -770,6 +771,11 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "nav-indicator-classes": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
+  },
   "use-virtual-keyboard": {
     allowedTransitiveRegistryDeps: ["dom-utils"],
     forbidAllNonReactPackages: true,
@@ -841,6 +847,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "use-scroll-state",
       "bar-retraction-lock-context",
       "use-nav-indicator",
+      "nav-indicator-classes",
     ],
   },
   "responsive-inspector": {
@@ -873,7 +880,13 @@ export const ALL_CAPABILITY_ISOLATION_RULES = {
   ...TIER3_CAPABILITY_ISOLATION_RULES,
 }
 
-function collectItemSourceSpecifiers(item, rootDir, specifierCache) {
+function collectItemSourceSpecifiers(
+  item,
+  rootDir,
+  specifierCache,
+  parsedSourceByRelPath,
+  specifiersByRelPath,
+) {
   if (specifierCache?.has(item)) {
     return specifierCache.get(item)
   }
@@ -888,12 +901,29 @@ function collectItemSourceSpecifiers(item, rootDir, specifierCache) {
       }
       continue
     }
-    if (rootDir && typeof file.path === "string") {
-      const fullPath = path.join(rootDir, file.path)
-      if (fs.existsSync(fullPath)) {
-        const content = fs.readFileSync(fullPath, "utf8")
-        for (const spec of extractImportSpecifiers(content, file.path)) {
+    if (typeof file.path === "string") {
+      const filePosix = toPosixPath(file.path)
+      const cachedSpecifiers = specifiersByRelPath?.get(filePosix)
+      if (cachedSpecifiers !== undefined) {
+        for (const spec of cachedSpecifiers) {
           specifiers.add(spec)
+        }
+        continue
+      }
+      const parsedSource = parsedSourceByRelPath?.get(filePosix)
+      if (parsedSource !== undefined) {
+        for (const spec of extractImportSpecifiers(parsedSource, file.path)) {
+          specifiers.add(spec)
+        }
+        continue
+      }
+      if (rootDir) {
+        const fullPath = path.join(rootDir, file.path)
+        if (fs.existsSync(fullPath)) {
+          const content = fs.readFileSync(fullPath, "utf8")
+          for (const spec of extractImportSpecifiers(content, file.path)) {
+            specifiers.add(spec)
+          }
         }
       }
     }
@@ -907,6 +937,8 @@ function resolveTransitiveRegistryGraphInternal(
   itemsByName,
   rootDir,
   specifierCache,
+  parsedSourceByRelPath,
+  specifiersByRelPath,
 ) {
   const rootItem = itemsByName.get(itemName)
   const visitedInternal = new Set()
@@ -947,6 +979,8 @@ function resolveTransitiveRegistryGraphInternal(
       currentItem,
       rootDir,
       specifierCache,
+      parsedSourceByRelPath,
+      specifiersByRelPath,
     )) {
       if (isRoot) {
         directDependencies.add(spec)
@@ -999,6 +1033,8 @@ export function validateCapabilityIsolation(
     rootDir,
     rules = ALL_CAPABILITY_ISOLATION_RULES,
     strictRuleKeys = false,
+    parsedSourceByRelPath,
+    specifiersByRelPath,
   } = {},
 ) {
   const itemsByName = toItemsMap(itemsOrMap)
@@ -1020,6 +1056,8 @@ export function validateCapabilityIsolation(
       itemsByName,
       rootDir,
       specifierCache,
+      parsedSourceByRelPath,
+      specifiersByRelPath,
     )
 
     if (rule.forbidAllRegistryDeps) {
