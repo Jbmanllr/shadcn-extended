@@ -642,7 +642,7 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
         footer: (
           <div className="flex flex-col gap-2">
             <div className="hidden flex-col gap-1.5 border-t border-sidebar-border/80 pt-3 md:flex">
-              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              <span className="text-[11px] font-medium tracking-wide text-sidebar-foreground/75 uppercase">
                 Sidebar Layout
               </span>
               <SidebarVariantSwitcher mode="segmented" />

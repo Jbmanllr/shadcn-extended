@@ -8,6 +8,7 @@ import {
   assertRootCssTokens,
   createMonitoredPage,
   getE2eBaseUrl,
+  runAxeAudit,
 } from "./e2e-helpers"
 
 let browser: Browser
@@ -142,6 +143,9 @@ describe("Live react-router dev regression suite", () => {
           .toEqual({ html: variant, layout: variant, stored: variant })
         await assertDocsLayoutGeometry(page, {
           desktop: true,
+          label: `dev desktop /docs/components/responsive-dialog (${variant})`,
+        })
+        await runAxeAudit(page, {
           label: `dev desktop /docs/components/responsive-dialog (${variant})`,
         })
       }

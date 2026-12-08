@@ -217,7 +217,7 @@ export function SidebarVariantSwitcher({
               "inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
               isActive
                 ? "bg-background text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
+                : "text-sidebar-foreground/80 hover:text-sidebar-foreground",
             )}
           >
             <SidebarVariantGlyph variant={variant} className="size-3" />

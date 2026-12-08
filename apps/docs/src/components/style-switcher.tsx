@@ -86,7 +86,7 @@ export function StyleSwitcher({ className }: StyleSwitcherProps) {
                 "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
                 isActive
                   ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
+                  : "text-foreground/75 hover:text-foreground",
               )}
             >
               <StyleCornerSwatch preset={preset} active={isActive} />
