@@ -1,6 +1,8 @@
 import fs from "node:fs"
+import { createRequire } from "node:module"
 import os from "node:os"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import vm from "node:vm"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -227,13 +229,13 @@ function createMockDom(pathname = "/") {
 }
 
 describe("offline style sync and manifest guard", () => {
-  it("verifies pinned shadcn version, 33-filename parity, SHA-256 checksums, and CSS/TSX invariants offline", () => {
+  it("verifies pinned shadcn version, 63-filename parity, SHA-256 checksums, and CSS/TSX invariants offline", () => {
     const result = verifySyncedStyles({ rootDir: ROOT_DIR, docsDir: DOCS_DIR })
     expect(result.ok).toBe(true)
     expect(result.errors).toEqual([])
-    expect(result.primitivesCount).toBe(33)
+    expect(result.primitivesCount).toBe(63)
     expect(result.stylesCount).toBe(SUPPORTED_STYLES.length)
-    expect(result.checkedFiles).toBe(38)
+    expect(result.checkedFiles).toBe(63 + SUPPORTED_STYLES.length)
   })
 
   it("detects checksum drift and filename parity mismatch offline", () => {
@@ -431,6 +433,10 @@ describe("offline style sync and manifest guard", () => {
       return referenced
     }
 
+    // Base UI Positioner sets runtime CSS variables inline on positioned popups
+    // (such as `--available-height` consumed by stock `.cn-combobox-list`).
+    const BASE_UI_RUNTIME_POSITIONER_VARS = new Set(["--available-height"])
+
     const appDeclared = collectDeclaredVars(appCss)
     for (const styleName of SUPPORTED_STYLES) {
       const cssPath = path.join(
@@ -443,6 +449,7 @@ describe("offline style sync and manifest guard", () => {
       const available = new Set([
         ...appDeclared,
         ...collectDeclaredVars(styleCss),
+        ...BASE_UI_RUNTIME_POSITIONER_VARS,
       ])
       const undeclared = [...collectUnfallbackVars(styleCss)]
         .filter((name) => !available.has(name))
@@ -452,6 +459,87 @@ describe("offline style sync and manifest guard", () => {
         `style-${styleName}.css references undeclared unfallback custom properties`,
       ).toEqual([])
     }
+  })
+
+  it("scans src/lib/highlighter.tsx in app.css for Shiki color utilities, WCAG AA code-block contrast, and Sonner portal scoping", async () => {
+    interface TailwindCompileResult {
+      sources: ReadonlyArray<{
+        base: string
+        pattern: string
+        negated: boolean
+      }>
+      build(candidates: readonly string[]): string
+    }
+    interface TailwindNodeApi {
+      compile(
+        css: string,
+        opts: {
+          from: string
+          base: string
+          onDependency: (path: string) => void
+        },
+      ): Promise<TailwindCompileResult>
+    }
+    interface TailwindOxideApi {
+      Scanner: new (opts: {
+        sources: ReadonlyArray<{
+          base: string
+          pattern: string
+          negated: boolean
+        }>
+      }) => { scan(): string[] }
+    }
+
+    const reqFromDocs = createRequire(path.join(DOCS_DIR, "package.json"))
+    const reqFromTwVite = createRequire(
+      reqFromDocs.resolve("@tailwindcss/vite"),
+    )
+    const twNode: TailwindNodeApi = await import(
+      pathToFileURL(reqFromTwVite.resolve("@tailwindcss/node")).href
+    )
+    const twOxide: TailwindOxideApi = await import(
+      pathToFileURL(reqFromTwVite.resolve("@tailwindcss/oxide")).href
+    )
+
+    const appCssPath = path.join(DOCS_DIR, "src", "app.css")
+    const compiled = await twNode.compile(fs.readFileSync(appCssPath, "utf8"), {
+      from: appCssPath,
+      base: path.dirname(appCssPath),
+      onDependency() {},
+    })
+
+    const scanner = new twOxide.Scanner({ sources: compiled.sources })
+    const candidates = scanner.scan()
+
+    expect(candidates).toContain("text-(--shiki-light)")
+    expect(candidates).toContain("dark:text-(--shiki-dark)")
+
+    const css = compiled.build(candidates)
+    expect(css).toMatch(
+      /\.text-\\\(--shiki-light\\\)\s*\{[^}]*color:\s*var\(--shiki-light\)/,
+    )
+    expect(css).toMatch(
+      /\.dark\\:text-\\\(--shiki-dark\\\):is\(\.dark \*\)\s*\{[^}]*color:\s*var\(--shiki-dark\)/,
+    )
+
+    // WCAG AA contrast overrides apply to stock <CodeBlockContent> in both light and dark modes.
+    expect(css).toMatch(
+      /html:not\(\.dark\)\s+\[data-slot="code-block-content"\]\s+code\s+span\[style\*="#6A737D"\s+i\][\s\S]*?--shiki-light:\s*#57606a;\s*color:\s*#57606a;/,
+    )
+    expect(css).toMatch(
+      /html:not\(\.dark\)\s+\[data-slot="code-block-content"\]\s+code\s+span\[style\*="#E36209"\s+i\][\s\S]*?--shiki-light:\s*#b34700;\s*color:\s*#b34700;/,
+    )
+    expect(css).toMatch(
+      /html:not\(\.dark\)\s+\[data-slot="code-block-content"\]\s+code\s+span\[style\*="#22863A"\s+i\][\s\S]*?--shiki-light:\s*#1a7f37;\s*color:\s*#1a7f37;/,
+    )
+    expect(css).toMatch(
+      /html\.dark\s+\[data-slot="code-block-content"\]\s+code\s+span\[style\*="#6A737D"\s+i\][\s\S]*?--shiki-dark:\s*#8b949e;\s*color:\s*#8b949e;/,
+    )
+
+    // Sonner toaster portals inherit active style typography and radius tokens.
+    expect(css).toMatch(
+      /\[data-sonner-toaster\][^{]*\{[^}]*--docs-active-font-sans:\s*var\(\s*--docs-style-font-sans[^}]*--radius:\s*var\(\s*--docs-style-radius[^}]*font-family:\s*var\(--docs-active-font-sans\)/,
+    )
   })
 })
 

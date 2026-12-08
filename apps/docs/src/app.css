@@ -6,6 +6,7 @@
 @import "./styles/style-nova.css";
 @import "./styles/simulated-input.css";
 @source "../../../registry/base";
+@source "../../../src/lib";
 
 :root {
   --spacing: 0.25rem;
@@ -142,7 +143,9 @@ html.style-mira {
 [data-slot="select-content"],
 [data-slot="navigation-menu-content"],
 [data-slot="combobox-content"],
-[data-slot="autocomplete-content"] {
+[data-slot="autocomplete-content"],
+[data-slot="toast-viewport"],
+[data-sonner-toaster] {
   --docs-active-font-sans: var(
     --docs-style-font-sans,
     "Geist Variable",
@@ -333,19 +336,23 @@ html[data-docs-scope="root"] {
 }
 
 /* Keep light/dark Shiki tokens (>= 4.5:1) accessible on muted and card codeblock surfaces */
-html:not(.dark) .shiki code span[style*="#6A737D" i] {
+html:not(.dark) .shiki code span[style*="#6A737D" i],
+html:not(.dark) [data-slot="code-block-content"] code span[style*="#6A737D" i] {
   --shiki-light: #57606a;
   color: #57606a;
 }
-html:not(.dark) .shiki code span[style*="#E36209" i] {
+html:not(.dark) .shiki code span[style*="#E36209" i],
+html:not(.dark) [data-slot="code-block-content"] code span[style*="#E36209" i] {
   --shiki-light: #b34700;
   color: #b34700;
 }
-html:not(.dark) .shiki code span[style*="#22863A" i] {
+html:not(.dark) .shiki code span[style*="#22863A" i],
+html:not(.dark) [data-slot="code-block-content"] code span[style*="#22863A" i] {
   --shiki-light: #1a7f37;
   color: #1a7f37;
 }
-html.dark .shiki code span[style*="#6A737D" i] {
+html.dark .shiki code span[style*="#6A737D" i],
+html.dark [data-slot="code-block-content"] code span[style*="#6A737D" i] {
   --shiki-dark: #8b949e;
   color: #8b949e;
 }
