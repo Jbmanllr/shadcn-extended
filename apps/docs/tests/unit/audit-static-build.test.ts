@@ -194,6 +194,8 @@ function createValidStaticClientFixture(
   const png = buildMinimalValidPng()
   write("og/index.png", png)
   write("og/components.png", png)
+  write("og/families.png", png)
+  write("og/families/overlays.png", png)
   write("og/docs.png", png)
   write("og/docs/components/responsive-dialog.png", png)
   write("og/playgrounds.png", png)
@@ -216,6 +218,26 @@ function createValidStaticClientFixture(
       robots: robotsContent,
       canonical: `${siteUrl}/components`,
       ogImage: `${siteUrl}/og/components.png`,
+      jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+    }),
+  )
+  write(
+    "families/index.html",
+    buildHtmlDocument({
+      title: "Component Families",
+      robots: robotsContent,
+      canonical: `${siteUrl}/families`,
+      ogImage: `${siteUrl}/og/families.png`,
+      jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+    }),
+  )
+  write(
+    "families/overlays/index.html",
+    buildHtmlDocument({
+      title: "Overlays — Component Families",
+      robots: robotsContent,
+      canonical: `${siteUrl}/families/overlays`,
+      ogImage: `${siteUrl}/og/families/overlays.png`,
       jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
     }),
   )
@@ -280,6 +302,8 @@ function createValidStaticClientFixture(
   const sitemapUrls = [
     `${siteUrl}/`,
     `${siteUrl}/components`,
+    `${siteUrl}/families`,
+    `${siteUrl}/families/overlays`,
     `${siteUrl}/docs`,
     `${siteUrl}/docs/components/responsive-dialog`,
     `${siteUrl}/playgrounds`,
@@ -308,8 +332,61 @@ describe("audit-static-build", () => {
 
     expect(result.errors).toEqual([])
     expect(result.ok).toBe(true)
-    expect(result.stats.ogCount).toBe(6)
-    expect(result.stats.sitemapUrls).toBe(6)
+    expect(result.stats.ogCount).toBe(8)
+    expect(result.stats.sitemapUrls).toBe(8)
+  })
+
+  it("enforces CollectionPage + BreadcrumbList JSON-LD and zero .data sidecars for /families and /families/*", () => {
+    const clientDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(clientDir, "families", "index.html"),
+      buildHtmlDocument({
+        title: "Component Families",
+        robots: "index, follow",
+        canonical: "https://shadcn-extended.dev/families",
+        ogImage: "https://shadcn-extended.dev/og/families.png",
+        jsonLdTypes: ["WebSite"],
+      }),
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "families", "overlays", "index.html"),
+      buildHtmlDocument({
+        title: "Overlays",
+        robots: "index, follow",
+        canonical: "https://shadcn-extended.dev/families/overlays",
+        ogImage: "https://shadcn-extended.dev/og/families/overlays.png",
+        jsonLdTypes: ["CollectionPage"],
+      }),
+    )
+    fs.writeFileSync(path.join(clientDir, "families.data"), "unexpected")
+    fs.writeFileSync(
+      path.join(clientDir, "families", "overlays.data"),
+      "unexpected",
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://shadcn-extended.dev",
+      },
+    })
+
+    expect(result.ok).toBe(false)
+    expect(
+      result.errors.some(
+        (e) => e.includes("/families") && e.includes("CollectionPage"),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) => e.includes("/families/overlays") && e.includes("BreadcrumbList"),
+      ),
+    ).toBe(true)
+    expect(result.errors.some((e) => e.includes("families.data"))).toBe(true)
+    expect(
+      result.errors.some((e) => e.includes("families/overlays.data")),
+    ).toBe(true)
   })
 
   it("rejects .md.data / .png.data sidecars, leftover 404/ dir, and __spa-fallback.html", () => {

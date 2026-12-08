@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin } from "vite"
 
 import { CATALOG_COMPONENTS } from "../.generated/catalog.ts"
+import { FAMILY_ORDER } from "../families/taxonomy.ts"
 import {
   getDefaultOgGenerator,
   type OgGenerator,
@@ -21,7 +22,10 @@ export interface DevSeoMiddlewareOptions {
 }
 
 function defaultDevRoutes(): readonly string[] {
-  const routes = new Set<string>(["/", "/docs", "/components"])
+  const routes = new Set<string>(["/", "/docs", "/components", "/families"])
+  for (const family of FAMILY_ORDER) {
+    routes.add(`/families/${family}`)
+  }
   for (const component of CATALOG_COMPONENTS) {
     routes.add(`/docs/components/${component.name}`)
     if (component.playground) {

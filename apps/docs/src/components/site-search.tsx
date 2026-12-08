@@ -7,6 +7,7 @@ import {
   FileTextIcon,
   HashIcon,
   LayersIcon,
+  LayoutGridIcon,
   SearchIcon,
   SparklesIcon,
 } from "lucide-react"
@@ -42,6 +43,8 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
+import { FAMILY_ORDER } from "../families/taxonomy"
+import { UNIFIED_COUNTS } from "../families/unified-catalog"
 
 const SEARCH_RESPONSIVE_MAP = {
   base: "drawer",
@@ -58,7 +61,7 @@ export interface SearchDestinationItem {
   readonly title: string
   readonly subtitle: string
   readonly url: string
-  readonly kind: "home" | "components" | "docs" | "playgrounds"
+  readonly kind: "home" | "components" | "families" | "docs" | "playgrounds"
 }
 
 export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
@@ -75,6 +78,13 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
     subtitle: "30 Base UI adaptive & standalone components",
     url: "/components",
     kind: "components",
+  },
+  {
+    id: "dest-families",
+    title: "Families",
+    subtitle: `${FAMILY_ORDER.length} unified families covering all ${UNIFIED_COUNTS.total} extended & stock Base UI components`,
+    url: "/families",
+    kind: "families",
   },
   {
     id: "dest-docs",
@@ -247,6 +257,8 @@ function getDestinationIcon(kind: SearchDestinationItem["kind"]) {
       return SparklesIcon
     case "components":
       return LayersIcon
+    case "families":
+      return LayoutGridIcon
     case "docs":
       return BookOpenIcon
     case "playgrounds":

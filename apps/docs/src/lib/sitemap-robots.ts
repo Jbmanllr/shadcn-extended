@@ -132,6 +132,24 @@ export function routeToCandidateSourcePaths(
   if (normalized === "/components") {
     return ["apps/docs/src/routes/components.tsx"]
   }
+  if (normalized === "/families") {
+    return [
+      "apps/docs/src/routes/families.index.tsx",
+      "apps/docs/src/families/taxonomy.ts",
+    ]
+  }
+  if (normalized.startsWith("/families/")) {
+    const slug = normalized.slice("/families/".length)
+    const familyPagePath =
+      slug === "ai"
+        ? "apps/docs/src/families/pages/ai/index.tsx"
+        : `apps/docs/src/families/pages/${slug}.tsx`
+    return [
+      familyPagePath,
+      "apps/docs/src/routes/families.$family.tsx",
+      "apps/docs/src/families/taxonomy.ts",
+    ]
+  }
   if (normalized.startsWith("/components/")) {
     const slug = normalized.slice("/components/".length)
     return [

@@ -1,36 +1,23 @@
 import {
+  formatDlxCommand,
+  getStockCliCommand,
+  PACKAGE_MANAGERS,
+  type PackageManager,
+} from "../families/stock-catalog.ts"
+import type { UnifiedCatalogItem } from "../families/unified-catalog.ts"
+import {
   SITE_CONFIG,
   type RegistryCliAddressing,
   type SiteConfig,
 } from "./site-config.ts"
 import { normalizeOrigin } from "./site-config-core.mjs"
 
-export type PackageManager = "pnpm" | "npm" | "yarn" | "bun"
-
-export const PACKAGE_MANAGERS: readonly PackageManager[] = [
-  "pnpm",
-  "npm",
-  "yarn",
-  "bun",
-] as const
+export { PACKAGE_MANAGERS, type PackageManager }
 
 export interface CliCommandOptions {
   readonly registryOrigin?: string | undefined
   readonly addressing?: RegistryCliAddressing | undefined
   readonly namespacePrefix?: string | undefined
-}
-
-function formatDlxCommand(pm: PackageManager, args: string): string {
-  switch (pm) {
-    case "pnpm":
-      return `pnpm dlx ${args}`
-    case "npm":
-      return `npx ${args}`
-    case "yarn":
-      return `yarn dlx ${args}`
-    case "bun":
-      return `bunx --bun ${args}`
-  }
 }
 
 export function formatRegistryTarget(
@@ -69,6 +56,27 @@ export function formatRegistryAddCommand(
 ): string {
   const target = formatRegistryTarget(item, options, config)
   return formatDlxCommand(pm, `shadcn@latest add ${target}`)
+}
+
+export function formatStockAddCommand(
+  item: string,
+  pm: PackageManager = "pnpm",
+): string {
+  return getStockCliCommand(item, pm)
+}
+
+export function formatUnifiedAddCommand(
+  item: UnifiedCatalogItem,
+  pm: PackageManager = "pnpm",
+  options: CliCommandOptions = {},
+  config: SiteConfig = SITE_CONFIG,
+): string {
+  switch (item.source) {
+    case "extended":
+      return formatRegistryAddCommand(item.name, pm, options, config)
+    case "stock":
+      return getStockCliCommand(item.name, pm)
+  }
 }
 
 export function formatPackageInstallCommand(

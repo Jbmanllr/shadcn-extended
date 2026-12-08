@@ -19,6 +19,10 @@ import {
 } from "../.generated/catalog"
 import { ComponentCard } from "../components/component-card"
 import { ShowcaseShell } from "../components/showcase-shell"
+import {
+  EXTENDED_CATEGORY_LABELS,
+  EXTENDED_CATEGORY_ORDER,
+} from "../families/taxonomy"
 import { useBookmarks } from "../lib/bookmarks"
 import { buildPageMeta } from "../lib/seo"
 import {
@@ -54,20 +58,6 @@ export interface CategoryPillMeta {
   readonly count: number
 }
 
-const CATEGORY_ORDER: readonly PrimaryCategory[] = [
-  "overlays",
-  "menus",
-  "navigation",
-  "pickers",
-]
-
-const CATEGORY_LABELS: Readonly<Record<PrimaryCategory, string>> = {
-  overlays: "Overlays",
-  menus: "Menus",
-  navigation: "Navigation",
-  pickers: "Pickers",
-}
-
 export function getCategoryCounts(
   components: readonly CatalogComponentEntry[] = CATALOG_COMPONENTS,
 ): Readonly<Record<PrimaryCategory, number>> & { readonly all: number } {
@@ -92,9 +82,9 @@ export function buildCategoryPills(
   const counts = getCategoryCounts(components)
   return [
     { id: "all", label: "All", count: counts.all },
-    ...CATEGORY_ORDER.map((category) => ({
+    ...EXTENDED_CATEGORY_ORDER.map((category) => ({
       id: category,
-      label: CATEGORY_LABELS[category],
+      label: EXTENDED_CATEGORY_LABELS[category],
       count: counts[category],
     })),
   ]
@@ -159,7 +149,7 @@ export function sortCatalogComponents(
   components: readonly CatalogComponentEntry[],
 ): readonly CatalogComponentEntry[] {
   const rank = new Map<PrimaryCategory, number>(
-    CATEGORY_ORDER.map((cat, idx) => [cat, idx]),
+    EXTENDED_CATEGORY_ORDER.map((cat, idx) => [cat, idx]),
   )
   return [...components].sort((a, b) => {
     const catDiff =

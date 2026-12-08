@@ -9,6 +9,12 @@ import {
   type ComponentDocStatus,
   type PrimaryCategory,
 } from "../.generated/catalog"
+import {
+  EXTENDED_CATEGORY_LABELS,
+  EXTENDED_CATEGORY_ORDER,
+  FAMILY_META,
+  FAMILY_ORDER,
+} from "../families/taxonomy"
 
 export interface DocsFrontmatter extends PageData {
   readonly title: string
@@ -131,20 +137,6 @@ const GUIDE_ORDER = [
 ] as const
 
 const TIME_PACKAGE_ORDER = ["index", "grid", "range", "format", "dst"] as const
-
-const CATEGORY_ORDER: readonly PrimaryCategory[] = [
-  "overlays",
-  "menus",
-  "navigation",
-  "pickers",
-]
-
-const CATEGORY_LABELS: Readonly<Record<PrimaryCategory, string>> = {
-  overlays: "Overlays",
-  menus: "Menus",
-  navigation: "Navigation",
-  pickers: "Pickers",
-}
 
 function collectPageItems(
   nodes: readonly PageTree.Node[],
@@ -301,14 +293,33 @@ export function buildOrderedDocsPageTree(
     children: packageChildren,
   })
 
+  orderedChildren.push({
+    $id: "section-families",
+    type: "folder",
+    name: "Families",
+    defaultOpen: true,
+    index: {
+      $id: "families-overview",
+      type: "page",
+      name: "Families",
+      url: "/families",
+    },
+    children: FAMILY_ORDER.map((slug) => ({
+      $id: `family-${slug}`,
+      type: "page",
+      name: FAMILY_META[slug].label,
+      url: `/families/${slug}`,
+    })),
+  })
+
   const catalogByCategory = new Map<PrimaryCategory, CatalogComponentEntry[]>(
-    CATEGORY_ORDER.map((category) => [category, []]),
+    EXTENDED_CATEGORY_ORDER.map((category) => [category, []]),
   )
   for (const entry of catalogComponents) {
     catalogByCategory.get(entry.primaryCategory)?.push(entry)
   }
 
-  for (const category of CATEGORY_ORDER) {
+  for (const category of EXTENDED_CATEGORY_ORDER) {
     const entries = [...(catalogByCategory.get(category) ?? [])].sort((a, b) =>
       a.title.localeCompare(b.title, "en"),
     )
@@ -323,7 +334,7 @@ export function buildOrderedDocsPageTree(
     orderedChildren.push({
       $id: `category-${category}`,
       type: "folder",
-      name: `${CATEGORY_LABELS[category]} ${entries.length}`,
+      name: `${EXTENDED_CATEGORY_LABELS[category]} ${entries.length}`,
       defaultOpen: true,
       children: categoryChildren,
     })

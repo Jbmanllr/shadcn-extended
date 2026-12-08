@@ -100,6 +100,7 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     expect(DEFAULT_SEARCH_DESTINATIONS.map((d) => d.url)).toEqual([
       "/",
       "/components",
+      "/families",
       "/docs",
       "/playgrounds",
     ])
@@ -151,6 +152,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
+    expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
     expect(html).toContain("https://github.com/Jbmanllr/shadcn-extended")

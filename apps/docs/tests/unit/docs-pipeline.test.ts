@@ -59,6 +59,7 @@ import {
   shouldKeepTypeProperty,
   wrapGeneratorWithDomFilter,
 } from "../../src/lib/filtered-type-table"
+import { FAMILY_ORDER } from "../../src/families/taxonomy"
 import { resolveSiteConfig } from "../../src/lib/site-config"
 import {
   buildOrderedDocsPageTree,
@@ -520,11 +521,23 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "Getting Started",
       "Guides",
       "Packages",
+      "Families",
       "Overlays 6",
       "Menus 3",
       "Navigation 6",
       "Pickers 15",
     ])
+
+    const familiesFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Families",
+    )
+    expect(familiesFolder?.index?.url).toBe("/families")
+    expect(
+      familiesFolder?.children.map((node) =>
+        node.type === "page" ? node.url : "",
+      ),
+    ).toEqual(FAMILY_ORDER.map((slug) => `/families/${slug}`))
 
     const guidesFolder = ordered.children.find(
       (node): node is PageTree.Folder =>
@@ -1235,6 +1248,8 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
       ),
     )
     expect(html).toContain('data-slot="docs-topbar"')
+    expect(html).toContain('href="/families"')
+    expect(html).toContain('href="/families/ai"')
     expect(html).toContain('data-sidebar-variant="sidebar"')
     expect(html).toContain('data-slot="sidebar-variant-select-trigger"')
     expect(html).toContain('data-sidebar-variant-option="sidebar"')

@@ -30,11 +30,13 @@ import {
 } from "@/components/ui/navbar"
 
 import { CATALOG_STATS } from "../.generated/catalog"
+import { FAMILY_ORDER } from "../families/taxonomy"
 import { SiteSearchTrigger } from "./site-search"
 import { StyleSwitcher } from "./style-switcher"
 import { ThemeToggle } from "./theme-toggle"
 
-export type ShowcaseNavRoute = "home" | "components" | "docs" | "playgrounds"
+export type ShowcaseNavRoute =
+  "home" | "components" | "families" | "docs" | "playgrounds"
 
 export const SHOWCASE_GITHUB_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
@@ -52,6 +54,12 @@ const SHOWCASE_NAV_ITEMS: readonly ShowcaseNavItem[] = [
     label: "Components",
     to: "/components",
     badgeCount: CATALOG_STATS.publicComponents,
+  },
+  {
+    id: "families",
+    label: "Families",
+    to: "/families",
+    badgeCount: FAMILY_ORDER.length,
   },
   { id: "docs", label: "Docs", to: "/docs" },
   { id: "playgrounds", label: "Playgrounds", to: "/playgrounds" },
@@ -136,10 +144,14 @@ export function ShowcaseShell({
                         <NavbarLink
                           active={isActive}
                           render={<Link to={item.to} />}
+                          className="px-2 lg:px-3"
                         >
                           <NavbarLabel>{item.label}</NavbarLabel>
                           {item.badgeCount !== undefined && (
-                            <NavbarBadge variant="secondary">
+                            <NavbarBadge
+                              variant="secondary"
+                              className="hidden lg:inline-flex"
+                            >
                               {item.badgeCount}
                             </NavbarBadge>
                           )}

@@ -9,12 +9,15 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { handleDevSeoRequest } from "../../src/build/dev-seo-middleware"
 import { emitSeoArtifacts } from "../../src/build/emit-seo-artifacts"
+import { FAMILY_META, FAMILY_ORDER } from "../../src/families/taxonomy"
+import { getFamilySummary } from "../../src/families/unified-catalog"
 
 import {
   buildRobotsTxt,
   buildSitemapXml,
   isPublicSitemapRoute,
   resolveGitLastmodMap,
+  routeToCandidateSourcePaths,
 } from "../../src/lib/sitemap-robots"
 import {
   createOgGenerator,
@@ -22,6 +25,7 @@ import {
   OG_MAX_BYTES_PER_IMAGE,
   OG_WIDTH,
   type OgCardSpec,
+  resolveOgSpecForPathname,
 } from "../../src/lib/og-image"
 import {
   buildBreadcrumbListJsonLd,
@@ -120,6 +124,47 @@ describe("seo helpers", () => {
     expect(ogImagePath("/playgrounds/navbar")).toBe(
       "/og/playgrounds/navbar.png",
     )
+    expect(ogImagePath("/families")).toBe("/og/families.png")
+    expect(ogImagePath("/families/ai")).toBe("/og/families/ai.png")
+  })
+
+  it("resolves OG card specs and sitemap source paths for /families and all 9 /families/<slug> routes", () => {
+    const indexSpec = resolveOgSpecForPathname("/families")
+    expect(indexSpec.pathname).toBe("/families")
+    expect(indexSpec.eyebrow).toBe("FAMILIES")
+    expect(indexSpec.title).toContain("Families")
+    expect(indexSpec.description).toContain("93")
+    expect(indexSpec.pills).toContain("9 Families")
+    expect(indexSpec.pills).toContain("30 Extended")
+    expect(indexSpec.pills).toContain("63 Stock")
+
+    for (const slug of FAMILY_ORDER) {
+      const summary = getFamilySummary(slug)
+      const spec = resolveOgSpecForPathname(`/families/${slug}`)
+      expect(spec.pathname).toBe(`/families/${slug}`)
+      expect(spec.eyebrow).toBe("FAMILY")
+      expect(spec.title).toBe(FAMILY_META[slug].label)
+      expect(spec.description).toBe(FAMILY_META[slug].description)
+      if (summary.extendedCount > 0) {
+        expect(spec.pills).toContain(`${summary.extendedCount} Extended`)
+      }
+      expect(spec.pills).toContain(`${summary.stockCount} Stock`)
+      expect(spec.pills).toContain(`${summary.total} Components`)
+    }
+
+    expect(routeToCandidateSourcePaths("/families")).toContain(
+      "apps/docs/src/routes/families.index.tsx",
+    )
+    expect(routeToCandidateSourcePaths("/families/overlays")).toEqual([
+      "apps/docs/src/families/pages/overlays.tsx",
+      "apps/docs/src/routes/families.$family.tsx",
+      "apps/docs/src/families/taxonomy.ts",
+    ])
+    expect(routeToCandidateSourcePaths("/families/ai")).toEqual([
+      "apps/docs/src/families/pages/ai/index.tsx",
+      "apps/docs/src/routes/families.$family.tsx",
+      "apps/docs/src/families/taxonomy.ts",
+    ])
   })
 
   it("strips markdown syntax cleanly into single-line plain text", () => {
@@ -798,9 +843,14 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     expect(sitemapRes.ended).toBe(true)
     expect(sitemapRes.statusCode).toBe(200)
     expect(sitemapRes.headers.get("content-type")).toContain("application/xml")
-    expect(sitemapRes.body?.toString("utf8")).toContain(
-      "<loc>http://localhost:5173/</loc>",
-    )
+    const sitemapBody = sitemapRes.body?.toString("utf8") ?? ""
+    expect(sitemapBody).toContain("<loc>http://localhost:5173/</loc>")
+    expect(sitemapBody).toContain("<loc>http://localhost:5173/families</loc>")
+    for (const slug of FAMILY_ORDER) {
+      expect(sitemapBody).toContain(
+        `<loc>http://localhost:5173/families/${slug}</loc>`,
+      )
+    }
 
     const ogRes = await invoke("/og/components/navbar.png")
     expect(ogRes.ended).toBe(true)
@@ -811,6 +861,17 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     expect(dims.signatureValid).toBe(true)
     expect(dims.width).toBe(OG_WIDTH)
     expect(dims.height).toBe(OG_HEIGHT)
+
+    for (const familyOgPath of ["/og/families.png", "/og/families/ai.png"]) {
+      const famOgRes = await invoke(familyOgPath)
+      expect(famOgRes.ended).toBe(true)
+      expect(famOgRes.statusCode).toBe(200)
+      expect(famOgRes.headers.get("content-type")).toBe("image/png")
+      const famDims = readPngDimensions(famOgRes.body ?? new Uint8Array())
+      expect(famDims.signatureValid).toBe(true)
+      expect(famDims.width).toBe(OG_WIDTH)
+      expect(famDims.height).toBe(OG_HEIGHT)
+    }
 
     const passThrough = await invoke("/docs/components/navbar")
     expect(passThrough.nextCalled).toBe(true)

@@ -43,7 +43,6 @@ import {
   CATALOG_STATS,
   type CatalogComponentEntry,
   type ComponentDocStatus,
-  type PrimaryCategory,
 } from "../.generated/catalog"
 import { AIHandoffMenu } from "../components/ai-handoff-menu"
 import { getMdxComponents, MdxPageContext } from "../components/mdx-components"
@@ -52,6 +51,11 @@ import { SidebarVariantSwitcher } from "../components/sidebar-variant-switcher"
 import { SiteSearchTrigger } from "../components/site-search"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
+import {
+  EXTENDED_CATEGORY_LABELS,
+  EXTENDED_CATEGORY_ORDER,
+  FAMILY_ORDER,
+} from "../families/taxonomy"
 import { getGitHubDocEditUrl, getMarkdownPath } from "../lib/ai-handoff"
 import { type BreadcrumbItem, buildPageMeta } from "../lib/seo"
 import { type DocsPageRecord, source } from "../lib/source"
@@ -68,19 +72,17 @@ const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
   standalone: "Standalone",
 }
 
-const CATEGORY_LABELS: Readonly<Record<PrimaryCategory, string>> = {
-  overlays: "Overlays",
-  menus: "Menus",
-  navigation: "Navigation",
-  pickers: "Pickers",
-}
-
 const DOCS_TOP_LINKS = [
   { label: "Showcase", to: "/" },
   {
     label: "Components",
     to: "/components",
     badge: CATALOG_STATS.publicComponents,
+  },
+  {
+    label: "Families",
+    to: "/families",
+    badge: FAMILY_ORDER.length,
   },
   { label: "Docs", to: "/docs", active: true },
   { label: "Playgrounds", to: "/playgrounds" },
@@ -184,7 +186,7 @@ function buildSectionBreadcrumbs(
     }
   } else if (section === "components") {
     articleSection = catalogEntry
-      ? CATEGORY_LABELS[catalogEntry.primaryCategory]
+      ? EXTENDED_CATEGORY_LABELS[catalogEntry.primaryCategory]
       : "Components"
     breadcrumbs.push({ name: "Components", pathname: "/components" })
   }
@@ -314,7 +316,7 @@ function DocsTopBar() {
       data-slot="docs-topbar"
       className="sticky top-0 z-40 col-span-full flex h-[52px] w-full items-center justify-between gap-3 border-b border-border bg-background/90 px-3 backdrop-blur-md sm:px-5"
     >
-      <div className="flex min-w-0 items-center gap-4">
+      <div className="flex min-w-0 items-center gap-2.5 lg:gap-4">
         <div className="flex items-center gap-2">
           <SidebarTrigger
             aria-label="Toggle documentation navigation"
@@ -337,7 +339,10 @@ function DocsTopBar() {
           </Link>
         </div>
 
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <nav
+          aria-label="Primary"
+          className="hidden items-center gap-0.5 md:flex lg:gap-1"
+        >
           {DOCS_TOP_LINKS.map((item) => {
             const isActive = "active" in item && item.active
             return (
@@ -346,7 +351,7 @@ function DocsTopBar() {
                 to={item.to}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 lg:px-2.5",
                   isActive
                     ? "bg-accent text-accent-foreground"
                     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -354,7 +359,7 @@ function DocsTopBar() {
               >
                 <span>{item.label}</span>
                 {"badge" in item && item.badge !== undefined && (
-                  <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-foreground/80">
+                  <span className="hidden rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-foreground/80 lg:inline-flex">
                     {item.badge}
                   </span>
                 )}
@@ -369,7 +374,7 @@ function DocsTopBar() {
         <StyleSwitcher className="hidden sm:inline-flex" />
         <SidebarVariantSwitcher
           mode="select"
-          className="hidden md:inline-flex"
+          className="hidden lg:inline-flex"
         />
         <ThemeToggle />
         <a
@@ -478,13 +483,6 @@ function ComponentMetadataBadges({
 }
 
 function DocsOverviewFallback() {
-  const categories: readonly PrimaryCategory[] = [
-    "overlays",
-    "menus",
-    "navigation",
-    "pickers",
-  ]
-
   return (
     <div className="not-prose mt-4 flex flex-col gap-8">
       <section className="grid gap-3 sm:grid-cols-2">
@@ -527,7 +525,7 @@ function DocsOverviewFallback() {
         </Link>
       </section>
 
-      {categories.map((category) => {
+      {EXTENDED_CATEGORY_ORDER.map((category) => {
         const items = CATALOG_COMPONENTS.filter(
           (item) => item.primaryCategory === category,
         ).sort((a, b) => a.title.localeCompare(b.title, "en"))
@@ -535,7 +533,7 @@ function DocsOverviewFallback() {
           <section key={category}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-base font-semibold tracking-tight text-foreground">
-                {CATEGORY_LABELS[category]}
+                {EXTENDED_CATEGORY_LABELS[category]}
               </h2>
               <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground/80">
                 {items.length}

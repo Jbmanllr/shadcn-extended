@@ -594,6 +594,18 @@ export function auditStaticBuild(options = {}) {
         errors.push("/components missing CollectionPage/BreadcrumbList JSON-LD")
       }
     } else if (
+      routePath === "/families" ||
+      routePath.startsWith("/families/")
+    ) {
+      if (
+        !jsonLdTypes.has("CollectionPage") ||
+        !jsonLdTypes.has("BreadcrumbList")
+      ) {
+        errors.push(
+          `Family route ${routePath} missing CollectionPage/BreadcrumbList JSON-LD`,
+        )
+      }
+    } else if (
       routePath === "/playgrounds" ||
       routePath.startsWith("/playgrounds/")
     ) {
