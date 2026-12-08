@@ -1,0 +1,590 @@
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import {
+  finalizeStatic404,
+  stampStatic404Html,
+} from "../../src/build/finalize-static-404"
+import {
+  formatPackageInstallCommand,
+  formatRegistryAddCommand,
+} from "../../src/lib/cli-command"
+import { resolveSiteConfig } from "../../src/lib/site-config"
+
+const tempDirs: string[] = []
+
+function makeTempDir(prefix = "docs-unit-"): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe("site-config and CLI addressing guards", () => {
+  it("defaults to development localhost URL addressing with zero-config /r suffix", () => {
+    const cfg = resolveSiteConfig({})
+    expect(cfg).toEqual({
+      siteEnv: "development",
+      siteUrl: "http://localhost:5173",
+      registryOrigin: "http://localhost:5173",
+      registryCliAddressing: "url",
+      registryDepPrefix: "http://localhost:5173/r",
+    })
+  })
+
+  it("strips trailing slashes and supports explicit namespace cutover", () => {
+    const urlCfg = resolveSiteConfig({
+      SITE_ENV: "production",
+      SITE_URL: "https://shadcn-extended.dev///",
+      REGISTRY_ORIGIN: "https://cdn.shadcn-extended.dev/",
+    })
+    expect(urlCfg).toEqual({
+      siteEnv: "production",
+      siteUrl: "https://shadcn-extended.dev",
+      registryOrigin: "https://cdn.shadcn-extended.dev",
+      registryCliAddressing: "url",
+      registryDepPrefix: "https://cdn.shadcn-extended.dev/r",
+    })
+
+    const nsCfg = resolveSiteConfig({
+      SITE_ENV: "production",
+      SITE_URL: "https://shadcn-extended.dev",
+      REGISTRY_CLI_ADDRESSING: "namespace",
+    })
+    expect(nsCfg.registryCliAddressing).toBe("namespace")
+    expect(nsCfg.registryDepPrefix).toBe("@shadcn-extended")
+  })
+
+  it("fails fast on pre-directory @shadcn-extended under url mode, missing/relative prefix, or invalid addressing", () => {
+    expect(() =>
+      resolveSiteConfig({
+        REGISTRY_CLI_ADDRESSING: "url",
+        REGISTRY_DEP_PREFIX: "@shadcn-extended",
+      }),
+    ).toThrow(/@namespace/i)
+
+    expect(() =>
+      resolveSiteConfig({
+        REGISTRY_DEP_PREFIX: "   ",
+      }),
+    ).toThrow(/empty/i)
+
+    expect(() =>
+      resolveSiteConfig({
+        REGISTRY_DEP_PREFIX: "./public/r",
+      }),
+    ).toThrow(/absolute/i)
+
+    expect(() =>
+      resolveSiteConfig({
+        REGISTRY_DEP_PREFIX: "../r",
+      }),
+    ).toThrow(/absolute/i)
+
+    expect(() =>
+      resolveSiteConfig({
+        REGISTRY_CLI_ADDRESSING: "namespace",
+        REGISTRY_DEP_PREFIX: "https://shadcn-extended.dev/r",
+      }),
+    ).toThrow(/@/)
+
+    expect(() =>
+      resolveSiteConfig({
+        REGISTRY_CLI_ADDRESSING: "github",
+      }),
+    ).toThrow(/Invalid REGISTRY_CLI_ADDRESSING/)
+  })
+
+  it("formats CLI add and package install commands across all 4 package managers", () => {
+    const urlCfg = resolveSiteConfig({
+      SITE_URL: "https://docs.example.com",
+    })
+    expect(
+      formatRegistryAddCommand("responsive-dialog", "pnpm", {}, urlCfg),
+    ).toBe(
+      "pnpm dlx shadcn@latest add https://docs.example.com/r/responsive-dialog.json",
+    )
+    expect(
+      formatRegistryAddCommand("responsive-dialog", "npm", {}, urlCfg),
+    ).toBe(
+      "npx shadcn@latest add https://docs.example.com/r/responsive-dialog.json",
+    )
+    expect(
+      formatRegistryAddCommand("responsive-dialog", "yarn", {}, urlCfg),
+    ).toBe(
+      "yarn dlx shadcn@latest add https://docs.example.com/r/responsive-dialog.json",
+    )
+    expect(
+      formatRegistryAddCommand("responsive-dialog", "bun", {}, urlCfg),
+    ).toBe(
+      "bunx --bun shadcn@latest add https://docs.example.com/r/responsive-dialog.json",
+    )
+
+    const nsCfg = resolveSiteConfig({
+      REGISTRY_CLI_ADDRESSING: "namespace",
+    })
+    expect(
+      formatRegistryAddCommand("responsive-dialog", "pnpm", {}, nsCfg),
+    ).toBe("pnpm dlx shadcn@latest add @shadcn-extended/responsive-dialog")
+
+    expect(formatPackageInstallCommand("@shadcn-extended/time", "pnpm")).toBe(
+      "pnpm add @shadcn-extended/time",
+    )
+    expect(formatPackageInstallCommand("@shadcn-extended/time", "npm")).toBe(
+      "npm install @shadcn-extended/time",
+    )
+    expect(formatPackageInstallCommand("@shadcn-extended/time", "yarn")).toBe(
+      "yarn add @shadcn-extended/time",
+    )
+    expect(formatPackageInstallCommand("@shadcn-extended/time", "bun")).toBe(
+      "bun add @shadcn-extended/time",
+    )
+  })
+})
+
+describe("finalize-static-404", () => {
+  it("relocates 404/index.html to 404.html, stamps data-static-404, and cleans temp artifacts", () => {
+    const buildDir = makeTempDir("docs-404-")
+    const clientDir = path.join(buildDir, "client")
+    const dir404 = path.join(clientDir, "404")
+    fs.mkdirSync(dir404, { recursive: true })
+    fs.writeFileSync(
+      path.join(dir404, "index.html"),
+      '<!doctype html><html lang="en"><body>404</body></html>',
+      "utf8",
+    )
+    fs.writeFileSync(path.join(clientDir, "404.data"), "[]", "utf8")
+    fs.writeFileSync(
+      path.join(clientDir, "__spa-fallback.html"),
+      "<html></html>",
+      "utf8",
+    )
+
+    const result = finalizeStatic404({ buildDirectory: buildDir })
+    expect(result.htmlPath).toBe(path.join(clientDir, "404.html"))
+    expect(fs.existsSync(dir404)).toBe(false)
+    expect(fs.existsSync(path.join(clientDir, "404.data"))).toBe(false)
+    expect(fs.existsSync(path.join(clientDir, "__spa-fallback.html"))).toBe(
+      false,
+    )
+
+    const outHtml = fs.readFileSync(result.htmlPath, "utf8")
+    expect(outHtml).toContain('<html lang="en" data-static-404="true">')
+    expect(stampStatic404Html(outHtml)).toBe(outHtml)
+  })
+})
+
+describe("prepare-registry single-pass orchestrator", () => {
+  it("performs O(1) parses per item, derives primaryCategory from /<name>.tsx (not files[0]), mirrors registry.json, and emits typed artifacts", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const { rewriteBuiltOutput } =
+      await import("../../../../scripts/build-registry.mjs")
+
+    const rootDir = makeTempDir("docs-prep-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    // 1 migrated .mdx and 1 unmigrated .md (must ignore .md without failing)
+    fs.writeFileSync(
+      path.join(componentDocsDir, "navbar.mdx"),
+      [
+        "---",
+        "title: Navbar",
+        "description: Responsive navigation bar.",
+        "component: navbar",
+        "related:",
+        "  - responsive-sheet",
+        "playground: /playgrounds/navbar",
+        "status: stable",
+        "---",
+        "",
+        "Body",
+        "",
+      ].join("\n"),
+      "utf8",
+    )
+    fs.writeFileSync(
+      path.join(componentDocsDir, "hybrid-tooltip.md"),
+      "# Hybrid Tooltip\nLegacy markdown without YAML frontmatter\n",
+      "utf8",
+    )
+
+    const syntheticRegistry = {
+      $schema: "https://ui.shadcn.com/schema/registry.json",
+      name: "shadcn-extended",
+      homepage: "https://docs.example.test",
+      items: [
+        {
+          name: "use-responsive-surface",
+          type: "registry:hook",
+          title: "useResponsiveSurface",
+          description: "Hook",
+          categories: ["responsive", "foundation"],
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/input-capability-context",
+          ],
+          files: [
+            {
+              path: "registry/base/hooks/use-responsive-surface.ts",
+              type: "registry:hook",
+              content: "export function useResponsiveSurface() {}\n",
+            },
+          ],
+          meta: { base: "base", tier: 1 },
+        },
+        {
+          name: "use-input-capability",
+          type: "registry:hook",
+          title: "useInputCapability",
+          description: "Input capability hook",
+          categories: ["responsive", "foundation"],
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/input-capability-context",
+          ],
+          files: [
+            {
+              path: "registry/base/hooks/use-input-capability.ts",
+              type: "registry:hook",
+              content: "export function useInputCapability() {}\n",
+            },
+          ],
+          meta: { base: "base", tier: 1 },
+        },
+        {
+          name: "input-capability-context",
+          type: "registry:lib",
+          title: "Input Capability Context",
+          description: "Leaf context",
+          categories: ["responsive", "foundation"],
+          dependencies: [],
+          registryDependencies: [],
+          files: [
+            {
+              path: "registry/base/lib/runtime/input-capability-context.ts",
+              type: "registry:lib",
+              target: "@lib/input-capability-context.ts",
+              content: "export const InputCapabilityContext = null\n",
+            },
+          ],
+          meta: { base: "base", tier: 1 },
+        },
+        // files[0] is a lib module; /navbar.tsx is later in files[]
+        {
+          name: "navbar",
+          type: "registry:ui",
+          title: "Navbar",
+          description: "Adaptive 4-edge navbar",
+          categories: ["responsive", "navigation"],
+          dependencies: ["@base-ui/react"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/use-responsive-surface",
+          ],
+          files: [
+            {
+              path: "registry/base/lib/navigation/bar-axis-engine.ts",
+              type: "registry:lib",
+              target: "@lib/bar-axis-engine.ts",
+              content: "export const axis = 1\n",
+            },
+            {
+              path: "registry/base/ui/navigation/navbar.tsx",
+              type: "registry:ui",
+              target: "@ui/navbar.tsx",
+              content: "export function Navbar() { return null }\n",
+            },
+          ],
+          meta: { base: "base", tier: 3 },
+        },
+        {
+          name: "hybrid-tooltip",
+          type: "registry:ui",
+          title: "Hybrid Tooltip",
+          description: "Input-capability tooltip",
+          categories: ["overlays"],
+          dependencies: ["@base-ui/react"],
+          registryDependencies: [
+            "tooltip",
+            "popover",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [
+            {
+              path: "registry/base/ui/overlays/hybrid-tooltip.tsx",
+              type: "registry:ui",
+              target: "@ui/hybrid-tooltip.tsx",
+              content: "export function HybridTooltip() { return null }\n",
+            },
+          ],
+          meta: { base: "base", tier: 1 },
+        },
+        {
+          name: "responsive-combobox",
+          type: "registry:ui",
+          title: "Responsive Combobox",
+          description: "Picker with both breakpoint and input capability",
+          categories: ["picker"],
+          dependencies: ["@base-ui/react"],
+          registryDependencies: [
+            "popover",
+            "Jbmanllr/shadcn-extended/use-responsive-surface",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [
+            {
+              path: "registry/base/ui/pickers/responsive-combobox-core.tsx",
+              type: "registry:ui",
+              target: "@ui/responsive-combobox-core.tsx",
+              content: "export const core = 1\n",
+            },
+            {
+              path: "registry/base/ui/pickers/responsive-combobox.tsx",
+              type: "registry:ui",
+              target: "@ui/responsive-combobox.tsx",
+              content: "export function ResponsiveCombobox() { return null }\n",
+            },
+          ],
+          meta: { base: "base", tier: 2 },
+        },
+        {
+          name: "navbar-demo",
+          type: "registry:component",
+          title: "Navbar Demo",
+          description: "Demo",
+          categories: ["demo"],
+          dependencies: [],
+          registryDependencies: ["Jbmanllr/shadcn-extended/navbar"],
+          files: [
+            {
+              path: "registry/base/examples/navigation/navbar-demo.tsx",
+              type: "registry:component",
+              content: "export function NavbarDemo() { return null }\n",
+            },
+          ],
+          meta: { base: "base", tier: 3 },
+        },
+        {
+          name: "hybrid-tooltip-demo",
+          type: "registry:component",
+          title: "Hybrid Tooltip Demo",
+          description: "Demo",
+          categories: ["demo"],
+          dependencies: [],
+          registryDependencies: ["Jbmanllr/shadcn-extended/hybrid-tooltip"],
+          files: [
+            {
+              path: "registry/base/examples/overlays/hybrid-tooltip-demo.tsx",
+              type: "registry:component",
+              content: "export const HybridTooltipDemo = () => null\n",
+            },
+          ],
+          meta: { base: "base", tier: 1 },
+        },
+        {
+          name: "responsive-combobox-demo",
+          type: "registry:component",
+          title: "Responsive Combobox Demo",
+          description: "Demo",
+          categories: ["demo"],
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/responsive-combobox",
+          ],
+          files: [
+            {
+              path: "registry/base/examples/pickers/responsive-combobox-demo.tsx",
+              type: "registry:component",
+              content:
+                "export function ResponsiveComboboxDemo() { return null }\n",
+            },
+          ],
+          meta: { base: "base", tier: 2 },
+        },
+      ],
+    }
+
+    const assembleRegistry = vi.fn(() => syntheticRegistry)
+    const runBuild = vi.fn(({ outputDir, serialized }) => {
+      fs.mkdirSync(outputDir, { recursive: true })
+      const parsed = JSON.parse(serialized)
+      fs.writeFileSync(
+        path.join(outputDir, "registry.json"),
+        `${JSON.stringify(parsed, null, 2)}\n`,
+        "utf8",
+      )
+      for (const item of parsed.items) {
+        fs.writeFileSync(
+          path.join(outputDir, `${item.name}.json`),
+          `${JSON.stringify(
+            {
+              $schema: "https://ui.shadcn.com/schema/registry-item.json",
+              ...item,
+            },
+            null,
+            2,
+          )}\n`,
+          "utf8",
+        )
+      }
+      return 0
+    })
+
+    const parseSpy = vi.spyOn(JSON, "parse")
+    const rewriteOutput = vi.fn((outputDir, prefix) =>
+      rewriteBuiltOutput(outputDir, prefix),
+    )
+
+    const result = prepareRegistry({
+      rootDir,
+      docsDir,
+      componentDocsDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://docs.example.test",
+      },
+      assembleRegistry,
+      runBuild,
+      rewriteOutput,
+    })
+
+    expect(assembleRegistry).toHaveBeenCalledTimes(1)
+    expect(runBuild).toHaveBeenCalledTimes(1)
+    expect(rewriteOutput).toHaveBeenCalledTimes(1)
+
+    // 1 JSON.parse in mock runBuild + (9 items + 1 registry.json) inside rewriteBuiltOutput
+    // + 0 extra item JSON parses by prepareRegistry itself.
+    expect(parseSpy).toHaveBeenCalledTimes(
+      1 + syntheticRegistry.items.length + 1,
+    )
+    parseSpy.mockRestore()
+
+    const publicDir = path.join(docsDir, "public")
+    const rIndexRaw = fs.readFileSync(
+      path.join(publicDir, "r", "registry.json"),
+      "utf8",
+    )
+    const rootIndexRaw = fs.readFileSync(
+      path.join(publicDir, "registry.json"),
+      "utf8",
+    )
+    expect(rootIndexRaw).toBe(rIndexRaw)
+    expect(rIndexRaw).not.toContain("Jbmanllr/shadcn-extended/")
+
+    const navbarEntry = result.catalogComponents.find(
+      (c) => c.name === "navbar",
+    )
+    expect(navbarEntry).toMatchObject({
+      name: "navbar",
+      primaryCategory: "navigation",
+      entryFilePath: "registry/base/ui/navigation/navbar.tsx",
+      adaptation: "breakpoint",
+      usesInputCapability: false,
+      demoName: "navbar-demo",
+      demoExportName: "NavbarDemo",
+      related: ["responsive-sheet"],
+      playground: "/playgrounds/navbar",
+      status: "stable",
+    })
+
+    const tooltipEntry = result.catalogComponents.find(
+      (c) => c.name === "hybrid-tooltip",
+    )
+    expect(tooltipEntry).toMatchObject({
+      primaryCategory: "overlays",
+      adaptation: "hybrid",
+      usesInputCapability: true,
+      demoExportName: "HybridTooltipDemo",
+    })
+
+    const comboboxEntry = result.catalogComponents.find(
+      (c) => c.name === "responsive-combobox",
+    )
+    expect(comboboxEntry).toMatchObject({
+      primaryCategory: "pickers",
+      entryFilePath: "registry/base/ui/pickers/responsive-combobox.tsx",
+      adaptation: "breakpoint",
+      usesInputCapability: true,
+      demoExportName: "ResponsiveComboboxDemo",
+    })
+
+    const generatedDir = path.join(docsDir, "src", ".generated")
+    expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(true)
+    expect(fs.existsSync(path.join(generatedDir, "demos.ts"))).toBe(true)
+    expect(fs.existsSync(path.join(generatedDir, "sources.ts"))).toBe(true)
+    expect(
+      fs.readFileSync(path.join(generatedDir, "catalog.ts"), "utf8"),
+    ).not.toContain("React.lazy")
+  })
+
+  it("throws if any Jbmanllr/shadcn-extended/ leak survives rewriting", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const rootDir = makeTempDir("docs-leak-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    const leakedItems = new Map([
+      [
+        "navbar",
+        {
+          name: "navbar",
+          type: "registry:ui",
+          title: "Navbar",
+          description: "Navbar",
+          categories: ["navigation"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          files: [
+            {
+              path: "registry/base/ui/navigation/navbar.tsx",
+              type: "registry:ui",
+              content: "export function Navbar() { return null }\n",
+            },
+          ],
+          meta: { base: "base", tier: 3 },
+        },
+      ],
+    ])
+
+    expect(() =>
+      prepareRegistry({
+        rootDir,
+        docsDir,
+        componentDocsDir,
+        env: { SITE_URL: "https://docs.example.test" },
+        assembleRegistry: () => ({
+          $schema: "https://ui.shadcn.com/schema/registry.json",
+          name: "shadcn-extended",
+          homepage: "https://docs.example.test",
+          items: [],
+        }),
+        runBuild: ({ outputDir }) => {
+          fs.mkdirSync(outputDir, { recursive: true })
+          fs.writeFileSync(
+            path.join(outputDir, "registry.json"),
+            '{"items":[]}\n',
+            "utf8",
+          )
+          return 0
+        },
+        rewriteOutput: () => leakedItems,
+      }),
+    ).toThrow(/Jbmanllr\/shadcn-extended\//)
+  })
+})
