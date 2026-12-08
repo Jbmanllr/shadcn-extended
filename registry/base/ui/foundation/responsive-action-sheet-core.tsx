@@ -11,30 +11,41 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import {
   DrilldownControllerContext,
   type DrilldownController,
 } from "@/components/ui/responsive-drilldown"
 import {
+  ResponsiveAdaptedOverlayRoot,
+  ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
   resolveEmptyStateClassName,
   useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlayActions,
   useOptionalResponsiveOverlayOpen,
   useOptionalResponsiveOverlaySurface,
+  type DrawerSnapPointsConfig,
+  type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
+  type ResponsiveOverlayContextValue,
+  type ResponsiveOverlayPrimitiveActions,
+  type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import { useRequiredContext } from "@/lib/react-utils"
 import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   getResolvedSurfaceEdge,
   resolveSurfaceEdge,
+  type DrawerSwipeDirection,
   type EdgeDirection,
+  type OverlayModalMode,
   type ResponsiveConfig,
 } from "@/lib/responsive-engine"
 import { NOOP, warnDevOnce } from "@/lib/runtime-primitives"
 
-const warnedStandaloneActionSheetChrome = new Set<string>()
+const warnedStandaloneActionSheetChrome = /*#__PURE__*/ new Set<string>()
 const SR_ONLY_TOKEN_RE = /(?:^|\s)sr-only(?=$|\s)/
 const NOT_SR_ONLY_TOKEN_RE = /(?:^|\s)not-sr-only(?=$|\s)/
 
@@ -322,11 +333,10 @@ export interface ResponsiveMenuContextValue<S extends string = string> {
 }
 
 const ResponsiveMenuStableContext =
-  createContext<ResponsiveMenuStableContextValue | null>(null)
+  /*#__PURE__*/ createContext<ResponsiveMenuStableContextValue | null>(null)
 
-const ResponsiveMenuContext = createContext<ResponsiveMenuContextValue | null>(
-  null,
-)
+const ResponsiveMenuContext =
+  /*#__PURE__*/ createContext<ResponsiveMenuContextValue | null>(null)
 
 export function useResponsiveMenu<
   S extends string = string,
@@ -352,7 +362,8 @@ export function useOptionalResponsiveMenuStable<
   ) as ResponsiveMenuStableContextValue<S> | null
 }
 
-export const ResponsiveMenuDisabledContext = createContext<boolean>(false)
+export const ResponsiveMenuDisabledContext =
+  /*#__PURE__*/ createContext<boolean>(false)
 
 export function useResponsiveMenuDisabled(): boolean {
   return use(ResponsiveMenuDisabledContext)
@@ -493,4 +504,127 @@ export function ResponsiveMenuProvider<S extends string = string>({
   }
 
   return content
+}
+
+export interface ResponsiveAdaptedMenuRootProps<
+  S extends string = string,
+  Payload = unknown,
+> {
+  readonly overlayContextValue: ResponsiveOverlayContextValue<S, Payload>
+  readonly surface: S
+  readonly edge?: EdgeDirection | undefined
+  readonly open: boolean
+  readonly isOpenControlled?: boolean | undefined
+  readonly modal?: OverlayModalMode | undefined
+  readonly swipeDirection?: DrawerSwipeDirection | undefined
+  readonly loopFocus?: boolean | undefined
+  readonly closeParentOnEsc?: boolean | undefined
+  readonly disabled?: boolean | undefined
+  readonly closeAll?: (() => boolean | void) | undefined
+  readonly drilldownController: DrilldownController
+  readonly drawerProps?: ResponsiveDrawerOptions | undefined
+  readonly sheetProps?: ResponsiveSheetOptions | undefined
+  readonly onDrawerOpenChange?:
+    | ((
+        open: boolean,
+        eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
+      ) => void)
+    | undefined
+  readonly onSheetOpenChange?:
+    | ((
+        open: boolean,
+        eventDetails: DialogPrimitive.Root.ChangeEventDetails,
+      ) => void)
+    | undefined
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly actionsRef?:
+    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
+  readonly drawerHandle?: DrawerPrimitive.Handle<Payload> | undefined
+  readonly sheetHandle?: DialogPrimitive.Handle<Payload> | undefined
+  readonly triggerId?: string | null | undefined
+  readonly defaultTriggerId?: string | null | undefined
+  readonly snapPointsProps?: DrawerSnapPointsConfig | undefined
+  readonly children?: ReactNode | undefined
+}
+
+/**
+ * Shared menu root wiring `<ResponsiveOverlayProvider>`, `<ResponsiveMenuProvider>`
+ * (including `disabled` -> `ResponsiveMenuDisabledContext` and `drilldownController`
+ * bridging), and `<ResponsiveAdaptedOverlayRoot>` when `surface` is `"drawer"` or
+ * `"sheet"`. On a Native Surface, renders `children` directly inside the providers.
+ */
+export function ResponsiveAdaptedMenuRoot<
+  S extends string = string,
+  Payload = unknown,
+>({
+  overlayContextValue,
+  surface,
+  edge,
+  open,
+  isOpenControlled,
+  modal,
+  swipeDirection,
+  loopFocus,
+  closeParentOnEsc,
+  disabled,
+  closeAll,
+  drilldownController,
+  drawerProps,
+  sheetProps,
+  onDrawerOpenChange,
+  onSheetOpenChange,
+  onOpenChangeComplete,
+  actionsRef,
+  drawerHandle,
+  sheetHandle,
+  triggerId,
+  defaultTriggerId,
+  snapPointsProps,
+  children,
+}: ResponsiveAdaptedMenuRootProps<S, Payload>) {
+  const adaptedSurface: "drawer" | "sheet" | null =
+    surface === "drawer" ? "drawer" : surface === "sheet" ? "sheet" : null
+
+  return (
+    <ResponsiveOverlayProvider value={overlayContextValue}>
+      <ResponsiveMenuProvider
+        surface={surface}
+        edge={adaptedSurface !== null ? edge : undefined}
+        open={open}
+        isOpenControlled={isOpenControlled}
+        loopFocus={loopFocus}
+        closeParentOnEsc={closeParentOnEsc}
+        disabled={disabled}
+        closeAll={closeAll}
+        drilldownController={drilldownController}
+      >
+        {adaptedSurface !== null ? (
+          <ResponsiveAdaptedOverlayRoot
+            surface={adaptedSurface}
+            open={open}
+            modal={modal}
+            swipeDirection={
+              adaptedSurface === "drawer" ? swipeDirection : undefined
+            }
+            showSwipeHandle={drawerProps?.showSwipeHandle}
+            drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
+            sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
+            onDrawerOpenChange={onDrawerOpenChange}
+            onSheetOpenChange={onSheetOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={actionsRef}
+            drawerHandle={drawerHandle}
+            sheetHandle={sheetHandle}
+            triggerId={triggerId}
+            defaultTriggerId={defaultTriggerId}
+            snapPointsProps={snapPointsProps}
+          >
+            {children}
+          </ResponsiveAdaptedOverlayRoot>
+        ) : (
+          children
+        )}
+      </ResponsiveMenuProvider>
+    </ResponsiveOverlayProvider>
+  )
 }

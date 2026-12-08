@@ -12,40 +12,46 @@ import {
 } from "react"
 
 import {
-  ActionSheetCheckboxItem,
+  ActionSheetSub,
+  ActionSheetSubContent,
+  ActionSheetSubTrigger,
+  type ActionSheetSubChangeEventDetails,
+} from "@/components/ui/responsive-action-sheet"
+import {
   ActionSheetClose,
   ActionSheetDescription,
   ActionSheetFooter,
-  ActionSheetGroup,
   ActionSheetHeader,
+  ActionSheetTitle,
+  type ActionSheetCloseProps,
+  type ActionSheetDescriptionProps,
+  type ActionSheetFooterProps,
+  type ActionSheetHeaderProps,
+  type ActionSheetTitleProps,
+} from "@/components/ui/responsive-action-sheet-content"
+import {
+  ResponsiveMenuDisabledContext,
+  useOptionalResponsiveMenuStable,
+  useResponsiveMenuDisabled,
+} from "@/components/ui/responsive-action-sheet-core"
+import {
+  ActionSheetCheckboxItem,
+  ActionSheetGroup,
   ActionSheetItem,
   ActionSheetLabel,
   ActionSheetRadioGroup,
   ActionSheetRadioItem,
   ActionSheetSeparator,
   ActionSheetShortcut,
-  ActionSheetSub,
-  ActionSheetSubContent,
-  ActionSheetSubTrigger,
-  ActionSheetTitle,
-  ResponsiveMenuDisabledContext,
-  useOptionalResponsiveMenuStable,
-  useResponsiveMenuDisabled,
-  type ActionSheetCloseProps,
-  type ActionSheetDescriptionProps,
-  type ActionSheetFooterProps,
-  type ActionSheetHeaderProps,
   type ActionSheetItemChangeEventDetails,
-  type ActionSheetSubChangeEventDetails,
-  type ActionSheetTitleProps,
-} from "@/components/ui/responsive-action-sheet"
+} from "@/components/ui/responsive-action-sheet-items"
 import {
   useResponsiveOverlaySurface,
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { warnDevOnce } from "@/lib/runtime-primitives"
 
-const warnedDroppedPortalProps = new Set<string>()
+const warnedDroppedPortalProps = /*#__PURE__*/ new Set<string>()
 
 const NATIVE_SHORTCUT_HIDE_CLASS = "[@media(any-hover:none)]:hidden"
 const DEFAULT_NATIVE_MENU_ITEM_CLASS = "any-pointer-coarse:min-h-11"
@@ -150,22 +156,18 @@ export type ResponsiveMenuCloseProps = Omit<
   "surface" | "edge"
 >
 
-type MenuPrimitiveComponent = (props: never) => ReactNode
-
-export interface ResponsiveMenuPrimitivesMap {
-  readonly Portal?: MenuPrimitiveComponent | undefined
-  readonly Group: MenuPrimitiveComponent
-  readonly Label: MenuPrimitiveComponent
-  readonly Item: MenuPrimitiveComponent
-  readonly CheckboxItem: MenuPrimitiveComponent
-  readonly RadioGroup: MenuPrimitiveComponent
-  readonly RadioItem: MenuPrimitiveComponent
-  readonly Separator: MenuPrimitiveComponent
-  readonly Shortcut: MenuPrimitiveComponent
-  readonly Sub: MenuPrimitiveComponent
-  readonly SubTrigger: MenuPrimitiveComponent
-  readonly SubContent: MenuPrimitiveComponent
+export interface ResponsiveMenuPartConfig<
+  TNativeSurface extends string = string,
+> {
+  readonly nativeSurface: TNativeSurface
+  readonly displayNamePrefix?: string | undefined
+  readonly useIsNative?: (() => boolean) | undefined
+  readonly nativeItemClassName?: string | undefined
+  readonly nativeSubContentClassName?: string | undefined
+  readonly defaultSubContentAlignOffset?: number | undefined
 }
+
+type MenuPrimitiveComponent = (props: never) => ReactNode
 
 type WithStringClassName<TProps> = Omit<TProps, "className"> & {
   readonly className?: string | undefined
@@ -224,119 +226,6 @@ type ExtractRadioGroupValue<TRadioGroup extends MenuPrimitiveComponent> =
     ? TValue
     : unknown
 
-type ResponsiveMenuPortalProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = TPrimitives["Portal"] extends MenuPrimitiveComponent
-  ? HostProps<TPrimitives["Portal"]>
-  : { readonly children?: ReactNode | undefined }
-
-type ResponsiveMenuGroupProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
-  WithStringClassName<HostProps<TPrimitives["Group"]>>
-
-type ResponsiveMenuLabelProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
-  WithStringClassName<HostProps<TPrimitives["Label"]>>
-
-type ResponsiveMenuItemProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
-  WithCrossSurfaceState<HostProps<TPrimitives["Item"]>, ResponsiveMenuItemState>
-
-type ResponsiveMenuCheckboxItemProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = Omit<
-  WithCrossSurfaceState<
-    HostProps<TPrimitives["CheckboxItem"]>,
-    ResponsiveMenuSelectableItemState
-  >,
-  "onCheckedChange"
-> & {
-  readonly onCheckedChange?:
-    | ((
-        checked: boolean,
-        eventDetails:
-          | ExtractCheckboxChangeEventDetails<TPrimitives["CheckboxItem"]>
-          | ActionSheetItemChangeEventDetails,
-      ) => void)
-    | undefined
-}
-
-type ResponsiveMenuRadioGroupProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = Omit<
-  WithStringClassName<HostProps<TPrimitives["RadioGroup"]>>,
-  "onValueChange"
-> & {
-  readonly onValueChange?:
-    | ((
-        value: ExtractRadioGroupValue<TPrimitives["RadioGroup"]>,
-        eventDetails:
-          | ExtractRadioGroupChangeEventDetails<TPrimitives["RadioGroup"]>
-          | ActionSheetItemChangeEventDetails,
-      ) => void)
-    | undefined
-}
-
-type ResponsiveMenuRadioItemProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithCrossSurfaceState<
-  HostProps<TPrimitives["RadioItem"]>,
-  ResponsiveMenuSelectableItemState
->
-
-type ResponsiveMenuSeparatorProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["Separator"]>>
-
-type ResponsiveMenuShortcutProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["Shortcut"]>>
-
-type ResponsiveMenuSubProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
-  Omit<HostProps<TPrimitives["Sub"]>, "onOpenChange"> & {
-    readonly id?: string | undefined
-    readonly title?: ReactNode | undefined
-    readonly onOpenChange?:
-      | ((
-          open: boolean,
-          eventDetails:
-            | ExtractSubChangeEventDetails<TPrimitives["Sub"]>
-            | ActionSheetSubChangeEventDetails,
-        ) => void)
-      | undefined
-  }
-
-type ResponsiveMenuSubTriggerProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithCrossSurfaceState<
-  HostProps<TPrimitives["SubTrigger"]>,
-  ResponsiveMenuSubTriggerState
->
-
-type ResponsiveMenuSubContentProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = Omit<
-  WithCrossSurfaceState<
-    HostProps<TPrimitives["SubContent"]>,
-    ResponsiveMenuSubContentState
-  >,
-  "title"
-> & {
-  readonly title?: ReactNode | undefined
-  readonly backLabel?: string | undefined
-  readonly loopFocus?: boolean | undefined
-}
-
-export interface CreateResponsiveMenuPartsOptions<
-  TNativeSurface extends string,
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> {
-  readonly nativeSurface: TNativeSurface
-  readonly primitives: TPrimitives
-  readonly displayNamePrefix?: string | undefined
-  readonly useIsNative?: (() => boolean) | undefined
-  readonly nativeItemClassName?: string | undefined
-  readonly nativeSubContentClassName?: string | undefined
-  readonly defaultSubContentAlignOffset?: number | undefined
-}
-
 type DisabledRowPartConfig = {
   readonly nativeClassName?: string | undefined
   readonly mapLabelToDataAttr?: boolean | undefined
@@ -344,131 +233,138 @@ type DisabledRowPartConfig = {
   readonly nativeOnlyKeys?: readonly string[] | undefined
 }
 
-const EMPTY_DISABLED_ROW_CONFIG: DisabledRowPartConfig = Object.freeze({})
+const EMPTY_DISABLED_ROW_CONFIG: DisabledRowPartConfig =
+  /*#__PURE__*/ Object.freeze({})
 
-/**
- * Factory producing the 17 canonical surface-dispatching menu sub-components
- * (`Portal`, `Group`, `Label`, `Item`, `CheckboxItem`, `RadioGroup`,
- * `RadioItem`, `Separator`, `Shortcut`, `Sub`, `SubTrigger`, `SubContent`,
- * `Header`, `Title`, `Description`, `Footer`, `Close`) backed by host menu
- * primitives on the Native Surface and `ActionSheet*` primitives on Drawer/Sheet.
- *
- * `Portal` renders as a `<Fragment>` passthrough on both Native Surface (because
- * unmodified stock `*Content` already mounts its own Base UI portal, preventing
- * double-portaling) and adapted Drawer/Sheet surfaces (where `DrawerContent` and
- * `SheetContent` own their own portals), warning once in development if
- * unsupported portal-only props (`container`, `keepMounted`) are dropped.
- */
-export function createResponsiveMenuParts<
-  TNativeSurface extends string,
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
->({
-  nativeSurface,
-  primitives,
-  displayNamePrefix = "ResponsiveMenu",
-  useIsNative: useIsNativeOverride,
-  nativeItemClassName = DEFAULT_NATIVE_MENU_ITEM_CLASS,
-  nativeSubContentClassName,
-  defaultSubContentAlignOffset = -3,
-}: CreateResponsiveMenuPartsOptions<TNativeSurface, TPrimitives>) {
-  function useDefaultIsNative(): boolean {
+function createIsNativeHook(config: ResponsiveMenuPartConfig): () => boolean {
+  if (config.useIsNative !== undefined) {
+    return config.useIsNative
+  }
+  const { nativeSurface } = config
+  return function useDefaultIsNative(): boolean {
     return useResponsiveOverlaySurface().surface === nativeSurface
   }
-  const useIsNative = useIsNativeOverride ?? useDefaultIsNative
+}
 
-  function withDisplayName<TComponent extends (...args: never[]) => ReactNode>(
-    partName: string,
-    component: TComponent,
-  ): TComponent & { displayName?: string } {
-    const named = component as TComponent & { displayName?: string }
-    named.displayName = `${displayNamePrefix}${partName}`
-    return named
-  }
+function withDisplayName<TComponent extends (...args: never[]) => ReactNode>(
+  config: ResponsiveMenuPartConfig,
+  partName: string,
+  component: TComponent,
+): TComponent & { displayName?: string } {
+  const named = component as TComponent & { displayName?: string }
+  named.displayName = `${config.displayNamePrefix ?? "ResponsiveMenu"}${partName}`
+  return named
+}
 
-  function createPassthroughPart<TProps extends object>(
-    partName: string,
-    nativeComponent: MenuPrimitiveComponent,
-    adaptedComponent: unknown,
-    nativeClassName?: string,
-  ) {
-    return withDisplayName(
-      partName,
-      function PassthroughPart(rawProps: TProps): ReactNode {
-        const nextProps = cloneProps(rawProps)
-        if (!useIsNative()) {
-          return renderDynamic(adaptedComponent, nextProps)
-        }
+function createPassthroughPart<TProps extends object>(
+  config: ResponsiveMenuPartConfig,
+  partName: string,
+  nativeComponent: MenuPrimitiveComponent,
+  adaptedComponent: unknown,
+  nativeClassName?: string,
+) {
+  const useIsNative = createIsNativeHook(config)
+  const { nativeSurface } = config
+  return withDisplayName(
+    config,
+    partName,
+    function PassthroughPart(rawProps: TProps): ReactNode {
+      const isNative = useIsNative()
+      const nextProps = cloneProps(rawProps)
+      if (!isNative) {
+        return renderDynamic(adaptedComponent, nextProps)
+      }
+      nextProps["data-surface"] = nativeSurface
+      nextProps.className = mergeOptionalClassName(
+        nativeClassName,
+        nextProps.className,
+      )
+      return renderDynamic(nativeComponent, nextProps)
+    },
+  )
+}
+
+function createDisabledRowPart<TProps extends object>(
+  config: ResponsiveMenuPartConfig,
+  partName: string,
+  nativeComponent: MenuPrimitiveComponent,
+  adaptedComponent: unknown,
+  rowConfig: DisabledRowPartConfig = EMPTY_DISABLED_ROW_CONFIG,
+) {
+  const useIsNative = createIsNativeHook(config)
+  const { nativeSurface } = config
+  return withDisplayName(
+    config,
+    partName,
+    function DisabledRowPart(rawProps: TProps): ReactNode {
+      const isNative = useIsNative()
+      const parentDisabled = useResponsiveMenuDisabled()
+      const nextProps = cloneProps(rawProps)
+      nextProps.disabled = parentDisabled ? true : nextProps.disabled
+      if (
+        rowConfig.defaultVariant !== undefined &&
+        nextProps.variant === undefined
+      ) {
+        nextProps.variant = rowConfig.defaultVariant
+      }
+      if (isNative) {
         nextProps["data-surface"] = nativeSurface
         nextProps.className = mergeOptionalClassName(
-          nativeClassName,
+          rowConfig.nativeClassName,
           nextProps.className,
         )
         return renderDynamic(nativeComponent, nextProps)
-      },
-    )
-  }
+      }
+      if (rowConfig.mapLabelToDataAttr) {
+        const label = nextProps.label
+        delete nextProps.label
+        if (nextProps["data-label"] === undefined && label !== undefined) {
+          nextProps["data-label"] = label
+        }
+      }
+      if (rowConfig.nativeOnlyKeys !== undefined) {
+        for (const key of rowConfig.nativeOnlyKeys) {
+          delete nextProps[key]
+        }
+      }
+      return renderDynamic(adaptedComponent, nextProps)
+    },
+  )
+}
 
-  function createDisabledRowPart<TProps extends object>(
-    partName: string,
-    nativeComponent: MenuPrimitiveComponent,
-    adaptedComponent: unknown,
-    config: DisabledRowPartConfig = EMPTY_DISABLED_ROW_CONFIG,
-  ) {
-    return withDisplayName(
-      partName,
-      function DisabledRowPart(rawProps: TProps): ReactNode {
-        const isNative = useIsNative()
-        const parentDisabled = useResponsiveMenuDisabled()
-        const nextProps = cloneProps(rawProps)
-        nextProps.disabled = parentDisabled ? true : nextProps.disabled
-        if (
-          config.defaultVariant !== undefined &&
-          nextProps.variant === undefined
-        ) {
-          nextProps.variant = config.defaultVariant
-        }
-        if (isNative) {
-          nextProps["data-surface"] = nativeSurface
-          nextProps.className = mergeOptionalClassName(
-            config.nativeClassName,
-            nextProps.className,
-          )
-          return renderDynamic(nativeComponent, nextProps)
-        }
-        if (config.mapLabelToDataAttr) {
-          const label = nextProps.label
-          delete nextProps.label
-          if (nextProps["data-label"] === undefined && label !== undefined) {
-            nextProps["data-label"] = label
-          }
-        }
-        if (config.nativeOnlyKeys !== undefined) {
-          for (const key of config.nativeOnlyKeys) {
-            delete nextProps[key]
-          }
-        }
-        return renderDynamic(adaptedComponent, nextProps)
-      },
-    )
-  }
+function createAdaptedOnlyPart<TProps extends object>(
+  config: ResponsiveMenuPartConfig,
+  partName: string,
+  AdaptedComponent: ComponentType<TProps>,
+) {
+  const useIsNative = createIsNativeHook(config)
+  return withDisplayName(
+    config,
+    partName,
+    function AdaptedOnlyPart(props: TProps): ReactNode {
+      return useIsNative() ? null : <AdaptedComponent {...props} />
+    },
+  )
+}
 
-  function createAdaptedOnlyPart<TProps extends object>(
-    partName: string,
-    AdaptedComponent: ComponentType<TProps>,
-  ) {
-    return withDisplayName(
-      partName,
-      function AdaptedOnlyPart(props: TProps): ReactNode {
-        return useIsNative() ? null : <AdaptedComponent {...props} />
-      },
-    )
-  }
-
-  const Portal = withDisplayName(
+/**
+ * Per-part `Portal` creator rendering a `<Fragment>` passthrough on both
+ * Native Surface (where unmodified stock `*Content` already mounts its own
+ * Base UI portal, preventing double-portaling) and adapted Drawer/Sheet
+ * surfaces, warning once in development if unsupported portal-only props
+ * (`container`, `keepMounted`) are dropped. Accepts type-only host portal
+ * props so callers do not import host `Portal` values at runtime.
+ */
+export function createResponsiveMenuPortal<
+  TProps = { readonly children?: ReactNode | undefined },
+>(config: ResponsiveMenuPartConfig) {
+  const useIsNative = createIsNativeHook(config)
+  const { nativeSurface } = config
+  const displayNamePrefix = config.displayNamePrefix ?? "ResponsiveMenu"
+  return withDisplayName(
+    config,
     "Portal",
-    function Portal(
-      rawProps: ResponsiveMenuPortalProps<TPrimitives>,
-    ): ReactNode {
+    function Portal(rawProps: TProps): ReactNode {
       const isNative = useIsNative()
       const nextProps = cloneProps(rawProps)
       const droppedProps: string[] = []
@@ -492,10 +388,146 @@ export function createResponsiveMenuParts<
       return renderDynamic(Fragment, { children: nextProps.children })
     },
   )
+}
 
-  const Sub = withDisplayName(
+export function createResponsiveMenuGroup<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeGroup: TPrimitive) {
+  return createPassthroughPart<WithStringClassName<HostProps<TPrimitive>>>(
+    config,
+    "Group",
+    nativeGroup,
+    ActionSheetGroup,
+  )
+}
+
+export function createResponsiveMenuLabel<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeLabel: TPrimitive) {
+  return createPassthroughPart<WithStringClassName<HostProps<TPrimitive>>>(
+    config,
+    "Label",
+    nativeLabel,
+    ActionSheetLabel,
+  )
+}
+
+export function createResponsiveMenuItem<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeItem: TPrimitive) {
+  return createDisabledRowPart<
+    WithCrossSurfaceState<HostProps<TPrimitive>, ResponsiveMenuItemState>
+  >(config, "Item", nativeItem, ActionSheetItem, {
+    nativeClassName:
+      config.nativeItemClassName ?? DEFAULT_NATIVE_MENU_ITEM_CLASS,
+    mapLabelToDataAttr: true,
+    defaultVariant: "default",
+  })
+}
+
+export function createResponsiveMenuCheckboxItem<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeCheckboxItem: TPrimitive) {
+  return createDisabledRowPart<
+    Omit<
+      WithCrossSurfaceState<
+        HostProps<TPrimitive>,
+        ResponsiveMenuSelectableItemState
+      >,
+      "onCheckedChange"
+    > & {
+      readonly onCheckedChange?:
+        | ((
+            checked: boolean,
+            eventDetails:
+              | ExtractCheckboxChangeEventDetails<TPrimitive>
+              | ActionSheetItemChangeEventDetails,
+          ) => void)
+        | undefined
+    }
+  >(config, "CheckboxItem", nativeCheckboxItem, ActionSheetCheckboxItem, {
+    nativeClassName:
+      config.nativeItemClassName ?? DEFAULT_NATIVE_MENU_ITEM_CLASS,
+    mapLabelToDataAttr: true,
+  })
+}
+
+export function createResponsiveMenuRadioGroup<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeRadioGroup: TPrimitive) {
+  return createDisabledRowPart<
+    Omit<WithStringClassName<HostProps<TPrimitive>>, "onValueChange"> & {
+      readonly onValueChange?:
+        | ((
+            value: ExtractRadioGroupValue<TPrimitive>,
+            eventDetails:
+              | ExtractRadioGroupChangeEventDetails<TPrimitive>
+              | ActionSheetItemChangeEventDetails,
+          ) => void)
+        | undefined
+    }
+  >(config, "RadioGroup", nativeRadioGroup, ActionSheetRadioGroup)
+}
+
+export function createResponsiveMenuRadioItem<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeRadioItem: TPrimitive) {
+  return createDisabledRowPart<
+    WithCrossSurfaceState<
+      HostProps<TPrimitive>,
+      ResponsiveMenuSelectableItemState
+    >
+  >(config, "RadioItem", nativeRadioItem, ActionSheetRadioItem, {
+    nativeClassName:
+      config.nativeItemClassName ?? DEFAULT_NATIVE_MENU_ITEM_CLASS,
+    mapLabelToDataAttr: true,
+  })
+}
+
+export function createResponsiveMenuSeparator<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeSeparator: TPrimitive) {
+  return createPassthroughPart<WithStringClassName<HostProps<TPrimitive>>>(
+    config,
+    "Separator",
+    nativeSeparator,
+    ActionSheetSeparator,
+  )
+}
+
+export function createResponsiveMenuShortcut<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeShortcut: TPrimitive) {
+  return createPassthroughPart<WithStringClassName<HostProps<TPrimitive>>>(
+    config,
+    "Shortcut",
+    nativeShortcut,
+    ActionSheetShortcut,
+    NATIVE_SHORTCUT_HIDE_CLASS,
+  )
+}
+
+export function createResponsiveMenuSub<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeSub: TPrimitive) {
+  const useIsNative = createIsNativeHook(config)
+  return withDisplayName(
+    config,
     "Sub",
-    function Sub(rawProps: ResponsiveMenuSubProps<TPrimitives>): ReactNode {
+    function Sub(
+      rawProps: Omit<HostProps<TPrimitive>, "onOpenChange"> & {
+        readonly id?: string | undefined
+        readonly title?: ReactNode | undefined
+        readonly onOpenChange?:
+          | ((
+              open: boolean,
+              eventDetails:
+                | ExtractSubChangeEventDetails<TPrimitive>
+                | ActionSheetSubChangeEventDetails,
+            ) => void)
+          | undefined
+      },
+    ): ReactNode {
       const isNative = useIsNative()
       const menuContext = useOptionalResponsiveMenuStable()
       const parentDisabled = useResponsiveMenuDisabled()
@@ -520,7 +552,7 @@ export function createResponsiveMenuParts<
           nextProps.closeParentOnEsc = effectiveCloseParentOnEsc
         }
         nextProps.children = content
-        return renderDynamic(primitives.Sub, nextProps)
+        return renderDynamic(nativeSub, nextProps)
       }
 
       return renderDynamic(ActionSheetSub, {
@@ -538,14 +570,46 @@ export function createResponsiveMenuParts<
       })
     },
   )
+}
 
-  const SubContent = withDisplayName(
+export function createResponsiveMenuSubTrigger<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeSubTrigger: TPrimitive) {
+  return createDisabledRowPart<
+    WithCrossSurfaceState<HostProps<TPrimitive>, ResponsiveMenuSubTriggerState>
+  >(config, "SubTrigger", nativeSubTrigger, ActionSheetSubTrigger, {
+    nativeClassName:
+      config.nativeItemClassName ?? DEFAULT_NATIVE_MENU_ITEM_CLASS,
+    mapLabelToDataAttr: true,
+    nativeOnlyKeys: SUB_TRIGGER_NATIVE_ONLY_KEYS,
+  })
+}
+
+export function createResponsiveMenuSubContent<
+  TPrimitive extends MenuPrimitiveComponent,
+>(config: ResponsiveMenuPartConfig, nativeSubContent: TPrimitive) {
+  const useIsNative = createIsNativeHook(config)
+  const { nativeSurface, nativeSubContentClassName } = config
+  const defaultSubContentAlignOffset = config.defaultSubContentAlignOffset ?? -3
+  return withDisplayName(
+    config,
     "SubContent",
     function SubContent(
-      rawProps: ResponsiveMenuSubContentProps<TPrimitives>,
+      rawProps: Omit<
+        WithCrossSurfaceState<
+          HostProps<TPrimitive>,
+          ResponsiveMenuSubContentState
+        >,
+        "title"
+      > & {
+        readonly title?: ReactNode | undefined
+        readonly backLabel?: string | undefined
+        readonly loopFocus?: boolean | undefined
+      },
     ): ReactNode {
+      const isNative = useIsNative()
       const nextProps = cloneProps(rawProps)
-      if (useIsNative()) {
+      if (isNative) {
         for (const key of SUB_CONTENT_ADAPTED_ONLY_KEYS) {
           delete nextProps[key]
         }
@@ -561,7 +625,7 @@ export function createResponsiveMenuParts<
             ? nextProps.className
             : undefined,
         )
-        return renderDynamic(primitives.SubContent, nextProps)
+        return renderDynamic(nativeSubContent, nextProps)
       }
 
       for (const key of SUB_CONTENT_NATIVE_ONLY_KEYS) {
@@ -570,70 +634,46 @@ export function createResponsiveMenuParts<
       return renderDynamic(ActionSheetSubContent, nextProps)
     },
   )
+}
 
-  const labeledRow: DisabledRowPartConfig = {
-    nativeClassName: nativeItemClassName,
-    mapLabelToDataAttr: true,
-  }
+export function createResponsiveMenuHeader(config: ResponsiveMenuPartConfig) {
+  return createAdaptedOnlyPart<ResponsiveMenuHeaderProps>(
+    config,
+    "Header",
+    ActionSheetHeader,
+  )
+}
 
-  return {
-    Portal,
-    Group: createPassthroughPart<ResponsiveMenuGroupProps<TPrimitives>>(
-      "Group",
-      primitives.Group,
-      ActionSheetGroup,
-    ),
-    Label: createPassthroughPart<ResponsiveMenuLabelProps<TPrimitives>>(
-      "Label",
-      primitives.Label,
-      ActionSheetLabel,
-    ),
-    Item: createDisabledRowPart<ResponsiveMenuItemProps<TPrimitives>>(
-      "Item",
-      primitives.Item,
-      ActionSheetItem,
-      { ...labeledRow, defaultVariant: "default" },
-    ),
-    CheckboxItem: createDisabledRowPart<
-      ResponsiveMenuCheckboxItemProps<TPrimitives>
-    >(
-      "CheckboxItem",
-      primitives.CheckboxItem,
-      ActionSheetCheckboxItem,
-      labeledRow,
-    ),
-    RadioGroup: createDisabledRowPart<
-      ResponsiveMenuRadioGroupProps<TPrimitives>
-    >("RadioGroup", primitives.RadioGroup, ActionSheetRadioGroup),
-    RadioItem: createDisabledRowPart<ResponsiveMenuRadioItemProps<TPrimitives>>(
-      "RadioItem",
-      primitives.RadioItem,
-      ActionSheetRadioItem,
-      labeledRow,
-    ),
-    Separator: createPassthroughPart<ResponsiveMenuSeparatorProps<TPrimitives>>(
-      "Separator",
-      primitives.Separator,
-      ActionSheetSeparator,
-    ),
-    Shortcut: createPassthroughPart<ResponsiveMenuShortcutProps<TPrimitives>>(
-      "Shortcut",
-      primitives.Shortcut,
-      ActionSheetShortcut,
-      NATIVE_SHORTCUT_HIDE_CLASS,
-    ),
-    Sub,
-    SubTrigger: createDisabledRowPart<
-      ResponsiveMenuSubTriggerProps<TPrimitives>
-    >("SubTrigger", primitives.SubTrigger, ActionSheetSubTrigger, {
-      ...labeledRow,
-      nativeOnlyKeys: SUB_TRIGGER_NATIVE_ONLY_KEYS,
-    }),
-    SubContent,
-    Header: createAdaptedOnlyPart("Header", ActionSheetHeader),
-    Title: createAdaptedOnlyPart("Title", ActionSheetTitle),
-    Description: createAdaptedOnlyPart("Description", ActionSheetDescription),
-    Footer: createAdaptedOnlyPart("Footer", ActionSheetFooter),
-    Close: createAdaptedOnlyPart("Close", ActionSheetClose),
-  }
+export function createResponsiveMenuTitle(config: ResponsiveMenuPartConfig) {
+  return createAdaptedOnlyPart<ResponsiveMenuTitleProps>(
+    config,
+    "Title",
+    ActionSheetTitle,
+  )
+}
+
+export function createResponsiveMenuDescription(
+  config: ResponsiveMenuPartConfig,
+) {
+  return createAdaptedOnlyPart<ResponsiveMenuDescriptionProps>(
+    config,
+    "Description",
+    ActionSheetDescription,
+  )
+}
+
+export function createResponsiveMenuFooter(config: ResponsiveMenuPartConfig) {
+  return createAdaptedOnlyPart<ResponsiveMenuFooterProps>(
+    config,
+    "Footer",
+    ActionSheetFooter,
+  )
+}
+
+export function createResponsiveMenuClose(config: ResponsiveMenuPartConfig) {
+  return createAdaptedOnlyPart<ResponsiveMenuCloseProps>(
+    config,
+    "Close",
+    ActionSheetClose,
+  )
 }

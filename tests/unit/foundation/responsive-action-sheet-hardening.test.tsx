@@ -25,11 +25,14 @@ import {
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
+  ActionSheetSurfaceContent,
   ActionSheetTitle,
+  ResponsiveAdaptedMenuRoot,
   ResponsiveMenuProvider,
   resolveNativeButton,
   useResponsiveMenu,
 } from "@/components/ui/responsive-action-sheet"
+import { ResponsiveAdaptedMenuRoot as CoreResponsiveAdaptedMenuRoot } from "@/components/ui/responsive-action-sheet-core"
 import { Drawer } from "@/components/ui/drawer"
 import { Sheet } from "@/components/ui/sheet"
 import {
@@ -57,7 +60,17 @@ import {
   ResponsiveContextMenuSubTrigger,
   ResponsiveContextMenuTitle,
 } from "@/components/ui/responsive-context-menu"
-import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
+import {
+  DrilldownHostContext,
+  DrilldownProvider,
+  DrilldownStoreContext,
+  DrilldownSubHeader,
+  createDrilldownHostAdapter,
+  createDrilldownStore,
+  useOptionalDrilldownHost,
+  useOptionalDrilldownStore,
+  type DrilldownHost,
+} from "@/components/ui/responsive-drilldown"
 import {
   ResponsiveDropdownMenuCheckboxItem,
   ResponsiveDropdownMenuClose,
@@ -77,10 +90,26 @@ import {
   ResponsiveDropdownMenuSubTrigger,
   ResponsiveDropdownMenuTitle,
 } from "@/components/ui/responsive-dropdown-menu"
+import * as MenuPartsModule from "@/components/ui/responsive-menu-parts"
 import {
   NativeMenuContentSurface,
-  createResponsiveMenuParts,
-  type ResponsiveMenuPrimitivesMap,
+  createResponsiveMenuCheckboxItem,
+  createResponsiveMenuClose,
+  createResponsiveMenuDescription,
+  createResponsiveMenuFooter,
+  createResponsiveMenuGroup,
+  createResponsiveMenuHeader,
+  createResponsiveMenuItem,
+  createResponsiveMenuLabel,
+  createResponsiveMenuPortal,
+  createResponsiveMenuRadioGroup,
+  createResponsiveMenuRadioItem,
+  createResponsiveMenuSeparator,
+  createResponsiveMenuShortcut,
+  createResponsiveMenuSub,
+  createResponsiveMenuSubContent,
+  createResponsiveMenuSubTrigger,
+  createResponsiveMenuTitle,
 } from "@/components/ui/responsive-menu-parts"
 import {
   ResponsiveMenubarCheckboxItem,
@@ -231,8 +260,9 @@ describe("ActionSheet hardening (unit)", () => {
     expect(contentHtml).toContain("w-auto")
     expect(contentHtml).toContain("min-w-40")
 
+    expect("createResponsiveMenuParts" in MenuPartsModule).toBe(false)
+
     const onSubContentRender = vi.fn()
-    const onPortalRender = vi.fn()
     function StubPart(props: Record<string, unknown>) {
       return (
         <div data-stub="" {...(props.children ? {} : {})}>
@@ -248,37 +278,37 @@ describe("ActionSheet hardening (unit)", () => {
         </div>
       )
     }
-    function StubPortal(props: {
+    type StubPortalProps = {
       readonly children?: React.ReactNode
       readonly container?: unknown
       readonly keepMounted?: boolean
-    }) {
-      onPortalRender()
-      return <div data-double-portal="">{props.children}</div>
     }
 
-    const primitives = {
-      Portal: StubPortal,
-      Group: StubPart,
-      Label: StubPart,
-      Item: StubPart,
-      CheckboxItem: StubPart,
-      RadioGroup: StubPart,
-      RadioItem: StubPart,
-      Separator: StubPart,
-      Shortcut: StubPart,
-      Sub: StubPart,
-      SubTrigger: StubPart,
-      SubContent: StubSubContent,
-    } satisfies ResponsiveMenuPrimitivesMap
-
     let isNative = true
-    const parts = createResponsiveMenuParts({
+    const partConfig = {
       nativeSurface: "dropdown",
       displayNamePrefix: "TestMenu",
       useIsNative: () => isNative,
-      primitives,
-    })
+    } as const
+    const parts = {
+      Portal: createResponsiveMenuPortal<StubPortalProps>(partConfig),
+      Group: createResponsiveMenuGroup(partConfig, StubPart),
+      Label: createResponsiveMenuLabel(partConfig, StubPart),
+      Item: createResponsiveMenuItem(partConfig, StubPart),
+      CheckboxItem: createResponsiveMenuCheckboxItem(partConfig, StubPart),
+      RadioGroup: createResponsiveMenuRadioGroup(partConfig, StubPart),
+      RadioItem: createResponsiveMenuRadioItem(partConfig, StubPart),
+      Separator: createResponsiveMenuSeparator(partConfig, StubPart),
+      Shortcut: createResponsiveMenuShortcut(partConfig, StubPart),
+      Sub: createResponsiveMenuSub(partConfig, StubPart),
+      SubTrigger: createResponsiveMenuSubTrigger(partConfig, StubPart),
+      SubContent: createResponsiveMenuSubContent(partConfig, StubSubContent),
+      Header: createResponsiveMenuHeader(partConfig),
+      Title: createResponsiveMenuTitle(partConfig),
+      Description: createResponsiveMenuDescription(partConfig),
+      Footer: createResponsiveMenuFooter(partConfig),
+      Close: createResponsiveMenuClose(partConfig),
+    }
 
     // Native SubContent defaults side to logical "inline-end"
     const subContentHtml = renderToString(
@@ -297,7 +327,6 @@ describe("ActionSheet hardening (unit)", () => {
       </parts.Portal>,
     )
     expect(nativePortalClean).toBe("<span>Clean</span>")
-    expect(onPortalRender).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
 
     const nativePortalWarn = renderToString(
@@ -306,7 +335,6 @@ describe("ActionSheet hardening (unit)", () => {
       </parts.Portal>,
     )
     expect(nativePortalWarn).toBe("<span>Dropped</span>")
-    expect(onPortalRender).not.toHaveBeenCalled()
     expect(warnSpy).toHaveBeenCalledTimes(1)
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("container")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("keepMounted")
@@ -688,5 +716,120 @@ describe("ActionSheet hardening (unit)", () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it("isolates store-tagged DrilldownRootHeadingContext, shadows DrilldownHostContext inside DrilldownProvider, and exposes a pure createDrilldownHostAdapter", () => {
+    const innerStore = createDrilldownStore()
+    const fakeHost: DrilldownHost = {
+      ensureStore: () => innerStore,
+    }
+
+    function HostShadowProbe() {
+      const host = useOptionalDrilldownHost()
+      return <output data-host-shadowed={String(host === null)} />
+    }
+
+    const html = renderToString(
+      <DrilldownHostContext value={fakeHost}>
+        <DrilldownProvider
+          controlledSectionId="outer-facet"
+          hasRootHeading={false}
+        >
+          <HostShadowProbe />
+          <DrilldownSubHeader surface="sheet" title="Outer Submenu" />
+          <DrilldownStoreContext value={innerStore}>
+            <DrilldownSubHeader surface="sheet" title="Inner Menu Sheet" />
+          </DrilldownStoreContext>
+        </DrilldownProvider>
+      </DrilldownHostContext>,
+    )
+
+    expect(html).toContain('data-host-shadowed="true"')
+    // Outer provider hasRootHeading={false} applies h2 to its own sub-header
+    expect(html).toMatch(
+      /<h2 [^>]*data-slot="drilldown-sub-title"[^>]*>Outer Submenu<\/h2>/,
+    )
+    // Nested inner store must ignore outer provider's DrilldownRootHeadingContext and render h3
+    expect(html).toMatch(
+      /<h3 [^>]*data-slot="drilldown-sub-title"[^>]*>Inner Menu Sheet<\/h3>/,
+    )
+
+    // createDrilldownHostAdapter wires store + binding cleanly
+    const adapter = createDrilldownHostAdapter()
+    expect(adapter.binding.getDepth()).toBe(0)
+    adapter.store.actions.push({ id: "sub-1", title: "Sub 1" })
+    expect(adapter.binding.getDepth()).toBe(1)
+    expect(adapter.binding.pop()).toBe(true)
+    expect(adapter.binding.getDepth()).toBe(0)
+    adapter.store.actions.push({ id: "sub-2", title: "Sub 2" })
+    adapter.binding.reset(undefined, { notify: false })
+    expect(adapter.binding.getDepth()).toBe(0)
+  })
+
+  it("mounts ActionSheetSurfaceContent Sheet branch passively with DrilldownHostContext, treats passive host as Sheet on standalone ActionSheetSub Render 1, and relocates ResponsiveAdaptedMenuRoot to core", () => {
+    expect(CoreResponsiveAdaptedMenuRoot).toBe(ResponsiveAdaptedMenuRoot)
+
+    function SheetHostProbe() {
+      const host = useOptionalDrilldownHost()
+      const store = useOptionalDrilldownStore()
+      return (
+        <output
+          data-has-host={String(host !== null)}
+          data-has-store={String(store !== null)}
+        />
+      )
+    }
+
+    function InlineSheetSurfaceContent(
+      props: React.ComponentProps<typeof ActionSheetSurfaceContent>,
+    ) {
+      const slotsProvider = ActionSheetSurfaceContent(props) as {
+        readonly props?: {
+          readonly children?: {
+            readonly props?: {
+              readonly children?: React.ReactNode
+            }
+          }
+        }
+      }
+      return slotsProvider.props?.children?.props?.children ?? null
+    }
+
+    const passiveSheetHtml = renderToString(
+      <InlineSheetSurfaceContent surface="sheet" open>
+        <SheetHostProbe />
+        <ActionSheetItem>Flat item</ActionSheetItem>
+      </InlineSheetSurfaceContent>,
+    )
+
+    expect(passiveSheetHtml).toContain('data-has-host="true"')
+    expect(passiveSheetHtml).toContain('data-has-store="false"')
+    expect(passiveSheetHtml).toContain('data-slot="drilldown"')
+    expect(passiveSheetHtml).toContain('data-depth="0"')
+    expect(passiveSheetHtml).toContain('data-slot="drilldown-root"')
+    expect(passiveSheetHtml).toContain('data-slot="drilldown-slot"')
+
+    // Standalone ActionSheetSub without ResponsiveMenuProvider detects Sheet on Render 1 when a passive DrilldownHost is present
+    const fakeHost: DrilldownHost = {
+      ensureStore: () => createDrilldownStore(),
+    }
+    const standaloneHtml = renderToString(
+      <DrilldownHostContext value={fakeHost}>
+        <ActionSheetList aria-label="Standalone passive sheet">
+          <ActionSheetSub id="standalone-sub" defaultOpen>
+            <ActionSheetSubTrigger data-testid="standalone-sub-trigger">
+              More
+            </ActionSheetSubTrigger>
+            <ActionSheetSubContent>
+              <ActionSheetItem>Nested</ActionSheetItem>
+            </ActionSheetSubContent>
+          </ActionSheetSub>
+        </ActionSheetList>
+      </DrilldownHostContext>,
+    )
+    expect(standaloneHtml).toContain('data-testid="standalone-sub-trigger"')
+    // On Drawer it would render DrawerTrigger/DrawerContent; on passive Sheet Render 1 SubContent waits for store activation and returns null
+    expect(standaloneHtml).not.toContain('data-slot="action-sheet-sub-panel"')
+    expect(standaloneHtml).not.toContain('data-slot="drawer-content"')
   })
 })

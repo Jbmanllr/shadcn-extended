@@ -1,15 +1,11 @@
 "use client"
 
 import {
-  createContext,
   use,
-  useCallback,
   useEffect,
   useEffectEvent,
-  useImperativeHandle,
   useMemo,
   useRef,
-  useState,
   type ComponentProps,
   type CSSProperties,
   type FocusEvent,
@@ -19,13 +15,11 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
-  type RefObject,
   type TouchEvent,
   type TouchEventHandler,
 } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import type { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
-import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { mergeProps } from "@base-ui/react/merge-props"
 import type {
@@ -38,13 +32,11 @@ import { cn } from "cn"
 import { MoreVerticalIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
-  ContextMenu,
   ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
   ContextMenuLabel,
-  ContextMenuPortal,
   ContextMenuRadioGroup,
   ContextMenuRadioItem,
   ContextMenuSeparator,
@@ -53,97 +45,86 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
+  type ContextMenuPortal,
 } from "@/components/ui/context-menu"
 import {
   ActionSheetSurfaceContent,
   ResponsiveAdaptedMenuRoot,
   resolveNativeButton,
-  useMenuAdaptedOpenChangeHandlers,
   useResponsiveMenuDisabled,
-  type ActionSheetPopupState,
 } from "@/components/ui/responsive-action-sheet"
 import {
-  useDrilldownController,
-  type DrilldownController,
-} from "@/components/ui/responsive-drilldown"
+  ResponsiveContextMenuOpenSourceContext,
+  useResponsiveContextMenuConfig,
+  useResponsiveContextMenuInternalActions,
+  useResponsiveContextMenuInternalState,
+  type ContextMenuHighlightEventDetails,
+  type ResponsiveContextMenuMobileTriggerState,
+  type ResponsiveContextMenuMobileTriggerVisibility,
+  type ResponsiveContextMenuPopupState,
+  type ResponsiveContextMenuPositioningProps,
+  type ResponsiveContextMenuSurface,
+  type ResponsiveContextMenuTriggerState,
+} from "@/components/ui/responsive-context-menu-core"
 import {
   NativeMenuContentSurface,
-  createResponsiveMenuParts,
+  createResponsiveMenuCheckboxItem,
+  createResponsiveMenuClose,
+  createResponsiveMenuDescription,
+  createResponsiveMenuFooter,
+  createResponsiveMenuGroup,
+  createResponsiveMenuHeader,
+  createResponsiveMenuItem,
+  createResponsiveMenuLabel,
+  createResponsiveMenuPortal,
+  createResponsiveMenuRadioGroup,
+  createResponsiveMenuRadioItem,
+  createResponsiveMenuSeparator,
+  createResponsiveMenuShortcut,
+  createResponsiveMenuSub,
+  createResponsiveMenuSubContent,
+  createResponsiveMenuSubTrigger,
+  createResponsiveMenuTitle,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
   type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemState,
+  type ResponsiveMenuPartConfig,
   type ResponsiveMenuSelectableItemState,
   type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
-  createOverlayChangeEventDetails,
-  resolveDrawerSnapPoints,
-  resolveSurfaceModal,
-  useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlayActions,
-  useResponsiveOverlayController,
   useResponsiveOverlayOpen,
   useResponsiveOverlaySurface,
-  type DrawerSnapPointsConfig,
-  type ResponsiveDrawerOptions,
-  type ResponsiveOverlayContextValue,
   type ResponsiveOverlayFinalFocus,
-  type ResponsiveOverlayPrimitiveActions,
-  type ResponsiveSheetOptions,
   type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
-import { useInputCapability } from "@/hooks/use-input-capability"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
-import {
-  resolveAdaptedSurfaceVariant,
-  warnDevOnce,
-  type Breakpoint,
-  type InputCapability,
-  type OverlayModalMode,
-  type ResolvedSurfaceVariant,
-  type ResponsiveConfig,
-  type ResponsiveModalProp,
-  type ResponsiveOverlayInput,
-  type ResponsiveSurfaceSpec,
+import type {
+  OverlayModalMode,
+  ResolvedSurfaceVariant,
 } from "@/lib/responsive-engine"
 
-export type ResponsiveContextMenuSurface = "context-menu" | "drawer" | "sheet"
-
-export type ResponsiveContextMenuOpenSource =
-  "context-menu" | "mobile-trigger" | "adapted-context-menu"
-
-export type ResponsiveContextMenuMobileTriggerVisibility =
-  "auto" | "always" | "coarse"
-
-export type ResponsiveContextMenuChangeEventDetails =
-  | ContextMenuPrimitive.Root.ChangeEventDetails
-  | DrawerPrimitive.Root.ChangeEventDetails
-  | DialogPrimitive.Root.ChangeEventDetails
-
-export type ResponsiveContextMenuActions = ResponsiveOverlayPrimitiveActions
-
-export type ResponsiveContextMenuDrawerProps = ResponsiveDrawerOptions
-
-export type ResponsiveContextMenuSheetProps = ResponsiveSheetOptions
-
-export type ResponsiveContextMenuTransitionStatus =
-  ContextMenuPrimitive.Popup.State["transitionStatus"]
-
-export type ResponsiveContextMenuPopupState = ActionSheetPopupState
-
-export type ResponsiveContextMenuTriggerState = {
-  readonly open: boolean
-}
-
-export type ResponsiveContextMenuMobileTriggerState = {
-  readonly open: boolean
-  readonly disabled: boolean
-}
+export {
+  ResponsiveContextMenu,
+  type ResponsiveContextMenuActions,
+  type ResponsiveContextMenuChangeEventDetails,
+  type ResponsiveContextMenuDrawerProps,
+  type ResponsiveContextMenuMobileTriggerState,
+  type ResponsiveContextMenuMobileTriggerVisibility,
+  type ResponsiveContextMenuOpenSource,
+  type ResponsiveContextMenuPopupState,
+  type ResponsiveContextMenuPositioningProps,
+  type ResponsiveContextMenuProps,
+  type ResponsiveContextMenuSheetProps,
+  type ResponsiveContextMenuSurface,
+  type ResponsiveContextMenuTransitionStatus,
+  type ResponsiveContextMenuTriggerState,
+} from "@/components/ui/responsive-context-menu-core"
 
 const TRIGGER_OPEN_STATE_MAPPING = {
   open(value: boolean) {
@@ -155,13 +136,13 @@ const MOBILE_TRIGGER_HIT_AREA_CLASS =
   "relative any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
 
 const MOBILE_TRIGGER_STATE_CLOSED: ResponsiveContextMenuMobileTriggerState =
-  Object.freeze({ open: false, disabled: false })
+  /*#__PURE__*/ Object.freeze({ open: false, disabled: false })
 const MOBILE_TRIGGER_STATE_CLOSED_DISABLED: ResponsiveContextMenuMobileTriggerState =
-  Object.freeze({ open: false, disabled: true })
+  /*#__PURE__*/ Object.freeze({ open: false, disabled: true })
 const MOBILE_TRIGGER_STATE_OPEN: ResponsiveContextMenuMobileTriggerState =
-  Object.freeze({ open: true, disabled: false })
+  /*#__PURE__*/ Object.freeze({ open: true, disabled: false })
 const MOBILE_TRIGGER_STATE_OPEN_DISABLED: ResponsiveContextMenuMobileTriggerState =
-  Object.freeze({ open: true, disabled: true })
+  /*#__PURE__*/ Object.freeze({ open: true, disabled: true })
 
 function getMobileTriggerState(
   open: boolean,
@@ -179,13 +160,8 @@ function getMobileTriggerState(
 
 const TOUCH_CONTEXT_MENU_FALLBACK_MS = 100
 
-const warnedAdaptedOrientation = new Set<string>()
 const ADAPTED_MENU_ITEM_SELECTOR =
   '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
-
-type ContextMenuHighlightEventDetails = Parameters<
-  NonNullable<ContextMenuPrimitive.Root.Props["onItemHighlighted"]>
->[1]
 
 function findEnabledAdaptedMenuItem(
   container: HTMLElement | null,
@@ -407,819 +383,6 @@ function isTouchOriginatedContextMenu(
     nativeEvent.button !== 2 &&
     lastTouchEndTime > 0 &&
     Date.now() - lastTouchEndTime < TOUCH_CONTEXT_MENU_FALLBACK_MS
-  )
-}
-
-export type ResponsiveContextMenuPositioningProps = Pick<
-  ContextMenuPrimitive.Positioner.Props,
-  "align" | "alignOffset" | "side" | "sideOffset"
->
-
-const MORE_VERTICAL_ICON = <MoreVerticalIcon aria-hidden="true" />
-
-/**
- * Stage 2 Breakpoint × Input Capability arbitration for `ResponsiveContextMenu`
- * (ADR-0003):
- * - Never downgrades a Stage 1 Drawer or Sheet.
- * - Escalates Stage 1 `"context-menu"` to `coarseSurface` (default `"drawer"`)
- *   only when `inputCapability === "coarse"`, returning a frozen singleton.
- */
-function resolveContextMenuSurface(
-  stage1: ResolvedSurfaceVariant<ResponsiveContextMenuSurface>,
-  inputCapability: InputCapability,
-  coarseSurface:
-    ResponsiveSurfaceSpec<ResponsiveContextMenuSurface> | undefined,
-  defaultEdge: ResponsiveConfig["defaultEdge"],
-): ResolvedSurfaceVariant<ResponsiveContextMenuSurface> {
-  if (stage1.surface !== "context-menu" || inputCapability !== "coarse") {
-    return stage1
-  }
-  const effectiveCoarse = coarseSurface ?? "drawer"
-  if (effectiveCoarse === "context-menu") {
-    return stage1
-  }
-  return resolveAdaptedSurfaceVariant(effectiveCoarse, defaultEdge)
-}
-
-/**
- * Resolves the Action Sheet Surface used by the non-remounting fallback portal
- * when `MobileTrigger` is activated on `"context-menu"` (hybrid touch laptop or
- * `visibility="always"`) or when opened programmatically without pointer
- * coordinates: uses `coarseSurface` if adapted (`"drawer"` / `"sheet"` spec), else `"drawer"`.
- */
-function resolveContextMenuFallbackSurface(
-  coarseSurface:
-    ResponsiveSurfaceSpec<ResponsiveContextMenuSurface> | undefined,
-  defaultEdge: ResponsiveConfig["defaultEdge"],
-): ResolvedSurfaceVariant<"drawer" | "sheet"> {
-  if (coarseSurface !== undefined && coarseSurface !== "context-menu") {
-    return resolveAdaptedSurfaceVariant(coarseSurface, defaultEdge)
-  }
-  return resolveAdaptedSurfaceVariant("drawer", defaultEdge)
-}
-
-interface ResponsiveContextMenuConfig {
-  readonly isOpenControlled: boolean
-  readonly loopFocus: boolean | undefined
-  readonly highlightItemOnHover: boolean
-  readonly drawerProps: ResponsiveContextMenuDrawerProps | undefined
-  readonly sheetProps: ResponsiveContextMenuSheetProps | undefined
-}
-
-interface ResponsiveContextMenuInternalState {
-  readonly surface: ResponsiveContextMenuSurface
-  readonly openSource: ResponsiveContextMenuOpenSource
-  readonly fallbackOpen: boolean
-  readonly fallbackResolved: ResolvedSurfaceVariant<"drawer" | "sheet">
-  readonly fallbackModal: OverlayModalMode
-  readonly fallbackOverlayContextValue: ResponsiveOverlayContextValue<ResponsiveContextMenuSurface>
-  readonly fallbackSnapPointsProps: DrawerSnapPointsConfig
-}
-
-const ResponsiveContextMenuOpenSourceContext =
-  createContext<ResponsiveContextMenuOpenSource>("context-menu")
-
-interface ResponsiveContextMenuInternalActions {
-  readonly drilldownController: DrilldownController
-  readonly fallbackActionsRef: RefObject<ResponsiveOverlayPrimitiveActions | null>
-  readonly closeAll: () => boolean | void
-  readonly openFromAdaptedContextMenu: (
-    nativeEvent: Event,
-    triggerElement: HTMLElement,
-  ) => void
-  readonly openFromMobileTrigger: (
-    nativeEvent: Event,
-    triggerElement: HTMLElement,
-  ) => void
-  readonly setMobileTriggerElement: (
-    element: HTMLElement | null,
-  ) => (() => void) | undefined
-  readonly handleFallbackDrawerOpenChange: (
-    nextOpen: boolean,
-    eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
-  ) => void
-  readonly handleFallbackSheetOpenChange: (
-    nextOpen: boolean,
-    eventDetails: DialogPrimitive.Root.ChangeEventDetails,
-  ) => void
-  readonly handleFallbackOpenChangeComplete: (nextOpen: boolean) => void
-  readonly notifyAdaptedItemHighlighted: (
-    item: HTMLElement | undefined,
-    eventDetails: ContextMenuHighlightEventDetails,
-  ) => void
-}
-
-const ResponsiveContextMenuConfigContext =
-  createContext<ResponsiveContextMenuConfig | null>(null)
-
-const ResponsiveContextMenuInternalStateContext =
-  createContext<ResponsiveContextMenuInternalState | null>(null)
-
-const ResponsiveContextMenuInternalActionsContext =
-  createContext<ResponsiveContextMenuInternalActions | null>(null)
-
-function useResponsiveContextMenuConfig(): ResponsiveContextMenuConfig {
-  const context = use(ResponsiveContextMenuConfigContext)
-  if (context === null) {
-    throw new Error(
-      "ResponsiveContextMenu parts must be used within ResponsiveContextMenu.",
-    )
-  }
-  return context
-}
-
-function useResponsiveContextMenuInternalState(): ResponsiveContextMenuInternalState {
-  const context = use(ResponsiveContextMenuInternalStateContext)
-  if (context === null) {
-    throw new Error(
-      "ResponsiveContextMenu parts must be used within ResponsiveContextMenu.",
-    )
-  }
-  return context
-}
-
-function useResponsiveContextMenuInternalActions(): ResponsiveContextMenuInternalActions {
-  const context = use(ResponsiveContextMenuInternalActionsContext)
-  if (context === null) {
-    throw new Error(
-      "ResponsiveContextMenu parts must be used within ResponsiveContextMenu.",
-    )
-  }
-  return context
-}
-
-export interface ResponsiveContextMenuProps<
-  TBreakpoint extends string = Breakpoint,
-> {
-  readonly responsive?:
-    ResponsiveOverlayInput<"context-menu", TBreakpoint> | undefined
-  readonly coarseSurface?:
-    ResponsiveSurfaceSpec<ResponsiveContextMenuSurface> | undefined
-  readonly open?: boolean | undefined
-  readonly defaultOpen?: boolean | undefined
-  readonly onOpenChange?:
-    | ((
-        open: boolean,
-        eventDetails: ResponsiveContextMenuChangeEventDetails,
-      ) => void)
-    | undefined
-  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
-  readonly actionsRef?:
-    RefObject<ResponsiveContextMenuActions | null> | undefined
-  readonly modal?: ResponsiveModalProp<"drawer" | "sheet"> | undefined
-  readonly loopFocus?: boolean | undefined
-  /**
-   * Controls pointer-hover item highlighting on both the native `"context-menu"`
-   * Surface and adapted/fallback Action Sheet Surfaces (default `true`). When
-   * `false`, adapted/fallback Action Sheet content marks
-   * `data-highlight-on-hover="false"` and suppresses `"pointer"`
-   * `onItemHighlighted` callbacks while preserving keyboard focus highlights.
-   */
-  readonly highlightItemOnHover?: boolean | undefined
-  /**
-   * Controls arrow-key roving orientation on the native `"context-menu"` Surface
-   * (default `"vertical"`). Adapted/fallback Action Sheet Surfaces (`"drawer"` /
-   * `"sheet"`) always render vertical full-width rows per ADR-0006 and emit a
-   * dev-only contract warning when `"horizontal"` is passed on an adapted or
-   * active fallback Surface.
-   */
-  readonly orientation?: ContextMenuPrimitive.Root.Props["orientation"]
-  readonly disabled?: boolean | undefined
-  /**
-   * Called when an item is highlighted or cleared across both the native
-   * `"context-menu"` Surface and adapted/fallback Action Sheet Surfaces
-   * (`reason: "pointer" | "keyboard" | "none"`).
-   */
-  readonly onItemHighlighted?:
-    ContextMenuPrimitive.Root.Props["onItemHighlighted"] | undefined
-  readonly drawerProps?: ResponsiveContextMenuDrawerProps | undefined
-  readonly sheetProps?: ResponsiveContextMenuSheetProps | undefined
-  readonly children?: ReactNode | undefined
-}
-
-/**
- * 2-stage Breakpoint × Input Capability responsive context menu (ADR-0003 &
- * ADR-0006):
- * - Stage 1 resolves `responsive` (`"context-menu" | "drawer" | "sheet"`).
- * - Stage 2 applies `coarseSurface` (default `"drawer"`) only when Stage 1
- *   resolves `"context-menu"` and `useInputCapability() === "coarse"`.
- * - Zero long-press by default; right-click works across all 3 Surfaces.
- * - Explicit `ResponsiveContextMenuMobileTrigger` opens a non-remounting
- *   Action Sheet portal when activated on `"context-menu"`.
- */
-export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
-  responsive,
-  coarseSurface,
-  open: openProp,
-  defaultOpen,
-  onOpenChange: onOpenChangeProp,
-  onOpenChangeComplete,
-  actionsRef: actionsRefProp,
-  modal: modalProp,
-  loopFocus,
-  highlightItemOnHover,
-  orientation,
-  disabled = false,
-  onItemHighlighted,
-  drawerProps,
-  sheetProps,
-  children,
-}: ResponsiveContextMenuProps<TBreakpoint>) {
-  const config = useResponsiveConfig()
-  const inputCapability = useInputCapability()
-  const drilldownController = useDrilldownController()
-
-  const nativeActionsRef = useRef<ContextMenuPrimitive.Root.Actions | null>(
-    null,
-  )
-  const adaptedActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
-    null,
-  )
-  const fallbackActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
-    null,
-  )
-  const mobileTriggerRef = useRef<HTMLElement | null>(null)
-  const focusRestoreTargetRef = useRef<HTMLElement | null>(null)
-
-  const latestRef = useRef<{
-    surface: ResponsiveContextMenuSurface
-    openSource: ResponsiveContextMenuOpenSource
-    effectiveOpen: boolean
-    onOpenChangeComplete: ((open: boolean) => void) | undefined
-    onItemHighlighted:
-      ContextMenuPrimitive.Root.Props["onItemHighlighted"] | undefined
-  }>({
-    surface: "context-menu",
-    openSource: "context-menu",
-    effectiveOpen: false,
-    onOpenChangeComplete,
-    onItemHighlighted,
-  })
-
-  const getActivePrimitiveActions =
-    useCallback((): ResponsiveOverlayPrimitiveActions | null => {
-      if (latestRef.current.surface === "context-menu") {
-        return latestRef.current.openSource === "context-menu"
-          ? nativeActionsRef.current
-          : fallbackActionsRef.current
-      }
-      return adaptedActionsRef.current
-    }, [])
-
-  const closeActivePrimitive = useCallback((): boolean => {
-    const primitiveActions = getActivePrimitiveActions()
-    if (primitiveActions === null) {
-      return false
-    }
-    primitiveActions.close()
-    return true
-  }, [getActivePrimitiveActions])
-
-  const transformResolved = useCallback(
-    (stage1: ResolvedSurfaceVariant<ResponsiveContextMenuSurface>) =>
-      resolveContextMenuSurface(
-        stage1,
-        inputCapability,
-        coarseSurface,
-        config.defaultEdge,
-      ),
-    [coarseSurface, config.defaultEdge, inputCapability],
-  )
-
-  const fallbackResolved = resolveContextMenuFallbackSurface(
-    coarseSurface,
-    config.defaultEdge,
-  )
-  const extraSnapSurfaces = useMemo(
-    () => [fallbackResolved] as const,
-    [fallbackResolved],
-  )
-
-  const controller = useResponsiveOverlayController<
-    ResponsiveContextMenuSurface,
-    ResponsiveContextMenuChangeEventDetails,
-    unknown,
-    TBreakpoint
-  >({
-    responsive,
-    nativeSurface: "context-menu",
-    transformResolved,
-    extraSnapSurfaces,
-    open: openProp,
-    defaultOpen,
-    onOpenChange: onOpenChangeProp,
-    disabled,
-    modal: modalProp,
-    defaultModal: true,
-    drawerSnapPoints: drawerProps,
-    componentName: "ResponsiveContextMenu",
-    closePrimitive: closeActivePrimitive,
-  })
-
-  const {
-    resolved,
-    compiled,
-    open: controllerOpen,
-    modal: rawResolvedModal,
-    snapPointsProps: drawerSnapPointsProps,
-    onOpenChange: controllerOnOpenChange,
-    contextValue: controllerContextValue,
-  } = controller
-  const {
-    close: closeOverlay,
-    setOpen: controllerSetOpen,
-    onOpenChange: dispatchOverlayOpenChange,
-  } = controllerContextValue.actions
-
-  const surface = resolved.surface
-  const edge = "edge" in resolved ? resolved.edge : undefined
-  const swipeDirection =
-    "swipeDirection" in resolved ? resolved.swipeDirection : undefined
-
-  // Base UI ContextMenu.Root is unconditionally modal (ADR-0003 / Base UI parity).
-  const resolvedModal: OverlayModalMode =
-    surface === "context-menu" ? true : rawResolvedModal
-  const fallbackModal = resolveSurfaceModal<"drawer" | "sheet">(
-    modalProp,
-    fallbackResolved.surface,
-    true,
-  )
-
-  const { snapPointsProps: fallbackSnapPointsProps } = useMemo(
-    () =>
-      resolveDrawerSnapPoints(
-        drawerProps,
-        fallbackResolved,
-        compiled,
-        extraSnapSurfaces,
-      ),
-    [compiled, drawerProps, extraSnapSurfaces, fallbackResolved],
-  )
-
-  const effectiveOpen = disabled ? false : controllerOpen
-
-  const [sourceState, setSourceState] = useState<{
-    readonly source: ResponsiveContextMenuOpenSource
-    readonly pendingSource: ResponsiveContextMenuOpenSource | null
-    readonly lastOpen: boolean
-    readonly lastSurface: ResponsiveContextMenuSurface
-  }>(() => ({
-    source:
-      surface === "context-menu" && !effectiveOpen
-        ? "context-menu"
-        : "adapted-context-menu",
-    pendingSource: null,
-    lastOpen: effectiveOpen,
-    lastSurface: surface,
-  }))
-
-  let activeOpenSource = sourceState.source
-  const surfaceChanged = sourceState.lastSurface !== surface
-  const openChanged = sourceState.lastOpen !== effectiveOpen
-  const hasPendingSource = sourceState.pendingSource !== null
-
-  if (surfaceChanged || openChanged || hasPendingSource) {
-    let nextSource = sourceState.source
-
-    if (surfaceChanged) {
-      const candidate = sourceState.pendingSource ?? sourceState.source
-      if (surface !== "context-menu") {
-        nextSource =
-          candidate === "context-menu" ? "adapted-context-menu" : candidate
-      } else if (!effectiveOpen) {
-        nextSource = "context-menu"
-      } else {
-        nextSource = candidate
-      }
-    } else if (effectiveOpen) {
-      if (sourceState.pendingSource !== null) {
-        nextSource =
-          surface !== "context-menu" &&
-          sourceState.pendingSource === "context-menu"
-            ? "adapted-context-menu"
-            : sourceState.pendingSource
-      } else if (openChanged) {
-        nextSource = "adapted-context-menu"
-      }
-    } else if (hasPendingSource) {
-      // Controlled parent ignored the open request; clear pending intent without
-      // spuriously mounting the fallback portal on idle "context-menu".
-      nextSource =
-        surface === "context-menu" ? "context-menu" : "adapted-context-menu"
-    }
-
-    activeOpenSource = nextSource
-    setSourceState({
-      source: nextSource,
-      pendingSource: null,
-      lastOpen: effectiveOpen,
-      lastSurface: surface,
-    })
-  }
-
-  useIsomorphicLayoutEffect(() => {
-    latestRef.current.surface = surface
-    latestRef.current.openSource = activeOpenSource
-    latestRef.current.effectiveOpen = effectiveOpen
-    latestRef.current.onOpenChangeComplete = onOpenChangeComplete
-    latestRef.current.onItemHighlighted = onItemHighlighted
-  }, [
-    activeOpenSource,
-    effectiveOpen,
-    onItemHighlighted,
-    onOpenChangeComplete,
-    surface,
-  ])
-
-  const unmountImperative = useCallback(() => {
-    getActivePrimitiveActions()?.unmount()
-  }, [getActivePrimitiveActions])
-
-  useImperativeHandle(
-    actionsRefProp,
-    () => ({
-      close: () => {
-        closeOverlay()
-      },
-      unmount: unmountImperative,
-    }),
-    [closeOverlay, unmountImperative],
-  )
-
-  const setOpenImperative = useCallback(
-    (nextOpen: boolean): boolean => {
-      if (nextOpen && disabled) {
-        return false
-      }
-      const accepted = controllerSetOpen(nextOpen) !== false
-      if (nextOpen && accepted) {
-        focusRestoreTargetRef.current = null
-        setSourceState((prev) => ({
-          ...prev,
-          pendingSource: "adapted-context-menu",
-        }))
-      }
-      return accepted
-    },
-    [controllerSetOpen, disabled],
-  )
-
-  const setMobileTriggerElement = useCallback(
-    (element: HTMLElement | null): (() => void) | undefined => {
-      if (element === null) {
-        return undefined
-      }
-      mobileTriggerRef.current = element
-      return () => {
-        if (mobileTriggerRef.current === element) {
-          mobileTriggerRef.current = null
-        }
-      }
-    },
-    [],
-  )
-
-  const defaultFinalFocus = useCallback((): HTMLElement | boolean => {
-    if (latestRef.current.openSource === "mobile-trigger") {
-      const primary = focusRestoreTargetRef.current
-      if (primary !== null && primary.isConnected) {
-        return primary
-      }
-      const fallback = mobileTriggerRef.current
-      if (fallback !== null && fallback.isConnected) {
-        return fallback
-      }
-    }
-    return true
-  }, [])
-
-  const resolveFinalFocus = useCallback(
-    (
-      userFinalFocus?: ResponsiveOverlayFinalFocus,
-    ): ResponsiveOverlayFinalFocus => {
-      if (userFinalFocus !== undefined) {
-        return userFinalFocus
-      }
-      return defaultFinalFocus
-    },
-    [defaultFinalFocus],
-  )
-
-  const openFromAdaptedContextMenu = useCallback(
-    (nativeEvent: Event, triggerElement: HTMLElement) => {
-      if (disabled) {
-        return
-      }
-      const details = createOverlayChangeEventDetails({
-        reason: "trigger-press",
-        event: nativeEvent,
-        trigger: triggerElement,
-      })
-      dispatchOverlayOpenChange(true, details)
-      if (!details.isCanceled) {
-        focusRestoreTargetRef.current = null
-        setSourceState((prev) => ({
-          ...prev,
-          pendingSource: "adapted-context-menu",
-        }))
-      }
-    },
-    [disabled, dispatchOverlayOpenChange],
-  )
-
-  const openFromMobileTrigger = useCallback(
-    (nativeEvent: Event, triggerElement: HTMLElement) => {
-      if (disabled) {
-        return
-      }
-      const details = createOverlayChangeEventDetails({
-        reason: "trigger-press",
-        event: nativeEvent,
-        trigger: triggerElement,
-      })
-      dispatchOverlayOpenChange(true, details)
-      if (!details.isCanceled) {
-        mobileTriggerRef.current = triggerElement
-        focusRestoreTargetRef.current = triggerElement
-        setSourceState((prev) => ({
-          ...prev,
-          pendingSource: "mobile-trigger",
-        }))
-      }
-    },
-    [disabled, dispatchOverlayOpenChange],
-  )
-
-  const handleNativeContextMenuOpenChange = useCallback(
-    (
-      nextOpen: boolean,
-      eventDetails: ContextMenuPrimitive.Root.ChangeEventDetails,
-    ) => {
-      if (disabled && nextOpen) {
-        eventDetails.cancel()
-        return
-      }
-      controllerOnOpenChange(nextOpen, eventDetails)
-      if (nextOpen && !eventDetails.isCanceled) {
-        focusRestoreTargetRef.current = null
-        setSourceState((prev) => ({
-          ...prev,
-          pendingSource: "context-menu",
-        }))
-      }
-    },
-    [controllerOnOpenChange, disabled],
-  )
-
-  const handleFallbackOpenChangeComplete = useCallback((nextOpen: boolean) => {
-    if (!nextOpen && !latestRef.current.effectiveOpen) {
-      setSourceState((prev) =>
-        prev.lastSurface === "context-menu" &&
-        !prev.lastOpen &&
-        prev.pendingSource === null &&
-        prev.source !== "context-menu"
-          ? { ...prev, source: "context-menu" }
-          : prev,
-      )
-    }
-    latestRef.current.onOpenChangeComplete?.(nextOpen)
-  }, [])
-
-  const notifyAdaptedItemHighlighted = useCallback(
-    (
-      item: HTMLElement | undefined,
-      eventDetails: ContextMenuHighlightEventDetails,
-    ) => {
-      latestRef.current.onItemHighlighted?.(item, eventDetails)
-    },
-    [],
-  )
-
-  const { handleDrawerOpenChange, handleSheetOpenChange } =
-    useMenuAdaptedOpenChangeHandlers<
-      DrawerPrimitive.Root.ChangeEventDetails,
-      DialogPrimitive.Root.ChangeEventDetails
-    >({
-      disabled,
-      drilldownController,
-      onOpenChange: controllerOnOpenChange,
-      isOpenControlled: openProp !== undefined,
-      open: effectiveOpen,
-    })
-
-  const contextActions = useMemo(
-    () => ({
-      ...controllerContextValue.actions,
-      setOpen: setOpenImperative,
-    }),
-    [controllerContextValue.actions, setOpenImperative],
-  )
-
-  const contextMeta = useMemo(
-    () => ({
-      ...controllerContextValue.meta,
-      resolveFinalFocus,
-    }),
-    [controllerContextValue.meta, resolveFinalFocus],
-  )
-
-  const contextValue = useMemo<
-    ResponsiveOverlayContextValue<ResponsiveContextMenuSurface>
-  >(
-    () => ({
-      state: {
-        ...controllerContextValue.state,
-        open: effectiveOpen,
-        modal: resolvedModal,
-      },
-      actions: contextActions,
-      meta: contextMeta,
-    }),
-    [
-      contextActions,
-      contextMeta,
-      controllerContextValue.state,
-      effectiveOpen,
-      resolvedModal,
-    ],
-  )
-
-  const fallbackOpen =
-    surface === "context-menu" &&
-    activeOpenSource !== "context-menu" &&
-    effectiveOpen
-
-  const adaptedHorizontalSurfaceKey =
-    orientation === "horizontal"
-      ? surface !== "context-menu"
-        ? surface
-        : fallbackOpen
-          ? `fallback:${fallbackResolved.surface}`
-          : null
-      : null
-
-  useEffect(() => {
-    if (adaptedHorizontalSurfaceKey !== null) {
-      warnDevOnce(
-        warnedAdaptedOrientation,
-        adaptedHorizontalSurfaceKey,
-        `[shadcn-extended] <ResponsiveContextMenu> ignores \`orientation="horizontal"\` on adapted/fallback Action Sheet surfaces ("drawer" / "sheet"), which always render vertical full-width rows per ADR-0006. Use \`orientation="horizontal"\` only on the native "context-menu" Surface.`,
-      )
-    }
-  }, [adaptedHorizontalSurfaceKey])
-
-  const fallbackMeta = useMemo(
-    () => ({
-      ...controllerContextValue.meta,
-      triggerRef: mobileTriggerRef,
-      resolveFinalFocus,
-    }),
-    [controllerContextValue.meta, resolveFinalFocus],
-  )
-
-  const fallbackOverlayContextValue = useMemo<
-    ResponsiveOverlayContextValue<ResponsiveContextMenuSurface>
-  >(
-    () => ({
-      state: {
-        ...controllerContextValue.state,
-        resolved: fallbackResolved,
-        surface: fallbackResolved.surface,
-        open: fallbackOpen,
-        modal: fallbackModal,
-      },
-      actions: contextActions,
-      meta: fallbackMeta,
-    }),
-    [
-      contextActions,
-      controllerContextValue.state,
-      fallbackMeta,
-      fallbackModal,
-      fallbackOpen,
-      fallbackResolved,
-    ],
-  )
-
-  const isOpenControlled = openProp !== undefined
-  const resolvedHighlightItemOnHover = highlightItemOnHover ?? true
-
-  const configValue = useMemo<ResponsiveContextMenuConfig>(
-    () => ({
-      isOpenControlled,
-      loopFocus,
-      highlightItemOnHover: resolvedHighlightItemOnHover,
-      drawerProps,
-      sheetProps,
-    }),
-    [
-      drawerProps,
-      isOpenControlled,
-      loopFocus,
-      resolvedHighlightItemOnHover,
-      sheetProps,
-    ],
-  )
-
-  const internalStateValue = useMemo<ResponsiveContextMenuInternalState>(
-    () => ({
-      surface,
-      openSource: activeOpenSource,
-      fallbackOpen,
-      fallbackResolved,
-      fallbackModal,
-      fallbackOverlayContextValue,
-      fallbackSnapPointsProps,
-    }),
-    [
-      activeOpenSource,
-      fallbackModal,
-      fallbackOpen,
-      fallbackOverlayContextValue,
-      fallbackResolved,
-      fallbackSnapPointsProps,
-      surface,
-    ],
-  )
-
-  const internalActionsValue = useMemo<ResponsiveContextMenuInternalActions>(
-    () => ({
-      drilldownController,
-      fallbackActionsRef,
-      closeAll: closeOverlay,
-      openFromAdaptedContextMenu,
-      openFromMobileTrigger,
-      setMobileTriggerElement,
-      handleFallbackDrawerOpenChange: handleDrawerOpenChange,
-      handleFallbackSheetOpenChange: handleSheetOpenChange,
-      handleFallbackOpenChangeComplete,
-      notifyAdaptedItemHighlighted,
-    }),
-    [
-      closeOverlay,
-      drilldownController,
-      handleDrawerOpenChange,
-      handleFallbackOpenChangeComplete,
-      handleSheetOpenChange,
-      notifyAdaptedItemHighlighted,
-      openFromAdaptedContextMenu,
-      openFromMobileTrigger,
-      setMobileTriggerElement,
-    ],
-  )
-
-  const nativeContextMenuOpen =
-    surface === "context-menu" &&
-    activeOpenSource === "context-menu" &&
-    effectiveOpen
-
-  return (
-    <ResponsiveContextMenuConfigContext value={configValue}>
-      <ResponsiveContextMenuInternalActionsContext value={internalActionsValue}>
-        <ResponsiveContextMenuOpenSourceContext value={activeOpenSource}>
-          <ResponsiveContextMenuInternalStateContext value={internalStateValue}>
-            <ResponsiveAdaptedMenuRoot
-              overlayContextValue={contextValue}
-              surface={surface}
-              edge={edge}
-              open={effectiveOpen}
-              isOpenControlled={isOpenControlled}
-              modal={resolvedModal}
-              swipeDirection={swipeDirection}
-              loopFocus={loopFocus}
-              disabled={disabled}
-              closeAll={closeOverlay}
-              drilldownController={drilldownController}
-              drawerProps={drawerProps}
-              sheetProps={sheetProps}
-              onDrawerOpenChange={handleDrawerOpenChange}
-              onSheetOpenChange={handleSheetOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={adaptedActionsRef}
-              snapPointsProps={drawerSnapPointsProps}
-            >
-              {surface === "context-menu" ? (
-                <ContextMenu
-                  open={nativeContextMenuOpen}
-                  onOpenChange={handleNativeContextMenuOpenChange}
-                  onOpenChangeComplete={onOpenChangeComplete}
-                  actionsRef={nativeActionsRef}
-                  loopFocus={loopFocus}
-                  highlightItemOnHover={highlightItemOnHover}
-                  orientation={orientation}
-                  disabled={disabled}
-                  onItemHighlighted={onItemHighlighted}
-                >
-                  {children}
-                </ContextMenu>
-              ) : (
-                children
-              )}
-            </ResponsiveAdaptedMenuRoot>
-          </ResponsiveContextMenuInternalStateContext>
-        </ResponsiveContextMenuOpenSourceContext>
-      </ResponsiveContextMenuInternalActionsContext>
-    </ResponsiveContextMenuConfigContext>
   )
 }
 
@@ -1537,7 +700,11 @@ export function ResponsiveContextMenuMobileTrigger({
     return (buttonProps: HTMLProps) => render(buttonProps, triggerState)
   }, [render, triggerState])
 
-  const defaultContent = isIconOnly ? MORE_VERTICAL_ICON : children
+  const defaultContent = isIconOnly ? (
+    <MoreVerticalIcon aria-hidden="true" />
+  ) : (
+    children
+  )
   const customChildrenProps = children !== undefined ? { children } : {}
   const visibilityClass = useCssCoarseOnly
     ? "hidden any-pointer-coarse:inline-flex"
@@ -1855,45 +1022,81 @@ function useIsNativeContextMenu(): boolean {
   )
 }
 
-const contextMenuParts = createResponsiveMenuParts({
+const CONTEXT_MENU_PART_CONFIG: ResponsiveMenuPartConfig<"context-menu"> = {
   nativeSurface: "context-menu",
   displayNamePrefix: "ResponsiveContextMenu",
   useIsNative: useIsNativeContextMenu,
   defaultSubContentAlignOffset: 4,
   nativeSubContentClassName: "shadow-lg",
-  primitives: {
-    Portal: ContextMenuPortal,
-    Group: ContextMenuGroup,
-    Label: ContextMenuLabel,
-    Item: ContextMenuItem,
-    CheckboxItem: ContextMenuCheckboxItem,
-    RadioGroup: ContextMenuRadioGroup,
-    RadioItem: ContextMenuRadioItem,
-    Separator: ContextMenuSeparator,
-    Shortcut: ContextMenuShortcut,
-    Sub: ContextMenuSub,
-    SubTrigger: ContextMenuSubTrigger,
-    SubContent: ContextMenuSubContent,
-  },
-})
+}
 
-export const ResponsiveContextMenuPortal = contextMenuParts.Portal
-export const ResponsiveContextMenuGroup = contextMenuParts.Group
-export const ResponsiveContextMenuLabel = contextMenuParts.Label
-export const ResponsiveContextMenuItem = contextMenuParts.Item
-export const ResponsiveContextMenuCheckboxItem = contextMenuParts.CheckboxItem
-export const ResponsiveContextMenuRadioGroup = contextMenuParts.RadioGroup
-export const ResponsiveContextMenuRadioItem = contextMenuParts.RadioItem
-export const ResponsiveContextMenuSeparator = contextMenuParts.Separator
-export const ResponsiveContextMenuShortcut = contextMenuParts.Shortcut
-export const ResponsiveContextMenuSub = contextMenuParts.Sub
-export const ResponsiveContextMenuSubTrigger = contextMenuParts.SubTrigger
-export const ResponsiveContextMenuSubContent = contextMenuParts.SubContent
-export const ResponsiveContextMenuHeader = contextMenuParts.Header
-export const ResponsiveContextMenuTitle = contextMenuParts.Title
-export const ResponsiveContextMenuDescription = contextMenuParts.Description
-export const ResponsiveContextMenuFooter = contextMenuParts.Footer
-export const ResponsiveContextMenuClose = contextMenuParts.Close
+export const ResponsiveContextMenuPortal =
+  /*#__PURE__*/ createResponsiveMenuPortal<
+    ComponentProps<typeof ContextMenuPortal>
+  >(CONTEXT_MENU_PART_CONFIG)
+export const ResponsiveContextMenuGroup =
+  /*#__PURE__*/ createResponsiveMenuGroup(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuGroup,
+  )
+export const ResponsiveContextMenuLabel =
+  /*#__PURE__*/ createResponsiveMenuLabel(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuLabel,
+  )
+export const ResponsiveContextMenuItem = /*#__PURE__*/ createResponsiveMenuItem(
+  CONTEXT_MENU_PART_CONFIG,
+  ContextMenuItem,
+)
+export const ResponsiveContextMenuCheckboxItem =
+  /*#__PURE__*/ createResponsiveMenuCheckboxItem(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuCheckboxItem,
+  )
+export const ResponsiveContextMenuRadioGroup =
+  /*#__PURE__*/ createResponsiveMenuRadioGroup(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuRadioGroup,
+  )
+export const ResponsiveContextMenuRadioItem =
+  /*#__PURE__*/ createResponsiveMenuRadioItem(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuRadioItem,
+  )
+export const ResponsiveContextMenuSeparator =
+  /*#__PURE__*/ createResponsiveMenuSeparator(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuSeparator,
+  )
+export const ResponsiveContextMenuShortcut =
+  /*#__PURE__*/ createResponsiveMenuShortcut(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuShortcut,
+  )
+export const ResponsiveContextMenuSub = /*#__PURE__*/ createResponsiveMenuSub(
+  CONTEXT_MENU_PART_CONFIG,
+  ContextMenuSub,
+)
+export const ResponsiveContextMenuSubTrigger =
+  /*#__PURE__*/ createResponsiveMenuSubTrigger(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuSubTrigger,
+  )
+export const ResponsiveContextMenuSubContent =
+  /*#__PURE__*/ createResponsiveMenuSubContent(
+    CONTEXT_MENU_PART_CONFIG,
+    ContextMenuSubContent,
+  )
+export const ResponsiveContextMenuHeader =
+  /*#__PURE__*/ createResponsiveMenuHeader(CONTEXT_MENU_PART_CONFIG)
+export const ResponsiveContextMenuTitle =
+  /*#__PURE__*/ createResponsiveMenuTitle(CONTEXT_MENU_PART_CONFIG)
+export const ResponsiveContextMenuDescription =
+  /*#__PURE__*/ createResponsiveMenuDescription(CONTEXT_MENU_PART_CONFIG)
+export const ResponsiveContextMenuFooter =
+  /*#__PURE__*/ createResponsiveMenuFooter(CONTEXT_MENU_PART_CONFIG)
+export const ResponsiveContextMenuClose =
+  /*#__PURE__*/ createResponsiveMenuClose(CONTEXT_MENU_PART_CONFIG)
 
 export type ResponsiveContextMenuPortalProps = ComponentProps<
   typeof ResponsiveContextMenuPortal

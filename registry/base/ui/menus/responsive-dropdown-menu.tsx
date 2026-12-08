@@ -20,7 +20,6 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -29,6 +28,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  type DropdownMenuPortal,
 } from "@/components/ui/dropdown-menu"
 import {
   ActionSheetSurfaceContent,
@@ -40,12 +40,29 @@ import {
 import { useDrilldownController } from "@/components/ui/responsive-drilldown"
 import {
   NativeMenuContentSurface,
-  createResponsiveMenuParts,
+  createResponsiveMenuCheckboxItem,
+  createResponsiveMenuClose,
+  createResponsiveMenuDescription,
+  createResponsiveMenuFooter,
+  createResponsiveMenuGroup,
+  createResponsiveMenuHeader,
+  createResponsiveMenuItem,
+  createResponsiveMenuLabel,
+  createResponsiveMenuPortal,
+  createResponsiveMenuRadioGroup,
+  createResponsiveMenuRadioItem,
+  createResponsiveMenuSeparator,
+  createResponsiveMenuShortcut,
+  createResponsiveMenuSub,
+  createResponsiveMenuSubContent,
+  createResponsiveMenuSubTrigger,
+  createResponsiveMenuTitle,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
   type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemState,
+  type ResponsiveMenuPartConfig,
   type ResponsiveMenuSelectableItemState,
   type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
@@ -515,42 +532,79 @@ export function ResponsiveDropdownMenuContent({
   )
 }
 
-const dropdownMenuParts = createResponsiveMenuParts({
+const DROPDOWN_MENU_PART_CONFIG: ResponsiveMenuPartConfig<"dropdown"> = {
   nativeSurface: "dropdown",
   displayNamePrefix: "ResponsiveDropdownMenu",
-  primitives: {
-    Portal: DropdownMenuPortal,
-    Group: DropdownMenuGroup,
-    Label: DropdownMenuLabel,
-    Item: DropdownMenuItem,
-    CheckboxItem: DropdownMenuCheckboxItem,
-    RadioGroup: DropdownMenuRadioGroup,
-    RadioItem: DropdownMenuRadioItem,
-    Separator: DropdownMenuSeparator,
-    Shortcut: DropdownMenuShortcut,
-    Sub: DropdownMenuSub,
-    SubTrigger: DropdownMenuSubTrigger,
-    SubContent: DropdownMenuSubContent,
-  },
-})
+}
 
-export const ResponsiveDropdownMenuPortal = dropdownMenuParts.Portal
-export const ResponsiveDropdownMenuGroup = dropdownMenuParts.Group
-export const ResponsiveDropdownMenuLabel = dropdownMenuParts.Label
-export const ResponsiveDropdownMenuItem = dropdownMenuParts.Item
-export const ResponsiveDropdownMenuCheckboxItem = dropdownMenuParts.CheckboxItem
-export const ResponsiveDropdownMenuRadioGroup = dropdownMenuParts.RadioGroup
-export const ResponsiveDropdownMenuRadioItem = dropdownMenuParts.RadioItem
-export const ResponsiveDropdownMenuSeparator = dropdownMenuParts.Separator
-export const ResponsiveDropdownMenuShortcut = dropdownMenuParts.Shortcut
-export const ResponsiveDropdownMenuSub = dropdownMenuParts.Sub
-export const ResponsiveDropdownMenuSubTrigger = dropdownMenuParts.SubTrigger
-export const ResponsiveDropdownMenuSubContent = dropdownMenuParts.SubContent
-export const ResponsiveDropdownMenuHeader = dropdownMenuParts.Header
-export const ResponsiveDropdownMenuTitle = dropdownMenuParts.Title
-export const ResponsiveDropdownMenuDescription = dropdownMenuParts.Description
-export const ResponsiveDropdownMenuFooter = dropdownMenuParts.Footer
-export const ResponsiveDropdownMenuClose = dropdownMenuParts.Close
+export const ResponsiveDropdownMenuPortal =
+  /*#__PURE__*/ createResponsiveMenuPortal<
+    ComponentProps<typeof DropdownMenuPortal>
+  >(DROPDOWN_MENU_PART_CONFIG)
+export const ResponsiveDropdownMenuGroup =
+  /*#__PURE__*/ createResponsiveMenuGroup(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuGroup,
+  )
+export const ResponsiveDropdownMenuLabel =
+  /*#__PURE__*/ createResponsiveMenuLabel(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuLabel,
+  )
+export const ResponsiveDropdownMenuItem =
+  /*#__PURE__*/ createResponsiveMenuItem(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuItem,
+  )
+export const ResponsiveDropdownMenuCheckboxItem =
+  /*#__PURE__*/ createResponsiveMenuCheckboxItem(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuCheckboxItem,
+  )
+export const ResponsiveDropdownMenuRadioGroup =
+  /*#__PURE__*/ createResponsiveMenuRadioGroup(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuRadioGroup,
+  )
+export const ResponsiveDropdownMenuRadioItem =
+  /*#__PURE__*/ createResponsiveMenuRadioItem(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuRadioItem,
+  )
+export const ResponsiveDropdownMenuSeparator =
+  /*#__PURE__*/ createResponsiveMenuSeparator(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuSeparator,
+  )
+export const ResponsiveDropdownMenuShortcut =
+  /*#__PURE__*/ createResponsiveMenuShortcut(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuShortcut,
+  )
+export const ResponsiveDropdownMenuSub = /*#__PURE__*/ createResponsiveMenuSub(
+  DROPDOWN_MENU_PART_CONFIG,
+  DropdownMenuSub,
+)
+export const ResponsiveDropdownMenuSubTrigger =
+  /*#__PURE__*/ createResponsiveMenuSubTrigger(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuSubTrigger,
+  )
+export const ResponsiveDropdownMenuSubContent =
+  /*#__PURE__*/ createResponsiveMenuSubContent(
+    DROPDOWN_MENU_PART_CONFIG,
+    DropdownMenuSubContent,
+  )
+export const ResponsiveDropdownMenuHeader =
+  /*#__PURE__*/ createResponsiveMenuHeader(DROPDOWN_MENU_PART_CONFIG)
+export const ResponsiveDropdownMenuTitle =
+  /*#__PURE__*/ createResponsiveMenuTitle(DROPDOWN_MENU_PART_CONFIG)
+export const ResponsiveDropdownMenuDescription =
+  /*#__PURE__*/ createResponsiveMenuDescription(DROPDOWN_MENU_PART_CONFIG)
+export const ResponsiveDropdownMenuFooter =
+  /*#__PURE__*/ createResponsiveMenuFooter(DROPDOWN_MENU_PART_CONFIG)
+export const ResponsiveDropdownMenuClose =
+  /*#__PURE__*/ createResponsiveMenuClose(DROPDOWN_MENU_PART_CONFIG)
 
 export type ResponsiveDropdownMenuPortalProps = ComponentProps<
   typeof ResponsiveDropdownMenuPortal

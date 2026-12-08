@@ -46,12 +46,28 @@ import {
 import { useDrilldownController } from "@/components/ui/responsive-drilldown"
 import {
   NativeMenuContentSurface,
-  createResponsiveMenuParts,
+  createResponsiveMenuCheckboxItem,
+  createResponsiveMenuClose,
+  createResponsiveMenuDescription,
+  createResponsiveMenuFooter,
+  createResponsiveMenuGroup,
+  createResponsiveMenuHeader,
+  createResponsiveMenuItem,
+  createResponsiveMenuLabel,
+  createResponsiveMenuRadioGroup,
+  createResponsiveMenuRadioItem,
+  createResponsiveMenuSeparator,
+  createResponsiveMenuShortcut,
+  createResponsiveMenuSub,
+  createResponsiveMenuSubContent,
+  createResponsiveMenuSubTrigger,
+  createResponsiveMenuTitle,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
   type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemState,
+  type ResponsiveMenuPartConfig,
   type ResponsiveMenuSelectableItemState,
   type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
@@ -144,15 +160,6 @@ export type ResponsiveActionBarOverflowPositioningProps = Pick<
   "align" | "alignOffset" | "side" | "sideOffset"
 >
 
-const MORE_HORIZONTAL_ICON = <MoreHorizontalIcon aria-hidden="true" />
-const OVERFLOW_TRIGGER_RENDERS: Readonly<
-  Record<ResponsiveActionBarOverflowSurface, ReactElement>
-> = Object.freeze({
-  dropdown: <DropdownMenuTrigger />,
-  drawer: <DrawerTrigger />,
-  sheet: <SheetTrigger />,
-})
-
 const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
   "relative after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-[''] data-[bar-surface=drawer]:after:content-[''] data-[bar-surface=sheet]:after:content-['']"
 
@@ -237,7 +244,7 @@ function applyInheritedDrawerEdge(
   return nextMap
 }
 
-const ResponsiveActionBarOverflowDisabledContext = createContext<
+const ResponsiveActionBarOverflowDisabledContext = /*#__PURE__*/ createContext<
   boolean | null
 >(null)
 
@@ -456,6 +463,15 @@ export function ResponsiveActionBarOverflowTrigger({
     ref,
   )
 
+  const overflowTriggerRender =
+    surfaceState.surface === "dropdown" ? (
+      <DropdownMenuTrigger />
+    ) : surfaceState.surface === "drawer" ? (
+      <DrawerTrigger />
+    ) : (
+      <SheetTrigger />
+    )
+
   return (
     <ToolbarPrimitive.Button
       ref={mergedTriggerRef}
@@ -474,10 +490,10 @@ export function ResponsiveActionBarOverflowTrigger({
         "data-disabled:opacity-50",
         className,
       )}
-      render={OVERFLOW_TRIGGER_RENDERS[surfaceState.surface]}
+      render={overflowTriggerRender}
       {...props}
     >
-      {children ?? MORE_HORIZONTAL_ICON}
+      {children ?? <MoreHorizontalIcon aria-hidden="true" />}
     </ToolbarPrimitive.Button>
   )
 }
@@ -593,43 +609,67 @@ export function ResponsiveActionBarOverflowContent({
   )
 }
 
-const actionBarOverflowMenuParts = createResponsiveMenuParts({
+const ACTION_BAR_OVERFLOW_PART_CONFIG: ResponsiveMenuPartConfig<"dropdown"> = {
   nativeSurface: "dropdown",
   displayNamePrefix: "ResponsiveActionBarOverflow",
   defaultSubContentAlignOffset: -3,
-  primitives: {
-    Group: DropdownMenuGroup,
-    Label: DropdownMenuLabel,
-    Item: DropdownMenuItem,
-    CheckboxItem: DropdownMenuCheckboxItem,
-    RadioGroup: DropdownMenuRadioGroup,
-    RadioItem: DropdownMenuRadioItem,
-    Separator: DropdownMenuSeparator,
-    Shortcut: DropdownMenuShortcut,
-    Sub: DropdownMenuSub,
-    SubTrigger: DropdownMenuSubTrigger,
-    SubContent: DropdownMenuSubContent,
-  },
-})
+}
 
-export const ResponsiveActionBarOverflowGroup = actionBarOverflowMenuParts.Group
-export const ResponsiveActionBarOverflowLabel = actionBarOverflowMenuParts.Label
-export const ResponsiveActionBarOverflowItem = actionBarOverflowMenuParts.Item
+export const ResponsiveActionBarOverflowGroup =
+  /*#__PURE__*/ createResponsiveMenuGroup(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuGroup,
+  )
+export const ResponsiveActionBarOverflowLabel =
+  /*#__PURE__*/ createResponsiveMenuLabel(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuLabel,
+  )
+export const ResponsiveActionBarOverflowItem =
+  /*#__PURE__*/ createResponsiveMenuItem(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuItem,
+  )
 export const ResponsiveActionBarOverflowCheckboxItem =
-  actionBarOverflowMenuParts.CheckboxItem
+  /*#__PURE__*/ createResponsiveMenuCheckboxItem(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuCheckboxItem,
+  )
 export const ResponsiveActionBarOverflowRadioGroup =
-  actionBarOverflowMenuParts.RadioGroup
+  /*#__PURE__*/ createResponsiveMenuRadioGroup(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuRadioGroup,
+  )
 export const ResponsiveActionBarOverflowRadioItem =
-  actionBarOverflowMenuParts.RadioItem
+  /*#__PURE__*/ createResponsiveMenuRadioItem(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuRadioItem,
+  )
 export const ResponsiveActionBarOverflowSeparator =
-  actionBarOverflowMenuParts.Separator
+  /*#__PURE__*/ createResponsiveMenuSeparator(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuSeparator,
+  )
 export const ResponsiveActionBarOverflowShortcut =
-  actionBarOverflowMenuParts.Shortcut
-export const ResponsiveActionBarOverflowSub = actionBarOverflowMenuParts.Sub
+  /*#__PURE__*/ createResponsiveMenuShortcut(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuShortcut,
+  )
+export const ResponsiveActionBarOverflowSub =
+  /*#__PURE__*/ createResponsiveMenuSub(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuSub,
+  )
 export const ResponsiveActionBarOverflowSubTrigger =
-  actionBarOverflowMenuParts.SubTrigger
+  /*#__PURE__*/ createResponsiveMenuSubTrigger(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuSubTrigger,
+  )
 export const ResponsiveActionBarOverflowSubContent =
-  actionBarOverflowMenuParts.SubContent
+  /*#__PURE__*/ createResponsiveMenuSubContent(
+    ACTION_BAR_OVERFLOW_PART_CONFIG,
+    DropdownMenuSubContent,
+  )
 
 export type ResponsiveActionBarOverflowGroupProps = ComponentProps<
   typeof ResponsiveActionBarOverflowGroup
@@ -680,10 +720,12 @@ export type ResponsiveActionBarOverflowFooterProps = ResponsiveMenuFooterProps
 export type ResponsiveActionBarOverflowCloseProps = ResponsiveMenuCloseProps
 
 export const ResponsiveActionBarOverflowHeader =
-  actionBarOverflowMenuParts.Header
-export const ResponsiveActionBarOverflowTitle = actionBarOverflowMenuParts.Title
+  /*#__PURE__*/ createResponsiveMenuHeader(ACTION_BAR_OVERFLOW_PART_CONFIG)
+export const ResponsiveActionBarOverflowTitle =
+  /*#__PURE__*/ createResponsiveMenuTitle(ACTION_BAR_OVERFLOW_PART_CONFIG)
 export const ResponsiveActionBarOverflowDescription =
-  actionBarOverflowMenuParts.Description
+  /*#__PURE__*/ createResponsiveMenuDescription(ACTION_BAR_OVERFLOW_PART_CONFIG)
 export const ResponsiveActionBarOverflowFooter =
-  actionBarOverflowMenuParts.Footer
-export const ResponsiveActionBarOverflowClose = actionBarOverflowMenuParts.Close
+  /*#__PURE__*/ createResponsiveMenuFooter(ACTION_BAR_OVERFLOW_PART_CONFIG)
+export const ResponsiveActionBarOverflowClose =
+  /*#__PURE__*/ createResponsiveMenuClose(ACTION_BAR_OVERFLOW_PART_CONFIG)
