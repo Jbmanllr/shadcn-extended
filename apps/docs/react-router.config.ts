@@ -1,6 +1,8 @@
 import type { Config } from "@react-router/dev/config"
 
 import { CATALOG_COMPONENTS } from "./src/.generated/catalog"
+import { getDocsPrerenderPaths } from "./src/build/docs-routes"
+import { emitLlmsArtifacts } from "./src/build/emit-llms"
 import { emitSeoArtifacts } from "./src/build/emit-seo-artifacts"
 import { finalizeStatic404 } from "./src/build/finalize-static-404"
 
@@ -14,7 +16,7 @@ export default {
   prerender: [
     "/",
     "/components",
-    "/docs",
+    ...getDocsPrerenderPaths(),
     "/api/search.json",
     "/404",
     "/preview/landing-hero",
@@ -22,6 +24,9 @@ export default {
   ],
   async buildEnd({ reactRouterConfig }) {
     finalizeStatic404({ buildDirectory: reactRouterConfig.buildDirectory })
+    await emitLlmsArtifacts({
+      buildDirectory: reactRouterConfig.buildDirectory,
+    })
     await emitSeoArtifacts({ buildDirectory: reactRouterConfig.buildDirectory })
   },
 } satisfies Config
