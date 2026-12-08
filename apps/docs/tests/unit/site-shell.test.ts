@@ -152,6 +152,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
+    expect(html).toContain(">93<")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
@@ -165,7 +166,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(navMatches).toHaveLength(1)
   })
 
-  it("wraps /components in ShowcaseShell with single banner/main landmarks and h1->h2 hierarchy", () => {
+  it("wraps /components in ShowcaseShell with single banner/main landmarks, 93 default cards, source & 9-family filters, and /families link", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -180,11 +181,22 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
+    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(93)
+    expect(html).toContain('data-component-card="responsive-dialog"')
+    expect(html).toContain('data-component-card="code-block"')
+    expect(html).toContain('href="/families"')
+    expect(html).toContain("Extended")
+    expect(html).toContain("Stock")
     expect(html).toContain("All")
     expect(html).toContain("Overlays")
     expect(html).toContain("Menus")
     expect(html).toContain("Navigation")
+    expect(html).toContain("Layout")
     expect(html).toContain("Pickers")
+    expect(html).toContain("Forms")
+    expect(html).toContain("Data Display")
+    expect(html).toContain("Feedback")
+    expect(html).toContain("AI, Chat &amp; Code")
   })
 })
 
