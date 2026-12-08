@@ -1149,6 +1149,7 @@ describe("ResponsiveActionBar behaviors", () => {
       <main>
         <div
           role="combobox"
+          aria-controls="external-combobox-listbox"
           aria-expanded="false"
           aria-label="External combobox"
           tabIndex={0}

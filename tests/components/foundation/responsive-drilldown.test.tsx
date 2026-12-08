@@ -375,6 +375,13 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
   it("bounds entry metadata, prunes on remove/reset, and clears pending focus targets on unmount", async () => {
     let capturedStore: DrilldownStore | null = null
 
+    function Reader() {
+      const store = useOptionalDrilldownStore()
+      capturedStore = store
+      const title = useDrilldownSelector((s) => s.activeEntry?.title ?? "")
+      return <span data-testid="meta-title">{title}</span>
+    }
+
     function MetadataHarness({
       mounted,
       sectionId,
@@ -383,13 +390,6 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
       readonly sectionId: string | null
     }) {
       const outsideTriggerRef = useRef<HTMLButtonElement | null>(null)
-
-      function Reader() {
-        const store = useOptionalDrilldownStore()
-        capturedStore = store
-        const title = useDrilldownSelector((s) => s.activeEntry?.title ?? "")
-        return <span data-testid="meta-title">{title}</span>
-      }
 
       return (
         <div>

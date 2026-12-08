@@ -311,8 +311,9 @@ export async function dispatchTouchDragFromPoint(
     settleFrames = 3,
     onMidDrag,
   } = options
-  const originX = Math.round(startX)
-  const originY = Math.round(startY)
+  const frameOffset = getFrameViewportOffset()
+  const originX = Math.round(frameOffset.x + startX)
+  const originY = Math.round(frameOffset.y + startY)
 
   const session = cdp()
   if (enableTouch) {
@@ -368,17 +369,105 @@ export async function dispatchTouchDrag(
   }
   const { maxStartYOffset, ...dragOptions } = options
   const rect = element.getBoundingClientRect()
-  const frameOffset = getFrameViewportOffset()
-  const startX = Math.round(frameOffset.x + rect.left + rect.width / 2)
-  const startY = Math.round(
-    frameOffset.y +
-      rect.top +
-      (maxStartYOffset !== undefined
-        ? Math.min(rect.height / 2, maxStartYOffset)
-        : rect.height / 2),
-  )
+  const startX = rect.left + rect.width / 2
+  const startY =
+    rect.top +
+    (maxStartYOffset !== undefined
+      ? Math.min(rect.height / 2, maxStartYOffset)
+      : rect.height / 2)
 
   await dispatchTouchDragFromPoint(startX, startY, dx, dy, dragOptions)
+}
+
+export interface DispatchPointerDragFromPointOptions {
+  /** Number of intermediate `mouseMoved` steps. Defaults to `10`. */
+  readonly steps?: number
+  /** Extra animation frames to wait after `mouseReleased`. Defaults to `4`. */
+  readonly settleFrames?: number
+  /** Optional callback invoked halfway through the drag (`step === Math.floor(steps / 2)`). */
+  readonly onMidDrag?: () => void
+}
+
+/**
+ * Dispatches a multi-step CDP mouse drag starting at viewport coordinates
+ * `(startX, startY)` by `(dx, dy)` (no-op on non-CDP engines).
+ */
+export async function dispatchPointerDragFromPoint(
+  startX: number,
+  startY: number,
+  dx: number,
+  dy: number,
+  options: DispatchPointerDragFromPointOptions = {},
+): Promise<void> {
+  if (!supportsCdp()) {
+    return
+  }
+  const { steps = 10, settleFrames = 4, onMidDrag } = options
+  const frameOffset = getFrameViewportOffset()
+  const originX = Math.round(frameOffset.x + startX)
+  const originY = Math.round(frameOffset.y + startY)
+
+  const session = cdp()
+  await session.send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: originX,
+    y: originY,
+    button: "left",
+    buttons: 1,
+    clickCount: 1,
+  })
+
+  const midStep = Math.floor(steps / 2)
+  for (let i = 1; i <= steps; i += 1) {
+    const x = Math.round(originX + (dx * i) / steps)
+    const y = Math.round(originY + (dy * i) / steps)
+    await session.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x,
+      y,
+      button: "left",
+      buttons: 1,
+    })
+    await nextFrames(1)
+    if (i === midStep) {
+      onMidDrag?.()
+    }
+  }
+
+  await session.send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: Math.round(originX + dx),
+    y: Math.round(originY + dy),
+    button: "left",
+    buttons: 0,
+    clickCount: 1,
+  })
+  if (settleFrames > 0) {
+    await nextFrames(settleFrames)
+  }
+}
+
+/**
+ * Waits for a bottom-edge `[data-slot="drawer-popup"]` to finish its opening or
+ * snap-point transition and settle within `tolerancePx` of `expectedTop`, then
+ * waits one animation frame so descendant `getBoundingClientRect()` reads are stable.
+ */
+export async function waitForDrawerSnapSettled(
+  popup: HTMLElement,
+  expectedTop: number,
+  tolerancePx = 4,
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        popup.isConnected &&
+        !popup.hasAttribute("data-starting-style") &&
+        !popup.hasAttribute("data-ending-style") &&
+        Math.abs(popup.getBoundingClientRect().top - expectedTop) <=
+          tolerancePx,
+    )
+    .toBe(true)
+  await nextFrames(1)
 }
 
 export interface DispatchVerticalSwipeDismissOptions {
@@ -421,12 +510,9 @@ export async function dispatchVerticalSwipeDismiss(
   }
 
   const rect = element.getBoundingClientRect()
-  const frameOffset = getFrameViewportOffset()
   const popupHeight = popup ? popup.offsetHeight : rect.height
-  const startX = Math.round(frameOffset.x + rect.left + rect.width / 2)
-  const startY = Math.round(
-    frameOffset.y + rect.top + Math.min(maxStartYOffset, rect.height / 2),
-  )
+  const startX = rect.left + rect.width / 2
+  const startY = rect.top + Math.min(maxStartYOffset, rect.height / 2)
   const distance = Math.max(260, Math.round(popupHeight * 0.65))
 
   await dispatchTouchDragFromPoint(startX, startY, 0, distance, {

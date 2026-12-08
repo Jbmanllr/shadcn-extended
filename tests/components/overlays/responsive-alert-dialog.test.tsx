@@ -27,6 +27,7 @@ import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { ResponsiveAlertDialogDemo } from "../../../registry/base/examples/overlays/responsive-alert-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
+  dispatchPointerDragFromPoint,
   dispatchTouchDrag,
   dispatchTouchTap,
   nextFrames,
@@ -56,54 +57,6 @@ function parseCssPxOrNumber(raw: string): number {
   }
   const parsed = Number.parseFloat(trimmed)
   return Number.isFinite(parsed) ? parsed : 0
-}
-
-async function dispatchPointerDrag(
-  element: HTMLElement,
-  dx: number,
-  dy: number,
-  onMidDrag?: () => void,
-): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(rect.top + rect.height / 2)
-
-  const session = cdp()
-  await session.send("Input.dispatchMouseEvent", {
-    type: "mousePressed",
-    x: startX,
-    y: startY,
-    button: "left",
-    buttons: 1,
-    clickCount: 1,
-  })
-
-  const steps = 8
-  for (let i = 1; i <= steps; i += 1) {
-    const x = Math.round(startX + (dx * i) / steps)
-    const y = Math.round(startY + (dy * i) / steps)
-    await session.send("Input.dispatchMouseEvent", {
-      type: "mouseMoved",
-      x,
-      y,
-      button: "left",
-      buttons: 1,
-    })
-    await nextFrames(1)
-    if (i === 4) {
-      onMidDrag?.()
-    }
-  }
-
-  await session.send("Input.dispatchMouseEvent", {
-    type: "mouseReleased",
-    x: startX + dx,
-    y: startY + dy,
-    button: "left",
-    buttons: 0,
-    clickCount: 1,
-  })
-  await nextFrames(3)
 }
 
 afterEach(async () => {
@@ -414,7 +367,14 @@ describe("ResponsiveAlertDialog", () => {
       assertZeroDragPhysics()
 
       // 2. Pointer (mouse) drag along dismiss direction
-      await dispatchPointerDrag(titleEl, dx, dy, assertZeroDragPhysics)
+      const titleRect = titleEl.getBoundingClientRect()
+      await dispatchPointerDragFromPoint(
+        titleRect.left + titleRect.width / 2,
+        titleRect.top + titleRect.height / 2,
+        dx,
+        dy,
+        { steps: 8, settleFrames: 3, onMidDrag: assertZeroDragPhysics },
+      )
       assertZeroDragPhysics()
 
       observer.disconnect()

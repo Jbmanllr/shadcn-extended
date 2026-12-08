@@ -3,7 +3,7 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { ResponsiveInspectorDemo } from "../../../registry/base/examples/navigation/responsive-inspector-demo"
 import { Button } from "@/components/ui/button"
@@ -31,6 +31,7 @@ import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchDragFromPoint,
   nextFrames,
+  waitForDrawerSnapSettled,
 } from "../../setup/browser-helpers"
 
 function parseCssPx(raw: string): number {
@@ -42,52 +43,20 @@ function parseCssPx(raw: string): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-async function dispatchPointerDragFromPoint(
-  startX: number,
-  startY: number,
-  dx: number,
-  dy: number,
-  options?: {
-    readonly steps?: number
-    readonly onMidDrag?: () => void
-  },
-): Promise<void> {
-  const steps = options?.steps ?? 10
-  const session = cdp()
-  await session.send("Input.dispatchMouseEvent", {
-    type: "mousePressed",
-    x: Math.round(startX),
-    y: Math.round(startY),
-    button: "left",
-    buttons: 1,
-    clickCount: 1,
-  })
-
-  for (let i = 1; i <= steps; i += 1) {
-    const x = Math.round(startX + (dx * i) / steps)
-    const y = Math.round(startY + (dy * i) / steps)
-    await session.send("Input.dispatchMouseEvent", {
-      type: "mouseMoved",
-      x,
-      y,
-      button: "left",
-      buttons: 1,
-    })
-    await nextFrames(1)
-    if (i === Math.floor(steps / 2)) {
-      options?.onMidDrag?.()
-    }
-  }
-
-  await session.send("Input.dispatchMouseEvent", {
-    type: "mouseReleased",
-    x: Math.round(startX + dx),
-    y: Math.round(startY + dy),
-    button: "left",
-    buttons: 0,
-    clickCount: 1,
-  })
-  await nextFrames(4)
+function SnapReadout() {
+  const { state, actions } = useResponsiveInspector()
+  return (
+    <div className="flex items-center gap-2">
+      <span data-testid="snap-readout">{String(state.activeSnapPoint)}</span>
+      <Button
+        data-testid="expand-to-full"
+        size="sm"
+        onClick={() => actions.setSnapPoint(1)}
+      >
+        Full
+      </Button>
+    </div>
+  )
 }
 
 afterEach(async () => {
@@ -517,9 +486,7 @@ describe("ResponsiveInspector", () => {
       await expect
         .poll(() => parseCssPx(getComputedStyle(popup).paddingBottom))
         .toBeGreaterThan(400)
-      await expect
-        .poll(() => Math.abs(popup.getBoundingClientRect().top - (844 - 148)))
-        .toBeLessThanOrEqual(4)
+      await waitForDrawerSnapSettled(popup, 844 - 148)
       const peekPaddingBottom = parseCssPx(
         getComputedStyle(popup).paddingBottom,
       )
@@ -545,9 +512,7 @@ describe("ResponsiveInspector", () => {
       await expect
         .poll(() => parseCssPx(getComputedStyle(popup).paddingBottom))
         .toBeLessThan(peekPaddingBottom - 100)
-      await expect
-        .poll(() => Math.abs(popup.getBoundingClientRect().top - 844 * 0.5))
-        .toBeLessThanOrEqual(4)
+      await waitForDrawerSnapSettled(popup, 844 * 0.5)
       const midPaddingBottom = parseCssPx(getComputedStyle(popup).paddingBottom)
       expect(midPaddingBottom).toBeGreaterThan(100)
 
@@ -612,24 +577,6 @@ describe("ResponsiveInspector", () => {
       readonly controlledOpen?: boolean
       readonly onControlledOpenChange?: (next: boolean) => void
     }) {
-      function SnapReadout() {
-        const { state, actions } = useResponsiveInspector()
-        return (
-          <div className="flex items-center gap-2">
-            <span data-testid="snap-readout">
-              {String(state.activeSnapPoint)}
-            </span>
-            <Button
-              data-testid="expand-to-full"
-              size="sm"
-              onClick={() => actions.setSnapPoint(1)}
-            >
-              Full
-            </Button>
-          </div>
-        )
-      }
-
       return (
         <ResponsiveInspector
           defaultOpen={controlledOpen === undefined ? true : undefined}
@@ -670,9 +617,7 @@ describe("ResponsiveInspector", () => {
       const popup = document.querySelector(
         '[data-slot="drawer-popup"]',
       ) as HTMLElement
-      await expect
-        .poll(() => Math.abs(popup.getBoundingClientRect().top - (844 - 148)))
-        .toBeLessThanOrEqual(4)
+      await waitForDrawerSnapSettled(popup, 844 - 148)
 
       let sawExitFlash = false
       const observer = new MutationObserver(() => {
@@ -777,9 +722,7 @@ describe("ResponsiveInspector", () => {
       const popup = document.querySelector(
         '[data-slot="drawer-popup"]',
       ) as HTMLElement
-      await expect
-        .poll(() => Math.abs(popup.getBoundingClientRect().top - (844 - 148)))
-        .toBeLessThanOrEqual(4)
+      await waitForDrawerSnapSettled(popup, 844 - 148)
 
       let dismissMidDragY = 0
       const rect = popup.getBoundingClientRect()
@@ -1091,6 +1034,7 @@ describe("ResponsiveInspector", () => {
       await expect
         .poll(() => parseCssPx(getComputedStyle(popup).paddingBottom))
         .toBeGreaterThan(100)
+      await waitForDrawerSnapSettled(popup, 844 * 0.5)
 
       const sliderEl = page.getByTestId("inner-slider").element() as HTMLElement
       const sliderRect = sliderEl.getBoundingClientRect()
@@ -1103,20 +1047,22 @@ describe("ResponsiveInspector", () => {
         maxObservedSwipeY = Math.max(maxObservedSwipeY, Math.abs(movement))
       }
 
-      // Drag slider horizontally + vertically downward -> drawer must NOT move
-      await dispatchPointerDragFromPoint(
+      // Drag slider via touch horizontally + vertically downward -> drawer must NOT move
+      await dispatchTouchDragFromPoint(
         sliderRect.left + sliderRect.width * 0.5,
         sliderRect.top + sliderRect.height / 2,
         80,
         40,
-        { onMidDrag: sampleSwipeY },
+        { steps: 10, settleFrames: 4, onMidDrag: sampleSwipeY },
       )
       sampleSwipeY()
 
       expect(maxObservedSwipeY).toBe(0)
-      expect(
-        Number(page.getByTestId("slider-val").element().textContent),
-      ).toBeGreaterThan(50)
+      await expect
+        .poll(() =>
+          Number(page.getByTestId("slider-val").element().textContent),
+        )
+        .toBeGreaterThan(50)
       expect(popup.hasAttribute("data-swiping")).toBe(false)
 
       // Dragging the header (without swipe-ignore) still moves the Drawer snap gesture

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -438,6 +438,7 @@ describe("FacetedFilter large-list", () => {
       const [pages, setPages] = useState<readonly (readonly FacetOption[])[]>(
         () => [buildFlatOptions(25, 0)],
       )
+      const pageCountRef = useRef(1)
       const [hasMore, setHasMore] = useState(true)
       const [isLoadingMore, setIsLoadingMore] = useState(false)
       const [selected, setSelected] = useState<string[]>([])
@@ -447,20 +448,19 @@ describe("FacetedFilter large-list", () => {
       const handleLoadMore = useCallback(() => {
         setIsLoadingMore(true)
         const finishLoad = () => {
-          setPages((prev) => {
-            if (emptyFinalPage && prev.length >= 2) {
-              setHasMore(false)
-              setIsLoadingMore(false)
-              return prev
-            }
-            const nextOffset = prev.length * 25
-            const next = [...prev, buildFlatOptions(25, nextOffset)]
-            if (!emptyFinalPage && next.length >= 3) {
-              setHasMore(false)
-            }
+          const currentCount = pageCountRef.current
+          if (emptyFinalPage && currentCount >= 2) {
+            setHasMore(false)
             setIsLoadingMore(false)
-            return next
-          })
+            return
+          }
+          const nextOffset = currentCount * 25
+          pageCountRef.current = currentCount + 1
+          setPages((prev) => [...prev, buildFlatOptions(25, nextOffset)])
+          if (!emptyFinalPage && pageCountRef.current >= 3) {
+            setHasMore(false)
+          }
+          setIsLoadingMore(false)
         }
         if (loadGate.hold) {
           loadGate.resolve = () => {
@@ -866,35 +866,33 @@ describe("FacetedFilter large-list", () => {
       )
       const [isLoadingMore, setIsLoadingMore] = useState(false)
       const [loadMoreError, setLoadMoreError] = useState<Error | null>(null)
-      const [, setAttemptCount] = useState(0)
+      const attemptCountRef = useRef(0)
 
       const loadNext = useCallback(() => {
         onLoadMoreSpy()
         setIsLoadingMore(true)
         setLoadMoreError(null)
-        setAttemptCount((prev) => {
-          const nextAttempt = prev + 1
-          setTimeout(() => {
-            if (nextAttempt === 1) {
-              // Page 2 fails once to prove error suspension + non-destructive Retry
-              setLoadMoreError(new Error("Virtual page 2 failed"))
-              setIsLoadingMore(false)
-              return
-            }
-            if (nextAttempt === 2) {
-              // Retry succeeds -> 100 items total
-              setItems((current) => [
-                ...current,
-                ...buildFlatOptions(50, current.length),
-              ])
-              setIsLoadingMore(false)
-              return
-            }
-            // Attempt 3: simulate buggy backend returning 0 new items with hasMore=true (anti-loop lock!)
+        const nextAttempt = attemptCountRef.current + 1
+        attemptCountRef.current = nextAttempt
+        setTimeout(() => {
+          if (nextAttempt === 1) {
+            // Page 2 fails once to prove error suspension + non-destructive Retry
+            setLoadMoreError(new Error("Virtual page 2 failed"))
             setIsLoadingMore(false)
-          }, 30)
-          return nextAttempt
-        })
+            return
+          }
+          if (nextAttempt === 2) {
+            // Retry succeeds -> 100 items total
+            setItems((current) => [
+              ...current,
+              ...buildFlatOptions(50, current.length),
+            ])
+            setIsLoadingMore(false)
+            return
+          }
+          // Attempt 3: simulate buggy backend returning 0 new items with hasMore=true (anti-loop lock!)
+          setIsLoadingMore(false)
+        }, 30)
       }, [])
 
       return (

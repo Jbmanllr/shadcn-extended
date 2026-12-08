@@ -36,6 +36,20 @@ import {
   scrollWindowTo,
 } from "../../../setup/browser-helpers"
 
+function ExpandTrigger() {
+  const actions = useNavbarActions()
+  return (
+    <Button
+      type="button"
+      data-testid="imperative-expand"
+      size="sm"
+      onClick={() => actions.expand()}
+    >
+      Expand
+    </Button>
+  )
+}
+
 afterEach(async () => {
   vi.restoreAllMocks()
   window.scrollTo({ top: 0, behavior: "instant" })
@@ -64,20 +78,6 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
       readonly actionsBehavior?: "auto" | "keep" | "hide"
       readonly declarativeMinimized?: boolean
     }) {
-      function ExpandTrigger() {
-        const actions = useNavbarActions()
-        return (
-          <Button
-            type="button"
-            data-testid="imperative-expand"
-            size="sm"
-            onClick={() => actions.expand()}
-          >
-            Expand
-          </Button>
-        )
-      }
-
       return (
         <NavbarProvider
           edge="bottom"

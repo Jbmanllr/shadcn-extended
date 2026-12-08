@@ -34,6 +34,25 @@ import {
   waitMs,
 } from "../../../setup/browser-helpers"
 
+function RevealButton() {
+  const actions = useNavbarActions()
+  return (
+    <Button
+      type="button"
+      data-testid="manual-reveal"
+      size="sm"
+      onClick={() => actions.reveal()}
+    >
+      Reveal
+    </Button>
+  )
+}
+
+function ChildLockHolder({ active }: { readonly active: boolean }) {
+  useBarRetractionLock(active)
+  return null
+}
+
 afterEach(async () => {
   vi.restoreAllMocks()
   window.scrollTo({ top: 0, behavior: "instant" })
@@ -272,20 +291,6 @@ describe("Navbar Scroll Behaviors", () => {
       const heroRef = useRef<HTMLElement | null>(null)
       const footerRef = useRef<HTMLElement | null>(null)
 
-      function RevealButton() {
-        const actions = useNavbarActions()
-        return (
-          <Button
-            type="button"
-            data-testid="manual-reveal"
-            size="sm"
-            onClick={() => actions.reveal()}
-          >
-            Reveal
-          </Button>
-        )
-      }
-
       return (
         <div
           ref={containerRef}
@@ -437,11 +442,6 @@ describe("Navbar Scroll Behaviors", () => {
     function FocusLockHarness() {
       const [showDynamicLink, setShowDynamicLink] = useState(true)
       const [menuOpen, setMenuOpen] = useState(false)
-
-      function ChildLockHolder({ active }: { readonly active: boolean }) {
-        useBarRetractionLock(active)
-        return null
-      }
 
       return (
         <div>
