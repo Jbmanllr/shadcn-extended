@@ -289,3 +289,16 @@ html[data-docs-scope="root"] {
     transition-duration: 0s;
   }
 }
+
+/* Zero open/close animation on global ⌘K site search dialog and its backdrop */
+[data-slot="dialog-overlay"]:has(~ [data-site-search-dialog]),
+[data-slot="sheet-overlay"]:has(~ [data-site-search-dialog]),
+[data-slot="drawer-overlay"]:has(
+  ~ [data-slot="drawer-viewport"] [data-site-search-dialog]
+),
+[data-site-search-dialog] {
+  animation: none;
+  animation-duration: 0s;
+  transition: none;
+  transition-duration: 0s;
+}

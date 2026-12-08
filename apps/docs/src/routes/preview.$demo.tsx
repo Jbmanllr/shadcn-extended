@@ -1,6 +1,9 @@
 import { DirectionProvider } from "@base-ui/react/direction-provider"
 import { cn } from "cn"
 import {
+  type ComponentType,
+  lazy,
+  type LazyExoticComponent,
   type RefObject,
   Suspense,
   useCallback,
@@ -63,6 +66,38 @@ const SSR_PREVIEW_STATE: PreviewRuntimeState = {
 }
 
 const EDGE_SET = new Set<string>(EDGE_DIRECTIONS)
+
+interface CustomPreviewDemoEntry {
+  readonly title: string
+  readonly description: string
+  readonly align: "center" | "top"
+  readonly surfaceProbe: boolean
+  readonly component: LazyExoticComponent<ComponentType>
+}
+
+export const CUSTOM_PREVIEW_DEMOS: Readonly<
+  Record<string, CustomPreviewDemoEntry>
+> = {
+  "landing-hero": {
+    title: "Resolution Cascade Simulator",
+    description:
+      "Interactive 3-way ResponsiveDialog Breakpoint and HybridTooltip Input Capability showcase.",
+    align: "center",
+    surfaceProbe: true,
+    component: lazy(() =>
+      import("../components/landing-hero-demo").then((mod) => ({
+        default: mod.LandingHeroDemo,
+      })),
+    ),
+  },
+}
+
+export function hasPreviewDemo(demoName: string): boolean {
+  return (
+    Object.hasOwn(LAZY_DEMOS, demoName) ||
+    Object.hasOwn(CUSTOM_PREVIEW_DEMOS, demoName)
+  )
+}
 
 function findComponentByDemoName(
   demoName: string,
@@ -310,12 +345,22 @@ function PreviewDemoSkeleton() {
 export function meta({ params }: Route.MetaArgs) {
   const demoName = params.demo ?? ""
   const component = findComponentByDemoName(demoName)
+  const customDemo = Object.hasOwn(CUSTOM_PREVIEW_DEMOS, demoName)
+    ? CUSTOM_PREVIEW_DEMOS[demoName]
+    : undefined
+  const title = component
+    ? `${component.title} Preview — shadcn-extended`
+    : customDemo
+      ? `${customDemo.title} — shadcn-extended`
+      : "Component Preview — shadcn-extended"
+  const description =
+    component?.description ??
+    customDemo?.description ??
+    "Isolated interactive component preview."
+
   return buildPageMeta({
-    title: component
-      ? `${component.title} Preview — shadcn-extended`
-      : "Component Preview — shadcn-extended",
-    description:
-      component?.description ?? "Isolated interactive component preview.",
+    title,
+    description,
     pathname: `/preview/${demoName}`,
     pageType: "preview",
     noindex: true,
@@ -334,9 +379,12 @@ export default function PreviewDemoRoute() {
   const lastResetNonceRef = useRef<number>(0)
 
   const component = findComponentByDemoName(demo)
+  const customDemo = Object.hasOwn(CUSTOM_PREVIEW_DEMOS, demo)
+    ? CUSTOM_PREVIEW_DEMOS[demo]
+    : undefined
   const DemoComponent = Object.hasOwn(LAZY_DEMOS, demo)
     ? LAZY_DEMOS[demo as DemoName]
-    : null
+    : (customDemo?.component ?? null)
 
   useEffect(() => {
     if (typeof document === "undefined") {
@@ -415,7 +463,9 @@ export default function PreviewDemoRoute() {
     )
   }
 
-  const align = component?.preview.align ?? "center"
+  const align = component?.preview.align ?? customDemo?.align ?? "center"
+  const surfaceProbe =
+    component?.preview.surfaceProbe ?? customDemo?.surfaceProbe ?? false
 
   return (
     <DirectionProvider direction={runtime.dir}>
@@ -426,7 +476,7 @@ export default function PreviewDemoRoute() {
       >
         <PreviewTelemetryProbe
           demoRootRef={demoRootRef}
-          surfaceProbe={component?.preview.surfaceProbe ?? false}
+          surfaceProbe={surfaceProbe}
           remountKey={runtime.remountKey}
         />
         <div

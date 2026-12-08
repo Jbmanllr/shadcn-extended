@@ -17,6 +17,7 @@ export default {
     "/docs",
     "/api/search.json",
     "/404",
+    "/preview/landing-hero",
     ...PREVIEW_ROUTES,
   ],
   async buildEnd({ reactRouterConfig }) {
