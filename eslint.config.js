@@ -11,6 +11,7 @@ export default defineConfig(
       "dist/**",
       "packages/*/dist/**",
       "apps/docs/**",
+      "!apps/docs/src/playgrounds/**",
       "public/r/**",
       "coverage/**",
       "node_modules/**",
@@ -24,6 +25,13 @@ export default defineConfig(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    languageOptions: {
+      parserOptions: {
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
   reactHooks.configs.flat["recommended-latest"],
   {
     files: ["**/*.{ts,tsx}"],
@@ -63,6 +71,9 @@ export default defineConfig(
     files: ["scripts/**/*.mjs"],
     languageOptions: {
       ecmaVersion: 2022,
+      parserOptions: {
+        tsconfigRootDir: import.meta.dirname,
+      },
       globals: {
         ...globals.node,
       },

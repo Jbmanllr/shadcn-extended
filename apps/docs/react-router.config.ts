@@ -16,6 +16,11 @@ export default {
   prerender: [
     "/",
     "/components",
+    "/playgrounds",
+    "/playgrounds/navbar",
+    "/playgrounds/time-pickers",
+    "/playgrounds/faceted-filter",
+    "/playgrounds/resolution-cascade",
     ...getDocsPrerenderPaths(),
     "/api/search.json",
     "/404",

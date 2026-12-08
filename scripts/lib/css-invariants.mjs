@@ -217,7 +217,9 @@ export function validateNoBaseUiDataSelectedVariant(
 ) {
   const relPosix = toPosixPath(relPath)
   if (
-    (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) ||
+    (!relPosix.startsWith("registry/base/") &&
+      !relPosix.startsWith("dev/") &&
+      !relPosix.startsWith("apps/docs/src/playgrounds/")) ||
     // react-day-picker emits data-selected="true" (matching shadcn/tailwind.css), unlike Base UI's empty data-selected="".
     path.posix.basename(relPosix) === "calendar-adapter.tsx"
   ) {
@@ -332,7 +334,11 @@ export function validateNoOverlayShellDataSlotOverride(
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) {
+  if (
+    !relPosix.startsWith("registry/base/") &&
+    !relPosix.startsWith("dev/") &&
+    !relPosix.startsWith("apps/docs/src/playgrounds/")
+  ) {
     return []
   }
 
@@ -387,7 +393,11 @@ export function validateVerticalSeparatorAlignment(
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) {
+  if (
+    !relPosix.startsWith("registry/base/") &&
+    !relPosix.startsWith("dev/") &&
+    !relPosix.startsWith("apps/docs/src/playgrounds/")
+  ) {
     return []
   }
 

@@ -65,7 +65,10 @@ function collectDevAppImportedDemos(
         .join("/")
       if (relPosix.startsWith("registry/base/examples/")) {
         importedDemos.add(path.basename(relPosix).replace(/\.(ts|tsx)$/, ""))
-      } else if (relPosix.startsWith("dev/")) {
+      } else if (
+        relPosix.startsWith("dev/") ||
+        relPosix.startsWith("apps/docs/src/playgrounds/")
+      ) {
         queue.push(resolvedFile)
       }
     }
@@ -1367,9 +1370,21 @@ describe("Registry documentation & metadata coverage", () => {
   it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos and shared showcase modules in dev/App.tsx", () => {
     const examplesDir = path.join(ROOT_DIR, "registry", "base", "examples")
     const devDir = path.join(ROOT_DIR, "dev")
+    const playgroundsDir = path.join(
+      ROOT_DIR,
+      "apps",
+      "docs",
+      "src",
+      "playgrounds",
+    )
     const scannedFiles = [
       ...walkFiles(examplesDir).filter((filePath) => /\.tsx?$/.test(filePath)),
       ...walkFiles(devDir).filter(
+        (filePath) =>
+          /\.tsx?$/.test(filePath) &&
+          !path.basename(filePath).startsWith("navbar-playground"),
+      ),
+      ...walkFiles(playgroundsDir).filter(
         (filePath) =>
           /\.tsx?$/.test(filePath) &&
           !path.basename(filePath).startsWith("navbar-playground"),
@@ -1382,13 +1397,30 @@ describe("Registry documentation & metadata coverage", () => {
     }))
     const scannedRelSet = new Set(sources.map((entry) => entry.rel))
     expect(scannedRelSet.has("dev/App.tsx")).toBe(true)
-    expect(scannedRelSet.has("dev/faceted-filter-showcase.tsx")).toBe(true)
-    expect(scannedRelSet.has("dev/time-pickers-playground.tsx")).toBe(true)
-    expect(scannedRelSet.has("dev/time-pickers-playground-time.tsx")).toBe(true)
-    expect(scannedRelSet.has("dev/time-pickers-playground-datetime.tsx")).toBe(
-      true,
-    )
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/faceted-filter-showcase.tsx",
+      ),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/time-pickers-playground.tsx",
+      ),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
+      ),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/time-pickers-playground-datetime.tsx",
+      ),
+    ).toBe(true)
     expect(scannedRelSet.has("dev/navbar-playground.tsx")).toBe(false)
+    expect(
+      scannedRelSet.has("apps/docs/src/playgrounds/navbar-playground.tsx"),
+    ).toBe(false)
 
     const collisions = collectLandmarkCollisions(sources)
 

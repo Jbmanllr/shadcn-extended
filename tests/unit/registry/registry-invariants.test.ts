@@ -493,12 +493,18 @@ describe(
       expect(errors[0]).toContain("data-vertical:self-center")
       expect(errors[0]).toContain("my-auto")
 
-      // Also applies to dev/ files.
+      // Also applies to dev/ and relocated apps/docs/src/playgrounds/ files.
       const devErrors = validateVerticalSeparatorAlignment(
         `export const x = <Separator orientation="vertical" className="h-4" />`,
         "dev/faceted-filter-showcase.tsx",
       )
       expect(devErrors).toHaveLength(1)
+      expect(
+        validateVerticalSeparatorAlignment(
+          `export const x = <Separator orientation="vertical" className="h-4" />`,
+          "apps/docs/src/playgrounds/faceted-filter-showcase.tsx",
+        ),
+      ).toHaveLength(1)
 
       // Valid vertical separators and non-vertical separators pass.
       const goodSource = `
@@ -799,6 +805,12 @@ describe(
           "dev/sample.tsx",
         ),
       ).toHaveLength(1)
+      expect(
+        validateNoOverlayShellDataSlotOverride(
+          `export const D = <ResponsiveDialogContent data-slot="bad" />`,
+          "apps/docs/src/playgrounds/sample.tsx",
+        ),
+      ).toHaveLength(1)
 
       // 2. Vertical SeparatorPrimitive and NavbarSeparator require vertical centering on fixed height (including const + arrow-function className)
       const sepBad = `
@@ -889,11 +901,17 @@ describe(
         ),
       ).toHaveLength(1)
 
-      // 5. dev/ files are scanned for data-selected: variant
+      // 5. dev/ and apps/docs/src/playgrounds/ files are scanned for data-selected: variant
       expect(
         validateNoBaseUiDataSelectedVariant(
           'export const BAD = "data-selected:bg-primary"',
           "dev/sample.tsx",
+        ),
+      ).toHaveLength(1)
+      expect(
+        validateNoBaseUiDataSelectedVariant(
+          'export const BAD = "data-selected:bg-primary"',
+          "apps/docs/src/playgrounds/sample.tsx",
         ),
       ).toHaveLength(1)
     })

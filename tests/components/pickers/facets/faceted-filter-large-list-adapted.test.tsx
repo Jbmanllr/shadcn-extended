@@ -40,7 +40,7 @@ import {
   ResponsiveFacetedFilterTrigger,
 } from "@/components/ui/responsive-faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
-import { FacetedFilterShowcase } from "../../../../dev/faceted-filter-showcase"
+import { FacetedFilterShowcase } from "../../../../apps/docs/src/playgrounds/faceted-filter-showcase"
 import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchDrag,

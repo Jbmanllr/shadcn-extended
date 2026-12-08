@@ -1156,6 +1156,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     for (const relPath of [
       "registry/base/ui/pickers/time/time-picker.tsx",
       "dev/time-playground.tsx",
+      "apps/docs/src/playgrounds/time-playground.tsx",
       "tests/unit/pickers/time/bad.test.ts",
     ]) {
       const errors = validateTimePackageSubpathIsolation(badAll, relPath)
@@ -1213,6 +1214,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
       "registry/base/examples/pickers/time/time-range-picker-demo.tsx",
       "registry/base/examples/pickers/time/responsive-time-range-picker-demo.tsx",
       "dev/time-pickers-playground-time.tsx",
+      "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
       "tests/unit/pickers/time/time-range-picker.test.tsx",
     ]) {
       expect(

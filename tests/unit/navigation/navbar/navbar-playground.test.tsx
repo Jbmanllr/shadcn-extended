@@ -5,14 +5,14 @@ import { describe, expect, it, vi } from "vitest"
 
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
-import { NavbarPlayground } from "../../../../dev/navbar-playground"
-import { SCENARIO_CATALOG } from "../../../../dev/navbar-playground-scenarios"
+import { NavbarPlayground } from "../../../../apps/docs/src/playgrounds/navbar-playground"
+import { SCENARIO_CATALOG } from "../../../../apps/docs/src/playgrounds/navbar-playground-scenarios"
 import {
   INITIAL_WORKBENCH_CONFIG,
   buildWorkbenchProviderProps,
   createDomRenderCounter,
   getPlaygroundDockCorner,
-} from "../../../../dev/navbar-playground-sections"
+} from "../../../../apps/docs/src/playgrounds/navbar-playground-sections"
 
 describe("navbar playground sections, scenarios & SSR", () => {
   it("anchors the floating control dock in a free corner opposite the active Edge Direction in LTR and RTL", () => {
