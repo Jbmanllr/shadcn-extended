@@ -78,6 +78,12 @@ const docsFrontmatterSchema: DocsStandardSchema<DocsFrontmatter> = {
   },
 }
 
+export const DOCS_POSTPROCESS_OPTIONS = {
+  includeProcessedMarkdown: {
+    output: "string" as const,
+  },
+} as const
+
 // Filter strictly to `.mdx` during Phase 1 so unmigrated `docs/components/*.md`,
 // `docs/adr/*.md`, and `docs/agents/*.md` files are excluded cleanly.
 export const siteDocs = defineDocs({
@@ -85,9 +91,7 @@ export const siteDocs = defineDocs({
   docs: {
     files: ["index.mdx"],
     schema: docsFrontmatterSchema,
-    postprocess: {
-      includeProcessedMarkdown: true,
-    },
+    postprocess: DOCS_POSTPROCESS_OPTIONS,
   },
 })
 
@@ -96,9 +100,7 @@ export const guidesDocs = defineDocs({
   docs: {
     files: ["**/*.mdx"],
     schema: docsFrontmatterSchema,
-    postprocess: {
-      includeProcessedMarkdown: true,
-    },
+    postprocess: DOCS_POSTPROCESS_OPTIONS,
   },
 })
 
@@ -107,9 +109,7 @@ export const packagesDocs = defineDocs({
   docs: {
     files: ["**/*.mdx"],
     schema: docsFrontmatterSchema,
-    postprocess: {
-      includeProcessedMarkdown: true,
-    },
+    postprocess: DOCS_POSTPROCESS_OPTIONS,
   },
 })
 
@@ -118,9 +118,7 @@ export const componentsDocs = defineDocs({
   docs: {
     files: ["**/*.mdx"],
     schema: docsFrontmatterSchema,
-    postprocess: {
-      includeProcessedMarkdown: true,
-    },
+    postprocess: DOCS_POSTPROCESS_OPTIONS,
   },
 })
 

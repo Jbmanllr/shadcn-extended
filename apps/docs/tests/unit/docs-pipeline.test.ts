@@ -28,6 +28,7 @@ import {
   emitLlmsArtifacts,
   type LlmsDocPageLike,
   type LlmsSourceLike,
+  renderDocPageMarkdown,
 } from "../../src/build/emit-llms"
 import {
   assertNoUnexpandedCustomTags,
@@ -59,7 +60,10 @@ import {
   wrapGeneratorWithDomFilter,
 } from "../../src/lib/filtered-type-table"
 import { resolveSiteConfig } from "../../src/lib/site-config"
-import { buildOrderedDocsPageTree } from "../../src/lib/source"
+import {
+  buildOrderedDocsPageTree,
+  DOCS_POSTPROCESS_OPTIONS,
+} from "../../src/lib/source"
 import type { StorageLike } from "../../src/lib/style-preference"
 import DocsRoute, {
   loader as docsLoader,
@@ -831,6 +835,161 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     })
     expect(missingRes.statusCode).toBe(404)
   })
+
+  it("expands all 5 allowlisted custom tags inside real fumadocs-mdx remarkPostprocess / includeProcessedMarkdown", async () => {
+    expect(DOCS_POSTPROCESS_OPTIONS.includeProcessedMarkdown).toEqual({
+      output: "string",
+    })
+
+    const docsAppDir = path.resolve(import.meta.dirname, "../..")
+    const repoRoot = path.resolve(docsAppDir, "../..")
+    const cacheRoot = path.join(docsAppDir, ".cache")
+    await fsPromises.mkdir(cacheRoot, { recursive: true })
+    const tempDir = await fsPromises.mkdtemp(
+      path.join(cacheRoot, "fumadocs-mdx-real-test-"),
+    )
+    createdTempDirs.push(tempDir)
+
+    const fixtureDocsDir = path.join(tempDir, "docs")
+    await fsPromises.mkdir(fixtureDocsDir, { recursive: true })
+    await fsPromises.writeFile(
+      path.join(fixtureDocsDir, "component-source-fixture.mdx"),
+      [
+        "---",
+        "title: Component Source Fixture",
+        "description: Verifies ComponentSource expansion through fumadocs-mdx.",
+        "---",
+        "",
+        "## Source",
+        "",
+        '<ComponentSource name="navbar" />',
+        "",
+        '<RelatedComponents names={["responsive-dialog"]} />',
+        "",
+      ].join("\n"),
+      "utf8",
+    )
+
+    const macroEntryPath = path.join(tempDir, "source-fixture.ts")
+    await fsPromises.writeFile(
+      macroEntryPath,
+      [
+        'import { loader } from "fumadocs-core/source"',
+        'import { defineDocs } from "fumadocs-mdx/macro"',
+        "",
+        `const postprocess = ${JSON.stringify(DOCS_POSTPROCESS_OPTIONS)}`,
+        "",
+        "const componentDocs = defineDocs({",
+        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/components"))},`,
+        '  docs: { files: ["responsive-dialog.mdx"], postprocess },',
+        "})",
+        "const guideDocs = defineDocs({",
+        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/guides"))},`,
+        '  docs: { files: ["getting-started.mdx"], postprocess },',
+        "})",
+        "const fixtureDocs = defineDocs({",
+        `  dir: ${JSON.stringify(fixtureDocsDir)},`,
+        '  docs: { files: ["**/*.mdx"], postprocess },',
+        "})",
+        "",
+        "export const testSource = loader({",
+        '  baseUrl: "/docs",',
+        "  source: {",
+        '    components: componentDocs.toFumadocsSource({ baseDir: "components" }),',
+        '    guides: guideDocs.toFumadocsSource({ baseDir: "guides" }),',
+        '    fixtures: fixtureDocs.toFumadocsSource({ baseDir: "fixtures" }),',
+        "  },",
+        "})",
+        "",
+      ].join("\n"),
+      "utf8",
+    )
+
+    const [{ createServer }, { default: mdx }, sourceConfig] =
+      await Promise.all([
+        import("vite"),
+        import("fumadocs-mdx/vite"),
+        import("../../source.config"),
+      ])
+
+    const server = await createServer({
+      configFile: false,
+      root: docsAppDir,
+      appType: "custom",
+      logLevel: "silent",
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
+      optimizeDeps: { noDiscovery: true },
+      resolve: {
+        tsconfigPaths: true,
+        dedupe: ["react", "fumadocs-core"],
+      },
+      ssr: {
+        external: ["typescript"],
+      },
+      plugins: [
+        mdx(sourceConfig, {
+          outDir: path.join(tempDir, ".source"),
+          macro: { include: ["**/*.ts"] },
+        }),
+      ],
+    })
+
+    try {
+      const mod = (await server.ssrLoadModule(macroEntryPath)) as {
+        readonly testSource: {
+          getPages(): readonly LlmsDocPageLike[]
+        }
+      }
+
+      const dialogPage = mod.testSource
+        .getPages()
+        .find((page) => page.url === "/docs/components/responsive-dialog")
+      expect(dialogPage).toBeDefined()
+      const dialogMarkdown = await renderDocPageMarkdown(dialogPage!)
+      expect(findUnexpandedCustomTags(dialogMarkdown)).toEqual([])
+      expect(dialogMarkdown).toContain("export function ResponsiveDialogDemo")
+      expect(dialogMarkdown).toContain("pnpm dlx shadcn@latest add")
+      expect(dialogMarkdown).toContain(
+        "[Responsive Alert Dialog](/docs/components/responsive-alert-dialog)",
+      )
+      expect(dialogMarkdown).toMatch(/\|\s*Prop\s*\|\s*Type\s*\|/)
+      expect(dialogMarkdown).toContain("### ResponsiveDialogProps")
+      expect(dialogMarkdown).toContain("`modal?`")
+      expect(dialogMarkdown).toContain("`initialFocus?`")
+      expect(dialogMarkdown).not.toContain("`aria-activedescendant?`")
+
+      const gettingStartedPage = mod.testSource
+        .getPages()
+        .find((page) => page.url === "/docs/guides/getting-started")
+      expect(gettingStartedPage).toBeDefined()
+      const gettingStartedMarkdown = await renderDocPageMarkdown(
+        gettingStartedPage!,
+      )
+      expect(findUnexpandedCustomTags(gettingStartedMarkdown)).toEqual([])
+      expect(gettingStartedMarkdown).toContain("pnpm dlx shadcn@latest add")
+      expect(gettingStartedMarkdown).toContain(
+        "export function ResponsiveDialogDemo",
+      )
+
+      const fixturePage = mod.testSource
+        .getPages()
+        .find((page) => page.url === "/docs/fixtures/component-source-fixture")
+      expect(fixturePage).toBeDefined()
+      const fixtureMarkdown = await renderDocPageMarkdown(fixturePage!)
+      expect(findUnexpandedCustomTags(fixtureMarkdown)).toEqual([])
+      expect(fixtureMarkdown).toContain("@ui/navbar.tsx")
+      expect(fixtureMarkdown).toContain("NavbarAllEdgesProps")
+      expect(fixtureMarkdown).toContain(
+        "[Responsive Dialog](/docs/components/responsive-dialog)",
+      )
+    } finally {
+      await server.close()
+    }
+  }, 30_000)
 })
 
 describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs", () => {
