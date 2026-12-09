@@ -15,6 +15,7 @@ import {
   createResponsiveFiltersStore,
   deriveEmptyFilters,
   extractDeclarativeSliceConstraints,
+  reconcileDerivedEmptyFilters,
   resolveSliceEmptyValue,
   useHasResponsiveFiltersHub,
   useOptionalResponsiveFiltersMeta,
@@ -1160,5 +1161,100 @@ describe("responsive-filters-context hardening (F1, F7-F11)", () => {
     expect(Reflect.get(empty, TAGS)).toEqual([])
     expect(Object.hasOwn(empty, HIDDEN)).toBe(false)
     expect(countActiveFilters(empty)).toBe(0)
+  })
+
+  it("excludes slices equal to configured emptyValue (including numeric 0 and default arrays) from countActiveFilters (astra:F22)", () => {
+    const TAG = Symbol("tag")
+    const emptyValue = {
+      minScore: 0,
+      status: "all",
+      tags: ["default"],
+      [TAG]: 0,
+    }
+    const cleared = {
+      minScore: 0,
+      status: "all",
+      tags: ["default"],
+      [TAG]: 0,
+    }
+    const partial = {
+      minScore: 0,
+      status: "open",
+      tags: ["a", "b"],
+      [TAG]: 5,
+    }
+
+    expect(countActiveFilters(cleared, { emptyValue })).toBe(0)
+    expect(countActiveFilters(cleared, { mode: "facets", emptyValue })).toBe(0)
+    expect(countActiveFilters(partial, { emptyValue })).toBe(4)
+    expect(countActiveFilters(partial, { mode: "facets", emptyValue })).toBe(3)
+    // Order-insensitive array match against configured emptyValue
+    expect(
+      countActiveFilters(
+        { minScore: 0, tags: ["b", "a"] },
+        { emptyValue: { minScore: 0, tags: ["a", "b"] } },
+      ),
+    ).toBe(0)
+    // Explicit undefined slice when emptyValue is numeric 0 still counts as 0
+    expect(countActiveFilters({ minScore: undefined }, { emptyValue })).toBe(0)
+  })
+
+  it("reconciles derived empty filters without corrupting nullable slices or colliding on delimiter keys (neon:F4, astra:F23)", () => {
+    const SYM = Symbol("sym")
+    // Nullable initial record transitions to non-null values without losing null empty values
+    const initial = reconcileDerivedEmptyFilters(undefined, {
+      priority: null as string | null,
+      minScore: null as number | null,
+      status: [] as string[],
+      [SYM]: null as string | null,
+    })
+    expect(initial).toEqual({
+      priority: null,
+      minScore: null,
+      status: [],
+      [SYM]: null,
+    })
+
+    const afterSelection = reconcileDerivedEmptyFilters(initial, {
+      priority: "high",
+      minScore: 80,
+      status: ["todo"],
+      [SYM]: "tagged",
+    })
+    expect(afterSelection).toBe(initial)
+    expect(afterSelection.priority).toBeNull()
+    expect(afterSelection.minScore).toBeNull()
+    expect(afterSelection.status).toEqual([])
+    expect(Reflect.get(afterSelection, SYM)).toBeNull()
+
+    // Non-null initial value consults baseline (defaultValue / resetValue) for null empty value
+    const withBaseline = reconcileDerivedEmptyFilters(
+      undefined,
+      { priority: "high", minScore: 80 },
+      [undefined, { priority: null, minScore: null }],
+    )
+    expect(withBaseline).toEqual({ priority: null, minScore: null })
+
+    // Delimiter-containing keys never collide and removed keys are pruned
+    const delimA = reconcileDerivedEmptyFilters(undefined, {
+      "a:string|b": "x",
+    })
+    const delimB = reconcileDerivedEmptyFilters(delimA, {
+      a: "x",
+      b: "y",
+    })
+    expect(delimB).not.toBe(delimA)
+    expect(Object.keys(delimB)).toEqual(["a", "b"])
+    expect(Object.hasOwn(delimB, "a:string|b")).toBe(false)
+
+    // Non-null string transitioning to null learns nullability and keeps it
+    const learnedNull = reconcileDerivedEmptyFilters(
+      reconcileDerivedEmptyFilters(undefined, { priority: "high" }),
+      { priority: null },
+    )
+    expect(learnedNull).toEqual({ priority: null })
+    expect(reconcileDerivedEmptyFilters(learnedNull, { priority: "low" })).toBe(
+      learnedNull,
+    )
   })
 })

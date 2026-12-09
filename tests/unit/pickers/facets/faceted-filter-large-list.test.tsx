@@ -429,24 +429,33 @@ describe("useFacetedFilterInternalBridge indexed/virtualized sync guard (astra:F
     vi.unstubAllGlobals()
   })
 
-  function captureBridge(): FacetedFilterInternalBridge {
-    let bridge: FacetedFilterInternalBridge | null = null
+  function captureBridgeController(): ReturnType<
+    typeof useFacetedFilterBridgeController
+  > {
+    let controller: ReturnType<typeof useFacetedFilterBridgeController> | null =
+      null
     function Probe({
-      onBridge,
+      onController,
     }: {
-      readonly onBridge: (value: FacetedFilterInternalBridge) => void
+      readonly onController: (
+        value: ReturnType<typeof useFacetedFilterBridgeController>,
+      ) => void
     }) {
-      onBridge(useFacetedFilterBridgeController(() => undefined).bridgeValue)
+      onController(useFacetedFilterBridgeController(() => undefined))
       return null
     }
     renderToString(
       <Probe
-        onBridge={(value) => {
-          bridge = value
+        onController={(value) => {
+          controller = value
         }}
       />,
     )
-    return bridge!
+    return controller!
+  }
+
+  function captureBridge(): FacetedFilterInternalBridge {
+    return captureBridgeController().bridgeValue
   }
 
   function makeFakeOption(
@@ -565,5 +574,36 @@ describe("useFacetedFilterInternalBridge indexed/virtualized sync guard (astra:F
     expect(plainOpt1.dispatchedTypes).toEqual(["mousemove"])
     expect(bridge.scrollToLeafIndex(0)).toBe(true)
     expect(plainOpt0.scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it("enforces exactIndex matching and activeIndex agreement in syncActiveIndex for virtual jumps (astra:F7)", () => {
+    class FakeEvent {
+      readonly type: string
+      constructor(type: string) {
+        this.type = type
+      }
+    }
+    vi.stubGlobal("KeyboardEvent", FakeEvent)
+    vi.stubGlobal("MouseEvent", FakeEvent)
+
+    const { bridgeValue: bridge, emitItemHighlight } = captureBridgeController()
+
+    // Even before virtualScroller is registered and with non-indexed DOM options,
+    // exactIndex: true must reject positional fallback.
+    const plainOpt0 = makeFakeOption(null, true)
+    bridge.attachList(makeFakeList([plainOpt0]))
+    expect(bridge.syncActiveIndex(0, { exactIndex: true })).toBe(false)
+    expect(plainOpt0.dispatchedTypes).toEqual([])
+
+    // When activeIndexRef is currently 100 and row 0 mounts with stale data-highlighted
+    // (before Base UI actually emits highlight for index 0), exactIndex must return false
+    // until activeIndexRef updates to 0.
+    emitItemHighlight("item-100", { reason: "keyboard", index: 100 })
+    const opt0 = makeFakeOption("0", true)
+    bridge.attachList(makeFakeList([opt0]))
+    expect(bridge.syncActiveIndex(0, { exactIndex: true })).toBe(false)
+
+    emitItemHighlight("item-0", { reason: "keyboard", index: 0 })
+    expect(bridge.syncActiveIndex(0, { exactIndex: true })).toBe(true)
   })
 })

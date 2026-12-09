@@ -12,6 +12,7 @@ import {
   useState,
   type ComponentType,
   type HTMLAttributes,
+  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -435,12 +436,100 @@ export function deriveEmptyFilters(
   return next
 }
 
+const EMPTY_DERIVED_FILTERS: Record<PropertyKey, unknown> = Object.freeze({})
+
+function findNullBaselineKey(
+  key: PropertyKey,
+  baselines: readonly (FilterRecord | undefined)[] | undefined,
+): boolean {
+  if (baselines === undefined) {
+    return false
+  }
+  for (const baseline of baselines) {
+    if (
+      baseline !== undefined &&
+      Object.hasOwn(baseline, key) &&
+      readRecordField(baseline, key) === null
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Reconciles auto-derived empty filter values across renders without string
+ * delimiter signatures or overwriting previously observed nullable (`null`)
+ * slices when they transition to non-null values. Preserves object identity
+ * when keys and derived empty values are unchanged.
+ */
+export function reconcileDerivedEmptyFilters(
+  previous: Record<PropertyKey, unknown> | undefined,
+  source: FilterRecord | undefined,
+  baselines?: readonly (FilterRecord | undefined)[],
+): Record<PropertyKey, unknown> {
+  if (source === undefined) {
+    if (previous !== undefined && getEnumerableOwnKeys(previous).length === 0) {
+      return previous
+    }
+    return EMPTY_DERIVED_FILTERS
+  }
+
+  const keys = getEnumerableOwnKeys(source)
+  const next: Record<PropertyKey, unknown> = {}
+  const prevKeys =
+    previous !== undefined ? getEnumerableOwnKeys(previous) : undefined
+  let isIdentical = prevKeys !== undefined && prevKeys.length === keys.length
+
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!
+    const sample = readRecordField(source, key)
+    const candidate = resolveSliceEmptyValue(sample)
+    let resolvedEmpty: unknown
+
+    if (previous !== undefined && Object.hasOwn(previous, key)) {
+      const prevEmpty = readRecordField(previous, key)
+      if (prevEmpty === null) {
+        resolvedEmpty = null
+      } else if (sample === null) {
+        resolvedEmpty = null
+      } else if (candidate !== undefined) {
+        resolvedEmpty = candidate
+      } else {
+        resolvedEmpty = prevEmpty
+      }
+    } else if (sample !== null && findNullBaselineKey(key, baselines)) {
+      resolvedEmpty = null
+    } else {
+      resolvedEmpty = candidate
+    }
+
+    Reflect.set(next, key, resolvedEmpty)
+
+    if (
+      isIdentical &&
+      (!Object.is(prevKeys![i], key) ||
+        !Object.is(readRecordField(previous!, key), resolvedEmpty))
+    ) {
+      isIdentical = false
+    }
+  }
+
+  return isIdentical ? previous! : next
+}
+
 export interface CountActiveFiltersOptions {
   /**
    * - `"values"` (default): sums selected values across all facets (e.g. 2 statuses + 1 priority = 3).
    * - `"facets"`: counts distinct facets that have at least one active value (e.g. status + priority = 2).
    */
   readonly mode?: "values" | "facets" | undefined
+  /**
+   * Optional configured empty baseline. Any own slice whose value equals the
+   * matching own slice in `emptyValue` (via `areFilterSliceValuesEqual`)
+   * contributes `0` active filters.
+   */
+  readonly emptyValue?: FilterRecord | undefined
 }
 
 export function countActiveFilters<TFilters extends FilterRecord>(
@@ -448,10 +537,19 @@ export function countActiveFilters<TFilters extends FilterRecord>(
   options?: CountActiveFiltersOptions,
 ): number {
   const mode = options?.mode ?? "values"
+  const emptyValue = options?.emptyValue
   let total = 0
 
   for (const key of getEnumerableOwnKeys(filters)) {
-    const count = countFilterSlice(readRecordField(filters, key))
+    const sliceValue = readRecordField(filters, key)
+    if (
+      emptyValue !== undefined &&
+      Object.hasOwn(emptyValue, key) &&
+      areFilterSliceValuesEqual(sliceValue, readRecordField(emptyValue, key))
+    ) {
+      continue
+    }
+    const count = countFilterSlice(sliceValue)
     if (count > 0) {
       total += mode === "facets" ? 1 : count
     }
@@ -471,6 +569,22 @@ export type HubInitialFocus =
   | ((
       interactionType: HubInteractionType,
     ) => boolean | HTMLElement | null | void)
+
+export type HubFacetContentRenderProps = HTMLAttributes<HTMLElement> & {
+  ref?: Ref<HTMLElement> | undefined
+}
+
+export type HubFacetContentRenderState = {
+  readonly open: boolean
+  readonly transitionStatus: "starting" | "ending" | undefined
+}
+
+export type HubFacetContentRender =
+  | ReactElement
+  | ((
+      props: HubFacetContentRenderProps,
+      state: HubFacetContentRenderState,
+    ) => ReactElement<unknown>)
 
 export interface HubFacetShellProps {
   /** Unique filter key matching a slice inside the enclosing SysthemeFilters hub. */
@@ -503,6 +617,8 @@ export interface HubFacetShellProps {
   readonly contentAriaLabel?: string | undefined
   /** Explicit aria-labelledby forwarded from sub-panel content. */
   readonly contentAriaLabelledBy?: string | undefined
+  /** Optional Base UI `render` prop forwarded onto the sub-panel content root. */
+  readonly contentRender?: HubFacetContentRender | undefined
   /** Extra HTML attributes forwarded onto the sub-panel content root. */
   readonly contentProps?:
     | Omit<
