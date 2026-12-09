@@ -69,6 +69,17 @@ import {
   type UseDateTimePickerResult,
 } from "@/components/ui/date-time-picker-base"
 import {
+  PickerContainerScopeProvider,
+  getPickerShellPartProps,
+  usePickerRootIdOwner,
+  usePickerShellChrome,
+  usePickerShellOpen,
+  useRegisterPickerOverlayContent,
+  useSyncedBaseUiElementProps,
+  type PickerShellOverlayRenderProps,
+  type PickerShellTriggerProps,
+} from "@/components/ui/picker-shell"
+import {
   PickerTabs,
   PickerTabsList,
   PickerTabsPanel,
@@ -79,32 +90,31 @@ import {
   type PickerTabsTriggerProps,
 } from "@/components/ui/picker-tabs"
 import {
+  ResponsivePickerFrame,
+  ResponsivePickerHeader,
   ResponsivePickerScrollBody,
   useTouchSafeInitialFocus,
+  type PickerInitialFocusFn,
 } from "@/components/ui/responsive-picker-frame"
 import {
-  ResponsivePickerShellAdapter,
-  ResponsivePickerShellAdapterProvider,
-  ResponsivePickerShellClose,
-  ResponsivePickerShellContent,
-  ResponsivePickerShellDescription,
-  ResponsivePickerShellHeader,
-  ResponsivePickerShellTitle,
-  ResponsivePickerTriggerAdapter,
-  getTimeViewFocusSelectors,
-  useResponsivePickerShell,
-  type ResponsivePickerShellCloseProps,
-  type ResponsivePickerShellContentProps,
-  type ResponsivePickerShellDescriptionProps,
-  type ResponsivePickerShellHeaderProps,
-  type ResponsivePickerShellTitleProps,
-} from "@/components/ui/responsive-picker-shell"
-import type {
-  SysthemePopoverActions,
-  SysthemePopoverChangeEventDetails,
-  SysthemePopoverDrawerProps,
-  SysthemePopoverSheetProps,
-  SysthemePopoverSurface,
+  SysthemePopover,
+  SysthemePopoverClose,
+  SysthemePopoverContent,
+  SysthemePopoverDescription,
+  SysthemePopoverHeader,
+  SysthemePopoverTitle,
+  SysthemePopoverTrigger,
+  useSysthemePopoverSurface,
+  type SysthemePopoverActions,
+  type SysthemePopoverChangeEventDetails,
+  type SysthemePopoverCloseProps,
+  type SysthemePopoverContentProps,
+  type SysthemePopoverDescriptionProps,
+  type SysthemePopoverDrawerProps,
+  type SysthemePopoverHeaderProps,
+  type SysthemePopoverSheetProps,
+  type SysthemePopoverSurface,
+  type SysthemePopoverTitleProps,
 } from "@/components/ui/systheme-popover"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
@@ -116,6 +126,7 @@ import {
   type TimeSlotDescriptor,
   type TimeSlotDisabledBehavior,
 } from "@/components/ui/time-picker-base"
+import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import type {
   DstDisambiguation,
   ResolveWallDateTimeOptions,
@@ -124,13 +135,27 @@ import type {
   WallDateTimeParts,
 } from "@systheme/time/dst"
 import { InputCapabilityContext } from "@/lib/input-capability-context"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
+  resolveSheetSurfaceFallback,
+  warnSheetSurfaceFallbackOnce,
+  type OverlaySheetSurfaceAdapter,
+  type ResponsiveOverlayInputWithoutSheet,
+  type SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
+import {
+  getTimeViewFocusSelectors,
+  useStabilizedOverlayOptions,
+  useStabilizedResponsiveInput,
+} from "@/lib/picker-overlay-helpers"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
+import {
+  getResolvedSurfaceEdge,
   normalizeSurfaceKind,
   warnDevOnce,
   type Breakpoint,
+  type EdgeDirection,
   type ResponsiveModalProp,
-  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
 export { useDateTimePicker }
@@ -298,14 +323,44 @@ const SysthemeDateTimePickerTabsContext =
     surface: "popover",
   })
 
+interface SysthemeDateTimePickerOverlayContextValue {
+  readonly popupRef: RefObject<HTMLDivElement | null>
+  readonly initialFocus: PickerInitialFocusFn
+}
+
+const SysthemeDateTimePickerOverlayContext =
+  createContext<SysthemeDateTimePickerOverlayContextValue | null>(null)
+
+function useSysthemeDateTimePickerOverlay(): SysthemeDateTimePickerOverlayContextValue {
+  const ctx = use(SysthemeDateTimePickerOverlayContext)
+  if (ctx === null) {
+    throw new Error(
+      "SysthemeDateTimePicker overlay parts must be used within a SysthemeDateTimePicker root.",
+    )
+  }
+  return ctx
+}
+
+function DateTimePickerPopoverTriggerAdapter({
+  id: idProp,
+  handle: _handle,
+  ...props
+}: PickerShellTriggerProps) {
+  const resolvedId = usePickerRootIdOwner("trigger", idProp)
+
+  return (
+    <SysthemePopoverTrigger
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      {...props}
+    />
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Public Root Component
 // ---------------------------------------------------------------------------
 
-/** Props for `<SysthemeDateTimePicker>`. */
-export interface SysthemeDateTimePickerProps<
-  TBreakpoint extends string = Breakpoint,
-> extends Omit<
+interface SysthemeDateTimePickerBaseProps extends Omit<
   DateTimePickerRootBaseProps<SysthemePopoverChangeEventDetails>,
   | "isControlled"
   | "surface"
@@ -322,9 +377,6 @@ export interface SysthemeDateTimePickerProps<
   | "onApplyCountChange"
   | "onDaySelect"
 > {
-  /** Breakpoint-to-Surface map adapting between `"popover"` (**Native Surface**), **Drawer**, and **Sheet**. */
-  readonly responsive?:
-    ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
   /** Per-Surface modal configuration. */
   readonly modal?: ResponsiveModalProp<SysthemePopoverSurface> | undefined
   /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
@@ -332,8 +384,6 @@ export interface SysthemeDateTimePickerProps<
     RefObject<SysthemeDateTimePickerActions | null> | undefined
   /** Props forwarded to the adapted **Drawer** surface. */
   readonly drawerProps?: SysthemeDateTimePickerDrawerProps | undefined
-  /** Props forwarded to the adapted **Sheet** surface. */
-  readonly sheetProps?: SysthemeDateTimePickerSheetProps | undefined
   /** Controlled active tab (`"date"` or `"time"`) when `SysthemeDateTimePickerTabs` is in `"tabs"` layout. */
   readonly activeTab?: SysthemeDateTimePickerTabValue | undefined
   /** Initial uncontrolled active tab (`"date"` default). */
@@ -343,21 +393,35 @@ export interface SysthemeDateTimePickerProps<
     ((tab: SysthemeDateTimePickerTabValue) => void) | undefined
 }
 
+/** Props for `<SysthemeDateTimePicker>`. */
+export type SysthemeDateTimePickerProps<
+  TBreakpoint extends string = Breakpoint,
+> = SysthemeDateTimePickerBaseProps &
+  SheetSurfaceOptInProps<
+    "popover",
+    OverlaySheetSurfaceAdapter,
+    SysthemeDateTimePickerSheetProps,
+    TBreakpoint
+  >
+
 /**
  * Responsive combined date and **Wall Time** picker adapting across `"popover"`
- * (**Native Surface**), **Drawer**, and **Sheet** with staged **Selection Commit**
- * defaults on adapted Surfaces, adaptive `Tabs` layout, **DST Disambiguation**,
- * and **Partial Selection** guards.
+ * (**Native Surface**) and **Drawer** by default (`0 B` stock **Sheet**, opt-in
+ * `sheetSurface`) with staged **Selection Commit** defaults on adapted Surfaces,
+ * adaptive `Tabs` layout, **DST Disambiguation**, and **Partial Selection** guards.
  */
 export function SysthemeDateTimePicker<TBreakpoint extends string = Breakpoint>(
   props: SysthemeDateTimePickerProps<TBreakpoint>,
 ) {
   const isControlled = Object.hasOwn(props, "value")
   const {
-    responsive,
+    responsive: responsiveProp,
+    sheetSurface,
     modal,
-    drawerProps,
-    sheetProps,
+    drawerProps: drawerPropsProp,
+    sheetProps: sheetPropsProp,
+    triggerId,
+    defaultTriggerId,
     activeTab: activeTabProp,
     defaultActiveTab,
     onActiveTabChange,
@@ -365,6 +429,25 @@ export function SysthemeDateTimePicker<TBreakpoint extends string = Breakpoint>(
     closeOnSelect = true,
     ...rest
   } = props
+
+  const responsive = useStabilizedResponsiveInput(responsiveProp)
+  const drawerProps = useStabilizedOverlayOptions(drawerPropsProp)
+  const sheetProps = useStabilizedOverlayOptions(sheetPropsProp)
+  const rawResolved = useResponsiveSurface(responsive, "popover")
+  const defaultEdge = useResponsiveDefaultEdge()
+  const { resolved, didFallback } = resolveSheetSurfaceFallback(rawResolved, {
+    allowSheet: sheetSurface !== undefined,
+    defaultDrawerEdge: defaultEdge.drawer,
+  })
+
+  useEffect(() => {
+    if (didFallback) {
+      warnSheetSurfaceFallbackOnce("SysthemeDateTimePicker")
+    }
+  }, [didFallback])
+
+  const surface: SysthemePopoverSurface = resolved.surface
+  const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
 
   const isActiveTabControlled = activeTabProp !== undefined
   const [tabState, setTabState] = useState<{
@@ -382,6 +465,7 @@ export function SysthemeDateTimePicker<TBreakpoint extends string = Breakpoint>(
   const onActiveTabChangeRef = useRef(onActiveTabChange)
   const applyCountRef = useRef(0)
   const daySelectAutoAdvanceRef = useRef<(() => void) | null>(null)
+  const popupRef = useRef<HTMLDivElement | null>(null)
 
   useIsomorphicLayoutEffect(() => {
     onActiveTabChangeRef.current = onActiveTabChange
@@ -419,11 +503,27 @@ export function SysthemeDateTimePicker<TBreakpoint extends string = Breakpoint>(
   const inputCapabilityContext = use(InputCapabilityContext)
   const isCoarseOverride = inputCapabilityContext.inputCapability === "coarse"
 
-  const getInitialFocusTarget = useCallback(
-    (popup: HTMLDivElement | null) =>
-      getResponsiveDateTimePickerInitialFocusTarget(popup, isCoarseOverride),
+  const resolveInitialFocusTarget = useCallback(
+    () =>
+      getResponsiveDateTimePickerInitialFocusTarget(
+        popupRef.current,
+        isCoarseOverride,
+      ),
     [isCoarseOverride],
   )
+  const defaultInitialFocus = useTouchSafeInitialFocus(
+    resolveInitialFocusTarget,
+    popupRef,
+  )
+
+  const overlayContextValue =
+    useMemo<SysthemeDateTimePickerOverlayContextValue>(
+      () => ({
+        popupRef,
+        initialFocus: defaultInitialFocus,
+      }),
+      [defaultInitialFocus],
+    )
 
   const applyGuardContext =
     useMemo<SysthemeDateTimePickerApplyGuardContextValue>(
@@ -452,14 +552,67 @@ export function SysthemeDateTimePicker<TBreakpoint extends string = Breakpoint>(
       [registerDaySelectAutoAdvance, setActiveTab],
     )
 
+  const renderOverlay = useCallback(
+    ({
+      open,
+      onOpenChange,
+      onOpenChangeComplete,
+      actionsRef,
+      children: overlayChildren,
+    }: PickerShellOverlayRenderProps<SysthemePopoverChangeEventDetails>) => {
+      if (sheetSurface !== undefined) {
+        return (
+          <SysthemePopover<unknown, TBreakpoint>
+            responsive={responsive}
+            sheetSurface={sheetSurface}
+            sheetProps={sheetProps}
+            open={open}
+            onOpenChange={onOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={actionsRef}
+            modal={modal}
+            triggerId={triggerId}
+            defaultTriggerId={defaultTriggerId}
+            drawerProps={drawerProps}
+          >
+            {overlayChildren}
+          </SysthemePopover>
+        )
+      }
+
+      return (
+        <SysthemePopover<unknown, TBreakpoint>
+          responsive={
+            responsive as
+              | ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint>
+              | undefined
+          }
+          open={open}
+          onOpenChange={onOpenChange}
+          onOpenChangeComplete={onOpenChangeComplete}
+          actionsRef={actionsRef}
+          modal={modal}
+          triggerId={triggerId}
+          defaultTriggerId={defaultTriggerId}
+          drawerProps={drawerProps}
+        >
+          {overlayChildren}
+        </SysthemePopover>
+      )
+    },
+    [
+      defaultTriggerId,
+      drawerProps,
+      modal,
+      responsive,
+      sheetProps,
+      sheetSurface,
+      triggerId,
+    ],
+  )
+
   return (
-    <ResponsivePickerShellAdapterProvider
-      responsive={responsive}
-      modal={modal}
-      drawerProps={drawerProps}
-      sheetProps={sheetProps}
-      getInitialFocusTarget={getInitialFocusTarget}
-    >
+    <SysthemeDateTimePickerOverlayContext value={overlayContextValue}>
       <SysthemeDateTimePickerApplyGuardContext value={applyGuardContext}>
         <SysthemeDateTimePickerLiftedTabsActionsContext
           value={liftedTabsActions}
@@ -467,21 +620,25 @@ export function SysthemeDateTimePicker<TBreakpoint extends string = Breakpoint>(
           <SysthemeDateTimePickerLiftedTabsContext value={liftedTabsContext}>
             <DateTimePickerRootBase<SysthemePopoverChangeEventDetails>
               {...rest}
+              surface={surface}
+              edge={edge}
+              triggerId={triggerId}
+              defaultTriggerId={defaultTriggerId}
+              renderOverlay={renderOverlay}
               isControlled={isControlled}
               defaultCommitMode={STAGED_ADAPTED_COMMIT_DEFAULTS}
               dismissPolicy={dismissPolicy}
               closeOnSelect={closeOnSelect}
               onDaySelect={handleDaySelect}
               onApplyCountChange={handleApplyCountChange}
-              shellComponent={ResponsivePickerShellAdapter}
               scrollBodyAdapter={ResponsivePickerScrollBody}
-              triggerAdapter={ResponsivePickerTriggerAdapter}
+              triggerAdapter={DateTimePickerPopoverTriggerAdapter}
               componentName="SysthemeDateTimePicker"
             />
           </SysthemeDateTimePickerLiftedTabsContext>
         </SysthemeDateTimePickerLiftedTabsActionsContext>
       </SysthemeDateTimePickerApplyGuardContext>
-    </ResponsivePickerShellAdapterProvider>
+    </SysthemeDateTimePickerOverlayContext>
   )
 }
 
@@ -528,83 +685,170 @@ function SysthemeDateTimePickerApplyWarningGuard() {
 }
 
 /** Props for `<SysthemeDateTimePickerContent>`. */
-export type SysthemeDateTimePickerContentProps =
-  ResponsivePickerShellContentProps
+export interface SysthemeDateTimePickerContentProps extends SysthemePopoverContentProps {
+  readonly frameClassName?: string | undefined
+}
 
-/** Adaptive overlay container rendering calendar and time views on `"popover"`, **Drawer**, or **Sheet**. */
+/** Adaptive overlay container rendering calendar and time views on `"popover"`, **Drawer**, or opt-in **Sheet**. */
 export function SysthemeDateTimePickerContent({
+  align = "start",
+  sideOffset = 4,
+  initialFocus,
+  finalFocus,
   className,
+  innerClassName,
   frameClassName,
+  ref,
   children,
   ...props
 }: SysthemeDateTimePickerContentProps) {
+  const { family } = usePickerShellChrome()
+  const isOpen = usePickerShellOpen()
+  const { surface, edge } = useSysthemePopoverSurface()
+  const { popupRef, initialFocus: defaultInitialFocus } =
+    useSysthemeDateTimePickerOverlay()
   const isPartial = useDateTimePickerPartial()
+  const mergedPopupRef = useMergedRefs(popupRef, ref)
+
+  useRegisterPickerOverlayContent()
 
   return (
-    <ResponsivePickerShellContent
+    <SysthemePopoverContent
+      ref={mergedPopupRef}
+      {...getPickerShellPartProps(family, "content")}
       data-incomplete={isPartial ? "" : undefined}
+      align={align}
+      sideOffset={sideOffset}
+      initialFocus={initialFocus ?? defaultInitialFocus}
+      finalFocus={finalFocus}
       className={cn(
+        surface === "popover" ? "w-auto p-0" : "p-0",
         "[@media(max-height:600px)]:data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-1rem)]",
         className,
       )}
-      frameClassName={cn(
-        "[@media(max-height:600px)]:[--time-picker-rows:3]",
-        frameClassName,
-      )}
+      innerClassName={innerClassName}
       {...props}
     >
-      <DateTimePickerContainerContext value="overlay">
-        <TimePickerContainerContext value="overlay">
-          <SysthemeDateTimePickerApplyWarningGuard />
-          {children}
-        </TimePickerContainerContext>
-      </DateTimePickerContainerContext>
-    </ResponsivePickerShellContent>
+      <ResponsivePickerFrame
+        surface={normalizeSurfaceKind(surface)}
+        edge={edge}
+        className={cn(
+          "data-[surface=native]:has-[>[data-presets-layout=side]]:grid data-[surface=native]:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
+          "[@media(max-height:600px)]:[--time-picker-rows:3]",
+          frameClassName,
+        )}
+      >
+        <PickerContainerScopeProvider container="overlay" isVisible={isOpen}>
+          <DateTimePickerContainerContext value="overlay">
+            <TimePickerContainerContext value="overlay">
+              <SysthemeDateTimePickerApplyWarningGuard />
+              {children}
+            </TimePickerContainerContext>
+          </DateTimePickerContainerContext>
+        </PickerContainerScopeProvider>
+      </ResponsivePickerFrame>
+    </SysthemePopoverContent>
   )
 }
 
 /** Props for `<SysthemeDateTimePickerHeader>`. */
-export type SysthemeDateTimePickerHeaderProps = Omit<
-  ResponsivePickerShellHeaderProps,
-  "dataSlot" | "wrapperClassName"
->
+export type SysthemeDateTimePickerHeaderProps = SysthemePopoverHeaderProps
 
 /** Header region for `<SysthemeDateTimePickerTitle>` and `<SysthemeDateTimePickerDescription>`. */
 export function SysthemeDateTimePickerHeader({
   className,
   ...props
 }: SysthemeDateTimePickerHeaderProps) {
+  const { family } = usePickerShellChrome()
   const config = useDateTimePickerConfig()
+  const { surface } = useSysthemePopoverSurface()
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
+  const resolvedDataSlot =
+    family !== undefined ? `${family.slotPrefix}-header` : "picker-header"
 
   return (
-    <ResponsivePickerShellHeader
-      className={cn(
-        isAdapted && "py-2.5",
-        "[@media(max-height:600px)]:py-2",
-        className,
-      )}
+    <ResponsivePickerHeader
+      data-slot={resolvedDataSlot}
+      className="col-span-full"
+    >
+      <SysthemePopoverHeader
+        {...getPickerShellPartProps(family, "header")}
+        className={cn(
+          surface === "popover" && "border-b border-border px-3 py-2.5",
+          isAdapted && "py-2.5",
+          "[@media(max-height:600px)]:py-2",
+          className,
+        )}
+        {...props}
+      />
+    </ResponsivePickerHeader>
+  )
+}
+
+/** Props for `<SysthemeDateTimePickerTitle>`. */
+export type SysthemeDateTimePickerTitleProps = SysthemePopoverTitleProps
+/** Accessible title for `<SysthemeDateTimePickerContent>`. */
+export function SysthemeDateTimePickerTitle(
+  props: SysthemeDateTimePickerTitleProps,
+) {
+  const { family } = usePickerShellChrome()
+  return (
+    <SysthemePopoverTitle
+      {...getPickerShellPartProps(family, "title")}
       {...props}
     />
   )
 }
 
-/** Props for `<SysthemeDateTimePickerTitle>`. */
-export type SysthemeDateTimePickerTitleProps = ResponsivePickerShellTitleProps
-/** Accessible title for `<SysthemeDateTimePickerContent>`. */
-export const SysthemeDateTimePickerTitle = ResponsivePickerShellTitle
-
 /** Props for `<SysthemeDateTimePickerDescription>`. */
 export type SysthemeDateTimePickerDescriptionProps =
-  ResponsivePickerShellDescriptionProps
+  SysthemePopoverDescriptionProps
 /** Accessible description for `<SysthemeDateTimePickerContent>`. */
-export const SysthemeDateTimePickerDescription =
-  ResponsivePickerShellDescription
+export function SysthemeDateTimePickerDescription({
+  id,
+  render,
+  ref,
+  ...props
+}: SysthemeDateTimePickerDescriptionProps) {
+  const { family } = usePickerShellChrome()
+  const {
+    resolvedId,
+    render: effectiveRender,
+    ref: mergedRef,
+  } = useSyncedBaseUiElementProps<
+    HTMLParagraphElement,
+    SysthemeDateTimePickerDescriptionProps["render"]
+  >({
+    render,
+    id,
+    ref,
+  })
+
+  return (
+    <SysthemePopoverDescription
+      {...getPickerShellPartProps(family, "description")}
+      ref={mergedRef}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      render={effectiveRender}
+      {...props}
+    />
+  )
+}
 
 /** Props for `<SysthemeDateTimePickerClose>`. */
-export type SysthemeDateTimePickerCloseProps = ResponsivePickerShellCloseProps
+export type SysthemeDateTimePickerCloseProps = SysthemePopoverCloseProps
 /** Overlay close button for `<SysthemeDateTimePickerContent>`. */
-export const SysthemeDateTimePickerClose = ResponsivePickerShellClose
+export function SysthemeDateTimePickerClose(
+  props: SysthemeDateTimePickerCloseProps,
+) {
+  const { family } = usePickerShellChrome()
+  return (
+    <SysthemePopoverClose
+      {...getPickerShellPartProps(family, "close")}
+      {...props}
+    />
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Pure-CSS 0 px SysthemeDateTimePickerTabs
@@ -652,7 +896,7 @@ export function SysthemeDateTimePickerTabs({
   )
   const inputCapabilityContext = use(InputCapabilityContext)
   const isCoarseOverride = inputCapabilityContext.inputCapability === "coarse"
-  const { popupRef } = useResponsivePickerShell()
+  const { popupRef } = useSysthemeDateTimePickerOverlay()
 
   const tabsRef = useRef<HTMLDivElement | null>(null)
   const mergedRef = useMergedRefs(tabsRef, ref)

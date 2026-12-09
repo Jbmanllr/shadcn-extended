@@ -14,6 +14,9 @@ import {
   type SelectionCommitState,
 } from "@/components/ui/selection-commit"
 import { Button } from "@/components/ui/button"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+import systhemeDateRangePickerManifest from "../../../../registry/shadcn/ui/pickers/date/systheme-date-range-picker.manifest.json"
 import {
   SysthemeDatePickerCalendar,
   SysthemeDatePickerPreset,
@@ -749,5 +752,67 @@ describe("SysthemeDateRangePicker SSR", () => {
     capturedBase!.actions.applyPreset(augRange)
     expect(onValueChange).toHaveBeenCalledTimes(1)
     expect(onMonthChange).not.toHaveBeenCalled()
+  })
+
+  it("enforces default 0 B Sheet with opt-in sheetSurface narrowing, runtime sheet->drawer fallback, and zero responsive-picker-shell manifest deps", () => {
+    expect(systhemeDateRangePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-picker-shell",
+    )
+    expect(systhemeDateRangePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/sheet-surface",
+    )
+    expect(systhemeDateRangePickerManifest.registryDependencies).not.toContain(
+      "sheet",
+    )
+
+    const _rejectsSheetWithoutSurface = (
+      // @ts-expect-error "sheet" requires explicit sheetSurface opt-in
+      <SysthemeDateRangePicker responsive={{ base: "sheet" }} />
+    )
+    const _rejectsSheetPropsWithoutSurface = (
+      // @ts-expect-error sheetProps requires explicit sheetSurface opt-in
+      <SysthemeDateRangePicker sheetProps={{ disablePointerDismissal: true }} />
+    )
+    expect(_rejectsSheetWithoutSurface).toBeDefined()
+    expect(_rejectsSheetPropsWithoutSurface).toBeDefined()
+
+    let fallbackState: UseDateRangePickerResult["state"] | null = null
+    let optedInState: UseDateRangePickerResult["state"] | null = null
+    function SurfaceProbe({
+      onRead,
+    }: {
+      readonly onRead: (s: UseDateRangePickerResult["state"]) => void
+    }) {
+      onRead(useDateRangePicker().state)
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider defaultResponsive={{ base: "sheet" }}>
+        <SysthemeDateRangePicker>
+          <SurfaceProbe
+            onRead={(s) => {
+              fallbackState = s
+            }}
+          />
+        </SysthemeDateRangePicker>
+        <SysthemeDateRangePicker
+          responsive={{ base: "sheet-right" }}
+          sheetSurface={sheetSurface}
+          sheetProps={{ disablePointerDismissal: true }}
+        >
+          <SurfaceProbe
+            onRead={(s) => {
+              optedInState = s
+            }}
+          />
+        </SysthemeDateRangePicker>
+      </ResponsiveProvider>,
+    )
+
+    expect(fallbackState!.surface).toBe("drawer")
+    expect(fallbackState!.edge).toBe("bottom")
+    expect(optedInState!.surface).toBe("sheet")
+    expect(optedInState!.edge).toBe("right")
   })
 })

@@ -2,6 +2,9 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import { SysthemeTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/time/systheme-time-picker-demo"
+import systhemeTimePickerManifest from "../../../../registry/shadcn/ui/pickers/time/systheme-time-picker.manifest.json"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeTimePicker,
   SysthemeTimePickerApply,
@@ -90,6 +93,7 @@ describe("SysthemeTimePicker Node SSR & contract", () => {
         </SysthemeTimePicker>
         <SysthemeTimePicker
           responsive={{ base: "sheet-right" }}
+          sheetSurface={sheetSurface}
           defaultValue="09:00"
         >
           <Inspector tag="sheet" />
@@ -155,6 +159,7 @@ describe("SysthemeTimePicker Node SSR & contract", () => {
     const html = renderToString(
       <SysthemeTimePicker
         responsive={{ base: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue="10:00"
         commitMode={{ drawer: "staged", sheet: "staged" }}
         modal={{ popover: false, drawer: true, sheet: true }}
@@ -260,5 +265,42 @@ describe("SysthemeTimePicker Node SSR & contract", () => {
     expect(visibleInputTag).toContain('aria-required="true"')
     expect(visibleInputTag).toContain('data-required=""')
     expect(visibleInputTag).not.toMatch(/\srequired(?:=|[\s/>])/)
+  })
+
+  it("enforces default 0 B Sheet with opt-in sheetSurface narrowing, runtime sheet->drawer fallback, and zero responsive-picker-shell manifest deps", () => {
+    expect(systhemeTimePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-picker-shell",
+    )
+    expect(systhemeTimePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/sheet-surface",
+    )
+    expect(systhemeTimePickerManifest.registryDependencies).not.toContain(
+      "sheet",
+    )
+
+    const _rejectsSheetWithoutSurface = (
+      // @ts-expect-error "sheet" requires explicit sheetSurface opt-in
+      <SysthemeTimePicker responsive={{ base: "sheet" }} />
+    )
+    const _rejectsSheetPropsWithoutSurface = (
+      // @ts-expect-error sheetProps requires explicit sheetSurface opt-in
+      <SysthemeTimePicker sheetProps={{ disablePointerDismissal: true }} />
+    )
+    expect(_rejectsSheetWithoutSurface).toBeDefined()
+    expect(_rejectsSheetPropsWithoutSurface).toBeDefined()
+
+    let fallbackSurface: string | undefined
+    function Probe() {
+      fallbackSurface = useTimePicker().state.surface
+      return null
+    }
+    renderToString(
+      <ResponsiveProvider defaultResponsive={{ base: "sheet" }}>
+        <SysthemeTimePicker>
+          <Probe />
+        </SysthemeTimePicker>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackSurface).toBe("drawer")
   })
 })

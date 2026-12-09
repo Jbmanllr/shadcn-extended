@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { ClockIcon } from "lucide-react"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeTimePicker,
   SysthemeTimePickerApply,
@@ -55,6 +56,7 @@ function StagedColumnsSection() {
       <div className="flex flex-wrap items-center gap-3">
         <SysthemeTimePicker
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
           commitMode={STAGED_ADAPTED_COMMIT_MODE}
           value={columnTime}
           onValueChange={setColumnTime}
@@ -119,6 +121,7 @@ function ImmediateListSection() {
       <div className="flex flex-wrap items-center gap-3">
         <SysthemeTimePicker
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
           value={listTime}
           onValueChange={setListTime}
           locale="en-US"
@@ -157,6 +160,7 @@ function CommitOnDismissPicker() {
     <div className="flex flex-wrap items-center gap-2">
       <SysthemeTimePicker
         responsive={THREE_WAY_RESPONSIVE}
+        sheetSurface={sheetSurface}
         commitMode="staged"
         dismissPolicy="commit"
         value={time}
@@ -194,6 +198,7 @@ function PreventDismissPicker() {
     <div className="flex flex-wrap items-center gap-2">
       <SysthemeTimePicker
         responsive={THREE_WAY_RESPONSIVE}
+        sheetSurface={sheetSurface}
         commitMode="staged"
         dismissPolicy="prevent"
         value={time}

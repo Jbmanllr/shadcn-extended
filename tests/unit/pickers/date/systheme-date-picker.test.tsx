@@ -5,10 +5,14 @@ import { fr } from "react-day-picker/locale"
 import { describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   useDatePickerBase,
   type DatePickerBaseContextValue,
 } from "@/components/ui/date-picker-base"
+import datePickerBaseManifest from "../../../../registry/shadcn/ui/pickers/date/date-picker-base.manifest.json"
+import systhemeDatePickerManifest from "../../../../registry/shadcn/ui/pickers/date/systheme-date-picker.manifest.json"
 import {
   usePickerShellChrome,
   type PickerShellFamilyConfig,
@@ -1031,5 +1035,75 @@ describe("SysthemeDatePicker SSR", () => {
     expect(typeof cleanupMetaB).toBe("function")
     cleanupMetaB()
     cleanupMetaA()
+  })
+
+  it("enforces default 0 B Sheet with opt-in sheetSurface narrowing, runtime sheet->drawer fallback, and zero responsive-picker-shell manifest deps", () => {
+    expect(datePickerBaseManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-picker-shell",
+    )
+    expect(datePickerBaseManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-overlay",
+    )
+    expect(systhemeDatePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-picker-shell",
+    )
+    expect(systhemeDatePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/sheet-surface",
+    )
+    expect(systhemeDatePickerManifest.registryDependencies).not.toContain(
+      "sheet",
+    )
+
+    // Compile-time SheetSurfaceOptInProps narrowing
+    const _rejectsSheetWithoutSurface = (
+      // @ts-expect-error "sheet" requires explicit sheetSurface opt-in
+      <SysthemeDatePicker responsive={{ base: "sheet" }} />
+    )
+    const _rejectsSheetPropsWithoutSurface = (
+      // @ts-expect-error sheetProps requires explicit sheetSurface opt-in
+      <SysthemeDatePicker sheetProps={{ disablePointerDismissal: true }} />
+    )
+    expect(_rejectsSheetWithoutSurface).toBeDefined()
+    expect(_rejectsSheetPropsWithoutSurface).toBeDefined()
+
+    // Runtime fallback when ResponsiveProvider requests "sheet" without sheetSurface
+    let fallbackState: UseDatePickerResult["state"] | null = null
+    let optedInState: UseDatePickerResult["state"] | null = null
+    function SurfaceProbe({
+      onRead,
+    }: {
+      readonly onRead: (s: UseDatePickerResult["state"]) => void
+    }) {
+      onRead(useDatePicker().state)
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider defaultResponsive={{ base: "sheet" }}>
+        <SysthemeDatePicker>
+          <SurfaceProbe
+            onRead={(s) => {
+              fallbackState = s
+            }}
+          />
+        </SysthemeDatePicker>
+        <SysthemeDatePicker
+          responsive={{ base: "sheet-right" }}
+          sheetSurface={sheetSurface}
+          sheetProps={{ disablePointerDismissal: true }}
+        >
+          <SurfaceProbe
+            onRead={(s) => {
+              optedInState = s
+            }}
+          />
+        </SysthemeDatePicker>
+      </ResponsiveProvider>,
+    )
+
+    expect(fallbackState!.surface).toBe("drawer")
+    expect(fallbackState!.edge).toBe("bottom")
+    expect(optedInState!.surface).toBe("sheet")
+    expect(optedInState!.edge).toBe("right")
   })
 })

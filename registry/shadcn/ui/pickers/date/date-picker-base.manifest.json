@@ -2,17 +2,18 @@
   "name": "date-picker-base",
   "type": "registry:ui",
   "title": "Date Picker Base",
-  "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, PickerShell, and ResponsivePickerShell with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
-  "dependencies": ["@systheme/time@^0.1.0", "react-day-picker@^10.0.0"],
+  "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, and PickerShell's injectable overlay seam with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
+  "dependencies": [
+    "@base-ui/react",
+    "@systheme/time@^0.1.0",
+    "cn",
+    "react-day-picker@^10.0.0"
+  ],
   "registryDependencies": [
     "Jbmanllr/systheme/calendar-adapter",
     "Jbmanllr/systheme/calendar-date-helpers",
     "Jbmanllr/systheme/picker-shell",
     "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/responsive-engine",
-    "Jbmanllr/systheme/responsive-picker-frame",
-    "Jbmanllr/systheme/responsive-picker-shell",
-    "Jbmanllr/systheme/systheme-popover",
     "Jbmanllr/systheme/runtime-primitives",
     "Jbmanllr/systheme/selection-commit"
   ],
@@ -37,8 +38,8 @@
       "target": "@ui/date-picker-base.tsx"
     }
   ],
-  "categories": ["responsive", "overlay", "picker", "date"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `SysthemeDatePicker` and `SysthemeDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, `PickerShell`, and `ResponsivePickerShell` with zero direct `date-fns` imports.",
+  "categories": ["overlay", "picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `SysthemeDatePicker` and `SysthemeDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, and `PickerShell` overlay injection with zero `responsive-picker-shell`, `responsive-overlay`, or direct `date-fns` imports.",
   "meta": {
     "base": "base",
     "tier": 2

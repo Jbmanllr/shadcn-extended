@@ -6,10 +6,12 @@ import {
   useMemo,
   useRef,
   type ComponentProps,
+  type ComponentType,
   type ReactNode,
   type Ref,
 } from "react"
 import type { DateRange } from "react-day-picker"
+import { cn } from "cn"
 
 import {
   CalendarAdapter,
@@ -35,31 +37,28 @@ import {
   PickerPreset,
   PickerPresets,
   PickerReset,
+  PickerShellClose,
+  PickerShellContent,
+  PickerShellDescription,
+  PickerShellHeader,
+  PickerShellTitle,
+  PickerShellTrigger,
   PickerValue,
   isAriaInvalidActive,
   resolveTriggerAriaRequired,
+  usePickerShellChrome,
   type PickerActionProps,
   type PickerFooterProps,
   type PickerPresetProps,
   type PickerPresetsLayout,
   type PickerPresetsPopoverPlacement,
+  type PickerShellCloseProps,
+  type PickerShellContentProps,
+  type PickerShellDescriptionProps,
+  type PickerShellHeaderProps,
+  type PickerShellTitleProps,
+  type PickerShellTriggerProps,
 } from "@/components/ui/picker-shell"
-import { ResponsivePickerScrollBody } from "@/components/ui/responsive-picker-frame"
-import {
-  ResponsivePickerShellClose,
-  ResponsivePickerShellContent,
-  ResponsivePickerShellDescription,
-  ResponsivePickerShellHeader,
-  ResponsivePickerShellTitle,
-  ResponsivePickerShellTrigger,
-  type ResponsivePickerShellCloseProps,
-  type ResponsivePickerShellContentProps,
-  type ResponsivePickerShellDescriptionProps,
-  type ResponsivePickerShellHeaderProps,
-  type ResponsivePickerShellTitleProps,
-  type ResponsivePickerShellTriggerProps,
-} from "@/components/ui/responsive-picker-shell"
-import type { SysthemePopoverSurface } from "@/components/ui/systheme-popover"
 import { useSelectionCommitContext } from "@/components/ui/selection-commit"
 import {
   getTodayInTimeZone,
@@ -72,12 +71,13 @@ import {
   resolveNumberOfMonths,
   type DatePickerMode,
   type DatePickerModeValueMap,
+  type DatePickerSurface,
 } from "@/lib/date-picker-helpers"
 import { isValidDate, normalizeTimeZone } from "@systheme/time/dst"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 /** Shared trigger props for date pickers. */
-export interface DatePickerTriggerBaseProps extends ResponsivePickerShellTriggerProps {
+export interface DatePickerTriggerBaseProps extends PickerShellTriggerProps {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -93,6 +93,8 @@ export function DatePickerTriggerBase({
   ...props
 }: DatePickerTriggerBaseProps) {
   const meta = useDatePickerBaseMeta(mode)
+  const { family } = usePickerShellChrome()
+  const TriggerComponent = family?.triggerAdapter ?? PickerShellTrigger
   const { registerTriggerElement } = meta
   const cleanupRef = useRef<(() => void) | null>(null)
   const registerTriggerRef = useCallback(
@@ -121,7 +123,7 @@ export function DatePickerTriggerBase({
   const resolvedAriaDescribedBy = ariaDescribedByProp ?? meta.ariaDescribedBy
 
   return (
-    <ResponsivePickerShellTrigger
+    <TriggerComponent
       ref={mergedRef}
       {...{
         [`data-date-${meta.mode === "range" ? "range-" : ""}picker-trigger`]:
@@ -223,7 +225,7 @@ export function DatePickerValueBase<
   )
 }
 
-export interface DatePickerContentBaseProps extends ResponsivePickerShellContentProps {
+export interface DatePickerContentBaseProps extends PickerShellContentProps {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -232,20 +234,20 @@ export function DatePickerContentBase({
   ...props
 }: DatePickerContentBaseProps) {
   useDatePickerBaseMeta(mode)
-  return <ResponsivePickerShellContent {...props} />
+  return <PickerShellContent {...props} />
 }
 
-export type DatePickerHeaderBaseProps = Omit<
-  ResponsivePickerShellHeaderProps,
-  "dataSlot" | "wrapperClassName"
->
+export type DatePickerHeaderBaseProps = Omit<PickerShellHeaderProps, "dataSlot">
 
 export function DatePickerHeaderBase(props: DatePickerHeaderBaseProps) {
   useDatePickerBaseMeta()
-  return <ResponsivePickerShellHeader {...props} />
+  return <PickerShellHeader {...props} />
 }
 
-export interface DatePickerTitleBaseProps extends ResponsivePickerShellTitleProps {
+export interface DatePickerTitleBaseProps extends Omit<
+  PickerShellTitleProps,
+  "dataSlot"
+> {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -254,10 +256,13 @@ export function DatePickerTitleBase({
   ...props
 }: DatePickerTitleBaseProps) {
   useDatePickerBaseMeta(mode)
-  return <ResponsivePickerShellTitle {...props} />
+  return <PickerShellTitle {...props} />
 }
 
-export interface DatePickerDescriptionBaseProps extends ResponsivePickerShellDescriptionProps {
+export interface DatePickerDescriptionBaseProps extends Omit<
+  PickerShellDescriptionProps,
+  "dataSlot"
+> {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -266,10 +271,10 @@ export function DatePickerDescriptionBase({
   ...props
 }: DatePickerDescriptionBaseProps) {
   useDatePickerBaseMeta(mode)
-  return <ResponsivePickerShellDescription {...props} />
+  return <PickerShellDescription {...props} />
 }
 
-export interface DatePickerCloseBaseProps extends ResponsivePickerShellCloseProps {
+export interface DatePickerCloseBaseProps extends PickerShellCloseProps {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -278,7 +283,7 @@ export function DatePickerCloseBase({
   ...props
 }: DatePickerCloseBaseProps) {
   useDatePickerBaseMeta(mode)
-  return <ResponsivePickerShellClose {...props} />
+  return <PickerShellClose {...props} />
 }
 
 /** Shared presets container props for date pickers. */
@@ -364,14 +369,16 @@ type DatePickerCalendarSurfaceFrameProps = Omit<
   "adapted" | "numberOfMonths"
 > & {
   readonly wrapperRef: Ref<HTMLDivElement>
+  readonly scrollBodyAdapter: ComponentType<ComponentProps<"div">> | undefined
   readonly numberOfMonthsProp: DatePickerCalendarBaseProps["numberOfMonths"]
   readonly defaultNumberOfMonths:
-    number | Readonly<Record<SysthemePopoverSurface, number>>
+    number | Readonly<Record<DatePickerSurface, number>>
   readonly syncNumberOfMonths: (months: number | undefined) => void
 }
 
 function DatePickerCalendarSurfaceFrame({
   wrapperRef,
+  scrollBodyAdapter,
   numberOfMonthsProp,
   defaultNumberOfMonths,
   syncNumberOfMonths,
@@ -392,19 +399,37 @@ function DatePickerCalendarSurfaceFrame({
     }
   }, [resolvedMonths, syncNumberOfMonths])
 
+  if (scrollBodyAdapter !== undefined) {
+    const ScrollBody = scrollBodyAdapter
+    return (
+      <ScrollBody
+        ref={wrapperRef}
+        data-slot="date-picker-calendar"
+        data-surface={surface}
+        className={cn(isAdapted ? "px-2 py-2" : "order-1")}
+      >
+        <CalendarAdapter
+          {...calendarProps}
+          adapted={isAdapted}
+          numberOfMonths={resolvedMonths}
+        />
+      </ScrollBody>
+    )
+  }
+
   return (
-    <ResponsivePickerScrollBody
+    <div
       ref={wrapperRef}
       data-slot="date-picker-calendar"
       data-surface={surface}
-      className={isAdapted ? "px-2 py-2" : "order-1"}
+      className={cn(isAdapted ? "px-2 py-2" : "order-1")}
     >
       <CalendarAdapter
         {...calendarProps}
         adapted={isAdapted}
         numberOfMonths={resolvedMonths}
       />
-    </ResponsivePickerScrollBody>
+    </div>
   )
 }
 
@@ -545,6 +570,7 @@ export const DatePickerCalendarAdapter = memo(
       <DatePickerCalendarSurfaceFrame
         {...props}
         wrapperRef={mergedWrapperRef}
+        scrollBodyAdapter={meta.scrollBodyAdapter}
         numberOfMonthsProp={numberOfMonthsProp}
         defaultNumberOfMonths={meta.defaultNumberOfMonths}
         syncNumberOfMonths={syncNumberOfMonths}

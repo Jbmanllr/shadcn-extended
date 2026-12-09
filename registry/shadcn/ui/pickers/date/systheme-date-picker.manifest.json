@@ -2,14 +2,21 @@
   "name": "systheme-date-picker",
   "type": "registry:ui",
   "title": "Systheme Date Picker",
-  "description": "Responsive adaptive date picker across Popover, Drawer, and Sheet (Date | undefined) composing Tier 1 SysthemePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
-  "dependencies": ["@systheme/time@^0.1.0"],
+  "description": "Responsive adaptive date picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing Tier 1 SysthemePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
+  "dependencies": ["@systheme/time@^0.1.0", "cn"],
   "registryDependencies": [
     "Jbmanllr/systheme/calendar-adapter",
     "Jbmanllr/systheme/calendar-date-helpers",
     "Jbmanllr/systheme/date-picker-base",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/picker-overlay-helpers",
+    "Jbmanllr/systheme/picker-shell",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/responsive-picker-frame",
     "Jbmanllr/systheme/selection-commit",
-    "Jbmanllr/systheme/responsive-engine"
+    "Jbmanllr/systheme/systheme-popover",
+    "Jbmanllr/systheme/use-responsive-surface"
   ],
   "files": [
     {
@@ -19,7 +26,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "picker", "date"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `SysthemePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"` across `popover`, `drawer`, and `sheet` Surfaces, with uniform `44 px` adapted mobile cells, opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `SysthemePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"`, with uniform `44 px` adapted mobile cells, opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
   "meta": {
     "base": "base",
     "tier": 2

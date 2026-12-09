@@ -7,6 +7,7 @@ import { CalendarIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDateRangePicker,
   SysthemeDateRangePickerCalendar,
@@ -45,6 +46,7 @@ export function SysthemeDateRangePickerDemo() {
   return (
     <SysthemeDateRangePicker
       responsive={THREE_WAY_RESPONSIVE}
+      sheetSurface={sheetSurface}
       startName="periodStart"
       endName="periodEnd"
       value={range}

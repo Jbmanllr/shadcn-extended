@@ -4,7 +4,10 @@
   "title": "Systheme Time Range Picker Demo",
   "description": "Runnable SysthemeTimeRangePicker demo showcasing 3-Surface PickerTabs, List duration hints, allowOvernight +1d multi-trigger coordination, Presets rail, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
   "dependencies": ["@systheme/time@^0.1.0", "lucide-react"],
-  "registryDependencies": ["Jbmanllr/systheme/systheme-time-range-picker"],
+  "registryDependencies": [
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/systheme-time-range-picker"
+  ],
   "files": [
     {
       "path": "registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo.tsx",

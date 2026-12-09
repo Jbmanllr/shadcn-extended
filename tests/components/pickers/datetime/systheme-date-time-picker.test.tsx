@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDateTimePicker,
   SysthemeDateTimePickerApply,
@@ -110,6 +111,7 @@ describe("SysthemeDateTimePicker 3-Surface adaptation & Tabs", () => {
       <main>
         <SysthemeDateTimePicker
           responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          sheetSurface={sheetSurface}
           defaultValue={JULY_15_0930_NY}
           timeZone="America/New_York"
           locale="en-US"
@@ -216,6 +218,7 @@ describe("SysthemeDateTimePicker 3-Surface adaptation & Tabs", () => {
       return (
         <SysthemeDateTimePicker
           responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          sheetSurface={sheetSurface}
           value={val}
           onValueChange={(next) => {
             setVal(next)
@@ -412,6 +415,7 @@ describe("SysthemeDateTimePicker Selection Commit, focus handoff & mobile ergono
     const sheetView = await render(
       <SysthemeDateTimePicker
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={JULY_15_0930_NY}
         onValueChange={onSheetChange}
         timeZone="America/New_York"
@@ -1148,6 +1152,7 @@ describe("SysthemeDateTimePicker Selection Commit, focus handoff & mobile ergono
     const landscapeView = await render(
       <SysthemeDateTimePicker
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={JULY_15_0930_NY}
         defaultOpen
         defaultActiveTab="time"

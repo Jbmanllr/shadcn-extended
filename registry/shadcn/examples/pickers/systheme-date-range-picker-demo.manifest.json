@@ -6,6 +6,7 @@
   "dependencies": ["date-fns", "lucide-react", "react-day-picker@^10.0.0"],
   "registryDependencies": [
     "button",
+    "Jbmanllr/systheme/sheet-surface",
     "Jbmanllr/systheme/systheme-date-range-picker"
   ],
   "files": [
