@@ -26,8 +26,9 @@ beforeAll(async () => {
   baseUrl = getE2eBaseUrl()
   browser = await chromium.launch({ headless: true })
 
-  // Warm up Vite client optimizeDeps before strict error monitoring so cold-start
-  // dependency discovery reloads do not abort in-flight module fetches.
+  // Warm up Vite client optimizeDeps across every family showcase route before
+  // strict error monitoring so cold-start dependency discovery (e.g. pickers
+  // virtualizer/date/time deps) never returns 504 (Outdated Optimize Dep) mid-test.
   const warmupContext = await browser.newContext()
   const warmupPage = await warmupContext.newPage()
   try {
@@ -35,22 +36,32 @@ beforeAll(async () => {
       "/",
       "/components",
       "/families",
-      "/families/layout",
-      "/families/forms",
-      "/families/data-display",
-      "/families/feedback",
-      "/families/ai",
+      ...FAMILY_ORDER.map((slug) => `/families/${slug}`),
       "/docs/components/systheme-dialog",
       "/playgrounds",
     ]) {
-      await warmupPage.goto(`${baseUrl}${routePath}`, {
-        waitUntil: "networkidle",
-      })
+      let sawOptimizeDep504 = false
+      const onResponse = (response: { status(): number }) => {
+        if (response.status() === 504) {
+          sawOptimizeDep504 = true
+        }
+      }
+      warmupPage.on("response", onResponse)
+      try {
+        await warmupPage.goto(`${baseUrl}${routePath}`, {
+          waitUntil: "networkidle",
+        })
+        if (sawOptimizeDep504) {
+          await warmupPage.reload({ waitUntil: "networkidle" })
+        }
+      } finally {
+        warmupPage.off("response", onResponse)
+      }
     }
   } finally {
     await warmupContext.close()
   }
-})
+}, 90_000)
 
 afterAll(async () => {
   await browser?.close()
