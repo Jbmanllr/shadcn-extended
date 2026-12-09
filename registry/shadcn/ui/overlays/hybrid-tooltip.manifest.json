@@ -7,9 +7,9 @@
   "registryDependencies": [
     "tooltip",
     "popover",
-    "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/runtime-primitives",
-    "Jbmanllr/shadcn-extended/use-input-capability"
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/use-input-capability"
   ],
   "files": [
     {

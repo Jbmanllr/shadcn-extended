@@ -1,0 +1,30 @@
+{
+  "name": "systheme-date-range-picker-demo",
+  "type": "registry:component",
+  "title": "Systheme Date Range Picker Demo",
+  "description": "Runnable 3-way SysthemeDateRangePicker demo showcasing SaaS date-range presets (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation across Popover, Sheet, and Drawer, and staged mobile Selection Commit.",
+  "dependencies": ["date-fns", "lucide-react", "react-day-picker@^10.0.0"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/systheme-date-range-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/systheme-date-range-picker-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": [
+    "responsive",
+    "overlay",
+    "picker",
+    "date",
+    "date-range",
+    "demo"
+  ],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `SysthemeDateRangePicker` showcasing SaaS range presets (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation, and staged mobile Selection Commit.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

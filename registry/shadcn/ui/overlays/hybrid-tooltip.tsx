@@ -418,7 +418,7 @@ export function HybridActionTooltipTrigger<Payload = unknown>({
     }
     warnedHybridNestingRef.current = true
     console.warn(
-      "[shadcn-extended] HybridActionTooltipTrigger: Mounted inside <HybridTooltip>. <HybridTooltip> can adapt to a Popover Surface where TooltipTrigger and Tooltip.Handle are unsupported. Use <HybridTooltipTrigger> inside <HybridTooltip>, or pair <HybridActionTooltipTrigger> with <HybridActionTooltip>.",
+      "[systheme] HybridActionTooltipTrigger: Mounted inside <HybridTooltip>. <HybridTooltip> can adapt to a Popover Surface where TooltipTrigger and Tooltip.Handle are unsupported. Use <HybridTooltipTrigger> inside <HybridTooltip>, or pair <HybridActionTooltipTrigger> with <HybridActionTooltip>.",
     )
   }, [isNestedInsideHybridTooltip])
 
@@ -562,7 +562,7 @@ export function HybridTooltipTrigger({
     if (staticInteractiveTarget || domAnchorOrLink) {
       warnedTapInterceptionRef.current = true
       console.warn(
-        '[shadcn-extended] HybridTooltip: Detected an <a href> link or clickable button inside <HybridTooltip> on the "popover" Surface. Coarse touch taps open the Popover instead of firing primary actions cleanly. Use <HybridActionTooltip> for action buttons and <a href> links.',
+        '[systheme] HybridTooltip: Detected an <a href> link or clickable button inside <HybridTooltip> on the "popover" Surface. Coarse touch taps open the Popover instead of firing primary actions cleanly. Use <HybridActionTooltip> for action buttons and <a href> links.',
       )
     }
   }, [staticInteractiveTarget, surface])

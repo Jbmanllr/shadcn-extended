@@ -382,7 +382,7 @@ export function createResponsiveMenuPortal<
         warnDevOnce(
           warnedDroppedPortalProps,
           `${portalName}:${isNative ? nativeSurface : "adapted"}:${droppedProps.join(",")}`,
-          `[shadcn-extended] <${portalName}> ignores \`${droppedProps.join("`, `")}\` on ${surfaceLabel} because stock Content and adapted Drawer/Sheet shells own their own portals.`,
+          `[systheme] <${portalName}> ignores \`${droppedProps.join("`, `")}\` on ${surfaceLabel} because stock Content and adapted Drawer/Sheet shells own their own portals.`,
         )
       }
       return renderDynamic(Fragment, { children: nextProps.children })

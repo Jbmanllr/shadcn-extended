@@ -51,13 +51,13 @@ import {
   parseTimeValue,
   timePartsToSeconds,
   type TimeParts,
-} from "@shadcn-extended/time/format"
+} from "@systheme/time/format"
 import {
   enumerateGridTimes,
   isTimeEnabled,
   nearestEnabledTime,
   type TimeGrid,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/grid"
 
 // ---------------------------------------------------------------------------
 // Shared Constants, Warnings & Types
@@ -342,14 +342,14 @@ export function useGeneratedTimeEntries({
       warnDevOnce(
         warnedTimeViewLimits,
         `${componentName}:${viewName}:large-item-count`,
-        `[shadcn-extended] ${componentName} ${viewName} generated ${generated.items.length} items (recommended <= ${TIME_VIEW_LARGE_ITEM_WARNING_THRESHOLD}). Increase minuteStep/secondStep or narrow min/max for large time ranges.`,
+        `[systheme] ${componentName} ${viewName} generated ${generated.items.length} items (recommended <= ${TIME_VIEW_LARGE_ITEM_WARNING_THRESHOLD}). Increase minuteStep/secondStep or narrow min/max for large time ranges.`,
       )
     }
     if (generated.isCapped) {
       warnDevOnce(
         warnedTimeViewLimits,
         `${componentName}:${viewName}:max-items-capped`,
-        `[shadcn-extended] ${componentName} ${viewName} exceeded maxItems (${generated.effectiveMaxItems}) and was capped. Pass an explicit maxItems prop to opt out or widen the step size.`,
+        `[systheme] ${componentName} ${viewName} exceeded maxItems (${generated.effectiveMaxItems}) and was capped. Pass an explicit maxItems prop to opt out or widen the step size.`,
       )
     }
   }, [

@@ -248,7 +248,7 @@ export function createNavbarHandle(): NavbarHandle {
         warnDevOnce(
           warnedDuplicateHandles,
           handleWarnKey,
-          "[shadcn-extended] Multiple <NavbarProvider> / <Navbar> instances attached to the same `NavbarHandle`. Only the most recently mounted bar (LIFO) will respond; create a separate `createNavbarHandle()` per bar.",
+          "[systheme] Multiple <NavbarProvider> / <Navbar> instances attached to the same `NavbarHandle`. Only the most recently mounted bar (LIFO) will respond; create a separate `createNavbarHandle()` per bar.",
           MAX_WARNED_HANDLE_COLLISIONS,
         )
       }

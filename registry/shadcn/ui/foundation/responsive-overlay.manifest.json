@@ -8,10 +8,10 @@
     "drawer",
     "sheet",
     "button",
-    "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/runtime-primitives",
-    "Jbmanllr/shadcn-extended/use-responsive-surface",
-    "Jbmanllr/shadcn-extended/responsive-engine"
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/use-responsive-surface",
+    "Jbmanllr/systheme/responsive-engine"
   ],
   "css": {
     "[data-slot=\"sheet-overlay\"]:has(~ [data-slot=\"sheet-content\"][data-non-modal]), [data-slot=\"dialog-overlay\"]:has(~ [data-slot=\"dialog-content\"][data-non-modal])": {

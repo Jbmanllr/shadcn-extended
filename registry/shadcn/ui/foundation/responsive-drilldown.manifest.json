@@ -7,10 +7,10 @@
   "registryDependencies": [
     "button",
     "drawer",
-    "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/responsive-engine",
-    "Jbmanllr/shadcn-extended/responsive-overlay",
-    "Jbmanllr/shadcn-extended/runtime-primitives"
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/responsive-overlay",
+    "Jbmanllr/systheme/runtime-primitives"
   ],
   "files": [
     {

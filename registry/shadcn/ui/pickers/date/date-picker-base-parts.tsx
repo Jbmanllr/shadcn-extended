@@ -55,7 +55,7 @@ import {
   type ResponsivePickerShellTitleProps,
   type ResponsivePickerShellTriggerProps,
 } from "@/components/ui/responsive-picker-shell"
-import type { ResponsivePopoverSurface } from "@/components/ui/responsive-popover"
+import type { SysthemePopoverSurface } from "@/components/ui/systheme-popover"
 import { useSelectionCommitContext } from "@/components/ui/selection-commit"
 import {
   getTodayInTimeZone,
@@ -69,7 +69,7 @@ import {
   type DatePickerMode,
   type DatePickerModeValueMap,
 } from "@/lib/date-picker-helpers"
-import { isValidDate, normalizeTimeZone } from "@shadcn-extended/time/dst"
+import { isValidDate, normalizeTimeZone } from "@systheme/time/dst"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 /** Shared trigger props for date pickers. */
@@ -127,7 +127,7 @@ export function DatePickerTriggerBase({
   )
 }
 
-/** Shared value-readout props for `<ResponsiveDatePickerValue>` and `<ResponsiveDateRangePickerValue>`. */
+/** Shared value-readout props for `<SysthemeDatePickerValue>` and `<SysthemeDateRangePickerValue>`. */
 export interface DatePickerValueSharedProps<
   TValue,
   TFormatted = NonNullable<TValue>,
@@ -346,7 +346,7 @@ type DatePickerCalendarSurfaceFrameProps = Omit<
   readonly wrapperRef: Ref<HTMLDivElement>
   readonly numberOfMonthsProp: DatePickerCalendarBaseProps["numberOfMonths"]
   readonly defaultNumberOfMonths:
-    number | Readonly<Record<ResponsivePopoverSurface, number>>
+    number | Readonly<Record<SysthemePopoverSurface, number>>
   readonly syncNumberOfMonths: (months: number | undefined) => void
 }
 

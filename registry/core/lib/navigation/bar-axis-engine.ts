@@ -753,7 +753,7 @@ function resolveValidBarPreset(preset: string): BarPreset {
   warnDevOnce(
     warnedInvalidBarPresets,
     preset,
-    `[shadcn-extended] Unknown Navbar preset "${preset}"; falling back to "solid".`,
+    `[systheme] Unknown Navbar preset "${preset}"; falling back to "solid".`,
   )
   return "solid"
 }
@@ -795,7 +795,7 @@ function warnUnknownAxisBreakpoints(
       warnDevOnce(
         warnedUnknownBarBreakpoints,
         `${field}:${key}:${allTiers.join(",")}`,
-        `[shadcn-extended] Unknown Breakpoint "${key}" in Navbar \`${field}\`. Known Breakpoints: ${available}.`,
+        `[systheme] Unknown Breakpoint "${key}" in Navbar \`${field}\`. Known Breakpoints: ${available}.`,
       )
     }
   }
@@ -980,7 +980,7 @@ function resolveBreakpointVisualAxis<TValue extends string>(
 }
 
 function warnConfigMismatch(key: string, message: string): void {
-  warnDevOnce(warnedInvalidBarConfigs, key, `[shadcn-extended] ${message}`)
+  warnDevOnce(warnedInvalidBarConfigs, key, `[systheme] ${message}`)
 }
 
 function normalizeChromeForEdge(

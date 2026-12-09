@@ -70,7 +70,7 @@ import {
   normalizeTimeZone,
   type DstDisambiguation,
   type WallDateParts,
-} from "@shadcn-extended/time/dst"
+} from "@systheme/time/dst"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/runtime-primitives"
 import type {
@@ -79,12 +79,12 @@ import type {
   TimeLocale,
   TimeParts,
   TimeValue,
-} from "@shadcn-extended/time/format"
-import type { TimeDisabledPredicate } from "@shadcn-extended/time/grid"
+} from "@systheme/time/format"
+import type { TimeDisabledPredicate } from "@systheme/time/grid"
 
 export type DateTimePickerActionsHandle = PickerShellActionsHandle
 
-/** Shared root props inherited by `<DateTimePicker>` and `<ResponsiveDateTimePicker>`. */
+/** Shared root props inherited by `<DateTimePicker>` and `<SysthemeDateTimePicker>`. */
 export interface DateTimePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,

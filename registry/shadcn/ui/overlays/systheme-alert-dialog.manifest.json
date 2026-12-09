@@ -1,0 +1,26 @@
+{
+  "name": "systheme-alert-dialog",
+  "type": "registry:ui",
+  "title": "Systheme Alert Dialog",
+  "description": "Responsive adaptive alert dialog across AlertDialog, Drawer, and Sheet by Breakpoint with strict-lock confirmation, blocked pointer/swipe dismissal with zero drag flash, role=\"alertdialog\", WAI-ARIA Cancel initialFocus, and detached handles.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "alert-dialog",
+    "button",
+    "Jbmanllr/systheme/responsive-overlay",
+    "Jbmanllr/systheme/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/systheme-alert-dialog.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-alert-dialog.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "alert-dialog"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 10 composable parts (`SysthemeAlertDialog`, `SysthemeAlertDialogTrigger`, `SysthemeAlertDialogContent`, `SysthemeAlertDialogHeader`, `SysthemeAlertDialogFooter`, `SysthemeAlertDialogMedia`, `SysthemeAlertDialogTitle`, `SysthemeAlertDialogDescription`, `SysthemeAlertDialogAction`, `SysthemeAlertDialogCancel`) wrapping unmodified host `AlertDialog`, `Drawer`, `Sheet`, and `Button` primitives.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

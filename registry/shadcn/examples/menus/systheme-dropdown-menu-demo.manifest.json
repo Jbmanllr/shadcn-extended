@@ -1,0 +1,23 @@
+{
+  "name": "systheme-dropdown-menu-demo",
+  "type": "registry:component",
+  "title": "Systheme Dropdown Menu Demo",
+  "description": "Runnable 3-way SysthemeDropdownMenu demo adapting across Action Sheet Drawer (mobile), Action Sheet Sheet (tablet), and DropdownMenu Native Surface (desktop) with nested submenus, checkboxes, radio groups, and destructive actions.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/systheme-dropdown-menu"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/menus/systheme-dropdown-menu-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "menu", "dropdown-menu", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `SysthemeDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

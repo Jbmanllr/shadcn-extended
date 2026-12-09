@@ -1306,26 +1306,26 @@ export function runRegistryInvariants() {
   const responsiveOverlaySource = registrySourceByRelPath.get(
     "registry/shadcn/ui/foundation/responsive-overlay.tsx",
   )
-  const responsiveDialogSource = registrySourceByRelPath.get(
-    "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+  const systhemeDialogSource = registrySourceByRelPath.get(
+    "registry/shadcn/ui/overlays/systheme-dialog.tsx",
   )
   if (
     responsiveOverlayManifest !== undefined &&
     responsiveOverlaySource !== undefined &&
-    responsiveDialogSource !== undefined
+    systhemeDialogSource !== undefined
   ) {
     errors.push(
       ...validateNonModalHasCssSync(
         responsiveOverlayManifest,
         responsiveOverlaySource,
-        responsiveDialogSource,
+        systhemeDialogSource,
         indexCssSource,
         {
           parsedOverlaySource: parsedSourceByRelPath.get(
             "registry/shadcn/ui/foundation/responsive-overlay.tsx",
           ),
           parsedDialogSource: parsedSourceByRelPath.get(
-            "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+            "registry/shadcn/ui/overlays/systheme-dialog.tsx",
           ),
         },
       ),
@@ -1418,7 +1418,7 @@ export function runRegistryInvariants() {
       continue
     }
     const content = fs.readFileSync(filePath, "utf8")
-    if (content.includes("@shadcn-extended/time")) {
+    if (content.includes("@systheme/time")) {
       const relPath = toPosixPath(path.relative(rootDir, filePath))
       errors.push(...validateTimePackageSubpathIsolation(content, relPath))
     }

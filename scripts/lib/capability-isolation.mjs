@@ -25,17 +25,17 @@ export const ICON_LIBRARY_PACKAGES = Object.freeze([
 
 const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
   "faceted-filter",
-  "responsive-faceted-filter",
+  "systheme-faceted-filter",
   "responsive-overlay",
-  "responsive-popover",
-  "responsive-dialog",
-  "responsive-sheet",
+  "systheme-popover",
+  "systheme-dialog",
+  "systheme-sheet",
   "responsive-action-sheet",
   "responsive-picker-frame",
   "selection-commit",
   "selection-commit-core",
   "responsive-filters-context",
-  "responsive-filters",
+  "systheme-filters",
   "responsive-engine",
   "media-query-store",
   "input-capability-context",
@@ -135,28 +135,28 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
-  "responsive-dialog": {
+  "systheme-dialog": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-popover": {
+  "systheme-popover": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-sheet": {
+  "systheme-sheet": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability", "dialog"],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-dropdown-menu": {
+  "systheme-dropdown-menu": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability", "context-menu"],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
@@ -200,7 +200,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "sheet",
       "popover",
       "responsive-overlay",
-      "responsive-popover",
+      "systheme-popover",
       "responsive-picker-frame",
       "date-picker-base",
       "responsive-engine",
@@ -289,7 +289,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
       "tabs",
       "calendar",
     ],
@@ -322,7 +322,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "selection-commit-core",
     ],
     forbiddenTransitiveRegistryDeps: [
-      "responsive-popover",
+      "systheme-popover",
       "responsive-overlay",
       "responsive-picker-frame",
       "responsive-picker-shell",
@@ -360,7 +360,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "time-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
-      "responsive-popover",
+      "systheme-popover",
       "responsive-overlay",
       "responsive-picker-frame",
       "responsive-picker-shell",
@@ -380,7 +380,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-time-picker": {
+  "systheme-time-picker": {
     forbiddenTransitiveRegistryDeps: [
       "tabs",
       "picker-tabs",
@@ -388,7 +388,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "date-picker-base",
       "use-input-capability",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
     ],
     forbiddenTransitivePackages: [
       "date-fns",
@@ -416,7 +416,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "time-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
-      "responsive-popover",
+      "systheme-popover",
       "responsive-overlay",
       "responsive-picker-frame",
       "responsive-picker-shell",
@@ -455,7 +455,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "time-range-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
-      "responsive-popover",
+      "systheme-popover",
       "responsive-overlay",
       "responsive-picker-frame",
       "responsive-picker-shell",
@@ -473,13 +473,13 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-time-range-picker": {
+  "systheme-time-range-picker": {
     forbiddenTransitiveRegistryDeps: [
       "calendar",
       "date-picker-base",
       "use-input-capability",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
     ],
     forbiddenTransitivePackages: [
       "date-fns",
@@ -491,7 +491,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
@@ -519,7 +519,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "drawer",
       "sheet",
       "responsive-overlay",
-      "responsive-popover",
+      "systheme-popover",
       "responsive-picker-frame",
       "responsive-picker-shell",
       "responsive-engine",
@@ -558,7 +558,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "drawer",
       "sheet",
       "responsive-overlay",
-      "responsive-popover",
+      "systheme-popover",
       "responsive-picker-frame",
       "responsive-picker-shell",
       "responsive-engine",
@@ -572,36 +572,36 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
-  "responsive-date-picker": {
+  "systheme-date-picker": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
-  "responsive-date-range-picker": {
+  "systheme-date-range-picker": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
-  "responsive-date-time-picker": {
+  "systheme-date-time-picker": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
       "date-picker-base",
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
-  "responsive-select": {
+  "systheme-select": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
       "combobox",
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
@@ -624,7 +624,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-engine",
       "selection-commit",
       "responsive-picker-frame",
-      "responsive-filters",
+      "systheme-filters",
       "responsive-overlay",
       "drawer",
       "sheet",
@@ -640,14 +640,14 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-responsive-surface",
       "use-input-capability",
       "responsive-overlay",
-      "responsive-popover",
+      "systheme-popover",
       "responsive-picker-frame",
       "responsive-action-sheet",
       "selection-commit",
       "selection-commit-core",
       "responsive-filters-context",
-      "responsive-filters",
-      "responsive-faceted-filter",
+      "systheme-filters",
+      "systheme-faceted-filter",
       "drawer",
       "sheet",
       "use-async-facet-items",
@@ -655,27 +655,27 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
-  "responsive-faceted-filter": {
+  "systheme-faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
-      "responsive-filters",
+      "systheme-filters",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
       "use-async-facet-items",
       "use-virtual-facet-list",
     ],
     forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
-  "responsive-filters": {
+  "systheme-filters": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
       "use-async-facet-items",
       "use-virtual-facet-list",
       "use-input-capability",
     ],
     forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
-  "responsive-command": {
+  "systheme-command": {
     allowedTransitiveRegistryDeps: [
       "input-group",
       "kbd",
@@ -693,9 +693,9 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "input-capability-context",
       "keyboard-shortcut-store",
       "media-query-store",
-      "responsive-command-dialog",
+      "systheme-command-dialog",
       "responsive-config",
-      "responsive-dialog",
+      "systheme-dialog",
       "responsive-engine",
       "responsive-overlay",
       "responsive-picker-frame",
@@ -707,7 +707,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
   },
-  "responsive-command-dialog": {
+  "systheme-command-dialog": {
     forbiddenTransitiveRegistryDeps: [
       "selection-commit",
       "selection-commit-core",
@@ -715,14 +715,14 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
   },
-  "responsive-context-menu": {
+  "systheme-context-menu": {
     forbiddenTransitiveRegistryDeps: ["dropdown-menu"],
   },
-  "responsive-combobox": {
+  "systheme-combobox": {
     forbiddenTransitiveRegistryDeps: [
       "combobox",
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
       "use-async-facet-items",
       "use-virtual-facet-list",
       "dropdown-menu",
@@ -792,7 +792,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "accordion",
       "responsive-overlay",
       "responsive-action-sheet",
-      "responsive-navigation-menu",
+      "systheme-navigation-menu",
       "use-input-capability",
     ],
     forbiddenTransitivePackages: [
@@ -809,14 +809,14 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "responsive-overlay",
     ],
   },
-  "responsive-alert-dialog": {
+  "systheme-alert-dialog": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
     forbiddenTransitivePackages: ICON_LIBRARY_PACKAGES,
   },
-  "responsive-hover-card": {
+  "systheme-hover-card": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-action-sheet",
-      "responsive-command",
+      "systheme-command",
       "tooltip",
       "dropdown-menu",
     ],
@@ -825,11 +825,11 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-breadcrumb": {
+  "systheme-breadcrumb": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
     forbiddenDirectPackages: ICON_LIBRARY_PACKAGES,
   },
-  "responsive-navigation-menu": {
+  "systheme-navigation-menu": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
@@ -838,14 +838,14 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "use-virtual-keyboard",
     ],
   },
-  "responsive-menubar": {
+  "systheme-menubar": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
   },
-  "responsive-action-bar": {
+  "systheme-action-bar": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "toolbar",
-      "responsive-dropdown-menu",
+      "systheme-dropdown-menu",
       "navbar",
       "use-scroll-state",
       "bar-retraction-lock-context",
@@ -853,7 +853,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "nav-indicator-classes",
     ],
   },
-  "responsive-inspector": {
+  "systheme-inspector": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",

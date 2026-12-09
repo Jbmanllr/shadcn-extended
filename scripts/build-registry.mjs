@@ -39,7 +39,7 @@ const MANIFEST_CATEGORY_DIRS = Object.freeze([
     dir: path.join(REGISTRY_SHADCN_DIR, "examples"),
   }),
 ])
-const DEFAULT_REGISTRY_HOMEPAGE = "https://github.com/Jbmanllr/shadcn-extended"
+const DEFAULT_REGISTRY_HOMEPAGE = "https://github.com/Jbmanllr/systheme"
 
 export function discoverManifestPaths() {
   const manifestPaths = []
@@ -99,7 +99,7 @@ export function assembleRegistryObject(options = {}) {
 
   return {
     $schema: "https://ui.shadcn.com/schema/registry.json",
-    name: "shadcn-extended",
+    name: "systheme",
     homepage,
     items,
   }
@@ -334,14 +334,14 @@ export function runRegistryBuild({
   try {
     if (noSync) {
       tempRegistryDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "shadcn-extended-registry-input-"),
+        path.join(os.tmpdir(), "systheme-registry-input-"),
       )
       registryInputPath = path.join(tempRegistryDir, "registry.json")
       fs.writeFileSync(registryInputPath, serialized, "utf8")
     }
 
     stagingOutputDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "shadcn-extended-registry-output-"),
+      path.join(os.tmpdir(), "systheme-registry-output-"),
     )
 
     const result = runCommand(

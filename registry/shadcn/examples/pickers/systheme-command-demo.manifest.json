@@ -1,0 +1,20 @@
+{
+  "name": "systheme-command-demo",
+  "type": "registry:component",
+  "title": "Systheme Command Demo",
+  "description": "Runnable demo showcasing standalone embedded SysthemeCommand with grouped filtering, keyboard shortcuts, and zero overlay dependencies.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["button", "Jbmanllr/systheme/systheme-command"],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/systheme-command-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["command", "picker", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing standalone embedded `SysthemeCommand` with grouped client-side filtering and zero overlay dependencies.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

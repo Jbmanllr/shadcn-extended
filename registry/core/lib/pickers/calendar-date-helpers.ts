@@ -5,7 +5,7 @@ import {
   isValidDate,
   normalizeTimeZone,
   resolveWallDateTime,
-} from "@shadcn-extended/time/dst"
+} from "@systheme/time/dst"
 import { warnDevOnce } from "@/lib/runtime-primitives"
 
 export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
@@ -49,7 +49,7 @@ function normalizeLocaleCode(
     warnDevOnce(
       warnedInvalidLocales,
       `invalid-locale:${raw}`,
-      `[shadcn-extended] Invalid locale ${JSON.stringify(raw)}; falling back to host locale.`,
+      `[systheme] Invalid locale ${JSON.stringify(raw)}; falling back to host locale.`,
     )
     return undefined
   }
@@ -105,7 +105,7 @@ function createSafeDateTimeFormat(
       warnDevOnce(
         warnedInvalidLocales,
         `invalid-locale:${safeLocale}`,
-        `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
+        `[systheme] Invalid locale "${safeLocale}"; falling back to host locale.`,
       )
       safeLocale = undefined
     }
@@ -123,7 +123,7 @@ function createSafeDateTimeFormat(
         warnDevOnce(
           warnedInvalidLocales,
           `invalid-locale:${safeLocale}`,
-          `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
+          `[systheme] Invalid locale "${safeLocale}"; falling back to host locale.`,
         )
         return hostLocaleFormatter
       } catch {
@@ -142,7 +142,7 @@ function createSafeDateTimeFormat(
         warnDevOnce(
           warnedInvalidLocales,
           `invalid-locale:${safeLocale}`,
-          `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
+          `[systheme] Invalid locale "${safeLocale}"; falling back to host locale.`,
         )
       }
       return new Intl.DateTimeFormat(undefined, fallbackOptions)

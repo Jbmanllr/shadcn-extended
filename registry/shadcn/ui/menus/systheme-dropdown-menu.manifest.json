@@ -1,0 +1,27 @@
+{
+  "name": "systheme-dropdown-menu",
+  "type": "registry:ui",
+  "title": "Systheme Dropdown Menu",
+  "description": "Responsive adaptive dropdown menu across DropdownMenu, Drawer, and Sheet Action Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support.",
+  "dependencies": ["@base-ui/react"],
+  "registryDependencies": [
+    "dropdown-menu",
+    "Jbmanllr/systheme/responsive-overlay",
+    "Jbmanllr/systheme/responsive-drilldown",
+    "Jbmanllr/systheme/responsive-action-sheet",
+    "Jbmanllr/systheme/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/menus/systheme-dropdown-menu.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-dropdown-menu.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "menu", "dropdown-menu"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `DropdownMenu`, `Drawer`, and `Sheet` primitives with shared `responsive-action-sheet` rows and nested submenu navigation. Defaults `modal` to `true` (narrowing `\"trap-focus\"` to `true` on `dropdown`), applies default `aria-label=\"Menu\"` on adapted Drawer/Sheet Content (superseded whenever `SysthemeDropdownMenuTitle` mounts), hides `SysthemeDropdownMenuShortcut` via CSS `@media (any-hover: none)` on `dropdown` and `sheet`, and omits it on `drawer`.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}
