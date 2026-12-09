@@ -93,9 +93,22 @@ interface AxeViolationSummary {
   readonly nodes: readonly string[]
 }
 
+// Embedded /preview/* iframes render isolated component sandboxes inside a host
+// page that already owns top-level <main> and <h1> landmarks (and demos start
+// headings at <h4> per docs/agents/domain.md). Keep all WCAG and component rules
+// (color-contrast, aria-*, label, button-name, nested-interactive, etc.) active.
+const PREVIEW_IFRAME_SHELL_RULES: readonly string[] = [
+  "landmark-one-main",
+  "page-has-heading-one",
+  "region",
+]
+
 async function runAxeInFrame(
   frame: Frame,
-  includeRules: readonly string[] | undefined,
+  options: {
+    readonly includeRules?: readonly string[] | undefined
+    readonly disableRules?: readonly string[] | undefined
+  } = {},
 ): Promise<AxeViolationSummary[]> {
   const hasAxe = await frame.evaluate(() =>
     Boolean((window as unknown as { axe?: unknown }).axe),
@@ -103,63 +116,74 @@ async function runAxeInFrame(
   if (!hasAxe) {
     await frame.addScriptTag({ path: AXE_SCRIPT_PATH })
   }
-  return frame.evaluate(async (ruleIds) => {
-    const axe = (
-      window as unknown as {
-        axe: {
-          run: (
-            context: Document,
-            opts?: Record<string, unknown>,
-          ) => Promise<{
-            violations: Array<{
-              id: string
-              impact?: string | null
-              description: string
-              nodes: Array<{ target: string[] }>
+  return frame.evaluate(
+    async ({ ruleIds, disabledRules }) => {
+      const axe = (
+        window as unknown as {
+          axe: {
+            run: (
+              context: Document,
+              opts?: Record<string, unknown>,
+            ) => Promise<{
+              violations: Array<{
+                id: string
+                impact?: string | null
+                description: string
+                nodes: Array<{ target: string[] }>
+              }>
             }>
-          }>
+          }
+        }
+      ).axe
+
+      const explicitRuleSet = new Set(Array.isArray(ruleIds) ? ruleIds : [])
+      const rulesConfig: Record<string, { enabled: boolean }> = {}
+      if (Array.isArray(disabledRules)) {
+        for (const ruleId of disabledRules) {
+          if (!explicitRuleSet.has(ruleId)) {
+            rulesConfig[ruleId] = { enabled: false }
+          }
         }
       }
-    ).axe
 
-    const runOptions: Record<string, unknown> = {
-      iframes: false,
-      ...(Array.isArray(ruleIds) && ruleIds.length > 0
-        ? { runOnly: { type: "rule", values: ruleIds } }
-        : {}),
-    }
+      const runOptions: Record<string, unknown> = {
+        iframes: false,
+        ...(Array.isArray(ruleIds) && ruleIds.length > 0
+          ? { runOnly: { type: "rule", values: ruleIds } }
+          : {}),
+        ...(Object.keys(rulesConfig).length > 0 ? { rules: rulesConfig } : {}),
+      }
 
-    const results = await axe.run(document, runOptions)
-    return results.violations.map((v) => ({
-      id: v.id,
-      impact: v.impact,
-      description: v.description,
-      nodes: v.nodes.map((n) => n.target.join(" > ")),
-    }))
-  }, includeRules ?? null)
+      const results = await axe.run(document, runOptions)
+      return results.violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        description: v.description,
+        nodes: v.nodes.map((n) => n.target.join(" > ")),
+      }))
+    },
+    {
+      ruleIds: options.includeRules ?? null,
+      disabledRules: options.disableRules ?? null,
+    },
+  )
 }
 
-export async function runAxeAudit(
-  page: Page,
-  options: {
-    readonly label?: string
-    readonly includeRules?: readonly string[]
-  } = {},
-): Promise<void> {
-  const baseLabel = options.label ?? page.url()
-  const mainViolations = await runAxeInFrame(
-    page.mainFrame(),
-    options.includeRules,
-  )
-  expect(mainViolations, `axe-core violations on ${baseLabel}`).toEqual([])
+interface SameOriginChildFrame {
+  readonly frame: Frame
+  readonly pathname: string
+  readonly isPreview: boolean
+}
 
+function getSameOriginChildFrames(page: Page): SameOriginChildFrame[] {
   let pageOrigin: string
   try {
     pageOrigin = new URL(page.url()).origin
   } catch {
-    return
+    return []
   }
 
+  const children: SameOriginChildFrame[] = []
   for (const frame of page.frames()) {
     if (frame === page.mainFrame() || frame.isDetached()) {
       continue
@@ -177,15 +201,42 @@ export async function runAxeAudit(
     if (parsedFrameUrl.origin !== pageOrigin) {
       continue
     }
+    children.push({
+      frame,
+      pathname: parsedFrameUrl.pathname,
+      isPreview:
+        parsedFrameUrl.pathname === "/preview" ||
+        parsedFrameUrl.pathname.startsWith("/preview/"),
+    })
+  }
+  return children
+}
 
+export async function runAxeAudit(
+  page: Page,
+  options: {
+    readonly label?: string
+    readonly includeRules?: readonly string[]
+  } = {},
+): Promise<void> {
+  const baseLabel = options.label ?? page.url()
+  const mainViolations = await runAxeInFrame(page.mainFrame(), {
+    includeRules: options.includeRules,
+  })
+  expect(mainViolations, `axe-core violations on ${baseLabel}`).toEqual([])
+
+  for (const { frame, pathname, isPreview } of getSameOriginChildFrames(page)) {
     await frame.waitForLoadState("domcontentloaded").catch(() => {})
     if (frame.isDetached()) {
       continue
     }
-    const frameViolations = await runAxeInFrame(frame, options.includeRules)
+    const frameViolations = await runAxeInFrame(frame, {
+      includeRules: options.includeRules,
+      disableRules: isPreview ? PREVIEW_IFRAME_SHELL_RULES : undefined,
+    })
     expect(
       frameViolations,
-      `axe-core violations on ${baseLabel} [iframe ${parsedFrameUrl.pathname}]`,
+      `axe-core violations on ${baseLabel} [iframe ${pathname}]`,
     ).toEqual([])
   }
 }
@@ -213,33 +264,62 @@ export async function waitForPreviewReady(previewRoot: Locator): Promise<void> {
 export async function measureClsDuringAction(
   page: Page,
   action: () => Promise<void>,
-  options: { readonly includeRecentInput?: boolean } = {},
+  options: {
+    readonly includeRecentInput?: boolean
+    readonly ignoreSourcesInside?: string
+  } = {},
 ): Promise<number> {
   const includeRecentInput = Boolean(options.includeRecentInput)
-  await page.evaluate((countRecentInput) => {
-    const w = window as unknown as {
-      __e2eClsTotal?: number
-      __e2eClsObserver?: PerformanceObserver
-    }
-    w.__e2eClsTotal = 0
-    w.__e2eClsObserver?.disconnect()
-    const observer = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        const shift = entry as PerformanceEntry & {
-          value?: number
-          hadRecentInput?: boolean
-        }
-        if (
-          (countRecentInput || !shift.hadRecentInput) &&
-          typeof shift.value === "number"
-        ) {
-          w.__e2eClsTotal = (w.__e2eClsTotal ?? 0) + shift.value
-        }
+  const ignoreSourcesInside = options.ignoreSourcesInside ?? null
+  await page.evaluate(
+    ({ countRecentInput, ignoredContainerSelector }) => {
+      const w = window as unknown as {
+        __e2eClsTotal?: number
+        __e2eClsObserver?: PerformanceObserver
       }
-    })
-    observer.observe({ type: "layout-shift", buffered: false })
-    w.__e2eClsObserver = observer
-  }, includeRecentInput)
+      w.__e2eClsTotal = 0
+      w.__e2eClsObserver?.disconnect()
+      const isStrictlyInsideIgnored = (node: Node | null): boolean => {
+        if (!ignoredContainerSelector || !node) {
+          return false
+        }
+        const el = node instanceof Element ? node : node.parentElement
+        if (!el) {
+          return false
+        }
+        return Boolean(el.closest(ignoredContainerSelector))
+      }
+      const observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const shift = entry as PerformanceEntry & {
+            value?: number
+            hadRecentInput?: boolean
+            sources?: ReadonlyArray<{ readonly node: Node | null }>
+          }
+          if (
+            (countRecentInput || !shift.hadRecentInput) &&
+            typeof shift.value === "number"
+          ) {
+            const sources = Array.isArray(shift.sources) ? shift.sources : []
+            if (
+              ignoredContainerSelector &&
+              sources.length > 0 &&
+              sources.every((source) => isStrictlyInsideIgnored(source.node))
+            ) {
+              continue
+            }
+            w.__e2eClsTotal = (w.__e2eClsTotal ?? 0) + shift.value
+          }
+        }
+      })
+      observer.observe({ type: "layout-shift", buffered: false })
+      w.__e2eClsObserver = observer
+    },
+    {
+      countRecentInput: includeRecentInput,
+      ignoredContainerSelector: ignoreSourcesInside,
+    },
+  )
 
   await action()
 
@@ -584,16 +664,65 @@ export async function assertDocsLayoutGeometry(
   }
 }
 
+async function waitForCssTransitions(frame: Frame): Promise<void> {
+  if (frame.isDetached()) {
+    return
+  }
+  await frame
+    .evaluate(async () => {
+      await Promise.race([
+        (async () => {
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          )
+          if (typeof document.getAnimations !== "function") {
+            return
+          }
+          const transitions = document
+            .getAnimations()
+            .filter(
+              (anim) =>
+                anim.playState === "running" &&
+                typeof (anim as CSSTransition).transitionProperty === "string",
+            )
+          await Promise.all(
+            transitions.map((anim) => anim.finished.catch(() => {})),
+          )
+        })(),
+        new Promise<void>((resolve) => setTimeout(resolve, 500)),
+      ])
+    })
+    .catch(() => {})
+}
+
 export async function setColorTheme(
   page: Page,
   theme: "light" | "dark",
 ): Promise<void> {
+  const wantDark = theme === "dark"
   await page.locator(`[data-theme-option="${theme}"]`).click()
   await expect
     .poll(async () =>
       page.evaluate(() => document.documentElement.classList.contains("dark")),
     )
-    .toBe(theme === "dark")
+    .toBe(wantDark)
+
+  await waitForCssTransitions(page.mainFrame())
+
+  for (const { frame, isPreview } of getSameOriginChildFrames(page)) {
+    if (isPreview) {
+      await expect
+        .poll(async () =>
+          frame.isDetached()
+            ? wantDark
+            : frame.evaluate(() =>
+                document.documentElement.classList.contains("dark"),
+              ),
+        )
+        .toBe(wantDark)
+    }
+    await waitForCssTransitions(frame)
+  }
 }
 
 export async function waitForFamilyPageReady(
