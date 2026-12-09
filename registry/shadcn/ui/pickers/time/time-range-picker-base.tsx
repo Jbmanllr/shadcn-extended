@@ -98,6 +98,8 @@ import {
   useTimeRangeDisplay,
   warnedTimeRangeMisuse,
   type TimeRangeBound,
+  type TimeRangePickerConfigContextValue,
+  type TimeRangePickerDisplayContextValue,
   type TimeRangeSlotDescriptor,
   type TimeRangeTabsContextValue,
 } from "@/components/ui/time-range-picker-base-core"
@@ -117,6 +119,7 @@ import {
   areTimeRangesEqual,
   computeAppliedDurationRange,
   evaluateTimeRangeSlotState,
+  isCompleteTimeRangeValid,
   isOvernightTimeRange,
   resolveEnabledTimeRangePreset,
   resolveTimeRangeSlotDisplayMeta,
@@ -130,8 +133,8 @@ export type {
   TimePickerTriggerAdapter,
   TimeSlotDisabledBehavior,
 } from "@/components/ui/time-picker-base"
+export { TimeRangePickerRootBase } from "@/components/ui/time-range-picker-base-controls"
 export {
-  TimeRangePickerRootBase,
   useTimeRangeActions,
   useTimeRangePicker,
   type TimeRangeBound,
@@ -166,6 +169,7 @@ const NON_INPUT_FOCUSABLE_SELECTOR = [
 
 const NOOP_SUBSCRIBE = () => NOOP
 const RETURN_FALSE = () => false
+const RETURN_NULL = () => null
 
 /** Shared trigger props supporting optional split `"from"` / `"to"` bound triggers. */
 export interface TimeRangePickerTriggerBaseProps extends PickerShellTriggerProps {
@@ -841,14 +845,14 @@ function TimeRangeBoundBridge({
     display.isFormPartial &&
     (boundVal === null ||
       (bound === "to" && display.value?.from != null && !display.isComplete))
-  const canOwnInputValidity = useSyncExternalStore(
+  const boundValidityOwner = useSyncExternalStore(
     container === "overlay" ? NOOP_SUBSCRIBE : actions.subscribeBoundValidity,
     container === "overlay"
-      ? RETURN_FALSE
+      ? RETURN_NULL
       : bound === "from"
-        ? actions.getFromValiditySnapshot
-        : actions.getToValiditySnapshot,
-    RETURN_FALSE,
+        ? actions.getFromValidityOwnerSnapshot
+        : actions.getToValidityOwnerSnapshot,
+    RETURN_NULL,
   )
 
   const boundConfig = useMemo<TimePickerConfigContextValue>(
@@ -871,12 +875,13 @@ function TimeRangeBoundBridge({
       inputValidityMessage: isMissingThisBound
         ? config.labels.incompleteRangeError
         : undefined,
-      canOwnInputValidity,
+      canOwnInputValidity: boundValidityOwner !== null,
+      inputValidityOwner: boundValidityOwner,
     }),
     [
       bound,
       boundLabels,
-      canOwnInputValidity,
+      boundValidityOwner,
       config,
       display.isPartial,
       display.partialBlurError,
@@ -895,11 +900,6 @@ function TimeRangeBoundBridge({
     }),
     [display.open, effectiveExternalParts, effectiveExternalVal],
   )
-
-  const toValueRef = useRef<TimeValue>(display.value?.to ?? null)
-  useIsomorphicLayoutEffect(() => {
-    toValueRef.current = display.value?.to ?? null
-  }, [display.value?.to])
 
   const boundDisplay = useMemo<TimePickerDisplayContextValue>(
     () => ({
@@ -945,10 +945,33 @@ function TimeRangeBoundBridge({
       registerFocusTarget: (role, el) =>
         actions.registerFocusTarget(role, el, bound),
       syncProxyDomValue: NOOP,
+      syncInputValidity:
+        container !== "overlay" ? actions.syncBoundValidity : undefined,
       onConfirm: () => {
-        if (bound === "from" && toValueRef.current == null) {
-          actions.advanceToBound("to")
-          return true
+        const liveRange = actions.getLiveEffectiveRange()
+        if (liveRange === null) {
+          return false
+        }
+        if (bound === "from") {
+          if (
+            liveRange.from !== null &&
+            (liveRange.to === null ||
+              !isCompleteTimeRangeValid(config.rules, liveRange))
+          ) {
+            actions.advanceToBound("to")
+            return true
+          }
+          if (liveRange.from === null && liveRange.to !== null) {
+            return true
+          }
+        } else if (bound === "to") {
+          if (liveRange.to !== null && liveRange.from === null) {
+            actions.advanceToBound("from")
+            return true
+          }
+          if (liveRange.from !== null && liveRange.to === null) {
+            return true
+          }
         }
         return false
       },
@@ -959,7 +982,7 @@ function TimeRangeBoundBridge({
           ? (el) => actions.registerBoundInputElement(bound, container, el)
           : undefined,
     }),
-    [actions, autoAdvance, bound, container],
+    [actions, autoAdvance, bound, config.rules, container],
   )
 
   return (
@@ -1033,9 +1056,7 @@ export function TimeRangePickerInputBase({
       ? display.committedValue?.from
       : display.value?.from
   const gridOverride =
-    isExternal &&
-    (resolvedBound === "from" ||
-      (resolvedBound === "to" && effectiveFromForExternal == null))
+    isExternal && resolvedBound === "to" && effectiveFromForExternal == null
       ? config.baseGrid
       : undefined
 
@@ -1050,6 +1071,63 @@ export function TimeRangePickerInputBase({
   )
 }
 
+function createRangeSlotEvaluator(
+  config: TimeRangePickerConfigContextValue,
+  display: TimeRangePickerDisplayContextValue,
+  mode: "standalone" | TimeRangeBound,
+) {
+  const cache = new Map<
+    string,
+    {
+      readonly s: ReturnType<typeof evaluateTimeRangeSlotState>
+      readonly meta: ReturnType<typeof resolveTimeRangeSlotDisplayMeta>
+      readonly decoration: TimeSlotRangeDecoration
+    }
+  >()
+  return (entry: TimeSlotDescriptor) => {
+    const cacheKey = `${entry.value}:${entry.isNextDay ? "1" : "0"}`
+    const cached = cache.get(cacheKey)
+    if (cached !== undefined) {
+      return cached
+    }
+    const s = evaluateTimeRangeSlotState({
+      value: entry.value,
+      parts: entry.parts,
+      entryIsNextDay: entry.isNextDay,
+      range: display.value,
+      rangeParts: display.parts,
+      isOvernight: display.isOvernight,
+      derivedToGrid: display.derivedToGrid,
+      rules: config.rules,
+      isRangeDisabled: config.isRangeDisabled,
+      mode,
+    })
+    const meta = resolveTimeRangeSlotDisplayMeta({
+      state: s,
+      mode,
+      granularity: config.granularity,
+      formatDuration: config.formatDuration,
+      labels: config.labels,
+    })
+    const decoration: TimeSlotRangeDecoration = {
+      disabled: s.derivedDisabled,
+      selected: s.selected,
+      ariaPressed: s.ariaPressed,
+      isRangeStart: s.isRangeStart,
+      isRangeMiddle: s.isRangeMiddle,
+      isRangeEnd: s.isRangeEnd,
+      isNextDay: s.isNextDay,
+      secondaryLabel: meta.secondaryLabel,
+      srOnlySuffix: meta.srOnlySuffix,
+      nextDayLabel: config.labels.nextDay,
+      nextDayAnnouncement: config.labels.nextDayAnnouncement,
+    }
+    const computed = { s, meta, decoration }
+    cache.set(cacheKey, computed)
+    return computed
+  }
+}
+
 function useRangeSlotDecorators<TChildren>(
   mode: "standalone" | TimeRangeBound,
   children: TChildren,
@@ -1057,50 +1135,15 @@ function useRangeSlotDecorators<TChildren>(
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
 
-  const evaluate = useCallback(
-    (entry: TimeSlotDescriptor) => {
-      const s = evaluateTimeRangeSlotState({
-        value: entry.value,
-        parts: entry.parts,
-        entryIsNextDay: entry.isNextDay,
-        range: display.value,
-        rangeParts: display.parts,
-        isOvernight: display.isOvernight,
-        derivedToGrid: display.derivedToGrid,
-        rules: config.rules,
-        isRangeDisabled: config.isRangeDisabled,
-        mode,
-      })
-      const meta = resolveTimeRangeSlotDisplayMeta({
-        state: s,
-        mode,
-        granularity: config.granularity,
-        formatDuration: config.formatDuration,
-        labels: config.labels,
-      })
-      return { s, meta }
-    },
+  const evaluate = useMemo(
+    () => createRangeSlotEvaluator(config, display, mode),
     [config, display, mode],
   )
 
   const decorateEntry = useCallback(
-    (entry: TimeSlotDescriptor): TimeSlotRangeDecoration => {
-      const { s, meta } = evaluate(entry)
-      return {
-        disabled: s.derivedDisabled,
-        selected: s.selected,
-        ariaPressed: s.ariaPressed,
-        isRangeStart: s.isRangeStart,
-        isRangeMiddle: s.isRangeMiddle,
-        isRangeEnd: s.isRangeEnd,
-        isNextDay: s.isNextDay,
-        secondaryLabel: meta.secondaryLabel,
-        srOnlySuffix: meta.srOnlySuffix,
-        nextDayLabel: config.labels.nextDay,
-        nextDayAnnouncement: config.labels.nextDayAnnouncement,
-      }
-    },
-    [config.labels.nextDay, config.labels.nextDayAnnouncement, evaluate],
+    (entry: TimeSlotDescriptor): TimeSlotRangeDecoration =>
+      evaluate(entry).decoration,
+    [evaluate],
   )
 
   const wrapRenderer =
@@ -1293,7 +1336,10 @@ export function TimeRangePickerPresetBase({
     staticPreset.canonical !== undefined &&
     areTimeRangesEqual(staticPreset.canonical, display.value)
   const isDisabled =
-    disabledProp ?? (config.disabled || config.readOnly || !staticPreset.valid)
+    Boolean(disabledProp) ||
+    config.disabled ||
+    config.readOnly ||
+    !staticPreset.valid
 
   const handleSelect = useCallback(() => {
     if (config.disabled || config.readOnly) return
@@ -1388,7 +1434,7 @@ export function TimeRangePickerDurationPresetBase({
         display.isComplete && display.durationSeconds === durationSeconds
       }
       disabled={
-        disabledProp ?? (config.disabled || config.readOnly || !canApply)
+        Boolean(disabledProp) || config.disabled || config.readOnly || !canApply
       }
       onSelectPreset={handleSelect}
       {...props}
@@ -1429,7 +1475,10 @@ export function TimeRangePickerNowBase({
     <PickerNow
       data-bound={resolvedBound}
       disabled={
-        disabledProp ?? (config.disabled || config.readOnly || !hasEnabled)
+        Boolean(disabledProp) ||
+        config.disabled ||
+        config.readOnly ||
+        !hasEnabled
       }
       onNow={handleNow}
       {...props}
@@ -1440,8 +1489,26 @@ export function TimeRangePickerNowBase({
 export type TimeRangePickerActionBaseProps = PickerActionProps
 
 export const TimeRangePickerApplyBase = PickerApply
-export const TimeRangePickerResetBase = PickerReset
 export const TimeRangePickerCancelBase = PickerCancel
+
+export function TimeRangePickerResetBase({
+  disabled,
+  ...props
+}: TimeRangePickerActionBaseProps) {
+  const config = useTimeRangeConfig()
+  const display = useTimeRangeDisplay()
+  return (
+    <PickerReset
+      disabled={
+        Boolean(disabled) ||
+        config.disabled ||
+        config.readOnly ||
+        !display.canReset
+      }
+      {...props}
+    />
+  )
+}
 
 export function TimeRangePickerClearBase({
   disabled,
@@ -1452,7 +1519,10 @@ export function TimeRangePickerClearBase({
   return (
     <PickerClear
       disabled={
-        disabled ?? (config.disabled || config.readOnly || !display.canClear)
+        Boolean(disabled) ||
+        config.disabled ||
+        config.readOnly ||
+        !display.canClear
       }
       {...props}
     />

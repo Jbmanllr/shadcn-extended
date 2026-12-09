@@ -19,6 +19,11 @@
       "target": "@ui/time-range-picker-base-core.tsx"
     },
     {
+      "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-controls.tsx",
+      "type": "registry:ui",
+      "target": "@ui/time-range-picker-base-controls.tsx"
+    },
+    {
       "path": "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
       "type": "registry:ui",
       "target": "@ui/time-range-picker-base.tsx"
