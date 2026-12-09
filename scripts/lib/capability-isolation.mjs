@@ -942,12 +942,14 @@ function resolveTransitiveRegistryGraphInternal(
   specifierCache,
   parsedSourceByRelPath,
   specifiersByRelPath,
+  allowedRegistryDepUrlPrefix = null,
 ) {
   const rootItem = itemsByName.get(itemName)
   const visitedInternal = new Set()
   const registryDependencies = new Set()
   const directDependencies = new Set()
   const transitiveDependencies = new Set()
+  const disallowedUrlRegistryDeps = []
 
   if (!rootItem) {
     return {
@@ -956,8 +958,15 @@ function resolveTransitiveRegistryGraphInternal(
       registryDependencies,
       directDependencies,
       transitiveDependencies,
+      disallowedUrlRegistryDeps,
     }
   }
+
+  const normalizedUrlPrefix =
+    typeof allowedRegistryDepUrlPrefix === "string" &&
+    allowedRegistryDepUrlPrefix.trim().length > 0
+      ? allowedRegistryDepUrlPrefix.trim().replace(/\/+$/, "")
+      : null
 
   const queue = [itemName]
   visitedInternal.add(itemName)
@@ -992,6 +1001,20 @@ function resolveTransitiveRegistryGraphInternal(
     }
 
     for (const rawRegDep of currentItem.registryDependencies ?? []) {
+      if (
+        typeof rawRegDep === "string" &&
+        (rawRegDep.startsWith("http://") || rawRegDep.startsWith("https://"))
+      ) {
+        if (
+          normalizedUrlPrefix === null ||
+          !rawRegDep.startsWith(`${normalizedUrlPrefix}/`)
+        ) {
+          disallowedUrlRegistryDeps.push({
+            owner: currentName,
+            dep: rawRegDep,
+          })
+        }
+      }
       const normalized = normalizeRegistryDependencyName(rawRegDep)
       if (!normalized) {
         continue
@@ -1010,6 +1033,7 @@ function resolveTransitiveRegistryGraphInternal(
     registryDependencies,
     directDependencies,
     transitiveDependencies,
+    disallowedUrlRegistryDeps,
   }
 }
 
@@ -1036,6 +1060,7 @@ export function validateCapabilityIsolation(
     rootDir,
     rules = ALL_CAPABILITY_ISOLATION_RULES,
     strictRuleKeys = false,
+    allowedRegistryDepUrlPrefix = null,
     parsedSourceByRelPath,
     specifiersByRelPath,
   } = {},
@@ -1061,7 +1086,14 @@ export function validateCapabilityIsolation(
       specifierCache,
       parsedSourceByRelPath,
       specifiersByRelPath,
+      allowedRegistryDepUrlPrefix,
     )
+
+    for (const { owner, dep } of graph.disallowedUrlRegistryDeps) {
+      errors.push(
+        `Capability isolation violation: "${itemName}" transitively includes disallowed URL registryDependency "${dep}" on "${owner}"`,
+      )
+    }
 
     if (rule.forbidAllRegistryDeps) {
       for (const depName of graph.registryDependencies) {
@@ -1145,14 +1177,41 @@ export function loadBuiltRegistryItemsMap(builtDir) {
   }
 
   for (const entry of fs.readdirSync(builtDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".json")) {
+    if (
+      !entry.isFile() ||
+      !entry.name.endsWith(".json") ||
+      entry.name === "registry.json"
+    ) {
       continue
     }
     const raw = fs.readFileSync(path.join(builtDir, entry.name), "utf8")
     const parsed = JSON.parse(raw)
-    if (typeof parsed.name === "string" && parsed.name.length > 0) {
-      itemsByName.set(parsed.name, parsed)
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      parsed.$schema === "https://ui.shadcn.com/schema/registry.json" ||
+      Array.isArray(parsed.items)
+    ) {
+      continue
     }
+    const isRegistryItemShape =
+      parsed.$schema === "https://ui.shadcn.com/schema/registry-item.json" ||
+      typeof parsed.type === "string" ||
+      Array.isArray(parsed.files)
+    if (
+      !isRegistryItemShape ||
+      typeof parsed.name !== "string" ||
+      parsed.name.length === 0
+    ) {
+      continue
+    }
+    if (itemsByName.has(parsed.name)) {
+      throw new Error(
+        `Duplicate built registry item name "${parsed.name}" found in "${entry.name}"`,
+      )
+    }
+    itemsByName.set(parsed.name, parsed)
   }
 
   return itemsByName

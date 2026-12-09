@@ -5,15 +5,13 @@ import ts from "typescript"
 import {
   collectLexicalClassBranches,
   collectLexicalClassTextNodes,
-  collectReturnExpressions,
   collectSpreadObjects,
   collectStringChunks,
   extractCssRuleBlocks,
-  extractStaticTemplateText,
   findObjectBindingPath,
   getEffectiveClassTextForChunk,
   getLineNumber,
-  getStaticPropertyName,
+  getPaddingAxisSignature,
   hasAnyAncestorInSet,
   hasDocumentedOverflowReason,
   hasHorizontalPadding,
@@ -126,97 +124,6 @@ export function isOverlayShellTagName(tagName) {
   )
 }
 
-function collectClassBranches(rawExpr, visited = new Set()) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr)) {
-    return []
-  }
-
-  const staticText = extractStaticTemplateText(expr)
-  if (staticText !== null) {
-    return [staticText]
-  }
-
-  if (ts.isIdentifier(expr)) {
-    const bindings = resolveLexicalBindings(expr.text, expr, {
-      constOnly: true,
-    })
-    if (bindings.length === 0) {
-      return []
-    }
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    const branches = []
-    for (const { initializer } of bindings) {
-      branches.push(...collectClassBranches(initializer, nextVisited))
-    }
-    return branches
-  }
-
-  if (ts.isArrowFunction(expr)) {
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    if (!ts.isBlock(expr.body)) {
-      return collectClassBranches(expr.body, nextVisited)
-    }
-    const branches = []
-    for (const retExpr of collectReturnExpressions(expr.body)) {
-      branches.push(...collectClassBranches(retExpr, nextVisited))
-    }
-    return branches
-  }
-
-  if (ts.isConditionalExpression(expr)) {
-    return [
-      ...collectClassBranches(expr.whenTrue, visited),
-      ...collectClassBranches(expr.whenFalse, visited),
-    ]
-  }
-
-  if (ts.isBinaryExpression(expr)) {
-    const op = expr.operatorToken.kind
-    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return collectClassBranches(expr.right, visited)
-    }
-    if (
-      op === ts.SyntaxKind.BarBarToken ||
-      op === ts.SyntaxKind.QuestionQuestionToken
-    ) {
-      return [
-        ...collectClassBranches(expr.left, visited),
-        ...collectClassBranches(expr.right, visited),
-      ]
-    }
-    return []
-  }
-
-  if (ts.isCallExpression(expr)) {
-    const unconditional = []
-    const conditionalGroups = []
-    for (const arg of expr.arguments) {
-      const branches = collectClassBranches(arg, visited)
-      if (branches.length === 1) {
-        unconditional.push(branches[0])
-      } else if (branches.length > 1) {
-        conditionalGroups.push(branches)
-      }
-    }
-    const base = unconditional.join(" ")
-    if (conditionalGroups.length === 0) {
-      return base.length > 0 ? [base] : []
-    }
-    const combined = []
-    for (const group of conditionalGroups) {
-      for (const branch of group) {
-        combined.push(base.length > 0 ? `${base} ${branch}` : branch)
-      }
-    }
-    return combined
-  }
-
-  return []
-}
-
 export function validateNoBaseUiDataSelectedVariant(
   source,
   relPath,
@@ -310,7 +217,7 @@ export function validateNoBaseUiDataSelectedVariant(
                 inspectClassExpr(prop.name, attr)
               } else if (
                 ts.isPropertyAssignment(prop) &&
-                getStaticPropertyName(prop.name) === "className"
+                resolveLexicalPropertyName(prop.name) === "className"
               ) {
                 inspectClassExpr(prop.initializer, attr)
               }
@@ -369,7 +276,7 @@ export function validateNoOverlayShellDataSlotOverride(
               for (const prop of spreadObj.properties) {
                 if (
                   ts.isPropertyAssignment(prop) &&
-                  getStaticPropertyName(prop.name) === "data-slot"
+                  resolveLexicalPropertyName(prop.name) === "data-slot"
                 ) {
                   if (!spreadReported) {
                     spreadReported = true
@@ -392,6 +299,17 @@ export function validateNoOverlayShellDataSlotOverride(
   return errors
 }
 
+function isStaticallyHorizontalOrientation(rawExpr) {
+  if (!rawExpr) {
+    return false
+  }
+  const branches = collectLexicalClassBranches(rawExpr)
+  return (
+    branches.length > 0 &&
+    branches.every((branch) => branch.text.trim() === "horizontal")
+  )
+}
+
 export function validateVerticalSeparatorAlignment(
   source,
   relPath,
@@ -407,71 +325,99 @@ export function validateVerticalSeparatorAlignment(
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
+  const branchOptions = {
+    getSignature(branch) {
+      const hasFixedH = FIXED_HEIGHT_CLASS_RE.test(branch.text) ? "1" : "0"
+      const hasCenter = VERTICAL_SEPARATOR_CENTER_RE.test(branch.text)
+        ? "1"
+        : "0"
+      return `${hasFixedH}:${hasCenter}`
+    },
+  }
 
   function visit(node) {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tagName = node.tagName.getText(sourceFile)
       if (VERTICAL_SEPARATOR_TAG_NAMES.has(tagName)) {
-        let orientationAttr = null
-        let classNameAttr = null
-        for (const attr of node.attributes.properties) {
-          if (!ts.isJsxAttribute(attr)) {
-            continue
-          }
-          const attrName = attr.name.getText(sourceFile)
-          if (attrName === "orientation") {
-            orientationAttr = attr
-          } else if (attrName === "className") {
-            classNameAttr = attr
-          }
-        }
+        let hasOrientation = false
+        let orientationExpr = null
+        let classNameExpr = null
 
-        if (orientationAttr && classNameAttr && classNameAttr.initializer) {
-          let isStaticallyHorizontal = false
-          if (orientationAttr.initializer) {
-            if (
-              ts.isStringLiteral(orientationAttr.initializer) &&
-              orientationAttr.initializer.text === "horizontal"
-            ) {
-              isStaticallyHorizontal = true
-            } else if (
-              ts.isJsxExpression(orientationAttr.initializer) &&
-              orientationAttr.initializer.expression
-            ) {
-              const staticOrientation = extractStaticTemplateText(
-                unwrapTypeExpressions(orientationAttr.initializer.expression),
-              )
-              if (staticOrientation === "horizontal") {
-                isStaticallyHorizontal = true
+        for (const attr of node.attributes.properties) {
+          if (ts.isJsxAttribute(attr)) {
+            const attrName = attr.name.getText(sourceFile)
+            if (attrName === "orientation") {
+              hasOrientation = true
+              if (attr.initializer) {
+                if (ts.isStringLiteral(attr.initializer)) {
+                  orientationExpr = attr.initializer
+                } else if (
+                  ts.isJsxExpression(attr.initializer) &&
+                  attr.initializer.expression
+                ) {
+                  orientationExpr = attr.initializer.expression
+                } else {
+                  orientationExpr = null
+                }
+              } else {
+                orientationExpr = null
+              }
+            } else if (attrName === "className" && attr.initializer) {
+              if (ts.isStringLiteral(attr.initializer)) {
+                classNameExpr = attr.initializer
+              } else if (
+                ts.isJsxExpression(attr.initializer) &&
+                attr.initializer.expression
+              ) {
+                classNameExpr = attr.initializer.expression
+              }
+            }
+          } else if (ts.isJsxSpreadAttribute(attr)) {
+            for (const spreadObj of collectSpreadObjects(attr.expression)) {
+              for (const prop of spreadObj.properties) {
+                if (ts.isShorthandPropertyAssignment(prop)) {
+                  if (prop.name.text === "orientation") {
+                    hasOrientation = true
+                    orientationExpr = prop.name
+                  } else if (prop.name.text === "className") {
+                    classNameExpr = prop.name
+                  }
+                } else if (ts.isPropertyAssignment(prop)) {
+                  const propName = resolveLexicalPropertyName(prop.name)
+                  if (propName === "orientation") {
+                    hasOrientation = true
+                    orientationExpr = prop.initializer
+                  } else if (propName === "className") {
+                    classNameExpr = prop.initializer
+                  }
+                }
               }
             }
           }
+        }
 
-          if (!isStaticallyHorizontal) {
-            let branches = []
-            if (ts.isStringLiteral(classNameAttr.initializer)) {
-              branches = [classNameAttr.initializer.text]
-            } else if (
-              ts.isJsxExpression(classNameAttr.initializer) &&
-              classNameAttr.initializer.expression
-            ) {
-              branches = collectClassBranches(
-                classNameAttr.initializer.expression,
-              )
-            }
+        if (
+          hasOrientation &&
+          classNameExpr &&
+          !isStaticallyHorizontalOrientation(orientationExpr)
+        ) {
+          const branches = collectLexicalClassBranches(
+            classNameExpr,
+            undefined,
+            new Set(),
+            branchOptions,
+          )
+          const hasUnalignedFixedHeight = branches.some(
+            (branch) =>
+              FIXED_HEIGHT_CLASS_RE.test(branch.text) &&
+              !VERTICAL_SEPARATOR_CENTER_RE.test(branch.text),
+          )
 
-            const hasUnalignedFixedHeight = branches.some(
-              (branch) =>
-                FIXED_HEIGHT_CLASS_RE.test(branch) &&
-                !VERTICAL_SEPARATOR_CENTER_RE.test(branch),
+          if (hasUnalignedFixedHeight) {
+            const line = getLineNumber(sourceFile, node)
+            errors.push(
+              `[vertical-separator-alignment] Vertical <${tagName}> with fixed height in ${relPosix}:${line} must include "data-vertical:self-center" or "my-auto" to prevent stock "data-vertical:self-stretch" from pinning it to the top edge.`,
             )
-
-            if (hasUnalignedFixedHeight) {
-              const line = getLineNumber(sourceFile, node)
-              errors.push(
-                `[vertical-separator-alignment] Vertical <${tagName}> with fixed height in ${relPosix}:${line} must include "data-vertical:self-center" or "my-auto" to prevent stock "data-vertical:self-stretch" from pinning it to the top edge.`,
-              )
-            }
           }
         }
       }
@@ -498,6 +444,22 @@ export function validateOverflowYAutoHorizontalClearance(
   const errors = []
   const inspectedRoots = new Set()
   const consumedConstDecls = new Set()
+  const branchOptions = {
+    getSignature(branch) {
+      const overflowMatch =
+        OVERFLOW_Y_AUTO_CLASS_RE.exec(branch.text)?.[1] ?? ""
+      const paddingSig = getPaddingAxisSignature(branch.text)
+      const documented = branch.sources.some((srcNode) =>
+        hasDocumentedOverflowReason(
+          srcNode,
+          sourceFile,
+          lines,
+          OVERFLOW_Y_AUTO_COMMENT_RE,
+        ),
+      )
+      return `${overflowMatch}|${paddingSig}|${documented ? "1" : "0"}`
+    },
+  }
 
   function evaluateClassBranches(siteNode, branches) {
     const reportedClasses = new Set()
@@ -562,6 +524,8 @@ export function validateOverflowYAutoHorizontalClearance(
           collectLexicalClassBranches(
             node.initializer.expression,
             consumedConstDecls,
+            new Set(),
+            branchOptions,
           ),
         )
       }
@@ -572,7 +536,12 @@ export function validateOverflowYAutoHorizontalClearance(
       inspectedRoots.add(node)
       evaluateClassBranches(
         node,
-        collectLexicalClassBranches(node.initializer, consumedConstDecls),
+        collectLexicalClassBranches(
+          node.initializer,
+          consumedConstDecls,
+          new Set(),
+          branchOptions,
+        ),
       )
     } else if (
       ts.isShorthandPropertyAssignment(node) &&
@@ -581,7 +550,12 @@ export function validateOverflowYAutoHorizontalClearance(
       inspectedRoots.add(node)
       evaluateClassBranches(
         node,
-        collectLexicalClassBranches(node.name, consumedConstDecls),
+        collectLexicalClassBranches(
+          node.name,
+          consumedConstDecls,
+          new Set(),
+          branchOptions,
+        ),
       )
     }
     ts.forEachChild(node, visitClassSites)
@@ -1294,12 +1268,20 @@ function isDefinitelyDefinedScalarExpr(rawExpr, seenIdentifiers = new Set()) {
       isDefinitelyDefinedScalarExpr(expr.whenFalse, seenIdentifiers)
     )
   }
-  if (
-    ts.isCallExpression(expr) &&
-    ts.isIdentifier(expr.expression) &&
-    (expr.expression.text === "Boolean" || expr.expression.text === "String")
-  ) {
-    return true
+  if (ts.isCallExpression(expr) && !expr.questionDotToken) {
+    if (
+      ts.isIdentifier(expr.expression) &&
+      (expr.expression.text === "Boolean" || expr.expression.text === "String")
+    ) {
+      return true
+    }
+    if (
+      ts.isPropertyAccessExpression(expr.expression) &&
+      !expr.expression.questionDotToken &&
+      ALWAYS_DEFINED_STRING_METHODS.has(expr.expression.name.text)
+    ) {
+      return true
+    }
   }
   if (
     ts.isIdentifier(expr) &&
@@ -1321,52 +1303,204 @@ function isDefinitelyDefinedScalarExpr(rawExpr, seenIdentifiers = new Set()) {
   return false
 }
 
-function checkMergePropsObjectForGuardedKeys(
-  objLiteral,
-  sourceFile,
-  relPosix,
-  visitedObjects,
-  errors,
-) {
-  if (visitedObjects.has(objLiteral)) {
-    return
+const ALWAYS_DEFINED_STRING_METHODS = new Set([
+  "join",
+  "trim",
+  "toString",
+  "toLowerCase",
+  "toUpperCase",
+])
+
+function isUndefinedOrNullLiteral(rawExpr) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr) {
+    return false
   }
-  visitedObjects.add(objLiteral)
-  for (const prop of objLiteral.properties) {
-    if (ts.isShorthandPropertyAssignment(prop)) {
-      const keyName = prop.name.text
-      if (!isGuardedMergePropsKey(keyName)) {
-        continue
+  return (
+    expr.kind === ts.SyntaxKind.NullKeyword ||
+    (ts.isIdentifier(expr) && expr.text === "undefined")
+  )
+}
+
+function extractTypeofTargetName(rawExpr) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (expr && ts.isTypeOfExpression(expr)) {
+    const operand = unwrapTypeExpressions(expr.expression)
+    if (operand && ts.isIdentifier(operand)) {
+      return operand.text
+    }
+  }
+  return null
+}
+
+function collectDefinedGuardedIdentifiers(
+  rawCond,
+  branchIsTruthy,
+  out = new Set(),
+) {
+  const cond = unwrapTypeExpressions(rawCond)
+  if (!cond) {
+    return out
+  }
+  if (
+    ts.isPrefixUnaryExpression(cond) &&
+    cond.operator === ts.SyntaxKind.ExclamationToken
+  ) {
+    return collectDefinedGuardedIdentifiers(cond.operand, !branchIsTruthy, out)
+  }
+  if (ts.isIdentifier(cond)) {
+    if (branchIsTruthy && cond.text !== "undefined") {
+      out.add(cond.text)
+    }
+    return out
+  }
+  if (ts.isBinaryExpression(cond)) {
+    const op = cond.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken && branchIsTruthy) {
+      collectDefinedGuardedIdentifiers(cond.left, true, out)
+      collectDefinedGuardedIdentifiers(cond.right, true, out)
+      return out
+    }
+    if (op === ts.SyntaxKind.BarBarToken && !branchIsTruthy) {
+      collectDefinedGuardedIdentifiers(cond.left, false, out)
+      collectDefinedGuardedIdentifiers(cond.right, false, out)
+      return out
+    }
+    const isNotEq =
+      op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+      op === ts.SyntaxKind.ExclamationEqualsToken
+    const isEq =
+      op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      op === ts.SyntaxKind.EqualsEqualsToken
+    if ((isNotEq && branchIsTruthy) || (isEq && !branchIsTruthy)) {
+      const left = unwrapTypeExpressions(cond.left)
+      const right = unwrapTypeExpressions(cond.right)
+      if (left && ts.isIdentifier(left) && isUndefinedOrNullLiteral(right)) {
+        out.add(left.text)
+      } else if (
+        right &&
+        ts.isIdentifier(right) &&
+        isUndefinedOrNullLiteral(left)
+      ) {
+        out.add(right.text)
+      } else {
+        const leftTypeof = extractTypeofTargetName(left)
+        const rightTypeof = extractTypeofTargetName(right)
+        if (
+          leftTypeof !== null &&
+          right &&
+          ts.isStringLiteral(right) &&
+          right.text === "undefined"
+        ) {
+          out.add(leftTypeof)
+        } else if (
+          rightTypeof !== null &&
+          left &&
+          ts.isStringLiteral(left) &&
+          left.text === "undefined"
+        ) {
+          out.add(rightTypeof)
+        }
       }
-      const isSafe =
-        keyName === "style"
-          ? isDefinitelyDefinedStyleExpr(prop.name)
-          : isDefinitelyDefinedScalarExpr(prop.name)
-      if (!isSafe) {
-        const line = getLineNumber(sourceFile, prop)
-        errors.push(
-          `[no-merge-props-undefined-keys] Bare shorthand "${keyName}" in mergeProps(...) argument at ${relPosix}:${line} may emit { "${keyName}": undefined } and clobber inner render props — guard with ...(${keyName} !== undefined ? { ${keyName} } : {}).`,
-        )
-      }
+    }
+  }
+  return out
+}
+
+function isGuardedByCondition(rawExpr, guardedIdentifiers) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  return Boolean(
+    expr && ts.isIdentifier(expr) && guardedIdentifiers.has(expr.text),
+  )
+}
+
+function collectMergePropsImportBindings(sourceFile) {
+  const mergePropsNames = new Set(["mergeProps"])
+  const mergePropsNNames = new Set(["mergePropsN"])
+  const mergePropsNamespaces = new Set()
+
+  for (const stmt of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !ts.isStringLiteralLike(stmt.moduleSpecifier) ||
+      stmt.moduleSpecifier.text !== "@base-ui/react/merge-props"
+    ) {
       continue
     }
-    if (ts.isPropertyAssignment(prop)) {
-      const keyName = resolveLexicalPropertyName(prop.name)
-      if (keyName === null || !isGuardedMergePropsKey(keyName)) {
-        continue
-      }
-      const isSafe =
-        keyName === "style"
-          ? isDefinitelyDefinedStyleExpr(prop.initializer)
-          : isDefinitelyDefinedScalarExpr(prop.initializer)
-      if (!isSafe) {
-        const line = getLineNumber(sourceFile, prop)
-        errors.push(
-          `[no-merge-props-undefined-keys] Unconditional "${keyName}" key in mergeProps(...) argument at ${relPosix}:${line} may emit { "${keyName}": undefined } and wipe inner render props — guard with ...(value !== undefined ? { "${keyName}": value } : {}).`,
-        )
+    const clause = stmt.importClause
+    if (!clause || clause.isTypeOnly || !clause.namedBindings) {
+      continue
+    }
+    if (ts.isNamespaceImport(clause.namedBindings)) {
+      mergePropsNamespaces.add(clause.namedBindings.name.text)
+    } else if (ts.isNamedImports(clause.namedBindings)) {
+      for (const spec of clause.namedBindings.elements) {
+        if (spec.isTypeOnly) {
+          continue
+        }
+        const importedName = spec.propertyName
+          ? spec.propertyName.text
+          : spec.name.text
+        if (importedName === "mergeProps") {
+          mergePropsNames.add(spec.name.text)
+        } else if (importedName === "mergePropsN") {
+          mergePropsNNames.add(spec.name.text)
+        }
       }
     }
   }
+
+  return { mergePropsNames, mergePropsNNames, mergePropsNamespaces }
+}
+
+function classifyMergePropsCallee(rawCallee, bindings) {
+  const callee = unwrapTypeExpressions(rawCallee)
+  if (!callee) {
+    return null
+  }
+  if (ts.isIdentifier(callee)) {
+    if (isIdentifierShadowed(callee.text, callee, { ignoreImports: true })) {
+      return null
+    }
+    if (bindings.mergePropsNames.has(callee.text)) {
+      return "mergeProps"
+    }
+    if (bindings.mergePropsNNames.has(callee.text)) {
+      return "mergePropsN"
+    }
+    return null
+  }
+  if (ts.isPropertyAccessExpression(callee)) {
+    const obj = unwrapTypeExpressions(callee.expression)
+    if (
+      obj &&
+      ts.isIdentifier(obj) &&
+      bindings.mergePropsNamespaces.has(obj.text) &&
+      !isIdentifierShadowed(obj.text, obj, { ignoreImports: true })
+    ) {
+      if (callee.name.text === "mergeProps") {
+        return "mergeProps"
+      }
+      if (callee.name.text === "mergePropsN") {
+        return "mergePropsN"
+      }
+    }
+    return null
+  }
+  if (ts.isElementAccessExpression(callee)) {
+    const obj = unwrapTypeExpressions(callee.expression)
+    const prop = resolveStaticKeyExpr(callee.argumentExpression)
+    if (
+      obj &&
+      ts.isIdentifier(obj) &&
+      bindings.mergePropsNamespaces.has(obj.text) &&
+      !isIdentifierShadowed(obj.text, obj, { ignoreImports: true }) &&
+      (prop === "mergeProps" || prop === "mergePropsN")
+    ) {
+      return prop
+    }
+  }
+  return null
 }
 
 export function validateNoMergePropsUndefinedKeys(
@@ -1380,43 +1514,133 @@ export function validateNoMergePropsUndefinedKeys(
   }
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const visitedObjects = new Set()
+  const bindings = collectMergePropsImportBindings(sourceFile)
+  const reportedProps = new Set()
   const errors = []
 
-  function inspectMergePropsExpr(rawExpr, seenIdentifiers = new Set()) {
+  function inspectMergePropsObject(
+    objLiteral,
+    guardedIdentifiers,
+    seenIdentifiers,
+  ) {
+    for (const prop of objLiteral.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        inspectMergePropsExpr(
+          prop.expression,
+          guardedIdentifiers,
+          seenIdentifiers,
+        )
+        continue
+      }
+      if (ts.isShorthandPropertyAssignment(prop)) {
+        const keyName = prop.name.text
+        if (!isGuardedMergePropsKey(keyName) || reportedProps.has(prop)) {
+          continue
+        }
+        const isSafe =
+          guardedIdentifiers.has(keyName) ||
+          (keyName === "style"
+            ? isDefinitelyDefinedStyleExpr(prop.name)
+            : isDefinitelyDefinedScalarExpr(prop.name))
+        if (!isSafe) {
+          reportedProps.add(prop)
+          const line = getLineNumber(sourceFile, prop)
+          errors.push(
+            `[no-merge-props-undefined-keys] Bare shorthand "${keyName}" in mergeProps(...) argument at ${relPosix}:${line} may emit { "${keyName}": undefined } and clobber inner render props — guard with ...(${keyName} !== undefined ? { ${keyName} } : {}).`,
+          )
+        }
+        continue
+      }
+      if (ts.isPropertyAssignment(prop)) {
+        const keyName = resolveLexicalPropertyName(prop.name)
+        if (
+          keyName === null ||
+          !isGuardedMergePropsKey(keyName) ||
+          reportedProps.has(prop)
+        ) {
+          continue
+        }
+        const isSafe =
+          isGuardedByCondition(prop.initializer, guardedIdentifiers) ||
+          (keyName === "style"
+            ? isDefinitelyDefinedStyleExpr(prop.initializer)
+            : isDefinitelyDefinedScalarExpr(prop.initializer))
+        if (!isSafe) {
+          reportedProps.add(prop)
+          const line = getLineNumber(sourceFile, prop)
+          errors.push(
+            `[no-merge-props-undefined-keys] Unconditional "${keyName}" key in mergeProps(...) argument at ${relPosix}:${line} may emit { "${keyName}": undefined } and wipe inner render props — guard with ...(value !== undefined ? { "${keyName}": value } : {}).`,
+          )
+        }
+      }
+    }
+  }
+
+  function inspectMergePropsExpr(
+    rawExpr,
+    guardedIdentifiers = new Set(),
+    seenIdentifiers = new Set(),
+  ) {
     const expr = unwrapTypeExpressions(rawExpr)
     if (!expr) {
       return
     }
     if (ts.isObjectLiteralExpression(expr)) {
-      checkMergePropsObjectForGuardedKeys(
-        expr,
-        sourceFile,
-        relPosix,
-        visitedObjects,
-        errors,
-      )
+      inspectMergePropsObject(expr, guardedIdentifiers, seenIdentifiers)
       return
+    }
+    if (ts.isConditionalExpression(expr)) {
+      const trueGuards = collectDefinedGuardedIdentifiers(
+        expr.condition,
+        true,
+        new Set(guardedIdentifiers),
+      )
+      const falseGuards = collectDefinedGuardedIdentifiers(
+        expr.condition,
+        false,
+        new Set(guardedIdentifiers),
+      )
+      inspectMergePropsExpr(expr.whenTrue, trueGuards, seenIdentifiers)
+      inspectMergePropsExpr(expr.whenFalse, falseGuards, seenIdentifiers)
+      return
+    }
+    if (ts.isBinaryExpression(expr)) {
+      const op = expr.operatorToken.kind
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+        const rightGuards = collectDefinedGuardedIdentifiers(
+          expr.left,
+          true,
+          new Set(guardedIdentifiers),
+        )
+        inspectMergePropsExpr(expr.right, rightGuards, seenIdentifiers)
+        return
+      }
+      if (
+        op === ts.SyntaxKind.BarBarToken ||
+        op === ts.SyntaxKind.QuestionQuestionToken
+      ) {
+        inspectMergePropsExpr(expr.left, guardedIdentifiers, seenIdentifiers)
+        inspectMergePropsExpr(expr.right, guardedIdentifiers, seenIdentifiers)
+        return
+      }
     }
     if (ts.isIdentifier(expr) && !seenIdentifiers.has(expr)) {
       const nextSeen = new Set(seenIdentifiers)
       nextSeen.add(expr)
       for (const { initializer } of resolveLexicalBindings(expr.text, expr)) {
-        inspectMergePropsExpr(initializer, nextSeen)
+        inspectMergePropsExpr(initializer, guardedIdentifiers, nextSeen)
       }
     }
   }
 
   function visit(node) {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-      if (node.expression.text === "mergeProps") {
+    if (ts.isCallExpression(node)) {
+      const kind = classifyMergePropsCallee(node.expression, bindings)
+      if (kind === "mergeProps") {
         for (const arg of node.arguments) {
           inspectMergePropsExpr(arg)
         }
-      } else if (
-        node.expression.text === "mergePropsN" &&
-        node.arguments.length > 0
-      ) {
+      } else if (kind === "mergePropsN" && node.arguments.length > 0) {
         const firstArg = unwrapTypeExpressions(node.arguments[0])
         if (ts.isArrayLiteralExpression(firstArg)) {
           for (const elem of firstArg.elements) {
@@ -1549,7 +1773,7 @@ export function validatePickerZoneNoInsetOverride(
                   classSources.push({ expr: prop.name, reportNode: attr })
                 }
               } else if (ts.isPropertyAssignment(prop)) {
-                const propName = getStaticPropertyName(prop.name)
+                const propName = resolveLexicalPropertyName(prop.name)
                 if (propName === "data-picker-zone") {
                   isPickerZone = true
                 } else if (propName === "data-responsive-picker-frame") {

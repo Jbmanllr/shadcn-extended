@@ -12,9 +12,14 @@ export interface RunDeslopPleaseOptions {
     | ((
         command: string,
         args: readonly string[],
-        options: { readonly cwd: string; readonly stdio: "inherit" },
+        options: {
+          readonly cwd: string
+          readonly stdio: "inherit" | readonly ["inherit", "pipe", "inherit"]
+          readonly encoding?: "utf8" | undefined
+        },
       ) => {
         readonly status?: number | null | undefined
+        readonly stdout?: string | Buffer | undefined
         readonly error?: Error | undefined
       })
     | undefined

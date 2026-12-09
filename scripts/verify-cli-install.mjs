@@ -5,7 +5,10 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { assembleRegistryObject } from "./build-registry.mjs"
+import {
+  assembleRegistryObject,
+  validateRegistryJsonFreshness,
+} from "./build-registry.mjs"
 import {
   ICON_LIBRARY_PACKAGES,
   loadBuiltRegistryItemsMap,
@@ -18,6 +21,7 @@ import {
   INTERNAL_GITHUB_PREFIX,
   INTERNAL_UI_ITEMS,
   isPackageMatch,
+  normalizeRegistryDependencyName,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   toPosixPath,
@@ -35,17 +39,37 @@ import {
   createZeroDepBarHookSpecs,
 } from "./lib/verify-cli-fixtures.mjs"
 
-const DEFAULT_REGISTRY_OBJ = assembleRegistryObject()
+const rootDir = ROOT_DIR
 
-export const ZERO_DEP_BAR_HOOK_SPECS =
-  createZeroDepBarHookSpecs(DEFAULT_REGISTRY_OBJ)
+let cachedDefaultRegistryObj = null
+let cachedRepoPkg = null
+
+function getDefaultRegistryObj() {
+  if (cachedDefaultRegistryObj === null) {
+    cachedDefaultRegistryObj = assembleRegistryObject()
+  }
+  return cachedDefaultRegistryObj
+}
+
+function getRepoPkg() {
+  if (cachedRepoPkg === null) {
+    cachedRepoPkg = JSON.parse(
+      fs.readFileSync(path.join(rootDir, "package.json"), "utf8"),
+    )
+  }
+  return cachedRepoPkg
+}
+
+export function getZeroDepBarHookSpecs(registryObj = getDefaultRegistryObj()) {
+  return createZeroDepBarHookSpecs(registryObj)
+}
 
 export function buildIsolatedCapabilityFixtures({
   targets,
   mode,
   tier,
   authoredBasenames = [],
-  registryObj = DEFAULT_REGISTRY_OBJ,
+  registryObj = getDefaultRegistryObj(),
 }) {
   return buildIsolatedCapabilityFixturesWithRegistry({
     targets,
@@ -66,11 +90,6 @@ export {
   buildTimeRangePickerSmokeSource,
 }
 
-const rootDir = ROOT_DIR
-const repoPkg = JSON.parse(
-  fs.readFileSync(path.join(rootDir, "package.json"), "utf8"),
-)
-
 const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
   command: [
     'import type { ReactNode } from "react"',
@@ -82,45 +101,74 @@ const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
   ].join("\n"),
 }
 
-function collectPrecustomizedHostPrimitives() {
-  const registry = assembleRegistryObject()
+export function collectPrecustomizedHostPrimitives(
+  registryObj = getDefaultRegistryObj(),
+  targets = undefined,
+) {
+  const itemsByName = new Map()
+  for (const item of registryObj.items ?? []) {
+    if (typeof item?.name === "string" && item.name.length > 0) {
+      itemsByName.set(item.name, item)
+    }
+  }
+
+  const queue =
+    targets !== undefined
+      ? [...(targets.allTargetNames ?? [])]
+      : [...itemsByName.keys()]
+  const visited = new Set(queue)
   const primitives = new Set(Object.keys(PRECUSTOMIZED_SYNTHETIC_HOST_FILES))
-  for (const item of registry.items ?? []) {
-    if (item.type !== "registry:ui") {
+
+  while (queue.length > 0) {
+    const currentName = queue.shift()
+    const item = itemsByName.get(currentName)
+    if (!item) {
       continue
     }
     for (const dep of item.registryDependencies ?? []) {
-      if (
-        typeof dep === "string" &&
-        !dep.includes("/") &&
-        !dep.startsWith("http://") &&
-        !dep.startsWith("https://")
-      ) {
-        primitives.add(dep)
+      if (typeof dep !== "string" || dep.length === 0) {
+        continue
       }
+      if (dep.startsWith(INTERNAL_GITHUB_PREFIX)) {
+        const internalName = dep.slice(INTERNAL_GITHUB_PREFIX.length)
+        if (itemsByName.has(internalName) && !visited.has(internalName)) {
+          visited.add(internalName)
+          queue.push(internalName)
+        }
+        continue
+      }
+      if (
+        dep.startsWith("http://") ||
+        dep.startsWith("https://") ||
+        dep.includes("/") ||
+        dep.startsWith("@")
+      ) {
+        const normalized = normalizeRegistryDependencyName(dep)
+        if (itemsByName.has(normalized) && !visited.has(normalized)) {
+          visited.add(normalized)
+          queue.push(normalized)
+        }
+        continue
+      }
+      if (itemsByName.has(dep)) {
+        if (!visited.has(dep)) {
+          visited.add(dep)
+          queue.push(dep)
+        }
+        continue
+      }
+      primitives.add(dep)
     }
   }
+
   return Object.freeze([...primitives].sort((a, b) => a.localeCompare(b, "en")))
 }
 
-export const PRECUSTOMIZED_HOST_PRIMITIVES =
-  collectPrecustomizedHostPrimitives()
-
-const SHELL_ESCAPE_RE = /[^A-Za-z0-9_/:.,=-]/
-
-function quoteShellArg(arg) {
-  if (!SHELL_ESCAPE_RE.test(arg)) {
-    return arg
-  }
-  return `'${arg.replaceAll("'", "'\\''")}'`
-}
-
 function parseTierValue(raw) {
-  const parsed = Number.parseInt(raw, 10)
-  if (!Number.isInteger(parsed) || parsed < 1) {
-    throw new Error(`Invalid --tier value: ${raw}`)
+  if (typeof raw !== "string" || !/^[1-9]\d*$/.test(raw)) {
+    throw new Error(`Invalid --tier value: ${JSON.stringify(raw)}`)
   }
-  return parsed
+  return Number.parseInt(raw, 10)
 }
 
 export function parseVerifyCliArgs(argv) {
@@ -131,11 +179,17 @@ export function parseVerifyCliArgs(argv) {
     const arg = argv[i]
     if (arg === "--multi-style") {
       mode = "multi-style"
-    } else if (arg === "--tier" && argv[i + 1]) {
-      tier = parseTierValue(argv[i + 1])
+    } else if (arg === "--tier") {
+      const next = argv[i + 1]
+      if (next === undefined || next.startsWith("-") || next.length === 0) {
+        throw new Error("Flag --tier requires a positive integer argument.")
+      }
+      tier = parseTierValue(next)
       i += 1
     } else if (arg.startsWith("--tier=")) {
       tier = parseTierValue(arg.slice("--tier=".length))
+    } else {
+      throw new Error(`Unknown verify-cli-install flag: "${arg}"`)
     }
   }
 
@@ -322,18 +376,67 @@ export async function startLoopbackRegistryServer(outputDir) {
   }
 }
 
-function runCommandOrThrow(command, args, options = {}) {
-  const { timeout: timeoutMs = 180_000, ...spawnOptions } = options
+function killProcessGroup(child, signal) {
+  if (process.platform !== "win32" && typeof child.pid === "number") {
+    try {
+      process.kill(-child.pid, signal)
+      return
+    } catch (error) {
+      if (error && typeof error === "object" && error.code === "ESRCH") {
+        return
+      }
+    }
+  }
+  try {
+    child.kill(signal)
+  } catch {
+    // Process already exited.
+  }
+}
+
+export function runCommandOrThrow(command, args, options = {}) {
+  const { timeout: timeoutMs = 180_000, stdinFeed, ...spawnOptions } = options
 
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [stdinFeed ? "pipe" : "ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32",
       ...spawnOptions,
     })
 
     let stdout = ""
     let stderr = ""
     let timedOut = false
+    let killEscalationTimer = null
+
+    let feeding = typeof stdinFeed === "string" && stdinFeed.length > 0
+    const stopFeed = () => {
+      feeding = false
+      child.stdin?.off("drain", pumpFeed)
+    }
+    const pumpFeed = () => {
+      if (
+        !feeding ||
+        !child.stdin ||
+        child.stdin.destroyed ||
+        !child.stdin.writable
+      ) {
+        return
+      }
+      const chunk = stdinFeed.repeat(256)
+      while (feeding && child.stdin.writable && !child.stdin.destroyed) {
+        if (!child.stdin.write(chunk)) {
+          child.stdin.once("drain", pumpFeed)
+          return
+        }
+      }
+    }
+    if (feeding && child.stdin) {
+      child.stdin.on("error", stopFeed)
+      child.stdin.once("close", stopFeed)
+      child.once("exit", stopFeed)
+      pumpFeed()
+    }
 
     child.stdout?.on("data", (chunk) => {
       stdout += String(chunk)
@@ -344,12 +447,25 @@ function runCommandOrThrow(command, args, options = {}) {
 
     const timer = setTimeout(() => {
       timedOut = true
-      child.kill("SIGTERM")
-      setTimeout(() => child.kill("SIGKILL"), 5_000).unref()
+      stopFeed()
+      killProcessGroup(child, "SIGTERM")
+      killEscalationTimer = setTimeout(() => {
+        killProcessGroup(child, "SIGKILL")
+      }, 2_000)
+      killEscalationTimer.unref()
     }, timeoutMs)
 
-    child.once("error", (error) => {
+    const clearTimers = () => {
       clearTimeout(timer)
+      if (killEscalationTimer !== null) {
+        clearTimeout(killEscalationTimer)
+        killEscalationTimer = null
+      }
+    }
+
+    child.once("error", (error) => {
+      stopFeed()
+      clearTimers()
       reject(
         new Error(
           `Command failed to spawn (${command} ${args.join(" ")}): ${error.message}`,
@@ -358,8 +474,10 @@ function runCommandOrThrow(command, args, options = {}) {
     })
 
     child.once("close", (code, signal) => {
-      clearTimeout(timer)
+      stopFeed()
+      clearTimers()
       if (timedOut) {
+        killProcessGroup(child, "SIGKILL")
         reject(
           new Error(
             [
@@ -392,11 +510,14 @@ function runCommandOrThrow(command, args, options = {}) {
   })
 }
 
-export function scaffoldPrecustomizedHostPrimitives(uiDir) {
+export function scaffoldPrecustomizedHostPrimitives(
+  uiDir,
+  primitives = collectPrecustomizedHostPrimitives(),
+) {
   fs.mkdirSync(uiDir, { recursive: true })
   const sentinels = new Map()
 
-  for (const primitive of PRECUSTOMIZED_HOST_PRIMITIVES) {
+  for (const primitive of primitives) {
     const stockPath = path.join(
       rootDir,
       "src",
@@ -580,11 +701,12 @@ export function injectLocalTimePackageIntoBuiltRegistry(
 
 export function verifyBuiltCapabilityIsolation(
   builtDir,
-  { strictRuleKeys = true } = {},
+  { strictRuleKeys = true, allowedRegistryDepUrlPrefix = null } = {},
 ) {
   const builtItemsMap = loadBuiltRegistryItemsMap(builtDir)
   const errors = validateCapabilityIsolation(builtItemsMap, {
     strictRuleKeys,
+    allowedRegistryDepUrlPrefix,
   })
   if (errors.length > 0) {
     throw new Error(
@@ -592,6 +714,21 @@ export function verifyBuiltCapabilityIsolation(
     )
   }
   return builtItemsMap.size
+}
+
+export function findForbiddenInstalledPackages(
+  installedDeps,
+  forbidPackageJsonDeps,
+) {
+  const violations = []
+  for (const installedDep of installedDeps) {
+    for (const forbiddenPkg of forbidPackageJsonDeps) {
+      if (isPackageMatch(installedDep, forbiddenPkg)) {
+        violations.push({ installedDep, forbiddenPkg })
+      }
+    }
+  }
+  return violations
 }
 
 function resolveAliasToSrcPath(alias, fixtureDir) {
@@ -609,10 +746,12 @@ function scaffoldConsumerFixture({
   style,
   aliasMode,
   precustomizeHostPrimitives,
+  precustomizedHostPrimitivesList = [],
   includeBaseShadcnDeps = true,
 }) {
   fs.mkdirSync(path.join(fixtureDir, "src"), { recursive: true })
 
+  const repoPkg = getRepoPkg()
   const { componentsJson, tsconfigJson } = createFixtureConfig({
     style,
     aliasMode,
@@ -681,7 +820,10 @@ function scaffoldConsumerFixture({
   let sentinels = new Map()
   if (precustomizeHostPrimitives) {
     const uiDir = resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir)
-    sentinels = scaffoldPrecustomizedHostPrimitives(uiDir)
+    sentinels = scaffoldPrecustomizedHostPrimitives(
+      uiDir,
+      precustomizedHostPrimitivesList,
+    )
   }
 
   return { componentsJson, sentinels }
@@ -691,51 +833,48 @@ function writeConsumerSmokeFile({
   fixtureDir,
   componentsJson,
   targets,
-  includePrecustomizedHostImports,
+  precustomizedHostPrimitivesList = [],
 }) {
   const lines = []
+  const refs = []
   let idx = 0
 
   for (const overlay of targets.overlays) {
+    const sym = `Overlay${idx}`
     lines.push(
-      `import * as Overlay${idx} from "${componentsJson.aliases.ui}/${overlay}"`,
+      `import * as ${sym} from "${componentsJson.aliases.ui}/${overlay}"`,
     )
+    refs.push(sym)
     idx += 1
   }
 
   for (const hook of targets.hooks) {
+    const sym = `Hook${idx}`
     lines.push(
-      `import * as Hook${idx} from "${componentsJson.aliases.hooks}/${hook}"`,
+      `import * as ${sym} from "${componentsJson.aliases.hooks}/${hook}"`,
     )
+    refs.push(sym)
     idx += 1
   }
 
   for (const demo of targets.demos) {
+    const sym = `Demo${idx}`
     lines.push(
-      `import * as Demo${idx} from "${componentsJson.aliases.components}/${demo}"`,
+      `import * as ${sym} from "${componentsJson.aliases.components}/${demo}"`,
     )
+    refs.push(sym)
     idx += 1
   }
 
-  if (includePrecustomizedHostImports) {
-    lines.push(`import { Badge } from "${componentsJson.aliases.ui}/badge"`)
+  for (const [
+    hostIdx,
+    primitive,
+  ] of precustomizedHostPrimitivesList.entries()) {
+    const sym = `HostPrimitive${hostIdx}`
     lines.push(
-      `import { Command as CustomHostCommand } from "${componentsJson.aliases.ui}/command"`,
+      `import * as ${sym} from "${componentsJson.aliases.ui}/${primitive}"`,
     )
-  }
-
-  const refs = Array.from({ length: idx }, (_, i) => {
-    if (i < targets.overlays.length) {
-      return `Overlay${i}`
-    }
-    if (i < targets.overlays.length + targets.hooks.length) {
-      return `Hook${i}`
-    }
-    return `Demo${i}`
-  })
-
-  if (includePrecustomizedHostImports) {
-    refs.push("Badge", "CustomHostCommand")
+    refs.push(sym)
   }
 
   lines.push(`export const verifiedExports = [${refs.join(", ")}] as const`)
@@ -769,13 +908,13 @@ async function installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls }) {
     env: offlineEnv,
   })
 
-  // Pipe `yes n |` to `shadcn add --yes` per shadcn-guardrails known issue
-  // `add-overwrite-prompt` so overwrite prompts on pre-customized host
-  // primitives never hang in non-TTY runs.
-  const addCommand = `yes n | ${quoteShellArg(shadcnBin)} add --yes ${itemUrls.map(quoteShellArg).join(" ")}`
-  await runCommandOrThrow("sh", ["-c", addCommand], {
+  // Feed "n\n" directly on stdin without a shell wrapper per shadcn-guardrails
+  // known issue `add-overwrite-prompt` so overwrite prompts on pre-customized
+  // host primitives never hang in non-TTY runs and timeouts kill cleanly.
+  await runCommandOrThrow(shadcnBin, ["add", "--yes", ...itemUrls], {
     cwd: fixtureDir,
     env: offlineEnv,
+    stdinFeed: "n\n",
   })
 }
 
@@ -784,6 +923,7 @@ async function verifyFixture({
   style,
   aliasMode,
   precustomizeHostPrimitives = false,
+  precustomizedHostPrimitivesList = [],
   urlPrefix,
   targets,
   shadcnBin,
@@ -800,6 +940,7 @@ async function verifyFixture({
       style,
       aliasMode,
       precustomizeHostPrimitives,
+      precustomizedHostPrimitivesList,
     })
 
     const itemUrls = targets.allTargetNames.map(
@@ -824,7 +965,9 @@ async function verifyFixture({
       fixtureDir,
       componentsJson,
       targets,
-      includePrecustomizedHostImports: precustomizeHostPrimitives,
+      precustomizedHostPrimitivesList: precustomizeHostPrimitives
+        ? precustomizedHostPrimitivesList
+        : [],
     })
 
     await runCommandOrThrow(tscBin, ["--noEmit"], {
@@ -914,12 +1057,15 @@ async function verifyIsolatedCapabilityInstall({
         ...Object.keys(installedPkg.dependencies ?? {}),
         ...Object.keys(installedPkg.devDependencies ?? {}),
       ])
-      for (const forbiddenPkg of forbidPackageJsonDeps) {
-        if (installedDeps.has(forbiddenPkg)) {
-          throw new Error(
-            `Capability isolation violation on installed "${itemLabel}": forbidden npm package "${forbiddenPkg}" was added to package.json`,
-          )
-        }
+      const forbiddenHits = findForbiddenInstalledPackages(
+        installedDeps,
+        forbidPackageJsonDeps,
+      )
+      if (forbiddenHits.length > 0) {
+        const { installedDep, forbiddenPkg } = forbiddenHits[0]
+        throw new Error(
+          `Capability isolation violation on installed "${itemLabel}": forbidden npm package "${installedDep}" (matched "${forbiddenPkg}") was added to package.json`,
+        )
       }
     }
 
@@ -972,6 +1118,7 @@ async function verifyIsolatedCapabilityInstall({
     if (installHostIconLibraryForTypecheck) {
       // Stock shadcn/ui host `sheet.tsx` uses the project's configured iconLibrary (`lucide-react`).
       // Install it strictly AFTER verifying that `shadcn add` itself added zero icon libraries.
+      const repoPkg = getRepoPkg()
       await runCommandOrThrow(
         "pnpm",
         [
@@ -1003,7 +1150,7 @@ async function verifyIsolatedCapabilityInstall({
           itemKind === "hook"
             ? { overlays: [], hooks: resolvedItemNames, demos: [] }
             : { overlays: resolvedItemNames, hooks: [], demos: [] },
-        includePrecustomizedHostImports: false,
+        precustomizedHostPrimitivesList: [],
       })
     }
 
@@ -1021,24 +1168,42 @@ async function runCliVerification({ mode, tier }) {
   const shadcnBin = path.join(rootDir, "node_modules", ".bin", "shadcn")
   const tscBin = path.join(rootDir, "node_modules", ".bin", "tsc")
 
-  console.log("[verify-cli] Validating source registry.json...")
-  await runCommandOrThrow("pnpm", ["registry:validate"], { cwd: rootDir })
-
   const registryObj = assembleRegistryObject()
+  console.log("[verify-cli] Validating source registry.json...")
+  const freshnessErrors = validateRegistryJsonFreshness(rootDir, {
+    assembledRegistry: registryObj,
+  })
+  if (freshnessErrors.length > 0) {
+    throw new Error(
+      `Source registry.json freshness check failed:\n${freshnessErrors.map((err) => `  - ${err}`).join("\n")}`,
+    )
+  }
+  await runCommandOrThrow(
+    shadcnBin,
+    ["registry", "validate", "./registry.json"],
+    { cwd: rootDir },
+  )
+
   const targets = collectTargetRegistryItems(registryObj, { tier })
   if (targets.allTargetNames.length === 0) {
     throw new Error(
       `No target registry items discovered in registry.json${tier !== undefined ? ` for tier ${tier}` : ""}`,
     )
   }
-
-  const builtDir = fs.mkdtempSync(path.join(os.tmpdir(), "systheme-built-r-"))
-  const timePackDir = fs.mkdtempSync(
-    path.join(os.tmpdir(), "systheme-time-pack-"),
+  const precustomizedHostPrimitivesList = collectPrecustomizedHostPrimitives(
+    registryObj,
+    targets,
   )
-  const server = await startLoopbackRegistryServer(builtDir)
+
+  let builtDir = null
+  let timePackDir = null
+  let server = null
 
   try {
+    builtDir = fs.mkdtempSync(path.join(os.tmpdir(), "systheme-built-r-"))
+    timePackDir = fs.mkdtempSync(path.join(os.tmpdir(), "systheme-time-pack-"))
+    server = await startLoopbackRegistryServer(builtDir)
+
     console.log(
       `[verify-cli] Building flat registry artifacts for ${server.urlPrefix}...`,
     )
@@ -1061,11 +1226,11 @@ async function runCliVerification({ mode, tier }) {
       const parsed = JSON.parse(
         fs.readFileSync(path.join(builtDir, fileName), "utf8"),
       )
-      const targets = [
+      const builtTargets = [
         parsed,
         ...(Array.isArray(parsed.items) ? parsed.items : []),
       ]
-      for (const target of targets) {
+      for (const target of builtTargets) {
         if (!Array.isArray(target?.registryDependencies)) {
           continue
         }
@@ -1082,7 +1247,9 @@ async function runCliVerification({ mode, tier }) {
       }
     }
 
-    const verifiedBuiltCount = verifyBuiltCapabilityIsolation(builtDir)
+    const verifiedBuiltCount = verifyBuiltCapabilityIsolation(builtDir, {
+      allowedRegistryDepUrlPrefix: server.urlPrefix,
+    })
     console.log(
       `[verify-cli] Built artifact capability isolation passed (${verifiedBuiltCount} built items verified).`,
     )
@@ -1126,6 +1293,7 @@ async function runCliVerification({ mode, tier }) {
               style: "base-nova",
               aliasMode: "standard",
               precustomizeHostPrimitives: true,
+              precustomizedHostPrimitivesList,
             },
           ]
 
@@ -1169,9 +1337,18 @@ async function runCliVerification({ mode, tier }) {
       `\n[verify-cli] All ${scenarios.length} full + ${isolationFixtures.length} isolated hermetic CLI fixture(s) passed (${mode} mode${tier !== undefined ? `, tier ${tier}` : ""}, ${targets.allTargetNames.length} items installed per full fixture).`,
     )
   } finally {
-    await server.close()
-    fs.rmSync(builtDir, { recursive: true, force: true })
-    fs.rmSync(timePackDir, { recursive: true, force: true })
+    try {
+      if (server !== null) {
+        await server.close()
+      }
+    } finally {
+      if (builtDir !== null) {
+        fs.rmSync(builtDir, { recursive: true, force: true })
+      }
+      if (timePackDir !== null) {
+        fs.rmSync(timePackDir, { recursive: true, force: true })
+      }
+    }
   }
 }
 

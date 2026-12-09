@@ -13,3 +13,9 @@ export function buildChildEnv(
 ): NodeJS.ProcessEnv
 
 export function resolveLockFilePath(cwd?: string, tmpDir?: string): string
+
+export function getProcessStartTime(pid: number): string | null
+
+export function isLockStale(lockFile: string): boolean
+
+export function tryReclaimStaleLock(lockFile: string): boolean

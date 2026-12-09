@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   assembleRegistryObject,
   discoverManifestPaths,
-} from "../../../scripts/build-registry.mjs"
+} from "../../../../scripts/build-registry.mjs"
 import {
   collectFoundationUiNames,
   discoverWorkspacePackageJsonPaths,
@@ -15,25 +15,25 @@ import {
   validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
-} from "../../../scripts/check-registry-invariants.mjs"
+} from "../../../../scripts/check-registry-invariants.mjs"
 import {
   TIME_WORKSPACE_PACKAGE,
   runDeslopPlease,
   stageWorkspaceFreeRootTree,
-} from "../../../scripts/deslop-please.mjs"
-import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
+} from "../../../../scripts/deslop-please.mjs"
+import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
 
 import {
   parseWithParents,
   resolveLexicalBindings,
   unwrapTypeExpressions,
-} from "../../../scripts/lib/css-invariants-ast.mjs"
+} from "../../../../scripts/lib/css-invariants-ast.mjs"
 import {
   validateNoBaseUiDataSelectedVariant,
   validateNonModalHasCssSync,
   validateOverflowYAutoHorizontalClearance,
   validateSingleInsetPaddingOwner,
-} from "../../../scripts/lib/css-invariants.mjs"
+} from "../../../../scripts/lib/css-invariants.mjs"
 import {
   validateManifestCssMirrorSync,
   validateManifestDepSpecifierConsistency,
@@ -45,13 +45,13 @@ import {
   validateStockFirstZeroRestyle,
   validateTimePackagePurity,
   validateTimePackageSubpathIsolation,
-} from "../../../scripts/lib/governance-invariants.mjs"
+} from "../../../../scripts/lib/governance-invariants.mjs"
 import {
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   toPosixPath,
   walkFiles,
-} from "../../../scripts/lib/registry-scan.mjs"
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 function findLastIdentifier(sourceFile: ts.SourceFile, name: string) {
   let found: ts.Identifier | undefined
@@ -1425,7 +1425,7 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
       const okStatus = runDeslopPlease({
         rootDir,
         tmpDir: tmpStageBase,
-        extraArgs: ["--json"],
+        extraArgs: ["--lang", "ts"],
         spawn: (_cmd, args, opts) => {
           calls.push({ args, cwd: opts.cwd })
           return { status: 0 }
@@ -1439,12 +1439,12 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
         "ts",
         "--lang",
         "js",
-        "--json",
+        "--lang",
+        "ts",
       ])
       expect(calls[0]?.cwd).toBe(rootDir)
       expect(calls[1]?.cwd).not.toBe(rootDir)
       expect(calls[1]?.args).toContain("--allow")
-      expect(calls[1]?.args).toContain("--json")
       expect(fs.readdirSync(tmpStageBase)).toEqual([])
 
       // 2. Non-zero staged exit cleans up temp dir
@@ -1473,6 +1473,160 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
         }),
       ).toThrow("boom")
       expect(fs.readdirSync(tmpStageBase)).toEqual([])
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it("merges --json and --sarif outputs from both scans into a single valid stdout document and preserves non-zero exit status", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "deslop-merge-unit-"))
+    const rootDir = path.join(tmpRoot, "repo")
+    const tmpStageBase = path.join(tmpRoot, "tmp")
+    fs.mkdirSync(path.join(rootDir, "registry/core"), { recursive: true })
+    fs.mkdirSync(tmpStageBase, { recursive: true })
+    fs.writeFileSync(
+      path.join(rootDir, "package.json"),
+      JSON.stringify({ name: "systheme" }),
+    )
+
+    try {
+      // 1. --json merges diagnostics from both invocations even when the first exits non-zero
+      let jsonOut = ""
+      const writeJsonSpy = vi
+        .spyOn(process.stdout, "write")
+        .mockImplementation((chunk) => {
+          jsonOut += String(chunk)
+          return true
+        })
+      let jsonStatus: number
+      try {
+        jsonStatus = runDeslopPlease({
+          rootDir,
+          tmpDir: tmpStageBase,
+          extraArgs: ["--json"],
+          spawn: (_cmd, args, opts) => {
+            expect(opts.stdio).toEqual(["inherit", "pipe", "inherit"])
+            if (args[0] === TIME_WORKSPACE_PACKAGE) {
+              return {
+                status: 1,
+                stdout: JSON.stringify({
+                  ok: false,
+                  count: 1,
+                  fixed_allowed: 0,
+                  diagnostics: [
+                    { rule: "long-file", path: "packages/time/src/a.ts" },
+                  ],
+                }),
+              }
+            }
+            return {
+              status: 0,
+              stdout: JSON.stringify({
+                ok: true,
+                count: 0,
+                fixed_allowed: 2,
+                diagnostics: [],
+              }),
+            }
+          },
+        })
+      } finally {
+        writeJsonSpy.mockRestore()
+      }
+
+      expect(jsonStatus).toBe(1)
+      const parsedJson = JSON.parse(jsonOut) as {
+        readonly ok: boolean
+        readonly count: number
+        readonly fixed_allowed: number
+        readonly diagnostics: readonly unknown[]
+      }
+      expect(parsedJson).toEqual({
+        ok: false,
+        count: 1,
+        fixed_allowed: 2,
+        diagnostics: [{ rule: "long-file", path: "packages/time/src/a.ts" }],
+      })
+
+      // 2. --sarif merges runs/results into one valid SARIF 2.1.0 document
+      let sarifOut = ""
+      const writeSarifSpy = vi
+        .spyOn(process.stdout, "write")
+        .mockImplementation((chunk) => {
+          sarifOut += String(chunk)
+          return true
+        })
+      let sarifStatus: number
+      try {
+        sarifStatus = runDeslopPlease({
+          rootDir,
+          tmpDir: tmpStageBase,
+          extraArgs: ["--sarif"],
+          spawn: (_cmd, args, opts) => {
+            expect(opts.stdio).toEqual(["inherit", "pipe", "inherit"])
+            if (args[0] === TIME_WORKSPACE_PACKAGE) {
+              return {
+                status: 0,
+                stdout: JSON.stringify({
+                  $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+                  version: "2.1.0",
+                  runs: [
+                    {
+                      tool: {
+                        driver: {
+                          name: "deslop-please",
+                          rules: [{ id: "long-file" }],
+                        },
+                      },
+                      results: [],
+                    },
+                  ],
+                }),
+              }
+            }
+            return {
+              status: 1,
+              stdout: JSON.stringify({
+                $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+                version: "2.1.0",
+                runs: [
+                  {
+                    tool: {
+                      driver: {
+                        name: "deslop-please",
+                        rules: [{ id: "long-file" }, { id: "wide-directory" }],
+                      },
+                    },
+                    results: [{ ruleId: "wide-directory" }],
+                  },
+                ],
+              }),
+            }
+          },
+        })
+      } finally {
+        writeSarifSpy.mockRestore()
+      }
+
+      expect(sarifStatus).toBe(1)
+      const parsedSarif = JSON.parse(sarifOut) as {
+        readonly version: string
+        readonly runs: ReadonlyArray<{
+          readonly tool: {
+            readonly driver: { readonly rules: readonly { id: string }[] }
+          }
+          readonly results: readonly unknown[]
+        }>
+      }
+      expect(parsedSarif.version).toBe("2.1.0")
+      expect(parsedSarif.runs).toHaveLength(1)
+      expect(parsedSarif.runs[0]?.results).toEqual([
+        { ruleId: "wide-directory" },
+      ])
+      expect(parsedSarif.runs[0]?.tool.driver.rules.map((r) => r.id)).toEqual([
+        "long-file",
+        "wide-directory",
+      ])
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true })
     }

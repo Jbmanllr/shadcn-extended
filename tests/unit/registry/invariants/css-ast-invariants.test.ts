@@ -1,0 +1,352 @@
+import fs from "node:fs"
+import path from "node:path"
+import { ESLint } from "eslint"
+import { describe, expect, it } from "vitest"
+
+import {
+  validateNoBaseUiDataSelectedVariant,
+  validateNoMergePropsUndefinedKeys,
+  validateNoOverlayShellDataSlotOverride,
+  validateOverflowXAutoClearance,
+  validateOverflowYAutoHorizontalClearance,
+  validatePickerZoneNoInsetOverride,
+  validateVerticalSeparatorAlignment,
+} from "../../../../scripts/check-registry-invariants.mjs"
+import {
+  extractCssRuleBlocks,
+  hasHorizontalPadding,
+  hasVerticalPadding,
+} from "../../../../scripts/lib/css-invariants-ast.mjs"
+import { validateRscBoundaryPurity } from "../../../../scripts/lib/governance-invariants.mjs"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+
+describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block parser, and RSC boundaries", () => {
+  it("evaluates canonical class branches across overflow-x, overflow-y, and vertical-separator without empty-arm drops, Cartesian misses, or 256-branch truncation", () => {
+    // 1. overflow-x: empty ternary arm drops padding -> must be caught
+    expect(
+      validateOverflowXAutoClearance(
+        `export const A = ({ b }: { b: boolean }) => <div className={cn("overflow-x-auto", b ? "p-2" : undefined)} />`,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toHaveLength(1)
+
+    // 2. overflow-x: Cartesian product across two conditional groups where every combination has padding -> must pass
+    expect(
+      validateOverflowXAutoClearance(
+        `export const A = ({ a, b }: { a: boolean; b: boolean }) => <div className={cn(a ? "overflow-x-auto" : "overflow-hidden", b ? "p-1" : "p-2")} />`,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toEqual([])
+
+    // 3. overflow-x: computed lexical property key for className in spread/object -> must be caught
+    expect(
+      validateOverflowXAutoClearance(
+        `
+          const CLS_KEY = "className" as const
+          const props = { [CLS_KEY]: "overflow-x-auto" }
+          export const A = () => <div {...props} />
+        `,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toHaveLength(1)
+
+    // 4. vertical-separator: falsy && branch lacks my-auto -> must be caught
+    expect(
+      validateVerticalSeparatorAlignment(
+        `export const A = ({ ok }: { ok: boolean }) => <Separator orientation="vertical" className={cn("h-4", ok && "my-auto")} />`,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toHaveLength(1)
+
+    // 5. vertical-separator: empty ternary arm lacks my-auto -> must be caught
+    expect(
+      validateVerticalSeparatorAlignment(
+        `export const A = ({ ok }: { ok: boolean }) => <Separator orientation="vertical" className={cn("h-4", ok ? "my-auto" : undefined)} />`,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toHaveLength(1)
+
+    // 6. vertical-separator: Cartesian product where every arm is centered -> must pass
+    expect(
+      validateVerticalSeparatorAlignment(
+        `export const A = ({ a, b }: { a: boolean; b: boolean }) => <Separator orientation="vertical" className={cn(a ? "h-4" : "h-5", b ? "my-auto" : "data-vertical:self-center")} />`,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toEqual([])
+
+    // 7. vertical-separator: lexical const orientation and JSX spread props
+    expect(
+      validateVerticalSeparatorAlignment(
+        `
+          const ORI_H = "horizontal" as const
+          const ORI_V = "vertical" as const
+          const K_ORI = "orientation" as const
+          const K_CLS = "className" as const
+          const badSpread = { [K_ORI]: ORI_V, [K_CLS]: "h-4" }
+          export const Safe = () => <Separator orientation={ORI_H} className="h-4" />
+          export const Bad = () => <Separator {...badSpread} />
+          export function Shadowed(badSpread: Record<string, unknown>) {
+            return <Separator {...badSpread} />
+          }
+        `,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toHaveLength(1)
+
+    // 8. >256 conditional branches (2^10 = 1024): deduplication by relevant signature prevents truncation from missing the bad late branch
+    const manyFlags = Array.from(
+      { length: 9 },
+      (_, i) => `(f${i} ? "text-xs" : "text-sm")`,
+    ).join(", ")
+    const largeBranchSource = `
+      export const Big = () => (
+        <div className={cn(${manyFlags}, cond ? "overflow-y-auto" : "overflow-hidden")} />
+      )
+    `
+    expect(
+      validateOverflowYAutoHorizontalClearance(
+        largeBranchSource,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toHaveLength(1)
+  })
+
+  it("evaluates padding tokens accurately for zero arbitrary values and 1px Tailwind px keywords", () => {
+    expect(hasHorizontalPadding("p-[0px]")).toBe(false)
+    expect(hasVerticalPadding("p-[0px]")).toBe(false)
+    expect(hasHorizontalPadding("px-[0]")).toBe(false)
+    expect(hasVerticalPadding("py-[0rem]")).toBe(false)
+    expect(hasHorizontalPadding("p-[0.0em]")).toBe(false)
+    expect(hasVerticalPadding("p-[0%]")).toBe(false)
+    expect(hasHorizontalPadding("p-[length:0px]")).toBe(false)
+
+    expect(hasHorizontalPadding("p-px")).toBe(true)
+    expect(hasVerticalPadding("p-px")).toBe(true)
+    expect(hasHorizontalPadding("px-px")).toBe(true)
+    expect(hasVerticalPadding("py-px")).toBe(true)
+    expect(hasHorizontalPadding("pl-px pr-px")).toBe(true)
+    expect(hasVerticalPadding("pt-px pb-px")).toBe(true)
+    expect(hasHorizontalPadding("p-[2px]")).toBe(true)
+    expect(hasVerticalPadding("py-[0.25rem]")).toBe(true)
+    expect(hasHorizontalPadding("px-[var(--pad-x)]")).toBe(true)
+    expect(hasVerticalPadding("py-[calc(1rem+2px)]")).toBe(true)
+  })
+
+  it("resolves lexical computed property keys in spread objects across data-slot, data-selected, and picker-zone validators with shadowing and cross-function isolation", () => {
+    const slotSource = `
+      const K = "data-slot" as const
+      const p = { [K]: "bad" }
+      const HOISTED = <DrawerContent {...p} />
+      export function Bad() {
+        return <>{HOISTED}<SheetContent {...p} /></>
+      }
+      export function Shadowed(p: Record<string, unknown>) {
+        return <DrawerContent {...p} />
+      }
+      export function Isolated() {
+        const local = { id: "ok" }
+        return <DrawerContent {...local} />
+      }
+    `
+    expect(
+      validateNoOverlayShellDataSlotOverride(
+        slotSource,
+        "registry/shadcn/ui/overlays/sample.tsx",
+      ),
+    ).toHaveLength(2)
+
+    const pickerSource = `
+      const ZK = "data-picker-zone" as const
+      const CK = "className" as const
+      const p = { [ZK]: "footer", [CK]: "pb-[env(safe-area-inset-bottom)]" }
+      export function Bad() {
+        return <div {...p} />
+      }
+      export function Shadowed(p: Record<string, unknown>) {
+        return <div {...p} />
+      }
+      export function Isolated() {
+        const local = { id: "ok" }
+        return <div {...local} />
+      }
+    `
+    expect(
+      validatePickerZoneNoInsetOverride(
+        pickerSource,
+        "registry/shadcn/ui/pickers/shared/sample.tsx",
+      ),
+    ).toHaveLength(1)
+
+    const dataSelectedSource = `
+      const CK = "className" as const
+      const p = { [CK]: "data-selected:bg-accent" }
+      export const Bad = () => <div {...p} />
+    `
+    expect(
+      validateNoBaseUiDataSelectedVariant(
+        dataSelectedSource,
+        "registry/shadcn/ui/pickers/shared/sample.tsx",
+      ),
+    ).toHaveLength(1)
+  })
+
+  it("catches aliased mergeProps imports, unconditional spread assignments, and unguarded conditional/logical branches while allowing guarded branches", () => {
+    const badAlias = `
+      import { mergeProps as mp, mergePropsN as mpn } from "@base-ui/react/merge-props"
+      export function A(href?: string, style?: React.CSSProperties) {
+        return [mp({}, { href }), mpn([{}, { style }])]
+      }
+    `
+    expect(
+      validateNoMergePropsUndefinedKeys(
+        badAlias,
+        "registry/shadcn/ui/overlays/sample.tsx",
+      ),
+    ).toHaveLength(2)
+
+    const badSpreadAndBranches = `
+      import { mergeProps } from "@base-ui/react/merge-props"
+      export function A(
+        open: boolean,
+        href?: string,
+        style?: React.CSSProperties,
+        fallback?: Record<string, unknown>,
+      ) {
+        const extra = { style }
+        return [
+          mergeProps({}, { ...extra }),
+          mergeProps({}, open ? { href } : {}),
+          mergeProps({}, open && { style }),
+          mergeProps({}, fallback || { href }),
+          mergeProps({}, fallback ?? { style }),
+        ]
+      }
+    `
+    expect(
+      validateNoMergePropsUndefinedKeys(
+        badSpreadAndBranches,
+        "registry/shadcn/ui/overlays/sample.tsx",
+      ),
+    ).toHaveLength(5)
+
+    const safeGuarded = `
+      import { mergeProps as mp } from "@base-ui/react/merge-props"
+      export function A(href?: string, style?: React.CSSProperties) {
+        return [
+          mp({}, { ...(href !== undefined ? { href } : {}) }),
+          mp({}, style !== undefined ? { style } : {}),
+          mp({}, href != null && { href }),
+          mp({}, style === undefined ? {} : { style }),
+          mp({}, style ? { style } : {}),
+        ]
+      }
+    `
+    expect(
+      validateNoMergePropsUndefinedKeys(
+        safeGuarded,
+        "registry/shadcn/ui/overlays/sample.tsx",
+      ),
+    ).toEqual([])
+  })
+
+  it("preserves immediately adjacent CSS rule preludes and at-rules in extractCssRuleBlocks", () => {
+    expect(extractCssRuleBlocks(".a{color:red}.b{color:blue}")).toEqual([
+      { prelude: ".a", directDecls: "color:red", atRules: [] },
+      { prelude: ".b", directDecls: "color:blue", atRules: [] },
+    ])
+
+    expect(extractCssRuleBlocks(".a{}.b{}")).toEqual([
+      { prelude: ".a", directDecls: "", atRules: [] },
+      { prelude: ".b", directDecls: "", atRules: [] },
+    ])
+
+    expect(
+      extractCssRuleBlocks(
+        "@media (min-width:1px){.a{color:red}}.b{color:blue}",
+      ),
+    ).toEqual([
+      {
+        prelude: ".a",
+        directDecls: "color:red",
+        atRules: ["@media (min-width: 1px)"],
+      },
+      { prelude: ".b", directDecls: "color:blue", atRules: [] },
+    ])
+  })
+
+  it("rejects client-only react-dom useFormState without 'use client' (named and aliased imports)", () => {
+    const namedErrors = validateRscBoundaryPurity([
+      {
+        relPath: "registry/core/lib/bad-rsc.ts",
+        source: `import { useFormState } from "react-dom"\nexport const x = useFormState\n`,
+      },
+    ])
+    expect(namedErrors).toHaveLength(1)
+    expect(namedErrors[0]).toContain("[rsc-boundary-purity]")
+    expect(namedErrors[0]).toContain("useFormState")
+
+    const aliasedErrors = validateRscBoundaryPurity([
+      {
+        relPath: "registry/core/lib/bad-rsc-alias.ts",
+        source: `import { useFormState as useAction } from "react-dom"\nexport const x = useAction\n`,
+      },
+    ])
+    expect(aliasedErrors).toHaveLength(1)
+    expect(aliasedErrors[0]).toContain("useFormState")
+
+    expect(
+      validateRscBoundaryPurity([
+        {
+          relPath: "registry/core/hooks/use-ok-rsc.ts",
+          source: `"use client"\nimport { useFormState } from "react-dom"\nexport const x = useFormState\n`,
+        },
+      ]),
+    ).toEqual([])
+  })
+
+  it("removes the ineffective !apps/docs/src/playgrounds/** negation from root eslint.config.js", () => {
+    const rootEslintConfig = fs.readFileSync(
+      path.join(ROOT_DIR, "eslint.config.js"),
+      "utf8",
+    )
+    expect(rootEslintConfig).not.toContain("!apps/docs/src/playgrounds/**")
+    expect(rootEslintConfig).not.toContain(
+      "apps/docs/src/playgrounds/**/*.{ts,tsx}",
+    )
+  })
+
+  it(
+    "applies active @shadcn/lint rules to apps/docs/src/playgrounds/*.tsx via apps/docs/eslint.config.js",
+    { timeout: 15_000 },
+    async () => {
+      const docsDir = path.join(ROOT_DIR, "apps", "docs")
+      const playgroundFile = path.join(
+        docsDir,
+        "src",
+        "playgrounds",
+        "time-pickers-playground.tsx",
+      )
+      const eslint = new ESLint({ cwd: docsDir })
+      const config = (await eslint.calculateConfigForFile(playgroundFile)) as {
+        readonly rules?: Readonly<Record<string, unknown>>
+      }
+      expect(config.rules).toBeDefined()
+      for (const ruleName of [
+        "shadcn/no-raw-colors",
+        "shadcn/no-unknown-classes",
+        "shadcn/no-arbitrary-values",
+        "shadcn/no-inline-styles",
+        "shadcn/require-static-classes",
+        "shadcn/no-restyle",
+      ]) {
+        expect(
+          config.rules?.[ruleName],
+          `Missing active ${ruleName} rule on ${playgroundFile}`,
+        ).toBeDefined()
+      }
+
+      const [lintResult] = await eslint.lintFiles([playgroundFile])
+      expect(lintResult?.errorCount ?? 0).toBe(0)
+    },
+  )
+})

@@ -19,12 +19,17 @@ interface BundledFixture {
   readonly code: string
   readonly rawBytes: number
   readonly gzipBytes: number
+  readonly chunkCount: number
   readonly exports: readonly string[]
   readonly renderedModules: ReadonlyMap<string, number>
 }
 
 interface RollupLikeChunk {
   readonly type: "chunk"
+  readonly fileName: string
+  readonly isEntry: boolean
+  readonly imports: readonly string[]
+  readonly dynamicImports: readonly string[]
   readonly code: string
   readonly exports: readonly string[]
   readonly modules: Record<string, { readonly renderedLength: number }>
@@ -82,30 +87,72 @@ async function bundleFixture(entrySource: string): Promise<BundledFixture> {
   if (firstOutput === undefined || !("output" in firstOutput)) {
     throw new Error("Expected Vite/Rolldown build output bundle")
   }
-  const chunk = firstOutput.output.find(
+  const chunks = firstOutput.output.filter(
     (entry): entry is typeof entry & RollupLikeChunk => entry.type === "chunk",
   )
-  if (chunk === undefined) {
+  const entryChunk = chunks.find((entry) => entry.isEntry)
+  if (entryChunk === undefined) {
     throw new Error("Expected entry chunk in Vite/Rolldown build output")
   }
 
-  const renderedModules = new Map<string, number>()
-  for (const [moduleId, info] of Object.entries(chunk.modules)) {
-    const normalized = normalizeModulePath(moduleId)
-    renderedModules.set(
-      normalized,
-      (renderedModules.get(normalized) ?? 0) + info.renderedLength,
+  const chunksByFileName = new Map(
+    chunks.map((chunk) => [chunk.fileName, chunk] as const),
+  )
+  const reachableChunks: RollupLikeChunk[] = []
+  const visitedFiles = new Set<string>()
+  const queue: RollupLikeChunk[] = [entryChunk]
+  visitedFiles.add(entryChunk.fileName)
+
+  while (queue.length > 0) {
+    const current = queue.shift()
+    if (current === undefined) {
+      continue
+    }
+    reachableChunks.push(current)
+    for (const refFile of [...current.imports, ...current.dynamicImports]) {
+      if (visitedFiles.has(refFile)) {
+        continue
+      }
+      const nextChunk = chunksByFileName.get(refFile)
+      if (nextChunk !== undefined) {
+        visitedFiles.add(refFile)
+        queue.push(nextChunk)
+      }
+    }
+  }
+
+  if (reachableChunks.length !== chunks.length) {
+    const unaccounted = chunks
+      .filter((c) => !visitedFiles.has(c.fileName))
+      .map((c) => c.fileName)
+    throw new Error(
+      `Unaccounted Vite/Rolldown output chunk(s) unreachable from entry "${entryChunk.fileName}": ${unaccounted.join(", ")}`,
     )
   }
 
-  const rawBytes = Buffer.byteLength(chunk.code, "utf8")
-  const gzipBytes = gzipSync(chunk.code).byteLength
+  const renderedModules = new Map<string, number>()
+  let rawBytes = 0
+  let gzipBytes = 0
+  const codeParts: string[] = []
+  for (const chunk of reachableChunks) {
+    codeParts.push(chunk.code)
+    rawBytes += Buffer.byteLength(chunk.code, "utf8")
+    gzipBytes += gzipSync(chunk.code).byteLength
+    for (const [moduleId, info] of Object.entries(chunk.modules)) {
+      const normalized = normalizeModulePath(moduleId)
+      renderedModules.set(
+        normalized,
+        (renderedModules.get(normalized) ?? 0) + info.renderedLength,
+      )
+    }
+  }
 
   return {
-    code: chunk.code,
+    code: codeParts.join("\n"),
     rawBytes,
     gzipBytes,
-    exports: chunk.exports,
+    chunkCount: reachableChunks.length,
+    exports: entryChunk.exports,
     renderedModules,
   }
 }
@@ -606,5 +653,20 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
         "registry/shadcn/ui/foundation/responsive-action-sheet-items.tsx",
       ),
     ).toBeLessThanOrEqual(17_000)
+  })
+
+  it("audits and aggregates modules, symbols, and byte totals across dynamically split secondary chunks", async () => {
+    const multiChunk = await bundleFixture(`
+      export async function loadLazy() {
+        const mod = await import("@/components/ui/responsive-drilldown")
+        return mod.ResponsiveDrilldownRoot
+      }
+    `)
+    expect(multiChunk.chunkCount).toBeGreaterThanOrEqual(2)
+    expect(
+      findActiveModulesMatching(multiChunk, /responsive-drilldown/),
+    ).not.toEqual([])
+    expect(multiChunk.code).toContain("drilldown")
+    expect(multiChunk.rawBytes).toBeGreaterThan(500)
   })
 })

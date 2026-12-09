@@ -1,18 +1,21 @@
+import { spawnSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import {
+  discoverWorkspacePackageJsonPaths,
   validateLockfileForbiddenPackages,
+  validateRegistryJsonFreshness,
   validateWorkspaceManifests,
-} from "../../../scripts/check-registry-invariants.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+} from "../../../../scripts/check-registry-invariants.mjs"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 import {
   ALIAS_ROOTS,
   ROLLDOWN_CODE_SPLITTING_GROUPS,
   registryAliasPlugin,
-} from "../../../scripts/lib/vite-aliases.mjs"
-import { withTempDir } from "../../setup/registry-test-helpers"
+} from "../../../../scripts/lib/vite-aliases.mjs"
+import { withTempDir } from "../../../setup/registry-test-helpers"
 
 describe("workspace manifests, lockfile, and vite alias seam invariants", () => {
   it("keeps tsconfig.json and scripts/lib/vite-aliases.mjs alias resolution precedence and picker chunking aligned", () => {
@@ -183,5 +186,119 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       expect(lockErrs).toHaveLength(6)
       expect(lockErrs.join("\n")).not.toContain("motion-dom")
     })
+  })
+
+  it("parses pnpm-workspace.yaml inline flow sequences, quoted trailing comments, and multi-segment globs, and fails loudly on zero discovered workspace packages", () => {
+    // 1. Inline flow sequence + multi-segment globs
+    withTempDir("shadcn-ws-flow-", (tmp) => {
+      const write = (rel: string, data: string) => {
+        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true })
+        fs.writeFileSync(path.join(tmp, rel), data)
+      }
+      write(
+        "pnpm-workspace.yaml",
+        'packages: ["packages/*/sub/*", "apps/docs-*"] # inline flow\n',
+      )
+      write("package.json", "{}")
+      write(
+        "packages/core/sub/alpha/package.json",
+        '{"dependencies":{"vaul":"1.0.0"}}',
+      )
+      write("apps/docs-site/package.json", '{"dependencies":{"cmdk":"1.0.0"}}')
+
+      const discovered = discoverWorkspacePackageJsonPaths(tmp).map((p) =>
+        path.relative(tmp, p).split(path.sep).join("/"),
+      )
+      expect(discovered).toEqual([
+        "apps/docs-site/package.json",
+        "package.json",
+        "packages/core/sub/alpha/package.json",
+      ])
+      expect(validateWorkspaceManifests(tmp)).toHaveLength(2)
+    })
+
+    // 2. Trailing comments on quoted list items
+    withTempDir("shadcn-ws-comments-", (tmp) => {
+      const write = (rel: string, data: string) => {
+        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true })
+        fs.writeFileSync(path.join(tmp, rel), data)
+      }
+      write(
+        "pnpm-workspace.yaml",
+        [
+          "packages:",
+          '  - "packages/*" # double-quoted trailing comment',
+          "  - 'apps/*' # single-quoted trailing comment",
+          "",
+        ].join("\n"),
+      )
+      write("package.json", "{}")
+      write("packages/time/package.json", "{}")
+      write("apps/docs/package.json", "{}")
+
+      const discovered = discoverWorkspacePackageJsonPaths(tmp).map((p) =>
+        path.relative(tmp, p).split(path.sep).join("/"),
+      )
+      expect(discovered).toEqual([
+        "apps/docs/package.json",
+        "package.json",
+        "packages/time/package.json",
+      ])
+    })
+
+    // 3. Fail loudly when pnpm-workspace.yaml yields zero workspace packages
+    withTempDir("shadcn-ws-empty-", (tmp) => {
+      fs.writeFileSync(path.join(tmp, "package.json"), "{}")
+      fs.writeFileSync(
+        path.join(tmp, "pnpm-workspace.yaml"),
+        'packages:\n  - "missing/*"\n',
+      )
+      expect(() => discoverWorkspacePackageJsonPaths(tmp)).toThrow(
+        /zero workspace packages/i,
+      )
+    })
+  })
+
+  it("validates root registry.json freshness via validateRegistryJsonFreshness and --freshness-only CLI mode", () => {
+    expect(validateRegistryJsonFreshness(ROOT_DIR)).toEqual([])
+
+    withTempDir("shadcn-freshness-", (tmp) => {
+      const syntheticRegistry = {
+        $schema: "https://ui.shadcn.com/schema/registry.json",
+        name: "systheme",
+        homepage: "https://github.com/Jbmanllr/systheme",
+        items: [],
+      }
+      expect(
+        validateRegistryJsonFreshness(tmp, {
+          assembledRegistry: syntheticRegistry,
+        }),
+      ).toHaveLength(1)
+
+      fs.writeFileSync(
+        path.join(tmp, "registry.json"),
+        '{"stale":true}\n',
+        "utf8",
+      )
+      const staleErrors = validateRegistryJsonFreshness(tmp, {
+        assembledRegistry: syntheticRegistry,
+      })
+      expect(staleErrors).toHaveLength(1)
+      expect(staleErrors[0]).toMatch(/out of sync/i)
+    })
+
+    const cliOk = spawnSync(
+      process.execPath,
+      ["scripts/check-registry-invariants.mjs", "--freshness-only"],
+      { cwd: ROOT_DIR, encoding: "utf8" },
+    )
+    expect(cliOk.status, cliOk.stderr).toBe(0)
+
+    const cliBadFlag = spawnSync(
+      process.execPath,
+      ["scripts/check-registry-invariants.mjs", "--unknown-flag"],
+      { cwd: ROOT_DIR, encoding: "utf8" },
+    )
+    expect(cliBadFlag.status).not.toBe(0)
   })
 })

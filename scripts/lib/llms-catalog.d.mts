@@ -27,7 +27,7 @@ export interface LlmsCatalogAppendixOptions {
   readonly glossaryTerms?: readonly GlossaryTermEntry[] | undefined
   readonly adrs?: readonly AdrCatalogEntry[] | undefined
   readonly repoBlobBaseUrl?: string | undefined
-  readonly siteUrl?: string | undefined
+  readonly siteUrl?: string | null | undefined
 }
 
 export interface RootLlmsTxtOptions extends LlmsCatalogAppendixOptions {
@@ -40,7 +40,7 @@ export interface RootLlmsTxtOptions extends LlmsCatalogAppendixOptions {
 export interface SyncRootLlmsTxtOptions {
   readonly rootDir?: string | undefined
   readonly outputPath?: string | undefined
-  readonly siteUrl?: string | undefined
+  readonly siteUrl?: string | null | undefined
   readonly repoBlobBaseUrl?: string | undefined
 }
 
