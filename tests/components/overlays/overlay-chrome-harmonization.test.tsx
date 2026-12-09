@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page } from "vitest/browser"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemeAlertDialog,
@@ -169,7 +170,11 @@ describe("Overlay chrome harmonization (#200)", () => {
     await page.viewport(390, 844)
 
     const popoverDefault = await render(
-      <SysthemePopover defaultOpen responsive={{ base: "drawer", sm: "sheet" }}>
+      <SysthemePopover
+        sheetSurface={sheetSurface}
+        defaultOpen
+        responsive={{ base: "drawer", sm: "sheet" }}
+      >
         <SysthemePopoverTrigger render={<Button variant="outline" />}>
           Open Popover
         </SysthemePopoverTrigger>
@@ -190,6 +195,7 @@ describe("Overlay chrome harmonization (#200)", () => {
     await page.viewport(390, 844)
     const hoverCardDefault = await render(
       <SysthemeHoverCard
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet" }}
       >
@@ -271,6 +277,7 @@ describe("Overlay chrome harmonization (#200)", () => {
     await page.viewport(390, 844)
     const optInDialog = await render(
       <SysthemeDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
       >
@@ -351,7 +358,11 @@ describe("Overlay chrome harmonization (#200)", () => {
     // 4. Scalar showCloseButton={false} hides close chrome on Drawer and Sheet
     await page.viewport(390, 844)
     const scalarFalse = await render(
-      <SysthemePopover defaultOpen responsive={{ base: "drawer", sm: "sheet" }}>
+      <SysthemePopover
+        sheetSurface={sheetSurface}
+        defaultOpen
+        responsive={{ base: "drawer", sm: "sheet" }}
+      >
         <SysthemePopoverContent
           showCloseButton={false}
           aria-label="No close popover"
@@ -492,7 +503,11 @@ describe("Overlay chrome harmonization (#200)", () => {
     // 1. Modal Sheet (stock SheetContent + preset-aware RTL flip) & footer close preserved
     await page.viewport(1024, 768)
     const modalSheetView = await render(
-      <SysthemeDialog defaultOpen responsive={{ base: "sheet" }}>
+      <SysthemeDialog
+        sheetSurface={sheetSurface}
+        defaultOpen
+        responsive={{ base: "sheet" }}
+      >
         <SysthemeDialogContent>
           <SysthemeDialogHeader className="pe-12">
             <SysthemeDialogTitle>
@@ -759,6 +774,7 @@ describe("Overlay chrome harmonization (#200)", () => {
     await page.viewport(1200, 800)
     const dialogIconView = await render(
       <SysthemeDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
       >
@@ -844,6 +860,7 @@ describe("Overlay chrome harmonization (#200)", () => {
     await page.viewport(390, 844)
     const alertInnerView = await render(
       <SysthemeAlertDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
       >
@@ -967,7 +984,11 @@ describe("Overlay chrome harmonization (#200)", () => {
     // 4. Adapted Sheet SysthemePopoverBody geometry vs Drawer px-4 py-4
     await page.viewport(720, 800)
     const popoverBodyView = await render(
-      <SysthemePopover defaultOpen responsive={{ base: "drawer", sm: "sheet" }}>
+      <SysthemePopover
+        sheetSurface={sheetSurface}
+        defaultOpen
+        responsive={{ base: "drawer", sm: "sheet" }}
+      >
         <SysthemePopoverContent closeIcon={customIcon}>
           <SysthemePopoverHeader>
             <SysthemePopoverTitle>Popover body spacing</SysthemePopoverTitle>

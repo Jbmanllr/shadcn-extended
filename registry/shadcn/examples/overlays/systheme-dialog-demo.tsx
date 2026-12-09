@@ -5,6 +5,7 @@ import { useId, useState, type FormEvent } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDialog,
   SysthemeDialogBody,
@@ -63,6 +64,7 @@ export function SysthemeDialogDemo() {
       open={open}
       onOpenChange={handleOpenChange}
       responsive={THREE_WAY_RESPONSIVE}
+      sheetSurface={sheetSurface}
       drawerProps={DIALOG_DRAWER_PROPS}
     >
       <SysthemeDialogTrigger render={<Button variant="outline" />}>

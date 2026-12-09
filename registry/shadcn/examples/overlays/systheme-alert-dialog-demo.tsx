@@ -6,6 +6,7 @@ import { TriangleAlertIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeAlertDialog,
   SysthemeAlertDialogAction,
@@ -111,6 +112,7 @@ export function SysthemeAlertDialogDemo() {
             setDeleteOpen(nextOpen)
           }}
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
         >
           <SysthemeAlertDialogTrigger render={<Button variant="outline" />}>
             Delete project
@@ -197,7 +199,10 @@ export function SysthemeAlertDialogDemo() {
           </SysthemeAlertDialogContent>
         </SysthemeAlertDialog>
 
-        <SysthemeAlertDialog responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeAlertDialog
+          responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeAlertDialogTrigger render={<Button variant="outline" />}>
             Compact confirm
           </SysthemeAlertDialogTrigger>
@@ -255,6 +260,7 @@ export function SysthemeAlertDialogDemo() {
       <SysthemeAlertDialog
         handle={revokeHandle}
         responsive={THREE_WAY_RESPONSIVE}
+        sheetSurface={sheetSurface}
       >
         {({ payload }) => (
           <SysthemeAlertDialogContent>

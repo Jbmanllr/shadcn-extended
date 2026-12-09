@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { SysthemePopoverDemo } from "../../../registry/shadcn/examples/overlays/systheme-popover-demo"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemePopover,
@@ -95,6 +96,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
 
     await render(
       <SysthemePopover
+        sheetSurface={sheetSurface}
         responsive={{
           base: "drawer-bottom",
           sm: "sheet-right",
@@ -316,6 +318,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
     const view = await render(
       <div className="flex min-h-80 items-center justify-center">
         <SysthemePopover
+          sheetSurface={sheetSurface}
           responsive={{
             base: "drawer-bottom",
             sm: "sheet-right",
@@ -388,6 +391,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
     await page.viewport(720, 800)
     const defaultSheetCloseView = await render(
       <SysthemePopover
+        sheetSurface={sheetSurface}
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
         defaultOpen
       >
@@ -630,6 +634,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
           Open Unanchored
         </Button>
         <SysthemePopover
+          sheetSurface={sheetSurface}
           handle={multiHandle}
           responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
         >
@@ -949,6 +954,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
 
     const view = await render(
       <SysthemePopover
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{
           base: "drawer-bottom",
@@ -1017,6 +1023,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
             After close
           </Button>
           <SysthemePopover
+            sheetSurface={sheetSurface}
             responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
             modal={{ popover: true, drawer: true, sheet: true }}
           >
@@ -1184,7 +1191,11 @@ describe("SysthemePopover in Playwright Chromium", () => {
         >
           Popover B
         </SysthemePopoverTrigger>
-        <SysthemePopover handle={handle} responsive={{ base: "sheet" }}>
+        <SysthemePopover
+          sheetSurface={sheetSurface}
+          handle={handle}
+          responsive={{ base: "sheet" }}
+        >
           <StaticPopoverContent />
         </SysthemePopover>
       </div>,

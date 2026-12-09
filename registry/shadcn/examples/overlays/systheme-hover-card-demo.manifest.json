@@ -7,6 +7,7 @@
   "registryDependencies": [
     "badge",
     "button",
+    "Jbmanllr/systheme/sheet-surface",
     "Jbmanllr/systheme/systheme-hover-card",
     "Jbmanllr/systheme/adaptive-handle",
     "Jbmanllr/systheme/use-input-capability",
