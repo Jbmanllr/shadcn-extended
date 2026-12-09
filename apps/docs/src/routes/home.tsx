@@ -26,12 +26,12 @@ import { buildPageMeta } from "../lib/seo"
 import { normalizePackageManager } from "../lib/style-preference"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [
-  "systheme-dialog",
+  "adaptive-dialog",
   "navbar",
   "hybrid-tooltip",
-  "systheme-time-picker",
-  "systheme-faceted-filter",
-  "systheme-command-dialog",
+  "adaptive-time-picker",
+  "adaptive-faceted-filter",
+  "adaptive-command-dialog",
 ]
 
 const ARCHITECTURE_PILLARS: ReadonlyArray<{
@@ -73,7 +73,7 @@ export default function HomePage() {
   } = useCopyFeedback()
   const { bookmarkSet, toggle: toggleBookmark } = useBookmarks()
 
-  const installCommand = formatRegistryAddCommand("systheme-dialog", activePm)
+  const installCommand = formatRegistryAddCommand("adaptive-dialog", activePm)
 
   const curatedComponents = useMemo(
     () =>

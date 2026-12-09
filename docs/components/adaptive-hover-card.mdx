@@ -1,31 +1,31 @@
 ---
-title: Systheme Hover Card
+title: Adaptive Hover Card
 description: 2-axis Breakpoint and Input Capability hover card adapting across HoverCard, Popover, Drawer, and Sheet with link-safe touch defaults.
-component: systheme-hover-card
+component: adaptive-hover-card
 related:
   - hybrid-tooltip
-  - systheme-popover
-  - systheme-dialog
+  - adaptive-popover
+  - adaptive-dialog
 ---
 
-<ComponentPreview name="systheme-hover-card-demo" />
+<ComponentPreview name="adaptive-hover-card-demo" />
 
 ## When to use
 
 ### Use when
 
 - You want rich entity previews on hover/focus with fine pointers that automatically adapt into a **Popover** on coarse touch screens and into a **Drawer** or **Sheet** on narrow **Breakpoints**.
-- You need `<a href>` link previews (`SysthemeLinkHoverCard`) that navigate directly on coarse touch taps by default with zero double-tap trap, or opt into touch previews with a reachable link inside content.
+- You need `<a href>` link previews (`AdaptiveLinkHoverCard`) that navigate directly on coarse touch taps by default with zero double-tap trap, or opt into touch previews with a reachable link inside content.
 - You want to share one detached `createAdaptiveOverlayHandle<Payload>()` across multiple hover targets or triggers.
 
 ### Avoid when
 
 - You only need a short text infotip or button hint—use `HybridTooltip` instead.
-- The overlay is strictly click-triggered rather than hover-previewed—use `SysthemePopover`.
+- The overlay is strictly click-triggered rather than hover-previewed—use `AdaptivePopover`.
 
 ## Installation
 
-<InstallTabs name="systheme-hover-card" />
+<InstallTabs name="adaptive-hover-card" />
 
 ### Prerequisites & Peer Setup
 
@@ -55,63 +55,63 @@ body {
 
 Runnable demo:
 
-<InstallTabs name="systheme-hover-card-demo" />
+<InstallTabs name="adaptive-hover-card-demo" />
 
 ## Usage
 
 ```tsx
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeHoverCard,
-  SysthemeHoverCardBody,
-  SysthemeHoverCardClose,
-  SysthemeHoverCardContent,
-  SysthemeHoverCardDescription,
-  SysthemeHoverCardFooter,
-  SysthemeHoverCardHeader,
-  SysthemeHoverCardTitle,
-  SysthemeHoverCardTrigger,
-  SysthemeLinkHoverCard,
-} from "@/components/ui/systheme-hover-card"
+  AdaptiveHoverCard,
+  AdaptiveHoverCardBody,
+  AdaptiveHoverCardClose,
+  AdaptiveHoverCardContent,
+  AdaptiveHoverCardDescription,
+  AdaptiveHoverCardFooter,
+  AdaptiveHoverCardHeader,
+  AdaptiveHoverCardTitle,
+  AdaptiveHoverCardTrigger,
+  AdaptiveLinkHoverCard,
+} from "@/components/ui/adaptive-hover-card"
 
 export function Example() {
   return (
     <>
       {/* Non-link entity card: HoverCard on fine md+, Popover on coarse md+, Drawer < md */}
-      <SysthemeHoverCard>
-        <SysthemeHoverCardTrigger render={<Button variant="outline" />}>
+      <AdaptiveHoverCard>
+        <AdaptiveHoverCardTrigger render={<Button variant="outline" />}>
           @ada_lovelace
-        </SysthemeHoverCardTrigger>
-        <SysthemeHoverCardContent>
-          <SysthemeHoverCardHeader>
-            <SysthemeHoverCardTitle>Ada Lovelace</SysthemeHoverCardTitle>
-            <SysthemeHoverCardDescription>
+        </AdaptiveHoverCardTrigger>
+        <AdaptiveHoverCardContent>
+          <AdaptiveHoverCardHeader>
+            <AdaptiveHoverCardTitle>Ada Lovelace</AdaptiveHoverCardTitle>
+            <AdaptiveHoverCardDescription>
               Analytical Engine researcher
-            </SysthemeHoverCardDescription>
-          </SysthemeHoverCardHeader>
-          <SysthemeHoverCardBody>
+            </AdaptiveHoverCardDescription>
+          </AdaptiveHoverCardHeader>
+          <AdaptiveHoverCardBody>
             Maintains core mathematical algorithms.
-          </SysthemeHoverCardBody>
-          <SysthemeHoverCardFooter>
-            <SysthemeHoverCardClose render={<Button variant="outline" />}>
+          </AdaptiveHoverCardBody>
+          <AdaptiveHoverCardFooter>
+            <AdaptiveHoverCardClose render={<Button variant="outline" />}>
               Close
-            </SysthemeHoverCardClose>
-          </SysthemeHoverCardFooter>
-        </SysthemeHoverCardContent>
-      </SysthemeHoverCard>
+            </AdaptiveHoverCardClose>
+          </AdaptiveHoverCardFooter>
+        </AdaptiveHoverCardContent>
+      </AdaptiveHoverCard>
 
       {/* Link preview: HoverCard on fine pointers, direct native link navigation on coarse touch */}
-      <SysthemeLinkHoverCard>
-        <SysthemeHoverCardTrigger href="https://base-ui.com">
+      <AdaptiveLinkHoverCard>
+        <AdaptiveHoverCardTrigger href="https://base-ui.com">
           Base UI Docs
-        </SysthemeHoverCardTrigger>
-        <SysthemeHoverCardContent>
-          <SysthemeHoverCardTitle>Base UI</SysthemeHoverCardTitle>
-          <SysthemeHoverCardBody>
+        </AdaptiveHoverCardTrigger>
+        <AdaptiveHoverCardContent>
+          <AdaptiveHoverCardTitle>Base UI</AdaptiveHoverCardTitle>
+          <AdaptiveHoverCardBody>
             Unstyled accessible React primitives.
-          </SysthemeHoverCardBody>
-        </SysthemeHoverCardContent>
-      </SysthemeLinkHoverCard>
+          </AdaptiveHoverCardBody>
+        </AdaptiveHoverCardContent>
+      </AdaptiveLinkHoverCard>
     </>
   )
 }
@@ -120,55 +120,55 @@ export function Example() {
 ## Composition
 
 ```text
-SysthemeHoverCard / SysthemeLinkHoverCard
-├── SysthemeHoverCardTrigger (button entity trigger or <a href> link trigger)
-└── SysthemeHoverCardContent
-    ├── SysthemeHoverCardHeader
-    │   ├── SysthemeHoverCardTitle
-    │   └── SysthemeHoverCardDescription
-    ├── SysthemeHoverCardBody
-    └── SysthemeHoverCardFooter
-        └── SysthemeHoverCardClose
+AdaptiveHoverCard / AdaptiveLinkHoverCard
+├── AdaptiveHoverCardTrigger (button entity trigger or <a href> link trigger)
+└── AdaptiveHoverCardContent
+    ├── AdaptiveHoverCardHeader
+    │   ├── AdaptiveHoverCardTitle
+    │   └── AdaptiveHoverCardDescription
+    ├── AdaptiveHoverCardBody
+    └── AdaptiveHoverCardFooter
+        └── AdaptiveHoverCardClose
 ```
 
 ## Examples
 
 ### Opted-In Touch Link Preview
 
-Opt `SysthemeLinkHoverCard` into coarse touch previews with `responsive="md"` and `coarseSurface="popover"`, keeping a reachable `<a href>` inside `SysthemeHoverCardContent` while preserving `Cmd`/`Ctrl`/middle-click native navigation on the trigger.
+Opt `AdaptiveLinkHoverCard` into coarse touch previews with `responsive="md"` and `coarseSurface="popover"`, keeping a reachable `<a href>` inside `AdaptiveHoverCardContent` while preserving `Cmd`/`Ctrl`/middle-click native navigation on the trigger.
 
 ```tsx
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeHoverCardBody,
-  SysthemeHoverCardClose,
-  SysthemeHoverCardContent,
-  SysthemeHoverCardDescription,
-  SysthemeHoverCardFooter,
-  SysthemeHoverCardHeader,
-  SysthemeHoverCardTitle,
-  SysthemeHoverCardTrigger,
-  SysthemeLinkHoverCard,
-} from "@/components/ui/systheme-hover-card"
+  AdaptiveHoverCardBody,
+  AdaptiveHoverCardClose,
+  AdaptiveHoverCardContent,
+  AdaptiveHoverCardDescription,
+  AdaptiveHoverCardFooter,
+  AdaptiveHoverCardHeader,
+  AdaptiveHoverCardTitle,
+  AdaptiveHoverCardTrigger,
+  AdaptiveLinkHoverCard,
+} from "@/components/ui/adaptive-hover-card"
 
 export function TouchOptInLinkPreview() {
   return (
-    <SysthemeLinkHoverCard responsive="md" coarseSurface="popover">
-      <SysthemeHoverCardTrigger
+    <AdaptiveLinkHoverCard responsive="md" coarseSurface="popover">
+      <AdaptiveHoverCardTrigger
         href="https://ui.shadcn.com"
         target="_blank"
         rel="noreferrer"
       >
         shadcn/ui Docs
-      </SysthemeHoverCardTrigger>
-      <SysthemeHoverCardContent side="top">
-        <SysthemeHoverCardHeader>
-          <SysthemeHoverCardTitle>shadcn/ui</SysthemeHoverCardTitle>
-          <SysthemeHoverCardDescription>
+      </AdaptiveHoverCardTrigger>
+      <AdaptiveHoverCardContent side="top">
+        <AdaptiveHoverCardHeader>
+          <AdaptiveHoverCardTitle>shadcn/ui</AdaptiveHoverCardTitle>
+          <AdaptiveHoverCardDescription>
             Open-source component distribution system
-          </SysthemeHoverCardDescription>
-        </SysthemeHoverCardHeader>
-        <SysthemeHoverCardBody>
+          </AdaptiveHoverCardDescription>
+        </AdaptiveHoverCardHeader>
+        <AdaptiveHoverCardBody>
           <div className="flex flex-col gap-2">
             <p className="text-sm text-muted-foreground">
               Plain taps open this card; Cmd/Ctrl-click opens a new tab.
@@ -182,14 +182,14 @@ export function TouchOptInLinkPreview() {
               Open ui.shadcn.com
             </a>
           </div>
-        </SysthemeHoverCardBody>
-        <SysthemeHoverCardFooter>
-          <SysthemeHoverCardClose render={<Button variant="outline" />}>
+        </AdaptiveHoverCardBody>
+        <AdaptiveHoverCardFooter>
+          <AdaptiveHoverCardClose render={<Button variant="outline" />}>
             Close
-          </SysthemeHoverCardClose>
-        </SysthemeHoverCardFooter>
-      </SysthemeHoverCardContent>
-    </SysthemeLinkHoverCard>
+          </AdaptiveHoverCardClose>
+        </AdaptiveHoverCardFooter>
+      </AdaptiveHoverCardContent>
+    </AdaptiveLinkHoverCard>
   )
 }
 ```
@@ -205,16 +205,17 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeHoverCard,
-  SysthemeHoverCardBody,
-  SysthemeHoverCardClose,
-  SysthemeHoverCardContent,
-  SysthemeHoverCardDescription,
-  SysthemeHoverCardFooter,
-  SysthemeHoverCardHeader,
-  SysthemeHoverCardTitle,
-  SysthemeHoverCardTrigger,
-} from "@/components/ui/systheme-hover-card"
+  AdaptiveHoverCard,
+  AdaptiveHoverCardBody,
+  AdaptiveHoverCardClose,
+  AdaptiveHoverCardContent,
+  AdaptiveHoverCardDescription,
+  AdaptiveHoverCardFooter,
+  AdaptiveHoverCardHeader,
+  AdaptiveHoverCardTitle,
+  AdaptiveHoverCardTrigger,
+} from "@/components/ui/adaptive-hover-card"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 interface TeamMemberPayload {
@@ -245,7 +246,7 @@ export function DetachedHoverCardHandle() {
     <>
       <div className="flex flex-wrap items-center gap-2">
         {TEAM_MEMBERS.map((member) => (
-          <SysthemeHoverCardTrigger
+          <AdaptiveHoverCardTrigger
             key={member.handle}
             handle={teamHandle}
             id={`hover-member-${member.handle.slice(1)}`}
@@ -253,40 +254,41 @@ export function DetachedHoverCardHandle() {
             render={<Button variant="outline" size="sm" />}
           >
             {member.handle}
-          </SysthemeHoverCardTrigger>
+          </AdaptiveHoverCardTrigger>
         ))}
       </div>
 
-      <SysthemeHoverCard
+      <AdaptiveHoverCard
         handle={teamHandle}
         responsive={{ base: "drawer", sm: "sheet", md: "hover-card" }}
+        sheetSurface={sheetSurface}
         coarseSurface="popover"
         modal={{ popover: true, drawer: true, sheet: true }}
       >
         {({ payload }) => (
-          <SysthemeHoverCardContent
+          <AdaptiveHoverCardContent
             side="top"
             showCloseButton={{ drawer: false, sheet: true }}
           >
-            <SysthemeHoverCardHeader>
-              <SysthemeHoverCardTitle>
+            <AdaptiveHoverCardHeader>
+              <AdaptiveHoverCardTitle>
                 {payload?.name ?? "Team member"}
-              </SysthemeHoverCardTitle>
-              <SysthemeHoverCardDescription>
+              </AdaptiveHoverCardTitle>
+              <AdaptiveHoverCardDescription>
                 {payload?.role ?? "Detached handle preview"}
-              </SysthemeHoverCardDescription>
-            </SysthemeHoverCardHeader>
-            <SysthemeHoverCardBody>
+              </AdaptiveHoverCardDescription>
+            </AdaptiveHoverCardHeader>
+            <AdaptiveHoverCardBody>
               Shared detached handle across all four Surfaces.
-            </SysthemeHoverCardBody>
-            <SysthemeHoverCardFooter>
-              <SysthemeHoverCardClose render={<Button variant="outline" />}>
+            </AdaptiveHoverCardBody>
+            <AdaptiveHoverCardFooter>
+              <AdaptiveHoverCardClose render={<Button variant="outline" />}>
                 Close
-              </SysthemeHoverCardClose>
-            </SysthemeHoverCardFooter>
-          </SysthemeHoverCardContent>
+              </AdaptiveHoverCardClose>
+            </AdaptiveHoverCardFooter>
+          </AdaptiveHoverCardContent>
         )}
-      </SysthemeHoverCard>
+      </AdaptiveHoverCard>
     </>
   )
 }
@@ -296,7 +298,7 @@ export function DetachedHoverCardHandle() {
 
 ### 2-Axis Resolution: Breakpoint × Input Capability
 
-`SysthemeHoverCard` and `SysthemeLinkHoverCard` resolve their active **Surface** in two stages (ADR-0003):
+`AdaptiveHoverCard` and `AdaptiveLinkHoverCard` resolve their active **Surface** in two stages (ADR-0003):
 
 1. **Stage 1 (Breakpoint Resolution Cascade)**: resolves `responsive` over `"hover-card" | "drawer" | "sheet"`. If Stage 1 resolves to **Drawer** or **Sheet**, that viewport **Surface** wins regardless of **Input Capability**.
 2. **Stage 2 (Input Capability refinement when Stage 1 is `"hover-card"`)**:
@@ -305,56 +307,64 @@ export function DetachedHoverCardHandle() {
 
 Defaults by explicit root:
 
-- **`SysthemeHoverCard`** (non-link entity cards): defaults `responsive="md"` and `coarseSurface="popover"`, rendering a `<button type="button">` trigger when no custom `render` is provided.
-- **`SysthemeLinkHoverCard`** (`<a href>` link previews): defaults `responsive="base"` and `coarseSurface="hover-card"` (zero `MediaQueryStore` listeners by default) so coarse touch taps follow `<a href>` directly with zero double-tap trap. When opted into an adapted **Surface** (e.g. `responsive="md" coarseSurface="popover"`), plain taps open the preview while modifier clicks (`Cmd`/`Ctrl`/middle-click) still open the link natively; always include a reachable `<a href>` inside `SysthemeHoverCardContent`.
+- **`AdaptiveHoverCard`** (non-link entity cards): defaults `responsive="md"` and `coarseSurface="popover"`, rendering a `<button type="button">` trigger when no custom `render` is provided.
+- **`AdaptiveLinkHoverCard`** (`<a href>` link previews): defaults `responsive="base"` and `coarseSurface="hover-card"` (zero `MediaQueryStore` listeners by default) so coarse touch taps follow `<a href>` directly with zero double-tap trap. When opted into an adapted **Surface** (e.g. `responsive="md" coarseSurface="popover"`), plain taps open the preview while modifier clicks (`Cmd`/`Ctrl`/middle-click) still open the link natively; always include a reachable `<a href>` inside `AdaptiveHoverCardContent`.
 
 ### Single 4-Surface Controller & Host Primitive Boundaries
 
-- **Single 4-Surface controller**: `SysthemeHoverCard` and `SysthemeLinkHoverCard` own a single `useResponsiveOverlayController` directly over host `HoverCard`, `Popover` (with `Popover.Close` modal trap support and `w-64` width), `Drawer` (`ResponsiveDrawerContentShell` + `VirtualKeyboardProvider`), and `Sheet` (`ResponsiveSheetContentShell` wrapping unmodified host `SheetContent` + CSS `:has(~)` non-modal backdrop hiding per ADR-0015), with per-**Surface** `modal` defaults (`{ "hover-card": false, popover: false, drawer: true, sheet: true }`) and zero controller contention across live **Surface** swaps.
+- **Single 4-Surface controller**: `AdaptiveHoverCard` and `AdaptiveLinkHoverCard` own a single `useResponsiveOverlayController` directly over host `HoverCard`, `Popover` (with `Popover.Close` modal trap support and `w-64` width), `Drawer` (`ResponsiveDrawerContentShell` + `VirtualKeyboardProvider`), and `Sheet` (`ResponsiveSheetContentShell` wrapping unmodified host `SheetContent` + CSS `:has(~)` non-modal backdrop hiding per ADR-0015), with per-**Surface** `modal` defaults (`{ "hover-card": false, popover: false, drawer: true, sheet: true }`) and zero controller contention across live **Surface** swaps.
 - **No cross-Surface Edge Direction bleed**: **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach strictly to `"drawer-<edge>"` and `"sheet-<edge>"` literals.
 - **Detached handles**: supports `createAdaptiveOverlayHandle<Payload>()` with anchored anchor-id resolution across all four **Surfaces**.
 - **Unmodified host wrapping & omitted parts**: wraps `@/components/ui/hover-card`, `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched. `Portal`, `Overlay`, and `Arrow` are intentionally omitted because stock host `*Content` wrappers own their internal portal and backdrop.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
 
+### Opt-In `sheetSurface` (`0 B` Sheet Default)
+
+By default, the component bundles only its **Native Surface** and **Drawer** (`0 B` stock `Sheet` and `0 B` `sheet-surface`). Passing `sheetSurface={sheetSurface}` opts into 3-way **Sheet** adaptation.
+
+- **Compile-time narrowing:** Omitting `sheetSurface` keeps `0 B` stock `Sheet` in your bundle and causes TypeScript to reject `"sheet"` / `"sheet-*"` values in `responsive` (or `coarseSurface`) as well as `sheetProps`.
+- **3-way opt-in:** Install `sheet-surface` (`pnpm dlx shadcn@latest add @systheme/sheet-surface`) and pass `sheetSurface={sheetSurface}` from `@/components/ui/sheet-surface` on the root component to unlock `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` without `sheetSurface`, the component emits a single deduplicated dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+
 ## API Reference
 
-### `SysthemeHoverCard` & `SysthemeLinkHoverCard`
+### `AdaptiveHoverCard` & `AdaptiveLinkHoverCard`
 
-Entity card root (`responsive="md"`, `coarseSurface="popover"` defaults) and link preview root (`responsive="base"`, `coarseSurface="hover-card"` defaults), sharing the `SysthemeHoverCardProps` contract.
-
-<auto-type-table
-  path="registry/shadcn/ui/overlays/systheme-hover-card.tsx"
-  name="SysthemeHoverCardProps"
-/>
-
-### `SysthemeHoverCardTrigger`
-
-Accepts anchor attributes (`href`, `target`, `rel`, `download`, `hrefLang`, `ping`, `referrerPolicy`) on `SysthemeLinkHoverCard` (merged for both element and function `render` props across `"popover"`, **Drawer**, and **Sheet**), `delay`, `closeDelay`, `render`, `nativeButton`, and detached `handle` / `id` / `payload`.
+Entity card root (`responsive="md"`, `coarseSurface="popover"` defaults) and link preview root (`responsive="base"`, `coarseSurface="hover-card"` defaults), sharing the `AdaptiveHoverCardProps` contract.
 
 <auto-type-table
-  path="registry/shadcn/ui/overlays/systheme-hover-card.tsx"
-  name="SysthemeHoverCardTriggerProps"
+  path="registry/shadcn/ui/overlays/adaptive-hover-card.tsx"
+  name="AdaptiveHoverCardProps"
 />
 
-### `SysthemeHoverCardContent`
+### `AdaptiveHoverCardTrigger`
+
+Accepts anchor attributes (`href`, `target`, `rel`, `download`, `hrefLang`, `ping`, `referrerPolicy`) on `AdaptiveLinkHoverCard` (merged for both element and function `render` props across `"popover"`, **Drawer**, and **Sheet**), `delay`, `closeDelay`, `render`, `nativeButton`, and detached `handle` / `id` / `payload`.
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/adaptive-hover-card.tsx"
+  name="AdaptiveHoverCardTriggerProps"
+/>
+
+### `AdaptiveHoverCardContent`
 
 Accepts `align`, `alignOffset`, `side`, `sideOffset` (applied on floating **Surfaces** `"hover-card"` and `"popover"`), `showCloseButton?: ResponsiveShowCloseButton<"drawer" | "sheet">` (defaults to `true` on `"sheet"` and `false` on `"drawer"`, with opt-in **Drawer** `>= 44×44px` close hit area and logical inline-end RTL alignment), `closeIcon`, and `innerClassName`.
 
 <auto-type-table
-  path="registry/shadcn/ui/overlays/systheme-hover-card.tsx"
-  name="SysthemeHoverCardContentProps"
+  path="registry/shadcn/ui/overlays/adaptive-hover-card.tsx"
+  name="AdaptiveHoverCardContentProps"
 />
 
 ### Structural Slots
 
 | Part                           | Role            | Props Base                           | Notes                                                                  |
 | ------------------------------ | --------------- | ------------------------------------ | ---------------------------------------------------------------------- |
-| `SysthemeHoverCardHeader`      | Header region   | `ComponentProps<"div">`              | Adapts alignment across all 4 **Surfaces**.                            |
-| `SysthemeHoverCardTitle`       | Card heading    | `PopoverPrimitive.Title.Props`       | Wired to `aria-labelledby` across adapted **Surfaces**.                |
-| `SysthemeHoverCardDescription` | Card summary    | `PopoverPrimitive.Description.Props` | Wired to `aria-describedby` across adapted **Surfaces**.               |
-| `SysthemeHoverCardBody`        | Scrollable body | `ComponentProps<"div">`              | Normalized padding and scroll across all 4 **Surfaces**.               |
-| `SysthemeHoverCardFooter`      | Action bar      | `ComponentProps<"div">`              | Renders footer actions across all 4 **Surfaces**.                      |
-| `SysthemeHoverCardClose`       | Dismiss control | `PopoverPrimitive.Close.Props`       | Closes adapted `"popover"`, `"drawer"`, `"sheet"`, and `"hover-card"`. |
+| `AdaptiveHoverCardHeader`      | Header region   | `ComponentProps<"div">`              | Adapts alignment across all 4 **Surfaces**.                            |
+| `AdaptiveHoverCardTitle`       | Card heading    | `PopoverPrimitive.Title.Props`       | Wired to `aria-labelledby` across adapted **Surfaces**.                |
+| `AdaptiveHoverCardDescription` | Card summary    | `PopoverPrimitive.Description.Props` | Wired to `aria-describedby` across adapted **Surfaces**.               |
+| `AdaptiveHoverCardBody`        | Scrollable body | `ComponentProps<"div">`              | Normalized padding and scroll across all 4 **Surfaces**.               |
+| `AdaptiveHoverCardFooter`      | Action bar      | `ComponentProps<"div">`              | Renders footer actions across all 4 **Surfaces**.                      |
+| `AdaptiveHoverCardClose`       | Dismiss control | `PopoverPrimitive.Close.Props`       | Closes adapted `"popover"`, `"drawer"`, `"sheet"`, and `"hover-card"`. |
 
 ## Data Attributes
 
@@ -365,19 +375,19 @@ Accepts `align`, `alignOffset`, `side`, `sideOffset` (applied on floating **Surf
 | `data-disabled` / `data-trigger-disabled` | Trigger                                                           | `""`                                                                                                                                                                          | Stamped when the trigger is disabled on `"popover"`, `"drawer"`, or `"sheet"`.         |
 | `data-non-modal`                          | Content (**Sheet**)                                               | `""`                                                                                                                                                                          | Stamped when `modal !== true` on **Sheet** so manifest CSS hides stock `SheetOverlay`. |
 | `data-has-close`                          | Header (**Drawer**, **Sheet**)                                    | `""`                                                                                                                                                                          | Stamped when a corner close button is active.                                          |
-| `data-slot`                               | Structural parts, inner shell                                     | `"systheme-hover-card-header"`, `"systheme-hover-card-body"`, `"systheme-hover-card-footer"`, `"systheme-hover-card-close"`, `"systheme-hover-card-inner"`, `"popover-close"` | Structural slot markers paired with host `data-slot` tokens.                           |
+| `data-slot`                               | Structural parts, inner shell                                     | `"adaptive-hover-card-header"`, `"adaptive-hover-card-body"`, `"adaptive-hover-card-footer"`, `"adaptive-hover-card-close"`, `"adaptive-hover-card-inner"`, `"popover-close"` | Structural slot markers paired with host `data-slot` tokens.                           |
 
 ## Keyboard Interactions
 
 | Key               | Interaction                                                                                                                                  |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Tab`             | Focuses `SysthemeHoverCardTrigger` (opening on `"hover-card"` focus) or moves through controls inside an open popup.                         |
-| `Enter` / `Space` | Activates the trigger on adapted **Surfaces** (`"popover"`, `"drawer"`, `"sheet"`), or follows `<a href>` on native `SysthemeLinkHoverCard`. |
+| `Tab`             | Focuses `AdaptiveHoverCardTrigger` (opening on `"hover-card"` focus) or moves through controls inside an open popup.                         |
+| `Enter` / `Space` | Activates the trigger on adapted **Surfaces** (`"popover"`, `"drawer"`, `"sheet"`), or follows `<a href>` on native `AdaptiveLinkHoverCard`. |
 | `Escape`          | Dismisses the open **HoverCard**, **Popover**, **Drawer**, or **Sheet**.                                                                     |
 
 ## Accessibility, Motion & RTL
 
-- **Double-tap trap prevention**: `SysthemeLinkHoverCard` defaults to `responsive="base"` and `coarseSurface="hover-card"` so touch users navigate `<a href>` on the first tap. When opted into adapted touch previews, dev checks verify a reachable `<a href>` or `[role="link"]` exists inside content and modal popovers include `SysthemeHoverCardClose`.
+- **Double-tap trap prevention**: `AdaptiveLinkHoverCard` defaults to `responsive="base"` and `coarseSurface="hover-card"` so touch users navigate `<a href>` on the first tap. When opted into adapted touch previews, dev checks verify a reachable `<a href>` or `[role="link"]` exists inside content and modal popovers include `AdaptiveHoverCardClose`.
 - **Keyboard & touch parity**: adapted **Drawer** renders inside `<Drawer.VirtualKeyboardProvider>` with CSS-gated safe-area clearance, and opt-in **Drawer** close controls expose `>= 44×44px` hit areas.
 - **Motion & RTL**: honors `prefers-reduced-motion` across floating and edge-anchored **Surfaces** and aligns close controls to logical inline-end under `dir="rtl"`.
 

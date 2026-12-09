@@ -25,21 +25,21 @@ import {
 } from "react"
 import { useInRouterContext, useNavigate } from "react-router"
 
+import {
+  AdaptiveCommandDialog,
+  AdaptiveCommandDialogContent,
+} from "@/components/ui/adaptive-command-dialog"
+import {
+  CommandPanelEmpty,
+  CommandPanelFooter,
+  CommandPanelGroup,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+  CommandPanelSeparator,
+} from "@/components/ui/command-panel"
 import { Kbd } from "@/components/ui/kbd"
 import { sheetSurface } from "@/components/ui/sheet-surface"
-import {
-  SysthemeCommandEmpty,
-  SysthemeCommandFooter,
-  SysthemeCommandGroup,
-  SysthemeCommandInput,
-  SysthemeCommandItem,
-  SysthemeCommandList,
-  SysthemeCommandSeparator,
-} from "@/components/ui/systheme-command"
-import {
-  SysthemeCommandDialog,
-  SysthemeCommandDialogContent,
-} from "@/components/ui/systheme-command-dialog"
 
 import {
   CATALOG_COMPONENTS,
@@ -127,12 +127,12 @@ export const FAMILY_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] =
   }))
 
 const FEATURED_COMPONENT_SLUGS: readonly string[] = [
-  "systheme-dialog",
+  "adaptive-dialog",
   "navbar",
   "hybrid-tooltip",
-  "systheme-time-picker",
-  "systheme-faceted-filter",
-  "systheme-command-dialog",
+  "adaptive-time-picker",
+  "adaptive-faceted-filter",
+  "adaptive-command-dialog",
 ]
 
 export interface StaticSearchRecordLike {
@@ -347,43 +347,79 @@ export function filterCatalogQuickMatches(
   }
   const normalized = queryTokens.join(" ")
 
-  const exactOrPrefix: UnifiedCatalogItem[] = []
+  const exactMatches: UnifiedCatalogItem[] = []
+  const prefixMatches: UnifiedCatalogItem[] = []
   const titleOrNameSubstring: UnifiedCatalogItem[] = []
-  const metadataMatches: UnifiedCatalogItem[] = []
+  const metadataMatches: Array<{
+    readonly item: UnifiedCatalogItem
+    readonly nameTokenHits: number
+    readonly titleLength: number
+  }> = []
 
   for (const component of components) {
     const lowerName = component.name.toLowerCase()
+    const spacedName = lowerName.replace(/-/g, " ")
     const lowerTitle = component.title.toLowerCase()
 
     if (
       lowerName === normalized ||
-      lowerTitle === normalized ||
+      spacedName === normalized ||
+      lowerTitle === normalized
+    ) {
+      exactMatches.push(component)
+      continue
+    }
+
+    if (
       lowerName.startsWith(normalized) ||
+      spacedName.startsWith(normalized) ||
       lowerTitle.startsWith(normalized)
     ) {
-      exactOrPrefix.push(component)
+      prefixMatches.push(component)
       continue
     }
 
     if (
       lowerName.includes(normalized) ||
+      spacedName.includes(normalized) ||
       lowerTitle.includes(normalized) ||
       (queryTokens.length > 1 &&
-        matchesSearchTokens(`${lowerName} ${lowerTitle}`, queryTokens))
+        matchesSearchTokens(
+          `${lowerName} ${spacedName} ${lowerTitle}`,
+          queryTokens,
+        ))
     ) {
       titleOrNameSubstring.push(component)
       continue
     }
 
     if (matchesSearchTokens(buildCatalogSearchText(component), queryTokens)) {
-      metadataMatches.push(component)
+      const nameAndTitle = `${lowerName} ${spacedName} ${lowerTitle}`
+      let nameTokenHits = 0
+      for (const token of queryTokens) {
+        if (nameAndTitle.includes(token)) {
+          nameTokenHits += 1
+        }
+      }
+      metadataMatches.push({
+        item: component,
+        nameTokenHits,
+        titleLength: lowerTitle.length,
+      })
     }
   }
 
-  return [...exactOrPrefix, ...titleOrNameSubstring, ...metadataMatches].slice(
-    0,
-    limit,
+  metadataMatches.sort(
+    (a, b) =>
+      b.nameTokenHits - a.nameTokenHits || a.titleLength - b.titleLength,
   )
+
+  return [
+    ...exactMatches,
+    ...prefixMatches,
+    ...titleOrNameSubstring,
+    ...metadataMatches.map((entry) => entry.item),
+  ].slice(0, limit)
 }
 
 interface SiteSearchContextValue {
@@ -552,7 +588,7 @@ export function SiteSearchDialog({
   return (
     <>
       {inRouter ? <RouterNavigationBridge navigateRef={navigateRef} /> : null}
-      <SysthemeCommandDialog
+      <AdaptiveCommandDialog
         shortcut="mod+k"
         open={open}
         onOpenChange={onOpenChange}
@@ -565,20 +601,20 @@ export function SiteSearchDialog({
         title="Search documentation and components"
         description={SITE_SEARCH_DESCRIPTION}
       >
-        <SysthemeCommandDialogContent
+        <AdaptiveCommandDialogContent
           data-site-search-dialog=""
           showCloseButton={false}
           className="animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
         >
-          <SysthemeCommandInput placeholder="Search docs, families, components, props…" />
-          <SysthemeCommandList aria-label="Site search results">
+          <CommandPanelInput placeholder="Search docs, families, components, props…" />
+          <CommandPanelList aria-label="Site search results">
             {!hasQuery ? (
               <>
-                <SysthemeCommandGroup heading="Destinations">
+                <CommandPanelGroup heading="Destinations">
                   {destinationItems.map((dest) => {
                     const Icon = getDestinationIcon(dest.kind)
                     return (
-                      <SysthemeCommandItem
+                      <CommandPanelItem
                         key={dest.id}
                         value={dest.url}
                         onSelect={() => navigateTo(dest.url)}
@@ -592,14 +628,14 @@ export function SiteSearchDialog({
                             {dest.subtitle}
                           </span>
                         </span>
-                      </SysthemeCommandItem>
+                      </CommandPanelItem>
                     )
                   })}
-                </SysthemeCommandGroup>
-                <SysthemeCommandSeparator />
-                <SysthemeCommandGroup heading="Families">
+                </CommandPanelGroup>
+                <CommandPanelSeparator />
+                <CommandPanelGroup heading="Families">
                   {FAMILY_SEARCH_DESTINATIONS.map((family) => (
-                    <SysthemeCommandItem
+                    <CommandPanelItem
                       key={family.id}
                       value={family.url}
                       onSelect={() => navigateTo(family.url)}
@@ -613,13 +649,13 @@ export function SiteSearchDialog({
                           {family.subtitle}
                         </span>
                       </span>
-                    </SysthemeCommandItem>
+                    </CommandPanelItem>
                   ))}
-                </SysthemeCommandGroup>
-                <SysthemeCommandSeparator />
-                <SysthemeCommandGroup heading="Featured Components">
+                </CommandPanelGroup>
+                <CommandPanelSeparator />
+                <CommandPanelGroup heading="Featured Components">
                   {featuredComponents.map((component) => (
-                    <SysthemeCommandItem
+                    <CommandPanelItem
                       key={component.name}
                       value={`/docs/components/${component.name}`}
                       onSelect={() =>
@@ -635,9 +671,9 @@ export function SiteSearchDialog({
                           {component.primaryCategory} · {component.adaptation}
                         </span>
                       </span>
-                    </SysthemeCommandItem>
+                    </CommandPanelItem>
                   ))}
-                </SysthemeCommandGroup>
+                </CommandPanelGroup>
               </>
             ) : (
               <>
@@ -653,9 +689,9 @@ export function SiteSearchDialog({
                 )}
 
                 {docHits.length > 0 && (
-                  <SysthemeCommandGroup heading="Documentation">
+                  <CommandPanelGroup heading="Documentation">
                     {docHits.map((hit) => (
-                      <SysthemeCommandItem
+                      <CommandPanelItem
                         key={`${hit.id}:${hit.url}`}
                         value={hit.url}
                         onSelect={() => navigateTo(hit.url)}
@@ -678,15 +714,15 @@ export function SiteSearchDialog({
                         <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
                           {KIND_LABELS[hit.kind]}
                         </span>
-                      </SysthemeCommandItem>
+                      </CommandPanelItem>
                     ))}
-                  </SysthemeCommandGroup>
+                  </CommandPanelGroup>
                 )}
 
                 {familyHits.length > 0 && (
-                  <SysthemeCommandGroup heading="Families">
+                  <CommandPanelGroup heading="Families">
                     {familyHits.map((family) => (
-                      <SysthemeCommandItem
+                      <CommandPanelItem
                         key={family.id}
                         value={family.url}
                         onSelect={() => navigateTo(family.url)}
@@ -700,13 +736,13 @@ export function SiteSearchDialog({
                             {family.subtitle}
                           </span>
                         </span>
-                      </SysthemeCommandItem>
+                      </CommandPanelItem>
                     ))}
-                  </SysthemeCommandGroup>
+                  </CommandPanelGroup>
                 )}
 
                 {catalogHits.length > 0 && (
-                  <SysthemeCommandGroup heading="Components">
+                  <CommandPanelGroup heading="Components">
                     {catalogHits.map((component) => {
                       const href = getCatalogMatchHref(component)
                       const subtitle =
@@ -714,7 +750,7 @@ export function SiteSearchDialog({
                           ? `${FAMILY_META[component.family].shortLabel} · ${component.entry.adaptation}`
                           : `${FAMILY_META[component.family].shortLabel} · Stock showcase`
                       return (
-                        <SysthemeCommandItem
+                        <CommandPanelItem
                           key={component.name}
                           value={href}
                           onSelect={() => navigateTo(href)}
@@ -731,18 +767,18 @@ export function SiteSearchDialog({
                               {subtitle}
                             </span>
                           </span>
-                        </SysthemeCommandItem>
+                        </CommandPanelItem>
                       )
                     })}
-                  </SysthemeCommandGroup>
+                  </CommandPanelGroup>
                 )}
 
                 {matchingDestinations.length > 0 && (
-                  <SysthemeCommandGroup heading="Pages">
+                  <CommandPanelGroup heading="Pages">
                     {matchingDestinations.map((dest) => {
                       const Icon = getDestinationIcon(dest.kind)
                       return (
-                        <SysthemeCommandItem
+                        <CommandPanelItem
                           key={dest.id}
                           value={dest.url}
                           onSelect={() => navigateTo(dest.url)}
@@ -751,27 +787,27 @@ export function SiteSearchDialog({
                           <span className="truncate font-medium">
                             {dest.title}
                           </span>
-                        </SysthemeCommandItem>
+                        </CommandPanelItem>
                       )
                     })}
-                  </SysthemeCommandGroup>
+                  </CommandPanelGroup>
                 )}
               </>
             )}
-          </SysthemeCommandList>
-          <SysthemeCommandEmpty>
+          </CommandPanelList>
+          <CommandPanelEmpty>
             {hasSearchIndexError
               ? "Full-text documentation search index failed to load."
               : isLoading
                 ? "Searching static index…"
                 : "No documentation or components matched."}
-          </SysthemeCommandEmpty>
-          <SysthemeCommandFooter>
+          </CommandPanelEmpty>
+          <CommandPanelFooter>
             <span>↑↓ Navigate</span>
             <span>↵ Open · Esc Close</span>
-          </SysthemeCommandFooter>
-        </SysthemeCommandDialogContent>
-      </SysthemeCommandDialog>
+          </CommandPanelFooter>
+        </AdaptiveCommandDialogContent>
+      </AdaptiveCommandDialog>
     </>
   )
 }

@@ -63,11 +63,11 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(drawerSurfaceDeps.npmDependencies).toContain("@base-ui/react")
 
     const demoDeps = resolveRegistryItemDependencies(
-      "systheme-dialog-demo",
+      "adaptive-dialog-demo",
       CATALOG_ITEMS,
       CATALOG_COMPONENTS_BY_NAME,
     )
-    expect(demoDeps.internalDependencies).toContain("systheme-dialog")
+    expect(demoDeps.internalDependencies).toContain("adaptive-dialog")
     expect(demoDeps.internalDependencies).toContain("drawer-surface")
     expect(demoDeps.internalDependencies).toContain("sheet-surface")
     expect(demoDeps.hostDependencies).toContain("dialog")
@@ -151,7 +151,7 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(hookResult.markdown).toContain("`media-query-store`")
     expect(hookResult.markdown).toContain("`input-capability-context`")
 
-    const dialogResult = await runInstallTabs("systheme-dialog")
+    const dialogResult = await runInstallTabs("adaptive-dialog")
     expect(dialogResult.markdown).toContain("internal registry items")
     expect(dialogResult.markdown).toContain("`dialog-surface`")
     expect(dialogResult.markdown).toContain("`drawer-surface`")
@@ -234,9 +234,9 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
     expect(
       renderToStaticMarkup(
         createElement(AIHandoffMenu, {
-          title: "Systheme Dialog",
-          pathname: "/docs/components/systheme-dialog",
-          componentSlug: "systheme-dialog",
+          title: "Adaptive Dialog",
+          pathname: "/docs/components/adaptive-dialog",
+          componentSlug: "adaptive-dialog",
         }),
       ),
     ).toContain('data-slot="ai-handoff-control"')
@@ -251,8 +251,8 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
         {
           id: "1",
           type: "page" as const,
-          url: "/docs/components/systheme-dialog",
-          content: "Systheme Dialog",
+          url: "/docs/components/adaptive-dialog",
+          content: "Adaptive Dialog",
         },
       ],
     }
@@ -296,7 +296,7 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
   })
 })
 
-describe("astra:F19 — /families/pickers disables conflicting mod+k on inline SysthemeCommandDialogDemo", () => {
+describe("astra:F19 — /families/pickers disables conflicting mod+k on inline AdaptiveCommandDialogDemo", () => {
   it("passes shortcut: false through ExtendedDemoCanvas on PickersFamilyPage", () => {
     const pickersSrc = fs.readFileSync(
       path.join(docsRoot, "src/families/pages/pickers.tsx"),
@@ -306,7 +306,7 @@ describe("astra:F19 — /families/pickers disables conflicting mod+k on inline S
       path.join(docsRoot, "src/families/family-section.tsx"),
       "utf8",
     )
-    expect(pickersSrc).toContain("systheme-command-dialog")
+    expect(pickersSrc).toContain("adaptive-command-dialog")
     expect(pickersSrc).toContain("shortcut: false")
     expect(sectionSrc).toContain("demoProps")
   })

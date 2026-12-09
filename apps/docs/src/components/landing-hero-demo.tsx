@@ -9,6 +9,17 @@ import {
 } from "lucide-react"
 import { useId, useState, useSyncExternalStore } from "react"
 
+import {
+  AdaptiveDialog,
+  AdaptiveDialogBody,
+  AdaptiveDialogClose,
+  AdaptiveDialogContent,
+  AdaptiveDialogDescription,
+  AdaptiveDialogFooter,
+  AdaptiveDialogHeader,
+  AdaptiveDialogTitle,
+  AdaptiveDialogTrigger,
+} from "@/components/ui/adaptive-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -19,19 +30,8 @@ import {
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
 import { Input } from "@/components/ui/input"
-import { sheetSurface } from "@/components/ui/sheet-surface"
-import {
-  SysthemeDialog,
-  SysthemeDialogBody,
-  SysthemeDialogClose,
-  SysthemeDialogContent,
-  SysthemeDialogDescription,
-  SysthemeDialogFooter,
-  SysthemeDialogHeader,
-  SysthemeDialogTitle,
-  SysthemeDialogTrigger,
-} from "@/components/ui/systheme-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
   useCompiledBreakpointValue,
@@ -325,10 +325,10 @@ export function LandingHeroDemo() {
         </span>
       </div>
 
-      {/* Main split stage: SysthemeDialog + HybridTooltip on left, live telemetry + 5-style switcher on right */}
+      {/* Main split stage: AdaptiveDialog + HybridTooltip on left, live telemetry + 5-style switcher on right */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]">
         <div className="flex flex-col gap-3">
-          {/* 3-way SysthemeDialog card */}
+          {/* 3-way AdaptiveDialog card */}
           <div className="flex flex-col gap-2.5 rounded-xl border border-dashed border-border bg-muted/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -337,7 +337,7 @@ export function LandingHeroDemo() {
                   className="size-3.5 text-muted-foreground"
                 />
                 <span className="text-xs font-semibold text-foreground">
-                  SysthemeDialog
+                  AdaptiveDialog
                 </span>
               </div>
               <span className="font-mono text-[11px] text-muted-foreground">
@@ -354,14 +354,14 @@ export function LandingHeroDemo() {
                 <strong>Native Surface</strong> at <code>lg</code>.
               </p>
 
-              <SysthemeDialog
+              <AdaptiveDialog
                 open={dialogOpen}
                 onOpenChange={handleDialogOpenChange}
                 responsive={THREE_WAY_RESPONSIVE}
                 sheetSurface={sheetSurface}
                 drawerProps={HERO_DRAWER_PROPS}
               >
-                <SysthemeDialogTrigger
+                <AdaptiveDialogTrigger
                   render={
                     <Button
                       variant="default"
@@ -371,16 +371,16 @@ export function LandingHeroDemo() {
                   }
                 >
                   Open {resolvedDialog.surface}
-                </SysthemeDialogTrigger>
-                <SysthemeDialogContent>
-                  <SysthemeDialogHeader>
-                    <SysthemeDialogTitle>Edit Profile</SysthemeDialogTitle>
-                    <SysthemeDialogDescription>
+                </AdaptiveDialogTrigger>
+                <AdaptiveDialogContent>
+                  <AdaptiveDialogHeader>
+                    <AdaptiveDialogTitle>Edit Profile</AdaptiveDialogTitle>
+                    <AdaptiveDialogDescription>
                       Single component tree adapting across base Drawer, sm
                       Sheet, and lg Native Surface dialog.
-                    </SysthemeDialogDescription>
-                  </SysthemeDialogHeader>
-                  <SysthemeDialogBody>
+                    </AdaptiveDialogDescription>
+                  </AdaptiveDialogHeader>
+                  <AdaptiveDialogBody>
                     <form
                       id={formId}
                       onSubmit={(event) => {
@@ -404,20 +404,20 @@ export function LandingHeroDemo() {
                         </Field>
                       </FieldGroup>
                     </form>
-                  </SysthemeDialogBody>
-                  <SysthemeDialogFooter>
-                    <SysthemeDialogClose
+                  </AdaptiveDialogBody>
+                  <AdaptiveDialogFooter>
+                    <AdaptiveDialogClose
                       render={<Button variant="outline" />}
                       onClick={() => setDraftName(committedName)}
                     >
                       Cancel
-                    </SysthemeDialogClose>
+                    </AdaptiveDialogClose>
                     <Button type="submit" form={formId}>
                       Save Changes
                     </Button>
-                  </SysthemeDialogFooter>
-                </SysthemeDialogContent>
-              </SysthemeDialog>
+                  </AdaptiveDialogFooter>
+                </AdaptiveDialogContent>
+              </AdaptiveDialog>
             </div>
           </div>
 

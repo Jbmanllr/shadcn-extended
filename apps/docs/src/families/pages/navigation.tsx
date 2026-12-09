@@ -437,7 +437,7 @@ const SIDEBAR_DEMO_SECTIONS: readonly [
       "Production services, edge routing latency, and design-system builds are operating within nominal bounds.",
     Icon: LayoutDashboardIcon,
     metrics: [
-      { label: "Active primitives", value: "63 stock · 30 extended" },
+      { label: "Active primitives", value: "63 stock · 34 extended" },
       { label: "Visual styles", value: "Nova · Vega · Maia · Lyra · Mira" },
     ],
   },
@@ -745,30 +745,30 @@ export default function NavigationFamilyPage() {
           </div>
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-action-bar" fullWidth>
+        <FamilyShowcaseCard slug="adaptive-action-bar" fullWidth>
           <ExtendedDemoCanvas
-            name="systheme-action-bar"
+            name="adaptive-action-bar"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-breadcrumb" fullWidth>
+        <FamilyShowcaseCard slug="adaptive-breadcrumb" fullWidth>
           <ExtendedDemoCanvas
-            name="systheme-breadcrumb"
+            name="adaptive-breadcrumb"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-inspector" fullWidth>
+        <FamilyShowcaseCard slug="adaptive-inspector" fullWidth>
           <ExtendedDemoCanvas
-            name="systheme-inspector"
+            name="adaptive-inspector"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-navigation-menu" fullWidth>
+        <FamilyShowcaseCard slug="adaptive-navigation-menu" fullWidth>
           <ExtendedDemoCanvas
-            name="systheme-navigation-menu"
+            name="adaptive-navigation-menu"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>

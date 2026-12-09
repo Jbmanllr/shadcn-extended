@@ -45,8 +45,8 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     // 2. Truncated / malformed /r/<item>.json
     const truncatedDir = createValidStaticClientFixture(tempDirs)
     fs.writeFileSync(
-      path.join(truncatedDir, "r", "systheme-dialog.json"),
-      '{"name":"systheme-dialog","files":[',
+      path.join(truncatedDir, "r", "adaptive-dialog.json"),
+      '{"name":"adaptive-dialog","files":[',
     )
     const truncatedRes = auditStaticBuild({
       clientDir: truncatedDir,
@@ -55,15 +55,15 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(truncatedRes.ok).toBe(false)
     expect(
       truncatedRes.errors.some(
-        (e) => e.includes("r/systheme-dialog.json") && /Invalid JSON/i.test(e),
+        (e) => e.includes("r/adaptive-dialog.json") && /Invalid JSON/i.test(e),
       ),
     ).toBe(true)
 
     // 3. Schema-invalid item missing files/type
     const schemaBadDir = createValidStaticClientFixture(tempDirs)
     fs.writeFileSync(
-      path.join(schemaBadDir, "r", "systheme-dialog.json"),
-      JSON.stringify({ name: "systheme-dialog" }),
+      path.join(schemaBadDir, "r", "adaptive-dialog.json"),
+      JSON.stringify({ name: "adaptive-dialog" }),
     )
     const schemaBadRes = auditStaticBuild({
       clientDir: schemaBadDir,
@@ -73,7 +73,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(
       schemaBadRes.errors.some(
         (e) =>
-          e.includes("r/systheme-dialog.json") && /type|files|invalid/i.test(e),
+          e.includes("r/adaptive-dialog.json") && /type|files|invalid/i.test(e),
       ),
     ).toBe(true)
 
@@ -85,7 +85,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       homepage: "https://systheme.dev",
       items: [
         {
-          name: "systheme-dialog",
+          name: "adaptive-dialog",
           type: "registry:ui",
           registryDependencies: [
             "dialog",
@@ -122,7 +122,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       homepage: "https://systheme.dev",
       items: [
         {
-          name: "systheme-dialog",
+          name: "adaptive-dialog",
           type: "registry:ui",
           registryDependencies: ["@custom/missing-dep"],
         },
@@ -131,14 +131,14 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     fs.writeFileSync(path.join(missingNsDir, "registry.json"), nsRegistry)
     fs.writeFileSync(path.join(missingNsDir, "r", "registry.json"), nsRegistry)
     fs.writeFileSync(
-      path.join(missingNsDir, "r", "systheme-dialog.json"),
+      path.join(missingNsDir, "r", "adaptive-dialog.json"),
       JSON.stringify({
-        name: "systheme-dialog",
+        name: "adaptive-dialog",
         type: "registry:ui",
         registryDependencies: ["@custom/missing-dep"],
         files: [
           {
-            path: "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+            path: "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
             type: "registry:ui",
             content: "",
           },
@@ -174,7 +174,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
         "/playgrounds",
       ],
       expectedPreviewRoutes: [
-        "/preview/systheme-dialog-demo",
+        "/preview/adaptive-dialog-demo",
         "/preview/landing-hero",
       ],
     })
@@ -203,7 +203,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     // 3. Empty per-page Markdown companion
     const emptyMdDir = createValidStaticClientFixture(tempDirs)
     fs.writeFileSync(
-      path.join(emptyMdDir, "docs", "components", "systheme-dialog.md"),
+      path.join(emptyMdDir, "docs", "components", "adaptive-dialog.md"),
       "   \n\t\n",
     )
     const emptyMdRes = auditStaticBuild({
@@ -214,7 +214,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(
       emptyMdRes.errors.some(
         (e) =>
-          e.includes("docs/components/systheme-dialog.md") && /Empty/i.test(e),
+          e.includes("docs/components/adaptive-dialog.md") && /Empty/i.test(e),
       ),
     ).toBe(true)
   })

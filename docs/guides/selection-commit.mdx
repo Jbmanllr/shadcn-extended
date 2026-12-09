@@ -3,7 +3,7 @@ title: Selection Commit & Staged Draft
 description: Immediate vs Staged Draft commit lifecycles, dismissPolicy, Clear vs Reset, Partial Selection, and form serialization.
 ---
 
-Tier 2 pickers (`SysthemeSelect`, `SysthemeCombobox`, `SysthemeDatePicker`, `SysthemeDateRangePicker`, `SysthemeTimePicker`, `SysthemeTimeRangePicker`, `SysthemeDateTimePicker`, `SysthemeFacetedFilter`, `SysthemeFilters`, plus constant-**Surface** `TimePicker`, `TimeRangePicker`, and `DateTimePicker`) share a unified **Selection Commit** engine (`useSelectionCommit`) that separates immediate desktop selections from buffered mobile **Staged Draft** editing without `useEffect` sync bugs or boolean prop proliferation.
+Tier 2 pickers (`AdaptiveSelect`, `AdaptiveCombobox`, `AdaptiveDatePicker`, `AdaptiveDateRangePicker`, `AdaptiveTimePicker`, `AdaptiveTimeRangePicker`, `AdaptiveDateTimePicker`, `AdaptiveFacetedFilter`, `AdaptiveFilters`, plus constant-**Surface** `TimePicker`, `TimeRangePicker`, and `DateTimePicker`) share a unified **Selection Commit** engine (`useSelectionCommit`) that separates immediate desktop selections from buffered mobile **Staged Draft** editing without `useEffect` sync bugs or boolean prop proliferation.
 
 ## `commitMode` Policy & Defaults
 
@@ -11,10 +11,10 @@ Configure `commitMode` as a global string (`"immediate"` | `"staged"`) or a per-
 
 | Picker Family                                                                                                                                                                              | Native Surface Default            | Drawer & Sheet Default                                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------ |
-| Single `SysthemeSelect`, single `SysthemeCombobox`, single `SysthemeDatePicker`, `SysthemeTimePicker`                                                                                      | `"immediate"`                     | `"immediate"` (supports opt-in `commitMode={{ drawer: "staged", sheet: "staged" }}`) |
-| `SysthemeCommand`                                                                                                                                                                          | `"immediate"` (fixed)             | `"immediate"` (fixed)                                                                |
+| Single `AdaptiveSelect`, single `AdaptiveCombobox`, single `AdaptiveDatePicker`, `AdaptiveTimePicker`                                                                                      | `"immediate"`                     | `"immediate"` (supports opt-in `commitMode={{ drawer: "staged", sheet: "staged" }}`) |
+| `CommandPanel`                                                                                                                                                                             | `"immediate"` (fixed)             | `"immediate"` (fixed)                                                                |
 | Constant-**Surface** `TimePicker`, `TimeRangePicker`, `DateTimePicker`                                                                                                                     | `"immediate"` (opt-in `"staged"`) | —                                                                                    |
-| Multi-select `SysthemeSelect`, multi-select `SysthemeCombobox`, `SysthemeDateRangePicker`, `SysthemeTimeRangePicker`, `SysthemeDateTimePicker`, `SysthemeFacetedFilter`, `SysthemeFilters` | `"immediate"`                     | `"staged"`                                                                           |
+| Multi-select `AdaptiveSelect`, multi-select `AdaptiveCombobox`, `AdaptiveDateRangePicker`, `AdaptiveTimeRangePicker`, `AdaptiveDateTimePicker`, `AdaptiveFacetedFilter`, `AdaptiveFilters` | `"immediate"`                     | `"staged"`                                                                           |
 
 In `"immediate"` mode, each valid interaction updates the committed value directly (and closes the overlay when `closeOnSelect` applies, such as single-tap **Time Slots** or `List` views). In `"staged"` mode, edits mutate an isolated **Staged Draft** inside a discriminated `DraftBuffer` until explicitly applied or discarded.
 
@@ -41,7 +41,7 @@ Sticky `SelectionCommitFooter` (`visibility="staged"` by default so it auto-hide
 
 ## Partial Selection & Surface-Swap Preservation
 
-Range pickers (`SysthemeDateRangePicker`, `TimeRangePicker`, `SysthemeTimeRangePicker`) distinguish a **Partial Selection**—such as entering only `from` without `to`—from a **Staged Draft**:
+Range pickers (`AdaptiveDateRangePicker`, `TimeRangePicker`, `AdaptiveTimeRangePicker`) distinguish a **Partial Selection**—such as entering only `from` without `to`—from a **Staged Draft**:
 
 - A **Partial Selection** lives outside committed state and is never emitted to `onValueChange` or serialized into `<form>` submissions until both bounds are complete, cleared, or reset.
 - Switching **Breakpoints** live while a picker is open (for example, resizing between a **Drawer** and a **Native Surface**) latches the active **Staged Draft** so work-in-progress selections and pending typed inputs are never dropped or silently committed mid-resize.
@@ -54,8 +54,8 @@ Range pickers (`SysthemeDateRangePicker`, `TimeRangePicker`, `SysthemeTimeRangeP
 
 <RelatedComponents
   names={[
-    "systheme-combobox",
-    "systheme-date-range-picker",
-    "systheme-time-range-picker",
+    "adaptive-combobox",
+    "adaptive-date-range-picker",
+    "adaptive-time-range-picker",
   ]}
 />

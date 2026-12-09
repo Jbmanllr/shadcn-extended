@@ -1,20 +1,20 @@
 ---
 title: Resolution Cascade & Input Capability
-description: Mobile-first Breakpoint inheritance, responsive-config.ts, ResponsiveProvider, and 2-stage Input Capability arbitration.
+description: Mobile-first Breakpoint inheritance, opt-in sheetSurface, responsive-config.ts, ResponsiveProvider, and Input Capability arbitration.
 ---
 
-Every adaptive component in `shadcn-systheme` resolves its active **Surface** and **Edge Direction** through a deterministic mobile-first **Resolution Cascade**, while pointer-sensitive controls arbitrate separately using **Input Capability**.
+Every adaptive component in `shadcn-systheme` resolves its active **Surface**, **Edge Direction**, or layout branch through a deterministic mobile-first **Resolution Cascade**, while pointer-sensitive controls arbitrate separately using **Input Capability**.
 
 ## Breakpoint Tiers & Mobile-First Inheritance
 
 By default, `shadcn-systheme` aligns with Tailwind CSS v4's six ascending tiers (`"base"` at `0px` plus `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`):
 
-1. Start at `"base"` (`0px`). If `"base"` is omitted from a `responsive` map, it resolves to the **Default Fallback Surface** (`"drawer"` with `"bottom"` **Edge Direction**).
+1. Start at `"base"` (`0px`). For adaptive overlays, menus, and pickers, omitting `"base"` resolves to the **Default Fallback Surface** (`"drawer"` with `"bottom"` **Edge Direction**). For stateless [`Adaptive`](/docs/components/adaptive), there is no Default Fallback Surface—tiers below the lowest configured **Breakpoint** render `null`.
 2. Walk upward through each configured **Breakpoint** (`sm` → `md` → `lg` → `xl` → `2xl`).
 3. Any unspecified **Breakpoint** inherits the active **Surface** and **Edge Direction** from the nearest lower configured tier.
 4. When a tier explicitly switches **Surface** without an explicit **Edge Direction** suffix (for example bare `"sheet"` instead of `"sheet-left"`), it resets to that **Surface**'s own default **Edge Direction** (`drawer` → `"bottom"`, `sheet` → `"right"`) rather than inheriting across **Surfaces**.
 
-For example, `responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}` produces:
+For example, `responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}` (with opt-in `sheetSurface={sheetSurface}`) produces:
 
 | Viewport Tier | Width      | Resolved Surface              | Resolved Edge Direction                                               |
 | ------------- | ---------- | ----------------------------- | --------------------------------------------------------------------- |
@@ -28,12 +28,31 @@ Passing a single **Breakpoint** shorthand such as `responsive="lg"` is equivalen
 To pin an explicit **Edge Direction** (`"bottom" | "top" | "left" | "right"`) on **Drawer** or **Sheet**, use canonical hyphenated literals (`"drawer-bottom"`, `"drawer-top"`, `"drawer-left"`, `"drawer-right"`, `"sheet-bottom"`, `"sheet-top"`, `"sheet-left"`, `"sheet-right"`):
 
 ```tsx
-<SysthemeDialog
+import { AdaptiveDialog } from "@/components/ui/adaptive-dialog"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+;<AdaptiveDialog
   responsive={{ base: "drawer-bottom", sm: "sheet-left", lg: "dialog" }}
+  sheetSurface={sheetSurface}
 />
 ```
 
 Bare `"drawer"` and `"sheet"` track `defaultEdge`, while explicit hyphenated literals pin the chosen **Edge Direction** regardless of `defaultEdge`. **Edge Direction** suffixes attach exclusively to `"drawer"` and `"sheet"` (TypeScript rejects attaching an edge to **Native Surfaces** such as `"dialog"` or `"hover-card"`).
+
+## Opt-In Flat `sheetSurface` (`0 B` Sheet Default)
+
+Every adaptive component except [`AdaptiveSheet`](/docs/components/adaptive-sheet) (whose **Native Surface** is `"sheet"` and adapts `"sheet" | "drawer"` with `0 B` `Dialog`) imports only its **Native Surface** and **Drawer** by default—shipping **`0 B` stock `Sheet`** (and **`0 B` `responsive-drilldown`** on flat menus and `AdaptiveFilters`).
+
+To enable 3-way adaptation (`Native` + **Drawer** + **Sheet**), pass the matching flat `sheetSurface` prop on the root component:
+
+| Component Family                                                                                 | Opt-In Registry Item         | Import & Prop                                                                                                                     |
+| ------------------------------------------------------------------------------------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Overlays, navigation overlays & pickers (`AdaptiveDialog`, `AdaptivePopover`, pickers...)        | `sheet-surface`              | `import { sheetSurface } from "@/components/ui/sheet-surface"` → `sheetSurface={sheetSurface}`                                    |
+| Action Sheet menus & breadcrumb (`AdaptiveDropdownMenu`, `ContextMenu`, `Menubar`, `Breadcrumb`) | `action-sheet-sheet-surface` | `import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"` → `sheetSurface={actionSheetSheetSurface}` |
+| Multi-facet filter hub (`AdaptiveFilters`)                                                       | `sheet-filters-surface`      | `import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"` → `sheetSurface={sheetFiltersSurface}`              |
+
+- **Compile-time discriminated union narrowing:** When `sheetSurface` is omitted, TypeScript rejects `"sheet"` / `"sheet-*"` in `responsive` and `coarseSurface` **and** rejects `sheetProps`. Passing `sheetSurface` unlocks `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Safe runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` / `"sheet-*"` without `sheetSurface`, the component emits one deduplicated `[systheme]` dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
 
 ## Global Config & `<ResponsiveProvider>`
 
@@ -65,11 +84,11 @@ export const responsiveConfig = {
 - **Scoped overrides:** Wrap any subtree in `<ResponsiveProvider>` to override `breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`, or `inputCapability` without mutating global config.
 - **Zero-Provider SSR:** Both `ssrBreakpoint` (`"md"`) and `ssrInputCapability` (`"fine"`) work deterministically even without `<ResponsiveProvider>` in the tree.
 
-<ComponentPreview name="systheme-dialog-demo" />
+<ComponentPreview name="adaptive-dialog-demo" />
 
 ## Two-Stage Input Capability Arbitration
 
-**Input Capability** evaluates pointing modality independently of viewport width using three atomic hooks backed by a shared `MediaQueryStore`:
+**Input Capability** evaluates pointing modality independently of viewport width using three atomic hooks backed by a shared `MediaQueryStore` (plus the declarative [`ByInput`](/docs/components/by-input) primitive):
 
 - `useInputCapability(): "fine" | "coarse"` — `(hover: hover) and (pointer: fine)`
 - `useHasCoarsePointer(): boolean` — `(any-pointer: coarse)`
@@ -80,12 +99,12 @@ Adaptive pointer components run a strict two-stage pipeline:
 1. **Stage 1 (Breakpoint → Surface):** Resolve **Native Surface**, **Drawer**, or **Sheet** via **Resolution Cascade** (`HybridTooltip`, a strict **Hybrid Component**, skips Stage 1).
 2. **Stage 2 (Input Capability Arbitration):** Applies **only** when Stage 1 yields a hover- or pointer-dependent **Native Surface** (never downgrading a resolved **Drawer** or **Sheet**):
    - **`HybridTooltip`:** Action triggers (`<button>`, `<a href>`) keep `Tooltip` so taps never hijack navigation or button clicks; dedicated infotips (`HybridTooltip` / `surface="auto"`) arbitrate to a dual-modality `Popover` with `openOnHover` so both trackpads and touch work on hybrid tablets and laptops.
-   - **`SysthemeHoverCard`:** Non-link triggers arbitrate to dual-modality `Popover` on coarse input, while `<a href>` triggers (`SysthemeLinkHoverCard`) preserve native link navigation unless opted into `coarseSurface`.
-   - **`SysthemeContextMenu`:** Preserves right-click context menus without hijack-prone long-press emulation and exposes an explicit touch trigger (`⋮`) when a coarse pointer is available.
-   - **`SysthemeMenubar`:** Keeps the `Menubar` **Native Surface** and hides keyboard shortcut hints via CSS `@media (any-hover: none)` while keeping shortcuts visible on hybrid devices with a hardware keyboard.
+   - **`AdaptiveHoverCard`:** Non-link triggers arbitrate to dual-modality `Popover` on coarse input, while `<a href>` triggers (`AdaptiveLinkHoverCard`) preserve native link navigation unless opted into `coarseSurface`.
+   - **`AdaptiveContextMenu`:** Preserves right-click context menus without hijack-prone long-press emulation and exposes an explicit touch trigger (`⋮`) when a coarse pointer is available.
+   - **`AdaptiveMenubar`:** Keeps the `Menubar` **Native Surface** and hides keyboard shortcut hints via CSS `@media (any-hover: none)` while keeping shortcuts visible on hybrid devices with a hardware keyboard.
 
 Experiment with live viewport breakpoints and simulated pointing devices in the [Resolution Cascade Playground](/playgrounds/resolution-cascade).
 
 <RelatedComponents
-  names={["systheme-dialog", "systheme-sheet", "hybrid-tooltip"]}
+  names={["adaptive-dialog", "adaptive-sheet", "hybrid-tooltip"]}
 />

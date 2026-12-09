@@ -89,29 +89,29 @@ function extractItemCss(item) {
 const TOP_ALIGNED_COMPONENTS = new Set([
   "navbar",
   "scroll-progress",
-  "systheme-navigation-menu",
-  "systheme-menubar",
-  "systheme-breadcrumb",
+  "adaptive-navigation-menu",
+  "adaptive-menubar",
+  "adaptive-breadcrumb",
 ])
 
 const SMALL_HEIGHT_COMPONENTS = new Set([
   "hybrid-tooltip",
-  "systheme-popover",
-  "systheme-hover-card",
+  "adaptive-popover",
+  "adaptive-hover-card",
   "scroll-progress",
-  "systheme-breadcrumb",
-  "systheme-action-bar",
+  "adaptive-breadcrumb",
+  "adaptive-action-bar",
 ])
 
 const LARGE_HEIGHT_COMPONENTS = new Set([
   "navbar",
-  "systheme-navigation-menu",
-  "systheme-inspector",
-  "systheme-filters",
-  "systheme-date-range-picker",
-  "systheme-date-time-picker",
+  "adaptive-navigation-menu",
+  "adaptive-inspector",
+  "adaptive-filters",
+  "adaptive-date-range-picker",
+  "adaptive-date-time-picker",
   "date-time-picker",
-  "systheme-command-dialog",
+  "adaptive-command-dialog",
 ])
 
 function assertZeroGithubLeaks(

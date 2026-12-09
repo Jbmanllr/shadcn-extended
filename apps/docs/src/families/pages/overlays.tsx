@@ -557,27 +557,27 @@ export default function OverlaysFamilyPage() {
           />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-alert-dialog">
-          <ExtendedDemoCanvas name="systheme-alert-dialog" />
+        <FamilyShowcaseCard slug="adaptive-alert-dialog">
+          <ExtendedDemoCanvas name="adaptive-alert-dialog" />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-dialog">
-          <ExtendedDemoCanvas name="systheme-dialog" />
+        <FamilyShowcaseCard slug="adaptive-dialog">
+          <ExtendedDemoCanvas name="adaptive-dialog" />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-hover-card" fullWidth>
+        <FamilyShowcaseCard slug="adaptive-hover-card" fullWidth>
           <ExtendedDemoCanvas
-            name="systheme-hover-card"
+            name="adaptive-hover-card"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-popover">
-          <ExtendedDemoCanvas name="systheme-popover" />
+        <FamilyShowcaseCard slug="adaptive-popover">
+          <ExtendedDemoCanvas name="adaptive-popover" />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-sheet">
-          <ExtendedDemoCanvas name="systheme-sheet" />
+        <FamilyShowcaseCard slug="adaptive-sheet">
+          <ExtendedDemoCanvas name="adaptive-sheet" />
         </FamilyShowcaseCard>
       </FamilySection>
 

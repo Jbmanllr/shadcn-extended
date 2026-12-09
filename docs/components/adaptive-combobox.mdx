@@ -1,0 +1,485 @@
+---
+title: Adaptive Combobox
+description: Single and multi-select responsive combobox adapting across Combobox, Drawer, and Sheet with Staged Draft commits and async/virtual support.
+component: adaptive-combobox
+related:
+  - adaptive-select
+  - command-panel
+  - adaptive-faceted-filter
+  - adaptive-popover
+---
+
+Single and multi-select responsive combobox adapting across **Combobox** (**Native Surface**), **Drawer**, and **Sheet** by **Breakpoint** on a single `<Combobox.Root inline={surface !== "combobox"}>` tree with **Selection Commit** / **Staged Draft** support, non-nested touch triggers, and async / virtualized list ergonomics.
+
+<ComponentPreview name="adaptive-combobox-demo" />
+
+## When to use
+
+### Use when
+
+- Users need to filter medium-to-large option sets (`30–50+` items), search asynchronously (`filter={null}`), or virtualize large lists.
+- You need single- or multi-select chip inputs (Pattern A) or button-triggered searchable panels (Pattern B) that adapt cleanly into **Drawer** and **Sheet** on smaller **Breakpoints**.
+- Multi-select edits should buffer in a **Staged Draft** on **Drawer** and **Sheet** without flickering page chips before `Apply`.
+
+### Avoid when
+
+- **Search is not needed for 6–30 items**: prefer [AdaptiveSelect](/docs/components/adaptive-select) for searchless long lists or rich multi-line option rows.
+- **You need an embedded action launcher or `⌘K` command palette**: use [CommandPanel](/docs/components/command-panel) or [AdaptiveCommandDialog](/docs/components/adaptive-command-dialog) instead.
+
+## Installation
+
+<InstallTabs name="adaptive-combobox" />
+
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- **ADR-0002 exception**: Official host primitives (`drawer`, `sheet`, `input-group`, `button`) are resolved from your project's configured `base-*` style and never overwritten. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) to avoid barrel bloat and neutralize stock inline `ComboboxEmpty` / `--available-height` clipping.
+
+## Usage
+
+### Pattern A — Page Input / Multi-Select Chips
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import {
+  AdaptiveCombobox,
+  AdaptiveComboboxApply,
+  AdaptiveComboboxCancel,
+  AdaptiveComboboxChip,
+  AdaptiveComboboxChips,
+  AdaptiveComboboxChipsInput,
+  AdaptiveComboboxClear,
+  AdaptiveComboboxContent,
+  AdaptiveComboboxDescription,
+  AdaptiveComboboxEmpty,
+  AdaptiveComboboxFooter,
+  AdaptiveComboboxHeader,
+  AdaptiveComboboxItem,
+  AdaptiveComboboxList,
+  AdaptiveComboboxReset,
+  AdaptiveComboboxSearch,
+  AdaptiveComboboxTitle,
+  AdaptiveComboboxValue,
+  createComboboxItems,
+  useComboboxAnchor,
+} from "@/components/ui/adaptive-combobox"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+const FRAMEWORKS = createComboboxItems(
+  [
+    { id: "next", name: "Next.js" },
+    { id: "vite", name: "Vite" },
+    { id: "astro", name: "Astro" },
+  ],
+  { getValue: (item) => item.id, getLabel: (item) => item.name },
+)
+
+export function Example() {
+  const [selected, setSelected] = useState<string[]>(["next"])
+  const chipsAnchor = useComboboxAnchor()
+
+  return (
+    <AdaptiveCombobox
+      multiple
+      items={FRAMEWORKS}
+      value={selected}
+      onValueChange={setSelected}
+      responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveComboboxChips ref={chipsAnchor}>
+        <AdaptiveComboboxValue>
+          {(values: readonly string[]) => (
+            <>
+              {values.map((id) => (
+                <AdaptiveComboboxChip key={id}>{id}</AdaptiveComboboxChip>
+              ))}
+              <AdaptiveComboboxChipsInput placeholder="Add frameworks..." />
+            </>
+          )}
+        </AdaptiveComboboxValue>
+      </AdaptiveComboboxChips>
+      <AdaptiveComboboxContent anchor={chipsAnchor}>
+        <AdaptiveComboboxHeader>
+          <AdaptiveComboboxTitle>Select frameworks</AdaptiveComboboxTitle>
+          <AdaptiveComboboxDescription>
+            Edits stage in a Staged Draft on Drawer and Sheet until applied.
+          </AdaptiveComboboxDescription>
+        </AdaptiveComboboxHeader>
+        <AdaptiveComboboxSearch placeholder="Filter frameworks..." />
+        <AdaptiveComboboxList>
+          {(item: { id: string; name: string }) => (
+            <AdaptiveComboboxItem key={item.id} value={item.id}>
+              {item.name}
+            </AdaptiveComboboxItem>
+          )}
+        </AdaptiveComboboxList>
+        <AdaptiveComboboxEmpty>No framework found.</AdaptiveComboboxEmpty>
+        <AdaptiveComboboxFooter>
+          <AdaptiveComboboxClear />
+          <AdaptiveComboboxReset />
+          <AdaptiveComboboxCancel />
+          <AdaptiveComboboxApply />
+        </AdaptiveComboboxFooter>
+      </AdaptiveComboboxContent>
+    </AdaptiveCombobox>
+  )
+}
+```
+
+## Composition
+
+```text
+AdaptiveCombobox
+├── Pattern A (Page Input / Chips)
+│   ├── AdaptiveComboboxInput                     (page input on "combobox", trigger on Drawer/Sheet)
+│   └── AdaptiveComboboxChips                     (page chips rail; non-nested trigger on Drawer/Sheet)
+│       ├── AdaptiveComboboxValue
+│       │   └── AdaptiveComboboxChip
+│       └── AdaptiveComboboxChipsInput
+├── Pattern B (Button Trigger + Panel Input)
+│   └── AdaptiveComboboxTrigger
+│       └── AdaptiveComboboxValue
+└── AdaptiveComboboxContent
+    ├── AdaptiveComboboxHeader
+    │   ├── AdaptiveComboboxTitle
+    │   └── AdaptiveComboboxDescription
+    ├── AdaptiveComboboxSearch | AdaptiveComboboxInput
+    ├── AdaptiveComboboxStatus
+    ├── AdaptiveComboboxList
+    │   ├── AdaptiveComboboxGroup
+    │   │   ├── AdaptiveComboboxLabel
+    │   │   └── AdaptiveComboboxCollection
+    │   │       └── AdaptiveComboboxItem
+    │   └── AdaptiveComboboxSeparator
+    ├── AdaptiveComboboxEmpty
+    └── AdaptiveComboboxFooter                    (Selection Commit Zone 3)
+        ├── AdaptiveComboboxClear
+        ├── AdaptiveComboboxReset
+        ├── AdaptiveComboboxCancel
+        └── AdaptiveComboboxApply
+```
+
+## Examples
+
+### Pattern B — Button Trigger + Panel Input (Async / Virtualized Lists)
+
+Place `AdaptiveComboboxTrigger` on the page and `AdaptiveComboboxInput` inside `AdaptiveComboboxContent`. Combine `filter={null}` (or `filteredItems`), `AdaptiveComboboxStatus`, `aria-busy`, and `virtualized` (disabling `[content-visibility:auto]` when pairing with `@tanstack/react-virtual` via React 19 `ref` forwarding on `AdaptiveComboboxList`).
+
+```tsx
+"use client"
+
+import { useMemo, useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  AdaptiveCombobox,
+  AdaptiveComboboxContent,
+  AdaptiveComboboxEmpty,
+  AdaptiveComboboxHeader,
+  AdaptiveComboboxInput,
+  AdaptiveComboboxItem,
+  AdaptiveComboboxList,
+  AdaptiveComboboxStatus,
+  AdaptiveComboboxTitle,
+  AdaptiveComboboxTrigger,
+  AdaptiveComboboxValue,
+  createComboboxItems,
+  useComboboxFilter,
+} from "@/components/ui/adaptive-combobox"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+interface RegionOption {
+  readonly id: string
+  readonly name: string
+  readonly category: string
+}
+
+const REGIONS: readonly RegionOption[] = [
+  { id: "us-east-1", name: "US East (Virginia)", category: "Americas" },
+  { id: "eu-central-1", name: "EU Central (Frankfurt)", category: "Europe" },
+  { id: "ap-northeast-1", name: "AP Northeast (Tokyo)", category: "Asia" },
+]
+
+const REGION_ITEMS = createComboboxItems(REGIONS, {
+  getValue: (item) => item.id,
+  getLabel: (item) => item.name,
+})
+
+export function TriggerComboboxExample() {
+  const [region, setRegion] = useState<string | null>("eu-central-1")
+  const [query, setQuery] = useState("")
+  const comboboxFilter = useComboboxFilter()
+
+  const filteredRegions = useMemo(() => {
+    const trimmed = query.trim()
+    if (trimmed.length === 0) return REGIONS
+    return REGIONS.filter(
+      (entry) =>
+        comboboxFilter.contains(entry.name, trimmed) ||
+        comboboxFilter.contains(entry.category, trimmed),
+    )
+  }, [comboboxFilter, query])
+
+  return (
+    <AdaptiveCombobox
+      items={REGION_ITEMS}
+      filteredItems={filteredRegions}
+      virtualized
+      value={region}
+      onValueChange={setRegion}
+      inputValue={query}
+      onInputValueChange={(next) => setQuery(next)}
+      responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveComboboxTrigger
+        render={<Button variant="outline" className="w-full" />}
+      >
+        <AdaptiveComboboxValue placeholder="Choose region…" />
+      </AdaptiveComboboxTrigger>
+      <AdaptiveComboboxContent>
+        <AdaptiveComboboxHeader>
+          <AdaptiveComboboxTitle>Deployment region</AdaptiveComboboxTitle>
+        </AdaptiveComboboxHeader>
+        <AdaptiveComboboxInput placeholder="Filter regions…" />
+        <AdaptiveComboboxStatus>
+          {filteredRegions.length} region
+          {filteredRegions.length === 1 ? "" : "s"} available
+        </AdaptiveComboboxStatus>
+        <AdaptiveComboboxList aria-busy={false}>
+          {(item: RegionOption) => (
+            <AdaptiveComboboxItem key={item.id} value={item.id}>
+              {item.name}
+            </AdaptiveComboboxItem>
+          )}
+        </AdaptiveComboboxList>
+        <AdaptiveComboboxEmpty>No matching region.</AdaptiveComboboxEmpty>
+      </AdaptiveComboboxContent>
+    </AdaptiveCombobox>
+  )
+}
+```
+
+### Custom Filter & `<Field.Root>` Integration
+
+Pass a custom `filter` predicate and wrap `AdaptiveCombobox` inside `@base-ui/react`'s `<Field.Root name="...">` for native form submission and validation.
+
+```tsx
+"use client"
+
+import { Field } from "@base-ui/react/field"
+
+import {
+  AdaptiveCombobox,
+  AdaptiveComboboxContent,
+  AdaptiveComboboxEmpty,
+  AdaptiveComboboxHeader,
+  AdaptiveComboboxInput,
+  AdaptiveComboboxItem,
+  AdaptiveComboboxList,
+  AdaptiveComboboxSearch,
+  AdaptiveComboboxTitle,
+  createComboboxItems,
+  useComboboxFilter,
+} from "@/components/ui/adaptive-combobox"
+
+interface FrameworkOption {
+  readonly id: string
+  readonly name: string
+  readonly category: string
+}
+
+const FRAMEWORKS: readonly FrameworkOption[] = [
+  { id: "next", name: "Next.js", category: "Full-stack" },
+  { id: "vite", name: "Vite", category: "Build tool" },
+  { id: "astro", name: "Astro", category: "Content" },
+]
+
+const FRAMEWORK_ITEMS = createComboboxItems(FRAMEWORKS, {
+  getValue: (item) => item.id,
+  getLabel: (item) => item.name,
+})
+
+export function FieldComboboxExample() {
+  const comboboxFilter = useComboboxFilter()
+
+  return (
+    <Field.Root name="primary_framework" className="flex flex-col gap-2">
+      <Field.Label className="text-sm font-medium">
+        Primary framework
+      </Field.Label>
+      <AdaptiveCombobox<string, false, FrameworkOption>
+        items={FRAMEWORK_ITEMS}
+        defaultValue="next"
+        required
+        filter={(item, query) =>
+          comboboxFilter.contains(item.name, query) ||
+          comboboxFilter.contains(item.category, query)
+        }
+      >
+        <AdaptiveComboboxInput
+          placeholder="Search by name or category…"
+          showClear
+        />
+        <AdaptiveComboboxContent>
+          <AdaptiveComboboxHeader>
+            <AdaptiveComboboxTitle>Select framework</AdaptiveComboboxTitle>
+          </AdaptiveComboboxHeader>
+          <AdaptiveComboboxSearch placeholder="Search frameworks…" />
+          <AdaptiveComboboxList>
+            {(item: FrameworkOption) => (
+              <AdaptiveComboboxItem key={item.id} value={item.id}>
+                <span>{item.name}</span>
+                <span className="ms-auto text-xs text-muted-foreground">
+                  {item.category}
+                </span>
+              </AdaptiveComboboxItem>
+            )}
+          </AdaptiveComboboxList>
+          <AdaptiveComboboxEmpty>No framework found.</AdaptiveComboboxEmpty>
+        </AdaptiveComboboxContent>
+      </AdaptiveCombobox>
+    </Field.Root>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
+
+`responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** map over `"combobox" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
+
+- **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
+- **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"combobox"` **Native Surface** at `md` and above.
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s configured default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
+
+### Surface, Edge Direction & Selection Commit Behavior
+
+- **Single `<Combobox.Input>` invariant**: `@base-ui/react/combobox` permits one `<Combobox.Input>` per root. In Pattern A, page `AdaptiveComboboxInput` / `AdaptiveComboboxChips` mounts `<Combobox.Input>` on `"combobox"` (while `AdaptiveComboboxSearch` returns `null`) and adapts into a non-nested trigger with sibling clear / `ChipRemove` buttons on **Drawer** and **Sheet** (zero `axe` `nested-interactive` violations, allowing closed chip removal without opening the overlay) while `AdaptiveComboboxSearch` mounts `<Combobox.Input>` in Zone 1 of `ResponsivePickerFrame`. In Pattern B, `AdaptiveComboboxInput` inside `Content` serves as the single `<Combobox.Input>` across all three **Surfaces**.
+- **Selection Commit & Staged Draft (ADR-0005)**:
+  - Single-select defaults to `"immediate"` across all 3 **Surfaces**.
+  - `multiple` defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }`.
+  - Page `AdaptiveComboboxValue` displays `committedValue` while staged so background chips never flicker before `Apply`, whereas in-`Content` `AdaptiveComboboxChips` render a live horizontal rail with `data-base-ui-swipe-ignore="x"` (preserving vertical **Drawer** swipe).
+  - Resizing from a dirty staged **Drawer**/**Sheet** to `"combobox"` latches `mode` to `"staged"` until committed or discarded; `dismissPolicy` supports `"discard"` (default), `"commit"`, and `"prevent"`.
+  - **Clear, Reset, `discard`, and Cancel**: `AdaptiveComboboxClear` empties selection without closing when `canClear` is true; `AdaptiveComboboxReset` restores `resetValue` when not `undefined` (else `defaultValue` when not `undefined`, else `emptyValue`; explicit `resetValue={null}` takes precedence over `defaultValue`) in both `"immediate"` and `"staged"` modes without closing whenever `canReset` is true (configure `resetValue` on controlled instances); `AdaptiveComboboxCancel` discards the **Staged Draft** back to `committedValue` and closes (use `actions.discard()` programmatically to discard without closing).
+- **Touch-safe focus & inline fixes**: `createTouchSafeInitialFocus` focuses the popup on `touch` (avoiding automatic software keyboard pop-up) and focuses the search input on keyboard/mouse open. Adapted **Drawer**/**Sheet** surfaces keep `AdaptiveComboboxEmpty` (`role="status" aria-live="polite"`) visible when empty and let `AdaptiveComboboxList` fill Zone 2 without `--available-height` clipping.
+- **Cancelable input callbacks & valid trigger ARIA**: `onInputValueChange` executes before uncontrolled input mutation (including search clear) and respects `details.cancel()`, adapted **Drawer**/**Sheet** close resets notify `onInputValueChange` once exit transitions finish, and read-only button triggers expose `data-readonly` without emitting invalid `aria-readonly` on native `<button>` elements.
+- **Committed-value HTML `<form>` & `<Field>` parity**: across adapted **Drawer**/**Sheet** **Surfaces** and whenever `commitMode` resolves to `"staged"` on `"combobox"`, `AdaptiveCombobox` serializes strictly from `committedValue` (silencing host `Combobox.Root` with `form=""` so uncommitted **Staged Drafts** never leak and `<Field.Root name>` never duplicates inputs), enforces strict HTML `form` attribute precedence (`form=""` or a missing ID dissociates cleanly while omitted `form` re-syncs late-mounted input/trigger refs), isolates in-content search inputs with `form=""`, forwards `aria-required`/`data-required` onto triggers and page inputs, and redirects `required` `onInvalid`/`onFocus` to the visible page input or trigger.
+
+### Inherited Host Primitive Boundaries
+
+- **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/input-group`, `@/components/ui/button`) untouched.
+- **No `isLoading` or `creatable` root booleans**: compose async states via `filter={null}`, `aria-busy`, and `AdaptiveComboboxStatus`, and compose creation rows explicitly inside `AdaptiveComboboxList` or `AdaptiveComboboxEmpty`.
+- **Drawer `snapPoints`**: automatically guarded to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on `"left"` | `"right"`.
+
+### Opt-In `sheetSurface` (`0 B` Sheet Default)
+
+By default, the component bundles only its **Native Surface** and **Drawer** (`0 B` stock `Sheet` and `0 B` `sheet-surface`). Passing `sheetSurface={sheetSurface}` opts into 3-way **Sheet** adaptation.
+
+- **Compile-time narrowing:** Omitting `sheetSurface` keeps `0 B` stock `Sheet` in your bundle and causes TypeScript to reject `"sheet"` / `"sheet-*"` values in `responsive` (or `coarseSurface`) as well as `sheetProps`.
+- **3-way opt-in:** Install `sheet-surface` (`pnpm dlx shadcn@latest add @systheme/sheet-surface`) and pass `sheetSurface={sheetSurface}` from `@/components/ui/sheet-surface` on the root component to unlock `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` without `sheetSurface`, the component emits a single deduplicated dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+
+## API Reference
+
+### `AdaptiveCombobox`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx"
+  name="AdaptiveComboboxProps"
+/>
+
+### `AdaptiveComboboxInput` & `AdaptiveComboboxContent`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx"
+  name="AdaptiveComboboxInputProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx"
+  name="AdaptiveComboboxContentProps"
+/>
+
+### `AdaptiveComboboxList` & `AdaptiveComboboxFooter`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx"
+  name="AdaptiveComboboxListProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx"
+  name="AdaptiveComboboxFooterProps"
+/>
+
+### Selection Commit Controls (`Footer`, `Apply`, `Clear`, `Reset`, `Cancel`)
+
+| Control                  | Visibility                                    | Behavior & `disabled` Guard                                                                                                                         | Notes                                                                                              |
+| ------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `AdaptiveComboboxFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.                                                             | Defaults to `AdaptiveComboboxClear` + `AdaptiveComboboxApply` when no children are passed.         |
+| `AdaptiveComboboxApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.                                                                | Returns `null` in `"immediate"` mode.                                                              |
+| `AdaptiveComboboxClear`  | Immediate & staged                            | Empties selection without closing; disabled when `!canClear`.                                                                                       | Updates draft in staged mode or committed value in immediate mode.                                 |
+| `AdaptiveComboboxReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `emptyValue` without closing; disabled when `!canReset`. | Configure `resetValue` on controlled instances; explicit `resetValue={null}` beats `defaultValue`. |
+| `AdaptiveComboboxCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                      | Use `actions.discard()` programmatically to discard without closing.                               |
+
+### Composable Parts & Helpers
+
+| Export                                                                  | Kind               | Role & Notes                                                                                                                       |
+| ----------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `AdaptiveComboboxTrigger` / `Value`                                     | Trigger & display  | Button trigger (Pattern B) and deterministic `committedValue` label/chip renderer.                                                 |
+| `AdaptiveComboboxSearch`                                                | Adapted search     | Zone 1 search `<Combobox.Input>` inside `Content` for Pattern A (`null` on `"combobox"`).                                          |
+| `AdaptiveComboboxHeader` / `Title` / `Description`                      | Adapted header     | Header shell, `<h2>` title, and `<p>` description supporting Base UI `render` across all 3 **Surfaces**.                           |
+| `AdaptiveComboboxChips` / `Chip` / `ChipsInput`                         | Multi-select chips | Page chip rail (non-nested trigger on **Drawer**/**Sheet**) and live horizontal in-content rail (`data-base-ui-swipe-ignore="x"`). |
+| `AdaptiveComboboxGroup` / `Label` / `Collection` / `Separator` / `Item` | List parts         | Option grouping, labels, dynamic item collections, dividers, and selectable rows.                                                  |
+| `AdaptiveComboboxEmpty` / `Status`                                      | Feedback parts     | Polite live-region empty state and async/count status banner.                                                                      |
+| `createComboboxItems` / `useComboboxAnchor` / `useComboboxFilter`       | Helpers            | `O(1)` item-collection builder, chips anchor ref, and Base UI `Intl.Collator` filter hook.                                         |
+
+## Data Attributes
+
+| Attribute                                          | Element / Part                          | Values                                                              | Notes                                                                                                  |
+| -------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `data-surface`                                     | Content, trigger, footer, actions       | `"combobox" \| "drawer" \| "sheet"`                                 | Reflects active resolved **Surface**.                                                                  |
+| `data-edge`                                        | Adapted content & footer                | `"top" \| "bottom" \| "left" \| "right"`                            | Present on **Drawer** and **Sheet** **Surfaces**.                                                      |
+| `data-combobox-part`                               | Input group, header, title, description | `"input-group" \| "header" \| "title" \| "description"`             | Consistent structural selector across all 3 **Surfaces** while preserving host `data-slot` attributes. |
+| `data-slot`                                        | Host & picker primitives                | `"input-group"`, `"drawer-*"`, `"sheet-*"`, `"adaptive-combobox-*"` | Preserves stock host `data-slot` attributes on adapted host primitives.                                |
+| `data-base-ui-swipe-ignore`                        | In-content chips rail & search input    | `"x"` / `""`                                                        | Preserves vertical **Drawer** swipe while allowing horizontal chip scrolling or text selection.        |
+| `data-highlighted` / `data-selected`               | `AdaptiveComboboxItem`                  | `""`                                                                | Tracks highlighted and selected option state.                                                          |
+| `data-readonly` / `data-required` / `data-invalid` | Triggers & inputs                       | `""`                                                                | Exposes read-only, required, and invalid states without invalid `aria-readonly` on `<button>`.         |
+| `data-picker-zone`                                 | Adapted header/body/footer              | `"header" \| "body" \| "footer"`                                    | Marks the 3 layout zones of `ResponsivePickerFrame`.                                                   |
+| `data-mode`                                        | `AdaptiveComboboxFooter`                | `"immediate" \| "staged"`                                           | Reflects active **Selection Commit** policy.                                                           |
+
+## Keyboard Interactions
+
+| Key                     | Context                     | Behavior                                                                                     |
+| ----------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
+| `ArrowDown` / `ArrowUp` | Input or open popup         | Opens popup if closed and moves highlight across enabled options.                            |
+| `Home` / `End`          | Open list                   | Moves highlight to the first or last enabled option.                                         |
+| `Enter`                 | Highlighted option          | Selects or toggles option; closes immediately in single-select `"immediate"` mode.           |
+| `Backspace`             | Empty `ChipsInput`          | Removes the last selected chip on `"combobox"` when backspace removal is enabled.            |
+| `Escape`                | Open overlay                | Clears search or closes/cancels according to Base UI / **Selection Commit** `dismissPolicy`. |
+| `Tab`                   | Open **Drawer** / **Sheet** | Moves focus into Zone 3 footer controls (`Clear`, `Reset`, `Cancel`, `Apply`).               |
+
+## Accessibility, Motion & RTL
+
+- **Base UI Quick Start Peer CSS & Mobile Drawer Hygiene**: Whenever `AdaptiveCombobox` resolves to a **Drawer**, it unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** and mounts `ResponsivePickerFrame` (which owns CSS-gated bottom safe-area and `--drawer-keyboard-inset` clearance directly at the frame level) with a pinned `16px` (`any-pointer-coarse:text-base`) Zone 1 header/search, scrollable Zone 2 list (`overscroll-contain`), and sticky Zone 3 footer carrying design padding only. On **Sheet**, `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`.
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+- **Accessible naming & WCAG 2.5.3 labels**: Adapted `Content` defaults to `aria-label="Combobox"`, superseded automatically by `AdaptiveComboboxTitle`, `aria-label`, or `aria-labelledby`. Both `AdaptiveComboboxTitle` (`h2` default) and `AdaptiveComboboxDescription` (`p` default) accept Base UI `render` across all three **Surfaces**, and adapted `AdaptiveComboboxChipsInput` composes WCAG 2.5.3 accessible names (`${ariaLabel}: ${visibleLabel}`) when both `aria-label` and `placeholder` are provided.
+- **Zero nested-interactive & RTL parity**: Adapted page triggers separate sibling `Clear` and `ChipRemove` buttons cleanly (`axe-core` `nested-interactive` free), and logical spacing (`ms-*`, `me-*`, `pe-*`) aligns cleanly under `dir="rtl"`.
+
+## Related
+
+<RelatedComponents />

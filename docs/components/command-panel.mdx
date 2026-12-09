@@ -1,0 +1,303 @@
+---
+title: Command Panel
+description: Standalone embedded command list built on @base-ui/react/autocomplete with zero cmdk, accent-insensitive filtering, and virtualized items.
+component: command-panel
+related:
+  - adaptive-command-dialog
+  - adaptive-combobox
+  - adaptive-filters
+---
+
+Standalone embedded command list built directly on `@base-ui/react/autocomplete` per **ADR-0007** — with zero `cmdk`, zero `@radix-ui/*`, zero overlay/dialog/responsive-engine dependencies, zero `selection-commit` dependency, lossless `virtualized` `items` support, and zero host `command.tsx` collision.
+
+For a 3-way `⌘K` modal command palette (`"dialog" | "drawer" | "sheet"`) with deduplicated global keyboard shortcuts and in-place nested sub-pages, see [AdaptiveCommandDialog](/docs/components/adaptive-command-dialog).
+
+<ComponentPreview name="command-panel-demo" />
+
+## When to use
+
+### Use when
+
+- You want an always-visible embedded command list inside sidebars, cards, popovers, or `<AdaptiveFilters>` panels without nested focus traps or overlay bundle overhead.
+- You need accent- and punctuation-insensitive `Intl.Collator` filtering across `value` and `keywords`, custom filters, or lossless `virtualized` `items` support.
+- You already have a host `@/components/ui/command.tsx` file and must avoid filename collisions or `cmdk` / `@radix-ui/*` dependencies.
+
+### Avoid when
+
+- **You need a modal `⌘K` command palette adapting across Dialog, Drawer, and Sheet**: use [AdaptiveCommandDialog](/docs/components/adaptive-command-dialog) instead.
+- **You need value selection with form inputs, chips, or Staged Draft commits**: use [AdaptiveCombobox](/docs/components/adaptive-combobox) or [AdaptiveSelect](/docs/components/adaptive-select).
+
+## Installation
+
+<InstallTabs name="command-panel" />
+
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- **Explicit ADR-0007 exception to host primitive wrapping**: stock `shadcn/ui` `command.tsx` wraps `cmdk` (which pulls four non-tree-shakable `@radix-ui/*` packages, mutates DOM order via `appendChild()`, breaks virtualization, and triggers `axe` `aria-required-children` errors). `CommandPanel` keeps the `command-panel` filename (`@ui/command-panel.tsx` and `@ui/command-panel-core.tsx`) so it never overwrites a pre-existing host `@/components/ui/command.tsx` file, building directly on `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`) and unmodified host `input-group`, `kbd`, and `separator`.
+
+## Usage
+
+Mount `<CommandPanel>` directly inside sidebars, cards, or `<AdaptiveFilters>` panels without nested focus traps or overlay bundle overhead:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+import { CalendarIcon, SettingsIcon } from "lucide-react"
+
+import {
+  CommandPanel,
+  CommandPanelEmpty,
+  CommandPanelFooter,
+  CommandPanelGroup,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+  CommandPanelSeparator,
+  CommandPanelShortcut,
+} from "@/components/ui/command-panel"
+
+export function Example() {
+  const [lastCommand, setLastCommand] = useState("None")
+
+  return (
+    <CommandPanel>
+      <CommandPanelInput placeholder="Filter inline commands..." />
+      <CommandPanelList>
+        <CommandPanelGroup heading="Quick Actions">
+          <CommandPanelItem
+            value="calendar"
+            keywords={["schedule", "date"]}
+            onSelect={() => setLastCommand("Calendar")}
+          >
+            <CalendarIcon />
+            <span>Calendar</span>
+            <CommandPanelShortcut>⌘C</CommandPanelShortcut>
+          </CommandPanelItem>
+          <CommandPanelSeparator />
+          <CommandPanelItem
+            value="settings"
+            keywords={["preferences", "account"]}
+            onSelect={() => setLastCommand("Settings")}
+          >
+            <SettingsIcon />
+            <span>Settings</span>
+            <CommandPanelShortcut>⌘,</CommandPanelShortcut>
+          </CommandPanelItem>
+        </CommandPanelGroup>
+      </CommandPanelList>
+      <CommandPanelEmpty>No results found.</CommandPanelEmpty>
+      <CommandPanelFooter>
+        <span>↑↓ Navigate</span>
+        <span>↵ Select</span>
+      </CommandPanelFooter>
+    </CommandPanel>
+  )
+}
+```
+
+## Composition
+
+```text
+CommandPanel
+├── CommandPanelInput
+├── CommandPanelList
+│   ├── CommandPanelGroup
+│   │   ├── CommandPanelItem
+│   │   │   └── CommandPanelShortcut
+│   │   └── CommandPanelSeparator
+│   └── CommandPanelCollection      (virtualized / items mode)
+│       └── CommandPanelItem
+├── CommandPanelEmpty               (Autocomplete.Status outside listbox)
+├── CommandPanelLoading             (Autocomplete.Status outside listbox)
+└── CommandPanelFooter
+```
+
+## Examples
+
+### Virtualized & Generic `items` Mode
+
+Pass `items` (and optionally `filteredItems` and `itemToStringValue`) when setting `virtualized={true}` so Base UI registers indices for full keyboard navigation without triggering a `ResizeObserver` `0px` empty-list deadlock:
+
+```tsx
+import { RocketIcon } from "lucide-react"
+
+import {
+  CommandPanel,
+  CommandPanelCollection,
+  CommandPanelEmpty,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+
+interface ActionItem {
+  readonly id: string
+  readonly label: string
+  readonly keywords: readonly string[]
+}
+
+const ACTIONS: readonly ActionItem[] = [
+  { id: "deploy", label: "Deploy Production", keywords: ["release", "ship"] },
+  { id: "logs", label: "Inspect Logs", keywords: ["debug", "telemetry"] },
+  { id: "rollback", label: "Rollback Release", keywords: ["revert", "undo"] },
+]
+
+export function VirtualizedCommandExample() {
+  return (
+    <CommandPanel<ActionItem>
+      virtualized
+      items={ACTIONS}
+      itemToStringValue={(item) => item.label}
+    >
+      <CommandPanelInput placeholder="Filter actions..." />
+      <CommandPanelList>
+        <CommandPanelCollection>
+          {(item: ActionItem, index: number) => (
+            <CommandPanelItem<ActionItem>
+              key={item.id}
+              value={item}
+              index={index}
+              keywords={item.keywords}
+              onSelect={(selected) => console.log(selected.label)}
+            >
+              <RocketIcon />
+              <span>{item.label}</span>
+            </CommandPanelItem>
+          )}
+        </CommandPanelCollection>
+      </CommandPanelList>
+      <CommandPanelEmpty>No actions found.</CommandPanelEmpty>
+    </CommandPanel>
+  )
+}
+```
+
+### Custom Filter & Determinate / Indeterminate Loading
+
+Combine `filter`, `shouldFilter={false}`, and `CommandPanelLoading` (with optional `progress` for determinate indexing indicators) outside `CommandPanelList`.
+
+```tsx
+import {
+  CommandPanel,
+  CommandPanelEmpty,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+  CommandPanelLoading,
+  type CommandPanelFilter,
+} from "@/components/ui/command-panel"
+
+const PREFIX_FILTER: CommandPanelFilter = (value, search) =>
+  value.toLowerCase().startsWith(search.toLowerCase())
+
+export function LoadingCommandExample() {
+  return (
+    <CommandPanel filter={PREFIX_FILTER}>
+      <CommandPanelInput placeholder="Filter by prefix..." />
+      <CommandPanelList>
+        <CommandPanelItem value="calendar">Calendar</CommandPanelItem>
+        <CommandPanelItem value="settings">Settings</CommandPanelItem>
+      </CommandPanelList>
+      <CommandPanelLoading progress={65} label="Indexing commands">
+        Indexing workspace (65%)…
+      </CommandPanelLoading>
+      <CommandPanelEmpty>No results found.</CommandPanelEmpty>
+    </CommandPanel>
+  )
+}
+```
+
+## Surface & Behavior
+
+### Filtering, Accessibility & Keyboard Behavior
+
+- **Fixed Native Surface (no Drawer/Sheet adaptation)**: `CommandPanel` renders inline as an embedded panel (`data-surface="embedded"` when standalone, or inheriting the parent **Surface** when composed via `CommandPanelBody` inside `AdaptiveCommandDialog`).
+- **Zero-DOM-mutation declarative filtering**: an internal `useSyncExternalStore` visibility registry registers items and groups in the commit phase and hides empty groups via `hidden` (zero DOM mutation, zero `useEffect`). Default filtering uses accent- and punctuation-insensitive `Intl.Collator` (`Autocomplete.useFilter`) across `value` and `keywords`, with custom `filter`, `shouldFilter={false}`, and `virtualized` escape hatches.
+- **Cancelable `onValueChange` & `item-press` guard**: `onValueChange` ignores `eventDetails.reason === "item-press"` so activating a command never overwrites the search query, and runs before mutating uncontrolled search so `eventDetails.cancel()` vetoes cleanly.
+- **Base UI & `axe-core` hygiene**: `CommandPanelEmpty` and indeterminate `CommandPanelLoading` render Base UI `<Autocomplete.Status>` outside `CommandPanelList` (`role="listbox"`), and `CommandPanelSeparator` composes stock `<Separator role="presentation" aria-hidden="true" />` so `role="listbox"` stays free of `aria-required-children` violations.
+- **Touch & hover ergonomics**: `CommandPanelInput` marks `data-base-ui-swipe-ignore` and enforces `16px` (`text-base`) on coarse pointers to prevent iOS Safari focus auto-zoom. `CommandPanelShortcut` and `CommandPanelFooter` hide via `[@media(any-hover:none)]:hidden`. Standalone `CommandPanel` defaults `highlightItemOnHover` to `true` (pass `highlightItemOnHover={false}` to disable explicitly; `AdaptiveCommandDialog` derives `!isCoarse` automatically from `useInputCapability`).
+
+### Capability Isolation & Host Boundaries
+
+- **Zero overlay or responsive-engine overhead**: `command-panel` depends only on host `input-group`, `kbd`, `separator` and pure/tiny runtime leaves (`picker-value-utils`, `react-utils`, `runtime-primitives`). It never pulls `adaptive-dialog`, `drawer-surface`, `sheet-surface`, `dialog-surface`, `responsive-picker-frame`, `responsive-engine`, `use-input-capability`, `keyboard-shortcut-store`, `selection-commit`, `breadcrumb`, `button`, `dialog`, `drawer`, `sheet`, `cmdk`, `@radix-ui/*`, or host `command`.
+- **Coexists with pre-existing host `command.tsx`**: consumers with an existing `@/components/ui/command.tsx` file experience zero overwrites and zero filename collisions.
+- **Fixed `"immediate"` Selection Commit**: zero `selection-commit` bundle overhead.
+
+## API Reference
+
+### `CommandPanel`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelProps"
+/>
+
+### `CommandPanelCollection` & `CommandPanelItem`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelCollectionProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelItemProps"
+/>
+
+### `CommandPanelInput` & `CommandPanelList`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelInputProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelListProps"
+/>
+
+### Composable Parts, Bridge & Hooks
+
+| Export                                                             | Kind            | Role & Notes                                                                                         |
+| ------------------------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------- |
+| `CommandPanelGroup`                                                | Structural slot | Registers group visibility via `useSyncExternalStore` and hides via `hidden` when empty.             |
+| `CommandPanelEmpty`                                                | Status region   | Renders Base UI `<Autocomplete.Status>` outside `role="listbox"` when zero items match.              |
+| `CommandPanelLoading`                                              | Status region   | Supports indeterminate (`<Autocomplete.Status>`) and determinate (`progress`) loading announcements. |
+| `CommandPanelSeparator`                                            | Structural slot | Composes stock `<Separator role="presentation" aria-hidden="true" />` cleanly inside lists.          |
+| `CommandPanelShortcut`                                             | Hint badge      | Renders `<Kbd>` shortcut hint; hidden on `any-hover: none` touch devices.                            |
+| `CommandPanelFooter`                                               | Footer bar      | Keyboard hint bar; hidden on `any-hover: none` touch devices.                                        |
+| `CommandPanelBody`                                                 | Overlay bridge  | Internal composition bridge consumed by `adaptive-command-dialog`.                                   |
+| `useCommandPanel` / `useCommandSearch` / `useCommandFilteredItems` | Hooks           | Access command context, search slice, and filtered items list without prop drilling.                 |
+
+## Data Attributes
+
+| Attribute                   | Element / Part           | Values                                                                                                                                                                                                                                                                                              | Notes                                                                                                                                      |
+| --------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data-slot`                 | All command parts        | `"command-panel"`, `"command-panel-input-wrapper"`, `"command-panel-list"`, `"command-panel-group"`, `"command-panel-group-heading"`, `"command-panel-item"`, `"command-panel-empty"`, `"command-panel-loading"`, `"command-panel-separator"`, `"command-panel-shortcut"`, `"command-panel-footer"` | Canonical slot selectors for styling and testing; the inner search `<input>` preserves host `"input-group-control"` (ADR-0013).            |
+| `data-surface`              | Root, list, item, footer | `"embedded"` (or inherited `"dialog" \| "drawer" \| "sheet"`)                                                                                                                                                                                                                                       | Identifies standalone embedded vs overlay presentation.                                                                                    |
+| `data-virtualized`          | `CommandPanel`           | `""`                                                                                                                                                                                                                                                                                                | Present when `virtualized` mode is active.                                                                                                 |
+| `data-highlighted`          | `CommandPanelItem`       | `""`                                                                                                                                                                                                                                                                                                | Present on the active auto-highlighted or navigated item.                                                                                  |
+| `data-disabled`             | `CommandPanel` / `Item`  | `""`                                                                                                                                                                                                                                                                                                | Present when root or command item is disabled.                                                                                             |
+| `data-empty`                | `CommandPanelList`       | `""`                                                                                                                                                                                                                                                                                                | Present on the list when zero visible items remain after filtering (hides the empty listbox while `CommandPanelEmpty` renders outside it). |
+| `data-base-ui-swipe-ignore` | `CommandPanelInput`      | `""`                                                                                                                                                                                                                                                                                                | Prevents drag conflicts when embedded inside touch swipe containers.                                                                       |
+| `data-horizontal`           | `CommandPanelSeparator`  | `""`                                                                                                                                                                                                                                                                                                | Marks horizontal group dividers.                                                                                                           |
+
+## Keyboard Interactions
+
+| Key                     | Context                                                           | Behavior                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ArrowDown` / `ArrowUp` | `CommandPanelInput`                                               | Moves active highlight across visible enabled command items (supports `loopFocus`).                                         |
+| `Home` / `End`          | `CommandPanelInput`                                               | Moves the text caret to the start or end of the search query (standard Base UI `Autocomplete.Input` text-editing behavior). |
+| `Enter`                 | Highlighted `CommandPanelItem`                                    | Invokes `onSelect` (`closeOnSelect` defaults to `false` standalone, `true` inside `AdaptiveCommandDialog`).                 |
+| `Space`                 | Highlighted `CommandPanelItem` (when input empty / focus on item) | Invokes `onSelect` without injecting stale text when focus is on an item.                                                   |
+| `Backspace`             | Empty `CommandPanelInput`                                         | Propagates cleanly (used by `AdaptiveCommandDialog` to pop nested sub-pages outside IME composition).                       |
+
+## Accessibility, Motion & RTL
+
+- **Clean `role="listbox"` hierarchy**: Keeping `CommandPanelEmpty` and `CommandPanelLoading` outside `CommandPanelList` and marking `CommandPanelSeparator` `role="presentation" aria-hidden="true"` prevents `axe-core` `aria-required-children` errors.
+- **Coarse-pointer ergonomics**: `CommandPanelInput` enforces `16px` (`text-base`) on coarse pointers to eliminate iOS Safari auto-zoom, while `CommandPanelShortcut` and `CommandPanelFooter` automatically hide on hoverless touch devices (`[@media(any-hover:none)]:hidden`).
+- **Logical RTL**: Directional padding and shortcut alignment (`ms-auto`) adapt cleanly under `dir="rtl"`, and `<Kbd>` hints stay readable.
+
+## Related
+
+<RelatedComponents />

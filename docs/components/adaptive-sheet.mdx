@@ -1,15 +1,15 @@
 ---
-title: Systheme Sheet
+title: Adaptive Sheet
 description: 2-way responsive side panel adapting between Sheet and Drawer by Breakpoint with zero-unmount edge morphing and vertical snapPoints.
-component: systheme-sheet
+component: adaptive-sheet
 related:
-  - systheme-dialog
-  - systheme-alert-dialog
-  - systheme-popover
-  - systheme-inspector
+  - adaptive-dialog
+  - adaptive-alert-dialog
+  - adaptive-popover
+  - adaptive-inspector
 ---
 
-<ComponentPreview name="systheme-sheet-demo" />
+<ComponentPreview name="adaptive-sheet-demo" />
 
 ## When to use
 
@@ -21,13 +21,13 @@ related:
 
 ### Avoid when
 
-- You want a centered modal dialog on desktop—use `SysthemeDialog` instead.
-- You want a strict non-dismissible confirmation prompt—use `SysthemeAlertDialog`.
-- You need a persistent, layout-occupying non-overlay side inspector—use `SysthemeInspector`.
+- You want a centered modal dialog on desktop—use `AdaptiveDialog` instead.
+- You want a strict non-dismissible confirmation prompt—use `AdaptiveAlertDialog`.
+- You need a persistent, layout-occupying non-overlay side inspector—use `AdaptiveInspector`.
 
 ## Installation
 
-<InstallTabs name="systheme-sheet" />
+<InstallTabs name="adaptive-sheet" />
 
 ### Prerequisites & Peer Setup
 
@@ -48,7 +48,7 @@ body {
 
 Runnable demo:
 
-<InstallTabs name="systheme-sheet-demo" />
+<InstallTabs name="adaptive-sheet-demo" />
 
 ## Usage
 
@@ -56,42 +56,42 @@ Runnable demo:
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-  SysthemeSheet,
-  SysthemeSheetBody,
-  SysthemeSheetClose,
-  SysthemeSheetContent,
-  SysthemeSheetDescription,
-  SysthemeSheetFooter,
-  SysthemeSheetHeader,
-  SysthemeSheetTitle,
-  SysthemeSheetTrigger,
-} from "@/components/ui/systheme-sheet"
+  AdaptiveSheet,
+  AdaptiveSheetBody,
+  AdaptiveSheetClose,
+  AdaptiveSheetContent,
+  AdaptiveSheetDescription,
+  AdaptiveSheetFooter,
+  AdaptiveSheetHeader,
+  AdaptiveSheetTitle,
+  AdaptiveSheetTrigger,
+} from "@/components/ui/adaptive-sheet"
 
 export function Example() {
   return (
-    <SysthemeSheet>
-      <SysthemeSheetTrigger render={<Button variant="outline" />}>
+    <AdaptiveSheet>
+      <AdaptiveSheetTrigger render={<Button variant="outline" />}>
         Edit profile
-      </SysthemeSheetTrigger>
-      <SysthemeSheetContent>
-        <SysthemeSheetHeader>
-          <SysthemeSheetTitle>Edit profile</SysthemeSheetTitle>
-          <SysthemeSheetDescription>
+      </AdaptiveSheetTrigger>
+      <AdaptiveSheetContent>
+        <AdaptiveSheetHeader>
+          <AdaptiveSheetTitle>Edit profile</AdaptiveSheetTitle>
+          <AdaptiveSheetDescription>
             Renders as a bottom Drawer below md and a right Sheet at md and
             above.
-          </SysthemeSheetDescription>
-        </SysthemeSheetHeader>
-        <SysthemeSheetBody>
+          </AdaptiveSheetDescription>
+        </AdaptiveSheetHeader>
+        <AdaptiveSheetBody>
           <Input defaultValue="Alex Morgan" aria-label="Name" />
-        </SysthemeSheetBody>
-        <SysthemeSheetFooter>
-          <SysthemeSheetClose render={<Button />}>Save</SysthemeSheetClose>
-          <SysthemeSheetClose render={<Button variant="outline" />}>
+        </AdaptiveSheetBody>
+        <AdaptiveSheetFooter>
+          <AdaptiveSheetClose render={<Button />}>Save</AdaptiveSheetClose>
+          <AdaptiveSheetClose render={<Button variant="outline" />}>
             Cancel
-          </SysthemeSheetClose>
-        </SysthemeSheetFooter>
-      </SysthemeSheetContent>
-    </SysthemeSheet>
+          </AdaptiveSheetClose>
+        </AdaptiveSheetFooter>
+      </AdaptiveSheetContent>
+    </AdaptiveSheet>
   )
 }
 ```
@@ -99,39 +99,39 @@ export function Example() {
 ## Composition
 
 ```text
-SysthemeSheet
-├── SysthemeSheetTrigger
-└── SysthemeSheetContent
-    ├── SysthemeSheetHeader
-    │   ├── SysthemeSheetTitle
-    │   └── SysthemeSheetDescription
-    ├── SysthemeSheetBody
-    └── SysthemeSheetFooter
-        └── SysthemeSheetClose
+AdaptiveSheet
+├── AdaptiveSheetTrigger
+└── AdaptiveSheetContent
+    ├── AdaptiveSheetHeader
+    │   ├── AdaptiveSheetTitle
+    │   └── AdaptiveSheetDescription
+    ├── AdaptiveSheetBody
+    └── AdaptiveSheetFooter
+        └── AdaptiveSheetClose
 ```
 
 ## Examples
 
 ### Left-Edge Sheet & Same-Surface Edge Morphing
 
-Configure **Edge Direction** inside `responsive` (`SysthemeSheetContent` intentionally omits any competing `side` prop). When adjacent **Breakpoints** resolve to the same **Surface** with different edges, `SysthemeSheet` morphs in place without unmounting.
+Configure **Edge Direction** inside `responsive` (`AdaptiveSheetContent` intentionally omits any competing `side` prop). When adjacent **Breakpoints** resolve to the same **Surface** with different edges, `AdaptiveSheet` morphs in place without unmounting.
 
 ```tsx
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeSheet,
-  SysthemeSheetBody,
-  SysthemeSheetContent,
-  SysthemeSheetDescription,
-  SysthemeSheetFooter,
-  SysthemeSheetHeader,
-  SysthemeSheetTitle,
-  SysthemeSheetTrigger,
-} from "@/components/ui/systheme-sheet"
+  AdaptiveSheet,
+  AdaptiveSheetBody,
+  AdaptiveSheetContent,
+  AdaptiveSheetDescription,
+  AdaptiveSheetFooter,
+  AdaptiveSheetHeader,
+  AdaptiveSheetTitle,
+  AdaptiveSheetTrigger,
+} from "@/components/ui/adaptive-sheet"
 
 export function EdgeMorphingSheet() {
   return (
-    <SysthemeSheet
+    <AdaptiveSheet
       responsive={{
         base: "drawer-bottom",
         md: "drawer-right",
@@ -139,26 +139,26 @@ export function EdgeMorphingSheet() {
       }}
       drawerProps={{ snapPoints: [0.5, 1], showSwipeHandle: true }}
     >
-      <SysthemeSheetTrigger render={<Button variant="outline" />}>
+      <AdaptiveSheetTrigger render={<Button variant="outline" />}>
         Filters
-      </SysthemeSheetTrigger>
-      <SysthemeSheetContent showCloseButton={{ sheet: true, drawer: true }}>
-        <SysthemeSheetHeader>
-          <SysthemeSheetTitle>Filter Results</SysthemeSheetTitle>
-          <SysthemeSheetDescription>
+      </AdaptiveSheetTrigger>
+      <AdaptiveSheetContent showCloseButton={{ sheet: true, drawer: true }}>
+        <AdaptiveSheetHeader>
+          <AdaptiveSheetTitle>Filter Results</AdaptiveSheetTitle>
+          <AdaptiveSheetDescription>
             Morphs from bottom Drawer to right Drawer without unmounting, then
             swaps to a left Sheet at lg.
-          </SysthemeSheetDescription>
-        </SysthemeSheetHeader>
-        <SysthemeSheetBody>
+          </AdaptiveSheetDescription>
+        </AdaptiveSheetHeader>
+        <AdaptiveSheetBody>
           <p className="text-sm text-muted-foreground">
             Vertical snapPoints engage on bottom/top Drawer edges and suspend
             cleanly on left/right edges.
           </p>
-        </SysthemeSheetBody>
-        <SysthemeSheetFooter showCloseButton />
-      </SysthemeSheetContent>
-    </SysthemeSheet>
+        </AdaptiveSheetBody>
+        <AdaptiveSheetFooter showCloseButton />
+      </AdaptiveSheetContent>
+    </AdaptiveSheet>
   )
 }
 ```
@@ -167,10 +167,10 @@ export function EdgeMorphingSheet() {
 
 ### The `responsive` Prop & Resolution Cascade
 
-`SysthemeSheet` uses the 2-way **Surface** union `"sheet" | "drawer"`:
+`AdaptiveSheet` uses the 2-way **Surface** union `"sheet" | "drawer"`:
 
 - **Omitted (`undefined`)**: defaults to `responsive="md"` via `responsiveConfig.defaultResponsive` — bottom **Drawer** below `md` (`base` / `sm`), right **Sheet** at `md` and above (SSR resolves to right **Sheet**).
-- **Edge Direction lives solely in `responsive`**: `SysthemeSheetContent` intentionally omits any competing `side` prop. Replace `<SheetContent side="left">` with `<SysthemeSheet responsive={{ md: "sheet-left" }}>`.
+- **Edge Direction lives solely in `responsive`**: `AdaptiveSheetContent` intentionally omits any competing `side` prop. Replace `<SheetContent side="left">` with `<AdaptiveSheet responsive={{ md: "sheet-left" }}>`.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Tiers below the lowest configured **Breakpoint** fall back to the **Default Fallback Surface** (**Drawer** with `defaultEdge.drawer`).
 - **No cross-Surface Edge Direction bleed**: switching from `"drawer"` to `"sheet"` without an explicit **Edge Direction** suffix uses **Sheet**'s configured default **Edge Direction** (`"right"`), and switching to `"drawer"` without an explicit **Edge Direction** suffix uses **Drawer**'s configured default (`"bottom"`).
 
@@ -178,64 +178,64 @@ export function EdgeMorphingSheet() {
 
 Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) map losslessly to Base UI **Drawer** `swipeDirection` (`bottom → down`, `top → up`, `left → left`, `right → right`) and **Sheet** `side` (identity):
 
-- **Zero-unmount same-Surface Edge Direction morphing**: `SysthemeSheet` dispatches strictly on `resolved.surface` (never keyed by `resolved.edge`). Resizing across a **Breakpoint** where both tiers resolve to `"drawer"` with different **Edge Directions** (e.g. `{ base: "drawer-bottom", md: "drawer-right" }`) or both resolve to `"sheet"` with different **Edge Directions** morphs in place on the single mounted primitive with zero DOM unmount, preserving uncontrolled `<input>` values and scroll position.
-- **Live `snapPoints` suspension**: when `drawerProps.snapPoints` is configured on a `SysthemeSheet` that morphs between a vertical **Drawer** (`"bottom"` | `"top"`) and a horizontal **Drawer** (`"left"` | `"right"`), `snapPoints` apply on vertical edges, suspend cleanly on horizontal edges (clearing snap attributes and overlay minimum opacity), and re-engage when returning to vertical. A dev-only warning fires only if no configured **Breakpoint** resolves to a vertical **Drawer** edge.
+- **Zero-unmount same-Surface Edge Direction morphing**: `AdaptiveSheet` dispatches strictly on `resolved.surface` (never keyed by `resolved.edge`). Resizing across a **Breakpoint** where both tiers resolve to `"drawer"` with different **Edge Directions** (e.g. `{ base: "drawer-bottom", md: "drawer-right" }`) or both resolve to `"sheet"` with different **Edge Directions** morphs in place on the single mounted primitive with zero DOM unmount, preserving uncontrolled `<input>` values and scroll position.
+- **Live `snapPoints` suspension**: when `drawerProps.snapPoints` is configured on a `AdaptiveSheet` that morphs between a vertical **Drawer** (`"bottom"` | `"top"`) and a horizontal **Drawer** (`"left"` | `"right"`), `snapPoints` apply on vertical edges, suspend cleanly on horizontal edges (clearing snap attributes and overlay minimum opacity), and re-engage when returning to vertical. A dev-only warning fires only if no configured **Breakpoint** resolves to a vertical **Drawer** edge.
 - **Cross-Surface swap (`Drawer ↔ Sheet`)**: renders host `Sheet` on `"sheet"` (zero unwanted desktop swipe gestures) and host `Drawer` on `"drawer"` (authentic drag physics). Uncontrolled `open` state persists and `triggerRef` supplies `finalFocus` recovery.
-- **Harmonized `showCloseButton`, `closeIcon`, and `innerClassName` on `SysthemeSheetContent`**:
+- **Harmonized `showCloseButton`, `closeIcon`, and `innerClassName` on `AdaptiveSheetContent`**:
   - `showCloseButton?: ResponsiveShowCloseButton<"sheet" | "drawer">` (`boolean | Partial<Record<"sheet" | "drawer", boolean>>`): `undefined` defaults to `true` on **Sheet** and `false` on **Drawer**; scalar `boolean` applies to both **Surfaces**; a per-**Surface** map overrides named keys while falling back to each **Surface**'s default.
-  - `innerClassName` merges onto the inner scrollable shell on both **Surfaces** (with a zero-specificity `:where(...)` `gap-4` fallback for unstructured **Drawer** content that consumer `innerClassName` overrides cleanly, while structured `SysthemeSheetBody` spacing remains unchanged).
-- **Mobile Drawer hygiene**: whenever `SysthemeSheet` resolves to `"drawer"`, `<Drawer.VirtualKeyboardProvider>` wraps host `<DrawerContent>` unconditionally across all four **Edge Directions** — guaranteeing identical React element tree depth so `Drawer ↔ Drawer` edge morphs never unmount — while gating bottom safe-area and `--drawer-keyboard-inset` clearance purely via CSS to `edge === "bottom"`.
+  - `innerClassName` merges onto the inner scrollable shell on both **Surfaces** (with a zero-specificity `:where(...)` `gap-4` fallback for unstructured **Drawer** content that consumer `innerClassName` overrides cleanly, while structured `AdaptiveSheetBody` spacing remains unchanged).
+- **Mobile Drawer hygiene**: whenever `AdaptiveSheet` resolves to `"drawer"`, `<Drawer.VirtualKeyboardProvider>` wraps host `<DrawerContent>` unconditionally across all four **Edge Directions** — guaranteeing identical React element tree depth so `Drawer ↔ Drawer` edge morphs never unmount — while gating bottom safe-area and `--drawer-keyboard-inset` clearance purely via CSS to `edge === "bottom"`.
 - **Unmodified host wrapping & omitted parts**: wraps `@/components/ui/sheet`, `@/components/ui/drawer`, and `@/components/ui/button` untouched. `Portal`, `Overlay`, and `SwipeHandle` are intentionally omitted to keep host wrappers unmodified; stock `*Content` does not forward `Portal` `container` or `keepMounted`.
-- **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015)**: **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `responsive-overlay`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.
+- **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015 / ADR-0018)**: **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `sheet-surface`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.
 - **Stock Drawer defaults**: `showSwipeHandle` preserves stock `Drawer`'s default (`false`) unless passed via `drawerProps`, and stock `DrawerContent` omits `DrawerOverlay` under `modal="trap-focus"`.
 
 ## API Reference
 
-### `SysthemeSheet`
+### `AdaptiveSheet`
 
 Root controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal` (defaults to `true` on both **Surfaces**), `disablePointerDismissal`, `actionsRef`, `handle` (`createAdaptiveOverlayHandle<Payload>()`), `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
 
 <auto-type-table
-  path="registry/shadcn/ui/overlays/systheme-sheet.tsx"
-  name="SysthemeSheetProps"
+  path="registry/shadcn/ui/overlays/adaptive-sheet.tsx"
+  name="AdaptiveSheetProps"
 />
 
-### `SysthemeSheetTrigger`
+### `AdaptiveSheetTrigger`
 
 Preserves Base UI `render` and `nativeButton`; supports detached `handle`, `id`, and `payload`.
 
 <auto-type-table
-  path="registry/shadcn/ui/overlays/systheme-sheet.tsx"
-  name="SysthemeSheetTriggerProps"
+  path="registry/shadcn/ui/overlays/adaptive-sheet.tsx"
+  name="AdaptiveSheetTriggerProps"
 />
 
-### `SysthemeSheetContent`
+### `AdaptiveSheetContent`
 
 Accepts `showCloseButton?: ResponsiveShowCloseButton<"sheet" | "drawer">`, optional `closeIcon`, and `innerClassName` (no competing `side` prop).
 
 <auto-type-table
-  path="registry/shadcn/ui/overlays/systheme-sheet.tsx"
-  name="SysthemeSheetContentProps"
+  path="registry/shadcn/ui/overlays/adaptive-sheet.tsx"
+  name="AdaptiveSheetContentProps"
 />
 
-### `SysthemeSheetFooter`
+### `AdaptiveSheetFooter`
 
 Normalized footer across both **Surfaces** with opt-in `showCloseButton`.
 
 <auto-type-table
-  path="registry/shadcn/ui/overlays/systheme-sheet.tsx"
-  name="SysthemeSheetFooterProps"
+  path="registry/shadcn/ui/overlays/adaptive-sheet.tsx"
+  name="AdaptiveSheetFooterProps"
 />
 
 ### Structural Slots
 
 | Part                       | Role                         | Props Base                          | Notes                                                              |
 | -------------------------- | ---------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
-| `SysthemeSheetHeader`      | Header region                | `ComponentProps<"div">`             | Adapts across `"sheet"` and `"drawer"`.                            |
-| `SysthemeSheetTitle`       | Heading (`aria-labelledby`)  | `DialogPrimitive.Title.Props`       | Synced across both **Surfaces**.                                   |
-| `SysthemeSheetDescription` | Summary (`aria-describedby`) | `DialogPrimitive.Description.Props` | Synced across both **Surfaces**.                                   |
-| `SysthemeSheetBody`        | Scrollable body              | `ComponentProps<"div">`             | `min-h-0 flex-1 overflow-y-auto overscroll-contain` scroll region. |
-| `SysthemeSheetClose`       | Dismiss control              | `DialogPrimitive.Close.Props`       | Delegates to `SheetClose` or `DrawerClose`.                        |
+| `AdaptiveSheetHeader`      | Header region                | `ComponentProps<"div">`             | Adapts across `"sheet"` and `"drawer"`.                            |
+| `AdaptiveSheetTitle`       | Heading (`aria-labelledby`)  | `DialogPrimitive.Title.Props`       | Synced across both **Surfaces**.                                   |
+| `AdaptiveSheetDescription` | Summary (`aria-describedby`) | `DialogPrimitive.Description.Props` | Synced across both **Surfaces**.                                   |
+| `AdaptiveSheetBody`        | Scrollable body              | `ComponentProps<"div">`             | `min-h-0 flex-1 overflow-y-auto overscroll-contain` scroll region. |
+| `AdaptiveSheetClose`       | Dismiss control              | `DialogPrimitive.Close.Props`       | Delegates to `SheetClose` or `DrawerClose`.                        |
 
 ## Data Attributes
 
@@ -245,19 +245,19 @@ Normalized footer across both **Surfaces** with opt-in `showCloseButton`.
 | `data-edge`      | Trigger, Content, Header, Body, Footer, Title, Description, Close | `"bottom" \| "top" \| "left" \| "right"`          | Resolved **Edge Direction** on both **Sheet** and **Drawer**.                              |
 | `data-non-modal` | Content (**Sheet**)                                               | `""`                                              | Stamped whenever `modal !== true` on **Sheet** so manifest CSS hides stock `SheetOverlay`. |
 | `data-has-close` | Header                                                            | `""`                                              | Stamped when a corner close button is active.                                              |
-| `data-slot`      | Body, inner shell, host parts                                     | `"systheme-sheet-body"`, `"systheme-sheet-inner"` | Structural scroll markers paired with host `data-slot` tokens.                             |
+| `data-slot`      | Body, inner shell, host parts                                     | `"adaptive-sheet-body"`, `"adaptive-sheet-inner"` | Structural scroll markers paired with host `data-slot` tokens.                             |
 
 ## Keyboard Interactions
 
 | Key                     | Interaction                                                                                                 |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `Tab` / `Shift` + `Tab` | Cycles focus within the open **Sheet** or **Drawer** (trapped when `modal={true}` or `modal="trap-focus"`). |
-| `Enter` / `Space`       | Activates `SysthemeSheetTrigger` or focused buttons inside content.                                         |
+| `Enter` / `Space`       | Activates `AdaptiveSheetTrigger` or focused buttons inside content.                                         |
 | `Escape`                | Dismisses the open **Sheet** or **Drawer** unless canceled in `onOpenChange`.                               |
 
 ## Accessibility, Motion & RTL
 
-- **Accessible naming**: mount `SysthemeSheetTitle` or pass `aria-label` / `aria-labelledby` on `SysthemeSheetContent`.
+- **Accessible naming**: mount `AdaptiveSheetTitle` or pass `aria-label` / `aria-labelledby` on `AdaptiveSheetContent`.
 - **Reduced motion**: applies `motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none` (plus `motion-reduce:data-ending-style:duration-0` on **Drawer**).
 - **Touch targets & RTL**: opt-in **Drawer** close buttons mount as siblings of the inner shell with a `>= 44×44px` `::after` hit area, logical `end-3` (`end-5` on left-swipe **Drawer**s) RTL alignment, and optional `closeIcon`. Modal **Sheet** applies a preset-aware RTL flip to stock `<SheetContent>` close controls with zero stock edits.
 

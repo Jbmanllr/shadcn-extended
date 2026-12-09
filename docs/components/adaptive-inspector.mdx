@@ -1,16 +1,16 @@
 ---
-title: Systheme Inspector
+title: Adaptive Inspector
 description: 9-part persistent companion workspace adapting across an inline docked aside panel, non-modal snap-point Drawer, and non-modal or modal Sheet.
-component: systheme-inspector
+component: adaptive-inspector
 status: stable
 related:
-  - systheme-sheet
-  - systheme-dialog
+  - adaptive-sheet
+  - adaptive-dialog
   - navbar
-  - systheme-popover
+  - adaptive-popover
 ---
 
-<ComponentPreview name="systheme-inspector-demo" />
+<ComponentPreview name="adaptive-inspector-demo" />
 
 ## When to use
 
@@ -22,13 +22,13 @@ related:
 
 ### Avoid when
 
-- Presenting a blocking modal task form or multi-field dialog — use **Systheme Dialog** or **Systheme Sheet**.
-- Requiring a destructive confirmation alert with `role="alertdialog"` — use **Systheme Alert Dialog**.
+- Presenting a blocking modal task form or multi-field dialog — use **Adaptive Dialog** or **Adaptive Sheet**.
+- Requiring a destructive confirmation alert with `role="alertdialog"` — use **Adaptive Alert Dialog**.
 - Rendering a persistent navigation bar or **Navigation Rail** — use **Navbar**.
 
 ## Installation
 
-<InstallTabs name="systheme-inspector" />
+<InstallTabs name="adaptive-inspector" />
 
 ### Prerequisites & Related Registry Items
 
@@ -38,7 +38,7 @@ related:
 
 Runnable demo:
 
-<InstallTabs name="systheme-inspector-demo" />
+<InstallTabs name="adaptive-inspector-demo" />
 
 ## Usage
 
@@ -47,21 +47,21 @@ Runnable demo:
 
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeInspector,
-  SysthemeInspectorBody,
-  SysthemeInspectorClose,
-  SysthemeInspectorContent,
-  SysthemeInspectorDescription,
-  SysthemeInspectorFooter,
-  SysthemeInspectorHeader,
-  SysthemeInspectorTitle,
-  SysthemeInspectorTrigger,
-  useSysthemeInspector,
-} from "@/components/ui/systheme-inspector"
+  AdaptiveInspector,
+  AdaptiveInspectorBody,
+  AdaptiveInspectorClose,
+  AdaptiveInspectorContent,
+  AdaptiveInspectorDescription,
+  AdaptiveInspectorFooter,
+  AdaptiveInspectorHeader,
+  AdaptiveInspectorTitle,
+  AdaptiveInspectorTrigger,
+  useAdaptiveInspector,
+} from "@/components/ui/adaptive-inspector"
 import { Slider } from "@/components/ui/slider"
 
 function SnapToggle() {
-  const { state, actions } = useSysthemeInspector()
+  const { state, actions } = useAdaptiveInspector()
   if (!state.isVerticalSnapActive) return null
   return (
     <Button
@@ -77,31 +77,31 @@ function SnapToggle() {
 export function Example() {
   return (
     <div className="flex min-h-96">
-      <SysthemeInspector>
+      <AdaptiveInspector>
         <div className="min-w-0 flex-1 p-4">
-          <SysthemeInspectorTrigger render={<Button variant="outline" />}>
+          <AdaptiveInspectorTrigger render={<Button variant="outline" />}>
             Inspect layer
-          </SysthemeInspectorTrigger>
+          </AdaptiveInspectorTrigger>
         </div>
-        <SysthemeInspectorContent>
-          <SysthemeInspectorHeader>
-            <SysthemeInspectorTitle>Layer Properties</SysthemeInspectorTitle>
-            <SysthemeInspectorDescription>
+        <AdaptiveInspectorContent>
+          <AdaptiveInspectorHeader>
+            <AdaptiveInspectorTitle>Layer Properties</AdaptiveInspectorTitle>
+            <AdaptiveInspectorDescription>
               Edit properties without blocking canvas interaction.
-            </SysthemeInspectorDescription>
-          </SysthemeInspectorHeader>
-          <SysthemeInspectorBody>
+            </AdaptiveInspectorDescription>
+          </AdaptiveInspectorHeader>
+          <AdaptiveInspectorBody>
             <SnapToggle />
             {/* Mark inner drag controls selectively so Drawer swipe does not hijack them */}
             <Slider data-base-ui-swipe-ignore="" defaultValue={[75]} />
-          </SysthemeInspectorBody>
-          <SysthemeInspectorFooter>
-            <SysthemeInspectorClose render={<Button variant="outline" />}>
+          </AdaptiveInspectorBody>
+          <AdaptiveInspectorFooter>
+            <AdaptiveInspectorClose render={<Button variant="outline" />}>
               Close
-            </SysthemeInspectorClose>
-          </SysthemeInspectorFooter>
-        </SysthemeInspectorContent>
-      </SysthemeInspector>
+            </AdaptiveInspectorClose>
+          </AdaptiveInspectorFooter>
+        </AdaptiveInspectorContent>
+      </AdaptiveInspector>
     </div>
   )
 }
@@ -112,15 +112,15 @@ export function Example() {
 ```text
 Flex / Grid Workspace Container (zero extra root wrapper DOM)
 ├── Canvas / Main Content Sibling
-│   └── SysthemeInspectorTrigger (inline or detached handle)
-└── SysthemeInspector (Fragment root + context provider)
-    └── SysthemeInspectorContent ("panel" <aside> | Drawer | Sheet)
-        ├── SysthemeInspectorHeader
-        │   ├── SysthemeInspectorTitle
-        │   └── SysthemeInspectorDescription
-        ├── SysthemeInspectorBody (scrollable middle zone)
-        ├── SysthemeInspectorFooter
-        │   └── SysthemeInspectorClose
+│   └── AdaptiveInspectorTrigger (inline or detached handle)
+└── AdaptiveInspector (Fragment root + context provider)
+    └── AdaptiveInspectorContent ("panel" <aside> | Drawer | Sheet)
+        ├── AdaptiveInspectorHeader
+        │   ├── AdaptiveInspectorTitle
+        │   └── AdaptiveInspectorDescription
+        ├── AdaptiveInspectorBody (scrollable middle zone)
+        ├── AdaptiveInspectorFooter
+        │   └── AdaptiveInspectorClose
         └── Corner Close Button (resolvedShowClose)
 ```
 
@@ -136,16 +136,16 @@ Use `createAdaptiveOverlayHandle<Payload>()` to switch the inspected node in pla
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeInspector,
-  SysthemeInspectorBody,
-  SysthemeInspectorClose,
-  SysthemeInspectorContent,
-  SysthemeInspectorDescription,
-  SysthemeInspectorFooter,
-  SysthemeInspectorHeader,
-  SysthemeInspectorTitle,
-  SysthemeInspectorTrigger,
-} from "@/components/ui/systheme-inspector"
+  AdaptiveInspector,
+  AdaptiveInspectorBody,
+  AdaptiveInspectorClose,
+  AdaptiveInspectorContent,
+  AdaptiveInspectorDescription,
+  AdaptiveInspectorFooter,
+  AdaptiveInspectorHeader,
+  AdaptiveInspectorTitle,
+  AdaptiveInspectorTrigger,
+} from "@/components/ui/adaptive-inspector"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 interface WorkspaceNode {
@@ -164,7 +164,7 @@ export function DetachedInspectorExample() {
 
   return (
     <div className="flex min-h-96 overflow-hidden rounded-lg border border-border">
-      <SysthemeInspector
+      <AdaptiveInspector
         handle={handle}
         dismissBehavior="peek-locked"
         panelProps={{ side: "right", keepMounted: true }}
@@ -175,7 +175,7 @@ export function DetachedInspectorExample() {
             <>
               <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2 p-4">
                 {NODES.map((node) => (
-                  <SysthemeInspectorTrigger
+                  <AdaptiveInspectorTrigger
                     key={node.id}
                     handle={handle}
                     id={node.id}
@@ -183,33 +183,33 @@ export function DetachedInspectorExample() {
                     render={<Button variant="outline" size="sm" />}
                   >
                     Inspect {node.name}
-                  </SysthemeInspectorTrigger>
+                  </AdaptiveInspectorTrigger>
                 ))}
               </div>
-              <SysthemeInspectorContent>
-                <SysthemeInspectorHeader>
-                  <SysthemeInspectorTitle>
+              <AdaptiveInspectorContent>
+                <AdaptiveInspectorHeader>
+                  <AdaptiveInspectorTitle>
                     {active?.name}
-                  </SysthemeInspectorTitle>
-                  <SysthemeInspectorDescription>
+                  </AdaptiveInspectorTitle>
+                  <AdaptiveInspectorDescription>
                     Region: {active?.region}
-                  </SysthemeInspectorDescription>
-                </SysthemeInspectorHeader>
-                <SysthemeInspectorBody>
+                  </AdaptiveInspectorDescription>
+                </AdaptiveInspectorHeader>
+                <AdaptiveInspectorBody>
                   Live telemetry for {active?.id}.
-                </SysthemeInspectorBody>
-                <SysthemeInspectorFooter>
-                  <SysthemeInspectorClose
+                </AdaptiveInspectorBody>
+                <AdaptiveInspectorFooter>
+                  <AdaptiveInspectorClose
                     render={<Button variant="outline" size="sm" />}
                   >
                     Close
-                  </SysthemeInspectorClose>
-                </SysthemeInspectorFooter>
-              </SysthemeInspectorContent>
+                  </AdaptiveInspectorClose>
+                </AdaptiveInspectorFooter>
+              </AdaptiveInspectorContent>
             </>
           )
         }}
-      </SysthemeInspector>
+      </AdaptiveInspector>
     </div>
   )
 }
@@ -217,14 +217,14 @@ export function DetachedInspectorExample() {
 
 ## Surface & Responsive Behavior
 
-9-part persistent companion workspace and `useSysthemeInspector()` hook adapting across an inline docked **`<aside>` `"panel"` Native Surface**, a non-modal snap-point **Drawer**, and a zero-backdrop non-modal (or modal) **Sheet** by **Breakpoint**—with zero extra root wrapper DOM, lifted snap-point persistence, direct `Drawer.Popup` dynamic snap-point padding, detached handle support, zero `use-input-capability`, and zero `responsive-action-sheet`.
+9-part persistent companion workspace and `useAdaptiveInspector()` hook adapting across an inline docked **`<aside>` `"panel"` Native Surface**, a non-modal snap-point **Drawer**, and an opt-in zero-backdrop non-modal (or modal) **Sheet** by **Breakpoint**—with zero extra root wrapper DOM, lifted snap-point persistence, direct `Drawer.Popup` dynamic snap-point padding, detached handle support, zero `use-input-capability`, and zero Action Sheet dependencies.
 
 ### The `responsive` Prop & Resolution Cascade
 
 `responsive` accepts a **Breakpoint** shorthand or a per-**Breakpoint** map over `"panel" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
 
 - **Omitted (`undefined`)**: defaults to `responsive="md"` — non-modal bottom **Drawer** with `snapPoints={[0.3, 0.6, 1]}` below `md`, and inline docked `<aside>` `"panel"` **Native Surface** at `md` and above (and on SSR).
-- **Zero extra root wrapper DOM**: `SysthemeInspector` renders a React fragment so your flex/grid workspace container owns both the canvas sibling and the inline `<aside>` panel directly; when the inspector adapts to a portaled **Drawer** or **Sheet**, the canvas automatically expands to 100% width.
+- **Zero extra root wrapper DOM**: `AdaptiveInspector` renders a React fragment so your flex/grid workspace container owns both the canvas sibling and the inline `<aside>` panel directly; when the inspector adapts to a portaled **Drawer** or **Sheet**, the canvas automatically expands to 100% width.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward; switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s configured default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
 ### Surface, Snap Points & Companion Ergonomics
@@ -232,9 +232,9 @@ export function DetachedInspectorExample() {
 - **Non-modal companion defaults & pointer dismissal**: defaults to `modal={false}` across `"panel"`, **Drawer**, and **Sheet** (with `initialFocus={false}` on non-modal **Drawer**/**Sheet** and unmodified stock `SheetContent` hiding `SheetOverlay` via Option 2 CSS `:has(~)` per ADR-0015) so the underlying canvas or map remains clickable and scrollable. Default `disablePointerDismissal` tracks `modal === false`: non-modal companion **Surfaces** ignore outside canvas clicks, while modal **Sheet**/**Drawer** backdrops dismiss on click by default; explicit `disablePointerDismissal`, `drawerProps.disablePointerDismissal`, or `sheetProps.disablePointerDismissal` overrides always win.
 - **`dismissBehavior="dismissible" | "peek-locked"`**:
   - `"dismissible"` (default): swiping past the lowest snap point, pressing `Escape`, or clicking Close dismisses the inspector and restores focus to the trigger.
-  - `"peek-locked"`: scoped strictly to vertical snap-point **Drawer**s (`isVerticalSnapActive`)—prevents full swipe-to-dismiss (returning to the peek snap point without exit-style flicker) and steps down to peek on `Escape` / `CloseWatcher` while still allowing explicit close via `actions.setOpen(false)` / `actionsRef.current?.close()` / `SysthemeInspectorClose`. On **Sheet** and horizontal **Drawer**s, `Escape` dismisses normally.
-- **Selective `data-base-ui-swipe-ignore=""` on inner drag controls**: never place `data-base-ui-swipe-ignore=""` on the entire `SysthemeInspectorBody` (which would disable Drawer dragging). Instead, apply `data-base-ui-swipe-ignore=""` selectively on horizontal or continuous drag controls such as `<Slider data-base-ui-swipe-ignore="" />`, scrubbers, or color pickers so they track pointer drags cleanly without triggering **Drawer** snap gestures.
-- **Lifted snap-point persistence & keyboard accessibility**: `activeSnapPoint` persists across live resizes and can be cycled via keyboard using `useSysthemeInspector().actions.cycleSnapPoint()`.
+  - `"peek-locked"`: scoped strictly to vertical snap-point **Drawer**s (`isVerticalSnapActive`)—prevents full swipe-to-dismiss (returning to the peek snap point without exit-style flicker) and steps down to peek on `Escape` / `CloseWatcher` while still allowing explicit close via `actions.setOpen(false)` / `actionsRef.current?.close()` / `AdaptiveInspectorClose`. On **Sheet** and horizontal **Drawer**s, `Escape` dismisses normally.
+- **Selective `data-base-ui-swipe-ignore=""` on inner drag controls**: never place `data-base-ui-swipe-ignore=""` on the entire `AdaptiveInspectorBody` (which would disable Drawer dragging). Instead, apply `data-base-ui-swipe-ignore=""` selectively on horizontal or continuous drag controls such as `<Slider data-base-ui-swipe-ignore="" />`, scrubbers, or color pickers so they track pointer drags cleanly without triggering **Drawer** snap gestures.
+- **Lifted snap-point persistence & keyboard accessibility**: `activeSnapPoint` persists across live resizes and can be cycled via keyboard using `useAdaptiveInspector().actions.cycleSnapPoint()`.
 - **Direct `Drawer.Popup` dynamic snap-point padding**: on vertical **Drawer**s, applies dynamic bottom padding (`env(safe-area-inset-bottom)` + active snap clearance) so scrollable content near the bottom of partial snap points stays reachable.
 - **Detached handles**: supports `createAdaptiveOverlayHandle<Payload>()` so clicking different canvas nodes updates the inspector payload in place without closing or re-animating the panel.
 
@@ -247,78 +247,86 @@ export function DetachedInspectorExample() {
 - **Base UI non-passive `touchmove` on persistent non-modal Drawers**: Base UI registers a non-passive `touchmove` listener on open **Drawers** (including persistent non-modal snap-point **Drawers**) to arbitrate vertical drag gestures against inner scrollable containers. Keep canvas pan/zoom handlers scoped to the canvas element outside the **Drawer** popup, and mark interactive inner drag controls selectively with `data-base-ui-swipe-ignore=""`.
 - **Android `CloseWatcher` single-cancel behavior**: when `dismissBehavior="peek-locked"` or custom `onOpenChange` calls `details.cancel()` on `reason: "close-watcher"`, Chromium's `CloseWatcher` API honors canceling a single hardware Back gesture, while a second consecutive Back press without an intervening user activation inside the document may bypass cancellation natively.
 
+### Opt-In `sheetSurface` (`0 B` Sheet Default)
+
+By default, the component bundles only its **Native Surface** and **Drawer** (`0 B` stock `Sheet` and `0 B` `sheet-surface`). Passing `sheetSurface={sheetSurface}` opts into 3-way **Sheet** adaptation.
+
+- **Compile-time narrowing:** Omitting `sheetSurface` keeps `0 B` stock `Sheet` in your bundle and causes TypeScript to reject `"sheet"` / `"sheet-*"` values in `responsive` (or `coarseSurface`) as well as `sheetProps`.
+- **3-way opt-in:** Install `sheet-surface` (`pnpm dlx shadcn@latest add @systheme/sheet-surface`) and pass `sheetSurface={sheetSurface}` from `@/components/ui/sheet-surface` on the root component to unlock `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` without `sheetSurface`, the component emits a single deduplicated dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+
 ## API Reference
 
-### `SysthemeInspector` & Surface Option Props
+### `AdaptiveInspector` & Surface Option Props
 
 <auto-type-table
-  path="registry/shadcn/ui/navigation/systheme-inspector.tsx"
-  name="SysthemeInspectorProps"
+  path="registry/shadcn/ui/navigation/adaptive-inspector.tsx"
+  name="AdaptiveInspectorProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/navigation/systheme-inspector.tsx"
-  name="SysthemeInspectorPanelProps"
+  path="registry/shadcn/ui/navigation/adaptive-inspector.tsx"
+  name="AdaptiveInspectorPanelProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/navigation/systheme-inspector.tsx"
-  name="SysthemeInspectorDrawerProps"
+  path="registry/shadcn/ui/navigation/adaptive-inspector.tsx"
+  name="AdaptiveInspectorDrawerProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/navigation/systheme-inspector.tsx"
-  name="SysthemeInspectorSheetProps"
+  path="registry/shadcn/ui/navigation/adaptive-inspector.tsx"
+  name="AdaptiveInspectorSheetProps"
 />
 
-### `SysthemeInspectorTrigger` & `SysthemeInspectorContent`
+### `AdaptiveInspectorTrigger` & `AdaptiveInspectorContent`
 
 <auto-type-table
-  path="registry/shadcn/ui/navigation/systheme-inspector.tsx"
-  name="SysthemeInspectorTriggerProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/navigation/systheme-inspector.tsx"
-  name="SysthemeInspectorContentProps"
-/>
-
-### `useSysthemeInspector()` State & Actions
-
-<auto-type-table
-  path="registry/shadcn/ui/navigation/systheme-inspector.tsx"
-  name="SysthemeInspectorState"
+  path="registry/shadcn/ui/navigation/adaptive-inspector.tsx"
+  name="AdaptiveInspectorTriggerProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/navigation/systheme-inspector.tsx"
-  name="SysthemeInspectorActions"
+  path="registry/shadcn/ui/navigation/adaptive-inspector.tsx"
+  name="AdaptiveInspectorContentProps"
+/>
+
+### `useAdaptiveInspector()` State & Actions
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-inspector.tsx"
+  name="AdaptiveInspectorState"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-inspector.tsx"
+  name="AdaptiveInspectorActions"
 />
 
 ### Composable Parts & Hooks
 
 | Export                                   | Group   | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SysthemeInspector`                      | Root    | Fragment controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal`, `disablePointerDismissal`, `snapPoints`, `snapPoint`, `defaultSnapPoint`, `onSnapPointChange`, `snapToSequentialPoints`, `dismissBehavior`, `actionsRef`, `handle`, `triggerId`, `defaultTriggerId`, `panelProps`, `drawerProps`, and `sheetProps`.                                                                                         |
-| `SysthemeInspectorTrigger`               | Trigger | Supports inline and detached `handle` / `id` / `payload`, delegating `"panel"` rendering to `@base-ui/react/button` with `nativeButton={false}`, `disabled`, keyboard Enter/Space, and `data-popup-open` parity with `DrawerTrigger` / `SheetTrigger`.                                                                                                                                                                                                          |
-| `SysthemeInspectorContent`               | Surface | Renders `<aside data-slot="systheme-inspector-panel">` on `"panel"`, host `DrawerContent` on `"drawer"`, and unmodified host `SheetContent` (with `data-non-modal=""` CSS `:has(~)` backdrop hiding when `modal !== true`) on `"sheet"`, stamping `data-surface` and `data-edge`. Accepts `showCloseButton?: ResponsiveShowCloseButton<"panel" \| "drawer" \| "sheet">` (defaults to `true` on `"panel"` and `"sheet"`, `false` on `"drawer"`) and `closeIcon`. |
-| `SysthemeInspectorHeader` / `Footer`     | Chrome  | `"panel"` Header and Footer delegate to unmodified host `SheetHeader` and `SheetFooter` (preserving `shrink-0` and close-button `pe-12` clearance).                                                                                                                                                                                                                                                                                                             |
-| `SysthemeInspectorTitle` / `Description` | Chrome  | Accessible heading (`<h2>` on panel) and description (`<p>` on panel) wired to `aria-labelledby` / `aria-describedby`.                                                                                                                                                                                                                                                                                                                                          |
-| `SysthemeInspectorBody`                  | Content | Scrollable body region across `"panel"`, **Drawer**, and **Sheet**.                                                                                                                                                                                                                                                                                                                                                                                             |
-| `SysthemeInspectorClose`                 | Action  | Dismisses the inspector (`"panel"` delegates to `@base-ui/react/button`).                                                                                                                                                                                                                                                                                                                                                                                       |
-| `useSysthemeInspector`                   | Hook    | Returns `{ state, actions }` (`open`, `surface`, `edge`, `resolvedModal`, `dismissBehavior`, `snapPoints`, `activeSnapPoint`, `isVerticalSnapActive`, `isExpanded`, `isAtMinSnapPoint`; `setOpen`, `setSnapPoint`, `cycleSnapPoint`).                                                                                                                                                                                                                           |
-| `useSysthemeInspectorActions`            | Hook    | Subscribes only to stable `actions` without re-rendering on state changes.                                                                                                                                                                                                                                                                                                                                                                                      |
+| `AdaptiveInspector`                      | Root    | Fragment controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal`, `disablePointerDismissal`, `snapPoints`, `snapPoint`, `defaultSnapPoint`, `onSnapPointChange`, `snapToSequentialPoints`, `dismissBehavior`, `actionsRef`, `handle`, `triggerId`, `defaultTriggerId`, `panelProps`, `drawerProps`, and `sheetProps`.                                                                                         |
+| `AdaptiveInspectorTrigger`               | Trigger | Supports inline and detached `handle` / `id` / `payload`, delegating `"panel"` rendering to `@base-ui/react/button` with `nativeButton={false}`, `disabled`, keyboard Enter/Space, and `data-popup-open` parity with `DrawerTrigger` / `SheetTrigger`.                                                                                                                                                                                                          |
+| `AdaptiveInspectorContent`               | Surface | Renders `<aside data-slot="adaptive-inspector-panel">` on `"panel"`, host `DrawerContent` on `"drawer"`, and unmodified host `SheetContent` (with `data-non-modal=""` CSS `:has(~)` backdrop hiding when `modal !== true`) on `"sheet"`, stamping `data-surface` and `data-edge`. Accepts `showCloseButton?: ResponsiveShowCloseButton<"panel" \| "drawer" \| "sheet">` (defaults to `true` on `"panel"` and `"sheet"`, `false` on `"drawer"`) and `closeIcon`. |
+| `AdaptiveInspectorHeader` / `Footer`     | Chrome  | `"panel"` Header and Footer delegate to unmodified host `SheetHeader` and `SheetFooter` (preserving `shrink-0` and close-button `pe-12` clearance).                                                                                                                                                                                                                                                                                                             |
+| `AdaptiveInspectorTitle` / `Description` | Chrome  | Accessible heading (`<h2>` on panel) and description (`<p>` on panel) wired to `aria-labelledby` / `aria-describedby`.                                                                                                                                                                                                                                                                                                                                          |
+| `AdaptiveInspectorBody`                  | Content | Scrollable body region across `"panel"`, **Drawer**, and **Sheet**.                                                                                                                                                                                                                                                                                                                                                                                             |
+| `AdaptiveInspectorClose`                 | Action  | Dismisses the inspector (`"panel"` delegates to `@base-ui/react/button`).                                                                                                                                                                                                                                                                                                                                                                                       |
+| `useAdaptiveInspector`                   | Hook    | Returns `{ state, actions }` (`open`, `surface`, `edge`, `resolvedModal`, `dismissBehavior`, `snapPoints`, `activeSnapPoint`, `isVerticalSnapActive`, `isExpanded`, `isAtMinSnapPoint`; `setOpen`, `setSnapPoint`, `cycleSnapPoint`).                                                                                                                                                                                                                           |
+| `useAdaptiveInspectorActions`            | Hook    | Subscribes only to stable `actions` without re-rendering on state changes.                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ## Data Attributes
 
 | Attribute                   | Element(s)                                                                                 | Values / Description                                                                                                                                                                                       |
 | --------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data-slot`                 | All parts                                                                                  | `systheme-inspector-trigger`, `systheme-inspector-panel`, `systheme-inspector-inner`, `systheme-inspector-title`, `systheme-inspector-description`, `systheme-inspector-body`, `systheme-inspector-close`. |
+| `data-slot`                 | All parts                                                                                  | `adaptive-inspector-trigger`, `adaptive-inspector-panel`, `adaptive-inspector-inner`, `adaptive-inspector-title`, `adaptive-inspector-description`, `adaptive-inspector-body`, `adaptive-inspector-close`. |
 | `data-surface`              | `Trigger`, `Content`, `Inner`, `Header`, `Title`, `Description`, `Body`, `Footer`, `Close` | Active **Surface**: `"panel" \| "drawer" \| "sheet"`.                                                                                                                                                      |
 | `data-edge`                 | `Content`, `Inner`, `Body`, `Close`                                                        | Resolved **Edge Direction** (`"left" \| "right" \| "top" \| "bottom"`).                                                                                                                                    |
 | `data-side`                 | `"panel"` `<aside>`                                                                        | Panel docking side (`"left" \| "right"`).                                                                                                                                                                  |
 | `data-open` / `data-closed` | `"panel"` `<aside>`                                                                        | Present when open or hidden (`keepMounted`).                                                                                                                                                               |
-| `data-popup-open`           | `SysthemeInspectorTrigger`                                                                 | Present while the controlled inspector is open for that trigger.                                                                                                                                           |
+| `data-popup-open`           | `AdaptiveInspectorTrigger`                                                                 | Present while the controlled inspector is open for that trigger.                                                                                                                                           |
 | `data-non-modal`            | Adapted **Sheet**                                                                          | Present when `modal !== true` to hide stock `SheetOverlay`.                                                                                                                                                |
 | `data-swipe-axis`           | Adapted **Drawer**                                                                         | `"y"` or `"x"` for forced-colors swipe handle styling.                                                                                                                                                     |
 
@@ -326,8 +334,8 @@ export function DetachedInspectorExample() {
 
 | Key               | Element                     | Behavior                                                                                                                                                  |
 | ----------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Enter` / `Space` | `SysthemeInspectorTrigger`  | Opens, switches payload (on detached handles), or toggles the inspector across `"panel"`, **Drawer**, and **Sheet**.                                      |
-| `Enter` / `Space` | `SysthemeInspectorClose`    | Closes the inspector and restores focus to the active trigger.                                                                                            |
+| `Enter` / `Space` | `AdaptiveInspectorTrigger`  | Opens, switches payload (on detached handles), or toggles the inspector across `"panel"`, **Drawer**, and **Sheet**.                                      |
+| `Enter` / `Space` | `AdaptiveInspectorClose`    | Closes the inspector and restores focus to the active trigger.                                                                                            |
 | `Escape`          | Open **Drawer** / **Sheet** | Steps down to the peek snap point when `dismissBehavior="peek-locked"` on a vertical snap **Drawer**, or dismisses and restores focus when `dismissible`. |
 
 ## Accessibility, Motion & RTL
@@ -355,7 +363,7 @@ body {
 }
 ```
 
-- **Accessible Naming:** On `"panel"`, `SysthemeInspector` warns in development if an open `<aside>` lacks an accessible name (`SysthemeInspectorTitle`, `aria-label`, or `aria-labelledby`).
+- **Accessible Naming:** On `"panel"`, `AdaptiveInspector` warns in development if an open `<aside>` lacks an accessible name (`AdaptiveInspectorTitle`, `aria-label`, or `aria-labelledby`).
 - **Logical Close Clearance & Coarse Targets:** Close buttons use logical inline-end (`end-3`) positioning with `pe-12` header clearance in both LTR and RTL, and expand to `>= 44×44px` hit areas on **Drawer** and coarse-pointer `"panel"` / **Sheet** surfaces.
 - **Forced Colors & Swipe Handles:** Vertical snap **Drawer**s add high-contrast `forced-colors` borders to `[data-slot="drawer-swipe-handle"]`.
 

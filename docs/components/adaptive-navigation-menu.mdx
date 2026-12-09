@@ -1,0 +1,478 @@
+---
+title: Adaptive Navigation Menu
+description: 3-way responsive navigation menu adapting across NavigationMenu Native Surface, Drawer, and Sheet with decoupled Accordion and Drilldown roots.
+component: adaptive-navigation-menu
+status: stable
+related:
+  - navbar
+  - adaptive-menubar
+  - adaptive-dropdown-menu
+  - adaptive-breadcrumb
+---
+
+<ComponentPreview name="adaptive-navigation-menu-demo" />
+
+## When to use
+
+### Use when
+
+- Building primary section navigation or mega-menus that adapt across **NavigationMenu** (`"navigation-menu"` **Native Surface**), **Drawer**, and **Sheet** by **Breakpoint**.
+- Choosing between an Accordion presentation (`AdaptiveNavigationMenu`) and a multi-level Drilldown presentation (`AdaptiveNavigationMenuDrilldown`) while sharing 100% of child parts.
+- Composing inside `<Navbar>` across all four **Edge Directions** with automatic **Retraction Lock**, inward `popupSide`, vertical rail orientation, nested `<nav>` landmark deduplication, and opt-in 2D **Nav Indicator**.
+
+### Avoid when
+
+- Building the outer 4-edge bar, scroll retraction, or **Navigation Rail** layout shell itself — use **Navbar**.
+- Rendering an application command bar with checkboxes, radios, and keyboard shortcuts — use **Adaptive Menubar**.
+
+## Installation
+
+<InstallTabs name="adaptive-navigation-menu" />
+
+### Prerequisites & Related Registry Items
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`navigation-menu`, `accordion`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+- Stage 1 **Breakpoint**-only component installing zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, and zero `use-virtual-keyboard` dependencies (depends only on the zero-dependency `bar-retraction-lock-context` and `use-nav-indicator` leaves).
+
+Runnable demo:
+
+<InstallTabs name="adaptive-navigation-menu-demo" />
+
+## Usage
+
+```tsx
+import { MenuIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  AdaptiveNavigationMenu,
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuHeader,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPanel,
+  AdaptiveNavigationMenuTitle,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function Example() {
+  return (
+    <AdaptiveNavigationMenu
+      aria-label="Primary"
+      responsive={{ base: "drawer", sm: "sheet", md: "navigation-menu" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveNavigationMenuMobileTrigger
+        render={<Button variant="outline" size="sm" />}
+      >
+        <MenuIcon data-icon="inline-start" aria-hidden="true" />
+        Menu
+      </AdaptiveNavigationMenuMobileTrigger>
+      <AdaptiveNavigationMenuPanel>
+        <AdaptiveNavigationMenuHeader>
+          <AdaptiveNavigationMenuTitle>Navigation</AdaptiveNavigationMenuTitle>
+        </AdaptiveNavigationMenuHeader>
+        <AdaptiveNavigationMenuList>
+          <AdaptiveNavigationMenuItem value="products">
+            <AdaptiveNavigationMenuTrigger>
+              Products
+            </AdaptiveNavigationMenuTrigger>
+            <AdaptiveNavigationMenuContent>
+              <AdaptiveNavigationMenuLink href="/products/analytics">
+                Analytics
+              </AdaptiveNavigationMenuLink>
+            </AdaptiveNavigationMenuContent>
+          </AdaptiveNavigationMenuItem>
+          <AdaptiveNavigationMenuItem>
+            <AdaptiveNavigationMenuLink href="/pricing">
+              Pricing
+            </AdaptiveNavigationMenuLink>
+          </AdaptiveNavigationMenuItem>
+        </AdaptiveNavigationMenuList>
+      </AdaptiveNavigationMenuPanel>
+    </AdaptiveNavigationMenu>
+  )
+}
+```
+
+## Composition
+
+```text
+AdaptiveNavigationMenu (Accordion root) OR AdaptiveNavigationMenuDrilldown (Drilldown root)
+├── AdaptiveNavigationMenuMobileTrigger (hidden on "navigation-menu")
+├── AdaptiveNavigationMenuPanel (inline on "navigation-menu" | Drawer | Sheet)
+│   ├── AdaptiveNavigationMenuHeader (Title + Description, adapted surfaces)
+│   ├── AdaptiveNavigationMenuList (<ul>, optional indicator on top-level native)
+│   │   ├── AdaptiveNavigationMenuItem (<li>)
+│   │   │   ├── AdaptiveNavigationMenuTrigger
+│   │   │   ├── AdaptiveNavigationMenuIndicator
+│   │   │   └── AdaptiveNavigationMenuContent (nested menus supported)
+│   │   └── AdaptiveNavigationMenuItem (<li>)
+│   │       └── AdaptiveNavigationMenuLink
+│   └── AdaptiveNavigationMenuFooter (adapted surfaces)
+└── AdaptiveNavigationMenuPositioner (optional custom side / align / sideOffset)
+```
+
+## Examples
+
+### Composing Inside `Navbar` with 2D `Nav Indicator` & `NavbarLabel`
+
+```tsx
+import { Button } from "@/components/ui/button"
+import { Navbar, NavbarContent, NavbarLabel } from "@/components/ui/navbar"
+import {
+  AdaptiveNavigationMenu,
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPanel,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function NavbarMenuComposition() {
+  return (
+    <Navbar
+      edge={{ base: "bottom", md: "left" }}
+      preset={{ base: "floating-pill", md: "rail" }}
+      aria-label="Workspace"
+    >
+      <NavbarContent>
+        <AdaptiveNavigationMenu
+          aria-label="Product sections"
+          responsive={{ base: "drawer", sm: "sheet", md: "navigation-menu" }}
+          sheetSurface={sheetSurface}
+        >
+          <AdaptiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" size="sm" />}
+          >
+            Menu
+          </AdaptiveNavigationMenuMobileTrigger>
+          <AdaptiveNavigationMenuPanel>
+            <AdaptiveNavigationMenuList indicator>
+              <AdaptiveNavigationMenuItem value="products">
+                <AdaptiveNavigationMenuTrigger>
+                  <NavbarLabel>Products</NavbarLabel>
+                </AdaptiveNavigationMenuTrigger>
+                <AdaptiveNavigationMenuContent>
+                  <AdaptiveNavigationMenuLink href="/products/analytics">
+                    Analytics
+                  </AdaptiveNavigationMenuLink>
+                </AdaptiveNavigationMenuContent>
+              </AdaptiveNavigationMenuItem>
+            </AdaptiveNavigationMenuList>
+          </AdaptiveNavigationMenuPanel>
+        </AdaptiveNavigationMenu>
+      </NavbarContent>
+    </Navbar>
+  )
+}
+```
+
+### Multi-Level Drilldown (`AdaptiveNavigationMenuDrilldown`)
+
+Switch the root component to `AdaptiveNavigationMenuDrilldown` to render React-tree-nested **Drawers** on phones and single-portal **Sheet** drill-down panels on tablets while sharing 100% of child parts:
+
+```tsx
+import { MenuIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuDescription,
+  AdaptiveNavigationMenuDrilldown,
+  AdaptiveNavigationMenuFooter,
+  AdaptiveNavigationMenuHeader,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPanel,
+  AdaptiveNavigationMenuTitle,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function DrilldownMenuExample() {
+  return (
+    <AdaptiveNavigationMenuDrilldown
+      aria-label="Catalog"
+      responsive={{ base: "drawer", sm: "sheet", md: "navigation-menu" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveNavigationMenuMobileTrigger
+        render={<Button variant="outline" size="sm" />}
+      >
+        <MenuIcon data-icon="inline-start" aria-hidden="true" />
+        Drilldown Menu
+      </AdaptiveNavigationMenuMobileTrigger>
+      <AdaptiveNavigationMenuPanel>
+        <AdaptiveNavigationMenuHeader>
+          <AdaptiveNavigationMenuTitle>
+            Catalog Drilldown
+          </AdaptiveNavigationMenuTitle>
+          <AdaptiveNavigationMenuDescription>
+            Multi-level nested navigation panels.
+          </AdaptiveNavigationMenuDescription>
+        </AdaptiveNavigationMenuHeader>
+        <AdaptiveNavigationMenuList>
+          <AdaptiveNavigationMenuItem value="resources">
+            <AdaptiveNavigationMenuTrigger>
+              Resources
+            </AdaptiveNavigationMenuTrigger>
+            <AdaptiveNavigationMenuContent>
+              <div className="flex w-full flex-col gap-2 p-2 md:w-80">
+                <AdaptiveNavigationMenuLink href="/docs">
+                  Documentation
+                </AdaptiveNavigationMenuLink>
+                <AdaptiveNavigationMenuDrilldown aria-label="Component guides">
+                  <AdaptiveNavigationMenuList>
+                    <AdaptiveNavigationMenuItem value="components">
+                      <AdaptiveNavigationMenuTrigger>
+                        Components
+                      </AdaptiveNavigationMenuTrigger>
+                      <AdaptiveNavigationMenuContent>
+                        <AdaptiveNavigationMenuLink href="/docs/components/navbar">
+                          Navbar
+                        </AdaptiveNavigationMenuLink>
+                      </AdaptiveNavigationMenuContent>
+                    </AdaptiveNavigationMenuItem>
+                  </AdaptiveNavigationMenuList>
+                </AdaptiveNavigationMenuDrilldown>
+              </div>
+            </AdaptiveNavigationMenuContent>
+          </AdaptiveNavigationMenuItem>
+        </AdaptiveNavigationMenuList>
+        <AdaptiveNavigationMenuFooter>
+          <Button variant="secondary" size="sm">
+            Contact Sales
+          </Button>
+        </AdaptiveNavigationMenuFooter>
+      </AdaptiveNavigationMenuPanel>
+    </AdaptiveNavigationMenuDrilldown>
+  )
+}
+```
+
+### Vertical Orientation with Custom Positioner
+
+```tsx
+import {
+  AdaptiveNavigationMenu,
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPanel,
+  AdaptiveNavigationMenuPositioner,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
+import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function VerticalMenuExample() {
+  return (
+    <AdaptiveNavigationMenu
+      aria-label="Vertical sections"
+      orientation="vertical"
+      responsive={{ base: "drawer", sm: "sheet", md: "navigation-menu" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveNavigationMenuMobileTrigger
+        render={<Button variant="outline" size="sm" />}
+      >
+        Vertical Menu
+      </AdaptiveNavigationMenuMobileTrigger>
+      <AdaptiveNavigationMenuPanel>
+        <AdaptiveNavigationMenuList>
+          <AdaptiveNavigationMenuItem value="guides">
+            <AdaptiveNavigationMenuTrigger>
+              Guides
+            </AdaptiveNavigationMenuTrigger>
+            <AdaptiveNavigationMenuContent>
+              <AdaptiveNavigationMenuLink href="/docs/guides/installation">
+                Installation
+              </AdaptiveNavigationMenuLink>
+            </AdaptiveNavigationMenuContent>
+          </AdaptiveNavigationMenuItem>
+        </AdaptiveNavigationMenuList>
+      </AdaptiveNavigationMenuPanel>
+      <AdaptiveNavigationMenuPositioner side="right" align="start" />
+    </AdaptiveNavigationMenu>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+3-way responsive navigation menu adapting across **NavigationMenu** (`"navigation-menu"` **Native Surface**), **Drawer**, and **Sheet** by **Breakpoint**, with decoupled Accordion (`AdaptiveNavigationMenu`) and tree-shakable Drilldown (`AdaptiveNavigationMenuDrilldown`) roots sharing 100% of child parts, zero `NavigationMenu.Viewport` mounts on adapted **Surfaces**, zero `use-input-capability`, and zero `motion/react`.
+
+### The `responsive` Prop, Resolution Cascade & Two Roots
+
+`responsive` accepts a **Breakpoint** shorthand or a per-**Breakpoint** map over `"navigation-menu" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
+
+- **Default (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable via `<ResponsiveProvider>`).
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward. Switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s configured default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
+- **Decoupled roots sharing 100% of child parts**:
+  - **`AdaptiveNavigationMenu` (Accordion presentation)**: on **Drawer** and **Sheet**, renders unmodified host `Accordion` (`multiple={false}`) inside semantic `<nav> > <ul> > <li>` landmarks with zero `NavigationMenu.Viewport` mounts. Supports nested `<AdaptiveNavigationMenu>` mega-menus cleanly.
+  - **`AdaptiveNavigationMenuDrilldown` (Drilldown presentation)**: on **Drawer**, opens React-tree-nested host **Drawers** inheriting the parent's **Edge Direction** with native Base UI stacking (supporting arbitrary user wrapper components around `AdaptiveNavigationMenuTrigger` and `AdaptiveNavigationMenuContent` for both click and controlled `value` open); on **Sheet**, drills down inside a single `SheetContent` portal via `DrilldownProvider` (`responsive-drilldown`) with CSS `@starting-style` transitions (zero `motion/react`) and `Escape` / `close-watcher` single-level back navigation.
+- **Strict nested presentation inheritance**: nested `<AdaptiveNavigationMenu>` and `<AdaptiveNavigationMenuDrilldown>` roots always inherit their parent's **Surface** and presentation (`accordion` or `drilldown`) while stripping root-only overlay props (`responsive`, `open`, `defaultOpen`, `onOpenChange`, `modal`, `align`, `drawerProps`, `sheetProps`). Nesting `<AdaptiveNavigationMenuDrilldown>` inside an Accordion `<AdaptiveNavigationMenu>` inherits Accordion presentation so **Drawer** and **Sheet** triggers remain interactive and emits a one-time development `console.warn`.
+- **Scalar `value` sync**: `value` / `defaultValue` / `onValueChange` synchronize smoothly across **NavigationMenu** and adapted Accordion/Drilldown panels.
+- **Android `CloseWatcher` behavior**: on Android Chrome hardware Back inside single-portal **Sheet** drill-down, `details.cancel()` pops one drill-down level per Back gesture (`reason: "close-watcher"`).
+
+### Composing Inside Navbar
+
+`AdaptiveNavigationMenu` integrates directly with `<Navbar>` across all four **Edge Directions** (`top`, `bottom`, `left`, `right`) through two zero-dependency leaf modules (`bar-retraction-lock-context` and `use-nav-indicator`; see [ADR-0012](https://github.com/Jbmanllr/systheme/blob/main/docs/adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md)) with zero dependency on `navbar`, `use-scroll-state`, `use-virtual-keyboard`, or `use-input-capability`:
+
+- **Automatic 4-Edge Retraction Lock (`BarRetractionLockContext`)**: `TopLevelNavigationMenuRoot` calls `useBarRetractionLock(surface === "navigation-menu" ? effectiveValue !== null : effectiveOpen)`. Opening any hover or click popup, moving focus into a portaled menu panel, or opening an adapted **Drawer** or **Sheet** (Accordion or Drilldown) automatically holds a **Retraction Lock** on an enclosing `retractable`, `minimizable`, or landmark-hidden `<Navbar>`—including across live **Surface** swaps. Outside `<Navbar>` (including menus rendered inside `<main>`), `BarRetractionLockContext` is `null` and the hook is a strict no-op.
+- **Automatic `positionMethod`, inward `popupSide`, & vertical `orientation` propagation**:
+  - `BarRetractionLockContext` propagates `positionMethod` (`"fixed"` for non-static bars, `"absolute"` for static top bars), inward physical `popupSide` (`"bottom"` on `top`, `"top"` on `bottom`, `"right"` on `left`, `"left"` on `right`), `orientation` (`"horizontal"` on `top`/`bottom`, `"vertical"` on `left`/`right`), and `insideNavigationLandmark` (`true` when `<Navbar>` renders `landmark="navigation"`).
+  - Both the default positioner inside `TopLevelNavigationMenuRoot` and custom `<AdaptiveNavigationMenuPositioner />` instances inherit `side` (`barLock?.popupSide`) and `positionMethod` (`barLock?.positionMethod`) whenever omitted—preserving explicit consumer overrides, eliminating `0.35s` scroll lag in pinned/retractable bars, and keeping consistent `NavigationMenuPrimitive.Root` DOM identity across **Breakpoint** transitions without subtree remounts.
+  - `AdaptiveNavigationMenuStaticContext` resolves `orientation ?? barLock?.orientation ?? "horizontal"`, automatically switching `<AdaptiveNavigationMenuList>` to a vertical column stretch layout (`flex-col items-stretch`) inside `left` and `right` **Navigation Rails** (overridable via explicit `orientation="horizontal"`).
+- **Automatic nested `<nav>` landmark deduplication**: Standalone `<AdaptiveNavigationMenu>` omits any hardcoded `aria-label="Navigation"` default on `<nav>` (emitting a one-time dev warning only if an explicit `<nav>` `aria-label` contains `"navigation"`, while retaining `"Navigation"` solely as the adapted **Drawer**/**Sheet** `role="dialog"` fallback when both `aria-label`/`aria-labelledby` and `<AdaptiveNavigationMenuTitle>` are omitted). When `<Navbar>` uses `landmark="navigation"` (`barLock.insideNavigationLandmark === true`) and `render` is omitted on `<AdaptiveNavigationMenu>`, `NavigationMenuPrimitive.Root` renders a deduplicated `<div>`; strictly on that deduplicated `<div>` branch (never demoting standalone `<nav>` roots), supplying an explicit `aria-label` or `aria-labelledby` without an explicit `role` automatically applies `role="group"` so assistive technologies announce the group with zero `axe-core` `aria-prohibited-attr` violations.
+- **Bar Item Display (`NavbarLabel`) & Opt-in 2D Nav Indicator on `AdaptiveNavigationMenuList`**:
+  - Compose `<NavbarLabel>` inside `AdaptiveNavigationMenuTrigger` and `AdaptiveNavigationMenuLink` to adapt labels across **Bar Item Display** (`"icon-label"`, `"stacked"`, `"icon"`, and `"label"`—where `"label"` hides only a leading icon directly preceding `NavbarLabel`, preserving trailing `NavigationMenuTrigger` chevrons).
+  - Pass `indicator` (`boolean`, default `false`), optional `indicatorActivePolicy` (`"separate" | "rest" | "none"`, default `"separate"`), and optional `onIndicatorChange` (`(state: NavIndicatorState) => void`) to `<AdaptiveNavigationMenuList>`.
+  - Strictly gated to `indicator && surface === "navigation-menu" && !isNested`: zero listeners, observers, or CSS variables are attached on **Drawer**, **Sheet**, or nested submenus.
+  - Renders via a CSS `::before` pseudo-element on `<ul>` (zero extra DOM nodes inside `<ul>`, preserving HTML5/`axe-core` `list` semantics), stays anchored to `[data-popup-open]` while traversing Base UI's `safePolygon` toward a portaled popup, and applies a scoped top-level trigger/link hover-background reset without affecting portaled `NavigationMenuContent` items.
+
+### Inherited Host Primitive Boundaries
+
+- **Unmodified host wrapping (with narrow ADR-0002 / ADR-0012 exception)**: default top-level `"navigation-menu"` usage outside navigation bars and all adapted **Drawer**/**Sheet** surfaces wrap your project's host `@/components/ui/navigation-menu`, `@/components/ui/accordion`, `@/components/ui/drawer`, and `@/components/ui/sheet` files untouched. Per [ADR-0002](https://github.com/Jbmanllr/systheme/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md) and [ADR-0012](https://github.com/Jbmanllr/systheme/blob/main/docs/adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md), custom-positioner (`<AdaptiveNavigationMenuPositioner />`), bar-hosted (`BarRetractionLockContext !== null`), and nested `<AdaptiveNavigationMenu>` subtrees render `NavigationMenuPrimitive.Root` (and `NavigationMenuPrimitive.Viewport` for nested menus) directly because read-only stock `@/components/ui/navigation-menu` unconditionally renders its own `<NavigationMenuPositioner />`.
+- **Capability isolation**: Stage 1 **Breakpoint**-only component installing zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, and zero `use-virtual-keyboard` dependencies (depends only on the zero-dependency `bar-retraction-lock-context` and `use-nav-indicator` leaves).
+- **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
+
+### Opt-In `sheetSurface` (`0 B` Sheet Default)
+
+By default, the component bundles only its **Native Surface** and **Drawer** (`0 B` stock `Sheet` and `0 B` `sheet-surface`). Passing `sheetSurface={sheetSurface}` opts into 3-way **Sheet** adaptation.
+
+- **Compile-time narrowing:** Omitting `sheetSurface` keeps `0 B` stock `Sheet` in your bundle and causes TypeScript to reject `"sheet"` / `"sheet-*"` values in `responsive` (or `coarseSurface`) as well as `sheetProps`.
+- **3-way opt-in:** Install `sheet-surface` (`pnpm dlx shadcn@latest add @systheme/sheet-surface`) and pass `sheetSurface={sheetSurface}` from `@/components/ui/sheet-surface` on the root component to unlock `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` without `sheetSurface`, the component emits a single deduplicated dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+
+## API Reference
+
+### `AdaptiveNavigationMenu` & `AdaptiveNavigationMenuDrilldown`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx"
+  name="AdaptiveNavigationMenuProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx"
+  name="AdaptiveNavigationMenuDrilldownProps"
+/>
+
+### `AdaptiveNavigationMenuPanel` & `AdaptiveNavigationMenuList`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx"
+  name="AdaptiveNavigationMenuPanelProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx"
+  name="AdaptiveNavigationMenuListProps"
+/>
+
+### `Trigger`, `Content`, `Link` & `Positioner`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx"
+  name="AdaptiveNavigationMenuTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx"
+  name="AdaptiveNavigationMenuContentProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx"
+  name="AdaptiveNavigationMenuLinkProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx"
+  name="AdaptiveNavigationMenuPositionerProps"
+/>
+
+### Composable Parts & Key Exports
+
+| Export                                                              | Group      | Role                                                                                                                                                                                            |
+| ------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdaptiveNavigationMenu`                                            | Root       | Accordion presentation on adapted **Surfaces**; accepts `render`, `responsive`, `orientation`, `value`, `defaultValue`, `onValueChange`, `open`, `defaultOpen`, `onOpenChange`.                 |
+| `AdaptiveNavigationMenuDrilldown`                                   | Root       | Nested **Drawer** / single-portal **Sheet** drill-down presentation sharing 100% of child parts.                                                                                                |
+| `AdaptiveNavigationMenuMobileTrigger`                               | Trigger    | Renders `null` on `"navigation-menu"`; opens adapted **Drawer** or **Sheet** panel.                                                                                                             |
+| `AdaptiveNavigationMenuPanel`                                       | Shell      | Inline `<nav>` / `<div>` on `"navigation-menu"`; adapted **Drawer** / **Sheet** container on adapted **Surfaces**.                                                                              |
+| `AdaptiveNavigationMenuHeader` / `Title` / `Description` / `Footer` | Shell      | Adapted **Drawer** / **Sheet** header and footer chrome.                                                                                                                                        |
+| `AdaptiveNavigationMenuList`                                        | Navigation | Preserves `ref` and HTML/ARIA attributes, switches to vertical column stretch inside vertical **Navigation Rails**, and supports `indicator`, `indicatorActivePolicy`, and `onIndicatorChange`. |
+| `AdaptiveNavigationMenuItem`                                        | Navigation | List item (`<li>`) pairing Trigger + Content or Link.                                                                                                                                           |
+| `AdaptiveNavigationMenuTrigger`                                     | Navigation | Supports `render`, `nativeButton`, and `<NavbarLabel>` **Bar Item Display** across all **Surfaces**.                                                                                            |
+| `AdaptiveNavigationMenuContent`                                     | Navigation | Supports `keepMounted` on `"navigation-menu"` for SSR/SEO and nested menus/drill-down panels.                                                                                                   |
+| `AdaptiveNavigationMenuLink`                                        | Navigation | Preserves `active`, `render`, `<NavbarLabel>`, and auto-closes adapted overlays on click.                                                                                                       |
+| `AdaptiveNavigationMenuIndicator`                                   | Navigation | Native popup pointer indicator arrow.                                                                                                                                                           |
+| `AdaptiveNavigationMenuPositioner`                                  | Navigation | Inherits `positionMethod` and `side` from `BarRetractionLockContext` when omitted.                                                                                                              |
+| `navigationMenuTriggerStyle`                                        | Helper     | Re-exported directly from `@/components/ui/navigation-menu`.                                                                                                                                    |
+
+## Data Attributes
+
+| Attribute                   | Element(s)                                                     | Values / Description                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`                 | All parts                                                      | `navigation-menu`, `adaptive-navigation-menu-nested`, `adaptive-navigation-menu-list`, `adaptive-navigation-menu-item`, `adaptive-navigation-menu-trigger`, `adaptive-navigation-menu-content`, `adaptive-navigation-menu-link`, `adaptive-navigation-menu-drilldown-panel`, `adaptive-navigation-menu-leading-slot`, `adaptive-navigation-menu-trailing-slot`. |
+| `data-surface`              | `List`, `Item`, `Trigger`, `Content`, `Link`, `DrilldownPanel` | Active **Surface**: `"navigation-menu" \| "drawer" \| "sheet"`.                                                                                                                                                                                                                                                                                                 |
+| `data-navigation-menu-part` | `MobileTrigger`, `Trigger`, `DrilldownHeader`                  | Structural role marker (`"mobile-trigger" \| "trigger" \| "drilldown-header"`).                                                                                                                                                                                                                                                                                 |
+| `data-state`                | `AdaptiveNavigationMenuDrilldownPanel`                         | `"active" \| "inactive"` inside single-portal **Sheet** drill-down.                                                                                                                                                                                                                                                                                             |
+| `data-active`               | `AdaptiveNavigationMenuLink`                                   | Present when `active` is `true` (paired with `aria-current="page"`).                                                                                                                                                                                                                                                                                            |
+| `data-disabled`             | `Item`, `Trigger`                                              | Present when item or trigger is disabled.                                                                                                                                                                                                                                                                                                                       |
+| `data-popup-open`           | `AdaptiveNavigationMenuTrigger`                                | Present while the trigger's popup or section is open.                                                                                                                                                                                                                                                                                                           |
+
+## Keyboard Interactions
+
+| Key                                                  | Element                                                   | Behavior                                                                                                                                                                |
+| ---------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Tab`                                                | Menu triggers & links                                     | Moves focus across top-level triggers/links and into open popups or adapted **Drawer** / **Sheet** panels.                                                              |
+| `Enter` / `Space`                                    | `MobileTrigger` / `Trigger`                               | Opens/toggles the **NavigationMenu** popup, Accordion section, or Drilldown panel.                                                                                      |
+| `ArrowLeft` / `ArrowRight` / `ArrowUp` / `ArrowDown` | `NavigationMenu` (`"navigation-menu"` **Native Surface**) | Moves focus across horizontal or vertical triggers and within open popup panels.                                                                                        |
+| `Escape`                                             | Open popup / Drilldown / **Drawer** / **Sheet**           | Closes the active popup on `"navigation-menu"`, pops one drill-down level on **Sheet** drill-down, or closes the adapted overlay and restores focus to `MobileTrigger`. |
+
+## Accessibility, Motion & RTL
+
+### Viewport Safe Area & Base UI Quick Start Peer CSS
+
+Include `viewport-fit=cover` in your HTML viewport meta tag so bottom **Drawer** safe-area clearance (`env(safe-area-inset-bottom)`) activates on notched devices:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+```
+
+Base UI recommends the following peer CSS rules in your application's global stylesheet for reliable iOS 26+ Safari modal **Drawer** backdrops and nested **Drawer** transitions:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+When resolved to **Drawer**, `AdaptiveNavigationMenu` unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with a scrollable inner flex shell (`min-h-0 flex-1`) and CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))`).
+
+- **RTL Chevron & Drilldown Motion:** Drilldown trigger chevrons automatically apply `rtl:rotate-180`, and **Sheet** drill-down panel transitions honor `motion-reduce:transition-none motion-reduce:starting:translate-x-0`.
+- **Landmark Deduplication:** Automatically switches `<nav>` to a deduplicated `<div>` (`role="group"` when labelled without an explicit `role`) when mounted inside `<Navbar landmark="navigation">`.
+
+## Related
+
+<RelatedComponents />

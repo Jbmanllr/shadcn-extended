@@ -53,15 +53,15 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import {
-  SysthemeNavigationMenuContent,
-  SysthemeNavigationMenuDescription,
-  SysthemeNavigationMenuFooter,
-  SysthemeNavigationMenuHeader,
-  SysthemeNavigationMenuItem,
-  SysthemeNavigationMenuLink,
-  SysthemeNavigationMenuTitle,
-  SysthemeNavigationMenuTrigger,
-} from "@/components/ui/systheme-navigation-menu"
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuDescription,
+  AdaptiveNavigationMenuFooter,
+  AdaptiveNavigationMenuHeader,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuTitle,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"
 import {
@@ -211,18 +211,18 @@ function WorkbenchBarSurface({
             indicator={indicatorEnabled}
             indicatorActivePolicy={resolvedPolicy}
             header={
-              <SysthemeNavigationMenuHeader>
-                <SysthemeNavigationMenuTitle>
+              <AdaptiveNavigationMenuHeader>
+                <AdaptiveNavigationMenuTitle>
                   4-Edge Navigation Menu
-                </SysthemeNavigationMenuTitle>
-                <SysthemeNavigationMenuDescription>
+                </AdaptiveNavigationMenuTitle>
+                <AdaptiveNavigationMenuDescription>
                   Adapts across Drawer, Sheet, and NavigationMenu with automatic
                   Retraction Lock and inward popupSide ({layout.popupSide}).
-                </SysthemeNavigationMenuDescription>
-              </SysthemeNavigationMenuHeader>
+                </AdaptiveNavigationMenuDescription>
+              </AdaptiveNavigationMenuHeader>
             }
             footer={
-              <SysthemeNavigationMenuFooter>
+              <AdaptiveNavigationMenuFooter>
                 <Button
                   type="button"
                   size="sm"
@@ -230,17 +230,17 @@ function WorkbenchBarSurface({
                 >
                   Jump to Pricing
                 </Button>
-              </SysthemeNavigationMenuFooter>
+              </AdaptiveNavigationMenuFooter>
             }
           >
-            <SysthemeNavigationMenuItem value="sections">
-              <SysthemeNavigationMenuTrigger>
+            <AdaptiveNavigationMenuItem value="sections">
+              <AdaptiveNavigationMenuTrigger>
                 <LayersIcon aria-hidden="true" />
                 <NavbarLabel>Sections</NavbarLabel>
-              </SysthemeNavigationMenuTrigger>
-              <SysthemeNavigationMenuContent>
+              </AdaptiveNavigationMenuTrigger>
+              <AdaptiveNavigationMenuContent>
                 <div className="grid w-full gap-1 p-2 md:w-72">
-                  <SysthemeNavigationMenuLink
+                  <AdaptiveNavigationMenuLink
                     href="#hero"
                     active={activeSection === "hero"}
                     onClick={handleLinkClick("hero")}
@@ -251,8 +251,8 @@ function WorkbenchBarSurface({
                         4-edge shell entry and glass backdrop layer
                       </span>
                     </span>
-                  </SysthemeNavigationMenuLink>
-                  <SysthemeNavigationMenuLink
+                  </AdaptiveNavigationMenuLink>
+                  <AdaptiveNavigationMenuLink
                     href="#features"
                     active={activeSection === "features"}
                     onClick={handleLinkClick("features")}
@@ -263,30 +263,30 @@ function WorkbenchBarSurface({
                         Zero-CLS grid, split contexts, and Retraction Lock
                       </span>
                     </span>
-                  </SysthemeNavigationMenuLink>
+                  </AdaptiveNavigationMenuLink>
                 </div>
-              </SysthemeNavigationMenuContent>
-            </SysthemeNavigationMenuItem>
-            <SysthemeNavigationMenuItem>
-              <SysthemeNavigationMenuLink
+              </AdaptiveNavigationMenuContent>
+            </AdaptiveNavigationMenuItem>
+            <AdaptiveNavigationMenuItem>
+              <AdaptiveNavigationMenuLink
                 href="#pricing"
                 active={activeSection === "pricing"}
                 onClick={handleLinkClick("pricing")}
               >
                 <CreditCardIcon aria-hidden="true" />
                 <NavbarLabel>Pricing</NavbarLabel>
-              </SysthemeNavigationMenuLink>
-            </SysthemeNavigationMenuItem>
-            <SysthemeNavigationMenuItem>
-              <SysthemeNavigationMenuLink
+              </AdaptiveNavigationMenuLink>
+            </AdaptiveNavigationMenuItem>
+            <AdaptiveNavigationMenuItem>
+              <AdaptiveNavigationMenuLink
                 href="#footer"
                 active={activeSection === "footer"}
                 onClick={handleLinkClick("footer")}
               >
                 <BellIcon aria-hidden="true" />
                 <NavbarLabel>Runway</NavbarLabel>
-              </SysthemeNavigationMenuLink>
-            </SysthemeNavigationMenuItem>
+              </AdaptiveNavigationMenuLink>
+            </AdaptiveNavigationMenuItem>
           </PlaygroundResponsiveNavMenu>
         ) : null}
 

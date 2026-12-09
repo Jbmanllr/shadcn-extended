@@ -293,7 +293,7 @@ describe("astra:F26 — CommonMark-compliant findUnexpandedCustomTags", () => {
       "",
       "    ```",
       "",
-      '<ComponentPreview name="systheme-dialog" />',
+      '<ComponentPreview name="adaptive-dialog" />',
     ].join("\n")
     expect(findUnexpandedCustomTags(indentedFenceDoc)).toEqual([
       "line 5: <ComponentPreview>",
