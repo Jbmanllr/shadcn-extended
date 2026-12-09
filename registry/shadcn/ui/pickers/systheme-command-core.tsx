@@ -128,7 +128,7 @@ export function stringifyCommandItem<ItemValue>(
   return String(item)
 }
 
-function extractCommandItemKeywords(
+export function extractCommandItemKeywords(
   item: unknown,
 ): readonly string[] | undefined {
   if (
@@ -492,6 +492,7 @@ export interface SysthemeCommandInternalBridge {
   readonly shouldHighlightItemOnHover: () => boolean
   readonly isProgrammaticHighlightSync: () => boolean
   readonly registerFilteredItemsConsumer: () => () => void
+  readonly subscribeFilteredItemsConsumer: (listener: () => void) => () => void
   readonly hasFilteredItemsConsumer: () => boolean
   readonly warnItemsWithStaticChildren: () => void
 }
@@ -677,6 +678,7 @@ export function SysthemeCommandBody<ItemValue = string>({
   const highlightItemOnHoverRef = useRef<boolean>(resolvedHighlightItemOnHover)
   const isProgrammaticHighlightSyncRef = useRef<boolean>(false)
   const filteredItemsConsumerCountRef = useRef<number>(0)
+  const filteredItemsConsumerListenersRef = useRef<Set<() => void>>(new Set())
 
   const collatorFilter = Autocomplete.useFilter({
     locale,
@@ -934,12 +936,37 @@ export function SysthemeCommandBody<ItemValue = string>({
       shouldHighlightItemOnHover: () => highlightItemOnHoverRef.current,
       isProgrammaticHighlightSync: () => isProgrammaticHighlightSyncRef.current,
       registerFilteredItemsConsumer: () => {
+        const prevHasConsumer = filteredItemsConsumerCountRef.current > 0
         filteredItemsConsumerCountRef.current += 1
+        if (!prevHasConsumer) {
+          for (const listener of [
+            ...filteredItemsConsumerListenersRef.current,
+          ]) {
+            if (filteredItemsConsumerListenersRef.current.has(listener)) {
+              listener()
+            }
+          }
+        }
         return () => {
           filteredItemsConsumerCountRef.current = Math.max(
             0,
             filteredItemsConsumerCountRef.current - 1,
           )
+          if (filteredItemsConsumerCountRef.current === 0) {
+            for (const listener of [
+              ...filteredItemsConsumerListenersRef.current,
+            ]) {
+              if (filteredItemsConsumerListenersRef.current.has(listener)) {
+                listener()
+              }
+            }
+          }
+        }
+      },
+      subscribeFilteredItemsConsumer: (listener: () => void) => {
+        filteredItemsConsumerListenersRef.current.add(listener)
+        return () => {
+          filteredItemsConsumerListenersRef.current.delete(listener)
         }
       },
       hasFilteredItemsConsumer: () => filteredItemsConsumerCountRef.current > 0,
@@ -1001,6 +1028,7 @@ export function SysthemeCommandBody<ItemValue = string>({
                   <div
                     data-slot="systheme-command"
                     data-surface={surface}
+                    data-disabled={disabled ? "" : undefined}
                     data-virtualized={virtualized ? "" : undefined}
                     className={cn(
                       "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-popover p-1 text-popover-foreground",

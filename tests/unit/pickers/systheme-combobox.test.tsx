@@ -589,7 +589,14 @@ describe("SysthemeCombobox audit fixes", () => {
       )
 
       expect(triggerHtml).toContain('data-required=""')
-      expect(triggerHtml).not.toContain("aria-required=")
+      if (surface === "combobox") {
+        // Pattern B trigger carries Base UI `role="combobox"`, which permits `aria-required="true"`.
+        expect(triggerHtml).toContain('role="combobox"')
+        expect(triggerHtml).toContain('aria-required="true"')
+      } else {
+        // Plain button trigger on adapted Drawer/Sheet omits `aria-required` per WAI-ARIA 1.2.
+        expect(triggerHtml).not.toContain("aria-required=")
+      }
 
       const chipsHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">

@@ -17,6 +17,7 @@ import {
   useSysthemeComboboxContext,
   useSysthemeComboboxStatic,
 } from "@/components/ui/systheme-combobox-core"
+import type { PolymorphicComboboxInputProps } from "@/components/ui/systheme-combobox-helpers"
 import {
   ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayHeader,
@@ -38,6 +39,7 @@ import {
   type SelectionCommitFooterProps,
 } from "@/components/ui/selection-commit"
 import { Separator } from "@/components/ui/separator"
+import { isEditableEventTarget } from "@/lib/dom-utils"
 import { createBlockedTriggerHandlers } from "@/lib/picker-value-utils"
 import { useSyncedRenderElementId } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-engine"
@@ -139,8 +141,10 @@ const INPUT_ONLY_PROP_KEYS = new Set<string>([
   "multiple",
   "name",
   "onChange",
+  "onClick",
   "onInput",
   "onInvalid",
+  "onKeyDown",
   "onSelect",
   "pattern",
   "placeholder",
@@ -156,46 +160,44 @@ const INPUT_ONLY_PROP_KEYS = new Set<string>([
   "width",
 ])
 
-export interface ExtractedAdaptedTriggerProps {
-  readonly forwardedProps: Record<string, unknown>
-  readonly userOnClick: ComponentProps<"button">["onClick"] | undefined
-  readonly userOnKeyDown: ComponentProps<"button">["onKeyDown"] | undefined
-}
-
-export function extractAdaptedTriggerProps(
+export function filterAdaptedTriggerProps(
   source: Readonly<Record<string, unknown>>,
-): ExtractedAdaptedTriggerProps {
+): Record<string, unknown> {
   const forwardedProps: Record<string, unknown> = {}
-  let userOnClick: ComponentProps<"button">["onClick"] | undefined
-  let userOnKeyDown: ComponentProps<"button">["onKeyDown"] | undefined
 
   for (const [key, value] of Object.entries(source)) {
-    if (key === "onClick") {
-      if (typeof value === "function") {
-        userOnClick = value as ComponentProps<"button">["onClick"]
-      }
-      continue
-    }
-    if (key === "onKeyDown") {
-      if (typeof value === "function") {
-        userOnKeyDown = value as ComponentProps<"button">["onKeyDown"]
-      }
-      continue
-    }
     if (!INPUT_ONLY_PROP_KEYS.has(key) && value !== undefined) {
       forwardedProps[key] = value
     }
   }
 
-  return { forwardedProps, userOnClick, userOnKeyDown }
+  return forwardedProps
 }
 
-function blockLockedChipEvent(event: {
+export function blockLockedChipEvent(event: {
   readonly preventDefault: () => void
   readonly preventBaseUIHandler: () => void
 }) {
   event.preventDefault()
   event.preventBaseUIHandler()
+}
+
+function isOutsideComboboxList(
+  currentTarget: EventTarget | null,
+  target: EventTarget | null,
+): boolean {
+  if (
+    currentTarget === null ||
+    typeof currentTarget !== "object" ||
+    typeof (currentTarget as { readonly contains?: unknown }).contains !==
+      "function"
+  ) {
+    return false
+  }
+  if (typeof Node !== "undefined" && !(target instanceof Node)) {
+    return true
+  }
+  return !(currentTarget as Node).contains(target as Node | null)
 }
 
 export type SysthemeComboboxHeaderProps = ComponentProps<"div">
@@ -408,6 +410,7 @@ export interface SysthemeComboboxListProps extends Omit<
 
 export function SysthemeComboboxList({
   className,
+  onKeyDown,
   ref,
   ...props
 }: SysthemeComboboxListProps) {
@@ -421,6 +424,18 @@ export function SysthemeComboboxList({
       data-surface={staticState.surface}
       data-picker-zone={isAdapted ? "body" : undefined}
       data-responsive-overlay-body={isAdapted ? "" : undefined}
+      onKeyDown={(event) => {
+        const isComposing =
+          event.nativeEvent.isComposing || event.keyCode === 229
+        if (
+          isComposing ||
+          isOutsideComboboxList(event.currentTarget, event.target) ||
+          isEditableEventTarget(event.target)
+        ) {
+          event.preventBaseUIHandler()
+        }
+        onKeyDown?.(event)
+      }}
       className={cn(
         "min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:flex-none data-empty:p-0",
         staticState.surface === "drawer" && "p-2",
@@ -677,6 +692,7 @@ export const SysthemeComboboxChip = memo(function SysthemeComboboxChip({
   showRemove = true,
   removeLabel,
   render,
+  onKeyDown,
   ref,
   ...props
 }: SysthemeComboboxChipProps) {
@@ -686,10 +702,8 @@ export const SysthemeComboboxChip = memo(function SysthemeComboboxChip({
   const isAdapted = staticState.surface !== "combobox"
   // In non-modal staged mode while the overlay is open, page chips render
   // committedValue while Combobox.Root selectedValue holds the divergent
-  // Staged Draft; lock page ChipRemove so positional deletion cannot corrupt
-  // the wrong Staged Draft entry. Reading staticState.commitMode +
-  // useResponsiveOverlayOpen() keeps page chips isolated even on clean->dirty
-  // Staged Draft toggles.
+  // Staged Draft; lock page ChipRemove and Chip Backspace/Delete so positional
+  // deletion cannot corrupt the wrong Staged Draft entry.
   const isPageChipLocked =
     !isInsideContent && staticState.commitMode === "staged" && isOpen
   const resolvedRemoveLabel =
@@ -708,6 +722,16 @@ export const SysthemeComboboxChip = memo(function SysthemeComboboxChip({
         className,
       )}
       {...props}
+      onKeyDown={(event) => {
+        if (
+          isPageChipLocked &&
+          (event.key === "Backspace" || event.key === "Delete")
+        ) {
+          blockLockedChipEvent(event)
+          return
+        }
+        onKeyDown?.(event)
+      }}
     >
       {children}
       {showRemove ? (
@@ -755,6 +779,13 @@ interface AdaptedComboboxChipsTriggerProps {
   readonly ariaLabelledBy: string | undefined
   readonly ariaDescribedBy: string | undefined
   readonly mergedAdaptedChipsTriggerRef: Ref<HTMLButtonElement>
+  readonly userOnClick: PolymorphicComboboxInputProps["onClick"]
+  readonly userOnKeyDown: PolymorphicComboboxInputProps["onKeyDown"]
+  readonly userOnFocus: PolymorphicComboboxInputProps["onFocus"]
+  readonly userOnBlur: PolymorphicComboboxInputProps["onBlur"]
+  readonly onFieldFocus: (() => void) | undefined
+  readonly onFieldBlur:
+    ((relatedTarget: EventTarget | null) => void) | undefined
   readonly rawProps: Readonly<Record<string, unknown>>
 }
 
@@ -774,14 +805,19 @@ function AdaptedComboboxChipsTrigger({
   ariaLabelledBy,
   ariaDescribedBy,
   mergedAdaptedChipsTriggerRef,
+  userOnClick,
+  userOnKeyDown,
+  userOnFocus,
+  userOnBlur,
+  onFieldFocus,
+  onFieldBlur,
   rawProps,
 }: AdaptedComboboxChipsTriggerProps) {
   const { isCommittedEmpty } = useSysthemeComboboxCommitted()
 
   const triggerText = placeholder ?? "Add…"
   const visibleLabel = isCommittedEmpty ? triggerText : (placeholder ?? "")
-  const { forwardedProps, userOnClick, userOnKeyDown } =
-    extractAdaptedTriggerProps(rawProps)
+  const forwardedProps = filterAdaptedTriggerProps(rawProps)
   const resolvedAriaRequired = resolveButtonTriggerAriaRequired(
     required,
     rawProps["aria-required"] as ComponentProps<"button">["aria-required"],
@@ -832,6 +868,22 @@ function AdaptedComboboxChipsTrigger({
         : {})}
       onClick={blockedHandlers.onClick}
       onKeyDown={blockedHandlers.onKeyDown}
+      {...(userOnFocus !== undefined || onFieldFocus !== undefined
+        ? {
+            onFocus: (event) => {
+              userOnFocus?.(event)
+              onFieldFocus?.()
+            },
+          }
+        : {})}
+      {...(userOnBlur !== undefined || onFieldBlur !== undefined
+        ? {
+            onBlur: (event) => {
+              userOnBlur?.(event)
+              onFieldBlur?.(event.relatedTarget)
+            },
+          }
+        : {})}
       className={cn(
         "min-w-16 flex-1 justify-start border-0 px-1 font-normal shadow-none focus-visible:ring-0 aria-expanded:bg-transparent",
         className,
@@ -844,10 +896,7 @@ function AdaptedComboboxChipsTrigger({
   )
 }
 
-export interface SysthemeComboboxChipsInputProps extends Omit<
-  Combobox.Input.Props,
-  "className"
-> {
+export interface SysthemeComboboxChipsInputProps extends PolymorphicComboboxInputProps {
   readonly className?: string | undefined
   readonly ref?: Ref<HTMLInputElement> | undefined
 }
@@ -861,10 +910,16 @@ export function SysthemeComboboxChipsInput({
   "aria-labelledby": ariaLabelledByProp,
   "aria-describedby": ariaDescribedByProp,
   "aria-invalid": ariaInvalidProp,
+  onClick,
+  onKeyDown,
+  onFocus,
+  onBlur,
   ref,
   ...props
 }: SysthemeComboboxChipsInputProps) {
   const isInsideContent = useIsInsideComboboxContent()
+  const staticState = useSysthemeComboboxStatic()
+  const isOpen = useResponsiveOverlayOpen()
   const { state, actions, meta } = useSysthemeComboboxContext()
   const { setTriggerElement } = useResponsiveOverlayActions().actions
   const {
@@ -872,6 +927,8 @@ export function SysthemeComboboxChipsInput({
     registerTriggerElement,
     handleClosedMultiEscape,
   } = actions
+  const isPageStagedLocked =
+    !isInsideContent && staticState.commitMode === "staged" && isOpen
   const resolvedId = isInsideContent ? id : (id ?? meta.rootId)
   const resolvedDisabled = disabledProp ?? state.disabled
   const isReadOnly = state.readOnly
@@ -904,29 +961,73 @@ export function SysthemeComboboxChipsInput({
   )
 
   if (state.surface === "combobox" || isInsideContent) {
+    const baseKeyDown = guardComboboxImeKeyDown(
+      onKeyDown,
+      handleClosedMultiEscape,
+    )
+    const nativeAriaRequired =
+      !isInsideContent && state.required ? true : undefined
+    const pageFieldFocus = !isInsideContent ? meta.onFieldFocus : undefined
+    const pageFieldBlur = !isInsideContent ? meta.onFieldBlur : undefined
+
     return (
       <Combobox.Input
         ref={mergedChipsInputRef}
         data-slot="combobox-chip-input"
         placeholder={placeholder}
         disabled={resolvedDisabled}
-        id={resolvedId}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
-        aria-describedby={ariaDescribedBy}
-        aria-invalid={resolvedAriaInvalid}
-        aria-required={!isInsideContent && state.required ? true : undefined}
+        {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+        {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
+        {...(ariaLabelledBy !== undefined
+          ? { "aria-labelledby": ariaLabelledBy }
+          : {})}
+        {...(ariaDescribedBy !== undefined
+          ? { "aria-describedby": ariaDescribedBy }
+          : {})}
+        {...(resolvedAriaInvalid !== undefined
+          ? { "aria-invalid": resolvedAriaInvalid }
+          : {})}
+        {...(nativeAriaRequired !== undefined
+          ? { "aria-required": nativeAriaRequired }
+          : {})}
         data-required={!isInsideContent && state.required ? "" : undefined}
         data-invalid={isInvalid ? "" : undefined}
         className={cn(
           "min-w-16 flex-1 bg-transparent outline-none any-pointer-coarse:text-base",
           className,
         )}
+        onClick={onClick}
+        {...(onFocus !== undefined || pageFieldFocus !== undefined
+          ? {
+              onFocus: (event) => {
+                onFocus?.(event)
+                pageFieldFocus?.()
+              },
+            }
+          : {})}
+        {...(onBlur !== undefined || pageFieldBlur !== undefined
+          ? {
+              onBlur: (event) => {
+                onBlur?.(event)
+                pageFieldBlur?.(event.relatedTarget)
+              },
+            }
+          : {})}
         {...props}
-        onKeyDown={guardComboboxImeKeyDown(
-          props.onKeyDown,
-          handleClosedMultiEscape,
-        )}
+        onKeyDown={(event) => {
+          if (
+            isPageStagedLocked &&
+            event.key === "Backspace" &&
+            event.currentTarget.value === "" &&
+            !(event.nativeEvent.isComposing || event.keyCode === 229)
+          ) {
+            event.preventDefault()
+            event.preventBaseUIHandler()
+            onKeyDown?.(event)
+            return
+          }
+          baseKeyDown?.(event)
+        }}
         form={props.form ?? (isInsideContent ? "" : meta.form)}
       />
     )
@@ -949,6 +1050,12 @@ export function SysthemeComboboxChipsInput({
       ariaLabelledBy={ariaLabelledBy}
       ariaDescribedBy={ariaDescribedBy}
       mergedAdaptedChipsTriggerRef={mergedAdaptedChipsTriggerRef}
+      userOnClick={onClick}
+      userOnKeyDown={onKeyDown}
+      userOnFocus={onFocus}
+      userOnBlur={onBlur}
+      onFieldFocus={meta.onFieldFocus}
+      onFieldBlur={meta.onFieldBlur}
       rawProps={props as Readonly<Record<string, unknown>>}
     />
   )
@@ -972,22 +1079,55 @@ export function SysthemeComboboxFooter({
 /** Props for `<SysthemeComboboxApply>`. */
 export type SysthemeComboboxApplyProps = SelectionCommitActionButtonProps
 
-export function SysthemeComboboxApply(props: SysthemeComboboxApplyProps) {
-  return <SelectionCommitApply data-slot="systheme-combobox-apply" {...props} />
+export function SysthemeComboboxApply({
+  disabled,
+  ...props
+}: SysthemeComboboxApplyProps) {
+  const staticState = useSysthemeComboboxStatic()
+  const isLocked = staticState.disabled || staticState.readOnly
+  return (
+    <SelectionCommitApply
+      data-slot="systheme-combobox-apply"
+      disabled={isLocked ? true : disabled}
+      {...props}
+    />
+  )
 }
 
 /** Props for `<SysthemeComboboxClear>`. */
 export type SysthemeComboboxClearProps = SelectionCommitActionButtonProps
 
-export function SysthemeComboboxClear(props: SysthemeComboboxClearProps) {
-  return <SelectionCommitClear data-slot="systheme-combobox-clear" {...props} />
+export function SysthemeComboboxClear({
+  disabled,
+  ...props
+}: SysthemeComboboxClearProps) {
+  const staticState = useSysthemeComboboxStatic()
+  const isLocked = staticState.disabled || staticState.readOnly
+  return (
+    <SelectionCommitClear
+      data-slot="systheme-combobox-clear"
+      disabled={isLocked ? true : disabled}
+      {...props}
+    />
+  )
 }
 
 /** Props for `<SysthemeComboboxReset>`. */
 export type SysthemeComboboxResetProps = SelectionCommitActionButtonProps
 
-export function SysthemeComboboxReset(props: SysthemeComboboxResetProps) {
-  return <SelectionCommitReset data-slot="systheme-combobox-reset" {...props} />
+export function SysthemeComboboxReset({
+  disabled,
+  ...props
+}: SysthemeComboboxResetProps) {
+  const staticState = useSysthemeComboboxStatic()
+  const isLocked = staticState.disabled || staticState.readOnly
+  return (
+    <SelectionCommitReset
+      data-slot="systheme-combobox-reset"
+      disabled={isLocked ? true : disabled}
+      {...props}
+    />
+  )
 }
 
 /** Props for `<SysthemeComboboxCancel>`. */

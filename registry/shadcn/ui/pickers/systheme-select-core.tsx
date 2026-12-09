@@ -2,15 +2,15 @@
 
 import {
   createContext,
-  createElement,
-  Fragment,
   use,
   useCallback,
   useEffect,
   useId,
   useMemo,
   useRef,
+  type ChangeEvent,
   type ComponentProps,
+  type ComponentType,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
@@ -31,6 +31,7 @@ import {
   PickerFieldBoundary,
   computeCommittedProxyValue,
   usePickerFormField,
+  type PickerCommittedFormProxyProps,
   type PickerFieldContextValue,
 } from "@/components/ui/picker-form-field"
 import {
@@ -62,18 +63,32 @@ import {
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
 import {
+  EMPTY_MULTI_VALUE,
+  MISSING_SELECT_LABEL_WARNING,
+  NOOP,
+  RETURN_FALSE,
+  SYSTHEME_SELECT_DEFAULT_MODAL,
+  buildSelectItemsIndex,
+  hasEmptyStringSelectItemLabel,
+  hasNullSelectItemLabel,
+  hasSelectValue,
+  isNodeWithinContainer,
+  itemsMatch,
+  matchSelectAutofillValue,
+  normalizeSelectValue,
+  resolveSelectValueLabel,
+  shouldWarnMissingSelectLabelSource,
+  warnedSelectLabelKeys,
+  type SysthemeSelectItems,
+  type SysthemeSelectSurface,
+} from "@/components/ui/systheme-select-helpers"
+import {
   createBlockedTriggerHandlers,
-  flattenLabeledItems,
-  hasLabelProp,
-  hasValueProp,
   isPickerOpenTriggerKey,
   isReadonlyArray,
   serializeCommittedPickerValues,
-  serializePickerValue,
-  stringifyPickerValue,
 } from "@/lib/picker-value-utils"
 import {
-  isDevEnvironment,
   warnDevOnce,
   type Breakpoint,
   type DrawerSwipeDirection,
@@ -82,6 +97,18 @@ import {
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
+
+export {
+  buildSelectItemsIndex,
+  itemsMatch,
+  resolveSelectValueLabel,
+  toSelectMapKey,
+  type ResolveSelectValueLabelOptions,
+  type SysthemeSelectItems,
+  type SysthemeSelectOptionGroup,
+  type SysthemeSelectOptionItem,
+  type SysthemeSelectSurface,
+} from "@/components/ui/systheme-select-helpers"
 
 /**
  * Usage guardrails (ADR-0008):
@@ -93,363 +120,24 @@ import {
  *   `SysthemeCombobox` instead.
  */
 
-export type SysthemeSelectSurface = "select" | "drawer" | "sheet"
-
-const SYSTHEME_SELECT_DEFAULT_MODAL: Readonly<
-  Record<SysthemeSelectSurface, OverlayModalMode>
-> = Object.freeze({
-  select: true,
-  drawer: true,
-  sheet: true,
-})
-
-const EMPTY_MULTI_VALUE: readonly never[] = Object.freeze([])
-const NOOP = () => {}
-const warnedSelectLabelKeys = new Set<string>()
-
-export interface SysthemeSelectOptionItem<Value = unknown> {
-  readonly label: ReactNode
-  readonly value: Value | null
+type SelectPickerFieldBridge = PickerFieldContextValue & {
+  readonly touched?: boolean | undefined
+  readonly dirty?: boolean | undefined
+  readonly focused?: boolean | undefined
+  readonly valid?: boolean | null | undefined
+  readonly onFocus?: (() => void) | undefined
+  readonly onBlur?: (() => void) | undefined
 }
 
-export interface SysthemeSelectOptionGroup<Value = unknown> {
-  readonly value?: unknown
-  readonly label?: ReactNode | undefined
-  readonly items: readonly SysthemeSelectOptionItem<Value>[]
-}
-
-export type SysthemeSelectItems<Value = unknown> =
-  | Readonly<Record<string, ReactNode>>
-  | readonly SysthemeSelectOptionItem<Value>[]
-  | readonly SysthemeSelectOptionGroup<Value>[]
-
-const MISSING_SELECT_LABEL_WARNING =
-  "[systheme] SysthemeSelectValue: Received a primitive value without `items`, `itemToStringLabel`, or `children`. Pass `items` (Record or `{ value, label }[]`), `itemToStringLabel`, or `children` so closed and SSR triggers render human-readable labels deterministically without DOM registration."
-
-function normalizeSelectValue<Value>(
-  raw: Value | readonly Value[] | null | undefined,
-  multiple: boolean,
-): Value | readonly Value[] | null {
-  return raw ?? (multiple ? EMPTY_MULTI_VALUE : null)
-}
-
-function stringifySelectLabel<Value = unknown>(
-  item: Value | null | undefined,
-  itemToStringLabel?: ((itemValue: Value) => string) | undefined,
-): string {
-  if (itemToStringLabel !== undefined && item != null) {
-    return itemToStringLabel(item) ?? ""
-  }
-  if (hasLabelProp(item)) {
-    return String(item.label)
-  }
-  if (hasValueProp(item)) {
-    return String(item.value)
-  }
-  return serializePickerValue(item)
-}
-
-function isPrimitiveValue(value: unknown): boolean {
-  return (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  )
-}
-
-function hasSelectValue<Value = unknown>(
-  value: Value | readonly Value[] | null | undefined,
-  multiple: boolean | undefined,
-  itemToStringValue?: ((itemValue: Value) => string) | undefined,
-  hasEmptyStringItemLabel?: boolean | undefined,
-): boolean {
-  if (value == null) {
-    return false
-  }
-  if (multiple && isReadonlyArray(value)) {
-    return value.length > 0
-  }
-  if (stringifyPickerValue(value as Value, itemToStringValue) !== "") {
-    return true
-  }
-  return hasEmptyStringItemLabel === true
-}
-
-function hasEmptyStringSelectItemLabel(
-  items: SysthemeSelectItems | undefined,
-  itemsIndex?: ReadonlyMap<unknown, ReactNode> | undefined,
-): boolean {
-  if (itemsIndex !== undefined) {
-    return itemsIndex.has("")
-  }
-  if (items == null) {
-    return false
-  }
-  if (!isReadonlyArray(items)) {
-    return Object.hasOwn(items, "") && items[""] != null
-  }
-  const flat = flattenLabeledItems(items)
-  for (const item of flat) {
-    if (item != null && item.value === "" && item.label != null) {
-      return true
-    }
-  }
-  return false
-}
-
-function hasNullSelectItemLabel(
-  items: SysthemeSelectItems | undefined,
-  itemsIndex?: ReadonlyMap<unknown, ReactNode> | undefined,
-): boolean {
-  if (itemsIndex !== undefined) {
-    return itemsIndex.has(null) || itemsIndex.has(undefined)
-  }
-  if (items == null) {
-    return false
-  }
-  if (!isReadonlyArray(items)) {
-    return Object.hasOwn(items, "null") && items.null != null
-  }
-  const flat = flattenLabeledItems(items)
-  for (const item of flat) {
-    if (item != null && item.value == null && item.label != null) {
-      return true
-    }
-  }
-  return false
-}
-
-/**
- * Pre-indexes flat or grouped `items` in `O(N)` into a `Map<value, label>` for
- * `O(1)` single-value lookups (`O(K)` for `K` selected values in `multiple`
- * mode). Returns `undefined` when `items` is absent or a plain `Record` (which
- * already supports `O(1)` `Object.hasOwn` lookups).
- */
-export function buildSelectItemsIndex(
-  items: SysthemeSelectItems | undefined,
-): ReadonlyMap<unknown, ReactNode> | undefined {
-  if (!isReadonlyArray(items)) {
-    return undefined
-  }
-  const map = new Map<unknown, ReactNode>()
-  const flat = flattenLabeledItems(items)
-  for (const item of flat) {
-    if (item != null && item.label != null && !map.has(item.value)) {
-      map.set(item.value, item.label)
-    }
-  }
-  return map
-}
-
-function shouldWarnMissingSelectLabelSource<Value = unknown>(options: {
-  readonly value: Value | readonly Value[] | null | undefined
-  readonly multiple?: boolean | undefined
-  readonly items?: SysthemeSelectItems | undefined
-  readonly itemToStringLabel?: ((itemValue: Value) => string) | undefined
-  readonly children?: ReactNode | ((value: unknown) => ReactNode) | undefined
-}): boolean {
-  if (
-    options.children !== undefined ||
-    options.items !== undefined ||
-    options.itemToStringLabel !== undefined
-  ) {
-    return false
-  }
-  if (options.multiple && isReadonlyArray(options.value)) {
-    return options.value.some(isPrimitiveValue)
-  }
-  return isPrimitiveValue(options.value)
-}
-
-export interface ResolveSelectValueLabelOptions<Value = unknown> {
-  readonly value: Value | readonly Value[] | null | undefined
-  readonly multiple?: boolean | undefined
-  readonly items?: SysthemeSelectItems | undefined
-  readonly itemsIndex?: ReadonlyMap<unknown, ReactNode> | undefined
-  readonly itemToStringLabel?: ((itemValue: Value) => string) | undefined
-  readonly itemToStringValue?: ((itemValue: Value) => string) | undefined
-  readonly isItemEqualToValue?:
-    ((itemValue: Value, value: Value) => boolean) | undefined
-  readonly placeholder?: ReactNode | undefined
-  readonly children?: ReactNode | ((value: unknown) => ReactNode) | undefined
-  readonly warn?: boolean | undefined
-}
-
-function resolveSingleSelectLabel<Value>(
-  itemValue: Value | null | undefined,
-  items: SysthemeSelectItems | undefined,
-  itemsIndex: ReadonlyMap<unknown, ReactNode> | undefined,
-  itemToStringLabel: ((v: Value) => string) | undefined,
-  itemToStringValue: ((v: Value) => string) | undefined,
-  isItemEqualToValue: ((a: Value, b: Value) => boolean) | undefined,
-): ReactNode {
-  if (itemToStringLabel !== undefined && itemValue != null) {
-    return itemToStringLabel(itemValue)
+type SelectCommittedFormProxyWithAutofillProps =
+  PickerCommittedFormProxyProps & {
+    readonly onAutofill?:
+      | ((nextText: string, event: ChangeEvent<HTMLInputElement>) => void)
+      | undefined
   }
 
-  if (hasLabelProp(itemValue)) {
-    return itemValue.label
-  }
-
-  if (items !== undefined && !isReadonlyArray(items)) {
-    const key =
-      itemValue == null
-        ? String(itemValue)
-        : itemToStringValue !== undefined
-          ? itemToStringValue(itemValue)
-          : hasValueProp(itemValue)
-            ? String(itemValue.value)
-            : String(itemValue)
-    if (Object.hasOwn(items, key)) {
-      const label = items[key]
-      if (label != null) {
-        return label
-      }
-    }
-    return stringifySelectLabel(itemValue, itemToStringLabel)
-  }
-
-  const effectiveIndex = itemsIndex ?? buildSelectItemsIndex(items)
-  if (effectiveIndex !== undefined) {
-    if (effectiveIndex.has(itemValue)) {
-      return effectiveIndex.get(itemValue)
-    }
-    if (hasValueProp(itemValue) && effectiveIndex.has(itemValue.value)) {
-      return effectiveIndex.get(itemValue.value)
-    }
-    if (
-      isItemEqualToValue !== undefined &&
-      itemValue != null &&
-      isReadonlyArray(items)
-    ) {
-      const flat = flattenLabeledItems(items)
-      for (const candidate of flat) {
-        if (
-          candidate != null &&
-          candidate.label != null &&
-          candidate.value != null &&
-          isItemEqualToValue(candidate.value as Value, itemValue)
-        ) {
-          return candidate.label
-        }
-      }
-    }
-  }
-
-  return stringifySelectLabel(itemValue, itemToStringLabel)
-}
-
-/**
- * Stateless label resolver mirroring Base UI `Select.Value`'s exact 7-tier
- * precedence without DOM registration or `keepMounted`:
- * 1. `children` render function
- * 2. static `children`
- * 3. `placeholder` (unless `{ value: null }` / `"null"` exists in `items`)
- * 4. `itemToStringLabel`
- * 5. `value.label`
- * 6. `Map`-indexed `items` array or `Object.hasOwn` `Record` (joining `multiple` with `", "`)
- * 7. serialized value fallback
- */
-export function resolveSelectValueLabel<Value = unknown>({
-  value,
-  multiple = false,
-  items,
-  itemsIndex,
-  itemToStringLabel,
-  itemToStringValue,
-  isItemEqualToValue,
-  placeholder,
-  children,
-  warn = true,
-}: ResolveSelectValueLabelOptions<Value>): ReactNode {
-  if (
-    warn &&
-    isDevEnvironment() &&
-    shouldWarnMissingSelectLabelSource({
-      value,
-      multiple,
-      items,
-      itemToStringLabel,
-      children,
-    })
-  ) {
-    console.warn(MISSING_SELECT_LABEL_WARNING)
-  }
-
-  if (typeof children === "function") {
-    return children(value)
-  }
-
-  if (children != null) {
-    return children
-  }
-
-  const hasSelected = hasSelectValue(
-    value,
-    multiple,
-    itemToStringValue,
-    hasEmptyStringSelectItemLabel(items, itemsIndex),
-  )
-  if (
-    !hasSelected &&
-    placeholder != null &&
-    (multiple || !hasNullSelectItemLabel(items, itemsIndex))
-  ) {
-    return placeholder
-  }
-
-  if (isReadonlyArray(value)) {
-    if (value.length === 0) {
-      return ""
-    }
-    const effectiveIndex = itemsIndex ?? buildSelectItemsIndex(items)
-    const resolved = value.map((entry) =>
-      resolveSingleSelectLabel(
-        entry,
-        items,
-        effectiveIndex,
-        itemToStringLabel,
-        itemToStringValue,
-        isItemEqualToValue,
-      ),
-    )
-    if (resolved.every((entry) => typeof entry === "string")) {
-      return resolved.join(", ")
-    }
-    const nodes: ReactNode[] = []
-    for (let i = 0; i < resolved.length; i += 1) {
-      if (i > 0) {
-        nodes.push(", ")
-      }
-      nodes.push(createElement(Fragment, { key: i }, resolved[i]))
-    }
-    return nodes
-  }
-
-  return resolveSingleSelectLabel(
-    value,
-    items,
-    itemsIndex,
-    itemToStringLabel,
-    itemToStringValue,
-    isItemEqualToValue,
-  )
-}
-
-export function itemsMatch<Value>(
-  a: Value,
-  b: Value,
-  isItemEqualToValue?:
-    ((itemValue: Value, value: Value) => boolean) | undefined,
-): boolean {
-  if (isItemEqualToValue !== undefined) {
-    if (a == null || b == null) {
-      return Object.is(a, b)
-    }
-    return isItemEqualToValue(a, b)
-  }
-  return Object.is(a, b)
-}
+const SelectCommittedFormProxy =
+  PickerCommittedFormProxy as ComponentType<SelectCommittedFormProxyWithAutofillProps>
 
 export type SysthemeSelectChangeEventDetails =
   | SelectPrimitive.Root.OpenChangeEventDetails
@@ -509,6 +197,16 @@ export interface SysthemeSelectMeta<Value = unknown> {
   readonly rootAriaInvalid: ComponentProps<"button">["aria-invalid"]
   readonly fieldAriaLabelledBy: string | undefined
   readonly fieldAriaDescribedBy: string | undefined
+  readonly fieldTouched: boolean
+  readonly fieldDirty: boolean
+  readonly fieldFocused: boolean
+  readonly fieldValid: boolean | null
+  readonly onFieldFocus: (() => void) | undefined
+  readonly onFieldBlur:
+    ((relatedTarget: EventTarget | null) => void) | undefined
+  readonly onPopupFieldBlur:
+    ((relatedTarget: EventTarget | null) => void) | undefined
+  readonly registerPopupElement: (node: HTMLDivElement | null) => void
   readonly listboxId: string
   readonly items: SysthemeSelectItems | undefined
   readonly itemsIndex: ReadonlyMap<unknown, ReactNode> | undefined
@@ -717,7 +415,6 @@ export function SysthemeSelect<
     itemsIndex,
   )
 
-  const requestCloseRef = useRef<() => void>(NOOP)
   const fieldDisabledRef = useRef(false)
   const { onOverlayOpenChange, bindCommitOpenChange } =
     useSelectionCommitOpenChangeBridge<SysthemeSelectChangeEventDetails>({
@@ -796,10 +493,11 @@ export function SysthemeSelect<
 
   const handleCommitValueChange = useCallback(
     (nextValue: Value | readonly Value[] | null) => {
-      const cloned = isReadonlyArray(nextValue) ? [...nextValue] : nextValue
+      const cloned =
+        multiple && isReadonlyArray(nextValue) ? [...nextValue] : nextValue
       onValueChange?.(cloned as SelectOutputValue<Value, Multiple>)
     },
-    [onValueChange],
+    [multiple, onValueChange],
   )
 
   const handleCommitCancel = useCallback(
@@ -807,15 +505,13 @@ export function SysthemeSelect<
       draft: Value | readonly Value[] | null,
       details?: SelectionCommitOpenChangeDetails,
     ) => {
-      const cloned = isReadonlyArray(draft) ? [...draft] : draft
+      const cloned = multiple && isReadonlyArray(draft) ? [...draft] : draft
       onCancel?.(cloned as SelectOutputValue<Value, Multiple>, details)
     },
-    [onCancel],
+    [multiple, onCancel],
   )
 
-  const handleRequestClose = useCallback(() => {
-    requestCloseRef.current()
-  }, [])
+  const closeOverlay = controller.contextValue.actions.close
 
   const commit = useSelectionCommit<Value | readonly Value[] | null>({
     value: controlledValue,
@@ -837,17 +533,14 @@ export function SysthemeSelect<
     isEmpty: isValueEmpty,
     closeOnCommit: true,
     closeOnImmediateSelect: !multiple,
-    requestClose: handleRequestClose,
+    requestClose: closeOverlay,
     onCancel: onCancel !== undefined ? handleCommitCancel : undefined,
     onDirtyDismissAttempt,
   })
 
-  const closeOverlay = controller.contextValue.actions.close
-
   useIsomorphicLayoutEffect(() => {
     bindCommitOpenChange(commit.handleOpenChange)
-    requestCloseRef.current = closeOverlay
-  }, [bindCommitOpenChange, closeOverlay, commit.handleOpenChange])
+  }, [bindCommitOpenChange, commit.handleOpenChange])
 
   const selectOption = useCallback(
     (itemValue: Value) => {
@@ -889,7 +582,9 @@ export function SysthemeSelect<
         eventDetails?.cancel?.()
         return
       }
-      commit.actions.select(nextValue)
+      // On Native Surface, SelectItem's own item-press handler owns the single
+      // authoritative close request; avoid emitting a duplicate imperative close.
+      commit.actions.select(nextValue, { close: false })
     },
     [commit.actions, commit.state.mode, controller.open, disabled, readOnly],
   )
@@ -967,6 +662,8 @@ export function SysthemeSelect<
           serializedCommittedValues={serializedCommittedValues}
           proxyInputValue={proxyInputValue}
           selectOption={selectOption}
+          handleCommitValueChange={handleCommitValueChange}
+          isEqual={isEqual}
           handleNativeValueChange={handleNativeValueChange}
           handleNativeFormReset={handleNativeFormReset}
           getResetProxyValue={getResetProxyValue}
@@ -1035,6 +732,13 @@ interface SysthemeSelectSurfaceTreeProps<Value> {
   readonly serializedCommittedValues: readonly string[]
   readonly proxyInputValue: string
   readonly selectOption: (itemValue: Value) => void
+  readonly handleCommitValueChange: (
+    nextValue: Value | readonly Value[] | null,
+  ) => void
+  readonly isEqual: (
+    a: Value | readonly Value[] | null,
+    b: Value | readonly Value[] | null,
+  ) => boolean
   readonly handleNativeValueChange: (
     nextValue: Value | readonly Value[] | null,
     eventDetails?: SelectPrimitive.Root.ChangeEventDetails,
@@ -1086,6 +790,8 @@ function SysthemeSelectSurfaceTree<Value>({
   serializedCommittedValues,
   proxyInputValue,
   selectOption,
+  handleCommitValueChange,
+  isEqual,
   handleNativeValueChange,
   handleNativeFormReset,
   getResetProxyValue,
@@ -1114,9 +820,117 @@ function SysthemeSelectSurfaceTree<Value>({
   children,
 }: SysthemeSelectSurfaceTreeProps<Value>) {
   const effectiveDisabled = disabled || fieldContext.disabled
+  const isSelectionLocked = effectiveDisabled || readOnly
   const effectiveId = id ?? fieldContext.controlId
   const effectiveAriaInvalid = rootAriaInvalid ?? fieldContext.ariaInvalid
   const closeOverlay = overlayContextValue.actions.close
+  const fieldBridge = fieldContext as SelectPickerFieldBridge
+  const fieldTouched = fieldBridge.touched ?? false
+  const fieldDirty = fieldBridge.dirty ?? false
+  const fieldFocused = fieldBridge.focused ?? false
+  const fieldValid = fieldBridge.valid ?? null
+  const fieldBridgeOnFocus = fieldBridge.onFocus
+  const fieldBridgeOnBlur = fieldBridge.onBlur
+  const popupElementRef = useRef<HTMLDivElement | null>(null)
+
+  const registerPopupElement = useCallback((node: HTMLDivElement | null) => {
+    popupElementRef.current = node
+  }, [])
+
+  const onFieldBlur = useMemo(
+    () =>
+      fieldBridgeOnBlur !== undefined
+        ? (relatedTarget: EventTarget | null) => {
+            if (isNodeWithinContainer(popupElementRef.current, relatedTarget)) {
+              return
+            }
+            fieldBridgeOnBlur()
+          }
+        : undefined,
+    [fieldBridgeOnBlur],
+  )
+
+  const onPopupFieldBlur = useMemo(
+    () =>
+      fieldBridgeOnBlur !== undefined
+        ? (relatedTarget: EventTarget | null) => {
+            if (
+              isNodeWithinContainer(popupElementRef.current, relatedTarget) ||
+              isNodeWithinContainer(triggerRef.current, relatedTarget)
+            ) {
+              return
+            }
+            fieldBridgeOnBlur()
+          }
+        : undefined,
+    [fieldBridgeOnBlur, triggerRef],
+  )
+
+  const { actions: rawCommitActions, setCommittedValue } = commit
+  const committedValueRef = useRef(commit.state.committedValue)
+  useIsomorphicLayoutEffect(() => {
+    committedValueRef.current = commit.state.committedValue
+  }, [commit.state.committedValue])
+
+  const handleProxyAutofill = useCallback(
+    (nextText: string) => {
+      if (effectiveDisabled || readOnly || multiple) {
+        return
+      }
+      const matched = matchSelectAutofillValue(
+        nextText,
+        items,
+        itemToStringValue,
+        itemToStringLabel,
+      )
+      if (matched === undefined || matched === null) {
+        return
+      }
+      rawCommitActions.discard()
+      if (!isEqual(matched, committedValueRef.current)) {
+        handleCommitValueChange(matched)
+        if (!isControlled) {
+          committedValueRef.current = matched
+          setCommittedValue(matched)
+        }
+      }
+    },
+    [
+      effectiveDisabled,
+      handleCommitValueChange,
+      isControlled,
+      isEqual,
+      itemToStringLabel,
+      itemToStringValue,
+      items,
+      multiple,
+      rawCommitActions,
+      readOnly,
+      setCommittedValue,
+    ],
+  )
+
+  const guardedCommitContextValue = useMemo(() => {
+    if (!isSelectionLocked) {
+      return commit.contextValue
+    }
+    return {
+      ...commit.contextValue,
+      state: {
+        ...commit.contextValue.state,
+        canCommit: false,
+        canClear: false,
+        canReset: false,
+      },
+      actions: {
+        ...commit.contextValue.actions,
+        select: NOOP,
+        commit: RETURN_FALSE,
+        clear: NOOP,
+        reset: NOOP,
+      },
+    }
+  }, [commit.contextValue, isSelectionLocked])
 
   useIsomorphicLayoutEffect(() => {
     fieldDisabledRef.current = fieldContext.disabled
@@ -1144,30 +958,30 @@ function SysthemeSelectSurfaceTree<Value>({
       surface,
       edge,
       open: overlayOpen,
-      value: commit.state.value,
-      committedValue: commit.state.committedValue,
-      resetValue: commit.state.resetValue,
-      mode: commit.state.mode,
-      isDirty: commit.state.isDirty,
-      isEmpty: commit.state.isEmpty,
-      canClear: commit.state.canClear,
-      canReset: commit.state.canReset,
+      value: guardedCommitContextValue.state.value,
+      committedValue: guardedCommitContextValue.state.committedValue,
+      resetValue: guardedCommitContextValue.state.resetValue,
+      mode: guardedCommitContextValue.state.mode,
+      isDirty: guardedCommitContextValue.state.isDirty,
+      isEmpty: guardedCommitContextValue.state.isEmpty,
+      canClear: guardedCommitContextValue.state.canClear,
+      canReset: guardedCommitContextValue.state.canReset,
       multiple,
       disabled: effectiveDisabled,
       readOnly,
       required,
     }),
     [
-      commit.state.canClear,
-      commit.state.canReset,
-      commit.state.committedValue,
-      commit.state.isDirty,
-      commit.state.isEmpty,
-      commit.state.mode,
-      commit.state.resetValue,
-      commit.state.value,
       edge,
       effectiveDisabled,
+      guardedCommitContextValue.state.canClear,
+      guardedCommitContextValue.state.canReset,
+      guardedCommitContextValue.state.committedValue,
+      guardedCommitContextValue.state.isDirty,
+      guardedCommitContextValue.state.isEmpty,
+      guardedCommitContextValue.state.mode,
+      guardedCommitContextValue.state.resetValue,
+      guardedCommitContextValue.state.value,
       multiple,
       overlayOpen,
       readOnly,
@@ -1179,20 +993,20 @@ function SysthemeSelectSurfaceTree<Value>({
   const selectActions = useMemo<SysthemeSelectControllerActions<Value>>(
     () => ({
       selectOption,
-      commit: commit.actions.commit,
-      clear: commit.actions.clear,
-      reset: commit.actions.reset,
-      discard: commit.actions.discard,
-      cancel: commit.actions.cancel,
+      commit: guardedCommitContextValue.actions.commit,
+      clear: guardedCommitContextValue.actions.clear,
+      reset: guardedCommitContextValue.actions.reset,
+      discard: guardedCommitContextValue.actions.discard,
+      cancel: guardedCommitContextValue.actions.cancel,
       close: closeOverlay,
     }),
     [
       closeOverlay,
-      commit.actions.cancel,
-      commit.actions.clear,
-      commit.actions.commit,
-      commit.actions.discard,
-      commit.actions.reset,
+      guardedCommitContextValue.actions.cancel,
+      guardedCommitContextValue.actions.clear,
+      guardedCommitContextValue.actions.commit,
+      guardedCommitContextValue.actions.discard,
+      guardedCommitContextValue.actions.reset,
       selectOption,
     ],
   )
@@ -1203,6 +1017,14 @@ function SysthemeSelectSurfaceTree<Value>({
       rootAriaInvalid: effectiveAriaInvalid,
       fieldAriaLabelledBy: fieldContext.ariaLabelledBy,
       fieldAriaDescribedBy: fieldContext.ariaDescribedBy,
+      fieldTouched,
+      fieldDirty,
+      fieldFocused,
+      fieldValid,
+      onFieldFocus: fieldBridgeOnFocus,
+      onFieldBlur,
+      onPopupFieldBlur,
+      registerPopupElement,
       listboxId,
       items,
       itemsIndex,
@@ -1216,8 +1038,13 @@ function SysthemeSelectSurfaceTree<Value>({
     [
       effectiveAriaInvalid,
       effectiveId,
+      fieldBridgeOnFocus,
       fieldContext.ariaDescribedBy,
       fieldContext.ariaLabelledBy,
+      fieldDirty,
+      fieldFocused,
+      fieldTouched,
+      fieldValid,
       hasEmptyStringItemLabel,
       hasNullItemLabel,
       highlightItemOnHover,
@@ -1227,6 +1054,9 @@ function SysthemeSelectSurfaceTree<Value>({
       items,
       itemsIndex,
       listboxId,
+      onFieldBlur,
+      onPopupFieldBlur,
+      registerPopupElement,
     ],
   )
 
@@ -1321,7 +1151,7 @@ function SysthemeSelectSurfaceTree<Value>({
 
   return (
     <ResponsiveOverlayProvider value={overlayContextValue}>
-      <SelectionCommitProvider value={commit.contextValue}>
+      <SelectionCommitProvider value={guardedCommitContextValue}>
         <SysthemeSelectStructureContext
           value={selectStructure as SysthemeSelectStructureValue}
         >
@@ -1334,7 +1164,7 @@ function SysthemeSelectSurfaceTree<Value>({
               >
                 {surfaceRoot}
                 {ownsCommittedFormProxy ? (
-                  <PickerCommittedFormProxy
+                  <SelectCommittedFormProxy
                     controller={formField}
                     name={name}
                     form={form}
@@ -1348,6 +1178,7 @@ function SysthemeSelectSurfaceTree<Value>({
                     inputRef={inputRef}
                     onInvalid={handleProxyInvalid}
                     onFocus={handleProxyFocus}
+                    onAutofill={handleProxyAutofill}
                   />
                 ) : null}
               </SysthemeSelectContext>
@@ -1475,6 +1306,22 @@ export function SysthemeSelectTrigger({
     ref,
   )
 
+  const handleTriggerFocus: SysthemeSelectTriggerProps["onFocus"] =
+    onFocus !== undefined || structure.meta.onFieldFocus !== undefined
+      ? (event) => {
+          onFocus?.(event)
+          structure.meta.onFieldFocus?.()
+        }
+      : undefined
+
+  const handleTriggerBlur: SysthemeSelectTriggerProps["onBlur"] =
+    onBlur !== undefined || structure.meta.onFieldBlur !== undefined
+      ? (event) => {
+          onBlur?.(event)
+          structure.meta.onFieldBlur?.(event.relatedTarget)
+        }
+      : undefined
+
   if (structure.surface === "select") {
     const blockedHandlers = createBlockedTriggerHandlers(
       isBlocked,
@@ -1484,24 +1331,34 @@ export function SysthemeSelectTrigger({
     return (
       <SelectTrigger
         ref={mergedTriggerRef}
-        id={resolvedId}
+        {...(resolvedId !== undefined ? { id: resolvedId } : {})}
         size={size}
         disabled={isDisabled}
         nativeButton={nativeButton}
         render={render}
         style={style}
-        aria-labelledby={resolvedAriaLabelledBy}
-        aria-describedby={resolvedAriaDescribedBy}
-        aria-readonly={isReadOnly || undefined}
-        aria-required={structure.required || undefined}
-        aria-invalid={resolvedAriaInvalid}
+        {...(resolvedAriaLabelledBy !== undefined
+          ? { "aria-labelledby": resolvedAriaLabelledBy }
+          : {})}
+        {...(resolvedAriaDescribedBy !== undefined
+          ? { "aria-describedby": resolvedAriaDescribedBy }
+          : {})}
+        {...(isReadOnly ? { "aria-readonly": true } : {})}
+        {...(structure.required ? { "aria-required": true } : {})}
+        {...(resolvedAriaInvalid !== undefined
+          ? { "aria-invalid": resolvedAriaInvalid }
+          : {})}
         data-surface="select"
         data-readonly={isReadOnly ? "" : undefined}
         data-required={structure.required ? "" : undefined}
         data-invalid={isInvalid ? "" : undefined}
         data-placeholder={showPlaceholder ? "" : undefined}
-        onFocus={onFocus}
-        onBlur={onBlur}
+        {...(handleTriggerFocus !== undefined
+          ? { onFocus: handleTriggerFocus }
+          : {})}
+        {...(handleTriggerBlur !== undefined
+          ? { onBlur: handleTriggerBlur }
+          : {})}
         onMouseDown={(event) => {
           onMouseDown?.(event)
           if (isBlocked) {
@@ -1564,11 +1421,11 @@ export function SysthemeSelectTrigger({
     popupSide: null,
     value: committedValue,
     placeholder: showPlaceholder,
-    valid: isInvalid ? false : null,
-    touched: false,
-    dirty: false,
+    valid: isInvalid ? false : structure.meta.fieldValid,
+    touched: structure.meta.fieldTouched,
+    dirty: structure.meta.fieldDirty,
     filled: !isCommittedEmpty,
-    focused: false,
+    focused: structure.meta.fieldFocused,
   }
   const resolvedStyle =
     typeof style === "function" ? style(triggerState) : style
@@ -1608,8 +1465,8 @@ export function SysthemeSelectTrigger({
       onMouseDown={handleAdaptedMouseDown}
       onClick={handleAdaptedClick}
       onKeyDown={handleAdaptedKeyDown}
-      onFocus={onFocus}
-      onBlur={onBlur}
+      onFocus={handleTriggerFocus}
+      onBlur={handleTriggerBlur}
       className={cn(ADAPTED_TRIGGER_CLASS, className)}
       {...props}
     >

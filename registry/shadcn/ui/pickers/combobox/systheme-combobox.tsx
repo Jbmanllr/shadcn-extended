@@ -32,9 +32,11 @@ import {
 } from "@/components/ui/systheme-combobox-core"
 import {
   COMBOBOX_X_ICON,
-  extractAdaptedTriggerProps,
+  blockLockedChipEvent,
+  filterAdaptedTriggerProps,
   resolveButtonTriggerAriaRequired,
 } from "@/components/ui/systheme-combobox-parts"
+import type { PolymorphicComboboxInputProps } from "@/components/ui/systheme-combobox-helpers"
 import {
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
@@ -43,6 +45,7 @@ import {
   useMergedRefs,
   useResponsiveOverlay,
   useResponsiveOverlayActions,
+  useResponsiveOverlayOpen,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
 import {
@@ -223,6 +226,8 @@ export function SysthemeComboboxTrigger({
   "aria-required": ariaRequiredProp,
   onClick,
   onKeyDown,
+  onFocus,
+  onBlur,
   ref,
   ...props
 }: SysthemeComboboxTriggerProps) {
@@ -236,10 +241,14 @@ export function SysthemeComboboxTrigger({
     ariaLabelledByProp ?? staticState.fieldAriaLabelledBy
   const resolvedAriaDescribedBy =
     ariaDescribedByProp ?? staticState.fieldAriaDescribedBy
+  const effectiveTriggerRole =
+    staticState.surface === "combobox"
+      ? (props.role ?? (staticState.hasPageInput ? undefined : "combobox"))
+      : props.role
   const resolvedAriaRequired = resolveButtonTriggerAriaRequired(
     staticState.required,
     ariaRequiredProp,
-    props.role,
+    effectiveTriggerRole,
   )
   const isReadOnly = staticState.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
@@ -270,6 +279,21 @@ export function SysthemeComboboxTrigger({
     </>
   )
 
+  const handleTriggerFocus: SysthemeComboboxTriggerProps["onFocus"] =
+    onFocus !== undefined || staticState.onFieldFocus !== undefined
+      ? (event) => {
+          onFocus?.(event)
+          staticState.onFieldFocus?.()
+        }
+      : undefined
+  const handleTriggerBlur: SysthemeComboboxTriggerProps["onBlur"] =
+    onBlur !== undefined || staticState.onFieldBlur !== undefined
+      ? (event) => {
+          onBlur?.(event)
+          staticState.onFieldBlur?.(event.relatedTarget)
+        }
+      : undefined
+
   if (staticState.surface !== "combobox") {
     return (
       <ResponsiveAdaptedOverlayTrigger
@@ -287,6 +311,12 @@ export function SysthemeComboboxTrigger({
         data-readonly={isReadOnly ? "" : undefined}
         onClick={blockedHandlers.onClick}
         onKeyDown={blockedHandlers.onKeyDown}
+        {...(handleTriggerFocus !== undefined
+          ? { onFocus: handleTriggerFocus }
+          : {})}
+        {...(handleTriggerBlur !== undefined
+          ? { onBlur: handleTriggerBlur }
+          : {})}
         className={sharedClassName}
         {...(props as Omit<
           ComponentProps<typeof ResponsiveAdaptedOverlayTrigger>,
@@ -297,6 +327,8 @@ export function SysthemeComboboxTrigger({
           | "disabled"
           | "onClick"
           | "onKeyDown"
+          | "onFocus"
+          | "onBlur"
           | "className"
         >)}
       >
@@ -308,17 +340,31 @@ export function SysthemeComboboxTrigger({
   return (
     <Combobox.Trigger
       ref={mergedRef}
-      id={resolvedId}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       data-slot="combobox-trigger"
       disabled={resolvedDisabled}
-      aria-invalid={resolvedAriaInvalid}
-      aria-labelledby={resolvedAriaLabelledBy}
-      aria-describedby={resolvedAriaDescribedBy}
-      aria-required={resolvedAriaRequired}
+      {...(resolvedAriaInvalid !== undefined
+        ? { "aria-invalid": resolvedAriaInvalid }
+        : {})}
+      {...(resolvedAriaLabelledBy !== undefined
+        ? { "aria-labelledby": resolvedAriaLabelledBy }
+        : {})}
+      {...(resolvedAriaDescribedBy !== undefined
+        ? { "aria-describedby": resolvedAriaDescribedBy }
+        : {})}
+      {...(resolvedAriaRequired !== undefined
+        ? { "aria-required": resolvedAriaRequired }
+        : {})}
       data-required={staticState.required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
       onClick={blockedHandlers.onClick}
       onKeyDown={blockedHandlers.onKeyDown}
+      {...(handleTriggerFocus !== undefined
+        ? { onFocus: handleTriggerFocus }
+        : {})}
+      {...(handleTriggerBlur !== undefined
+        ? { onBlur: handleTriggerBlur }
+        : {})}
       className={sharedClassName}
       {...props}
     >
@@ -387,7 +433,8 @@ function AdaptedComboboxSearchHeader({
   inputRef,
   ...props
 }: AdaptedComboboxSearchHeaderProps) {
-  const { actions } = useSysthemeComboboxContext()
+  const { state, actions } = useSysthemeComboboxContext()
+  const isClearSearchDisabled = Boolean(disabled) || state.readOnly
 
   return (
     <ResponsivePickerHeader
@@ -419,7 +466,7 @@ function AdaptedComboboxSearchHeader({
         {showClearButton ? (
           <AdaptedSearchClearButton
             clearSearchLabel={clearSearchLabel}
-            disabled={disabled}
+            disabled={isClearSearchDisabled}
             onClear={actions.clearSearchQuery}
           />
         ) : null}
@@ -495,6 +542,8 @@ interface AdaptedComboboxInputTriggerProps {
   readonly clearLabel: string
   readonly resolvedId: string | undefined
   readonly resolvedDisabled: boolean
+  readonly multiple: boolean
+  readonly hasNullItemLabel: boolean
   readonly required: boolean
   readonly isReadOnly: boolean
   readonly isBlocked: boolean
@@ -505,6 +554,13 @@ interface AdaptedComboboxInputTriggerProps {
   readonly ariaDescribedBy: string | undefined
   readonly mergedAdaptedTriggerRef: Ref<HTMLButtonElement>
   readonly clearCommitted: () => void
+  readonly userOnClick: PolymorphicComboboxInputProps["onClick"]
+  readonly userOnKeyDown: PolymorphicComboboxInputProps["onKeyDown"]
+  readonly userOnFocus: PolymorphicComboboxInputProps["onFocus"]
+  readonly userOnBlur: PolymorphicComboboxInputProps["onBlur"]
+  readonly onFieldFocus: (() => void) | undefined
+  readonly onFieldBlur:
+    ((relatedTarget: EventTarget | null) => void) | undefined
   readonly rawProps: Readonly<Record<string, unknown>>
   readonly children: ReactNode
 }
@@ -519,6 +575,8 @@ function AdaptedComboboxInputTrigger({
   clearLabel,
   resolvedId,
   resolvedDisabled,
+  multiple,
+  hasNullItemLabel,
   required,
   isReadOnly,
   isBlocked,
@@ -529,14 +587,25 @@ function AdaptedComboboxInputTrigger({
   ariaDescribedBy,
   mergedAdaptedTriggerRef,
   clearCommitted,
+  userOnClick,
+  userOnKeyDown,
+  userOnFocus,
+  userOnBlur,
+  onFieldFocus,
+  onFieldBlur,
   rawProps,
   children,
 }: AdaptedComboboxInputTriggerProps) {
   const valueTextId = useId()
+  const staticState = useSysthemeComboboxStatic()
+  const isOpen = useResponsiveOverlayOpen()
   const { committedLabel, isCommittedEmpty } = useSysthemeComboboxCommitted()
 
+  const isPageStagedLocked = staticState.commitMode === "staged" && isOpen
+  const isClearLocked = isReadOnly || isPageStagedLocked
+  const showPlaceholder = isCommittedEmpty && (multiple || !hasNullItemLabel)
   const showAdaptedClear = showClear && !isCommittedEmpty
-  const displayText = isCommittedEmpty ? (placeholder ?? "") : committedLabel
+  const displayText = showPlaceholder ? (placeholder ?? "") : committedLabel
 
   let adaptedTriggerAriaLabel: string | undefined = ariaLabel
   if (
@@ -547,7 +616,7 @@ function AdaptedComboboxInputTrigger({
     adaptedTriggerAriaLabel = `${ariaLabel}: ${displayText}`
   }
 
-  const shouldExposeSelectedValue = !isCommittedEmpty && displayText.length > 0
+  const shouldExposeSelectedValue = !showPlaceholder && displayText.length > 0
 
   let resolvedAriaLabelledBy: string | undefined = ariaLabelledBy
   if (ariaLabelledBy !== undefined && shouldExposeSelectedValue) {
@@ -567,8 +636,7 @@ function AdaptedComboboxInputTrigger({
         : valueTextId
   }
 
-  const { forwardedProps, userOnClick, userOnKeyDown } =
-    extractAdaptedTriggerProps(rawProps)
+  const forwardedProps = filterAdaptedTriggerProps(rawProps)
   const resolvedAriaRequired = resolveButtonTriggerAriaRequired(
     required,
     rawProps["aria-required"] as ComponentProps<"button">["aria-required"],
@@ -597,7 +665,7 @@ function AdaptedComboboxInputTrigger({
         data-required={required ? "" : undefined}
         data-readonly={isReadOnly ? "" : undefined}
         data-invalid={isInvalid ? "" : undefined}
-        data-placeholder={isCommittedEmpty ? "" : undefined}
+        data-placeholder={showPlaceholder ? "" : undefined}
         {...(adaptedTriggerAriaLabel !== undefined
           ? { "aria-label": adaptedTriggerAriaLabel }
           : {})}
@@ -609,6 +677,22 @@ function AdaptedComboboxInputTrigger({
           : {})}
         onClick={blockedHandlers.onClick}
         onKeyDown={blockedHandlers.onKeyDown}
+        {...(userOnFocus !== undefined || onFieldFocus !== undefined
+          ? {
+              onFocus: (event) => {
+                userOnFocus?.(event)
+                onFieldFocus?.()
+              },
+            }
+          : {})}
+        {...(userOnBlur !== undefined || onFieldBlur !== undefined
+          ? {
+              onBlur: (event) => {
+                userOnBlur?.(event)
+                onFieldBlur?.(event.relatedTarget)
+              },
+            }
+          : {})}
         render={ADAPTED_INPUT_TRIGGER_BUTTON}
         {...(forwardedProps as Record<string, never>)}
       >
@@ -625,9 +709,9 @@ function AdaptedComboboxInputTrigger({
             size="icon-xs"
             aria-label={clearLabel}
             disabled={resolvedDisabled}
-            aria-disabled={isReadOnly || undefined}
-            tabIndex={isReadOnly ? -1 : undefined}
-            onClick={clearCommitted}
+            aria-disabled={isClearLocked || undefined}
+            tabIndex={isClearLocked ? -1 : undefined}
+            onClick={isClearLocked ? undefined : clearCommitted}
             className="relative after:absolute after:-inset-2.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {COMBOBOX_X_ICON}
@@ -664,10 +748,16 @@ export function SysthemeComboboxInput({
   "aria-labelledby": ariaLabelledByProp,
   "aria-describedby": ariaDescribedByProp,
   "aria-invalid": ariaInvalidProp,
+  onClick,
+  onKeyDown,
+  onFocus,
+  onBlur,
   ref,
   ...props
 }: SysthemeComboboxInputProps) {
   const isInsideContent = useIsInsideComboboxContent()
+  const staticState = useSysthemeComboboxStatic()
+  const isOpen = useResponsiveOverlayOpen()
   const { state, actions, meta } = useSysthemeComboboxContext()
   const { setTriggerElement } = useResponsiveOverlayActions().actions
   const {
@@ -677,6 +767,8 @@ export function SysthemeComboboxInput({
     clearSearchQuery,
     handleClosedMultiEscape,
   } = actions
+  const isPageStagedLocked =
+    !isInsideContent && staticState.commitMode === "staged" && isOpen
   const resolvedId = isInsideContent ? id : (id ?? meta.rootId)
   const resolvedDisabled = disabledProp ?? state.disabled
   const isReadOnly = state.readOnly
@@ -713,6 +805,11 @@ export function SysthemeComboboxInput({
     const showPatternBClearSlot = isInsideContent && showClear
     const showPatternAClear = !isInsideContent && showClear
     const hasStaticAddon = showPatternAClear || showTrigger
+    const isPatternAClearLocked = isReadOnly || isPageStagedLocked
+    const nativeAriaRequired =
+      !isInsideContent && state.required ? true : undefined
+    const pageFieldFocus = !isInsideContent ? meta.onFieldFocus : undefined
+    const pageFieldBlur = !isInsideContent ? meta.onFieldBlur : undefined
 
     const nativeInputInner = (
       <>
@@ -720,18 +817,43 @@ export function SysthemeComboboxInput({
           ref={mergedInputRef}
           disabled={resolvedDisabled}
           placeholder={placeholder}
-          id={resolvedId}
-          aria-label={ariaLabel}
-          aria-labelledby={ariaLabelledBy}
-          aria-describedby={ariaDescribedBy}
-          aria-invalid={resolvedAriaInvalid}
-          aria-required={!isInsideContent && state.required ? true : undefined}
+          {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+          {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
+          {...(ariaLabelledBy !== undefined
+            ? { "aria-labelledby": ariaLabelledBy }
+            : {})}
+          {...(ariaDescribedBy !== undefined
+            ? { "aria-describedby": ariaDescribedBy }
+            : {})}
+          {...(resolvedAriaInvalid !== undefined
+            ? { "aria-invalid": resolvedAriaInvalid }
+            : {})}
+          {...(nativeAriaRequired !== undefined
+            ? { "aria-required": nativeAriaRequired }
+            : {})}
           data-required={!isInsideContent && state.required ? "" : undefined}
           data-invalid={isInvalid ? "" : undefined}
           render={ISOLATED_INPUT_GROUP_INPUT}
+          onClick={onClick}
+          {...(onFocus !== undefined || pageFieldFocus !== undefined
+            ? {
+                onFocus: (event) => {
+                  onFocus?.(event)
+                  pageFieldFocus?.()
+                },
+              }
+            : {})}
+          {...(onBlur !== undefined || pageFieldBlur !== undefined
+            ? {
+                onBlur: (event) => {
+                  onBlur?.(event)
+                  pageFieldBlur?.(event.relatedTarget)
+                },
+              }
+            : {})}
           {...props}
           onKeyDown={guardComboboxImeKeyDown(
-            props.onKeyDown,
+            onKeyDown,
             handleClosedMultiEscape,
           )}
           form={props.form ?? (isInsideContent ? "" : meta.form)}
@@ -759,7 +881,12 @@ export function SysthemeComboboxInput({
                 data-slot="combobox-clear"
                 aria-label={clearLabel}
                 disabled={resolvedDisabled}
-                aria-disabled={isReadOnly || undefined}
+                aria-disabled={isPatternAClearLocked || undefined}
+                tabIndex={isPatternAClearLocked ? -1 : undefined}
+                onClick={isPageStagedLocked ? blockLockedChipEvent : undefined}
+                onKeyDown={
+                  isPageStagedLocked ? blockLockedChipEvent : undefined
+                }
                 className={cn(
                   COARSE_ICON_HIT_PAD_CLASS,
                   "aria-disabled:pointer-events-none aria-disabled:opacity-50",
@@ -772,7 +899,7 @@ export function SysthemeComboboxInput({
             {showPatternBClearSlot ? (
               <PatternBClearButton
                 clearSearchLabel={clearSearchLabel}
-                disabled={resolvedDisabled}
+                disabled={isBlocked}
                 onClear={clearSearchQuery}
               />
             ) : null}
@@ -780,7 +907,7 @@ export function SysthemeComboboxInput({
         ) : showPatternBClearSlot ? (
           <PatternBClearAddon
             clearSearchLabel={clearSearchLabel}
-            disabled={resolvedDisabled}
+            disabled={isBlocked}
             onClear={clearSearchQuery}
           />
         ) : null}
@@ -824,6 +951,10 @@ export function SysthemeComboboxInput({
         aria-labelledby={ariaLabelledBy}
         aria-describedby={ariaDescribedBy}
         inputRef={mergedInputRef}
+        onClick={onClick}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={onBlur}
         {...props}
       >
         {children}
@@ -842,6 +973,8 @@ export function SysthemeComboboxInput({
       clearLabel={clearLabel}
       resolvedId={resolvedId}
       resolvedDisabled={resolvedDisabled}
+      multiple={state.multiple}
+      hasNullItemLabel={meta.hasNullItemLabel}
       required={state.required}
       isReadOnly={isReadOnly}
       isBlocked={isBlocked}
@@ -852,6 +985,12 @@ export function SysthemeComboboxInput({
       ariaDescribedBy={ariaDescribedBy}
       mergedAdaptedTriggerRef={mergedAdaptedTriggerRef}
       clearCommitted={clearCommitted}
+      userOnClick={onClick}
+      userOnKeyDown={onKeyDown}
+      userOnFocus={onFocus}
+      userOnBlur={onBlur}
+      onFieldFocus={meta.onFieldFocus}
+      onFieldBlur={meta.onFieldBlur}
       rawProps={props as Readonly<Record<string, unknown>>}
     >
       {children}
@@ -932,6 +1071,7 @@ export function SysthemeComboboxContent({
   finalFocus: finalFocusProp,
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
+  onBlur: onBlurProp,
   className,
   children,
   ref,
@@ -941,6 +1081,17 @@ export function SysthemeComboboxContent({
   const activeTitleId = useSysthemeComboboxTitleId()
   const overlay = useResponsiveOverlay()
   const mergedPopupRef = useMergedRefs(actions.registerPopupElement, ref)
+  const handlePopupBlur =
+    onBlurProp !== undefined || meta.onPopupFieldBlur !== undefined
+      ? (
+          event: Parameters<
+            NonNullable<SysthemeComboboxContentProps["onBlur"]>
+          >[0],
+        ) => {
+          onBlurProp?.(event)
+          meta.onPopupFieldBlur?.(event.relatedTarget)
+        }
+      : undefined
 
   const isAdapted = state.surface !== "combobox"
   const checkHasInitialFocusTarget = meta.hasInitialFocusTarget
@@ -985,6 +1136,13 @@ export function SysthemeComboboxContent({
           ? { "aria-labelledby": ariaLabelledByProp }
           : {})}
         componentName="SysthemeCombobox"
+        {...(handlePopupBlur !== undefined
+          ? {
+              onBlur: handlePopupBlur as ComponentProps<
+                typeof ResponsiveDrawerContentShell
+              >["onBlur"],
+            }
+          : {})}
         className={cn("gap-0 overflow-hidden p-0", className)}
         {...(props as Omit<
           ComponentProps<typeof ResponsiveDrawerContentShell>,
@@ -1029,6 +1187,13 @@ export function SysthemeComboboxContent({
           ? { "aria-labelledby": ariaLabelledByProp }
           : {})}
         componentName="SysthemeCombobox"
+        {...(handlePopupBlur !== undefined
+          ? {
+              onBlur: handlePopupBlur as ComponentProps<
+                typeof ResponsiveSheetContentShell
+              >["onBlur"],
+            }
+          : {})}
         className={cn("gap-0 overflow-hidden p-0", className)}
         {...(props as Omit<
           ComponentProps<typeof ResponsiveSheetContentShell>,
@@ -1078,6 +1243,9 @@ export function SysthemeComboboxContent({
             : {})}
           {...(nativeAriaLabelledBy !== undefined
             ? { "aria-labelledby": nativeAriaLabelledBy }
+            : {})}
+          {...(handlePopupBlur !== undefined
+            ? { onBlur: handlePopupBlur }
             : {})}
           className={cn(
             "group/combobox-content relative flex max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-(--anchor-width) origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
