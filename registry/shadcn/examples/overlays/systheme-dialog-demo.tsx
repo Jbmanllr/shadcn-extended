@@ -27,21 +27,41 @@ const DIALOG_DRAWER_PROPS = {
   showSwipeHandle: true,
 } as const
 
+interface DialogProfileValues {
+  readonly name: string
+  readonly email: string
+}
+
+const INITIAL_PROFILE: DialogProfileValues = {
+  name: "Jean-Baptiste",
+  email: "jb@example.com",
+}
+
 export function SysthemeDialogDemo() {
   const [open, setOpen] = useState(false)
-  const [name, setName] = useState("Jean-Baptiste")
-  const [email, setEmail] = useState("jb@example.com")
+  const [committedProfile, setCommittedProfile] =
+    useState<DialogProfileValues>(INITIAL_PROFILE)
+  const [draftProfile, setDraftProfile] =
+    useState<DialogProfileValues>(INITIAL_PROFILE)
   const id = useId()
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen || !open) {
+      setDraftProfile(committedProfile)
+    }
+    setOpen(nextOpen)
+  }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    setCommittedProfile(draftProfile)
     setOpen(false)
   }
 
   return (
     <SysthemeDialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={handleOpenChange}
       responsive={THREE_WAY_RESPONSIVE}
       drawerProps={DIALOG_DRAWER_PROPS}
     >
@@ -66,8 +86,11 @@ export function SysthemeDialogDemo() {
                   name="name"
                   autoComplete="name"
                   spellCheck={false}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  value={draftProfile.name}
+                  onChange={(event) => {
+                    const nextName = event.target.value
+                    setDraftProfile((prev) => ({ ...prev, name: nextName }))
+                  }}
                 />
               </Field>
               <Field>
@@ -78,8 +101,11 @@ export function SysthemeDialogDemo() {
                   type="email"
                   autoComplete="email"
                   spellCheck={false}
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  value={draftProfile.email}
+                  onChange={(event) => {
+                    const nextEmail = event.target.value
+                    setDraftProfile((prev) => ({ ...prev, email: nextEmail }))
+                  }}
                 />
               </Field>
             </FieldGroup>
