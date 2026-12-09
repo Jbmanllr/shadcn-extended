@@ -105,7 +105,8 @@ export function SysthemeDatePicker<TBreakpoint extends string = Breakpoint>(
   const { required = false, ...rest } = props
 
   const isDraftValid = useCallback(
-    (draft: Date | undefined) => (required ? isValidDate(draft) : true),
+    (draft: Date | undefined) =>
+      draft === undefined ? !required : isValidDate(draft),
     [required],
   )
 
@@ -277,7 +278,7 @@ export const SysthemeDatePickerClear = DatePickerClearBase
 
 /** Props for `<SysthemeDatePickerReset>`. */
 export type SysthemeDatePickerResetProps = DatePickerActionBaseProps
-/** Restores `resetValue` (or empty baseline) (**Reset**) without closing the overlay. */
+/** Restores `resetValue ?? defaultValue ?? empty` (**Reset**) without closing the overlay. */
 export const SysthemeDatePickerReset = DatePickerResetBase
 
 /** Props for `<SysthemeDatePickerCancel>`. */

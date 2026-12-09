@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type AriaAttributes,
   type ReactNode,
   type Ref,
@@ -20,7 +21,12 @@ import {
   DatePickerCalendarContext,
   DatePickerSelectionValueContext,
   DatePickerSurfaceContext,
+  createCivilTodayStore,
+  createTriggerFocusRegistry,
+  isMalformedDatePickerValue,
+  isOrderedDateRange,
   resolveWallYearMonthDate,
+  subscribeCivilDayRefresh,
   toWallYearMonth,
   type AnyDatePickerBaseActions,
   type AnyDatePickerBaseContextValue,
@@ -81,15 +87,23 @@ import type {
   ResponsiveModalProp,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import { NOOP, warnDevOnce } from "@/lib/runtime-primitives"
+import { NOOP, subscribeNoop, warnDevOnce } from "@/lib/runtime-primitives"
 
 export {
+  compareCivilDates,
+  computeMsUntilNextCivilMidnight,
+  createCivilTodayStore,
+  createTriggerFocusRegistry,
+  isOrderedDateRange,
+  subscribeCivilDayRefresh,
   useDatePickerBase,
   useDatePickerBaseActions,
   useDatePickerBaseHook,
   useDatePickerBaseMeta,
   useDatePickerSelectionValue,
   type AnyDatePickerBaseContextValue,
+  type CivilDayVisibilityDocument,
+  type CivilTodayStore,
   type DatePickerBaseActions,
   type DatePickerBaseContextValue,
   type DatePickerBaseMeta,
@@ -99,6 +113,7 @@ export {
   type DatePickerHookBaseMeta,
   type DatePickerHookBaseState,
   type DatePickerLocale,
+  type TriggerFocusRegistry,
   type UseDatePickerBaseResult,
 } from "@/components/ui/date-picker-base-core"
 export {
@@ -178,9 +193,7 @@ interface DatePickerBridgeStaticConfig<TMode extends DatePickerMode> {
 interface DatePickerBaseBridgeProps<TMode extends DatePickerMode> {
   readonly staticConfig: DatePickerBridgeStaticConfig<TMode>
   readonly isControlled: boolean
-  readonly initialValue: DatePickerModeValueMap[TMode]
   readonly defaultValue: DatePickerModeValueMap[TMode] | undefined
-  readonly resetValue: DatePickerModeValueMap[TMode] | undefined
   readonly form: string | undefined
   readonly formValueFormat: DatePickerFormValueFormat
   readonly name: string | undefined
@@ -198,18 +211,18 @@ interface DatePickerBaseBridgeProps<TMode extends DatePickerMode> {
   ) => void
   readonly numberOfMonthsRef: RefObject<number | undefined>
   readonly onRequestOpen: () => void
+  readonly onRefreshUnpinnedToday: () => void
   readonly shellBridgeRef: RefObject<
     DatePickerShellBridge<DatePickerModeValueMap[TMode]>
   >
+  readonly valueChangeVetoedRef: RefObject<boolean>
   readonly children?: ReactNode | undefined
 }
 
 function DatePickerBaseBridge<TMode extends DatePickerMode>({
   staticConfig,
   isControlled,
-  initialValue,
   defaultValue,
-  resetValue,
   form,
   formValueFormat,
   name,
@@ -224,7 +237,9 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   onResetUncontrolledMonth,
   numberOfMonthsRef,
   onRequestOpen,
+  onRefreshUnpinnedToday,
   shellBridgeRef,
+  valueChangeVetoedRef,
   children,
 }: DatePickerBaseBridgeProps<TMode>) {
   type TValue = DatePickerModeValueMap[TMode]
@@ -254,15 +269,31 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   const commit = useSelectionCommitContext<TValue>()
   const { surface, edge, popupRef, initialFocus } = responsiveShell
 
-  const focusTargetRef = useRef<HTMLElement | null>(null)
   const startProxyRef = useRef<HTMLInputElement | null>(null)
   const endProxyRef = useRef<HTMLInputElement | null>(null)
   const refreshFormTargetRef = useRef<() => void>(NOOP)
+  const [triggerRegistry] = useState(createTriggerFocusRegistry)
+  const { focusTargetRef } = triggerRegistry
 
-  const registerTriggerElement = useCallback((node: HTMLElement | null) => {
-    focusTargetRef.current = node
-    refreshFormTargetRef.current()
-  }, [])
+  const registerTriggerElement = useCallback(
+    (node: HTMLElement | null) => {
+      if (node === null) {
+        return NOOP
+      }
+      const cleanup = triggerRegistry.register(node)
+      refreshFormTargetRef.current()
+      let active = true
+      return () => {
+        if (!active) {
+          return
+        }
+        active = false
+        cleanup()
+        refreshFormTargetRef.current()
+      }
+    },
+    [triggerRegistry],
+  )
 
   const ariaInvalid = isAriaInvalidActive(ariaInvalidProp)
   const calendarLocale: Partial<Locale> | undefined =
@@ -289,18 +320,13 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   }>({
     isControlled,
     surface,
-    mode: "immediate",
-    isDirty: false,
-    canCommit: false,
-    canClear: false,
-    canReset: false,
-    committedValue: initialValue,
-    resetValue:
-      resetValue !== undefined
-        ? resetValue
-        : defaultValue !== undefined
-          ? defaultValue
-          : emptyValue,
+    mode: commit.state.mode,
+    isDirty: commit.state.isDirty,
+    canCommit: commit.state.canCommit,
+    canClear: commit.state.canClear,
+    canReset: commit.state.canReset,
+    committedValue: commit.state.committedValue,
+    resetValue: commit.state.resetValue,
     disabled,
     readOnly,
     onValueChange,
@@ -393,9 +419,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   const activeRange =
     mode === "range" ? (commit.state.value as DateRange | undefined) : undefined
   const isCommittedRangeComplete =
-    mode === "range" &&
-    isValidDate(committedRange?.from) &&
-    isValidDate(committedRange?.to)
+    mode === "range" && isOrderedDateRange(committedRange, timeZone)
   const isCommittedRangePartial =
     mode === "range" &&
     committedRange !== undefined &&
@@ -441,10 +465,14 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   const announce = shell.actions.announceValue
 
   const selectValue = useCallback(
-    (nextValue: TValue, options?: SelectionCommitSelectOptions) => {
+    (nextValue: TValue, options?: SelectionCommitSelectOptions): boolean => {
       const snap = commitSnapshotRef.current
-      if (snap.disabled || snap.readOnly) {
-        return
+      if (
+        snap.disabled ||
+        snap.readOnly ||
+        isMalformedDatePickerValue(mode, nextValue, timeZone)
+      ) {
+        return false
       }
       const { mode: currentMode, isDirty, committedValue } = snap
       const nextValid =
@@ -454,7 +482,11 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
         nextValid &&
         !isEqual(nextValue, committedValue)
 
+      valueChangeVetoedRef.current = false
       commit.actions.select(nextValue, options)
+      if (valueChangeVetoedRef.current) {
+        return false
+      }
       if (
         currentMode === "staged" ||
         !nextValid ||
@@ -462,8 +494,17 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       ) {
         announce(nextValue)
       }
+      return true
     },
-    [announce, commit.actions, isDraftValid, isEqual],
+    [
+      announce,
+      commit.actions,
+      isDraftValid,
+      isEqual,
+      mode,
+      timeZone,
+      valueChangeVetoedRef,
+    ],
   )
 
   const setValue = useCallback(
@@ -504,10 +545,13 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
         return
       }
       const clickToday = getTodayInTimeZone(timeZone, today)
+      onRefreshUnpinnedToday()
       const nextValue = isPresetResolver(presetValue)
         ? presetValue(clickToday)
         : presetValue
-      selectValue(nextValue)
+      if (!selectValue(nextValue)) {
+        return
+      }
 
       const activeNumberOfMonths =
         numberOfMonthsRef.current ??
@@ -529,6 +573,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       defaultNumberOfMonths,
       numberOfMonthsRef,
       onMonthChange,
+      onRefreshUnpinnedToday,
       resolvePresetMonth,
       selectValue,
       timeZone,
@@ -764,27 +809,51 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
 
   const handleFamilyApply = useCallback(() => {
     const snap = commitSnapshotRef.current
+    if (snap.disabled || snap.readOnly) {
+      return
+    }
     // Dirty commits announce via `handleCommitValueChange`; clean Apply commits
-    // skip `onValueChange`, so announce explicitly here as well.
-    if (!snap.isDirty && snap.canCommit) {
+    // skip `onValueChange`, so announce explicitly after `commit()` succeeds.
+    const shouldAnnounceCleanCommit = !snap.isDirty && snap.canCommit
+    valueChangeVetoedRef.current = false
+    const committed = commit.actions.commit()
+    if (
+      committed &&
+      shouldAnnounceCleanCommit &&
+      !valueChangeVetoedRef.current
+    ) {
       announceCommitted()
     }
-    commit.actions.commit()
-  }, [announceCommitted, commit.actions])
+  }, [announceCommitted, commit.actions, valueChangeVetoedRef])
 
   const handleFamilyClear = useCallback(() => {
-    if (commitSnapshotRef.current.canClear) {
-      announceClear()
+    const snap = commitSnapshotRef.current
+    if (snap.disabled || snap.readOnly || !snap.canClear) {
+      return
     }
+    const shouldAnnounceDirect =
+      snap.mode === "staged" || isEqual(emptyValue, snap.committedValue)
+    valueChangeVetoedRef.current = false
     commit.actions.clear()
-  }, [announceClear, commit.actions])
+    if (!valueChangeVetoedRef.current && shouldAnnounceDirect) {
+      announce(emptyValue)
+    }
+  }, [announce, commit.actions, emptyValue, isEqual, valueChangeVetoedRef])
 
   const handleFamilyReset = useCallback(() => {
-    if (commitSnapshotRef.current.canReset) {
-      announceReset()
+    const snap = commitSnapshotRef.current
+    if (snap.disabled || snap.readOnly || !snap.canReset) {
+      return
     }
+    const targetResetValue = snap.resetValue
+    const shouldAnnounceDirect =
+      snap.mode === "staged" || isEqual(targetResetValue, snap.committedValue)
+    valueChangeVetoedRef.current = false
     commit.actions.reset()
-  }, [announceReset, commit.actions])
+    if (!valueChangeVetoedRef.current && shouldAnnounceDirect) {
+      announce(targetResetValue)
+    }
+  }, [announce, commit.actions, isEqual, valueChangeVetoedRef])
 
   const handleFamilyCancel = useCallback(() => {
     announceCommitted()
@@ -902,7 +971,7 @@ export interface DatePickerRootSharedProps<
   readonly value?: TValue | undefined
   /** Initial uncontrolled selected date or date-range value. */
   readonly defaultValue?: TValue | undefined
-  /** Baseline value restored by `<Reset>`; falls back to empty when omitted. */
+  /** Baseline value restored by **Reset** (`resetValue ?? defaultValue ?? empty`). */
   readonly resetValue?: TValue | undefined
   /** Callback fired when committed selection changes; return `false` to cancel. */
   readonly onValueChange?: ((value: TValue) => boolean | void) | undefined
@@ -918,7 +987,7 @@ export interface DatePickerRootSharedProps<
   readonly "aria-invalid"?: AriaInvalidProp
   /** Associates the committed-value proxy with an explicit `<form id>`. */
   readonly form?: string | undefined
-  /** Serialization format used for hidden `<form>` inputs (`"iso-date"` or custom formatter). */
+  /** Serialization format used for hidden `<form>` inputs (`"iso-date"`, `"iso-utc"`, or custom formatter). */
   readonly formValueFormat?: DatePickerFormValueFormat | undefined
   /** Controlled overlay open state. */
   readonly open?: boolean | undefined
@@ -948,7 +1017,7 @@ export interface DatePickerRootSharedProps<
   readonly defaultMonth?: Date | undefined
   /** Callback fired when the visible calendar month changes. */
   readonly onMonthChange?: ((month: Date) => void) | undefined
-  /** Locale object or BCP-47 tag used for calendar formatting and week start. */
+  /** BCP-47 tag for `Intl` display formatting, or a `react-day-picker` `Locale` object for both `Intl` formatting and calendar labels/week start. */
   readonly locale?: Partial<Locale> | string | undefined
   /** Explicit IANA time zone for `today`, civil date resolution, and display formatting. */
   readonly timeZone?: string | undefined
@@ -1122,16 +1191,58 @@ export function DatePickerRootBase<
       validTodayEpochMs !== undefined ? new Date(validTodayEpochMs) : undefined,
     [validTodayEpochMs],
   )
-  const resolvedToday = useMemo(
+  const pinnedToday = useMemo(
     () =>
-      getTodayInTimeZone(
-        resolvedTimeZone,
-        validTodayEpochMs !== undefined
-          ? new Date(validTodayEpochMs)
-          : undefined,
-      ),
+      validTodayEpochMs !== undefined
+        ? getTodayInTimeZone(resolvedTimeZone, new Date(validTodayEpochMs))
+        : undefined,
     [resolvedTimeZone, validTodayEpochMs],
   )
+  const unpinnedTodayStore = useMemo(
+    () =>
+      validTodayEpochMs === undefined
+        ? createCivilTodayStore(resolvedTimeZone)
+        : null,
+    [resolvedTimeZone, validTodayEpochMs],
+  )
+  const getPinnedToday = useCallback(
+    () => pinnedToday ?? new Date(0),
+    [pinnedToday],
+  )
+  const resolvedToday = useSyncExternalStore(
+    unpinnedTodayStore !== null ? unpinnedTodayStore.subscribe : subscribeNoop,
+    unpinnedTodayStore !== null
+      ? unpinnedTodayStore.getSnapshot
+      : getPinnedToday,
+    unpinnedTodayStore !== null
+      ? unpinnedTodayStore.getServerSnapshot
+      : getPinnedToday,
+  )
+
+  const handleRefreshUnpinnedToday = useCallback(() => {
+    unpinnedTodayStore?.refresh()
+  }, [unpinnedTodayStore])
+
+  const prevOpenForTodayRef = useRef(effectiveOpen)
+  useIsomorphicLayoutEffect(() => {
+    const wasOpen = prevOpenForTodayRef.current
+    prevOpenForTodayRef.current = effectiveOpen
+    if (!wasOpen && effectiveOpen) {
+      unpinnedTodayStore?.refresh()
+    }
+  }, [effectiveOpen, unpinnedTodayStore])
+
+  useEffect(() => {
+    if (unpinnedTodayStore === null) {
+      return
+    }
+    unpinnedTodayStore.refresh()
+    return subscribeCivilDayRefresh(
+      resolvedTimeZone,
+      unpinnedTodayStore.refresh,
+      typeof document !== "undefined" ? document : undefined,
+    )
+  }, [resolvedTimeZone, unpinnedTodayStore])
 
   const validMonthProp = isValidDate(monthProp) ? monthProp : undefined
   const monthPropTime = validMonthProp?.getTime()
@@ -1238,9 +1349,13 @@ export function DatePickerRootBase<
     onValueChangeRef.current = onValueChange
   }, [onValueChange])
 
+  const valueChangeVetoedRef = useRef(false)
+
   const handleCommitValueChange = useCallback((nextValue: TValue) => {
+    valueChangeVetoedRef.current = false
     const vetoResult = onValueChangeRef.current?.(nextValue)
     if (vetoResult === false) {
+      valueChangeVetoedRef.current = true
       return false
     }
     shellBridgeRef.current.announceValue(nextValue)
@@ -1345,7 +1460,7 @@ export function DatePickerRootBase<
       isEqual={isEqual}
       isEmpty={isEmpty}
       isDraftValid={isDraftValid}
-      canClear={required ? false : undefined}
+      canClear={!required && !disabled && !readOnly}
       onCancel={handleSelectionCancel}
       onDirtyDismissAttempt={onDirtyDismissAttempt}
       getSelectionAnnouncement={getSelectionAnnouncement}
@@ -1355,9 +1470,7 @@ export function DatePickerRootBase<
       <DatePickerBaseBridge<TMode>
         staticConfig={bridgeStaticConfig}
         isControlled={isControlled}
-        initialValue={initialValue}
         defaultValue={defaultValue}
-        resetValue={resetValue}
         form={form}
         formValueFormat={formValueFormat}
         name={name}
@@ -1372,7 +1485,9 @@ export function DatePickerRootBase<
         onResetUncontrolledMonth={handleResetUncontrolledMonth}
         numberOfMonthsRef={numberOfMonthsRef}
         onRequestOpen={handleRequestOpen}
+        onRefreshUnpinnedToday={handleRefreshUnpinnedToday}
         shellBridgeRef={shellBridgeRef}
+        valueChangeVetoedRef={valueChangeVetoedRef}
       >
         {children}
       </DatePickerBaseBridge>
