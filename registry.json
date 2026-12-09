@@ -741,6 +741,11 @@
           "target": "@ui/date-time-picker-base-core.tsx"
         },
         {
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-transitions.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker-base-transitions.tsx"
+        },
+        {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-content.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker-base-content.tsx"
@@ -2395,6 +2400,7 @@
         "button",
         "input-group",
         "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/picker-form-field",
         "Jbmanllr/systheme/picker-roving-navigation",
         "Jbmanllr/systheme/picker-shell",
         "Jbmanllr/systheme/react-utils",
@@ -2485,6 +2491,11 @@
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
           "type": "registry:ui",
           "target": "@ui/time-range-picker-base-core.tsx"
+        },
+        {
+          "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-controls.tsx",
+          "type": "registry:ui",
+          "target": "@ui/time-range-picker-base-controls.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
