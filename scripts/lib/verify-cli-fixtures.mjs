@@ -11,9 +11,7 @@ const THIRD_PARTY_FORBIDDEN_PACKAGES = [
   "@tanstack/react-query",
   "@tanstack/react-virtual",
   "swr",
-  ...FORBIDDEN_PACKAGES.filter(
-    (pkg) => !pkg.endsWith("/") && pkg !== "motion/react",
-  ),
+  ...FORBIDDEN_PACKAGES.filter((pkg) => pkg !== "motion/react"),
 ]
 
 const ZERO_DEP_HOOK_FORBIDDEN_PACKAGES = [
@@ -833,7 +831,10 @@ export function buildIsolatedCapabilityFixtures({
           ["systheme-alert-dialog"],
           itemsByName,
         ),
-        forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
+        forbidPackageJsonDeps: [
+          ...ICON_LIBRARY_PACKAGES,
+          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+        ],
         installHostIconLibraryForTypecheck: true,
         forbidIconImportsInBasenames: [...authoredBasenames],
       })

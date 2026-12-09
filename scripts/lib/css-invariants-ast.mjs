@@ -2,33 +2,87 @@ import ts from "typescript"
 
 import { parseSourceFile } from "./registry-scan.mjs"
 
-const NON_ZERO_SPACE_VALUE =
-  "(?:[1-9]\\d*(?:\\.\\d+)?|0\\.[1-9]\\d*|\\[[^\\]]+\\]|\\([^)]+\\))"
+const ZERO_CSS_LENGTH_RE =
+  /^[+-]?(?:0+(?:\.0+)?|\.0+)(?:px|rem|em|ex|ch|lh|rlh|vw|vh|vmin|vmax|vi|vb|svw|svh|lvw|lvh|dvw|dvh|cqw|cqh|cqi|cqb|cqmin|cqmax|cm|mm|q|in|pt|pc|%)?$/i
 
-const HORIZONTAL_PADDING_SHORTHAND_RE = new RegExp(
-  `(?:^|\\s)(?:px|p)-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_LEFT_RE = new RegExp(
-  `(?:^|\\s)pl-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_RIGHT_RE = new RegExp(
-  `(?:^|\\s)pr-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_START_RE = new RegExp(
-  `(?:^|\\s)ps-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_END_RE = new RegExp(
-  `(?:^|\\s)pe-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const VERTICAL_PADDING_SHORTHAND_RE = new RegExp(
-  `(?:^|\\s)(?:py|p)-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_TOP_RE = new RegExp(
-  `(?:^|\\s)pt-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_BOTTOM_RE = new RegExp(
-  `(?:^|\\s)pb-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
+const PADDING_TOKEN_RE = /^(p|px|py|pl|pr|ps|pe|pt|pb)-(.+)$/
+
+function isNonZeroSpaceTokenValue(value) {
+  if (!value) {
+    return false
+  }
+  if (value === "px") {
+    return true
+  }
+  if (/^(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)$/.test(value)) {
+    return true
+  }
+  if (value.startsWith("[") && value.endsWith("]")) {
+    const inner = value.slice(1, -1).trim()
+    if (inner.length === 0 || ZERO_CSS_LENGTH_RE.test(inner)) {
+      return false
+    }
+    if (/^[a-z-]+:/i.test(inner)) {
+      const afterType = inner.slice(inner.indexOf(":") + 1).trim()
+      if (ZERO_CSS_LENGTH_RE.test(afterType)) {
+        return false
+      }
+    }
+    return true
+  }
+  if (value.startsWith("(") && value.endsWith(")")) {
+    return value.slice(1, -1).trim().length > 0
+  }
+  return false
+}
+
+export function getPaddingAxisSignature(classText) {
+  let h = 0
+  let v = 0
+  let l = 0
+  let r = 0
+  let s = 0
+  let e = 0
+  let t = 0
+  let b = 0
+  for (const token of classText.split(/\s+/)) {
+    const match = PADDING_TOKEN_RE.exec(token)
+    if (!match || !isNonZeroSpaceTokenValue(match[2])) {
+      continue
+    }
+    switch (match[1]) {
+      case "p":
+        h = 1
+        v = 1
+        break
+      case "px":
+        h = 1
+        break
+      case "py":
+        v = 1
+        break
+      case "pl":
+        l = 1
+        break
+      case "pr":
+        r = 1
+        break
+      case "ps":
+        s = 1
+        break
+      case "pe":
+        e = 1
+        break
+      case "pt":
+        t = 1
+        break
+      case "pb":
+        b = 1
+        break
+    }
+  }
+  return `${h}${l}${r}${s}${e}:${v}${t}${b}`
+}
 
 export function parseWithParents(source, relPosix) {
   return parseSourceFile(source, relPosix, true)
@@ -703,7 +757,28 @@ export function collectLexicalClassTextNodes(rawExpr, visited = new Set()) {
   return []
 }
 
-const MAX_CLASS_BRANCHES = 256
+const MAX_UNPROJECTED_CLASS_BRANCHES = 2048
+
+function defaultBranchSignature(branch) {
+  const tokens = branch.text.trim().split(/\s+/).filter(Boolean)
+  if (tokens.length <= 1) {
+    return tokens[0] ?? ""
+  }
+  return [...new Set(tokens)].sort().join(" ")
+}
+
+function dedupeClassBranches(branches, getSignature) {
+  const seen = new Map()
+  for (const branch of branches) {
+    const key = getSignature
+      ? getSignature(branch)
+      : defaultBranchSignature(branch)
+    if (!seen.has(key)) {
+      seen.set(key, branch)
+    }
+  }
+  return [...seen.values()]
+}
 
 function mergeClassBranchPair(left, right) {
   const text =
@@ -718,12 +793,13 @@ function mergeClassBranchPair(left, right) {
   }
 }
 
-function combineClassBranchGroups(argBranchLists) {
+function combineClassBranchGroups(argBranchLists, getSignature) {
   const unconditionalTexts = []
   const unconditionalSources = []
   const conditionalGroups = []
 
-  for (const branches of argBranchLists) {
+  for (const rawBranches of argBranchLists) {
+    const branches = dedupeClassBranches(rawBranches, getSignature)
     if (branches.length === 1) {
       if (branches[0].text.length > 0) {
         unconditionalTexts.push(branches[0].text)
@@ -742,35 +818,19 @@ function combineClassBranchGroups(argBranchLists) {
     return baseBranch.text.length > 0 ? [baseBranch] : []
   }
 
-  const orderedGroups = [
-    ...conditionalGroups.filter((group) =>
-      group.every((branch) => branch.text.length > 0),
-    ),
-    ...conditionalGroups.filter((group) =>
-      group.some((branch) => branch.text.length === 0),
-    ),
-  ]
-
   let combined = [baseBranch]
-  for (const group of orderedGroups) {
-    if (combined.length * group.length <= MAX_CLASS_BRANCHES) {
-      const next = []
-      for (const acc of combined) {
-        for (const branch of group) {
-          next.push(mergeClassBranchPair(acc, branch))
-        }
+  for (const group of conditionalGroups) {
+    const next = []
+    for (const acc of combined) {
+      for (const branch of group) {
+        next.push(mergeClassBranchPair(acc, branch))
       }
-      combined = next
-    } else {
-      const next = combined.map((acc) => mergeClassBranchPair(acc, group[0]))
-      for (const branch of group.slice(1)) {
-        if (next.length >= MAX_CLASS_BRANCHES) {
-          break
-        }
-        next.push(mergeClassBranchPair(combined[0], branch))
-      }
-      combined = next
     }
+    const deduped = dedupeClassBranches(next, getSignature)
+    combined =
+      getSignature || deduped.length <= MAX_UNPROJECTED_CLASS_BRANCHES
+        ? deduped
+        : deduped.slice(0, MAX_UNPROJECTED_CLASS_BRANCHES)
   }
 
   return combined
@@ -780,7 +840,9 @@ export function collectLexicalClassBranches(
   rawExpr,
   consumedConstDecls,
   visited = new Set(),
+  options = undefined,
 ) {
+  const getSignature = options?.getSignature
   const expr = unwrapTypeExpressions(rawExpr)
   if (!expr || visited.has(expr)) {
     return []
@@ -797,6 +859,7 @@ export function collectLexicalClassBranches(
         span.expression,
         consumedConstDecls,
         visited,
+        options,
       )
       if (spanBranches.length > 0) {
         groups.push(spanBranches)
@@ -805,7 +868,7 @@ export function collectLexicalClassBranches(
         groups.push([{ text: span.literal.text, sources: [span.literal] }])
       }
     }
-    return combineClassBranchGroups(groups)
+    return combineClassBranchGroups(groups, getSignature)
   }
 
   if (ts.isIdentifier(expr)) {
@@ -824,6 +887,7 @@ export function collectLexicalClassBranches(
         initializer,
         consumedConstDecls,
         nextVisited,
+        options,
       )) {
         branches.push({
           text: branch.text,
@@ -831,7 +895,7 @@ export function collectLexicalClassBranches(
         })
       }
     }
-    return branches
+    return dedupeClassBranches(branches, getSignature)
   }
 
   if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
@@ -842,6 +906,7 @@ export function collectLexicalClassBranches(
         expr.body,
         consumedConstDecls,
         nextVisited,
+        options,
       )
     }
     const branches = []
@@ -851,10 +916,11 @@ export function collectLexicalClassBranches(
           retExpr,
           consumedConstDecls,
           nextVisited,
+          options,
         ),
       )
     }
-    return branches
+    return dedupeClassBranches(branches, getSignature)
   }
 
   if (ts.isConditionalExpression(expr)) {
@@ -862,19 +928,24 @@ export function collectLexicalClassBranches(
       expr.whenTrue,
       consumedConstDecls,
       visited,
+      options,
     )
     const whenFalse = collectLexicalClassBranches(
       expr.whenFalse,
       consumedConstDecls,
       visited,
+      options,
     )
     if (whenTrue.length === 0 && whenFalse.length === 0) {
       return []
     }
-    return [
-      ...(whenTrue.length > 0 ? whenTrue : [{ text: "", sources: [] }]),
-      ...(whenFalse.length > 0 ? whenFalse : [{ text: "", sources: [] }]),
-    ]
+    return dedupeClassBranches(
+      [
+        ...(whenTrue.length > 0 ? whenTrue : [{ text: "", sources: [] }]),
+        ...(whenFalse.length > 0 ? whenFalse : [{ text: "", sources: [] }]),
+      ],
+      getSignature,
+    )
   }
 
   if (ts.isBinaryExpression(expr)) {
@@ -884,25 +955,64 @@ export function collectLexicalClassBranches(
         expr.right,
         consumedConstDecls,
         visited,
+        options,
       )
       return rightBranches.length > 0
-        ? [{ text: "", sources: [] }, ...rightBranches]
+        ? dedupeClassBranches(
+            [{ text: "", sources: [] }, ...rightBranches],
+            getSignature,
+          )
         : []
     }
     if (
       op === ts.SyntaxKind.BarBarToken ||
       op === ts.SyntaxKind.QuestionQuestionToken
     ) {
-      return [
-        ...collectLexicalClassBranches(expr.left, consumedConstDecls, visited),
-        ...collectLexicalClassBranches(expr.right, consumedConstDecls, visited),
-      ]
+      const leftBranches = collectLexicalClassBranches(
+        expr.left,
+        consumedConstDecls,
+        visited,
+        options,
+      )
+      const rightBranches = collectLexicalClassBranches(
+        expr.right,
+        consumedConstDecls,
+        visited,
+        options,
+      )
+      if (leftBranches.length === 0 && rightBranches.length === 0) {
+        return []
+      }
+      return dedupeClassBranches(
+        [
+          ...(leftBranches.length > 0
+            ? leftBranches
+            : [{ text: "", sources: [] }]),
+          ...(rightBranches.length > 0
+            ? rightBranches
+            : [{ text: "", sources: [] }]),
+        ],
+        getSignature,
+      )
     }
     if (op === ts.SyntaxKind.PlusToken) {
-      return combineClassBranchGroups([
-        collectLexicalClassBranches(expr.left, consumedConstDecls, visited),
-        collectLexicalClassBranches(expr.right, consumedConstDecls, visited),
-      ])
+      return combineClassBranchGroups(
+        [
+          collectLexicalClassBranches(
+            expr.left,
+            consumedConstDecls,
+            visited,
+            options,
+          ),
+          collectLexicalClassBranches(
+            expr.right,
+            consumedConstDecls,
+            visited,
+            options,
+          ),
+        ],
+        getSignature,
+      )
     }
     return []
   }
@@ -910,8 +1020,9 @@ export function collectLexicalClassBranches(
   if (ts.isArrayLiteralExpression(expr)) {
     return combineClassBranchGroups(
       expr.elements.map((elem) =>
-        collectLexicalClassBranches(elem, consumedConstDecls, visited),
+        collectLexicalClassBranches(elem, consumedConstDecls, visited, options),
       ),
+      getSignature,
     )
   }
 
@@ -922,12 +1033,14 @@ export function collectLexicalClassBranches(
         callee.expression,
         consumedConstDecls,
         visited,
+        options,
       )
     }
     return combineClassBranchGroups(
       expr.arguments.map((arg) =>
-        collectLexicalClassBranches(arg, consumedConstDecls, visited),
+        collectLexicalClassBranches(arg, consumedConstDecls, visited, options),
       ),
+      getSignature,
     )
   }
 
@@ -1088,20 +1201,17 @@ export function bindingPatternContainsIdentifier(bindingName, identifierName) {
 }
 
 export function hasHorizontalPadding(classText) {
-  if (HORIZONTAL_PADDING_SHORTHAND_RE.test(classText)) {
-    return true
-  }
+  const [horiz] = getPaddingAxisSignature(classText).split(":")
   return (
-    (PADDING_LEFT_RE.test(classText) && PADDING_RIGHT_RE.test(classText)) ||
-    (PADDING_START_RE.test(classText) && PADDING_END_RE.test(classText))
+    horiz[0] === "1" ||
+    (horiz[1] === "1" && horiz[2] === "1") ||
+    (horiz[3] === "1" && horiz[4] === "1")
   )
 }
 
 export function hasVerticalPadding(classText) {
-  if (VERTICAL_PADDING_SHORTHAND_RE.test(classText)) {
-    return true
-  }
-  return PADDING_TOP_RE.test(classText) && PADDING_BOTTOM_RE.test(classText)
+  const [, vert] = getPaddingAxisSignature(classText).split(":")
+  return vert[0] === "1" || (vert[1] === "1" && vert[2] === "1")
 }
 
 function hasOverflowCommentNearLine(lines, oneBasedLine, commentRe) {
@@ -1310,7 +1420,7 @@ export function extractCssRuleBlocks(strippedCss, atRules = []) {
       const bodyStart = i + 1
       let depth = 1
       let directDecls = ""
-      while (++i < strippedCss.length && depth > 0) {
+      while (depth > 0 && ++i < strippedCss.length) {
         const c = strippedCss[i]
         if (c === '"' || c === "'") {
           const end = skipCssString(strippedCss, i)

@@ -1,331 +1,42 @@
 import { execFile, execFileSync, spawn } from "node:child_process"
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
-import { fileURLToPath, pathToFileURL } from "node:url"
 import { promisify } from "node:util"
 import { describe, expect, it } from "vitest"
 
+import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
+import {
+  createCleanGitEnv,
+  GIT_REPO_ENV_VARS,
+  initTempGitRepo,
+  PRE_PUSH_HOOK_PATH,
+  REPO_ROOT,
+  runGit,
+  withLockTestSandbox,
+} from "./tooling-test-helpers"
+
 const execFileAsync = promisify(execFile)
 
-import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
-import {
-  buildChildEnv,
-  parseHeavyLockArgs,
-  resolveLockFilePath,
-} from "../../../scripts/with-heavy-lock.mjs"
-
-const REPO_ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "..",
-)
-const SCRIPT_PATH = path.join(REPO_ROOT, "scripts", "with-heavy-lock.mjs")
-const PRE_PUSH_HOOK_PATH = path.join(REPO_ROOT, ".githooks", "pre-push")
-
-const GIT_REPO_ENV_VARS = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_COMMON_DIR",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_PREFIX",
-] as const
-
-function createCleanGitEnv(
-  overrides: NodeJS.ProcessEnv = {},
-): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const key of GIT_REPO_ENV_VARS) {
-    delete env[key]
-  }
-  return { ...env, ...overrides }
-}
-
-function runGit(args: readonly string[], cwd: string): void {
-  execFileSync("git", args, {
-    cwd,
-    env: createCleanGitEnv(),
-  })
-}
-
-function initTempGitRepo(repoDir: string): void {
-  fs.mkdirSync(repoDir, { recursive: true })
-  runGit(["init", "-b", "main"], repoDir)
-  runGit(
-    [
-      "-c",
-      "user.email=test@example.com",
-      "-c",
-      "user.name=Test User",
-      "commit",
-      "--allow-empty",
-      "-m",
-      "init",
-    ],
-    repoDir,
-  )
-}
-
-interface LockTestSandbox {
-  readonly makeTempDir: (prefix: string) => string
-  readonly trackLockFile: (lockFile: string) => string
-}
-
-async function withLockTestSandbox<T>(
-  run: (sandbox: LockTestSandbox) => Promise<T> | T,
-): Promise<T> {
-  const tempDirs: string[] = []
-  const lockFiles: string[] = []
-  try {
-    return await run({
-      makeTempDir(prefix) {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-        tempDirs.push(dir)
-        return dir
-      },
-      trackLockFile(lockFile) {
-        lockFiles.push(lockFile)
-        return lockFile
-      },
-    })
-  } finally {
-    for (const lockFile of lockFiles) {
-      fs.rmSync(lockFile, { force: true })
-      fs.rmSync(`${lockFile}.reclaim`, { force: true })
-    }
-    for (const dir of tempDirs) {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  }
-}
-
-function runHeavyLock(
-  args: readonly string[],
-  options: {
-    readonly cwd: string
-    readonly env?: NodeJS.ProcessEnv
-  },
-): Promise<{
-  readonly code: number | null
-  readonly signal: NodeJS.Signals | null
-  readonly stdout: string
-  readonly stderr: string
-}> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT_PATH, ...args], {
-      cwd: options.cwd,
-      env: {
-        ...process.env,
-        CI: "",
-        ...options.env,
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-    })
-
-    let stdout = ""
-    let stderr = ""
-
-    child.stdout?.on("data", (chunk) => {
-      stdout += String(chunk)
-    })
-    child.stderr?.on("data", (chunk) => {
-      stderr += String(chunk)
-    })
-
-    child.once("error", reject)
-    child.once("close", (code, signal) => {
-      resolve({ code, signal, stdout, stderr })
-    })
-  })
-}
-
-describe("with-heavy-lock", { timeout: 15_000 }, () => {
-  it("parses flags and command arguments with or without -- separator", () => {
-    expect(
-      parseHeavyLockArgs([
-        "--check-chromium",
-        "--",
-        "vitest",
-        "run",
-        "--project",
-        "browser",
-      ]),
-    ).toEqual({
-      checkChromium: true,
-      checkWebkit: false,
-      command: "vitest",
-      args: ["run", "--project", "browser"],
-    })
-
-    expect(
-      parseHeavyLockArgs([
-        "--check-webkit",
-        "--",
-        "vitest",
-        "run",
-        "--project",
-        "browser-webkit",
-      ]),
-    ).toEqual({
-      checkChromium: false,
-      checkWebkit: true,
-      command: "vitest",
-      args: ["run", "--project", "browser-webkit"],
-    })
-
-    expect(
-      parseHeavyLockArgs([
-        "node",
-        "scripts/verify-cli-install.mjs",
-        "--tier=1",
-      ]),
-    ).toEqual({
-      checkChromium: false,
-      checkWebkit: false,
-      command: "node",
-      args: ["scripts/verify-cli-install.mjs", "--tier=1"],
-    })
-
-    expect(() => parseHeavyLockArgs(["--check-chromium"])).toThrow(/command/i)
-    expect(() => parseHeavyLockArgs(["--check-webkit"])).toThrow(/command/i)
-
-    // Strips stray `--` injected by `pnpm test:browser -- <file>` before vitest filters
-    expect(
-      parseHeavyLockArgs([
-        "--check-chromium",
-        "--",
-        "vitest",
-        "run",
-        "--project",
-        "browser",
-        "--",
-        "tests/components/pickers/faceted-filter.test.tsx",
-      ]),
-    ).toEqual({
-      checkChromium: true,
-      checkWebkit: false,
-      command: "vitest",
-      args: [
-        "run",
-        "--project",
-        "browser",
-        "tests/components/pickers/faceted-filter.test.tsx",
-      ],
-    })
-
-    // Preserves `--` for non-vitest commands
-    expect(
-      parseHeavyLockArgs(["--", "node", "script.mjs", "--", "--flag"]),
-    ).toEqual({
-      checkChromium: false,
-      checkWebkit: false,
-      command: "node",
-      args: ["script.mjs", "--", "--flag"],
-    })
-  })
-
-  it("prepends workspace node_modules/.bin ahead of global PATH entries in buildChildEnv", () => {
-    const repoBin = path.join(REPO_ROOT, "node_modules", ".bin")
-    const env = buildChildEnv(
-      { PATH: `/opt/homebrew/bin${path.delimiter}${repoBin}` },
-      REPO_ROOT,
-    )
-    const parts = (env.PATH ?? "").split(path.delimiter)
-    expect(parts[0]).toBe(repoBin)
-    expect(parts.indexOf(repoBin)).toBeLessThan(
-      parts.indexOf("/opt/homebrew/bin"),
-    )
-    expect(parts.filter((entry) => entry === repoBin)).toHaveLength(1)
-  })
-
-  it("maps git worktrees sharing the same common dir to the exact same lockfile in os.tmpdir()", async () => {
-    await withLockTestSandbox(({ makeTempDir }) => {
-      const baseDir = makeTempDir("heavy-lock-git-")
-      const mainRepo = path.join(baseDir, "main")
-      const worktreeDir = path.join(baseDir, "wt")
-
-      initTempGitRepo(mainRepo)
-      runGit(
-        ["worktree", "add", "-b", "feature", worktreeDir, "main"],
-        mainRepo,
-      )
-
-      const mainLock = resolveLockFilePath(mainRepo)
-      const worktreeLock = resolveLockFilePath(worktreeDir)
-
-      expect(mainLock).toBe(worktreeLock)
-      expect(path.dirname(mainLock)).toBe(os.tmpdir())
-    })
-  })
-
-  it("ignores inherited GIT_* repository variables when resolving lockfile paths for another cwd", async () => {
-    await withLockTestSandbox(({ makeTempDir }) => {
-      const baseDir = makeTempDir("heavy-lock-git-env-")
-      const hostRepo = path.join(baseDir, "host")
-      const otherRepo = path.join(baseDir, "other")
-      const otherWorktree = path.join(baseDir, "other-wt")
-      const nonGitDir = path.join(baseDir, "non-git")
-
-      initTempGitRepo(hostRepo)
-      initTempGitRepo(otherRepo)
-      runGit(
-        ["worktree", "add", "-b", "feature", otherWorktree, "main"],
-        otherRepo,
-      )
-      fs.mkdirSync(nonGitDir, { recursive: true })
-
-      const hostGitDir = path.join(hostRepo, ".git")
-      const previousEnv = new Map<string, string | undefined>()
-      for (const key of GIT_REPO_ENV_VARS) {
-        previousEnv.set(key, process.env[key])
-      }
-
-      try {
-        process.env.GIT_DIR = hostGitDir
-        process.env.GIT_COMMON_DIR = hostGitDir
-        process.env.GIT_WORK_TREE = hostRepo
-        process.env.GIT_INDEX_FILE = path.join(hostGitDir, "index")
-
-        const hostLock = resolveLockFilePath(hostRepo)
-        const otherLock = resolveLockFilePath(otherRepo)
-        const otherWorktreeLock = resolveLockFilePath(otherWorktree)
-        const nonGitLock = resolveLockFilePath(nonGitDir)
-
-        expect(otherLock).toBe(otherWorktreeLock)
-        expect(otherLock).not.toBe(hostLock)
-        expect(nonGitLock).not.toBe(hostLock)
-      } finally {
-        for (const [key, value] of previousEnv) {
-          if (value === undefined) {
-            delete process.env[key]
-          } else {
-            process.env[key] = value
-          }
-        }
-      }
-    })
-  })
-})
-
 describe.concurrent(
-  "with-heavy-lock subprocess and CI workflow integration",
+  "CI workflows and .githooks/pre-push integration",
   { timeout: 15_000 },
   () => {
-    const runPrePushWithStub = async (options: {
+    type PrePushCall = {
+      readonly args: readonly string[]
+      readonly gitEnv: Record<string, string | null>
+    }
+
+    const execPrePushWithStub = async (options: {
       readonly cwd: string
       readonly stdin: string
       readonly args?: readonly string[]
       readonly envOverrides?: NodeJS.ProcessEnv
       readonly makeTempDir: (prefix: string) => string
-    }): Promise<
-      ReadonlyArray<{
-        readonly args: readonly string[]
-        readonly gitEnv: Record<string, string | null>
-      }>
-    > => {
+    }): Promise<{
+      readonly code: number | null
+      readonly stderr: string
+      readonly calls: readonly PrePushCall[]
+    }> => {
       const stubBinDir = options.makeTempDir("pre-push-stub-bin-")
       const stubPnpmPath = path.join(stubBinDir, "pnpm")
       const resultFile = path.join(stubBinDir, "results.jsonl")
@@ -342,7 +53,10 @@ describe.concurrent(
         { mode: 0o755 },
       )
 
-      await new Promise<void>((resolve, reject) => {
+      const { code, stderr } = await new Promise<{
+        readonly code: number | null
+        readonly stderr: string
+      }>((resolve, reject) => {
         const child = spawn(
           "bash",
           [PRE_PUSH_HOOK_PATH, ...(options.args ?? [])],
@@ -355,37 +69,42 @@ describe.concurrent(
             stdio: ["pipe", "ignore", "pipe"],
           },
         )
-        let stderr = ""
+        let capturedStderr = ""
         child.stderr?.on("data", (chunk) => {
-          stderr += String(chunk)
+          capturedStderr += String(chunk)
         })
         child.once("error", reject)
-        child.once("close", (code) => {
-          if (code === 0) {
-            resolve()
-          } else {
-            reject(
-              new Error(`pre-push exited with code ${String(code)}: ${stderr}`),
-            )
-          }
+        child.once("close", (exitCode) => {
+          resolve({ code: exitCode, stderr: capturedStderr })
         })
         child.stdin?.end(options.stdin)
       })
 
-      if (!fs.existsSync(resultFile)) {
-        return []
-      }
-      return fs
-        .readFileSync(resultFile, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map(
-          (line) =>
-            JSON.parse(line) as {
-              readonly args: readonly string[]
-              readonly gitEnv: Record<string, string | null>
-            },
+      const calls = fs.existsSync(resultFile)
+        ? fs
+            .readFileSync(resultFile, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as PrePushCall)
+        : []
+
+      return { code, stderr, calls }
+    }
+
+    const runPrePushWithStub = async (options: {
+      readonly cwd: string
+      readonly stdin: string
+      readonly args?: readonly string[]
+      readonly envOverrides?: NodeJS.ProcessEnv
+      readonly makeTempDir: (prefix: string) => string
+    }): Promise<readonly PrePushCall[]> => {
+      const result = await execPrePushWithStub(options)
+      if (result.code !== 0) {
+        throw new Error(
+          `pre-push exited with code ${String(result.code)}: ${result.stderr}`,
         )
+      }
+      return result.calls
     }
 
     it("unsets inherited GIT_* variables and fails open to check:t1 + docs:check:t1 on unresolvable OIDs", async () => {
@@ -488,6 +207,7 @@ describe.concurrent(
         ])
 
         // 4. Annotated tag pointing at main (empty diff vs main) -> check:t1 only
+        runGit(["checkout", "main"], repoDir)
         runGit(
           [
             "-c",
@@ -535,7 +255,8 @@ describe.concurrent(
           ).toEqual([["check:t1"], ["docs:check:t1"]])
         }
 
-        // 6. Mixed push (deletion + docs-affecting ref) -> must NOT stop at deletion or skip docs
+        // 6. Mixed push (deletion + checked-out docs-affecting ref) -> must NOT stop at deletion or skip docs
+        runGit(["checkout", "feat/docs-app"], repoDir)
         const docsAppSha = execFileSync(
           "git",
           ["rev-parse", "refs/heads/feat/docs-app"],
@@ -545,7 +266,6 @@ describe.concurrent(
           cwd: repoDir,
           stdin: [
             `(delete) ${zeroSha} refs/heads/stale ${baseSha}`,
-            `refs/heads/feat/readme ${readmeSha} refs/heads/feat/readme ${zeroSha}`,
             `refs/heads/feat/docs-app ${docsAppSha} refs/heads/feat/docs-app ${zeroSha}`,
           ].join("\n"),
           makeTempDir,
@@ -556,6 +276,7 @@ describe.concurrent(
         ])
 
         // 7. Force-push (non-ancestor remote OID) computes diff from merge-base with main
+        runGit(["checkout", "feat/readme"], repoDir)
         const forceNonDocsCalls = await runPrePushWithStub({
           cwd: repoDir,
           stdin: `refs/heads/feat/readme ${readmeSha} refs/heads/feat/readme ${docsAppSha}\n`,
@@ -564,6 +285,7 @@ describe.concurrent(
         expect(forceNonDocsCalls.map((call) => call.args)).toEqual([
           ["check:t1"],
         ])
+        runGit(["checkout", "feat/docs-app"], repoDir)
         const forceDocsCalls = await runPrePushWithStub({
           cwd: repoDir,
           stdin: `refs/heads/feat/docs-app ${docsAppSha} refs/heads/feat/docs-app ${readmeSha}\n`,
@@ -591,415 +313,181 @@ describe.concurrent(
           makeTempDir,
         })
         expect(wtCalls.map((call) => call.args)).toEqual([["check:t1"]])
-      })
-    })
 
-    it("executes commands normally and propagates exact exit codes", async () => {
-      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
-        const okCwd = makeTempDir("heavy-lock-exit-ok-")
-        const failCwd = makeTempDir("heavy-lock-exit-fail-")
-        const okLockFile = trackLockFile(resolveLockFilePath(okCwd))
-        const failLockFile = trackLockFile(resolveLockFilePath(failCwd))
+        // 9. Exact-content renames out of docs-affecting paths still trigger docs:check:t1 (--no-renames -z)
+        const multiLinePayload = Array.from(
+          { length: 20 },
+          (_, index) => `line ${String(index + 1)} payload for rename fidelity`,
+        ).join("\n")
 
-        const [okResult, failResult] = await Promise.all([
-          runHeavyLock(
-            ["--", process.execPath, "-e", 'process.stdout.write("ok-output")'],
-            { cwd: okCwd },
-          ),
-          runHeavyLock(["--", process.execPath, "-e", "process.exit(42)"], {
-            cwd: failCwd,
-          }),
-        ])
-
-        expect(okResult.code).toBe(0)
-        expect(okResult.stdout).toBe("ok-output")
-        expect(fs.existsSync(okLockFile)).toBe(false)
-
-        expect(failResult.code).toBe(42)
-        expect(fs.existsSync(failLockFile)).toBe(false)
-      })
-    })
-
-    it("serializes two concurrent invocations without overlapping execution", async () => {
-      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
-        const cwd = makeTempDir("heavy-lock-serial-")
-        const lockFile = trackLockFile(resolveLockFilePath(cwd))
-
-        const logFile = path.join(cwd, "timeline.log")
-        const workerScript = [
-          'const fs = require("node:fs");',
-          "const [logPath, id] = process.argv.slice(1);",
-          "fs.appendFileSync(logPath, `start:${id}\\n`);",
-          "setTimeout(() => { fs.appendFileSync(logPath, `end:${id}\\n`); }, 250);",
-        ].join(" ")
-
-        const [first, second] = await Promise.all([
-          runHeavyLock(
-            ["--", process.execPath, "-e", workerScript, logFile, "A"],
-            {
-              cwd,
-            },
-          ),
-          runHeavyLock(
-            ["--", process.execPath, "-e", workerScript, logFile, "B"],
-            {
-              cwd,
-            },
-          ),
-        ])
-
-        expect(first.code).toBe(0)
-        expect(second.code).toBe(0)
-        expect(fs.existsSync(lockFile)).toBe(false)
-
-        const events = fs.readFileSync(logFile, "utf8").trim().split("\n")
-        expect(events).toHaveLength(4)
-        // Either A completed completely before B started, or B completed completely before A started.
-        const firstId = events[0]?.split(":")[1]
-        const secondId = firstId === "A" ? "B" : "A"
-        expect(events).toEqual([
-          `start:${firstId}`,
-          `end:${firstId}`,
-          `start:${secondId}`,
-          `end:${secondId}`,
-        ])
-      })
-    })
-
-    it("reclaims a stale lock left behind by a dead PID", async () => {
-      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
-        const cwd = makeTempDir("heavy-lock-stale-")
-        const lockFile = trackLockFile(resolveLockFilePath(cwd))
-
-        // Spawn a short-lived process and wait for it to exit to obtain a guaranteed-dead PID.
-        const deadPid = await new Promise<number>((resolve, reject) => {
-          const child = spawn(process.execPath, ["-e", "process.exit(0)"], {
-            stdio: "ignore",
-          })
-          const pid = child.pid
-          child.once("error", reject)
-          child.once("close", () => {
-            if (typeof pid !== "number") {
-              reject(new Error("Missing child PID"))
-              return
-            }
-            resolve(pid)
-          })
-        })
-
-        fs.writeFileSync(
-          lockFile,
-          `${JSON.stringify({
-            pid: deadPid,
-            token: "stale-token",
-            command: "crashed-suite",
-            createdAt: new Date(Date.now() - 60_000).toISOString(),
-          })}\n`,
-          "utf8",
+        runGit(["checkout", "-b", "feat/rename-mdx", "main"], repoDir)
+        const mdxBaseSha = commitFile(
+          repoDir,
+          "docs/components/foo.mdx",
+          `${multiLinePayload}\n`,
+          "add component mdx",
         )
-
-        const result = await runHeavyLock(
-          ["--", process.execPath, "-e", 'process.stdout.write("recovered")'],
-          { cwd },
-        )
-
-        expect(result.code).toBe(0)
-        expect(result.stdout).toBe("recovered")
-        expect(fs.existsSync(lockFile)).toBe(false)
-      })
-    })
-
-    it("releases the lock cleanly when terminated by SIGTERM", async () => {
-      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
-        const cwd = makeTempDir("heavy-lock-sigterm-")
-        const lockFile = trackLockFile(resolveLockFilePath(cwd))
-
-        const readyFile = path.join(cwd, "ready")
-        const child = spawn(
-          process.execPath,
+        runGit(["mv", "docs/components/foo.mdx", "docs/foo.md"], repoDir)
+        runGit(
           [
-            SCRIPT_PATH,
-            "--",
-            process.execPath,
-            "-e",
-            'require("node:fs").writeFileSync(process.argv[1], "1"); setInterval(() => {}, 1000);',
-            readyFile,
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test User",
+            "commit",
+            "-m",
+            "rename mdx to plain md",
           ],
-          {
-            cwd,
-            env: { ...process.env, CI: "" },
-            stdio: ["ignore", "pipe", "pipe"],
-          },
+          repoDir,
         )
-
-        // Wait until the wrapped command has started (meaning lock is held).
-        const deadline = Date.now() + 5_000
-        while (!fs.existsSync(readyFile)) {
-          if (Date.now() > deadline) {
-            child.kill("SIGKILL")
-            throw new Error("Timed out waiting for child to acquire lock")
-          }
-          await new Promise((r) => setTimeout(r, 25))
-        }
-
-        expect(fs.existsSync(lockFile)).toBe(true)
-
-        const exitResult = await new Promise<{
-          readonly code: number | null
-          readonly signal: NodeJS.Signals | null
-        }>((resolve, reject) => {
-          child.once("error", reject)
-          child.once("close", (code, signal) => resolve({ code, signal }))
-          child.kill("SIGTERM")
+        const mdxRenameSha = execFileSync("git", ["rev-parse", "HEAD"], {
+          cwd: repoDir,
+          encoding: "utf8",
+          env: createCleanGitEnv(),
+        }).trim()
+        const renameMdxCalls = await runPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/feat/rename-mdx ${mdxRenameSha} refs/heads/feat/rename-mdx ${mdxBaseSha}\n`,
+          makeTempDir,
         })
-
-        expect(exitResult.code).not.toBe(0)
-        expect(fs.existsSync(lockFile)).toBe(false)
-      })
-    })
-
-    it("checks Chromium and WebKit installations with --check-chromium and --check-webkit and fails immediately with install hints when missing", async () => {
-      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
-        const chromiumCwd = makeTempDir("heavy-lock-chromium-")
-        const webkitCwd = makeTempDir("heavy-lock-webkit-")
-        const chromiumLockFile = trackLockFile(resolveLockFilePath(chromiumCwd))
-        const webkitLockFile = trackLockFile(resolveLockFilePath(webkitCwd))
-
-        const emptyChromiumDir = makeTempDir("heavy-lock-pw-empty-")
-        const emptyWebkitDir = makeTempDir("heavy-lock-pw-webkit-empty-")
-        const chromiumMarker = path.join(chromiumCwd, "should-not-run")
-        const webkitMarker = path.join(webkitCwd, "should-not-run-webkit")
-
-        const [missingChromium, missingWebkit] = await Promise.all([
-          runHeavyLock(
-            [
-              "--check-chromium",
-              "--",
-              process.execPath,
-              "-e",
-              'require("node:fs").writeFileSync(process.argv[1], "ran")',
-              chromiumMarker,
-            ],
-            {
-              cwd: chromiumCwd,
-              env: { PLAYWRIGHT_BROWSERS_PATH: emptyChromiumDir },
-            },
-          ),
-          runHeavyLock(
-            [
-              "--check-webkit",
-              "--",
-              process.execPath,
-              "-e",
-              'require("node:fs").writeFileSync(process.argv[1], "ran")',
-              webkitMarker,
-            ],
-            {
-              cwd: webkitCwd,
-              env: { PLAYWRIGHT_BROWSERS_PATH: emptyWebkitDir },
-            },
-          ),
+        expect(renameMdxCalls.map((call) => call.args)).toEqual([
+          ["check:t1"],
+          ["docs:check:t1"],
         ])
 
-        expect(missingChromium.code).toBe(1)
-        expect(missingChromium.stderr).toContain(
-          "Run: pnpm exec playwright install chromium",
+        runGit(["checkout", "-b", "feat/rename-apps-docs", "main"], repoDir)
+        const appsBaseSha = commitFile(
+          repoDir,
+          "apps/docs/public/a.txt",
+          `${multiLinePayload}\n`,
+          "add apps docs asset",
         )
-        expect(fs.existsSync(chromiumMarker)).toBe(false)
-        expect(fs.existsSync(chromiumLockFile)).toBe(false)
-
-        expect(missingWebkit.code).toBe(1)
-        expect(missingWebkit.stderr).toContain(
-          "Run: pnpm exec playwright install webkit",
+        runGit(["mv", "-f", "apps/docs/public/a.txt", "README.md"], repoDir)
+        runGit(
+          [
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test User",
+            "commit",
+            "-m",
+            "rename apps docs file to README",
+          ],
+          repoDir,
         )
-        expect(fs.existsSync(webkitMarker)).toBe(false)
-        expect(fs.existsSync(webkitLockFile)).toBe(false)
-
-        // Extract the exact executable paths Playwright resolved from the diagnostic output
-        // instead of spawning two additional cold `import("playwright")` probe processes.
-        const extractExpectedPath = (stderr: string): string => {
-          const match = /browser binary not found at ([^\n]+)\.\n/.exec(stderr)
-          expect(
-            match?.[1],
-            `Missing executable path in stderr:\n${stderr}`,
-          ).toBeTruthy()
-          return match?.[1] ?? ""
-        }
-
-        const expectedChromiumPath = extractExpectedPath(missingChromium.stderr)
-        const expectedWebkitPath = extractExpectedPath(missingWebkit.stderr)
-
-        expect(expectedChromiumPath.startsWith(emptyChromiumDir)).toBe(true)
-        expect(expectedWebkitPath.startsWith(emptyWebkitDir)).toBe(true)
-
-        fs.mkdirSync(path.dirname(expectedChromiumPath), { recursive: true })
-        fs.writeFileSync(expectedChromiumPath, "", "utf8")
-        fs.mkdirSync(path.dirname(expectedWebkitPath), { recursive: true })
-        fs.writeFileSync(expectedWebkitPath, "", "utf8")
-
-        const [presentChromium, presentWebkit] = await Promise.all([
-          runHeavyLock(
-            [
-              "--check-chromium",
-              "--",
-              process.execPath,
-              "-e",
-              'process.stdout.write("chromium-ok")',
-            ],
-            {
-              cwd: chromiumCwd,
-              env: { PLAYWRIGHT_BROWSERS_PATH: emptyChromiumDir },
-            },
-          ),
-          runHeavyLock(
-            [
-              "--check-webkit",
-              "--",
-              process.execPath,
-              "-e",
-              'process.stdout.write("webkit-ok")',
-            ],
-            {
-              cwd: webkitCwd,
-              env: { PLAYWRIGHT_BROWSERS_PATH: emptyWebkitDir },
-            },
-          ),
+        const appsRenameSha = execFileSync("git", ["rev-parse", "HEAD"], {
+          cwd: repoDir,
+          encoding: "utf8",
+          env: createCleanGitEnv(),
+        }).trim()
+        const renameAppsCalls = await runPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/feat/rename-apps-docs ${appsRenameSha} refs/heads/feat/rename-apps-docs ${appsBaseSha}\n`,
+          makeTempDir,
+        })
+        expect(renameAppsCalls.map((call) => call.args)).toEqual([
+          ["check:t1"],
+          ["docs:check:t1"],
         ])
-
-        expect(presentChromium.code).toBe(0)
-        expect(presentChromium.stdout).toBe("chromium-ok")
-        expect(fs.existsSync(chromiumLockFile)).toBe(false)
-
-        expect(presentWebkit.code).toBe(0)
-        expect(presentWebkit.stdout).toBe("webkit-ok")
-        expect(fs.existsSync(webkitLockFile)).toBe(false)
       })
     })
 
-    it("emits a 1-line high host load advisory only locally when 1-minute load exceeds 2x cores", async () => {
-      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
-        const scriptUrl = pathToFileURL(SCRIPT_PATH).href
-        const runWithMockedLoad = (options: {
-          readonly prefix: string
-          readonly loadAvg1m: number
-          readonly cpuCount: number
-          readonly ci: string
-        }) => {
-          const cwd = makeTempDir(options.prefix)
-          trackLockFile(resolveLockFilePath(cwd))
-          const driver = [
-            'import os from "node:os";',
-            `os.loadavg = () => [${String(options.loadAvg1m)}, 0, 0];`,
-            `os.cpus = () => Array.from({ length: ${String(options.cpuCount)} }, () => ({}));`,
-            `process.argv = [process.execPath, ${JSON.stringify(SCRIPT_PATH)}, "--", process.execPath, "-e", 'process.stdout.write("load-ok")'];`,
-            `await import(${JSON.stringify(scriptUrl)});`,
-          ].join(" ")
-          return new Promise<{
-            readonly code: number | null
-            readonly stdout: string
-            readonly stderr: string
-          }>((resolve, reject) => {
-            const child = spawn(
-              process.execPath,
-              ["--input-type=module", "-e", driver],
-              {
-                cwd,
-                env: { ...process.env, CI: options.ci },
-                stdio: ["ignore", "pipe", "pipe"],
-              },
-            )
-            let stdout = ""
-            let stderr = ""
-            child.stdout?.on("data", (chunk) => {
-              stdout += String(chunk)
-            })
-            child.stderr?.on("data", (chunk) => {
-              stderr += String(chunk)
-            })
-            child.once("error", reject)
-            child.once("close", (code) => resolve({ code, stdout, stderr }))
-          })
+    it("rejects pushing a non-HEAD commit or dirty tracked working tree in .githooks/pre-push while allowing untracked files", async () => {
+      await withLockTestSandbox(async ({ makeTempDir }) => {
+        const repoDir = makeTempDir("pre-push-head-guard-")
+        initTempGitRepo(repoDir)
+        const commitFile = (
+          relPath: string,
+          content: string,
+          message: string,
+        ): string => {
+          const fullPath = path.join(repoDir, relPath)
+          fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+          fs.writeFileSync(fullPath, content, "utf8")
+          runGit(["add", relPath], repoDir)
+          runGit(
+            [
+              "-c",
+              "user.email=test@example.com",
+              "-c",
+              "user.name=Test User",
+              "commit",
+              "-m",
+              message,
+            ],
+            repoDir,
+          )
+          return execFileSync("git", ["rev-parse", "HEAD"], {
+            cwd: repoDir,
+            encoding: "utf8",
+            env: createCleanGitEnv(),
+          }).trim()
         }
 
-        const [highLocal, atThresholdLocal, highCi, zeroCoreHighLocal] =
-          await Promise.all([
-            runWithMockedLoad({
-              prefix: "heavy-lock-load-high-",
-              loadAvg1m: 16.05,
-              cpuCount: 8,
-              ci: "",
-            }),
-            runWithMockedLoad({
-              prefix: "heavy-lock-load-ok-",
-              loadAvg1m: 16,
-              cpuCount: 8,
-              ci: "",
-            }),
-            runWithMockedLoad({
-              prefix: "heavy-lock-load-ci-",
-              loadAvg1m: 99,
-              cpuCount: 2,
-              ci: "true",
-            }),
-            runWithMockedLoad({
-              prefix: "heavy-lock-load-zero-cpu-",
-              loadAvg1m: 3.5,
-              cpuCount: 0,
-              ci: "",
-            }),
-          ])
+        const zeroSha = "0".repeat(40)
+        commitFile("README.md", "# base\n", "base")
 
-        expect(highLocal.code).toBe(0)
-        expect(highLocal.stdout).toBe("load-ok")
-        expect(highLocal.stderr).toContain(
-          "[with-heavy-lock] High host load (16.05 on 8 cores); timings may be elevated.",
+        runGit(["checkout", "-b", "feat/docs-app", "main"], repoDir)
+        const docsAppSha = commitFile(
+          "apps/docs/src/app.css",
+          "/* docs */\n",
+          "docs app",
         )
 
-        expect(atThresholdLocal.code).toBe(0)
-        expect(atThresholdLocal.stdout).toBe("load-ok")
-        expect(atThresholdLocal.stderr).not.toContain("High host load")
+        runGit(["checkout", "-b", "feat/readme", "main"], repoDir)
+        const readmeSha = commitFile("README.md", "# updated\n", "readme")
 
-        expect(highCi.code).toBe(0)
-        expect(highCi.stdout).toBe("load-ok")
-        expect(highCi.stderr).not.toContain("High host load")
+        // 1. Pushing another branch's commit while checked out on feat/readme must fail before running pnpm
+        const mismatched = await execPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/feat/docs-app ${docsAppSha} refs/heads/feat/docs-app ${zeroSha}\n`,
+          makeTempDir,
+        })
+        expect(mismatched.code).not.toBe(0)
+        expect(mismatched.stderr).toMatch(/does not match checked-out HEAD/i)
+        expect(mismatched.calls).toEqual([])
 
-        expect(zeroCoreHighLocal.code).toBe(0)
-        expect(zeroCoreHighLocal.stdout).toBe("load-ok")
-        expect(zeroCoreHighLocal.stderr).toContain(
-          "[with-heavy-lock] High host load (3.50 on 1 core); timings may be elevated.",
-        )
-      })
-    })
+        // 2. Pushing mixed commits where one differs from HEAD must also fail
+        const mixedMismatch = await execPrePushWithStub({
+          cwd: repoDir,
+          stdin: [
+            `refs/heads/feat/readme ${readmeSha} refs/heads/feat/readme ${zeroSha}`,
+            `refs/heads/feat/docs-app ${docsAppSha} refs/heads/feat/docs-app ${zeroSha}`,
+          ].join("\n"),
+          makeTempDir,
+        })
+        expect(mixedMismatch.code).not.toBe(0)
+        expect(mixedMismatch.stderr).toMatch(/does not match checked-out HEAD/i)
+        expect(mixedMismatch.calls).toEqual([])
 
-    it("skips lock acquisition when CI=true", async () => {
-      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
-        const cwd = makeTempDir("heavy-lock-ci-")
-        const lockFile = trackLockFile(resolveLockFilePath(cwd))
+        // 3. Untracked files alone do not make tracked HEAD dirty
+        const untrackedPath = path.join(repoDir, "scratch.tmp")
+        fs.writeFileSync(untrackedPath, "untracked\n", "utf8")
+        const untrackedRes = await execPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/feat/readme ${readmeSha} refs/heads/feat/readme ${zeroSha}\n`,
+          makeTempDir,
+        })
+        expect(untrackedRes.code).toBe(0)
+        expect(untrackedRes.calls.map((call) => call.args)).toEqual([
+          ["check:t1"],
+        ])
+        fs.rmSync(untrackedPath)
 
-        // Pre-hold lock with current (live) PID.
+        // 4. Dirty tracked working tree must fail before running pnpm
         fs.writeFileSync(
-          lockFile,
-          `${JSON.stringify({
-            pid: process.pid,
-            token: "live-holder",
-            command: "live-suite",
-            createdAt: new Date().toISOString(),
-          })}\n`,
+          path.join(repoDir, "README.md"),
+          "# uncommitted edit\n",
           "utf8",
         )
-
-        const result = await runHeavyLock(
-          ["--", process.execPath, "-e", 'process.stdout.write("ci-bypassed")'],
-          {
-            cwd,
-            env: { CI: "true" },
-          },
-        )
-
-        expect(result.code).toBe(0)
-        expect(result.stdout).toBe("ci-bypassed")
-        // Live holder's lockfile must remain untouched.
-        expect(fs.existsSync(lockFile)).toBe(true)
+        const dirtyRes = await execPrePushWithStub({
+          cwd: repoDir,
+          stdin: `refs/heads/feat/readme ${readmeSha} refs/heads/feat/readme ${zeroSha}\n`,
+          makeTempDir,
+        })
+        expect(dirtyRes.code).not.toBe(0)
+        expect(dirtyRes.stderr).toMatch(/dirty working tree/i)
+        expect(dirtyRes.calls).toEqual([])
       })
     })
 
@@ -1021,7 +509,6 @@ describe.concurrent(
         expect(ciContent).toContain("docs-t1:")
         expect(ciContent).toContain("docs-t2:")
         expect(ciContent).toContain("deploy-docs:")
-        expect(ciContent).toContain("cloudflare/wrangler-action@v4")
 
         const cleanupPath = path.join(
           REPO_ROOT,
@@ -1030,7 +517,6 @@ describe.concurrent(
           "preview-cleanup.yml",
         )
         const cleanupContent = fs.readFileSync(cleanupPath, "utf8")
-        expect(cleanupContent).toContain("cloudflare/wrangler-action@v4")
         expect(cleanupContent).toContain("preview delete")
 
         const classifyMatch =
@@ -1087,6 +573,13 @@ describe.concurrent(
         ] as const
 
         const webkitPaths = new Set([
+          "src/index.css",
+          "registry/core/lib/runtime/react-utils.ts",
+          "registry/core/lib/responsive-engine.ts",
+          "registry/core/hooks/use-responsive-surface.ts",
+          "registry/core/providers/responsive-provider.tsx",
+          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+          "registry/shadcn/ui/overlays/systheme-popover.tsx",
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
           "registry/shadcn/examples/pickers/datetime/date-time-picker-demo.tsx",
@@ -1209,6 +702,11 @@ describe.concurrent(
             eventName: "pull_request",
             changedRelPaths: ["packages/time/src/grid.ts"],
           },
+          {
+            id: "index-css-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["src/index.css"],
+          },
           ...[...webkitPaths].map((triggerPath) => ({
             id: `webkit:${triggerPath}`,
             eventName: "pull_request",
@@ -1228,7 +726,27 @@ describe.concurrent(
           '  case "$1" in',
           "    cat-file) return 0 ;;",
           "    merge-base) printf 'base000\\n'; return 0 ;;",
-          "    diff) printf '%s' \"$STUB_CHANGED_FILES\"; return 0 ;;",
+          "    diff)",
+          "      local has_no_renames=0 has_name_only=0 has_z=0 arg",
+          '      for arg in "$@"; do',
+          '        case "$arg" in',
+          "          --no-renames) has_no_renames=1 ;;",
+          "          --name-only) has_name_only=1 ;;",
+          "          -z) has_z=1 ;;",
+          "        esac",
+          "      done",
+          '      if [ "$has_no_renames" -ne 1 ] || [ "$has_name_only" -ne 1 ] || [ "$has_z" -ne 1 ]; then',
+          '        echo "CI classifier must invoke git diff with --no-renames --name-only -z" >&2',
+          "        return 2",
+          "      fi",
+          '      if [ -n "$STUB_CHANGED_FILES" ]; then',
+          "        local changed_path",
+          "        while IFS= read -r changed_path; do",
+          '          [ -n "$changed_path" ] && printf \'%s\\0\' "$changed_path"',
+          '        done <<< "$STUB_CHANGED_FILES"',
+          "      fi",
+          "      return 0",
+          "      ;;",
           "    *) return 1 ;;",
           "  esac",
           "}",
@@ -1377,6 +895,13 @@ describe.concurrent(
           registry_tests_needed: "true",
           webkit_parity: "true",
         })
+        expect(resultsByCase.get("index-css-pr")).toMatchObject({
+          docs_only: "false",
+          docs_affected: "true",
+          registry_or_scripts: "true",
+          registry_tests_needed: "true",
+          webkit_parity: "true",
+        })
 
         // Root tsconfig/prettier & non-site MDX trigger docs_affected=true and keep registry_tests_needed=true
         for (const caseId of [
@@ -1405,6 +930,363 @@ describe.concurrent(
             webkit_parity: "true",
           })
         }
+
+        // 5. Real git repo rename regression (--no-renames -z): moving a docs-affecting file to a plain
+        // markdown target must never be misclassified as docs_only=true or docs_affected=false.
+        const renameRepo = makeTempDir("ci-classify-rename-repo-")
+        initTempGitRepo(renameRepo)
+        const commitInRepo = (
+          relPath: string,
+          content: string,
+          message: string,
+        ): string => {
+          const fullPath = path.join(renameRepo, relPath)
+          fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+          fs.writeFileSync(fullPath, content, "utf8")
+          runGit(["add", relPath], renameRepo)
+          runGit(
+            [
+              "-c",
+              "user.email=test@example.com",
+              "-c",
+              "user.name=Test User",
+              "commit",
+              "-m",
+              message,
+            ],
+            renameRepo,
+          )
+          return execFileSync("git", ["rev-parse", "HEAD"], {
+            cwd: renameRepo,
+            encoding: "utf8",
+            env: createCleanGitEnv(),
+          }).trim()
+        }
+        const runRealClassify = async (
+          baseSha: string,
+        ): Promise<Record<string, string>> => {
+          const realOut = path.join(stubDir, ".gh-output-real")
+          fs.writeFileSync(realOut, "", "utf8")
+          await execFileAsync("bash", [classifyScriptPath], {
+            cwd: renameRepo,
+            encoding: "utf8",
+            env: createCleanGitEnv({
+              EVENT_NAME: "pull_request",
+              BASE_SHA: baseSha,
+              GITHUB_OUTPUT: realOut,
+            }),
+          })
+          const parsed: Record<string, string> = {}
+          for (const line of fs
+            .readFileSync(realOut, "utf8")
+            .split("\n")
+            .filter(Boolean)) {
+            const eq = line.indexOf("=")
+            if (eq > 0) {
+              parsed[line.slice(0, eq)] = line.slice(eq + 1)
+            }
+          }
+          return parsed
+        }
+
+        const renamePayload = Array.from(
+          { length: 20 },
+          (_, index) => `line ${String(index + 1)} exact rename payload`,
+        ).join("\n")
+
+        const mdxBaseSha = commitInRepo(
+          "docs/components/foo.mdx",
+          `${renamePayload}\n`,
+          "add component mdx",
+        )
+        runGit(["mv", "docs/components/foo.mdx", "docs/foo.md"], renameRepo)
+        runGit(
+          [
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test User",
+            "commit",
+            "-m",
+            "rename mdx to plain md",
+          ],
+          renameRepo,
+        )
+        expect(await runRealClassify(mdxBaseSha)).toMatchObject({
+          docs_only: "false",
+          docs_affected: "true",
+          registry_tests_needed: "false",
+        })
+
+        const appsBaseSha = commitInRepo(
+          "apps/docs/public/a.txt",
+          `${renamePayload}\n`,
+          "add apps docs file",
+        )
+        runGit(["mv", "apps/docs/public/a.txt", "README.md"], renameRepo)
+        runGit(
+          [
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test User",
+            "commit",
+            "-m",
+            "rename apps docs file to README",
+          ],
+          renameRepo,
+        )
+        expect(await runRealClassify(appsBaseSha)).toMatchObject({
+          docs_only: "false",
+          docs_affected: "true",
+          registry_tests_needed: "false",
+        })
+      })
+    })
+
+    it("hardens CI concurrency, loopback deploy guards, PR open checks, preview cleanup errors, and wrangler-action SHA pins", async () => {
+      await withLockTestSandbox(async ({ makeTempDir }) => {
+        const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml")
+        const cleanupPath = path.join(
+          REPO_ROOT,
+          ".github",
+          "workflows",
+          "preview-cleanup.yml",
+        )
+        const ciContent = fs.readFileSync(ciPath, "utf8")
+        const cleanupContent = fs.readFileSync(cleanupPath, "utf8")
+
+        // 1. Top-level concurrency must never cancel push runs on main (neon:F1)
+        const topConcurrencyMatch =
+          /^concurrency:\n([\s\S]*?)\n\n(?:env|jobs):/m.exec(ciContent)
+        expect(topConcurrencyMatch).not.toBeNull()
+        const topConcurrencyBlock = topConcurrencyMatch?.[1] ?? ""
+        expect(topConcurrencyBlock).not.toMatch(/cancel-in-progress:\s*true\b/)
+        expect(topConcurrencyBlock).toMatch(
+          /cancel-in-progress:\s*\$\{\{\s*(?:github\.event_name == 'pull_request'|github\.ref != 'refs\/heads\/main')\s*\}\}/,
+        )
+
+        // 2. docs-t2 exposes deployable output and site-target rejects loopback URLs (astra:F4)
+        expect(ciContent).toContain(
+          "deployable: ${{ steps.site-target.outputs.deployable }}",
+        )
+        const siteTargetMatch =
+          /id: site-target[\s\S]*?run: \|\n([\s\S]*?)\n\n {6}- name: Build, audit/.exec(
+            ciContent,
+          )
+        expect(siteTargetMatch).not.toBeNull()
+        const siteTargetScript = (siteTargetMatch?.[1] ?? "")
+          .split("\n")
+          .map((line) =>
+            line.startsWith("          ") ? line.slice(10) : line,
+          )
+          .join("\n")
+
+        const scriptDir = makeTempDir("ci-site-target-")
+        const siteTargetScriptPath = path.join(scriptDir, "site-target.sh")
+        fs.writeFileSync(siteTargetScriptPath, `${siteTargetScript}\n`, "utf8")
+
+        const runSiteTarget = async (
+          envVars: Record<string, string>,
+        ): Promise<Record<string, string>> => {
+          const outFile = path.join(
+            scriptDir,
+            `out-${Math.random().toString(36).slice(2)}`,
+          )
+          fs.writeFileSync(outFile, "", "utf8")
+          await execFileAsync("bash", [siteTargetScriptPath], {
+            cwd: scriptDir,
+            encoding: "utf8",
+            env: createCleanGitEnv({
+              EVENT_NAME: "",
+              PR_NUMBER: "",
+              CF_SUBDOMAIN: "",
+              PROD_SITE_URL: "",
+              PROD_CLI_ADDRESSING: "",
+              GITHUB_OUTPUT: outFile,
+              ...envVars,
+            }),
+          })
+          const parsed: Record<string, string> = {}
+          for (const line of fs
+            .readFileSync(outFile, "utf8")
+            .split("\n")
+            .filter(Boolean)) {
+            const eq = line.indexOf("=")
+            if (eq > 0) {
+              parsed[line.slice(0, eq)] = line.slice(eq + 1)
+            }
+          }
+          return parsed
+        }
+
+        expect(
+          await runSiteTarget({
+            EVENT_NAME: "pull_request",
+            PR_NUMBER: "42",
+            CF_SUBDOMAIN: "",
+          }),
+        ).toMatchObject({
+          site_env: "preview",
+          site_url: "http://127.0.0.1:8787",
+          deployable: "false",
+        })
+        expect(
+          await runSiteTarget({
+            EVENT_NAME: "pull_request",
+            PR_NUMBER: "42",
+            CF_SUBDOMAIN: "systheme-preview",
+          }),
+        ).toMatchObject({
+          site_env: "preview",
+          site_url: "https://pr-42-systheme-docs.systheme-preview.workers.dev",
+          deployable: "true",
+        })
+        expect(
+          await runSiteTarget({
+            EVENT_NAME: "push",
+            PROD_SITE_URL: "",
+          }),
+        ).toMatchObject({
+          site_env: "production",
+          site_url: "https://systheme.dev",
+          deployable: "true",
+        })
+        for (const nonDeployableProdUrl of [
+          "https://127.0.0.1:8787",
+          "http://localhost:8787",
+          "https://sub.localhost",
+          "http://systheme.dev",
+        ]) {
+          expect(
+            await runSiteTarget({
+              EVENT_NAME: "push",
+              PROD_SITE_URL: nonDeployableProdUrl,
+            }),
+            `Expected deployable=false for ${nonDeployableProdUrl}`,
+          ).toMatchObject({
+            site_env: "production",
+            deployable: "false",
+          })
+        }
+
+        // 3. deploy-docs check-cf fails fast when secrets are set on a non-deployable build (astra:F4)
+        const deployDocsStart = ciContent.indexOf("\n  deploy-docs:\n")
+        expect(deployDocsStart).toBeGreaterThan(-1)
+        const deployDocsBlock = ciContent.slice(deployDocsStart)
+
+        const checkCfMatch =
+          /id: check-cf[\s\S]*?run: \|\n([\s\S]*?)\n\n {6}- name:/.exec(
+            deployDocsBlock,
+          )
+        expect(checkCfMatch).not.toBeNull()
+        const checkCfScript = (checkCfMatch?.[1] ?? "")
+          .split("\n")
+          .map((line) =>
+            line.startsWith("          ") ? line.slice(10) : line,
+          )
+          .join("\n")
+        const checkCfPath = path.join(scriptDir, "check-cf.sh")
+        fs.writeFileSync(checkCfPath, `${checkCfScript}\n`, "utf8")
+
+        const runCheckCf = async (
+          envVars: Record<string, string>,
+        ): Promise<{ readonly ok: boolean; readonly output: string }> => {
+          const outFile = path.join(
+            scriptDir,
+            `cf-out-${Math.random().toString(36).slice(2)}`,
+          )
+          fs.writeFileSync(outFile, "", "utf8")
+          try {
+            await execFileAsync("bash", [checkCfPath], {
+              cwd: scriptDir,
+              encoding: "utf8",
+              env: createCleanGitEnv({
+                CF_TOKEN: "",
+                CF_ACCOUNT: "",
+                DEPLOYABLE: "false",
+                SITE_URL: "http://127.0.0.1:8787",
+                GITHUB_OUTPUT: outFile,
+                ...envVars,
+              }),
+            })
+            return { ok: true, output: fs.readFileSync(outFile, "utf8") }
+          } catch {
+            return { ok: false, output: fs.readFileSync(outFile, "utf8") }
+          }
+        }
+
+        expect(
+          await runCheckCf({
+            CF_TOKEN: "tok",
+            CF_ACCOUNT: "acc",
+            DEPLOYABLE: "false",
+            SITE_URL: "http://127.0.0.1:8787",
+          }),
+        ).toMatchObject({ ok: false })
+        expect(
+          await runCheckCf({
+            CF_TOKEN: "tok",
+            CF_ACCOUNT: "acc",
+            DEPLOYABLE: "true",
+            SITE_URL: "https://pr-42-systheme-docs.sub.workers.dev",
+          }),
+        ).toMatchObject({ ok: true, output: "enabled=true\n" })
+        expect(
+          await runCheckCf({
+            CF_TOKEN: "",
+            CF_ACCOUNT: "",
+            DEPLOYABLE: "false",
+          }),
+        ).toMatchObject({ ok: true, output: "enabled=false\n" })
+
+        expect(deployDocsBlock).toContain(
+          "needs.docs-t2.outputs.deployable == 'true'",
+        )
+
+        // 4. deploy-docs & preview-cleanup share non-cancelling concurrency and recheck PR open state (astra:F12)
+        expect(deployDocsBlock).toMatch(
+          /concurrency:\n\s+group:[\s\S]*cf-preview-pr-[\s\S]*cf-prod-docs[\s\S]*\n\s+cancel-in-progress:\s*false/,
+        )
+        expect(deployDocsBlock).toContain("id: check-pr-open")
+        expect(deployDocsBlock).toContain("gh pr view")
+        expect(deployDocsBlock).toContain(
+          "steps.check-pr-open.outputs.open == 'true'",
+        )
+        expect(cleanupContent).toMatch(
+          /concurrency:\n\s+group:\s*cf-preview-pr-\$\{\{\s*github\.event\.pull_request\.number\s*\}\}\n\s+cancel-in-progress:\s*false/,
+        )
+
+        // 5. preview-cleanup.yml removes blanket continue-on-error and checks preview existence (astra:F13)
+        expect(cleanupContent).not.toContain("continue-on-error: true")
+        expect(cleanupContent).toContain("id: check-preview")
+        expect(cleanupContent).toContain('if [ "$status" = "200" ]; then')
+        expect(cleanupContent).toContain('elif [ "$status" = "404" ]; then')
+        expect(cleanupContent).toContain(
+          "steps.check-preview.outputs.exists == 'true'",
+        )
+
+        // 6. All cloudflare/wrangler-action invocations are pinned to the same 40-hex-char SHA (astra:F15)
+        const wranglerActionRe =
+          /uses:\s*(cloudflare\/wrangler-action@[^\s#]+)/g
+        const ciWranglerRefs = [...ciContent.matchAll(wranglerActionRe)].map(
+          (m) => m[1] ?? "",
+        )
+        const cleanupWranglerRefs = [
+          ...cleanupContent.matchAll(wranglerActionRe),
+        ].map((m) => m[1] ?? "")
+        expect(ciWranglerRefs).toHaveLength(2)
+        expect(cleanupWranglerRefs).toHaveLength(1)
+        const allWranglerRefs = [...ciWranglerRefs, ...cleanupWranglerRefs]
+        for (const ref of allWranglerRefs) {
+          expect(
+            ref,
+            `wrangler-action must be pinned to a full 40-char commit SHA, got ${ref}`,
+          ).toMatch(/^cloudflare\/wrangler-action@[0-9a-f]{40}$/)
+        }
+        expect(new Set(allWranglerRefs).size).toBe(1)
+        expect(ciContent).not.toContain("cloudflare/wrangler-action@v")
+        expect(cleanupContent).not.toContain("cloudflare/wrangler-action@v")
       })
     })
 

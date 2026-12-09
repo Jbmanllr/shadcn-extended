@@ -80,6 +80,14 @@ export declare function validateManifestDependencySync(
   },
 ): string[]
 
+export declare function validateRegistryJsonFreshness(
+  scanRootDir?: string,
+  options?: {
+    readonly assembledRegistry?: unknown
+    readonly registryPath?: string | undefined
+  },
+): string[]
+
 export declare function runRegistryInvariants(): {
   readonly errors: string[]
   readonly manifestCount: number

@@ -1,5 +1,7 @@
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
@@ -12,16 +14,14 @@ import * as TimePickerPublicExports from "@/components/ui/time-picker"
 import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
 import * as DateTimeHelpersPublicExports from "@systheme/time/dst"
 
-import { withTempDir } from "../../setup/registry-test-helpers"
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
+import { withTempDir } from "../../../setup/registry-test-helpers"
+import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
 import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+} from "../../../../scripts/lib/capability-isolation.mjs"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 import {
-  PRECUSTOMIZED_HOST_PRIMITIVES,
-  ZERO_DEP_BAR_HOOK_SPECS,
   buildDateTimePickerSmokeSource,
   buildIsolatedCapabilityFixtures,
   buildNavbarNavigationMenuSmokeSource,
@@ -30,16 +30,20 @@ import {
   buildSysthemeTimePickerSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
+  collectPrecustomizedHostPrimitives,
   collectTargetRegistryItems,
   createFixtureConfig,
   ensureAndPackTimePackage,
+  findForbiddenInstalledPackages,
   findUnrewrittenAliasImports,
+  getZeroDepBarHookSpecs,
   injectLocalTimePackageIntoBuiltRegistry,
   parseVerifyCliArgs,
+  runCommandOrThrow,
   scaffoldPrecustomizedHostPrimitives,
   startLoopbackRegistryServer,
   verifyBuiltCapabilityIsolation,
-} from "../../../scripts/verify-cli-install.mjs"
+} from "../../../../scripts/verify-cli-install.mjs"
 
 describe("verify-cli-install helpers", () => {
   it("classifies, sorts, and filters target registry items while excluding internal shared modules", () => {
@@ -111,43 +115,79 @@ describe("verify-cli-install helpers", () => {
       mode: "t2",
       tier: 3,
     })
+
+    // Strict argument validation (astra:F39)
+    expect(() => parseVerifyCliArgs(["--tier=2x"])).toThrow(/tier/i)
+    expect(() => parseVerifyCliArgs(["--tier"])).toThrow(/tier/i)
+    expect(() => parseVerifyCliArgs(["--tier", ""])).toThrow(/tier/i)
+    expect(() => parseVerifyCliArgs(["--tier", "--multi-style"])).toThrow(
+      /tier/i,
+    )
+    expect(() => parseVerifyCliArgs(["--multistyle"])).toThrow(/unknown/i)
   })
 
-  it("derives PRECUSTOMIZED_HOST_PRIMITIVES from every bare shadcn host dependency plus command", () => {
+  it("derives pre-customized host primitives dynamically from selected targets (including demos) and excludes higher-tier primitives like calendar on --tier 1", () => {
     const registry = assembleRegistryObject()
     const itemNames = new Set(registry.items.map((item) => String(item.name)))
-    const expectedHosts = new Set<string>(["command"])
+    const expectedAllHosts = new Set<string>(["command"])
 
     for (const item of registry.items) {
-      if (
-        item.type !== "registry:ui" ||
-        !Array.isArray(item.registryDependencies)
-      ) {
+      if (!Array.isArray(item.registryDependencies)) {
         continue
       }
       for (const dep of item.registryDependencies) {
         if (
           typeof dep === "string" &&
           !dep.includes("/") &&
+          !dep.startsWith("@") &&
           !itemNames.has(dep)
         ) {
-          expectedHosts.add(dep)
+          expectedAllHosts.add(dep)
         }
       }
     }
 
-    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toEqual(
-      Array.from(expectedHosts).sort((a, b) => a.localeCompare(b, "en")),
+    const allPrimitives = collectPrecustomizedHostPrimitives(registry)
+    expect(allPrimitives).toEqual(
+      Array.from(expectedAllHosts).sort((a, b) => a.localeCompare(b, "en")),
     )
-    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toContain("tabs")
+    expect(allPrimitives).toContain("tabs")
+    expect(allPrimitives).toContain("card")
+
+    const tier1Targets = collectTargetRegistryItems(registry, { tier: 1 })
+    const tier1Primitives = collectPrecustomizedHostPrimitives(
+      registry,
+      tier1Targets,
+    )
+    expect(tier1Primitives).not.toContain("calendar")
+    expect(tier1Primitives).toContain("dialog")
+    expect(tier1Primitives).toContain("drawer")
+    expect(tier1Primitives).toContain("button")
+    expect(tier1Primitives).toContain("command")
   })
 
-  it("loads built flat JSON artifacts with loopback URLs, enforces strictRuleKeys by default, and throws on capability-isolation violations", () => {
+  it("loads built flat JSON artifacts with loopback URLs, skips top-level registry.json, rejects duplicates, enforces strictRuleKeys, and throws on capability-isolation violations", () => {
     withTempDir("systheme-built-isolation-", (tmpDir) => {
+      fs.writeFileSync(
+        path.join(tmpDir, "registry.json"),
+        JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry.json",
+          name: "systheme",
+          items: [{ name: "hybrid-tooltip" }],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tmpDir, "unrelated.json"),
+        JSON.stringify({ name: "unrelated", hello: "world" }),
+        "utf8",
+      )
       fs.writeFileSync(
         path.join(tmpDir, "hybrid-tooltip.json"),
         JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
           name: "hybrid-tooltip",
+          type: "registry:ui",
           dependencies: ["@base-ui/react", "cn"],
           registryDependencies: [
             "tooltip",
@@ -161,7 +201,9 @@ describe("verify-cli-install helpers", () => {
       fs.writeFileSync(
         path.join(tmpDir, "use-input-capability.json"),
         JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
           name: "use-input-capability",
+          type: "registry:hook",
           dependencies: [],
           registryDependencies: [
             "http://127.0.0.1:4321/r/input-capability-context.json",
@@ -173,7 +215,9 @@ describe("verify-cli-install helpers", () => {
       fs.writeFileSync(
         path.join(tmpDir, "input-capability-context.json"),
         JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
           name: "input-capability-context",
+          type: "registry:lib",
           dependencies: [],
           registryDependencies: [],
           files: [],
@@ -182,20 +226,57 @@ describe("verify-cli-install helpers", () => {
       )
 
       const builtMap = loadBuiltRegistryItemsMap(tmpDir)
-      expect(validateCapabilityIsolation(builtMap)).toEqual([])
+      expect([...builtMap.keys()].sort()).toEqual([
+        "hybrid-tooltip",
+        "input-capability-context",
+        "use-input-capability",
+      ])
+      expect(
+        validateCapabilityIsolation(builtMap, {
+          allowedRegistryDepUrlPrefix: "http://127.0.0.1:4321/r",
+        }),
+      ).toEqual([])
       // Default strictRuleKeys: true fails when expected catalog items are missing from builtDir.
-      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
-        /unknown registry item/i,
-      )
       expect(() =>
-        verifyBuiltCapabilityIsolation(tmpDir, { strictRuleKeys: false }),
+        verifyBuiltCapabilityIsolation(tmpDir, {
+          allowedRegistryDepUrlPrefix: "http://127.0.0.1:4321/r",
+        }),
+      ).toThrow(/unknown registry item/i)
+      expect(() =>
+        verifyBuiltCapabilityIsolation(tmpDir, {
+          strictRuleKeys: false,
+          allowedRegistryDepUrlPrefix: "http://127.0.0.1:4321/r",
+        }),
       ).not.toThrow()
+      // Mismatched URL prefix fails
+      expect(() =>
+        verifyBuiltCapabilityIsolation(tmpDir, {
+          strictRuleKeys: false,
+          allowedRegistryDepUrlPrefix: "http://127.0.0.1:9999/r",
+        }),
+      ).toThrow(/disallowed URL/i)
+
+      // Duplicate built item names throw
+      fs.writeFileSync(
+        path.join(tmpDir, "duplicate-copy.json"),
+        JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
+          name: "hybrid-tooltip",
+          type: "registry:ui",
+          files: [],
+        }),
+        "utf8",
+      )
+      expect(() => loadBuiltRegistryItemsMap(tmpDir)).toThrow(/duplicate/i)
+      fs.rmSync(path.join(tmpDir, "duplicate-copy.json"))
 
       // Poison hybrid-tooltip with forbidden drawer dependency
       fs.writeFileSync(
         path.join(tmpDir, "hybrid-tooltip.json"),
         JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
           name: "hybrid-tooltip",
+          type: "registry:ui",
           dependencies: ["@base-ui/react", "cn"],
           registryDependencies: ["tooltip", "popover", "drawer"],
           files: [],
@@ -279,9 +360,10 @@ describe("verify-cli-install helpers", () => {
   it("scaffolds sentinels for every pre-customized host primitive", () => {
     withTempDir("systheme-precustom-", (tmpDir) => {
       const uiDir = path.join(tmpDir, "ui")
-      const sentinels = scaffoldPrecustomizedHostPrimitives(uiDir)
+      const primitives = collectPrecustomizedHostPrimitives()
+      const sentinels = scaffoldPrecustomizedHostPrimitives(uiDir, primitives)
 
-      for (const primitive of PRECUSTOMIZED_HOST_PRIMITIVES) {
+      for (const primitive of primitives) {
         const filePath = path.join(uiDir, `${primitive}.tsx`)
         expect(fs.existsSync(filePath), `Missing ${primitive}.tsx`).toBe(true)
         const expected = sentinels.get(filePath)
@@ -294,7 +376,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated navbar, and combined navbar + systheme-navigation-menu without @/ leaks", () => {
-    expect(ZERO_DEP_BAR_HOOK_SPECS.map((spec) => spec.itemName)).toEqual([
+    expect(getZeroDepBarHookSpecs().map((spec) => spec.itemName)).toEqual([
       "use-scroll-state",
       "use-nav-indicator",
       "use-virtual-keyboard",
@@ -1177,6 +1259,105 @@ describe("verify-cli-install helpers", () => {
         ])
         fs.utimesSync(touchedPath, tOld, tOld)
       }
+    })
+  })
+
+  it("retains @radix-ui/ scope in forbidden installed-package isolation checks and flags @radix-ui/react-slot", () => {
+    const registry = assembleRegistryObject()
+    const targets = collectTargetRegistryItems(registry)
+    const fixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode: "t2",
+      registryObj: registry,
+    })
+    expect(fixtures.length).toBeGreaterThan(0)
+    const fixturesWithForbiddenDeps = fixtures.filter(
+      (f) => (f.forbidPackageJsonDeps?.length ?? 0) > 0,
+    )
+    expect(fixturesWithForbiddenDeps.length).toBeGreaterThan(0)
+    for (const fixture of fixturesWithForbiddenDeps) {
+      expect(fixture.forbidPackageJsonDeps).toContain("@radix-ui/")
+    }
+
+    const hits = findForbiddenInstalledPackages(
+      new Set(["react", "@radix-ui/react-slot", "@base-ui/react"]),
+      ["@radix-ui/", "vaul"],
+    )
+    expect(hits).toEqual([
+      { installedDep: "@radix-ui/react-slot", forbiddenPkg: "@radix-ui/" },
+    ])
+  })
+
+  it("performs zero manifest reads on module import (lazy assembly)", () => {
+    const scriptUrl = pathToFileURL(
+      path.join(ROOT_DIR, "scripts", "verify-cli-install.mjs"),
+    ).href
+    const probe = [
+      'import fs from "node:fs";',
+      "let manifestReads = 0;",
+      "const origRead = fs.readFileSync;",
+      "fs.readFileSync = function patchedRead(target, ...rest) {",
+      '  if (String(target).endsWith(".manifest.json")) manifestReads += 1;',
+      "  return origRead.call(this, target, ...rest);",
+      "};",
+      `await import(${JSON.stringify(scriptUrl)});`,
+      "process.stdout.write(String(manifestReads));",
+    ].join(" ")
+    const out = execFileSync(
+      process.execPath,
+      ["--input-type=module", "-e", probe],
+      { cwd: ROOT_DIR, encoding: "utf8" },
+    )
+    expect(out.trim()).toBe("0")
+  })
+
+  it("terminates descendant process trees on timeout in runCommandOrThrow", async () => {
+    await withTempDir("systheme-timeout-tree-", async (tmpDir) => {
+      const grandPidFile = path.join(tmpDir, "grandchild.pid")
+      const parentScript = [
+        'const { spawn } = require("node:child_process");',
+        'const fs = require("node:fs");',
+        "const grand = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: ['ignore', 'pipe', 'pipe'] });",
+        "fs.writeFileSync(process.argv[1], String(grand.pid));",
+        "setTimeout(() => {}, 30000);",
+      ].join(" ")
+
+      await expect(
+        runCommandOrThrow(
+          process.execPath,
+          ["-e", parentScript, grandPidFile],
+          {
+            cwd: tmpDir,
+            timeout: 400,
+          },
+        ),
+      ).rejects.toThrow(/timed out/i)
+
+      const rawPid = fs.existsSync(grandPidFile)
+        ? fs.readFileSync(grandPidFile, "utf8").trim()
+        : ""
+      const grandPid = Number.parseInt(rawPid, 10)
+      expect(Number.isInteger(grandPid) && grandPid > 0).toBe(true)
+
+      // Allow brief OS reap window then assert grandchild is dead
+      let alive = true
+      for (let i = 0; i < 20; i += 1) {
+        try {
+          process.kill(grandPid, 0)
+          await new Promise((r) => setTimeout(r, 25))
+        } catch {
+          alive = false
+          break
+        }
+      }
+      if (alive) {
+        try {
+          process.kill(grandPid, "SIGKILL")
+        } catch {
+          // Ignore already-dead race.
+        }
+      }
+      expect(alive).toBe(false)
     })
   })
 })

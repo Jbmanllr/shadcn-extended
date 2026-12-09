@@ -2,7 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import { withTempDir } from "../../setup/registry-test-helpers"
+import { withTempDir } from "../../../setup/registry-test-helpers"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
   validateBarAndIndicatorCssInvariants,
@@ -25,12 +25,12 @@ import {
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
-} from "../../../scripts/check-registry-invariants.mjs"
-import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
+} from "../../../../scripts/check-registry-invariants.mjs"
+import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
 import {
   extractImportSpecifiers,
   ROOT_DIR,
-} from "../../../scripts/lib/registry-scan.mjs"
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 describe(
   "check-registry-invariants Tier 2 static rules",

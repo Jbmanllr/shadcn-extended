@@ -63,6 +63,9 @@ export declare function collectLexicalClassBranches(
   rawExpr: ts.Expression | undefined,
   consumedConstDecls?: Set<ts.Node>,
   visited?: ReadonlySet<ts.Node>,
+  options?: {
+    readonly getSignature?: ((branch: ClassBranchEntry) => string) | undefined
+  },
 ): ClassBranchEntry[]
 export declare function hasAnyAncestorInSet(
   node: ts.Node | undefined,
@@ -86,6 +89,7 @@ export declare function bindingPatternContainsIdentifier(
   bindingName: ts.BindingName,
   identifierName: string,
 ): boolean
+export declare function getPaddingAxisSignature(classText: string): string
 export declare function hasHorizontalPadding(classText: string): boolean
 export declare function hasVerticalPadding(classText: string): boolean
 export declare function hasDocumentedOverflowReason(

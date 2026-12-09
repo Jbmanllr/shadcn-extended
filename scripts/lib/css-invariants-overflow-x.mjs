@@ -1,17 +1,17 @@
 import ts from "typescript"
 
 import {
-  collectReturnExpressions,
+  collectLexicalClassBranches,
   collectStringChunks,
   getEffectiveClassTextForChunk,
   getLineNumber,
-  getStaticPropertyName,
+  getPaddingAxisSignature,
+  hasAnyAncestorInSet,
   hasDocumentedOverflowReason,
   hasHorizontalPadding,
   hasVerticalPadding,
   parseWithParents,
-  resolveLexicalBindings,
-  unwrapTypeExpressions,
+  resolveLexicalPropertyName,
 } from "./css-invariants-ast.mjs"
 import { isRegistryUiPath, toPosixPath } from "./registry-scan.mjs"
 
@@ -19,211 +19,6 @@ const OVERFLOW_X_AUTO_CLASS_RE =
   /(?:^|[\s:])(overflow-x-auto|overflow-x-scroll)(?=$|\s)/
 
 const OVERFLOW_X_AUTO_COMMENT_RE = /\/\/\s*overflow-x-auto:\s*\S+/
-
-function combineClassBranchGroups(argBranchLists) {
-  const unconditionalTexts = []
-  const unconditionalSources = []
-  const conditionalGroups = []
-
-  for (const branches of argBranchLists) {
-    if (branches.length === 1) {
-      if (branches[0].text.length > 0) {
-        unconditionalTexts.push(branches[0].text)
-      }
-      unconditionalSources.push(...branches[0].sources)
-    } else if (branches.length > 1) {
-      conditionalGroups.push(branches)
-    }
-  }
-
-  const baseText = unconditionalTexts.join(" ")
-  if (conditionalGroups.length === 0) {
-    return baseText.length > 0
-      ? [{ text: baseText, sources: unconditionalSources }]
-      : []
-  }
-
-  const combined = []
-  for (const group of conditionalGroups) {
-    for (const branch of group) {
-      const text =
-        baseText.length > 0 && branch.text.length > 0
-          ? `${baseText} ${branch.text}`
-          : baseText.length > 0
-            ? baseText
-            : branch.text
-      combined.push({
-        text,
-        sources: [...unconditionalSources, ...branch.sources],
-      })
-    }
-  }
-  return combined
-}
-
-function collectLexicalClassBranches(
-  rawExpr,
-  consumedConstDecls,
-  visited = new Set(),
-) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr)) {
-    return []
-  }
-
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
-    return [{ text: expr.text, sources: [expr] }]
-  }
-
-  if (ts.isTemplateExpression(expr)) {
-    const groups = [[{ text: expr.head.text, sources: [expr.head] }]]
-    for (const span of expr.templateSpans) {
-      const spanBranches = collectLexicalClassBranches(
-        span.expression,
-        consumedConstDecls,
-        visited,
-      )
-      if (spanBranches.length > 0) {
-        groups.push(spanBranches)
-      }
-      if (span.literal.text.length > 0) {
-        groups.push([{ text: span.literal.text, sources: [span.literal] }])
-      }
-    }
-    return combineClassBranchGroups(groups)
-  }
-
-  if (ts.isIdentifier(expr)) {
-    const bindings = resolveLexicalBindings(expr.text, expr, {
-      constOnly: true,
-    })
-    if (bindings.length === 0) {
-      return []
-    }
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    const branches = []
-    for (const { decl, initializer } of bindings) {
-      consumedConstDecls.add(decl)
-      for (const branch of collectLexicalClassBranches(
-        initializer,
-        consumedConstDecls,
-        nextVisited,
-      )) {
-        branches.push({
-          text: branch.text,
-          sources: [...branch.sources, decl],
-        })
-      }
-    }
-    return branches
-  }
-
-  if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    if (!ts.isBlock(expr.body)) {
-      return collectLexicalClassBranches(
-        expr.body,
-        consumedConstDecls,
-        nextVisited,
-      )
-    }
-    const branches = []
-    for (const retExpr of collectReturnExpressions(expr.body)) {
-      branches.push(
-        ...collectLexicalClassBranches(
-          retExpr,
-          consumedConstDecls,
-          nextVisited,
-        ),
-      )
-    }
-    return branches
-  }
-
-  if (ts.isConditionalExpression(expr)) {
-    return [
-      ...collectLexicalClassBranches(
-        expr.whenTrue,
-        consumedConstDecls,
-        visited,
-      ),
-      ...collectLexicalClassBranches(
-        expr.whenFalse,
-        consumedConstDecls,
-        visited,
-      ),
-    ]
-  }
-
-  if (ts.isBinaryExpression(expr)) {
-    const op = expr.operatorToken.kind
-    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
-      const rightBranches = collectLexicalClassBranches(
-        expr.right,
-        consumedConstDecls,
-        visited,
-      )
-      return rightBranches.length > 0
-        ? [{ text: "", sources: [] }, ...rightBranches]
-        : []
-    }
-    if (
-      op === ts.SyntaxKind.BarBarToken ||
-      op === ts.SyntaxKind.QuestionQuestionToken
-    ) {
-      return [
-        ...collectLexicalClassBranches(expr.left, consumedConstDecls, visited),
-        ...collectLexicalClassBranches(expr.right, consumedConstDecls, visited),
-      ]
-    }
-    if (op === ts.SyntaxKind.PlusToken) {
-      return combineClassBranchGroups([
-        collectLexicalClassBranches(expr.left, consumedConstDecls, visited),
-        collectLexicalClassBranches(expr.right, consumedConstDecls, visited),
-      ])
-    }
-    return []
-  }
-
-  if (ts.isArrayLiteralExpression(expr)) {
-    return combineClassBranchGroups(
-      expr.elements.map((elem) =>
-        collectLexicalClassBranches(elem, consumedConstDecls, visited),
-      ),
-    )
-  }
-
-  if (ts.isCallExpression(expr)) {
-    const callee = unwrapTypeExpressions(expr.expression)
-    if (ts.isPropertyAccessExpression(callee) && callee.name.text === "join") {
-      return collectLexicalClassBranches(
-        callee.expression,
-        consumedConstDecls,
-        visited,
-      )
-    }
-    return combineClassBranchGroups(
-      expr.arguments.map((arg) =>
-        collectLexicalClassBranches(arg, consumedConstDecls, visited),
-      ),
-    )
-  }
-
-  return []
-}
-
-function hasAnyAncestorInSet(node, nodeSet) {
-  let current = node
-  while (current) {
-    if (nodeSet.has(current)) {
-      return true
-    }
-    current = current.parent
-  }
-  return false
-}
 
 export function validateOverflowXAutoClearance(
   source,
@@ -240,6 +35,23 @@ export function validateOverflowXAutoClearance(
   const errors = []
   const inspectedRoots = new Set()
   const consumedConstDecls = new Set()
+
+  const branchOptions = {
+    getSignature(branch) {
+      const overflowMatch =
+        OVERFLOW_X_AUTO_CLASS_RE.exec(branch.text)?.[1] ?? ""
+      const paddingSig = getPaddingAxisSignature(branch.text)
+      const documented = branch.sources.some((srcNode) =>
+        hasDocumentedOverflowReason(
+          srcNode,
+          sourceFile,
+          lines,
+          OVERFLOW_X_AUTO_COMMENT_RE,
+        ),
+      )
+      return `${overflowMatch}|${paddingSig}|${documented ? "1" : "0"}`
+    },
+  }
 
   function evaluateClassBranches(siteNode, branches) {
     const reportedKeys = new Set()
@@ -314,17 +126,24 @@ export function validateOverflowXAutoClearance(
           collectLexicalClassBranches(
             node.initializer.expression,
             consumedConstDecls,
+            new Set(),
+            branchOptions,
           ),
         )
       }
     } else if (
       ts.isPropertyAssignment(node) &&
-      getStaticPropertyName(node.name) === "className"
+      resolveLexicalPropertyName(node.name) === "className"
     ) {
       inspectedRoots.add(node)
       evaluateClassBranches(
         node,
-        collectLexicalClassBranches(node.initializer, consumedConstDecls),
+        collectLexicalClassBranches(
+          node.initializer,
+          consumedConstDecls,
+          new Set(),
+          branchOptions,
+        ),
       )
     } else if (
       ts.isShorthandPropertyAssignment(node) &&
@@ -333,7 +152,12 @@ export function validateOverflowXAutoClearance(
       inspectedRoots.add(node)
       evaluateClassBranches(
         node,
-        collectLexicalClassBranches(node.name, consumedConstDecls),
+        collectLexicalClassBranches(
+          node.name,
+          consumedConstDecls,
+          new Set(),
+          branchOptions,
+        ),
       )
     }
     ts.forEachChild(node, visitClassSites)

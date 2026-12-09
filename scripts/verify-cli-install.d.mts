@@ -45,7 +45,12 @@ export interface LoopbackRegistryServer {
   readonly close: () => Promise<void>
 }
 
-export declare const PRECUSTOMIZED_HOST_PRIMITIVES: readonly string[]
+export function collectPrecustomizedHostPrimitives(
+  registryObj?: {
+    readonly items: readonly Record<string, unknown>[]
+  },
+  targets?: Pick<TargetRegistryItems, "allTargetNames">,
+): readonly string[]
 
 export interface VerifyCliOptions {
   readonly mode: "t2" | "multi-style"
@@ -75,7 +80,19 @@ export function findUnrewrittenAliasImports(
 
 export function scaffoldPrecustomizedHostPrimitives(
   uiDir: string,
+  primitives?: readonly string[],
 ): Map<string, string>
+
+export function runCommandOrThrow(
+  command: string,
+  args: readonly string[],
+  options?: {
+    readonly cwd?: string | undefined
+    readonly env?: NodeJS.ProcessEnv | undefined
+    readonly timeout?: number | undefined
+    readonly stdinFeed?: string | undefined
+  },
+): Promise<CommandRunResult>
 
 export interface PackedTimePackage {
   readonly packageName: string
@@ -117,8 +134,19 @@ export function verifyBuiltCapabilityIsolation(
   builtDir: string,
   options?: {
     readonly strictRuleKeys?: boolean | undefined
+    readonly allowedRegistryDepUrlPrefix?: string | null | undefined
   },
 ): number
+
+export interface ForbiddenInstalledPackageHit {
+  readonly installedDep: string
+  readonly forbiddenPkg: string
+}
+
+export function findForbiddenInstalledPackages(
+  installedDeps: Iterable<string>,
+  forbidPackageJsonDeps: readonly string[],
+): ForbiddenInstalledPackageHit[]
 
 export interface IsolatedCapabilityFixtureSpec {
   readonly name: string
@@ -143,7 +171,9 @@ export interface ZeroDepBarHookSpec {
   readonly peerFiles: readonly string[]
 }
 
-export declare const ZERO_DEP_BAR_HOOK_SPECS: readonly ZeroDepBarHookSpec[]
+export function getZeroDepBarHookSpecs(registryObj?: {
+  readonly items: readonly Record<string, unknown>[]
+}): readonly ZeroDepBarHookSpec[]
 
 export function buildNavbarSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],

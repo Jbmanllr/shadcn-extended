@@ -162,6 +162,21 @@ export function resolveLockFilePath(cwd = process.cwd(), tmpDir = os.tmpdir()) {
   return path.join(tmpDir, `systheme-heavy-${hash}.lock`)
 }
 
+export function getProcessStartTime(pid) {
+  if (!Number.isInteger(pid) || pid <= 0 || process.platform === "win32") {
+    return null
+  }
+  try {
+    const out = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim()
+    return out.length > 0 ? out : null
+  } catch {
+    return null
+  }
+}
+
 function isProcessAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) {
     return false
@@ -169,10 +184,9 @@ function isProcessAlive(pid) {
   try {
     process.kill(pid, 0)
     return true
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error) {
-      return error.code === "EPERM"
-    }
+  } catch {
+    // Both ESRCH (dead) and EPERM (owned by another user, e.g. recycled PID)
+    // mean this user's lock wrapper process is no longer live.
     return false
   }
 }
@@ -189,6 +203,7 @@ function readLockOwner(lockFile) {
     ) {
       return {
         pid: parsed.pid,
+        startTime: typeof parsed.startTime === "string" ? parsed.startTime : "",
         token: typeof parsed.token === "string" ? parsed.token : "",
         command: typeof parsed.command === "string" ? parsed.command : "",
         createdAt: typeof parsed.createdAt === "string" ? parsed.createdAt : "",
@@ -200,10 +215,23 @@ function readLockOwner(lockFile) {
   }
 }
 
-function isLockStale(lockFile) {
+function isLockOwnerAlive(owner) {
+  if (!owner || !isProcessAlive(owner.pid)) {
+    return false
+  }
+  if (owner.startTime.length > 0 && process.platform !== "win32") {
+    const currentStartTime = getProcessStartTime(owner.pid)
+    if (currentStartTime === null || currentStartTime !== owner.startTime) {
+      return false
+    }
+  }
+  return true
+}
+
+export function isLockStale(lockFile) {
   const owner = readLockOwner(lockFile)
   if (owner) {
-    return !isProcessAlive(owner.pid)
+    return !isLockOwnerAlive(owner)
   }
 
   try {
@@ -214,13 +242,57 @@ function isLockStale(lockFile) {
   }
 }
 
-function tryReclaimStaleLock(lockFile) {
+function tryRemoveDeadFile(filePath, stalePredicate, suffixToken) {
+  const movedPath = `${filePath}.dead.${process.pid}.${suffixToken}`
+  try {
+    fs.renameSync(filePath, movedPath)
+  } catch {
+    return false
+  }
+  if (stalePredicate(movedPath)) {
+    fs.rmSync(movedPath, { force: true })
+    return true
+  }
+  // Defensive restore if a live owner raced onto filePath before rename.
+  try {
+    if (!fs.existsSync(filePath)) {
+      fs.renameSync(movedPath, filePath)
+    } else {
+      fs.rmSync(movedPath, { force: true })
+    }
+  } catch {
+    fs.rmSync(movedPath, { force: true })
+  }
+  return false
+}
+
+function isReclaimSidecarStale(sidecarPath) {
+  const owner = readLockOwner(sidecarPath)
+  if (owner) {
+    return !isLockOwnerAlive(owner)
+  }
+  try {
+    const stat = fs.statSync(sidecarPath)
+    return Date.now() - stat.mtimeMs > RECLAIM_STALE_MS
+  } catch {
+    return false
+  }
+}
+
+export function tryReclaimStaleLock(lockFile) {
   const reclaimFile = `${lockFile}.reclaim`
+  const reclaimToken = crypto.randomBytes(8).toString("hex")
+  const sidecarPayload = `${JSON.stringify({
+    pid: process.pid,
+    startTime: getProcessStartTime(process.pid) ?? "",
+    token: reclaimToken,
+    createdAt: new Date().toISOString(),
+  })}\n`
   let reclaimFd
 
   try {
     reclaimFd = fs.openSync(reclaimFile, "wx")
-    fs.writeSync(reclaimFd, `${process.pid}\n`)
+    fs.writeSync(reclaimFd, sidecarPayload)
     fs.closeSync(reclaimFd)
     reclaimFd = undefined
   } catch (error) {
@@ -230,17 +302,15 @@ function tryReclaimStaleLock(lockFile) {
       } catch {
         // Best-effort fd cleanup after write failure.
       }
-      fs.rmSync(reclaimFile, { force: true })
+      const partialOwner = readLockOwner(reclaimFile)
+      if (!partialOwner || partialOwner.token === reclaimToken) {
+        fs.rmSync(reclaimFile, { force: true })
+      }
     }
     if (error && typeof error === "object" && "code" in error) {
       if (error.code === "EEXIST") {
-        try {
-          const stat = fs.statSync(reclaimFile)
-          if (Date.now() - stat.mtimeMs > RECLAIM_STALE_MS) {
-            fs.rmSync(reclaimFile, { force: true })
-          }
-        } catch {
-          // Concurrent process may have already removed the reclaim file.
+        if (isReclaimSidecarStale(reclaimFile)) {
+          tryRemoveDeadFile(reclaimFile, isReclaimSidecarStale, reclaimToken)
         }
         return false
       }
@@ -253,12 +323,18 @@ function tryReclaimStaleLock(lockFile) {
       return true
     }
     if (isLockStale(lockFile)) {
-      fs.rmSync(lockFile, { force: true })
-      return true
+      return tryRemoveDeadFile(lockFile, isLockStale, reclaimToken)
     }
     return false
   } finally {
-    fs.rmSync(reclaimFile, { force: true })
+    const currentSidecar = readLockOwner(reclaimFile)
+    if (
+      currentSidecar &&
+      currentSidecar.pid === process.pid &&
+      currentSidecar.token === reclaimToken
+    ) {
+      fs.rmSync(reclaimFile, { force: true })
+    }
   }
 }
 
@@ -293,6 +369,7 @@ async function acquireHeavyLock(
   const token = crypto.randomBytes(8).toString("hex")
   const payload = `${JSON.stringify({
     pid: process.pid,
+    startTime: getProcessStartTime(process.pid) ?? "",
     token,
     command,
     createdAt: new Date().toISOString(),
@@ -394,11 +471,33 @@ function signalExitCode(signal) {
   return typeof num === "number" ? 128 + num : 1
 }
 
+function signalProcessGroup(child, signal) {
+  if (!child) {
+    return
+  }
+  if (process.platform !== "win32" && typeof child.pid === "number") {
+    try {
+      process.kill(-child.pid, signal)
+      return
+    } catch (error) {
+      if (error && typeof error === "object" && error.code === "ESRCH") {
+        return
+      }
+    }
+  }
+  try {
+    child.kill(signal)
+  } catch {
+    // Process already exited.
+  }
+}
+
 function runChild(command, args, env, onChildSpawn) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       stdio: "inherit",
       env,
+      detached: process.platform !== "win32",
     })
 
     onChildSpawn(child)
@@ -472,11 +571,19 @@ async function main() {
     lockHandle?.release()
   }
 
+  let killEscalationTimer = null
+
   const onSignal = (signal) => {
     terminatingSignal = signal
     abortController.abort()
-    if (activeChild && !activeChild.killed) {
-      activeChild.kill(signal)
+    if (activeChild) {
+      signalProcessGroup(activeChild, signal)
+      if (killEscalationTimer === null) {
+        killEscalationTimer = setTimeout(() => {
+          signalProcessGroup(activeChild, "SIGKILL")
+        }, 5_000)
+        killEscalationTimer.unref()
+      }
     }
   }
 
@@ -521,6 +628,14 @@ async function main() {
     )
     process.exitCode = exitCode
   } finally {
+    if (killEscalationTimer !== null) {
+      clearTimeout(killEscalationTimer)
+      killEscalationTimer = null
+    }
+    if (terminatingSignal !== null && activeChild) {
+      // Ensure no descendant processes survive past lock release.
+      signalProcessGroup(activeChild, "SIGKILL")
+    }
     releaseLock()
     process.off("SIGINT", onSignal)
     process.off("SIGTERM", onSignal)
