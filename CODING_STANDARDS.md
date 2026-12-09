@@ -31,7 +31,7 @@ Judgement-based review criteria for `code-review`. Mechanical checks belong in E
 
 ## 6. Registration-based slot overrides
 
-- When coordinating compound parts via context or effect registration, keep a single stable root element type (never swap host vs primitive root types after `useLayoutEffect`, which remounts the subtree) and guard fallback ref cleanup against live ownership so unmounting a fallback trigger cannot clobber a newly registered custom ref.
+- When coordinating compound parts via context or effect registration, keep a single stable root element type (never swap host vs primitive root types after `useLayoutEffect`, which remounts the subtree) and guard fallback ref cleanup against live ownership so unmounting a fallback trigger cannot clobber a newly registered custom ref. This prohibition is distinct from intentional render-time **Surface Swaps** between distinct overlay roots across **Breakpoints** (per [ADR-0018](docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md)), which are driven by breakpoint state rather than post-commit `useLayoutEffect` child registration.
 
 ## 7. Split-context memoization & identity fast-paths
 
