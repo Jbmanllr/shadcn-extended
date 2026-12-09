@@ -18,14 +18,19 @@ import {
   type CreateComboboxItemsOptions,
 } from "@base-ui/react/combobox"
 import type {
-  ResponsiveDrawerOptions,
-  ResponsiveSheetOptions,
-} from "@/components/ui/responsive-overlay"
-import type {
   PickerInitialFocusFn,
   PickerSurfaceKind,
 } from "@/components/ui/responsive-picker-frame"
 import type { SelectionCommitMode } from "@/components/ui/selection-commit"
+import type { UseAdaptiveOverlayResult } from "@/hooks/use-adaptive-overlay"
+import {
+  isVerticalEdge,
+  type OverlayDrawerOptions,
+  type OverlayDrawerSnapPointsConfig,
+  type OverlaySheetOptions,
+  type OverlaySheetSurfaceAdapter,
+  type OverlaySurfaceChangeEventDetails,
+} from "@/lib/overlay-surface-contract"
 import {
   flattenLabeledItems,
   hasLabelProp,
@@ -37,9 +42,87 @@ import type { EdgeDirection, OverlayModalMode } from "@/lib/responsive-engine"
 
 export type SysthemeComboboxSurface = "combobox" | "drawer" | "sheet"
 
-export type SysthemeComboboxDrawerProps = ResponsiveDrawerOptions
+export type SysthemeComboboxDrawerProps = OverlayDrawerOptions
 
-export type SysthemeComboboxSheetProps = ResponsiveSheetOptions
+export type SysthemeComboboxSheetProps = OverlaySheetOptions
+
+export function toBooleanModal(mode: OverlayModalMode): boolean {
+  return mode !== false
+}
+
+const EMPTY_DRAWER_SNAP_POINTS: OverlayDrawerSnapPointsConfig = Object.freeze(
+  {},
+)
+
+export function resolveComboboxDrawerSnapPointsProps(
+  drawerProps: OverlayDrawerOptions | undefined,
+  surface: SysthemeComboboxSurface,
+  edge: EdgeDirection | undefined,
+): OverlayDrawerSnapPointsConfig {
+  if (
+    surface !== "drawer" ||
+    drawerProps?.snapPoints == null ||
+    drawerProps.snapPoints.length === 0 ||
+    !isVerticalEdge(edge ?? "bottom")
+  ) {
+    return EMPTY_DRAWER_SNAP_POINTS
+  }
+  return {
+    snapPoints: drawerProps.snapPoints,
+    snapPoint: drawerProps.snapPoint,
+    defaultSnapPoint: drawerProps.defaultSnapPoint,
+    onSnapPointChange: drawerProps.onSnapPointChange,
+    snapToSequentialPoints: drawerProps.snapToSequentialPoints,
+  }
+}
+
+export interface ComboboxSyntheticChangeEventDetails<
+  TReason extends string = string,
+  TEvent extends Event = Event,
+> extends OverlaySurfaceChangeEventDetails {
+  readonly reason: TReason
+  readonly event: TEvent
+  readonly preventUnmountOnClose: () => void
+  readonly trigger: Element | undefined
+}
+
+export function createComboboxChangeEventDetails<
+  TReason extends string = "none",
+  TEvent extends Event = Event,
+>(options?: {
+  readonly reason?: TReason | undefined
+  readonly event?: TEvent | undefined
+  readonly trigger?: Element | undefined
+}): ComboboxSyntheticChangeEventDetails<TReason, TEvent>
+export function createComboboxChangeEventDetails(options?: {
+  readonly reason?: string | undefined
+  readonly event?: Event | undefined
+  readonly trigger?: Element | undefined
+}): ComboboxSyntheticChangeEventDetails<string, Event> {
+  let canceled = false
+  let propagationAllowed = false
+  const reason = options?.reason ?? "none"
+  const event = options?.event ?? new Event("close")
+  const trigger = options?.trigger
+  return {
+    reason,
+    event,
+    trigger,
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    preventUnmountOnClose() {},
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+}
 
 export const useComboboxFilter = Combobox.useFilter
 
@@ -823,4 +906,31 @@ export function useSysthemeComboboxContext(): SysthemeComboboxContextValue {
     )
   }
   return context
+}
+
+export interface SysthemeComboboxOverlayContextValue {
+  readonly modal: OverlayModalMode
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
+  readonly triggerRef: RefObject<HTMLElement | null>
+  readonly getTriggerProps: UseAdaptiveOverlayResult<"combobox">["getTriggerProps"]
+  readonly getContentProps: UseAdaptiveOverlayResult<"combobox">["getContentProps"]
+}
+
+export const SysthemeComboboxOverlayContext =
+  createContext<SysthemeComboboxOverlayContextValue | null>(null)
+
+export function useSysthemeComboboxOverlay(): SysthemeComboboxOverlayContextValue {
+  const context = use(SysthemeComboboxOverlayContext)
+  if (context === null) {
+    throw new Error(
+      "SysthemeCombobox sub-components must be used within <SysthemeCombobox>.",
+    )
+  }
+  return context
+}
+
+export const SysthemeComboboxOpenContext = createContext<boolean>(false)
+
+export function useSysthemeComboboxOpen(): boolean {
+  return use(SysthemeComboboxOpenContext)
 }

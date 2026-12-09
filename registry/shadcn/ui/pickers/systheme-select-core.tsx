@@ -25,26 +25,16 @@ import { ChevronDownIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
+  DrawerSurfaceRoot,
+  DrawerSurfaceTrigger,
+} from "@/components/ui/drawer-surface"
+import {
   PickerCommittedFormProxy,
   PickerFieldBoundary,
   computeCommittedProxyValue,
   usePickerFormField,
   type PickerFieldContextValue,
 } from "@/components/ui/picker-form-field"
-import {
-  ResponsiveAdaptedOverlayRoot,
-  ResponsiveAdaptedOverlayTrigger,
-  ResponsiveOverlayProvider,
-  toBooleanModal,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useResponsiveOverlay,
-  useResponsiveOverlayController,
-  type ResponsiveDrawerOptions,
-  type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayControllerResult,
-  type ResponsiveSheetOptions,
-} from "@/components/ui/responsive-overlay"
 import { Select, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
@@ -66,6 +56,7 @@ import {
   RETURN_FALSE,
   SYSTHEME_SELECT_DEFAULT_MODAL,
   buildSelectItemsIndex,
+  createSelectChangeEventDetails,
   hasEmptyStringSelectItemLabel,
   hasNullSelectItemLabel,
   hasSelectValue,
@@ -73,22 +64,40 @@ import {
   itemsMatch,
   matchSelectAutofillValue,
   normalizeSelectValue,
+  resolveDrawerSnapPointsProps,
   resolveSelectValueLabel,
   shouldWarnMissingSelectLabelSource,
+  toBooleanModal,
   warnedSelectLabelKeys,
   type SysthemeSelectItems,
   type SysthemeSelectSurface,
 } from "@/components/ui/systheme-select-helpers"
+import {
+  useAdaptiveOverlay,
+  type AdaptiveOverlayChangeEventDetails,
+  type AdaptiveOverlayDrawerSwipeDirection,
+  type AdaptiveOverlayRootProps,
+  type UseAdaptiveOverlayResult,
+} from "@/hooks/use-adaptive-overlay"
+import {
+  type OverlayDrawerOptions,
+  type OverlaySheetOptions,
+  type OverlaySheetSurfaceAdapter,
+  type OverlaySheetSurfaceTriggerProps,
+  type OverlaySurfacePrimitiveActions,
+  type OverlaySurfaceRenderProp,
+  type SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
 import {
   createBlockedTriggerHandlers,
   isPickerOpenTriggerKey,
   isReadonlyArray,
   serializeCommittedPickerValues,
 } from "@/lib/picker-value-utils"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   warnDevOnce,
   type Breakpoint,
-  type DrawerSwipeDirection,
   type EdgeDirection,
   type OverlayModalMode,
   type ResponsiveModalProp,
@@ -121,16 +130,13 @@ export type SysthemeSelectChangeEventDetails =
   | SelectPrimitive.Root.OpenChangeEventDetails
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
-  | ResponsiveOverlayChangeEventDetails
+  | AdaptiveOverlayChangeEventDetails
 
-export interface SysthemeSelectActions {
-  readonly unmount: () => void
-  readonly close: () => void
-}
+export type SysthemeSelectActions = OverlaySurfacePrimitiveActions
 
-export type SysthemeSelectDrawerProps = ResponsiveDrawerOptions
+export type SysthemeSelectDrawerProps = OverlayDrawerOptions
 
-export type SysthemeSelectSheetProps = ResponsiveSheetOptions
+export type SysthemeSelectSheetProps = OverlaySheetOptions
 
 type SelectInputValue<
   Value,
@@ -213,6 +219,15 @@ export interface SysthemeSelectStructureValue<Value = unknown> {
   readonly meta: SysthemeSelectMeta<Value>
 }
 
+export interface SysthemeSelectOverlayContextValue {
+  readonly modal: OverlayModalMode
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
+  readonly triggerRef: RefObject<HTMLElement | null>
+  readonly setOpen: (open: boolean) => void
+  readonly getTriggerProps: UseAdaptiveOverlayResult<"select">["getTriggerProps"]
+  readonly getContentProps: UseAdaptiveOverlayResult<"select">["getContentProps"]
+}
+
 const SELECT_CONTEXT_ERROR =
   "useSysthemeSelect must be used within a SysthemeSelect."
 
@@ -222,6 +237,9 @@ const SysthemeSelectContext = createContext<SysthemeSelectContextValue | null>(
 
 const SysthemeSelectStructureContext =
   createContext<SysthemeSelectStructureValue | null>(null)
+
+const SysthemeSelectOverlayContext =
+  createContext<SysthemeSelectOverlayContextValue | null>(null)
 
 const SysthemeSelectCommittedValueContext = createContext<unknown>(undefined)
 const SysthemeSelectOpenContext = createContext<boolean>(false)
@@ -246,6 +264,14 @@ export function useSysthemeSelectStructure<
   return ctx as SysthemeSelectStructureValue<Value>
 }
 
+export function useSysthemeSelectOverlay(): SysthemeSelectOverlayContextValue {
+  const ctx = use(SysthemeSelectOverlayContext)
+  if (ctx === null) {
+    throw new Error(SELECT_CONTEXT_ERROR)
+  }
+  return ctx
+}
+
 function useSysthemeSelectCommittedValue(): unknown {
   return use(SysthemeSelectCommittedValueContext)
 }
@@ -254,18 +280,10 @@ function useSysthemeSelectOpen(): boolean {
   return use(SysthemeSelectOpenContext)
 }
 
-export interface SysthemeSelectProps<
+interface SysthemeSelectBaseProps<
   Value = string,
   Multiple extends boolean | undefined = false,
-  TBreakpoint extends string = Breakpoint,
 > {
-  /**
-   * Responsive Surface map or Breakpoint threshold (`"select" | "drawer" | "sheet"`).
-   * Defaults to `"md"` (Drawer below `md`, Native Surface `"select"` at `md+`,
-   * or inherited `ResponsiveProvider` default).
-   */
-  readonly responsive?:
-    ResponsiveOverlayInput<"select", TBreakpoint> | undefined
   readonly value?: SelectInputValue<Value, Multiple> | null | undefined
   readonly defaultValue?: SelectInputValue<Value, Multiple> | null | undefined
   readonly resetValue?: SelectInputValue<Value, Multiple> | null | undefined
@@ -303,7 +321,6 @@ export interface SysthemeSelectProps<
   readonly onDirtyDismissAttempt?:
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
   readonly drawerProps?: SysthemeSelectDrawerProps | undefined
-  readonly sheetProps?: SysthemeSelectSheetProps | undefined
   readonly id?: string | undefined
   readonly "aria-invalid"?: ComponentProps<"button">["aria-invalid"]
   readonly name?: string | undefined
@@ -317,15 +334,28 @@ export interface SysthemeSelectProps<
   readonly children?: ReactNode | undefined
 }
 
+export type SysthemeSelectProps<
+  Value = string,
+  Multiple extends boolean | undefined = false,
+  TBreakpoint extends string = Breakpoint,
+> = SysthemeSelectBaseProps<Value, Multiple> &
+  SheetSurfaceOptInProps<
+    "select",
+    OverlaySheetSurfaceAdapter,
+    SysthemeSelectSheetProps,
+    TBreakpoint
+  >
+
 /**
- * Dual-engine single-root responsive select (ADR-0008):
+ * Dual-engine single-root responsive select (ADR-0008 / ADR-0018):
  * - On `"select"` (Native Surface), delegates to unmodified host `Select`,
  *   scoping `align`, `side`, and `alignItemWithTrigger` to `"select"` and
  *   guarding against Base UI 1.9.0 `readonly-select-opens`.
- * - On `"drawer"` and `"sheet"`, delegates to host `Drawer` (with unconditional
- *   `VirtualKeyboardProvider`) or host `Sheet` (`max-h-dvh overflow-hidden`)
- *   housing `ResponsivePickerFrame` and a dedicated WAI-ARIA listbox — never
- *   mounting `@base-ui/react/select` inside Drawer or Sheet.
+ * - On `"drawer"`, delegates to isolated `DrawerSurfaceRoot` / `DrawerSurfaceContent`
+ *   (unconditional `VirtualKeyboardProvider`, `0 B` stock `Sheet` by default).
+ * - On opt-in `"sheet"` (when `sheetSurface={sheetSurface}` is passed),
+ *   delegates to `sheetSurface` housing `ResponsivePickerFrame` and a dedicated
+ *   WAI-ARIA listbox — never mounting `@base-ui/react/select` inside Drawer or Sheet.
  */
 export function SysthemeSelect<
   Value = string,
@@ -333,6 +363,7 @@ export function SysthemeSelect<
   TBreakpoint extends string = Breakpoint,
 >({
   responsive,
+  sheetSurface,
   value: valueProp,
   defaultValue,
   resetValue: resetValueProp,
@@ -346,7 +377,7 @@ export function SysthemeSelect<
   defaultOpen,
   onOpenChange: onOpenChangeProp,
   onOpenChangeComplete,
-  actionsRef: actionsRefProp,
+  actionsRef: callerActionsRef,
   modal: modalProp,
   commitMode,
   dismissPolicy = "discard",
@@ -423,31 +454,56 @@ export function SysthemeSelect<
     [onOverlayOpenChange],
   )
 
-  const controller = useResponsiveOverlayController<
-    SysthemeSelectSurface,
-    SysthemeSelectChangeEventDetails,
-    unknown,
-    TBreakpoint
-  >({
-    responsive,
+  const overlay = useAdaptiveOverlay<"select", unknown, TBreakpoint>({
+    responsive: responsive as
+      ResponsiveOverlayInput<"select", TBreakpoint> | undefined,
     nativeSurface: "select",
+    allowSheet: sheetSurface !== undefined,
     open: openProp,
     defaultOpen,
     onOpenChange: handleGuardedOverlayOpenChange,
+    onOpenChangeComplete,
     modal: modalProp,
     defaultModal: SYSTHEME_SELECT_DEFAULT_MODAL,
-    drawerSnapPoints: drawerProps,
     componentName: "SysthemeSelect",
-    actionsRef: actionsRefProp,
   })
 
-  const surface = controller.resolved.surface
-  const edge =
-    "edge" in controller.resolved ? controller.resolved.edge : undefined
-  const swipeDirection =
-    "swipeDirection" in controller.resolved
-      ? controller.resolved.swipeDirection
-      : undefined
+  useIsomorphicLayoutEffect(() => {
+    if (callerActionsRef === undefined) {
+      return
+    }
+    const actions = overlay.actionsRef.current
+    callerActionsRef.current = actions
+    return () => {
+      if (callerActionsRef.current === actions) {
+        callerActionsRef.current = null
+      }
+    }
+  }, [callerActionsRef, overlay.actionsRef])
+
+  const surface: SysthemeSelectSurface = overlay.surface
+  const edge: EdgeDirection | undefined = overlay.edge
+  const swipeDirection: AdaptiveOverlayDrawerSwipeDirection =
+    overlay.drawerSwipeDirection
+  const overlayRootProps = overlay.getRootProps()
+  const overlayContextValue = useMemo<SysthemeSelectOverlayContextValue>(
+    () => ({
+      modal: overlay.modal,
+      sheetSurface,
+      triggerRef: overlay.triggerRef,
+      setOpen: overlay.setOpen,
+      getTriggerProps: overlay.getTriggerProps,
+      getContentProps: overlay.getContentProps,
+    }),
+    [
+      overlay.getContentProps,
+      overlay.getTriggerProps,
+      overlay.modal,
+      overlay.setOpen,
+      overlay.triggerRef,
+      sheetSurface,
+    ],
+  )
 
   const isEqual = useMemo(
     () =>
@@ -489,7 +545,16 @@ export function SysthemeSelect<
     [multiple, onCancel],
   )
 
-  const closeOverlay = controller.contextValue.actions.close
+  const overlayOnOpenChangeRef = useRef(overlayRootProps.onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    overlayOnOpenChangeRef.current = overlayRootProps.onOpenChange
+  }, [overlayRootProps.onOpenChange])
+  const closeOverlay = useCallback(() => {
+    overlayOnOpenChangeRef.current(
+      false,
+      createSelectChangeEventDetails("imperative-action"),
+    )
+  }, [])
 
   const commit = useSelectionCommit<Value | readonly Value[] | null>({
     value: controlledValue,
@@ -498,7 +563,7 @@ export function SysthemeSelect<
     isControlled,
     emptyValue: multiple ? EMPTY_MULTI_VALUE : null,
     onValueChange: handleCommitValueChange,
-    open: controller.open,
+    open: overlay.open,
     isOpenControlled: openProp !== undefined,
     surface,
     edge,
@@ -556,7 +621,7 @@ export function SysthemeSelect<
       }
       // Guard Base UI closed-trigger typeahead on staged Native Surface so
       // typing on the closed trigger never mutates an invisible Staged Draft.
-      if (!controller.open && commit.state.mode === "staged") {
+      if (!overlay.open && commit.state.mode === "staged") {
         eventDetails?.cancel?.()
         return
       }
@@ -564,7 +629,7 @@ export function SysthemeSelect<
       // authoritative close request; avoid emitting a duplicate imperative close.
       commit.actions.select(nextValue, { close: false })
     },
-    [commit.actions, commit.state.mode, controller.open, disabled, readOnly],
+    [commit.actions, commit.state.mode, disabled, overlay.open, readOnly],
   )
 
   // When adapted OR staged on Native Surface, SysthemeSelect owns committed
@@ -624,13 +689,12 @@ export function SysthemeSelect<
         <SysthemeSelectSurfaceTree
           fieldContext={fieldContext}
           fieldDisabledRef={fieldDisabledRef}
-          triggerRef={controller.contextValue.meta.triggerRef}
-          overlayOpen={controller.open}
-          overlayModal={controller.modal}
-          overlayOnOpenChange={controller.onOpenChange}
-          overlayActionsRef={controller.actionsRef}
-          overlaySnapPointsProps={controller.snapPointsProps}
-          overlayContextValue={controller.contextValue}
+          triggerRef={overlay.triggerRef}
+          overlayOpen={overlay.open}
+          overlayRootProps={overlayRootProps}
+          overlayContextValue={overlayContextValue}
+          closeOverlay={closeOverlay}
+          sheetSurface={sheetSurface}
           commit={commit}
           isControlled={isControlled}
           surface={surface}
@@ -666,7 +730,6 @@ export function SysthemeSelect<
           inputRef={inputRef}
           drawerProps={drawerProps}
           sheetProps={sheetProps}
-          onOpenChangeComplete={onOpenChangeComplete}
         >
           {children}
         </SysthemeSelectSurfaceTree>
@@ -680,32 +743,15 @@ interface SysthemeSelectSurfaceTreeProps<Value> {
   readonly fieldDisabledRef: RefObject<boolean>
   readonly triggerRef: RefObject<HTMLElement | null>
   readonly overlayOpen: boolean
-  readonly overlayModal: OverlayModalMode
-  readonly overlayOnOpenChange: ResponsiveOverlayControllerResult<
-    SysthemeSelectSurface,
-    SysthemeSelectChangeEventDetails,
-    unknown
-  >["onOpenChange"]
-  readonly overlayActionsRef: ResponsiveOverlayControllerResult<
-    SysthemeSelectSurface,
-    SysthemeSelectChangeEventDetails,
-    unknown
-  >["actionsRef"]
-  readonly overlaySnapPointsProps: ResponsiveOverlayControllerResult<
-    SysthemeSelectSurface,
-    SysthemeSelectChangeEventDetails,
-    unknown
-  >["snapPointsProps"]
-  readonly overlayContextValue: ResponsiveOverlayControllerResult<
-    SysthemeSelectSurface,
-    SysthemeSelectChangeEventDetails,
-    unknown
-  >["contextValue"]
+  readonly overlayRootProps: AdaptiveOverlayRootProps
+  readonly overlayContextValue: SysthemeSelectOverlayContextValue
+  readonly closeOverlay: () => void
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
   readonly commit: UseSelectionCommitResult<Value | readonly Value[] | null>
   readonly isControlled: boolean
   readonly surface: SysthemeSelectSurface
   readonly edge: EdgeDirection | undefined
-  readonly swipeDirection: DrawerSwipeDirection | undefined
+  readonly swipeDirection: AdaptiveOverlayDrawerSwipeDirection
   readonly ownsCommittedFormProxy: boolean
   readonly serializedCommittedValues: readonly string[]
   readonly proxyInputValue: string
@@ -745,7 +791,6 @@ interface SysthemeSelectSurfaceTreeProps<Value> {
   readonly inputRef: Ref<HTMLInputElement> | undefined
   readonly drawerProps: SysthemeSelectDrawerProps | undefined
   readonly sheetProps: SysthemeSelectSheetProps | undefined
-  readonly onOpenChangeComplete: ((open: boolean) => void) | undefined
   readonly children: ReactNode
 }
 
@@ -754,11 +799,10 @@ function SysthemeSelectSurfaceTree<Value>({
   fieldDisabledRef,
   triggerRef,
   overlayOpen,
-  overlayModal,
-  overlayOnOpenChange,
-  overlayActionsRef,
-  overlaySnapPointsProps,
+  overlayRootProps,
   overlayContextValue,
+  closeOverlay,
+  sheetSurface,
   commit,
   isControlled,
   surface,
@@ -794,14 +838,12 @@ function SysthemeSelectSurfaceTree<Value>({
   inputRef,
   drawerProps,
   sheetProps,
-  onOpenChangeComplete,
   children,
 }: SysthemeSelectSurfaceTreeProps<Value>) {
   const effectiveDisabled = disabled || fieldContext.disabled
   const isSelectionLocked = effectiveDisabled || readOnly
   const effectiveId = id ?? fieldContext.controlId
   const effectiveAriaInvalid = rootAriaInvalid ?? fieldContext.ariaInvalid
-  const closeOverlay = overlayContextValue.actions.close
   const fieldTouched = fieldContext.touched
   const fieldDirty = fieldContext.dirty
   const fieldFocused = fieldContext.focused
@@ -1090,7 +1132,7 @@ function SysthemeSelectSurfaceTree<Value>({
         readOnly={readOnly}
         disabled={effectiveDisabled}
         multiple={multiple}
-        modal={toBooleanModal(overlayModal)}
+        modal={toBooleanModal(overlayRootProps.modal)}
         highlightItemOnHover={highlightItemOnHover}
         items={items as SelectPrimitive.Root.Props<Value, boolean>["items"]}
         itemToStringLabel={itemToStringLabel}
@@ -1098,36 +1140,67 @@ function SysthemeSelectSurfaceTree<Value>({
         isItemEqualToValue={isItemEqualToValue}
         value={commit.state.value}
         onValueChange={handleNativeValueChange}
-        open={overlayOpen}
-        onOpenChange={overlayOnOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={overlayActionsRef}
+        open={overlayRootProps.open}
+        onOpenChange={
+          overlayRootProps.onOpenChange as SelectPrimitive.Root.Props<
+            Value,
+            boolean
+          >["onOpenChange"]
+        }
+        onOpenChangeComplete={overlayRootProps.onOpenChangeComplete}
+        actionsRef={overlayRootProps.actionsRef}
       >
         {children}
       </Select>
     )
-  } else {
+  } else if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetRoot = sheetSurface.Root
     surfaceRoot = (
-      <ResponsiveAdaptedOverlayRoot
-        surface={surface}
-        open={overlayOpen}
-        modal={overlayModal}
-        swipeDirection={swipeDirection ?? "down"}
-        showSwipeHandle={drawerProps?.showSwipeHandle}
-        drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
-        sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-        onOpenChange={overlayOnOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={overlayActionsRef}
-        snapPointsProps={overlaySnapPointsProps}
+      <SheetRoot
+        open={overlayRootProps.open}
+        modal={overlayRootProps.modal}
+        disablePointerDismissal={sheetProps?.disablePointerDismissal}
+        onOpenChange={overlayRootProps.onOpenChange}
+        onOpenChangeComplete={overlayRootProps.onOpenChangeComplete}
+        actionsRef={overlayRootProps.actionsRef}
       >
         {children}
-      </ResponsiveAdaptedOverlayRoot>
+      </SheetRoot>
+    )
+  } else {
+    const snapPointsProps = resolveDrawerSnapPointsProps(
+      drawerProps,
+      surface,
+      edge,
+    )
+    surfaceRoot = (
+      <DrawerSurfaceRoot
+        open={overlayRootProps.open}
+        edge={edge}
+        modal={overlayRootProps.modal}
+        swipeDirection={swipeDirection}
+        showSwipeHandle={drawerProps?.showSwipeHandle}
+        disablePointerDismissal={drawerProps?.disablePointerDismissal}
+        onOpenChange={
+          overlayRootProps.onOpenChange as DrawerPrimitive.Root.Props["onOpenChange"]
+        }
+        onOpenChangeComplete={overlayRootProps.onOpenChangeComplete}
+        actionsRef={overlayRootProps.actionsRef}
+        snapPoints={snapPointsProps.snapPoints}
+        snapPoint={snapPointsProps.snapPoint}
+        defaultSnapPoint={snapPointsProps.defaultSnapPoint}
+        onSnapPointChange={
+          snapPointsProps.onSnapPointChange as DrawerPrimitive.Root.Props["onSnapPointChange"]
+        }
+        snapToSequentialPoints={snapPointsProps.snapToSequentialPoints}
+      >
+        {children}
+      </DrawerSurfaceRoot>
     )
   }
 
   return (
-    <ResponsiveOverlayProvider value={overlayContextValue}>
+    <SysthemeSelectOverlayContext value={overlayContextValue}>
       <SelectionCommitProvider value={guardedCommitContextValue}>
         <SysthemeSelectStructureContext
           value={selectStructure as SysthemeSelectStructureValue}
@@ -1163,7 +1236,7 @@ function SysthemeSelectSurfaceTree<Value>({
           </SysthemeSelectOpenContext>
         </SysthemeSelectStructureContext>
       </SelectionCommitProvider>
-    </ResponsiveOverlayProvider>
+    </SysthemeSelectOverlayContext>
   )
 }
 
@@ -1251,11 +1324,11 @@ export function SysthemeSelectTrigger({
   children,
   ...props
 }: SysthemeSelectTriggerProps) {
-  const overlay = useResponsiveOverlay<SysthemeSelectSurface>()
+  const overlay = useSysthemeSelectOverlay()
   const structure = useSysthemeSelectStructure()
   const committedValue = useSysthemeSelectCommittedValue()
   const isOpen = useSysthemeSelectOpen()
-  const { setTriggerElement } = overlay.actions
+  const { getTriggerProps } = overlay
 
   const isDisabled = structure.disabled || disabledProp
   const isReadOnly = structure.readOnly
@@ -1278,8 +1351,12 @@ export function SysthemeSelectTrigger({
   const showPlaceholder =
     isCommittedEmpty && (structure.multiple || !structure.meta.hasNullItemLabel)
 
+  const overlayTriggerProps = useMemo(
+    () => getTriggerProps(),
+    [getTriggerProps],
+  )
   const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
-    setTriggerElement,
+    overlayTriggerProps.ref,
     ref,
   )
 
@@ -1342,7 +1419,12 @@ export function SysthemeSelectTrigger({
             event.preventDefault()
           }
         }}
-        onClick={blockedHandlers.onClick}
+        onClick={(event) => {
+          blockedHandlers.onClick(event)
+          if (!event.defaultPrevented) {
+            overlayTriggerProps.onClick(event)
+          }
+        }}
         onKeyDown={blockedHandlers.onKeyDown}
         className={className}
         {...props}
@@ -1367,7 +1449,7 @@ export function SysthemeSelectTrigger({
     }
     if (!isOpen && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault()
-      overlay.actions.setOpen(true)
+      overlay.setOpen(true)
     }
   }
 
@@ -1378,6 +1460,10 @@ export function SysthemeSelectTrigger({
     if (isBlocked) {
       event.preventDefault()
       event.stopPropagation()
+      return
+    }
+    if (!event.defaultPrevented) {
+      overlayTriggerProps.onClick(event)
     }
   }
 
@@ -1390,7 +1476,6 @@ export function SysthemeSelectTrigger({
     }
   }
 
-  const adaptedSurface = structure.surface
   const triggerState: SysthemeSelectTriggerState = {
     open: isOpen,
     disabled: isDisabled,
@@ -1413,43 +1498,63 @@ export function SysthemeSelectTrigger({
     triggerState,
   )
 
+  const sharedAdaptedProps = {
+    edge: structure.edge,
+    ref: mergedTriggerRef,
+    id: resolvedId,
+    disabled: isDisabled,
+    nativeButton,
+    ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+    role: "combobox" as const,
+    "aria-haspopup": "listbox" as const,
+    "aria-expanded": isOpen,
+    "aria-controls": isOpen ? structure.meta.listboxId : undefined,
+    "aria-labelledby": resolvedAriaLabelledBy,
+    "aria-describedby": resolvedAriaDescribedBy,
+    "aria-readonly": isReadOnly || undefined,
+    "aria-required": structure.required || undefined,
+    "aria-disabled": isDisabled || undefined,
+    "aria-invalid": resolvedAriaInvalid,
+    "data-slot": "select-trigger",
+    "data-size": size,
+    "data-placeholder": showPlaceholder ? "" : undefined,
+    "data-readonly": isReadOnly ? "" : undefined,
+    "data-required": structure.required ? "" : undefined,
+    "data-invalid": isInvalid ? "" : undefined,
+    onMouseDown: handleAdaptedMouseDown,
+    onClick: handleAdaptedClick,
+    onKeyDown: handleAdaptedKeyDown,
+    onFocus: handleTriggerFocus,
+    onBlur: handleTriggerBlur,
+    className: cn(ADAPTED_TRIGGER_CLASS, className),
+  }
+
+  if (structure.surface === "sheet" && overlay.sheetSurface !== undefined) {
+    const SheetTriggerPart = overlay.sheetSurface.Trigger
+    return (
+      <SheetTriggerPart
+        {...(props as Omit<
+          OverlaySheetSurfaceTriggerProps,
+          keyof typeof sharedAdaptedProps | "render"
+        >)}
+        {...sharedAdaptedProps}
+        render={resolvedRender as OverlaySurfaceRenderProp | undefined}
+      >
+        {children}
+        {ADAPTED_TRIGGER_CHEVRON}
+      </SheetTriggerPart>
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayTrigger
-      surface={adaptedSurface}
-      edge={structure.edge}
-      ref={mergedTriggerRef}
-      id={resolvedId}
-      disabled={isDisabled}
-      nativeButton={nativeButton}
+    <DrawerSurfaceTrigger
+      {...sharedAdaptedProps}
       render={resolvedRender}
-      {...(resolvedStyle !== undefined ? { style: resolvedStyle } : {})}
-      role="combobox"
-      aria-haspopup="listbox"
-      aria-expanded={isOpen}
-      aria-controls={isOpen ? structure.meta.listboxId : undefined}
-      aria-labelledby={resolvedAriaLabelledBy}
-      aria-describedby={resolvedAriaDescribedBy}
-      aria-readonly={isReadOnly || undefined}
-      aria-required={structure.required || undefined}
-      aria-disabled={isDisabled || undefined}
-      aria-invalid={resolvedAriaInvalid}
-      data-slot="select-trigger"
-      data-size={size}
-      data-placeholder={showPlaceholder ? "" : undefined}
-      data-readonly={isReadOnly ? "" : undefined}
-      data-required={structure.required ? "" : undefined}
-      data-invalid={isInvalid ? "" : undefined}
-      onMouseDown={handleAdaptedMouseDown}
-      onClick={handleAdaptedClick}
-      onKeyDown={handleAdaptedKeyDown}
-      onFocus={handleTriggerFocus}
-      onBlur={handleTriggerBlur}
-      className={cn(ADAPTED_TRIGGER_CLASS, className)}
       {...props}
     >
       {children}
       {ADAPTED_TRIGGER_CHEVRON}
-    </ResponsiveAdaptedOverlayTrigger>
+    </DrawerSurfaceTrigger>
   )
 }
 

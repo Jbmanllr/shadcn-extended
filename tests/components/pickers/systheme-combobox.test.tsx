@@ -45,6 +45,7 @@ import {
   resetEmulation,
   withHydratedRoot,
 } from "../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 interface FrameworkOption {
   readonly id: string
@@ -110,6 +111,7 @@ function PatternASingleHarness({
           onValueChange?.(next)
         }}
         responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeComboboxInput
           aria-label="Framework"
@@ -177,6 +179,7 @@ function PatternAMultiHarness({
         onCancel={(draft) => onCancel?.(draft)}
         onDirtyDismissAttempt={() => onDirtyDismissAttempt?.()}
         responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+        sheetSurface={sheetSurface}
       >
         <div data-testid="page-value-readout">
           <SysthemeComboboxValue placeholder="Nothing selected" />
@@ -262,6 +265,7 @@ function PatternBHarness({
             onValueChange?.(next)
           }}
           responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxTrigger
             data-testid="pattern-b-trigger"
@@ -669,6 +673,7 @@ describe("SysthemeCombobox Pattern B, touch-safe initialFocus, and dev warning",
         <SysthemeCombobox
           items={FRAMEWORK_ITEMS}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxInput
             aria-label="Framework"
@@ -892,6 +897,7 @@ describe("SysthemeCombobox inline fixes and scale ergonomics", () => {
             inputValue={query}
             onInputValueChange={(next) => setQuery(next)}
             responsive={{ base: "drawer", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger
               data-testid="async-trigger"
@@ -1026,6 +1032,7 @@ describe("SysthemeCombobox Wave 0E P0 hardening", () => {
                 items={FRAMEWORK_ITEMS}
                 defaultValue="vite"
                 responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+                sheetSurface={sheetSurface}
               >
                 <SysthemeComboboxInput
                   data-testid="p0-field-disabled-input"
@@ -1040,6 +1047,7 @@ describe("SysthemeCombobox Wave 0E P0 hardening", () => {
               required
               onValueChange={() => {}}
               responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeComboboxTrigger data-testid="p0-controlled-trigger">
                 <SysthemeComboboxValue placeholder="Controlled" />
@@ -1065,6 +1073,7 @@ describe("SysthemeCombobox Wave 0E P0 hardening", () => {
               }
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxInput
               data-testid="p0-drawer-trigger"
@@ -1190,6 +1199,7 @@ describe("SysthemeCombobox Wave 0E P0 hardening", () => {
           modal={false}
           sheetProps={{ disablePointerDismissal: true }}
           responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips data-testid="p0-page-chips">
             <SysthemeComboboxValue>

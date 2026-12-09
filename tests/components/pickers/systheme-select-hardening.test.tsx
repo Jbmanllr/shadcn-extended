@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/systheme-select"
 import { runAxe } from "../../setup/axe"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -84,6 +85,7 @@ describe("SysthemeSelect hardening (#212)", () => {
                   inputRef={inputRef}
                   defaultValue={null}
                   items={REGIONS}
+                  sheetSurface={sheetSurface}
                 >
                   <SysthemeSelectTrigger
                     data-testid={`matrix-trigger-${surface}-${formMode}`}
@@ -234,6 +236,7 @@ describe("SysthemeSelect hardening (#212)", () => {
                   name="region"
                   required
                   items={REGIONS}
+                  sheetSurface={sheetSurface}
                 >
                   <SysthemeSelectTrigger
                     data-testid={`staged-trigger-${surface}-${modeTag}`}
@@ -381,6 +384,7 @@ describe("SysthemeSelect hardening (#212)", () => {
             onValueChange={onValueChange}
             onCancel={onCancel}
             items={REGIONS}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid="controlled-open-trigger"
@@ -476,6 +480,7 @@ describe("SysthemeSelect hardening (#212)", () => {
             defaultOpen
             defaultValue="us-east"
             items={REGIONS}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid="render-parity-trigger"
@@ -626,6 +631,7 @@ describe("SysthemeSelect hardening (#212)", () => {
             responsive={THREE_WAY_MAP}
             items={nullItems}
             defaultValue={null}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid={`null-trigger-${surface}`}
@@ -685,6 +691,7 @@ describe("SysthemeSelect hardening (#212)", () => {
           multiple
           items={manyItems}
           defaultValue={["region-0"]}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="opaque-footer-trigger"
@@ -740,6 +747,7 @@ describe("SysthemeSelect hardening (#212)", () => {
           responsive={THREE_WAY_MAP}
           items={REGIONS}
           defaultValue="eu-west"
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="geo-default"
@@ -763,6 +771,7 @@ describe("SysthemeSelect hardening (#212)", () => {
           responsive={THREE_WAY_MAP}
           items={REGIONS}
           defaultValue="eu-west"
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="geo-sm"
@@ -826,6 +835,7 @@ describe("SysthemeSelect hardening (#212)", () => {
             responsive={THREE_WAY_MAP}
             items={REGIONS}
             defaultValue="eu-west"
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid={`state-trigger-${surface}`}
@@ -911,6 +921,7 @@ describe("SysthemeSelect hardening (#212)", () => {
             commitMode="staged"
             items={items}
             defaultValue={["opt-0"]}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid={`memo-trigger-${surface}`}
@@ -989,6 +1000,7 @@ describe("SysthemeSelect hardening (#212)", () => {
             defaultOpen
             items={REGIONS}
             defaultValue="eu-west"
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger aria-label="Region">
               <SysthemeSelectValue placeholder="Choose" />
@@ -1032,6 +1044,7 @@ describe("SysthemeSelect hardening (#212)", () => {
           responsive={THREE_WAY_MAP}
           items={emptyItems}
           defaultValue=""
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="empty-str-trigger"
@@ -1054,6 +1067,7 @@ describe("SysthemeSelect hardening (#212)", () => {
           responsive={{ base: "drawer" }}
           items={{ "eu-west": "EU West" }}
           defaultValue={{ value: "eu-west" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="record-obj-trigger"
@@ -1087,6 +1101,7 @@ describe("SysthemeSelect hardening (#212)", () => {
           items={REGIONS}
           defaultValue="us-east"
           onValueChange={onValueChange}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="ime-trigger"

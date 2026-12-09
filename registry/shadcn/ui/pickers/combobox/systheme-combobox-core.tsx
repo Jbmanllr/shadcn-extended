@@ -12,6 +12,8 @@ import {
   type RefObject,
 } from "react"
 import { Combobox } from "@base-ui/react/combobox"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { DrawerSurfaceRoot } from "@/components/ui/drawer-surface"
 import {
   PickerCommittedFormProxy,
   PickerFieldBoundary,
@@ -19,18 +21,6 @@ import {
   usePickerFormField,
   type PickerFieldContextValue,
 } from "@/components/ui/picker-form-field"
-import {
-  ResponsiveAdaptedOverlayRoot,
-  ResponsiveOverlayProvider,
-  createOverlayChangeEventDetails,
-  toBooleanModal,
-  useIsomorphicLayoutEffect,
-  useResponsiveOverlayController,
-  useTitleRegistry,
-  type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayControllerResult,
-  type ResponsiveOverlayPrimitiveActions,
-} from "@/components/ui/responsive-overlay"
 import {
   useTouchSafeInitialFocus,
   type PickerInitialFocusFn,
@@ -58,16 +48,21 @@ import {
   SysthemeComboboxCommittedContext,
   SysthemeComboboxContext,
   SysthemeComboboxHasInputContext,
+  SysthemeComboboxOpenContext,
+  SysthemeComboboxOverlayContext,
   SysthemeComboboxStaticContext,
   SysthemeComboboxTitleIdContext,
   buildComboboxItemsIndex,
+  createComboboxChangeEventDetails,
   hasNullComboboxItemLabel,
   isComboboxNodeContained,
   isComboboxValueEmpty,
   isImeComposingEvent,
   matchComboboxAutofillValue,
   normalizeComboboxValue,
+  resolveComboboxDrawerSnapPointsProps,
   resolveComboboxValueLabel,
+  toBooleanModal,
   warnedComboboxKeys,
   type PolymorphicComboboxInputProps,
   type SysthemeComboboxActions,
@@ -75,25 +70,41 @@ import {
   type SysthemeComboboxContextValue,
   type SysthemeComboboxDrawerProps,
   type SysthemeComboboxMeta,
+  type SysthemeComboboxOverlayContextValue,
   type SysthemeComboboxSheetProps,
   type SysthemeComboboxState,
   type SysthemeComboboxStaticValue,
   type SysthemeComboboxSurface,
   type UncontrolledInputEditState,
 } from "@/components/ui/systheme-combobox-helpers"
+import {
+  useAdaptiveOverlay,
+  type AdaptiveOverlayChangeEventDetails,
+  type AdaptiveOverlayDrawerSwipeDirection,
+  type AdaptiveOverlayRootProps,
+} from "@/hooks/use-adaptive-overlay"
 import { useInputCapability } from "@/hooks/use-input-capability"
+import {
+  type OverlaySheetSurfaceAdapter,
+  type OverlaySurfacePrimitiveActions,
+  type SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
 import {
   isReadonlyArray,
   serializeCommittedPickerValues,
 } from "@/lib/picker-value-utils"
-import { scheduleDoubleAnimationFrame } from "@/lib/react-utils"
+import {
+  scheduleDoubleAnimationFrame,
+  useIsomorphicLayoutEffect,
+  useTitleRegistry,
+} from "@/lib/react-utils"
 import {
   normalizeSurfaceKind,
   warnDevOnce,
   type Breakpoint,
   type EdgeDirection,
-  type ResponsiveInput,
   type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
 export {
@@ -106,6 +117,8 @@ export {
   useSysthemeComboboxCommitted,
   useSysthemeComboboxContext,
   useSysthemeComboboxHasInput,
+  useSysthemeComboboxOpen,
+  useSysthemeComboboxOverlay,
   useSysthemeComboboxStatic,
   useSysthemeComboboxTitleId,
   type SysthemeComboboxDrawerProps,
@@ -124,11 +137,10 @@ type ComboboxInputValue<
   Multiple extends boolean | undefined,
 > = Multiple extends true ? readonly Value[] : Value | null
 
-export type SysthemeComboboxProps<
+type SysthemeComboboxBaseProps<
   Value = unknown,
   Multiple extends boolean | undefined = false,
   Item = Value,
-  TBreakpoint extends string = Breakpoint,
 > = Omit<
   Combobox.Root.Props<Value, Multiple, Item>,
   | "inline"
@@ -142,8 +154,6 @@ export type SysthemeComboboxProps<
   | "modal"
   | "actionsRef"
 > & {
-  readonly responsive?:
-    ResponsiveInput<SysthemeComboboxSurface, TBreakpoint> | undefined
   readonly value?: ComboboxInputValue<Value, Multiple> | undefined
   readonly defaultValue?: ComboboxInputValue<Value, Multiple> | undefined
   readonly resetValue?: ComboboxInputValue<Value, Multiple> | undefined
@@ -170,32 +180,41 @@ export type SysthemeComboboxProps<
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
-    | ((
-        open: boolean,
-        eventDetails: ResponsiveOverlayChangeEventDetails,
-      ) => void)
+    | ((open: boolean, eventDetails: AdaptiveOverlayChangeEventDetails) => void)
     | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   /** Per-Surface modal configuration. Defaults to `{ combobox: false, drawer: true, sheet: true }`. */
   readonly modal?: ResponsiveModalProp<SysthemeComboboxSurface> | undefined
   readonly drawerProps?: SysthemeComboboxDrawerProps | undefined
-  readonly sheetProps?: SysthemeComboboxSheetProps | undefined
   readonly actionsRef?:
-    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
+    RefObject<OverlaySurfacePrimitiveActions | null> | undefined
 }
+
+export type SysthemeComboboxProps<
+  Value = unknown,
+  Multiple extends boolean | undefined = false,
+  Item = Value,
+  TBreakpoint extends string = Breakpoint,
+> = SysthemeComboboxBaseProps<Value, Multiple, Item> &
+  SheetSurfaceOptInProps<
+    "combobox",
+    OverlaySheetSurfaceAdapter,
+    SysthemeComboboxSheetProps,
+    TBreakpoint
+  >
 
 /**
  * Systheme Combobox unifying single and `multiple` selection on one generic
  * `<Combobox.Root inline={surface !== "combobox"}>` across `"combobox"`,
- * `"drawer"`, and `"sheet"`:
+ * `"drawer"` (`0 B` stock `Sheet` default), and opt-in `"sheet"` (`sheetSurface`):
  * - Supports Pattern A (page `SysthemeComboboxInput` or `SysthemeComboboxChips`
  *   + `ChipsInput` paired with `SysthemeComboboxSearch` inside `Content`) and
  *   Pattern B (page `SysthemeComboboxTrigger` paired with `SysthemeComboboxInput`
  *   inside `Content`) while preserving Base UI's single `<Combobox.Input>` invariant.
- * - Syncs with Tier 1 `ResponsiveOverlayContext` (including unconditional Drawer
- *   `VirtualKeyboardProvider` across all four Edge Directions) and Tier 2
- *   `useSelectionCommit` (`"immediate"` default for single, staged Drawer/Sheet
- *   default for `multiple`).
+ * - Syncs with `useAdaptiveOverlay()` (including isolated `DrawerSurfaceContent`
+ *   unconditional `VirtualKeyboardProvider` across all four Edge Directions) and
+ *   Tier 2 `useSelectionCommit` (`"immediate"` default for single, staged
+ *   Drawer/Sheet default for `multiple`).
  */
 export function SysthemeCombobox<
   Value = unknown,
@@ -204,6 +223,7 @@ export function SysthemeCombobox<
   TBreakpoint extends string = Breakpoint,
 >({
   responsive,
+  sheetSurface,
   multiple,
   value: valueProp,
   defaultValue: defaultValueProp,
@@ -220,7 +240,7 @@ export function SysthemeCombobox<
   modal,
   drawerProps,
   sheetProps,
-  actionsRef: actionsRefProp,
+  actionsRef: callerActionsRef,
   id: rootId,
   name,
   form,
@@ -329,7 +349,7 @@ export function SysthemeCombobox<
   const cancelPendingCloseClearRef = useRef<(() => void) | null>(null)
 
   const { onOverlayOpenChange, bindCommitOpenChange } =
-    useSelectionCommitOpenChangeBridge<ResponsiveOverlayChangeEventDetails>({
+    useSelectionCommitOpenChangeBridge<AdaptiveOverlayChangeEventDetails>({
       onOpenChange: onOpenChangeProp,
       preventOpen: disabled || readOnly,
       onAfterOpenChange: (nextOpen) => {
@@ -350,7 +370,7 @@ export function SysthemeCombobox<
     })
 
   const handleGuardedOverlayOpenChange = useCallback(
-    (nextOpen: boolean, details: ResponsiveOverlayChangeEventDetails) => {
+    (nextOpen: boolean, details: AdaptiveOverlayChangeEventDetails) => {
       if (nextOpen && fieldDisabledRef.current) {
         details.cancel()
         return
@@ -368,29 +388,77 @@ export function SysthemeCombobox<
     [onOverlayOpenChange],
   )
 
-  const controller = useResponsiveOverlayController<
-    SysthemeComboboxSurface,
-    ResponsiveOverlayChangeEventDetails,
-    unknown,
-    TBreakpoint
-  >({
-    responsive,
+  const handleOpenChangeComplete = (nextOpen: boolean) => {
+    if (!nextOpen && !controllerOpenRef.current) {
+      if (
+        surfaceRef.current !== "combobox" &&
+        currentInputValueRef.current.length > 0
+      ) {
+        const details = createComboboxChangeEventDetails({
+          reason: "input-clear",
+        })
+        onInputValueChangeProp?.("", details)
+        if (!details.isCanceled && !isInputControlled) {
+          currentInputValueRef.current = ""
+          setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+        }
+      } else if (!isInputControlled) {
+        setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+      }
+    }
+    onOpenChangeCompleteProp?.(nextOpen)
+  }
+
+  const overlay = useAdaptiveOverlay<"combobox", unknown, TBreakpoint>({
+    responsive: responsive as
+      ResponsiveOverlayInput<"combobox", TBreakpoint> | undefined,
     nativeSurface: "combobox",
+    allowSheet: sheetSurface !== undefined,
     open: openProp,
     defaultOpen,
     onOpenChange: handleGuardedOverlayOpenChange,
+    onOpenChangeComplete: handleOpenChangeComplete,
     modal,
     defaultModal: DEFAULT_COMBOBOX_MODAL,
-    drawerSnapPoints: drawerProps,
     componentName: "SysthemeCombobox",
-    actionsRef: actionsRefProp,
   })
 
-  const surface: SysthemeComboboxSurface = controller.resolved.surface
+  useIsomorphicLayoutEffect(() => {
+    if (callerActionsRef === undefined) {
+      return
+    }
+    const actions = overlay.actionsRef.current
+    callerActionsRef.current = actions
+    return () => {
+      if (callerActionsRef.current === actions) {
+        callerActionsRef.current = null
+      }
+    }
+  }, [callerActionsRef, overlay.actionsRef])
+
+  const surface: SysthemeComboboxSurface = overlay.surface
   const isAdapted = surface !== "combobox"
   const pickerSurface = normalizeSurfaceKind(surface)
-  const edge: EdgeDirection | undefined =
-    "edge" in controller.resolved ? controller.resolved.edge : undefined
+  const edge: EdgeDirection | undefined = overlay.edge
+  const swipeDirection: AdaptiveOverlayDrawerSwipeDirection =
+    overlay.drawerSwipeDirection
+  const overlayRootProps = overlay.getRootProps()
+  const overlayContextValue = useMemo<SysthemeComboboxOverlayContextValue>(
+    () => ({
+      modal: overlay.modal,
+      sheetSurface,
+      triggerRef: overlay.triggerRef,
+      getTriggerProps: overlay.getTriggerProps,
+      getContentProps: overlay.getContentProps,
+    }),
+    [
+      overlay.getContentProps,
+      overlay.getTriggerProps,
+      overlay.modal,
+      overlay.triggerRef,
+      sheetSurface,
+    ],
+  )
 
   const isEqual = useMemo(
     () =>
@@ -430,7 +498,16 @@ export function SysthemeCombobox<
     [isInputControlled, isMultiple, onValueChangeProp],
   )
 
-  const requestClose = controller.contextValue.actions.close
+  const overlayOnOpenChangeRef = useRef(overlayRootProps.onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    overlayOnOpenChangeRef.current = overlayRootProps.onOpenChange
+  }, [overlayRootProps.onOpenChange])
+  const requestClose = useCallback(() => {
+    overlayOnOpenChangeRef.current(
+      false,
+      createComboboxChangeEventDetails({ reason: "imperative-action" }),
+    )
+  }, [])
 
   const handleSelectionCancel = useCallback(
     (draft: unknown, details?: SelectionCommitOpenChangeDetails) => {
@@ -448,7 +525,7 @@ export function SysthemeCombobox<
     isControlled: isValueControlled,
     emptyValue,
     onValueChange: notifyCommittedValueChange,
-    open: controller.open,
+    open: overlay.open,
     isOpenControlled: openProp !== undefined,
     surface,
     edge,
@@ -499,7 +576,7 @@ export function SysthemeCombobox<
     useState<SysthemeComboboxSurface>(surface)
   if (prevSurface !== surface) {
     setPrevSurface(surface)
-    if (uncontrolledEdit.active && !controller.open) {
+    if (uncontrolledEdit.active && !overlay.open) {
       setUncontrolledEdit(INACTIVE_INPUT_EDIT)
     }
   }
@@ -508,12 +585,7 @@ export function SysthemeCombobox<
     useState<unknown>(committedValue)
   if (!isEqual(prevCommittedValue, committedValue)) {
     setPrevCommittedValue(committedValue)
-    if (
-      uncontrolledEdit.active &&
-      !controller.open &&
-      !isAdapted &&
-      !isMultiple
-    ) {
+    if (uncontrolledEdit.active && !overlay.open && !isAdapted && !isMultiple) {
       setUncontrolledEdit(INACTIVE_INPUT_EDIT)
     }
   }
@@ -545,7 +617,7 @@ export function SysthemeCombobox<
   )
   const { actions: selectionCommitActions, setCommittedValue } = selectionCommit
 
-  const prevControllerOpenRef = useRef(controller.open)
+  const prevControllerOpenRef = useRef(overlay.open)
   const onInputValueChangePropRef = useRef(onInputValueChangeProp)
 
   useEffect(() => {
@@ -560,8 +632,8 @@ export function SysthemeCombobox<
     currentInputValueRef.current = effectiveInputValue
     surfaceRef.current = surface
     const wasOpen = prevControllerOpenRef.current
-    prevControllerOpenRef.current = controller.open
-    controllerOpenRef.current = controller.open
+    prevControllerOpenRef.current = overlay.open
+    controllerOpenRef.current = overlay.open
     isOpenControlledRef.current = openProp !== undefined
     isInputControlledRef.current = isInputControlled
     uncontrolledEditActiveRef.current = uncontrolledEdit.active
@@ -570,14 +642,14 @@ export function SysthemeCombobox<
 
     if (
       wasOpen &&
-      !controller.open &&
+      !overlay.open &&
       pendingControlledCloseInputClearRef.current
     ) {
       pendingControlledCloseInputClearRef.current = false
       cancelPendingCloseClearRef.current?.()
       cancelPendingCloseClearRef.current = null
       if (currentInputValueRef.current.length > 0) {
-        const details = createOverlayChangeEventDetails({
+        const details = createComboboxChangeEventDetails({
           reason: "input-clear",
         })
         onInputValueChangePropRef.current?.("", details)
@@ -591,11 +663,11 @@ export function SysthemeCombobox<
     }
   }, [
     bindCommitOpenChange,
-    controller.open,
     effectiveInputValue,
     isInputControlled,
     onInputValueChangeProp,
     openProp,
+    overlay.open,
     selectionCommit.handleOpenChange,
     selectionCommit.state.mode,
     surface,
@@ -782,7 +854,7 @@ export function SysthemeCombobox<
     if (disabled || fieldDisabledRef.current || readOnly) {
       return
     }
-    const clearDetails = createOverlayChangeEventDetails({
+    const clearDetails = createComboboxChangeEventDetails({
       reason: "clear-press",
     }) as unknown as Combobox.Root.ChangeEventDetails
     latestChangeDetailsRef.current = clearDetails
@@ -798,7 +870,9 @@ export function SysthemeCombobox<
     selectionCommitActions.discard()
     setCommittedValue(emptyValue)
     if (currentInputValueRef.current.length > 0) {
-      const details = createOverlayChangeEventDetails({ reason: "input-clear" })
+      const details = createComboboxChangeEventDetails({
+        reason: "input-clear",
+      })
       onInputValueChangeProp?.("", details)
       if (!details.isCanceled && !isInputControlled) {
         currentInputValueRef.current = ""
@@ -820,7 +894,7 @@ export function SysthemeCombobox<
     if (disabled || fieldDisabledRef.current || readOnly) {
       return
     }
-    const details = createOverlayChangeEventDetails({ reason: "input-clear" })
+    const details = createComboboxChangeEventDetails({ reason: "input-clear" })
     onInputValueChangeProp?.("", details)
     if (!details.isCanceled && !isInputControlled) {
       currentInputValueRef.current = ""
@@ -859,7 +933,7 @@ export function SysthemeCombobox<
       if (!hasTypedText) {
         return
       }
-      const details = createOverlayChangeEventDetails({
+      const details = createComboboxChangeEventDetails({
         reason: "escape-key",
         event: event.nativeEvent,
       })
@@ -1002,32 +1076,11 @@ export function SysthemeCombobox<
     }
   }
 
-  const handleOpenChangeComplete = (nextOpen: boolean) => {
-    if (!nextOpen && !controllerOpenRef.current) {
-      if (
-        surfaceRef.current !== "combobox" &&
-        currentInputValueRef.current.length > 0
-      ) {
-        const details = createOverlayChangeEventDetails({
-          reason: "input-clear",
-        })
-        onInputValueChangeProp?.("", details)
-        if (!details.isCanceled && !isInputControlled) {
-          currentInputValueRef.current = ""
-          setUncontrolledEdit(INACTIVE_INPUT_EDIT)
-        }
-      } else if (!isInputControlled) {
-        setUncontrolledEdit(INACTIVE_INPUT_EDIT)
-      }
-    }
-    onOpenChangeCompleteProp?.(nextOpen)
-  }
-
   const focusVisibleControl = () => {
     ;(
       pageInputRef.current ??
       triggerNodeRef.current ??
-      controller.contextValue.meta.triggerRef.current
+      overlay.triggerRef.current
     )?.focus()
   }
 
@@ -1062,7 +1115,7 @@ export function SysthemeCombobox<
       if (isEqual(match.value, committedValueRef.current)) {
         return
       }
-      const details = createOverlayChangeEventDetails({
+      const details = createComboboxChangeEventDetails({
         reason: "none",
         event: event.nativeEvent,
       }) as unknown as Combobox.Root.ChangeEventDetails
@@ -1104,7 +1157,7 @@ export function SysthemeCombobox<
     ],
   )
 
-  const comboboxModal = toBooleanModal(controller.modal)
+  const comboboxModal = toBooleanModal(overlay.modal)
   const resolvedHighlightItemOnHover = highlightItemOnHoverProp ?? !isCoarse
 
   return (
@@ -1120,7 +1173,12 @@ export function SysthemeCombobox<
           fieldContext={fieldContext}
           fieldDisabledRef={fieldDisabledRef}
           refreshFormTargetRef={refreshFormTargetRef}
-          controller={controller}
+          overlayOpen={overlay.open}
+          overlayTriggerRef={overlay.triggerRef}
+          overlayRootProps={overlayRootProps}
+          overlayContextValue={overlayContextValue}
+          sheetSurface={sheetSurface}
+          swipeDirection={swipeDirection}
           selectionCommit={selectionCommit}
           activeTitleId={activeTitleId}
           surface={surface}
@@ -1176,7 +1234,6 @@ export function SysthemeCombobox<
           handleProxyAutofill={handleProxyAutofill}
           popupRef={popupRef}
           handleInputValueChange={handleInputValueChange}
-          handleOpenChangeComplete={handleOpenChangeComplete}
           handleNativeFormReset={handleNativeFormReset}
           getResetProxyValue={getResetProxyValue}
           handleProxyInvalid={handleProxyInvalid}
@@ -1197,11 +1254,12 @@ interface SysthemeComboboxSurfaceTreeProps<
   readonly fieldContext: PickerFieldContextValue
   readonly fieldDisabledRef: RefObject<boolean>
   readonly refreshFormTargetRef: RefObject<() => void>
-  readonly controller: ResponsiveOverlayControllerResult<
-    SysthemeComboboxSurface,
-    ResponsiveOverlayChangeEventDetails,
-    unknown
-  >
+  readonly overlayOpen: boolean
+  readonly overlayTriggerRef: RefObject<HTMLElement | null>
+  readonly overlayRootProps: AdaptiveOverlayRootProps
+  readonly overlayContextValue: SysthemeComboboxOverlayContextValue
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
+  readonly swipeDirection: AdaptiveOverlayDrawerSwipeDirection
   readonly selectionCommit: UseSelectionCommitResult<unknown>
   readonly activeTitleId: string | null
   readonly surface: SysthemeComboboxSurface
@@ -1259,8 +1317,7 @@ interface SysthemeComboboxSurfaceTreeProps<
   readonly drawerProps: SysthemeComboboxDrawerProps | undefined
   readonly sheetProps: SysthemeComboboxSheetProps | undefined
   readonly rootProps: Omit<
-    SysthemeComboboxProps<Value, Multiple, Item, string>,
-    | "responsive"
+    SysthemeComboboxBaseProps<Value, Multiple, Item>,
     | "multiple"
     | "value"
     | "defaultValue"
@@ -1276,7 +1333,6 @@ interface SysthemeComboboxSurfaceTreeProps<
     | "onOpenChangeComplete"
     | "modal"
     | "drawerProps"
-    | "sheetProps"
     | "actionsRef"
     | "id"
     | "name"
@@ -1330,7 +1386,6 @@ interface SysthemeComboboxSurfaceTreeProps<
     nextQuery: string,
     eventDetails: Combobox.Root.ChangeEventDetails,
   ) => void
-  readonly handleOpenChangeComplete: (nextOpen: boolean) => void
   readonly handleNativeFormReset: () => void
   readonly getResetProxyValue: () => string
   readonly handleProxyInvalid: () => void
@@ -1346,7 +1401,12 @@ function SysthemeComboboxSurfaceTree<
   fieldContext,
   fieldDisabledRef,
   refreshFormTargetRef,
-  controller,
+  overlayOpen,
+  overlayTriggerRef,
+  overlayRootProps,
+  overlayContextValue,
+  sheetSurface,
+  swipeDirection,
   selectionCommit,
   activeTitleId,
   surface,
@@ -1402,7 +1462,6 @@ function SysthemeComboboxSurfaceTree<
   handleProxyAutofill,
   popupRef,
   handleInputValueChange,
-  handleOpenChangeComplete,
   handleNativeFormReset,
   getResetProxyValue,
   handleProxyInvalid,
@@ -1478,9 +1537,7 @@ function SysthemeComboboxSurfaceTree<
   }, [isSelectionLocked, selectionCommit.contextValue])
 
   const resolveFallbackElement = () =>
-    pageInputRef.current ??
-    triggerNodeRef.current ??
-    controller.contextValue.meta.triggerRef.current
+    pageInputRef.current ?? triggerNodeRef.current ?? overlayTriggerRef.current
 
   const formField = usePickerFormField({
     form,
@@ -1650,106 +1707,141 @@ function SysthemeComboboxSurfaceTree<
     [comboboxActions, comboboxMeta, comboboxState],
   )
 
+  let adaptedOverlayRoot: ReactNode = children
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetRoot = sheetSurface.Root
+    adaptedOverlayRoot = (
+      <SheetRoot
+        open={overlayRootProps.open}
+        modal={overlayRootProps.modal}
+        disablePointerDismissal={sheetProps?.disablePointerDismissal}
+        onOpenChange={overlayRootProps.onOpenChange}
+        onOpenChangeComplete={overlayRootProps.onOpenChangeComplete}
+        actionsRef={overlayRootProps.actionsRef}
+      >
+        {children}
+      </SheetRoot>
+    )
+  } else if (surface !== "combobox") {
+    const snapPointsProps = resolveComboboxDrawerSnapPointsProps(
+      drawerProps,
+      surface,
+      edge,
+    )
+    adaptedOverlayRoot = (
+      <DrawerSurfaceRoot
+        open={overlayRootProps.open}
+        edge={edge}
+        modal={overlayRootProps.modal}
+        swipeDirection={swipeDirection}
+        showSwipeHandle={drawerProps?.showSwipeHandle}
+        disablePointerDismissal={drawerProps?.disablePointerDismissal}
+        onOpenChange={
+          overlayRootProps.onOpenChange as DrawerPrimitive.Root.Props["onOpenChange"]
+        }
+        onOpenChangeComplete={overlayRootProps.onOpenChangeComplete}
+        actionsRef={overlayRootProps.actionsRef}
+        snapPoints={snapPointsProps.snapPoints}
+        snapPoint={snapPointsProps.snapPoint}
+        defaultSnapPoint={snapPointsProps.defaultSnapPoint}
+        onSnapPointChange={
+          snapPointsProps.onSnapPointChange as DrawerPrimitive.Root.Props["onSnapPointChange"]
+        }
+        snapToSequentialPoints={snapPointsProps.snapToSequentialPoints}
+      >
+        {children}
+      </DrawerSurfaceRoot>
+    )
+  }
+
   return (
-    <ResponsiveOverlayProvider value={controller.contextValue}>
-      <SelectionCommitProvider value={guardedCommitContextValue}>
-        <SysthemeComboboxStaticContext value={comboboxStatic}>
-          <SysthemeComboboxTitleIdContext value={activeTitleId}>
-            <SysthemeComboboxHasInputContext value={hasInputValue}>
-              <SysthemeComboboxCommittedContext value={comboboxCommitted}>
-                <SysthemeComboboxContext value={comboboxContextValue}>
-                  <Combobox.Root<Value, Multiple, Item>
-                    {...rootProps}
-                    id={effectiveId}
-                    name={ownsCommittedFormProxy ? undefined : name}
-                    form={ownsCommittedFormProxy ? "" : form}
-                    autoComplete={
-                      ownsCommittedFormProxy ? undefined : autoComplete
-                    }
-                    inputRef={ownsCommittedFormProxy ? undefined : inputRefProp}
-                    required={ownsCommittedFormProxy ? false : required}
-                    inline={isAdapted}
-                    multiple={multiple}
-                    items={items}
-                    filteredItems={filteredItems}
-                    itemToStringLabel={itemToStringLabel}
-                    itemToStringValue={itemToStringValue}
-                    isItemEqualToValue={isItemEqualToValue}
-                    virtualized={virtualized}
-                    disabled={effectiveDisabled}
-                    readOnly={readOnly}
-                    modal={comboboxModal}
-                    highlightItemOnHover={resolvedHighlightItemOnHover}
-                    open={controller.open}
-                    onOpenChange={controller.onOpenChange}
-                    onOpenChangeComplete={
-                      isAdapted ? undefined : handleOpenChangeComplete
-                    }
-                    actionsRef={isAdapted ? undefined : controller.actionsRef}
-                    value={
-                      selectionCommit.state.value as Combobox.Root.Props<
-                        Value,
-                        Multiple,
-                        Item
-                      >["value"]
-                    }
-                    onValueChange={handleComboboxValueChange}
-                    inputValue={effectiveInputValue}
-                    onInputValueChange={handleInputValueChange}
-                  >
-                    {surface === "combobox" ? (
-                      children
-                    ) : (
-                      <ResponsiveAdaptedOverlayRoot
-                        surface={surface}
-                        open={controller.open}
-                        modal={controller.modal}
-                        swipeDirection={
-                          "swipeDirection" in controller.resolved
-                            ? controller.resolved.swipeDirection
-                            : "down"
-                        }
-                        showSwipeHandle={drawerProps?.showSwipeHandle}
-                        drawerDisablePointerDismissal={
-                          drawerProps?.disablePointerDismissal
-                        }
-                        sheetDisablePointerDismissal={
-                          sheetProps?.disablePointerDismissal
-                        }
-                        onOpenChange={controller.onOpenChange}
-                        onOpenChangeComplete={handleOpenChangeComplete}
-                        actionsRef={controller.actionsRef}
-                        snapPointsProps={controller.snapPointsProps}
-                      >
-                        {children}
-                      </ResponsiveAdaptedOverlayRoot>
-                    )}
-                  </Combobox.Root>
-                  {ownsCommittedFormProxy ? (
-                    <PickerCommittedFormProxy
-                      controller={formField}
-                      name={name}
-                      form={form}
-                      autoComplete={autoComplete}
-                      multiple={isMultiple}
-                      values={serializedCommittedValues}
-                      validationValue={proxyInputValue}
+    <SysthemeComboboxOverlayContext value={overlayContextValue}>
+      <SysthemeComboboxOpenContext value={overlayOpen}>
+        <SelectionCommitProvider value={guardedCommitContextValue}>
+          <SysthemeComboboxStaticContext value={comboboxStatic}>
+            <SysthemeComboboxTitleIdContext value={activeTitleId}>
+              <SysthemeComboboxHasInputContext value={hasInputValue}>
+                <SysthemeComboboxCommittedContext value={comboboxCommitted}>
+                  <SysthemeComboboxContext value={comboboxContextValue}>
+                    <Combobox.Root<Value, Multiple, Item>
+                      {...rootProps}
+                      id={effectiveId}
+                      name={ownsCommittedFormProxy ? undefined : name}
+                      form={ownsCommittedFormProxy ? "" : form}
+                      autoComplete={
+                        ownsCommittedFormProxy ? undefined : autoComplete
+                      }
+                      inputRef={
+                        ownsCommittedFormProxy ? undefined : inputRefProp
+                      }
+                      required={ownsCommittedFormProxy ? false : required}
+                      inline={isAdapted}
+                      multiple={multiple}
+                      items={items}
+                      filteredItems={filteredItems}
+                      itemToStringLabel={itemToStringLabel}
+                      itemToStringValue={itemToStringValue}
+                      isItemEqualToValue={isItemEqualToValue}
+                      virtualized={virtualized}
                       disabled={effectiveDisabled}
                       readOnly={readOnly}
-                      required={required}
-                      inputRef={inputRefProp}
-                      onInvalid={handleProxyInvalid}
-                      onFocus={focusVisibleControl}
-                      onAutofill={guardedProxyAutofill}
-                    />
-                  ) : null}
-                </SysthemeComboboxContext>
-              </SysthemeComboboxCommittedContext>
-            </SysthemeComboboxHasInputContext>
-          </SysthemeComboboxTitleIdContext>
-        </SysthemeComboboxStaticContext>
-      </SelectionCommitProvider>
-    </ResponsiveOverlayProvider>
+                      modal={comboboxModal}
+                      highlightItemOnHover={resolvedHighlightItemOnHover}
+                      open={overlayRootProps.open}
+                      onOpenChange={
+                        overlayRootProps.onOpenChange as Combobox.Root.Props<
+                          Value,
+                          Multiple,
+                          Item
+                        >["onOpenChange"]
+                      }
+                      onOpenChangeComplete={
+                        isAdapted
+                          ? undefined
+                          : overlayRootProps.onOpenChangeComplete
+                      }
+                      actionsRef={
+                        isAdapted ? undefined : overlayRootProps.actionsRef
+                      }
+                      value={
+                        selectionCommit.state.value as Combobox.Root.Props<
+                          Value,
+                          Multiple,
+                          Item
+                        >["value"]
+                      }
+                      onValueChange={handleComboboxValueChange}
+                      inputValue={effectiveInputValue}
+                      onInputValueChange={handleInputValueChange}
+                    >
+                      {adaptedOverlayRoot}
+                    </Combobox.Root>
+                    {ownsCommittedFormProxy ? (
+                      <PickerCommittedFormProxy
+                        controller={formField}
+                        name={name}
+                        form={form}
+                        autoComplete={autoComplete}
+                        multiple={isMultiple}
+                        values={serializedCommittedValues}
+                        validationValue={proxyInputValue}
+                        disabled={effectiveDisabled}
+                        readOnly={readOnly}
+                        required={required}
+                        inputRef={inputRefProp}
+                        onInvalid={handleProxyInvalid}
+                        onFocus={focusVisibleControl}
+                        onAutofill={guardedProxyAutofill}
+                      />
+                    ) : null}
+                  </SysthemeComboboxContext>
+                </SysthemeComboboxCommittedContext>
+              </SysthemeComboboxHasInputContext>
+            </SysthemeComboboxTitleIdContext>
+          </SysthemeComboboxStaticContext>
+        </SelectionCommitProvider>
+      </SysthemeComboboxOpenContext>
+    </SysthemeComboboxOverlayContext>
   )
 }
 

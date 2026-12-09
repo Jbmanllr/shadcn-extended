@@ -37,6 +37,7 @@ import {
   pressTab,
   resetEmulation,
 } from "../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 interface FrameworkOption {
   readonly id: string
@@ -95,6 +96,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
               })
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger
               data-testid="cancelable-trigger"
@@ -208,6 +210,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
               log.push(`complete:${nextOpen}`)
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger
               data-testid="post-exit-trigger"
@@ -264,6 +267,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
               log.push(`controlled-complete:${nextOpen}`)
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger
               data-testid="controlled-post-exit-trigger"
@@ -477,6 +481,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
                 }
               }}
               responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeComboboxTrigger render={<Button variant="outline" />}>
                 <SysthemeComboboxValue placeholder="Pick" />
@@ -533,6 +538,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
           readOnly
           onOpenChange={onOpenChange}
           responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxInput
             aria-label="Framework"
@@ -595,6 +601,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
             readOnly
             onOpenChange={onOpenChange}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger
               data-testid="ro-button-trigger"
@@ -659,6 +666,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
             readOnly
             onOpenChange={onOpenChange}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxInput
               aria-label="Framework"
@@ -719,6 +727,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
             readOnly
             onOpenChange={onOpenChange}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxChips>
               <SysthemeComboboxValue>
@@ -784,6 +793,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
           defaultValue={["next"]}
           onValueChange={onUncontrolledChange}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxTrigger data-testid="uncontrolled-reset-trigger">
             <SysthemeComboboxValue placeholder="Pick frameworks" />
@@ -872,6 +882,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
           <SysthemeCombobox
             items={FRAMEWORK_ITEMS}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger data-testid="render-title-trigger">
               <SysthemeComboboxValue placeholder="Pick framework" />
@@ -978,6 +989,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
           base: "drawer-bottom",
           sm: "sheet",
         }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeComboboxTrigger render={<Button variant="outline" />}>
           <SysthemeComboboxValue placeholder="Pick framework" />
@@ -1059,6 +1071,7 @@ describe("SysthemeCombobox input & trigger ARIA", () => {
         itemToStringValue={(item) => item.id}
         defaultOpen
         responsive={{ base: "drawer-bottom" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeComboboxTrigger render={<Button variant="outline" />}>
           <SysthemeComboboxValue placeholder="Pick framework" />
@@ -1121,6 +1134,7 @@ describe("SysthemeCombobox Spec 3 hardening (Decision A3, IME 229, render isolat
               setValue(next)
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxChips>
               <SysthemeComboboxValue>
@@ -1213,6 +1227,7 @@ describe("SysthemeCombobox Spec 3 hardening (Decision A3, IME 229, render isolat
               setValue(next)
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxChips>
               <SysthemeComboboxValue>
@@ -1294,6 +1309,7 @@ describe("SysthemeCombobox Spec 3 hardening (Decision A3, IME 229, render isolat
             onValueChange={onValueChange}
             items={FRAMEWORK_ITEMS}
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxChips>
               <SysthemeComboboxValue>
@@ -1400,6 +1416,7 @@ describe("SysthemeCombobox Spec 3 hardening (Decision A3, IME 229, render isolat
         items={FRAMEWORK_ITEMS}
         defaultValue="vite"
         responsive={{ base: "drawer", lg: "combobox" }}
+        sheetSurface={sheetSurface}
       >
         <ProfiledPatternAValue />
         <SysthemeComboboxInput aria-label="Framework" placeholder="Pick…" />
@@ -1438,6 +1455,7 @@ describe("SysthemeCombobox Spec 3 hardening (Decision A3, IME 229, render isolat
         items={FRAMEWORK_ITEMS}
         defaultValue="remix"
         responsive={{ base: "drawer", lg: "combobox" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeComboboxTrigger>
           <ProfiledPatternBValue />
@@ -1509,6 +1527,7 @@ describe("SysthemeCombobox Spec 3 hardening (Decision A3, IME 229, render isolat
           items={FRAMEWORK_ITEMS}
           defaultValue={["next"]}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips>
             <SysthemeComboboxValue>
@@ -1591,6 +1610,7 @@ describe("SysthemeCombobox Spec 3 hardening (Decision A3, IME 229, render isolat
           items={FRAMEWORK_ITEMS}
           defaultValue="vite"
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxInput
             aria-label="Framework"
@@ -1662,6 +1682,7 @@ describe("SysthemeCombobox Spec 3 hardening (Decision A3, IME 229, render isolat
           items={FRAMEWORK_ITEMS}
           defaultValue={["next"]}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips data-testid="focus-ring-chips">
             <SysthemeComboboxValue>

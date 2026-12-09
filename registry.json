@@ -2130,7 +2130,7 @@
       "name": "systheme-combobox",
       "type": "registry:ui",
       "title": "Systheme Combobox",
-      "description": "Responsive adaptive combobox across Combobox, Drawer, and Sheet for single and multi-select built on @base-ui/react/combobox with single Combobox.Input invariant across Pattern A (page input/chips) and Pattern B (button trigger + panel input), non-nested touch triggers, Staged Draft commits, and virtualized/async ergonomics.",
+      "description": "Responsive adaptive combobox across Combobox, Drawer (0 B Sheet default), and opt-in Sheet (sheetSurface) for single and multi-select built on @base-ui/react/combobox with single Combobox.Input invariant across Pattern A (page input/chips) and Pattern B (button trigger + panel input), non-nested touch triggers, Staged Draft commits, and virtualized/async ergonomics.",
       "dependencies": [
         "@base-ui/react",
         "cn",
@@ -2142,14 +2142,16 @@
         "badge",
         "separator",
         "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/picker-form-field",
         "Jbmanllr/systheme/picker-value-utils",
         "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/use-input-capability",
-        "Jbmanllr/systheme/selection-commit",
+        "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/systheme/selection-commit",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-input-capability"
       ],
       "files": [
         {
@@ -2179,7 +2181,7 @@
         "combobox",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adapts a single `<Combobox.Root inline={surface !== \"combobox\"}>` across `\"combobox\"`, `\"drawer\"`, and `\"sheet\"`, defaulting to `\"immediate\"` Selection Commit for single-select and `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }` for `multiple`. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) while wrapping unmodified host Drawer, Sheet, InputGroup, and Button.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adapts a single `<Combobox.Root inline={surface !== \"combobox\"}>` across `\"combobox\"`, `\"drawer\"` (`0 B` stock `Sheet` default), and opt-in `\"sheet\"` (`sheetSurface={sheetSurface}`), defaulting to `\"immediate\"` Selection Commit for single-select and `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }` for `multiple`. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) while wrapping unmodified host Drawer, opt-in Sheet, InputGroup, and Button.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2783,7 +2785,7 @@
       "name": "systheme-select",
       "type": "registry:ui",
       "title": "Systheme Select",
-      "description": "Responsive adaptive select across Select, Drawer, and Sheet using a dual-engine single root (ADR-0008) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless SysthemeSelectValue resolution (O(1) single / O(K) multiple via Record or memoized O(N) Map index, O(N) custom-comparator fallback), rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to SysthemeCombobox.",
+      "description": "Responsive adaptive select across Select, Drawer (0 B Sheet default), and opt-in Sheet (sheetSurface) using a dual-engine single root (ADR-0008 / ADR-0018) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless SysthemeSelectValue resolution (O(1) single / O(K) multiple via Record or memoized O(N) Map index, O(N) custom-comparator fallback), rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to SysthemeCombobox.",
       "dependencies": [
         "@base-ui/react",
         "cn",
@@ -2794,13 +2796,16 @@
         "select",
         "separator",
         "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/picker-form-field",
+        "Jbmanllr/systheme/picker-roving-navigation",
         "Jbmanllr/systheme/picker-value-utils",
-        "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/responsive-picker-frame",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/picker-roving-navigation"
+        "Jbmanllr/systheme/responsive-picker-frame",
+        "Jbmanllr/systheme/selection-commit",
+        "Jbmanllr/systheme/use-adaptive-overlay"
       ],
       "files": [
         {
@@ -2824,7 +2829,7 @@
         "select",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Follows ADR-0008 dual-engine architecture: wraps unmodified host `Select` on the `select` Native Surface and mounts a dedicated WAI-ARIA listbox inside `ResponsivePickerFrame` on `Drawer` and `Sheet` (never mounting `@base-ui/react/select` inside Drawer or Sheet). Usage guardrails: use `SysthemeSelect` for long lists (`>= 6` options) or rich rows (icon/avatar + subtitle) without search; do NOT adapt short 2-4 plain-text selects (use `NativeSelect`, `ToggleGroup`, or stock `Select`); route searchable or `> 30-50`-item lists to `SysthemeCombobox`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Follows ADR-0008 / ADR-0018 dual-engine architecture: wraps unmodified host `Select` on the `select` Native Surface and mounts a dedicated WAI-ARIA listbox inside `ResponsivePickerFrame` on `Drawer` (`0 B` stock `Sheet` by default) and opt-in `Sheet` (`sheetSurface={sheetSurface}`, never mounting `@base-ui/react/select` inside Drawer or Sheet). Usage guardrails: use `SysthemeSelect` for long lists (`>= 6` options) or rich rows (icon/avatar + subtitle) without search; do NOT adapt short 2-4 plain-text selects (use `NativeSelect`, `ToggleGroup`, or stock `Select`); route searchable or `> 30-50`-item lists to `SysthemeCombobox`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -3486,6 +3491,7 @@
       "registryDependencies": [
         "button",
         "field",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-combobox"
       ],
       "files": [
@@ -3998,6 +4004,7 @@
       "registryDependencies": [
         "button",
         "field",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-select"
       ],
       "files": [

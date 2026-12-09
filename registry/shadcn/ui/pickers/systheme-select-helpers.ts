@@ -2,6 +2,12 @@
 
 import { createElement, Fragment, type ReactNode } from "react"
 import {
+  isVerticalEdge,
+  type OverlayDrawerOptions,
+  type OverlayDrawerSnapPointsConfig,
+  type OverlaySurfaceChangeEventDetails,
+} from "@/lib/overlay-surface-contract"
+import {
   flattenLabeledItems,
   hasLabelProp,
   hasValueProp,
@@ -11,10 +17,66 @@ import {
 } from "@/lib/picker-value-utils"
 import {
   isDevEnvironment,
+  type EdgeDirection,
   type OverlayModalMode,
 } from "@/lib/responsive-engine"
 
 export type SysthemeSelectSurface = "select" | "drawer" | "sheet"
+
+export function toBooleanModal(mode: OverlayModalMode): boolean {
+  return mode !== false
+}
+
+export function createSelectChangeEventDetails(
+  reason: string,
+): OverlaySurfaceChangeEventDetails {
+  let canceled = false
+  let propagationAllowed = false
+  return {
+    reason,
+    event: new Event("close"),
+    trigger: undefined,
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    preventUnmountOnClose() {},
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+}
+
+const EMPTY_DRAWER_SNAP_POINTS: OverlayDrawerSnapPointsConfig = Object.freeze(
+  {},
+)
+
+export function resolveDrawerSnapPointsProps(
+  drawerProps: OverlayDrawerOptions | undefined,
+  surface: SysthemeSelectSurface,
+  edge: EdgeDirection | undefined,
+): OverlayDrawerSnapPointsConfig {
+  if (
+    surface !== "drawer" ||
+    drawerProps?.snapPoints == null ||
+    drawerProps.snapPoints.length === 0 ||
+    !isVerticalEdge(edge ?? "bottom")
+  ) {
+    return EMPTY_DRAWER_SNAP_POINTS
+  }
+  return {
+    snapPoints: drawerProps.snapPoints,
+    snapPoint: drawerProps.snapPoint,
+    defaultSnapPoint: drawerProps.defaultSnapPoint,
+    onSnapPointChange: drawerProps.onSnapPointChange,
+    snapToSequentialPoints: drawerProps.snapToSequentialPoints,
+  }
+}
 
 export const SYSTHEME_SELECT_DEFAULT_MODAL: Readonly<
   Record<SysthemeSelectSurface, OverlayModalMode>

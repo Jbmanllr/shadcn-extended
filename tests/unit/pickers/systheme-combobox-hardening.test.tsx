@@ -28,6 +28,7 @@ type FieldModule = typeof import("@base-ui/react/field")
 type ResponsiveProviderModule =
   typeof import("@/components/ui/responsive-provider")
 type SelectionCommitModule = typeof import("@/components/ui/selection-commit")
+type SheetSurfaceModule = typeof import("@/components/ui/sheet-surface")
 type SysthemeComboboxModule = typeof import("@/components/ui/systheme-combobox")
 type SysthemeComboboxCoreModule =
   typeof import("@/components/ui/systheme-combobox-core")
@@ -36,6 +37,7 @@ let Combobox: ComboboxPrimitiveModule["Combobox"]
 let Field: FieldModule["Field"]
 let ResponsiveProvider: ResponsiveProviderModule["ResponsiveProvider"]
 let useSelectionCommitContext: SelectionCommitModule["useSelectionCommitContext"]
+let sheetSurface: SheetSurfaceModule["sheetSurface"]
 let SysthemeCombobox: SysthemeComboboxModule["SysthemeCombobox"]
 let SysthemeComboboxApply: SysthemeComboboxModule["SysthemeComboboxApply"]
 let SysthemeComboboxCancel: SysthemeComboboxModule["SysthemeComboboxCancel"]
@@ -139,22 +141,20 @@ beforeAll(async () => {
     }
   })
 
-  vi.doMock("@/components/ui/responsive-overlay", async (importOriginal) => {
+  vi.doMock("@/components/ui/drawer-surface", async (importOriginal) => {
     const actual =
-      await importOriginal<
-        typeof import("@/components/ui/responsive-overlay")
-      >()
+      await importOriginal<typeof import("@/components/ui/drawer-surface")>()
     return {
       ...actual,
-      ResponsiveDrawerContentShell(
-        props: ComponentProps<typeof actual.ResponsiveDrawerContentShell>,
+      DrawerSurfaceContent(
+        props: ComponentProps<typeof actual.DrawerSurfaceContent>,
       ) {
         if (comboboxHostCapture.inlineAdaptedDrawer) {
           return (
             <div data-test-inline-drawer="">{props.children as ReactNode}</div>
           )
         }
-        return actual.ResponsiveDrawerContentShell(props)
+        return actual.DrawerSurfaceContent(props)
       },
     }
   })
@@ -164,6 +164,7 @@ beforeAll(async () => {
     fieldMod,
     responsiveProviderMod,
     selectionCommitMod,
+    sheetSurfaceMod,
     comboboxMod,
     comboboxCoreMod,
   ] = await Promise.all([
@@ -171,6 +172,7 @@ beforeAll(async () => {
     import("@base-ui/react/field"),
     import("@/components/ui/responsive-provider"),
     import("@/components/ui/selection-commit"),
+    import("@/components/ui/sheet-surface"),
     import("@/components/ui/systheme-combobox"),
     import("@/components/ui/systheme-combobox-core"),
   ])
@@ -179,6 +181,7 @@ beforeAll(async () => {
   ;({ Field } = fieldMod)
   ;({ ResponsiveProvider } = responsiveProviderMod)
   ;({ useSelectionCommitContext } = selectionCommitMod)
+  ;({ sheetSurface } = sheetSurfaceMod)
   ;({
     SysthemeCombobox,
     SysthemeComboboxApply,
@@ -202,7 +205,7 @@ beforeAll(async () => {
 afterAll(() => {
   vi.doUnmock("@/components/ui/picker-form-field")
   vi.doUnmock("@base-ui/react/combobox")
-  vi.doUnmock("@/components/ui/responsive-overlay")
+  vi.doUnmock("@/components/ui/drawer-surface")
   vi.resetModules()
 })
 
@@ -470,6 +473,7 @@ describe("SysthemeCombobox hardening regressions", () => {
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeCombobox
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
           modal={false}
           commitMode="staged"
           open={true}
@@ -501,6 +505,7 @@ describe("SysthemeCombobox hardening regressions", () => {
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeCombobox
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
           modal={false}
           commitMode="staged"
           open={true}
