@@ -1,6 +1,4 @@
 import { memo, useRef, useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -24,7 +22,11 @@ import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { InputCapability } from "@/lib/input-capability-context"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe, runPortalAxe } from "../../setup/axe"
-import { nextFrames, waitMs } from "../../setup/browser-helpers"
+import {
+  nextFrames,
+  waitMs,
+  withHydratedRoot,
+} from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -54,28 +56,21 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
       </ResponsiveProvider>
     )
 
-    const desktopContainer = document.createElement("div")
-    desktopContainer.innerHTML = renderToString(desktopElement)
-    document.body.appendChild(desktopContainer)
-    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
-    await nextFrames(3)
+    await withHydratedRoot(desktopElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    // Ensure the pointer starts outside the top-left trigger before hovering so
-    // a prior file's final click near (0, 0) cannot suppress pointerenter.
-    await userEvent.hover(document.body, { position: { x: 400, y: 400 } })
-    await userEvent.hover(page.getByRole("button", { name: "Hydrate fine" }))
-    await expect.element(page.getByText("Hydrated fine body")).toBeVisible()
-    expect(
-      document
-        .querySelector('[data-slot="hover-card-content"]')
-        ?.getAttribute("data-surface"),
-    ).toBe("hover-card")
-
-    desktopRoot.unmount()
-    desktopContainer.remove()
+      // Ensure the pointer starts outside the top-left trigger before hovering so
+      // a prior file's final click near (0, 0) cannot suppress pointerenter.
+      await userEvent.hover(document.body, { position: { x: 400, y: 400 } })
+      await userEvent.hover(page.getByRole("button", { name: "Hydrate fine" }))
+      await expect.element(page.getByText("Hydrated fine body")).toBeVisible()
+      expect(
+        document
+          .querySelector('[data-slot="hover-card-content"]')
+          ?.getAttribute("data-surface"),
+      ).toBe("hover-card")
+    })
 
     // 2. Desktop coarse -> popover
     const coarseElement = (
@@ -90,22 +85,15 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
       </ResponsiveProvider>
     )
 
-    const coarseContainer = document.createElement("div")
-    coarseContainer.innerHTML = renderToString(coarseElement)
-    document.body.appendChild(coarseContainer)
-    const coarseRoot = hydrateRoot(coarseContainer, coarseElement)
-    await nextFrames(3)
+    await withHydratedRoot(coarseElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Hydrate coarse" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Coarse preview" }))
-      .toHaveAttribute("data-surface", "popover")
-
-    coarseRoot.unmount()
-    coarseContainer.remove()
+      await page.getByRole("button", { name: "Hydrate coarse" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Coarse preview" }))
+        .toHaveAttribute("data-surface", "popover")
+    })
 
     // 3. Mobile -> drawer
     await page.viewport(390, 844)
@@ -121,22 +109,15 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
       </ResponsiveProvider>
     )
 
-    const mobileContainer = document.createElement("div")
-    mobileContainer.innerHTML = renderToString(mobileElement)
-    document.body.appendChild(mobileContainer)
-    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
-    await nextFrames(3)
+    await withHydratedRoot(mobileElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Hydrate mobile" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Mobile preview" }))
-      .toHaveAttribute("data-surface", "drawer")
-
-    mobileRoot.unmount()
-    mobileContainer.remove()
+      await page.getByRole("button", { name: "Hydrate mobile" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Mobile preview" }))
+        .toHaveAttribute("data-surface", "drawer")
+    })
   })
 
   it("verifies 2-axis matrix: 600ms/300ms + safePolygon, dual-modality Popover, coarseSurface escalation, and Stage 1 Drawer lock", async () => {

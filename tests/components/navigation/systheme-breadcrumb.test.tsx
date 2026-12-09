@@ -6,7 +6,6 @@ import {
   type ComponentProps,
   type MouseEvent,
 } from "react"
-import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
@@ -38,6 +37,7 @@ import {
   emulateCoarseTouch,
   nextFrames,
   resetEmulation,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 interface RouterLinkProps extends ComponentProps<"a"> {
@@ -90,22 +90,15 @@ describe("SysthemeBreadcrumb", () => {
       </SysthemeBreadcrumb>
     )
 
-    const desktopContainer = document.createElement("div")
-    desktopContainer.innerHTML = renderToString(desktopElement)
-    document.body.appendChild(desktopContainer)
-    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
-    await nextFrames(3)
+    await withHydratedRoot(desktopElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Toggle breadcrumb menu" }).click()
-    await expect
-      .element(page.getByRole("menuitem", { name: "Workspace" }))
-      .toBeVisible()
-
-    desktopRoot.unmount()
-    desktopContainer.remove()
+      await page.getByRole("button", { name: "Toggle breadcrumb menu" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Workspace" }))
+        .toBeVisible()
+    })
 
     // Mobile ssrBreakpoint="base" (collapsed to base: 2, drawer Surface)
     await page.viewport(390, 844)
@@ -119,22 +112,15 @@ describe("SysthemeBreadcrumb", () => {
       </ResponsiveProvider>
     )
 
-    const mobileContainer = document.createElement("div")
-    mobileContainer.innerHTML = renderToString(mobileElement)
-    document.body.appendChild(mobileContainer)
-    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
-    await nextFrames(3)
+    await withHydratedRoot(mobileElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Toggle breadcrumb menu" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Navigate to" }))
-      .toHaveAttribute("data-surface", "drawer")
-
-    mobileRoot.unmount()
-    mobileContainer.remove()
+      await page.getByRole("button", { name: "Toggle breadcrumb menu" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Navigate to" }))
+        .toHaveAttribute("data-surface", "drawer")
+    })
   })
 
   it("adapts ellipsis and inline menus across dropdown, Drawer, and Sheet with router Link render parity, closeAll, zero warnings, finalFocus, and zero axe violations", async () => {

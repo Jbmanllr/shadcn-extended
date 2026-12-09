@@ -501,25 +501,29 @@ describe("TimePicker Node SSR & contract", () => {
 
   it("survives malformed locale='fr_FR' on SSR, forwards form to non-overlay inputs, adds ADR-0014 blur-discard attributes on Now/Preset, and narrows TimePickerProps API", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const html = renderToString(
-      <TimePicker
-        form="schedule-form"
-        name="meetingTime"
-        locale="fr_FR"
-        defaultValue="09:00"
-      >
-        <TimePickerInput />
-        <TimePickerPanel>
-          <TimePickerColumns />
-          <TimePickerList />
-          <TimePickerPresets>
-            <TimePickerPreset value="10:00">10:00</TimePickerPreset>
-          </TimePickerPresets>
-          <TimePickerNow />
-        </TimePickerPanel>
-      </TimePicker>,
-    )
-    warnSpy.mockRestore()
+    let html: string
+    try {
+      html = renderToString(
+        <TimePicker
+          form="schedule-form"
+          name="meetingTime"
+          locale="fr_FR"
+          defaultValue="09:00"
+        >
+          <TimePickerInput />
+          <TimePickerPanel>
+            <TimePickerColumns />
+            <TimePickerList />
+            <TimePickerPresets>
+              <TimePickerPreset value="10:00">10:00</TimePickerPreset>
+            </TimePickerPresets>
+            <TimePickerNow />
+          </TimePickerPanel>
+        </TimePicker>,
+      )
+    } finally {
+      warnSpy.mockRestore()
+    }
 
     // Non-overlay TimePickerInput forwards root form without name
     expect(html).toContain('form="schedule-form"')
@@ -903,17 +907,23 @@ describe("TimePicker Node SSR & contract", () => {
     // Shallow record stabilization must not rely on JSON.stringify / JSON.parse
     const stringifySpy = vi.spyOn(JSON, "stringify")
     const parseSpy = vi.spyOn(JSON, "parse")
-    renderToString(
-      <TimePicker defaultValue="09:00" labels={{ now: "Current", apply: "OK" }}>
-        <TimePickerPanel>
-          <TimePickerNow />
-        </TimePickerPanel>
-      </TimePicker>,
-    )
-    expect(stringifySpy).not.toHaveBeenCalled()
-    expect(parseSpy).not.toHaveBeenCalled()
-    stringifySpy.mockRestore()
-    parseSpy.mockRestore()
+    try {
+      renderToString(
+        <TimePicker
+          defaultValue="09:00"
+          labels={{ now: "Current", apply: "OK" }}
+        >
+          <TimePickerPanel>
+            <TimePickerNow />
+          </TimePickerPanel>
+        </TimePicker>,
+      )
+      expect(stringifySpy).not.toHaveBeenCalled()
+      expect(parseSpy).not.toHaveBeenCalled()
+    } finally {
+      stringifySpy.mockRestore()
+      parseSpy.mockRestore()
+    }
   })
 
   it("preserves Base UI function-form className on TimePickerContent without cn() silent drop", async () => {

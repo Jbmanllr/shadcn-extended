@@ -52,10 +52,9 @@ afterEach(async () => {
 
 describe("TimePickersPlayground workbench (#246)", () => {
   it("keeps CLS <= 0.001 and zero section shift when canceling a staged SysthemeTimeRangePicker edit", async () => {
-    await page.viewport(1280, 900)
-    await emulateFineDesktop()
+    await emulateFineDesktop(1280, 900)
 
-    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
 
     // Switch to SysthemeTimeRangePicker + Staged + Allow overnight (+1d)
     const familyGroup = page.getByRole("group", {
@@ -166,10 +165,9 @@ describe("TimePickersPlayground workbench (#246)", () => {
   })
 
   it("wraps 4-column second + 12h Popover header cleanly without excess right whitespace and formats presets by Hour Cycle", async () => {
-    await page.viewport(1280, 900)
-    await emulateFineDesktop()
+    await emulateFineDesktop(1280, 900)
 
-    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
 
     // Switch granularity to "second" (Hour Cycle defaults to 12h)
     const granularityGroup = page.getByRole("group", {
@@ -228,12 +226,23 @@ describe("TimePickersPlayground workbench (#246)", () => {
 
   it("has 0 px horizontal overflow in RTL across desktop and compact mobile viewports", async () => {
     document.documentElement.dir = "rtl"
-    await page.viewport(1024, 900)
-    await emulateFineDesktop()
+    await emulateFineDesktop(1024, 900)
 
-    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await expect
+      .element(page.getByTestId("time-pickers-playground-root"))
+      .toBeVisible()
+    await expect
+      .element(
+        page.getByRole("heading", {
+          level: 1,
+          name: /Time Pickers/i,
+        }),
+      )
+      .toBeVisible()
     await nextFrames(3)
 
+    expect(window.innerWidth).toBe(1024)
     const desktopOverflow =
       document.documentElement.scrollWidth -
       document.documentElement.clientWidth
@@ -242,6 +251,10 @@ describe("TimePickersPlayground workbench (#246)", () => {
     await page.viewport(375, 812)
     await nextFrames(3)
 
+    await expect
+      .element(page.getByTestId("time-pickers-playground-root"))
+      .toBeVisible()
+    expect(window.innerWidth).toBe(375)
     const mobileOverflow =
       document.documentElement.scrollWidth -
       document.documentElement.clientWidth
@@ -249,10 +262,9 @@ describe("TimePickersPlayground workbench (#246)", () => {
   })
 
   it("sizes DateTimeDstInspector Earlier/Later buttons >= 44 px on coarse pointers and adapted Surfaces with semantic active contrast in Light and Dark themes", async () => {
-    await page.viewport(375, 812)
     await emulateCoarseTouch(375, 812)
 
-    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
     await nextFrames(3)
 
     const inspector = document.querySelector<HTMLElement>(
@@ -277,14 +289,21 @@ describe("TimePickersPlayground workbench (#246)", () => {
     expect(laterRect.height).toBeGreaterThanOrEqual(44)
     expect(laterRect.width).toBeGreaterThanOrEqual(44)
 
-    // Semantic aria-pressed state + Light-mode contrast distinction
+    // Semantic aria-pressed state + WCAG AA Light-mode contrast check
     expect(earlierBtn.getAttribute("aria-pressed")).toBe("true")
     expect(laterBtn.getAttribute("aria-pressed")).toBe("false")
     const lightActiveBg = getComputedStyle(earlierBtn).backgroundColor
     const lightInactiveBg = getComputedStyle(laterBtn).backgroundColor
     expect(lightActiveBg).not.toBe(lightInactiveBg)
+    const lightContrast = await runAxe(inspector, {
+      runOnly: { type: "rule", values: ["color-contrast"] },
+    })
+    expect(lightContrast.violations).toEqual([])
+    expect(lightContrast.passes.some((p) => p.id === "color-contrast")).toBe(
+      true,
+    )
 
-    // Toggle to Later in Dark mode and verify high-contrast active background
+    // Toggle to Later in Dark mode and verify WCAG AA active/inactive contrast
     document.documentElement.classList.add("dark")
     await userEvent.click(laterBtn)
     await nextFrames(2)
@@ -294,6 +313,13 @@ describe("TimePickersPlayground workbench (#246)", () => {
     const darkActiveBg = getComputedStyle(laterBtn).backgroundColor
     const darkInactiveBg = getComputedStyle(earlierBtn).backgroundColor
     expect(darkActiveBg).not.toBe(darkInactiveBg)
+    const darkContrast = await runAxe(inspector, {
+      runOnly: { type: "rule", values: ["color-contrast"] },
+    })
+    expect(darkContrast.violations).toEqual([])
+    expect(darkContrast.passes.some((p) => p.id === "color-contrast")).toBe(
+      true,
+    )
 
     // Sheet Surface (640px, fine pointer) also keeps >= 44 px height on adapted Surface
     document.documentElement.classList.remove("dark")
@@ -319,10 +345,9 @@ describe("TimePickersPlayground workbench (#246)", () => {
   })
 
   it("uses typographic → arrows instead of ASCII -> across workbench descriptions", async () => {
-    await page.viewport(1280, 900)
-    await emulateFineDesktop()
+    await emulateFineDesktop(1280, 900)
 
-    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
     await nextFrames(2)
 
     const root = document.querySelector<HTMLElement>(
@@ -348,10 +373,9 @@ describe("TimePickersPlayground workbench (#246)", () => {
   })
 
   it("exposes hourStep, isTimeDisabled, and disabledBehavior='focusable' controls in the Time workbench", async () => {
-    await page.viewport(1280, 900)
-    await emulateFineDesktop()
+    await emulateFineDesktop(1280, 900)
 
-    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
 
     await userEvent.click(
       page
@@ -408,10 +432,9 @@ describe("TimePickersPlayground workbench (#246)", () => {
   })
 
   it("verifies minDurationSeconds/maxDurationSeconds 2-click restart and Sticky Duration overnight +1d rollover", async () => {
-    await page.viewport(1280, 900)
-    await emulateFineDesktop()
+    await emulateFineDesktop(1280, 900)
 
-    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
 
     // Switch to TimeRangePicker (mounts inline 2-click TimeRangePickerSlots panel)
     await userEvent.click(
@@ -494,10 +517,9 @@ describe("TimePickersPlayground workbench (#246)", () => {
   })
 
   it("exposes dismissPolicy='prevent' and dismissPolicy='commit' for staged edits", async () => {
-    await page.viewport(1280, 900)
-    await emulateFineDesktop()
+    await emulateFineDesktop(1280, 900)
 
-    render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
 
     await userEvent.click(
       page
@@ -562,14 +584,13 @@ describe("TimePickersPlayground workbench (#246)", () => {
   })
 
   it("exposes formValueFormat='iso-offset', defaultTime, and Base UI Field.Root form integration with zero axe violations and zero console warnings", async () => {
-    await page.viewport(1280, 900)
-    await emulateFineDesktop()
+    await emulateFineDesktop(1280, 900)
 
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
     try {
-      render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+      await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
       await nextFrames(2)
 
       // 1. Time workbench Base UI Field.Root mode submits committed value

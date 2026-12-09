@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -38,6 +36,7 @@ import {
   emulateCoarseTouch,
   nextFrames,
   resetEmulation,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 afterEach(async () => {
@@ -151,28 +150,23 @@ describe("SysthemeCommand", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    const element = <EmbeddedCommandHarness />
-    const container = document.createElement("div")
-    container.innerHTML = renderToString(element)
-    document.body.appendChild(container)
+    await withHydratedRoot(
+      <EmbeddedCommandHarness />,
+      async () => {
+        expect(errorSpy).not.toHaveBeenCalled()
+        expect(warnSpy).not.toHaveBeenCalled()
 
-    const root = hydrateRoot(container, element)
-    await nextFrames(4)
+        const input = page.getByTestId("command-input")
+        await userEvent.click(input)
+        await userEvent.type(input, "cafe")
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    const input = page.getByTestId("command-input")
-    await userEvent.click(input)
-    await userEvent.type(input, "cafe")
-
-    await expect.element(page.getByTestId("item-cafe")).toBeVisible()
-    await expect
-      .element(page.getByTestId("group-settings"))
-      .toHaveAttribute("hidden", "")
-
-    root.unmount()
-    container.remove()
+        await expect.element(page.getByTestId("item-cafe")).toBeVisible()
+        await expect
+          .element(page.getByTestId("group-settings"))
+          .toHaveAttribute("hidden", "")
+      },
+      { settleFrames: 4 },
+    )
   })
 
   it("filters via accent-/punctuation-insensitive Intl.Collator + keywords, hides empty groups via hidden, renders Empty/Loading outside listbox, and passes axe-core with zero violations", async () => {

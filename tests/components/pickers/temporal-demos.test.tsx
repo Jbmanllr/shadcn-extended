@@ -1,6 +1,23 @@
+import { Profiler, useState } from "react"
 import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
+
+import {
+  DateTimePicker,
+  DateTimePickerPanel,
+  DateTimePickerTimeSlots,
+  DateTimePickerTrigger,
+  DateTimePickerValue,
+} from "@/components/ui/date-time-picker"
+import {
+  TimePicker,
+  TimePickerPanel,
+  TimePickerSlots,
+  TimePickerTrigger,
+  TimePickerValue,
+} from "@/components/ui/time-picker"
+import type { TimeValue } from "@systheme/time/format"
 
 import { SysthemeDatePickerDemo } from "../../../registry/shadcn/examples/pickers/systheme-date-picker-demo"
 import { SysthemeDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/systheme-date-range-picker-demo"
@@ -29,37 +46,6 @@ async function waitForPopup(selector: string): Promise<HTMLElement> {
     .toBe(true)
   await nextFrames(2)
   return found!
-}
-
-interface ReactFiberLike {
-  readonly type?: unknown
-  readonly return?: ReactFiberLike | null
-  readonly alternate?: ReactFiberLike | null
-}
-
-function findAncestorComponentFiber(
-  element: Element,
-  componentName: string,
-): ReactFiberLike | null {
-  const fiberKey = Object.keys(element).find((key) =>
-    key.startsWith("__reactFiber$"),
-  )
-  let fiber =
-    fiberKey !== undefined
-      ? ((element as unknown as Record<string, unknown>)[
-          fiberKey
-        ] as ReactFiberLike | null)
-      : null
-  while (fiber !== null && fiber !== undefined) {
-    if (
-      typeof fiber.type === "function" &&
-      (fiber.type as { name?: string }).name === componentName
-    ) {
-      return fiber
-    }
-    fiber = fiber.return ?? null
-  }
-  return null
 }
 
 afterEach(async () => {
@@ -186,9 +172,10 @@ describe("Temporal showcase demos", () => {
         inactiveStyle.backgroundColor,
       )
       expect(activeStyle.color).not.toBe(inactiveStyle.color)
+      expect((await runAxe(document.body)).violations).toEqual([])
     }
 
-    expect((await runAxe(document.body)).violations).toEqual([])
+    document.documentElement.classList.remove("dark")
     await userEvent.keyboard("{Escape}")
     await contrastView.unmount()
   })
@@ -196,52 +183,207 @@ describe("Temporal showcase demos", () => {
   it("isolates sibling pickers inside TimePickerDemo and DateTimePickerDemo from re-renders", async () => {
     await emulateFineDesktop(1280, 800)
 
+    // 1. Dedicated React <Profiler> sibling-isolation harness for TimePicker
+    let siblingTimeCommits = 0
+    let activeTimeCommits = 0
+
+    function SiblingTimeSection() {
+      const [popoverTime, setPopoverTime] = useState<TimeValue>("09:30")
+      return (
+        <TimePicker
+          value={popoverTime}
+          onValueChange={setPopoverTime}
+          locale="en-US"
+          hourCycle={12}
+          minuteStep={5}
+        >
+          <TimePickerTrigger>
+            <TimePickerValue placeholder="Pick a time" />
+          </TimePickerTrigger>
+        </TimePicker>
+      )
+    }
+
+    function ActiveTimeSlotsSection() {
+      const [slotTime, setSlotTime] = useState<TimeValue>("09:00")
+      return (
+        <TimePicker
+          value={slotTime}
+          onValueChange={setSlotTime}
+          min="09:00"
+          max="14:30"
+          minuteStep={30}
+        >
+          <TimePickerPanel>
+            <TimePickerSlots aria-label="Isolated time slots" />
+          </TimePickerPanel>
+          <span data-testid="isolated-time-selected">
+            Selected: {slotTime ?? "empty"}
+          </span>
+        </TimePicker>
+      )
+    }
+
+    const timeHarness = await render(
+      <main className="p-6">
+        <Profiler
+          id="sibling-time-picker"
+          onRender={() => {
+            siblingTimeCommits += 1
+          }}
+        >
+          <SiblingTimeSection />
+        </Profiler>
+        <Profiler
+          id="active-time-picker"
+          onRender={() => {
+            activeTimeCommits += 1
+          }}
+        >
+          <ActiveTimeSlotsSection />
+        </Profiler>
+      </main>,
+    )
+
+    const timeSiblingBefore = siblingTimeCommits
+    const timeActiveBefore = activeTimeCommits
+    expect(timeSiblingBefore).toBe(1)
+
+    await userEvent.click(page.getByRole("button", { name: "10:30" }).first())
+    await nextFrames(2)
+
+    expect(
+      document.querySelector('[data-testid="isolated-time-selected"]')
+        ?.textContent,
+    ).toBe("Selected: 10:30")
+    expect(activeTimeCommits).toBeGreaterThan(timeActiveBefore)
+    expect(siblingTimeCommits).toBe(timeSiblingBefore)
+    await timeHarness.unmount()
+
+    // Verify TimePickerDemo updates inline slot selection without disturbing sibling popover trigger
     const timeView = await render(
       <main className="p-6">
         <TimePickerDemo />
       </main>,
     )
-
     const siblingTimeTrigger = document.querySelector<HTMLElement>(
       '[data-time-picker-part="trigger"]',
     )!
-    const siblingTimeFiber = findAncestorComponentFiber(
-      siblingTimeTrigger,
-      "TimePicker",
-    )
-    expect(siblingTimeFiber).not.toBeNull()
-    expect(siblingTimeFiber?.alternate).toBeNull()
-
-    const slotButton = page.getByRole("button", { name: "10:30" }).first()
-    await userEvent.click(slotButton)
+    const siblingTimeLabelBefore = siblingTimeTrigger.textContent
+    await userEvent.click(page.getByRole("button", { name: "10:30" }).first())
     await nextFrames(2)
-
-    // Zero sibling re-renders: React never allocated a work-in-progress alternate on the sibling TimePicker
-    expect(siblingTimeFiber?.alternate === null).toBe(true)
+    expect(document.body.textContent).toContain("Selected: 10:30")
+    expect(
+      document.querySelector<HTMLElement>('[data-time-picker-part="trigger"]'),
+    ).toBe(siblingTimeTrigger)
+    expect(siblingTimeTrigger.textContent).toBe(siblingTimeLabelBefore)
     await timeView.unmount()
 
+    // 2. Dedicated React <Profiler> sibling-isolation harness for DateTimePicker
+    let siblingDtCommits = 0
+    let activeDtCommits = 0
+    const initialSiblingInstant = new Date("2026-06-15T14:30:00.000Z")
+    const initialActiveInstant = new Date("2026-06-16T13:00:00.000Z")
+
+    function SiblingDateTimeSection() {
+      const [value, setValue] = useState<Date | undefined>(
+        initialSiblingInstant,
+      )
+      return (
+        <DateTimePicker
+          value={value}
+          onValueChange={setValue}
+          timeZone="America/New_York"
+          locale="en-US"
+          hourCycle={12}
+        >
+          <DateTimePickerTrigger>
+            <DateTimePickerValue placeholder="Pick date & time" />
+          </DateTimePickerTrigger>
+        </DateTimePicker>
+      )
+    }
+
+    function ActiveDateTimeSection() {
+      const [value, setValue] = useState<Date | undefined>(initialActiveInstant)
+      return (
+        <DateTimePicker
+          value={value}
+          onValueChange={setValue}
+          timeZone="America/New_York"
+          locale="en-US"
+          hourCycle={24}
+          minTime="09:00"
+          maxTime="12:30"
+          minuteStep={30}
+        >
+          <DateTimePickerPanel>
+            <DateTimePickerTimeSlots aria-label="Isolated date-time slots" />
+          </DateTimePickerPanel>
+          <span data-testid="isolated-dt-selected">
+            {value ? value.toISOString() : "empty"}
+          </span>
+        </DateTimePicker>
+      )
+    }
+
+    const dtHarness = await render(
+      <main className="p-6">
+        <Profiler
+          id="sibling-datetime-picker"
+          onRender={() => {
+            siblingDtCommits += 1
+          }}
+        >
+          <SiblingDateTimeSection />
+        </Profiler>
+        <Profiler
+          id="active-datetime-picker"
+          onRender={() => {
+            activeDtCommits += 1
+          }}
+        >
+          <ActiveDateTimeSection />
+        </Profiler>
+      </main>,
+    )
+
+    const dtSiblingBefore = siblingDtCommits
+    const dtActiveBefore = activeDtCommits
+    expect(dtSiblingBefore).toBe(1)
+
+    await userEvent.click(page.getByRole("button", { name: "10:00" }).first())
+    await nextFrames(2)
+
+    expect(
+      document.querySelector('[data-testid="isolated-dt-selected"]')
+        ?.textContent,
+    ).toBe("2026-06-16T14:00:00.000Z")
+    expect(activeDtCommits).toBeGreaterThan(dtActiveBefore)
+    expect(siblingDtCommits).toBe(dtSiblingBefore)
+    await dtHarness.unmount()
+
+    // Verify DateTimePickerDemo updates inline slot selection without disturbing sibling popover trigger
     const dtView = await render(
       <main className="p-6">
         <DateTimePickerDemo />
       </main>,
     )
-
     const siblingDtTrigger = document.querySelector<HTMLElement>(
       '[data-date-time-picker-part="trigger"]',
     )!
-    const siblingDtFiber = findAncestorComponentFiber(
-      siblingDtTrigger,
-      "DateTimePicker",
-    )
-    expect(siblingDtFiber).not.toBeNull()
-    expect(siblingDtFiber?.alternate === null).toBe(true)
-
-    const inlineSlotButton = page.getByRole("button", { name: "10:00" }).first()
-    await userEvent.click(inlineSlotButton)
+    const siblingDtLabelBefore = siblingDtTrigger.textContent
+    await userEvent.click(page.getByRole("button", { name: "10:00" }).first())
     await nextFrames(2)
-
-    // Zero sibling re-renders on the sibling DateTimePicker
-    expect(siblingDtFiber?.alternate === null).toBe(true)
+    expect(document.body.textContent).toContain(
+      "Inline UTC: 2026-06-16T14:00:00.000Z",
+    )
+    expect(
+      document.querySelector<HTMLElement>(
+        '[data-date-time-picker-part="trigger"]',
+      ),
+    ).toBe(siblingDtTrigger)
+    expect(siblingDtTrigger.textContent).toBe(siblingDtLabelBefore)
     await dtView.unmount()
   })
 

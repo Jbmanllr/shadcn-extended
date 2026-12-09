@@ -1,6 +1,4 @@
 import { useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -28,6 +26,7 @@ import { runAxe } from "../../setup/axe"
 import {
   dispatchVerticalSwipeDismiss,
   nextFrames,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 const THREE_WAY = {
@@ -933,25 +932,22 @@ describe("SysthemeNavigationMenu in Chromium", () => {
       </ResponsiveProvider>
     )
 
-    const container = document.createElement("div")
-    document.body.appendChild(container)
-    container.innerHTML = renderToString(ssrTree)
-    const root = hydrateRoot(container, ssrTree)
-    await nextFrames(4)
+    await withHydratedRoot(
+      ssrTree,
+      async ({ container }) => {
+        expect(errorSpy).not.toHaveBeenCalled()
+        expect(warnSpy).not.toHaveBeenCalled()
+        expect(
+          container
+            .querySelector('[data-slot="navigation-menu"]')
+            ?.getAttribute("aria-label"),
+        ).toBeNull()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-    expect(
-      container
-        .querySelector('[data-slot="navigation-menu"]')
-        ?.getAttribute("aria-label"),
-    ).toBeNull()
-
-    const nativeAxe = await runAxe(document.body)
-    expect(nativeAxe.violations).toEqual([])
-
-    root.unmount()
-    container.remove()
+        const nativeAxe = await runAxe(document.body)
+        expect(nativeAxe.violations).toEqual([])
+      },
+      { settleFrames: 4 },
+    )
 
     // Custom roleless render={<div />} without aria-label must NOT stamp aria-label="Navigation" (zero aria-prohibited-attr)
     const customDivView = await render(
