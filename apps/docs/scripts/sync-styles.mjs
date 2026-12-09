@@ -1,10 +1,13 @@
 import crypto from "node:crypto"
 import fs from "node:fs"
+import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import prettier from "prettier"
 import { transformIcons, transformMenu, transformStyle } from "shadcn/utils"
+
+const requireFromScript = createRequire(import.meta.url)
 
 export const DOCS_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -26,9 +29,52 @@ const CN_CLASS_TOKEN_RE = /\bcn-[a-z0-9-]+\b/g
 const CN_SELECTOR_TOKEN_RE = /\.cn-[a-z0-9-]+/g
 const CLOSE_RIGHT_CLASS_RE = /\bright-([0-9]+(?:\.[0-9]+)?|px)\b/g
 const TRANSLUCENT_TOKEN_RE = /\bcn-menu-translucent(?:-[a-z0-9-]+)?\b/g
+const EXACT_SEMVER_RE = /^\d+\.\d+\.\d+(?:[-+].+)?$/
+const CONDITIONAL_AT_RULE_RE = /^@(?:media|supports|container)\b/i
 
 export function sha256(content) {
-  return crypto.createHash("sha256").update(content, "utf8").digest("hex")
+  return crypto
+    .createHash("sha256")
+    .update(content.replaceAll("\r\n", "\n"), "utf8")
+    .digest("hex")
+}
+
+function readPackageVersionAt(pkgPath) {
+  if (!fs.existsSync(pkgPath)) {
+    return undefined
+  }
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"))
+  return typeof pkg.version === "string" && pkg.version.length > 0
+    ? pkg.version
+    : undefined
+}
+
+function resolveRuntimeShadcnVersion() {
+  let dir = path.dirname(requireFromScript.resolve("shadcn/utils"))
+  while (true) {
+    const candidate = path.join(dir, "package.json")
+    if (fs.existsSync(candidate)) {
+      const pkg = JSON.parse(fs.readFileSync(candidate, "utf8"))
+      if (pkg.name === "shadcn" && typeof pkg.version === "string") {
+        return pkg.version
+      }
+    }
+    const parent = path.dirname(dir)
+    if (parent === dir) {
+      return undefined
+    }
+    dir = parent
+  }
+}
+
+function resolveInstalledShadcnVersion(rootDir) {
+  const localVersion = readPackageVersionAt(
+    path.join(rootDir, "node_modules", "shadcn", "package.json"),
+  )
+  if (localVersion !== undefined) {
+    return localVersion
+  }
+  return resolveRuntimeShadcnVersion()
 }
 
 export function getPinnedShadcnVersion(rootDir = ROOT_DIR) {
@@ -39,11 +85,27 @@ export function getPinnedShadcnVersion(rootDir = ROOT_DIR) {
   if (typeof raw !== "string" || raw.trim().length === 0) {
     throw new Error(`Missing pinned "shadcn" dependency in ${pkgPath}`)
   }
-  const normalized = raw.trim().replace(/^[~^=]+/, "")
-  if (!/^\d+\.\d+\.\d+(?:[-+].+)?$/.test(normalized)) {
-    throw new Error(`Invalid pinned "shadcn" version "${raw}" in ${pkgPath}`)
+  const exactVersion = raw.trim()
+  if (!EXACT_SEMVER_RE.test(exactVersion)) {
+    throw new Error(
+      `Invalid pinned "shadcn" version "${raw}" in ${pkgPath}: expected an exact semver version without range operators.`,
+    )
   }
-  return normalized
+  const installedVersion = resolveInstalledShadcnVersion(rootDir)
+  if (installedVersion !== exactVersion) {
+    throw new Error(
+      `Pinned "shadcn" version (${exactVersion}) in ${pkgPath} does not match installed "shadcn" package version (${installedVersion ?? "unknown"}).`,
+    )
+  }
+  if (path.resolve(rootDir) === path.resolve(ROOT_DIR)) {
+    const runtimeVersion = resolveRuntimeShadcnVersion()
+    if (runtimeVersion !== exactVersion) {
+      throw new Error(
+        `Pinned "shadcn" version (${exactVersion}) in ${pkgPath} does not match docs transformer "shadcn" version (${runtimeVersion ?? "unknown"}).`,
+      )
+    }
+  }
+  return exactVersion
 }
 
 export function getStockUiFilenames(rootDir = ROOT_DIR) {
@@ -209,6 +271,51 @@ function parseTopLevelRules(styleBody) {
   return rules
 }
 
+function splitTopLevelSelectorList(selectorList) {
+  const parts = []
+  let parenDepth = 0
+  let bracketDepth = 0
+  let inSingle = false
+  let inDouble = false
+  let start = 0
+
+  for (let i = 0; i < selectorList.length; i += 1) {
+    const ch = selectorList[i]
+    if (ch === "'" && !inDouble && selectorList[i - 1] !== "\\") {
+      inSingle = !inSingle
+      continue
+    }
+    if (ch === '"' && !inSingle && selectorList[i - 1] !== "\\") {
+      inDouble = !inDouble
+      continue
+    }
+    if (inSingle || inDouble) {
+      continue
+    }
+    if (ch === "(") {
+      parenDepth += 1
+    } else if (ch === ")" && parenDepth > 0) {
+      parenDepth -= 1
+    } else if (ch === "[") {
+      bracketDepth += 1
+    } else if (ch === "]" && bracketDepth > 0) {
+      bracketDepth -= 1
+    } else if (ch === "," && parenDepth === 0 && bracketDepth === 0) {
+      const part = selectorList.slice(start, i).trim()
+      if (part.length > 0) {
+        parts.push(part)
+      }
+      start = i + 1
+    }
+  }
+
+  const tail = selectorList.slice(start).trim()
+  if (tail.length > 0) {
+    parts.push(tail)
+  }
+  return parts
+}
+
 function shouldKeepRule(selector, usedCnClasses) {
   if (!selector) {
     return false
@@ -236,6 +343,48 @@ function transformRuleBody(selector, blockBody) {
   return nextBody
 }
 
+function pruneStyleRules(styleBody, usedCnClasses, indent = "    ") {
+  const rules = parseTopLevelRules(styleBody)
+  const keptBlocks = []
+
+  for (const { selector, blockBody } of rules) {
+    if (!selector) {
+      continue
+    }
+    if (CONDITIONAL_AT_RULE_RE.test(selector)) {
+      const nestedBlocks = pruneStyleRules(
+        blockBody,
+        usedCnClasses,
+        `${indent}  `,
+      )
+      if (nestedBlocks.length > 0) {
+        keptBlocks.push(
+          `${indent}${selector} {\n${nestedBlocks.join("\n\n")}\n${indent}}`,
+        )
+      }
+      continue
+    }
+
+    const keptSelectors = splitTopLevelSelectorList(selector).filter((part) =>
+      shouldKeepRule(part, usedCnClasses),
+    )
+    if (keptSelectors.length === 0) {
+      continue
+    }
+
+    const joinedSelector = keptSelectors.join(", ")
+    const transformedBody = transformRuleBody(joinedSelector, blockBody)
+    if (!transformedBody) {
+      continue
+    }
+    keptBlocks.push(
+      `${indent}${joinedSelector} {\n${indent}  ${transformedBody}\n${indent}}`,
+    )
+  }
+
+  return keptBlocks
+}
+
 export function transformUpstreamStyleCss(
   rawCss,
   { styleName, usedCnClasses },
@@ -244,19 +393,7 @@ export function transformUpstreamStyleCss(
     throw new Error(`Unsupported style "${styleName}"`)
   }
   const body = extractStyleBody(rawCss, styleName)
-  const rules = parseTopLevelRules(body)
-  const keptBlocks = []
-
-  for (const { selector, blockBody } of rules) {
-    if (!shouldKeepRule(selector, usedCnClasses)) {
-      continue
-    }
-    const transformedBody = transformRuleBody(selector, blockBody)
-    if (!transformedBody) {
-      continue
-    }
-    keptBlocks.push(`    ${selector} {\n      ${transformedBody}\n    }`)
-  }
+  const keptBlocks = pruneStyleRules(body, usedCnClasses, "    ")
 
   return [
     '@reference "./theme.css";',
@@ -294,8 +431,6 @@ export async function syncStyles(options = {}) {
 
   const styledUiDir = path.join(docsDir, "src", "styled-ui")
   const stylesDir = path.join(docsDir, "src", "styles")
-  fs.mkdirSync(styledUiDir, { recursive: true })
-  fs.mkdirSync(stylesDir, { recursive: true })
 
   const tsxOutputs = new Map()
   const fetchedPrimitives = await Promise.all(
@@ -337,6 +472,30 @@ export async function syncStyles(options = {}) {
     )
     cssOutputs.set(styleName, formatted)
   }
+
+  const invariantErrors = []
+  for (const fileName of primitives) {
+    validateSyncedTsxInvariants(
+      fileName,
+      tsxOutputs.get(fileName) ?? "",
+      invariantErrors,
+    )
+  }
+  for (const styleName of SUPPORTED_STYLES) {
+    validateSyncedCssInvariants(
+      styleName,
+      cssOutputs.get(styleName) ?? "",
+      invariantErrors,
+    )
+  }
+  if (invariantErrors.length > 0) {
+    throw new Error(
+      `Synced style invariant check failed; refusing to modify tracked mirror files:\n${invariantErrors.map((err) => `- ${err}`).join("\n")}`,
+    )
+  }
+
+  fs.mkdirSync(styledUiDir, { recursive: true })
+  fs.mkdirSync(stylesDir, { recursive: true })
 
   const existingStyledFiles = fs
     .readdirSync(styledUiDir)

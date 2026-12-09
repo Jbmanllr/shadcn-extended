@@ -6,6 +6,7 @@ import {
   getFamilySummary,
   UNIFIED_COUNTS,
 } from "../../src/families/unified-catalog"
+import { formatRegistryAddCommand } from "../../src/lib/cli-command"
 import { resolveSiteConfigFromEnv } from "../../src/lib/site-config-core.mjs"
 import {
   assertDocsLayoutGeometry,
@@ -243,7 +244,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => page.locator("[data-component-card]").count())
         .toBe(UNIFIED_COUNTS.total)
 
-      // ⌘K opens site search with zero shortcut leak
+      // ⌘K opens site search with zero shortcut leak (tests both catalog quick-match and /api/search.json prose index)
       const shortcutKey = await getModShortcutKey(page)
       await page.keyboard.press(shortcutKey)
       const searchDialog = page.locator("[data-site-search-dialog]")
@@ -254,36 +255,92 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "")
         .toContain("Systheme Dialog")
+
+      // Query prose unique to @systheme/time/dst (not in 93-item component/family catalog) to verify /api/search.json
+      await searchInput.fill("TimeClip")
+      await expect
+        .poll(async () => (await searchDialog.textContent()) ?? "", {
+          timeout: 15_000,
+        })
+        .toContain("@systheme/time/dst")
+      await expect
+        .poll(async () => (await searchDialog.textContent()) ?? "")
+        .toContain("Documentation")
       await page.keyboard.press("Escape")
       await searchDialog.waitFor({ state: "hidden" })
 
-      // Live 5-style swap with CLS = 0 across all 93 items
-      const cls = await measureClsDuringAction(page, async () => {
-        for (const styleName of [
-          "vega",
-          "maia",
-          "lyra",
-          "mira",
-          "nova",
-        ] as const) {
-          await page.locator(`[data-style-option="${styleName}"]`).click()
-          await expect
-            .poll(async () =>
-              page.evaluate(() =>
-                document.documentElement.getAttribute("data-style"),
-              ),
-            )
-            .toBe(styleName)
-        }
-      })
+      // Live 5-style swap with CLS = 0 (counting click-driven input shifts + card rect stability) across all 93 items
+      const readSampleCardRects = () =>
+        page.evaluate(() =>
+          ["systheme-dialog", "badge", "navbar"].map((slug) => {
+            const rect = document
+              .querySelector<HTMLElement>(`[data-component-card="${slug}"]`)
+              ?.getBoundingClientRect()
+            return rect
+              ? {
+                  slug,
+                  x: Math.round(rect.x),
+                  y: Math.round(rect.y),
+                  width: Math.round(rect.width),
+                  height: Math.round(rect.height),
+                }
+              : null
+          }),
+        )
+      const baselineCardRects = await readSampleCardRects()
+      const cls = await measureClsDuringAction(
+        page,
+        async () => {
+          for (const styleName of [
+            "vega",
+            "maia",
+            "lyra",
+            "mira",
+            "nova",
+          ] as const) {
+            await page.locator(`[data-style-option="${styleName}"]`).click()
+            await expect
+              .poll(async () =>
+                page.evaluate((target) => {
+                  const activeStyle =
+                    document.documentElement.getAttribute("data-style")
+                  if (activeStyle !== target) {
+                    return false
+                  }
+                  if (target === "nova") {
+                    return true
+                  }
+                  const link = document.head.querySelector<HTMLLinkElement>(
+                    `link[data-docs-style-sheet="${target}"]`,
+                  )
+                  return Boolean(
+                    link &&
+                    (link.getAttribute("data-loaded") === "true" ||
+                      link.sheet !== null),
+                  )
+                }, styleName),
+              )
+              .toBe(true)
+
+            const currentRects = await readSampleCardRects()
+            expect(
+              currentRects,
+              `catalog card rects must remain stationary after switching to ${styleName}`,
+            ).toEqual(baselineCardRects)
+          }
+        },
+        { includeRecentInput: true },
+      )
       expect(cls).toBe(0)
 
-      // PM-aware Copy CLI: Extended card adapts cleanly to both URL and namespace addressing modes
+      // PM-aware Copy CLI: Extended card matches exact formatRegistryAddCommand (full origin in URL mode, exact prefix in namespace mode)
       const siteConfig = resolveSiteConfigFromEnv(process.env)
-      const expectedCliTarget =
-        siteConfig.registryCliAddressing === "namespace"
-          ? `${siteConfig.registryDepPrefix}/systheme-dialog`
-          : "/r/systheme-dialog.json"
+      const expectedCliCommand = formatRegistryAddCommand(
+        "systheme-dialog",
+        "npm",
+        {},
+        siteConfig,
+      )
       await page.evaluate(() => {
         window.localStorage.setItem("systheme:pm", "npm")
       })
@@ -296,8 +353,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       const copiedText = await page.evaluate(() =>
         navigator.clipboard.readText(),
       )
-      expect(copiedText).toContain("npx shadcn@latest add")
-      expect(copiedText).toContain(expectedCliTarget)
+      expect(copiedText).toBe(expectedCliCommand)
 
       // Stock card CLI copy (`shadcn@latest add <slug>`) + upstream ui.shadcn.com link + family link
       const badgeCard = page.locator(
@@ -346,6 +402,18 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await setColorTheme(page, "dark")
       await runAxeAudit(page, { label: "Catalog (/components) dark" })
 
+      // Confirm clicking a static-index documentation search result navigates to its docs URL
+      await page.keyboard.press(shortcutKey)
+      await searchDialog.waitFor({ state: "visible" })
+      await searchInput.fill("TimeClip")
+      const dstSearchResult = searchDialog
+        .locator('[data-slot="systheme-command-item"]')
+        .filter({ hasText: /@systheme\/time\/dst|TimeClip/i })
+        .first()
+      await dstSearchResult.waitFor({ state: "visible", timeout: 15_000 })
+      await dstSearchResult.click()
+      await page.waitForURL("**/docs/packages/time/dst*")
+
       session.assertZeroErrors("Catalog (/components)")
     } finally {
       await session.close()
@@ -357,7 +425,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     try {
       const { page } = session
 
-      // Verify /preview/* HTTP headers directly from wrangler dev
+      // Verify /preview/* security headers and CORS headers on /r/*.json, /docs/*.md, and /llms.txt directly from wrangler dev
       const previewRes = await page.request.get(
         `${baseUrl}/preview/systheme-dialog-demo`,
       )
@@ -369,26 +437,52 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         "frame-ancestors 'self'",
       )
 
+      const registryItemRes = await page.request.get(
+        `${baseUrl}/r/systheme-dialog.json`,
+      )
+      expect(registryItemRes.status()).toBe(200)
+      expect(registryItemRes.headers()["access-control-allow-origin"]).toBe("*")
+      expect(
+        registryItemRes.headers()["access-control-allow-methods"],
+      ).toContain("GET")
+      expect(registryItemRes.headers()["content-type"]).toContain(
+        "application/json",
+      )
+
+      const docMdRes = await page.request.get(
+        `${baseUrl}/docs/components/systheme-dialog.md`,
+      )
+      expect(docMdRes.status()).toBe(200)
+      expect(docMdRes.headers()["access-control-allow-origin"]).toBe("*")
+      expect(docMdRes.headers()["content-type"]).toContain("text/markdown")
+
+      const llmsTxtRes = await page.request.get(`${baseUrl}/llms.txt`)
+      expect(llmsTxtRes.status()).toBe(200)
+      expect(llmsTxtRes.headers()["access-control-allow-origin"]).toBe("*")
+      expect(llmsTxtRes.headers()["content-type"]).toContain("text/plain")
+
       const response = await page.goto(
         `${baseUrl}/docs/components/systheme-dialog`,
         { waitUntil: "networkidle" },
       )
       expect(response?.status()).toBe(200)
+
+      const preview = page.locator(
+        '[data-slot="component-preview"][data-demo="systheme-dialog-demo"]',
+      )
+      await waitForPreviewReady(preview)
+
       await runAxeAudit(page, {
         label: "Docs (/docs/components/systheme-dialog)",
       })
 
-      // Dark-mode axe-core audit on docs layout before switching back to light
+      // Dark-mode axe-core audit on docs layout (including live preview iframe) before switching back to light
       await setColorTheme(page, "dark")
       await runAxeAudit(page, {
         label: "Docs (/docs/components/systheme-dialog) dark",
       })
       await setColorTheme(page, "light")
 
-      const preview = page.locator(
-        '[data-slot="component-preview"][data-demo="systheme-dialog-demo"]',
-      )
-      await waitForPreviewReady(preview)
       const frame = page.frameLocator(
         '[data-slot="component-preview"][data-demo="systheme-dialog-demo"] iframe',
       )
@@ -480,7 +574,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
       expect(overflow).toBeLessThanOrEqual(0)
 
-      // Also verify Staged Draft preservation across postMessage sync on /docs/components/systheme-select
+      // Also verify Staged Draft preservation across postMessage sync on /docs/components/systheme-select at staged breakpoint (sm Sheet)
       await page.setViewportSize({ width: 1440, height: 900 })
       const selectRes = await page.goto(
         `${baseUrl}/docs/components/systheme-select`,
@@ -491,24 +585,31 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         '[data-slot="component-preview"][data-demo="systheme-select-demo"]',
       )
       await waitForPreviewReady(selectPreview)
-      await selectPreview.locator('[data-breakpoint-preset="lg"]').click()
+      await selectPreview.locator('[data-breakpoint-preset="sm"]').click()
       const selectFrame = page.frameLocator(
         '[data-slot="component-preview"][data-demo="systheme-select-demo"] iframe',
       )
 
-      await selectFrame.getByLabel("Read replica regions").click()
-      const stagedPopup = selectFrame.locator('[data-slot="select-content"]')
-      await stagedPopup.waitFor({ state: "visible" })
-      // Toggle an unselected option to create an uncommitted Staged Draft
-      await selectFrame
-        .getByRole("option", { name: /EU West \(Dublin\)/i })
-        .click()
-      const draftChecked = await selectFrame
-        .getByRole("option", { name: /EU West \(Dublin\)/i })
-        .getAttribute("aria-selected")
-      expect(draftChecked).toBe("true")
+      const replicaTrigger = selectFrame.getByLabel("Read replica regions")
+      const initialCommittedText = (await replicaTrigger.textContent()) ?? ""
+      expect(initialCommittedText).not.toContain("Dublin")
 
-      // Trigger postMessage style override while Staged Draft overlay is open
+      await replicaTrigger.click()
+      const stagedOverlay = selectFrame.locator('[data-slot="sheet-content"]')
+      await stagedOverlay.waitFor({ state: "visible" })
+      // Toggle an unselected option to create an uncommitted Staged Draft inside the adapted Sheet
+      const dublinOption = selectFrame.getByRole("option", {
+        name: /EU West \(Dublin\)/i,
+      })
+      await dublinOption.click()
+      expect(await dublinOption.getAttribute("aria-selected")).toBe("true")
+      // Trigger must still show original committed value (Dublin not yet committed)
+      expect((await replicaTrigger.textContent()) ?? "").toBe(
+        initialCommittedText,
+      )
+      expect((await replicaTrigger.textContent()) ?? "").not.toContain("Dublin")
+
+      // Trigger postMessage style override while Staged Draft Sheet is open
       await selectPreview
         .locator('[data-slot="preview-overrides-trigger"]')
         .click()
@@ -522,12 +623,19 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
             .evaluate((el) => el.getAttribute("data-style")),
         )
         .toBe("maia")
-      await stagedPopup.waitFor({ state: "visible" })
-      expect(
-        await selectFrame
-          .getByRole("option", { name: /EU West \(Dublin\)/i })
-          .getAttribute("aria-selected"),
-      ).toBe("true")
+      await stagedOverlay.waitFor({ state: "visible" })
+      expect(await dublinOption.getAttribute("aria-selected")).toBe("true")
+      expect((await replicaTrigger.textContent()) ?? "").toBe(
+        initialCommittedText,
+      )
+
+      // Cancel/Discard closes the Sheet and preserves the original committed value
+      await stagedOverlay.getByRole("button", { name: "Cancel" }).click()
+      await stagedOverlay.waitFor({ state: "hidden" })
+      expect((await replicaTrigger.textContent()) ?? "").toBe(
+        initialCommittedText,
+      )
+      expect((await replicaTrigger.textContent()) ?? "").not.toContain("Dublin")
 
       session.assertZeroErrors(
         "Docs (/docs/components/systheme-dialog & staged draft)",
@@ -625,29 +733,45 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         }
       }
 
-      // ?style=lyra&theme=dark FOUC-free boot check
+      // ?style=lyra&theme=dark FOUC-free boot check with all /assets/*.js client bundles aborted
+      // so ONLY the blocking synchronous inline <head> boot script can apply dark + style-lyra.
+      const noJsContext = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+      })
+      try {
+        const noJsPage = await noJsContext.newPage()
+        await noJsPage.route("**/assets/*.js", (route) => route.abort())
+        const noJsRes = await noJsPage.goto(
+          `${baseUrl}/playgrounds/resolution-cascade?style=lyra&theme=dark`,
+          { waitUntil: "domcontentloaded" },
+        )
+        expect(noJsRes?.status()).toBe(200)
+        const noJsBootState = await noJsPage.evaluate(() => ({
+          isDark: document.documentElement.classList.contains("dark"),
+          isLyra: document.documentElement.classList.contains("style-lyra"),
+          dataStyle: document.documentElement.getAttribute("data-style"),
+          colorScheme: document.documentElement.style.colorScheme,
+          radius: getComputedStyle(document.documentElement)
+            .getPropertyValue("--radius")
+            .trim(),
+        }))
+        expect(noJsBootState).toEqual({
+          isDark: true,
+          isLyra: true,
+          dataStyle: "lyra",
+          colorScheme: "dark",
+          radius: "0rem",
+        })
+      } finally {
+        await noJsContext.close()
+      }
+
+      // Full hydrated load & axe-core check for ?style=lyra&theme=dark
       const queryRes = await page.goto(
         `${baseUrl}/playgrounds/resolution-cascade?style=lyra&theme=dark`,
-        { waitUntil: "domcontentloaded" },
+        { waitUntil: "networkidle" },
       )
       expect(queryRes?.status()).toBe(200)
-      const bootState = await page.evaluate(() => ({
-        isDark: document.documentElement.classList.contains("dark"),
-        isLyra: document.documentElement.classList.contains("style-lyra"),
-        dataStyle: document.documentElement.getAttribute("data-style"),
-        colorScheme: document.documentElement.style.colorScheme,
-        radius: getComputedStyle(document.documentElement)
-          .getPropertyValue("--radius")
-          .trim(),
-      }))
-      expect(bootState).toEqual({
-        isDark: true,
-        isLyra: true,
-        dataStyle: "lyra",
-        colorScheme: "dark",
-        radius: "0rem",
-      })
-      await page.waitForLoadState("networkidle")
       await runAxeAudit(page, {
         label: "Playgrounds (/playgrounds/resolution-cascade lyra dark)",
       })
@@ -788,6 +912,21 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           desktop: false,
           label: `wrangler mobile ${routePath}`,
         })
+
+        if (routePath === "/") {
+          await page
+            .getByRole("button", { name: "Open navigation menu" })
+            .click()
+          const mobileNav = page.getByRole("navigation", { name: "Mobile" })
+          await mobileNav.waitFor({ state: "visible" })
+          await mobileNav
+            .getByRole("link", { name: /Components/i })
+            .waitFor({ state: "visible" })
+          await page
+            .getByRole("button", { name: "Close navigation menu" })
+            .click()
+          await mobileNav.waitFor({ state: "hidden" })
+        }
       }
 
       const docsMobileRes = await page.goto(
@@ -1076,12 +1215,19 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
             .poll(async () => (await traceCard.textContent()) ?? "")
             .toContain("Failed registry invariant check")
 
-          // Interactive Questionnaire step advance
+          // Interactive Questionnaire step advance (assert visibility transition, not hidden/inert textContent)
           const questionnaireCard = page.locator("#questionnaire")
+          const step1Title = questionnaireCard.getByText(
+            "Which mobile surface should handle this overlay?",
+          )
+          const step2Title = questionnaireCard.getByText(
+            "Which AI primitives should be scaffolded?",
+          )
+          await step1Title.waitFor({ state: "visible" })
+          expect(await step2Title.isVisible()).toBe(false)
           await questionnaireCard.getByRole("button", { name: "Next" }).click()
-          await expect
-            .poll(async () => (await questionnaireCard.textContent()) ?? "")
-            .toContain("Which AI primitives should be scaffolded?")
+          await step2Title.waitFor({ state: "visible" })
+          await step1Title.waitFor({ state: "hidden" })
 
           // Interactive AI Elements suggestion chip appends user + simulated assistant message
           const chatWorkbench = page.locator('[data-ai-workbench="chat"]')

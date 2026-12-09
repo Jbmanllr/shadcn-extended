@@ -1009,8 +1009,17 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
         `<loc>http://localhost:5173/families/${slug}</loc>`,
       )
     }
+    expect(sitemapBody).toContain(
+      "<loc>http://localhost:5173/docs/guides/getting-started</loc>",
+    )
+    expect(sitemapBody).toContain(
+      "<loc>http://localhost:5173/docs/packages/time</loc>",
+    )
+    expect(sitemapBody).toContain(
+      "<loc>http://localhost:5173/playgrounds</loc>",
+    )
 
-    const ogRes = await invoke("/og/components/navbar.png")
+    const ogRes = await invoke("/og/docs/components/navbar.png")
     expect(ogRes.ended).toBe(true)
     expect(ogRes.statusCode).toBe(200)
     expect(ogRes.headers.get("content-type")).toBe("image/png")
@@ -1019,6 +1028,12 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     expect(dims.signatureValid).toBe(true)
     expect(dims.width).toBe(OG_WIDTH)
     expect(dims.height).toBe(OG_HEIGHT)
+
+    // Nonexistent production OG path must be rejected (HTTP 404), never rendered as 200.
+    const unknownOgRes = await invoke("/og/components/navbar.png")
+    expect(unknownOgRes.ended).toBe(true)
+    expect(unknownOgRes.nextCalled).toBe(false)
+    expect(unknownOgRes.statusCode).toBe(404)
 
     for (const familyOgPath of ["/og/families.png", "/og/families/ai.png"]) {
       const famOgRes = await invoke(familyOgPath)

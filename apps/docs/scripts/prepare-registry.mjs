@@ -31,6 +31,59 @@ const VALID_PRIMARY_CATEGORIES = new Set([
 ])
 
 const LEGACY_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+const VALID_NAMESPACE_PREFIX_RE = /^@[a-z0-9][a-z0-9-]*$/i
+
+function assertValidRegistryDepPrefix(prefix, addressing) {
+  if (typeof prefix !== "string" || prefix.length === 0 || /\s/.test(prefix)) {
+    throw new Error(
+      `Invalid REGISTRY_DEP_PREFIX "${String(prefix)}": must not be empty or contain whitespace.`,
+    )
+  }
+  if (addressing === "namespace" || prefix.startsWith("@")) {
+    if (!VALID_NAMESPACE_PREFIX_RE.test(prefix)) {
+      throw new Error(
+        `Invalid REGISTRY_DEP_PREFIX "${prefix}": @namespace prefixes must match /^@[a-z0-9][a-z0-9-]*$/i.`,
+      )
+    }
+    return
+  }
+  if (prefix.includes("?") || prefix.includes("#")) {
+    throw new Error(
+      `Invalid REGISTRY_DEP_PREFIX "${prefix}": URL prefix must not contain query strings or hash fragments.`,
+    )
+  }
+  let parsed
+  try {
+    parsed = new URL(prefix)
+  } catch {
+    throw new Error(
+      `Invalid REGISTRY_DEP_PREFIX "${prefix}": must be a valid http(s) URL.`,
+    )
+  }
+  if (
+    (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+    parsed.search.length > 0 ||
+    parsed.hash.length > 0 ||
+    parsed.hostname.length === 0
+  ) {
+    throw new Error(
+      `Invalid REGISTRY_DEP_PREFIX "${prefix}": must be a clean http(s) URL without query or fragment.`,
+    )
+  }
+}
+
+function extractItemCss(item) {
+  if (
+    item &&
+    typeof item.css === "object" &&
+    item.css !== null &&
+    !Array.isArray(item.css) &&
+    Object.keys(item.css).length > 0
+  ) {
+    return item.css
+  }
+  return undefined
+}
 
 const TOP_ALIGNED_COMPONENTS = new Set([
   "navbar",
@@ -60,7 +113,12 @@ const LARGE_HEIGHT_COMPONENTS = new Set([
   "systheme-command-dialog",
 ])
 
-function assertZeroGithubLeaks(itemsByName, registryIndexPath, readFile) {
+function assertZeroGithubLeaks(
+  itemsByName,
+  publicRDir,
+  registryIndexPath,
+  readFile,
+) {
   const forbiddenPrefixes = [INTERNAL_GITHUB_PREFIX, LEGACY_GITHUB_PREFIX]
   for (const [itemName, item] of itemsByName.entries()) {
     for (const dep of item.registryDependencies ?? []) {
@@ -69,6 +127,27 @@ function assertZeroGithubLeaks(itemsByName, registryIndexPath, readFile) {
         if (dep.includes(prefix)) {
           throw new Error(
             `GitHub leak detected in built registry item "${itemName}" dependency "${dep}".`,
+          )
+        }
+      }
+    }
+
+    const serializedItem = JSON.stringify(item)
+    for (const prefix of forbiddenPrefixes) {
+      if (serializedItem.includes(prefix)) {
+        throw new Error(
+          `GitHub leak "${prefix}" detected in built registry item "${itemName}" payload.`,
+        )
+      }
+    }
+
+    const itemFilePath = path.join(publicRDir, `${itemName}.json`)
+    if (fs.existsSync(itemFilePath)) {
+      const diskContent = readFile(itemFilePath, "utf8")
+      for (const prefix of forbiddenPrefixes) {
+        if (diskContent.includes(prefix)) {
+          throw new Error(
+            `GitHub leak "${prefix}" detected in ${itemFilePath}.`,
           )
         }
       }
@@ -82,6 +161,30 @@ function assertZeroGithubLeaks(itemsByName, registryIndexPath, readFile) {
       )
     }
   }
+}
+
+function deriveHookEntryFilePath(item) {
+  const files = Array.isArray(item.files) ? item.files : []
+  const expectedSuffix = `/${item.name}.ts`
+  const matches = files.filter((file) => {
+    if (file?.type !== "registry:hook" || typeof file?.path !== "string") {
+      return false
+    }
+    return toPosixPath(file.path).endsWith(expectedSuffix)
+  })
+
+  if (matches.length === 0) {
+    throw new Error(
+      `Hook "${item.name}" is missing a registry:hook entry file ending in "${expectedSuffix}".`,
+    )
+  }
+  if (matches.length > 1) {
+    throw new Error(
+      `Hook "${item.name}" has ambiguous registry:hook entry files ending in "${expectedSuffix}": ${matches.map((file) => toPosixPath(file.path)).join(", ")}.`,
+    )
+  }
+
+  return toPosixPath(matches[0].path)
 }
 
 function deriveEntryFileAndCategory(item) {
@@ -172,12 +275,43 @@ function hasExportModifier(node) {
   )
 }
 
+function hasDefaultModifier(node) {
+  return Boolean(
+    ts.canHaveModifiers(node) &&
+    ts
+      .getModifiers(node)
+      ?.some((mod) => mod.kind === ts.SyntaxKind.DefaultKeyword),
+  )
+}
+
 export function extractDemoExportName(source, fileName) {
   const sourceFile = parseSourceFile(source, fileName, false)
   const exportedNames = []
+  let hasDefaultExport = false
 
   for (const stmt of sourceFile.statements) {
+    if (ts.isExportAssignment(stmt) && !stmt.isExportEquals) {
+      hasDefaultExport = true
+      continue
+    }
+    if (
+      ts.isExportDeclaration(stmt) &&
+      !stmt.isTypeOnly &&
+      stmt.exportClause &&
+      ts.isNamedExports(stmt.exportClause)
+    ) {
+      for (const specifier of stmt.exportClause.elements) {
+        if (!specifier.isTypeOnly) {
+          exportedNames.push(specifier.name.text)
+        }
+      }
+      continue
+    }
     if (!hasExportModifier(stmt)) {
+      continue
+    }
+    if (hasDefaultModifier(stmt)) {
+      hasDefaultExport = true
       continue
     }
     if (ts.isFunctionDeclaration(stmt) && stmt.name) {
@@ -194,7 +328,8 @@ export function extractDemoExportName(source, fileName) {
   const demoExport =
     exportedNames.find((name) => name.endsWith("Demo")) ??
     exportedNames.find((name) => /^[A-Z]/.test(name)) ??
-    exportedNames[0]
+    exportedNames[0] ??
+    (hasDefaultExport ? "default" : undefined)
 
   if (!demoExport) {
     throw new Error(
@@ -370,6 +505,7 @@ function renderCatalogTs({
     "  readonly categories: readonly string[]",
     "  readonly entryFilePath: string",
     "  readonly internalDependencies: readonly string[]",
+    "  readonly hostDependencies: readonly string[]",
     "  readonly npmDependencies: readonly string[]",
     "}",
     "",
@@ -383,6 +519,10 @@ function renderCatalogTs({
     "  readonly isInternal: boolean",
     "  readonly registryDependencies: readonly string[]",
     "  readonly dependencies: readonly string[]",
+    "  readonly internalDependencies: readonly string[]",
+    "  readonly hostDependencies: readonly string[]",
+    "  readonly npmDependencies: readonly string[]",
+    "  readonly css?: Readonly<Record<string, unknown>> | undefined",
     "}",
     "",
     "export interface CatalogStats {",
@@ -406,6 +546,10 @@ function renderCatalogTs({
     `export const CATALOG_HOOKS: readonly CatalogHookEntry[] = ${JSON.stringify(catalogHooks, null, 2)}`,
     "",
     `export const CATALOG_ITEMS: readonly CatalogItemSummary[] = ${JSON.stringify(catalogItems, null, 2)}`,
+    "",
+    "export const CATALOG_ITEMS_BY_NAME: Readonly<Record<string, CatalogItemSummary>> = Object.freeze(",
+    "  Object.fromEntries(CATALOG_ITEMS.map((entry) => [entry.name, entry])),",
+    ")",
     "",
   ].join("\n")
 }
@@ -459,12 +603,14 @@ function renderSourcesTs(itemsByName) {
 
   for (const name of sortedNames) {
     const item = itemsByName.get(name)
+    const css = extractItemCss(item)
     sources[name] = {
       name: item.name,
       type: item.type,
       title: item.title ?? item.name,
       dependencies: item.dependencies ?? [],
       registryDependencies: item.registryDependencies ?? [],
+      ...(css ? { css } : {}),
       files: (item.files ?? []).map((file) => ({
         path: toPosixPath(file.path),
         type: file.type,
@@ -491,6 +637,7 @@ function renderSourcesTs(itemsByName) {
     "  readonly title: string",
     "  readonly dependencies: readonly string[]",
     "  readonly registryDependencies: readonly string[]",
+    "  readonly css?: Readonly<Record<string, unknown>> | undefined",
     "  readonly files: readonly RegistrySourceFile[]",
     "}",
     "",
@@ -520,6 +667,10 @@ export function prepareRegistry(options = {}) {
   const previewTiers = resolvePreviewTiers(options.previewTiers)
 
   const config = resolveSiteConfigFromEnv(env)
+  assertValidRegistryDepPrefix(
+    config.registryDepPrefix,
+    config.registryCliAddressing,
+  )
   const registryObj = assembleRegistry({ homepage: config.siteUrl })
   const serialized = serialize(registryObj)
 
@@ -536,7 +687,7 @@ export function prepareRegistry(options = {}) {
 
   const itemsByName = rewriteOutput(publicRDir, config.registryDepPrefix)
   const rRegistryIndexPath = path.join(publicRDir, "registry.json")
-  assertZeroGithubLeaks(itemsByName, rRegistryIndexPath, readFile)
+  assertZeroGithubLeaks(itemsByName, publicRDir, rRegistryIndexPath, readFile)
 
   fs.mkdirSync(publicDir, { recursive: true })
   const rootRegistryIndexPath = path.join(publicDir, "registry.json")
@@ -568,6 +719,8 @@ export function prepareRegistry(options = {}) {
         : 1
     const isInternal =
       item.type === "registry:ui" && INTERNAL_UI_ITEMS.has(item.name)
+    const fullDeps = collectTransitiveDependencies(item.name, itemsByName)
+    const itemCss = extractItemCss(item)
 
     catalogItems.push({
       name: item.name,
@@ -581,6 +734,10 @@ export function prepareRegistry(options = {}) {
         ? item.registryDependencies
         : [],
       dependencies: Array.isArray(item.dependencies) ? item.dependencies : [],
+      internalDependencies: fullDeps.internalDependencies,
+      hostDependencies: fullDeps.hostDependencies,
+      npmDependencies: fullDeps.npmDependencies,
+      ...(itemCss ? { css: itemCss } : {}),
     })
 
     if (item.type === "registry:lib") {
@@ -594,20 +751,17 @@ export function prepareRegistry(options = {}) {
     }
 
     if (item.type === "registry:hook") {
-      const hookFile = item.files?.[0]
-      if (!hookFile?.path) {
-        throw new Error(`Hook "${item.name}" is missing a file path.`)
-      }
-      const deps = collectTransitiveDependencies(item.name, itemsByName)
+      const entryFilePath = deriveHookEntryFilePath(item)
       catalogHooks.push({
         name: item.name,
         title: item.title ?? item.name,
         description: item.description ?? "",
         tier,
         categories: Array.isArray(item.categories) ? item.categories : [],
-        entryFilePath: toPosixPath(hookFile.path),
-        internalDependencies: deps.internalDependencies,
-        npmDependencies: deps.npmDependencies,
+        entryFilePath,
+        internalDependencies: fullDeps.internalDependencies,
+        hostDependencies: fullDeps.hostDependencies,
+        npmDependencies: fullDeps.npmDependencies,
       })
       continue
     }
@@ -624,7 +778,6 @@ export function prepareRegistry(options = {}) {
     const { entryFilePath, primaryCategory } = deriveEntryFileAndCategory(item)
     categoryCounts[primaryCategory] += 1
 
-    const fullDeps = collectTransitiveDependencies(item.name, itemsByName)
     const nonSurfaceDeps = collectTransitiveDependencies(
       item.name,
       itemsByName,
