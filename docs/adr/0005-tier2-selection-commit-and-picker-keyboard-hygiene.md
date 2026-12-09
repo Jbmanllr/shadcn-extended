@@ -1,9 +1,9 @@
 # ADR-0005: Tier 2 Selection Commit Strategy and 3-Surface Picker Keyboard Hygiene
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): adopts `Adaptive*` + `CommandPanel` component naming, splits `AdaptiveFilters` onto default `DrawerFiltersSurface` (`0 B Sheet`) + opt-in `SheetFiltersSurface`, routes adapted **Drawer**/**Sheet** shells through split `foundation/surfaces/` while keeping `ResponsivePickerFrame` single-owner inset gating, and distinguishes picker **Selection Commit** from non-overlay **Selection Reconciliation**)
 - **Date:** 2026-12-01
 - **Source:** [Issue #13](https://github.com/Jbmanllr/shadcn-extended/issues/13)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0014](0014-composable-time-and-date-time-pickers.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0014](0014-composable-time-and-date-time-pickers.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md)
 
 ## Context
 
@@ -39,3 +39,11 @@ Tier 2 SaaS pickers (`ResponsiveCombobox`, `ResponsiveDatePicker`/`ResponsiveDat
 
 - Shared DRY primitive across all Tier 2 picker families (both 3-**Surface** responsive and constant-**Surface** non-responsive) with zero state loss, Safari blur-vs-click races, or silent commits across live **Surface** swaps.
 - Consistent iOS/Android safe-area, virtual keyboard, and swipe/scroll behavior across all pickers.
+
+## ADR-0018 Amendments
+
+Per [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), the picker **Selection Commit** and keyboard-hygiene contracts remain intact with the following updates:
+
+- **Behavioral naming & split surface defaults:** Adaptive Tier 2 pickers adopt `Adaptive*` (`AdaptiveCombobox`, `AdaptiveDatePicker`, `AdaptiveDateRangePicker`, `AdaptiveTimePicker`, `AdaptiveTimeRangePicker`, `AdaptiveDateTimePicker`, `AdaptiveSelect`, `AdaptiveFacetedFilter`, `AdaptiveFilters`) and standalone command list adopts `CommandPanel`. All adaptive pickers mount on isolated `drawer-surface` by default (`0 B Sheet`) with opt-in `sheetSurface`; `AdaptiveFilters` splits its adapted overlay into default `DrawerFiltersSurface` (`0 B Sheet`, `0 B responsive-drilldown`) and opt-in `SheetFiltersSurface`.
+- **Single-owner inset gating preserved across split shells:** `<ResponsivePickerFrame>` remains the single owner of bottom safe-area and `--drawer-keyboard-inset` padding (`--picker-bottom-inset`), cooperating with split `drawer-surface`, `sheet-surface`, and `DrawerKeyboardShell` via `--responsive-overlay-bottom-inset`.
+- **Domain boundary with Selection Reconciliation:** **Selection Commit** (`useSelectionCommit` / `selection-commit-core`) governs overlay picker commit/staging lifecycles exclusively, distinct from Brick 2 **Selection Reconciliation** (`useAdaptiveSelection`, `registry/core/hooks/use-adaptive-selection.ts`) for non-overlay `Tabs ↔ Accordion` cardinality mapping.
