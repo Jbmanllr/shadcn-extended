@@ -3,6 +3,8 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
+import { PopoverSurfaceContent } from "@/components/ui/popover-surface"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemePopover,
   SysthemePopoverBody,
@@ -13,11 +15,11 @@ import {
   SysthemePopoverHeader,
   SysthemePopoverTitle,
   SysthemePopoverTrigger,
+  useSysthemePopoverSurface,
   type SysthemePopoverContentProps,
   type SysthemePopoverFooterProps,
   type SysthemePopoverProps,
 } from "@/components/ui/systheme-popover"
-import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
@@ -26,12 +28,13 @@ describe("SysthemePopover default modal contract", () => {
     function readDefaultModal(ssrBreakpoint: "base" | "sm" | "md") {
       let observed: unknown
       function ModalProbe() {
-        observed = useResponsiveOverlay().state.modal
+        observed = useSysthemePopoverSurface().modal
         return null
       }
       renderToString(
         <ResponsiveProvider ssrBreakpoint={ssrBreakpoint}>
           <SysthemePopover
+            sheetSurface={sheetSurface}
             responsive={{ base: "drawer", sm: "sheet", md: "popover" }}
           >
             <ModalProbe />
@@ -47,7 +50,7 @@ describe("SysthemePopover default modal contract", () => {
   })
 })
 
-describe("SysthemePopover SSR", () => {
+describe("SysthemePopover SSR & opt-in sheetSurface contract", () => {
   it("renders deterministically on the server as popover at default ssrBreakpoint (md)", () => {
     const html = renderToString(
       <SysthemePopover>
@@ -78,7 +81,7 @@ describe("SysthemePopover SSR", () => {
     expect(html).toContain("Open filters")
   })
 
-  it("renders drawer, sheet, and popover deterministically across ResponsiveProvider ssrBreakpoint overrides", () => {
+  it("renders drawer, opt-in sheet, and popover deterministically across ResponsiveProvider ssrBreakpoint overrides", () => {
     const responsive = {
       base: "drawer",
       sm: "sheet-left",
@@ -87,7 +90,7 @@ describe("SysthemePopover SSR", () => {
 
     const drawerHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
-        <SysthemePopover responsive={responsive}>
+        <SysthemePopover sheetSurface={sheetSurface} responsive={responsive}>
           <SysthemePopoverTrigger render={<Button variant="outline" />}>
             Open mobile
           </SysthemePopoverTrigger>
@@ -104,7 +107,7 @@ describe("SysthemePopover SSR", () => {
 
     const sheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm">
-        <SysthemePopover responsive={responsive}>
+        <SysthemePopover sheetSurface={sheetSurface} responsive={responsive}>
           <SysthemePopoverTrigger render={<Button variant="outline" />}>
             Open tablet
           </SysthemePopoverTrigger>
@@ -121,7 +124,7 @@ describe("SysthemePopover SSR", () => {
 
     const popoverHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="lg">
-        <SysthemePopover responsive={responsive}>
+        <SysthemePopover sheetSurface={sheetSurface} responsive={responsive}>
           <SysthemePopoverTrigger render={<Button variant="outline" />}>
             Open desktop
           </SysthemePopoverTrigger>
@@ -134,6 +137,36 @@ describe("SysthemePopover SSR", () => {
 
     expect(popoverHtml).toContain('data-slot="popover-trigger"')
     expect(popoverHtml).toContain('data-surface="popover"')
+  })
+
+  it("enforces compile-time SheetSurfaceOptInProps narrowing and runtime fallback to drawer when sheetSurface is omitted", () => {
+    // @ts-expect-error "sheet" requires opting into sheetSurface
+    const invalidResponsiveProps: SysthemePopoverProps = {
+      responsive: { base: "drawer", sm: "sheet", md: "popover" },
+    }
+    // @ts-expect-error sheetProps requires opting into sheetSurface
+    const invalidSheetProps: SysthemePopoverProps = {
+      sheetProps: { disablePointerDismissal: true },
+    }
+    expect(invalidResponsiveProps).toBeDefined()
+    expect(invalidSheetProps).toBeDefined()
+
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="md"
+        defaultResponsive={{ base: "drawer", md: "sheet-right" }}
+      >
+        <SysthemePopover>
+          <SysthemePopoverTrigger>Fallback</SysthemePopoverTrigger>
+          <SysthemePopoverContent aria-label="Fallback">
+            Body
+          </SysthemePopoverContent>
+        </SysthemePopover>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackHtml).toContain('data-slot="drawer-trigger"')
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-slot="sheet-trigger"')
   })
 
   it("renders detached handle triggers deterministically on the server", () => {
@@ -169,7 +202,7 @@ describe("SysthemePopover SSR", () => {
     }> | null = null
 
     function CapturePopoverContent() {
-      const element = SysthemePopoverContent({
+      const element = PopoverSurfaceContent({
         children: <span>Popover body</span>,
       })
       if (isValidElement(element)) {
@@ -218,7 +251,10 @@ describe("SysthemePopover SSR", () => {
     expect(popoverFooterHtml).toContain("any-pointer-coarse:min-w-11")
 
     const sheetFooterHtml = renderToString(
-      <SysthemePopover responsive={{ base: "sheet" }}>
+      <SysthemePopover
+        sheetSurface={sheetSurface}
+        responsive={{ base: "sheet" }}
+      >
         <SysthemePopoverFooter showCloseButton />
       </SysthemePopover>,
     )

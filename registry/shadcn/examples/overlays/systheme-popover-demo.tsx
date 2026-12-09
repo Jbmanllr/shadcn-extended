@@ -5,6 +5,7 @@ import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemePopover,
   SysthemePopoverBody,
@@ -29,7 +30,10 @@ export function SysthemePopoverDemo() {
   const id = useId()
 
   return (
-    <SysthemePopover responsive={THREE_WAY_RESPONSIVE}>
+    <SysthemePopover
+      responsive={THREE_WAY_RESPONSIVE}
+      sheetSurface={sheetSurface}
+    >
       <SysthemePopoverTrigger render={<Button variant="outline" />}>
         Dimensions
       </SysthemePopoverTrigger>

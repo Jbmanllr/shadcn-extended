@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemeDialog,
@@ -92,6 +93,7 @@ describe("SysthemeDialog", () => {
 
     await render(
       <SysthemeDialog
+        sheetSurface={sheetSurface}
         responsive={{
           base: "drawer-bottom",
           sm: "sheet-right",
@@ -214,6 +216,7 @@ describe("SysthemeDialog", () => {
     // 1. Structured SysthemeDialogBody on bottom Drawer & Sheet
     const structuredView = await render(
       <SysthemeDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{
           base: "drawer-bottom",
@@ -276,6 +279,7 @@ describe("SysthemeDialog", () => {
     await page.viewport(390, 844)
     await render(
       <SysthemeDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{
           base: "drawer-bottom",
@@ -338,6 +342,7 @@ describe("SysthemeDialog", () => {
     // 1. Default Content showCloseButton (true on dialog/sheet, omitted on drawer) & Footer showCloseButton (default false)
     const defaultsView = await render(
       <SysthemeDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
       >
@@ -378,6 +383,7 @@ describe("SysthemeDialog", () => {
     await page.viewport(1200, 800)
     await render(
       <SysthemeDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
       >
@@ -442,6 +448,7 @@ describe("SysthemeDialog", () => {
             Outside ({bgClicks})
           </Button>
           <SysthemeDialog
+            sheetSurface={sheetSurface}
             defaultOpen
             responsive={{
               base: "drawer-bottom",
@@ -585,6 +592,7 @@ describe("SysthemeDialog", () => {
         </Button>
 
         <SysthemeDialog
+          sheetSurface={sheetSurface}
           handle={handle}
           responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
         >
@@ -1029,6 +1037,7 @@ describe("SysthemeDialog", () => {
             Restore target
           </Button>
           <SysthemeDialog
+            sheetSurface={sheetSurface}
             responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
           >
             <SysthemeDialogTrigger render={<Button variant="outline" />}>

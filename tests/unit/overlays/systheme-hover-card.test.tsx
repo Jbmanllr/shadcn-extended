@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { SysthemeHoverCardDemo } from "../../../registry/shadcn/examples/overlays/systheme-hover-card-demo"
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeHoverCard,
   SysthemeHoverCardBody,
@@ -16,11 +17,11 @@ import {
   SysthemeHoverCardTitle,
   SysthemeHoverCardTrigger,
   SysthemeLinkHoverCard,
+  useSysthemeHoverCardSurface,
   type SysthemeHoverCardCoarseSurface,
   type SysthemeHoverCardProps,
   type SysthemeHoverCardSurface,
 } from "@/components/ui/systheme-hover-card"
-import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   compileResponsiveTable,
@@ -43,9 +44,9 @@ function resolveHoverCardViaSsr(options: {
   let observedModal: unknown
 
   function Probe() {
-    const { state } = useResponsiveOverlay<SysthemeHoverCardSurface>()
-    observedResolved = state.resolved
-    observedModal = state.modal
+    const surfaceState = useSysthemeHoverCardSurface()
+    observedResolved = surfaceState.resolved
+    observedModal = surfaceState.modal
     return null
   }
 
@@ -56,6 +57,7 @@ function resolveHoverCardViaSsr(options: {
       defaultEdge={options.defaultEdge}
     >
       <SysthemeHoverCard
+        sheetSurface={sheetSurface}
         responsive={options.responsive}
         coarseSurface={options.coarseSurface}
       >
@@ -444,7 +446,10 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
 
     const coarseSheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
-        <SysthemeHoverCard coarseSurface="sheet-left">
+        <SysthemeHoverCard
+          sheetSurface={sheetSurface}
+          coarseSurface="sheet-left"
+        >
           <SysthemeHoverCardTrigger>@ada</SysthemeHoverCardTrigger>
           <SysthemeHoverCardContent>
             <SysthemeHoverCardTitle>Ada Lovelace</SysthemeHoverCardTitle>
@@ -579,6 +584,7 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
           inputCapability={surfaceCase.inputCapability}
         >
           <SysthemeLinkHoverCard
+            sheetSurface={sheetSurface}
             responsive="md"
             coarseSurface={surfaceCase.coarseSurface}
           >
@@ -616,6 +622,7 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
           inputCapability={surfaceCase.inputCapability}
         >
           <SysthemeLinkHoverCard
+            sheetSurface={sheetSurface}
             responsive="md"
             coarseSurface={surfaceCase.coarseSurface}
           >
@@ -816,7 +823,10 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
 
     const sheetBodyHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
-        <SysthemeHoverCard coarseSurface="sheet-right">
+        <SysthemeHoverCard
+          sheetSurface={sheetSurface}
+          coarseSurface="sheet-right"
+        >
           <SysthemeHoverCardBody data-testid="hc-sheet-body">
             Sheet details
           </SysthemeHoverCardBody>
@@ -909,22 +919,35 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
               allowPropagation(): void
               readonly isPropagationAllowed: boolean
               readonly event: Event
+              readonly trigger?: Element
             },
           ) => void)
         | null = null
-      const triggerSetterBox: {
-        setTriggerElement: ((element: HTMLElement | null) => void) | null
-      } = { setTriggerElement: null }
-
-      function CaptureTriggerActions({
-        onCapture,
-      }: {
-        readonly onCapture: (
-          setTriggerElement: (element: HTMLElement | null) => void,
-        ) => void
-      }) {
-        onCapture(useResponsiveOverlay().actions.setTriggerElement)
-        return null
+      const tree = SysthemeHoverCard({
+        open: true,
+        onOpenChange: () => {
+          // Controlled consumer intentionally ignores Escape without calling cancel()
+        },
+        children: <span>Trigger body</span>,
+      }) as {
+        readonly type: (props: Record<string, unknown>) => {
+          readonly props?: {
+            readonly children?: {
+              readonly props?: {
+                readonly children?: {
+                  readonly props?: {
+                    readonly children?: {
+                      readonly props?: {
+                        readonly onOpenChange?: typeof capturedHoverCardOnOpenChange
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        readonly props: Record<string, unknown>
       }
 
       function CaptureHoverCardRoot({
@@ -934,39 +957,12 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
           handler: typeof capturedHoverCardOnOpenChange,
         ) => void
       }) {
-        const wrapper = SysthemeHoverCard({
-          open: true,
-          onOpenChange: () => {
-            // Controlled consumer intentionally ignores Escape without calling cancel()
-          },
-          children: (
-            <CaptureTriggerActions
-              onCapture={(setter) => {
-                triggerSetterBox.setTriggerElement = setter
-              }}
-            />
-          ),
-        }) as {
-          readonly type: (props: Record<string, unknown>) => {
-            readonly props?: {
-              readonly children?: {
-                readonly props?: {
-                  readonly children?: {
-                    readonly props?: {
-                      readonly onOpenChange?: typeof capturedHoverCardOnOpenChange
-                    }
-                  }
-                }
-              }
-            }
-          }
-          readonly props: Record<string, unknown>
-        }
-        const tree = wrapper.type(wrapper.props)
+        const rendered = tree.type(tree.props)
         onCapture(
-          tree.props?.children?.props?.children?.props?.onOpenChange ?? null,
+          rendered.props?.children?.props?.children?.props?.children?.props
+            ?.onOpenChange ?? null,
         )
-        return tree as React.ReactNode
+        return rendered as React.ReactNode
       }
 
       renderToString(
@@ -978,13 +974,13 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
       )
 
       expect(capturedHoverCardOnOpenChange).toBeTypeOf("function")
-      triggerSetterBox.setTriggerElement?.(fakeTrigger)
 
       for (const reason of ["escape-key", "imperative-action"] as const) {
         let canceled = false
         capturedHoverCardOnOpenChange!(false, {
           reason,
           event: new Event("close"),
+          trigger: fakeTrigger,
           cancel() {
             canceled = true
           },
@@ -1336,5 +1332,40 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
         globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
       ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
     }
+  })
+
+  it("enforces HybridSheetSurfaceOptInProps compile-time narrowing on both responsive and coarseSurface and falls back to drawer at runtime when sheetSurface is omitted", () => {
+    // @ts-expect-error "sheet" in responsive requires sheetSurface
+    const invalidResponsiveProps: SysthemeHoverCardProps = {
+      responsive: { base: "drawer", sm: "sheet", md: "hover-card" },
+    }
+    // @ts-expect-error "sheet-left" in coarseSurface requires sheetSurface
+    const invalidCoarseProps: SysthemeHoverCardProps = {
+      coarseSurface: "sheet-left",
+    }
+    // @ts-expect-error sheetProps requires sheetSurface
+    const invalidSheetProps: SysthemeHoverCardProps = {
+      sheetProps: { disablePointerDismissal: true },
+    }
+    expect(invalidResponsiveProps).toBeDefined()
+    expect(invalidCoarseProps).toBeDefined()
+    expect(invalidSheetProps).toBeDefined()
+
+    const fallbackResponsiveHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="md"
+        defaultResponsive={{ base: "drawer", md: "sheet-left" }}
+      >
+        <SysthemeHoverCard>
+          <SysthemeHoverCardTrigger>@ada</SysthemeHoverCardTrigger>
+          <SysthemeHoverCardContent>
+            <SysthemeHoverCardTitle>Ada</SysthemeHoverCardTitle>
+          </SysthemeHoverCardContent>
+        </SysthemeHoverCard>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackResponsiveHtml).toContain('data-slot="drawer-trigger"')
+    expect(fallbackResponsiveHtml).toContain('data-surface="drawer"')
+    expect(fallbackResponsiveHtml).not.toContain('data-slot="sheet-trigger"')
   })
 })

@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { SysthemeHoverCardDemo } from "../../../registry/shadcn/examples/overlays/systheme-hover-card-demo"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemeHoverCard,
@@ -265,6 +266,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
       return (
         <ResponsiveProvider inputCapability={capability}>
           <SysthemeHoverCard
+            sheetSurface={sheetSurface}
             responsive="md"
             coarseSurface={coarseSurface}
             defaultOpen
@@ -504,6 +506,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
         <main className="flex flex-col items-center gap-4 p-8">
           <ResponsiveProvider inputCapability={capability}>
             <SysthemeHoverCard
+              sheetSurface={sheetSurface}
               responsive={{
                 base: "drawer-bottom",
                 sm: "sheet-right",
@@ -729,6 +732,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
           </Button>
           <ResponsiveProvider inputCapability={capability}>
             <SysthemeHoverCard
+              sheetSurface={sheetSurface}
               handle={multiHandle}
               responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
               coarseSurface="popover"
@@ -1095,6 +1099,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
           </SysthemeHoverCardTrigger>
           <ResponsiveProvider inputCapability="fine">
             <SysthemeHoverCard
+              sheetSurface={sheetSurface}
               handle={sheetHandle}
               responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
               open={open}
@@ -1275,6 +1280,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
           </SysthemeHoverCardTrigger>
           <ResponsiveProvider inputCapability={capability}>
             <SysthemeHoverCard
+              sheetSurface={sheetSurface}
               handle={handle}
               responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
               coarseSurface="popover"
@@ -1525,6 +1531,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
         <main className="flex flex-wrap gap-4 p-8">
           <ResponsiveProvider inputCapability="coarse">
             <SysthemeLinkHoverCard
+              sheetSurface={sheetSurface}
               responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
               coarseSurface="popover"
             >
@@ -1557,6 +1564,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
             </SysthemeLinkHoverCard>
 
             <SysthemeLinkHoverCard
+              sheetSurface={sheetSurface}
               responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
               coarseSurface="popover"
             >
@@ -1896,7 +1904,10 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
     // Function-form <a> on disabled rootKind="entity" strips href + disabled and sets aria-disabled
     for (const surface of ["hover-card", "sheet"] as const) {
       const entityFnView = await render(
-        <SysthemeHoverCard responsive={{ base: surface }}>
+        <SysthemeHoverCard
+          sheetSurface={sheetSurface}
+          responsive={{ base: surface }}
+        >
           <SysthemeHoverCardTrigger
             disabled
             render={(props) => (

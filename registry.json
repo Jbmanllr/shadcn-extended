@@ -2056,7 +2056,7 @@
       "name": "systheme-alert-dialog",
       "type": "registry:ui",
       "title": "Systheme Alert Dialog",
-      "description": "Responsive adaptive alert dialog across AlertDialog, Drawer, and Sheet by Breakpoint with strict-lock confirmation, blocked pointer/swipe dismissal with zero drag flash, role=\"alertdialog\", WAI-ARIA Cancel initialFocus, and detached handles.",
+      "description": "Responsive adaptive alert dialog across AlertDialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) with strict-lock confirmation, blocked pointer/swipe dismissal with zero drag flash, role=\"alertdialog\", WAI-ARIA Cancel initialFocus, alert-dialog-overlay reduced-motion CSS, and automatic 0 B detached handles.",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -2064,9 +2064,13 @@
       "registryDependencies": [
         "alert-dialog",
         "button",
-        "Jbmanllr/systheme/responsive-overlay",
+        "Jbmanllr/systheme/alert-drawer-surface",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/adaptive-handle"
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2080,7 +2084,7 @@
         "overlay",
         "alert-dialog"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 10 composable parts (`SysthemeAlertDialog`, `SysthemeAlertDialogTrigger`, `SysthemeAlertDialogContent`, `SysthemeAlertDialogHeader`, `SysthemeAlertDialogFooter`, `SysthemeAlertDialogMedia`, `SysthemeAlertDialogTitle`, `SysthemeAlertDialogDescription`, `SysthemeAlertDialogAction`, `SysthemeAlertDialogCancel`) wrapping unmodified host `AlertDialog`, `Drawer`, `Sheet`, and `Button` primitives.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 10 composable parts (`SysthemeAlertDialog`, `SysthemeAlertDialogTrigger`, `SysthemeAlertDialogContent`, `SysthemeAlertDialogHeader`, `SysthemeAlertDialogFooter`, `SysthemeAlertDialogMedia`, `SysthemeAlertDialogTitle`, `SysthemeAlertDialogDescription`, `SysthemeAlertDialogAction`, `SysthemeAlertDialogCancel`) wrapping unmodified host `AlertDialog`, `Drawer`, and `Button` primitives with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -2424,16 +2428,19 @@
       "name": "systheme-dialog",
       "type": "registry:ui",
       "title": "Systheme Dialog",
-      "description": "Responsive adaptive dialog across Dialog, Drawer, and Sheet by Breakpoint, wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and detached handle support.",
+      "description": "Responsive adaptive dialog across Dialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default), wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and automatic 0 B detached handle support.",
       "dependencies": [
-        "@base-ui/react",
-        "cn"
+        "@base-ui/react"
       ],
       "registryDependencies": [
-        "dialog",
-        "Jbmanllr/systheme/responsive-overlay",
+        "Jbmanllr/systheme/dialog-surface",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/adaptive-handle"
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2447,7 +2454,7 @@
         "overlay",
         "dialog"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`SysthemeDialog`, `SysthemeDialogTrigger`, `SysthemeDialogContent`, `SysthemeDialogHeader`, `SysthemeDialogBody`, `SysthemeDialogFooter`, `SysthemeDialogTitle`, `SysthemeDialogDescription`, `SysthemeDialogClose`) wrapping unmodified host `Dialog`, `Drawer`, `Sheet`, and `Button` primitives.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`SysthemeDialog`, `SysthemeDialogTrigger`, `SysthemeDialogContent`, `SysthemeDialogHeader`, `SysthemeDialogBody`, `SysthemeDialogFooter`, `SysthemeDialogTitle`, `SysthemeDialogDescription`, `SysthemeDialogClose`) wrapping unmodified host `Dialog`, `Drawer`, and `Button` primitives with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -2578,20 +2585,23 @@
       "name": "systheme-hover-card",
       "type": "registry:ui",
       "title": "Systheme Hover Card",
-      "description": "Responsive adaptive hover card across HoverCard, Popover, Drawer, and Sheet using 2-axis Breakpoint x Input Capability arbitration separating non-link entity cards (SysthemeHoverCard) from link previews (SysthemeLinkHoverCard) through a single overlay controller with zero double-tap traps.",
+      "description": "Responsive adaptive hover card across HoverCard, Popover, and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) using 2-axis Breakpoint x Input Capability arbitration separating non-link entity cards (SysthemeHoverCard) from link previews (SysthemeLinkHoverCard) with zero double-tap traps.",
       "dependencies": [
         "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
         "hover-card",
-        "popover",
-        "Jbmanllr/systheme/responsive-overlay",
+        "Jbmanllr/systheme/popover-surface",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/use-input-capability",
         "Jbmanllr/systheme/responsive-config",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface",
-        "Jbmanllr/systheme/adaptive-handle"
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2610,7 +2620,7 @@
         "overlay",
         "hover-card"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `<SysthemeHoverCard>` for non-link entity cards (defaults `responsive=\"md\"`, `coarseSurface=\"popover\"`, `<button type=\"button\">` trigger) and `<SysthemeLinkHoverCard>` for `<a href>` link previews (defaults `responsive=\"base\"`, `coarseSurface=\"hover-card\"`, native link navigation on coarse touch; when opted into an adapted Surface, include a reachable `<a href>` inside `<SysthemeHoverCardContent>`).",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `<SysthemeHoverCard>` for non-link entity cards (defaults `responsive=\"md\"`, `coarseSurface=\"popover\"`, `<button type=\"button\">` trigger) and `<SysthemeLinkHoverCard>` for `<a href>` link previews (defaults `responsive=\"base\"`, `coarseSurface=\"hover-card\"`, native link navigation on coarse touch; when opted into an adapted Surface, include a reachable `<a href>` inside `<SysthemeHoverCardContent>`). Default installs bundle `0 B` stock `Sheet`; pass `sheetSurface={sheetSurface}` to opt into Sheet adaptation.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -2750,16 +2760,21 @@
       "name": "systheme-popover",
       "type": "registry:ui",
       "title": "Systheme Popover",
-      "description": "Responsive adaptive popover across Popover, Drawer, and Sheet wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and detached handle safety.",
+      "description": "Responsive adaptive popover across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and automatic 0 B detached handle safety.",
       "dependencies": [
         "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
-        "popover",
-        "Jbmanllr/systheme/responsive-overlay",
+        "button",
+        "Jbmanllr/systheme/popover-surface",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/adaptive-handle"
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2773,7 +2788,7 @@
         "overlay",
         "popover"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Defaults `modal` to `{ popover: false, drawer: true, sheet: true }`. Mount `SysthemePopoverClose` inside `SysthemePopoverContent` whenever `modal` is enabled on the `popover` Surface, and provide `SysthemePopoverTitle` (visible or `sr-only`) or `aria-label`/`aria-labelledby` for Drawer and Sheet Surfaces.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Defaults `modal` to `{ popover: false, drawer: true, sheet: true }` with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Mount `SysthemePopoverClose` inside `SysthemePopoverContent` whenever `modal` is enabled on the `popover` Surface, and provide `SysthemePopoverTitle` (visible or `sr-only`) or `aria-label`/`aria-labelledby` for Drawer and Sheet Surfaces.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -2834,14 +2849,19 @@
       "name": "systheme-sheet",
       "type": "registry:ui",
       "title": "Systheme Sheet",
-      "description": "Responsive adaptive sheet across Sheet and Drawer defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
+      "description": "Responsive adaptive sheet across Sheet and Drawer defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and automatic 0 B detached handle support.",
       "dependencies": [
         "@base-ui/react"
       ],
       "registryDependencies": [
-        "Jbmanllr/systheme/responsive-overlay",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/sheet-surface",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/adaptive-handle"
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2855,7 +2875,7 @@
         "overlay",
         "sheet"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<SysthemeSheet responsive={{ md: \"sheet-left\" }}>`). Dispatches strictly on `resolved.surface` so `Drawer ↔ Drawer` and `Sheet ↔ Sheet` edge transitions morph in place with zero DOM unmount.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<SysthemeSheet responsive={{ md: \"sheet-left\" }}>`). Adapts across `sheet-surface` and `drawer-surface` with `0 B` stock `Dialog`.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -3426,6 +3446,7 @@
         "field",
         "input",
         "spinner",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-alert-dialog",
         "Jbmanllr/systheme/adaptive-handle"
       ],
@@ -3711,6 +3732,7 @@
         "button",
         "field",
         "input",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-dialog"
       ],
       "files": [
@@ -3838,6 +3860,7 @@
       "registryDependencies": [
         "badge",
         "button",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-hover-card",
         "Jbmanllr/systheme/adaptive-handle",
         "Jbmanllr/systheme/use-input-capability",
@@ -3966,6 +3989,7 @@
         "button",
         "field",
         "input",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-popover"
       ],
       "files": [

@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { SysthemeAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-alert-dialog-demo"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeAlertDialog,
   SysthemeAlertDialogAction,
@@ -16,10 +17,6 @@ import {
   SysthemeAlertDialogTrigger,
   type SysthemeAlertDialogProps,
 } from "@/components/ui/systheme-alert-dialog"
-import {
-  ResponsiveOverlayProvider,
-  type ResponsiveOverlayContextValue,
-} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
@@ -50,7 +47,7 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
     expect(html).toContain("Delete item")
   })
 
-  it("renders drawer or sheet trigger deterministically when ssrBreakpoint or responsive map resolves to adapted Surfaces", () => {
+  it("renders drawer or opt-in sheet trigger deterministically when ssrBreakpoint or responsive map resolves to adapted Surfaces", () => {
     const drawerHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeAlertDialog>
@@ -70,6 +67,7 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
 
     const sheetHtml = renderToString(
       <SysthemeAlertDialog
+        sheetSurface={sheetSurface}
         responsive={{
           base: "drawer",
           md: "sheet-left",
@@ -87,6 +85,32 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
     expect(sheetHtml).toContain('data-slot="sheet-trigger"')
     expect(sheetHtml).toContain('data-surface="sheet"')
     expect(sheetHtml).toContain('data-edge="left"')
+  })
+
+  it("enforces compile-time sheetSurface narrowing and falls back to drawer at runtime when sheetSurface is omitted", () => {
+    // @ts-expect-error "sheet" requires opting into sheetSurface
+    const invalidProps: SysthemeAlertDialogProps = {
+      responsive: { base: "drawer", md: "sheet" },
+    }
+    expect(invalidProps).toBeDefined()
+
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="md"
+        defaultResponsive={{ base: "drawer", md: "sheet-left" }}
+      >
+        <SysthemeAlertDialog>
+          <SysthemeAlertDialogTrigger>Fallback</SysthemeAlertDialogTrigger>
+          <SysthemeAlertDialogContent>
+            <SysthemeAlertDialogTitle>Fallback</SysthemeAlertDialogTitle>
+          </SysthemeAlertDialogContent>
+        </SysthemeAlertDialog>
+      </ResponsiveProvider>,
+    )
+
+    expect(fallbackHtml).toContain('data-slot="drawer-trigger"')
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-slot="sheet-trigger"')
   })
 
   it("renders detached handle triggers deterministically on the server without throwing", () => {
@@ -122,35 +146,16 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
     expect(html).toContain("Remove prod-db")
   })
 
-  it("resolves detached trigger surface from its own handle rather than a nested parent overlay context", () => {
+  it("resolves detached trigger surface from its own handle rather than a nested parent SysthemeAlertDialog context", () => {
     const handle = createAdaptiveOverlayHandle<{ readonly name: string }>()
     handle.setActiveSurface("alert-dialog", null)
 
-    const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "right" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
-
     const html = renderToString(
-      <ResponsiveOverlayProvider value={parentSheetContext}>
+      <SysthemeAlertDialog
+        sheetSurface={sheetSurface}
+        responsive={{ base: "sheet-right", md: "sheet-right" }}
+        defaultOpen
+      >
         <SysthemeAlertDialogTrigger
           handle={handle}
           id="nested-detached-alert"
@@ -158,7 +163,7 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
         >
           Remove inside sheet
         </SysthemeAlertDialogTrigger>
-      </ResponsiveOverlayProvider>,
+      </SysthemeAlertDialog>,
     )
 
     expect(html).toContain('data-slot="alert-dialog-trigger"')
@@ -354,39 +359,30 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
       const usableAction = makeButton({})
       capturedActionRef!(usableAction)
 
-      // 1. Cancel inside [hidden] ancestor -> falls back to Action
       capturedCancelRef!(makeButton({ hiddenAncestor: true }))
       expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
 
-      // 2. Cancel inside [inert] ancestor -> falls back to Action
       capturedCancelRef!(makeButton({ inertAncestor: true }))
       expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
 
-      // 3. Cancel inside <fieldset disabled> (:disabled) -> falls back to Action
       capturedCancelRef!(makeButton({ matchesDisabled: true }))
       expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
 
-      // 4. Cancel with display: none -> falls back to Action
       capturedCancelRef!(makeButton({ computedDisplay: "none" }))
       expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
 
-      // 5. Cancel with visibility: hidden -> falls back to Action
       capturedCancelRef!(makeButton({ computedVisibility: "hidden" }))
       expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
 
-      // 6. Cancel with non-focusable negative tabIndex -> falls back to Action
       capturedCancelRef!(makeButton({ tabIndex: -1 }))
       expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
 
-      // 7. Cancel hidden by checkVisibility -> falls back to Action
       capturedCancelRef!(makeButton({ checkVisibilityResult: false }))
       expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
 
-      // 8. When BOTH Cancel and Action are unfocusable -> falls back to Base UI default (`true`)
       capturedActionRef!(makeButton({ inertAncestor: true }))
       expect(capturedInitialFocus!("keyboard")).toBe(true)
 
-      // 9. Focusable Cancel (even during opacity-0 fade-in where checkVisibility(checkOpacity:false) is true) -> selects Cancel
       const usableCancel = makeButton({ checkVisibilityResult: true })
       capturedCancelRef!(usableCancel)
       expect(capturedInitialFocus!("keyboard")).toBe(usableCancel)
@@ -395,7 +391,7 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
     }
   })
 
-  it("applies Tailwind v4-safe motion-reduce suppression on alert-dialog Content and overlay manifest CSS (neon:F6)", async () => {
+  it("applies Tailwind v4-safe motion-reduce suppression on alert-dialog Content and ships alert-dialog-overlay CSS via alert-drawer-surface without requiring dialog-surface", async () => {
     const requiredTokens = [
       "motion-reduce:animate-none",
       "motion-reduce:data-open:animate-none",
@@ -434,11 +430,32 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
 
     const { readFileSync } = await import("node:fs")
     const { resolve } = await import("node:path")
-    const manifest = JSON.parse(
+    const alertDialogManifest = JSON.parse(
       readFileSync(
         resolve(
           process.cwd(),
-          "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
+          "registry/shadcn/ui/overlays/systheme-alert-dialog.manifest.json",
+        ),
+        "utf8",
+      ),
+    ) as {
+      readonly registryDependencies?: readonly string[]
+    }
+    expect(alertDialogManifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/alert-drawer-surface",
+    )
+    expect(alertDialogManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/dialog-surface",
+    )
+    expect(alertDialogManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/sheet-surface",
+    )
+
+    const alertDrawerSurfaceManifest = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
         ),
         "utf8",
       ),
@@ -446,13 +463,13 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
       readonly css?: Record<string, Record<string, Record<string, string>>>
     }
     const reducedMotionRules =
-      manifest.css?.["@media (prefers-reduced-motion: reduce)"] ?? {}
+      alertDrawerSurfaceManifest.css?.[
+        "@media (prefers-reduced-motion: reduce)"
+      ] ?? {}
     const selectors = Object.keys(reducedMotionRules)
     expect(
-      selectors.some(
-        (selector) =>
-          selector.includes('[data-slot="dialog-overlay"]') &&
-          selector.includes('[data-slot="alert-dialog-overlay"]'),
+      selectors.some((selector) =>
+        selector.includes('[data-slot="alert-dialog-overlay"]'),
       ),
     ).toBe(true)
   })

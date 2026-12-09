@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -130,6 +131,7 @@ describe("SysthemeAlertDialog", () => {
           <p>Protected workspace content</p>
         </main>
         <SysthemeAlertDialog
+          sheetSurface={sheetSurface}
           responsive={{
             base: "drawer-bottom",
             sm: "sheet-right",
@@ -408,6 +410,7 @@ describe("SysthemeAlertDialog", () => {
 
       const view = await render(
         <SysthemeAlertDialog
+          sheetSurface={sheetSurface}
           defaultOpen
           onOpenChange={onOpenChange}
           responsive={{
@@ -493,6 +496,7 @@ describe("SysthemeAlertDialog", () => {
 
       const view = await render(
         <SysthemeAlertDialog
+          sheetSurface={sheetSurface}
           defaultOpen
           responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
           onOpenChange={(
@@ -613,6 +617,7 @@ describe("SysthemeAlertDialog", () => {
       await page.viewport(vp.width, vp.height)
       const view = await render(
         <SysthemeAlertDialog
+          sheetSurface={sheetSurface}
           responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
         >
           <SysthemeAlertDialogTrigger render={<Button variant="outline" />}>
@@ -651,6 +656,7 @@ describe("SysthemeAlertDialog", () => {
       await page.viewport(vp.width, vp.height)
       const view = await render(
         <SysthemeAlertDialog
+          sheetSurface={sheetSurface}
           responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
         >
           <SysthemeAlertDialogTrigger render={<Button variant="outline" />}>
@@ -717,6 +723,7 @@ describe("SysthemeAlertDialog", () => {
       await page.viewport(vp.width, vp.height)
       const view = await render(
         <SysthemeAlertDialog
+          sheetSurface={sheetSurface}
           responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
         >
           <SysthemeAlertDialogTrigger render={<Button variant="outline" />}>
@@ -756,6 +763,7 @@ describe("SysthemeAlertDialog", () => {
     await page.viewport(1200, 800)
     await render(
       <SysthemeAlertDialog
+        sheetSurface={sheetSurface}
         responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
       >
         <SysthemeAlertDialogTrigger render={<Button variant="outline" />}>
@@ -888,6 +896,7 @@ describe("SysthemeAlertDialog", () => {
         </Button>
 
         <SysthemeAlertDialog
+          sheetSurface={sheetSurface}
           handle={handle}
           responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
         >

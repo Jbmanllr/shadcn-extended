@@ -4,6 +4,7 @@ import { useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeHoverCard,
   SysthemeHoverCardBody,
@@ -254,6 +255,7 @@ export function SysthemeHoverCardDemo() {
           </div>
           <SysthemeHoverCard
             handle={teamHandle}
+            sheetSurface={sheetSurface}
             responsive={{ base: "drawer", sm: "sheet", md: "hover-card" }}
             coarseSurface="popover"
             modal={{ popover: true, drawer: true, sheet: true }}
