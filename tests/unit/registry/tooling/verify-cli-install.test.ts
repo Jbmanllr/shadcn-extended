@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest"
 
 import * as DateTimePickerPublicExports from "@/components/ui/date-time-picker"
 import * as NavbarPublicExports from "@/components/ui/navbar"
-import * as SysthemeDateTimePickerPublicExports from "@/components/ui/systheme-date-time-picker"
-import * as SysthemeNavMenuPublicExports from "@/components/ui/systheme-navigation-menu"
-import * as SysthemeTimePickerPublicExports from "@/components/ui/systheme-time-picker"
+import * as AdaptiveDateTimePickerPublicExports from "@/components/ui/adaptive-date-time-picker"
+import * as AdaptiveNavMenuPublicExports from "@/components/ui/adaptive-navigation-menu"
+import * as AdaptiveTimePickerPublicExports from "@/components/ui/adaptive-time-picker"
 import * as TimePickerPublicExports from "@/components/ui/time-picker"
 import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
 import * as DateTimeHelpersPublicExports from "@systheme/time/dst"
@@ -26,8 +26,8 @@ import {
   buildIsolatedCapabilityFixtures,
   buildNavbarNavigationMenuSmokeSource,
   buildNavbarSmokeSource,
-  buildSysthemeDateTimePickerSmokeSource,
-  buildSysthemeTimePickerSmokeSource,
+  buildAdaptiveDateTimePickerSmokeSource,
+  buildAdaptiveTimePickerSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   collectPrecustomizedHostPrimitives,
@@ -49,8 +49,8 @@ describe("verify-cli-install helpers", () => {
   it("classifies, sorts, and filters target registry items while excluding internal shared modules", () => {
     const syntheticRegistry = {
       items: [
-        { name: "systheme-sheet", type: "registry:ui", meta: { tier: 1 } },
-        { name: "systheme-dialog", type: "registry:ui", meta: { tier: 1 } },
+        { name: "adaptive-sheet", type: "registry:ui", meta: { tier: 1 } },
+        { name: "adaptive-dialog", type: "registry:ui", meta: { tier: 1 } },
         { name: "drawer-surface", type: "registry:ui", meta: { tier: 1 } },
         { name: "selection-commit", type: "registry:ui", meta: { tier: 2 } },
         { name: "navbar", type: "registry:ui", meta: { tier: 3 } },
@@ -71,7 +71,7 @@ describe("verify-cli-install helpers", () => {
           meta: { tier: 3 },
         },
         {
-          name: "systheme-dialog-demo",
+          name: "adaptive-dialog-demo",
           type: "registry:component",
           meta: { tier: 1 },
         },
@@ -80,16 +80,16 @@ describe("verify-cli-install helpers", () => {
 
     const allTargets = collectTargetRegistryItems(syntheticRegistry)
     expect(allTargets.overlays).toEqual([
+      "adaptive-dialog",
+      "adaptive-sheet",
       "navbar",
-      "systheme-dialog",
-      "systheme-sheet",
     ])
     expect(allTargets.hooks).toEqual([
       "use-responsive-surface",
       "use-scroll-state",
       "use-virtual-keyboard",
     ])
-    expect(allTargets.demos).toEqual(["navbar-demo", "systheme-dialog-demo"])
+    expect(allTargets.demos).toEqual(["adaptive-dialog-demo", "navbar-demo"])
     expect(allTargets.allTargetNames).toEqual([
       ...allTargets.overlays,
       ...allTargets.hooks,
@@ -375,7 +375,7 @@ describe("verify-cli-install helpers", () => {
     })
   })
 
-  it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated navbar, and combined navbar + systheme-navigation-menu without @/ leaks", () => {
+  it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated navbar, and combined navbar + adaptive-navigation-menu without @/ leaks", () => {
     expect(getZeroDepBarHookSpecs().map((spec) => spec.itemName)).toEqual([
       "use-scroll-state",
       "use-nav-indicator",
@@ -383,22 +383,22 @@ describe("verify-cli-install helpers", () => {
     ])
 
     const targets = {
-      overlays: ["navbar", "systheme-navigation-menu", "scroll-progress"],
+      overlays: ["navbar", "adaptive-navigation-menu", "scroll-progress"],
       hooks: ["use-nav-indicator", "use-scroll-state", "use-virtual-keyboard"],
       demos: [
         "navbar-demo",
-        "systheme-navigation-menu-demo",
+        "adaptive-navigation-menu-demo",
         "scroll-progress-demo",
       ],
       allTargetNames: [
         "navbar",
-        "systheme-navigation-menu",
+        "adaptive-navigation-menu",
         "scroll-progress",
         "use-nav-indicator",
         "use-scroll-state",
         "use-virtual-keyboard",
         "navbar-demo",
-        "systheme-navigation-menu-demo",
+        "adaptive-navigation-menu-demo",
         "scroll-progress-demo",
       ],
     }
@@ -425,7 +425,7 @@ describe("verify-cli-install helpers", () => {
         expect.arrayContaining([
           "navbar.tsx",
           "navbar-core.tsx",
-          "systheme-action-bar.tsx",
+          "adaptive-action-bar.tsx",
           "use-scroll-state.ts",
           "use-nav-indicator.ts",
         ]),
@@ -474,7 +474,7 @@ describe("verify-cli-install helpers", () => {
           "accordion.tsx",
           "responsive-overlay.tsx",
           "responsive-action-sheet.tsx",
-          "systheme-navigation-menu.tsx",
+          "adaptive-navigation-menu.tsx",
           "use-input-capability.ts",
         ]),
       )
@@ -506,7 +506,7 @@ describe("verify-cli-install helpers", () => {
       expect(spFixture?.forbidPackageJsonDeps).toContain("lucide-react")
     }
 
-    // Combined navbar + systheme-navigation-menu across T2 (base-nova standard/tilde + base-vega standard)
+    // Combined navbar + adaptive-navigation-menu across T2 (base-nova standard/tilde + base-vega standard)
     for (const expectedCombinedName of [
       "navbar-nav-menu-base-nova-standard",
       "navbar-nav-menu-base-nova-tilde",
@@ -516,7 +516,7 @@ describe("verify-cli-install helpers", () => {
       expect(combined, `Missing ${expectedCombinedName}`).toBeDefined()
       expect(combined?.itemNames).toEqual([
         "navbar",
-        "systheme-navigation-menu",
+        "adaptive-navigation-menu",
       ])
       expect(combined?.forbiddenBasenames).toEqual(
         expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
@@ -547,7 +547,7 @@ describe("verify-cli-install helpers", () => {
       "base-vega",
     ])
     for (const fixture of multiStyleFixtures) {
-      expect(fixture.itemNames).toEqual(["navbar", "systheme-navigation-menu"])
+      expect(fixture.itemNames).toEqual(["navbar", "adaptive-navigation-menu"])
       expect(fixture.forbiddenBasenames).toEqual(
         expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
       )
@@ -580,11 +580,11 @@ describe("verify-cli-install helpers", () => {
     const combinedSmoke = buildNavbarNavigationMenuSmokeSource(tildeConfig)
     expect(combinedSmoke).toContain(`from "${tildeConfig.aliases.ui}/navbar"`)
     expect(combinedSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme-navigation-menu"`,
+      `from "${tildeConfig.aliases.ui}/adaptive-navigation-menu"`,
     )
     expect(combinedSmoke).not.toContain("@/")
-    expect(SysthemeNavMenuPublicExports).toHaveProperty(
-      "SysthemeNavigationMenu",
+    expect(AdaptiveNavMenuPublicExports).toHaveProperty(
+      "AdaptiveNavigationMenu",
     )
 
     for (const source of [navbarSmoke, combinedSmoke]) {
@@ -615,18 +615,18 @@ describe("verify-cli-install helpers", () => {
       overlays: [
         "time-picker",
         "time-range-picker",
-        "systheme-time-picker",
+        "adaptive-time-picker",
         "date-time-picker",
-        "systheme-date-time-picker",
+        "adaptive-date-time-picker",
       ],
       hooks: [],
       demos: [],
       allTargetNames: [
         "time-picker",
         "time-range-picker",
-        "systheme-time-picker",
+        "adaptive-time-picker",
         "date-time-picker",
-        "systheme-date-time-picker",
+        "adaptive-date-time-picker",
       ],
     }
 
@@ -729,14 +729,14 @@ describe("verify-cli-install helpers", () => {
       )
     }
 
-    // T3 multi-style: systheme-time-picker & systheme-date-time-picker (base-vega)
+    // T3 multi-style: adaptive-time-picker & adaptive-date-time-picker (base-vega)
     const t3Fixtures = buildIsolatedCapabilityFixtures({
       targets: pickerTargets,
       mode: "multi-style",
       tier: 2,
     })
     const rtp = t3Fixtures.find(
-      (f) => f.name === "systheme-time-picker-multi-style-base-vega",
+      (f) => f.name === "adaptive-time-picker-multi-style-base-vega",
     )
     expect(rtp).toBeDefined()
     expect(rtp?.style).toBe("base-vega")
@@ -754,13 +754,13 @@ describe("verify-cli-install helpers", () => {
     )
 
     const rdtp = t3Fixtures.find(
-      (f) => f.name === "systheme-date-time-picker-multi-style-base-vega",
+      (f) => f.name === "adaptive-date-time-picker-multi-style-base-vega",
     )
     expect(rdtp).toBeDefined()
     expect(rdtp?.style).toBe("base-vega")
     expect(rdtp?.requiredBasenames).toEqual(
       expect.arrayContaining([
-        "systheme-date-time-picker.tsx",
+        "adaptive-date-time-picker.tsx",
         "calendar-adapter.tsx",
         "calendar-date-helpers.ts",
         "picker-shell.tsx",
@@ -814,19 +814,19 @@ describe("verify-cli-install helpers", () => {
       expect(TimeRangePickerPublicExports).toHaveProperty(sym)
     }
 
-    const rtpSmoke = buildSysthemeTimePickerSmokeSource(tildeConfig)
+    const rtpSmoke = buildAdaptiveTimePickerSmokeSource(tildeConfig)
     expect(rtpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme-time-picker"`,
+      `from "${tildeConfig.aliases.ui}/adaptive-time-picker"`,
     )
     expect(rtpSmoke).not.toContain("@/")
     for (const sym of [
-      "SysthemeTimePicker",
-      "SysthemeTimePickerColumns",
-      "SysthemeTimePickerList",
-      "SysthemeTimePickerInput",
+      "AdaptiveTimePicker",
+      "AdaptiveTimePickerColumns",
+      "AdaptiveTimePickerList",
+      "AdaptiveTimePickerInput",
     ]) {
       expect(rtpSmoke).toContain(sym)
-      expect(SysthemeTimePickerPublicExports).toHaveProperty(sym)
+      expect(AdaptiveTimePickerPublicExports).toHaveProperty(sym)
     }
 
     const dtpSmoke = buildDateTimePickerSmokeSource(tildeConfig)
@@ -849,24 +849,24 @@ describe("verify-cli-install helpers", () => {
     expect(dtpSmoke).toContain("resolveWallDateTime")
     expect(DateTimeHelpersPublicExports).toHaveProperty("resolveWallDateTime")
 
-    const rdtpSmoke = buildSysthemeDateTimePickerSmokeSource(tildeConfig)
+    const rdtpSmoke = buildAdaptiveDateTimePickerSmokeSource(tildeConfig)
     expect(rdtpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme-date-time-picker"`,
+      `from "${tildeConfig.aliases.ui}/adaptive-date-time-picker"`,
     )
     expect(rdtpSmoke).not.toContain("@/")
     for (const sym of [
-      "SysthemeDateTimePicker",
-      "SysthemeDateTimePickerTabs",
-      "SysthemeDateTimePickerCalendar",
-      "SysthemeDateTimePickerTimeColumns",
+      "AdaptiveDateTimePicker",
+      "AdaptiveDateTimePickerTabs",
+      "AdaptiveDateTimePickerCalendar",
+      "AdaptiveDateTimePickerTimeColumns",
     ]) {
       expect(rdtpSmoke).toContain(sym)
-      expect(SysthemeDateTimePickerPublicExports).toHaveProperty(sym)
+      expect(AdaptiveDateTimePickerPublicExports).toHaveProperty(sym)
     }
     expect(rdtpSmoke).toContain(
       `import { resolveWallDateTime } from "@systheme/time/dst"`,
     )
-    expect(SysthemeDateTimePickerPublicExports).not.toHaveProperty(
+    expect(AdaptiveDateTimePickerPublicExports).not.toHaveProperty(
       "resolveWallDateTime",
     )
 
@@ -883,27 +883,27 @@ describe("verify-cli-install helpers", () => {
     }
   })
 
-  it("plans isolated CLI capability fixtures for systheme-combobox and systheme-hover-card", () => {
+  it("plans isolated CLI capability fixtures for adaptive-combobox and adaptive-hover-card", () => {
     const targets = collectTargetRegistryItems(assembleRegistryObject())
     const fixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode: "t2",
-      authoredBasenames: ["systheme-hover-card.tsx", "drawer-surface.tsx"],
+      authoredBasenames: ["adaptive-hover-card.tsx", "drawer-surface.tsx"],
     })
 
-    const comboboxFixture = fixtures.find((f) => f.name === "systheme-combobox")
+    const comboboxFixture = fixtures.find((f) => f.name === "adaptive-combobox")
     expect(comboboxFixture).toBeDefined()
     expect(comboboxFixture?.requiredBasenames).toEqual(
       expect.arrayContaining([
-        "systheme-combobox.tsx",
-        "systheme-combobox-core.tsx",
+        "adaptive-combobox.tsx",
+        "adaptive-combobox-core.tsx",
       ]),
     )
     expect(comboboxFixture?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "combobox.tsx",
         "responsive-action-sheet.tsx",
-        "systheme-command.tsx",
+        "command-panel.tsx",
         "use-async-facet-items.ts",
         "use-virtual-facet-list.ts",
         "dropdown-menu.tsx",
@@ -911,16 +911,16 @@ describe("verify-cli-install helpers", () => {
     )
 
     const hoverCardFixture = fixtures.find(
-      (f) => f.name === "systheme-hover-card",
+      (f) => f.name === "adaptive-hover-card",
     )
     expect(hoverCardFixture).toBeDefined()
     expect(hoverCardFixture?.requiredBasenames).toEqual(
-      expect.arrayContaining(["systheme-hover-card.tsx", "drawer-surface.tsx"]),
+      expect.arrayContaining(["adaptive-hover-card.tsx", "drawer-surface.tsx"]),
     )
     expect(hoverCardFixture?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "responsive-action-sheet.tsx",
-        "systheme-command.tsx",
+        "command-panel.tsx",
         "tooltip.tsx",
         "dropdown-menu.tsx",
       ]),
@@ -956,13 +956,13 @@ describe("verify-cli-install helpers", () => {
         targets: {
           ...allTargets,
           overlays: allTargets.overlays.filter(
-            (name) => name !== "systheme-combobox",
+            (name) => name !== "adaptive-combobox",
           ),
         },
         mode: "t2",
         registryObj,
       }),
-    ).toThrow(/systheme-combobox/)
+    ).toThrow(/adaptive-combobox/)
 
     expect(() =>
       buildIsolatedCapabilityFixtures({
@@ -982,13 +982,13 @@ describe("verify-cli-install helpers", () => {
         targets: {
           ...allTargets,
           overlays: allTargets.overlays.filter(
-            (name) => name !== "systheme-time-picker",
+            (name) => name !== "adaptive-time-picker",
           ),
         },
         mode: "multi-style",
         registryObj,
       }),
-    ).toThrow(/systheme-time-picker/)
+    ).toThrow(/adaptive-time-picker/)
 
     // Tiered selection scopes fixtures cleanly without throwing on other-tier items.
     expect(
@@ -1023,7 +1023,7 @@ describe("verify-cli-install helpers", () => {
     expect(tier2T2FromAll.map((f) => f.name)).toEqual(
       tier2T2FromFiltered.map((f) => f.name),
     )
-    expect(tier2T2FromAll.some((f) => f.name === "systheme-combobox")).toBe(
+    expect(tier2T2FromAll.some((f) => f.name === "adaptive-combobox")).toBe(
       true,
     )
     expect(tier2T2FromAll.some((f) => f.name === "navbar-standard")).toBe(false)

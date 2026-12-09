@@ -22,13 +22,13 @@ import {
   type UseDateTimePickerResult,
 } from "@/components/ui/date-time-picker-base"
 import {
-  SysthemeDateTimePicker,
-  SysthemeDateTimePickerTab,
-  SysthemeDateTimePickerTabPanel,
-  SysthemeDateTimePickerTabs,
-  SysthemeDateTimePickerTabsList,
-  SysthemeDateTimePickerTimeInput,
-} from "@/components/ui/systheme-date-time-picker"
+  AdaptiveDateTimePicker,
+  AdaptiveDateTimePickerTab,
+  AdaptiveDateTimePickerTabPanel,
+  AdaptiveDateTimePickerTabs,
+  AdaptiveDateTimePickerTabsList,
+  AdaptiveDateTimePickerTimeInput,
+} from "@/components/ui/adaptive-date-time-picker"
 import {
   TimePickerContainerContext,
   useTimePickerActions,
@@ -1102,7 +1102,7 @@ describe("DateTimePickerRootBase hardening — docs, month, bounds, zone, intent
     const renderTabs = async (activeTab: "date" | "time") => {
       await env.render(
         <form id="tabs-form">
-          <SysthemeDateTimePicker
+          <AdaptiveDateTimePicker
             timeZone="UTC"
             commitMode="immediate"
             name="scheduledAt"
@@ -1110,20 +1110,20 @@ describe("DateTimePickerRootBase hardening — docs, month, bounds, zone, intent
           >
             <Probe />
             <DateTimePickerPanelBase>
-              <SysthemeDateTimePickerTabs layout="tabs" value={activeTab}>
-                <SysthemeDateTimePickerTabsList>
-                  <SysthemeDateTimePickerTab value="date" />
-                  <SysthemeDateTimePickerTab value="time" />
-                </SysthemeDateTimePickerTabsList>
-                <SysthemeDateTimePickerTabPanel value="date">
+              <AdaptiveDateTimePickerTabs layout="tabs" value={activeTab}>
+                <AdaptiveDateTimePickerTabsList>
+                  <AdaptiveDateTimePickerTab value="date" />
+                  <AdaptiveDateTimePickerTab value="time" />
+                </AdaptiveDateTimePickerTabsList>
+                <AdaptiveDateTimePickerTabPanel value="date">
                   <span>Date Panel</span>
-                </SysthemeDateTimePickerTabPanel>
-                <SysthemeDateTimePickerTabPanel value="time">
-                  <SysthemeDateTimePickerTimeInput data-testid="tab-time-input" />
-                </SysthemeDateTimePickerTabPanel>
-              </SysthemeDateTimePickerTabs>
+                </AdaptiveDateTimePickerTabPanel>
+                <AdaptiveDateTimePickerTabPanel value="time">
+                  <AdaptiveDateTimePickerTimeInput data-testid="tab-time-input" />
+                </AdaptiveDateTimePickerTabPanel>
+              </AdaptiveDateTimePickerTabs>
             </DateTimePickerPanelBase>
-          </SysthemeDateTimePicker>
+          </AdaptiveDateTimePicker>
         </form>,
       )
     }

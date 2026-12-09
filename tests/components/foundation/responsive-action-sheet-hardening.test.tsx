@@ -32,16 +32,16 @@ import {
   ResponsiveMenuProvider,
 } from "../../setup/action-sheet-test-wrappers"
 import {
-  SysthemeDropdownMenu,
-  SysthemeDropdownMenuContent,
-  SysthemeDropdownMenuHeader,
-  SysthemeDropdownMenuItem,
-  SysthemeDropdownMenuSub,
-  SysthemeDropdownMenuSubContent,
-  SysthemeDropdownMenuSubTrigger,
-  SysthemeDropdownMenuTitle,
-  SysthemeDropdownMenuTrigger,
-} from "@/components/ui/systheme-dropdown-menu"
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuHeader,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuSub,
+  AdaptiveDropdownMenuSubContent,
+  AdaptiveDropdownMenuSubTrigger,
+  AdaptiveDropdownMenuTitle,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
 import type { OverlaySurfacePrimitiveActions } from "@/lib/overlay-surface-contract"
 import { Sheet } from "@/components/ui/sheet"
 import { runAxe } from "../../setup/axe"
@@ -817,33 +817,33 @@ describe("ActionSheet hardening (browser)", () => {
           controlledSectionId="outer-facet"
           hasRootHeading={false}
         >
-          <SysthemeDropdownMenu
+          <AdaptiveDropdownMenu
             sheetSurface={actionSheetSheetSurface}
             responsive={{ base: "sheet" }}
             defaultOpen
           >
-            <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
+            <AdaptiveDropdownMenuTrigger render={<Button variant="outline" />}>
               Inner Actions
-            </SysthemeDropdownMenuTrigger>
-            <SysthemeDropdownMenuContent>
-              <SysthemeDropdownMenuHeader>
-                <SysthemeDropdownMenuTitle>
+            </AdaptiveDropdownMenuTrigger>
+            <AdaptiveDropdownMenuContent>
+              <AdaptiveDropdownMenuHeader>
+                <AdaptiveDropdownMenuTitle>
                   Inner Menu
-                </SysthemeDropdownMenuTitle>
-              </SysthemeDropdownMenuHeader>
-              <SysthemeDropdownMenuItem>Edit</SysthemeDropdownMenuItem>
-              <SysthemeDropdownMenuSub id="inner-sub" title="Inner Sub">
-                <SysthemeDropdownMenuSubTrigger>
+                </AdaptiveDropdownMenuTitle>
+              </AdaptiveDropdownMenuHeader>
+              <AdaptiveDropdownMenuItem>Edit</AdaptiveDropdownMenuItem>
+              <AdaptiveDropdownMenuSub id="inner-sub" title="Inner Sub">
+                <AdaptiveDropdownMenuSubTrigger>
                   Inner Sub
-                </SysthemeDropdownMenuSubTrigger>
-                <SysthemeDropdownMenuSubContent>
-                  <SysthemeDropdownMenuItem closeOnClick={false}>
+                </AdaptiveDropdownMenuSubTrigger>
+                <AdaptiveDropdownMenuSubContent>
+                  <AdaptiveDropdownMenuItem closeOnClick={false}>
                     Inner Leaf
-                  </SysthemeDropdownMenuItem>
-                </SysthemeDropdownMenuSubContent>
-              </SysthemeDropdownMenuSub>
-            </SysthemeDropdownMenuContent>
-          </SysthemeDropdownMenu>
+                  </AdaptiveDropdownMenuItem>
+                </AdaptiveDropdownMenuSubContent>
+              </AdaptiveDropdownMenuSub>
+            </AdaptiveDropdownMenuContent>
+          </AdaptiveDropdownMenu>
         </DrilldownProvider>
       </StrictMode>,
     )

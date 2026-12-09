@@ -40,7 +40,7 @@ describe("navbar-demo manifest & SSR (Node renderToString)", () => {
     expect(regDeps).toContain("button")
     expect(regDeps).toContain("toggle-group")
     expect(regDeps).toContain("Jbmanllr/systheme/navbar")
-    expect(regDeps).toContain("Jbmanllr/systheme/systheme-navigation-menu")
+    expect(regDeps).toContain("Jbmanllr/systheme/adaptive-navigation-menu")
     expect(regDeps).not.toContain("sidebar")
     for (const dep of regDeps) {
       expect(dep).not.toMatch(/sidebar/i)
@@ -118,7 +118,7 @@ describe("navbar-demo manifest & SSR (Node renderToString)", () => {
     expect(s1).toContain("<header")
     expect(s1).toContain("Progress:")
 
-    // Scenario 2: SaaS / Docs top bar with SysthemeNavigationMenu + minimal/glass/solid preset toggle
+    // Scenario 2: SaaS / Docs top bar with AdaptiveNavigationMenu + minimal/glass/solid preset toggle
     const s2Desktop = renderToString(
       <ResponsiveProvider ssrBreakpoint="md">
         <NavbarDemo defaultScenario={2} />

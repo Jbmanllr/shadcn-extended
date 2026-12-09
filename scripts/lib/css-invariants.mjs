@@ -32,14 +32,14 @@ export { validateSplitSurfaceCssGovernance } from "./css-invariants-surfaces.mjs
 
 const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set([
   "NavbarContent",
-  "SysthemeSelectItemContent",
+  "AdaptiveSelectItemContent",
 ])
 
 const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:(?:Systheme|Adaptive|Responsive|ActionSheet|HybridTooltip|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|DrawerSurface|SheetSurface|DialogSurface|PopoverSurface|AlertDrawerSurface)\w*(?:Content|Shell)|PickerShell)$/
+  /^(?:(?:Adaptive|Responsive|ActionSheet|HybridTooltip|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|DrawerSurface|SheetSurface|DialogSurface|PopoverSurface|AlertDrawerSurface|AlertDrawer|DrawerKeyboard|DrawerFilters|SheetFilters|DrawerHubFacet|SheetHubFacet)\w*(?:Content|Shell)|PickerShell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -81,7 +81,7 @@ const PICKER_ZONE_TAG_NAMES = new Set([
   "PickerFooter",
 ])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
-  /^(?:(?:Systheme(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
+  /^(?:(?:Adaptive(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|CommandPanel|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/

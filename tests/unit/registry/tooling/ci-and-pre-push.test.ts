@@ -562,13 +562,13 @@ describe.concurrent(
           "calendar-date-helpers",
           "time-picker-base",
           "time-picker",
-          "systheme-time-picker",
+          "adaptive-time-picker",
           "time-range-picker-base",
           "time-range-picker",
-          "systheme-time-range-picker",
+          "adaptive-time-range-picker",
           "date-time-picker-base",
           "date-time-picker",
-          "systheme-date-time-picker",
+          "adaptive-date-time-picker",
         ] as const
 
         const webkitPaths = new Set([
@@ -586,7 +586,7 @@ describe.concurrent(
           "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
           "registry/shadcn/ui/foundation/surfaces/popover-surface.tsx",
           "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.tsx",
-          "registry/shadcn/ui/overlays/systheme-popover.tsx",
+          "registry/shadcn/ui/overlays/adaptive-popover.tsx",
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
           "registry/shadcn/examples/pickers/datetime/date-time-picker-demo.tsx",
@@ -594,7 +594,7 @@ describe.concurrent(
           "tests/components/pickers/time/time-picker-webkit.test.tsx",
           "tests/components/pickers/time/time-picker-views.test.tsx",
           "tests/components/pickers/datetime/date-time-picker-webkit.test.tsx",
-          "tests/components/pickers/datetime/systheme-date-time-picker.test.tsx",
+          "tests/components/pickers/datetime/adaptive-date-time-picker.test.tsx",
           "registry/core/hooks/navigation/use-scroll-state.ts",
           "registry/core/hooks/navigation/use-nav-indicator.ts",
           "registry/core/hooks/navigation/use-virtual-keyboard.ts",
@@ -642,7 +642,7 @@ describe.concurrent(
           {
             id: "site-mdx-component-pr",
             eventName: "pull_request",
-            changedRelPaths: ["docs/components/systheme-dialog.mdx"],
+            changedRelPaths: ["docs/components/adaptive-dialog.mdx"],
           },
           {
             id: "site-mdx-guide-pr",
@@ -658,7 +658,7 @@ describe.concurrent(
             id: "mixed-site-mdx-and-readme-pr",
             eventName: "pull_request",
             changedRelPaths: [
-              "docs/components/systheme-dialog.mdx",
+              "docs/components/adaptive-dialog.mdx",
               "README.md",
             ],
           },

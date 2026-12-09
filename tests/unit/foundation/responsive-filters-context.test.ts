@@ -684,7 +684,7 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
             createElement(Probe),
           ),
         ),
-      ).toThrow(/SysthemeFilters hub/)
+      ).toThrow(/AdaptiveFilters hub/)
     }
 
     function MissingItemContextProbe() {
@@ -700,7 +700,7 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
           createElement(MissingItemContextProbe),
         ),
       ),
-    ).toThrow(/SysthemeFiltersItem/)
+    ).toThrow(/AdaptiveFiltersItem/)
   })
 
   it("returns referentially stable frozen defaults from resolveSliceEmptyValue for arrays, sets, and date ranges", () => {

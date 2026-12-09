@@ -10,26 +10,26 @@ import {
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
 import {
-  SysthemeActionBar,
-  SysthemeActionBarAction,
-  SysthemeActionBarContent,
-  SysthemeActionBarCount,
-  SysthemeActionBarGroup,
-  SysthemeActionBarSelection,
-  SysthemeActionBarSeparator,
-  SysthemeActionBarTitle,
-} from "@/components/ui/systheme-action-bar"
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarCount,
+  AdaptiveActionBarGroup,
+  AdaptiveActionBarSelection,
+  AdaptiveActionBarSeparator,
+  AdaptiveActionBarTitle,
+} from "@/components/ui/adaptive-action-bar"
 import {
-  SysthemeAlertDialog,
-  SysthemeAlertDialogAction,
-  SysthemeAlertDialogCancel,
-  SysthemeAlertDialogContent,
-  SysthemeAlertDialogDescription,
-  SysthemeAlertDialogFooter,
-  SysthemeAlertDialogHeader,
-  SysthemeAlertDialogTitle,
-  SysthemeAlertDialogTrigger,
-} from "@/components/ui/systheme-alert-dialog"
+  AdaptiveAlertDialog,
+  AdaptiveAlertDialogAction,
+  AdaptiveAlertDialogCancel,
+  AdaptiveAlertDialogContent,
+  AdaptiveAlertDialogDescription,
+  AdaptiveAlertDialogFooter,
+  AdaptiveAlertDialogHeader,
+  AdaptiveAlertDialogTitle,
+  AdaptiveAlertDialogTrigger,
+} from "@/components/ui/adaptive-alert-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
@@ -60,7 +60,7 @@ function CrossFamilyCompositionFixture({
           <h1 className="text-lg font-semibold">Cross-family composition</h1>
           <p data-testid="cross-family-status">{status}</p>
 
-          <SysthemeAlertDialog
+          <AdaptiveAlertDialog
             open={alertOpen}
             onOpenChange={setAlertOpen}
             responsive={{
@@ -68,27 +68,27 @@ function CrossFamilyCompositionFixture({
               md: "alert-dialog",
             }}
           >
-            <SysthemeActionBar open={true}>
-              <SysthemeActionBarContent position="sticky" anchor="bottom">
-                <SysthemeActionBarTitle>
+            <AdaptiveActionBar open={true}>
+              <AdaptiveActionBarContent position="sticky" anchor="bottom">
+                <AdaptiveActionBarTitle>
                   Bulk Selection Actions
-                </SysthemeActionBarTitle>
-                <SysthemeActionBarSelection>
-                  <SysthemeActionBarCount>2 selected</SysthemeActionBarCount>
-                </SysthemeActionBarSelection>
-                <SysthemeActionBarSeparator />
-                <SysthemeActionBarGroup>
-                  <SysthemeActionBarAction
+                </AdaptiveActionBarTitle>
+                <AdaptiveActionBarSelection>
+                  <AdaptiveActionBarCount>2 selected</AdaptiveActionBarCount>
+                </AdaptiveActionBarSelection>
+                <AdaptiveActionBarSeparator />
+                <AdaptiveActionBarGroup>
+                  <AdaptiveActionBarAction
                     onClick={() => setStatus("Archived 2 items")}
                   >
                     Archive
-                  </SysthemeActionBarAction>
+                  </AdaptiveActionBarAction>
 
-                  {/* Inverted HybridTooltipTrigger wrapping a disabled SysthemeActionBarAction (focusableWhenDisabled) */}
+                  {/* Inverted HybridTooltipTrigger wrapping a disabled AdaptiveActionBarAction (focusableWhenDisabled) */}
                   <HybridActionTooltip>
                     <HybridTooltipTrigger
                       render={
-                        <SysthemeActionBarAction
+                        <AdaptiveActionBarAction
                           disabled
                           onClick={onDisabledClick}
                         />
@@ -101,35 +101,35 @@ function CrossFamilyCompositionFixture({
                     </HybridTooltipContent>
                   </HybridActionTooltip>
 
-                  {/* SysthemeActionBarAction composing SysthemeAlertDialogTrigger via render */}
-                  <SysthemeActionBarAction
+                  {/* AdaptiveActionBarAction composing AdaptiveAlertDialogTrigger via render */}
+                  <AdaptiveActionBarAction
                     variant="outline"
-                    render={<SysthemeAlertDialogTrigger />}
+                    render={<AdaptiveAlertDialogTrigger />}
                   >
                     Delete selected
-                  </SysthemeActionBarAction>
+                  </AdaptiveActionBarAction>
 
-                  <SysthemeActionBarAction
+                  <AdaptiveActionBarAction
                     onClick={() => setStatus("Exported 2 items")}
                   >
                     Export
-                  </SysthemeActionBarAction>
-                </SysthemeActionBarGroup>
-              </SysthemeActionBarContent>
-            </SysthemeActionBar>
+                  </AdaptiveActionBarAction>
+                </AdaptiveActionBarGroup>
+              </AdaptiveActionBarContent>
+            </AdaptiveActionBar>
 
-            <SysthemeAlertDialogContent>
-              <SysthemeAlertDialogHeader>
-                <SysthemeAlertDialogTitle>
+            <AdaptiveAlertDialogContent>
+              <AdaptiveAlertDialogHeader>
+                <AdaptiveAlertDialogTitle>
                   Delete selected items?
-                </SysthemeAlertDialogTitle>
-                <SysthemeAlertDialogDescription>
+                </AdaptiveAlertDialogTitle>
+                <AdaptiveAlertDialogDescription>
                   This action permanently deletes the 2 selected items.
-                </SysthemeAlertDialogDescription>
-              </SysthemeAlertDialogHeader>
-              <SysthemeAlertDialogFooter>
-                <SysthemeAlertDialogCancel>Cancel</SysthemeAlertDialogCancel>
-                <SysthemeAlertDialogAction
+                </AdaptiveAlertDialogDescription>
+              </AdaptiveAlertDialogHeader>
+              <AdaptiveAlertDialogFooter>
+                <AdaptiveAlertDialogCancel>Cancel</AdaptiveAlertDialogCancel>
+                <AdaptiveAlertDialogAction
                   onClick={() => {
                     onDeleted?.()
                     setStatus("Deleted 2 items")
@@ -137,10 +137,10 @@ function CrossFamilyCompositionFixture({
                   }}
                 >
                   Confirm delete
-                </SysthemeAlertDialogAction>
-              </SysthemeAlertDialogFooter>
-            </SysthemeAlertDialogContent>
-          </SysthemeAlertDialog>
+                </AdaptiveAlertDialogAction>
+              </AdaptiveAlertDialogFooter>
+            </AdaptiveAlertDialogContent>
+          </AdaptiveAlertDialog>
         </main>
       </HybridTooltipProvider>
     </ResponsiveProvider>
@@ -148,7 +148,7 @@ function CrossFamilyCompositionFixture({
 }
 
 describe("Tier 3 cross-family composition", () => {
-  it("preserves toolbar roving focus and opens fine Tooltip on inverted HybridTooltipTrigger wrapping a disabled SysthemeActionBarAction", async () => {
+  it("preserves toolbar roving focus and opens fine Tooltip on inverted HybridTooltipTrigger wrapping a disabled AdaptiveActionBarAction", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -216,7 +216,7 @@ describe("Tier 3 cross-family composition", () => {
     }
   })
 
-  it("keeps disabled SysthemeActionBarAction inert and roving focus intact under coarse Input Capability", async () => {
+  it("keeps disabled AdaptiveActionBarAction inert and roving focus intact under coarse Input Capability", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -269,7 +269,7 @@ describe("Tier 3 cross-family composition", () => {
     }
   })
 
-  it("composes SysthemeActionBarAction with SysthemeAlertDialogTrigger across desktop AlertDialog and mobile Drawer with focus restoration and zero axe violations", async () => {
+  it("composes AdaptiveActionBarAction with AdaptiveAlertDialogTrigger across desktop AlertDialog and mobile Drawer with focus restoration and zero axe violations", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

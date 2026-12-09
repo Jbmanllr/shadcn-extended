@@ -409,7 +409,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         files: [
           { path: "registry/core/hooks/bad-core.ts", type: "registry:hook" },
           {
-            path: "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+            path: "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
             type: "registry:ui",
           },
         ],
@@ -673,14 +673,14 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     ).toBe("@/hooks/use-responsive-surface")
     expect(
       registryPathToConsumerAlias(
-        "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+        "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
       ),
-    ).toBe("@/components/ui/systheme-dialog")
+    ).toBe("@/components/ui/adaptive-dialog")
     expect(
       registryPathToConsumerAlias(
-        "registry/shadcn/examples/overlays/systheme-dialog-demo.tsx",
+        "registry/shadcn/examples/overlays/adaptive-dialog-demo.tsx",
       ),
-    ).toBe("@/components/systheme-dialog-demo")
+    ).toBe("@/components/adaptive-dialog-demo")
     expect(
       registryPathToConsumerAlias("registry/base/lib/responsive-engine.ts"),
     ).toBeNull()

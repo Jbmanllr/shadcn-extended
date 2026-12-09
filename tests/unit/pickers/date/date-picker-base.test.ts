@@ -26,15 +26,15 @@ import {
   resolveNumberOfMonths,
 } from "@/lib/date-picker-helpers"
 import type {
-  SysthemeDatePickerCalendarProps,
-  SysthemeDatePickerPresetsProps,
-  SysthemeDatePickerProps,
-} from "@/components/ui/systheme-date-picker"
+  AdaptiveDatePickerCalendarProps,
+  AdaptiveDatePickerPresetsProps,
+  AdaptiveDatePickerProps,
+} from "@/components/ui/adaptive-date-picker"
 import type {
-  SysthemeDateRangePickerCalendarProps,
-  SysthemeDateRangePickerPresetsProps,
-  SysthemeDateRangePickerProps,
-} from "@/components/ui/systheme-date-range-picker"
+  AdaptiveDateRangePickerCalendarProps,
+  AdaptiveDateRangePickerPresetsProps,
+  AdaptiveDateRangePickerProps,
+} from "@/components/ui/adaptive-date-range-picker"
 
 describe("date-picker-base pure helpers", () => {
   describe("resolveNumberOfMonths", () => {
@@ -364,27 +364,27 @@ describe("date-picker-base pure helpers", () => {
         keyof DatePickerCalendarBaseProps
       >()
       expectTypeOf<"defaultMonth">().not.toExtend<
-        keyof SysthemeDatePickerCalendarProps
+        keyof AdaptiveDatePickerCalendarProps
       >()
       expectTypeOf<"defaultMonth">().not.toExtend<
-        keyof SysthemeDateRangePickerCalendarProps
+        keyof AdaptiveDateRangePickerCalendarProps
       >()
 
-      expectTypeOf<"defaultMonth">().toExtend<keyof SysthemeDatePickerProps>()
+      expectTypeOf<"defaultMonth">().toExtend<keyof AdaptiveDatePickerProps>()
       expectTypeOf<"defaultMonth">().toExtend<
-        keyof SysthemeDateRangePickerProps
+        keyof AdaptiveDateRangePickerProps
       >()
 
       const invalidBaseProps: DatePickerCalendarBaseProps = {
         // @ts-expect-error defaultMonth is owned solely by the picker root
         defaultMonth: new Date(2026, 6, 1),
       }
-      const invalidSingleProps: SysthemeDatePickerCalendarProps = {
-        // @ts-expect-error defaultMonth is owned solely by SysthemeDatePicker root
+      const invalidSingleProps: AdaptiveDatePickerCalendarProps = {
+        // @ts-expect-error defaultMonth is owned solely by AdaptiveDatePicker root
         defaultMonth: new Date(2026, 6, 1),
       }
-      const invalidRangeProps: SysthemeDateRangePickerCalendarProps = {
-        // @ts-expect-error defaultMonth is owned solely by SysthemeDateRangePicker root
+      const invalidRangeProps: AdaptiveDateRangePickerCalendarProps = {
+        // @ts-expect-error defaultMonth is owned solely by AdaptiveDateRangePicker root
         defaultMonth: new Date(2026, 6, 1),
       }
 
@@ -395,10 +395,10 @@ describe("date-picker-base pure helpers", () => {
 
     it("supports layout='bottom' on both date picker Presets props and removes dead resolveDatePickerPresetsLayout", () => {
       expectTypeOf<"bottom">().toExtend<
-        NonNullable<SysthemeDatePickerPresetsProps["layout"]>
+        NonNullable<AdaptiveDatePickerPresetsProps["layout"]>
       >()
       expectTypeOf<"bottom">().toExtend<
-        NonNullable<SysthemeDateRangePickerPresetsProps["layout"]>
+        NonNullable<AdaptiveDateRangePickerPresetsProps["layout"]>
       >()
       expect("resolveDatePickerPresetsLayout" in datePickerHelpers).toBe(false)
     })

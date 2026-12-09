@@ -18,16 +18,16 @@ import {
 } from "@/components/ui/navigation-menu"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  SysthemeNavigationMenu,
-  SysthemeNavigationMenuContent,
-  SysthemeNavigationMenuDrilldown,
-  SysthemeNavigationMenuItem,
-  SysthemeNavigationMenuLink,
-  SysthemeNavigationMenuList,
-  SysthemeNavigationMenuMobileTrigger,
-  SysthemeNavigationMenuPositioner,
-  SysthemeNavigationMenuTrigger,
-} from "@/components/ui/systheme-navigation-menu"
+  AdaptiveNavigationMenu,
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuDrilldown,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPositioner,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
 const THREE_WAY_RESPONSIVE = {
@@ -36,14 +36,14 @@ const THREE_WAY_RESPONSIVE = {
   md: "navigation-menu",
 } as const
 
-describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integration", () => {
-  it("propagates 4-edge orientation from real Navbar to SysthemeNavigationMenu and SysthemeNavigationMenuList across Native Surface and adapted Surfaces", () => {
+describe("Navbar × AdaptiveNavigationMenu & stock NavigationMenu SSR integration", () => {
+  it("propagates 4-edge orientation from real Navbar to AdaptiveNavigationMenu and AdaptiveNavigationMenuList across Native Surface and adapted Surfaces", () => {
     const edges = ["top", "bottom", "left", "right"] as const
 
     for (const edge of edges) {
       for (const Root of [
-        SysthemeNavigationMenu,
-        SysthemeNavigationMenuDrilldown,
+        AdaptiveNavigationMenu,
+        AdaptiveNavigationMenuDrilldown,
       ]) {
         const desktopHtml = renderToString(
           <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
@@ -55,25 +55,25 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
                       responsive={THREE_WAY_RESPONSIVE}
                       sheetSurface={sheetSurface}
                     >
-                      <SysthemeNavigationMenuMobileTrigger>
+                      <AdaptiveNavigationMenuMobileTrigger>
                         Menu
-                      </SysthemeNavigationMenuMobileTrigger>
-                      <SysthemeNavigationMenuList
+                      </AdaptiveNavigationMenuMobileTrigger>
+                      <AdaptiveNavigationMenuList
                         data-testid={`list-${edge}`}
                         indicator
                       >
-                        <SysthemeNavigationMenuItem value="products">
-                          <SysthemeNavigationMenuTrigger>
+                        <AdaptiveNavigationMenuItem value="products">
+                          <AdaptiveNavigationMenuTrigger>
                             <NavbarLabel>Products</NavbarLabel>
-                          </SysthemeNavigationMenuTrigger>
-                          <SysthemeNavigationMenuContent>
-                            <SysthemeNavigationMenuLink href="#analytics">
+                          </AdaptiveNavigationMenuTrigger>
+                          <AdaptiveNavigationMenuContent>
+                            <AdaptiveNavigationMenuLink href="#analytics">
                               Analytics
-                            </SysthemeNavigationMenuLink>
-                          </SysthemeNavigationMenuContent>
-                        </SysthemeNavigationMenuItem>
-                      </SysthemeNavigationMenuList>
-                      <SysthemeNavigationMenuPositioner />
+                            </AdaptiveNavigationMenuLink>
+                          </AdaptiveNavigationMenuContent>
+                        </AdaptiveNavigationMenuItem>
+                      </AdaptiveNavigationMenuList>
+                      <AdaptiveNavigationMenuPositioner />
                     </Root>
                   </NavbarContent>
                 </Navbar>
@@ -112,16 +112,16 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
                     responsive={THREE_WAY_RESPONSIVE}
                     sheetSurface={sheetSurface}
                   >
-                    <SysthemeNavigationMenuMobileTrigger>
+                    <AdaptiveNavigationMenuMobileTrigger>
                       Open Menu
-                    </SysthemeNavigationMenuMobileTrigger>
-                    <SysthemeNavigationMenuList>
-                      <SysthemeNavigationMenuItem>
-                        <SysthemeNavigationMenuLink href="#home">
+                    </AdaptiveNavigationMenuMobileTrigger>
+                    <AdaptiveNavigationMenuList>
+                      <AdaptiveNavigationMenuItem>
+                        <AdaptiveNavigationMenuLink href="#home">
                           Home
-                        </SysthemeNavigationMenuLink>
-                      </SysthemeNavigationMenuItem>
-                    </SysthemeNavigationMenuList>
+                        </AdaptiveNavigationMenuLink>
+                      </AdaptiveNavigationMenuItem>
+                    </AdaptiveNavigationMenuList>
                   </Root>
                 </NavbarContent>
               </Navbar>
@@ -141,18 +141,18 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <Navbar landmark="navigation" aria-label="Primary">
           <NavbarContent>
-            <SysthemeNavigationMenu
+            <AdaptiveNavigationMenu
               responsive={THREE_WAY_RESPONSIVE}
               sheetSurface={sheetSurface}
             >
-              <SysthemeNavigationMenuList>
-                <SysthemeNavigationMenuItem>
-                  <SysthemeNavigationMenuLink href="#home">
+              <AdaptiveNavigationMenuList>
+                <AdaptiveNavigationMenuItem>
+                  <AdaptiveNavigationMenuLink href="#home">
                     Home
-                  </SysthemeNavigationMenuLink>
-                </SysthemeNavigationMenuItem>
-              </SysthemeNavigationMenuList>
-            </SysthemeNavigationMenu>
+                  </AdaptiveNavigationMenuLink>
+                </AdaptiveNavigationMenuItem>
+              </AdaptiveNavigationMenuList>
+            </AdaptiveNavigationMenu>
           </NavbarContent>
         </Navbar>
       </ResponsiveProvider>,
@@ -172,19 +172,19 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <Navbar landmark="navigation" aria-label="Primary">
           <NavbarContent>
-            <SysthemeNavigationMenu
+            <AdaptiveNavigationMenu
               responsive={THREE_WAY_RESPONSIVE}
               sheetSurface={sheetSurface}
               aria-label="Product sections"
             >
-              <SysthemeNavigationMenuList>
-                <SysthemeNavigationMenuItem>
-                  <SysthemeNavigationMenuLink href="#home">
+              <AdaptiveNavigationMenuList>
+                <AdaptiveNavigationMenuItem>
+                  <AdaptiveNavigationMenuLink href="#home">
                     Home
-                  </SysthemeNavigationMenuLink>
-                </SysthemeNavigationMenuItem>
-              </SysthemeNavigationMenuList>
-            </SysthemeNavigationMenu>
+                  </AdaptiveNavigationMenuLink>
+                </AdaptiveNavigationMenuItem>
+              </AdaptiveNavigationMenuList>
+            </AdaptiveNavigationMenu>
           </NavbarContent>
         </Navbar>
       </ResponsiveProvider>,
@@ -205,19 +205,19 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
           <Navbar landmark={landmark}>
             <NavbarContent>
-              <SysthemeNavigationMenu
+              <AdaptiveNavigationMenu
                 responsive={THREE_WAY_RESPONSIVE}
                 sheetSurface={sheetSurface}
                 aria-label="Site sections"
               >
-                <SysthemeNavigationMenuList>
-                  <SysthemeNavigationMenuItem>
-                    <SysthemeNavigationMenuLink href="#docs">
+                <AdaptiveNavigationMenuList>
+                  <AdaptiveNavigationMenuItem>
+                    <AdaptiveNavigationMenuLink href="#docs">
                       Docs
-                    </SysthemeNavigationMenuLink>
-                  </SysthemeNavigationMenuItem>
-                </SysthemeNavigationMenuList>
-              </SysthemeNavigationMenu>
+                    </AdaptiveNavigationMenuLink>
+                  </AdaptiveNavigationMenuItem>
+                </AdaptiveNavigationMenuList>
+              </AdaptiveNavigationMenu>
             </NavbarContent>
           </Navbar>
         </ResponsiveProvider>,

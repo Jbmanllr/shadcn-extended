@@ -5,14 +5,14 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import {
-  SysthemeDropdownMenu,
-  SysthemeDropdownMenuContent,
-  SysthemeDropdownMenuItem,
-  SysthemeDropdownMenuSub,
-  SysthemeDropdownMenuSubContent,
-  SysthemeDropdownMenuSubTrigger,
-  SysthemeDropdownMenuTrigger,
-} from "@/components/ui/systheme-dropdown-menu"
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuSub,
+  AdaptiveDropdownMenuSubContent,
+  AdaptiveDropdownMenuSubTrigger,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
 import {
   DrilldownProvider,
   DrilldownSubHeader,
@@ -22,21 +22,21 @@ import {
   type DrilldownStore,
 } from "@/components/ui/responsive-drilldown"
 import {
-  SysthemeFilters,
-  SysthemeFiltersContent,
-  SysthemeFiltersHeader,
-  SysthemeFiltersItem,
-  SysthemeFiltersList,
-  SysthemeFiltersTitle,
-  SysthemeFiltersTrigger,
-} from "@/components/ui/systheme-filters"
+  AdaptiveFilters,
+  AdaptiveFiltersContent,
+  AdaptiveFiltersHeader,
+  AdaptiveFiltersItem,
+  AdaptiveFiltersList,
+  AdaptiveFiltersTitle,
+  AdaptiveFiltersTrigger,
+} from "@/components/ui/adaptive-filters"
 import {
-  SysthemeNavigationMenuContent,
-  SysthemeNavigationMenuDrilldown,
-  SysthemeNavigationMenuItem,
-  SysthemeNavigationMenuList,
-  SysthemeNavigationMenuTrigger,
-} from "@/components/ui/systheme-navigation-menu"
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuDrilldown,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   Sheet,
@@ -537,25 +537,25 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
     expect(axeWithRoot.violations).toEqual([])
   })
 
-  it("forwards active Drawer edge onto DrilldownSubHeader across ActionSheetSubContent, SysthemeFiltersRoot, and SysthemeNavigationMenuDrilldown", async () => {
+  it("forwards active Drawer edge onto DrilldownSubHeader across ActionSheetSubContent, AdaptiveFiltersRoot, and AdaptiveNavigationMenuDrilldown", async () => {
     await page.viewport(390, 844)
 
-    // 1. ActionSheetSubContent (via SysthemeDropdownMenu) on left Drawer
+    // 1. ActionSheetSubContent (via AdaptiveDropdownMenu) on left Drawer
     const actionSheetScreen = await render(
       <ResponsiveProvider>
-        <SysthemeDropdownMenu defaultOpen responsive={{ base: "drawer-left" }}>
-          <SysthemeDropdownMenuTrigger>Actions</SysthemeDropdownMenuTrigger>
-          <SysthemeDropdownMenuContent aria-label="Actions">
-            <SysthemeDropdownMenuSub>
-              <SysthemeDropdownMenuSubTrigger>
+        <AdaptiveDropdownMenu defaultOpen responsive={{ base: "drawer-left" }}>
+          <AdaptiveDropdownMenuTrigger>Actions</AdaptiveDropdownMenuTrigger>
+          <AdaptiveDropdownMenuContent aria-label="Actions">
+            <AdaptiveDropdownMenuSub>
+              <AdaptiveDropdownMenuSubTrigger>
                 Share
-              </SysthemeDropdownMenuSubTrigger>
-              <SysthemeDropdownMenuSubContent title="Share Options">
-                <SysthemeDropdownMenuItem>Copy Link</SysthemeDropdownMenuItem>
-              </SysthemeDropdownMenuSubContent>
-            </SysthemeDropdownMenuSub>
-          </SysthemeDropdownMenuContent>
-        </SysthemeDropdownMenu>
+              </AdaptiveDropdownMenuSubTrigger>
+              <AdaptiveDropdownMenuSubContent title="Share Options">
+                <AdaptiveDropdownMenuItem>Copy Link</AdaptiveDropdownMenuItem>
+              </AdaptiveDropdownMenuSubContent>
+            </AdaptiveDropdownMenuSub>
+          </AdaptiveDropdownMenuContent>
+        </AdaptiveDropdownMenu>
       </ResponsiveProvider>,
     )
 
@@ -569,22 +569,22 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
       .toBe("left")
     await actionSheetScreen.unmount()
 
-    // 2. SysthemeFiltersRoot on right Drawer
+    // 2. AdaptiveFiltersRoot on right Drawer
     const filtersScreen = await render(
       <ResponsiveProvider>
-        <SysthemeFilters
+        <AdaptiveFilters
           defaultOpen
           responsive={{ base: "drawer-right" }}
           value={{ status: [] }}
           onValueChange={() => {}}
         >
-          <SysthemeFiltersTrigger>Filters</SysthemeFiltersTrigger>
-          <SysthemeFiltersContent>
-            <SysthemeFiltersHeader>
-              <SysthemeFiltersTitle>Filters</SysthemeFiltersTitle>
-            </SysthemeFiltersHeader>
-            <SysthemeFiltersList>
-              <SysthemeFiltersItem<
+          <AdaptiveFiltersTrigger>Filters</AdaptiveFiltersTrigger>
+          <AdaptiveFiltersContent>
+            <AdaptiveFiltersHeader>
+              <AdaptiveFiltersTitle>Filters</AdaptiveFiltersTitle>
+            </AdaptiveFiltersHeader>
+            <AdaptiveFiltersList>
+              <AdaptiveFiltersItem<
                 { readonly status: readonly string[] },
                 "status"
               >
@@ -592,10 +592,10 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
                 title="Status"
               >
                 <div>Status Body</div>
-              </SysthemeFiltersItem>
-            </SysthemeFiltersList>
-          </SysthemeFiltersContent>
-        </SysthemeFilters>
+              </AdaptiveFiltersItem>
+            </AdaptiveFiltersList>
+          </AdaptiveFiltersContent>
+        </AdaptiveFilters>
       </ResponsiveProvider>,
     )
 
@@ -609,25 +609,25 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
       .toBe("right")
     await filtersScreen.unmount()
 
-    // 3. SysthemeNavigationMenuDrilldown on top Drawer
+    // 3. AdaptiveNavigationMenuDrilldown on top Drawer
     const navScreen = await render(
       <ResponsiveProvider>
-        <SysthemeNavigationMenuDrilldown
+        <AdaptiveNavigationMenuDrilldown
           defaultOpen
           responsive={{ base: "drawer-top" }}
           aria-label="Site"
         >
-          <SysthemeNavigationMenuList>
-            <SysthemeNavigationMenuItem value="docs">
-              <SysthemeNavigationMenuTrigger>
+          <AdaptiveNavigationMenuList>
+            <AdaptiveNavigationMenuItem value="docs">
+              <AdaptiveNavigationMenuTrigger>
                 Docs
-              </SysthemeNavigationMenuTrigger>
-              <SysthemeNavigationMenuContent>
+              </AdaptiveNavigationMenuTrigger>
+              <AdaptiveNavigationMenuContent>
                 <a href="#intro">Intro</a>
-              </SysthemeNavigationMenuContent>
-            </SysthemeNavigationMenuItem>
-          </SysthemeNavigationMenuList>
-        </SysthemeNavigationMenuDrilldown>
+              </AdaptiveNavigationMenuContent>
+            </AdaptiveNavigationMenuItem>
+          </AdaptiveNavigationMenuList>
+        </AdaptiveNavigationMenuDrilldown>
       </ResponsiveProvider>,
     )
 

@@ -45,10 +45,10 @@ import {
   type DrilldownStore,
 } from "@/components/ui/responsive-drilldown"
 import {
-  SysthemeDropdownMenuClose,
-  type SysthemeDropdownMenuCheckboxItemProps,
-  type SysthemeDropdownMenuRadioGroupProps,
-} from "@/components/ui/systheme-dropdown-menu"
+  AdaptiveDropdownMenuClose,
+  type AdaptiveDropdownMenuCheckboxItemProps,
+  type AdaptiveDropdownMenuRadioGroupProps,
+} from "@/components/ui/adaptive-dropdown-menu"
 import { isEditableEventTarget } from "@/lib/dom-utils"
 import type { OverlaySurfaceChangeEventDetails } from "@/lib/overlay-surface-contract"
 import { useSlotRegistrationCounter } from "@/lib/react-utils"
@@ -290,9 +290,9 @@ describe("action-sheet split foundation unit contract", () => {
   it("returns null for menu close chrome on non-adapted surfaces and preserves Sheet DrilldownSubHeader heading parity", () => {
     const closeHtml = renderToString(
       <ActionSheetMenuProvider surface="dropdown" open>
-        <SysthemeDropdownMenuClose nativeButton={false} render={<span />}>
+        <AdaptiveDropdownMenuClose nativeButton={false} render={<span />}>
           Dismiss
-        </SysthemeDropdownMenuClose>
+        </AdaptiveDropdownMenuClose>
       </ActionSheetMenuProvider>,
     )
 
@@ -505,12 +505,12 @@ describe("action-sheet split foundation unit contract", () => {
     expect(html).not.toMatch(/<a[^>]*type="button"/)
   })
 
-  it("widens SysthemeDropdownMenu CheckboxItem and RadioGroup eventDetails unions", () => {
+  it("widens AdaptiveDropdownMenu CheckboxItem and RadioGroup eventDetails unions", () => {
     type CheckboxOnChange = NonNullable<
-      SysthemeDropdownMenuCheckboxItemProps["onCheckedChange"]
+      AdaptiveDropdownMenuCheckboxItemProps["onCheckedChange"]
     >
     type RadioOnChange = NonNullable<
-      SysthemeDropdownMenuRadioGroupProps["onValueChange"]
+      AdaptiveDropdownMenuRadioGroupProps["onValueChange"]
     >
 
     expectTypeOf<Parameters<CheckboxOnChange>[1]>().toEqualTypeOf<
