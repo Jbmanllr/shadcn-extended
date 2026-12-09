@@ -1,13 +1,13 @@
 ---
 title: Getting Started
-description: Core mental model, 3-tier architecture, and first-component setup for shadcn-extended.
+description: Core mental model, 3-tier architecture, and first-component setup for shadcn-systheme.
 ---
 
-`shadcn-extended` extends a Base UI (`base-*`) `shadcn/ui` project with adaptive overlays, responsive action-sheet menus, 4-edge navigation bars, and composable pickers. Every component wraps your existing host primitives under `@/components/ui/*` instead of duplicating or restyling them.
+`shadcn-systheme` extends a Base UI (`base-*`) `shadcn/ui` project with adaptive overlays, responsive action-sheet menus, 4-edge navigation bars, and composable pickers. Every component wraps your existing host primitives under `@/components/ui/*` instead of duplicating or restyling them.
 
 ## Core Mental Model
 
-`shadcn-extended` separates **screen geometry** from **pointing modality**:
+`shadcn-systheme` separates **screen geometry** from **pointing modality**:
 
 | Concept              | Definition                                                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -21,22 +21,22 @@ description: Core mental model, 3-tier architecture, and first-component setup f
 
 ## Quick Example
 
-Install `ResponsiveDialog` directly with the `shadcn` CLI:
+Install `SysthemeDialog` directly with the `shadcn` CLI:
 
-<InstallTabs name="responsive-dialog" />
+<InstallTabs name="systheme-dialog" />
 
-Render a `ResponsiveDialog` that opens as a bottom **Drawer** below `md` and as a centered dialog (**Native Surface**) from `md` upward:
+Render a `SysthemeDialog` that opens as a bottom **Drawer** below `md` and as a centered dialog (**Native Surface**) from `md` upward:
 
-<ComponentPreview name="responsive-dialog-demo" />
+<ComponentPreview name="systheme-dialog-demo" />
 
 ## Three-Tier Registry Structure
 
-1. **Tier 1 — Core Overlays & Shared Responsive Engine**: `ResponsiveDialog`, `ResponsivePopover`, `ResponsiveDropdownMenu`, `ResponsiveSheet`, plus `use-responsive-surface`, `use-input-capability`, and `@/lib/responsive-config.ts`.
-2. **Tier 2 — SaaS Pickers & Menus**: `ResponsiveSelect`, `ResponsiveCombobox`, `ResponsiveCommand`, `ResponsiveCommandDialog`, `ResponsiveContextMenu`, `FacetedFilter`, `ResponsiveFacetedFilter`, `ResponsiveFilters`, and the date/time/date-time picker suite backed by [`@shadcn-extended/time`](/docs/packages/time).
-3. **Tier 3 — Contextual, Navigation & Hybrid Components**: `HybridTooltip`, `ResponsiveAlertDialog`, `ResponsiveHoverCard`, `ResponsiveBreadcrumb`, `ResponsiveNavigationMenu`, `ResponsiveMenubar`, `ResponsiveActionBar`, `ResponsiveInspector`, `Navbar`, and `ScrollProgress`.
+1. **Tier 1 — Core Overlays & Shared Responsive Engine**: `SysthemeDialog`, `SysthemePopover`, `SysthemeDropdownMenu`, `SysthemeSheet`, plus `use-responsive-surface`, `use-input-capability`, and `@/lib/responsive-config.ts`.
+2. **Tier 2 — SaaS Pickers & Menus**: `SysthemeSelect`, `SysthemeCombobox`, `SysthemeCommand`, `SysthemeCommandDialog`, `SysthemeContextMenu`, `FacetedFilter`, `SysthemeFacetedFilter`, `SysthemeFilters`, and the date/time/date-time picker suite backed by [`@systheme/time`](/docs/packages/time).
+3. **Tier 3 — Contextual, Navigation & Hybrid Components**: `HybridTooltip`, `SysthemeAlertDialog`, `SysthemeHoverCard`, `SysthemeBreadcrumb`, `SysthemeNavigationMenu`, `SysthemeMenubar`, `SysthemeActionBar`, `SysthemeInspector`, `Navbar`, and `ScrollProgress`.
 
 ## Next Steps
 
-- Configure CLI addressing, peer CSS, and `@shadcn-extended/time` in [Installation](/docs/guides/installation).
+- Configure CLI addressing, peer CSS, and `@systheme/time` in [Installation](/docs/guides/installation).
 - Learn how mobile-first **Resolution Cascade** and **Input Capability** work together in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
 - Browse all 93 components (30 extended + 63 stock) in the [Visual Catalog](/components), inspect live side-by-side showcases in [Families](/families), or experiment in [Playgrounds](/playgrounds).

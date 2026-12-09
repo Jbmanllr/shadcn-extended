@@ -1,37 +1,37 @@
 ---
-title: "@shadcn-extended/time"
+title: "@systheme/time"
 description: "Zero-dependency, pure TypeScript Wall Time, Time Range, Hour Cycle formatting, and DST Disambiguation engines."
 ---
 
-Zero-dependency, pure TypeScript, React Server Component (RSC)-safe temporal engines powering `shadcn-extended` date, time, time-range, and date-time pickers (`sideEffects: false`, no React, no Base UI, no `date-fns`).
+Zero-dependency, pure TypeScript, React Server Component (RSC)-safe temporal engines powering `shadcn-systheme` date, time, time-range, and date-time pickers (`sideEffects: false`, no React, no Base UI, no `date-fns`).
 
 ## Installation
 
-<InstallTabs package="@shadcn-extended/time" />
+<InstallTabs package="@systheme/time" />
 
-> **No root barrel export:** `@shadcn-extended/time` intentionally defines **no root barrel** (`"."` or `"./index"`) in `package.json`. Import strictly from the subpath you need (`@shadcn-extended/time/grid`, `@shadcn-extended/time/range`, `@shadcn-extended/time/format`, or `@shadcn-extended/time/dst`) so RSC bundles and tree-shakers pull only the required engine.
+> **No root barrel export:** `@systheme/time` intentionally defines **no root barrel** (`"."` or `"./index"`) in `package.json`. Import strictly from the subpath you need (`@systheme/time/grid`, `@systheme/time/range`, `@systheme/time/format`, or `@systheme/time/dst`) so RSC bundles and tree-shakers pull only the required engine.
 
 ```ts
-import { createTimeGrid, enumerateGridTimes } from "@shadcn-extended/time/grid"
-import { computeStickyDurationTarget } from "@shadcn-extended/time/range"
-import { formatDisplayTime, parseTimeInput } from "@shadcn-extended/time/format"
-import { resolveWallDateTime } from "@shadcn-extended/time/dst"
+import { createTimeGrid, enumerateGridTimes } from "@systheme/time/grid"
+import { computeStickyDurationTarget } from "@systheme/time/range"
+import { formatDisplayTime, parseTimeInput } from "@systheme/time/format"
+import { resolveWallDateTime } from "@systheme/time/dst"
 ```
 
 ## Subpath Architecture
 
-Across its four subpaths, `@shadcn-extended/time` exports **72 unique functions** (74 declarations including `formatTimeSegment` overloads), **62 types and interfaces** (53 core types plus 9 `*Params` interfaces), and **10 unique constants** (9 module constants plus `MAX_FORMATTER_CACHE_SIZE` re-exported by `format` and `dst`):
+Across its four subpaths, `@systheme/time` exports **72 unique functions** (74 declarations including `formatTimeSegment` overloads), **62 types and interfaces** (53 core types plus 9 `*Params` interfaces), and **10 unique constants** (9 module constants plus `MAX_FORMATTER_CACHE_SIZE` re-exported by `format` and `dst`):
 
-| Subpath                                                      | Module                        | Exports                                               | Responsibility                                                                                                                                                   |
-| ------------------------------------------------------------ | ----------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@shadcn-extended/time/grid`](/docs/packages/time/grid)     | `packages/time/src/grid.ts`   | 18 functions, 12 types                                | `00:00:00`-anchored **Wall Time** step grids, O(1) enablement, **Overnight Window** bounds, `ColumnGoal` resolution, and typed time parsing                      |
-| [`@shadcn-extended/time/range`](/docs/packages/time/range)   | `packages/time/src/range.ts`  | 27 functions, 24 types, 1 constant                    | **Time Range** validation, **Partial Selection** guards, duration formatting, **Sticky Duration** shifting, and two-click **Time Slot** transitions              |
-| [`@shadcn-extended/time/format`](/docs/packages/time/format) | `packages/time/src/format.ts` | 20 functions (22 declarations), 14 types, 5 constants | Canonical 24-hour **Wall Time** parsing/formatting, bounded-cache UTC `Intl` **Hour Cycle** probing, label/locale stabilization, and tolerant input parsing      |
-| [`@shadcn-extended/time/dst`](/docs/packages/time/dst)       | `packages/time/src/dst.ts`    | 7 functions, 12 types, 5 constants                    | ECMAScript `TimeClip` validation, IANA/ISO timezone normalization, wall-clock part reading, TC39 Temporal-aligned **DST Disambiguation**, and gap/fold detection |
+| Subpath                                               | Module                        | Exports                                               | Responsibility                                                                                                                                                   |
+| ----------------------------------------------------- | ----------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@systheme/time/grid`](/docs/packages/time/grid)     | `packages/time/src/grid.ts`   | 18 functions, 12 types                                | `00:00:00`-anchored **Wall Time** step grids, O(1) enablement, **Overnight Window** bounds, `ColumnGoal` resolution, and typed time parsing                      |
+| [`@systheme/time/range`](/docs/packages/time/range)   | `packages/time/src/range.ts`  | 27 functions, 24 types, 1 constant                    | **Time Range** validation, **Partial Selection** guards, duration formatting, **Sticky Duration** shifting, and two-click **Time Slot** transitions              |
+| [`@systheme/time/format`](/docs/packages/time/format) | `packages/time/src/format.ts` | 20 functions (22 declarations), 14 types, 5 constants | Canonical 24-hour **Wall Time** parsing/formatting, bounded-cache UTC `Intl` **Hour Cycle** probing, label/locale stabilization, and tolerant input parsing      |
+| [`@systheme/time/dst`](/docs/packages/time/dst)       | `packages/time/src/dst.ts`    | 7 functions, 12 types, 5 constants                    | ECMAScript `TimeClip` validation, IANA/ISO timezone normalization, wall-clock part reading, TC39 Temporal-aligned **DST Disambiguation**, and gap/fold detection |
 
 ## Domain Vocabulary
 
-`@shadcn-extended/time` uses the canonical temporal vocabulary defined in `GLOSSARY.md`:
+`@systheme/time` uses the canonical temporal vocabulary defined in `GLOSSARY.md`:
 
 | Term                   | Meaning                                                                                                                                                                                                                                                                                                         |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -48,7 +48,7 @@ Across its four subpaths, `@shadcn-extended/time` exports **72 unique functions*
 
 ## Picker Integration & Playground
 
-Try the temporal pickers powered by `@shadcn-extended/time` in the [Time Pickers Playground](/playgrounds/time-pickers) or inspect individual registry components:
+Try the temporal pickers powered by `@systheme/time` in the [Time Pickers Playground](/playgrounds/time-pickers) or inspect individual registry components:
 
 <RelatedComponents
   names={["time-picker", "time-range-picker", "date-time-picker"]}

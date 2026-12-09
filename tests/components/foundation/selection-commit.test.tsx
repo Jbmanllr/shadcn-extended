@@ -9,13 +9,13 @@ import {
   ResponsivePickerScrollBody,
 } from "@/components/ui/responsive-picker-frame"
 import {
-  ResponsivePopover,
-  ResponsivePopoverContent,
-  ResponsivePopoverDescription,
-  ResponsivePopoverHeader,
-  ResponsivePopoverTitle,
-  ResponsivePopoverTrigger,
-} from "@/components/ui/responsive-popover"
+  SysthemePopover,
+  SysthemePopoverContent,
+  SysthemePopoverDescription,
+  SysthemePopoverHeader,
+  SysthemePopoverTitle,
+  SysthemePopoverTrigger,
+} from "@/components/ui/systheme-popover"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
@@ -134,7 +134,7 @@ function MultiSelectPickerHarness({
         data-draft={commit.state.value.join(",")}
         data-open={String(open)}
       />
-      <ResponsivePopover
+      <SysthemePopover
         responsive={responsive}
         open={open}
         onOpenChange={(nextOpen, details) => {
@@ -144,10 +144,10 @@ function MultiSelectPickerHarness({
           }
         }}
       >
-        <ResponsivePopoverTrigger data-testid="open-picker">
+        <SysthemePopoverTrigger data-testid="open-picker">
           Open Picker ({commit.state.committedValue.length})
-        </ResponsivePopoverTrigger>
-        <ResponsivePopoverContent
+        </SysthemePopoverTrigger>
+        <SysthemePopoverContent
           ref={popupRef}
           className="p-0"
           data-testid="picker-content"
@@ -157,12 +157,12 @@ function MultiSelectPickerHarness({
             edge={commit.meta.edge}
           >
             <ResponsivePickerHeader>
-              <ResponsivePopoverHeader>
-                <ResponsivePopoverTitle>Select tags</ResponsivePopoverTitle>
-                <ResponsivePopoverDescription>
+              <SysthemePopoverHeader>
+                <SysthemePopoverTitle>Select tags</SysthemePopoverTitle>
+                <SysthemePopoverDescription>
                   Choose one or more tags.
-                </ResponsivePopoverDescription>
-              </ResponsivePopoverHeader>
+                </SysthemePopoverDescription>
+              </SysthemePopoverHeader>
             </ResponsivePickerHeader>
             <ResponsivePickerScrollBody>
               <div className="flex flex-col gap-1 p-3">
@@ -217,8 +217,8 @@ function MultiSelectPickerHarness({
               <SelectionCommitFooter visibility={footerVisibility} />
             )}
           </ResponsivePickerFrame>
-        </ResponsivePopoverContent>
-      </ResponsivePopover>
+        </SysthemePopoverContent>
+      </SysthemePopover>
     </SelectionCommitProvider>
   )
 }
@@ -280,7 +280,7 @@ function DateRangeImmediateHarness({
   return (
     <SelectionCommitProvider value={commit.contextValue}>
       <ContextConsumerReadout />
-      <ResponsivePopover
+      <SysthemePopover
         responsive={responsive}
         open={open}
         onOpenChange={(nextOpen, details) => {
@@ -290,18 +290,18 @@ function DateRangeImmediateHarness({
           }
         }}
       >
-        <ResponsivePopoverTrigger data-testid="open-range">
+        <SysthemePopoverTrigger data-testid="open-range">
           Open Range
-        </ResponsivePopoverTrigger>
-        <ResponsivePopoverContent className="p-0">
+        </SysthemePopoverTrigger>
+        <SysthemePopoverContent className="p-0">
           <ResponsivePickerFrame
             surface={commit.meta.activeSurface}
             edge={commit.meta.edge}
           >
             <ResponsivePickerHeader>
-              <ResponsivePopoverHeader>
-                <ResponsivePopoverTitle>Date range</ResponsivePopoverTitle>
-              </ResponsivePopoverHeader>
+              <SysthemePopoverHeader>
+                <SysthemePopoverTitle>Date range</SysthemePopoverTitle>
+              </SysthemePopoverHeader>
             </ResponsivePickerHeader>
             <ResponsivePickerScrollBody>
               <div className="flex gap-2 p-3">
@@ -327,8 +327,8 @@ function DateRangeImmediateHarness({
             </ResponsivePickerScrollBody>
             <SelectionCommitFooter />
           </ResponsivePickerFrame>
-        </ResponsivePopoverContent>
-      </ResponsivePopover>
+        </SysthemePopoverContent>
+      </SysthemePopover>
     </SelectionCommitProvider>
   )
 }

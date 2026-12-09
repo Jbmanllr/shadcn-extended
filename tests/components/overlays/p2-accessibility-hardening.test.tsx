@@ -4,36 +4,36 @@ import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
-  ResponsiveActionBar,
-  ResponsiveActionBarAction,
-  ResponsiveActionBarContent,
-  ResponsiveActionBarDescription,
-  ResponsiveActionBarTitle,
-} from "@/components/ui/responsive-action-bar"
+  SysthemeActionBar,
+  SysthemeActionBarAction,
+  SysthemeActionBarContent,
+  SysthemeActionBarDescription,
+  SysthemeActionBarTitle,
+} from "@/components/ui/systheme-action-bar"
 import {
-  ResponsiveBreadcrumb,
-  ResponsiveBreadcrumbEllipsisTrigger,
-  ResponsiveBreadcrumbItem,
-  ResponsiveBreadcrumbItems,
-  ResponsiveBreadcrumbList,
-  ResponsiveBreadcrumbMenu,
-  ResponsiveBreadcrumbMenuContent,
-  ResponsiveBreadcrumbMenuItem,
-} from "@/components/ui/responsive-breadcrumb"
+  SysthemeBreadcrumb,
+  SysthemeBreadcrumbEllipsisTrigger,
+  SysthemeBreadcrumbItem,
+  SysthemeBreadcrumbItems,
+  SysthemeBreadcrumbList,
+  SysthemeBreadcrumbMenu,
+  SysthemeBreadcrumbMenuContent,
+  SysthemeBreadcrumbMenuItem,
+} from "@/components/ui/systheme-breadcrumb"
 import {
-  ResponsiveDropdownMenu,
-  ResponsiveDropdownMenuCheckboxItem,
-  ResponsiveDropdownMenuContent,
-  ResponsiveDropdownMenuItem,
-  ResponsiveDropdownMenuRadioGroup,
-  ResponsiveDropdownMenuRadioItem,
-  ResponsiveDropdownMenuSub,
-  ResponsiveDropdownMenuSubContent,
-  ResponsiveDropdownMenuSubTrigger,
-  ResponsiveDropdownMenuTrigger,
-} from "@/components/ui/responsive-dropdown-menu"
+  SysthemeDropdownMenu,
+  SysthemeDropdownMenuCheckboxItem,
+  SysthemeDropdownMenuContent,
+  SysthemeDropdownMenuItem,
+  SysthemeDropdownMenuRadioGroup,
+  SysthemeDropdownMenuRadioItem,
+  SysthemeDropdownMenuSub,
+  SysthemeDropdownMenuSubContent,
+  SysthemeDropdownMenuSubTrigger,
+  SysthemeDropdownMenuTrigger,
+} from "@/components/ui/systheme-dropdown-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { ResponsiveHoverCardDemo } from "../../../registry/shadcn/examples/overlays/responsive-hover-card-demo"
+import { SysthemeHoverCardDemo } from "../../../registry/shadcn/examples/overlays/systheme-hover-card-demo"
 import { runPortalAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -60,32 +60,30 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
 
     const view = await render(
       <div className="p-8">
-        <ResponsiveDropdownMenu defaultOpen responsive="md">
-          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+        <SysthemeDropdownMenu defaultOpen responsive="md">
+          <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Menu
-          </ResponsiveDropdownMenuTrigger>
-          <ResponsiveDropdownMenuContent>
-            <ResponsiveDropdownMenuItem>Edit</ResponsiveDropdownMenuItem>
-            <ResponsiveDropdownMenuCheckboxItem defaultChecked>
+          </SysthemeDropdownMenuTrigger>
+          <SysthemeDropdownMenuContent>
+            <SysthemeDropdownMenuItem>Edit</SysthemeDropdownMenuItem>
+            <SysthemeDropdownMenuCheckboxItem defaultChecked>
               Pin item
-            </ResponsiveDropdownMenuCheckboxItem>
-            <ResponsiveDropdownMenuRadioGroup defaultValue="a">
-              <ResponsiveDropdownMenuRadioItem value="a">
+            </SysthemeDropdownMenuCheckboxItem>
+            <SysthemeDropdownMenuRadioGroup defaultValue="a">
+              <SysthemeDropdownMenuRadioItem value="a">
                 Alpha
-              </ResponsiveDropdownMenuRadioItem>
-            </ResponsiveDropdownMenuRadioGroup>
-            <ResponsiveDropdownMenuSub defaultOpen>
-              <ResponsiveDropdownMenuSubTrigger>
+              </SysthemeDropdownMenuRadioItem>
+            </SysthemeDropdownMenuRadioGroup>
+            <SysthemeDropdownMenuSub defaultOpen>
+              <SysthemeDropdownMenuSubTrigger>
                 Share
-              </ResponsiveDropdownMenuSubTrigger>
-              <ResponsiveDropdownMenuSubContent>
-                <ResponsiveDropdownMenuItem>
-                  Copy link
-                </ResponsiveDropdownMenuItem>
-              </ResponsiveDropdownMenuSubContent>
-            </ResponsiveDropdownMenuSub>
-          </ResponsiveDropdownMenuContent>
-        </ResponsiveDropdownMenu>
+              </SysthemeDropdownMenuSubTrigger>
+              <SysthemeDropdownMenuSubContent>
+                <SysthemeDropdownMenuItem>Copy link</SysthemeDropdownMenuItem>
+              </SysthemeDropdownMenuSubContent>
+            </SysthemeDropdownMenuSub>
+          </SysthemeDropdownMenuContent>
+        </SysthemeDropdownMenu>
       </div>,
     )
 
@@ -153,16 +151,16 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
 
       for (const edge of ["left", "right"] as const) {
         const drawerView = await render(
-          <ResponsiveActionBar open responsive={{ base: `drawer-${edge}` }}>
-            <ResponsiveActionBarContent>
-              <ResponsiveActionBarTitle>Actions</ResponsiveActionBarTitle>
-              <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-            </ResponsiveActionBarContent>
-          </ResponsiveActionBar>,
+          <SysthemeActionBar open responsive={{ base: `drawer-${edge}` }}>
+            <SysthemeActionBarContent>
+              <SysthemeActionBarTitle>Actions</SysthemeActionBarTitle>
+              <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
+            </SysthemeActionBarContent>
+          </SysthemeActionBar>,
         )
         await nextFrames(4)
         const inner = document.querySelector<HTMLElement>(
-          '[data-slot="responsive-action-bar-inner"]',
+          '[data-slot="systheme-action-bar-inner"]',
         )!
         expect(
           parsePx(getComputedStyle(inner).paddingBottom),
@@ -180,35 +178,35 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
         for (const titled of [false, true] as const) {
           const onLastAction = vi.fn()
           const view = await render(
-            <ResponsiveActionBar
+            <SysthemeActionBar
               defaultOpen
               modal={modal}
               responsive={{ base: "sheet-bottom" }}
             >
-              <ResponsiveActionBarContent showCloseButton>
+              <SysthemeActionBarContent showCloseButton>
                 {titled ? (
                   <>
-                    <ResponsiveActionBarTitle>
+                    <SysthemeActionBarTitle>
                       {dir === "rtl"
                         ? "إجراءات التحديد المتعددة"
                         : "Bulk Selection Actions"}
-                    </ResponsiveActionBarTitle>
-                    <ResponsiveActionBarDescription>
+                    </SysthemeActionBarTitle>
+                    <SysthemeActionBarDescription>
                       {dir === "rtl"
                         ? "تعديل العناصر المحددة"
                         : "Modify selected rows"}
-                    </ResponsiveActionBarDescription>
+                    </SysthemeActionBarDescription>
                   </>
                 ) : null}
-                <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-                <ResponsiveActionBarAction
+                <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
+                <SysthemeActionBarAction
                   className="ms-auto"
                   onClick={onLastAction}
                 >
                   Delete
-                </ResponsiveActionBarAction>
-              </ResponsiveActionBarContent>
-            </ResponsiveActionBar>,
+                </SysthemeActionBarAction>
+              </SysthemeActionBarContent>
+            </SysthemeActionBar>,
           )
 
           await waitForSettledOpacity('[data-slot="sheet-content"]')
@@ -239,7 +237,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
             }
           } else {
             const toolbarEl = sheetEl.querySelector<HTMLElement>(
-              '[data-slot="responsive-action-bar-toolbar"]',
+              '[data-slot="systheme-action-bar-toolbar"]',
             )!
             const lastBtn = page
               .getByRole("button", { name: "Delete" })
@@ -276,58 +274,50 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
     const view = await render(
       <main className="p-8">
         <span id="ext-crumb-heading">Hidden ancestors</span>
-        <ResponsiveBreadcrumb aria-label="Ellipsis triggers">
-          <ResponsiveBreadcrumbList>
-            <ResponsiveBreadcrumbItem>
-              <ResponsiveBreadcrumbMenu>
-                <ResponsiveBreadcrumbEllipsisTrigger>
+        <SysthemeBreadcrumb aria-label="Ellipsis triggers">
+          <SysthemeBreadcrumbList>
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbMenu>
+                <SysthemeBreadcrumbEllipsisTrigger>
                   <span>More</span>
-                </ResponsiveBreadcrumbEllipsisTrigger>
-                <ResponsiveBreadcrumbMenuContent>
-                  <ResponsiveBreadcrumbMenuItem>
-                    Alpha
-                  </ResponsiveBreadcrumbMenuItem>
-                </ResponsiveBreadcrumbMenuContent>
-              </ResponsiveBreadcrumbMenu>
-            </ResponsiveBreadcrumbItem>
-            <ResponsiveBreadcrumbItem>
-              <ResponsiveBreadcrumbMenu>
-                <ResponsiveBreadcrumbEllipsisTrigger />
-                <ResponsiveBreadcrumbMenuContent>
-                  <ResponsiveBreadcrumbMenuItem>
-                    Beta
-                  </ResponsiveBreadcrumbMenuItem>
-                </ResponsiveBreadcrumbMenuContent>
-              </ResponsiveBreadcrumbMenu>
-            </ResponsiveBreadcrumbItem>
-            <ResponsiveBreadcrumbItem>
-              <ResponsiveBreadcrumbMenu>
-                <ResponsiveBreadcrumbEllipsisTrigger aria-labelledby="ext-crumb-heading" />
-                <ResponsiveBreadcrumbMenuContent>
-                  <ResponsiveBreadcrumbMenuItem>
-                    Gamma
-                  </ResponsiveBreadcrumbMenuItem>
-                </ResponsiveBreadcrumbMenuContent>
-              </ResponsiveBreadcrumbMenu>
-            </ResponsiveBreadcrumbItem>
-            <ResponsiveBreadcrumbItem>
-              <ResponsiveBreadcrumbMenu>
-                <ResponsiveBreadcrumbEllipsisTrigger aria-label="Show path">
+                </SysthemeBreadcrumbEllipsisTrigger>
+                <SysthemeBreadcrumbMenuContent>
+                  <SysthemeBreadcrumbMenuItem>Alpha</SysthemeBreadcrumbMenuItem>
+                </SysthemeBreadcrumbMenuContent>
+              </SysthemeBreadcrumbMenu>
+            </SysthemeBreadcrumbItem>
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbMenu>
+                <SysthemeBreadcrumbEllipsisTrigger />
+                <SysthemeBreadcrumbMenuContent>
+                  <SysthemeBreadcrumbMenuItem>Beta</SysthemeBreadcrumbMenuItem>
+                </SysthemeBreadcrumbMenuContent>
+              </SysthemeBreadcrumbMenu>
+            </SysthemeBreadcrumbItem>
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbMenu>
+                <SysthemeBreadcrumbEllipsisTrigger aria-labelledby="ext-crumb-heading" />
+                <SysthemeBreadcrumbMenuContent>
+                  <SysthemeBreadcrumbMenuItem>Gamma</SysthemeBreadcrumbMenuItem>
+                </SysthemeBreadcrumbMenuContent>
+              </SysthemeBreadcrumbMenu>
+            </SysthemeBreadcrumbItem>
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbMenu>
+                <SysthemeBreadcrumbEllipsisTrigger aria-label="Show path">
                   <span>Path</span>
-                </ResponsiveBreadcrumbEllipsisTrigger>
-                <ResponsiveBreadcrumbMenuContent>
-                  <ResponsiveBreadcrumbMenuItem>
-                    Delta
-                  </ResponsiveBreadcrumbMenuItem>
-                </ResponsiveBreadcrumbMenuContent>
-              </ResponsiveBreadcrumbMenu>
-            </ResponsiveBreadcrumbItem>
-          </ResponsiveBreadcrumbList>
-        </ResponsiveBreadcrumb>
+                </SysthemeBreadcrumbEllipsisTrigger>
+                <SysthemeBreadcrumbMenuContent>
+                  <SysthemeBreadcrumbMenuItem>Delta</SysthemeBreadcrumbMenuItem>
+                </SysthemeBreadcrumbMenuContent>
+              </SysthemeBreadcrumbMenu>
+            </SysthemeBreadcrumbItem>
+          </SysthemeBreadcrumbList>
+        </SysthemeBreadcrumb>
 
-        <ResponsiveBreadcrumb aria-label="Collapsed path breadcrumb">
-          <ResponsiveBreadcrumbList>
-            <ResponsiveBreadcrumbItems
+        <SysthemeBreadcrumb aria-label="Collapsed path breadcrumb">
+          <SysthemeBreadcrumbList>
+            <SysthemeBreadcrumbItems
               collapse={2}
               ellipsisLabel="Collapsed path"
               items={[
@@ -346,8 +336,8 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
                 { key: "current", label: "Current Page" },
               ]}
             />
-          </ResponsiveBreadcrumbList>
-        </ResponsiveBreadcrumb>
+          </SysthemeBreadcrumbList>
+        </SysthemeBreadcrumb>
       </main>,
     )
 
@@ -387,12 +377,12 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
     await view.unmount()
   })
 
-  it("displays HoverCard and Tap navigates directly truthfully in ResponsiveHoverCardDemo below md and under Always Drawer", async () => {
+  it("displays HoverCard and Tap navigates directly truthfully in SysthemeHoverCardDemo below md and under Always Drawer", async () => {
     // 1. Narrow viewport (390x844) + fine pointer -> Row 2 stays "HoverCard" (never "Drawer")
     await page.viewport(390, 844)
     const narrowFine = await render(
       <ResponsiveProvider inputCapability="fine">
-        <ResponsiveHoverCardDemo />
+        <SysthemeHoverCardDemo />
       </ResponsiveProvider>,
     )
     const row2Fine = page
@@ -409,7 +399,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
     // 2. Narrow viewport (390x844) + coarse pointer -> Row 2 displays "Tap navigates directly" (never "Drawer")
     const narrowCoarse = await render(
       <ResponsiveProvider inputCapability="coarse">
-        <ResponsiveHoverCardDemo />
+        <SysthemeHoverCardDemo />
       </ResponsiveProvider>,
     )
     const row2Coarse = page
@@ -427,7 +417,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
         inputCapability="fine"
         defaultResponsive={{ base: "drawer" }}
       >
-        <ResponsiveHoverCardDemo />
+        <SysthemeHoverCardDemo />
       </ResponsiveProvider>,
     )
     const row2AlwaysFine = page
@@ -445,7 +435,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
         inputCapability="coarse"
         defaultResponsive={{ base: "drawer" }}
       >
-        <ResponsiveHoverCardDemo />
+        <SysthemeHoverCardDemo />
       </ResponsiveProvider>,
     )
     const row2AlwaysCoarse = page

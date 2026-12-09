@@ -4,22 +4,22 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import {
-  ResponsiveTimeRangePicker,
-  ResponsiveTimeRangePickerApply,
-  ResponsiveTimeRangePickerCancel,
-  ResponsiveTimeRangePickerContent,
-  ResponsiveTimeRangePickerDuration,
-  ResponsiveTimeRangePickerFooter,
-  ResponsiveTimeRangePickerInput,
-  ResponsiveTimeRangePickerList,
-  ResponsiveTimeRangePickerSlots,
-  ResponsiveTimeRangePickerTab,
-  ResponsiveTimeRangePickerTabPanel,
-  ResponsiveTimeRangePickerTabs,
-  ResponsiveTimeRangePickerTabsList,
-  ResponsiveTimeRangePickerTrigger,
-  ResponsiveTimeRangePickerValue,
-} from "@/components/ui/responsive-time-range-picker"
+  SysthemeTimeRangePicker,
+  SysthemeTimeRangePickerApply,
+  SysthemeTimeRangePickerCancel,
+  SysthemeTimeRangePickerContent,
+  SysthemeTimeRangePickerDuration,
+  SysthemeTimeRangePickerFooter,
+  SysthemeTimeRangePickerInput,
+  SysthemeTimeRangePickerList,
+  SysthemeTimeRangePickerSlots,
+  SysthemeTimeRangePickerTab,
+  SysthemeTimeRangePickerTabPanel,
+  SysthemeTimeRangePickerTabs,
+  SysthemeTimeRangePickerTabsList,
+  SysthemeTimeRangePickerTrigger,
+  SysthemeTimeRangePickerValue,
+} from "@/components/ui/systheme-time-range-picker"
 import {
   TimeRangePicker,
   TimeRangePickerApply,
@@ -43,7 +43,7 @@ import {
   useTimeRangeActions,
   type TimeRangePickerActionsContextValue,
 } from "@/components/ui/time-range-picker-base"
-import type { TimeRangeValue } from "@shadcn-extended/time/range"
+import type { TimeRangeValue } from "@systheme/time/range"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -64,7 +64,7 @@ afterEach(async () => {
 })
 
 describe("TimeRangePicker Hardening (#243)", () => {
-  it("isolates external TimeRangePickerInput values from Staged Draft edits until Apply on both TimeRangePicker and ResponsiveTimeRangePicker", async () => {
+  it("isolates external TimeRangePickerInput values from Staged Draft edits until Apply on both TimeRangePicker and SysthemeTimeRangePicker", async () => {
     const onRangeChange = vi.fn()
     const view = await render(
       <main>
@@ -172,48 +172,48 @@ describe("TimeRangePicker Hardening (#243)", () => {
       await view.unmount()
     }
 
-    // ResponsiveTimeRangePicker adapted Drawer (default staged) also isolates external inputs
+    // SysthemeTimeRangePicker adapted Drawer (default staged) also isolates external inputs
     await emulateCoarseTouch(390, 844)
     const onResponsiveChange = vi.fn()
     const view2 = await render(
       <main>
-        <ResponsiveTimeRangePicker
+        <SysthemeTimeRangePicker
           defaultValue={{ from: "09:00", to: "11:00" }}
           min="08:00"
           max="14:00"
           minuteStep={60}
           onValueChange={onResponsiveChange}
         >
-          <ResponsiveTimeRangePickerInput
+          <SysthemeTimeRangePickerInput
             bound="from"
             aria-label="Mobile staged start"
           />
-          <ResponsiveTimeRangePickerInput
+          <SysthemeTimeRangePickerInput
             bound="to"
             aria-label="Mobile staged end"
           />
-          <ResponsiveTimeRangePickerTrigger aria-label="Open mobile staged range">
-            <ResponsiveTimeRangePickerValue />
-          </ResponsiveTimeRangePickerTrigger>
-          <ResponsiveTimeRangePickerContent aria-label="Mobile staged range">
-            <ResponsiveTimeRangePickerTabs>
-              <ResponsiveTimeRangePickerTabsList>
-                <ResponsiveTimeRangePickerTab bound="from" />
-                <ResponsiveTimeRangePickerTab bound="to" />
-              </ResponsiveTimeRangePickerTabsList>
-              <ResponsiveTimeRangePickerTabPanel bound="from">
-                <ResponsiveTimeRangePickerSlots aria-label="Mobile from slots" />
-              </ResponsiveTimeRangePickerTabPanel>
-              <ResponsiveTimeRangePickerTabPanel bound="to">
-                <ResponsiveTimeRangePickerSlots aria-label="Mobile to slots" />
-              </ResponsiveTimeRangePickerTabPanel>
-            </ResponsiveTimeRangePickerTabs>
-            <ResponsiveTimeRangePickerFooter>
-              <ResponsiveTimeRangePickerCancel />
-              <ResponsiveTimeRangePickerApply />
-            </ResponsiveTimeRangePickerFooter>
-          </ResponsiveTimeRangePickerContent>
-        </ResponsiveTimeRangePicker>
+          <SysthemeTimeRangePickerTrigger aria-label="Open mobile staged range">
+            <SysthemeTimeRangePickerValue />
+          </SysthemeTimeRangePickerTrigger>
+          <SysthemeTimeRangePickerContent aria-label="Mobile staged range">
+            <SysthemeTimeRangePickerTabs>
+              <SysthemeTimeRangePickerTabsList>
+                <SysthemeTimeRangePickerTab bound="from" />
+                <SysthemeTimeRangePickerTab bound="to" />
+              </SysthemeTimeRangePickerTabsList>
+              <SysthemeTimeRangePickerTabPanel bound="from">
+                <SysthemeTimeRangePickerSlots aria-label="Mobile from slots" />
+              </SysthemeTimeRangePickerTabPanel>
+              <SysthemeTimeRangePickerTabPanel bound="to">
+                <SysthemeTimeRangePickerSlots aria-label="Mobile to slots" />
+              </SysthemeTimeRangePickerTabPanel>
+            </SysthemeTimeRangePickerTabs>
+            <SysthemeTimeRangePickerFooter>
+              <SysthemeTimeRangePickerCancel />
+              <SysthemeTimeRangePickerApply />
+            </SysthemeTimeRangePickerFooter>
+          </SysthemeTimeRangePickerContent>
+        </SysthemeTimeRangePicker>
       </main>,
     )
 
@@ -441,24 +441,24 @@ describe("TimeRangePicker Hardening (#243)", () => {
         </form>
 
         <section aria-label="Responsive sticky overnight">
-          <ResponsiveTimeRangePicker
+          <SysthemeTimeRangePicker
             defaultValue={{ from: "22:00", to: "23:30" }}
             minuteStep={30}
             allowOvernight
             durationPolicy="preserve"
             commitMode="immediate"
           >
-            <ResponsiveTimeRangePickerTrigger aria-label="Responsive overnight summary">
-              <ResponsiveTimeRangePickerValue />
-              <ResponsiveTimeRangePickerDuration />
-            </ResponsiveTimeRangePickerTrigger>
-            <ResponsiveTimeRangePickerContent aria-label="Responsive overnight dialog">
-              <ResponsiveTimeRangePickerList
+            <SysthemeTimeRangePickerTrigger aria-label="Responsive overnight summary">
+              <SysthemeTimeRangePickerValue />
+              <SysthemeTimeRangePickerDuration />
+            </SysthemeTimeRangePickerTrigger>
+            <SysthemeTimeRangePickerContent aria-label="Responsive overnight dialog">
+              <SysthemeTimeRangePickerList
                 bound="from"
                 aria-label="Responsive overnight from list"
               />
-            </ResponsiveTimeRangePickerContent>
-          </ResponsiveTimeRangePicker>
+            </SysthemeTimeRangePickerContent>
+          </SysthemeTimeRangePicker>
         </section>
       </main>,
     )
@@ -523,7 +523,7 @@ describe("TimeRangePicker Hardening (#243)", () => {
       await page.getByRole("button", { name: "Reset Form B" }).click()
       await expect.poll(() => liveB.textContent).toBe("")
 
-      // Spec 1 verification: ResponsiveTimeRangePicker Sticky Duration + allowOvernight rolls past midnight to +1d
+      // Spec 1 verification: SysthemeTimeRangePicker Sticky Duration + allowOvernight rolls past midnight to +1d
       const responsiveSection = document.querySelector<HTMLElement>(
         'section[aria-label="Responsive sticky overnight"]',
       )!
@@ -883,19 +883,19 @@ describe("TimeRangePicker Hardening (#243)", () => {
           </TimeRangePickerPanel>
         </TimeRangePicker>
 
-        <ResponsiveTimeRangePicker
+        <SysthemeTimeRangePicker
           defaultValue={{ from: "09:00", to: "11:00" }}
           required
         >
-          <ResponsiveTimeRangePickerTrigger>
-            <ResponsiveTimeRangePickerValue />
-          </ResponsiveTimeRangePickerTrigger>
-          <ResponsiveTimeRangePickerInput bound="from" />
-          <ResponsiveTimeRangePickerInput bound="to" />
-          <ResponsiveTimeRangePickerContent aria-label="Responsive shift picker">
-            <ResponsiveTimeRangePickerSlots aria-label="Responsive overlay slots" />
-          </ResponsiveTimeRangePickerContent>
-        </ResponsiveTimeRangePicker>
+          <SysthemeTimeRangePickerTrigger>
+            <SysthemeTimeRangePickerValue />
+          </SysthemeTimeRangePickerTrigger>
+          <SysthemeTimeRangePickerInput bound="from" />
+          <SysthemeTimeRangePickerInput bound="to" />
+          <SysthemeTimeRangePickerContent aria-label="Responsive shift picker">
+            <SysthemeTimeRangePickerSlots aria-label="Responsive overlay slots" />
+          </SysthemeTimeRangePickerContent>
+        </SysthemeTimeRangePicker>
       </main>,
     )
 

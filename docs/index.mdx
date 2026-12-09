@@ -1,22 +1,22 @@
 ---
 title: Documentation
-description: Guides, @shadcn-extended/time reference, and adaptive Base UI component docs for shadcn-extended.
+description: Guides, @systheme/time reference, and adaptive Base UI component docs for shadcn-systheme.
 ---
 
-Welcome to `shadcn-extended` — an open-source responsive component registry for `shadcn/ui` targeting `@base-ui/react` exclusively. Components wrap unmodified host `shadcn/ui` (`base-*`) primitives to adapt across **Breakpoints** into their **Native Surface**, **Drawer**, or **Sheet**, pair with **Input Capability** hooks, and ship copy-paste ownership without `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk`.
+Welcome to **Systheme** (`shadcn-systheme`) — an open-source modular adaptive component ecosystem and `shadcn/ui` registry targeting `@base-ui/react` exclusively. Components wrap unmodified host `shadcn/ui` (`base-*`) primitives to adapt across **Breakpoints** into their **Native Surface**, **Drawer**, or **Sheet**, pair with **Input Capability** hooks, and ship copy-paste ownership without `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk`.
 
 ## Start Here
 
-| Track                       | What you will learn                                                                                                                           | Entry Point                                                              |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **Getting Started**         | Core mental model (**Surface**, **Breakpoint**, **Input Capability**, **Hybrid Component**) and quickstart workflow                           | [Getting Started](/docs/guides/getting-started)                          |
-| **Installation**            | Hosted URL zero-config install, optional `@shadcn-extended` namespace, GitHub fallback, and `@shadcn-extended/time`                           | [Installation](/docs/guides/installation)                                |
-| **Resolution Cascade**      | Mobile-first ascending **Breakpoint** inheritance, `@/lib/responsive-config.ts`, `<ResponsiveProvider>`, and **Input Capability** arbitration | [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade) |
-| **Selection Commit**        | Immediate vs **Staged Draft** commit lifecycles, `dismissPolicy`, **Clear** vs **Reset**, and form serialization                              | [Selection Commit & Staged Draft](/docs/guides/selection-commit)         |
-| **Base UI Styling**         | Unmodified host primitives, automatic 5-style preset inheritance (`Nova`–`Mira`), and functional CSS invariants                               | [Base UI Styling & 5-Style Presets](/docs/guides/styling)                |
-| **Standalone Hooks**        | All 7 public React 19 hooks across responsive resolution, pointer capability, async facets, virtualization, scroll, and keyboard insets       | [Standalone Hooks](/docs/guides/hooks)                                   |
-| **CLI, MCP & Agents**       | `shadcn` CLI workflows, `shadcn mcp` configuration, `/llms.txt`, `/llms-full.txt`, and per-page `.md` endpoints                               | [CLI, MCP & Coding Agents](/docs/guides/cli-and-mcp)                     |
-| **`@shadcn-extended/time`** | 5-page reference for `grid`, `range`, `format`, and `dst` zero-dependency temporal engines                                                    | [@shadcn-extended/time](/docs/packages/time)                             |
+| Track                  | What you will learn                                                                                                                           | Entry Point                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **Getting Started**    | Core mental model (**Surface**, **Breakpoint**, **Input Capability**, **Hybrid Component**) and quickstart workflow                           | [Getting Started](/docs/guides/getting-started)                          |
+| **Installation**       | Hosted URL zero-config install, optional `@systheme` namespace, GitHub fallback, and `@systheme/time`                                         | [Installation](/docs/guides/installation)                                |
+| **Resolution Cascade** | Mobile-first ascending **Breakpoint** inheritance, `@/lib/responsive-config.ts`, `<ResponsiveProvider>`, and **Input Capability** arbitration | [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade) |
+| **Selection Commit**   | Immediate vs **Staged Draft** commit lifecycles, `dismissPolicy`, **Clear** vs **Reset**, and form serialization                              | [Selection Commit & Staged Draft](/docs/guides/selection-commit)         |
+| **Base UI Styling**    | Unmodified host primitives, automatic 5-style preset inheritance (`Nova`–`Mira`), and functional CSS invariants                               | [Base UI Styling & 5-Style Presets](/docs/guides/styling)                |
+| **Standalone Hooks**   | All 7 public React 19 hooks across responsive resolution, pointer capability, async facets, virtualization, scroll, and keyboard insets       | [Standalone Hooks](/docs/guides/hooks)                                   |
+| **CLI, MCP & Agents**  | `shadcn` CLI workflows, `shadcn mcp` configuration, `/llms.txt`, `/llms-full.txt`, and per-page `.md` endpoints                               | [CLI, MCP & Coding Agents](/docs/guides/cli-and-mcp)                     |
+| **`@systheme/time`**   | 5-page reference for `grid`, `range`, `format`, and `dst` zero-dependency temporal engines                                                    | [@systheme/time](/docs/packages/time)                                    |
 
 ## Architecture Overview
 
@@ -24,7 +24,7 @@ Welcome to `shadcn-extended` — an open-source responsive component registry fo
 - **93-Component Unified Catalog** in [/components](/components) combining all 30 extended components and 63 stock `shadcn/ui` Base UI primitives across 9 families.
 - **Live Family Showcases** under [/families](/families) presenting side-by-side interactive previews of every extended and stock component across all 9 families and 5 Base UI styles.
 - **7 Public Hooks** exported as standalone `registry:hook` items for custom adaptive layouts, async faceted search, virtualized lists, scroll landmarks, and virtual-keyboard inset tracking.
-- **`@shadcn-extended/time`** published as a zero-dependency pure TypeScript workspace package with four strict subpath exports (`./grid`, `./range`, `./format`, `./dst`).
+- **`@systheme/time`** published as a zero-dependency pure TypeScript workspace package with four strict subpath exports (`./grid`, `./range`, `./format`, `./dst`).
 - **Interactive Playgrounds** under [/playgrounds](/playgrounds) covering 4-edge `Navbar`, Time & Date-Time Pickers, Faceted Filter, and **Resolution Cascade** inspection.
 
-<RelatedComponents names={["responsive-dialog", "navbar", "time-picker"]} />
+<RelatedComponents names={["systheme-dialog", "navbar", "time-picker"]} />

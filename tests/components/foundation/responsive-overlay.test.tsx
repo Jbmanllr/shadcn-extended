@@ -48,11 +48,11 @@ import {
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogTitle,
-  ResponsiveDialogTrigger,
-} from "@/components/ui/responsive-dialog"
+  SysthemeDialog,
+  SysthemeDialogContent,
+  SysthemeDialogTitle,
+  SysthemeDialogTrigger,
+} from "@/components/ui/systheme-dialog"
 import { mergeRefs } from "@/lib/react-utils"
 import {
   Sheet,
@@ -1733,7 +1733,7 @@ describe("responsive-overlay runtime", () => {
         triggerRenderCounts.set(id, (triggerRenderCounts.get(id) ?? 0) + 1)
       })
       return (
-        <ResponsiveDialogTrigger
+        <SysthemeDialogTrigger
           handle={handle}
           id={id}
           payload={{ label }}
@@ -1741,7 +1741,7 @@ describe("responsive-overlay runtime", () => {
           render={<Button variant="outline" />}
         >
           {label}
-        </ResponsiveDialogTrigger>
+        </SysthemeDialogTrigger>
       )
     })
 
@@ -1758,20 +1758,20 @@ describe("responsive-overlay runtime", () => {
           {mountLazy ? (
             <DetachedRowTrigger id="lazy-target" label="Lazy target" />
           ) : null}
-          <ResponsiveDialog
+          <SysthemeDialog
             responsive={{ base: "drawer", md: "dialog" }}
             handle={handle}
             defaultOpen
             defaultTriggerId="lazy-target"
           >
             {({ payload }) => (
-              <ResponsiveDialogContent>
-                <ResponsiveDialogTitle>
+              <SysthemeDialogContent>
+                <SysthemeDialogTitle>
                   {payload?.label ?? "Awaiting payload"}
-                </ResponsiveDialogTitle>
-              </ResponsiveDialogContent>
+                </SysthemeDialogTitle>
+              </SysthemeDialogContent>
             )}
-          </ResponsiveDialog>
+          </SysthemeDialog>
         </div>
       )
     }

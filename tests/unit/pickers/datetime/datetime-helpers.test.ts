@@ -14,7 +14,7 @@ import {
   MAX_TIME_CLIP_MS,
   normalizeTimeZone,
   resolveWallDateTime,
-} from "@shadcn-extended/time/dst"
+} from "@systheme/time/dst"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 const execFileAsync = promisify(execFile)

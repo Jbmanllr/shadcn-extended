@@ -18,7 +18,7 @@ const TIME_SRC_DIR = path.join(TIME_PKG_DIR, "src")
 const TIME_DIST_DIR = path.join(TIME_PKG_DIR, "dist")
 const EXPECTED_SUBPATHS = ["./dst", "./format", "./grid", "./range"] as const
 const ALLOWED_PACKAGE_SPECIFIERS = new Set(
-  EXPECTED_SUBPATHS.map((sub) => `@shadcn-extended/time/${sub.slice(2)}`),
+  EXPECTED_SUBPATHS.map((sub) => `@systheme/time/${sub.slice(2)}`),
 )
 
 function runNodeEsmSnippet(code: string) {
@@ -28,7 +28,7 @@ function runNodeEsmSnippet(code: string) {
   })
 }
 
-describe("@shadcn-extended/time package contract", () => {
+describe("@systheme/time package contract", () => {
   it("declares zero runtime/peer dependencies, sideEffects: false, and exactly 4 strict subpath exports with no root barrel", () => {
     const pkgPath = path.join(TIME_PKG_DIR, "package.json")
     expect(fs.existsSync(pkgPath)).toBe(true)
@@ -50,7 +50,7 @@ describe("@shadcn-extended/time package contract", () => {
       >
     }
 
-    expect(pkg.name).toBe("@shadcn-extended/time")
+    expect(pkg.name).toBe("@systheme/time")
     expect(pkg.version).toBe("0.1.0")
     expect(pkg.type).toBe("module")
     expect(pkg.license).toBe("MIT")
@@ -130,23 +130,23 @@ describe("@shadcn-extended/time package contract", () => {
 
   it("rejects bare root and internal subpath imports in native Node ESM and isolates range exports to /range", () => {
     const bareResult = runNodeEsmSnippet(
-      `import("@shadcn-extended/time").then(() => { process.exit(2) }, (err) => { console.log(err.code ?? err.message) })`,
+      `import("@systheme/time").then(() => { process.exit(2) }, (err) => { console.log(err.code ?? err.message) })`,
     )
     expect(bareResult.status).toBe(0)
     expect(bareResult.stdout.trim()).toBe("ERR_PACKAGE_PATH_NOT_EXPORTED")
 
     const internalResult = runNodeEsmSnippet(
-      `import("@shadcn-extended/time/_internal/cache").then(() => { process.exit(2) }, (err) => { console.log(err.code ?? err.message) })`,
+      `import("@systheme/time/_internal/cache").then(() => { process.exit(2) }, (err) => { console.log(err.code ?? err.message) })`,
     )
     expect(internalResult.status).toBe(0)
     expect(internalResult.stdout.trim()).toBe("ERR_PACKAGE_PATH_NOT_EXPORTED")
 
     const subpathsResult = runNodeEsmSnippet(
       [
-        'const dst = await import("@shadcn-extended/time/dst")',
-        'const format = await import("@shadcn-extended/time/format")',
-        'const grid = await import("@shadcn-extended/time/grid")',
-        'const range = await import("@shadcn-extended/time/range")',
+        'const dst = await import("@systheme/time/dst")',
+        'const format = await import("@systheme/time/format")',
+        'const grid = await import("@systheme/time/grid")',
+        'const range = await import("@systheme/time/range")',
         "console.log(JSON.stringify({",
         "  dst: Object.keys(dst).sort(),",
         "  format: Object.keys(format).sort(),",
@@ -202,7 +202,7 @@ describe("@shadcn-extended/time package contract", () => {
     expect(loaded.grid).toContain("offsetInWindow")
   })
 
-  it("restricts @shadcn-extended/time/range imports in registry/ exclusively to time-range-picker* modules and forbids bare package imports", () => {
+  it("restricts @systheme/time/range imports in registry/ exclusively to time-range-picker* modules and forbids bare package imports", () => {
     const registryFiles = walkFiles(REGISTRY_DIR).filter((file) =>
       SOURCE_EXTENSIONS_RE.test(file),
     )
@@ -212,20 +212,17 @@ describe("@shadcn-extended/time package contract", () => {
       const base = path.basename(filePath)
       const content = fs.readFileSync(filePath, "utf8")
       for (const spec of extractImportSpecifiers(content, filePath)) {
-        if (
-          spec === "@shadcn-extended/time" ||
-          spec.startsWith("@shadcn-extended/time/")
-        ) {
+        if (spec === "@systheme/time" || spec.startsWith("@systheme/time/")) {
           expect(
             ALLOWED_PACKAGE_SPECIFIERS.has(spec),
-            `Disallowed @shadcn-extended/time import "${spec}" in ${relPosix}`,
+            `Disallowed @systheme/time import "${spec}" in ${relPosix}`,
           ).toBe(true)
 
-          if (spec === "@shadcn-extended/time/range") {
+          if (spec === "@systheme/time/range") {
             expect(
               base.startsWith("time-range-picker") ||
-                base.startsWith("responsive-time-range-picker"),
-              `Only time-range-picker* modules may import "@shadcn-extended/time/range" (found in ${relPosix})`,
+                base.startsWith("systheme-time-range-picker"),
+              `Only time-range-picker* modules may import "@systheme/time/range" (found in ${relPosix})`,
             ).toBe(true)
           }
         }

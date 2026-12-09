@@ -61,7 +61,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       'import { Dialog } from "@base-ui/react/dialog"',
       'export { Popover } from "@base-ui/react/popover"',
       'import { format } from "date-fns"',
-      'import { x } from "@shadcn-extended/time"',
+      'import { x } from "@systheme/time"',
       'import type { Menu } from "@base-ui/react"',
       'const lazy = () => import("@base-ui/react/drawer")',
       "export { cn, hostCn, nestedHostCn, clsx, twMerge, cva, Star, SearchIcon, RiSearchLine, BeakerIcon, Button, Dialog, format, x, lazy }",
@@ -77,7 +77,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
       'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
       'import { startOfMonth } from "date-fns/startOfMonth"',
-      'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
+      'import { resolveWallDateTime } from "@systheme/time/dst"',
       'import { mergeRefs } from "@/lib/react-utils"',
       'import { helper } from "@/lib/utils-extra"',
       'import { useEffect } from "react"',
@@ -373,7 +373,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         files: [
           { path: "registry/core/hooks/bad-core.ts", type: "registry:hook" },
           {
-            path: "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+            path: "registry/shadcn/ui/overlays/systheme-dialog.tsx",
             type: "registry:ui",
           },
         ],
@@ -459,10 +459,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         item: {
           name: "core-hook",
           type: "registry:hook",
-          registryDependencies: [
-            "dialog",
-            "Jbmanllr/shadcn-extended/shadcn-comp",
-          ],
+          registryDependencies: ["dialog", "Jbmanllr/systheme/shadcn-comp"],
           files: [
             {
               path: "registry/core/hooks/core-hook.ts",
@@ -477,8 +474,8 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
           name: "shadcn-comp",
           type: "registry:ui",
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/core-hook",
-            "Jbmanllr/shadcn-extended/tw-comp",
+            "Jbmanllr/systheme/core-hook",
+            "Jbmanllr/systheme/tw-comp",
           ],
           files: [
             {
@@ -494,7 +491,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         item: {
           name: "tw-comp",
           type: "registry:ui",
-          registryDependencies: ["Jbmanllr/shadcn-extended/core-hook"],
+          registryDependencies: ["Jbmanllr/systheme/core-hook"],
           files: [
             {
               path: "registry/tailwind/ui/overlays/tw-comp.tsx",
@@ -612,14 +609,14 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     ).toBe("@/hooks/use-responsive-surface")
     expect(
       registryPathToConsumerAlias(
-        "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+        "registry/shadcn/ui/overlays/systheme-dialog.tsx",
       ),
-    ).toBe("@/components/ui/responsive-dialog")
+    ).toBe("@/components/ui/systheme-dialog")
     expect(
       registryPathToConsumerAlias(
-        "registry/shadcn/examples/overlays/responsive-dialog-demo.tsx",
+        "registry/shadcn/examples/overlays/systheme-dialog-demo.tsx",
       ),
-    ).toBe("@/components/responsive-dialog-demo")
+    ).toBe("@/components/systheme-dialog-demo")
     expect(
       registryPathToConsumerAlias("registry/base/lib/responsive-engine.ts"),
     ).toBeNull()

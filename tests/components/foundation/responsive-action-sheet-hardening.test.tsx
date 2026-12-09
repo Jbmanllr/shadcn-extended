@@ -25,16 +25,16 @@ import {
   useOptionalDrilldownStore,
 } from "@/components/ui/responsive-drilldown"
 import {
-  ResponsiveDropdownMenu,
-  ResponsiveDropdownMenuContent,
-  ResponsiveDropdownMenuHeader,
-  ResponsiveDropdownMenuItem,
-  ResponsiveDropdownMenuSub,
-  ResponsiveDropdownMenuSubContent,
-  ResponsiveDropdownMenuSubTrigger,
-  ResponsiveDropdownMenuTitle,
-  ResponsiveDropdownMenuTrigger,
-} from "@/components/ui/responsive-dropdown-menu"
+  SysthemeDropdownMenu,
+  SysthemeDropdownMenuContent,
+  SysthemeDropdownMenuHeader,
+  SysthemeDropdownMenuItem,
+  SysthemeDropdownMenuSub,
+  SysthemeDropdownMenuSubContent,
+  SysthemeDropdownMenuSubTrigger,
+  SysthemeDropdownMenuTitle,
+  SysthemeDropdownMenuTrigger,
+} from "@/components/ui/systheme-dropdown-menu"
 import {
   useOverlayShowCloseButton,
   useOverlaySlotActions,
@@ -838,31 +838,29 @@ describe("ActionSheet hardening (browser)", () => {
           controlledSectionId="outer-facet"
           hasRootHeading={false}
         >
-          <ResponsiveDropdownMenu responsive={{ base: "sheet" }} defaultOpen>
-            <ResponsiveDropdownMenuTrigger
-              render={<Button variant="outline" />}
-            >
+          <SysthemeDropdownMenu responsive={{ base: "sheet" }} defaultOpen>
+            <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
               Inner Actions
-            </ResponsiveDropdownMenuTrigger>
-            <ResponsiveDropdownMenuContent>
-              <ResponsiveDropdownMenuHeader>
-                <ResponsiveDropdownMenuTitle>
+            </SysthemeDropdownMenuTrigger>
+            <SysthemeDropdownMenuContent>
+              <SysthemeDropdownMenuHeader>
+                <SysthemeDropdownMenuTitle>
                   Inner Menu
-                </ResponsiveDropdownMenuTitle>
-              </ResponsiveDropdownMenuHeader>
-              <ResponsiveDropdownMenuItem>Edit</ResponsiveDropdownMenuItem>
-              <ResponsiveDropdownMenuSub id="inner-sub" title="Inner Sub">
-                <ResponsiveDropdownMenuSubTrigger>
+                </SysthemeDropdownMenuTitle>
+              </SysthemeDropdownMenuHeader>
+              <SysthemeDropdownMenuItem>Edit</SysthemeDropdownMenuItem>
+              <SysthemeDropdownMenuSub id="inner-sub" title="Inner Sub">
+                <SysthemeDropdownMenuSubTrigger>
                   Inner Sub
-                </ResponsiveDropdownMenuSubTrigger>
-                <ResponsiveDropdownMenuSubContent>
-                  <ResponsiveDropdownMenuItem closeOnClick={false}>
+                </SysthemeDropdownMenuSubTrigger>
+                <SysthemeDropdownMenuSubContent>
+                  <SysthemeDropdownMenuItem closeOnClick={false}>
                     Inner Leaf
-                  </ResponsiveDropdownMenuItem>
-                </ResponsiveDropdownMenuSubContent>
-              </ResponsiveDropdownMenuSub>
-            </ResponsiveDropdownMenuContent>
-          </ResponsiveDropdownMenu>
+                  </SysthemeDropdownMenuItem>
+                </SysthemeDropdownMenuSubContent>
+              </SysthemeDropdownMenuSub>
+            </SysthemeDropdownMenuContent>
+          </SysthemeDropdownMenu>
         </DrilldownProvider>
       </StrictMode>,
     )

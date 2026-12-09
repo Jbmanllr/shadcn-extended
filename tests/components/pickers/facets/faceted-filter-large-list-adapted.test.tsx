@@ -31,14 +31,14 @@ import {
   type FacetOption,
 } from "@/components/ui/faceted-filter"
 import {
-  ResponsiveFacetedFilter,
-  ResponsiveFacetedFilterContent,
-  ResponsiveFacetedFilterFooter,
-  ResponsiveFacetedFilterHeader,
-  ResponsiveFacetedFilterInput,
-  ResponsiveFacetedFilterTitle,
-  ResponsiveFacetedFilterTrigger,
-} from "@/components/ui/responsive-faceted-filter"
+  SysthemeFacetedFilter,
+  SysthemeFacetedFilterContent,
+  SysthemeFacetedFilterFooter,
+  SysthemeFacetedFilterHeader,
+  SysthemeFacetedFilterInput,
+  SysthemeFacetedFilterTitle,
+  SysthemeFacetedFilterTrigger,
+} from "@/components/ui/systheme-faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 import { FacetedFilterShowcase } from "../../../../apps/docs/src/playgrounds/faceted-filter-showcase"
 import { runAxe } from "../../../setup/axe"
@@ -72,7 +72,7 @@ afterEach(async () => {
 })
 
 describe("FacetedFilter large-list adapted", () => {
-  it("Scenario 4: mobile Drawer ResponsiveFacetedFilter virtualized + paginated single scroll, swipe-dismiss, sticky footer, and axe", async () => {
+  it("Scenario 4: mobile Drawer SysthemeFacetedFilter virtualized + paginated single scroll, swipe-dismiss, sticky footer, and axe", async () => {
     await emulateCoarseTouch(390, 844)
     const onValueChange = vi.fn()
     const openReasons: string[] = []
@@ -150,7 +150,7 @@ describe("FacetedFilter large-list adapted", () => {
 
       return (
         <main className="p-4">
-          <ResponsiveFacetedFilter
+          <SysthemeFacetedFilter
             title="Catalog"
             items={items}
             filter={null}
@@ -173,18 +173,18 @@ describe("FacetedFilter large-list adapted", () => {
               lg: "popover",
             }}
           >
-            <ResponsiveFacetedFilterTrigger data-testid="drawer-large-trigger" />
-            <ResponsiveFacetedFilterContent>
-              <ResponsiveFacetedFilterHeader>
-                <ResponsiveFacetedFilterTitle>
+            <SysthemeFacetedFilterTrigger data-testid="drawer-large-trigger" />
+            <SysthemeFacetedFilterContent>
+              <SysthemeFacetedFilterHeader>
+                <SysthemeFacetedFilterTitle>
                   Catalog items
-                </ResponsiveFacetedFilterTitle>
-              </ResponsiveFacetedFilterHeader>
-              <ResponsiveFacetedFilterInput placeholder="Filter 1,000+ items..." />
+                </SysthemeFacetedFilterTitle>
+              </SysthemeFacetedFilterHeader>
+              <SysthemeFacetedFilterInput placeholder="Filter 1,000+ items..." />
               <DrawerVirtualBody />
-              <ResponsiveFacetedFilterFooter />
-            </ResponsiveFacetedFilterContent>
-          </ResponsiveFacetedFilter>
+              <SysthemeFacetedFilterFooter />
+            </SysthemeFacetedFilterContent>
+          </SysthemeFacetedFilter>
           <output data-testid="drawer-large-output">
             {selected.join(",")}
           </output>
@@ -225,7 +225,7 @@ describe("FacetedFilter large-list adapted", () => {
 
     // 3. Sticky Zone 3 SelectionCommitFooter settles anchored inside viewport and stays fixed when scrolled deep!
     const footer = document.querySelector<HTMLElement>(
-      '[data-slot="responsive-faceted-filter-footer"]',
+      '[data-slot="systheme-faceted-filter-footer"]',
     )!
     await expect
       .poll(() => footer.getBoundingClientRect().bottom)
@@ -305,7 +305,7 @@ describe("FacetedFilter large-list adapted", () => {
       )
       .not.toBeNull()
     const reopenedFooter = document.querySelector<HTMLElement>(
-      '[data-slot="responsive-faceted-filter-footer"]',
+      '[data-slot="systheme-faceted-filter-footer"]',
     )!
     await expect
       .poll(() => reopenedFooter.getBoundingClientRect().bottom)
@@ -368,7 +368,7 @@ describe("FacetedFilter large-list adapted", () => {
       return (
         <>
           {!searchless ? (
-            <ResponsiveFacetedFilterInput placeholder="Search coarse..." />
+            <SysthemeFacetedFilterInput placeholder="Search coarse..." />
           ) : null}
           <FacetedFilterViewport
             data-testid="coarse-kb-viewport"
@@ -429,7 +429,7 @@ describe("FacetedFilter large-list adapted", () => {
 
       return (
         <main className="p-4">
-          <ResponsiveFacetedFilter
+          <SysthemeFacetedFilter
             title="Coarse KB"
             responsive={{ base: "popover" }}
             items={items}
@@ -438,11 +438,11 @@ describe("FacetedFilter large-list adapted", () => {
             onLoadMore={handleLoadMore}
             defaultOpen
           >
-            <ResponsiveFacetedFilterTrigger data-testid="coarse-kb-trigger" />
-            <ResponsiveFacetedFilterContent className="w-80">
+            <SysthemeFacetedFilterTrigger data-testid="coarse-kb-trigger" />
+            <SysthemeFacetedFilterContent className="w-80">
               <CoarseKeyboardVirtualBody showLoadMore />
-            </ResponsiveFacetedFilterContent>
-          </ResponsiveFacetedFilter>
+            </SysthemeFacetedFilterContent>
+          </SysthemeFacetedFilter>
         </main>
       )
     }
@@ -532,18 +532,18 @@ describe("FacetedFilter large-list adapted", () => {
     // 4. Searchless coarse-pointer virtualized typeahead highlights target option ("Zebra Target" at index 35)
     const searchlessView = await render(
       <main className="p-4">
-        <ResponsiveFacetedFilter
+        <SysthemeFacetedFilter
           title="Coarse Searchless"
           responsive={{ base: "popover" }}
           items={alphaItems}
           virtualized
           defaultOpen
         >
-          <ResponsiveFacetedFilterTrigger />
-          <ResponsiveFacetedFilterContent className="w-80">
+          <SysthemeFacetedFilterTrigger />
+          <SysthemeFacetedFilterContent className="w-80">
             <CoarseKeyboardVirtualBody searchless />
-          </ResponsiveFacetedFilterContent>
-        </ResponsiveFacetedFilter>
+          </SysthemeFacetedFilterContent>
+        </SysthemeFacetedFilter>
       </main>,
     )
     await nextFrames(4)
@@ -968,18 +968,18 @@ describe("FacetedFilter large-list adapted", () => {
     // 1. Default omitted estimateItemHeight on coarse-pointer "popover" Surface
     const autoView = await render(
       <main className="p-4">
-        <ResponsiveFacetedFilter
+        <SysthemeFacetedFilter
           title="Coarse Auto Popover"
           responsive={{ base: "popover" }}
           items={items}
           virtualized
           defaultOpen
         >
-          <ResponsiveFacetedFilterTrigger />
-          <ResponsiveFacetedFilterContent className="w-72">
+          <SysthemeFacetedFilterTrigger />
+          <SysthemeFacetedFilterContent className="w-72">
             <AutoMeasuredVirtualBody />
-          </ResponsiveFacetedFilterContent>
-        </ResponsiveFacetedFilter>
+          </SysthemeFacetedFilterContent>
+        </SysthemeFacetedFilter>
       </main>,
     )
     await nextFrames(4)

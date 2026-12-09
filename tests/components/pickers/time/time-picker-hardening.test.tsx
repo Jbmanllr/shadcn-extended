@@ -4,13 +4,13 @@ import { render } from "vitest-browser-react"
 import { userEvent } from "vitest/browser"
 
 import {
-  ResponsiveTimePicker,
-  ResponsiveTimePickerColumns,
-  ResponsiveTimePickerContent,
-  ResponsiveTimePickerNow,
-  ResponsiveTimePickerTrigger,
-  ResponsiveTimePickerValue,
-} from "@/components/ui/responsive-time-picker"
+  SysthemeTimePicker,
+  SysthemeTimePickerColumns,
+  SysthemeTimePickerContent,
+  SysthemeTimePickerNow,
+  SysthemeTimePickerTrigger,
+  SysthemeTimePickerValue,
+} from "@/components/ui/systheme-time-picker"
 import {
   TimePicker,
   TimePickerColumns,
@@ -87,7 +87,7 @@ afterEach(async () => {
   await emulateFineDesktop(1280, 800)
 })
 
-describe("TimePicker & ResponsiveTimePicker Hardening (#242)", () => {
+describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
   it("keeps PickerFormField as single committed-value required validator when visible TimePickerInput text is cleared", async () => {
     const view = await render(
       <main>
@@ -378,21 +378,21 @@ describe("TimePicker & ResponsiveTimePicker Hardening (#242)", () => {
             </TimePickerPanel>
           </TimePicker>
 
-          <ResponsiveTimePicker
+          <SysthemeTimePicker
             responsive={{ base: "popover" }}
             defaultValue="09:00"
             getNow={() => ({ hour: nowHour, minute: 0, second: 0 })}
             onInvalidInput={(raw) => invalidCalls.push(`rtp:${tick}:${raw}`)}
           >
             <ConfigObserver bucket={rtpConfigs} />
-            <ResponsiveTimePickerTrigger>
-              <ResponsiveTimePickerValue />
-            </ResponsiveTimePickerTrigger>
-            <ResponsiveTimePickerContent>
-              <ResponsiveTimePickerColumns />
-              <ResponsiveTimePickerNow />
-            </ResponsiveTimePickerContent>
-          </ResponsiveTimePicker>
+            <SysthemeTimePickerTrigger>
+              <SysthemeTimePickerValue />
+            </SysthemeTimePickerTrigger>
+            <SysthemeTimePickerContent>
+              <SysthemeTimePickerColumns />
+              <SysthemeTimePickerNow />
+            </SysthemeTimePickerContent>
+          </SysthemeTimePicker>
 
           <TimePickerRootBase
             defaultValue="09:00"
@@ -652,7 +652,7 @@ describe("TimePicker & ResponsiveTimePicker Hardening (#242)", () => {
     }
   })
 
-  it("forwards root ARIA attributes on TimePicker and ResponsiveTimePicker without duplicating aria-label on co-mounted Panel and passes axe-core on required triggers", async () => {
+  it("forwards root ARIA attributes on TimePicker and SysthemeTimePicker without duplicating aria-label on co-mounted Panel and passes axe-core on required triggers", async () => {
     const view = await render(
       <main>
         <p id="co-time-hint">Choose departure window</p>
@@ -682,20 +682,20 @@ describe("TimePicker & ResponsiveTimePicker Hardening (#242)", () => {
           </TimePickerPanel>
         </TimePicker>
 
-        <ResponsiveTimePicker
+        <SysthemeTimePicker
           responsive={{ base: "popover" }}
           defaultValue="14:00"
           required
           aria-label="Responsive alarm: 14:00"
           aria-describedby="co-time-hint"
         >
-          <ResponsiveTimePickerTrigger data-testid="rtp-trigger">
-            <ResponsiveTimePickerValue />
-          </ResponsiveTimePickerTrigger>
-          <ResponsiveTimePickerContent>
-            <ResponsiveTimePickerColumns />
-          </ResponsiveTimePickerContent>
-        </ResponsiveTimePicker>
+          <SysthemeTimePickerTrigger data-testid="rtp-trigger">
+            <SysthemeTimePickerValue />
+          </SysthemeTimePickerTrigger>
+          <SysthemeTimePickerContent>
+            <SysthemeTimePickerColumns />
+          </SysthemeTimePickerContent>
+        </SysthemeTimePicker>
       </main>,
     )
 

@@ -523,7 +523,7 @@ describe("calendar-date-helpers", () => {
           if (spec === "@/lib/runtime-primitives") {
             return pathToFileURL(runtimeOut).href
           }
-          if (spec === "@shadcn-extended/time/dst") {
+          if (spec === "@systheme/time/dst") {
             return pathToFileURL(dstDistPath).href
           }
           const resolved = nodeRequire.resolve(spec, { paths: [ROOT_DIR] })
@@ -736,7 +736,7 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
           if (spec === "@/lib/runtime-primitives") {
             return pathToFileURL(runtimeOut).href
           }
-          if (spec === "@shadcn-extended/time/dst") {
+          if (spec === "@systheme/time/dst") {
             return pathToFileURL(dstDistPath).href
           }
           if (spec === "@/lib/calendar-date-helpers") {

@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { ResponsiveDatePickerDemo } from "../../../registry/shadcn/examples/pickers/responsive-date-picker-demo"
-import { ResponsiveDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/responsive-date-range-picker-demo"
+import { SysthemeDatePickerDemo } from "../../../registry/shadcn/examples/pickers/systheme-date-picker-demo"
+import { SysthemeDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/systheme-date-range-picker-demo"
 import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
-import { ResponsiveDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/responsive-date-time-picker-demo"
-import { ResponsiveTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/responsive-time-picker-demo"
-import { ResponsiveTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo"
+import { SysthemeDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/systheme-date-time-picker-demo"
+import { SysthemeTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/systheme-time-picker-demo"
+import { SysthemeTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo"
 import { TimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-picker-demo"
 import { TimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-range-picker-demo"
 import { runAxe } from "../../setup/axe"
@@ -75,7 +75,7 @@ describe("Temporal showcase demos", () => {
     await emulateCoarseTouch(390, 844)
     const drawerView = await render(
       <main className="p-4">
-        <ResponsiveDateTimePickerDemo />
+        <SysthemeDateTimePickerDemo />
       </main>,
     )
 
@@ -118,7 +118,7 @@ describe("Temporal showcase demos", () => {
     await emulateFineDesktop(768, 1024)
     const sheetView = await render(
       <main className="p-4">
-        <ResponsiveDateTimePickerDemo />
+        <SysthemeDateTimePickerDemo />
       </main>,
     )
 
@@ -154,7 +154,7 @@ describe("Temporal showcase demos", () => {
     await emulateFineDesktop(1280, 800)
     const contrastView = await render(
       <main className="p-6">
-        <ResponsiveDateTimePickerDemo />
+        <SysthemeDateTimePickerDemo />
       </main>,
     )
 
@@ -265,10 +265,10 @@ describe("Temporal showcase demos", () => {
     expect((await runAxe(document.body)).violations).toEqual([])
     await dtView.unmount()
 
-    // 2. ResponsiveTimePickerDemo dismissPolicy="commit" & dismissPolicy="prevent"
+    // 2. SysthemeTimePickerDemo dismissPolicy="commit" & dismissPolicy="prevent"
     const rtpView = await render(
       <main className="p-6">
-        <ResponsiveTimePickerDemo />
+        <SysthemeTimePickerDemo />
       </main>,
     )
     const commitTrigger = page.getByRole("button", { name: "11:00" })
@@ -327,14 +327,14 @@ describe("Temporal showcase demos", () => {
 
     const view = await render(
       <main className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
-        <ResponsiveDatePickerDemo />
-        <ResponsiveDateRangePickerDemo />
+        <SysthemeDatePickerDemo />
+        <SysthemeDateRangePickerDemo />
         <TimePickerDemo />
-        <ResponsiveTimePickerDemo />
+        <SysthemeTimePickerDemo />
         <TimeRangePickerDemo />
-        <ResponsiveTimeRangePickerDemo />
+        <SysthemeTimeRangePickerDemo />
         <DateTimePickerDemo />
-        <ResponsiveDateTimePickerDemo />
+        <SysthemeDateTimePickerDemo />
       </main>,
     )
     await nextFrames(2)
@@ -358,7 +358,7 @@ describe("Temporal showcase demos", () => {
       document.documentElement.clientWidth,
     )
 
-    // Open ResponsiveDateTimePicker DST popover in Dark + RTL (repro of 35-dark-rtl-temporal-pickers.png)
+    // Open SysthemeDateTimePicker DST popover in Dark + RTL (repro of 35-dark-rtl-temporal-pickers.png)
     const dstTriggers = document.querySelectorAll<HTMLElement>(
       '[data-date-time-picker-part="trigger"]',
     )

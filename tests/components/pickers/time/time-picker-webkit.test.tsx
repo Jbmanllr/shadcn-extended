@@ -3,29 +3,29 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import {
-  ResponsiveTimePicker,
-  ResponsiveTimePickerContent,
-  ResponsiveTimePickerHeader,
-  ResponsiveTimePickerList,
-  ResponsiveTimePickerTitle,
-  ResponsiveTimePickerTrigger,
-  ResponsiveTimePickerValue,
-} from "@/components/ui/responsive-time-picker"
+  SysthemeTimePicker,
+  SysthemeTimePickerContent,
+  SysthemeTimePickerHeader,
+  SysthemeTimePickerList,
+  SysthemeTimePickerTitle,
+  SysthemeTimePickerTrigger,
+  SysthemeTimePickerValue,
+} from "@/components/ui/systheme-time-picker"
 import {
-  ResponsiveTimeRangePicker,
-  ResponsiveTimeRangePickerApply,
-  ResponsiveTimeRangePickerClear,
-  ResponsiveTimeRangePickerContent,
-  ResponsiveTimeRangePickerFooter,
-  ResponsiveTimeRangePickerHeader,
-  ResponsiveTimeRangePickerList,
-  ResponsiveTimeRangePickerTabPanel,
-  ResponsiveTimeRangePickerTabs,
-  ResponsiveTimeRangePickerTabsList,
-  ResponsiveTimeRangePickerTitle,
-  ResponsiveTimeRangePickerTrigger,
-  ResponsiveTimeRangePickerValue,
-} from "@/components/ui/responsive-time-range-picker"
+  SysthemeTimeRangePicker,
+  SysthemeTimeRangePickerApply,
+  SysthemeTimeRangePickerClear,
+  SysthemeTimeRangePickerContent,
+  SysthemeTimeRangePickerFooter,
+  SysthemeTimeRangePickerHeader,
+  SysthemeTimeRangePickerList,
+  SysthemeTimeRangePickerTabPanel,
+  SysthemeTimeRangePickerTabs,
+  SysthemeTimeRangePickerTabsList,
+  SysthemeTimeRangePickerTitle,
+  SysthemeTimeRangePickerTrigger,
+  SysthemeTimeRangePickerValue,
+} from "@/components/ui/systheme-time-range-picker"
 import {
   TimePicker,
   TimePickerApply,
@@ -317,7 +317,7 @@ describe("TimePicker WebKit parity", () => {
     await nextFrames(2)
 
     const view = await render(
-      <ResponsiveTimePicker
+      <SysthemeTimePicker
         responsive={{ base: "drawer" }}
         defaultOpen
         defaultValue="09:00"
@@ -325,16 +325,16 @@ describe("TimePicker WebKit parity", () => {
         max="11:00"
         minuteStep={30}
       >
-        <ResponsiveTimePickerTrigger>
-          <ResponsiveTimePickerValue />
-        </ResponsiveTimePickerTrigger>
-        <ResponsiveTimePickerContent>
-          <ResponsiveTimePickerHeader>
-            <ResponsiveTimePickerTitle>Adapted list</ResponsiveTimePickerTitle>
-          </ResponsiveTimePickerHeader>
-          <ResponsiveTimePickerList aria-label="Drawer list" />
-        </ResponsiveTimePickerContent>
-      </ResponsiveTimePicker>,
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Adapted list</SysthemeTimePickerTitle>
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerList aria-label="Drawer list" />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
     )
 
     const popup = await waitForPopupSettled('[data-slot="drawer-popup"]')
@@ -366,7 +366,7 @@ describe("TimePicker WebKit parity", () => {
     await nextFrames(2)
 
     const view = await render(
-      <ResponsiveTimeRangePicker
+      <SysthemeTimeRangePicker
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
         defaultValue={null}
         min="09:00"
@@ -374,30 +374,30 @@ describe("TimePicker WebKit parity", () => {
         minuteStep={30}
         onValueChange={onValueChange}
       >
-        <ResponsiveTimeRangePickerTrigger>
-          <ResponsiveTimeRangePickerValue placeholder="Select window" />
-        </ResponsiveTimeRangePickerTrigger>
-        <ResponsiveTimeRangePickerContent>
-          <ResponsiveTimeRangePickerHeader>
-            <ResponsiveTimeRangePickerTitle>
+        <SysthemeTimeRangePickerTrigger>
+          <SysthemeTimeRangePickerValue placeholder="Select window" />
+        </SysthemeTimeRangePickerTrigger>
+        <SysthemeTimeRangePickerContent>
+          <SysthemeTimeRangePickerHeader>
+            <SysthemeTimeRangePickerTitle>
               Shift range
-            </ResponsiveTimeRangePickerTitle>
-          </ResponsiveTimeRangePickerHeader>
-          <ResponsiveTimeRangePickerTabs>
-            <ResponsiveTimeRangePickerTabsList />
-            <ResponsiveTimeRangePickerTabPanel bound="from">
-              <ResponsiveTimeRangePickerList aria-label="Start list" />
-            </ResponsiveTimeRangePickerTabPanel>
-            <ResponsiveTimeRangePickerTabPanel bound="to">
-              <ResponsiveTimeRangePickerList aria-label="End list" />
-            </ResponsiveTimeRangePickerTabPanel>
-          </ResponsiveTimeRangePickerTabs>
-          <ResponsiveTimeRangePickerFooter>
-            <ResponsiveTimeRangePickerClear className="mr-auto" />
-            <ResponsiveTimeRangePickerApply />
-          </ResponsiveTimeRangePickerFooter>
-        </ResponsiveTimeRangePickerContent>
-      </ResponsiveTimeRangePicker>,
+            </SysthemeTimeRangePickerTitle>
+          </SysthemeTimeRangePickerHeader>
+          <SysthemeTimeRangePickerTabs>
+            <SysthemeTimeRangePickerTabsList />
+            <SysthemeTimeRangePickerTabPanel bound="from">
+              <SysthemeTimeRangePickerList aria-label="Start list" />
+            </SysthemeTimeRangePickerTabPanel>
+            <SysthemeTimeRangePickerTabPanel bound="to">
+              <SysthemeTimeRangePickerList aria-label="End list" />
+            </SysthemeTimeRangePickerTabPanel>
+          </SysthemeTimeRangePickerTabs>
+          <SysthemeTimeRangePickerFooter>
+            <SysthemeTimeRangePickerClear className="mr-auto" />
+            <SysthemeTimeRangePickerApply />
+          </SysthemeTimeRangePickerFooter>
+        </SysthemeTimeRangePickerContent>
+      </SysthemeTimeRangePicker>,
     )
 
     await page.getByRole("button", { name: "Select window" }).click()

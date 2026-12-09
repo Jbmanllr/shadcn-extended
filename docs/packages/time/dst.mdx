@@ -1,16 +1,16 @@
 ---
-title: "@shadcn-extended/time/dst"
+title: "@systheme/time/dst"
 description: "ECMAScript TimeClip validation, IANA/ISO timezone normalization, TC39 Temporal-aligned DST Disambiguation, and gap/fold detection."
 ---
 
-The `@shadcn-extended/time/dst` subpath provides deterministic, host-`TZ`-independent **DST Disambiguation** (`"compatible"`, `"earlier"`, `"later"`, `"reject"`), ECMAScript `TimeClip` validation, IANA/ISO timezone normalization, wall-clock part reading via bounded `Intl` formatters, and `±25 h` envelope bisection for spring-forward gaps and fall-back folds.
+The `@systheme/time/dst` subpath provides deterministic, host-`TZ`-independent **DST Disambiguation** (`"compatible"`, `"earlier"`, `"later"`, `"reject"`), ECMAScript `TimeClip` validation, IANA/ISO timezone normalization, wall-clock part reading via bounded `Intl` formatters, and `±25 h` envelope bisection for spring-forward gaps and fall-back folds.
 
 ```ts
 import {
   getDstFoldsForDay,
   getDstGapsForDay,
   resolveWallDateTime,
-} from "@shadcn-extended/time/dst"
+} from "@systheme/time/dst"
 
 // Spring-forward gap in America/New_York (2026-03-08 02:30 does not exist)
 const gapResult = resolveWallDateTime(

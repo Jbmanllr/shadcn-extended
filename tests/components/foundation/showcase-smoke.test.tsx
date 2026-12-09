@@ -43,34 +43,34 @@ import type {
   CompiledBreakpointTable,
 } from "@/lib/responsive-engine"
 
-import { ResponsiveDropdownMenuDemo } from "../../../registry/shadcn/examples/menus/responsive-dropdown-menu-demo"
-import { ResponsiveContextMenuDemo } from "../../../registry/shadcn/examples/menus/responsive-context-menu-demo"
-import { ResponsiveMenubarDemo } from "../../../registry/shadcn/examples/menus/responsive-menubar-demo"
+import { SysthemeDropdownMenuDemo } from "../../../registry/shadcn/examples/menus/systheme-dropdown-menu-demo"
+import { SysthemeContextMenuDemo } from "../../../registry/shadcn/examples/menus/systheme-context-menu-demo"
+import { SysthemeMenubarDemo } from "../../../registry/shadcn/examples/menus/systheme-menubar-demo"
 import { NavbarDemo } from "../../../registry/shadcn/examples/navigation/navbar-demo"
-import { ResponsiveActionBarDemo } from "../../../registry/shadcn/examples/navigation/responsive-action-bar-demo"
-import { ResponsiveBreadcrumbDemo } from "../../../registry/shadcn/examples/navigation/responsive-breadcrumb-demo"
-import { ResponsiveInspectorDemo } from "../../../registry/shadcn/examples/navigation/responsive-inspector-demo"
-import { ResponsiveNavigationMenuDemo } from "../../../registry/shadcn/examples/navigation/responsive-navigation-menu-demo"
+import { SysthemeActionBarDemo } from "../../../registry/shadcn/examples/navigation/systheme-action-bar-demo"
+import { SysthemeBreadcrumbDemo } from "../../../registry/shadcn/examples/navigation/systheme-breadcrumb-demo"
+import { SysthemeInspectorDemo } from "../../../registry/shadcn/examples/navigation/systheme-inspector-demo"
+import { SysthemeNavigationMenuDemo } from "../../../registry/shadcn/examples/navigation/systheme-navigation-menu-demo"
 import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 import { HybridTooltipDemo } from "../../../registry/shadcn/examples/overlays/hybrid-tooltip-demo"
-import { ResponsiveAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/responsive-alert-dialog-demo"
-import { ResponsiveDialogDemo } from "../../../registry/shadcn/examples/overlays/responsive-dialog-demo"
-import { ResponsiveHoverCardDemo } from "../../../registry/shadcn/examples/overlays/responsive-hover-card-demo"
-import { ResponsivePopoverDemo } from "../../../registry/shadcn/examples/overlays/responsive-popover-demo"
-import { ResponsiveSheetDemo } from "../../../registry/shadcn/examples/overlays/responsive-sheet-demo"
+import { SysthemeAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-alert-dialog-demo"
+import { SysthemeDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-dialog-demo"
+import { SysthemeHoverCardDemo } from "../../../registry/shadcn/examples/overlays/systheme-hover-card-demo"
+import { SysthemePopoverDemo } from "../../../registry/shadcn/examples/overlays/systheme-popover-demo"
+import { SysthemeSheetDemo } from "../../../registry/shadcn/examples/overlays/systheme-sheet-demo"
 import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
-import { ResponsiveDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/responsive-date-time-picker-demo"
+import { SysthemeDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/systheme-date-time-picker-demo"
 import { FacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/faceted-filter-demo"
-import { ResponsiveComboboxDemo } from "../../../registry/shadcn/examples/pickers/responsive-combobox-demo"
-import { ResponsiveCommandDemo } from "../../../registry/shadcn/examples/pickers/responsive-command-demo"
-import { ResponsiveCommandDialogDemo } from "../../../registry/shadcn/examples/pickers/responsive-command-dialog-demo"
-import { ResponsiveDatePickerDemo } from "../../../registry/shadcn/examples/pickers/responsive-date-picker-demo"
-import { ResponsiveDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/responsive-date-range-picker-demo"
-import { ResponsiveFacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/responsive-faceted-filter-demo"
-import { ResponsiveFiltersDemo } from "../../../registry/shadcn/examples/pickers/responsive-filters-demo"
-import { ResponsiveSelectDemo } from "../../../registry/shadcn/examples/pickers/responsive-select-demo"
-import { ResponsiveTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/responsive-time-picker-demo"
-import { ResponsiveTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo"
+import { SysthemeComboboxDemo } from "../../../registry/shadcn/examples/pickers/systheme-combobox-demo"
+import { SysthemeCommandDemo } from "../../../registry/shadcn/examples/pickers/systheme-command-demo"
+import { SysthemeCommandDialogDemo } from "../../../registry/shadcn/examples/pickers/systheme-command-dialog-demo"
+import { SysthemeDatePickerDemo } from "../../../registry/shadcn/examples/pickers/systheme-date-picker-demo"
+import { SysthemeDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/systheme-date-range-picker-demo"
+import { SysthemeFacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/systheme-faceted-filter-demo"
+import { SysthemeFiltersDemo } from "../../../registry/shadcn/examples/pickers/systheme-filters-demo"
+import { SysthemeSelectDemo } from "../../../registry/shadcn/examples/pickers/systheme-select-demo"
+import { SysthemeTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/systheme-time-picker-demo"
+import { SysthemeTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo"
 import { TimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-picker-demo"
 import { TimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-range-picker-demo"
 import { runAxe } from "../../setup/axe"
@@ -160,36 +160,36 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
     heading: "Tier 1 — Core Overlays",
     demos: [
       {
-        id: "demo-responsive-dialog",
-        title: "ResponsiveDialog",
+        id: "demo-systheme-dialog",
+        title: "SysthemeDialog",
         description:
           "Adapts from a Drawer on phones to a Sheet on tablets and a centered Dialog Native Surface on desktop.",
         surfaces: "Dialog · Drawer · Sheet",
-        Demo: ResponsiveDialogDemo,
+        Demo: SysthemeDialogDemo,
       },
       {
-        id: "demo-responsive-popover",
-        title: "ResponsivePopover",
+        id: "demo-systheme-popover",
+        title: "SysthemePopover",
         description:
           "Adapts across Drawer (base), Sheet (sm), and Popover Native Surface (lg) with per-Surface modal defaults.",
         surfaces: "Popover · Drawer · Sheet",
-        Demo: ResponsivePopoverDemo,
+        Demo: SysthemePopoverDemo,
       },
       {
-        id: "demo-responsive-dropdown-menu",
-        title: "ResponsiveDropdownMenu",
+        id: "demo-systheme-dropdown-menu",
+        title: "SysthemeDropdownMenu",
         description:
           "Adapts across Drawer Action Sheet, Sheet Action Sheet with single-portal drill-down, and DropdownMenu Native Surface.",
         surfaces: "DropdownMenu · Action Sheet",
-        Demo: ResponsiveDropdownMenuDemo,
+        Demo: SysthemeDropdownMenuDemo,
       },
       {
-        id: "demo-responsive-sheet",
-        title: "ResponsiveSheet",
+        id: "demo-systheme-sheet",
+        title: "SysthemeSheet",
         description:
           "2-way overlay inheriting ResponsiveProvider defaults (Drawer below md, Sheet at md+).",
         surfaces: "Sheet · Drawer",
-        Demo: ResponsiveSheetDemo,
+        Demo: SysthemeSheetDemo,
       },
     ],
   },
@@ -198,44 +198,44 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
     heading: "Tier 2 — SaaS Pickers & Menus",
     demos: [
       {
-        id: "demo-responsive-combobox",
-        title: "ResponsiveCombobox",
+        id: "demo-systheme-combobox",
+        title: "SysthemeCombobox",
         description:
           "Single- and multi-select combobox with inline input or button triggers, Staged Draft commits, and filtered remote-style lists.",
         surfaces: "Combobox · Drawer · Sheet",
-        Demo: ResponsiveComboboxDemo,
+        Demo: SysthemeComboboxDemo,
       },
       {
-        id: "demo-responsive-command",
-        title: "ResponsiveCommand",
+        id: "demo-systheme-command",
+        title: "SysthemeCommand",
         description:
           "Standalone embedded command list built on Base UI Autocomplete with accent-insensitive filtering, virtualized items support, and zero overlay dependencies.",
         surfaces: "Embedded",
-        Demo: ResponsiveCommandDemo,
+        Demo: SysthemeCommandDemo,
       },
       {
-        id: "demo-responsive-command-dialog",
-        title: "ResponsiveCommandDialog",
+        id: "demo-systheme-command-dialog",
+        title: "SysthemeCommandDialog",
         description:
           "3-way ⌘K command palette overlay with deduplicated keyboard shortcuts and in-place nested sub-pages across Dialog, Drawer, and Sheet.",
         surfaces: "Dialog · Drawer · Sheet",
-        Demo: ResponsiveCommandDialogDemo,
+        Demo: SysthemeCommandDialogDemo,
       },
       {
-        id: "demo-responsive-date-picker",
-        title: "ResponsiveDatePicker",
+        id: "demo-systheme-date-picker",
+        title: "SysthemeDatePicker",
         description:
           "Single-date picker with quick presets and month/year dropdown navigation across Popover, Drawer, and Sheet.",
         surfaces: "Popover · Drawer · Sheet",
-        Demo: ResponsiveDatePickerDemo,
+        Demo: SysthemeDatePickerDemo,
       },
       {
-        id: "demo-responsive-date-range-picker",
-        title: "ResponsiveDateRangePicker",
+        id: "demo-systheme-date-range-picker",
+        title: "SysthemeDateRangePicker",
         description:
           "Date-range picker adapting 2-to-1 months with presets, half-range protection, and mobile Staged Draft commits.",
         surfaces: "Popover · Drawer · Sheet",
-        Demo: ResponsiveDateRangePickerDemo,
+        Demo: SysthemeDateRangePickerDemo,
       },
       {
         id: "demo-time-picker",
@@ -247,13 +247,13 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: TimePickerDemo,
       },
       {
-        id: "demo-responsive-time-picker",
-        title: "ResponsiveTimePicker",
+        id: "demo-systheme-time-picker",
+        title: "SysthemeTimePicker",
         description:
           "3-Surface Wall Time picker adapting across Popover, Drawer, and Sheet with touch-safe focus, swipe-protected staged Columns, Presets, and Now.",
         surfaces: "Popover · Drawer · Sheet",
         fullWidth: true,
-        Demo: ResponsiveTimePickerDemo,
+        Demo: SysthemeTimePickerDemo,
       },
       {
         id: "demo-time-range-picker",
@@ -265,13 +265,13 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: TimeRangePickerDemo,
       },
       {
-        id: "demo-responsive-time-range-picker",
-        title: "ResponsiveTimeRangePicker",
+        id: "demo-systheme-time-range-picker",
+        title: "SysthemeTimeRangePicker",
         description:
           "3-Surface Wall Time range picker adapting across Popover, Drawer, and Sheet with 44 px PickerTabs, List duration hints, and allowOvernight +1d.",
         surfaces: "Popover · Drawer · Sheet · Tabs",
         fullWidth: true,
-        Demo: ResponsiveTimeRangePickerDemo,
+        Demo: SysthemeTimeRangePickerDemo,
       },
       {
         id: "demo-date-time-picker",
@@ -283,29 +283,29 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: DateTimePickerDemo,
       },
       {
-        id: "demo-responsive-date-time-picker",
-        title: "ResponsiveDateTimePicker",
+        id: "demo-systheme-date-time-picker",
+        title: "SysthemeDateTimePicker",
         description:
-          "3-Surface Date & Time picker with pure-CSS 0 px ResponsiveDateTimePickerTabs, America/New_York DST disambiguation, and min/max bounds.",
+          "3-Surface Date & Time picker with pure-CSS 0 px SysthemeDateTimePickerTabs, America/New_York DST disambiguation, and min/max bounds.",
         surfaces: "Popover · Drawer · Sheet",
         fullWidth: true,
-        Demo: ResponsiveDateTimePickerDemo,
+        Demo: SysthemeDateTimePickerDemo,
       },
       {
-        id: "demo-responsive-select",
-        title: "ResponsiveSelect",
+        id: "demo-systheme-select",
+        title: "SysthemeSelect",
         description:
           "Adaptive select for long lists and rich option rows with native HTML form submission across Select, Drawer, and Sheet.",
         surfaces: "Select · Drawer · Sheet",
-        Demo: ResponsiveSelectDemo,
+        Demo: SysthemeSelectDemo,
       },
       {
-        id: "demo-responsive-context-menu",
-        title: "ResponsiveContextMenu",
+        id: "demo-systheme-context-menu",
+        title: "SysthemeContextMenu",
         description:
           "Right-click context menu on fine pointers with an explicit touch trigger button on coarse pointers and small Breakpoints.",
         surfaces: "ContextMenu · Action Sheet",
-        Demo: ResponsiveContextMenuDemo,
+        Demo: SysthemeContextMenuDemo,
       },
       {
         id: "demo-faceted-filter",
@@ -317,20 +317,20 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: FacetedFilterDemo,
       },
       {
-        id: "demo-responsive-faceted-filter",
-        title: "ResponsiveFacetedFilter",
+        id: "demo-systheme-faceted-filter",
+        title: "SysthemeFacetedFilter",
         description:
           "Standalone faceted filter with searchable multi-select, single-select, and compact trigger count badges across Popover, Drawer, and Sheet.",
         surfaces: "Popover · Drawer · Sheet",
-        Demo: ResponsiveFacetedFilterDemo,
+        Demo: SysthemeFacetedFilterDemo,
       },
       {
-        id: "demo-responsive-filters",
-        title: "ResponsiveFilters",
+        id: "demo-systheme-filters",
+        title: "SysthemeFilters",
         description:
           "Multi-facet filter hub adapting across an inline bar, nested mobile Drawers, and Sheet drill-down with atomic Staged Draft commits.",
         surfaces: "Bar · Drawer · Sheet",
-        Demo: ResponsiveFiltersDemo,
+        Demo: SysthemeFiltersDemo,
       },
     ],
   },
@@ -347,64 +347,64 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: HybridTooltipDemo,
       },
       {
-        id: "demo-responsive-hover-card",
-        title: "ResponsiveHoverCard",
+        id: "demo-systheme-hover-card",
+        title: "SysthemeHoverCard",
         description:
           "Adapts across HoverCard, dual-modality Popover, Drawer, and Sheet—keeping entity cards interactive on touch while letting link previews stay native.",
         surfaces: "HoverCard · Popover · Drawer · Sheet",
-        Demo: ResponsiveHoverCardDemo,
+        Demo: SysthemeHoverCardDemo,
       },
       {
-        id: "demo-responsive-menubar",
-        title: "ResponsiveMenubar",
+        id: "demo-systheme-menubar",
+        title: "SysthemeMenubar",
         description:
           "Application menubar adapting across Menubar Native Surface and Drawer or Sheet Action Sheet, hiding keyboard shortcuts on touch-only devices.",
         surfaces: "Menubar · Action Sheet",
-        Demo: ResponsiveMenubarDemo,
+        Demo: SysthemeMenubarDemo,
       },
       {
-        id: "demo-responsive-breadcrumb",
-        title: "ResponsiveBreadcrumb",
+        id: "demo-systheme-breadcrumb",
+        title: "SysthemeBreadcrumb",
         description:
           "Breadcrumb trail with Breakpoint-driven collapsing and adaptive ellipsis menus across Dropdown, Drawer, and Sheet.",
         surfaces: "Breadcrumb · Dropdown · Action Sheet",
-        Demo: ResponsiveBreadcrumbDemo,
+        Demo: SysthemeBreadcrumbDemo,
       },
       {
-        id: "demo-responsive-alert-dialog",
-        title: "ResponsiveAlertDialog",
+        id: "demo-systheme-alert-dialog",
+        title: "SysthemeAlertDialog",
         description:
           "Strict-lock confirmation overlay blocking swipe and backdrop dismissal across AlertDialog, Drawer, and Sheet, with Cancel focused by default.",
         surfaces: "AlertDialog · Drawer · Sheet",
         fullWidth: true,
-        Demo: ResponsiveAlertDialogDemo,
+        Demo: SysthemeAlertDialogDemo,
       },
       {
-        id: "demo-responsive-navigation-menu",
-        title: "ResponsiveNavigationMenu",
+        id: "demo-systheme-navigation-menu",
+        title: "SysthemeNavigationMenu",
         description:
           "Adaptive navigation menu with Accordion and multi-level Drilldown panels across NavigationMenu, Drawer, and Sheet.",
         surfaces: "NavigationMenu · Accordion · Drilldown",
         fullWidth: true,
-        Demo: ResponsiveNavigationMenuDemo,
+        Demo: SysthemeNavigationMenuDemo,
       },
       {
-        id: "demo-responsive-action-bar",
-        title: "ResponsiveActionBar",
+        id: "demo-systheme-action-bar",
+        title: "SysthemeActionBar",
         description:
           "Bulk-selection toolbar with an adaptive Overflow menu and opt-in non-modal Drawer or Sheet presets on smaller Breakpoints.",
         surfaces: "Bar · Drawer · Sheet · Overflow",
         fullWidth: true,
-        Demo: ResponsiveActionBarDemo,
+        Demo: SysthemeActionBarDemo,
       },
       {
-        id: "demo-responsive-inspector",
-        title: "ResponsiveInspector",
+        id: "demo-systheme-inspector",
+        title: "SysthemeInspector",
         description:
           "Persistent companion workspace adapting across a docked Panel, non-modal snap-point Drawer, and zero-backdrop Sheet without blocking canvas clicks.",
         surfaces: "Panel · Drawer · Sheet",
         fullWidth: true,
-        Demo: ResponsiveInspectorDemo,
+        Demo: SysthemeInspectorDemo,
       },
       {
         id: "demo-navbar",
@@ -552,7 +552,7 @@ function ShowcaseSmokeApp() {
       <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
         <header className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            shadcn-extended
+            Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
             Stock base-nova root smoke fixture across all 30 registry demos.
@@ -631,7 +631,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
     const view = await render(<ShowcaseSmokeApp />)
 
     await expect
-      .element(page.getByRole("heading", { name: "shadcn-extended" }))
+      .element(page.getByRole("heading", { name: "Systheme" }))
       .toBeVisible()
 
     for (const regionName of ALL_DEMO_REGIONS) {
@@ -646,7 +646,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
 
-    const dialogSection = page.getByRole("region", { name: "ResponsiveDialog" })
+    const dialogSection = page.getByRole("region", { name: "SysthemeDialog" })
     await dialogSection.getByRole("button", { name: "Edit Profile" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Edit Profile" }))
@@ -657,7 +657,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
       .not.toBeInTheDocument()
 
     const commandSection = page.getByRole("region", {
-      name: "ResponsiveCommandDialog",
+      name: "SysthemeCommandDialog",
       exact: true,
     })
     await commandSection
@@ -684,7 +684,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
       .not.toBeInTheDocument()
 
     const filtersSection = page.getByRole("region", {
-      name: "ResponsiveFilters",
+      name: "SysthemeFilters",
     })
     await expect
       .element(filtersSection.getByRole("button", { name: /Status/i }))
@@ -709,7 +709,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
       .click()
     await page.getByRole("option", { name: "Top Drawer / Left Sheet" }).click()
 
-    const sheetSection = page.getByRole("region", { name: "ResponsiveSheet" })
+    const sheetSection = page.getByRole("region", { name: "SysthemeSheet" })
     await sheetSection.getByRole("button", { name: "Edit Profile" }).click()
     const leftSheet = page.getByRole("dialog", { name: "Edit Profile" })
     await expect.element(leftSheet).toHaveAttribute("data-surface", "sheet")
@@ -730,7 +730,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
     await expect.element(topDrawer).not.toBeInTheDocument()
 
     const filtersSection = page.getByRole("region", {
-      name: "ResponsiveFilters",
+      name: "SysthemeFilters",
     })
     await filtersSection.getByRole("button", { name: /^Filters\b/i }).click()
     const filtersDrawer = page.getByRole("dialog", { name: "Filters" })
@@ -863,7 +863,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
     const view = await render(<ShowcaseSmokeApp />)
 
     await expect
-      .element(page.getByRole("heading", { name: "shadcn-extended" }))
+      .element(page.getByRole("heading", { name: "Systheme" }))
       .toBeVisible()
 
     const viewports = [
@@ -921,7 +921,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
       .toHaveTextContent("Inherited default: sheet (right)")
 
     const commandCard = document.querySelector(
-      'section[aria-labelledby="demo-responsive-command-heading"]',
+      'section[aria-labelledby="demo-systheme-command-heading"]',
     )
     expect(commandCard).not.toBeNull()
     let commandCardMutations = 0
@@ -948,7 +948,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
 
       expect(
         document.querySelector(
-          'section[aria-labelledby="demo-responsive-command-heading"]',
+          'section[aria-labelledby="demo-systheme-command-heading"]',
         ),
       ).toBe(commandCard)
       expect(commandCardMutations).toBe(0)

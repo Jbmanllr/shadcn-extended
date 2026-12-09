@@ -3,11 +3,11 @@ title: Resolution Cascade & Input Capability
 description: Mobile-first Breakpoint inheritance, responsive-config.ts, ResponsiveProvider, and 2-stage Input Capability arbitration.
 ---
 
-Every adaptive component in `shadcn-extended` resolves its active **Surface** and **Edge Direction** through a deterministic mobile-first **Resolution Cascade**, while pointer-sensitive controls arbitrate separately using **Input Capability**.
+Every adaptive component in `shadcn-systheme` resolves its active **Surface** and **Edge Direction** through a deterministic mobile-first **Resolution Cascade**, while pointer-sensitive controls arbitrate separately using **Input Capability**.
 
 ## Breakpoint Tiers & Mobile-First Inheritance
 
-By default, `shadcn-extended` aligns with Tailwind CSS v4's six ascending tiers (`"base"` at `0px` plus `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`):
+By default, `shadcn-systheme` aligns with Tailwind CSS v4's six ascending tiers (`"base"` at `0px` plus `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`):
 
 1. Start at `"base"` (`0px`). If `"base"` is omitted from a `responsive` map, it resolves to the **Default Fallback Surface** (`"drawer"` with `"bottom"` **Edge Direction**).
 2. Walk upward through each configured **Breakpoint** (`sm` → `md` → `lg` → `xl` → `2xl`).
@@ -28,7 +28,7 @@ Passing a single **Breakpoint** shorthand such as `responsive="lg"` is equivalen
 To pin an explicit **Edge Direction** (`"bottom" | "top" | "left" | "right"`) on **Drawer** or **Sheet**, use canonical hyphenated literals (`"drawer-bottom"`, `"drawer-top"`, `"drawer-left"`, `"drawer-right"`, `"sheet-bottom"`, `"sheet-top"`, `"sheet-left"`, `"sheet-right"`):
 
 ```tsx
-<ResponsiveDialog
+<SysthemeDialog
   responsive={{ base: "drawer-bottom", sm: "sheet-left", lg: "dialog" }}
 />
 ```
@@ -65,7 +65,7 @@ export const responsiveConfig = {
 - **Scoped overrides:** Wrap any subtree in `<ResponsiveProvider>` to override `breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`, or `inputCapability` without mutating global config.
 - **Zero-Provider SSR:** Both `ssrBreakpoint` (`"md"`) and `ssrInputCapability` (`"fine"`) work deterministically even without `<ResponsiveProvider>` in the tree.
 
-<ComponentPreview name="responsive-dialog-demo" />
+<ComponentPreview name="systheme-dialog-demo" />
 
 ## Two-Stage Input Capability Arbitration
 
@@ -80,12 +80,12 @@ Adaptive pointer components run a strict two-stage pipeline:
 1. **Stage 1 (Breakpoint → Surface):** Resolve **Native Surface**, **Drawer**, or **Sheet** via **Resolution Cascade** (`HybridTooltip`, a strict **Hybrid Component**, skips Stage 1).
 2. **Stage 2 (Input Capability Arbitration):** Applies **only** when Stage 1 yields a hover- or pointer-dependent **Native Surface** (never downgrading a resolved **Drawer** or **Sheet**):
    - **`HybridTooltip`:** Action triggers (`<button>`, `<a href>`) keep `Tooltip` so taps never hijack navigation or button clicks; dedicated infotips (`HybridTooltip` / `surface="auto"`) arbitrate to a dual-modality `Popover` with `openOnHover` so both trackpads and touch work on hybrid tablets and laptops.
-   - **`ResponsiveHoverCard`:** Non-link triggers arbitrate to dual-modality `Popover` on coarse input, while `<a href>` triggers (`ResponsiveLinkHoverCard`) preserve native link navigation unless opted into `coarseSurface`.
-   - **`ResponsiveContextMenu`:** Preserves right-click context menus without hijack-prone long-press emulation and exposes an explicit touch trigger (`⋮`) when a coarse pointer is available.
-   - **`ResponsiveMenubar`:** Keeps the `Menubar` **Native Surface** and hides keyboard shortcut hints via CSS `@media (any-hover: none)` while keeping shortcuts visible on hybrid devices with a hardware keyboard.
+   - **`SysthemeHoverCard`:** Non-link triggers arbitrate to dual-modality `Popover` on coarse input, while `<a href>` triggers (`SysthemeLinkHoverCard`) preserve native link navigation unless opted into `coarseSurface`.
+   - **`SysthemeContextMenu`:** Preserves right-click context menus without hijack-prone long-press emulation and exposes an explicit touch trigger (`⋮`) when a coarse pointer is available.
+   - **`SysthemeMenubar`:** Keeps the `Menubar` **Native Surface** and hides keyboard shortcut hints via CSS `@media (any-hover: none)` while keeping shortcuts visible on hybrid devices with a hardware keyboard.
 
 Experiment with live viewport breakpoints and simulated pointing devices in the [Resolution Cascade Playground](/playgrounds/resolution-cascade).
 
 <RelatedComponents
-  names={["responsive-dialog", "responsive-sheet", "hybrid-tooltip"]}
+  names={["systheme-dialog", "systheme-sheet", "hybrid-tooltip"]}
 />

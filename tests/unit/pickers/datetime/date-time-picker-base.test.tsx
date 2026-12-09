@@ -26,8 +26,8 @@ import {
   stepDateTimeWallTime,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base"
-import { getWallDateTimeParts } from "@shadcn-extended/time/dst"
-import { isTimeEnabled, resolveColumnPick } from "@shadcn-extended/time/grid"
+import { getWallDateTimeParts } from "@systheme/time/dst"
+import { isTimeEnabled, resolveColumnPick } from "@systheme/time/grid"
 
 function toUtcIso(date: Date | undefined): string | undefined {
   return date !== undefined ? Date.prototype.toISOString.call(date) : undefined

@@ -1,9 +1,9 @@
 ---
-title: "@shadcn-extended/time/grid"
+title: "@systheme/time/grid"
 description: "00:00:00-anchored Wall Time step grids, O(1) enablement, Overnight Window bounds, ColumnGoal resolution, and typed time parsing."
 ---
 
-The `@shadcn-extended/time/grid` subpath provides `00:00:00`-anchored **Wall Time** step grids, O(1) field-by-field boundary search, **Overnight Window** wrapping (`min > max`), `Columns` **Time View** goal resolution, chronological enumeration for `Slots` and `List` views, and typed `Input` disambiguation.
+The `@systheme/time/grid` subpath provides `00:00:00`-anchored **Wall Time** step grids, O(1) field-by-field boundary search, **Overnight Window** wrapping (`min > max`), `Columns` **Time View** goal resolution, chronological enumeration for `Slots` and `List` views, and typed `Input` disambiguation.
 
 ```ts
 import {
@@ -12,7 +12,7 @@ import {
   firstEnabledTime,
   resolveColumnPick,
   resolveTypedTime,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/grid"
 
 const grid = createTimeGrid({
   granularity: "minute",

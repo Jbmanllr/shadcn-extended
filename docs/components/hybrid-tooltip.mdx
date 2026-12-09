@@ -3,9 +3,9 @@ title: Hybrid Tooltip
 description: Input-capability hybrid infotip and action tooltip adapting between Tooltip and compact Popover without Drawer or Sheet escalation.
 component: hybrid-tooltip
 related:
-  - responsive-hover-card
-  - responsive-popover
-  - responsive-action-bar
+  - systheme-hover-card
+  - systheme-popover
+  - systheme-action-bar
 ---
 
 <ComponentPreview name="hybrid-tooltip-demo" />
@@ -20,7 +20,7 @@ related:
 
 ### Avoid when
 
-- You need rich structured content, forms, or **Breakpoint**-driven **Drawer** and **Sheet** escalation—use `ResponsivePopover` or `ResponsiveHoverCard` instead.
+- You need rich structured content, forms, or **Breakpoint**-driven **Drawer** and **Sheet** escalation—use `SysthemePopover` or `SysthemeHoverCard` instead.
 - You need a touch-accessible confirmation or navigation surface rather than a compact hint.
 
 ## Installation
@@ -35,9 +35,7 @@ related:
 
 Runnable demo:
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/hybrid-tooltip-demo
-```
+<InstallTabs name="hybrid-tooltip-demo" />
 
 ## Usage
 
@@ -246,7 +244,7 @@ export function ActionLinksAndDetachedHandle() {
 - **`HybridActionTooltip` (action buttons and `<a href>` links)**:
   - Statically locked to `"tooltip"` **Native Surface** with zero `MediaQueryStore` listeners.
   - Coarse touch taps execute the button's `onClick` or follow `<a href>` immediately without double-tap traps, dual-fire mutations, or `aria-haspopup="dialog"` pollution.
-  - For disabled toolbar actions (such as `<ResponsiveActionBarAction disabled>`), wrap the disabled button inside `<HybridTooltipTrigger>` using the inverted composition pattern so keyboard focus (`focusableWhenDisabled`), hover, and coarse touch semantics stay intact without corrupting toolbar roving focus.
+  - For disabled toolbar actions (such as `<SysthemeActionBarAction disabled>`), wrap the disabled button inside `<HybridTooltipTrigger>` using the inverted composition pattern so keyboard focus (`focusableWhenDisabled`), hover, and coarse touch semantics stay intact without corrupting toolbar roving focus.
 
 ### Strict Hybrid Component Boundary & Inherited Host Primitives
 

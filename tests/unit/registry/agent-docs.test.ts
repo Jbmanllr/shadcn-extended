@@ -206,7 +206,7 @@ function validateAgentDocPnpmCommands(
 
     if (arg1 === "--filter") {
       if (
-        arg2 === "@shadcn-extended/docs" &&
+        arg2 === "@systheme/docs" &&
         arg3 &&
         !arg3.startsWith("-") &&
         !arg3.startsWith("<") &&
@@ -215,7 +215,7 @@ function validateAgentDocPnpmCommands(
         !ctx.docsScripts.has(arg3) &&
         !ctx.binExists(arg3)
       ) {
-        unknown.push(`pnpm --filter @shadcn-extended/docs ${arg3}`)
+        unknown.push(`pnpm --filter @systheme/docs ${arg3}`)
       }
       continue
     }
@@ -247,6 +247,10 @@ const RETIRED_PATH_PATTERNS: ReadonlyArray<{
   {
     label: "retired registry/base/ path",
     regex: /(?<![A-Za-z0-9._/-])(?:\.\/)?registry\/base\b\/?/g,
+  },
+  {
+    label: "retired shadcn-extended brand",
+    regex: /\bshadcn-extended\b/gi,
   },
 ]
 
@@ -310,7 +314,7 @@ describe("agent-facing documentation invariants", () => {
         syntheticDocPath,
         [
           "See [missing](./does-not-exist.md) and [missing dir](../nope/).",
-          "Valid: [ADR-0016](../adr/0016-static-docs-site-and-multi-style-preview.md), [ADRs](../adr/), [site](https://shadcn-extended.dev/docs), `#section`.",
+          "Valid: [ADR-0017](../adr/0017-systheme-modular-architecture-and-rebrand.md), [ADRs](../adr/), [site](https://systheme.dev/docs), `#section`.",
           "Inline code `[not-a-link](./nope.md)` is ignored.",
           "```md",
           "[fenced](./also-ignored.md)",
@@ -326,29 +330,30 @@ describe("agent-facing documentation invariants", () => {
     expect(
       validateAgentDocPnpmCommands(
         [
-          "Run `pnpm check:t1`, `pnpm vitest run`, `pnpm exec playwright install chromium`, `pnpm --filter @shadcn-extended/docs test:e2e:dev`, and `pnpm <script>`.",
-          "Bad: `pnpm bogus:script`, `pnpm run bogus:run`, `pnpm --filter @shadcn-extended/docs bogus:docs`.",
+          "Run `pnpm check:t1`, `pnpm vitest run`, `pnpm exec playwright install chromium`, `pnpm --filter @systheme/docs test:e2e:dev`, and `pnpm <script>`.",
+          "Bad: `pnpm bogus:script`, `pnpm run bogus:run`, `pnpm --filter @systheme/docs bogus:docs`.",
         ].join("\n"),
         pnpmCtx,
       ),
     ).toEqual([
       "pnpm bogus:script",
       "pnpm run bogus:run",
-      "pnpm --filter @shadcn-extended/docs bogus:docs",
+      "pnpm --filter @systheme/docs bogus:docs",
     ])
 
-    // Retired paths: dev/, root vite.config.ts, and registry/base/ rejected; apps/docs/vite.config.ts, vitest.config.ts, .dev URLs, registry/core/, registry/shadcn/ accepted
+    // Retired paths & brand: dev/, root vite.config.ts, registry/base/, and shadcn-extended rejected; apps/docs/vite.config.ts, vitest.config.ts, .dev URLs, registry/core/, registry/shadcn/, Systheme accepted
     expect(
       validateAgentDocRetiredPaths(
         [
-          "Keep https://shadcn-extended.dev/docs, `apps/docs/vite.config.ts`, `vitest.config.ts`, `registry/core/lib/`, `registry/shadcn/ui/`, `pnpm dev:clean`, and `wrangler dev`.",
-          "Retired: `dev/App.tsx` and `./dev/` and `vite.config.ts` and `registry/base/ui/`.",
+          "Keep https://systheme.dev/docs, `Systheme`, `shadcn-systheme`, `@systheme/docs`, `apps/docs/vite.config.ts`, `vitest.config.ts`, `registry/core/lib/`, `registry/shadcn/ui/`, `pnpm dev:clean`, and `wrangler dev`.",
+          "Retired: `dev/App.tsx` and `./dev/` and `vite.config.ts` and `registry/base/ui/` and `@shadcn-extended/docs`.",
         ].join("\n"),
       ),
     ).toEqual([
       "line 2: retired dev/ path (dev/)",
       "line 2: retired root vite.config.ts path (vite.config.ts)",
       "line 2: retired registry/base/ path (registry/base/)",
+      "line 2: retired shadcn-extended brand (shadcn-extended)",
     ])
   })
 
@@ -372,8 +377,21 @@ describe("agent-facing documentation invariants", () => {
 
       expect(
         validateAgentDocRetiredPaths(content),
-        `${rel} references retired dev/, root vite.config.ts, or registry/base/ paths`,
+        `${rel} references retired dev/, root vite.config.ts, registry/base/ paths, or retired shadcn-extended brand`,
       ).toEqual([])
     }
+
+    const agentsMd = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8")
+    expect(agentsMd).toContain("Systheme")
+    expect(agentsMd).toContain("shadcn-systheme")
+    expect(agentsMd).toContain(
+      "0017-systheme-modular-architecture-and-rebrand.md",
+    )
+
+    const testingMd = fs.readFileSync(
+      path.join(REPO_ROOT, "docs", "testing.md"),
+      "utf8",
+    )
+    expect(testingMd).toContain("@systheme/docs")
   })
 })

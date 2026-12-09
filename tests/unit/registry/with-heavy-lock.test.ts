@@ -1077,13 +1077,13 @@ describe.concurrent(
           "calendar-date-helpers",
           "time-picker-base",
           "time-picker",
-          "responsive-time-picker",
+          "systheme-time-picker",
           "time-range-picker-base",
           "time-range-picker",
-          "responsive-time-range-picker",
+          "systheme-time-range-picker",
           "date-time-picker-base",
           "date-time-picker",
-          "responsive-date-time-picker",
+          "systheme-date-time-picker",
         ] as const
 
         const webkitPaths = new Set([
@@ -1094,7 +1094,7 @@ describe.concurrent(
           "tests/components/pickers/time/time-picker-webkit.test.tsx",
           "tests/components/pickers/time/time-picker-views.test.tsx",
           "tests/components/pickers/datetime/date-time-picker-webkit.test.tsx",
-          "tests/components/pickers/datetime/responsive-date-time-picker.test.tsx",
+          "tests/components/pickers/datetime/systheme-date-time-picker.test.tsx",
           "registry/core/hooks/use-scroll-state.ts",
           "registry/core/hooks/use-nav-indicator.ts",
           "registry/core/hooks/use-virtual-keyboard.ts",
@@ -1142,7 +1142,7 @@ describe.concurrent(
           {
             id: "site-mdx-component-pr",
             eventName: "pull_request",
-            changedRelPaths: ["docs/components/responsive-dialog.mdx"],
+            changedRelPaths: ["docs/components/systheme-dialog.mdx"],
           },
           {
             id: "site-mdx-guide-pr",
@@ -1158,7 +1158,7 @@ describe.concurrent(
             id: "mixed-site-mdx-and-readme-pr",
             eventName: "pull_request",
             changedRelPaths: [
-              "docs/components/responsive-dialog.mdx",
+              "docs/components/systheme-dialog.mdx",
               "README.md",
             ],
           },
@@ -1360,7 +1360,7 @@ describe.concurrent(
           webkit_parity: "true",
         })
 
-        // 6. Stock UI, stock hooks & @shadcn-extended/time edits trigger full registry + docs gates
+        // 6. Stock UI, stock hooks & @systheme/time edits trigger full registry + docs gates
         for (const caseId of ["stock-ui-pr", "stock-hook-pr"]) {
           expect(resultsByCase.get(caseId), caseId).toMatchObject({
             docs_only: "false",

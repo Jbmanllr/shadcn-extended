@@ -685,7 +685,7 @@ describe("keyboard-shortcut-store", () => {
     expect(fake.activeListenerCount).toBe(0)
   })
 
-  it("preserves single-dispatch LIFO behavior for preventDefault: true shortcuts (including ResponsiveCommand mod+k) and non-Escape shortcuts", () => {
+  it("preserves single-dispatch LIFO behavior for preventDefault: true shortcuts (including SysthemeCommand mod+k) and non-Escape shortcuts", () => {
     const fake = createFakeWindow()
     vi.stubGlobal("window", fake.win)
     vi.stubGlobal("navigator", { platform: "MacIntel" })
@@ -713,7 +713,7 @@ describe("keyboard-shortcut-store", () => {
     uEscUpper()
     uEscLower()
 
-    // Stacked mod+k command shortcuts (e.g. ResponsiveCommand) preserve single-dispatch under default preventDefault: true.
+    // Stacked mod+k command shortcuts (e.g. SysthemeCommand) preserve single-dispatch under default preventDefault: true.
     calls.length = 0
     const uCmdLower = subscribeCommandShortcut("mod+k", () => {
       calls.push("cmd-lower")

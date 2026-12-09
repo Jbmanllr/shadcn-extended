@@ -1,0 +1,433 @@
+---
+title: Systheme Breadcrumb
+description: 3-way responsive breadcrumb composing host Breadcrumb primitives with SysthemeDropdownMenu, router render parity, and Breakpoint collapsing.
+component: systheme-breadcrumb
+status: stable
+related:
+  - systheme-dropdown-menu
+  - navbar
+  - systheme-navigation-menu
+  - systheme-sheet
+---
+
+<ComponentPreview name="systheme-breadcrumb-demo" />
+
+## When to use
+
+### Use when
+
+- Displaying hierarchical page paths that collapse middle segments into an ellipsis menu across **Breakpoints** (**DropdownMenu** **Native Surface**, **Action Sheet** **Drawer**, and **Action Sheet** **Sheet**).
+- Preserving framework router `<Link>` semantics (`render` prop) across both visible breadcrumb links and collapsed overlay menu items.
+- Enforcing strict `<nav> > <ol> > <li>` landmark and list validity while keeping coarse touch targets (`44×44px`) pure CSS.
+
+### Avoid when
+
+- Building primary top-level navigation bars or **Navigation Rails** — use **Navbar** or **Systheme Navigation Menu**.
+- Presenting a standalone action dropdown unrelated to hierarchical path segments — use **Systheme Dropdown Menu**.
+
+## Installation
+
+<InstallTabs name="systheme-breadcrumb" />
+
+### Prerequisites & Related Registry Items
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`breadcrumb`, `dropdown-menu`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- `systheme-breadcrumb` installs zero `use-input-capability` and declares zero direct icon-library dependencies (host `breadcrumb` and Tier 1 `systheme-dropdown-menu` supply their own icons).
+
+Runnable demo:
+
+<InstallTabs name="systheme-breadcrumb-demo" />
+
+## Usage
+
+```tsx
+import {
+  SysthemeBreadcrumb,
+  SysthemeBreadcrumbItems,
+  SysthemeBreadcrumbList,
+  type SysthemeBreadcrumbSegment,
+} from "@/components/ui/systheme-breadcrumb"
+
+const segments: readonly SysthemeBreadcrumbSegment[] = [
+  { key: "home", label: "Home", href: "/" },
+  { key: "workspace", label: "Workspace", href: "/workspace" },
+  { key: "engineering", label: "Engineering", href: "/workspace/engineering" },
+  { key: "components", label: "Components" },
+]
+
+export function Example() {
+  return (
+    <SysthemeBreadcrumb
+      aria-label="Breadcrumb"
+      responsive={{ base: "drawer", sm: "sheet", md: "dropdown" }}
+    >
+      <SysthemeBreadcrumbList>
+        <SysthemeBreadcrumbItems items={segments} />
+      </SysthemeBreadcrumbList>
+    </SysthemeBreadcrumb>
+  )
+}
+```
+
+## Composition
+
+```text
+SysthemeBreadcrumb (<nav>)
+└── SysthemeBreadcrumbList (<ol>)
+    ├── SysthemeBreadcrumbItem (<li>)
+    │   └── SysthemeBreadcrumbLink (visible segment)
+    ├── SysthemeBreadcrumbSeparator
+    ├── SysthemeBreadcrumbItem (<li>)
+    │   └── SysthemeBreadcrumbMenu ("dropdown" | Drawer | Sheet)
+    │       ├── SysthemeBreadcrumbEllipsisTrigger (or MenuTrigger)
+    │       └── SysthemeBreadcrumbMenuContent (portaled)
+    │           ├── SysthemeBreadcrumbMenuHeader / Title / Description
+    │           ├── SysthemeBreadcrumbMenuGroup / Label / Item / Separator
+    │           └── SysthemeBreadcrumbMenuFooter / Close
+    ├── SysthemeBreadcrumbSeparator
+    └── SysthemeBreadcrumbItem (<li>)
+        └── SysthemeBreadcrumbPage (aria-current="page")
+```
+
+## Examples
+
+### Manual Ellipsis & Segment Dropdown Menu
+
+Compose `SysthemeBreadcrumbMenu` directly inside any `SysthemeBreadcrumbItem` for custom ellipsis headers, groups, or segment switchers:
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  SysthemeBreadcrumb,
+  SysthemeBreadcrumbEllipsisTrigger,
+  SysthemeBreadcrumbItem,
+  SysthemeBreadcrumbLink,
+  SysthemeBreadcrumbList,
+  SysthemeBreadcrumbMenu,
+  SysthemeBreadcrumbMenuClose,
+  SysthemeBreadcrumbMenuContent,
+  SysthemeBreadcrumbMenuDescription,
+  SysthemeBreadcrumbMenuFooter,
+  SysthemeBreadcrumbMenuGroup,
+  SysthemeBreadcrumbMenuHeader,
+  SysthemeBreadcrumbMenuItem,
+  SysthemeBreadcrumbMenuLabel,
+  SysthemeBreadcrumbMenuSeparator,
+  SysthemeBreadcrumbMenuTitle,
+  SysthemeBreadcrumbMenuTrigger,
+  SysthemeBreadcrumbPage,
+  SysthemeBreadcrumbSeparator,
+} from "@/components/ui/systheme-breadcrumb"
+
+export function ManualBreadcrumbExample() {
+  return (
+    <SysthemeBreadcrumb
+      aria-label="Manual breadcrumb"
+      responsive={{ base: "drawer", sm: "sheet", md: "dropdown" }}
+    >
+      <SysthemeBreadcrumbList>
+        <SysthemeBreadcrumbItem>
+          <SysthemeBreadcrumbLink href="/home">Home</SysthemeBreadcrumbLink>
+        </SysthemeBreadcrumbItem>
+        <SysthemeBreadcrumbSeparator />
+        <SysthemeBreadcrumbItem>
+          <SysthemeBreadcrumbMenu>
+            <SysthemeBreadcrumbEllipsisTrigger />
+            <SysthemeBreadcrumbMenuContent>
+              <SysthemeBreadcrumbMenuHeader>
+                <SysthemeBreadcrumbMenuTitle>
+                  Parent sections
+                </SysthemeBreadcrumbMenuTitle>
+                <SysthemeBreadcrumbMenuDescription>
+                  Jump to a parent path in the documentation tree.
+                </SysthemeBreadcrumbMenuDescription>
+              </SysthemeBreadcrumbMenuHeader>
+              <SysthemeBreadcrumbMenuGroup>
+                <SysthemeBreadcrumbMenuLabel>
+                  Documentation
+                </SysthemeBreadcrumbMenuLabel>
+                <SysthemeBreadcrumbMenuItem render={<a href="/docs" />}>
+                  Documentation
+                </SysthemeBreadcrumbMenuItem>
+                <SysthemeBreadcrumbMenuItem render={<a href="/docs/themes" />}>
+                  Themes
+                </SysthemeBreadcrumbMenuItem>
+              </SysthemeBreadcrumbMenuGroup>
+              <SysthemeBreadcrumbMenuSeparator />
+              <SysthemeBreadcrumbMenuFooter>
+                <SysthemeBreadcrumbMenuClose
+                  render={<Button variant="outline" />}
+                >
+                  Cancel
+                </SysthemeBreadcrumbMenuClose>
+              </SysthemeBreadcrumbMenuFooter>
+            </SysthemeBreadcrumbMenuContent>
+          </SysthemeBreadcrumbMenu>
+        </SysthemeBreadcrumbItem>
+        <SysthemeBreadcrumbSeparator />
+        <SysthemeBreadcrumbItem>
+          <SysthemeBreadcrumbMenu>
+            <SysthemeBreadcrumbMenuTrigger
+              render={<Button variant="ghost" size="xs" className="-mx-1" />}
+            >
+              Components
+            </SysthemeBreadcrumbMenuTrigger>
+            <SysthemeBreadcrumbMenuContent>
+              <SysthemeBreadcrumbMenuGroup>
+                <SysthemeBreadcrumbMenuItem
+                  render={<a href="/components/breadcrumb" />}
+                >
+                  Breadcrumb
+                </SysthemeBreadcrumbMenuItem>
+                <SysthemeBreadcrumbMenuItem
+                  render={<a href="/components/dropdown-menu" />}
+                >
+                  Dropdown Menu
+                </SysthemeBreadcrumbMenuItem>
+              </SysthemeBreadcrumbMenuGroup>
+            </SysthemeBreadcrumbMenuContent>
+          </SysthemeBreadcrumbMenu>
+        </SysthemeBreadcrumbItem>
+        <SysthemeBreadcrumbSeparator />
+        <SysthemeBreadcrumbItem>
+          <SysthemeBreadcrumbPage>Systheme Breadcrumb</SysthemeBreadcrumbPage>
+        </SysthemeBreadcrumbItem>
+      </SysthemeBreadcrumbList>
+    </SysthemeBreadcrumb>
+  )
+}
+```
+
+### Direct `useResponsiveBreadcrumbCollapse` Hook & Custom Separator
+
+Use `useResponsiveBreadcrumbCollapse` directly for custom rendering or configure `collapse={Infinity}` and `separator="/"` on `SysthemeBreadcrumbItems`:
+
+```tsx
+import { Fragment } from "react"
+import {
+  SysthemeBreadcrumb,
+  SysthemeBreadcrumbEllipsisTrigger,
+  SysthemeBreadcrumbItem,
+  SysthemeBreadcrumbItems,
+  SysthemeBreadcrumbLink,
+  SysthemeBreadcrumbList,
+  SysthemeBreadcrumbMenu,
+  SysthemeBreadcrumbMenuContent,
+  SysthemeBreadcrumbMenuGroup,
+  SysthemeBreadcrumbMenuItem,
+  SysthemeBreadcrumbPage,
+  SysthemeBreadcrumbSeparator,
+} from "@/components/ui/systheme-breadcrumb"
+import { useResponsiveBreadcrumbCollapse } from "@/hooks/use-responsive-breadcrumb-collapse"
+
+const NODES = [
+  { key: "org", label: "Acme", path: "/acme" },
+  { key: "cloud", label: "Cloud", path: "/acme/cloud" },
+  { key: "clusters", label: "Clusters", path: "/acme/cloud/clusters" },
+  { key: "prod", label: "us-east-1", path: "/acme/cloud/clusters/us-east-1" },
+] as const
+
+export function HookBreadcrumbExample() {
+  const { head, collapsed, tail, isCollapsed } =
+    useResponsiveBreadcrumbCollapse(NODES, { base: 2, sm: 3, lg: Infinity })
+
+  return (
+    <SysthemeBreadcrumb aria-label="Infrastructure path">
+      <SysthemeBreadcrumbList>
+        {head.map((item, index) => (
+          <Fragment key={item.key}>
+            {index > 0 ? <SysthemeBreadcrumbSeparator /> : null}
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbLink href={item.path}>
+                {item.label}
+              </SysthemeBreadcrumbLink>
+            </SysthemeBreadcrumbItem>
+          </Fragment>
+        ))}
+        {isCollapsed ? (
+          <>
+            <SysthemeBreadcrumbSeparator />
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbMenu>
+                <SysthemeBreadcrumbEllipsisTrigger aria-label="Show collapsed nodes" />
+                <SysthemeBreadcrumbMenuContent>
+                  <SysthemeBreadcrumbMenuGroup>
+                    {collapsed.map((item) => (
+                      <SysthemeBreadcrumbMenuItem
+                        key={item.key}
+                        render={<a href={item.path} />}
+                      >
+                        {item.label}
+                      </SysthemeBreadcrumbMenuItem>
+                    ))}
+                  </SysthemeBreadcrumbMenuGroup>
+                </SysthemeBreadcrumbMenuContent>
+              </SysthemeBreadcrumbMenu>
+            </SysthemeBreadcrumbItem>
+          </>
+        ) : null}
+        {tail.map((item, index) => (
+          <Fragment key={item.key}>
+            <SysthemeBreadcrumbSeparator />
+            <SysthemeBreadcrumbItem>
+              {index === tail.length - 1 ? (
+                <SysthemeBreadcrumbPage>{item.label}</SysthemeBreadcrumbPage>
+              ) : (
+                <SysthemeBreadcrumbLink href={item.path}>
+                  {item.label}
+                </SysthemeBreadcrumbLink>
+              )}
+            </SysthemeBreadcrumbItem>
+          </Fragment>
+        ))}
+      </SysthemeBreadcrumbList>
+    </SysthemeBreadcrumb>
+  )
+}
+
+export function DisabledAndCustomSeparatorExample() {
+  return (
+    <SysthemeBreadcrumb aria-label="Workspace settings">
+      <SysthemeBreadcrumbList>
+        <SysthemeBreadcrumbItems
+          collapse={Infinity}
+          separator="/"
+          items={[
+            { key: "root", label: "Workspace", href: "/workspace" },
+            { key: "billing", label: "Billing (Restricted)", disabled: true },
+            { key: "tokens", label: "API Tokens", href: "/workspace/tokens" },
+          ]}
+        />
+      </SysthemeBreadcrumbList>
+    </SysthemeBreadcrumb>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+3-way responsive breadcrumb composing unmodified host `shadcn/ui` **Breadcrumb** primitives with Tier 1 `SysthemeDropdownMenu` (**DropdownMenu** **Native Surface**, **Action Sheet** **Drawer**, and **Action Sheet** **Sheet**), co-packaging the opt-in tree-shakable `useResponsiveBreadcrumbCollapse` engine and `SysthemeBreadcrumbItems` with zero direct icon-library dependency and zero `use-input-capability` dependency.
+
+### The `responsive` Prop, Resolution Cascade & Collapsing Engine
+
+- **Overlay `responsive` cascade**: set `responsive` once on `SysthemeBreadcrumb` (or override per `SysthemeBreadcrumbMenu`) over `"dropdown" | "drawer" | "sheet"`. Follows the mobile-first ascending **Resolution Cascade** with **Default Fallback Surface** (**Drawer** at `"bottom"`) below the lowest configured **Breakpoint** and zero cross-**Surface** **Edge Direction** bleed.
+- **Declarative Breakpoint collapsing (`SysthemeBreadcrumbItems` & `useResponsiveBreadcrumbCollapse`)**:
+  - Defaults to `{ base: 2, sm: 3, lg: Infinity }` visible segments.
+  - Middle segments collapse deterministically into a `SysthemeBreadcrumbMenu` triggered by `SysthemeBreadcrumbEllipsisTrigger`.
+  - Short or static breadcrumbs (where `items.length` never exceeds the minimum threshold, or manual composition without `SysthemeBreadcrumbItems`) register zero extra `MediaQueryStore` collapse listeners.
+- **Strict `<nav> > <ol> > <li>` DOM validity**: `SysthemeBreadcrumbMenu` lives inside `SysthemeBreadcrumbItem` (`<li>`) and portals its **DropdownMenu** / **Drawer** / **Sheet** out of the list so landmarks and list semantics pass `axe-core` cleanly.
+- **Pure-CSS coarse touch hit area**: `SysthemeBreadcrumbEllipsisTrigger` expands its touch target to `44×44px` via pure CSS pointer media queries with zero `use-input-capability` JS hook dependency.
+- **Router `<Link>` `render` parity & host `BreadcrumbLink` wrapping**: `SysthemeBreadcrumbLink` and `SysthemeBreadcrumbMenuItem` forward Base UI `render` across all three **Surfaces** (`"dropdown"`, **Drawer**, and **Sheet**) so framework router links (`next/link`, React Router, TanStack Router) preserve client-side navigation and close the overlay on click. Collapsed `SysthemeBreadcrumbItems` merge `segment.href` with both element and function `segment.render` props via `@base-ui/react/merge-props`, and disabled visible segments delegate to unmodified host `BreadcrumbLink`.
+
+### Inherited Host Primitive Boundaries & Drawer Hygiene
+
+- **Unmodified host wrapping**: wraps your project's host `@/components/ui/breadcrumb` and delegates menus to `SysthemeDropdownMenu` (which wraps unmodified `@/components/ui/dropdown-menu`, `@/components/ui/drawer`, and `@/components/ui/sheet`).
+- **Capability isolation**: `systheme-breadcrumb` installs zero `use-input-capability` and declares zero direct icon-library dependencies (host `breadcrumb` and Tier 1 `systheme-dropdown-menu` supply their own icons).
+- **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
+- **Virtual keyboard wrapping**: when the collapsed ellipsis or segment menu resolves to **Drawer**, Tier 1 `SysthemeDropdownMenu` wraps host `<DrawerContent>` unconditionally in `<Drawer.VirtualKeyboardProvider>` with a scrollable **Action Sheet** body and CSS-gated bottom clearance.
+
+## API Reference
+
+### `SysthemeBreadcrumb` & `SysthemeBreadcrumbItems`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/systheme-breadcrumb.tsx"
+  name="SysthemeBreadcrumbProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/systheme-breadcrumb.tsx"
+  name="SysthemeBreadcrumbItemsProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/systheme-breadcrumb.tsx"
+  name="SysthemeBreadcrumbSegment"
+/>
+
+### `SysthemeBreadcrumbMenu`, `EllipsisTrigger` & `MenuContent`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/systheme-breadcrumb.tsx"
+  name="SysthemeBreadcrumbMenuProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/systheme-breadcrumb.tsx"
+  name="SysthemeBreadcrumbEllipsisTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/systheme-breadcrumb.tsx"
+  name="SysthemeBreadcrumbMenuContentProps"
+/>
+
+### Composable Parts & Key Exports
+
+| Export                                                                        | Group      | Role                                                                                                                                   |
+| ----------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `SysthemeBreadcrumb`                                                          | Breadcrumb | Root `<nav>` wrapper propagating `responsive` context to nested menus.                                                                 |
+| `SysthemeBreadcrumbList` / `Item`                                             | Breadcrumb | Host `<ol>` and `<li>` structural wrappers.                                                                                            |
+| `SysthemeBreadcrumbLink` / `Page`                                             | Breadcrumb | Interactive segment link (`render` / `href`) and current-page readout.                                                                 |
+| `SysthemeBreadcrumbSeparator` / `Ellipsis`                                    | Breadcrumb | RTL-aware chevron separator and static ellipsis icon.                                                                                  |
+| `SysthemeBreadcrumbItems`                                                     | Engine     | Declarative **Breakpoint**-collapsing segment renderer.                                                                                |
+| `SysthemeBreadcrumbMenu`                                                      | Menu       | Nested `SysthemeDropdownMenu` root inheriting breadcrumb `responsive` config.                                                          |
+| `SysthemeBreadcrumbMenuTrigger` / `EllipsisTrigger`                           | Menu       | Segment or `44×44px` coarse-pointer ellipsis trigger opening the overlay menu.                                                         |
+| `SysthemeBreadcrumbMenuContent`                                               | Menu       | **DropdownMenu** (`align="start"`, `defaultAriaLabel="Navigate to"`), **Drawer**, or **Sheet** popup.                                  |
+| `SysthemeBreadcrumbMenuHeader` / `Title` / `Description` / `Footer` / `Close` | Menu       | Adapted **Action Sheet** header and footer chrome.                                                                                     |
+| `SysthemeBreadcrumbMenuGroup` / `Label` / `Item` / `Separator`                | Menu       | Menu grouping, labels, router-safe links, and dividers.                                                                                |
+| `useResponsiveBreadcrumbCollapse`                                             | Hook       | Opt-in collapsing engine (`compileBreadcrumbCollapseTable`, `sliceBreadcrumbItems` from `@/hooks/use-responsive-breadcrumb-collapse`). |
+
+## Data Attributes
+
+| Attribute       | Element(s)                                        | Values / Description                                                                                                                                                        |
+| --------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`     | Host `Breadcrumb` + `SysthemeDropdownMenu` slots  | `breadcrumb`, `breadcrumb-list`, `breadcrumb-item`, `breadcrumb-link`, `breadcrumb-page`, `breadcrumb-separator`, `breadcrumb-ellipsis`, plus `SysthemeDropdownMenu` slots. |
+| `data-surface`  | `SysthemeBreadcrumbMenu*`                         | Active overlay **Surface**: `"dropdown" \| "drawer" \| "sheet"`.                                                                                                            |
+| `data-edge`     | `SysthemeBreadcrumbMenu*`                         | Resolved **Edge Direction** when on **Drawer** or **Sheet**.                                                                                                                |
+| `aria-current`  | `SysthemeBreadcrumbPage` / collapsed current item | `"page"` on the current segment.                                                                                                                                            |
+| `aria-disabled` | Disabled visible segment                          | `"true"` on disabled `SysthemeBreadcrumbLink` fallback.                                                                                                                     |
+
+## Keyboard Interactions
+
+| Key                     | Element                                    | Behavior                                                                                                                 |
+| ----------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `Tab`                   | Breadcrumb links & triggers                | Moves focus sequentially across visible links and `SysthemeBreadcrumbEllipsisTrigger` / `SysthemeBreadcrumbMenuTrigger`. |
+| `Enter` / `Space`       | `EllipsisTrigger` / `MenuTrigger`          | Opens the collapsed segment **DropdownMenu**, **Drawer**, or **Sheet** and moves focus inside.                           |
+| `ArrowUp` / `ArrowDown` | Open menu (`DropdownMenu` / `ActionSheet`) | Navigates across collapsed segment menu items.                                                                           |
+| `Enter`                 | Menu item                                  | Activates the route link (`render` / `href`) or `onClick` handler and closes the overlay.                                |
+| `Escape`                | Open overlay menu                          | Dismisses the **DropdownMenu**, **Drawer**, or **Sheet** and restores focus to the trigger.                              |
+
+## Accessibility, Motion & RTL
+
+### Viewport Safe Area & Base UI Quick Start Peer CSS
+
+Include `viewport-fit=cover` in your HTML viewport meta tag so bottom **Drawer** safe-area clearance (`env(safe-area-inset-bottom)`) activates on notched devices:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+```
+
+Base UI recommends the following peer CSS rules in your application's global stylesheet for reliable iOS 26+ Safari modal **Drawer** backdrops and portal stacking:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+- **Strict List Landmark Semantics:** `SysthemeBreadcrumbMenu` renders inside `<li>` and portals its overlay outside `<ol>` so screen readers and `axe-core` always observe valid `<nav> > <ol> > <li>` ancestry.
+- **RTL Separator Mirroring:** Default `SysthemeBreadcrumbSeparator` automatically applies `rtl:[&>svg]:rotate-180` when no custom `children` icon is passed.
+- **Pure-CSS Coarse Touch Target:** `SysthemeBreadcrumbEllipsisTrigger` expands its interactive hit area to `44×44px` under `pointer-coarse:` without any runtime `use-input-capability` listener.
+
+## Related
+
+<RelatedComponents />

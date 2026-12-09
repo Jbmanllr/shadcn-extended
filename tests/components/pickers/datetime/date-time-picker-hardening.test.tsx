@@ -20,22 +20,22 @@ import {
 } from "@/components/ui/date-time-picker"
 import { useDateTimePickerConfig } from "@/components/ui/date-time-picker-base"
 import {
-  ResponsiveDateTimePicker,
-  ResponsiveDateTimePickerCalendar,
-  ResponsiveDateTimePickerContent,
-  ResponsiveDateTimePickerFooter,
-  ResponsiveDateTimePickerHeader,
-  ResponsiveDateTimePickerTab,
-  ResponsiveDateTimePickerTabPanel,
-  ResponsiveDateTimePickerTabs,
-  ResponsiveDateTimePickerTabsList,
-  ResponsiveDateTimePickerTimeColumns,
-  ResponsiveDateTimePickerTimeInput,
-  ResponsiveDateTimePickerTitle,
-  ResponsiveDateTimePickerTrigger,
-  ResponsiveDateTimePickerValue,
-  type ResponsiveDateTimePickerTabValue,
-} from "@/components/ui/responsive-date-time-picker"
+  SysthemeDateTimePicker,
+  SysthemeDateTimePickerCalendar,
+  SysthemeDateTimePickerContent,
+  SysthemeDateTimePickerFooter,
+  SysthemeDateTimePickerHeader,
+  SysthemeDateTimePickerTab,
+  SysthemeDateTimePickerTabPanel,
+  SysthemeDateTimePickerTabs,
+  SysthemeDateTimePickerTabsList,
+  SysthemeDateTimePickerTimeColumns,
+  SysthemeDateTimePickerTimeInput,
+  SysthemeDateTimePickerTitle,
+  SysthemeDateTimePickerTrigger,
+  SysthemeDateTimePickerValue,
+  type SysthemeDateTimePickerTabValue,
+} from "@/components/ui/systheme-date-time-picker"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -700,18 +700,18 @@ describe("DateTimePicker hardening", () => {
     // 1. Side-by-side element-form & function-form render parity with merged refs
     const desktopScreen = await render(
       <main>
-        <ResponsiveDateTimePicker
+        <SysthemeDateTimePicker
           responsive={{ base: "popover" }}
           defaultValue={new Date("2026-06-15T10:00:00.000Z")}
           timeZone="UTC"
           open
         >
-          <ResponsiveDateTimePickerTrigger>
-            <ResponsiveDateTimePickerValue />
-          </ResponsiveDateTimePickerTrigger>
-          <ResponsiveDateTimePickerContent>
-            <ResponsiveDateTimePickerTabs layout="side-by-side">
-              <ResponsiveDateTimePickerTabPanel
+          <SysthemeDateTimePickerTrigger>
+            <SysthemeDateTimePickerValue />
+          </SysthemeDateTimePickerTrigger>
+          <SysthemeDateTimePickerContent>
+            <SysthemeDateTimePickerTabs layout="side-by-side">
+              <SysthemeDateTimePickerTabPanel
                 value="date"
                 className="p-2"
                 ref={(node) => {
@@ -719,9 +719,9 @@ describe("DateTimePicker hardening", () => {
                 }}
                 render={<section data-el-pane="yes" className="border-t" />}
               >
-                <ResponsiveDateTimePickerCalendar />
-              </ResponsiveDateTimePickerTabPanel>
-              <ResponsiveDateTimePickerTabPanel
+                <SysthemeDateTimePickerCalendar />
+              </SysthemeDateTimePickerTabPanel>
+              <SysthemeDateTimePickerTabPanel
                 value="time"
                 className="p-3"
                 ref={(node) => {
@@ -729,11 +729,11 @@ describe("DateTimePicker hardening", () => {
                 }}
                 render={(props) => <article data-fn-pane="yes" {...props} />}
               >
-                <ResponsiveDateTimePickerTimeColumns />
-              </ResponsiveDateTimePickerTabPanel>
-            </ResponsiveDateTimePickerTabs>
-          </ResponsiveDateTimePickerContent>
-        </ResponsiveDateTimePicker>
+                <SysthemeDateTimePickerTimeColumns />
+              </SysthemeDateTimePickerTabPanel>
+            </SysthemeDateTimePickerTabs>
+          </SysthemeDateTimePickerContent>
+        </SysthemeDateTimePicker>
       </main>,
     )
     await nextFrames(3)
@@ -753,11 +753,11 @@ describe("DateTimePicker hardening", () => {
 
     // 2. Controlled activeTab declining auto-advance clears pendingAutoAdvanceRef cleanly
     await emulateCoarseTouch(390, 844)
-    const tabRequests: ResponsiveDateTimePickerTabValue[] = []
+    const tabRequests: SysthemeDateTimePickerTabValue[] = []
 
     function ControlledTabsHarness() {
       const [activeTab, setActiveTab] =
-        useState<ResponsiveDateTimePickerTabValue>("date")
+        useState<SysthemeDateTimePickerTabValue>("date")
       const allowSwitchRef = useRef(false)
 
       return (
@@ -769,7 +769,7 @@ describe("DateTimePicker hardening", () => {
           >
             Force Time Tab
           </button>
-          <ResponsiveDateTimePicker
+          <SysthemeDateTimePicker
             responsive={{ base: "drawer-bottom" }}
             defaultMonth={new Date("2026-06-01T12:00:00.000Z")}
             timeZone="UTC"
@@ -782,31 +782,31 @@ describe("DateTimePicker hardening", () => {
             }}
             open
           >
-            <ResponsiveDateTimePickerTrigger>
-              <ResponsiveDateTimePickerValue placeholder="Pick" />
-            </ResponsiveDateTimePickerTrigger>
-            <ResponsiveDateTimePickerContent>
-              <ResponsiveDateTimePickerHeader>
-                <ResponsiveDateTimePickerTitle>
+            <SysthemeDateTimePickerTrigger>
+              <SysthemeDateTimePickerValue placeholder="Pick" />
+            </SysthemeDateTimePickerTrigger>
+            <SysthemeDateTimePickerContent>
+              <SysthemeDateTimePickerHeader>
+                <SysthemeDateTimePickerTitle>
                   Select date &amp; time
-                </ResponsiveDateTimePickerTitle>
-              </ResponsiveDateTimePickerHeader>
-              <ResponsiveDateTimePickerTabs layout="tabs">
-                <ResponsiveDateTimePickerTabsList>
-                  <ResponsiveDateTimePickerTab value="date" />
-                  <ResponsiveDateTimePickerTab value="time" />
-                </ResponsiveDateTimePickerTabsList>
-                <ResponsiveDateTimePickerTabPanel value="date">
-                  <ResponsiveDateTimePickerCalendar />
-                </ResponsiveDateTimePickerTabPanel>
-                <ResponsiveDateTimePickerTabPanel value="time">
-                  <ResponsiveDateTimePickerTimeInput aria-label="Drawer time" />
-                  <ResponsiveDateTimePickerTimeColumns />
-                </ResponsiveDateTimePickerTabPanel>
-              </ResponsiveDateTimePickerTabs>
-              <ResponsiveDateTimePickerFooter />
-            </ResponsiveDateTimePickerContent>
-          </ResponsiveDateTimePicker>
+                </SysthemeDateTimePickerTitle>
+              </SysthemeDateTimePickerHeader>
+              <SysthemeDateTimePickerTabs layout="tabs">
+                <SysthemeDateTimePickerTabsList>
+                  <SysthemeDateTimePickerTab value="date" />
+                  <SysthemeDateTimePickerTab value="time" />
+                </SysthemeDateTimePickerTabsList>
+                <SysthemeDateTimePickerTabPanel value="date">
+                  <SysthemeDateTimePickerCalendar />
+                </SysthemeDateTimePickerTabPanel>
+                <SysthemeDateTimePickerTabPanel value="time">
+                  <SysthemeDateTimePickerTimeInput aria-label="Drawer time" />
+                  <SysthemeDateTimePickerTimeColumns />
+                </SysthemeDateTimePickerTabPanel>
+              </SysthemeDateTimePickerTabs>
+              <SysthemeDateTimePickerFooter />
+            </SysthemeDateTimePickerContent>
+          </SysthemeDateTimePicker>
         </main>
       )
     }

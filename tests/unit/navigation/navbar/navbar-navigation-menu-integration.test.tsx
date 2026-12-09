@@ -17,16 +17,16 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import {
-  ResponsiveNavigationMenu,
-  ResponsiveNavigationMenuContent,
-  ResponsiveNavigationMenuDrilldown,
-  ResponsiveNavigationMenuItem,
-  ResponsiveNavigationMenuLink,
-  ResponsiveNavigationMenuList,
-  ResponsiveNavigationMenuMobileTrigger,
-  ResponsiveNavigationMenuPositioner,
-  ResponsiveNavigationMenuTrigger,
-} from "@/components/ui/responsive-navigation-menu"
+  SysthemeNavigationMenu,
+  SysthemeNavigationMenuContent,
+  SysthemeNavigationMenuDrilldown,
+  SysthemeNavigationMenuItem,
+  SysthemeNavigationMenuLink,
+  SysthemeNavigationMenuList,
+  SysthemeNavigationMenuMobileTrigger,
+  SysthemeNavigationMenuPositioner,
+  SysthemeNavigationMenuTrigger,
+} from "@/components/ui/systheme-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
 const THREE_WAY_RESPONSIVE = {
@@ -35,14 +35,14 @@ const THREE_WAY_RESPONSIVE = {
   md: "navigation-menu",
 } as const
 
-describe("Navbar × ResponsiveNavigationMenu & stock NavigationMenu SSR integration", () => {
-  it("propagates 4-edge orientation from real Navbar to ResponsiveNavigationMenu and ResponsiveNavigationMenuList across Native Surface and adapted Surfaces", () => {
+describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integration", () => {
+  it("propagates 4-edge orientation from real Navbar to SysthemeNavigationMenu and SysthemeNavigationMenuList across Native Surface and adapted Surfaces", () => {
     const edges = ["top", "bottom", "left", "right"] as const
 
     for (const edge of edges) {
       for (const Root of [
-        ResponsiveNavigationMenu,
-        ResponsiveNavigationMenuDrilldown,
+        SysthemeNavigationMenu,
+        SysthemeNavigationMenuDrilldown,
       ]) {
         const desktopHtml = renderToString(
           <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
@@ -51,25 +51,25 @@ describe("Navbar × ResponsiveNavigationMenu & stock NavigationMenu SSR integrat
                 <Navbar aria-label={`Primary ${edge}`}>
                   <NavbarContent>
                     <Root responsive={THREE_WAY_RESPONSIVE}>
-                      <ResponsiveNavigationMenuMobileTrigger>
+                      <SysthemeNavigationMenuMobileTrigger>
                         Menu
-                      </ResponsiveNavigationMenuMobileTrigger>
-                      <ResponsiveNavigationMenuList
+                      </SysthemeNavigationMenuMobileTrigger>
+                      <SysthemeNavigationMenuList
                         data-testid={`list-${edge}`}
                         indicator
                       >
-                        <ResponsiveNavigationMenuItem value="products">
-                          <ResponsiveNavigationMenuTrigger>
+                        <SysthemeNavigationMenuItem value="products">
+                          <SysthemeNavigationMenuTrigger>
                             <NavbarLabel>Products</NavbarLabel>
-                          </ResponsiveNavigationMenuTrigger>
-                          <ResponsiveNavigationMenuContent>
-                            <ResponsiveNavigationMenuLink href="#analytics">
+                          </SysthemeNavigationMenuTrigger>
+                          <SysthemeNavigationMenuContent>
+                            <SysthemeNavigationMenuLink href="#analytics">
                               Analytics
-                            </ResponsiveNavigationMenuLink>
-                          </ResponsiveNavigationMenuContent>
-                        </ResponsiveNavigationMenuItem>
-                      </ResponsiveNavigationMenuList>
-                      <ResponsiveNavigationMenuPositioner />
+                            </SysthemeNavigationMenuLink>
+                          </SysthemeNavigationMenuContent>
+                        </SysthemeNavigationMenuItem>
+                      </SysthemeNavigationMenuList>
+                      <SysthemeNavigationMenuPositioner />
                     </Root>
                   </NavbarContent>
                 </Navbar>
@@ -105,16 +105,16 @@ describe("Navbar × ResponsiveNavigationMenu & stock NavigationMenu SSR integrat
               <Navbar edge={edge} aria-label={`Mobile ${edge}`}>
                 <NavbarContent>
                   <Root responsive={THREE_WAY_RESPONSIVE}>
-                    <ResponsiveNavigationMenuMobileTrigger>
+                    <SysthemeNavigationMenuMobileTrigger>
                       Open Menu
-                    </ResponsiveNavigationMenuMobileTrigger>
-                    <ResponsiveNavigationMenuList>
-                      <ResponsiveNavigationMenuItem>
-                        <ResponsiveNavigationMenuLink href="#home">
+                    </SysthemeNavigationMenuMobileTrigger>
+                    <SysthemeNavigationMenuList>
+                      <SysthemeNavigationMenuItem>
+                        <SysthemeNavigationMenuLink href="#home">
                           Home
-                        </ResponsiveNavigationMenuLink>
-                      </ResponsiveNavigationMenuItem>
-                    </ResponsiveNavigationMenuList>
+                        </SysthemeNavigationMenuLink>
+                      </SysthemeNavigationMenuItem>
+                    </SysthemeNavigationMenuList>
                   </Root>
                 </NavbarContent>
               </Navbar>
@@ -134,15 +134,15 @@ describe("Navbar × ResponsiveNavigationMenu & stock NavigationMenu SSR integrat
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <Navbar landmark="navigation" aria-label="Primary">
           <NavbarContent>
-            <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
-              <ResponsiveNavigationMenuList>
-                <ResponsiveNavigationMenuItem>
-                  <ResponsiveNavigationMenuLink href="#home">
+            <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+              <SysthemeNavigationMenuList>
+                <SysthemeNavigationMenuItem>
+                  <SysthemeNavigationMenuLink href="#home">
                     Home
-                  </ResponsiveNavigationMenuLink>
-                </ResponsiveNavigationMenuItem>
-              </ResponsiveNavigationMenuList>
-            </ResponsiveNavigationMenu>
+                  </SysthemeNavigationMenuLink>
+                </SysthemeNavigationMenuItem>
+              </SysthemeNavigationMenuList>
+            </SysthemeNavigationMenu>
           </NavbarContent>
         </Navbar>
       </ResponsiveProvider>,
@@ -162,18 +162,18 @@ describe("Navbar × ResponsiveNavigationMenu & stock NavigationMenu SSR integrat
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <Navbar landmark="navigation" aria-label="Primary">
           <NavbarContent>
-            <ResponsiveNavigationMenu
+            <SysthemeNavigationMenu
               responsive={THREE_WAY_RESPONSIVE}
               aria-label="Product sections"
             >
-              <ResponsiveNavigationMenuList>
-                <ResponsiveNavigationMenuItem>
-                  <ResponsiveNavigationMenuLink href="#home">
+              <SysthemeNavigationMenuList>
+                <SysthemeNavigationMenuItem>
+                  <SysthemeNavigationMenuLink href="#home">
                     Home
-                  </ResponsiveNavigationMenuLink>
-                </ResponsiveNavigationMenuItem>
-              </ResponsiveNavigationMenuList>
-            </ResponsiveNavigationMenu>
+                  </SysthemeNavigationMenuLink>
+                </SysthemeNavigationMenuItem>
+              </SysthemeNavigationMenuList>
+            </SysthemeNavigationMenu>
           </NavbarContent>
         </Navbar>
       </ResponsiveProvider>,
@@ -194,18 +194,18 @@ describe("Navbar × ResponsiveNavigationMenu & stock NavigationMenu SSR integrat
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
           <Navbar landmark={landmark}>
             <NavbarContent>
-              <ResponsiveNavigationMenu
+              <SysthemeNavigationMenu
                 responsive={THREE_WAY_RESPONSIVE}
                 aria-label="Site sections"
               >
-                <ResponsiveNavigationMenuList>
-                  <ResponsiveNavigationMenuItem>
-                    <ResponsiveNavigationMenuLink href="#docs">
+                <SysthemeNavigationMenuList>
+                  <SysthemeNavigationMenuItem>
+                    <SysthemeNavigationMenuLink href="#docs">
                       Docs
-                    </ResponsiveNavigationMenuLink>
-                  </ResponsiveNavigationMenuItem>
-                </ResponsiveNavigationMenuList>
-              </ResponsiveNavigationMenu>
+                    </SysthemeNavigationMenuLink>
+                  </SysthemeNavigationMenuItem>
+                </SysthemeNavigationMenuList>
+              </SysthemeNavigationMenu>
             </NavbarContent>
           </Navbar>
         </ResponsiveProvider>,

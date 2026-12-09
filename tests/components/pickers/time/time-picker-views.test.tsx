@@ -29,7 +29,7 @@ import {
   useTimePicker,
 } from "@/components/ui/time-picker"
 import { TimePickerRootBase } from "@/components/ui/time-picker-base"
-import type { TimeValue } from "@shadcn-extended/time/format"
+import type { TimeValue } from "@systheme/time/format"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,

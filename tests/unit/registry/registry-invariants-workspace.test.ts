@@ -91,7 +91,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       resolveChunk("registry/shadcn/ui/foundation/responsive-overlay.tsx"),
     ).toBe("registry-foundation")
     expect(
-      resolveChunk("registry/shadcn/ui/overlays/responsive-dialog.tsx"),
+      resolveChunk("registry/shadcn/ui/overlays/systheme-dialog.tsx"),
     ).toBe("registry-overlays-menus")
     expect(
       resolveChunk("registry/core/lib/navigation/bar-axis-engine.ts"),

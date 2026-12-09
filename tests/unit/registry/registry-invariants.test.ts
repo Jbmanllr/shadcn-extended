@@ -88,7 +88,7 @@ describe(
       expect(
         validateImportSpecifier(
           "@base-ui/react/autocomplete",
-          "registry/shadcn/ui/pickers/responsive-command.tsx",
+          "registry/shadcn/ui/pickers/systheme-command.tsx",
         ),
       ).toBeNull()
     })
@@ -97,7 +97,7 @@ describe(
       expect(
         validateManifestRegistryDependency(
           "command",
-          "registry/shadcn/ui/pickers/responsive-command.manifest.json",
+          "registry/shadcn/ui/pickers/systheme-command.manifest.json",
         ),
       ).toContain("command")
       expect(
@@ -108,8 +108,8 @@ describe(
       ).toContain("./responsive-engine")
       expect(
         validateManifestRegistryDependency(
-          "Jbmanllr/shadcn-extended/responsive-command",
-          "registry/shadcn/ui/pickers/responsive-filters.manifest.json",
+          "Jbmanllr/systheme/systheme-command",
+          "registry/shadcn/ui/pickers/systheme-filters.manifest.json",
         ),
       ).toBeNull()
       expect(
@@ -195,7 +195,7 @@ describe(
       expect(
         validateLayerImport(
           "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          "@/components/ui/responsive-dialog",
+          "@/components/ui/systheme-dialog",
           { foundationUiNames, stockUiNames },
         ),
       ).toContain("Layer violation")
@@ -210,7 +210,7 @@ describe(
 
       expect(
         validateLayerImport(
-          "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+          "registry/shadcn/ui/overlays/systheme-dialog.tsx",
           "@/components/ui/responsive-overlay",
           { foundationUiNames, stockUiNames },
         ),
@@ -321,7 +321,7 @@ describe(
         },
         {
           name: "consumer-ui",
-          registryDependencies: ["Jbmanllr/shadcn-extended/base-lib"],
+          registryDependencies: ["Jbmanllr/systheme/base-lib"],
           files: [
             {
               path: "registry/shadcn/ui/overlays/consumer-ui.tsx",
@@ -333,14 +333,14 @@ describe(
       expect(
         syncErrors.some((e) =>
           e.includes(
-            'unused internal registryDependency "Jbmanllr/shadcn-extended/base-lib"',
+            'unused internal registryDependency "Jbmanllr/systheme/base-lib"',
           ),
         ),
       ).toBe(true)
 
       const isolationErrors = validateCapabilityIsolation([
         {
-          name: "responsive-alert-dialog",
+          name: "systheme-alert-dialog",
           dependencies: ["lucide-react@^1.0.0"],
           files: [],
         },
@@ -436,17 +436,17 @@ describe(
             <PopoverContent data-slot="custom-popover">D</PopoverContent>
             <ResponsiveDrawerContentShell data-slot="custom-shell">E</ResponsiveDrawerContentShell>
             <ResponsiveSheetContentShell data-slot="custom-sheet-shell">F</ResponsiveSheetContentShell>
-            <ResponsivePopoverContent data-slot="custom-rpop">G</ResponsivePopoverContent>
-            <ResponsiveDialogContent data-slot="custom-rdlg">H</ResponsiveDialogContent>
-            <ResponsiveAlertDialogContent data-slot="custom-ralert">I</ResponsiveAlertDialogContent>
-            <ResponsiveSheetContent data-slot="custom-rsheet">J</ResponsiveSheetContent>
+            <SysthemePopoverContent data-slot="custom-rpop">G</SysthemePopoverContent>
+            <SysthemeDialogContent data-slot="custom-rdlg">H</SysthemeDialogContent>
+            <SysthemeAlertDialogContent data-slot="custom-ralert">I</SysthemeAlertDialogContent>
+            <SysthemeSheetContent data-slot="custom-rsheet">J</SysthemeSheetContent>
           </>
         )
       }
     `
       const errors = validateNoOverlayShellDataSlotOverride(
         badSource,
-        "registry/shadcn/ui/pickers/responsive-faceted-filter.tsx",
+        "registry/shadcn/ui/pickers/systheme-faceted-filter.tsx",
       )
       expect(errors).toHaveLength(10)
       expect(errors[0]).toContain("no-overlay-shell-data-slot-override")
@@ -457,16 +457,16 @@ describe(
       const goodSource = `
       export function Demo() {
         return (
-          <ResponsivePopoverContent data-faceted-filter-part="content">
+          <SysthemePopoverContent data-faceted-filter-part="content">
             <div data-slot="inner-frame" />
-          </ResponsivePopoverContent>
+          </SysthemePopoverContent>
         )
       }
     `
       expect(
         validateNoOverlayShellDataSlotOverride(
           goodSource,
-          "registry/shadcn/ui/pickers/responsive-faceted-filter.tsx",
+          "registry/shadcn/ui/pickers/systheme-faceted-filter.tsx",
         ),
       ).toEqual([])
     })
@@ -542,7 +542,7 @@ describe(
     `
       const errors = validateOverflowYAutoHorizontalClearance(
         badSource,
-        "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+        "registry/shadcn/ui/overlays/systheme-dialog.tsx",
       )
       expect(errors).toHaveLength(3)
       expect(errors[0]).toContain("overflow-y-auto-horizontal-clearance")
@@ -569,12 +569,12 @@ describe(
       expect(
         validateOverflowYAutoHorizontalClearance(
           goodSource,
-          "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+          "registry/shadcn/ui/overlays/systheme-dialog.tsx",
         ),
       ).toEqual([])
     })
 
-    it("enforces unused npm dependencies, examples internal-module boundaries, lib data-selected ban, expanded overlay shells, ADR-0012 bar/indicator CSS guard, facet-items/responsive-filters isolation, and strictRuleKeys", () => {
+    it("enforces unused npm dependencies, examples internal-module boundaries, lib data-selected ban, expanded overlay shells, ADR-0012 bar/indicator CSS guard, facet-items/systheme-filters isolation, and strictRuleKeys", () => {
       // 1. Unused npm dependency detection in validateManifestDependencySync
       const unusedNpmErrors = validateManifestDependencySync(
         [
@@ -716,11 +716,11 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const OK = "transition-all scaleX(1)"',
-          "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+          "registry/shadcn/ui/overlays/systheme-dialog.tsx",
         ),
       ).toEqual([])
 
-      // 6. facet-items and responsive-filters isolation + strictRuleKeys
+      // 6. facet-items and systheme-filters isolation + strictRuleKeys
       const poisonedFacetAndFilters = [
         {
           name: "facet-items",
@@ -730,12 +730,12 @@ describe(
           files: [],
         },
         {
-          name: "responsive-filters",
+          name: "systheme-filters",
           type: "registry:ui",
           dependencies: ["@tanstack/react-query"],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-            "Jbmanllr/shadcn-extended/use-async-facet-items",
+            "Jbmanllr/systheme/use-input-capability",
+            "Jbmanllr/systheme/use-async-facet-items",
           ],
           files: [],
         },
@@ -752,14 +752,14 @@ describe(
       expect(
         facetErrors.some(
           (e) =>
-            e.includes("responsive-filters") &&
+            e.includes("systheme-filters") &&
             e.includes("use-input-capability"),
         ),
       ).toBe(true)
       expect(
         facetErrors.some(
           (e) =>
-            e.includes("responsive-filters") &&
+            e.includes("systheme-filters") &&
             e.includes("@tanstack/react-query"),
         ),
       ).toBe(true)
@@ -773,7 +773,7 @@ describe(
     })
 
     it("enforces hardened overlay shell patterns, vertical SeparatorPrimitive/NavbarSeparator, overflow-y-scroll/overflow-auto, and dynamic ADR-0012 navigation CSS rules", () => {
-      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & apps/docs/src/playgrounds/ while excluding NavbarContent & ResponsiveSelectItemContent
+      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & apps/docs/src/playgrounds/ while excluding NavbarContent & SysthemeSelectItemContent
       const wrapperShellBad = `
       export function Shells() {
         return (
@@ -787,12 +787,12 @@ describe(
             <ActionSheetSubContent data-slot="bad-sub" />
             <HybridTooltipContent data-slot="bad-ht" />
             <FacetedFilterContent data-slot="bad-ff" />
-            <ResponsiveHoverCardContent data-slot="bad-hc" />
-            <ResponsiveDropdownMenuSubContent data-slot="bad-dd" />
-            <ResponsiveCommandDialogContent data-slot="bad-cmd" />
-            <ResponsiveInspectorContent data-slot="bad-insp" />
+            <SysthemeHoverCardContent data-slot="bad-hc" />
+            <SysthemeDropdownMenuSubContent data-slot="bad-dd" />
+            <SysthemeCommandDialogContent data-slot="bad-cmd" />
+            <SysthemeInspectorContent data-slot="bad-insp" />
             <NavbarContent data-slot="navbar-content" />
-            <ResponsiveSelectItemContent data-slot="select-item-content" />
+            <SysthemeSelectItemContent data-slot="select-item-content" />
           </>
         )
       }
@@ -804,17 +804,17 @@ describe(
       expect(shellErrors).toHaveLength(13)
       expect(shellErrors.some((e) => e.includes("NavbarContent"))).toBe(false)
       expect(
-        shellErrors.some((e) => e.includes("ResponsiveSelectItemContent")),
+        shellErrors.some((e) => e.includes("SysthemeSelectItemContent")),
       ).toBe(false)
       expect(
         validateNoOverlayShellDataSlotOverride(
-          `export const D = <ResponsiveDialogContent data-slot="bad" />`,
+          `export const D = <SysthemeDialogContent data-slot="bad" />`,
           "dev/sample.tsx",
         ),
       ).toEqual([])
       expect(
         validateNoOverlayShellDataSlotOverride(
-          `export const D = <ResponsiveDialogContent data-slot="bad" />`,
+          `export const D = <SysthemeDialogContent data-slot="bad" />`,
           "apps/docs/src/playgrounds/sample.tsx",
         ),
       ).toHaveLength(1)
@@ -983,12 +983,12 @@ describe(
         const pickerFrame = <ResponsivePickerFrame surface="drawer" />
         return (
           <>
-            <ResponsivePopoverContent innerClassName="pb-0">
+            <SysthemePopoverContent innerClassName="pb-0">
               <ResponsivePickerFrame surface="drawer" />
-            </ResponsivePopoverContent>
-            <ResponsiveDialogContent innerClassName={cn("gap-0", "data-[edge=bottom]:pb-0")}>
+            </SysthemePopoverContent>
+            <SysthemeDialogContent innerClassName={cn("gap-0", "data-[edge=bottom]:pb-0")}>
               <ResponsivePickerFrame surface="sheet" />
-            </ResponsiveDialogContent>
+            </SysthemeDialogContent>
             <ResponsiveDrawerContentShell edge="bottom" innerClassName="data-[surface=drawer]:pb-0">
               {pickerFrame}
             </ResponsiveDrawerContentShell>
@@ -1017,9 +1017,9 @@ describe(
       const pickerGood = `
       export function Picker() {
         return (
-          <ResponsiveDialogContent innerClassName={cn("gap-0", innerClassName)}>
+          <SysthemeDialogContent innerClassName={cn("gap-0", innerClassName)}>
             <ResponsivePickerFrame surface="drawer" />
-          </ResponsiveDialogContent>
+          </SysthemeDialogContent>
         )
       }
     `
@@ -1101,10 +1101,7 @@ describe(
         ),
       )
       const realDialogSource = fs.readFileSync(
-        path.join(
-          ROOT_DIR,
-          "registry/shadcn/ui/overlays/responsive-dialog.tsx",
-        ),
+        path.join(ROOT_DIR, "registry/shadcn/ui/overlays/systheme-dialog.tsx"),
         "utf8",
       )
       const realIndexCssSource = fs.readFileSync(
@@ -1250,10 +1247,7 @@ describe(
           {
             name: "bad-lib",
             type: "registry:lib",
-            registryDependencies: [
-              "Jbmanllr/shadcn-extended/some-ui",
-              "button",
-            ],
+            registryDependencies: ["Jbmanllr/systheme/some-ui", "button"],
             files: [
               {
                 path: "registry/core/lib/bad-lib.ts",
@@ -1265,7 +1259,7 @@ describe(
           {
             name: "bad-hook",
             type: "registry:hook",
-            registryDependencies: ["Jbmanllr/shadcn-extended/some-ui"],
+            registryDependencies: ["Jbmanllr/systheme/some-ui"],
             files: [
               {
                 path: "registry/core/hooks/bad-hook.ts",
@@ -1293,8 +1287,8 @@ describe(
             name: "other-ui",
             type: "registry:ui",
             registryDependencies: [
-              "Jbmanllr/shadcn-extended/some-ui",
-              "Jbmanllr/shadcn-extended/cycle-b",
+              "Jbmanllr/systheme/some-ui",
+              "Jbmanllr/systheme/cycle-b",
             ],
             files: [
               {
@@ -1307,7 +1301,7 @@ describe(
           {
             name: "cycle-b",
             type: "registry:ui",
-            registryDependencies: ["Jbmanllr/shadcn-extended/other-ui"],
+            registryDependencies: ["Jbmanllr/systheme/other-ui"],
             files: [
               {
                 path: "registry/shadcn/ui/overlays/cycle-b.tsx",
@@ -1365,9 +1359,7 @@ describe(
           {
             name: "menu-ui",
             type: "registry:ui",
-            registryDependencies: [
-              "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            ],
+            registryDependencies: ["Jbmanllr/systheme/responsive-action-sheet"],
             files: [
               {
                 path: "registry/shadcn/ui/menus/menu-ui.tsx",
@@ -1379,9 +1371,7 @@ describe(
           {
             name: "menu-demo",
             type: "registry:component",
-            registryDependencies: [
-              "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            ],
+            registryDependencies: ["Jbmanllr/systheme/responsive-action-sheet"],
             files: [
               {
                 path: "registry/shadcn/examples/menus/menu-demo.tsx",
@@ -1541,7 +1531,7 @@ describe(
           return (
             <>
               <SelectionCommitFooter className="data-[surface=drawer]:data-[edge=bottom]:pb-[calc(0.625rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]" />
-              <ResponsiveCommandFooter className="data-[surface=sheet]:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
+              <SysthemeCommandFooter className="data-[surface=sheet]:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
             </>
           )
         }
@@ -1630,7 +1620,7 @@ describe(
       for (const realRelPath of [
         "registry/shadcn/ui/foundation/responsive-picker-frame.tsx",
         "registry/shadcn/ui/foundation/selection-commit.tsx",
-        "registry/shadcn/ui/pickers/responsive-command.tsx",
+        "registry/shadcn/ui/pickers/systheme-command.tsx",
       ]) {
         const realSource = fs.readFileSync(
           path.join(ROOT_DIR, realRelPath),

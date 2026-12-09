@@ -19,17 +19,17 @@ import {
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogTitle,
-  ResponsiveDialogTrigger,
-} from "@/components/ui/responsive-dialog"
+  SysthemeDialog,
+  SysthemeDialogContent,
+  SysthemeDialogDescription,
+  SysthemeDialogTitle,
+  SysthemeDialogTrigger,
+} from "@/components/ui/systheme-dialog"
 import {
-  ResponsivePopover,
-  ResponsivePopoverContent,
-  ResponsivePopoverTrigger,
-} from "@/components/ui/responsive-popover"
+  SysthemePopover,
+  SysthemePopoverContent,
+  SysthemePopoverTrigger,
+} from "@/components/ui/systheme-popover"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { createOverlayChangeEventDetails } from "@/lib/responsive-overlay-helpers"
 
@@ -57,21 +57,21 @@ describe("ResponsiveOverlay hardening (#228)", () => {
       const [open, setOpen] = useState(false)
       return (
         <div>
-          <ResponsiveDialogTrigger
+          <SysthemeDialogTrigger
             handle={handle}
             id="trap-trigger-a"
             payload={{ id: "a", label: "Record Alpha" }}
           >
             <span>Open Alpha</span>
-          </ResponsiveDialogTrigger>
-          <ResponsiveDialogTrigger
+          </SysthemeDialogTrigger>
+          <SysthemeDialogTrigger
             handle={handle}
             id="trap-trigger-b"
             data-testid="trap-trigger-b"
             payload={{ id: "b", label: "Record Beta" }}
           >
             <span>Open Beta</span>
-          </ResponsiveDialogTrigger>
+          </SysthemeDialogTrigger>
           <button
             type="button"
             data-testid="stop-prop-outside"
@@ -81,7 +81,7 @@ describe("ResponsiveOverlay hardening (#228)", () => {
           >
             Outside Stop Propagation
           </button>
-          <ResponsiveDialog
+          <SysthemeDialog
             handle={handle}
             open={open}
             onOpenChange={(nextOpen, details) => {
@@ -92,16 +92,16 @@ describe("ResponsiveOverlay hardening (#228)", () => {
             modal="trap-focus"
           >
             {({ payload }) => (
-              <ResponsiveDialogContent>
-                <ResponsiveDialogTitle>
+              <SysthemeDialogContent>
+                <SysthemeDialogTitle>
                   {payload?.label ?? "Empty"}
-                </ResponsiveDialogTitle>
-                <ResponsiveDialogDescription>
+                </SysthemeDialogTitle>
+                <SysthemeDialogDescription>
                   Trap focus multi-trigger test
-                </ResponsiveDialogDescription>
-              </ResponsiveDialogContent>
+                </SysthemeDialogDescription>
+              </SysthemeDialogContent>
             )}
-          </ResponsiveDialog>
+          </SysthemeDialog>
         </div>
       )
     }
@@ -473,17 +473,17 @@ describe("ResponsiveOverlay hardening (#228)", () => {
     }
 
     const view = await render(
-      <ResponsivePopover
+      <SysthemePopover
         handle={handle}
         responsive={{ base: "drawer", md: "popover" }}
       >
         <CountingBody>
-          <ResponsivePopoverTrigger>Inline Anchor</ResponsivePopoverTrigger>
-          <ResponsivePopoverContent>
+          <SysthemePopoverTrigger>Inline Anchor</SysthemePopoverTrigger>
+          <SysthemePopoverContent>
             <p>Anchored Body</p>
-          </ResponsivePopoverContent>
+          </SysthemePopoverContent>
         </CountingBody>
-      </ResponsivePopover>,
+      </SysthemePopover>,
     )
     try {
       // Mounting inline trigger inside closed handle-backed anchored popover must not trigger Commit-2 root re-render

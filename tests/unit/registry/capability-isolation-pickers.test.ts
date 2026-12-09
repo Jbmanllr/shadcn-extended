@@ -12,14 +12,14 @@ describe(
   "capability-isolation transitive dependency rules (pickers & hover-card)",
   { timeout: 15_000 },
   () => {
-    it("enforces strict capability isolation on responsive-date-time-picker (forbidding use-input-capability, responsive-action-sheet, responsive-command, and date-picker-base)", () => {
+    it("enforces strict capability isolation on systheme-date-time-picker (forbidding use-input-capability, responsive-action-sheet, systheme-command, and date-picker-base)", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
-        "responsive-date-time-picker",
+        "systheme-date-time-picker",
       )
 
       const rdtpGraph = resolveTransitiveRegistryGraph(
-        "responsive-date-time-picker",
+        "systheme-date-time-picker",
         itemsByName,
         ROOT_DIR,
       )
@@ -35,17 +35,17 @@ describe(
       ]) {
         expect(
           rdtpGraph.registryDependencies.has(required),
-          `Expected responsive-date-time-picker to include "${required}"`,
+          `Expected systheme-date-time-picker to include "${required}"`,
         ).toBe(true)
       }
       expect(
-        rdtpGraph.transitiveDependencies.has("@shadcn-extended/time@^0.1.0"),
+        rdtpGraph.transitiveDependencies.has("@systheme/time@^0.1.0"),
       ).toBe(true)
 
       for (const forbidden of [
         "use-input-capability",
         "responsive-action-sheet",
-        "responsive-command",
+        "systheme-command",
         "date-picker-base",
       ]) {
         expect(rdtpGraph.registryDependencies.has(forbidden)).toBe(false)
@@ -53,14 +53,14 @@ describe(
 
       const poisonedResponsiveDateTime = [
         {
-          name: "responsive-date-time-picker",
+          name: "systheme-date-time-picker",
           type: "registry:ui",
           dependencies: ["vaul"],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            "Jbmanllr/shadcn-extended/responsive-command",
-            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/systheme/use-input-capability",
+            "Jbmanllr/systheme/responsive-action-sheet",
+            "Jbmanllr/systheme/systheme-command",
+            "Jbmanllr/systheme/date-picker-base",
           ],
           files: [],
         },
@@ -70,26 +70,25 @@ describe(
       for (const forbidden of [
         "use-input-capability",
         "responsive-action-sheet",
-        "responsive-command",
+        "systheme-command",
         "date-picker-base",
         "vaul",
       ]) {
         expect(
           errors.some(
             (e) =>
-              e.includes("responsive-date-time-picker") &&
-              e.includes(forbidden),
+              e.includes("systheme-date-time-picker") && e.includes(forbidden),
           ),
-          `Expected responsive-date-time-picker isolation error for "${forbidden}"`,
+          `Expected systheme-date-time-picker isolation error for "${forbidden}"`,
         ).toBe(true)
       }
     })
 
-    it("enforces authored-dependency capability isolation on responsive-combobox and responsive-hover-card while stopping at external stock host items", () => {
+    it("enforces authored-dependency capability isolation on systheme-combobox and systheme-hover-card while stopping at external stock host items", () => {
       const itemsByName = getAssembledRegistryMap()
 
       const comboboxGraph = resolveTransitiveRegistryGraph(
-        "responsive-combobox",
+        "systheme-combobox",
         itemsByName,
         ROOT_DIR,
       )
@@ -97,7 +96,7 @@ describe(
       for (const forbidden of [
         "combobox",
         "responsive-action-sheet",
-        "responsive-command",
+        "systheme-command",
         "use-async-facet-items",
         "use-virtual-facet-list",
         "dropdown-menu",
@@ -106,7 +105,7 @@ describe(
       }
 
       const hoverCardGraph = resolveTransitiveRegistryGraph(
-        "responsive-hover-card",
+        "systheme-hover-card",
         itemsByName,
         ROOT_DIR,
       )
@@ -118,7 +117,7 @@ describe(
       )
       for (const forbidden of [
         "responsive-action-sheet",
-        "responsive-command",
+        "systheme-command",
         "tooltip",
         "dropdown-menu",
       ]) {
@@ -127,28 +126,28 @@ describe(
 
       const poisonedItems = [
         {
-          name: "responsive-combobox",
+          name: "systheme-combobox",
           type: "registry:ui",
           dependencies: ["cmdk"],
           registryDependencies: [
             "combobox",
             "dropdown-menu",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            "Jbmanllr/shadcn-extended/responsive-command",
-            "Jbmanllr/shadcn-extended/use-async-facet-items",
-            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+            "Jbmanllr/systheme/responsive-action-sheet",
+            "Jbmanllr/systheme/systheme-command",
+            "Jbmanllr/systheme/use-async-facet-items",
+            "Jbmanllr/systheme/use-virtual-facet-list",
           ],
           files: [],
         },
         {
-          name: "responsive-hover-card",
+          name: "systheme-hover-card",
           type: "registry:ui",
           dependencies: ["lucide-react", "vaul"],
           registryDependencies: [
             "tooltip",
             "dropdown-menu",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            "Jbmanllr/shadcn-extended/responsive-command",
+            "Jbmanllr/systheme/responsive-action-sheet",
+            "Jbmanllr/systheme/systheme-command",
           ],
           files: [],
         },
@@ -156,19 +155,19 @@ describe(
 
       const errors = validateCapabilityIsolation(poisonedItems)
       for (const [itemName, forbidden] of [
-        ["responsive-combobox", "combobox"],
-        ["responsive-combobox", "responsive-action-sheet"],
-        ["responsive-combobox", "responsive-command"],
-        ["responsive-combobox", "use-async-facet-items"],
-        ["responsive-combobox", "use-virtual-facet-list"],
-        ["responsive-combobox", "dropdown-menu"],
-        ["responsive-combobox", "cmdk"],
-        ["responsive-hover-card", "responsive-action-sheet"],
-        ["responsive-hover-card", "responsive-command"],
-        ["responsive-hover-card", "tooltip"],
-        ["responsive-hover-card", "dropdown-menu"],
-        ["responsive-hover-card", "lucide-react"],
-        ["responsive-hover-card", "vaul"],
+        ["systheme-combobox", "combobox"],
+        ["systheme-combobox", "responsive-action-sheet"],
+        ["systheme-combobox", "systheme-command"],
+        ["systheme-combobox", "use-async-facet-items"],
+        ["systheme-combobox", "use-virtual-facet-list"],
+        ["systheme-combobox", "dropdown-menu"],
+        ["systheme-combobox", "cmdk"],
+        ["systheme-hover-card", "responsive-action-sheet"],
+        ["systheme-hover-card", "systheme-command"],
+        ["systheme-hover-card", "tooltip"],
+        ["systheme-hover-card", "dropdown-menu"],
+        ["systheme-hover-card", "lucide-react"],
+        ["systheme-hover-card", "vaul"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),

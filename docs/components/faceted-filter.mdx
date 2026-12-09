@@ -4,13 +4,13 @@ description: Standalone, state-agnostic faceted filter (Popover and inline panel
 component: faceted-filter
 playground: /playgrounds/faceted-filter
 related:
-  - responsive-faceted-filter
-  - responsive-filters
-  - responsive-combobox
-  - responsive-popover
+  - systheme-faceted-filter
+  - systheme-filters
+  - systheme-combobox
+  - systheme-popover
 ---
 
-Standalone, 100% state-agnostic non-responsive faceted filter built directly on `@base-ui/react/combobox` (`<Combobox.Root multiple inline open>`) and unmodified host `shadcn/ui` **Base UI** primitives. Provides both `<FacetedFilter>` (wrapping unmodified host `Popover`) and `<FacetedFilterInline>` (always-visible embedded panel with zero overlay wrapper).
+Standalone, 100% state-agnostic static faceted filter built directly on `@base-ui/react/combobox` (`<Combobox.Root multiple inline open>`) and unmodified host `shadcn/ui` **Base UI** primitives. Provides both `<FacetedFilter>` (wrapping unmodified host `Popover`) and `<FacetedFilterInline>` (always-visible embedded panel with zero overlay wrapper).
 
 <ComponentPreview name="faceted-filter-demo" />
 
@@ -22,12 +22,12 @@ Standalone, 100% state-agnostic non-responsive faceted filter built directly on 
 
 - You want a lightweight `Popover` filter (`<FacetedFilter>`) or always-visible embedded sidebar filter (`<FacetedFilterInline>`) with immediate updates.
 - You need zero responsive **Drawer**, **Sheet**, or **Selection Commit** bundle footprint while keeping full `O(1)` `createFacetItems()` badges, split-button quick clear, selection bounds, async search, pagination, or 50,000+ item virtualization.
-- You want seamless root-only upgradeability to `<ResponsiveFacetedFilter>` later, since both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
+- You want seamless root-only upgradeability to `<SysthemeFacetedFilter>` later, since both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
 
 ### Avoid when
 
-- **The filter must adapt into a Drawer or Sheet by Breakpoint or stage edits in a Staged Draft**: use [ResponsiveFacetedFilter](/docs/components/responsive-faceted-filter) instead.
-- **You need a unified multi-facet hub with nested Drawers or Sheet drill-down**: use [ResponsiveFilters](/docs/components/responsive-filters) instead.
+- **The filter must adapt into a Drawer or Sheet by Breakpoint or stage edits in a Staged Draft**: use [SysthemeFacetedFilter](/docs/components/systheme-faceted-filter) instead.
+- **You need a unified multi-facet hub with nested Drawers or Sheet drill-down**: use [SysthemeFilters](/docs/components/systheme-filters) instead.
 
 ## Installation
 
@@ -35,13 +35,12 @@ Standalone, 100% state-agnostic non-responsive faceted filter built directly on 
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - **Unmodified host primitives**: Official host primitive files (`alert`, `badge`, `button`, `input-group`, `label`, `popover`, `separator`, `spinner`) are resolved from your project's configured `base-*` style and never overwritten.
-- **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, `ResponsivePopover`, `SelectionCommit`, `ResponsiveFilters`, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
+- **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, `SysthemePopover`, `SelectionCommit`, `SysthemeFilters`, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
 - **Optional zero-dependency hooks** (install only when needed):
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-async-facet-items
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-virtual-facet-list
-```
+<InstallTabs name="use-async-facet-items" />
+
+<InstallTabs name="use-virtual-facet-list" />
 
 ## Usage
 
@@ -558,7 +557,7 @@ export function AsyncProductsFilter() {
 
 ### `@tanstack/react-query` `useInfiniteQuery` Integration (`load-more` & `infinite`)
 
-Because `FacetedFilter` is 100% state-agnostic, its pagination props wire 1-to-1 with TanStack Query's `useInfiniteQuery` and `mergeFacetPages` without installing any library inside `shadcn-extended`:
+Because `FacetedFilter` is 100% state-agnostic, its pagination props wire 1-to-1 with TanStack Query's `useInfiniteQuery` and `mergeFacetPages` without installing any library inside `shadcn-systheme`:
 
 ```tsx
 "use client"
@@ -908,9 +907,9 @@ export function TanStackVirtualBody() {
 - **Fixed Native Surface**: `<FacetedFilter>` renders inside unmodified host `Popover`, and `<FacetedFilterInline>` mounts directly in normal document flow with zero overlay wrapper.
 - **Immediate Selection Commit**: Every click/toggle updates `value` and fires `onValueChange` immediately without a **Staged Draft** buffer (except during transient exact-count `minSelection === maxSelection` replacements, where closing early reverts to the last valid selection).
 - **Out-of-window label persistence**: `selectedOptions`, `resolveOption`, and `formatSelectedLabel` form a 5-step `O(1)` lookup chain (`collection` → `selectedOptions` → internal cache → `resolveOption` → `formatSelectedLabel`) so selected badges stay human-readable across remote search queries and paginated pages.
-- **Choosing between `FacetedFilter` and `ResponsiveFacetedFilter`**:
+- **Choosing between `FacetedFilter` and `SysthemeFacetedFilter`**:
   - Choose **`FacetedFilter` / `FacetedFilterInline`** for a lightweight Popover or embedded sidebar filter with immediate updates and zero **Drawer**/**Sheet**/**Selection Commit** footprint.
-  - Choose [ResponsiveFacetedFilter](/docs/components/responsive-faceted-filter) when the filter should adapt across **Popover**, **Drawer**, and **Sheet** by **Breakpoint**, buffer edits in a **Staged Draft**, or participate automatically in a `ResponsiveFilters` multi-facet hub. Both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
+  - Choose [SysthemeFacetedFilter](/docs/components/systheme-faceted-filter) when the filter should adapt across **Popover**, **Drawer**, and **Sheet** by **Breakpoint**, buffer edits in a **Staged Draft**, or participate automatically in a `SysthemeFilters` multi-facet hub. Both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
 
 ## API Reference
 

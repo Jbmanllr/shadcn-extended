@@ -1,31 +1,31 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { ResponsiveDatePickerDemo } from "../../../registry/shadcn/examples/pickers/responsive-date-picker-demo"
-import { ResponsiveDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/responsive-date-range-picker-demo"
+import { SysthemeDatePickerDemo } from "../../../registry/shadcn/examples/pickers/systheme-date-picker-demo"
+import { SysthemeDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/systheme-date-range-picker-demo"
 import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
-import { ResponsiveDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/responsive-date-time-picker-demo"
-import { ResponsiveTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/responsive-time-picker-demo"
-import { ResponsiveTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo"
+import { SysthemeDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/systheme-date-time-picker-demo"
+import { SysthemeTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/systheme-time-picker-demo"
+import { SysthemeTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo"
 import { TimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-picker-demo"
 import { TimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-range-picker-demo"
 
 const TEMPORAL_DEMO_COMPONENTS = [
-  ["ResponsiveDatePickerDemo", ResponsiveDatePickerDemo],
-  ["ResponsiveDateRangePickerDemo", ResponsiveDateRangePickerDemo],
+  ["SysthemeDatePickerDemo", SysthemeDatePickerDemo],
+  ["SysthemeDateRangePickerDemo", SysthemeDateRangePickerDemo],
   ["TimePickerDemo", TimePickerDemo],
-  ["ResponsiveTimePickerDemo", ResponsiveTimePickerDemo],
+  ["SysthemeTimePickerDemo", SysthemeTimePickerDemo],
   ["TimeRangePickerDemo", TimeRangePickerDemo],
-  ["ResponsiveTimeRangePickerDemo", ResponsiveTimeRangePickerDemo],
+  ["SysthemeTimeRangePickerDemo", SysthemeTimeRangePickerDemo],
   ["DateTimePickerDemo", DateTimePickerDemo],
-  ["ResponsiveDateTimePickerDemo", ResponsiveDateTimePickerDemo],
+  ["SysthemeDateTimePickerDemo", SysthemeDateTimePickerDemo],
 ] as const
 
 describe("Temporal showcase demos (SSR behavioral invariants)", () => {
-  it("adds aria-hidden='true' to decorative CalendarIcons in ResponsiveDatePickerDemo and ResponsiveDateRangePickerDemo", () => {
+  it("adds aria-hidden='true' to decorative CalendarIcons in SysthemeDatePickerDemo and SysthemeDateRangePickerDemo", () => {
     for (const Demo of [
-      ResponsiveDatePickerDemo,
-      ResponsiveDateRangePickerDemo,
+      SysthemeDatePickerDemo,
+      SysthemeDateRangePickerDemo,
     ] as const) {
       const html = renderToString(<Demo />)
       const iconTag = html.match(/<svg[^>]*data-icon="inline-start"[^>]*>/)?.[0]
@@ -87,8 +87,8 @@ describe("Temporal showcase demos (SSR behavioral invariants)", () => {
     expect(html).toContain('value="2026-06-18T14:00:00-04:00"')
   })
 
-  it("renders staged dismiss-policy pickers in ResponsiveTimePickerDemo and dual form proxies plus bounded inline slots in TimeRangePickerDemo", () => {
-    const rtpHtml = renderToString(<ResponsiveTimePickerDemo />).replaceAll(
+  it("renders staged dismiss-policy pickers in SysthemeTimePickerDemo and dual form proxies plus bounded inline slots in TimeRangePickerDemo", () => {
+    const rtpHtml = renderToString(<SysthemeTimePickerDemo />).replaceAll(
       "<!-- -->",
       "",
     )
