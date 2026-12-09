@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterApply,
@@ -173,6 +174,7 @@ export function SysthemeFacetedFilterDemo() {
         actionsRef={statusActionsRef}
         onValueChange={setStatuses}
         responsive={THREE_WAY_RESPONSIVE}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterTriggerGroup>
           <SysthemeFacetedFilterTrigger />
@@ -219,6 +221,7 @@ export function SysthemeFacetedFilterDemo() {
         value={priority}
         onValueChange={setPriority}
         responsive={THREE_WAY_RESPONSIVE}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterTrigger render={CUSTOM_PRIORITY_TRIGGER}>
           <SignalHighIcon aria-hidden="true" data-icon="inline-start" />
@@ -254,6 +257,7 @@ export function SysthemeFacetedFilterDemo() {
         onValueChange={setServices}
         virtualized
         responsive={THREE_WAY_RESPONSIVE}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterTriggerGroup>
           <SysthemeFacetedFilterTrigger maxBadges={1} />
@@ -281,6 +285,7 @@ export function SysthemeFacetedFilterDemo() {
         defaultValue={["us-east"]}
         disabled
         responsive={THREE_WAY_RESPONSIVE}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterTriggerGroup>
           <SysthemeFacetedFilterTrigger />

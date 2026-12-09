@@ -11,6 +11,8 @@ import {
   FacetedFilterList,
   FacetedFilterSelectAll,
 } from "@/components/ui/faceted-filter"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterApply,
@@ -89,6 +91,7 @@ describe("SysthemeFacetedFilter hardening (#210)", () => {
         <main className="p-4">
           <SysthemeFilters
             responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            sheetSurface={sheetFiltersSurface}
             commitMode="immediate"
             defaultValue={{
               status: [] as string[],
@@ -349,6 +352,7 @@ describe("SysthemeFacetedFilter hardening (#210)", () => {
               items={STATUS_ITEMS}
               defaultOpen
               responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeFacetedFilterTrigger />
               <SysthemeFacetedFilterContent
@@ -410,6 +414,7 @@ describe("SysthemeFacetedFilter hardening (#210)", () => {
             items={STATUS_ITEMS}
             defaultOpen
             responsive={{ base: "sheet" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeFacetedFilterTrigger />
             <SysthemeFacetedFilterContent showCloseButton={false}>
@@ -479,6 +484,7 @@ describe("SysthemeFacetedFilter hardening (#210)", () => {
               items={STATUS_ITEMS}
               defaultOpen
               responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeFacetedFilterTrigger />
               <SysthemeFacetedFilterContent>
@@ -858,6 +864,7 @@ describe("SysthemeFacetedFilter hardening (#210)", () => {
             actionsRef={actionsRef}
             onOpenChange={onOpenChange}
             responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeFacetedFilterTrigger data-testid={`dis-trig-${surface}`} />
             <SysthemeFacetedFilterContent>
@@ -909,6 +916,7 @@ describe("SysthemeFacetedFilter hardening (#210)", () => {
           <SysthemeFilters
             defaultOpen={surface !== "bar"}
             responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            sheetSurface={sheetFiltersSurface}
             defaultValue={{ status: ["todo"] as string[] }}
           >
             <SysthemeFiltersTrigger />
@@ -1063,6 +1071,7 @@ describe("SysthemeFacetedFilter hardening (#210)", () => {
           <SysthemeFilters
             defaultOpen
             responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            sheetSurface={sheetFiltersSurface}
             defaultValue={{
               status: ["backlog"] as string[],
               priority: "low" as string | null,

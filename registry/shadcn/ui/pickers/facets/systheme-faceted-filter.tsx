@@ -11,7 +11,6 @@ import {
   type CSSProperties,
   type HTMLAttributes,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from "react"
 import { cn } from "cn"
@@ -134,10 +133,16 @@ import {
   type PickerSurfaceKind,
 } from "@/components/ui/responsive-picker-frame"
 import {
-  createOverlayChangeEventDetails,
   resolveOverlayShowCloseButton,
-} from "@/components/ui/responsive-overlay"
+  resolveSheetSurfaceFallback,
+  type OverlaySheetSurfaceAdapter,
+  type OverlaySurfaceChangeEventDetails,
+  type ResponsiveOverlayInputWithSheet,
+  type ResponsiveOverlayInputWithoutSheet,
+  type SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   SysthemePopover,
   SysthemePopoverClose,
@@ -146,6 +151,7 @@ import {
   SysthemePopoverHeader,
   SysthemePopoverTitle,
   SysthemePopoverTrigger,
+  useSysthemePopoverSurface,
   type SysthemePopoverActions,
   type SysthemePopoverChangeEventDetails,
   type SysthemePopoverContentProps,
@@ -195,7 +201,6 @@ import {
   useResponsiveFiltersSelector,
   type ExtractedFilterSliceConstraint,
   type HubFacetShellComponent,
-  type HubFacetShellProps,
   type HubInitialFocus,
   type ResponsiveFiltersState,
   type ResponsiveFiltersSurface,
@@ -254,10 +259,34 @@ function isImeDismissEvent(event: unknown): boolean {
   )
 }
 
+function createFacetedFilterOpenDetails(): SysthemePopoverChangeEventDetails {
+  let canceled = false
+  let propagationAllowed = false
+  const details: OverlaySurfaceChangeEventDetails = {
+    reason: "none",
+    event: new Event("close"),
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    preventUnmountOnClose() {},
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+  return details as unknown as SysthemePopoverChangeEventDetails
+}
+
 type FacetValue = readonly string[] | string | null
 
-const LOCKED_POPOVER_RESPONSIVE: ResponsiveOverlayInput<"popover"> =
-  Object.freeze({ base: "popover" })
+const LOCKED_POPOVER_RESPONSIVE = Object.freeze({
+  base: "popover",
+}) satisfies ResponsiveOverlayInputWithoutSheet<"popover">
 
 const LOCKED_POPOVER_SURFACE = Object.freeze({ surface: "popover" as const })
 
@@ -452,13 +481,9 @@ const SysthemeFacetedFilterContentMetaContext =
 
 export interface SysthemeFacetedFilterBaseProps<
   TItem extends FacetOption<string> = FacetOption<string>,
-  TBreakpoint extends string = Breakpoint,
 > extends FacetedFilterSharedProps<TItem> {
   /** Filter slice key when nested inside `<SysthemeFilters>`. */
   readonly name?: string | undefined
-  /** Responsive Breakpoint -> Surface map (`"popover" | "drawer" | "sheet"`). Ignored when nested inside `<SysthemeFilters>` (locked to `"popover"` on `"bar"` and delegated to `HubFacetShell` on Drawer/Sheet). */
-  readonly responsive?:
-    ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
   /** Selection Commit policy (`"immediate" | "staged"` or per-Surface map). Defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }`. */
   readonly commitMode?: SelectionCommitInput | undefined
   /** Staged dismissal policy (`"discard" | "commit" | "prevent"`). Defaults to `"discard"`. */
@@ -473,12 +498,22 @@ export interface SysthemeFacetedFilterBaseProps<
     RefObject<SysthemeFacetedFilterActions | null> | undefined
   readonly modal?: SysthemePopoverProps["modal"]
   readonly drawerProps?: SysthemePopoverDrawerProps | undefined
-  readonly sheetProps?: SysthemePopoverSheetProps | undefined
   /** Resets search query on close (default `true`; deferred to `onOpenChangeComplete(false)` on Drawer/Sheet). */
   readonly resetInputOnClose?: boolean | undefined
   readonly onDirtyDismissAttempt?:
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
 }
+
+type SysthemeFacetedFilterOverlayProps<
+  TItem extends FacetOption<string> = FacetOption<string>,
+  TBreakpoint extends string = Breakpoint,
+> = SysthemeFacetedFilterBaseProps<TItem> &
+  SheetSurfaceOptInProps<
+    "popover",
+    OverlaySheetSurfaceAdapter,
+    SysthemePopoverSheetProps,
+    TBreakpoint
+  >
 
 interface SysthemeFacetedFilterMultipleExtra {
   readonly onCancel?:
@@ -505,7 +540,7 @@ export type SysthemeFacetedFilterMultipleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
   TBreakpoint extends string = Breakpoint,
 > = FacetedFilterMultipleModeProps<
-  SysthemeFacetedFilterBaseProps<TItem, TBreakpoint>,
+  SysthemeFacetedFilterOverlayProps<TItem, TBreakpoint>,
   SysthemeFacetedFilterMultipleExtra
 >
 
@@ -516,7 +551,7 @@ export type SysthemeFacetedFilterSingleProps<
   TItem extends FacetOption<string> = FacetOption<string>,
   TBreakpoint extends string = Breakpoint,
 > = FacetedFilterSingleModeProps<
-  SysthemeFacetedFilterBaseProps<TItem, TBreakpoint>,
+  SysthemeFacetedFilterOverlayProps<TItem, TBreakpoint>,
   SysthemeFacetedFilterSingleExtra
 >
 
@@ -524,7 +559,7 @@ export type SysthemeFacetedFilterProps<
   TItem extends FacetOption<string> = FacetOption<string>,
   TBreakpoint extends string = Breakpoint,
 > = FacetedFilterModeProps<
-  SysthemeFacetedFilterBaseProps<TItem, TBreakpoint>,
+  SysthemeFacetedFilterOverlayProps<TItem, TBreakpoint>,
   SysthemeFacetedFilterSingleExtra,
   SysthemeFacetedFilterMultipleExtra
 >
@@ -532,8 +567,16 @@ export type SysthemeFacetedFilterProps<
 type SysthemeFacetedFilterShellMode<TBreakpoint extends string = Breakpoint> =
   | {
       readonly kind: "standalone"
+      readonly sheetSurface: undefined
       readonly responsive:
-        ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
+        ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint> | undefined
+    }
+  | {
+      readonly kind: "standalone"
+      readonly sheetSurface: OverlaySheetSurfaceAdapter
+      readonly responsive:
+        ResponsiveOverlayInputWithSheet<"popover", TBreakpoint> | undefined
+      readonly sheetProps: SysthemePopoverSheetProps | undefined
     }
   | { readonly kind: "standalone-locked" }
   | { readonly kind: "hub-bar" }
@@ -600,6 +643,7 @@ function SysthemeFacetedFilterCoreBridge<
 }: SysthemeFacetedFilterCoreBridgeProps<TItem, TBreakpoint>) {
   const {
     responsive: _responsive,
+    sheetSurface: _sheetSurface,
     commitMode: _commitMode,
     dismissPolicy: _dismissPolicy,
     open: _open,
@@ -609,7 +653,7 @@ function SysthemeFacetedFilterCoreBridge<
     actionsRef,
     modal,
     drawerProps,
-    sheetProps,
+    sheetProps: _sheetProps,
     onDirtyDismissAttempt: _onDirtyDismissAttempt,
     selectionMode: _selectionMode,
     value,
@@ -744,9 +788,7 @@ function SysthemeFacetedFilterCoreBridge<
           requestOpenHubRef.current?.()
           return
         }
-        const details = createOverlayChangeEventDetails({
-          reason: "none",
-        }) as unknown as SysthemePopoverChangeEventDetails
+        const details = createFacetedFilterOpenDetails()
         handleBridgePopoverOpenChangeRef.current(true, details)
       },
       close() {
@@ -831,7 +873,6 @@ function SysthemeFacetedFilterCoreBridge<
     actionsRef: internalPopoverActionsRef,
     modal,
     drawerProps,
-    sheetProps,
   } as const
 
   let contentTree: ReactNode
@@ -851,14 +892,24 @@ function SysthemeFacetedFilterCoreBridge<
       )
       break
     case "standalone":
-      contentTree = (
-        <SysthemePopover<unknown, TBreakpoint>
-          responsive={shellMode.responsive}
-          {...sharedPopoverProps}
-        >
-          {children}
-        </SysthemePopover>
-      )
+      contentTree =
+        shellMode.sheetSurface !== undefined ? (
+          <SysthemePopover<unknown, TBreakpoint>
+            responsive={shellMode.responsive}
+            sheetSurface={shellMode.sheetSurface}
+            sheetProps={shellMode.sheetProps}
+            {...sharedPopoverProps}
+          >
+            {children}
+          </SysthemePopover>
+        ) : (
+          <SysthemePopover<unknown, TBreakpoint>
+            responsive={shellMode.responsive}
+            {...sharedPopoverProps}
+          >
+            {children}
+          </SysthemePopover>
+        )
       break
     default: {
       const _exhaustive: never = shellMode
@@ -1305,6 +1356,7 @@ function StandaloneResponsiveFacetedFilter<
     warnMissingName: isMissingHubName,
   })
 
+  const defaultEdge = useResponsiveDefaultEdge()
   const effectiveResponsive:
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined =
     isMissingHubName ? undefined : responsive
@@ -1312,9 +1364,17 @@ function StandaloneResponsiveFacetedFilter<
     "popover" | "drawer" | "sheet",
     TBreakpoint
   >(effectiveResponsive, "popover")
+  const { resolved: fallbackResolved } = useMemo(
+    () =>
+      resolveSheetSurfaceFallback(rawResolvedSurface, {
+        allowSheet: props.sheetSurface !== undefined,
+        defaultDrawerEdge: defaultEdge.drawer,
+      }),
+    [defaultEdge.drawer, props.sheetSurface, rawResolvedSurface],
+  )
   const resolvedSurface = isMissingHubName
     ? LOCKED_POPOVER_SURFACE
-    : rawResolvedSurface
+    : fallbackResolved
   const edge: EdgeDirection | undefined =
     "edge" in resolvedSurface ? resolvedSurface.edge : undefined
 
@@ -1449,7 +1509,18 @@ function StandaloneResponsiveFacetedFilter<
   const shellMode: SysthemeFacetedFilterShellMode<TBreakpoint> =
     isMissingHubName
       ? { kind: "standalone-locked" }
-      : { kind: "standalone", responsive: effectiveResponsive }
+      : props.sheetSurface !== undefined
+        ? {
+            kind: "standalone",
+            sheetSurface: props.sheetSurface,
+            responsive: props.responsive,
+            sheetProps: props.sheetProps,
+          }
+        : {
+            kind: "standalone",
+            sheetSurface: undefined,
+            responsive: props.responsive,
+          }
 
   return (
     <SysthemeFacetedFilterCoreBridge<TItem, TBreakpoint>
@@ -1568,37 +1639,46 @@ export interface SysthemeFacetedFilterContentProps extends Omit<
 
 function HubAdaptedFacetedFilterContent({
   HubFacetShell,
-  initialFocus,
-  contentRef,
-  contentClassName,
-  contentInnerClassName,
-  contentAriaLabel,
-  contentAriaLabelledBy,
-  contentRender,
   contentProps,
-  children,
 }: {
   readonly HubFacetShell: HubFacetShellComponent
-  readonly initialFocus?: HubInitialFocus | undefined
-  readonly contentRef?: Ref<HTMLDivElement> | undefined
-  readonly contentClassName?: string | undefined
-  readonly contentInnerClassName?: string | undefined
-  readonly contentAriaLabel?: string | undefined
-  readonly contentAriaLabelledBy?: string | undefined
-  readonly contentRender?: HubFacetShellProps["contentRender"]
-  readonly contentProps?:
-    | Omit<
-        HTMLAttributes<HTMLDivElement>,
-        "children" | "className" | "aria-label" | "aria-labelledby"
-      >
-    | undefined
-  readonly children: ReactNode
+  readonly contentProps: SysthemeFacetedFilterContentProps
 }) {
+  const {
+    align: _align,
+    alignOffset: _alignOffset,
+    side: _side,
+    sideOffset: _sideOffset,
+    showCloseButton: _showCloseButton,
+    closeIcon: _closeIcon,
+    initialFocus,
+    finalFocus: _finalFocus,
+    className,
+    innerClassName,
+    style,
+    render,
+    ref,
+    children,
+    "aria-label": ariaLabelProp,
+    "aria-labelledby": ariaLabelledByProp,
+    ...restProps
+  } = contentProps
   const state = useFacetedFilterState()
   const selection = useFacetedFilterSelection()
   const actions = useFacetedFilterActions()
   const meta = useFacetedFilterMeta()
   const shell = useSysthemeFacetedFilterShell()
+
+  const resolvedStyle: CSSProperties | undefined =
+    typeof style === "function"
+      ? style({ open: state.open, transitionStatus: undefined })
+      : style
+  const forwardedContentProps: Omit<
+    HTMLAttributes<HTMLDivElement>,
+    "children" | "className" | "aria-label" | "aria-labelledby"
+  > = resolvedStyle !== undefined
+    ? { ...(restProps as HTMLAttributes<HTMLDivElement>), style: resolvedStyle }
+    : (restProps as HTMLAttributes<HTMLDivElement>)
 
   const activeCount = selection.draftValues.length
   const summary =
@@ -1619,14 +1699,14 @@ function HubAdaptedFacetedFilterContent({
       canClear={selection.canClear && !state.disabled}
       onClear={actions.clear}
       initialFocusTargetRef={meta.getInitialFocusTarget}
-      initialFocus={initialFocus}
-      contentRef={contentRef}
-      contentClassName={contentClassName}
-      contentInnerClassName={contentInnerClassName}
-      contentAriaLabel={contentAriaLabel}
-      contentAriaLabelledBy={contentAriaLabelledBy}
-      contentRender={contentRender}
-      contentProps={contentProps}
+      initialFocus={initialFocus as HubInitialFocus | undefined}
+      contentRef={ref}
+      contentClassName={className}
+      contentInnerClassName={innerClassName}
+      contentAriaLabel={ariaLabelProp}
+      contentAriaLabelledBy={ariaLabelledByProp}
+      contentRender={render}
+      contentProps={forwardedContentProps}
     >
       <ResponsivePickerFrame
         surface={state.pickerSurface}
@@ -1639,7 +1719,7 @@ function HubAdaptedFacetedFilterContent({
   )
 }
 
-export function SysthemeFacetedFilterContent({
+function StandaloneFacetedFilterContent({
   align = "start",
   alignOffset,
   side = "bottom",
@@ -1661,7 +1741,7 @@ export function SysthemeFacetedFilterContent({
   const state = useFacetedFilterState()
   const hasTitle = useFacetedFilterHasTitle()
   const meta = useFacetedFilterMeta()
-  const shell = useSysthemeFacetedFilterShell()
+  const popoverSurface = useSysthemePopoverSurface()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
   const initialFocus = useTouchSafeInitialFocus(
@@ -1669,47 +1749,18 @@ export function SysthemeFacetedFilterContent({
     popupRef,
   )
 
+  const activeSurface = popoverSurface.surface
+  const activePickerSurface: PickerSurfaceKind =
+    normalizeSurfaceKind(activeSurface)
   const resolvedShowCloseButton =
-    state.surface === "drawer" || state.surface === "sheet"
-      ? resolveOverlayShowCloseButton(showCloseButton, state.surface)
+    activeSurface === "drawer" || activeSurface === "sheet"
+      ? resolveOverlayShowCloseButton(showCloseButton, activeSurface)
       : false
 
   const contentMeta = useMemo<SysthemeFacetedFilterContentMetaValue>(
     () => ({ showCloseButton: resolvedShowCloseButton }),
     [resolvedShowCloseButton],
   )
-
-  if (state.isHubAdapted && shell.HubFacetShell !== null) {
-    const resolvedStyle: CSSProperties | undefined =
-      typeof style === "function"
-        ? style({ open: state.open, transitionStatus: undefined })
-        : style
-    const forwardedContentProps: Omit<
-      HTMLAttributes<HTMLDivElement>,
-      "children" | "className" | "aria-label" | "aria-labelledby"
-    > = resolvedStyle !== undefined
-      ? {
-          ...(props as HTMLAttributes<HTMLDivElement>),
-          style: resolvedStyle,
-        }
-      : (props as HTMLAttributes<HTMLDivElement>)
-
-    return (
-      <HubAdaptedFacetedFilterContent
-        HubFacetShell={shell.HubFacetShell}
-        initialFocus={initialFocusProp as HubInitialFocus | undefined}
-        contentRef={ref}
-        contentClassName={className}
-        contentInnerClassName={innerClassName}
-        contentAriaLabel={ariaLabelProp}
-        contentAriaLabelledBy={ariaLabelledByProp}
-        contentRender={render}
-        contentProps={forwardedContentProps}
-      >
-        {children}
-      </HubAdaptedFacetedFilterContent>
-    )
-  }
 
   const contentAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
@@ -1743,11 +1794,11 @@ export function SysthemeFacetedFilterContent({
     >
       <SysthemeFacetedFilterContentMetaContext value={contentMeta}>
         <ResponsivePickerFrame
-          surface={state.pickerSurface}
-          edge={shell.edge}
+          surface={activePickerSurface}
+          edge={popoverSurface.edge}
           data-slot="systheme-faceted-filter-frame"
           className={
-            state.pickerSurface === "native"
+            activePickerSurface === "native"
               ? "max-h-[min(20rem,var(--available-height))]"
               : undefined
           }
@@ -1757,6 +1808,24 @@ export function SysthemeFacetedFilterContent({
       </SysthemeFacetedFilterContentMetaContext>
     </SysthemePopoverContent>
   )
+}
+
+export function SysthemeFacetedFilterContent(
+  props: SysthemeFacetedFilterContentProps,
+) {
+  const state = useFacetedFilterState()
+  const shell = useSysthemeFacetedFilterShell()
+
+  if (state.isHubAdapted && shell.HubFacetShell !== null) {
+    return (
+      <HubAdaptedFacetedFilterContent
+        HubFacetShell={shell.HubFacetShell}
+        contentProps={props}
+      />
+    )
+  }
+
+  return <StandaloneFacetedFilterContent {...props} />
 }
 
 export type SysthemeFacetedFilterHeaderProps = FacetedFilterHeaderProps

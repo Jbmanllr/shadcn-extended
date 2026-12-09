@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
@@ -12,6 +14,7 @@ import {
   FacetedFilterTrigger,
   FacetedFilterViewport,
 } from "@/components/ui/faceted-filter"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterContent,
@@ -32,8 +35,9 @@ import {
 } from "@/components/ui/systheme-faceted-filter"
 import {
   resolveOverlayShowCloseButton,
-  type ResponsiveShowCloseButton,
-} from "@/components/ui/responsive-overlay"
+  type OverlaySheetSurfaceAdapter,
+  type OverlayShowCloseButton,
+} from "@/lib/overlay-surface-contract"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   ResponsiveFiltersProvider,
@@ -449,6 +453,7 @@ describe("SysthemeFacetedFilter SSR", () => {
         title="Status"
         items={STATUS_ITEMS}
         responsive={{ base: "drawer", tablet: "sheet", desktop: "popover" }}
+        sheetSurface={sheetSurface}
         onCancel={(draft) => {
           expectTypeOf(draft).toEqualTypeOf<string[]>()
         }}
@@ -485,14 +490,12 @@ describe("SysthemeFacetedFilter SSR", () => {
     expect(html).toContain("Priority")
   })
 
-  it("resolves harmonized ResponsiveShowCloseButton defaults across Drawer and Sheet (#210)", () => {
+  it("resolves harmonized OverlayShowCloseButton defaults across Drawer and Sheet (#210)", () => {
     expectTypeOf<
       SysthemeFacetedFilterContentProps["showCloseButton"]
-    >().toEqualTypeOf<
-      ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
-    >()
+    >().toEqualTypeOf<OverlayShowCloseButton<"drawer" | "sheet"> | undefined>()
 
-    const optInDrawer: ResponsiveShowCloseButton<"drawer" | "sheet"> = {
+    const optInDrawer: OverlayShowCloseButton<"drawer" | "sheet"> = {
       drawer: true,
     }
     expect(resolveOverlayShowCloseButton(undefined, "sheet")).toBe(true)
@@ -588,6 +591,7 @@ describe("SysthemeFacetedFilter SSR", () => {
         items={createFacetItems([{ value: "todo", label: "Todo" }])}
         defaultValue={["todo"]}
         responsive={{ base: "sheet" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterFooter />
       </SysthemeFacetedFilter>,
@@ -603,6 +607,7 @@ describe("SysthemeFacetedFilter SSR", () => {
         defaultValue={["todo"]}
         resetValue={["done"]}
         responsive={{ base: "sheet" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterFooter />
       </SysthemeFacetedFilter>,
@@ -660,5 +665,72 @@ describe("SysthemeFacetedFilter SSR", () => {
     expect(capturedShellProps[0]?.contentProps).toMatchObject({
       "data-custom-hub": "yes",
     })
+  })
+
+  it("narrows sheetSurface at compile time, falls back to Drawer at runtime without sheetSurface, and isolates default manifest from Sheet and responsive-overlay (#358)", () => {
+    expectTypeOf(sheetSurface).toExtend<OverlaySheetSurfaceAdapter>()
+
+    const validDefaultProps: SysthemeFacetedFilterProps = {
+      items: STATUS_ITEMS,
+      responsive: { base: "drawer", lg: "popover" },
+    }
+    const validOptInSheetProps: SysthemeFacetedFilterProps = {
+      items: STATUS_ITEMS,
+      sheetSurface,
+      responsive: { base: "drawer", sm: "sheet", lg: "popover" },
+      sheetProps: { disablePointerDismissal: true },
+    }
+    // @ts-expect-error `"sheet"` requires opt-in `sheetSurface={sheetSurface}`
+    const invalidSheetWithoutAdapter: SysthemeFacetedFilterProps = {
+      items: STATUS_ITEMS,
+      responsive: { base: "sheet" },
+    }
+    // @ts-expect-error `sheetProps` requires opt-in `sheetSurface={sheetSurface}`
+    const invalidSheetPropsWithoutAdapter: SysthemeFacetedFilterProps = {
+      items: STATUS_ITEMS,
+      sheetProps: { disablePointerDismissal: true },
+    }
+    expect([
+      validDefaultProps,
+      validOptInSheetProps,
+      invalidSheetWithoutAdapter,
+      invalidSheetPropsWithoutAdapter,
+    ]).toHaveLength(4)
+
+    // Runtime fallback guard: global ResponsiveProvider resolving `"sheet"` without
+    // `sheetSurface` downgrades cleanly to the Default Fallback Surface ("drawer").
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider defaultResponsive={{ base: "sheet" }}>
+        <SysthemeFacetedFilter title="Status" items={STATUS_ITEMS}>
+          <SysthemeFacetedFilterTrigger />
+          <SysthemeFacetedFilterContent>
+            <SysthemeFacetedFilterList>
+              {(item) => (
+                <SysthemeFacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </SysthemeFacetedFilterItem>
+              )}
+            </SysthemeFacetedFilterList>
+          </SysthemeFacetedFilterContent>
+        </SysthemeFacetedFilter>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-surface="sheet"')
+
+    // Default systheme-faceted-filter manifest carries zero Sheet or monolithic responsive-overlay deps.
+    const manifestPath = path.resolve(
+      process.cwd(),
+      "registry/shadcn/ui/pickers/facets/systheme-faceted-filter.manifest.json",
+    )
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+      readonly registryDependencies: readonly string[]
+    }
+    const deps = new Set(manifest.registryDependencies)
+    expect(deps.has("sheet")).toBe(false)
+    expect(deps.has("Jbmanllr/systheme/sheet-surface")).toBe(false)
+    expect(deps.has("Jbmanllr/systheme/responsive-overlay")).toBe(false)
+    expect(deps.has("Jbmanllr/systheme/overlay-surface-contract")).toBe(true)
+    expect(deps.has("Jbmanllr/systheme/systheme-popover")).toBe(true)
   })
 })

@@ -25,6 +25,7 @@ import {
   FacetedFilterTriggerGroup,
   FacetedFilterViewport,
 } from "@/components/ui/faceted-filter"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterApply,
@@ -130,6 +131,7 @@ function StandaloneFacetHarness({
           onValueChange?.(next)
         }}
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         dismissPolicy={dismissPolicy}
         onCancel={(draft) => onCancel?.(draft)}
         onDirtyDismissAttempt={() => onDirtyDismissAttempt?.()}
@@ -867,6 +869,7 @@ describe("SysthemeFacetedFilterDemo hydration and interactive smoke", () => {
             title="Status"
             items={STATUS_ITEMS}
             responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeFacetedFilterTrigger data-testid="titled-trigger" />
             <SysthemeFacetedFilterContent>
@@ -941,6 +944,7 @@ describe("SysthemeFacetedFilterDemo hydration and interactive smoke", () => {
           md: "sheet-bottom",
           lg: "popover",
         }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterTrigger />
         <SysthemeFacetedFilterContent>
@@ -1540,6 +1544,7 @@ describe("SysthemeFacetedFilter interop & bounds", () => {
             value={value}
             onValueChange={setValue}
             responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeFacetedFilterTriggerGroup>
               <SysthemeFacetedFilterTrigger
