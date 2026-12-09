@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -28,16 +29,25 @@ import {
 import {
   EMPTY_DATETIME_DRAFT,
   areDateTimeDraftsEqual,
+  areMatchersStructurallyEqual,
   buildDefaultDateTimeFormatOptions,
   createDateTimeDraftFromDate,
+  createEmittedDate,
   isDateTimeDraftEmpty,
+  reprojectResolvedDateTimeDraft,
   resolveDateTimePickerLabels,
+  toDateTimeWallYearMonth,
   toPublicSelectionDraft,
   type DateTimeDraft,
   type DateTimeFormValueFormat,
   type DateTimePickerLabels,
   type DateTimeSelectionDraft,
+  type DateTimeWallYearMonth,
 } from "@/components/ui/date-time-picker-base-core"
+import {
+  computeNextCivilMidnightMs,
+  isDateTimeAllowedForConfig,
+} from "@/components/ui/date-time-picker-base-transitions"
 import {
   PickerShell,
   isAriaInvalidActive,
@@ -63,6 +73,7 @@ import {
 import {
   formatDateValue,
   getTodayInTimeZone,
+  resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
 } from "@/lib/calendar-date-helpers"
 import {
@@ -147,9 +158,9 @@ export interface DateTimePickerRootBaseProps<
   readonly minDateTime?: Date | undefined
   /** Inclusive upper `Date` instant bound across both calendar and time controls. */
   readonly maxDateTime?: Date | undefined
-  /** Inclusive daily lower **Wall Time** bound (`minTime > maxTime` defines an **Overnight Window**). */
+  /** Inclusive daily lower **Wall Time** bound (`minTime > maxTime` yields an empty daily window disabling all times; **Overnight Windows** apply only to standalone `TimePicker` and `TimeRangePicker`). */
   readonly minTime?: TimeValue | TimeParts | undefined
-  /** Inclusive daily upper **Wall Time** bound (`minTime > maxTime` defines an **Overnight Window**). */
+  /** Inclusive daily upper **Wall Time** bound (`minTime > maxTime` yields an empty daily window disabling all times; **Overnight Windows** apply only to standalone `TimePicker` and `TimeRangePicker`). */
   readonly maxTime?: TimeValue | TimeParts | undefined
   /** Predicate disabling individual **Wall Time** entries across time views. */
   readonly isTimeDisabled?: TimeDisabledPredicate | undefined
@@ -327,7 +338,69 @@ export function DateTimePickerRootBase<
     [maxDateTimeEpochMs],
   )
   const stabilizedDisabledDates = useStabilizedMatcher(disabledDates)
+  const calendarDisabledMapRef = useRef<Map<string, Matcher | Matcher[]>>(
+    new Map(),
+  )
+  const [calendarDisabledMatchers, setCalendarDisabledMatchers] = useState<
+    readonly (Matcher | Matcher[])[]
+  >([])
+
+  const effectiveDisabledDates = useMemo<
+    Matcher | Matcher[] | undefined
+  >(() => {
+    if (
+      stabilizedDisabledDates === undefined &&
+      calendarDisabledMatchers.length === 0
+    ) {
+      return undefined
+    }
+    const combined: Matcher[] = []
+    const pushMatcher = (entry: Matcher | Matcher[] | undefined) => {
+      if (entry === undefined) {
+        return
+      }
+      if (Array.isArray(entry)) {
+        combined.push(...entry)
+      } else {
+        combined.push(entry)
+      }
+    }
+    pushMatcher(stabilizedDisabledDates)
+    for (const extra of calendarDisabledMatchers) {
+      pushMatcher(extra)
+    }
+    return combined.length === 0 ? undefined : combined
+  }, [calendarDisabledMatchers, stabilizedDisabledDates])
+
+  const setCalendarDisabled = useCallback(
+    (calendarId: string, matcher: Matcher | Matcher[] | undefined) => {
+      const map = calendarDisabledMapRef.current
+      if (!map.has(calendarId) && matcher === undefined) {
+        return
+      }
+      const prev = map.get(calendarId)
+      if (map.has(calendarId) && areMatchersStructurallyEqual(prev, matcher)) {
+        return
+      }
+      if (matcher === undefined) {
+        map.delete(calendarId)
+      } else {
+        map.set(calendarId, matcher)
+      }
+      setCalendarDisabledMatchers(Array.from(map.values()))
+    },
+    [],
+  )
+
+  const unregisterCalendarDisabled = useCallback((calendarId: string) => {
+    const map = calendarDisabledMapRef.current
+    if (map.delete(calendarId)) {
+      setCalendarDisabledMatchers(Array.from(map.values()))
+    }
+  }, [])
+
   const ariaInvalid = isAriaInvalidActive(ariaInvalidProp)
+  const overlayDraftsRef = useRef<Map<string, string>>(new Map())
 
   const [intentMemory, setIntentMemory] = useState<IntentMemory | null>(null)
 
@@ -381,10 +454,15 @@ export function DateTimePickerRootBase<
     )
   }, [resetValueEpochMs, resolvedTimeZone])
 
-  const resolvedToday = useMemo(
-    () => getTodayInTimeZone(resolvedTimeZone, validToday),
-    [resolvedTimeZone, validToday],
-  )
+  const [todayTick, setTodayTick] = useState(0)
+  const resolvedToday = useMemo(() => {
+    void todayTick
+    return getTodayInTimeZone(resolvedTimeZone, validToday)
+  }, [resolvedTimeZone, todayTick, validToday])
+  const resolvedTodayRef = useRef(resolvedToday)
+  useIsomorphicLayoutEffect(() => {
+    resolvedTodayRef.current = resolvedToday
+  }, [resolvedToday])
 
   const monthPropEpochMs = isValidDate(monthProp)
     ? monthProp.getTime()
@@ -392,57 +470,66 @@ export function DateTimePickerRootBase<
   const isMonthControlled = monthPropEpochMs !== undefined
   const controlledSyncEpochMs = isControlled ? valueEpochMs : undefined
   const [uncontrolledMonthState, setUncontrolledMonthState] = useState<{
-    readonly month: Date
+    readonly wallMonth: DateTimeWallYearMonth
     readonly syncValueEpochMs: number | undefined
-    readonly syncTimeZone: string | undefined
   }>(() => ({
-    month:
-      startOfMonthInTimeZone(defaultMonth, resolvedTimeZone) ??
-      startOfMonthInTimeZone(
+    wallMonth: toDateTimeWallYearMonth(defaultMonth, resolvedTimeZone) ??
+      toDateTimeWallYearMonth(
         isControlled ? value : defaultValue,
         resolvedTimeZone,
       ) ??
-      startOfMonthInTimeZone(resolvedToday, resolvedTimeZone) ??
-      resolvedToday,
+      toDateTimeWallYearMonth(resolvedToday, resolvedTimeZone) ?? {
+        year: resolvedToday.getFullYear(),
+        month: resolvedToday.getMonth() + 1,
+      },
     syncValueEpochMs: controlledSyncEpochMs,
-    syncTimeZone: resolvedTimeZone,
   }))
 
-  // Render-time state adjustment keyed on controlled epoch & normalized timeZone
-  // without overwriting manual user month navigation (Coding Standards §6).
-  let uncontrolledMonth = uncontrolledMonthState.month
-  if (
-    uncontrolledMonthState.syncValueEpochMs !== controlledSyncEpochMs ||
-    uncontrolledMonthState.syncTimeZone !== resolvedTimeZone
-  ) {
+  // Render-time state adjustment keyed strictly on controlled epoch changes
+  // without overwriting manual user month navigation on timezone-only updates.
+  let uncontrolledWallMonth = uncontrolledMonthState.wallMonth
+  if (uncontrolledMonthState.syncValueEpochMs !== controlledSyncEpochMs) {
     const synced =
       isControlled && !isMonthControlled && controlledSyncEpochMs !== undefined
-        ? startOfMonthInTimeZone(
+        ? toDateTimeWallYearMonth(
             new Date(controlledSyncEpochMs),
             resolvedTimeZone,
           )
         : undefined
-    const nextMonth = synced ?? uncontrolledMonthState.month
-    uncontrolledMonth = nextMonth
+    const nextWallMonth = synced ?? uncontrolledMonthState.wallMonth
+    uncontrolledWallMonth = nextWallMonth
     setUncontrolledMonthState({
-      month: nextMonth,
+      wallMonth: nextWallMonth,
       syncValueEpochMs: controlledSyncEpochMs,
-      syncTimeZone: resolvedTimeZone,
     })
   }
 
+  const uncontrolledYear = uncontrolledWallMonth.year
+  const uncontrolledMonthNumber = uncontrolledWallMonth.month
   const activeMonth = useMemo(() => {
     if (monthPropEpochMs !== undefined) {
       return (
         startOfMonthInTimeZone(new Date(monthPropEpochMs), resolvedTimeZone) ??
-        uncontrolledMonth
+        resolveCivilDateInTimeZone(
+          uncontrolledYear,
+          uncontrolledMonthNumber,
+          1,
+          resolvedTimeZone,
+        )
       )
     }
-    return (
-      startOfMonthInTimeZone(uncontrolledMonth, resolvedTimeZone) ??
-      uncontrolledMonth
+    return resolveCivilDateInTimeZone(
+      uncontrolledYear,
+      uncontrolledMonthNumber,
+      1,
+      resolvedTimeZone,
     )
-  }, [monthPropEpochMs, resolvedTimeZone, uncontrolledMonth])
+  }, [
+    monthPropEpochMs,
+    resolvedTimeZone,
+    uncontrolledMonthNumber,
+    uncontrolledYear,
+  ])
 
   const onMonthChangeRef = useRef(onMonthChange)
   useIsomorphicLayoutEffect(() => {
@@ -450,22 +537,32 @@ export function DateTimePickerRootBase<
   }, [onMonthChange])
 
   const handleMonthChange = useCallback(
-    (nextMonth: Date) => {
-      const normalized = startOfMonthInTimeZone(nextMonth, resolvedTimeZone)
-      if (normalized === undefined) {
+    (nextMonth: Date, sourceTimeZone?: string) => {
+      const evalTimeZone =
+        sourceTimeZone !== undefined
+          ? normalizeTimeZone(sourceTimeZone)
+          : resolvedTimeZone
+      const wallMonth = toDateTimeWallYearMonth(nextMonth, evalTimeZone)
+      if (wallMonth === undefined) {
         return
       }
       if (!isMonthControlled) {
         setUncontrolledMonthState((prev) =>
-          prev.month.getTime() === normalized.getTime()
+          prev.wallMonth.year === wallMonth.year &&
+          prev.wallMonth.month === wallMonth.month
             ? prev
             : {
-                month: normalized,
+                wallMonth,
                 syncValueEpochMs: prev.syncValueEpochMs,
-                syncTimeZone: prev.syncTimeZone,
               },
         )
       }
+      const normalized = resolveCivilDateInTimeZone(
+        wallMonth.year,
+        wallMonth.month,
+        1,
+        resolvedTimeZone,
+      )
       onMonthChangeRef.current?.(normalized)
     },
     [isMonthControlled, resolvedTimeZone],
@@ -497,6 +594,107 @@ export function DateTimePickerRootBase<
       resetColumnGoalRef.current?.()
     },
   })
+
+  // Refresh unpinned `resolvedToday` post-hydration on open, visibility/focus,
+  // and at the next local civil midnight in `resolvedTimeZone`.
+  const prevOpenForTodayRef = useRef(openState.open)
+  useEffect(() => {
+    const prevOpen = prevOpenForTodayRef.current
+    prevOpenForTodayRef.current = openState.open
+    if (todayEpochMs !== undefined) {
+      return
+    }
+    if (!prevOpen && openState.open) {
+      const next = getTodayInTimeZone(resolvedTimeZone)
+      if (next.getTime() !== resolvedTodayRef.current.getTime()) {
+        setTodayTick((n) => n + 1)
+      }
+    }
+  }, [openState.open, resolvedTimeZone, todayEpochMs])
+
+  useEffect(() => {
+    if (todayEpochMs !== undefined) {
+      return
+    }
+    const MAX_TIMEOUT_MS = 2_147_483_647
+    let active = true
+    let timerId: ReturnType<typeof setTimeout> | null = null
+
+    const clearTimer = () => {
+      if (timerId !== null) {
+        clearTimeout(timerId)
+        timerId = null
+      }
+    }
+
+    const refreshIfDayChanged = () => {
+      const next = getTodayInTimeZone(resolvedTimeZone)
+      if (next.getTime() !== resolvedTodayRef.current.getTime()) {
+        setTodayTick((n) => n + 1)
+      }
+    }
+
+    const scheduleMidnight = () => {
+      clearTimer()
+      if (!active) {
+        return
+      }
+      const now = new Date()
+      const nextMidnightMs = computeNextCivilMidnightMs(now, resolvedTimeZone)
+      if (nextMidnightMs === null) {
+        return
+      }
+      const prevMs = now.getTime()
+      const delayMs = Math.max(
+        1,
+        Math.min(MAX_TIMEOUT_MS, nextMidnightMs - prevMs),
+      )
+      timerId = setTimeout(() => {
+        timerId = null
+        if (!active) {
+          return
+        }
+        refreshIfDayChanged()
+        if (Date.now() > prevMs) {
+          scheduleMidnight()
+        }
+      }, delayMs)
+    }
+
+    const handleVisibilityChange = () => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible"
+      ) {
+        refreshIfDayChanged()
+        scheduleMidnight()
+      }
+    }
+
+    const handleFocus = () => {
+      refreshIfDayChanged()
+      scheduleMidnight()
+    }
+
+    scheduleMidnight()
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange)
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", handleFocus)
+    }
+
+    return () => {
+      active = false
+      clearTimer()
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange)
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", handleFocus)
+      }
+    }
+  }, [resolvedTimeZone, todayEpochMs])
 
   const timeFmt = useTimeLocaleFormatting({
     locale: localeProp as TimeLocale | undefined,
@@ -558,16 +756,88 @@ export function DateTimePickerRootBase<
       if (isDateTimeDraftEmpty(draft)) {
         return !required
       }
-      return isValidDate(draft.resolvedDate)
+      if (!isValidDate(draft.resolvedDate)) {
+        return false
+      }
+      return isDateTimeAllowedForConfig(draft.resolvedDate, {
+        timeZone: resolvedTimeZone,
+        granularity,
+        hourStep,
+        minuteStep,
+        secondStep,
+        minTime,
+        maxTime,
+        minDateTime,
+        maxDateTime,
+        isTimeDisabled,
+        disabledDates: effectiveDisabledDates,
+      })
     },
-    [required],
+    [
+      effectiveDisabledDates,
+      granularity,
+      hourStep,
+      isTimeDisabled,
+      maxDateTime,
+      maxTime,
+      minDateTime,
+      minTime,
+      minuteStep,
+      required,
+      resolvedTimeZone,
+      secondStep,
+    ],
+  )
+
+  const isDraftEqual = useCallback(
+    (a: DateTimeDraft, b: DateTimeDraft): boolean =>
+      areDateTimeDraftsEqual(
+        reprojectResolvedDateTimeDraft(a, resolvedTimeZone),
+        reprojectResolvedDateTimeDraft(b, resolvedTimeZone),
+      ),
+    [resolvedTimeZone],
   )
 
   const valueChangeVetoedRef = useRef(false)
+  const resolvedTimeZoneRef = useRef(resolvedTimeZone)
+  const isControlledRef = useRef(isControlled)
+  useIsomorphicLayoutEffect(() => {
+    resolvedTimeZoneRef.current = resolvedTimeZone
+    isControlledRef.current = isControlled
+  }, [isControlled, resolvedTimeZone])
 
   const handleDraftValueChange = useCallback((nextDraft: DateTimeDraft) => {
-    const result = callbackRefs.current.onValueChange?.(nextDraft.resolvedDate)
+    const activeTimeZone = resolvedTimeZoneRef.current
+    const emitted = isValidDate(nextDraft.resolvedDate)
+      ? createEmittedDate(nextDraft.resolvedDate.getTime(), activeTimeZone)
+      : undefined
+    const result = callbackRefs.current.onValueChange?.(emitted)
     valueChangeVetoedRef.current = result === false
+    if (result !== false && isControlledRef.current) {
+      if (
+        nextDraft.ymd !== null &&
+        nextDraft.wallTime !== null &&
+        isValidDate(nextDraft.resolvedDate)
+      ) {
+        const projected = reprojectResolvedDateTimeDraft(
+          nextDraft,
+          activeTimeZone,
+        )
+        if (projected.ymd !== null && projected.wallTime !== null) {
+          setIntentMemory({
+            epochMs: nextDraft.resolvedDate.getTime(),
+            timeZone: activeTimeZone,
+            ymd: projected.ymd,
+            wallTime: projected.wallTime,
+            occurrencePreference: projected.occurrencePreference,
+          })
+        } else {
+          setIntentMemory(null)
+        }
+      } else {
+        setIntentMemory(null)
+      }
+    }
     return result
   }, [])
 
@@ -610,7 +880,7 @@ export function DateTimePickerRootBase<
       minTime,
       maxTime,
       isTimeDisabled,
-      disabledDates: stabilizedDisabledDates,
+      disabledDates: effectiveDisabledDates,
       hourStep,
       minuteStep,
       secondStep,
@@ -658,7 +928,7 @@ export function DateTimePickerRootBase<
       scrollBodyAdapter,
       secondStep,
       stabilizedCalendarLocale,
-      stabilizedDisabledDates,
+      effectiveDisabledDates,
       stabilizedLabels,
       timeFmt,
       triggerAdapter,
@@ -689,7 +959,7 @@ export function DateTimePickerRootBase<
       commitMode={commitMode}
       defaultCommitMode={defaultCommitMode}
       dismissPolicy={dismissPolicy}
-      isEqual={areDateTimeDraftsEqual}
+      isEqual={isDraftEqual}
       isEmpty={isDateTimeDraftEmpty}
       isDraftValid={isDraftValid}
       canClear={!required && !disabled && !readOnly}
@@ -704,6 +974,9 @@ export function DateTimePickerRootBase<
     >
       <DateTimePickerBaseInner
         staticConfig={staticConfig}
+        rootDisabledDates={stabilizedDisabledDates}
+        setCalendarDisabled={setCalendarDisabled}
+        unregisterCalendarDisabled={unregisterCalendarDisabled}
         getNow={getNow}
         onInvalidInput={onInvalidInput}
         month={activeMonth}
@@ -722,6 +995,7 @@ export function DateTimePickerRootBase<
         setIntentMemory={setIntentMemory}
         bindFlushOnOpen={bindFlushOnOpen}
         bindResetColumnGoal={bindResetColumnGoal}
+        overlayDraftsRef={overlayDraftsRef}
       >
         {children}
       </DateTimePickerBaseInner>
