@@ -11,6 +11,7 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -73,6 +74,7 @@ export function SysthemeContextMenuDemo() {
       <SysthemeContextMenu
         responsive={THREE_WAY_RESPONSIVE}
         coarseSurface={coarseSurface}
+        sheetSurface={actionSheetSheetSurface}
         open={open}
         onOpenChange={(nextOpen) => setOpen(nextOpen)}
         disabled={disabled}
@@ -260,6 +262,7 @@ export function SysthemeContextMenuDemo() {
       <SysthemeContextMenu
         responsive={THREE_WAY_RESPONSIVE}
         coarseSurface="sheet"
+        sheetSurface={actionSheetSheetSurface}
       >
         <SysthemeContextMenuTrigger>
           <Card size="sm" className="w-full">

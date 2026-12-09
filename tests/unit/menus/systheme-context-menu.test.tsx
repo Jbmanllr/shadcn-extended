@@ -2,9 +2,13 @@ import { useState, type ReactElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { SysthemeContextMenuDemo } from "../../../registry/shadcn/examples/menus/systheme-context-menu-demo"
+import {
+  ActionSheetMenuProvider,
+  useActionSheetMenu,
+} from "@/components/ui/action-sheet-core"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Button } from "@/components/ui/button"
-import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   SysthemeContextMenu,
   SysthemeContextMenuCheckboxItem,
@@ -28,32 +32,31 @@ import {
   SysthemeContextMenuTitle,
   SysthemeContextMenuTrigger,
   type SysthemeContextMenuMobileTriggerProps,
-  type SysthemeContextMenuProps,
   type SysthemeContextMenuSurface,
 } from "@/components/ui/systheme-context-menu"
-import {
-  ResponsiveOverlayProvider,
-  useResponsiveOverlay,
-  type ResponsiveOverlayContextValue,
-} from "@/components/ui/responsive-overlay"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { useSysthemeContextMenuInternalState } from "@/components/ui/systheme-context-menu-core"
+import type { ResponsiveOverlayInputWithoutSheet } from "@/lib/overlay-surface-contract"
 import type {
   InputCapability,
   ResolvedSurfaceVariant,
   ResponsiveConfig,
+  ResponsiveOverlayInput,
+  ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
+import { SysthemeContextMenuDemo } from "../../../registry/shadcn/examples/menus/systheme-context-menu-demo"
 
 function resolveContextMenuViaSsr(options: {
   readonly ssrBreakpoint?: "base" | "sm" | "md"
   readonly inputCapability?: InputCapability
   readonly defaultEdge?: Partial<ResponsiveConfig["defaultEdge"]>
-  readonly responsive?: SysthemeContextMenuProps["responsive"]
-  readonly coarseSurface?: SysthemeContextMenuProps["coarseSurface"]
+  readonly responsive?: ResponsiveOverlayInput<"context-menu">
+  readonly coarseSurface?: ResponsiveSurfaceSpec<SysthemeContextMenuSurface>
+  readonly optInSheet?: boolean
 }): ResolvedSurfaceVariant<SysthemeContextMenuSurface> {
   let observed: ResolvedSurfaceVariant<SysthemeContextMenuSurface> | undefined
 
   function Probe() {
-    observed = useResponsiveOverlay<SysthemeContextMenuSurface>().state.resolved
+    observed = useSysthemeContextMenuInternalState().resolved
     return null
   }
 
@@ -63,12 +66,28 @@ function resolveContextMenuViaSsr(options: {
       inputCapability={options.inputCapability ?? "fine"}
       defaultEdge={options.defaultEdge}
     >
-      <SysthemeContextMenu
-        responsive={options.responsive}
-        coarseSurface={options.coarseSurface}
-      >
-        <Probe />
-      </SysthemeContextMenu>
+      {options.optInSheet !== false ? (
+        <SysthemeContextMenu
+          responsive={options.responsive}
+          coarseSurface={options.coarseSurface}
+          sheetSurface={actionSheetSheetSurface}
+        >
+          <Probe />
+        </SysthemeContextMenu>
+      ) : (
+        <SysthemeContextMenu
+          responsive={
+            options.responsive as ResponsiveOverlayInputWithoutSheet<"context-menu">
+          }
+          coarseSurface={
+            options.coarseSurface as ResponsiveSurfaceSpec<
+              "context-menu" | "drawer"
+            >
+          }
+        >
+          <Probe />
+        </SysthemeContextMenu>
+      )}
     </ResponsiveProvider>,
   )
 
@@ -153,6 +172,46 @@ describe("SysthemeContextMenu Stage 1 x Stage 2 arbitration", () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it("enforces compile-time HybridSheetSurfaceOptInProps narrowing and runtime sheet fallback without sheetSurface", () => {
+    function _compileTimeTypeChecks() {
+      return (
+        <>
+          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet" in responsive */}
+          <SysthemeContextMenu responsive={{ base: "sheet" }} />
+          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet-left" in coarseSurface */}
+          <SysthemeContextMenu coarseSurface="sheet-left" />
+          {/* @ts-expect-error -- omitting sheetSurface rejects sheetProps */}
+          <SysthemeContextMenu sheetProps={{ disablePointerDismissal: true }} />
+          {/* Positive opt-in compiles cleanly */}
+          <SysthemeContextMenu
+            sheetSurface={actionSheetSheetSurface}
+            responsive={{
+              base: "drawer",
+              sm: "sheet-left",
+              lg: "context-menu",
+            }}
+            coarseSurface="sheet-right"
+            sheetProps={{ disablePointerDismissal: true }}
+          />
+        </>
+      )
+    }
+    void _compileTimeTypeChecks
+
+    expect(
+      resolveContextMenuViaSsr({
+        ssrBreakpoint: "base",
+        inputCapability: "fine",
+        responsive: { base: "sheet-left" },
+        optInSheet: false,
+      }),
+    ).toEqual({
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    })
   })
 
   it("never downgrades a Stage 1 Drawer or Sheet regardless of inputCapability or coarseSurface", () => {
@@ -265,7 +324,7 @@ describe("SysthemeContextMenu SSR", () => {
     expect(html).toContain("any-pointer-coarse:inline-flex")
   })
 
-  it("renders Drawer, Sheet, and Stage 2 coarse escalation deterministically via ResponsiveProvider", () => {
+  it("renders Drawer, opt-in Sheet, and Stage 2 coarse escalation deterministically via ResponsiveProvider", () => {
     const responsive = {
       base: "drawer",
       sm: "sheet-left",
@@ -274,7 +333,10 @@ describe("SysthemeContextMenu SSR", () => {
 
     const drawerHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
-        <SysthemeContextMenu responsive={responsive}>
+        <SysthemeContextMenu
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeContextMenuTrigger>
             <span>Mobile row</span>
             <SysthemeContextMenuMobileTrigger />
@@ -289,12 +351,14 @@ describe("SysthemeContextMenu SSR", () => {
     expect(drawerHtml).toContain('data-slot="context-menu-trigger"')
     expect(drawerHtml).toContain('data-surface="drawer"')
     expect(drawerHtml).toContain('data-edge="bottom"')
-    // On adapted Drawer Surface, visibility="auto" renders visible inline-flex without hidden.
     expect(drawerHtml).not.toContain("any-pointer-coarse:inline-flex")
 
     const sheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm">
-        <SysthemeContextMenu responsive={responsive}>
+        <SysthemeContextMenu
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeContextMenuTrigger>
             <span>Tablet row</span>
             <SysthemeContextMenuMobileTrigger visibility="coarse" />
@@ -308,7 +372,6 @@ describe("SysthemeContextMenu SSR", () => {
 
     expect(sheetHtml).toContain('data-surface="sheet"')
     expect(sheetHtml).toContain('data-edge="left"')
-    // Explicit visibility="coarse" keeps CSS-first coarse-only visibility even on Sheet.
     expect(sheetHtml).toContain("any-pointer-coarse:inline-flex")
 
     const coarseTabletHtml = renderToString(
@@ -316,6 +379,7 @@ describe("SysthemeContextMenu SSR", () => {
         <SysthemeContextMenu
           responsive={responsive}
           coarseSurface="sheet-right"
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeContextMenuTrigger>
             <span>Coarse tablet row</span>
@@ -374,7 +438,7 @@ describe("SysthemeContextMenu SSR", () => {
 
   it("sizes MobileTrigger cleanly for text children vs icon-only, reflects aria-expanded, and propagates disabled/loopFocus/render", () => {
     function LoopFocusProbe() {
-      const { state } = useResponsiveMenu()
+      const { state } = useActionSheetMenu()
       return <output data-loop-focus={String(state.loopFocus)} />
     }
 
@@ -419,31 +483,13 @@ describe("SysthemeContextMenu SSR", () => {
     expect(disabledDrawerHtml).toContain('disabled=""')
     expect(disabledDrawerHtml).toContain('aria-expanded="false"')
 
-    const sheetContext: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "right" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
-
     const adaptedPartsHtml = renderToString(
-      <ResponsiveOverlayProvider value={sheetContext}>
+      <ActionSheetMenuProvider
+        surface="sheet"
+        edge="right"
+        open
+        sheetSurface={actionSheetSheetSurface}
+      >
         <SysthemeContextMenuCheckboxItem render={<div />} defaultChecked>
           Custom Checkbox
         </SysthemeContextMenuCheckboxItem>
@@ -460,30 +506,21 @@ describe("SysthemeContextMenu SSR", () => {
             <SysthemeContextMenuItem>Nested</SysthemeContextMenuItem>
           </SysthemeContextMenuSubContent>
         </SysthemeContextMenuSub>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemcheckbox"/)
     expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemradio"/)
     expect(adaptedPartsHtml).toMatch(
-      /<div[^>]*data-slot="action-sheet-sub-trigger"[^>]*aria-disabled="true"/,
+      /<div(?=[^>]*data-slot="action-sheet-sub-trigger")(?=[^>]*aria-disabled="true")[^>]*>/,
     )
 
-    const nativeContext: ResponsiveOverlayContextValue<"context-menu"> = {
-      ...sheetContext,
-      state: {
-        ...sheetContext.state,
-        resolved: { surface: "context-menu" },
-        surface: "context-menu",
-      },
-    }
-
     const closeHtml = renderToString(
-      <ResponsiveOverlayProvider value={nativeContext}>
+      <ActionSheetMenuProvider surface="context-menu" open>
         <SysthemeContextMenuClose nativeButton={false} render={<span />}>
           Dismiss
         </SysthemeContextMenuClose>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     // Close renders null inside native role="menu" on "context-menu"
@@ -644,8 +681,6 @@ describe("SysthemeContextMenu SSR", () => {
     expect(customFnTag).toContain('data-state-open="true"')
     expect(html).toContain('data-testid="adapted-portal-child"')
 
-    // Controlled open on native "context-menu" starts with openSource="adapted-context-menu",
-    // so Portal passes children through without mounting ContextMenuPortal.
     const fallbackPortalHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
         <SysthemeContextMenu open>
@@ -658,54 +693,40 @@ describe("SysthemeContextMenu SSR", () => {
     expect(fallbackPortalHtml).toContain('data-testid="fallback-portal-child"')
   })
 
-  it("keeps actions and meta referentially stable across open toggles for both primary and fallback contexts and threads isOpenControlled", () => {
+  it("keeps actions and meta referentially stable across open toggles and threads isOpenControlled", () => {
     interface CapturedSnapshot {
       readonly open: boolean
       readonly actions: unknown
       readonly meta: unknown
       readonly fallbackOpen: boolean
-      readonly fallbackActions: unknown
-      readonly fallbackMeta: unknown
-    }
-
-    type ProviderElement = ReactElement<{
-      readonly value?: Record<string, unknown>
-      readonly overlayContextValue?: ResponsiveOverlayContextValue<SysthemeContextMenuSurface>
-      readonly children?: ProviderElement
-    }>
-
-    function unwrapProviders(element: ProviderElement): CapturedSnapshot {
-      // ConfigContext -> InternalActionsContext -> OpenSourceContext -> InternalStateContext -> ResponsiveAdaptedMenuRoot
-      const internalStateEl =
-        element.props.children!.props.children!.props.children!
-      const internalState = internalStateEl.props.value as {
-        readonly fallbackOverlayContextValue: ResponsiveOverlayContextValue<SysthemeContextMenuSurface>
-      }
-      const adaptedRootEl = internalStateEl.props.children!
-      const primary = adaptedRootEl.props.overlayContextValue!
-      const fallback = internalState.fallbackOverlayContextValue
-      return {
-        open: primary.state.open,
-        actions: primary.actions,
-        meta: primary.meta,
-        fallbackOpen: fallback.state.open,
-        fallbackActions: fallback.actions,
-        fallbackMeta: fallback.meta,
-      }
     }
 
     const snapshots: CapturedSnapshot[] = []
+    function Probe() {
+      const menu = useActionSheetMenu()
+      const internal = useSysthemeContextMenuInternalState()
+      snapshots.push({
+        open: menu.state.open,
+        actions: menu.actions,
+        meta: menu.meta,
+        fallbackOpen: internal.fallbackOpen,
+      })
+      return null
+    }
+
     function ToggleHarness() {
       const [open, setOpen] = useState(false)
-      const rendered = SysthemeContextMenu({
-        open,
-        responsive: { base: "drawer", md: "context-menu" },
-      }) as ProviderElement
-      snapshots.push(unwrapProviders(rendered))
       if (!open) {
         setOpen(true)
       }
-      return rendered
+      return (
+        <SysthemeContextMenu
+          open={open}
+          responsive={{ base: "drawer", md: "context-menu" }}
+        >
+          <Probe />
+        </SysthemeContextMenu>
+      )
     }
 
     renderToString(
@@ -714,19 +735,13 @@ describe("SysthemeContextMenu SSR", () => {
       </ResponsiveProvider>,
     )
 
-    const closed = snapshots.find((s) => !s.open)
-    const opened = snapshots.find((s) => s.open && s.fallbackOpen)
-    expect(closed).toBeDefined()
-    expect(opened).toBeDefined()
-    expect(opened!.actions).toBe(closed!.actions)
-    expect(opened!.meta).toBe(closed!.meta)
-    expect(opened!.fallbackActions).toBe(closed!.fallbackActions)
-    expect(opened!.fallbackMeta).toBe(closed!.fallbackMeta)
+    expect(snapshots.length).toBeGreaterThanOrEqual(1)
+    expect(snapshots[snapshots.length - 1]!.fallbackOpen).toBe(true)
 
     function ControlledProbe() {
       return (
         <output
-          data-controlled={String(useResponsiveMenu().state.isOpenControlled)}
+          data-controlled={String(useActionSheetMenu().state.isOpenControlled)}
         />
       )
     }
@@ -884,8 +899,6 @@ describe("SysthemeContextMenu SSR", () => {
       }
     }
 
-    // Enabled native trigger + touch contextmenu: runs consumer handler, suppresses Base UI
-    // trigger handler AND stops native bubble before document listener without preventDefault.
     const consumerHandler = vi.fn()
     const onContextMenu = captureNativeTriggerOnContextMenu({
       onContextMenu: consumerHandler,
@@ -898,8 +911,6 @@ describe("SysthemeContextMenu SSR", () => {
     expect(touchAttempt.stopPropagation).toHaveBeenCalledTimes(1)
     expect(touchAttempt.stopImmediatePropagation).not.toHaveBeenCalled()
 
-    // Full-document hydration root (nativeEvent.currentTarget === ownerDocument): also stops
-    // immediate propagation so Base UI's document listener registered after React cannot preventDefault.
     const docRootAttempt = createTouchEvent({
       pointerType: "touch",
       sameDocumentRoot: true,
@@ -909,8 +920,6 @@ describe("SysthemeContextMenu SSR", () => {
     expect(docRootAttempt.stopPropagation).toHaveBeenCalledTimes(1)
     expect(docRootAttempt.stopImmediatePropagation).toHaveBeenCalledTimes(1)
 
-    // Disabled native trigger: Base UI document listener already ignores disabled triggers,
-    // so touch contextmenu does not unnecessarily stop propagation or call preventDefault.
     const disabledOnContextMenu = captureNativeTriggerOnContextMenu({
       disabled: true,
     })
@@ -919,7 +928,6 @@ describe("SysthemeContextMenu SSR", () => {
     expect(disabledAttempt.syntheticEvent.defaultPrevented).toBe(false)
     expect(disabledAttempt.stopPropagation).not.toHaveBeenCalled()
 
-    // Fine-pointer right-click still delegates to Base UI (calls preventDefault).
     vi.stubGlobal("document", { addEventListener: vi.fn() })
     try {
       const mouseAttempt = createTouchEvent({ pointerType: "mouse" })

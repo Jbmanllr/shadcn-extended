@@ -1,10 +1,22 @@
+import fs from "node:fs"
+import path from "node:path"
 import { act, type ComponentProps } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import {
+  extractImportSpecifiers,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
+
+import {
+  ActionSheetMenuProvider,
+  useActionSheetMenu,
+} from "@/components/ui/action-sheet-core"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Button } from "@/components/ui/button"
-import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   SysthemeDropdownMenu,
   SysthemeDropdownMenuCheckboxItem,
@@ -27,12 +39,6 @@ import {
   SysthemeDropdownMenuTitle,
   SysthemeDropdownMenuTrigger,
 } from "@/components/ui/systheme-dropdown-menu"
-import {
-  ResponsiveOverlayProvider,
-  useResponsiveOverlay,
-  type ResponsiveOverlayContextValue,
-} from "@/components/ui/responsive-overlay"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 describe("SysthemeDropdownMenu SSR", () => {
@@ -89,7 +95,7 @@ describe("SysthemeDropdownMenu SSR", () => {
     expect(html).toContain("Actions")
   })
 
-  it("renders drawer, sheet, and dropdown deterministically across ResponsiveProvider ssrBreakpoint overrides", () => {
+  it("renders drawer, opt-in sheet, and dropdown deterministically across ResponsiveProvider ssrBreakpoint overrides", () => {
     const responsive = {
       base: "drawer",
       sm: "sheet-left",
@@ -98,7 +104,10 @@ describe("SysthemeDropdownMenu SSR", () => {
 
     const drawerHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
-        <SysthemeDropdownMenu responsive={responsive}>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Open mobile
           </SysthemeDropdownMenuTrigger>
@@ -115,7 +124,10 @@ describe("SysthemeDropdownMenu SSR", () => {
 
     const sheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm">
-        <SysthemeDropdownMenu responsive={responsive}>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Open tablet
           </SysthemeDropdownMenuTrigger>
@@ -132,7 +144,10 @@ describe("SysthemeDropdownMenu SSR", () => {
 
     const dropdownHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="lg">
-        <SysthemeDropdownMenu responsive={responsive}>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Open desktop
           </SysthemeDropdownMenuTrigger>
@@ -145,6 +160,50 @@ describe("SysthemeDropdownMenu SSR", () => {
 
     expect(dropdownHtml).toContain('data-slot="dropdown-menu-trigger"')
     expect(dropdownHtml).toContain('data-surface="dropdown"')
+  })
+
+  it("enforces compile-time sheetSurface narrowing and runtime fallback to drawer when sheet arrives without sheetSurface", () => {
+    function _compileTimeTypeChecks() {
+      return (
+        <>
+          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet" in responsive */}
+          <SysthemeDropdownMenu responsive={{ base: "sheet" }} />
+          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet-left" in responsive */}
+          <SysthemeDropdownMenu responsive={{ base: "sheet-left" }} />
+          {/* @ts-expect-error -- omitting sheetSurface rejects sheetProps */}
+          <SysthemeDropdownMenu
+            sheetProps={{ disablePointerDismissal: true }}
+          />
+          {/* Positive opt-in compiles cleanly */}
+          <SysthemeDropdownMenu
+            sheetSurface={actionSheetSheetSurface}
+            responsive={{ base: "sheet-left", md: "dropdown" }}
+            sheetProps={{ disablePointerDismissal: true }}
+          />
+        </>
+      )
+    }
+    void _compileTimeTypeChecks
+
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="base"
+        defaultResponsive={{ base: "sheet-left" }}
+      >
+        <SysthemeDropdownMenu>
+          <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
+            Fallback mobile
+          </SysthemeDropdownMenuTrigger>
+          <SysthemeDropdownMenuContent>
+            <SysthemeDropdownMenuItem>Rename</SysthemeDropdownMenuItem>
+          </SysthemeDropdownMenuContent>
+        </SysthemeDropdownMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(fallbackHtml).toContain('data-slot="drawer-trigger"')
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-slot="sheet-trigger"')
   })
 
   it("renders detached handle triggers deterministically on the server", () => {
@@ -176,7 +235,7 @@ describe("SysthemeDropdownMenu SSR", () => {
     expect(html).toContain("Row actions")
   })
 
-  it("resolves detached trigger surface and edge from its own handle rather than a nested parent overlay context", () => {
+  it("resolves detached trigger surface and edge from its own handle rather than a nested parent menu context", () => {
     const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
     handle.setActiveSurface("drawer", "top")
     const clientSnapshotHandle = {
@@ -185,38 +244,20 @@ describe("SysthemeDropdownMenu SSR", () => {
       getServerSurfaceSnapshot: () => handle.getSurfaceSnapshot(),
     }
 
-    const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "left" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
-
     const html = renderToString(
-      <ResponsiveOverlayProvider value={parentSheetContext}>
+      <ActionSheetMenuProvider
+        surface="sheet"
+        edge="left"
+        open
+        sheetSurface={actionSheetSheetSurface}
+      >
         <SysthemeDropdownMenuTrigger
           handle={clientSnapshotHandle}
           id="nested-detached-menu"
         >
           Open detached menu
         </SysthemeDropdownMenuTrigger>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(html).toContain('data-slot="drawer-trigger"')
@@ -228,7 +269,7 @@ describe("SysthemeDropdownMenu SSR", () => {
 
   it("propagates disabled and loopFocus on Drawer/Sheet and forwards render props and nativeButton={false} Close", () => {
     function LoopFocusProbe() {
-      const { state } = useResponsiveMenu()
+      const { state } = useActionSheetMenu()
       return <output data-loop-focus={String(state.loopFocus)} />
     }
 
@@ -246,31 +287,13 @@ describe("SysthemeDropdownMenu SSR", () => {
     expect(disabledDrawerHtml).toContain('data-loop-focus="false"')
     expect(disabledDrawerHtml).toContain('disabled=""')
 
-    const sheetContext: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "right" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
-
     const adaptedPartsHtml = renderToString(
-      <ResponsiveOverlayProvider value={sheetContext}>
+      <ActionSheetMenuProvider
+        surface="sheet"
+        edge="right"
+        open
+        sheetSurface={actionSheetSheetSurface}
+      >
         <SysthemeDropdownMenuGroup render={<section data-testid="g" />}>
           <SysthemeDropdownMenuLabel render={<h4 data-testid="l" />}>
             Section
@@ -303,7 +326,7 @@ describe("SysthemeDropdownMenu SSR", () => {
             <SysthemeDropdownMenuItem>Nested</SysthemeDropdownMenuItem>
           </SysthemeDropdownMenuSubContent>
         </SysthemeDropdownMenuSub>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(adaptedPartsHtml).toMatch(/<section[^>]*data-testid="g"/)
@@ -317,25 +340,16 @@ describe("SysthemeDropdownMenu SSR", () => {
       /<div[^>]*role="menuitemradio"[^>]*aria-checked="true"/,
     )
     expect(adaptedPartsHtml).toMatch(
-      /<div[^>]*data-slot="action-sheet-sub-trigger"[^>]*aria-disabled="true"/,
+      /<div(?=[^>]*data-slot="action-sheet-sub-trigger")(?=[^>]*aria-disabled="true")[^>]*>/,
     )
     expect(adaptedPartsHtml).not.toContain(" render=")
 
-    const dropdownContext: ResponsiveOverlayContextValue<"dropdown"> = {
-      ...sheetContext,
-      state: {
-        ...sheetContext.state,
-        resolved: { surface: "dropdown" },
-        surface: "dropdown",
-      },
-    }
-
     const closeHtml = renderToString(
-      <ResponsiveOverlayProvider value={dropdownContext}>
+      <ActionSheetMenuProvider surface="dropdown" open>
         <SysthemeDropdownMenuClose nativeButton={false} render={<span />}>
           Dismiss
         </SysthemeDropdownMenuClose>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     // Close renders null inside native role="menu" on "dropdown"
@@ -355,13 +369,18 @@ describe("SysthemeDropdownMenu SSR", () => {
       }: {
         readonly capture: (open: boolean) => void
       }) {
-        const menu = useResponsiveMenu()
+        const menu = useActionSheetMenu()
         capture(menu.state.open)
         return null
       }
 
       renderToString(
-        <SysthemeDropdownMenu responsive={responsive} open disabled>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+          open
+          disabled
+        >
           <OpenProbe
             capture={(val) => {
               controlledOpen = val
@@ -372,7 +391,12 @@ describe("SysthemeDropdownMenu SSR", () => {
       expect(controlledOpen).toBe(false)
 
       renderToString(
-        <SysthemeDropdownMenu responsive={responsive} defaultOpen disabled>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+          defaultOpen
+          disabled
+        >
           <OpenProbe
             capture={(val) => {
               defaultOpenState = val
@@ -384,7 +408,7 @@ describe("SysthemeDropdownMenu SSR", () => {
 
       let capturedSetOpen: ((next: boolean) => boolean | void) | undefined
       function ImperativeProbe() {
-        const { actions } = useResponsiveOverlay()
+        const { actions } = useActionSheetMenu()
         capturedSetOpen = actions.setOpen
         return null
       }
@@ -392,6 +416,7 @@ describe("SysthemeDropdownMenu SSR", () => {
       renderToString(
         <SysthemeDropdownMenu
           responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
           disabled
           onOpenChange={() => {
             onOpenChangeCalls += 1
@@ -408,37 +433,19 @@ describe("SysthemeDropdownMenu SSR", () => {
 
   it("passes SysthemeDropdownMenuPortal children through on adapted Drawer/Sheet surfaces", () => {
     for (const surface of ["drawer", "sheet"] as const) {
-      const ctx: ResponsiveOverlayContextValue<typeof surface> = {
-        state: {
-          resolved:
-            surface === "drawer"
-              ? { surface: "drawer", edge: "bottom", swipeDirection: "down" }
-              : { surface: "sheet", edge: "right" },
-          surface,
-          open: true,
-          modal: true,
-          payload: undefined,
-          activeTriggerId: null,
-          openedWithoutTrigger: false,
-        },
-        actions: {
-          setOpen: () => {},
-          close: () => true,
-          onOpenChange: () => {},
-          setTriggerElement: () => {},
-        },
-        meta: {
-          triggerRef: { current: null },
-          handle: undefined,
-          resolveFinalFocus: () => true,
-        },
-      }
       const html = renderToString(
-        <ResponsiveOverlayProvider value={ctx}>
+        <ActionSheetMenuProvider
+          surface={surface}
+          edge={surface === "drawer" ? "bottom" : "right"}
+          open
+          sheetSurface={
+            surface === "sheet" ? actionSheetSheetSurface : undefined
+          }
+        >
           <SysthemeDropdownMenuPortal>
             <span data-testid="portal-child">Child</span>
           </SysthemeDropdownMenuPortal>
-        </ResponsiveOverlayProvider>,
+        </ActionSheetMenuProvider>,
       )
       expect(html).toBe('<span data-testid="portal-child">Child</span>')
     }
@@ -459,6 +466,9 @@ describe("SysthemeDropdownMenu SSR", () => {
         this.tagName = tag.toUpperCase()
         this.ownerDocument = doc
         this.nodeType = nodeType
+      }
+      get id() {
+        return this.attributes.get("id") ?? ""
       }
       get firstChild() {
         return this.childNodes[0] ?? null
@@ -596,14 +606,16 @@ describe("SysthemeDropdownMenu SSR", () => {
     try {
       const [
         { ResponsiveProvider: ScopedResponsiveProvider },
-        { useResponsiveOverlay: useScopedResponsiveOverlay },
+        { useActionSheetMenu: useScopedActionSheetMenu },
+        { actionSheetSheetSurface: scopedSheetSurface },
         {
           SysthemeDropdownMenu: ScopedMenu,
           SysthemeDropdownMenuTrigger: ScopedTrigger,
         },
       ] = await Promise.all([
         import("@/components/ui/responsive-provider"),
-        import("@/components/ui/responsive-overlay"),
+        import("@/components/ui/action-sheet-core"),
+        import("@/components/ui/action-sheet-sheet-surface"),
         import("@/components/ui/systheme-dropdown-menu"),
       ])
 
@@ -612,9 +624,9 @@ describe("SysthemeDropdownMenu SSR", () => {
       let observedPayload: { readonly row: string } | undefined
       let getTriggerElement: (() => HTMLElement | null) | undefined
 
-      function OverlayProbe() {
-        const overlay = useScopedResponsiveOverlay()
-        getTriggerElement = overlay.meta.getTriggerElement
+      function MenuProbe() {
+        const menu = useScopedActionSheetMenu()
+        getTriggerElement = menu.meta.getTriggerElement
         return null
       }
 
@@ -627,12 +639,13 @@ describe("SysthemeDropdownMenu SSR", () => {
           <ScopedResponsiveProvider ssrBreakpoint="base">
             <ScopedMenu<{ readonly row: string }>
               responsive={{ base: surface }}
+              sheetSurface={scopedSheetSurface}
             >
               {({ payload }) => {
                 observedPayload = payload
                 return (
                   <>
-                    <OverlayProbe />
+                    <MenuProbe />
                     <ScopedTrigger
                       id="menu-row-a"
                       payload={{ row: "Alpha" }}
@@ -708,6 +721,69 @@ describe("SysthemeDropdownMenu SSR", () => {
       ;(
         globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
       ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    }
+  })
+
+  it("enforces zero cross-imports between action-sheet-drawer-surface and action-sheet-sheet-surface and <= 15 members in action-sheet/", () => {
+    const actionSheetDir = path.join(
+      ROOT_DIR,
+      "registry/shadcn/ui/foundation/action-sheet",
+    )
+    const dirEntries = fs.readdirSync(actionSheetDir)
+    expect(dirEntries.length).toBeLessThanOrEqual(15)
+
+    const readSpecifiers = (relPath: string): readonly string[] => {
+      const fullPath = path.join(ROOT_DIR, relPath)
+      return extractImportSpecifiers(fs.readFileSync(fullPath, "utf8"), relPath)
+    }
+
+    const drawerSpecs = readSpecifiers(
+      "registry/shadcn/ui/foundation/action-sheet/action-sheet-drawer-surface.tsx",
+    )
+    expect(drawerSpecs).not.toContain(
+      "@/components/ui/action-sheet-sheet-surface",
+    )
+    expect(drawerSpecs).not.toContain("@/components/ui/sheet-surface")
+    expect(drawerSpecs).not.toContain("@/components/ui/sheet")
+    expect(drawerSpecs).not.toContain("@/components/ui/responsive-drilldown")
+    expect(drawerSpecs).not.toContain("@/components/ui/responsive-overlay")
+
+    const sheetSpecs = readSpecifiers(
+      "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
+    )
+    expect(sheetSpecs).not.toContain(
+      "@/components/ui/action-sheet-drawer-surface",
+    )
+    expect(sheetSpecs).not.toContain("@/components/ui/drawer-surface")
+    expect(sheetSpecs).not.toContain("@/components/ui/drawer")
+
+    for (const defaultMenuFile of [
+      "registry/shadcn/ui/foundation/action-sheet/action-sheet-core.tsx",
+      "registry/shadcn/ui/foundation/action-sheet/action-sheet-items.tsx",
+      "registry/shadcn/ui/menus/systheme-dropdown-menu.tsx",
+      "registry/shadcn/ui/menus/systheme-context-menu-core.tsx",
+      "registry/shadcn/ui/menus/systheme-context-menu.tsx",
+    ]) {
+      const specs = readSpecifiers(defaultMenuFile)
+      expect(specs, `${defaultMenuFile} must not import sheet`).not.toContain(
+        "@/components/ui/sheet",
+      )
+      expect(
+        specs,
+        `${defaultMenuFile} must not import sheet-surface`,
+      ).not.toContain("@/components/ui/sheet-surface")
+      expect(
+        specs,
+        `${defaultMenuFile} must not import action-sheet-sheet-surface`,
+      ).not.toContain("@/components/ui/action-sheet-sheet-surface")
+      expect(
+        specs,
+        `${defaultMenuFile} must not import responsive-drilldown`,
+      ).not.toContain("@/components/ui/responsive-drilldown")
+      expect(
+        specs,
+        `${defaultMenuFile} must not import responsive-overlay`,
+      ).not.toContain("@/components/ui/responsive-overlay")
     }
   })
 })
