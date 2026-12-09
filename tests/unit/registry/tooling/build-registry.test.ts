@@ -1112,8 +1112,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 98-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 102-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 102-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1128,8 +1128,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(98)
-    expect(checkedIn.items).toHaveLength(98)
+    expect(assembled.items).toHaveLength(102)
+    expect(checkedIn.items).toHaveLength(102)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1139,8 +1139,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
     }
     expect(countsByType.get("registry:lib")).toBe(16)
     expect(countsByType.get("registry:hook")).toBe(7)
-    expect(countsByType.get("registry:ui")).toBe(45)
-    expect(countsByType.get("registry:component")).toBe(30)
+    expect(countsByType.get("registry:ui")).toBe(47)
+    expect(countsByType.get("registry:component")).toBe(32)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1148,7 +1148,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(30)
+    expect(publicUiCount).toBe(32)
     expect(INTERNAL_UI_ITEMS.size).toBe(15)
 
     const retiredSet = new Set<string>(RETIRED_23_COMPONENT_SLUGS)

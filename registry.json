@@ -499,7 +499,7 @@
       "name": "use-responsive-surface",
       "type": "registry:hook",
       "title": "useResponsiveSurface & ResponsiveProvider",
-      "description": "SSR-safe Breakpoint surface resolution hook (useResponsiveSurface) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
+      "description": "SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/systheme/responsive-config",
@@ -527,7 +527,7 @@
         "responsive",
         "hooks"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useResponsiveSurface(input, nativeSurface)` and optional `ResponsiveProvider` (read via React 19 `use()`, zero root Provider required by default).",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useResponsiveSurface(input, nativeSurface)`, `useBreakpointValue(map)`, and optional `ResponsiveProvider` (read via React 19 `use()`, zero root Provider required by default).",
       "meta": {
         "base": "base",
         "tier": 1
@@ -623,6 +623,61 @@
       "meta": {
         "base": "base",
         "tier": 3
+      }
+    },
+    {
+      "name": "adaptive",
+      "type": "registry:ui",
+      "title": "Adaptive",
+      "description": "Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/core/providers/adaptive.tsx",
+          "type": "registry:ui",
+          "target": "@ui/adaptive.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "layout",
+        "core"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure style-agnostic core provider (0 B UI, 0 B Input Capability) switching layout branches across Breakpoints via flat props (`base`, `sm`, `md`, `lg`, `xl`, `2xl`) with deterministic SSR and shared Resolution Cascade caching.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "by-input",
+      "type": "registry:ui",
+      "title": "ByInput",
+      "description": "Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/use-input-capability"
+      ],
+      "files": [
+        {
+          "path": "registry/core/providers/by-input.tsx",
+          "type": "registry:ui",
+          "target": "@ui/by-input.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "layout",
+        "hybrid",
+        "core"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure style-agnostic core provider (0 B UI, 0 B responsive-engine) switching JSX branches by primary pointing device Input Capability (`fine` vs `coarse`) with deterministic SSR.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {
@@ -2541,6 +2596,68 @@
       "meta": {
         "base": "base",
         "tier": 2
+      }
+    },
+    {
+      "name": "adaptive-demo",
+      "type": "registry:component",
+      "title": "Adaptive Demo",
+      "description": "Runnable demo showcasing Adaptive Breakpoint switching between a compact card stack and a wide data table, explicit null hiding, and useBreakpointValue.",
+      "dependencies": [],
+      "registryDependencies": [
+        "badge",
+        "card",
+        "table",
+        "Jbmanllr/systheme/adaptive",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/layout/adaptive-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "layout",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `Adaptive` and `useBreakpointValue` using unmodified host `Card`, `Table`, and `Badge` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "by-input-demo",
+      "type": "registry:component",
+      "title": "ByInput Demo",
+      "description": "Runnable demo showcasing ByInput switching between compact fine-pointer keyboard controls and 44 px coarse-touch actions with zero Breakpoint dependencies.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "kbd",
+        "Jbmanllr/systheme/by-input"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/layout/by-input-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "layout",
+        "hybrid",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ByInput` using unmodified host `Button`, `Badge`, and `Kbd` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {

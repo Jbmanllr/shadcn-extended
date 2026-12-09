@@ -5,7 +5,7 @@
 ## Requirements & Zero-Config Install
 
 - **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `alert-dialog`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `field`, `hover-card`, `input`, `input-group`, `kbd`, `label`, `menubar`, `navigation-menu`, `popover`, `select`, `separator`, `sheet`, `slider`, `spinner`, `tabs`, `toggle-group`, `tooltip`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `alert-dialog`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `field`, `hover-card`, `input`, `input-group`, `kbd`, `label`, `menubar`, `navigation-menu`, `popover`, `select`, `separator`, `sheet`, `slider`, `spinner`, `table`, `tabs`, `toggle-group`, `tooltip`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/systheme/<item>
@@ -21,6 +21,8 @@
 
 ## Tier 1 Component Documentation
 
+- [Adaptive](https://github.com/Jbmanllr/systheme/blob/main/docs/components/adaptive.mdx): Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements. (`adaptive`)
+- [ByInput](https://github.com/Jbmanllr/systheme/blob/main/docs/components/by-input.mdx): Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies. (`by-input`)
 - [Systheme Dialog](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-dialog.mdx): Responsive adaptive dialog across Dialog, Drawer, and Sheet by Breakpoint, wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and detached handle support. (`systheme-dialog`)
 - [Systheme Dropdown Menu](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-dropdown-menu.mdx): Responsive adaptive dropdown menu across DropdownMenu, Drawer, and Sheet Action Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support. (`systheme-dropdown-menu`)
 - [Systheme Popover](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-popover.mdx): Responsive adaptive popover across Popover, Drawer, and Sheet wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and detached handle safety. (`systheme-popover`)
@@ -58,10 +60,12 @@
 - [Systheme Menubar](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-menubar.mdx): Responsive adaptive menubar across Menubar, Drawer, and Sheet Action Sheet with full 16-export host Menubar parity, composable SysthemeMenubarMobileTrigger, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation. (`systheme-menubar`)
 - [Systheme Navigation Menu](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-navigation-menu.mdx): Responsive adaptive navigation menu across NavigationMenu, Drawer, and Sheet with decoupled Accordion (SysthemeNavigationMenu) and tree-shakable Drilldown (SysthemeNavigationMenuDrilldown) roots sharing 100% of child parts, nested mega-menu support, scalar value sync, and zero NavigationMenu.Viewport mounts on adapted Surfaces. (`systheme-navigation-menu`)
 
-## Tier 1 Registry Catalog (21 Items)
+## Tier 1 Registry Catalog (25 Items)
 
 ### Public UI Components (`registry:ui`)
 
+- `adaptive`: Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements.
+- `by-input`: Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.
 - `systheme-dialog`: Responsive adaptive dialog across Dialog, Drawer, and Sheet by Breakpoint, wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and detached handle support.
 - `systheme-dropdown-menu`: Responsive adaptive dropdown menu across DropdownMenu, Drawer, and Sheet Action Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support.
 - `systheme-popover`: Responsive adaptive popover across Popover, Drawer, and Sheet wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and detached handle safety.
@@ -70,10 +74,12 @@
 ### Public Hooks (`registry:hook`)
 
 - `use-input-capability`: Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.
-- `use-responsive-surface`: SSR-safe Breakpoint surface resolution hook (useResponsiveSurface) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.
+- `use-responsive-surface`: SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.
 
 ### Runnable Demos (`registry:component`)
 
+- `adaptive-demo`: Runnable demo showcasing Adaptive Breakpoint switching between a compact card stack and a wide data table, explicit null hiding, and useBreakpointValue.
+- `by-input-demo`: Runnable demo showcasing ByInput switching between compact fine-pointer keyboard controls and 44 px coarse-touch actions with zero Breakpoint dependencies.
 - `systheme-dialog-demo`: Runnable 3-way SysthemeDialog demo adapting from a bottom Drawer at base to a right Sheet at sm and a Dialog at lg.
 - `systheme-dropdown-menu-demo`: Runnable 3-way SysthemeDropdownMenu demo adapting across Action Sheet Drawer (mobile), Action Sheet Sheet (tablet), and DropdownMenu Native Surface (desktop) with nested submenus, checkboxes, radio groups, and destructive actions.
 - `systheme-popover-demo`: Runnable 3-way SysthemePopover demo adapting across Drawer (mobile), Sheet (tablet), and Popover Native Surface (desktop).
@@ -159,7 +165,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (25 Items — 98 Registry Items · 30 Public UI Components · 7 Public Hooks · 30 Runnable Demos Total)
+## Tier 3 Registry Catalog (25 Items — 102 Registry Items · 32 Public UI Components · 7 Public Hooks · 32 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

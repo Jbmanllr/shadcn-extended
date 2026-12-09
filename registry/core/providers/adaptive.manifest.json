@@ -1,0 +1,21 @@
+{
+  "name": "adaptive",
+  "type": "registry:ui",
+  "title": "Adaptive",
+  "description": "Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/systheme/use-responsive-surface"],
+  "files": [
+    {
+      "path": "registry/core/providers/adaptive.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive.tsx"
+    }
+  ],
+  "categories": ["responsive", "layout", "core"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure style-agnostic core provider (0 B UI, 0 B Input Capability) switching layout branches across Breakpoints via flat props (`base`, `sm`, `md`, `lg`, `xl`, `2xl`) with deterministic SSR and shared Resolution Cascade caching.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

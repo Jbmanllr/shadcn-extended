@@ -1,0 +1,25 @@
+{
+  "name": "by-input-demo",
+  "type": "registry:component",
+  "title": "ByInput Demo",
+  "description": "Runnable demo showcasing ByInput switching between compact fine-pointer keyboard controls and 44 px coarse-touch actions with zero Breakpoint dependencies.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "kbd",
+    "Jbmanllr/systheme/by-input"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/layout/by-input-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "layout", "hybrid", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ByInput` using unmodified host `Button`, `Badge`, and `Kbd` primitives.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

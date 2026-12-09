@@ -43,6 +43,8 @@ import type {
   CompiledBreakpointTable,
 } from "@/lib/responsive-engine"
 
+import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
+import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-demo"
 import { SysthemeDropdownMenuDemo } from "../../../registry/shadcn/examples/menus/systheme-dropdown-menu-demo"
 import { SysthemeContextMenuDemo } from "../../../registry/shadcn/examples/menus/systheme-context-menu-demo"
 import { SysthemeMenubarDemo } from "../../../registry/shadcn/examples/menus/systheme-menubar-demo"
@@ -157,8 +159,26 @@ interface DemoTierSection {
 const SHOWCASE_TIERS: readonly DemoTierSection[] = [
   {
     id: "tier1-heading",
-    heading: "Tier 1 — Core Overlays",
+    heading: "Tier 1 — Core Layout & Overlays",
     demos: [
+      {
+        id: "demo-adaptive",
+        title: "Adaptive",
+        description:
+          "Stateless Breakpoint layout switcher following mobile-first Resolution Cascade with explicit null hiding and useBreakpointValue.",
+        surfaces: "Breakpoint · Layout",
+        fullWidth: true,
+        Demo: AdaptiveDemo,
+      },
+      {
+        id: "demo-by-input",
+        title: "ByInput",
+        description:
+          "Orthogonal Input Capability branch switcher rendering fine-pointer or coarse-touch controls with zero Breakpoint engine dependencies.",
+        surfaces: "Fine · Coarse",
+        fullWidth: true,
+        Demo: ByInputDemo,
+      },
       {
         id: "demo-systheme-dialog",
         title: "SysthemeDialog",
@@ -555,7 +575,7 @@ function ShowcaseSmokeApp() {
             Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 30 registry demos.
+            Stock base-nova root smoke fixture across all 32 registry demos.
           </p>
         </header>
 
@@ -620,8 +640,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 30-demo showcase smoke fixture", () => {
-  it("mounts all 30 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 32-demo showcase smoke fixture", () => {
+  it("mounts all 32 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -641,7 +661,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(30)
+    ).toHaveLength(32)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -772,7 +792,7 @@ describe("Root 30-demo showcase smoke fixture", () => {
     await view.unmount()
   })
 
-  it("renders all 30 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 32 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

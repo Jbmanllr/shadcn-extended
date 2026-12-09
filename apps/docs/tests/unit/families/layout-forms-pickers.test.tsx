@@ -13,6 +13,8 @@ import {
   renderFamilyPage,
 } from "./test-helpers"
 
+const LAYOUT_EXTENDED_SLUGS = ["adaptive", "by-input"] as const
+
 const LAYOUT_STOCK_SLUGS = [
   "accordion",
   "aspect-ratio",
@@ -67,11 +69,17 @@ const PICKERS_STOCK_SLUGS = [
 ] as const
 
 describe("Layout family showcase page (/families/layout)", () => {
-  it("renders all 8 stock layout primitives live with anchors, unique IDs, valid headings, and Base UI guardrails", async () => {
+  it("renders all 2 extended layout demos and 8 stock layout primitives live with anchors, unique IDs, valid headings, and Base UI guardrails", async () => {
     const html = await renderFamilyPage(
       createElement(LayoutFamilyPage),
       "/families/layout",
     )
+
+    for (const slug of LAYOUT_EXTENDED_SLUGS) {
+      expect(html).toContain(`id="${slug}"`)
+      expect(html).toContain(`data-family-card="${slug}"`)
+      expect(html).toContain(`data-extended-demo="${slug}-demo"`)
+    }
 
     for (const slug of LAYOUT_STOCK_SLUGS) {
       expect(html).toContain(`id="${slug}"`)

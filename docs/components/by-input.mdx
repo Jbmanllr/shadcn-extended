@@ -1,0 +1,116 @@
+---
+title: ByInput
+description: Stateless Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.
+component: by-input
+related:
+  - adaptive
+  - hybrid-tooltip
+  - systheme-hover-card
+status: new
+---
+
+<ComponentPreview name="by-input-demo" />
+
+## When to use
+
+### Use when
+
+- You want to branch JSX strictly by **Input Capability**—rendering hover/keyboard-centric controls for `fine` pointers and explicit 44 px tap-friendly controls for `coarse` touch pointers (such as iPads and touch tablets with wide screens).
+- You want orthogonal two-axis adaptation by composing `ByInput` inside an `Adaptive` **Breakpoint** branch without priority conflicts.
+- You want a lightweight pointer switcher with **`0 B`** `responsive-engine` or **Breakpoint** code.
+
+### Avoid when
+
+- **You only need a CSS media query:** For simple visual tweaks (such as enlarging hit padding via `@media (any-pointer: coarse)` or hiding a decorative hint), pure CSS avoids a `"use client"` boundary.
+- **You need viewport-width switching:** Use `Adaptive` for **Breakpoint** switching rather than inferring screen size from touch capability.
+- **You need an adaptive infotip or hover card:** Use `HybridTooltip` or `SysthemeHoverCard`.
+
+## Installation
+
+<InstallTabs name="by-input" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
+- `ByInput` lives in Systheme's style-agnostic core layer (`0 B` UI primitives, `0 B` `responsive-engine`, `0 B` **Breakpoint** hooks) and installs flat to `@/components/ui/by-input.tsx`.
+
+Runnable demo:
+
+<InstallTabs name="by-input-demo" />
+
+## Usage
+
+```tsx
+import { ByInput } from "@/components/ui/by-input"
+
+export function ToolbarActions() {
+  return (
+    <ByInput
+      fine={<CompactKeyboardToolbar />}
+      coarse={<TouchActionButtons />}
+    />
+  )
+}
+```
+
+## Examples
+
+### Single-Branch Conditional Rendering
+
+Omit either prop (or pass `null`) to render empty on the other pointer modality without wrapper DOM elements.
+
+```tsx
+import { ByInput } from "@/components/ui/by-input"
+
+export function ShortcutLegend() {
+  return <ByInput fine={<KeyboardShortcutLegend />} />
+}
+```
+
+### Composing Orthogonally Inside `Adaptive`
+
+Pair `ByInput` inside `Adaptive` so wide tablets (`md+` + `coarse`) keep wide desktop layout geometry while switching interactive affordances to touch-safe controls.
+
+```tsx
+import { Adaptive } from "@/components/ui/adaptive"
+import { ByInput } from "@/components/ui/by-input"
+
+export function FileBrowser() {
+  return (
+    <Adaptive
+      base={<CompactFileList />}
+      md={
+        <ByInput
+          fine={<DesktopFileTableWithHoverMenus />}
+          coarse={<TabletFileTableWithExplicitButtons />}
+        />
+      }
+    />
+  )
+}
+```
+
+## SSR, Hydration & Subtree Overrides
+
+`ByInput` subscribes to `(hover: hover) and (pointer: fine)` via `useInputCapability()` using React 19's `useSyncExternalStore`:
+
+- **Deterministic SSR:** Defaults to `ssrInputCapability: "fine"` (overridable in `lib/responsive-config.ts` or via `<ResponsiveProvider ssrInputCapability="coarse" />`), hydrating cleanly with zero hydration mismatch warnings on both desktop and touch devices.
+- **Testing & preview overrides:** Wrap a subtree in `<ResponsiveProvider inputCapability="coarse">` to force the coarse branch deterministically without registering a media-query listener.
+- **Next.js App Router:** Hoist any shared Server Component element passed to both `fine` and `coarse` into one `const` variable so React 19 Flight executes and serializes it once (`1×`), and keep unmodified stock `Drawer` imports inside `"use client"` modules.
+
+## API Reference
+
+### `ByInput`
+
+<auto-type-table
+  path="registry/core/providers/by-input.tsx"
+  name="ByInputProps"
+/>
+
+## Source
+
+<ComponentSource name="by-input" />
+
+## Related
+
+<RelatedComponents />

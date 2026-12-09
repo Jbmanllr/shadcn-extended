@@ -56,7 +56,8 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Layout",
     shortLabel: "Layout",
     description:
-      "Structural containers, accordions, collapsibles, cards, split panels, scroll areas, aspect ratios, separators, and RTL direction helpers.",
+      "Stateless Breakpoint and Input Capability branch primitives alongside accordions, collapsibles, cards, split panels, scroll areas, aspect ratios, separators, and RTL direction helpers.",
+    extendedCategory: "layout",
     order: 3,
   },
   pickers: {
@@ -106,6 +107,7 @@ export const EXTENDED_CATEGORY_ORDER: readonly PrimaryCategory[] = [
   "overlays",
   "menus",
   "navigation",
+  "layout",
   "pickers",
 ] as const
 
@@ -115,6 +117,7 @@ export const EXTENDED_CATEGORY_LABELS: Readonly<
   overlays: "Overlays",
   menus: "Menus",
   navigation: "Navigation",
+  layout: "Layout",
   pickers: "Pickers",
 }
 

@@ -857,6 +857,8 @@ describe(
         "responsive-engine",
         "use-responsive-surface",
         "use-input-capability",
+        "adaptive",
+        "by-input",
         "responsive-overlay",
         "responsive-drilldown",
         "responsive-action-sheet",

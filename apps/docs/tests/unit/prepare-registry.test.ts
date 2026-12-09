@@ -680,22 +680,46 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (23 Breakpoint-adaptive, 30 extended, 7 hooks, 98 total items, transitive item deps & manifest CSS)", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(30)
+  it("confirms live prepared catalog invariants (24 Breakpoint-adaptive, 32 extended across 5 categories, 7 hooks, 102 total items, transitive item deps & manifest CSS)", () => {
+    expect(CATALOG_STATS.publicComponents).toBe(32)
     expect(CATALOG_STATS.hooks).toBe(7)
-    expect(CATALOG_STATS.totalItems).toBe(98)
-    expect(CATALOG_COMPONENTS).toHaveLength(30)
+    expect(CATALOG_STATS.totalItems).toBe(102)
+    expect(CATALOG_STATS.categories).toEqual({
+      overlays: 6,
+      menus: 3,
+      navigation: 6,
+      layout: 2,
+      pickers: 15,
+    })
+    expect(CATALOG_COMPONENTS).toHaveLength(32)
     expect(CATALOG_HOOKS).toHaveLength(7)
-    expect(CATALOG_ITEMS).toHaveLength(98)
+    expect(CATALOG_ITEMS).toHaveLength(102)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
-    ).toHaveLength(23)
+    ).toHaveLength(24)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.name.startsWith("systheme-")),
     ).toHaveLength(23)
     expect(
       CATALOG_COMPONENTS.some((c) => c.name.startsWith("responsive-")),
     ).toBe(false)
+
+    // Brick 1 core providers classify under the 5th extended primaryCategory ("layout")
+    const adaptiveEntry = CATALOG_COMPONENTS.find((c) => c.name === "adaptive")
+    expect(adaptiveEntry?.primaryCategory).toBe("layout")
+    expect(adaptiveEntry?.entryFilePath).toBe(
+      "registry/core/providers/adaptive.tsx",
+    )
+    expect(adaptiveEntry?.adaptation).toBe("breakpoint")
+    expect(adaptiveEntry?.usesInputCapability).toBe(false)
+
+    const byInputEntry = CATALOG_COMPONENTS.find((c) => c.name === "by-input")
+    expect(byInputEntry?.primaryCategory).toBe("layout")
+    expect(byInputEntry?.entryFilePath).toBe(
+      "registry/core/providers/by-input.tsx",
+    )
+    expect(byInputEntry?.adaptation).toBe("hybrid")
+    expect(byInputEntry?.usesInputCapability).toBe(true)
 
     // F35: Every hook points to its registry/core/hooks/<name>.ts entrypoint, never a helper lib.
     for (const hook of CATALOG_HOOKS) {

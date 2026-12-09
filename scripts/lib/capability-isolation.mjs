@@ -111,6 +111,45 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     ],
     forbidAllNonReactPackages: true,
   },
+  adaptive: {
+    allowedTransitiveRegistryDeps: [
+      "use-responsive-surface",
+      "responsive-config",
+      "input-capability-context",
+      "media-query-store",
+      "responsive-engine",
+      "runtime-primitives",
+    ],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-overlay",
+      "drawer",
+      "sheet",
+      "dialog",
+      "popover",
+    ],
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbidAllNonReactPackages: true,
+  },
+  "by-input": {
+    allowedTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-config",
+      "input-capability-context",
+      "media-query-store",
+    ],
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-engine",
+      "use-responsive-surface",
+      "responsive-overlay",
+      "drawer",
+      "sheet",
+      "dialog",
+      "popover",
+    ],
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbidAllNonReactPackages: true,
+  },
   "responsive-overlay": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",

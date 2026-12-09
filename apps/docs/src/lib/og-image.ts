@@ -206,7 +206,11 @@ export function buildComponentCapabilityPills(
 ): readonly string[] {
   const pills: string[] = []
   if (component.adaptation === "breakpoint") {
-    pills.push("Native Surface · Drawer · Sheet")
+    pills.push(
+      component.primaryCategory === "layout"
+        ? "Breakpoint Cascade"
+        : "Native Surface · Drawer · Sheet",
+    )
   } else if (component.adaptation === "hybrid") {
     pills.push("Hybrid Component")
   } else {

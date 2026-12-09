@@ -36,7 +36,11 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-import { FamilySection, FamilyShowcaseCard } from "../family-section"
+import {
+  ExtendedDemoCanvas,
+  FamilySection,
+  FamilyShowcaseCard,
+} from "../family-section"
 
 interface AspectPreset {
   readonly id: "wide" | "classic" | "square"
@@ -426,6 +430,27 @@ function SeparatorShowcase() {
 export default function LayoutFamilyPage() {
   return (
     <div className="flex min-w-0 flex-col gap-8">
+      <FamilySection
+        id="extended"
+        title="Extended Components"
+        count={2}
+        description="Pure style-agnostic core layout branch primitives adapting across Breakpoints and Input Capabilities with zero wrapper DOM elements."
+      >
+        <FamilyShowcaseCard slug="adaptive" fullWidth>
+          <ExtendedDemoCanvas
+            name="adaptive"
+            className="flex-col items-stretch"
+          />
+        </FamilyShowcaseCard>
+
+        <FamilyShowcaseCard slug="by-input" fullWidth>
+          <ExtendedDemoCanvas
+            name="by-input"
+            className="flex-col items-stretch"
+          />
+        </FamilyShowcaseCard>
+      </FamilySection>
+
       <FamilySection
         id="stock"
         title="Stock shadcn/ui Components"
