@@ -519,9 +519,16 @@ function createVirtualScrollStore(
     return measured
   }
 
-  const measureAndObserveOption = (): void => {
+  const measureAndObserveOption = (forceRemeasure = false): void => {
     if (!autoMeasureEnabled || attachedElement === null) {
       disconnectOptionObserver()
+      return
+    }
+
+    // Skip redundant synchronous DOM reflows and ResizeObserver churn once a
+    // stable item height has been measured for the attached element, unless
+    // explicitly forced (e.g. when the scroll container itself resizes).
+    if (!forceRemeasure && snapshot.measuredItemHeight !== null) {
       return
     }
 
@@ -605,7 +612,7 @@ function createVirtualScrollStore(
           updateSnapshot(element.scrollTop, measuredHeight)
         }
         if (autoMeasureEnabled) {
-          measureAndObserveOption()
+          measureAndObserveOption(true)
         }
       })
       observer.observe(element)
@@ -829,61 +836,62 @@ export function useVirtualFacetList<
   )
 
   useIsomorphicLayoutEffect(() => {
+    store.setFallbackViewportHeight(resolvedInitialViewportHeight)
+  }, [resolvedInitialViewportHeight, store])
+
+  // Lightweight element-identity reconciliation: re-attaches immediately if
+  // the scroll viewport DOM node swaps even when `getScrollElement`, items,
+  // options, and visible bounds remain unchanged (zero DOM reads when stable).
+  useIsomorphicLayoutEffect(() => {
     getScrollElementRef.current = getScrollElement
     const element = getScrollElement()
     if (element !== store.getElement()) {
       store.attach(element, autoMeasureItemHeight)
-    } else {
-      store.syncOptionMeasurement(autoMeasureItemHeight)
     }
-    store.setFallbackViewportHeight(resolvedInitialViewportHeight)
+  })
 
-    // On initial mount, `useSyncExternalStore` attaches its listener in passive
-    // `useEffect` (post-paint). Flush pre-paint when layout measurement changed
-    // the visible slice or auto-measured item height before subscription exists.
-    if (!store.hasListeners()) {
-      const liveSnapshot = store.getSnapshot()
-      const nextMeasured = autoMeasureItemHeight
-        ? liveSnapshot.measuredItemHeight
-        : null
-      const nextLayout =
-        nextMeasured !== measuredItemHeight
-          ? createVirtualFacetLayout(model, {
-              estimateItemHeight:
-                estimateItemHeight !== undefined
-                  ? estimateItemHeight
-                  : (nextMeasured ?? undefined),
-              estimateGroupHeight,
-            })
-          : layout
-      const nextBounds = computeVisibleRowBounds(
-        nextLayout,
-        liveSnapshot.scrollOffset,
-        liveSnapshot.viewportHeight,
-        resolvedOverscan,
-      )
-      if (
-        nextMeasured !== measuredItemHeight ||
-        nextBounds.startIndex !== startIndex ||
-        nextBounds.endIndex !== endIndex
-      ) {
-        forcePreSubscribeSync((tick) => tick + 1)
-      }
+  // Sync option height auto-measurement only when measurement mode or item
+  // model changes — never on scroll window (`startIndex`/`endIndex`) shifts.
+  useIsomorphicLayoutEffect(() => {
+    store.syncOptionMeasurement(autoMeasureItemHeight)
+  }, [autoMeasureItemHeight, model, store])
+
+  // On initial mount, `useSyncExternalStore` attaches its listener in passive
+  // `useEffect` (post-paint). Flush pre-paint once when layout measurement
+  // changed the visible slice or auto-measured item height before subscription
+  // exists; once subscribed, `hasListeners()` short-circuits in O(1).
+  useIsomorphicLayoutEffect(() => {
+    if (store.hasListeners()) {
+      return
     }
-  }, [
-    autoMeasureItemHeight,
-    endIndex,
-    estimateGroupHeight,
-    estimateItemHeight,
-    getScrollElement,
-    layout,
-    measuredItemHeight,
-    model,
-    resolvedInitialViewportHeight,
-    resolvedOverscan,
-    startIndex,
-    store,
-  ])
+    const liveSnapshot = store.getSnapshot()
+    const nextMeasured = autoMeasureItemHeight
+      ? liveSnapshot.measuredItemHeight
+      : null
+    const nextLayout =
+      nextMeasured !== measuredItemHeight
+        ? createVirtualFacetLayout(model, {
+            estimateItemHeight:
+              estimateItemHeight !== undefined
+                ? estimateItemHeight
+                : (nextMeasured ?? undefined),
+            estimateGroupHeight,
+          })
+        : layout
+    const nextBounds = computeVisibleRowBounds(
+      nextLayout,
+      liveSnapshot.scrollOffset,
+      liveSnapshot.viewportHeight,
+      resolvedOverscan,
+    )
+    if (
+      nextMeasured !== measuredItemHeight ||
+      nextBounds.startIndex !== startIndex ||
+      nextBounds.endIndex !== endIndex
+    ) {
+      forcePreSubscribeSync((tick) => tick + 1)
+    }
+  })
 
   useIsomorphicLayoutEffect(() => {
     return () => {

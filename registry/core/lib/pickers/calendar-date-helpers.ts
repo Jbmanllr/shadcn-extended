@@ -15,6 +15,81 @@ export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
 
 export const MAX_FORMATTER_CACHE_SIZE = 64
 
+const MAX_TIME_CLIP_MS = 8.64e15
+
+/**
+ * Validates same-realm and cross-realm `Date` instances (e.g. from same-origin
+ * iframes or `node:vm` contexts) via the intrinsic `[[DateValue]]` slot within
+ * ECMAScript `TimeClip` bounds. Returns the original same-realm `Date`
+ * (preserving `TZDate` subclasses) or a local-realm `Date` wrapper for
+ * cross-realm instances, and `undefined` for non-Date or invalid values.
+ */
+export function normalizeValidDate(value: unknown): Date | undefined {
+  if (value instanceof Date) {
+    return isValidDate(value) ? value : undefined
+  }
+  if (typeof value !== "object" || value === null) {
+    return undefined
+  }
+  let time: number
+  try {
+    time = Date.prototype.getTime.call(value)
+  } catch {
+    return undefined
+  }
+  if (
+    !Number.isFinite(time) ||
+    time < -MAX_TIME_CLIP_MS ||
+    time > MAX_TIME_CLIP_MS
+  ) {
+    return undefined
+  }
+  return new Date(time)
+}
+
+function readRuntimeHostTzEnv(): string | undefined {
+  if (
+    typeof process !== "undefined" &&
+    typeof process.env === "object" &&
+    process.env !== null
+  ) {
+    return process.env.TZ
+  }
+  return undefined
+}
+
+function resolveImplicitHostTimeZoneKey(): string {
+  const tzEnv = readRuntimeHostTzEnv() ?? ""
+  let resolvedZone: string
+  try {
+    resolvedZone = new Intl.DateTimeFormat().resolvedOptions().timeZone ?? ""
+  } catch {
+    resolvedZone = ""
+  }
+  const janOffset = new Date(Date.UTC(2026, 0, 1)).getTimezoneOffset()
+  const julOffset = new Date(Date.UTC(2026, 6, 1)).getTimezoneOffset()
+  return `host:${tzEnv}:${resolvedZone}:${janOffset}:${julOffset}`
+}
+
+function isPlainFormatOptions(options: Intl.DateTimeFormatOptions): boolean {
+  const proto = Object.getPrototypeOf(options) as unknown
+  return proto === Object.prototype || proto === null
+}
+
+function withInheritedTimeZoneOverride(
+  formatOptions: Intl.DateTimeFormatOptions,
+  timeZone: string | undefined,
+): Intl.DateTimeFormatOptions {
+  return Object.create(formatOptions, {
+    timeZone: {
+      value: timeZone,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    },
+  }) as Intl.DateTimeFormatOptions
+}
+
 export interface DatePickerFormatOptions {
   readonly locale?: string | Partial<Locale> | undefined
   readonly timeZone?: string | undefined
@@ -153,6 +228,7 @@ function createSafeDateTimeFormat(
 function resolveCachedFormatOptions(
   formatOptions: Intl.DateTimeFormatOptions | undefined,
   resolvedTimeZone: string | undefined,
+  isPlain: boolean,
 ): Intl.DateTimeFormatOptions {
   if (formatOptions === undefined) {
     return resolvedTimeZone !== undefined
@@ -161,16 +237,25 @@ function resolveCachedFormatOptions(
   }
   if (formatOptions.timeZone !== undefined) {
     if (resolvedTimeZone !== undefined) {
-      return resolvedTimeZone === formatOptions.timeZone
-        ? formatOptions
-        : { ...formatOptions, timeZone: resolvedTimeZone }
+      if (resolvedTimeZone === formatOptions.timeZone) {
+        return formatOptions
+      }
+      return isPlain
+        ? { ...formatOptions, timeZone: resolvedTimeZone }
+        : withInheritedTimeZoneOverride(formatOptions, resolvedTimeZone)
     }
-    const { timeZone: _invalidTimeZone, ...rest } = formatOptions
-    return rest
+    if (isPlain) {
+      const { timeZone: _invalidTimeZone, ...rest } = formatOptions
+      return rest
+    }
+    return withInheritedTimeZoneOverride(formatOptions, undefined)
   }
-  return resolvedTimeZone !== undefined
-    ? { ...formatOptions, timeZone: resolvedTimeZone }
-    : formatOptions
+  if (resolvedTimeZone !== undefined) {
+    return isPlain
+      ? { ...formatOptions, timeZone: resolvedTimeZone }
+      : withInheritedTimeZoneOverride(formatOptions, resolvedTimeZone)
+  }
+  return formatOptions
 }
 
 function insertCachedFormatter(
@@ -202,10 +287,30 @@ export function getCachedDateTimeFormat(
     formatOptions?.timeZone !== undefined
       ? normalizeTimeZone(formatOptions.timeZone)
       : normalizeTimeZone(timeZone)
+  const isPlain =
+    formatOptions === undefined || isPlainFormatOptions(formatOptions)
+
+  if (!isPlain) {
+    const resolvedOptions = resolveCachedFormatOptions(
+      formatOptions,
+      resolvedTimeZone,
+      false,
+    )
+    return createSafeDateTimeFormat(
+      localeCode,
+      resolvedTimeZone,
+      resolvedOptions,
+    )
+  }
+
   const normalizedOptions =
     formatOptions !== undefined ? formatOptions : DEFAULT_DATE_FORMAT_OPTIONS
   const optionsSuffix = serializeFormatOptions(normalizedOptions)
-  const cacheKey = `${localeCode ?? ""}|${resolvedTimeZone ?? ""}|${optionsSuffix}`
+  const timeZoneCacheKey =
+    resolvedTimeZone !== undefined
+      ? `tz:${resolvedTimeZone}`
+      : resolveImplicitHostTimeZoneKey()
+  const cacheKey = `${localeCode ?? ""}|${timeZoneCacheKey}|${optionsSuffix}`
 
   const cached = DATE_TIME_FORMAT_CACHE.get(cacheKey)
   if (cached !== undefined) {
@@ -217,6 +322,7 @@ export function getCachedDateTimeFormat(
   const resolvedOptions = resolveCachedFormatOptions(
     formatOptions,
     resolvedTimeZone,
+    true,
   )
   const formatter = createSafeDateTimeFormat(
     localeCode,
@@ -236,7 +342,8 @@ export function formatDateValue(
   date: Date,
   options?: DatePickerFormatOptions,
 ): string {
-  if (!isValidDate(date)) {
+  const validDate = normalizeValidDate(date)
+  if (validDate === undefined) {
     return ""
   }
   const formatter = getCachedDateTimeFormat(
@@ -244,7 +351,7 @@ export function formatDateValue(
     options?.timeZone,
     options?.formatOptions,
   )
-  return formatter.format(date)
+  return formatter.format(validDate)
 }
 
 /**
@@ -291,7 +398,7 @@ export function getTodayInTimeZone(
   referenceDate?: Date,
 ): Date {
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const validReference = isValidDate(referenceDate) ? referenceDate : new Date()
+  const validReference = normalizeValidDate(referenceDate) ?? new Date()
   const parts = getWallDateTimeParts(validReference, resolvedTimeZone)
   if (parts !== undefined) {
     return resolveCivilDateInTimeZone(
@@ -318,11 +425,12 @@ export function startOfMonthInTimeZone(
   date: Date | undefined,
   timeZone?: string,
 ): Date | undefined {
-  if (!isValidDate(date)) {
+  const validDate = normalizeValidDate(date)
+  if (validDate === undefined) {
     return undefined
   }
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const parts = getWallDateTimeParts(date, resolvedTimeZone)
+  const parts = getWallDateTimeParts(validDate, resolvedTimeZone)
   if (parts === undefined) {
     return undefined
   }

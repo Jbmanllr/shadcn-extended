@@ -8,6 +8,7 @@ import {
   use,
   useCallback,
   useMemo,
+  useRef,
   useState,
   type ComponentType,
   type HTMLAttributes,
@@ -57,6 +58,21 @@ function readRecordField(record: object, key: PropertyKey): unknown {
   return Reflect.get(record, key)
 }
 
+/**
+ * Returns own enumerable string and symbol keys of `record` without throwing
+ * on null-prototype objects.
+ */
+export function getEnumerableOwnKeys(record: object): PropertyKey[] {
+  const keys: PropertyKey[] = Object.keys(record)
+  const symbols = Object.getOwnPropertySymbols(record)
+  for (const sym of symbols) {
+    if (Object.prototype.propertyIsEnumerable.call(record, sym)) {
+      keys.push(sym)
+    }
+  }
+  return keys
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null) {
     return false
@@ -69,7 +85,7 @@ export function isDateRangeLike(value: unknown): value is SelectionDateRange {
   if (!isPlainObject(value)) {
     return false
   }
-  const keys = Object.keys(value)
+  const keys = getEnumerableOwnKeys(value)
   if (keys.length === 0) {
     return false
   }
@@ -107,6 +123,14 @@ function markVisitedPair(
   paired.add(b)
   visited.set(a, paired)
   return false
+}
+
+function unmarkVisitedPair(
+  visited: WeakMap<object, WeakSet<object>>,
+  a: object,
+  b: object,
+): void {
+  visited.get(a)?.delete(b)
 }
 
 function areSetsStructurallyEqual(
@@ -188,58 +212,77 @@ function areFilterSliceValuesEqualInternal(
     return true
   }
 
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) {
-      return false
-    }
-    if (a.every(isSimplePrimitive) && b.every(isSimplePrimitive)) {
-      return areSetValuesEqual(a, b)
-    }
-    return areSetValuesEqual(a, b, (x, y) =>
-      areFilterSliceValuesEqualInternal(x, y, nextVisited),
-    )
-  }
-  if (a instanceof Set && b instanceof Set) {
-    return areSetsStructurallyEqual(a, b, nextVisited)
-  }
-  if (a instanceof Map && b instanceof Map) {
-    return areMapsStructurallyEqual(a, b, nextVisited)
-  }
-  if (isPlainObject(a) && isPlainObject(b)) {
-    const keysA = Object.keys(a)
-    const keysB = Object.keys(b)
-    for (const key of keysA) {
-      if (!areFilterSliceValuesEqualInternal(a[key], b[key], nextVisited)) {
+  try {
+    if (Array.isArray(a) && Array.isArray(b)) {
+      if (a.length !== b.length) {
         return false
       }
-    }
-    for (const key of keysB) {
-      if (
-        !Object.hasOwn(a, key) &&
-        !areFilterSliceValuesEqualInternal(undefined, b[key], nextVisited)
-      ) {
-        return false
+      if (a.every(isSimplePrimitive) && b.every(isSimplePrimitive)) {
+        return areSetValuesEqual(a, b)
       }
+      return areSetValuesEqual(a, b, (x, y) =>
+        areFilterSliceValuesEqualInternal(x, y, nextVisited),
+      )
     }
-    return true
+    if (a instanceof Set && b instanceof Set) {
+      return areSetsStructurallyEqual(a, b, nextVisited)
+    }
+    if (a instanceof Map && b instanceof Map) {
+      return areMapsStructurallyEqual(a, b, nextVisited)
+    }
+    if (isPlainObject(a) && isPlainObject(b)) {
+      const keysA = getEnumerableOwnKeys(a)
+      const keysB = getEnumerableOwnKeys(b)
+      for (const key of keysA) {
+        if (
+          !areFilterSliceValuesEqualInternal(
+            readRecordField(a, key),
+            readRecordField(b, key),
+            nextVisited,
+          )
+        ) {
+          return false
+        }
+      }
+      for (const key of keysB) {
+        if (
+          !Object.hasOwn(a, key) &&
+          !areFilterSliceValuesEqualInternal(
+            undefined,
+            readRecordField(b, key),
+            nextVisited,
+          )
+        ) {
+          return false
+        }
+      }
+      return true
+    }
+    return false
+  } finally {
+    unmarkVisitedPair(nextVisited, a, b)
   }
-  return false
 }
 
 /**
  * Compares two individual filter slice values across arrays (order-insensitive
- * multiset comparison), Sets, Maps, Dates, DateRanges, nested plain objects
- * (cycle-safe), whitespace-only strings (aligned with `countFilterSlice`), and
- * scalars (`Object.is`).
+ * multiset comparison: O(n) via Map frequency counting for primitive arrays,
+ * O(n^2) worst-case for non-primitive / structural object multiset comparisons),
+ * Sets, Maps, Dates, DateRanges, nested plain objects (cycle-safe, including
+ * enumerable symbol keys), whitespace-only strings (aligned with
+ * `countFilterSlice`), and scalars (`Object.is`).
  */
 export function areFilterSliceValuesEqual(a: unknown, b: unknown): boolean {
   return areFilterSliceValuesEqualInternal(a, b, null)
 }
 
 /**
- * O(k + n) filter record comparator across `k` filter keys and `n` total array
- * items. Order-insensitive for array slices and timestamp-aware for `Date` /
- * `DateRange` slices. Missing keys match keys whose value is `undefined`.
+ * Filter record comparator across `k` own enumerable filter keys (including
+ * enumerable symbol keys) and `n` total array items: O(k + n) for the default
+ * Map frequency-counting primitive path, and O(n^2) worst-case for non-primitive
+ * or structural object multiset comparisons. Order-insensitive for array slices
+ * and timestamp-aware for `Date` / `DateRange` slices. Missing keys match keys
+ * whose value is `undefined`.
  */
 export function areFilterRecordsEqual<TFilters extends FilterRecord>(
   a: TFilters,
@@ -249,7 +292,7 @@ export function areFilterRecordsEqual<TFilters extends FilterRecord>(
     return true
   }
 
-  for (const key of Object.keys(a)) {
+  for (const key of getEnumerableOwnKeys(a)) {
     if (
       !areFilterSliceValuesEqual(
         readRecordField(a, key),
@@ -260,7 +303,7 @@ export function areFilterRecordsEqual<TFilters extends FilterRecord>(
     }
   }
 
-  for (const key of Object.keys(b)) {
+  for (const key of getEnumerableOwnKeys(b)) {
     if (
       !Object.hasOwn(a, key) &&
       !areFilterSliceValuesEqual(undefined, readRecordField(b, key))
@@ -309,8 +352,10 @@ function countFilterSliceInternal(
       return 0
     }
     nextVisited.add(value)
-    for (const entry of Object.values(value)) {
-      if (countFilterSliceInternal(entry, nextVisited) > 0) {
+    for (const key of getEnumerableOwnKeys(value)) {
+      if (
+        countFilterSliceInternal(readRecordField(value, key), nextVisited) > 0
+      ) {
         return 1
       }
     }
@@ -379,13 +424,13 @@ export function resolveSliceEmptyValue(
  */
 export function deriveEmptyFilters(
   source: FilterRecord | undefined,
-): Record<string, unknown> {
+): Record<PropertyKey, unknown> {
   if (source === undefined) {
     return {}
   }
-  const next: Record<string, unknown> = {}
-  for (const [key, entry] of Object.entries(source)) {
-    next[key] = resolveSliceEmptyValue(entry)
+  const next: Record<PropertyKey, unknown> = {}
+  for (const key of getEnumerableOwnKeys(source)) {
+    Reflect.set(next, key, resolveSliceEmptyValue(readRecordField(source, key)))
   }
   return next
 }
@@ -405,8 +450,8 @@ export function countActiveFilters<TFilters extends FilterRecord>(
   const mode = options?.mode ?? "values"
   let total = 0
 
-  for (const value of Object.values(filters)) {
-    const count = countFilterSlice(value)
+  for (const key of getEnumerableOwnKeys(filters)) {
+    const count = countFilterSlice(readRecordField(filters, key))
     if (count > 0) {
       total += mode === "facets" ? 1 : count
     }
@@ -496,36 +541,52 @@ export const FILTER_SLICE_CONSTRAINT_EXTRACTOR = Symbol.for(
   "systheme.filter-slice-constraint-extractor",
 )
 
+/**
+ * Symbol protocol marking a filter hub boundary (such as
+ * `ResponsiveFiltersProvider` or `SysthemeFilters`) so declarative constraint
+ * extraction stops before descending into nested filter hubs.
+ */
+export const FILTER_HUB_BOUNDARY = Symbol.for("systheme.filter-hub-boundary")
+
+function readComponentSymbol(type: unknown, symbol: symbol): unknown {
+  let current: unknown = type
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (
+      current === null ||
+      (typeof current !== "function" && typeof current !== "object")
+    ) {
+      return undefined
+    }
+    const direct = Reflect.get(current as object, symbol) as unknown
+    if (direct !== undefined) {
+      return direct
+    }
+    const nextType = Reflect.get(current as object, "type") as unknown
+    if (nextType !== undefined && nextType !== current) {
+      current = nextType
+      continue
+    }
+    const nextRender = Reflect.get(current as object, "render") as unknown
+    if (nextRender !== undefined && nextRender !== current) {
+      current = nextRender
+      continue
+    }
+    return undefined
+  }
+  return undefined
+}
+
 function getConstraintExtractor(
   type: unknown,
 ): FilterSliceConstraintExtractor | null {
-  if (
-    type === null ||
-    (typeof type !== "function" && typeof type !== "object")
-  ) {
-    return null
-  }
-  const direct = Reflect.get(
-    type as object,
-    FILTER_SLICE_CONSTRAINT_EXTRACTOR,
-  ) as unknown
-  if (typeof direct === "function") {
-    return direct as FilterSliceConstraintExtractor
-  }
-  const wrapped = Reflect.get(type as object, "type") as unknown
-  if (
-    wrapped !== null &&
-    (typeof wrapped === "function" || typeof wrapped === "object")
-  ) {
-    const inner = Reflect.get(
-      wrapped as object,
-      FILTER_SLICE_CONSTRAINT_EXTRACTOR,
-    ) as unknown
-    if (typeof inner === "function") {
-      return inner as FilterSliceConstraintExtractor
-    }
-  }
-  return null
+  const extractor = readComponentSymbol(type, FILTER_SLICE_CONSTRAINT_EXTRACTOR)
+  return typeof extractor === "function"
+    ? (extractor as FilterSliceConstraintExtractor)
+    : null
+}
+
+function isFilterHubBoundary(type: unknown): boolean {
+  return readComponentSymbol(type, FILTER_HUB_BOUNDARY) === true
 }
 
 export interface DeclarativeSliceConstraintsResult {
@@ -537,11 +598,14 @@ export function extractDeclarativeSliceConstraints(
   children: ReactNode,
 ): DeclarativeSliceConstraintsResult {
   const constraints = new Map<string, FilterSliceConstraint>()
-  const signatureParts: string[] = []
+  const signatureEntries: [string, string][] = []
 
   const visit = (node: ReactNode): void => {
     Children.forEach(node, (child) => {
       if (!isValidElement(child)) {
+        return
+      }
+      if (isFilterHubBoundary(child.type)) {
         return
       }
       const props = child.props as Record<string, unknown> | null
@@ -550,7 +614,7 @@ export function extractDeclarativeSliceConstraints(
         const extracted = extractor(props)
         if (extracted !== null) {
           constraints.set(extracted.name, extracted.constraint)
-          signatureParts.push(extracted.signature)
+          signatureEntries.push([extracted.name, extracted.signature])
         }
       }
       if (
@@ -568,7 +632,8 @@ export function extractDeclarativeSliceConstraints(
 
   visit(children)
   return {
-    signature: signatureParts.join("|"),
+    signature:
+      signatureEntries.length === 0 ? "" : JSON.stringify(signatureEntries),
     constraints,
   }
 }
@@ -606,7 +671,7 @@ export interface ResponsiveFiltersActions<
   ) => void
   readonly resetFilter: <K extends keyof TFilters>(name: K) => void
   readonly discardFilter: <K extends keyof TFilters>(name: K) => void
-  readonly commit: () => boolean
+  readonly commit: (onCommitted?: (value: TFilters) => void) => boolean
   readonly clearAll: () => void
   readonly resetAll: () => void
   readonly discardAll: () => void
@@ -780,6 +845,10 @@ export function ResponsiveFiltersProvider<
   )
 }
 
+Object.defineProperty(ResponsiveFiltersProvider, FILTER_HUB_BOUNDARY, {
+  value: true,
+})
+
 interface ResponsiveFilterSliceItemContextValue<
   TValue = unknown,
   TName extends string = string,
@@ -889,12 +958,7 @@ function buildFilterSliceState<TValue>({
     }
     return true
   }
-  const canCommit =
-    isDraftValid !== undefined
-      ? isSliceValid(value)
-      : registeredConstraint !== undefined
-        ? registeredConstraint.isValid(value) && hubCanCommit
-        : hubCanCommit
+  const canCommit = isSliceValid(value) && hubCanCommit
   const canClearEmpty =
     isSliceValid(emptyValue) &&
     (registeredConstraint === undefined || registeredConstraint.canClearEmpty)
@@ -1050,7 +1114,6 @@ function areSliceStoreSnapshotsEqual(
 function projectSliceStoreSnapshot(
   state: ResponsiveFiltersState<FilterRecord>,
   resolvedName: PropertyKey,
-  hasCustomDraftValidator: boolean,
 ): FilterSliceStoreSnapshot {
   const hasResetKey = Object.hasOwn(state.resetValue, resolvedName)
   return {
@@ -1061,7 +1124,7 @@ function projectSliceStoreSnapshot(
       ? readRecordField(state.resetValue, resolvedName)
       : undefined,
     mode: state.mode,
-    canCommit: hasCustomDraftValidator ? true : state.canCommit,
+    canCommit: state.canCommit,
     surface: state.surface,
     edge: state.edge,
   }
@@ -1121,12 +1184,10 @@ export function useResponsiveFilterSlice<TValue = unknown>(
     )
   }
 
-  const hasCustomDraftValidator = options?.isDraftValid !== undefined
-
   const selectSlice = useCallback(
     (state: ResponsiveFiltersState<FilterRecord>) =>
-      projectSliceStoreSnapshot(state, resolvedName, hasCustomDraftValidator),
-    [hasCustomDraftValidator, resolvedName],
+      projectSliceStoreSnapshot(state, resolvedName),
+    [resolvedName],
   )
 
   const storeSnapshot = useCachedStoreSelector(
@@ -1187,6 +1248,14 @@ export function useResponsiveFilterSlice<TValue = unknown>(
       ? sliceConstraints?.get(resolvedName)
       : undefined
 
+  const isDraftValidRef = useRef(isDraftValid)
+  const registeredConstraintRef = useRef(registeredConstraint)
+
+  useIsomorphicLayoutEffect(() => {
+    isDraftValidRef.current = isDraftValid
+    registeredConstraintRef.current = registeredConstraint
+  }, [isDraftValid, registeredConstraint])
+
   const sliceState = useMemo<SelectionCommitState<TValue>>(
     () =>
       buildFilterSliceState({
@@ -1217,8 +1286,24 @@ export function useResponsiveFilterSlice<TValue = unknown>(
     ],
   )
 
-  const sliceActions = useMemo<SelectionCommitActions<TValue>>(
-    () => ({
+  const sliceActions = useMemo<SelectionCommitActions<TValue>>(() => {
+    const isLiveSliceValid = (candidate: TValue): boolean => {
+      if (
+        isDraftValidRef.current !== undefined &&
+        !isDraftValidRef.current(candidate)
+      ) {
+        return false
+      }
+      if (
+        registeredConstraintRef.current !== undefined &&
+        !registeredConstraintRef.current.isValid(candidate)
+      ) {
+        return false
+      }
+      return true
+    }
+
+    return {
       select(next) {
         setFilter(resolvedName, (prevRaw) => {
           const prev = (
@@ -1227,13 +1312,54 @@ export function useResponsiveFilterSlice<TValue = unknown>(
           return isUpdater(next) ? next(prev) : next
         })
       },
-      commit() {
-        return commit()
+      commit(onCommitted) {
+        const liveState = store.getSnapshot()
+        const liveRawValue = readRecordField(liveState.value, resolvedName)
+        const liveValue = (
+          liveRawValue === undefined ? resolvedEmptyValue : liveRawValue
+        ) as TValue
+        if (!isLiveSliceValid(liveValue)) {
+          return false
+        }
+        if (onCommitted === undefined) {
+          return commit()
+        }
+        return commit((committedRecord) => {
+          const committedRaw = readRecordField(committedRecord, resolvedName)
+          const committedSlice = (
+            committedRaw === undefined ? resolvedEmptyValue : committedRaw
+          ) as TValue
+          onCommitted(committedSlice)
+        })
       },
       clear() {
+        const candidateEmpty = resolvedEmptyValue as TValue
+        if (
+          !isLiveSliceValid(candidateEmpty) ||
+          (registeredConstraintRef.current !== undefined &&
+            !registeredConstraintRef.current.canClearEmpty)
+        ) {
+          return
+        }
         clearFilter(resolvedName, resolvedEmptyValue)
       },
       reset() {
+        const liveState = store.getSnapshot()
+        const liveHasResetKey = Object.hasOwn(
+          liveState.resetValue,
+          resolvedName,
+        )
+        const liveRawResetValue = liveHasResetKey
+          ? readRecordField(liveState.resetValue, resolvedName)
+          : undefined
+        const liveResetValue = (
+          liveHasResetKey && liveRawResetValue !== undefined
+            ? liveRawResetValue
+            : resolvedEmptyValue
+        ) as TValue
+        if (!isLiveSliceValid(liveResetValue)) {
+          return
+        }
         resetFilter(resolvedName)
       },
       discard() {
@@ -1242,18 +1368,18 @@ export function useResponsiveFilterSlice<TValue = unknown>(
       cancel() {
         cancel()
       },
-    }),
-    [
-      cancel,
-      clearFilter,
-      commit,
-      discardFilter,
-      resetFilter,
-      resolvedEmptyValue,
-      resolvedName,
-      setFilter,
-    ],
-  )
+    }
+  }, [
+    cancel,
+    clearFilter,
+    commit,
+    discardFilter,
+    resetFilter,
+    resolvedEmptyValue,
+    resolvedName,
+    setFilter,
+    store,
+  ])
 
   const sliceMeta = useMemo<SelectionCommitMeta>(
     () => ({

@@ -147,4 +147,47 @@ describe("picker-value-utils", () => {
     expect(openClickPrevent).not.toHaveBeenCalled()
     expect(openKeyPrevent).not.toHaveBeenCalled()
   })
+
+  it("matches Base UI stringifyAsValue parity for labeled objects with null or undefined label without changing hasLabelProp (astra:F15)", () => {
+    expect(hasLabelProp({ value: "red", label: null })).toBe(false)
+    expect(hasLabelProp({ value: "red", label: undefined })).toBe(false)
+
+    expect(stringifyPickerValue({ value: "red", label: null })).toBe("red")
+    expect(stringifyPickerValue({ value: "red", label: undefined })).toBe("red")
+    expect(stringifyPickerValue({ value: 42, label: null })).toBe("42")
+    expect(stringifyPickerValue({ value: null, label: null })).toBe("")
+
+    expect(
+      serializeCommittedPickerValues({ value: "red", label: null }, false),
+    ).toEqual(["red"])
+    expect(
+      serializeCommittedPickerValues(
+        [
+          { value: "red", label: null },
+          { value: "blue", label: undefined },
+        ],
+        true,
+      ),
+    ).toEqual(["red", "blue"])
+  })
+
+  it("never returns undefined from serializePickerValue or stringifyPickerValue for symbols, functions, or toJSON() -> undefined (astra:F16)", () => {
+    const sym = Symbol("red")
+    const toJsonUndefined = { toJSON: () => undefined }
+    const fn = function namedFn() {}
+
+    expect(serializePickerValue(sym)).toBe("Symbol(red)")
+    expect(serializePickerValue(toJsonUndefined)).toBe("[object Object]")
+    expect(typeof serializePickerValue(fn)).toBe("string")
+    expect(serializePickerValue(fn).length).toBeGreaterThan(0)
+
+    expect(stringifyPickerValue(sym)).toBe("Symbol(red)")
+    expect(stringifyPickerValue({ value: sym, label: "Red" })).toBe(
+      "Symbol(red)",
+    )
+    expect(stringifyPickerValue(toJsonUndefined)).toBe("[object Object]")
+    expect(
+      serializeCommittedPickerValues([sym, toJsonUndefined], true),
+    ).toEqual(["Symbol(red)", "[object Object]"])
+  })
 })

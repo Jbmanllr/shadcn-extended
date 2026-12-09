@@ -1020,10 +1020,17 @@ export function useFacetedFilterBridgeController(
       const indexedOption = listEl.querySelector<HTMLElement>(
         `[role="option"][data-faceted-filter-index="${targetIndex}"]`,
       )
+      const isIndexedOrVirtual =
+        virtualScrollerRef.current !== null ||
+        listEl.querySelector('[role="option"][data-faceted-filter-index]') !==
+          null
       const optionEl =
         indexedOption ??
-        listEl.querySelectorAll<HTMLElement>('[role="option"]')[targetIndex] ??
-        null
+        (isIndexedOrVirtual
+          ? null
+          : (listEl.querySelectorAll<HTMLElement>('[role="option"]')[
+              targetIndex
+            ] ?? null))
       if (optionEl === null || !optionEl.isConnected) {
         return false
       }
@@ -1057,9 +1064,12 @@ export function useFacetedFilterBridgeController(
         programmaticHighlightRef.current = null
       }
 
+      const optionIndexAttr = optionEl.getAttribute("data-faceted-filter-index")
+      const matchesTargetIndex =
+        optionIndexAttr === null || optionIndexAttr === String(targetIndex)
       return (
         activeIndexRef.current === targetIndex ||
-        optionEl.hasAttribute("data-highlighted")
+        (matchesTargetIndex && optionEl.hasAttribute("data-highlighted"))
       )
     },
     [],
@@ -1101,10 +1111,16 @@ export function useFacetedFilterBridgeController(
       const indexedOption = listEl.querySelector<HTMLElement>(
         `[role="option"][data-faceted-filter-index="${leafIndex}"]`,
       )
+      const hasIndexedOptions =
+        listEl.querySelector('[role="option"][data-faceted-filter-index]') !==
+        null
       const optionEl =
         indexedOption ??
-        listEl.querySelectorAll<HTMLElement>('[role="option"]')[leafIndex] ??
-        null
+        (hasIndexedOptions
+          ? null
+          : (listEl.querySelectorAll<HTMLElement>('[role="option"]')[
+              leafIndex
+            ] ?? null))
       if (optionEl !== null) {
         const block =
           align === "start" ? "start" : align === "end" ? "end" : "nearest"

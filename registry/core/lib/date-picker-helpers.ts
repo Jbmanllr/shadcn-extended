@@ -2,15 +2,12 @@ import type { DateRange } from "react-day-picker"
 
 import {
   getCachedDateTimeFormat,
+  normalizeValidDate,
   resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
   type DatePickerFormatOptions,
 } from "@/lib/calendar-date-helpers"
-import {
-  getWallDateTimeParts,
-  isValidDate,
-  normalizeTimeZone,
-} from "@systheme/time/dst"
+import { getWallDateTimeParts, normalizeTimeZone } from "@systheme/time/dst"
 
 export type DatePickerSurface = "popover" | "drawer" | "sheet"
 
@@ -87,33 +84,35 @@ export function resolveDateRangePresetMonth(
   range: DateRange | undefined,
   options?: ResolveDateRangePresetMonthOptions,
 ): Date | undefined {
-  if (!isValidDate(range?.from)) {
+  const validFrom = normalizeValidDate(range?.from)
+  if (validFrom === undefined) {
     return undefined
   }
 
   const resolvedTimeZone = normalizeTimeZone(options?.timeZone)
-  const fromParts = getWallDateTimeParts(range.from, resolvedTimeZone)
+  const fromParts = getWallDateTimeParts(validFrom, resolvedTimeZone)
   if (fromParts === undefined) {
     return undefined
   }
 
   const numberOfMonths = options?.numberOfMonths ?? 1
-  if (isValidDate(range.to) && numberOfMonths >= 2) {
-    const toParts = getWallDateTimeParts(range.to, resolvedTimeZone)
+  const validTo = normalizeValidDate(range?.to)
+  if (validTo !== undefined && numberOfMonths >= 2) {
+    const toParts = getWallDateTimeParts(validTo, resolvedTimeZone)
     if (
       toParts !== undefined &&
       fromParts.year === toParts.year &&
       fromParts.month === toParts.month
     ) {
-      const validToday = isValidDate(options?.today)
-        ? options.today
-        : new Date()
+      const validToday = normalizeValidDate(options?.today) ?? new Date()
       const todayParts = getWallDateTimeParts(validToday, resolvedTimeZone)
       if (
         todayParts !== undefined &&
         (toParts.year < todayParts.year ||
           (toParts.year === todayParts.year &&
-            toParts.month <= todayParts.month))
+            (toParts.month < todayParts.month ||
+              (toParts.month === todayParts.month &&
+                toParts.day <= todayParts.day))))
       ) {
         const prevYear = toParts.month === 1 ? toParts.year - 1 : toParts.year
         const prevMonth = toParts.month === 1 ? 12 : toParts.month - 1
@@ -139,7 +138,8 @@ export function formatDateRangeValue(
   range: DateRange,
   options?: DatePickerFormatOptions,
 ): string {
-  if (!isValidDate(range.from)) {
+  const validFrom = normalizeValidDate(range.from)
+  if (validFrom === undefined) {
     return ""
   }
   const formatter = getCachedDateTimeFormat(
@@ -147,10 +147,11 @@ export function formatDateRangeValue(
     options?.timeZone,
     options?.formatOptions,
   )
-  if (!isValidDate(range.to)) {
-    return formatter.format(range.from)
+  const validTo = normalizeValidDate(range.to)
+  if (validTo === undefined) {
+    return formatter.format(validFrom)
   }
-  return formatter.formatRange(range.from, range.to)
+  return formatter.formatRange(validFrom, validTo)
 }
 
 export type DatePickerFormValueFormat =
@@ -183,17 +184,18 @@ export function formatDateFormValue(
   format: DatePickerFormValueFormat = "iso-date",
   timeZone?: string | undefined,
 ): string {
-  if (!isValidDate(value)) {
+  const validDate = normalizeValidDate(value)
+  if (validDate === undefined) {
     return ""
   }
   const resolvedTimeZone = normalizeTimeZone(timeZone)
   if (typeof format === "function") {
-    return format(value, { timeZone: resolvedTimeZone })
+    return format(value!, { timeZone: resolvedTimeZone })
   }
   if (format === "iso-utc") {
-    return Date.prototype.toISOString.call(value)
+    return Date.prototype.toISOString.call(validDate)
   }
-  const parts = getWallDateTimeParts(value, resolvedTimeZone)
+  const parts = getWallDateTimeParts(validDate, resolvedTimeZone)
   if (parts === undefined) {
     return ""
   }

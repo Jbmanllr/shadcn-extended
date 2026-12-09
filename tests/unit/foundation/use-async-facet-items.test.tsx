@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -156,6 +157,52 @@ describe("useAsyncFacetItems SSR safety (zero server fetches & zero shared state
       />,
     )
     expect(warnSpy).toHaveBeenCalledTimes(4)
+  })
+
+  it("masks stale reducer state synchronously during render when cacheKey transitions (astra:F2)", () => {
+    const fetcher = vi.fn<AsyncFacetFetcher<FacetOption<string>, string>>(
+      async () => makeGroupedPage("g1", ["a", "b"], "c2"),
+    )
+    const snapshots: UseAsyncFacetItemsResult<FacetOption<string>, string>[] =
+      []
+
+    function CacheKeyTransitionProbe() {
+      const [tenant, setTenant] = useState("org-a")
+      const result = useAsyncFacetItems({
+        fetcher,
+        cacheKey: tenant,
+        keepPreviousData: true,
+      })
+      snapshots.push(result)
+      if (tenant === "org-a") {
+        setTenant("org-b")
+      }
+      return (
+        <div
+          data-tenant={tenant}
+          data-status={result.status}
+          data-size={result.items.size}
+          data-has-more={String(result.hasMore)}
+        />
+      )
+    }
+
+    const html = renderToString(<CacheKeyTransitionProbe />)
+    expect(html).toContain('data-tenant="org-b"')
+    expect(html).toContain('data-status="idle"')
+    expect(html).toContain('data-size="0"')
+    expect(html).toContain('data-has-more="false"')
+    expect(fetcher).not.toHaveBeenCalled()
+
+    const committed = snapshots.at(-1)!
+    expect(committed.status).toBe("idle")
+    expect(committed.items.size).toBe(0)
+    expect(committed.filterProps.items.size).toBe(0)
+    expect(committed.hasMore).toBe(false)
+    expect(committed.nextCursor).toBeNull()
+    expect(committed.totalCount).toBeUndefined()
+    expect(committed.error).toBeNull()
+    expect(committed.loadMoreError).toBeNull()
   })
 })
 
