@@ -1,0 +1,53 @@
+{
+  "name": "sheet-surface",
+  "type": "registry:ui",
+  "title": "Sheet Surface Foundation",
+  "description": "Opt-in isolated Sheet Surface module wrapping unmodified stock Sheet exclusively with non-modal :has(~) backdrop hiding, coarse-pointer 44x44px close hit-target CSS, single-inset-owner gating, and trap-focus outside dismissal.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "button",
+    "sheet",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/use-overlay-outside-dismiss",
+    "Jbmanllr/systheme/use-responsive-surface"
+  ],
+  "css": {
+    "[data-slot=\"sheet-overlay\"]:has(~ [data-slot=\"sheet-content\"][data-non-modal])": {
+      "display": "none"
+    },
+    "@media (any-pointer: coarse)": {
+      ":where([data-slot=\"sheet-content\"] > [data-slot=\"sheet-close\"])::after": {
+        "content": "\"\"",
+        "position": "absolute",
+        "top": "50%",
+        "left": "50%",
+        "width": "100%",
+        "height": "100%",
+        "min-width": "2.75rem",
+        "min-height": "2.75rem",
+        "transform": "translate(-50%, -50%)"
+      }
+    },
+    "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+      "animation": "none",
+      "animation-duration": "0s",
+      "transition-duration": "0s"
+    }
+  },
+  "files": [
+    {
+      "path": "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+      "type": "registry:ui",
+      "target": "@ui/sheet-surface.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Opt-in isolated Sheet Surface foundation (`sheetSurface`) wrapping unmodified stock `Sheet` and `Button` with zero `Drawer`, `Dialog`, `Popover`, or icon dependencies. Installs general-sibling `:has(~)` non-modal backdrop hiding for `sheet-overlay`, coarse-pointer 44×44 px `::after` hit targets for `sheet-close`, and anti-flash `[data-adaptive-swapped]` CSS.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

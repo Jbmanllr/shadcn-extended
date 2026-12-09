@@ -14,6 +14,13 @@ import {
 } from "react"
 
 import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
+import {
+  edgeToDrawerSwipeDirection,
+  isConnectedOverlayHTMLElement,
+  resolveOverlayFinalFocusTarget,
+  resolveSheetSurfaceFallback,
+  warnSheetSurfaceFallbackOnce,
+} from "@/lib/overlay-surface-contract"
 import { mergeRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
   ResponsiveDefaultResponsiveContext,
@@ -30,9 +37,9 @@ import {
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import { subscribeNoop, warnDevOnce } from "@/lib/runtime-primitives"
+import { subscribeNoop } from "@/lib/runtime-primitives"
 
-const SHEET_FALLBACK_WARNED = new Set<string>()
+export { edgeToDrawerSwipeDirection }
 
 /**
  * Structural subset of Base UI `Root.ChangeEventDetails` shared across
@@ -166,25 +173,6 @@ function getIdleHandleTriggerMetaSnapshot<
   return IDLE_HANDLE_TRIGGER_META_SNAPSHOT
 }
 
-/**
- * Maps a domain Edge Direction (`"bottom" | "top" | "left" | "right"`) to
- * Base UI stock `Drawer`'s `swipeDirection` (`"down" | "up" | "left" | "right"`).
- */
-export function edgeToDrawerSwipeDirection(
-  edge: EdgeDirection | undefined,
-): AdaptiveOverlayDrawerSwipeDirection {
-  switch (edge) {
-    case "top":
-      return "up"
-    case "left":
-      return "left"
-    case "right":
-      return "right"
-    default:
-      return "down"
-  }
-}
-
 function isOverlayModalMode(value: unknown): value is OverlayModalMode {
   return typeof value === "boolean" || value === "trap-focus"
 }
@@ -204,57 +192,6 @@ function resolveSurfaceModalMode(
     return modal
   }
   return modal[surface] ?? surfaceDefault
-}
-
-function isConnectedHTMLElement(target: unknown): target is HTMLElement {
-  if (target === null || target === undefined || typeof target !== "object") {
-    return false
-  }
-  if (!("isConnected" in target) || target.isConnected !== true) {
-    return false
-  }
-  const ownerView =
-    "ownerDocument" in target &&
-    target.ownerDocument !== null &&
-    typeof target.ownerDocument === "object"
-      ? (target.ownerDocument as Document).defaultView
-      : null
-  if (
-    ownerView?.HTMLElement !== undefined &&
-    target instanceof ownerView.HTMLElement
-  ) {
-    return true
-  }
-  return typeof HTMLElement !== "undefined" && target instanceof HTMLElement
-}
-
-function resolveFinalFocusWithFallback(
-  userFinalFocus: AdaptiveOverlayFinalFocus,
-  fallbackElement: HTMLElement | null,
-  interactionType: AdaptiveOverlayFinalFocusInteractionType,
-): HTMLElement | boolean {
-  const connectedFallback = isConnectedHTMLElement(fallbackElement)
-    ? fallbackElement
-    : null
-  if (userFinalFocus === false) {
-    return false
-  }
-  if (userFinalFocus === true || userFinalFocus === undefined) {
-    return connectedFallback ?? true
-  }
-  if (typeof userFinalFocus === "function") {
-    const result = userFinalFocus(interactionType)
-    if (result === false || result === undefined) {
-      return false
-    }
-    if (result === true || result === null) {
-      return connectedFallback ?? true
-    }
-    return isConnectedHTMLElement(result) ? result : false
-  }
-  return isConnectedHTMLElement(userFinalFocus.current)
-    ? userFinalFocus.current
-    : false
 }
 
 function createSyntheticDetails(
@@ -516,29 +453,21 @@ export function useAdaptiveOverlay<
     breakpointConfig,
   })
 
-  const shouldFallbackSheet =
-    !allowSheet && rawTargetResolved.surface === "sheet"
-  const targetResolved: ResolvedSurfaceVariant<TNative | "drawer" | "sheet"> =
-    useMemo(() => {
-      if (!shouldFallbackSheet) {
-        return rawTargetResolved
-      }
-      return Object.freeze({
-        surface: "drawer" as const,
-        edge: defaultEdge.drawer,
-        swipeDirection: edgeToDrawerSwipeDirection(defaultEdge.drawer),
-      }) as ResolvedSurfaceVariant<TNative | "drawer" | "sheet">
-    }, [defaultEdge.drawer, rawTargetResolved, shouldFallbackSheet])
+  const { resolved: targetResolved, didFallback: shouldFallbackSheet } =
+    useMemo(
+      () =>
+        resolveSheetSurfaceFallback<TNative>(rawTargetResolved, {
+          allowSheet,
+          defaultDrawerEdge: defaultEdge.drawer,
+        }),
+      [allowSheet, defaultEdge.drawer, rawTargetResolved],
+    )
 
   useEffect(() => {
     if (!shouldFallbackSheet) {
       return
     }
-    warnDevOnce(
-      SHEET_FALLBACK_WARNED,
-      `${componentName}:sheet-fallback`,
-      `[systheme] ${componentName}: resolved to "sheet" without \`sheetSurface\` opted in; falling back to the Default Fallback Surface ("drawer").`,
-    )
+    warnSheetSurfaceFallbackOnce(componentName)
   }, [componentName, shouldFallbackSheet])
 
   const isControlled = openProp !== undefined
@@ -833,7 +762,7 @@ export function useAdaptiveOverlay<
         return false
       }
 
-      if (nextOpen && isConnectedHTMLElement(details.trigger)) {
+      if (nextOpen && isConnectedOverlayHTMLElement(details.trigger)) {
         lastOpenTriggerRef.current = details.trigger
       }
 
@@ -892,7 +821,7 @@ export function useAdaptiveOverlay<
           nextTriggerId !== null ? handle.getTrigger(nextTriggerId) : undefined
         if (
           registered?.element != null &&
-          isConnectedHTMLElement(registered.element)
+          isConnectedOverlayHTMLElement(registered.element)
         ) {
           lastOpenTriggerRef.current = registered.element
         }
@@ -1113,7 +1042,7 @@ export function useAdaptiveOverlay<
             return
           }
           const el = event.currentTarget
-          if (isConnectedHTMLElement(el)) {
+          if (isConnectedOverlayHTMLElement(el)) {
             lastOpenTriggerRef.current = el
           }
           if (id !== undefined && handle !== undefined) {
@@ -1182,23 +1111,23 @@ export function useAdaptiveOverlay<
                   (typeof document !== "undefined"
                     ? document.getElementById(latest.activeTriggerId)
                     : null)
-                if (isConnectedHTMLElement(byHandle)) {
+                if (isConnectedOverlayHTMLElement(byHandle)) {
                   fallback = byHandle
                 }
               }
               if (
                 fallback === null &&
-                isConnectedHTMLElement(lastOpenTriggerRef.current)
+                isConnectedOverlayHTMLElement(lastOpenTriggerRef.current)
               ) {
                 fallback = lastOpenTriggerRef.current
               }
               if (
                 fallback === null &&
-                isConnectedHTMLElement(triggerRef.current)
+                isConnectedOverlayHTMLElement(triggerRef.current)
               ) {
                 fallback = triggerRef.current
               }
-              return resolveFinalFocusWithFallback(
+              return resolveOverlayFinalFocusTarget(
                 userFinalFocus,
                 fallback,
                 interactionType,
@@ -1242,4 +1171,41 @@ export function useAdaptiveOverlay<
     getTriggerProps,
     getContentProps,
   }
+}
+
+export interface UseSheetSurfaceGuardOptions {
+  readonly allowSheet: boolean
+  readonly defaultDrawerEdge?: EdgeDirection | undefined
+  readonly componentName: string
+}
+
+/**
+ * Runtime opt-in `sheetSurface` guard for components resolving Surfaces outside
+ * `useAdaptiveOverlay` (such as Hybrid Components resolving `coarseSurface`).
+ * Emits one deduplicated `[systheme]` dev warning and falls back to `"drawer"`
+ * when `"sheet"` arrives without `sheetSurface`.
+ */
+export function useSheetSurfaceGuard<TNative extends string>(
+  resolved: ResolvedSurfaceVariant<TNative | "drawer" | "sheet">,
+  { allowSheet, defaultDrawerEdge, componentName }: UseSheetSurfaceGuardOptions,
+): ResolvedSurfaceVariant<TNative | "drawer" | "sheet"> {
+  const contextDefaultEdge = useResponsiveDefaultEdge()
+  const drawerEdge = defaultDrawerEdge ?? contextDefaultEdge.drawer
+  const { resolved: guardedResolved, didFallback } = useMemo(
+    () =>
+      resolveSheetSurfaceFallback<TNative>(resolved, {
+        allowSheet,
+        defaultDrawerEdge: drawerEdge,
+      }),
+    [allowSheet, drawerEdge, resolved],
+  )
+
+  useEffect(() => {
+    if (!didFallback) {
+      return
+    }
+    warnSheetSurfaceFallbackOnce(componentName)
+  }, [componentName, didFallback])
+
+  return guardedResolved
 }

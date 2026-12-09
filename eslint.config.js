@@ -236,8 +236,11 @@ export default defineConfig(
     },
   },
   {
-    // `ResponsiveSheetContentShell` inherits host `<SheetContent>` gap into its inner flex wrapper without hardcoding a preset gap scale.
-    files: ["registry/shadcn/ui/foundation/responsive-overlay.tsx"],
+    // `ResponsiveSheetContentShell` and `SheetSurfaceContent` inherit host `<SheetContent>` gap into their inner flex wrapper without hardcoding a preset gap scale.
+    files: [
+      "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+      "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+    ],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",

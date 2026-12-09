@@ -20,6 +20,11 @@ export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
 export const INTERNAL_UI_ITEMS = new Set([
   "responsive-overlay",
+  "drawer-surface",
+  "sheet-surface",
+  "dialog-surface",
+  "popover-surface",
+  "alert-drawer-surface",
   "responsive-drilldown",
   "responsive-action-sheet",
   "responsive-picker-frame",
