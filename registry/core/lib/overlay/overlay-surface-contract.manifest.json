@@ -1,0 +1,24 @@
+{
+  "name": "overlay-surface-contract",
+  "type": "registry:lib",
+  "title": "Overlay Surface Contract",
+  "description": "Style-agnostic opt-in sheetSurface narrowing types (SheetSurfaceOptInProps, HybridSheetSurfaceOptInProps), structural OverlaySheetSurfaceAdapter contract, shared surface options, and deduplicated runtime sheet-to-drawer fallback guard.",
+  "dependencies": [],
+  "registryDependencies": [
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/runtime-primitives"
+  ],
+  "files": [
+    {
+      "path": "registry/core/lib/overlay/overlay-surface-contract.ts",
+      "type": "registry:lib",
+      "target": "@lib/overlay-surface-contract.ts"
+    }
+  ],
+  "categories": ["responsive", "overlay"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure RSC-safe TypeScript contract defining compile-time opt-in `sheetSurface` narrowing (`SheetSurfaceOptInProps`, `HybridSheetSurfaceOptInProps`), the structural `OverlaySheetSurfaceAdapter` interface (`0 B` `sheet.tsx` when omitted), and canonical runtime `\"sheet\"` -> `\"drawer\"` fallback helpers.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

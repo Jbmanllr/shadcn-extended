@@ -25,6 +25,7 @@ import {
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
+  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
 import {
@@ -84,6 +85,7 @@ export {
   validatePickerZoneNoInsetOverride,
   validateRegistryJsonFreshness,
   validateSingleInsetPaddingOwner,
+  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 }
 
@@ -1530,6 +1532,36 @@ export function runRegistryInvariants() {
       ),
     )
   }
+
+  errors.push(
+    ...validateSplitSurfaceCssGovernance({
+      drawerManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
+      ),
+      sheetManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
+      ),
+      dialogManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
+      ),
+      alertDrawerManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+      ),
+      sheetSource: registrySourceByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+      ),
+      dialogSource: registrySourceByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
+      ),
+      indexCssSource,
+      parsedSheetSource: parsedSourceByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+      ),
+      parsedDialogSource: parsedSourceByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
+      ),
+    }),
+  )
 
   errors.push(
     ...validateCrossTargetIsolation(loadedManifestEntries, {

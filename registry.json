@@ -210,6 +210,33 @@
       }
     },
     {
+      "name": "overlay-surface-contract",
+      "type": "registry:lib",
+      "title": "Overlay Surface Contract",
+      "description": "Style-agnostic opt-in sheetSurface narrowing types (SheetSurfaceOptInProps, HybridSheetSurfaceOptInProps), structural OverlaySheetSurfaceAdapter contract, shared surface options, and deduplicated runtime sheet-to-drawer fallback guard.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives"
+      ],
+      "files": [
+        {
+          "path": "registry/core/lib/overlay/overlay-surface-contract.ts",
+          "type": "registry:lib",
+          "target": "@lib/overlay-surface-contract.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure RSC-safe TypeScript contract defining compile-time opt-in `sheetSurface` narrowing (`SheetSurfaceOptInProps`, `HybridSheetSurfaceOptInProps`), the structural `OverlaySheetSurfaceAdapter` interface (`0 B` `sheet.tsx` when omitted), and canonical runtime `\"sheet\"` -> `\"drawer\"` fallback helpers.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "picker-roving-navigation",
       "type": "registry:lib",
       "title": "Picker Roving Navigation",
@@ -445,6 +472,7 @@
       "description": "Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
       "dependencies": [],
       "registryDependencies": [
+        "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/runtime-primitives",
         "Jbmanllr/systheme/responsive-engine",
@@ -790,6 +818,59 @@
       }
     },
     {
+      "name": "alert-drawer-surface",
+      "type": "registry:ui",
+      "title": "Alert Drawer Surface Foundation",
+      "description": "Isolated non-dismissible Alert Drawer Surface module wrapping unmodified stock Drawer exclusively with role=\"alertdialog\", 4-edge swipe/outside-press/focus-out veto, Cancel-first focus, Chromium #12665 CSS, and reduced-motion alert-dialog-overlay CSS.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "drawer",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "css": {
+        "[data-slot=\"drawer-popup\"][data-ending-style]": {
+          "transition-property": "transform, opacity, filter"
+        },
+        "@media (prefers-reduced-motion: reduce)": {
+          "[data-slot=\"alert-dialog-overlay\"]": {
+            "animation": "none",
+            "animation-duration": "0s",
+            "transition": "none",
+            "transition-duration": "0s"
+          }
+        },
+        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+          "animation": "none",
+          "animation-duration": "0s",
+          "transition-duration": "0s"
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.tsx",
+          "type": "registry:ui",
+          "target": "@ui/alert-drawer-surface.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Alert Drawer Surface foundation wrapping unmodified stock `Drawer` and `Button` with zero `Sheet`, `Dialog`, `Popover`, `AlertDialog`, or icon dependencies. Installs the Chromium `#12665` closing fix, `prefers-reduced-motion: reduce` suppression for `alert-dialog-overlay`, and anti-flash `[data-adaptive-swapped]` CSS.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "alert-drawer",
       "type": "registry:ui",
       "title": "Alert Drawer",
@@ -1019,6 +1100,72 @@
       }
     },
     {
+      "name": "dialog-surface",
+      "type": "registry:ui",
+      "title": "Dialog Surface Foundation",
+      "description": "Isolated Dialog Surface module wrapping unmodified stock Dialog exclusively with non-modal :has(~) backdrop hiding, coarse-pointer 44x44px close hit-target CSS, reduced-motion dialog-overlay suppression, and trap-focus outside dismissal.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "dialog",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-overlay-outside-dismiss"
+      ],
+      "css": {
+        "[data-slot=\"dialog-overlay\"]:has(~ [data-slot=\"dialog-content\"][data-non-modal])": {
+          "display": "none"
+        },
+        "@media (any-pointer: coarse)": {
+          ":where([data-slot=\"dialog-content\"] > [data-slot=\"dialog-close\"])::after": {
+            "content": "\"\"",
+            "position": "absolute",
+            "top": "50%",
+            "left": "50%",
+            "width": "100%",
+            "height": "100%",
+            "min-width": "2.75rem",
+            "min-height": "2.75rem",
+            "transform": "translate(-50%, -50%)"
+          }
+        },
+        "@media (prefers-reduced-motion: reduce)": {
+          "[data-slot=\"dialog-overlay\"]": {
+            "animation": "none",
+            "animation-duration": "0s",
+            "transition": "none",
+            "transition-duration": "0s"
+          }
+        },
+        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+          "animation": "none",
+          "animation-duration": "0s",
+          "transition-duration": "0s"
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
+          "type": "registry:ui",
+          "target": "@ui/dialog-surface.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Dialog Surface foundation wrapping unmodified stock `Dialog` and `Button` with zero `Drawer`, `Sheet`, `Popover`, or icon dependencies. Installs general-sibling `:has(~)` non-modal backdrop hiding for `dialog-overlay`, coarse-pointer 44×44 px `::after` hit targets for `dialog-close`, `prefers-reduced-motion: reduce` suppression for `dialog-overlay`, and anti-flash `[data-adaptive-swapped]` CSS.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "drawer-keyboard-shell",
       "type": "registry:ui",
       "title": "Drawer Keyboard Shell",
@@ -1049,6 +1196,51 @@
         "keyboard"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `DrawerKeyboardShell` and `DrawerKeyboardShellBody` wrapping unmodified stock `@/components/ui/drawer` `DrawerContent` inside `Drawer.VirtualKeyboardProvider` with zero stock `Sheet`, `Dialog`, or icon-library dependencies. Automatically installs the Chromium `#12665` `[data-slot=\"drawer-popup\"][data-ending-style]` transition-property fix.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "drawer-surface",
+      "type": "registry:ui",
+      "title": "Drawer Surface Foundation",
+      "description": "Isolated Drawer Surface module wrapping unmodified stock Drawer with unconditional VirtualKeyboardProvider, single-inset-owner gating, nested Drawer finalFocus helper, and Chromium #12665 closing CSS with zero Sheet or Dialog imports.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "drawer",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "css": {
+        "[data-slot=\"drawer-popup\"][data-ending-style]": {
+          "transition-property": "transform, opacity, filter"
+        },
+        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+          "animation": "none",
+          "animation-duration": "0s",
+          "transition-duration": "0s"
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
+          "type": "registry:ui",
+          "target": "@ui/drawer-surface.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Drawer Surface foundation wrapping unmodified stock `Drawer` and `Button` with zero `Sheet`, `Dialog`, `Popover`, or icon dependencies. Installs the Chromium `#12665` `[data-slot=\"drawer-popup\"][data-ending-style]` transition-property fix and anti-flash `[data-adaptive-swapped]` CSS.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -1392,6 +1584,47 @@
       }
     },
     {
+      "name": "popover-surface",
+      "type": "registry:ui",
+      "title": "Popover Surface Foundation",
+      "description": "Isolated Popover Surface module wrapping unmodified stock Popover exclusively with reduced-motion styling, custom render ID syncing, and anti-flash Surface Swap CSS with zero Drawer, Sheet, or Dialog imports.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "popover",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives"
+      ],
+      "css": {
+        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+          "animation": "none",
+          "animation-duration": "0s",
+          "transition-duration": "0s"
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/surfaces/popover-surface.tsx",
+          "type": "registry:ui",
+          "target": "@ui/popover-surface.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Popover Surface foundation wrapping unmodified stock `Popover` and `Button` with zero `Drawer`, `Sheet`, `Dialog`, or icon dependencies. Installs anti-flash `[data-adaptive-swapped]` CSS.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "responsive-action-sheet",
       "type": "registry:ui",
       "title": "Responsive Action Sheet",
@@ -1708,6 +1941,65 @@
       "meta": {
         "base": "base",
         "tier": 2
+      }
+    },
+    {
+      "name": "sheet-surface",
+      "type": "registry:ui",
+      "title": "Sheet Surface Foundation",
+      "description": "Opt-in isolated Sheet Surface module wrapping unmodified stock Sheet exclusively with non-modal :has(~) backdrop hiding, coarse-pointer 44x44px close hit-target CSS, single-inset-owner gating, and trap-focus outside dismissal.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "sheet",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-overlay-outside-dismiss",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "css": {
+        "[data-slot=\"sheet-overlay\"]:has(~ [data-slot=\"sheet-content\"][data-non-modal])": {
+          "display": "none"
+        },
+        "@media (any-pointer: coarse)": {
+          ":where([data-slot=\"sheet-content\"] > [data-slot=\"sheet-close\"])::after": {
+            "content": "\"\"",
+            "position": "absolute",
+            "top": "50%",
+            "left": "50%",
+            "width": "100%",
+            "height": "100%",
+            "min-width": "2.75rem",
+            "min-height": "2.75rem",
+            "transform": "translate(-50%, -50%)"
+          }
+        },
+        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+          "animation": "none",
+          "animation-duration": "0s",
+          "transition-duration": "0s"
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+          "type": "registry:ui",
+          "target": "@ui/sheet-surface.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Opt-in isolated Sheet Surface foundation (`sheetSurface`) wrapping unmodified stock `Sheet` and `Button` with zero `Drawer`, `Dialog`, `Popover`, or icon dependencies. Installs general-sibling `:has(~)` non-modal backdrop hiding for `sheet-overlay`, coarse-pointer 44×44 px `::after` hit targets for `sheet-close`, and anti-flash `[data-adaptive-swapped]` CSS.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {

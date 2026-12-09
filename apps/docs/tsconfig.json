@@ -23,6 +23,7 @@
         "../../src/components/ui/*",
         "../../registry/core/providers/*",
         "../../registry/shadcn/ui/foundation/*",
+        "../../registry/shadcn/ui/foundation/surfaces/*",
         "../../registry/shadcn/ui/overlays/*",
         "../../registry/shadcn/ui/menus/*",
         "../../registry/shadcn/ui/pickers/*",

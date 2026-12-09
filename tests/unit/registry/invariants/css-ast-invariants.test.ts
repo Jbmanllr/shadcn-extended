@@ -4,12 +4,15 @@ import { ESLint } from "eslint"
 import { describe, expect, it } from "vitest"
 
 import {
+  isOverlayShellTagName,
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
   validateNoOverlayShellDataSlotOverride,
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
+  validateSingleInsetPaddingOwner,
+  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
@@ -17,7 +20,10 @@ import {
   hasHorizontalPadding,
   hasVerticalPadding,
 } from "../../../../scripts/lib/css-invariants-ast.mjs"
-import { validateRscBoundaryPurity } from "../../../../scripts/lib/governance-invariants.mjs"
+import {
+  validateManifestCssMirrorSync,
+  validateRscBoundaryPurity,
+} from "../../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block parser, and RSC boundaries", () => {
@@ -350,6 +356,287 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         lintResult?.errorCount ?? 0,
         JSON.stringify(lintResult?.messages ?? []),
       ).toBe(0)
+    },
+  )
+
+  it("enforces distributed split-surface manifest CSS sync across all 5 base-* styles with fail-fast negative controls", () => {
+    const readJson = (relPath: string) =>
+      JSON.parse(
+        fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
+      ) as Record<string, unknown>
+    const readText = (relPath: string) =>
+      fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")
+
+    const drawerManifest = readJson(
+      "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
+    )
+    const sheetManifest = readJson(
+      "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
+    )
+    const dialogManifest = readJson(
+      "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
+    )
+    const alertDrawerManifest = readJson(
+      "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+    )
+    const popoverManifest = readJson(
+      "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
+    )
+    const sheetSource = readText(
+      "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+    )
+    const dialogSource = readText(
+      "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
+    )
+    const indexCssSource = readText("src/index.css")
+    const docsAppCssSource = readText("apps/docs/src/app.css")
+
+    // Positive control: live split surface manifests pass full governance + stylesheet mirror sync
+    expect(
+      validateSplitSurfaceCssGovernance({
+        drawerManifest,
+        sheetManifest,
+        dialogManifest,
+        alertDrawerManifest,
+        sheetSource,
+        dialogSource,
+        indexCssSource,
+      }),
+    ).toEqual([])
+
+    const surfaceManifestEntries = [
+      {
+        relPath:
+          "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
+        item: drawerManifest,
+      },
+      {
+        relPath:
+          "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
+        item: sheetManifest,
+      },
+      {
+        relPath:
+          "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
+        item: dialogManifest,
+      },
+      {
+        relPath:
+          "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+        item: alertDrawerManifest,
+      },
+      {
+        relPath:
+          "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
+        item: popoverManifest,
+      },
+    ]
+    expect(
+      validateManifestCssMirrorSync(surfaceManifestEntries, indexCssSource),
+    ).toEqual([])
+    expect(
+      validateManifestCssMirrorSync(surfaceManifestEntries, docsAppCssSource, {
+        indexCssPath: "apps/docs/src/app.css",
+      }),
+    ).toEqual([])
+
+    // Verify all 5 base-* style files exist and carry stock overlay slots paired with our functional CSS
+    for (const styleName of ["nova", "vega", "maia", "lyra", "mira"]) {
+      const styleCss = readText(`apps/docs/src/styles/style-${styleName}.css`)
+      expect(styleCss).toContain(".cn-drawer-popup")
+      expect(styleCss).toContain(".cn-sheet-overlay")
+      expect(styleCss).toContain(".cn-dialog-overlay")
+      expect(styleCss).toContain(".cn-alert-dialog-overlay")
+    }
+
+    // Negative control 1: missing manifest fails loudly (fail-fast, never vacuous)
+    expect(
+      validateSplitSurfaceCssGovernance({
+        drawerManifest: undefined,
+        sheetManifest,
+        dialogManifest,
+        alertDrawerManifest,
+        sheetSource,
+        dialogSource,
+        indexCssSource,
+      }).some((e) => e.includes("Missing required surface manifest")),
+    ).toBe(true)
+
+    // Negative control 2: drawer-surface missing Chromium #12665 transition-property fix
+    expect(
+      validateSplitSurfaceCssGovernance({
+        drawerManifest: { ...drawerManifest, css: {} },
+        sheetManifest,
+        dialogManifest,
+        alertDrawerManifest,
+        sheetSource,
+        dialogSource,
+        indexCssSource,
+      }).some((e) => e.includes("#12665")),
+    ).toBe(true)
+
+    // Negative control 3: sheet-surface using adjacent '+' combinator & missing coarse close target
+    const badSheetManifest = {
+      ...sheetManifest,
+      css: {
+        '[data-slot="sheet-overlay"]:has(+ [data-slot="sheet-content"][data-non-modal])':
+          { display: "none" },
+      },
+    }
+    const sheetErrors = validateSplitSurfaceCssGovernance({
+      drawerManifest,
+      sheetManifest: badSheetManifest,
+      dialogManifest,
+      alertDrawerManifest,
+      sheetSource,
+      dialogSource,
+      indexCssSource,
+    })
+    expect(sheetErrors.some((e) => e.includes("adjacent sibling '+'"))).toBe(
+      true,
+    )
+    expect(sheetErrors.some((e) => e.includes("any-pointer: coarse"))).toBe(
+      true,
+    )
+
+    // Negative control 4: dialog-surface missing reduced-motion dialog-overlay + missing :has(~)
+    const dialogErrors = validateSplitSurfaceCssGovernance({
+      drawerManifest,
+      sheetManifest,
+      dialogManifest: { ...dialogManifest, css: {} },
+      alertDrawerManifest,
+      sheetSource,
+      dialogSource,
+      indexCssSource,
+    })
+    expect(dialogErrors.some((e) => e.includes("dialog-overlay"))).toBe(true)
+    expect(
+      dialogErrors.some((e) => e.includes("prefers-reduced-motion: reduce")),
+    ).toBe(true)
+
+    // Negative control 5: alert-drawer-surface missing reduced-motion alert-dialog-overlay
+    expect(
+      validateSplitSurfaceCssGovernance({
+        drawerManifest,
+        sheetManifest,
+        dialogManifest,
+        alertDrawerManifest: { ...alertDrawerManifest, css: {} },
+        sheetSource,
+        dialogSource,
+        indexCssSource,
+      }).some((e) => e.includes("alert-dialog-overlay")),
+    ).toBe(true)
+
+    // Negative control 6: raw @base-ui/react/dialog Popup in sheet-surface.tsx or dialog-surface.tsx
+    const rawDialogFork = `
+      import { Dialog } from "@base-ui/react/dialog"
+      export const Bad = () => <Dialog.Popup />
+    `
+    expect(
+      validateSplitSurfaceCssGovernance({
+        drawerManifest,
+        sheetManifest,
+        dialogManifest,
+        alertDrawerManifest,
+        sheetSource: rawDialogFork,
+        dialogSource: rawDialogFork,
+        indexCssSource,
+      }).filter((e) => e.includes("must not render raw @base-ui/react/dialog")),
+    ).toHaveLength(2)
+
+    // Negative control 7: root src/index.css missing non-modal :has(~) rules
+    expect(
+      validateSplitSurfaceCssGovernance({
+        drawerManifest,
+        sheetManifest,
+        dialogManifest,
+        alertDrawerManifest,
+        sheetSource,
+        dialogSource,
+        indexCssSource: "/* empty */",
+      }).some((e) => e.includes("must mirror both non-modal Sheet and Dialog")),
+    ).toBe(true)
+  })
+
+  it("enforces validateSingleInsetPaddingOwner across split surface shells with anti-vacuous negative controls", () => {
+    // Tag matcher recognizes split surface shells
+    expect(isOverlayShellTagName("DrawerSurfaceContent")).toBe(true)
+    expect(isOverlayShellTagName("SheetSurfaceContent")).toBe(true)
+    expect(isOverlayShellTagName("DialogSurfaceContent")).toBe(true)
+    expect(isOverlayShellTagName("AlertDrawerSurfaceContent")).toBe(true)
+
+    // Negative controls: removing the picker inset CSS token from each split surface fails loudly
+    expect(
+      validateSingleInsetPaddingOwner(
+        `export function DrawerSurfaceContent() { return <div className="pb-4" /> }`,
+        "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
+      ),
+    ).toHaveLength(1)
+    expect(
+      validateSingleInsetPaddingOwner(
+        `export function SheetSurfaceContent() { return <div className="pb-4" /> }`,
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+      ),
+    ).toHaveLength(1)
+    expect(
+      validateSingleInsetPaddingOwner(
+        `export function AlertDrawerSurfaceContent() { return <div className="pb-4" /> }`,
+        "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.tsx",
+      ),
+    ).toHaveLength(1)
+
+    // Negative control: forbidden pb-0 in innerClassName on split surface wrapping ResponsivePickerFrame
+    expect(
+      validateSingleInsetPaddingOwner(
+        `export const Bad = () => <DrawerSurfaceContent innerClassName="pb-0"><ResponsivePickerFrame /></DrawerSurfaceContent>`,
+        "registry/shadcn/ui/pickers/sample.tsx",
+      ),
+    ).toHaveLength(1)
+  })
+
+  it(
+    "enforces scoped ESLint gap-[inherit] allowlist on sheet-surface.tsx and rejects it on sibling surfaces and unallowed arbitrary values",
+    { timeout: 15_000 },
+    async () => {
+      const eslint = new ESLint({ cwd: ROOT_DIR })
+      const sheetFilePath = path.join(
+        ROOT_DIR,
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+      )
+      const drawerFilePath = path.join(
+        ROOT_DIR,
+        "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
+      )
+
+      const [allowedResult] = await eslint.lintText(
+        `export function Ok() { return <div className="[:where(&)]:gap-[inherit]" /> }\n`,
+        { filePath: sheetFilePath },
+      )
+      expect(
+        allowedResult?.messages.filter(
+          (m) => m.ruleId === "shadcn/no-arbitrary-values",
+        ),
+      ).toEqual([])
+
+      const [rejectedSiblingResult] = await eslint.lintText(
+        `export function BadSibling() { return <div className="[:where(&)]:gap-[inherit]" /> }\n`,
+        { filePath: drawerFilePath },
+      )
+      expect(
+        rejectedSiblingResult?.messages.some(
+          (m) => m.ruleId === "shadcn/no-arbitrary-values",
+        ),
+      ).toBe(true)
+
+      const [rejectedArbitraryResult] = await eslint.lintText(
+        `export function BadArbitrary() { return <div className="gap-[13px]" /> }\n`,
+        { filePath: sheetFilePath },
+      )
+      expect(
+        rejectedArbitraryResult?.messages.some(
+          (m) => m.ruleId === "shadcn/no-arbitrary-values",
+        ),
+      ).toBe(true)
     },
   )
 })
