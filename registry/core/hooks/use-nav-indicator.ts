@@ -281,10 +281,11 @@ export function useNavIndicator(
       return
     }
 
-    if (prev.controller !== null) {
-      facade.detach(prev.controller)
-    }
+    const wasVisible =
+      prev.controller !== null ? facade.detach(prev.controller) : false
 
+    let isInitializing = true
+    let emittedDuringInit = false
     const controller = createNavIndicatorController({
       listElement,
       measureContainer,
@@ -293,9 +294,13 @@ export function useNavIndicator(
       activePolicy,
       writeCssVars,
       onIndicatorChange: (nextState) => {
+        if (isInitializing) {
+          emittedDuringInit = true
+        }
         onIndicatorChangeRef.current?.(nextState)
       },
     })
+    isInitializing = false
 
     facade.attach(controller)
     attachmentRef.current = {
@@ -306,6 +311,10 @@ export function useNavIndicator(
       activePolicy,
       writeCssVars,
       controller,
+    }
+
+    if (wasVisible && !emittedDuringInit && !controller.getSnapshot().visible) {
+      onIndicatorChangeRef.current?.(IDLE_NAV_INDICATOR_STATE)
     }
   })
 

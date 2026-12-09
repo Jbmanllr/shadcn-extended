@@ -939,9 +939,10 @@ describe("scroll-state-store landmarks pooling, pure IO fast-path, cssVars, and 
     expect(win.addCalls).toBe(0)
     expect(raf.scheduledCount).toBe(0)
 
-    // Two pooled observers: (null, "0px 0px 0px 0px", 0) for hero (shared by A & B),
+    // Two pooled observer pairs (primary + companion passed-zone):
+    // (null, "0px 0px 0px 0px", 0) for hero (shared by A & B),
     // and (null, "-64px 0px 0px 0px", 0) for pricing & footer!
-    expect(io.instances).toHaveLength(2)
+    expect(io.instances).toHaveLength(4)
     const defaultPool = io.instances.find(
       (i) => i.rootMargin === "0px 0px 0px 0px",
     )!
@@ -1266,10 +1267,10 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
       landmarks: { sec: { element: sectionB, threshold: [0, 0.5] } },
     })
 
-    // Distinct container roots produce distinct pooled observers even with identical rootMargin & threshold.
-    expect(io.instances).toHaveLength(2)
+    // Distinct container roots produce distinct pooled observer pairs (primary + companion).
+    expect(io.instances).toHaveLength(4)
     expect(io.instances[0]!.root).toBe(containerA)
-    expect(io.instances[1]!.root).toBe(containerB)
+    expect(io.instances[2]!.root).toBe(containerB)
 
     // Deliver "passed" to containerA's observer, then attach a late joiner on the same element & pool.
     io.instances[0]!.trigger([
@@ -1290,8 +1291,8 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
       threshold: false,
       landmarks: { sec: { element: sectionA, threshold: [0, 0.5] } },
     })
-    // Still only 2 pooled observers, and late joiner immediately received cached "passed" phase!
-    expect(io.instances).toHaveLength(2)
+    // Still only 2 pooled observer pairs (4 instances), and late joiner immediately received cached "passed" phase!
+    expect(io.instances).toHaveLength(4)
     expect(ctrlA2.getSnapshot().landmarks.sec).toBe("passed")
 
     ctrlNull.dispose()
@@ -1299,8 +1300,10 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
     expect(io.instances[0]!.disconnected).toBe(false)
     ctrlA2.dispose()
     expect(io.instances[0]!.disconnected).toBe(true)
-    ctrlB.dispose()
     expect(io.instances[1]!.disconnected).toBe(true)
+    ctrlB.dispose()
+    expect(io.instances[2]!.disconnected).toBe(true)
+    expect(io.instances[3]!.disconnected).toBe(true)
   })
 
   it("cleanly tears down and re-attaches across StrictMode dispose -> sync remount cycle", () => {
@@ -1375,7 +1378,7 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
       threshold: false,
       landmarks: { a: elA, b: elB },
     })
-    expect(io.instances).toHaveLength(1)
+    expect(io.instances).toHaveLength(2)
     notifications.length = 0
 
     // Both landmarks change in the same IntersectionObserver batch -> exactly 1 notification
@@ -1707,23 +1710,23 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     controller.sync({ enabled: true, landmarks })
     expect(observeCalls).toBe(0)
 
-    // Late ref mount with the SAME landmarks object identity -> must detect and observe.
+    // Late ref mount with the SAME landmarks object identity -> must detect and observe (primary + companion).
     const heroEl = {
       getBoundingClientRect: () => ({ top: 200, bottom: 400 }),
     } as unknown as Element
     heroRef.current = heroEl
     controller.sync({ enabled: true, landmarks })
-    expect(observeCalls).toBe(1)
+    expect(observeCalls).toBe(2)
 
     // Repeat sync with unchanged mounted element -> fast-path skips re-observing.
     controller.sync({ enabled: true, landmarks })
-    expect(observeCalls).toBe(1)
+    expect(observeCalls).toBe(2)
     expect(unobserveCalls).toBe(0)
 
     // Unmount ref -> must detect and unobserve.
     heroRef.current = null
     controller.sync({ enabled: true, landmarks })
-    expect(unobserveCalls).toBe(1)
+    expect(unobserveCalls).toBe(2)
 
     // In-place key mutation on the same landmarks object -> must detect added & deleted keys.
     const mutableLandmarks = landmarks as Record<
@@ -1735,7 +1738,7 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     } as unknown as Element
     mutableLandmarks.footer = { current: footerEl }
     controller.sync({ enabled: true, landmarks: mutableLandmarks })
-    expect(observeCalls).toBe(2)
+    expect(observeCalls).toBe(4)
     expect(Object.keys(controller.getSnapshot().landmarks)).toEqual([
       "hero",
       "footer",

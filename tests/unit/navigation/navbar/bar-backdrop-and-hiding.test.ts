@@ -1,11 +1,16 @@
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { compile } from "tailwindcss"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   getBarBackdropClasses,
   getNavbarTrackLayoutClasses,
 } from "@/components/ui/navbar-backdrop"
-import { parseTransformTransitionMs } from "@/lib/bar-hiding"
+import {
+  parseTransformTransitionMs,
+  useBarHidingLifecycle,
+} from "@/lib/bar-hiding"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
 describe("bar-backdrop double-layer class generator", () => {
@@ -374,5 +379,325 @@ describe("bar-backdrop horizontal pill grid track morphing", () => {
     expect(rightRail).toContain(
       "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right))]",
     )
+  })
+})
+
+describe("bar-hiding exit transition watcher (F31)", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = undefined
+  })
+
+  function installFakeBarHidingEnv(
+    computedStyle: Pick<
+      CSSStyleDeclaration,
+      "transitionProperty" | "transitionDuration" | "transitionDelay"
+    >,
+  ) {
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    let nextRafId = 1
+    const rafQueue = new Map<number, FrameRequestCallback>()
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null,
+      addEventListener() {},
+      removeEventListener() {},
+      createElement: () => ({
+        nodeType: 1,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({
+        matches: false,
+        media: "(prefers-reduced-motion: reduce)",
+        addEventListener() {},
+        removeEventListener() {},
+        removeListener() {},
+      }),
+      getComputedStyle: () => computedStyle,
+      requestAnimationFrame(cb: FrameRequestCallback): number {
+        const id = nextRafId++
+        rafQueue.set(id, cb)
+        return id
+      },
+      cancelAnimationFrame(id: number): void {
+        rafQueue.delete(id)
+      },
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("requestAnimationFrame", fakeWin.requestAnimationFrame)
+    vi.stubGlobal("cancelAnimationFrame", fakeWin.cancelAnimationFrame)
+
+    const rootContainer = {
+      nodeType: 1,
+      tagName: "DIV",
+      namespaceURI: "http://www.w3.org/1999/xhtml",
+      ownerDocument: fakeDoc,
+      firstChild: null,
+      childNodes: [],
+      addEventListener() {},
+      removeEventListener() {},
+      appendChild() {},
+      removeChild() {},
+    } as unknown as HTMLElement
+
+    return {
+      rootContainer,
+      flushRaf() {
+        const batch = [...rafQueue.entries()]
+        rafQueue.clear()
+        for (const [, cb] of batch) {
+          cb(0)
+        }
+      },
+    }
+  }
+
+  it("allows active finite WAAPI transform exit transitions longer than 1,200 ms to complete without premature truncation", async () => {
+    vi.useFakeTimers()
+    const env = installFakeBarHidingEnv({
+      transitionProperty: "transform",
+      transitionDuration: "2s",
+      transitionDelay: "0s",
+    })
+
+    let resolveAnim: (() => void) | null = null
+    let animRunning = true
+    const fakeAnim = {
+      pending: false,
+      get playState() {
+        return animRunning ? "running" : "finished"
+      },
+      transitionProperty: "transform",
+      effect: {
+        getTiming: () => ({ duration: 2000, iterations: 1 }),
+      },
+      finished: new Promise<void>((resolve) => {
+        resolveAnim = resolve
+      }),
+    }
+    const barEl = {
+      offsetWidth: 400,
+      getAnimations: () => (animRunning ? [fakeAnim] : []),
+      addEventListener() {},
+      removeEventListener() {},
+    } as unknown as HTMLElement
+
+    const elementRef = { current: barEl }
+    const completions: boolean[] = []
+    const latestState: {
+      current: ReturnType<typeof useBarHidingLifecycle> | null
+    } = { current: null }
+
+    function Probe({ hidden }: { readonly hidden: boolean }) {
+      latestState.current = useBarHidingLifecycle({
+        hidden,
+        elementRef,
+        onTransitionComplete: (h) => completions.push(h),
+      })
+      return null
+    }
+
+    const root = createRoot(env.rootContainer)
+    try {
+      await act(async () => {
+        root.render(createElement(Probe, { hidden: false }))
+      })
+      expect(latestState.current).toEqual({
+        domHidden: false,
+        startingStyle: false,
+        endingStyle: false,
+      })
+
+      await act(async () => {
+        root.render(createElement(Probe, { hidden: true }))
+      })
+      expect(latestState.current).toEqual({
+        domHidden: false,
+        startingStyle: false,
+        endingStyle: true,
+      })
+
+      // Flush both rAFs so WAAPI animation watcher attaches to the running 2,000ms transition.
+      await act(async () => {
+        env.flushRaf()
+        env.flushRaf()
+      })
+
+      // At 1,300ms (past the legacy 1,200ms hard cap), exit must STILL be animating.
+      await act(async () => {
+        vi.advanceTimersByTime(1300)
+      })
+      expect(latestState.current).toEqual({
+        domHidden: false,
+        startingStyle: false,
+        endingStyle: true,
+      })
+      expect(completions).toEqual([])
+
+      // Even after 2,200ms, active finite WAAPI transition owns settlement until finished resolves.
+      await act(async () => {
+        vi.advanceTimersByTime(900)
+      })
+      expect(latestState.current?.domHidden).toBe(false)
+      expect(completions).toEqual([])
+
+      // Once WAAPI animation finishes, domHidden commits true and onTransitionComplete(true) fires.
+      await act(async () => {
+        animRunning = false
+        resolveAnim?.()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(latestState.current).toEqual({
+        domHidden: true,
+        startingStyle: false,
+        endingStyle: false,
+      })
+      expect(completions).toEqual([true])
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+    }
+  })
+
+  it("honors full finite duration and propertyName='translate' in the non-WAAPI transitionend fallback", async () => {
+    vi.useFakeTimers()
+    const env = installFakeBarHidingEnv({
+      transitionProperty: "translate",
+      transitionDuration: "2s",
+      transitionDelay: "0s",
+    })
+
+    const listeners = new Set<(event: unknown) => void>()
+    const barEl = {
+      offsetWidth: 400,
+      addEventListener(type: string, cb: (event: unknown) => void) {
+        if (type === "transitionend") {
+          listeners.add(cb)
+        }
+      },
+      removeEventListener(type: string, cb: (event: unknown) => void) {
+        if (type === "transitionend") {
+          listeners.delete(cb)
+        }
+      },
+    } as unknown as HTMLElement
+
+    const elementRef = { current: barEl }
+    const completions: boolean[] = []
+    const latestState: {
+      current: ReturnType<typeof useBarHidingLifecycle> | null
+    } = { current: null }
+
+    function Probe({ hidden }: { readonly hidden: boolean }) {
+      latestState.current = useBarHidingLifecycle({
+        hidden,
+        elementRef,
+        onTransitionComplete: (h) => completions.push(h),
+      })
+      return null
+    }
+
+    const root = createRoot(env.rootContainer)
+    try {
+      await act(async () => {
+        root.render(createElement(Probe, { hidden: false }))
+      })
+      await act(async () => {
+        root.render(createElement(Probe, { hidden: true }))
+      })
+
+      // At 1,300ms (past legacy 1,200ms cap), fallback timer must NOT have fired yet.
+      await act(async () => {
+        vi.advanceTimersByTime(1300)
+      })
+      expect(latestState.current?.domHidden).toBe(false)
+      expect(completions).toEqual([])
+
+      // Dispatching transitionend for propertyName="translate" settles immediately.
+      await act(async () => {
+        for (const cb of [...listeners]) {
+          cb({ target: barEl, propertyName: "translate" })
+        }
+      })
+      expect(latestState.current).toEqual({
+        domHidden: true,
+        startingStyle: false,
+        endingStyle: false,
+      })
+      expect(completions).toEqual([true])
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+    }
+  })
+
+  it("settles via the full finite fallback timeout when non-WAAPI transitionend never fires", async () => {
+    vi.useFakeTimers()
+    const env = installFakeBarHidingEnv({
+      transitionProperty: "transform",
+      transitionDuration: "2s",
+      transitionDelay: "0s",
+    })
+
+    const barEl = {
+      offsetWidth: 400,
+      addEventListener() {},
+      removeEventListener() {},
+    } as unknown as HTMLElement
+
+    const elementRef = { current: barEl }
+    const latestState: {
+      current: ReturnType<typeof useBarHidingLifecycle> | null
+    } = { current: null }
+
+    function Probe({ hidden }: { readonly hidden: boolean }) {
+      latestState.current = useBarHidingLifecycle({
+        hidden,
+        elementRef,
+      })
+      return null
+    }
+
+    const root = createRoot(env.rootContainer)
+    try {
+      await act(async () => {
+        root.render(createElement(Probe, { hidden: false }))
+      })
+      await act(async () => {
+        root.render(createElement(Probe, { hidden: true }))
+      })
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000)
+      })
+      expect(latestState.current?.domHidden).toBe(false)
+
+      await act(async () => {
+        vi.advanceTimersByTime(80)
+      })
+      expect(latestState.current?.domHidden).toBe(true)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+    }
   })
 })
