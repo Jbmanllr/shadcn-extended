@@ -13,7 +13,7 @@ import {
   resolveLexicalBindings,
   unwrapTypeExpressions,
 } from "./css-invariants-ast.mjs"
-import { toPosixPath } from "./registry-scan.mjs"
+import { isRegistryUiPath, toPosixPath } from "./registry-scan.mjs"
 
 const OVERFLOW_X_AUTO_CLASS_RE =
   /(?:^|[\s:])(overflow-x-auto|overflow-x-scroll)(?=$|\s)/
@@ -231,7 +231,7 @@ export function validateOverflowXAutoClearance(
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/ui/")) {
+  if (!isRegistryUiPath(relPosix)) {
     return []
   }
 

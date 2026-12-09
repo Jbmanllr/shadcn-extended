@@ -39,7 +39,7 @@ import {
   resolveSliceEmptyValue,
 } from "@/lib/responsive-filters-context"
 
-import { ResponsiveFiltersDemo } from "../../../../registry/base/examples/pickers/responsive-filters-demo"
+import { ResponsiveFiltersDemo } from "../../../../registry/shadcn/examples/pickers/responsive-filters-demo"
 
 interface DemoFilters {
   readonly status: string[]

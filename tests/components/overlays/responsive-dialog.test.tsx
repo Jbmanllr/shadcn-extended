@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
-import { ResponsiveDialogDemo } from "../../../registry/base/examples/overlays/responsive-dialog-demo"
+import { ResponsiveDialogDemo } from "../../../registry/shadcn/examples/overlays/responsive-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,

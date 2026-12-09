@@ -13,7 +13,7 @@ import {
   type ScrollProgressEdge,
 } from "@/components/ui/scroll-progress"
 
-import { ScrollProgressDemo } from "../../../registry/base/examples/navigation/scroll-progress-demo"
+import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,

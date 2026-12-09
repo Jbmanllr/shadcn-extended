@@ -38,7 +38,7 @@ import {
   useComboboxFilter,
 } from "@/components/ui/responsive-combobox"
 import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
-import { ResponsiveComboboxDemo } from "../../../registry/base/examples/pickers/responsive-combobox-demo"
+import { ResponsiveComboboxDemo } from "../../../registry/shadcn/examples/pickers/responsive-combobox-demo"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   dispatchTouchTap,

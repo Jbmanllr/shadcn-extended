@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/hybrid-tooltip"
 import { InputCapabilityContext } from "@/lib/input-capability-context"
 
-import { HybridTooltipDemo } from "../../../registry/base/examples/overlays/hybrid-tooltip-demo"
+import { HybridTooltipDemo } from "../../../registry/shadcn/examples/overlays/hybrid-tooltip-demo"
 
 describe("HybridTooltip and HybridActionTooltip SSR", () => {
   it("renders HybridTooltip deterministically on the server as tooltip under default ssrInputCapability ('fine')", () => {

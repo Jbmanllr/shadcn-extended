@@ -1,0 +1,25 @@
+{
+  "name": "time-range-picker-demo",
+  "type": "registry:component",
+  "title": "Time Range Picker Demo",
+  "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots with minDurationSeconds/maxDurationSeconds.",
+  "dependencies": ["@shadcn-extended/time@^0.1.0", "lucide-react"],
+  "registryDependencies": [
+    "button",
+    "field",
+    "Jbmanllr/shadcn-extended/time-range-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/time-range-picker-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "overlay", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `TimeRangePicker` with dual Inputs, Sticky Duration, DurationPreset, tabbed List Popover, dual `<form>` submit/reset, and inline `TimeRangePickerPanel` 2-click Slots.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

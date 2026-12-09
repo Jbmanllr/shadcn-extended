@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/date-time-picker-base"
 import { Separator } from "@/components/ui/separator"
 import { resolveWallDateTime } from "@shadcn-extended/time/dst"
-import { DateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/date-time-picker-demo"
+import { DateTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,

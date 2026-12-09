@@ -24,17 +24,18 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(uiPaths[0]).toBe("./src/components/ui/*")
     expect(uiPaths).toEqual([
       "./src/components/ui/*",
-      "./registry/base/ui/foundation/*",
-      "./registry/base/ui/overlays/*",
-      "./registry/base/ui/menus/*",
-      "./registry/base/ui/pickers/*",
-      "./registry/base/ui/pickers/date/*",
-      "./registry/base/ui/pickers/facets/*",
-      "./registry/base/ui/pickers/shared/*",
-      "./registry/base/ui/pickers/time/*",
-      "./registry/base/ui/pickers/datetime/*",
-      "./registry/base/ui/navigation/*",
-      "./registry/base/ui/navigation/navbar/*",
+      "./registry/core/providers/*",
+      "./registry/shadcn/ui/foundation/*",
+      "./registry/shadcn/ui/overlays/*",
+      "./registry/shadcn/ui/menus/*",
+      "./registry/shadcn/ui/pickers/*",
+      "./registry/shadcn/ui/pickers/date/*",
+      "./registry/shadcn/ui/pickers/facets/*",
+      "./registry/shadcn/ui/pickers/shared/*",
+      "./registry/shadcn/ui/pickers/time/*",
+      "./registry/shadcn/ui/pickers/datetime/*",
+      "./registry/shadcn/ui/navigation/*",
+      "./registry/shadcn/ui/navigation/navbar/*",
     ])
 
     const uiAlias = ALIAS_ROOTS.find(
@@ -49,39 +50,54 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     const libPaths = tsconfig.compilerOptions.paths["@/lib/*"] ?? []
     expect(libPaths).toEqual([
       "./src/lib/*",
-      "./registry/base/lib/*",
-      "./registry/base/lib/navigation/*",
-      "./registry/base/lib/pickers/*",
-      "./registry/base/lib/runtime/*",
+      "./registry/core/lib/*",
+      "./registry/core/lib/navigation/*",
+      "./registry/core/lib/pickers/*",
+      "./registry/core/lib/runtime/*",
     ])
 
     const libAlias = ALIAS_ROOTS.find((entry) => entry.prefix === "@/lib/")
     expect(libAlias?.directories).toEqual([
       path.resolve(ROOT_DIR, "src/lib"),
-      path.resolve(ROOT_DIR, "registry/base/lib"),
-      path.resolve(ROOT_DIR, "registry/base/lib/navigation"),
-      path.resolve(ROOT_DIR, "registry/base/lib/pickers"),
-      path.resolve(ROOT_DIR, "registry/base/lib/runtime"),
+      path.resolve(ROOT_DIR, "registry/core/lib"),
+      path.resolve(ROOT_DIR, "registry/core/lib/navigation"),
+      path.resolve(ROOT_DIR, "registry/core/lib/pickers"),
+      path.resolve(ROOT_DIR, "registry/core/lib/runtime"),
     ])
+
+    const hooksPaths = tsconfig.compilerOptions.paths["@/hooks/*"] ?? []
+    expect(hooksPaths).toEqual(["./src/hooks/*", "./registry/core/hooks/*"])
 
     const resolveChunk = (moduleId: string) =>
       ROLLDOWN_CODE_SPLITTING_GROUPS.find((group) => group.test.test(moduleId))
         ?.name
 
     expect(
-      resolveChunk("registry/base/lib/pickers/calendar-date-helpers.ts"),
+      resolveChunk("registry/core/lib/pickers/calendar-date-helpers.ts"),
     ).toBe("registry-pickers")
-    expect(resolveChunk("registry/base/ui/pickers/time/time-picker.tsx")).toBe(
-      "registry-pickers",
+    expect(
+      resolveChunk("registry/shadcn/ui/pickers/time/time-picker.tsx"),
+    ).toBe("registry-pickers")
+    expect(
+      resolveChunk("registry/core/providers/responsive-provider.tsx"),
+    ).toBe("registry-foundation")
+    expect(resolveChunk("registry/core/hooks/use-responsive-surface.ts")).toBe(
+      "registry-foundation",
     )
-    expect(resolveChunk("registry/base/lib/runtime/react-utils.ts")).toBe(
+    expect(resolveChunk("registry/core/lib/runtime/react-utils.ts")).toBe(
       "registry-foundation",
     )
     expect(
-      resolveChunk("registry/base/lib/navigation/bar-axis-engine.ts"),
+      resolveChunk("registry/shadcn/ui/foundation/responsive-overlay.tsx"),
+    ).toBe("registry-foundation")
+    expect(
+      resolveChunk("registry/shadcn/ui/overlays/responsive-dialog.tsx"),
+    ).toBe("registry-overlays-menus")
+    expect(
+      resolveChunk("registry/core/lib/navigation/bar-axis-engine.ts"),
     ).toBe("registry-navigation")
     expect(
-      resolveChunk("registry/base/ui/navigation/navbar/navbar-backdrop.ts"),
+      resolveChunk("registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts"),
     ).toBe("registry-navigation")
   })
 

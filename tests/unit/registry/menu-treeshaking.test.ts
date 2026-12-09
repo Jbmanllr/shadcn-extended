@@ -508,7 +508,7 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       expect(
         getRenderedLength(
           bundle,
-          "registry/base/ui/foundation/responsive-action-sheet.tsx",
+          "registry/shadcn/ui/foundation/responsive-action-sheet.tsx",
         ),
         `${name}: responsive-action-sheet.tsx must be tree-shaken to 0 B`,
       ).toBe(0)
@@ -527,7 +527,7 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       expect(
         getRenderedLength(
           bundle,
-          "registry/base/ui/foundation/responsive-drilldown.tsx",
+          "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
         ),
         `${name}: responsive-drilldown.tsx exceeded 2,500 B ceiling`,
       ).toBeLessThanOrEqual(2_500)
@@ -597,13 +597,13 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
     expect(
       getRenderedLength(
         dropdownFlat,
-        "registry/base/ui/foundation/responsive-menu-parts.tsx",
+        "registry/shadcn/ui/foundation/responsive-menu-parts.tsx",
       ),
     ).toBeLessThanOrEqual(4_500)
     expect(
       getRenderedLength(
         dropdownFlat,
-        "registry/base/ui/foundation/responsive-action-sheet-items.tsx",
+        "registry/shadcn/ui/foundation/responsive-action-sheet-items.tsx",
       ),
     ).toBeLessThanOrEqual(17_000)
   })

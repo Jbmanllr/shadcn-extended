@@ -1,0 +1,25 @@
+{
+  "name": "hybrid-tooltip-demo",
+  "type": "registry:component",
+  "title": "Hybrid Tooltip Demo",
+  "description": "Runnable HybridTooltip and HybridActionTooltip demo showcasing automatic Input Capability infotips, forced dual-modality popover infotips, action button and link tooltips, and HybridTooltipProvider delay interop.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "Jbmanllr/shadcn-extended/hybrid-tooltip",
+    "Jbmanllr/shadcn-extended/use-input-capability"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/overlays/hybrid-tooltip-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "hybrid", "tooltip", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `HybridTooltip`, `HybridActionTooltip`, and `HybridTooltipProvider` using unmodified host `Button` primitives.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

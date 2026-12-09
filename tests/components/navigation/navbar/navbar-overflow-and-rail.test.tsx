@@ -4,7 +4,7 @@ import { page } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { NavbarDemo } from "../../../../registry/base/examples/navigation/navbar-demo"
+import { NavbarDemo } from "../../../../registry/shadcn/examples/navigation/navbar-demo"
 import { NavbarPlayground } from "../../../../apps/docs/src/playgrounds/navbar-playground"
 import {
   Navbar,

@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/responsive-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
-import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
+import { ResponsiveCommandDemo } from "../../../registry/shadcn/examples/pickers/responsive-command-demo"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,

@@ -1,14 +1,14 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { ResponsiveDatePickerDemo } from "../../../registry/base/examples/pickers/responsive-date-picker-demo"
-import { ResponsiveDateRangePickerDemo } from "../../../registry/base/examples/pickers/responsive-date-range-picker-demo"
-import { DateTimePickerDemo } from "../../../registry/base/examples/pickers/datetime/date-time-picker-demo"
-import { ResponsiveDateTimePickerDemo } from "../../../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"
-import { ResponsiveTimePickerDemo } from "../../../registry/base/examples/pickers/time/responsive-time-picker-demo"
-import { ResponsiveTimeRangePickerDemo } from "../../../registry/base/examples/pickers/time/responsive-time-range-picker-demo"
-import { TimePickerDemo } from "../../../registry/base/examples/pickers/time/time-picker-demo"
-import { TimeRangePickerDemo } from "../../../registry/base/examples/pickers/time/time-range-picker-demo"
+import { ResponsiveDatePickerDemo } from "../../../registry/shadcn/examples/pickers/responsive-date-picker-demo"
+import { ResponsiveDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/responsive-date-range-picker-demo"
+import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
+import { ResponsiveDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/responsive-date-time-picker-demo"
+import { ResponsiveTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/responsive-time-picker-demo"
+import { ResponsiveTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo"
+import { TimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-picker-demo"
+import { TimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-range-picker-demo"
 
 const TEMPORAL_DEMO_COMPONENTS = [
   ["ResponsiveDatePickerDemo", ResponsiveDatePickerDemo],

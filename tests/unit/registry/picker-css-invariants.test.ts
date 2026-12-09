@@ -30,12 +30,12 @@ describe("picker governance closures", () => {
     `
     const parsedDirect = parseSourceFile(
       directAndDuplicates,
-      "registry/base/ui/pickers/time/sample.tsx",
+      "registry/shadcn/ui/pickers/time/sample.tsx",
       true,
     )
     const directErrors = validateNoOverlayShellDataSlotOverride(
       directAndDuplicates,
-      "registry/base/ui/pickers/time/sample.tsx",
+      "registry/shadcn/ui/pickers/time/sample.tsx",
       parsedDirect,
     )
     expect(directErrors).toHaveLength(11)
@@ -69,7 +69,7 @@ describe("picker governance closures", () => {
     `
     const indirectErrors = validateNoOverlayShellDataSlotOverride(
       indirectAndDuplicates,
-      "registry/base/ui/pickers/shared/sample.tsx",
+      "registry/shadcn/ui/pickers/shared/sample.tsx",
     )
     expect(indirectErrors).toHaveLength(5)
     expect(
@@ -116,7 +116,7 @@ describe("picker governance closures", () => {
     expect(
       validateNoOverlayShellDataSlotOverride(
         safeScopingAndNonShells,
-        "registry/base/ui/pickers/time/sample.tsx",
+        "registry/shadcn/ui/pickers/time/sample.tsx",
       ),
     ).toEqual([])
   })
@@ -142,12 +142,12 @@ describe("picker governance closures", () => {
     `
     const parsedDirect = parseSourceFile(
       directAndDuplicates,
-      "registry/base/ui/pickers/time/sample.tsx",
+      "registry/shadcn/ui/pickers/time/sample.tsx",
       true,
     )
     const directErrors = validatePickerZoneNoInsetOverride(
       directAndDuplicates,
-      "registry/base/ui/pickers/time/sample.tsx",
+      "registry/shadcn/ui/pickers/time/sample.tsx",
       parsedDirect,
     )
     expect(directErrors).toHaveLength(10)
@@ -180,7 +180,7 @@ describe("picker governance closures", () => {
     `
     const indirectErrors = validatePickerZoneNoInsetOverride(
       indirectAndDuplicates,
-      "registry/base/ui/pickers/shared/sample.tsx",
+      "registry/shadcn/ui/pickers/shared/sample.tsx",
     )
     expect(indirectErrors).toHaveLength(5)
     expect(
@@ -226,7 +226,7 @@ describe("picker governance closures", () => {
     expect(
       validatePickerZoneNoInsetOverride(
         safeScopingAndDesignPadding,
-        "registry/base/ui/pickers/time/sample.tsx",
+        "registry/shadcn/ui/pickers/time/sample.tsx",
       ),
     ).toEqual([])
   })
@@ -253,12 +253,12 @@ describe("picker governance closures", () => {
 
     const parsedIndirect = parseSourceFile(
       indirectAndDuplicates,
-      "registry/base/ui/pickers/date/date-picker-base.tsx",
+      "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
       true,
     )
     const indirectErrors = validateNoBaseUiDataSelectedVariant(
       indirectAndDuplicates,
-      "registry/base/ui/pickers/date/date-picker-base.tsx",
+      "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
       parsedIndirect,
     )
     // Expect 5 distinct site-level violations:
@@ -278,7 +278,7 @@ describe("picker governance closures", () => {
     expect(
       validateNoBaseUiDataSelectedVariant(
         indirectAndDuplicates,
-        "registry/base/ui/pickers/shared/calendar-adapter.tsx",
+        "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
         parsedIndirect,
       ),
     ).toEqual([])
@@ -311,7 +311,7 @@ describe("picker governance closures", () => {
 
     const scopingErrors = validateNoBaseUiDataSelectedVariant(
       scopingSource,
-      "registry/base/ui/pickers/date/date-picker-base.tsx",
+      "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
     )
     // Line 1 (unused top-level forbidden constant) and line 14 (FnA JSX) are flagged;
     // lines 4 (ShadowedParam), 9 (ShadowedLocal), and 19 (FnB) are never flagged.

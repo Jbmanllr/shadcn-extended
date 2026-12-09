@@ -60,7 +60,7 @@ import {
 import { useHasCoarsePointer } from "@/hooks/use-input-capability"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 
-import { FacetedFilterDemo } from "../../../../registry/base/examples/pickers/faceted-filter-demo"
+import { FacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 type AsyncSourceMode = "live" | "local"

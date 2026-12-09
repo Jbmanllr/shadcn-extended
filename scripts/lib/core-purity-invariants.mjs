@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import ts from "typescript"
 
 import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
@@ -11,13 +13,19 @@ import {
   unwrapTypeExpressions,
 } from "./css-invariants-ast.mjs"
 import {
+  extractImportSpecifiers,
   FORBIDDEN_PACKAGES,
+  getRegistryLayerRoot,
+  INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
+  registryPathToConsumerAlias,
+  ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
+  stripSourceExtension,
   toPosixPath,
 } from "./registry-scan.mjs"
 
-const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
+export const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
   "cn",
   "clsx",
   "tailwind-merge",
@@ -26,17 +34,15 @@ const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
   "tw-animate-css",
 ])
 
-const CORE_ALWAYS_FORBIDDEN_PACKAGES = Object.freeze([
+export const CORE_ALWAYS_FORBIDDEN_PACKAGES = Object.freeze([
   ...CORE_STYLE_HELPER_PACKAGES,
   ...ICON_LIBRARY_PACKAGES,
   ...FORBIDDEN_PACKAGES,
 ])
 
-const CORE_FORBIDDEN_ROOT_BARRELS = new Set([
-  "@base-ui/react",
-  "date-fns",
-  "@shadcn-extended/time",
-])
+export const CORE_FORBIDDEN_ROOT_BARRELS = Object.freeze(
+  new Set(["@base-ui/react", "date-fns", "@shadcn-extended/time"]),
+)
 
 const STYLESHEET_IMPORT_RE = /\.(?:css|scss|sass|less|styl)(?:\?.*)?$/i
 
@@ -58,7 +64,7 @@ const STITCH_FORBIDDEN_PREFIX_RE =
   /^--(?:color|font|text|leading|tracking|font-weight|radius|spacing|rounded)-/
 
 const STITCH_FORBIDDEN_CSS_DECL_RE =
-  /(?:^|[\s;{])--(?:color|font|text|leading|tracking|font-weight|radius|spacing|rounded)-[a-z0-9-]+\s*:/i
+  /(?:^|[\s;{])(?:--(?:color|font|text|leading|tracking|font-weight|radius|spacing|rounded)-[a-z0-9-]+|--spacing)\s*:/i
 
 const BARE_SPACING_VAR_RE = /var\(\s*--spacing\s*\)/g
 
@@ -70,13 +76,13 @@ function getCoreModuleKind(relPosix) {
   if (!SOURCE_EXTENSIONS_RE.test(relPosix)) {
     return null
   }
-  if (relPosix.startsWith("registry/base/lib/")) {
+  if (relPosix.startsWith("registry/core/lib/")) {
     return "lib"
   }
-  if (relPosix.startsWith("registry/base/hooks/")) {
+  if (relPosix.startsWith("registry/core/hooks/")) {
     return "hooks"
   }
-  if (relPosix === "registry/base/ui/foundation/responsive-provider.tsx") {
+  if (relPosix.startsWith("registry/core/providers/")) {
     return "providers"
   }
   return null
@@ -308,6 +314,14 @@ export function validateCoreTargetAgnosticPurity(
     errors.push(
       `[core-purity-c1] Core ${coreKind} module ${relPosix} must use a .ts extension (JSX/JS files are forbidden in style-agnostic core).`,
     )
+  } else if (
+    coreKind === "providers" &&
+    !relPosix.endsWith(".ts") &&
+    !relPosix.endsWith(".tsx")
+  ) {
+    errors.push(
+      `[core-purity-c1] Core provider module ${relPosix} must use a .ts or .tsx extension.`,
+    )
   }
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
@@ -487,6 +501,190 @@ export function validateCoreTargetAgnosticPurity(
       errors.push(
         `[core-purity-c3] Bare "var(--spacing)" without fallback in core module ${relPosix}:${line} — emit "var(--spacing, 0.25rem)" for plain-CSS Style Target compatibility.`,
       )
+    }
+  }
+
+  return errors
+}
+
+export function validateCoreManifestPurity(item, relManifest) {
+  const relPosix = toPosixPath(relManifest)
+  const manifestLayer = getRegistryLayerRoot(relPosix)
+  if (manifestLayer === null || manifestLayer === "base") {
+    return []
+  }
+
+  const errors = []
+  const itemName = typeof item?.name === "string" ? item.name : relPosix
+
+  if (manifestLayer === "core") {
+    for (const file of item?.files ?? []) {
+      if (typeof file?.path !== "string") {
+        continue
+      }
+      const filePosix = toPosixPath(file.path)
+      if (!filePosix.startsWith("registry/core/")) {
+        errors.push(
+          `[core-purity-c3] Core manifest "${itemName}" (${relPosix}) must not claim non-core target file "${filePosix}".`,
+        )
+      }
+    }
+    if (item?.css !== undefined) {
+      errors.push(
+        `[core-purity-c3] Core manifest "${itemName}" (${relPosix}) must not declare a "css" block.`,
+      )
+    }
+    if (item?.cssVars !== undefined) {
+      errors.push(
+        `[core-purity-c3] Core manifest "${itemName}" (${relPosix}) must not declare a "cssVars" block.`,
+      )
+    }
+    return errors
+  }
+
+  for (const file of item?.files ?? []) {
+    if (typeof file?.path !== "string") {
+      continue
+    }
+    const filePosix = toPosixPath(file.path)
+    const fileLayer = getRegistryLayerRoot(filePosix)
+    if (
+      fileLayer !== null &&
+      fileLayer !== "core" &&
+      fileLayer !== manifestLayer
+    ) {
+      errors.push(
+        `[core-purity-c3] Cross-target isolation violation: "${manifestLayer}" manifest "${itemName}" (${relPosix}) must not claim file "${filePosix}" from sibling target "${fileLayer}".`,
+      )
+    }
+  }
+
+  return errors
+}
+
+export function validateCrossTargetIsolation(
+  manifestEntries,
+  { rootDir = ROOT_DIR, parsedSourceByRelPath, specifiersByRelPath } = {},
+) {
+  const errors = []
+  const ownerLayerByItemName = new Map()
+  const ownerLayerByAlias = new Map()
+
+  for (const entry of manifestEntries) {
+    const relPosix = toPosixPath(entry.relPath)
+    const layer = getRegistryLayerRoot(relPosix)
+    const item = entry.item
+    if (layer === null || layer === "base" || typeof item?.name !== "string") {
+      continue
+    }
+    ownerLayerByItemName.set(item.name, layer)
+    for (const file of item.files ?? []) {
+      if (typeof file?.path !== "string") {
+        continue
+      }
+      const alias = registryPathToConsumerAlias(file.path)
+      const fileLayer = getRegistryLayerRoot(file.path)
+      if (alias && fileLayer !== null && fileLayer !== "base") {
+        ownerLayerByAlias.set(alias, fileLayer)
+      }
+    }
+  }
+
+  for (const entry of manifestEntries) {
+    const relPosix = toPosixPath(entry.relPath)
+    const manifestLayer = getRegistryLayerRoot(relPosix)
+    const item = entry.item
+    if (
+      manifestLayer === null ||
+      manifestLayer === "base" ||
+      typeof item?.name !== "string"
+    ) {
+      continue
+    }
+
+    for (const regDep of item.registryDependencies ?? []) {
+      if (typeof regDep !== "string") {
+        continue
+      }
+      if (regDep.startsWith(INTERNAL_GITHUB_PREFIX)) {
+        const depName = regDep.slice(INTERNAL_GITHUB_PREFIX.length)
+        const depLayer = ownerLayerByItemName.get(depName)
+        if (depLayer === undefined) {
+          continue
+        }
+        if (manifestLayer === "core" && depLayer !== "core") {
+          errors.push(
+            `[core-purity-c3] Core manifest "${item.name}" (${relPosix}) must not depend on "${depLayer}" target item "${regDep}".`,
+          )
+        } else if (
+          manifestLayer !== "core" &&
+          depLayer !== "core" &&
+          depLayer !== manifestLayer
+        ) {
+          errors.push(
+            `[core-purity-c3] Cross-target isolation violation: "${manifestLayer}" manifest "${item.name}" (${relPosix}) must not depend on "${depLayer}" target item "${regDep}".`,
+          )
+        }
+      } else if (
+        manifestLayer === "core" &&
+        !regDep.startsWith("http://") &&
+        !regDep.startsWith("https://")
+      ) {
+        errors.push(
+          `[core-purity-c3] Core manifest "${item.name}" (${relPosix}) must not depend on host UI target item "${regDep}".`,
+        )
+      }
+    }
+
+    if (manifestLayer === "core") {
+      continue
+    }
+
+    for (const file of item.files ?? []) {
+      if (typeof file?.path !== "string") {
+        continue
+      }
+      const filePosix = toPosixPath(file.path)
+      let specifiers
+      if (typeof file.content === "string") {
+        specifiers = extractImportSpecifiers(file.content, file.path)
+      } else {
+        const cachedSpecifiers = specifiersByRelPath?.get(filePosix)
+        if (cachedSpecifiers !== undefined) {
+          specifiers = cachedSpecifiers
+        } else {
+          const parsedSource = parsedSourceByRelPath?.get(filePosix)
+          if (parsedSource !== undefined) {
+            specifiers = extractImportSpecifiers(parsedSource, file.path)
+          } else {
+            const fullPath = path.join(rootDir, file.path)
+            if (!fs.existsSync(fullPath)) {
+              continue
+            }
+            specifiers = extractImportSpecifiers(
+              fs.readFileSync(fullPath, "utf8"),
+              file.path,
+            )
+          }
+        }
+      }
+
+      for (const spec of specifiers) {
+        if (!spec.startsWith("@/")) {
+          continue
+        }
+        const normalized = stripSourceExtension(spec)
+        const targetLayer = ownerLayerByAlias.get(normalized)
+        if (
+          targetLayer !== undefined &&
+          targetLayer !== "core" &&
+          targetLayer !== manifestLayer
+        ) {
+          errors.push(
+            `[core-purity-c3] Cross-target isolation violation: "${manifestLayer}" module "${filePosix}" must not import "${spec}" owned by sibling target "${targetLayer}".`,
+          )
+        }
+      }
     }
   }
 

@@ -228,7 +228,7 @@ describe(
           ],
           files: [
             {
-              path: "registry/base/hooks/use-virtual-facet-list.ts",
+              path: "registry/core/hooks/use-virtual-facet-list.ts",
               content: [
                 'import { Combobox } from "@base-ui/react/combobox"',
                 'import { Check } from "lucide-react"',
@@ -299,7 +299,7 @@ describe(
           ],
           files: [
             {
-              path: "registry/base/hooks/use-async-facet-items.ts",
+              path: "registry/core/hooks/use-async-facet-items.ts",
               content: [
                 'import { Combobox } from "@base-ui/react/combobox"',
                 'import { Search } from "lucide-react"',
@@ -368,7 +368,7 @@ describe(
           ],
           files: [
             {
-              path: "registry/base/lib/navigation/bar-retraction-lock-context.ts",
+              path: "registry/core/lib/navigation/bar-retraction-lock-context.ts",
               content: [
                 'import { createContext } from "react"',
                 'import { flushSync } from "react-dom"',
@@ -409,7 +409,7 @@ describe(
           registryDependencies: [],
           files: [
             {
-              path: "registry/base/hooks/custom-zero-dep-hook.ts",
+              path: "registry/core/hooks/custom-zero-dep-hook.ts",
               content: [
                 'import { useEffect } from "react"',
                 'import { jsx } from "react/jsx-runtime"',
@@ -523,7 +523,7 @@ describe(
           ],
           files: [
             {
-              path: "registry/base/ui/navigation/navbar/navbar.tsx",
+              path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
               content: [
                 'import { useRender } from "@base-ui/react/use-render"',
                 'import { cn } from "cn"',
@@ -1615,7 +1615,7 @@ describe(
           ],
           files: [
             {
-              path: "registry/base/lib/pickers/calendar-date-helpers.ts",
+              path: "registry/core/lib/pickers/calendar-date-helpers.ts",
               content:
                 'import { startOfDay } from "date-fns/startOfDay"\nexport { startOfDay }',
             },

@@ -262,7 +262,7 @@ export function ActionLinksAndDetachedHandle() {
 Wraps Base UI `Tooltip.Provider` for shared warmup `delay`, `closeDelay`, and `timeout` across sibling `HybridTooltip` and `HybridActionTooltip` instances.
 
 <auto-type-table
-  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  path="registry/shadcn/ui/overlays/hybrid-tooltip.tsx"
   name="HybridTooltipProviderProps"
 />
 
@@ -271,7 +271,7 @@ Wraps Base UI `Tooltip.Provider` for shared warmup `delay`, `closeDelay`, and `t
 Infotip root accepting `surface?: "auto" | "tooltip" | "popover"` (default `"auto"`), controlled/uncontrolled `open`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `disableHoverablePopup`, `trackCursorAxis`, and `disabled` (`delay` and `closeDelay` are configured on `HybridTooltipProvider` or `HybridTooltipTrigger`).
 
 <auto-type-table
-  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  path="registry/shadcn/ui/overlays/hybrid-tooltip.tsx"
   name="HybridTooltipProps"
 />
 
@@ -280,7 +280,7 @@ Infotip root accepting `surface?: "auto" | "tooltip" | "popover"` (default `"aut
 Statically locked `"tooltip"` root for action buttons and `<a href>` links; omits `surface` so it cannot accidentally hijack taps into a **Popover**, and supports typed detached `Tooltip.Handle<Payload>` handles.
 
 <auto-type-table
-  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  path="registry/shadcn/ui/overlays/hybrid-tooltip.tsx"
   name="HybridActionTooltipProps"
 />
 
@@ -289,7 +289,7 @@ Statically locked `"tooltip"` root for action buttons and `<a href>` links; omit
 Inline trigger for `HybridTooltip` and `HybridActionTooltip`; preserves Base UI `render` and `nativeButton` (`nativeButton={false}` when rendering an `<a href>` link) and accepts `delay` and `closeDelay` (rejects `handle` and `payload` at compile time so detached tooltip handles cannot silently drop on `"popover"`).
 
 <auto-type-table
-  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  path="registry/shadcn/ui/overlays/hybrid-tooltip.tsx"
   name="HybridTooltipTriggerProps"
 />
 
@@ -298,7 +298,7 @@ Inline trigger for `HybridTooltip` and `HybridActionTooltip`; preserves Base UI 
 Tooltip-only trigger typed over `Tooltip.Trigger.Props<Payload>` strictly for `HybridActionTooltip` and detached `Tooltip.Handle<Payload>` usage; emits a dev warning if nested inside `HybridTooltip`.
 
 <auto-type-table
-  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  path="registry/shadcn/ui/overlays/hybrid-tooltip.tsx"
   name="HybridActionTooltipTriggerProps"
 />
 
@@ -307,7 +307,7 @@ Tooltip-only trigger typed over `Tooltip.Trigger.Props<Payload>` strictly for `H
 Positioned popup container rendering host `TooltipContent` on `"tooltip"` or compact `PopoverContent` on `"popover"`.
 
 <auto-type-table
-  path="registry/base/ui/overlays/hybrid-tooltip.tsx"
+  path="registry/shadcn/ui/overlays/hybrid-tooltip.tsx"
   name="HybridTooltipContentProps"
 />
 

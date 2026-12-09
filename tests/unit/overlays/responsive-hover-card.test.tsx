@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { ResponsiveHoverCardDemo } from "../../../registry/base/examples/overlays/responsive-hover-card-demo"
+import { ResponsiveHoverCardDemo } from "../../../registry/shadcn/examples/overlays/responsive-hover-card-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveHoverCard,

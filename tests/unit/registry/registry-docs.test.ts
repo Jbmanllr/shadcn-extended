@@ -63,7 +63,7 @@ function collectSmokeFixtureImportedDemos(
         .relative(ROOT_DIR, resolvedFile)
         .split(path.sep)
         .join("/")
-      if (relPosix.startsWith("registry/base/examples/")) {
+      if (relPosix.startsWith("registry/shadcn/examples/")) {
         importedDemos.add(path.basename(relPosix).replace(/\.(ts|tsx)$/, ""))
       } else if (relPosix.startsWith("apps/docs/src/playgrounds/")) {
         queue.push(resolvedFile)
@@ -1368,7 +1368,7 @@ describe("Registry documentation & metadata coverage", () => {
   })
 
   it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos, pure playgrounds, and the root smoke fixture", () => {
-    const examplesDir = path.join(ROOT_DIR, "registry", "base", "examples")
+    const examplesDir = path.join(ROOT_DIR, "registry", "shadcn", "examples")
     const playgroundsDir = path.join(
       ROOT_DIR,
       "apps",
@@ -1444,14 +1444,14 @@ describe("Registry documentation & metadata coverage", () => {
         src: `export function S() { return (<><section aria-label="Workspace" /><div role={"navigation" satisfies string} aria-label="Workspace" /></>) }`,
       },
       {
-        rel: "registry/base/examples/navigation/sample-demo.tsx",
+        rel: "registry/shadcn/examples/navigation/sample-demo.tsx",
         src: `export function D() { return (<><aside aria-label="Filters" /><aside aria-label="Filters" /></>) }`,
       },
     ])
 
     expect(collisions).toEqual([
       '"navigation:workspace" at tests/components/foundation/showcase-smoke.test.tsx:1, apps/docs/src/playgrounds/faceted-filter-showcase.tsx:1',
-      '"complementary:filters" at registry/base/examples/navigation/sample-demo.tsx:1, registry/base/examples/navigation/sample-demo.tsx:1',
+      '"complementary:filters" at registry/shadcn/examples/navigation/sample-demo.tsx:1, registry/shadcn/examples/navigation/sample-demo.tsx:1',
     ])
   })
 
@@ -1699,7 +1699,7 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
 ## API Reference
 
 <auto-type-table
-  path="registry/base/ui/overlays/responsive-dialog.tsx"
+  path="registry/shadcn/ui/overlays/responsive-dialog.tsx"
   name="ResponsiveDialogProps"
 />
 

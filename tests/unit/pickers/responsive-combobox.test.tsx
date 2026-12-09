@@ -37,7 +37,7 @@ import {
   useSelectionCommitContext,
   type SelectionCommitState,
 } from "@/components/ui/selection-commit"
-import { ResponsiveComboboxDemo } from "../../../registry/base/examples/pickers/responsive-combobox-demo"
+import { ResponsiveComboboxDemo } from "../../../registry/shadcn/examples/pickers/responsive-combobox-demo"
 
 interface FrameworkOption {
   readonly id: string

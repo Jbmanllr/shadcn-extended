@@ -1,0 +1,44 @@
+{
+  "name": "responsive-navigation-menu",
+  "type": "registry:ui",
+  "title": "Responsive Navigation Menu",
+  "description": "3-way responsive navigation menu adapting across NavigationMenu Native Surface, Drawer, and Sheet with decoupled Accordion (ResponsiveNavigationMenu) and tree-shakable Drilldown (ResponsiveNavigationMenuDrilldown) roots sharing 100% of child parts, nested mega-menu support, scalar value sync, and zero NavigationMenu.Viewport mounts on adapted Surfaces.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "navigation-menu",
+    "accordion",
+    "button",
+    "drawer",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-drilldown",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/use-responsive-surface",
+    "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+    "Jbmanllr/shadcn-extended/nav-indicator-classes",
+    "Jbmanllr/shadcn-extended/use-nav-indicator"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/navigation/responsive-navigation-menu-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-navigation-menu-core.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/responsive-navigation-menu-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-navigation-menu-parts.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/responsive-navigation-menu.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-navigation-menu.tsx"
+    }
+  ],
+  "categories": ["responsive", "navigation", "navigation-menu"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Stage 1 Breakpoint-only 3-way navigation menu (`\"navigation-menu\"` | Drawer | Sheet) with zero `use-input-capability` and zero `motion/react`. Default `<ResponsiveNavigationMenu>` renders unmodified host `Accordion` (`multiple={false}`, `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces; explicit `<ResponsiveNavigationMenuDrilldown>` renders React-tree-nested host Drawers on Drawer and single-portal `DrilldownProvider` on Sheet.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

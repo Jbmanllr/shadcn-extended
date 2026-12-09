@@ -310,7 +310,7 @@ describe("CalendarAdapter", () => {
     const adapterSource = fs.readFileSync(
       path.join(
         ROOT_DIR,
-        "registry/base/ui/pickers/shared/calendar-adapter.tsx",
+        "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
       ),
       "utf8",
     )
@@ -320,7 +320,7 @@ describe("CalendarAdapter", () => {
       fs.readFileSync(
         path.join(
           ROOT_DIR,
-          "registry/base/ui/pickers/shared/calendar-adapter.manifest.json",
+          "registry/shadcn/ui/pickers/shared/calendar-adapter.manifest.json",
         ),
         "utf8",
       ),

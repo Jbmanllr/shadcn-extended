@@ -497,12 +497,12 @@ describe("calendar-date-helpers", () => {
       try {
         const runtimeSourcePath = path.join(
           ROOT_DIR,
-          "registry/base/lib/runtime/runtime-primitives.ts",
+          "registry/core/lib/runtime/runtime-primitives.ts",
         )
         const dstDistPath = path.join(ROOT_DIR, "packages/time/dist/dst.js")
         const calSourcePath = path.join(
           ROOT_DIR,
-          "registry/base/lib/pickers/calendar-date-helpers.ts",
+          "registry/core/lib/pickers/calendar-date-helpers.ts",
         )
 
         const runtimeOut = path.join(tmpDir, "runtime-primitives.mjs")
@@ -676,7 +676,7 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
 
       // Zero direct date-fns imports in date-picker-helpers.ts & date-picker-base.manifest.json
       const helpersSource = fs.readFileSync(
-        path.join(ROOT_DIR, "registry/base/lib/date-picker-helpers.ts"),
+        path.join(ROOT_DIR, "registry/core/lib/date-picker-helpers.ts"),
         "utf8",
       )
       expect(helpersSource).not.toMatch(/from\s+["']date-fns/)
@@ -684,7 +684,7 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
         fs.readFileSync(
           path.join(
             ROOT_DIR,
-            "registry/base/ui/pickers/date/date-picker-base.manifest.json",
+            "registry/shadcn/ui/pickers/date/date-picker-base.manifest.json",
           ),
           "utf8",
         ),
@@ -707,16 +707,16 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
       try {
         const runtimeSourcePath = path.join(
           ROOT_DIR,
-          "registry/base/lib/runtime/runtime-primitives.ts",
+          "registry/core/lib/runtime/runtime-primitives.ts",
         )
         const dstDistPath = path.join(ROOT_DIR, "packages/time/dist/dst.js")
         const calSourcePath = path.join(
           ROOT_DIR,
-          "registry/base/lib/pickers/calendar-date-helpers.ts",
+          "registry/core/lib/pickers/calendar-date-helpers.ts",
         )
         const dpSourcePath = path.join(
           ROOT_DIR,
-          "registry/base/lib/date-picker-helpers.ts",
+          "registry/core/lib/date-picker-helpers.ts",
         )
 
         const runtimeOut = path.join(tmpDir, "runtime-primitives.mjs")

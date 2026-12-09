@@ -1,0 +1,23 @@
+{
+  "name": "responsive-breadcrumb-demo",
+  "type": "registry:component",
+  "title": "Responsive Breadcrumb Demo",
+  "description": "Runnable ResponsiveBreadcrumb demo showcasing 3-way manual ellipsis and segment menus alongside declarative Breakpoint-driven ResponsiveBreadcrumbItems collapsing and router Link render prop parity.",
+  "dependencies": [],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-breadcrumb"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/responsive-breadcrumb-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "navigation", "breadcrumb", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveBreadcrumb` and `ResponsiveBreadcrumbItems` across Drawer, Sheet, and DropdownMenu Surfaces.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

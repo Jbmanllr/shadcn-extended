@@ -25,7 +25,12 @@ import {
   stripCssComments,
   unwrapTypeExpressions,
 } from "./css-invariants-ast.mjs"
-import { ROOT_DIR, toPosixPath } from "./registry-scan.mjs"
+import {
+  isRegistryPath,
+  isRegistryUiPath,
+  ROOT_DIR,
+  toPosixPath,
+} from "./registry-scan.mjs"
 
 export { validateOverflowXAutoClearance } from "./css-invariants-overflow-x.mjs"
 
@@ -48,7 +53,8 @@ const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
 
 const ADR_0012_FORBIDDEN_CSS_RE = /\b(?:transition-all|scaleX|scaleY)\b/g
 const NAVIGATION_FORBIDDEN_TRANSITION_RE = /\btransition-all\b/g
-const NAVIGATION_SOURCE_RE = /^registry\/base\/(?:ui|lib|hooks)\/navigation\//
+const NAVIGATION_SOURCE_RE =
+  /^registry\/(?:core\/(?:lib|hooks)|(?!(?:core|base)\/)[^/]+\/ui)\/navigation\//
 
 const BASE_UI_DATA_SELECTED_VARIANT_RE =
   /(?:^|[\s:])((?:(?:group|peer|in|has)-)?(?:not-)?data-selected(?:\/[^\s:]+)?):/g
@@ -86,9 +92,9 @@ const PICKER_INSET_VALUE_RE =
 const PICKER_FRAME_GROUP_PB_RE = /\/picker-frame:pb-(?:\[|\()/
 
 const ADR_0012_BAR_INDICATOR_MANIFESTS = [
-  "registry/base/ui/navigation/navbar/navbar.manifest.json",
-  "registry/base/ui/navigation/nav-indicator-classes.manifest.json",
-  "registry/base/hooks/use-nav-indicator.manifest.json",
+  "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
+  "registry/shadcn/ui/navigation/nav-indicator-classes.manifest.json",
+  "registry/core/hooks/use-nav-indicator.manifest.json",
 ]
 
 function loadAdr0012BarIndicatorFiles() {
@@ -218,7 +224,7 @@ export function validateNoBaseUiDataSelectedVariant(
 ) {
   const relPosix = toPosixPath(relPath)
   if (
-    (!relPosix.startsWith("registry/base/") &&
+    (!isRegistryPath(relPosix) &&
       !relPosix.startsWith("apps/docs/src/playgrounds/")) ||
     // react-day-picker emits data-selected="true" (matching shadcn/tailwind.css), unlike Base UI's empty data-selected="".
     path.posix.basename(relPosix) === "calendar-adapter.tsx"
@@ -335,7 +341,7 @@ export function validateNoOverlayShellDataSlotOverride(
 ) {
   const relPosix = toPosixPath(relPath)
   if (
-    !relPosix.startsWith("registry/base/") &&
+    !isRegistryPath(relPosix) &&
     !relPosix.startsWith("apps/docs/src/playgrounds/")
   ) {
     return []
@@ -393,7 +399,7 @@ export function validateVerticalSeparatorAlignment(
 ) {
   const relPosix = toPosixPath(relPath)
   if (
-    !relPosix.startsWith("registry/base/") &&
+    !isRegistryPath(relPosix) &&
     !relPosix.startsWith("apps/docs/src/playgrounds/")
   ) {
     return []
@@ -483,7 +489,7 @@ export function validateOverflowYAutoHorizontalClearance(
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/ui/")) {
+  if (!isRegistryUiPath(relPosix)) {
     return []
   }
 
@@ -770,14 +776,14 @@ export function validateSingleInsetPaddingOwner(
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/ui/")) {
+  if (!isRegistryUiPath(relPosix)) {
     return []
   }
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
 
-  if (relPosix === "registry/base/ui/foundation/responsive-overlay.tsx") {
+  if (relPosix === "registry/shadcn/ui/foundation/responsive-overlay.tsx") {
     for (const shellName of [
       "ResponsiveDrawerContentShell",
       "ResponsiveSheetContentShell",
@@ -1093,9 +1099,9 @@ export function validateNonModalHasCssSync(
   dialogSource,
   indexCssSource,
   {
-    manifestPath = "registry/base/ui/foundation/responsive-overlay.manifest.json",
-    overlayPath = "registry/base/ui/foundation/responsive-overlay.tsx",
-    dialogPath = "registry/base/ui/overlays/responsive-dialog.tsx",
+    manifestPath = "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
+    overlayPath = "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+    dialogPath = "registry/shadcn/ui/overlays/responsive-dialog.tsx",
     indexCssPath = "src/index.css",
     parsedOverlaySource,
     parsedDialogSource,
@@ -1369,7 +1375,7 @@ export function validateNoMergePropsUndefinedKeys(
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/")) {
+  if (!isRegistryPath(relPosix)) {
     return []
   }
 
@@ -1456,7 +1462,7 @@ export function validatePickerZoneNoInsetOverride(
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/ui/")) {
+  if (!isRegistryUiPath(relPosix)) {
     return []
   }
 

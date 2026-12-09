@@ -1,7 +1,7 @@
 /*
  * Docs-only simulated Input Capability companion rules for /preview/* routes.
  * Mirrors coarse 44x44px hit targets, touch menu item heights, and hidden menu
- * shortcuts without mutating registry/base/ or host OS pointer media queries.
+ * shortcuts without mutating registry/core/ or registry/shadcn/ or host OS pointer media queries.
  */
 
 html[data-simulated-input="coarse"] {

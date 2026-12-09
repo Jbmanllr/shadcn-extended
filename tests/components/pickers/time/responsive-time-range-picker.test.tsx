@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/responsive-time-range-picker"
 import { Separator } from "@/components/ui/separator"
 import type { CompleteTimeRange } from "@shadcn-extended/time/range"
-import { ResponsiveTimeRangePickerDemo } from "../../../../registry/base/examples/pickers/time/responsive-time-range-picker-demo"
+import { ResponsiveTimeRangePickerDemo } from "../../../../registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchDrag,

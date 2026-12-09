@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { ResponsiveSheetDemo } from "../../../registry/base/examples/overlays/responsive-sheet-demo"
+import { ResponsiveSheetDemo } from "../../../registry/shadcn/examples/overlays/responsive-sheet-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveSheet,

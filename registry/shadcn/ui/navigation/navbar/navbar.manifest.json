@@ -1,0 +1,107 @@
+{
+  "name": "navbar",
+  "type": "registry:ui",
+  "title": "Navbar",
+  "description": "Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "button",
+    "separator",
+    "badge",
+    "Jbmanllr/shadcn-extended/dom-utils",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-config",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/media-query-store",
+    "Jbmanllr/shadcn-extended/use-responsive-surface",
+    "Jbmanllr/shadcn-extended/use-scroll-state",
+    "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+    "Jbmanllr/shadcn-extended/nav-indicator-classes",
+    "Jbmanllr/shadcn-extended/use-nav-indicator",
+    "Jbmanllr/shadcn-extended/use-virtual-keyboard",
+    "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
+  ],
+  "css": {
+    ":where([data-slot=\"navbar-list\"][data-minimized]:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"]))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:has(:is([data-active], [aria-current]:not([aria-current=\"false\"]))))), :where([data-slot=\"navbar-list\"][data-minimized]:not(:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"])))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:nth-child(1 of [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"])))": {
+      "display": "none"
+    },
+    "@supports not (interpolate-size: allow-keywords)": {
+      ":where([data-slot=\"navbar-list\"][data-minimized])": {
+        "gap": "0px"
+      },
+      ":where([data-slot=\"navbar-list\"][data-minimized]:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"]))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:has(:is([data-active], [aria-current]:not([aria-current=\"false\"]))))), :where([data-slot=\"navbar-list\"][data-minimized]:not(:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"])))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:nth-child(1 of [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"])))": {
+        "display": "flex",
+        "max-width": "0px",
+        "opacity": "0",
+        "visibility": "hidden",
+        "overflow": "hidden",
+        "pointer-events": "none"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "registry/core/lib/navigation/bar-axis-engine.ts",
+      "type": "registry:lib",
+      "target": "@lib/bar-axis-engine.ts"
+    },
+    {
+      "path": "registry/core/lib/navigation/bar-hiding.ts",
+      "type": "registry:lib",
+      "target": "@lib/bar-hiding.ts"
+    },
+    {
+      "path": "registry/core/lib/navigation/bar-scroll-padding.ts",
+      "type": "registry:lib",
+      "target": "@lib/bar-scroll-padding.ts"
+    },
+    {
+      "path": "registry/core/lib/navigation/navbar-handle.ts",
+      "type": "registry:lib",
+      "target": "@lib/navbar-handle.ts"
+    },
+    {
+      "path": "registry/core/hooks/use-bar-focus-guard.ts",
+      "type": "registry:hook"
+    },
+    {
+      "path": "registry/core/hooks/use-bar-keyboard-behavior.ts",
+      "type": "registry:hook"
+    },
+    {
+      "path": "registry/core/hooks/use-navbar-toggleable.ts",
+      "type": "registry:hook"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
+      "type": "registry:ui",
+      "target": "@ui/navbar-backdrop.ts"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navbar-core.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navbar-content.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navbar-parts.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/navbar/navbar.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navbar.tsx"
+    }
+  ],
+  "categories": ["responsive", "navigation", "navbar"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `NavbarProvider`, `NavbarLayout`, `Navbar`, `NavbarContent`, `NavbarTrigger`, `NavbarClose`, `createNavbarHandle`, `NavbarAccessory`, `NavbarInset`, `NavbarBrand`, `NavbarNav`, `NavbarList`, `NavbarItem`, `NavbarLink`, `NavbarLabel`, `NavbarBadge`, `NavbarSeparator`, `NavbarIndicator`, and `NavbarActions` across all four Edge Directions (`top`, `bottom`, `left`, `right`) with Base UI `useRender` parity, on-demand `toggleable` lifecycle with global LIFO `Escape` and opt-in shortcuts (`keyboard-shortcut-store`), iOS 26 scroll-minimizable bottom bars (`minimizable`), 4-edge dual-scope `NavbarAccessory`, bottom virtual-keyboard handling (`keyboardBehavior` via `use-virtual-keyboard`), Navigation Rail (`railMode`), dual-bar offset merging, WCAG 2.2 SC 2.4.11 focus clearance (`syncDocumentScrollPadding`), 4-edge safe-area ownership, 2D Nav Indicator, Safari 26 post-transition hiding, and automatic `BarRetractionLockContext` coordination with `ResponsiveNavigationMenu`.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

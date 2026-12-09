@@ -73,7 +73,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import type { EdgeDirection } from "@/lib/responsive-config"
-import { NavbarDemo } from "../../../../registry/base/examples/navigation/navbar-demo"
+import { NavbarDemo } from "../../../../registry/shadcn/examples/navigation/navbar-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,

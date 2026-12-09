@@ -46,7 +46,7 @@ import {
   isFacetValueValidForBounds,
   normalizeFacetSelectionBounds,
 } from "@/lib/faceted-filter-helpers"
-import { FacetedFilterDemo } from "../../../../registry/base/examples/pickers/faceted-filter-demo"
+import { FacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 
 const STATUS_OPTIONS: readonly FacetOption[] = [
   { value: "backlog", label: "Backlog", count: 0 },

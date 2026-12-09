@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { ResponsiveInspectorDemo } from "../../../registry/base/examples/navigation/responsive-inspector-demo"
+import { ResponsiveInspectorDemo } from "../../../registry/shadcn/examples/navigation/responsive-inspector-demo"
 import {
   ResponsiveInspector,
   ResponsiveInspectorBody,
@@ -521,7 +521,7 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
   })
 
   it("removes OVERLAY_SHEET_CLOSE_BUTTON_RENDER usage, declares react-utils and runtime-primitives in manifest, and renders panel ResponsiveOverlayCloseButton with custom closeIcon", () => {
-    const navDir = resolve(process.cwd(), "registry/base/ui/navigation")
+    const navDir = resolve(process.cwd(), "registry/shadcn/ui/navigation")
     const manifest = JSON.parse(
       readFileSync(
         resolve(navDir, "responsive-inspector.manifest.json"),

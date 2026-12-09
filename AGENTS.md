@@ -14,12 +14,12 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 ## Boundaries
 
 - Target `@base-ui/react` exclusively for all primitives and drawers (forbidden packages are blocked by `pnpm registry:check`).
-- Author registry code under `registry/base/` by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
+- Author registry code under `registry/core/` (style-agnostic libraries, hooks, and headless providers enforced by Core Purity Rules C1–C3) and `registry/shadcn/` (`shadcn/ui` Base UI wrappers and demos) by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
 - Treat `src/components/ui/`, `src/hooks/use-mobile.ts`, `src/hooks/use-highlighted-code.ts`, `src/lib/highlighter.tsx`, and synced `apps/docs/src/{styled-ui/,styles/style-*.css}` as read-only upstream output (regenerate docs mirrors via `sync:styles`, never hand-edit).
 
 ## Verification
 
-- After editing manifests or files under `registry/base/`, run `pnpm registry:sync` before verification — `pnpm registry:validate` and `pnpm registry:check` are read-only and fail on a stale `registry.json`.
+- After editing manifests or files under `registry/core/` or `registry/shadcn/`, run `pnpm registry:sync` before verification — `pnpm registry:validate` and `pnpm registry:check` are read-only and fail on a stale `registry.json`.
 - When running tests, CI watches, local fallback gates on Actions billing limits, or `pnpm dev:clean`, follow [docs/testing.md](docs/testing.md) for verification tiers (root T0–T3 and docs `pnpm docs:check:t1` / `pnpm docs:check:t2`), targeted browser commands, and visual regression helpers.
 - When adding files, splitting modules, editing showcase demos, or fixing `pnpm deslop` findings, follow [docs/agents/domain.md](docs/agents/domain.md) for layer direction, structural budgets, and shared demo landmark/heading rules.
 - Keep `.deslop-please.allow` limited to read-only stock `src/components/ui/` (and `apps/docs/.deslop-please.allow` limited to synced `apps/docs/src/styled-ui/`); refactor authored code rather than adding suppressions.

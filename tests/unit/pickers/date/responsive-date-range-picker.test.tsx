@@ -34,7 +34,7 @@ import {
   ResponsiveDateRangePickerTrigger,
   ResponsiveDateRangePickerValue,
 } from "@/components/ui/responsive-date-range-picker"
-import { ResponsiveDateRangePickerDemo } from "../../../../registry/base/examples/pickers/responsive-date-range-picker-demo"
+import { ResponsiveDateRangePickerDemo } from "../../../../registry/shadcn/examples/pickers/responsive-date-range-picker-demo"
 
 describe("ResponsiveDateRangePicker SSR", () => {
   it("renders closed trigger with custom placeholder and zero hardcoded English text across all 16 parts", () => {

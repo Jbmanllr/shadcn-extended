@@ -3,7 +3,7 @@ import type { Select as SelectPrimitive } from "@base-ui/react/select"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
-import { ResponsiveSelectDemo } from "../../../registry/base/examples/pickers/responsive-select-demo"
+import { ResponsiveSelectDemo } from "../../../registry/shadcn/examples/pickers/responsive-select-demo"
 import {
   attachPickerFormResetListener,
   type UsePickerFormFieldOptions,

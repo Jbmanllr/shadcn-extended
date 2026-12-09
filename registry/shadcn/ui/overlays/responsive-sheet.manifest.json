@@ -1,0 +1,24 @@
+{
+  "name": "responsive-sheet",
+  "type": "registry:ui",
+  "title": "Responsive Sheet",
+  "description": "2-way responsive side panel ('sheet' Native Surface | 'drawer') defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
+  "dependencies": ["@base-ui/react"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/responsive-sheet.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-sheet.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "sheet"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<ResponsiveSheet responsive={{ md: \"sheet-left\" }}>`). Dispatches strictly on `resolved.surface` so `Drawer ↔ Drawer` and `Sheet ↔ Sheet` edge transitions morph in place with zero DOM unmount.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

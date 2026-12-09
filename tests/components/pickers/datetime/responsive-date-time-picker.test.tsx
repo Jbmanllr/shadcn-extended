@@ -32,7 +32,7 @@ import {
 import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { Separator } from "@/components/ui/separator"
-import { ResponsiveDateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"
+import { ResponsiveDateTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/datetime/responsive-date-time-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,
