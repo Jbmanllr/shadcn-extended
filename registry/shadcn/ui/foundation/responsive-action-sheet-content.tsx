@@ -409,6 +409,56 @@ export interface ActionSheetSurfaceContentProps extends Omit<
     | undefined
 }
 
+export function syncActionSheetTitleAria(options: {
+  readonly popup: HTMLElement | null
+  readonly list: HTMLElement | null
+  readonly hasMountedTitle: boolean
+  readonly titleId: string | null
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
+  readonly fallbackAriaLabel: string | undefined
+}): void {
+  const {
+    popup,
+    list,
+    hasMountedTitle,
+    titleId,
+    ariaLabel,
+    ariaLabelledBy,
+    fallbackAriaLabel,
+  } = options
+
+  if (
+    popup !== null &&
+    ariaLabel === undefined &&
+    ariaLabelledBy === undefined
+  ) {
+    if (hasMountedTitle || fallbackAriaLabel === undefined) {
+      popup.removeAttribute("aria-label")
+    } else {
+      popup.setAttribute("aria-label", fallbackAriaLabel)
+    }
+  }
+
+  if (list !== null) {
+    if (ariaLabel === undefined && ariaLabelledBy === undefined) {
+      if (titleId !== null) {
+        list.setAttribute("aria-labelledby", titleId)
+        list.removeAttribute("aria-label")
+      } else {
+        list.removeAttribute("aria-labelledby")
+        if (fallbackAriaLabel !== undefined) {
+          list.setAttribute("aria-label", fallbackAriaLabel)
+        } else {
+          list.removeAttribute("aria-label")
+        }
+      }
+    } else if (ariaLabelledBy === undefined) {
+      list.removeAttribute("aria-labelledby")
+    }
+  }
+}
+
 export function ActionSheetSurfaceContent({
   surface: surfaceProp,
   edge: edgeProp,
@@ -462,36 +512,15 @@ export function ActionSheetSurfaceContent({
   useIsomorphicLayoutEffect(() => {
     const syncTitleAria = () => {
       const snapshot = titleStore.getSnapshot()
-      const popup = popupRef.current
-      if (
-        popup !== null &&
-        ariaLabel === undefined &&
-        ariaLabelledBy === undefined
-      ) {
-        if (snapshot.hasMountedTitle || fallbackAriaLabel === undefined) {
-          popup.removeAttribute("aria-label")
-        } else {
-          popup.setAttribute("aria-label", fallbackAriaLabel)
-        }
-      }
-      const list = listRef.current
-      if (
-        list !== null &&
-        ariaLabel === undefined &&
-        ariaLabelledBy === undefined
-      ) {
-        if (snapshot.titleId !== null) {
-          list.setAttribute("aria-labelledby", snapshot.titleId)
-          list.removeAttribute("aria-label")
-        } else {
-          list.removeAttribute("aria-labelledby")
-          if (fallbackAriaLabel !== undefined) {
-            list.setAttribute("aria-label", fallbackAriaLabel)
-          } else {
-            list.removeAttribute("aria-label")
-          }
-        }
-      }
+      syncActionSheetTitleAria({
+        popup: popupRef.current,
+        list: listRef.current,
+        hasMountedTitle: snapshot.hasMountedTitle,
+        titleId: snapshot.titleId,
+        ariaLabel,
+        ariaLabelledBy,
+        fallbackAriaLabel,
+      })
     }
 
     syncTitleAria()

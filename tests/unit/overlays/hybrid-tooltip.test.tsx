@@ -1,7 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import { PopoverContent } from "@/components/ui/popover"
@@ -324,12 +324,56 @@ describe("HybridTooltip and HybridActionTooltip SSR", () => {
     expect(captured).not.toBeNull()
     expect(captured!.type).toBe(PopoverContent)
     expect(captured!.props["data-surface"]).toBe("popover")
-    expect(captured!.props["aria-labelledby"]).toBeTruthy()
-    expect(captured!.props.className).toBe("w-fit max-w-xs custom-help")
+    expect(captured!.props["aria-labelledby"]).toBeUndefined()
+    expect(captured!.props.className).toBe(
+      "w-fit max-w-xs motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0 custom-help",
+    )
     expect(captured!.props.className).not.toMatch(
       /bg-foreground|text-background|shadow-none|ring-0|px-3|py-1\.5|gap-1\.5/,
     )
     expect(captured!.props.children).toBe(childNode)
+  })
+
+  it("applies Tailwind v4-safe motion-reduce suppression on Tooltip Surface including delayed-open state (neon:F6)", () => {
+    const requiredTokens = [
+      "motion-reduce:animate-none",
+      "motion-reduce:data-open:animate-none",
+      "motion-reduce:data-closed:animate-none",
+      "motion-reduce:data-[state=delayed-open]:animate-none",
+      "motion-reduce:transition-none",
+      "motion-reduce:duration-0",
+    ] as const
+
+    let tooltipClassName: string | undefined
+    function CaptureTooltipContent({
+      onCapture,
+    }: {
+      readonly onCapture: (className: string | undefined) => void
+    }) {
+      const element = HybridTooltipContent({
+        className: "custom-tip",
+        children: <span>Tooltip help</span>,
+      }) as ReactElement<{ readonly className?: string }>
+      onCapture(element.props.className)
+      return null
+    }
+
+    renderToString(
+      <HybridTooltip surface="tooltip">
+        <HybridTooltipTrigger>Info</HybridTooltipTrigger>
+        <CaptureTooltipContent
+          onCapture={(cls) => {
+            tooltipClassName = cls
+          }}
+        />
+      </HybridTooltip>,
+    )
+
+    expect(tooltipClassName).toBeDefined()
+    for (const token of requiredTokens) {
+      expect(tooltipClassName).toContain(token)
+    }
+    expect(tooltipClassName).toContain("custom-tip")
   })
 
   it("renders explicit static trigger id on Popover Surface trigger element cleanly in SSR without React.Children inspection", () => {
@@ -343,5 +387,239 @@ describe("HybridTooltip and HybridActionTooltip SSR", () => {
     )
     expect(html).toContain('id="static-popover-trigger"')
     expect(html).toContain('data-surface="popover"')
+  })
+
+  it("assigns distinct fallback IDs per HybridTooltipTrigger on Popover Surface, labels Popover from active opener rather than last-registered trigger, and preserves explicit naming (astra:F9)", () => {
+    const html = renderToString(
+      <HybridTooltip surface="popover">
+        <HybridTooltipTrigger>First trigger</HybridTooltipTrigger>
+        <HybridTooltipTrigger>Second trigger</HybridTooltipTrigger>
+        <HybridTooltipContent>Shared help</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+
+    const ids = [...html.matchAll(/<button[^>]*\sid="([^"]+)"/g)].map(
+      (match) => match[1],
+    )
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toBeTruthy()
+    expect(ids[1]).toBeTruthy()
+    expect(ids[0]).not.toBe(ids[1])
+
+    // Verify active opener tracking vs multi-trigger registration order
+    type CapturedStore = {
+      readonly getSnapshot: () => string | null
+      readonly register: (id: string) => () => void
+    }
+    type CapturedHandler = (
+      open: boolean,
+      details: {
+        readonly trigger?: Element | undefined
+        readonly isCanceled: boolean
+        cancel(): void
+      },
+    ) => void
+
+    let store: CapturedStore | null = null
+    let onOpenChange: CapturedHandler | null = null
+
+    function CaptureRoot({
+      onCapture,
+    }: {
+      readonly onCapture: (
+        nextStore: CapturedStore | null,
+        nextHandler: CapturedHandler | null,
+      ) => void
+    }) {
+      const tree = HybridTooltip({
+        surface: "popover",
+        children: null,
+      }) as {
+        readonly props?: {
+          readonly value?: { readonly triggerIdStore?: CapturedStore }
+          readonly children?: {
+            readonly props?: {
+              readonly children?: {
+                readonly props?: { readonly onOpenChange?: CapturedHandler }
+              }
+            }
+          }
+        }
+      }
+      onCapture(
+        tree.props?.value?.triggerIdStore ?? null,
+        tree.props?.children?.props?.children?.props?.onOpenChange ?? null,
+      )
+      return null
+    }
+
+    renderToString(
+      <CaptureRoot
+        onCapture={(nextStore, nextHandler) => {
+          store = nextStore
+          onOpenChange = nextHandler
+        }}
+      />,
+    )
+
+    expect(store).not.toBeNull()
+    expect(onOpenChange).toBeTypeOf("function")
+
+    // 1. Sole registered trigger serves as programmatic fallback
+    const unregFirst = store!.register("trigger-first")
+    expect(store!.getSnapshot()).toBe("trigger-first")
+
+    // 2. Registering a second trigger must NOT blindly switch fallback to the last-mounted trigger
+    const unregSecond = store!.register("trigger-second")
+    expect(store!.getSnapshot()).toBeNull()
+
+    // 3. Opening via the first trigger labels the Popover from the first trigger, not the second
+    let canceled = false
+    onOpenChange!(true, {
+      trigger: { id: "trigger-first" } as unknown as Element,
+      get isCanceled() {
+        return canceled
+      },
+      cancel() {
+        canceled = true
+      },
+    })
+    expect(store!.getSnapshot()).toBe("trigger-first")
+
+    // 4. Opening via the second trigger updates the active label to the second trigger
+    onOpenChange!(true, {
+      trigger: { id: "trigger-second" } as unknown as Element,
+      get isCanceled() {
+        return canceled
+      },
+      cancel() {
+        canceled = true
+      },
+    })
+    expect(store!.getSnapshot()).toBe("trigger-second")
+
+    // 5. Unregistering triggers cleans up active trigger id
+    unregSecond()
+    expect(store!.getSnapshot()).toBe("trigger-first")
+    unregFirst()
+    expect(store!.getSnapshot()).toBeNull()
+
+    // 6. Explicit aria-label and aria-labelledby on HybridTooltipContent are preserved
+    type CapturedContentEl = ReactElement<{
+      readonly "aria-label"?: string
+      readonly "aria-labelledby"?: string
+    }> | null
+    const explicitCapture: {
+      byLabel: CapturedContentEl
+      byId: CapturedContentEl
+    } = { byLabel: null, byId: null }
+
+    function CaptureExplicit({
+      onCapture,
+    }: {
+      readonly onCapture: (
+        byLabel: CapturedContentEl,
+        byId: CapturedContentEl,
+      ) => void
+    }) {
+      const a = HybridTooltipContent({
+        "aria-label": "Explicit name",
+        children: "Help A",
+      })
+      const b = HybridTooltipContent({
+        "aria-labelledby": "custom-heading-id",
+        children: "Help B",
+      })
+      onCapture(
+        isValidElement(a) ? (a as CapturedContentEl) : null,
+        isValidElement(b) ? (b as CapturedContentEl) : null,
+      )
+      return null
+    }
+
+    renderToString(
+      <HybridTooltip surface="popover">
+        <HybridTooltipTrigger id="t1">Info</HybridTooltipTrigger>
+        <CaptureExplicit
+          onCapture={(byLabel, byId) => {
+            explicitCapture.byLabel = byLabel
+            explicitCapture.byId = byId
+          }}
+        />
+      </HybridTooltip>,
+    )
+    expect(explicitCapture.byLabel?.props["aria-label"]).toBe("Explicit name")
+    expect(explicitCapture.byLabel?.props["aria-labelledby"]).toBeUndefined()
+    expect(explicitCapture.byId?.props["aria-labelledby"]).toBe(
+      "custom-heading-id",
+    )
+
+    // 7. Controlled open={false} ignores open request without mutating active trigger id
+    const rafQueue: FrameRequestCallback[] = []
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn((cb: FrameRequestCallback) => {
+        rafQueue.push(cb)
+        return rafQueue.length
+      }),
+    )
+    vi.stubGlobal("cancelAnimationFrame", vi.fn())
+    try {
+      let ctrlStore: CapturedStore | null = null
+      let ctrlHandler: CapturedHandler | null = null
+
+      function CaptureControlled({
+        onCapture,
+      }: {
+        readonly onCapture: (
+          nextStore: CapturedStore | null,
+          nextHandler: CapturedHandler | null,
+        ) => void
+      }) {
+        const tree = HybridTooltip({
+          surface: "popover",
+          open: false,
+          children: null,
+        }) as {
+          readonly props?: {
+            readonly value?: { readonly triggerIdStore?: CapturedStore }
+            readonly children?: {
+              readonly props?: {
+                readonly children?: {
+                  readonly props?: { readonly onOpenChange?: CapturedHandler }
+                }
+              }
+            }
+          }
+        }
+        onCapture(
+          tree.props?.value?.triggerIdStore ?? null,
+          tree.props?.children?.props?.children?.props?.onOpenChange ?? null,
+        )
+        return null
+      }
+
+      renderToString(
+        <CaptureControlled
+          onCapture={(s, h) => {
+            ctrlStore = s
+            ctrlHandler = h
+          }}
+        />,
+      )
+      const u1 = ctrlStore!.register("c1")
+      const u2 = ctrlStore!.register("c2")
+      ctrlHandler!(true, {
+        trigger: { id: "c1" } as unknown as Element,
+        isCanceled: false,
+        cancel() {},
+      })
+      // Controlled open stayed false -> must NOT mutate activeTriggerId yet
+      expect(ctrlStore!.getSnapshot()).toBeNull()
+      u1()
+      u2()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

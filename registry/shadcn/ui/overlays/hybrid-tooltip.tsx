@@ -37,11 +37,12 @@ import {
 } from "@/components/ui/tooltip"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
+  scheduleDoubleAnimationFrame,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
-import { isDevEnvironment, subscribeNoop } from "@/lib/runtime-primitives"
+import { isDevEnvironment, NOOP, subscribeNoop } from "@/lib/runtime-primitives"
 
 export type HybridTooltipSurface = "tooltip" | "popover"
 export type HybridTooltipSurfaceMode = "auto" | HybridTooltipSurface
@@ -108,20 +109,48 @@ interface TriggerIdStore {
   readonly getSnapshot: () => string | null
   readonly getServerSnapshot: () => string | null
   readonly register: (id: string) => () => void
+  readonly setActiveTriggerId: (id: string | null) => void
 }
 
 function getNullTriggerId(): string | null {
   return null
 }
 
+function getTriggerElementId(trigger: Element | undefined): string | null {
+  if (trigger === undefined || trigger === null) {
+    return null
+  }
+  if (typeof trigger.id === "string" && trigger.id.length > 0) {
+    return trigger.id
+  }
+  if (typeof trigger.getAttribute === "function") {
+    const attrId = trigger.getAttribute("id")
+    if (attrId !== null && attrId.length > 0) {
+      return attrId
+    }
+  }
+  return null
+}
+
 function createTriggerIdStore(): TriggerIdStore {
-  let current: { readonly owner: symbol; readonly id: string } | null = null
+  const registered = new Map<symbol, string>()
+  let activeTriggerId: string | null = null
+  let resolvedId: string | null = null
   const listeners = new Set<() => void>()
 
-  function notify(): void {
-    for (const listener of [...listeners]) {
-      if (listeners.has(listener)) {
-        listener()
+  function recompute(): void {
+    const nextId =
+      activeTriggerId !== null
+        ? activeTriggerId
+        : registered.size === 1
+          ? (registered.values().next().value ?? null)
+          : null
+    if (nextId !== resolvedId) {
+      resolvedId = nextId
+      for (const listener of [...listeners]) {
+        if (listeners.has(listener)) {
+          listener()
+        }
       }
     }
   }
@@ -134,21 +163,30 @@ function createTriggerIdStore(): TriggerIdStore {
       }
     },
     getSnapshot() {
-      return current?.id ?? null
+      return resolvedId
     },
     getServerSnapshot: getNullTriggerId,
     register(id) {
       const owner = Symbol("hybrid-tooltip-trigger-id")
-      const prevId = current?.id ?? null
-      current = { owner, id }
-      if (prevId !== id) {
-        notify()
-      }
+      registered.set(owner, id)
+      recompute()
       return () => {
-        if (current?.owner === owner) {
-          current = null
-          notify()
+        if (registered.delete(owner)) {
+          if (
+            activeTriggerId === id &&
+            ![...registered.values()].includes(id)
+          ) {
+            activeTriggerId = null
+          }
+          recompute()
         }
+      }
+    },
+    setActiveTriggerId(id) {
+      const normalized = id !== null && id.length > 0 ? id : null
+      if (activeTriggerId !== normalized) {
+        activeTriggerId = normalized
+        recompute()
       }
     },
   }
@@ -158,7 +196,6 @@ interface HybridTooltipContextValue {
   readonly rootKind: HybridTooltipRootKind
   readonly surface: HybridTooltipSurface
   readonly disabled: boolean
-  readonly fallbackTriggerId?: string | undefined
   readonly triggerIdStore?: TriggerIdStore | undefined
 }
 
@@ -259,7 +296,6 @@ export function HybridTooltip({
   children,
 }: HybridTooltipProps) {
   const inputCapability = useInputCapability()
-  const fallbackTriggerId = useId()
   const [triggerIdStore] = useState(createTriggerIdStore)
 
   let resolvedSurface: HybridTooltipSurface
@@ -285,22 +321,119 @@ export function HybridTooltip({
   const currentOpen = isControlled ? open : uncontrolledOpen
   const effectiveOpen = disabled ? false : currentOpen
 
+  const effectiveOpenRef = useRef(effectiveOpen)
+  const prevOpenRef = useRef(effectiveOpen)
+  const commitGenRef = useRef(0)
+  const pendingActiveTriggerRef = useRef<{
+    readonly id: string | null
+    cancel: () => void
+  } | null>(null)
+
+  const clearPendingActiveTrigger = useCallback(() => {
+    const pending = pendingActiveTriggerRef.current
+    if (pending !== null) {
+      pending.cancel()
+      pendingActiveTriggerRef.current = null
+    }
+  }, [])
+
+  useIsomorphicLayoutEffect(
+    () => () => {
+      clearPendingActiveTrigger()
+    },
+    [clearPendingActiveTrigger],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    commitGenRef.current += 1
+    const wasOpen = prevOpenRef.current
+    prevOpenRef.current = effectiveOpen
+    effectiveOpenRef.current = effectiveOpen
+
+    if (effectiveOpen) {
+      const pending = pendingActiveTriggerRef.current
+      if (pending !== null) {
+        clearPendingActiveTrigger()
+        triggerIdStore.setActiveTriggerId(pending.id)
+      }
+    } else if (wasOpen) {
+      clearPendingActiveTrigger()
+      triggerIdStore.setActiveTriggerId(null)
+    }
+  }, [clearPendingActiveTrigger, effectiveOpen, triggerIdStore])
+
   const handleOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: HybridTooltipChangeEventDetails) => {
       const triggerDisabled =
-        typeof Element !== "undefined" &&
-        eventDetails.trigger instanceof Element &&
+        eventDetails.trigger !== undefined &&
+        eventDetails.trigger !== null &&
+        typeof eventDetails.trigger.hasAttribute === "function" &&
         eventDetails.trigger.hasAttribute("data-trigger-disabled")
       if (nextOpen && (disabled || triggerDisabled)) {
         eventDetails.cancel()
         return
       }
-      onOpenChange?.(nextOpen, eventDetails)
-      if (!isControlled && !eventDetails.isCanceled) {
+      const openerId = nextOpen
+        ? getTriggerElementId(eventDetails.trigger)
+        : null
+      let armedPending: {
+        readonly id: string | null
+        cancel: () => void
+      } | null = null
+      if (nextOpen && isControlled && !effectiveOpenRef.current) {
+        clearPendingActiveTrigger()
+        const scheduledAtCommitGen = commitGenRef.current
+        const record = { id: openerId, cancel: NOOP }
+        pendingActiveTriggerRef.current = record
+        record.cancel = scheduleDoubleAnimationFrame(
+          () => {
+            if (pendingActiveTriggerRef.current === record) {
+              pendingActiveTriggerRef.current = null
+            }
+          },
+          () => commitGenRef.current > scheduledAtCommitGen,
+        )
+        armedPending = record
+      }
+      try {
+        onOpenChange?.(nextOpen, eventDetails)
+      } catch (error) {
+        if (
+          armedPending !== null &&
+          pendingActiveTriggerRef.current === armedPending
+        ) {
+          clearPendingActiveTrigger()
+        }
+        throw error
+      }
+      if (eventDetails.isCanceled) {
+        if (
+          armedPending !== null &&
+          pendingActiveTriggerRef.current === armedPending
+        ) {
+          clearPendingActiveTrigger()
+        }
+        return
+      }
+      if (nextOpen) {
+        if (!isControlled || effectiveOpenRef.current) {
+          clearPendingActiveTrigger()
+          triggerIdStore.setActiveTriggerId(openerId)
+        }
+      } else {
+        clearPendingActiveTrigger()
+      }
+      if (!isControlled) {
         setUncontrolledOpen(nextOpen)
       }
     },
-    [disabled, isControlled, onOpenChange],
+    [
+      clearPendingActiveTrigger,
+      disabled,
+      isControlled,
+      onOpenChange,
+      triggerIdStore,
+    ],
   )
 
   const contextValue = useMemo<HybridTooltipContextValue>(
@@ -308,10 +441,9 @@ export function HybridTooltip({
       rootKind: "hybrid",
       surface: resolvedSurface,
       disabled,
-      fallbackTriggerId,
       triggerIdStore,
     }),
-    [disabled, fallbackTriggerId, resolvedSurface, triggerIdStore],
+    [disabled, resolvedSurface, triggerIdStore],
   )
 
   return (
@@ -508,6 +640,7 @@ export function HybridTooltipTrigger({
   }
 
   const surface: HybridTooltipSurface = context.surface
+  const fallbackTriggerId = useId()
   const registerTriggerId = context.triggerIdStore?.register
   const staticInteractiveTarget =
     isDevEnvironment() && surface === "popover"
@@ -529,7 +662,7 @@ export function HybridTooltipTrigger({
   } = useSyncedRenderElementId<HTMLElement>({
     render,
     id: idProp,
-    fallbackId: context.fallbackTriggerId,
+    fallbackId: fallbackTriggerId,
     ref: triggerWithWarningRef,
     ready: surface === "popover",
   })
@@ -538,12 +671,12 @@ export function HybridTooltipTrigger({
     if (
       surface !== "popover" ||
       registerTriggerId === undefined ||
-      syncedTriggerId === context.fallbackTriggerId
+      syncedTriggerId.length === 0
     ) {
       return
     }
     return registerTriggerId(syncedTriggerId)
-  }, [context.fallbackTriggerId, registerTriggerId, surface, syncedTriggerId])
+  }, [registerTriggerId, surface, syncedTriggerId])
 
   useEffect(() => {
     if (
@@ -632,6 +765,11 @@ export interface HybridTooltipContentProps
     | undefined
 }
 
+const HYBRID_POPOVER_REDUCED_MOTION_CLASS =
+  "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0"
+
+const HYBRID_TOOLTIP_REDUCED_MOTION_CLASS = `${HYBRID_POPOVER_REDUCED_MOTION_CLASS} motion-reduce:data-[state=delayed-open]:animate-none`
+
 export function HybridTooltipContent({
   side = "top",
   sideOffset = 4,
@@ -667,7 +805,7 @@ export function HybridTooltipContent({
 
   if (context.surface === "popover") {
     const fallbackAriaLabelledBy = needsAutoLabelledBy
-      ? (registeredTriggerId ?? context.fallbackTriggerId)
+      ? (registeredTriggerId ?? undefined)
       : undefined
 
     return (
@@ -679,7 +817,11 @@ export function HybridTooltipContent({
         alignOffset={alignOffset}
         data-surface="popover"
         aria-labelledby={fallbackAriaLabelledBy}
-        className={cn("w-fit max-w-xs", className)}
+        className={cn(
+          "w-fit max-w-xs",
+          HYBRID_POPOVER_REDUCED_MOTION_CLASS,
+          className,
+        )}
         {...props}
       >
         {children}
@@ -695,7 +837,7 @@ export function HybridTooltipContent({
       align={align}
       alignOffset={alignOffset}
       data-surface="tooltip"
-      className={className}
+      className={cn(HYBRID_TOOLTIP_REDUCED_MOTION_CLASS, className)}
       {...props}
     >
       {children}

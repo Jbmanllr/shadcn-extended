@@ -50,6 +50,9 @@ import { isDevEnvironment, subscribeNoop } from "@/lib/runtime-primitives"
 import {
   MENU_ITEM_SELECTOR,
   getEnabledMenuItems,
+  isElementInRealm,
+  isHTMLElementInRealm,
+  isNodeInRealm,
   useMenuSurfaceAttrs,
   useOptionalResponsiveMenuStable,
 } from "@/components/ui/responsive-action-sheet-core"
@@ -114,13 +117,14 @@ function getOwnListTargetElement(
 ): Element | null {
   if (
     container === null ||
-    !(target instanceof Node) ||
+    !isNodeInRealm(target, container.ownerDocument) ||
     !container.contains(target)
   ) {
     return null
   }
-  const targetElement =
-    target instanceof Element ? target : target.parentElement
+  const targetElement = isElementInRealm(target, container.ownerDocument)
+    ? target
+    : target.parentElement
   return targetElement?.closest('[role="menu"]') === container
     ? targetElement
     : null
@@ -266,7 +270,30 @@ export function ActionSheetList<
   useIsomorphicLayoutEffect(() => {
     rovingStore.bindSync(syncActiveItem)
     syncActiveItem()
+    const container = listRef.current
+    const ObserverCtor =
+      container?.ownerDocument?.defaultView?.MutationObserver ??
+      (typeof MutationObserver !== "undefined" ? MutationObserver : undefined)
+    let observer: MutationObserver | null = null
+    if (container !== null && ObserverCtor !== undefined) {
+      observer = new ObserverCtor(() => {
+        syncActiveItem()
+      })
+      observer.observe(container, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: [
+          "hidden",
+          "inert",
+          "disabled",
+          "aria-disabled",
+          "data-disabled",
+        ],
+      })
+    }
     return () => {
+      observer?.disconnect()
       rovingStore.bindSync(null)
     }
   }, [rovingStore, syncActiveItem])
@@ -285,7 +312,10 @@ export function ActionSheetList<
   const handleFocus = (event: FocusEvent<HTMLDivElement>) => {
     onFocus?.(event)
     const container = listRef.current
-    if (container === null || !(event.target instanceof HTMLElement)) {
+    if (
+      container === null ||
+      !isHTMLElementInRealm(event.target, container.ownerDocument)
+    ) {
       return
     }
     const item = event.target.closest<HTMLElement>(MENU_ITEM_SELECTOR)
@@ -304,7 +334,7 @@ export function ActionSheetList<
     const nextTarget = event.relatedTarget
     if (
       container === null ||
-      !(nextTarget instanceof Node) ||
+      !isNodeInRealm(nextTarget, container.ownerDocument) ||
       !container.contains(nextTarget)
     ) {
       suppressNextSpaceKeyUpRef.current = false
@@ -346,8 +376,9 @@ export function ActionSheetList<
     const active =
       container.ownerDocument?.activeElement ??
       (typeof document !== "undefined" ? document.activeElement : null)
-    const currentIndex =
-      active instanceof HTMLElement ? items.indexOf(active) : -1
+    const currentIndex = isHTMLElementInRealm(active, container.ownerDocument)
+      ? items.indexOf(active)
+      : -1
     const labels = items.map(getItemTypeaheadLabel)
     const result = typeaheadMatcher.match(" ", labels, currentIndex)
     event.preventDefault()
@@ -402,8 +433,9 @@ export function ActionSheetList<
     const active =
       container.ownerDocument?.activeElement ??
       (typeof document !== "undefined" ? document.activeElement : null)
-    const currentIndex =
-      active instanceof HTMLElement ? items.indexOf(active) : -1
+    const currentIndex = isHTMLElementInRealm(active, container.ownerDocument)
+      ? items.indexOf(active)
+      : -1
 
     if (
       event.key === "Home" ||
@@ -755,7 +787,7 @@ export function ActionSheetRow<TState>({
     ...rowAttrs,
     onClick(event: MouseEvent<HTMLElement>) {
       if (
-        !(event.target instanceof Node) ||
+        !isNodeInRealm(event.target, event.currentTarget.ownerDocument) ||
         !event.currentTarget.contains(event.target)
       ) {
         return
@@ -774,7 +806,7 @@ export function ActionSheetRow<TState>({
     onClick !== undefined
       ? (event: BaseUIEvent<MouseEvent<HTMLElement>>) => {
           if (
-            !(event.target instanceof Node) ||
+            !isNodeInRealm(event.target, event.currentTarget.ownerDocument) ||
             !event.currentTarget.contains(event.target)
           ) {
             event.preventBaseUIHandler()

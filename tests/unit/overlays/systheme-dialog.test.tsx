@@ -1,6 +1,6 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Dialog, DialogClose } from "@/components/ui/dialog"
 
@@ -16,11 +16,17 @@ import {
   SysthemeDialogTrigger,
 } from "@/components/ui/systheme-dialog"
 import {
+  resolveOverlayDismissTriggerElement,
+  ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
+  ResponsiveSheetContentShell,
+  useResponsiveOverlayActions,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { registerTrapFocusOutsideDismiss } from "@/lib/responsive-overlay-focus"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createOverlayChangeEventDetails } from "@/lib/responsive-overlay-helpers"
 
 describe("SysthemeDialog SSR", () => {
   it("renders deterministically on the server at default ssrBreakpoint (md -> dialog)", () => {
@@ -338,5 +344,366 @@ describe("SysthemeDialog SSR", () => {
     expect(drawerHtml).toContain('data-slot="drawer-footer"')
     expect(drawerHtml).toContain("any-pointer-coarse:min-h-11")
     expect(drawerHtml).toContain("any-pointer-coarse:min-w-11")
+  })
+
+  it("stops nested modal='trap-focus' outside presses from dismissing parent dialog when topmost child vetoes or disables pointer dismissal (astra:F1)", () => {
+    class FakeNode {
+      parentElement: FakeEl | null = null
+      ownerDocument: FakeDoc
+      isConnected = true
+      constructor(doc: FakeDoc) {
+        this.ownerDocument = doc
+      }
+      contains(other: unknown): boolean {
+        let cur = other as FakeNode | null
+        while (cur !== null && cur !== undefined) {
+          if (cur === this) return true
+          cur = cur.parentElement ?? null
+        }
+        return false
+      }
+    }
+    function findClosestAttr(start: FakeEl, attr: string): FakeEl | null {
+      let cur: FakeEl | null = start
+      while (cur !== null) {
+        if (cur.attrs.has(attr)) return cur
+        cur = cur.parentElement
+      }
+      return null
+    }
+    class FakeEl extends FakeNode {
+      readonly attrs = new Map<string, string>()
+      appendChild<T extends FakeEl>(child: T): T {
+        child.parentElement = this
+        return child
+      }
+      closest(selector: string): FakeEl | null {
+        const attr = /^\[([^\]]+)\]$/.exec(selector)?.[1] ?? selector
+        return findClosestAttr(this, attr)
+      }
+      compareDocumentPosition(): number {
+        return 0
+      }
+    }
+    class FakeDoc {
+      readonly defaultView = { Node: FakeNode, Element: FakeEl }
+      readonly body: FakeEl
+      private readonly listeners = new Map<string, Set<EventListener>>()
+      constructor() {
+        this.body = new FakeEl(this)
+      }
+      createEl(attrs: Record<string, string> = {}): FakeEl {
+        const el = new FakeEl(this)
+        for (const [k, v] of Object.entries(attrs)) el.attrs.set(k, v)
+        return el
+      }
+      addEventListener(type: string, listener: EventListener): void {
+        let set = this.listeners.get(type)
+        if (!set) {
+          set = new Set()
+          this.listeners.set(type, set)
+        }
+        set.add(listener)
+      }
+      removeEventListener(type: string, listener: EventListener): void {
+        this.listeners.get(type)?.delete(listener)
+      }
+      dispatch(type: string, event: Record<string, unknown>): void {
+        for (const listener of [...(this.listeners.get(type) ?? [])]) {
+          listener(event as unknown as Event)
+        }
+      }
+    }
+
+    const parentOnOpenChange = vi.fn()
+    const childOnOpenChange = vi.fn(
+      (_open: boolean, details: { cancel(): void }) => {
+        details.cancel()
+      },
+    )
+
+    let parentActions: ReturnType<typeof useResponsiveOverlayActions> | null =
+      null
+    let childActions: ReturnType<typeof useResponsiveOverlayActions> | null =
+      null
+
+    function CaptureParent() {
+      parentActions = useResponsiveOverlayActions()
+      return null
+    }
+    function CaptureChild() {
+      childActions = useResponsiveOverlayActions()
+      return null
+    }
+
+    renderToString(
+      <SysthemeDialog
+        responsive="base"
+        modal="trap-focus"
+        defaultOpen
+        onOpenChange={parentOnOpenChange}
+      >
+        <CaptureParent />
+        <SysthemeDialog
+          responsive="base"
+          modal="trap-focus"
+          defaultOpen
+          onOpenChange={childOnOpenChange}
+        >
+          <CaptureChild />
+        </SysthemeDialog>
+      </SysthemeDialog>,
+    )
+
+    const doc = new FakeDoc()
+    const outsidePage = doc.body.appendChild(doc.createEl())
+    const parentPortal = doc.body.appendChild(
+      doc.createEl({ "data-base-ui-portal": "" }),
+    )
+    const parentPopup = parentPortal.appendChild(doc.createEl())
+    const childTriggerEl = parentPopup.appendChild(doc.createEl())
+    const childPortal = doc.body.appendChild(
+      doc.createEl({ "data-base-ui-portal": "" }),
+    )
+    const childPopup = childPortal.appendChild(doc.createEl())
+
+    childActions!.actions.setTriggerElement(
+      childTriggerEl as unknown as HTMLElement,
+    )
+
+    const parentSub = registerTrapFocusOutsideDismiss(
+      doc as unknown as Document,
+      {
+        popupRef: { current: parentPopup as unknown as HTMLElement },
+        onOpenChange: parentActions!.actions.onOpenChange,
+        getTriggerElement: () =>
+          resolveOverlayDismissTriggerElement(parentActions!.meta),
+      },
+    )
+    const childSub = registerTrapFocusOutsideDismiss(
+      doc as unknown as Document,
+      {
+        popupRef: { current: childPopup as unknown as HTMLElement },
+        onOpenChange: childActions!.actions.onOpenChange,
+        getTriggerElement: () =>
+          resolveOverlayDismissTriggerElement(childActions!.meta),
+      },
+    )
+
+    try {
+      // 1. Child vetoes outside-press -> parent must NOT be dismissed
+      doc.dispatch("pointerdown", {
+        type: "pointerdown",
+        target: outsidePage,
+        pointerType: "mouse",
+        button: 0,
+        isPrimary: true,
+        pointerId: 1,
+        clientX: 0,
+        clientY: 0,
+      })
+      expect(childOnOpenChange).toHaveBeenCalledTimes(1)
+      expect(parentOnOpenChange).not.toHaveBeenCalled()
+
+      // 2. Child sets disablePointerDismissal -> neither child nor parent dismisses
+      childOnOpenChange.mockClear()
+      childSub.update({
+        popupRef: { current: childPopup as unknown as HTMLElement },
+        disablePointerDismissal: true,
+        onOpenChange: childActions!.actions.onOpenChange,
+        getTriggerElement: () =>
+          resolveOverlayDismissTriggerElement(childActions!.meta),
+      })
+      doc.dispatch("pointerdown", {
+        type: "pointerdown",
+        target: outsidePage,
+        pointerType: "mouse",
+        button: 0,
+        isPrimary: true,
+        pointerId: 2,
+        clientX: 0,
+        clientY: 0,
+      })
+      expect(childOnOpenChange).not.toHaveBeenCalled()
+      expect(parentOnOpenChange).not.toHaveBeenCalled()
+
+      // 3. Once child closes, parent receives outside-press dismissal
+      childSub.unregister()
+      doc.dispatch("pointerdown", {
+        type: "pointerdown",
+        target: outsidePage,
+        pointerType: "mouse",
+        button: 0,
+        isPrimary: true,
+        pointerId: 3,
+        clientX: 0,
+        clientY: 0,
+      })
+      expect(parentOnOpenChange).toHaveBeenCalledTimes(1)
+      expect(parentOnOpenChange.mock.calls[0]?.[0]).toBe(false)
+      expect(parentOnOpenChange.mock.calls[0]?.[1]?.reason).toBe(
+        "outside-press",
+      )
+    } finally {
+      childSub.unregister()
+      parentSub.unregister()
+    }
+  })
+
+  it("delivers inline trigger payload when SysthemeDialog has no external handle and receives triggerId (astra:F3)", () => {
+    let capturedMeta:
+      ReturnType<typeof useResponsiveOverlayActions>["meta"] | null = null
+    let capturedOnOpenChange:
+      | ReturnType<
+          typeof useResponsiveOverlayActions
+        >["actions"]["onOpenChange"]
+      | null = null
+
+    function Probe() {
+      const { actions, meta } = useResponsiveOverlayActions()
+      capturedMeta = meta
+      capturedOnOpenChange = actions.onOpenChange
+      return null
+    }
+
+    const html = renderToString(
+      <SysthemeDialog responsive="base" defaultOpen defaultTriggerId="row-a">
+        <Probe />
+        <SysthemeDialogTrigger id="row-a" payload={{ name: "Alpha" }}>
+          Open Alpha
+        </SysthemeDialogTrigger>
+        <SysthemeDialogTrigger id="row-b" payload={{ name: "Beta" }}>
+          Open Beta
+        </SysthemeDialogTrigger>
+      </SysthemeDialog>,
+    )
+
+    expect(html).toContain('id="row-a"')
+    expect(html).toContain('id="row-b"')
+    expect(capturedMeta!.registerInlineTriggerEntry).toBeTypeOf("function")
+
+    const btnA = { id: "row-a", isConnected: true } as unknown as HTMLElement
+    const btnB = { id: "row-b", isConnected: true } as unknown as HTMLElement
+    const regA = capturedMeta!.registerInlineTriggerEntry!("row-a", {
+      element: btnA,
+      payload: { name: "Alpha" },
+    })
+    const regB = capturedMeta!.registerInlineTriggerEntry!("row-b", {
+      element: btnB,
+      payload: { name: "Beta" },
+    })
+
+    capturedOnOpenChange!(
+      true,
+      createOverlayChangeEventDetails({
+        reason: "trigger-press",
+        trigger: btnB,
+      }),
+    )
+    expect(capturedMeta!.getTriggerElement?.()).toBe(btnB)
+
+    regA.unregister()
+    regB.unregister()
+  })
+
+  it("applies Tailwind v4-safe motion-reduce data-open/data-closed animation suppression on dialog, sheet, and drawer shells (neon:F6)", () => {
+    const requiredTokens = [
+      "motion-reduce:animate-none",
+      "motion-reduce:data-open:animate-none",
+      "motion-reduce:data-closed:animate-none",
+      "motion-reduce:transition-none",
+      "motion-reduce:duration-0",
+    ] as const
+
+    let dialogClassName: string | undefined
+    function CaptureDialogContent({
+      onCapture,
+    }: {
+      readonly onCapture: (className: string | undefined) => void
+    }) {
+      const element = SysthemeDialogContent({
+        children: <span>Dialog body</span>,
+      }) as ReactElement<{ readonly className?: string }>
+      onCapture(element.props.className)
+      return null
+    }
+
+    renderToString(
+      <SysthemeDialog responsive="base">
+        <CaptureDialogContent
+          onCapture={(cls) => {
+            dialogClassName = cls
+          }}
+        />
+      </SysthemeDialog>,
+    )
+
+    expect(dialogClassName).toBeDefined()
+    for (const token of requiredTokens) {
+      expect(dialogClassName).toContain(token)
+    }
+
+    let sheetClassName: string | undefined
+    function CaptureSheetShell({
+      onCapture,
+    }: {
+      readonly onCapture: (className: string | undefined) => void
+    }) {
+      const element = ResponsiveSheetContentShell({
+        edge: "right",
+        children: <span>Sheet body</span>,
+      }) as ReactElement<{ readonly className?: string }>
+      onCapture(element.props.className)
+      return null
+    }
+
+    renderToString(
+      <SysthemeDialog responsive={{ base: "sheet" }}>
+        <CaptureSheetShell
+          onCapture={(cls) => {
+            sheetClassName = cls
+          }}
+        />
+      </SysthemeDialog>,
+    )
+
+    expect(sheetClassName).toBeDefined()
+    for (const token of requiredTokens) {
+      expect(sheetClassName).toContain(token)
+    }
+
+    let drawerClassName: string | undefined
+    function CaptureDrawerShell({
+      onCapture,
+    }: {
+      readonly onCapture: (className: string | undefined) => void
+    }) {
+      const element = ResponsiveDrawerContentShell({
+        edge: "bottom",
+        children: <span>Drawer body</span>,
+      }) as ReactElement<{
+        readonly children?: ReactElement<{ readonly className?: string }>
+      }>
+      onCapture(element.props.children?.props.className)
+      return null
+    }
+
+    renderToString(
+      <SysthemeDialog responsive={{ base: "drawer" }}>
+        <CaptureDrawerShell
+          onCapture={(cls) => {
+            drawerClassName = cls
+          }}
+        />
+      </SysthemeDialog>,
+    )
+
+    expect(drawerClassName).toBeDefined()
+    for (const token of requiredTokens) {
+      expect(drawerClassName).toContain(token)
+    }
+    expect(drawerClassName).toContain(
+      "motion-reduce:data-ending-style:duration-0",
+    )
   })
 })

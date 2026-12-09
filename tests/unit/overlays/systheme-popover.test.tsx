@@ -190,6 +190,21 @@ describe("SysthemePopover SSR", () => {
     expect(capturedContent!.props.className).toContain(
       "max-h-(--available-height)",
     )
+    expect(capturedContent!.props.className).toContain(
+      "motion-reduce:animate-none",
+    )
+    expect(capturedContent!.props.className).toContain(
+      "motion-reduce:data-open:animate-none",
+    )
+    expect(capturedContent!.props.className).toContain(
+      "motion-reduce:data-closed:animate-none",
+    )
+    expect(capturedContent!.props.className).toContain(
+      "motion-reduce:transition-none",
+    )
+    expect(capturedContent!.props.className).toContain(
+      "motion-reduce:duration-0",
+    )
 
     const popoverFooterHtml = renderToString(
       <SysthemePopover responsive="base">

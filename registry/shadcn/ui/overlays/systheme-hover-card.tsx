@@ -56,6 +56,7 @@ import {
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
   ResponsiveSyncedOverlayText,
+  scheduleDoubleAnimationFrame,
   useAnchoredOverlayController,
   useDevModalPopoverCloseWarning,
   useDevPostOpenCheck,
@@ -281,6 +282,10 @@ function SysthemeHoverCardRoot<
 
   const contentFinalFocusOwnerRef = useRef<symbol | null>(null)
   const contentFinalFocusRef = useRef<ResponsiveOverlayFinalFocus>(undefined)
+  const isMountedRef = useRef(true)
+  const restoreSeqRef = useRef(0)
+  const commitGenRef = useRef(0)
+  const pendingFocusRestoreRef = useRef<{ cancel: () => void } | null>(null)
   const suppressedTriggerFocusRef = useRef<{
     readonly target: HTMLElement
     readonly cleanup: () => void
@@ -294,7 +299,39 @@ function SysthemeHoverCardRoot<
     }
   }, [])
 
-  useEffect(() => clearSuppressedTriggerFocus, [clearSuppressedTriggerFocus])
+  const clearPendingFocusRestore = useCallback(() => {
+    const pending = pendingFocusRestoreRef.current
+    if (pending !== null) {
+      pending.cancel()
+      pendingFocusRestoreRef.current = null
+    }
+  }, [])
+
+  const armPendingFocusRestore = useCallback(() => {
+    clearPendingFocusRestore()
+    const scheduledAtCommitGen = commitGenRef.current
+    const record = { cancel: () => {} }
+    pendingFocusRestoreRef.current = record
+    record.cancel = scheduleDoubleAnimationFrame(
+      () => {
+        if (pendingFocusRestoreRef.current === record) {
+          pendingFocusRestoreRef.current = null
+        }
+      },
+      () => commitGenRef.current > scheduledAtCommitGen,
+    )
+    return record
+  }, [clearPendingFocusRestore])
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      restoreSeqRef.current += 1
+      clearPendingFocusRestore()
+      clearSuppressedTriggerFocus()
+    }
+  }, [clearPendingFocusRestore, clearSuppressedTriggerFocus])
 
   const transformResolved = useCallback(
     (stage1: ResolvedSurfaceVariant<SysthemeHoverCardStage1Surface>) =>
@@ -384,6 +421,10 @@ function SysthemeHoverCardRoot<
     ? (nativeHandle as PopoverPrimitive.Handle<Payload> | undefined)
     : undefined
 
+  const anchoredOpenRef = useRef(anchoredOpen)
+  const prevAnchoredOpenRef = useRef(anchoredOpen)
+  const prevHoverCardSurfaceRef = useRef(isHoverCardSurface)
+
   const restoreHoverCardFocus = useCallback(() => {
     if (typeof document === "undefined") {
       return
@@ -392,7 +433,15 @@ function SysthemeHoverCardRoot<
       contentFinalFocusRef.current,
     )
     const fallbackTrigger = controllerGetTriggerElement?.() ?? null
+    const seq = ++restoreSeqRef.current
     const restore = () => {
+      if (
+        !isMountedRef.current ||
+        anchoredOpenRef.current ||
+        restoreSeqRef.current !== seq
+      ) {
+        return
+      }
       const target = resolveFinalFocusTarget(
         resolvedFinalFocus,
         fallbackTrigger,
@@ -430,6 +479,31 @@ function SysthemeHoverCardRoot<
     controllerResolveFinalFocus,
   ])
 
+  useIsomorphicLayoutEffect(() => {
+    commitGenRef.current += 1
+    const wasOpen = prevAnchoredOpenRef.current
+    const wasHoverCardSurface = prevHoverCardSurfaceRef.current
+    prevAnchoredOpenRef.current = anchoredOpen
+    prevHoverCardSurfaceRef.current = isHoverCardSurface
+    anchoredOpenRef.current = anchoredOpen
+
+    if (wasOpen && !anchoredOpen) {
+      const pending = pendingFocusRestoreRef.current
+      clearPendingFocusRestore()
+      if (pending !== null && wasHoverCardSurface && isHoverCardSurface) {
+        restoreHoverCardFocus()
+      }
+    } else if (anchoredOpen) {
+      restoreSeqRef.current += 1
+      clearPendingFocusRestore()
+    }
+  }, [
+    anchoredOpen,
+    clearPendingFocusRestore,
+    isHoverCardSurface,
+    restoreHoverCardFocus,
+  ])
+
   const handleHoverCardOpenChange = useCallback(
     (
       nextOpen: boolean,
@@ -451,20 +525,37 @@ function SysthemeHoverCardRoot<
       }
       if (nextOpen) {
         clearSuppressedTriggerFocus()
+        clearPendingFocusRestore()
       }
       const shouldRestoreFocus =
         !nextOpen &&
         (eventDetails.reason === "escape-key" ||
           eventDetails.reason === "imperative-action")
-      controllerOnOpenChange(nextOpen, eventDetails)
-      if (shouldRestoreFocus && !eventDetails.isCanceled) {
-        restoreHoverCardFocus()
+      // Arm focus-restore intent BEFORE notifying so synchronous controlled closes
+      // (`flushSync`) settle cleanly, while ignored controlled closes leave focus
+      // untouched until `anchoredOpen` actually commits `true -> false`.
+      const armed = shouldRestoreFocus ? armPendingFocusRestore() : null
+      try {
+        controllerOnOpenChange(nextOpen, eventDetails)
+      } catch (error) {
+        if (armed !== null && pendingFocusRestoreRef.current === armed) {
+          clearPendingFocusRestore()
+        }
+        throw error
+      }
+      if (
+        eventDetails.isCanceled &&
+        armed !== null &&
+        pendingFocusRestoreRef.current === armed
+      ) {
+        clearPendingFocusRestore()
       }
     },
     [
+      armPendingFocusRestore,
+      clearPendingFocusRestore,
       clearSuppressedTriggerFocus,
       controllerOnOpenChange,
-      restoreHoverCardFocus,
     ],
   )
 
@@ -775,6 +866,9 @@ function HoverCardContentDevChecks({
   return null
 }
 
+const HOVER_CARD_REDUCED_MOTION_CLASS =
+  "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0"
+
 export function SysthemeHoverCardContent({
   side = "bottom",
   sideOffset = 4,
@@ -826,7 +920,7 @@ export function SysthemeHoverCardContent({
         align={align}
         alignOffset={alignOffset}
         data-surface="hover-card"
-        className={className}
+        className={cn(HOVER_CARD_REDUCED_MOTION_CLASS, className)}
         style={style}
         render={render}
         {...props}
@@ -848,7 +942,7 @@ export function SysthemeHoverCardContent({
         initialFocus={initialFocus}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="popover"
-        className={cn("w-64", className)}
+        className={cn("w-64", HOVER_CARD_REDUCED_MOTION_CLASS, className)}
         style={style}
         render={render}
         {...props}

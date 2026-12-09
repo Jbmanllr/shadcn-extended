@@ -313,7 +313,7 @@ export function HoverCardNativeTrigger<Payload>({
   openOnHover: _openOnHover,
   nativeButton,
   disabled,
-  type: _type,
+  type,
   render,
   ref: _ref,
   ...rawProps
@@ -324,12 +324,21 @@ export function HoverCardNativeTrigger<Payload>({
     isAnchorRenderElement(render) ||
     anchorAttrs?.href !== undefined
   const isNativeButtonEntity = !isLinkTrigger && (nativeButton ?? true)
+  const resolvedButtonType = !isLinkTrigger ? type : undefined
 
   let resolvedRender = render
   if (resolvedRender === undefined && rootKind === "entity") {
-    resolvedRender = disabled
-      ? DEFAULT_DISABLED_ENTITY_TRIGGER_ELEMENT
-      : DEFAULT_ENTITY_TRIGGER_ELEMENT
+    if (resolvedButtonType !== undefined && resolvedButtonType !== "button") {
+      resolvedRender = disabled ? (
+        <ButtonPrimitive type={resolvedButtonType} disabled />
+      ) : (
+        <ButtonPrimitive type={resolvedButtonType} />
+      )
+    } else {
+      resolvedRender = disabled
+        ? DEFAULT_DISABLED_ENTITY_TRIGGER_ELEMENT
+        : DEFAULT_ENTITY_TRIGGER_ELEMENT
+    }
   } else if (disabled) {
     resolvedRender = applyDisabledRenderOverrides(
       resolvedRender,
@@ -350,6 +359,9 @@ export function HoverCardNativeTrigger<Payload>({
       delay={delay}
       closeDelay={closeDelay}
       {...(shouldForwardHref ? anchorAttrs : undefined)}
+      {...(resolvedButtonType !== undefined
+        ? { type: resolvedButtonType }
+        : undefined)}
       render={resolvedRender}
       data-surface="hover-card"
       {...props}

@@ -45,7 +45,7 @@
       }
     },
     "@media (prefers-reduced-motion: reduce)": {
-      "[data-slot=\"dialog-overlay\"]": {
+      "[data-slot=\"dialog-overlay\"], [data-slot=\"alert-dialog-overlay\"]": {
         "animation": "none",
         "animation-duration": "0s",
         "transition": "none",
@@ -79,7 +79,7 @@
     }
   ],
   "categories": ["responsive", "overlay"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` and `DialogContent` close buttons (WCAG 2.5.8), and `prefers-reduced-motion: reduce` zero-duration suppression on stock `DialogOverlay`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` and `DialogContent` close buttons (WCAG 2.5.8), and `prefers-reduced-motion: reduce` zero-duration suppression on stock `DialogOverlay` and `AlertDialogOverlay`.",
   "meta": {
     "base": "base",
     "tier": 1

@@ -45,7 +45,10 @@ import {
   type SyntheticOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { isEditableEventTarget, isRtlElement } from "@/lib/dom-utils"
-import { useRequiredContext } from "@/lib/react-utils"
+import {
+  scheduleDoubleAnimationFrame,
+  useRequiredContext,
+} from "@/lib/react-utils"
 import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   resolveSurfaceEdge,
@@ -55,6 +58,8 @@ import {
 import { NOOP } from "@/lib/runtime-primitives"
 import {
   getEnabledMenuItems,
+  isHTMLElementInRealm,
+  isNodeInRealm,
   useMenuSurfaceAttrs,
   useOptionalResponsiveMenu,
   useOptionalResponsiveMenuStable,
@@ -261,6 +266,10 @@ export interface ActionSheetSubProps {
   readonly children: ReactNode
 }
 
+function isEscapeDismissReason(reason: string): boolean {
+  return reason === "escape-key" || reason === "close-watcher"
+}
+
 export function ActionSheetSub({
   id: idProp,
   title,
@@ -381,6 +390,42 @@ export function ActionSheetSub({
   )
 
   const getTriggerElement = useCallback(() => triggerElementRef.current, [])
+  const closingFromEscapeRef = useRef(false)
+  const commitGenRef = useRef(0)
+  const pendingControlledEscapeCloseParentRef = useRef<{
+    cancel: () => void
+  } | null>(null)
+
+  const clearPendingControlledEscapeCloseParent = useCallback(() => {
+    const pending = pendingControlledEscapeCloseParentRef.current
+    if (pending !== null) {
+      pending.cancel()
+      pendingControlledEscapeCloseParentRef.current = null
+    }
+  }, [])
+
+  const armPendingControlledEscapeCloseParent = useCallback(() => {
+    clearPendingControlledEscapeCloseParent()
+    const scheduledAtCommitGen = commitGenRef.current
+    const record = { cancel: NOOP }
+    pendingControlledEscapeCloseParentRef.current = record
+    record.cancel = scheduleDoubleAnimationFrame(
+      () => {
+        if (pendingControlledEscapeCloseParentRef.current === record) {
+          pendingControlledEscapeCloseParentRef.current = null
+        }
+      },
+      () => commitGenRef.current > scheduledAtCommitGen,
+    )
+    return record
+  }, [clearPendingControlledEscapeCloseParent])
+
+  useIsomorphicLayoutEffect(
+    () => () => {
+      clearPendingControlledEscapeCloseParent()
+    },
+    [clearPendingControlledEscapeCloseParent],
+  )
 
   const handleDrawerOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: ActionSheetSubChangeEventDetails) => {
@@ -391,12 +436,17 @@ export function ActionSheetSub({
       if (nextOpen) {
         closingAllRef.current = false
       }
-      if (
+      const shouldCloseParentOnEsc =
         !nextOpen &&
         closeParentOnEscRef.current &&
-        (eventDetails.reason === "escape-key" ||
-          eventDetails.reason === "close-watcher")
-      ) {
+        isEscapeDismissReason(eventDetails.reason)
+      // Check child cancelable veto BEFORE closing the parent so a child
+      // calling `eventDetails.cancel()` never leaves an uncontrolled parent closed.
+      onOpenChangeRef.current?.(nextOpen, eventDetails)
+      if (eventDetails.isCanceled) {
+        return
+      }
+      if (shouldCloseParentOnEsc) {
         const closedRoot = closeAllRef.current?.()
         if (closedRoot === false) {
           eventDetails.cancel()
@@ -404,15 +454,88 @@ export function ActionSheetSub({
         }
         closingAllRef.current = true
       }
-      onOpenChangeRef.current?.(nextOpen, eventDetails)
-      if (eventDetails.isCanceled) {
-        return
-      }
       if (!isControlled) {
         setUncontrolledDrawerOpen(nextOpen)
       }
     },
     [disabled, isControlled],
+  )
+
+  const handleUncontrolledSheetBeforeClose = useCallback(
+    (closeDetails: ResponsiveOverlayChangeEventDetails) => {
+      if (closingFromEscapeRef.current) {
+        return
+      }
+      onOpenChangeRef.current?.(
+        false,
+        closeDetails as ActionSheetSubChangeEventDetails,
+      )
+      if (closeDetails.isCanceled) {
+        return
+      }
+      if (
+        closeParentOnEscRef.current &&
+        isEscapeDismissReason(closeDetails.reason)
+      ) {
+        closingFromEscapeRef.current = true
+        try {
+          const closedRoot = closeAllRef.current?.()
+          if (closedRoot === false) {
+            closeDetails.cancel()
+          }
+        } finally {
+          closingFromEscapeRef.current = false
+        }
+      }
+    },
+    [],
+  )
+
+  const handleUncontrolledSheetAfterClose = useCallback(() => {
+    setSheetDefaultDismissed(true)
+  }, [])
+
+  const handleControlledSheetRequestClose = useCallback(
+    (
+      closeDetails: ResponsiveOverlayChangeEventDetails,
+      context?: { readonly isReset?: boolean },
+    ) => {
+      if (closingFromEscapeRef.current) {
+        return
+      }
+      const shouldCloseParent =
+        !context?.isReset &&
+        closeParentOnEscRef.current &&
+        isEscapeDismissReason(closeDetails.reason)
+      const armed = shouldCloseParent
+        ? armPendingControlledEscapeCloseParent()
+        : null
+      try {
+        onOpenChangeRef.current?.(
+          false,
+          closeDetails as ActionSheetSubChangeEventDetails,
+        )
+      } catch (error) {
+        if (
+          armed !== null &&
+          pendingControlledEscapeCloseParentRef.current === armed
+        ) {
+          clearPendingControlledEscapeCloseParent()
+        }
+        throw error
+      }
+      if (
+        closeDetails.isCanceled &&
+        armed !== null &&
+        pendingControlledEscapeCloseParentRef.current === armed
+      ) {
+        clearPendingControlledEscapeCloseParent()
+      }
+    },
+    [
+      armPendingControlledEscapeCloseParent,
+      clearPendingControlledEscapeCloseParent,
+    ],
   )
 
   const handleDrawerOpenChangeComplete = useCallback((nextOpen: boolean) => {
@@ -473,27 +596,15 @@ export function ActionSheetSub({
       id: subId,
       title: resolveSheetEntryTitle(),
       triggerElement: triggerElementRef.current,
-      onBeforeClose: (closeDetails: ResponsiveOverlayChangeEventDetails) => {
-        onOpenChangeRef.current?.(
-          false,
-          closeDetails as ActionSheetSubChangeEventDetails,
-        )
-      },
-      onAfterClose: (closeDetails: ResponsiveOverlayChangeEventDetails) => {
-        setSheetDefaultDismissed(true)
-        if (
-          closeParentOnEscRef.current &&
-          (closeDetails.reason === "escape-key" ||
-            closeDetails.reason === "close-watcher")
-        ) {
-          closeAllRef.current?.()
-        }
-      },
+      onBeforeClose: handleUncontrolledSheetBeforeClose,
+      onAfterClose: handleUncontrolledSheetAfterClose,
     })
   }, [
     defaultOpen,
     disabled,
     drilldownPush,
+    handleUncontrolledSheetAfterClose,
+    handleUncontrolledSheetBeforeClose,
     isControlled,
     resolveSheetEntryTitle,
     resolvedSurface,
@@ -515,6 +626,7 @@ export function ActionSheetSub({
   }, [disabled, drilldownRemove, resolvedSurface, sheetInPath, subId])
 
   useIsomorphicLayoutEffect(() => {
+    commitGenRef.current += 1
     if (
       resolvedSurface !== "sheet" ||
       drilldownPush === undefined ||
@@ -524,24 +636,33 @@ export function ActionSheetSub({
       return
     }
     if (openProp && !disabled && !sheetInPath) {
+      clearPendingControlledEscapeCloseParent()
       drilldownPush({
         id: subId,
         title: resolveSheetEntryTitle(),
         triggerElement: triggerElementRef.current,
-        onRequestClose: (closeDetails: ResponsiveOverlayChangeEventDetails) => {
-          onOpenChangeRef.current?.(
-            false,
-            closeDetails as ActionSheetSubChangeEventDetails,
-          )
-        },
+        onRequestClose: handleControlledSheetRequestClose,
       })
     } else if (!openProp && sheetInPath) {
+      const shouldCloseParent =
+        pendingControlledEscapeCloseParentRef.current !== null
+      clearPendingControlledEscapeCloseParent()
       drilldownRemove(subId, { notify: false })
+      if (shouldCloseParent) {
+        closingFromEscapeRef.current = true
+        try {
+          closeAllRef.current?.()
+        } finally {
+          closingFromEscapeRef.current = false
+        }
+      }
     }
   }, [
+    clearPendingControlledEscapeCloseParent,
     disabled,
     drilldownPush,
     drilldownRemove,
+    handleControlledSheetRequestClose,
     isControlled,
     openProp,
     resolveSheetEntryTitle,
@@ -581,24 +702,8 @@ export function ActionSheetSub({
           id: subId,
           title: entryTitle,
           triggerElement,
-          onBeforeClose: (
-            closeDetails: ResponsiveOverlayChangeEventDetails,
-          ) => {
-            onOpenChangeRef.current?.(
-              false,
-              closeDetails as ActionSheetSubChangeEventDetails,
-            )
-          },
-          onAfterClose: (closeDetails: ResponsiveOverlayChangeEventDetails) => {
-            setSheetDefaultDismissed(true)
-            if (
-              closeParentOnEscRef.current &&
-              (closeDetails.reason === "escape-key" ||
-                closeDetails.reason === "close-watcher")
-            ) {
-              closeAllRef.current?.()
-            }
-          },
+          onBeforeClose: handleUncontrolledSheetBeforeClose,
+          onAfterClose: handleUncontrolledSheetAfterClose,
         })
         return
       }
@@ -609,6 +714,8 @@ export function ActionSheetSub({
       drilldownHost,
       drilldownPush,
       handleDrawerOpenChange,
+      handleUncontrolledSheetAfterClose,
+      handleUncontrolledSheetBeforeClose,
       isControlled,
       resolvedSurface,
       subId,
@@ -622,7 +729,7 @@ export function ActionSheetSub({
         createOverlayChangeEventDetails({ reason: "close-press" })
       if (resolvedSurface === "sheet") {
         if (isControlled) {
-          onOpenChangeRef.current?.(false, closeDetails)
+          handleControlledSheetRequestClose(closeDetails)
           return
         }
         if (sheetIsActive) {
@@ -637,6 +744,7 @@ export function ActionSheetSub({
     [
       drilldownPop,
       drilldownRemove,
+      handleControlledSheetRequestClose,
       handleDrawerOpenChange,
       isControlled,
       resolvedSurface,
@@ -858,7 +966,7 @@ function ActionSheetDrawerSubTriggerRow({
     onClick !== undefined
       ? (event: BaseUIEvent<MouseEvent<HTMLElement>>) => {
           if (
-            !(event.target instanceof Node) ||
+            !isNodeInRealm(event.target, event.currentTarget.ownerDocument) ||
             !event.currentTarget.contains(event.target)
           ) {
             event.preventBaseUIHandler()
@@ -941,7 +1049,7 @@ export function ActionSheetSubTrigger({
   const handleRowKeyDown = (event: BaseUIEvent<KeyboardEvent<HTMLElement>>) => {
     if (
       event.defaultPrevented ||
-      !(event.target instanceof Node) ||
+      !isNodeInRealm(event.target, event.currentTarget.ownerDocument) ||
       !event.currentTarget.contains(event.target) ||
       isEditableEventTarget(event.target)
     ) {
@@ -972,7 +1080,7 @@ export function ActionSheetSubTrigger({
       event: BaseUIEvent<MouseEvent<HTMLElement>>,
     ) => {
       if (
-        !(event.target instanceof Node) ||
+        !isNodeInRealm(event.target, event.currentTarget.ownerDocument) ||
         !event.currentTarget.contains(event.target)
       ) {
         event.preventBaseUIHandler()
@@ -1187,9 +1295,10 @@ export function ActionSheetSubContent({
   }
 
   const handleSubContainerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const doc = event.currentTarget.ownerDocument
     if (
       event.defaultPrevented ||
-      !(event.target instanceof Node) ||
+      !isNodeInRealm(event.target, doc) ||
       !event.currentTarget.contains(event.target) ||
       isEditableEventTarget(event.target)
     ) {
@@ -1214,7 +1323,7 @@ export function ActionSheetSubContent({
 
     if (
       event.key === "ArrowDown" &&
-      event.target instanceof HTMLElement &&
+      isHTMLElementInRealm(event.target, doc) &&
       event.target.closest('[data-drilldown-part="sub-header"]') !== null
     ) {
       const listEl = event.currentTarget.querySelector<HTMLElement>(
