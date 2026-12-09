@@ -539,9 +539,17 @@ export default function OverlaysFamilyPage() {
       <FamilySection
         id="extended"
         title="Extended Components"
-        count={6}
-        description="Adaptive Systheme overlay components transitioning across Native Surface, Drawer, and Sheet by Breakpoint or Input Capability."
+        count={8}
+        description="Adaptive Systheme overlay components and additive stock Drawer shells transitioning across Native Surface, Drawer, and Sheet by Breakpoint or Input Capability."
       >
+        <FamilyShowcaseCard slug="alert-drawer">
+          <ExtendedDemoCanvas name="alert-drawer" />
+        </FamilyShowcaseCard>
+
+        <FamilyShowcaseCard slug="drawer-keyboard-shell">
+          <ExtendedDemoCanvas name="drawer-keyboard-shell" />
+        </FamilyShowcaseCard>
+
         <FamilyShowcaseCard slug="hybrid-tooltip" fullWidth>
           <ExtendedDemoCanvas
             name="hybrid-tooltip"

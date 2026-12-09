@@ -1,6 +1,6 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 106 registry items across Tiers 1–3: 32 public UI components, 10 public hooks, and 32 runnable demos.
+An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 110 registry items across Tiers 1–3: 34 public UI components, 10 public hooks, and 34 runnable demos.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,19 +12,21 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog
 ```
 
-Run the `@systheme/docs` public site, 95-component visual catalog (32 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
+Run the `@systheme/docs` public site, 97-component visual catalog (34 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (32 Public UI Components · 106 Registry Items)
+## Components (34 Public UI Components · 110 Registry Items)
 
-### Tier 1 — Core Layout, Overlays & Shared Responsive Engine (29 items)
+### Tier 1 — Core Layout, Overlays & Shared Responsive Engine (33 items)
 
 - [Adaptive](./docs/components/adaptive.mdx) (`adaptive`)
 - [ByInput](./docs/components/by-input.mdx) (`by-input`)
+- [DrawerKeyboardShell](./docs/components/drawer-keyboard-shell.mdx) (`drawer-keyboard-shell`)
+- [AlertDrawer](./docs/components/alert-drawer.mdx) (`alert-drawer`)
 - [SysthemeDialog](./docs/components/systheme-dialog.mdx) (`systheme-dialog`)
 - [SysthemePopover](./docs/components/systheme-popover.mdx) (`systheme-popover`)
 - [SysthemeDropdownMenu](./docs/components/systheme-dropdown-menu.mdx) (`systheme-dropdown-menu`)

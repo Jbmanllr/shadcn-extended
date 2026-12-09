@@ -574,12 +574,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("catalog metadata and unified 9-family partition (32 extended + 63 stock = 95)", () => {
+describe("catalog metadata and unified 9-family partition (34 extended + 63 stock = 97)", () => {
   it("matches exact live manifest counts and 9-family unified source/family pills", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(32)
-    expect(CATALOG_COMPONENTS).toHaveLength(32)
+    expect(CATALOG_STATS.publicComponents).toBe(34)
+    expect(CATALOG_COMPONENTS).toHaveLength(34)
     expect(CATALOG_STATS.categories).toEqual({
-      overlays: 6,
+      overlays: 8,
       menus: 3,
       navigation: 6,
       layout: 2,
@@ -588,22 +588,22 @@ describe("catalog metadata and unified 9-family partition (32 extended + 63 stoc
 
     const sourceCounts = getSourceCounts(UNIFIED_COMPONENTS)
     expect(sourceCounts).toEqual({
-      all: 95,
-      extended: 32,
+      all: 97,
+      extended: 34,
       stock: 63,
     })
 
     const sourcePills = buildSourcePills(UNIFIED_COMPONENTS)
     expect(sourcePills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 95",
-      "Extended 32",
+      "All 97",
+      "Extended 34",
       "Stock 63",
     ])
 
     const familyCounts = getFamilyCounts(UNIFIED_COMPONENTS)
     expect(familyCounts).toEqual({
-      all: 95,
-      overlays: 13,
+      all: 97,
+      overlays: 15,
       menus: 6,
       navigation: 11,
       layout: 10,
@@ -616,8 +616,8 @@ describe("catalog metadata and unified 9-family partition (32 extended + 63 stoc
 
     const familyPills = buildFamilyPills(UNIFIED_COMPONENTS)
     expect(familyPills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 95",
-      "Overlays 13",
+      "All 97",
+      "Overlays 15",
       "Menus 6",
       "Navigation 11",
       "Layout 10",
@@ -628,13 +628,13 @@ describe("catalog metadata and unified 9-family partition (32 extended + 63 stoc
       "AI, Chat & Code 8",
     ])
 
-    // Dynamic family pills scoped to Extended (32) vs Stock (63)
+    // Dynamic family pills scoped to Extended (34) vs Stock (63)
     const extendedOnlyPills = buildFamilyPills(
       UNIFIED_COMPONENTS.filter((item) => item.source === "extended"),
     )
     expect(extendedOnlyPills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 32",
-      "Overlays 6",
+      "All 34",
+      "Overlays 8",
       "Menus 3",
       "Navigation 6",
       "Layout 2",
@@ -645,7 +645,7 @@ describe("catalog metadata and unified 9-family partition (32 extended + 63 stoc
       "AI, Chat & Code 0",
     ])
 
-    // Route meta reports 95 total items in CollectionPage JSON-LD
+    // Route meta reports 97 total items in CollectionPage JSON-LD
     const metaTags = componentsCatalogMeta({
       loaderData: undefined,
       params: {},
@@ -668,19 +668,19 @@ describe("catalog metadata and unified 9-family partition (32 extended + 63 stoc
     )
     expect(collectionLd?.["script:ld+json"]).toMatchObject({
       "@type": "CollectionPage",
-      mainEntity: expect.objectContaining({ numberOfItems: 95 }),
+      mainEntity: expect.objectContaining({ numberOfItems: 97 }),
     })
   })
 
-  it("maps all 95 unified components (32 extended + 63 stock) 1:1 to subdirectory-split vignettes", () => {
+  it("maps all 97 unified components (34 extended + 63 stock) 1:1 to subdirectory-split vignettes", () => {
     const unifiedSlugs = UNIFIED_COMPONENTS.map((c) => c.name).sort()
     const vignetteSlugs = [...ALL_VIGNETTE_SLUGS].sort()
 
-    expect(vignetteSlugs).toHaveLength(95)
+    expect(vignetteSlugs).toHaveLength(97)
     expect(vignetteSlugs).toEqual(unifiedSlugs)
 
     const extendedManifestSlugs = CATALOG_COMPONENTS.map((c) => c.name).sort()
-    expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toHaveLength(32)
+    expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toHaveLength(34)
     expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toEqual(extendedManifestSlugs)
 
     const stockCatalogSlugs = STOCK_COMPONENTS.map((c) => c.name).sort()
@@ -776,7 +776,7 @@ describe("catalog metadata and unified 9-family partition (32 extended + 63 stoc
   })
 })
 
-describe("catalog multi-axis filtering across 95 unified items", () => {
+describe("catalog multi-axis filtering across 97 unified items", () => {
   const ordered = sortCatalogComponents(UNIFIED_COMPONENTS)
 
   it("places systheme-dialog at the top of default view and filters by source, family, tier, adaptation, bookmarks, and search query", () => {
@@ -786,7 +786,7 @@ describe("catalog multi-axis filtering across 95 unified items", () => {
       DEFAULT_CATALOG_FILTER,
       new Set(),
     )
-    expect(defaultResults).toHaveLength(95)
+    expect(defaultResults).toHaveLength(97)
     // systheme-dialog stays visible in the top cards of the default catalog view
     expect(
       defaultResults.slice(0, 6).some((c) => c.name === "systheme-dialog"),
@@ -797,7 +797,7 @@ describe("catalog multi-axis filtering across 95 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, source: "extended" },
       new Set(),
     )
-    expect(extendedOnly).toHaveLength(32)
+    expect(extendedOnly).toHaveLength(34)
     expect(extendedOnly.every((c) => c.source === "extended")).toBe(true)
     expect(
       hasActiveCatalogFilters({
@@ -1165,7 +1165,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     expect(disconnect).toHaveBeenCalledTimes(1)
   })
 
-  it("renders all 95 vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
+  it("renders all 97 vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
     const renderUnifiedVignette = (item: UnifiedCatalogItem): string => {
       let node: React.ReactElement
       if (item.source === "extended") {

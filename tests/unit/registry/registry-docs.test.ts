@@ -67,7 +67,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("keeps docs/components (.mdx-only 32/32), public/llms.txt, README.md, demos, and the 32-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
+  it("keeps docs/components (.mdx-only 34/34), public/llms.txt, README.md, demos, and the 34-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
     const totalCount = registry.items.length
     expect(totalCount).toBeGreaterThan(0)
@@ -166,13 +166,13 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Strict docs/components/*.mdx check (32 === 32, zero .md component docs permitted, zero orphans)
+    // Strict docs/components/*.mdx check (34 === 34, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
     const { slugs: docSlugs, errors: componentDocErrors } =
       collectStrictMdxComponentDocs(docsComponentsDir)
     expect(componentDocErrors).toEqual([])
-    expect(docSlugs).toHaveLength(32)
-    expect(publicUiNames).toHaveLength(32)
+    expect(docSlugs).toHaveLength(34)
+    expect(publicUiNames).toHaveLength(34)
 
     const docNames = [...docSlugs].sort((a, b) => a.localeCompare(b, "en"))
     expect(docNames).toEqual(publicUiNames)
@@ -504,9 +504,9 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       adrs,
     })
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
-    expect(appendix).toContain("32 Public UI Components")
+    expect(appendix).toContain("34 Public UI Components")
     expect(appendix).toContain("10 Public Hooks")
-    expect(appendix).toContain("32 Runnable Demos")
+    expect(appendix).toContain("34 Runnable Demos")
     expect(appendix).toContain("DST Disambiguation")
     expect(appendix).toContain("docs/adr/0015-")
   })

@@ -54,6 +54,8 @@ import { SysthemeBreadcrumbDemo } from "../../../registry/shadcn/examples/naviga
 import { SysthemeInspectorDemo } from "../../../registry/shadcn/examples/navigation/systheme-inspector-demo"
 import { SysthemeNavigationMenuDemo } from "../../../registry/shadcn/examples/navigation/systheme-navigation-menu-demo"
 import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
+import { AlertDrawerDemo } from "../../../registry/shadcn/examples/overlays/alert-drawer-demo"
+import { DrawerKeyboardShellDemo } from "../../../registry/shadcn/examples/overlays/drawer-keyboard-shell-demo"
 import { HybridTooltipDemo } from "../../../registry/shadcn/examples/overlays/hybrid-tooltip-demo"
 import { SysthemeAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-alert-dialog-demo"
 import { SysthemeDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-dialog-demo"
@@ -178,6 +180,22 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Fine · Coarse",
         fullWidth: true,
         Demo: ByInputDemo,
+      },
+      {
+        id: "demo-drawer-keyboard-shell",
+        title: "DrawerKeyboardShell",
+        description:
+          "Additive stock Drawer shell wrapping DrawerContent inside VirtualKeyboardProvider with CSS-gated keyboard/safe-area inset clearance and Chromium #12665 parity.",
+        surfaces: "Drawer · Keyboard",
+        Demo: DrawerKeyboardShellDemo,
+      },
+      {
+        id: "demo-alert-drawer",
+        title: "AlertDrawer",
+        description:
+          "Non-dismissible stock Drawer confirmation surface blocking swipe, outside-press, and focus-out across all 4 edges with role=alertdialog and Cancel-first focus.",
+        surfaces: "Drawer · AlertDialog",
+        Demo: AlertDrawerDemo,
       },
       {
         id: "demo-systheme-dialog",
@@ -575,7 +593,7 @@ function ShowcaseSmokeApp() {
             Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 32 registry demos.
+            Stock base-nova root smoke fixture across all 34 registry demos.
           </p>
         </header>
 
@@ -640,8 +658,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 32-demo showcase smoke fixture", () => {
-  it("mounts all 32 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 34-demo showcase smoke fixture", () => {
+  it("mounts all 34 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -661,7 +679,7 @@ describe("Root 32-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(32)
+    ).toHaveLength(34)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -792,7 +810,7 @@ describe("Root 32-demo showcase smoke fixture", () => {
     await view.unmount()
   })
 
-  it("renders all 32 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 34 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

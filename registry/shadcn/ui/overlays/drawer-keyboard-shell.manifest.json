@@ -1,0 +1,26 @@
+{
+  "name": "drawer-keyboard-shell",
+  "type": "registry:ui",
+  "title": "Drawer Keyboard Shell",
+  "description": "Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": ["drawer", "Jbmanllr/systheme/runtime-primitives"],
+  "css": {
+    "[data-slot=\"drawer-popup\"][data-ending-style]": {
+      "transition-property": "transform, opacity, filter"
+    }
+  },
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
+      "type": "registry:ui",
+      "target": "@ui/drawer-keyboard-shell.tsx"
+    }
+  ],
+  "categories": ["overlay", "drawer", "keyboard"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `DrawerKeyboardShell` and `DrawerKeyboardShellBody` wrapping unmodified stock `@/components/ui/drawer` `DrawerContent` inside `Drawer.VirtualKeyboardProvider` with zero stock `Sheet`, `Dialog`, or icon-library dependencies. Automatically installs the Chromium `#12665` `[data-slot=\"drawer-popup\"][data-ending-style]` transition-property fix.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

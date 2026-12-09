@@ -15,6 +15,8 @@ import {
 
 describe("Overlays family showcase page", () => {
   const EXTENDED_OVERLAYS = [
+    "alert-drawer",
+    "drawer-keyboard-shell",
     "hybrid-tooltip",
     "systheme-alert-dialog",
     "systheme-dialog",
@@ -34,7 +36,7 @@ describe("Overlays family showcase page", () => {
   ] as const
 
   it(
-    "renders all 6 extended demos and 7 live stock overlay primitives with valid headings and unique IDs",
+    "renders all 8 extended demos and 7 live stock overlay primitives with valid headings and unique IDs",
     { timeout: 15_000 },
     async () => {
       const standaloneHtml = await renderStreamToString(

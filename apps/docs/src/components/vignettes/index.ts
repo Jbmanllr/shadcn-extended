@@ -22,6 +22,8 @@ export { VignetteFrame } from "./vignette-frame"
 
 export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
   overlays: [
+    "alert-drawer",
+    "drawer-keyboard-shell",
     "hybrid-tooltip",
     "systheme-alert-dialog",
     "systheme-dialog",

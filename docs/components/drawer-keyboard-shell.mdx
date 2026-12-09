@@ -1,0 +1,159 @@
+---
+title: Drawer Keyboard Shell
+description: Additive stock Drawer shell with VirtualKeyboardProvider, scrollable keyboard and safe-area inset clearance, picker deduplication, and Chromium #12665 parity.
+component: drawer-keyboard-shell
+related:
+  - alert-drawer
+  - systheme-dialog
+  - systheme-sheet
+status: new
+---
+
+<ComponentPreview name="drawer-keyboard-shell-demo" />
+
+## When to use
+
+### Use when
+
+- You compose directly with unmodified stock `@/components/ui/drawer` (`Drawer`, `DrawerTrigger`, `DrawerHeader`, `DrawerFooter`) and render form inputs inside a bottom **Drawer**.
+- You need `<Drawer.VirtualKeyboardProvider>` scrolling and CSS-gated `max(env(safe-area-inset-bottom), var(--drawer-keyboard-inset))` clearance without editing read-only stock `drawer.tsx` or pulling stock `Sheet` or `Dialog`.
+- You want single-owner `--responsive-overlay-bottom-inset` deduplication when hosting `[data-responsive-picker-frame]` alongside Chromium `#12665` `[data-ending-style]` transition safety.
+
+### Avoid when
+
+- You need a destructive non-dismissible confirmation prompt that blocks swipe and outside clicks—use `AlertDrawer` instead.
+- You want a ready-made component that swaps automatically between **Dialog** and **Drawer** across **Breakpoints**—use `SysthemeDialog` instead.
+
+## Installation
+
+<InstallTabs name="drawer-keyboard-shell" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Wraps unmodified stock `@/components/ui/drawer` (`ADR-0002` Exception #5) with zero stock `Sheet`, `Dialog`, or icon-library dependencies.
+- Automatically installs the Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property CSS rule so closing drawers never stall on `[interpolate-size:allow-keywords]`.
+
+Add `viewport-fit=cover` to your viewport meta tag so `env(safe-area-inset-bottom)` activates on notched devices:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+```
+
+Runnable demo:
+
+<InstallTabs name="drawer-keyboard-shell-demo" />
+
+## Usage
+
+```tsx
+"use client"
+
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
+import { Input } from "@/components/ui/input"
+
+export function Example() {
+  return (
+    <Drawer swipeDirection="down" showSwipeHandle>
+      <DrawerTrigger render={<Button variant="outline" />}>
+        Edit note
+      </DrawerTrigger>
+      <DrawerKeyboardShell edge="bottom">
+        <DrawerHeader>
+          <DrawerTitle>Edit note</DrawerTitle>
+          <DrawerDescription>
+            Fields scroll cleanly above the mobile virtual keyboard.
+          </DrawerDescription>
+        </DrawerHeader>
+        <DrawerKeyboardShellBody>
+          <Input aria-label="Note" placeholder="Type a note..." />
+        </DrawerKeyboardShellBody>
+        <DrawerFooter>
+          <DrawerClose render={<Button variant="outline" />}>Done</DrawerClose>
+        </DrawerFooter>
+      </DrawerKeyboardShell>
+    </Drawer>
+  )
+}
+```
+
+## Examples
+
+### Function Children & Edge Gating
+
+`DrawerKeyboardShell` supports both element children and function children `({ edge, surface }) => ReactNode`. Keyboard inset padding (`--drawer-keyboard-inset`) is CSS-gated strictly to `"bottom"` **Drawers**; `"left"` and `"right"` apply `env(safe-area-inset-bottom)` only, `"top"` applies `0px`, and any `[data-responsive-picker-frame]` descendant zeros the shell's bottom inset automatically to prevent double-padding.
+
+```tsx
+<Drawer swipeDirection="right">
+  <DrawerTrigger render={<Button variant="outline" />}>
+    Open right drawer
+  </DrawerTrigger>
+  <DrawerKeyboardShell edge="right">
+    {({ edge }) => (
+      <>
+        <DrawerHeader>
+          <DrawerTitle>Inspector ({edge})</DrawerTitle>
+        </DrawerHeader>
+        <DrawerKeyboardShellBody>
+          <p className="text-sm text-muted-foreground">
+            Lateral edges omit virtual-keyboard bottom inset while preserving
+            safe-area clearance.
+          </p>
+        </DrawerKeyboardShellBody>
+      </>
+    )}
+  </DrawerKeyboardShell>
+</Drawer>
+```
+
+## API Reference
+
+### `DrawerKeyboardShell`
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx"
+  name="DrawerKeyboardShellProps"
+/>
+
+### `DrawerKeyboardShellBody`
+
+Optional dedicated scrollable body slot (`data-responsive-overlay-body=""`) keeping `<DrawerHeader>` and `<DrawerFooter>` pinned with focus-ring-safe `px-4 py-4` clearance.
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx"
+  name="DrawerKeyboardShellBodyProps"
+/>
+
+## Data Attributes & CSS Custom Properties
+
+| Token                               | Target                           | Description                                                                               |
+| ----------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------- |
+| `data-surface`                      | Popup & inner container          | Always `"drawer"`.                                                                        |
+| `data-edge`                         | Popup & inner container          | Explicit `"bottom" \| "top" \| "left" \| "right"` when `edge` is provided.                |
+| `data-slot`                         | Inner container / body           | `"drawer-keyboard-shell-inner"` (overridable) / `"drawer-keyboard-shell-body"`.           |
+| `--drawer-keyboard-inset`           | Base UI `Drawer.Viewport`        | Measured virtual-keyboard inset applied on bottom **Drawers**.                            |
+| `--responsive-overlay-bottom-inset` | Inner container / consumer style | Consumer override or automatic `0px` reset when hosting `[data-responsive-picker-frame]`. |
+
+## Source
+
+<ComponentSource name="drawer-keyboard-shell" />
+
+## Related
+
+<RelatedComponents />

@@ -206,6 +206,48 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryTypes: ["registry:ui"],
     forbidAllNonReactPackages: true,
   },
+  "drawer-keyboard-shell": {
+    allowedTransitiveRegistryDeps: ["drawer", "runtime-primitives"],
+    forbiddenTransitiveRegistryDeps: [
+      "sheet",
+      "dialog",
+      "popover",
+      "alert-dialog",
+      "responsive-overlay",
+      "responsive-engine",
+      "use-responsive-surface",
+      "use-input-capability",
+      "adaptive-handle",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "alert-drawer": {
+    allowedTransitiveRegistryDeps: [
+      "button",
+      "drawer",
+      "drawer-keyboard-shell",
+      "react-utils",
+      "runtime-primitives",
+    ],
+    forbiddenTransitiveRegistryDeps: [
+      "sheet",
+      "dialog",
+      "popover",
+      "alert-dialog",
+      "responsive-overlay",
+      "responsive-engine",
+      "use-responsive-surface",
+      "use-input-capability",
+      "adaptive-handle",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
   "responsive-overlay": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",

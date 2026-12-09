@@ -790,6 +790,50 @@
       }
     },
     {
+      "name": "alert-drawer",
+      "type": "registry:ui",
+      "title": "Alert Drawer",
+      "description": "Non-dismissible stock Drawer confirmation surface with role=\"alertdialog\", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "drawer",
+        "Jbmanllr/systheme/drawer-keyboard-shell",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/runtime-primitives"
+      ],
+      "css": {
+        "@media (prefers-reduced-motion: reduce)": {
+          "[data-slot=\"alert-dialog-overlay\"]": {
+            "animation": "none",
+            "animation-duration": "0s",
+            "transition": "none",
+            "transition-duration": "0s"
+          }
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/overlays/alert-drawer.tsx",
+          "type": "registry:ui",
+          "target": "@ui/alert-drawer.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "drawer",
+        "alert-dialog"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `AlertDrawer`, `AlertDrawerTrigger`, `AlertDrawerContent`, `AlertDrawerHeader`, `AlertDrawerFooter`, `AlertDrawerTitle`, `AlertDrawerDescription`, `AlertDrawerAction`, and `AlertDrawerCancel` wrapping unmodified stock `@/components/ui/drawer` and `@/components/ui/button` primitives with zero stock `Sheet`, `Dialog`, or icon-library dependencies. Automatically installs `alert-dialog-overlay` `prefers-reduced-motion: reduce` CSS parity alongside `DrawerKeyboardShell`'s Chromium `#12665` drawer transition fix.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "calendar-adapter",
       "type": "registry:ui",
       "title": "Calendar Adapter",
@@ -972,6 +1016,42 @@
       "meta": {
         "base": "base",
         "tier": 2
+      }
+    },
+    {
+      "name": "drawer-keyboard-shell",
+      "type": "registry:ui",
+      "title": "Drawer Keyboard Shell",
+      "description": "Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "drawer",
+        "Jbmanllr/systheme/runtime-primitives"
+      ],
+      "css": {
+        "[data-slot=\"drawer-popup\"][data-ending-style]": {
+          "transition-property": "transform, opacity, filter"
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
+          "type": "registry:ui",
+          "target": "@ui/drawer-keyboard-shell.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "drawer",
+        "keyboard"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `DrawerKeyboardShell` and `DrawerKeyboardShellBody` wrapping unmodified stock `@/components/ui/drawer` `DrawerContent` inside `Drawer.VirtualKeyboardProvider` with zero stock `Sheet`, `Dialog`, or icon-library dependencies. Automatically installs the Chromium `#12665` `[data-slot=\"drawer-popup\"][data-ending-style]` transition-property fix.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {
@@ -2747,6 +2827,39 @@
       }
     },
     {
+      "name": "alert-drawer-demo",
+      "type": "registry:component",
+      "title": "Alert Drawer Demo",
+      "description": "Runnable AlertDrawer demo showcasing non-dismissible 4-edge confirmation over stock Drawer with role=\"alertdialog\", Cancel-first focus, and keyboard-safe typed confirmation.",
+      "dependencies": [],
+      "registryDependencies": [
+        "button",
+        "field",
+        "input",
+        "toggle-group",
+        "Jbmanllr/systheme/alert-drawer",
+        "Jbmanllr/systheme/drawer-keyboard-shell",
+        "Jbmanllr/systheme/runtime-primitives"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/overlays/alert-drawer-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "drawer",
+        "alert-dialog",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating AlertDrawer non-dismissible confirmation across all four Edge Directions.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "by-input-demo",
       "type": "registry:component",
       "title": "ByInput Demo",
@@ -2810,6 +2923,39 @@
       "meta": {
         "base": "base",
         "tier": 2
+      }
+    },
+    {
+      "name": "drawer-keyboard-shell-demo",
+      "type": "registry:component",
+      "title": "Drawer Keyboard Shell Demo",
+      "description": "Runnable DrawerKeyboardShell demo composing unmodified stock Drawer with 4-edge selection, scrollable form fields, function children, and virtual-keyboard safe-area clearance.",
+      "dependencies": [],
+      "registryDependencies": [
+        "button",
+        "drawer",
+        "field",
+        "input",
+        "toggle-group",
+        "Jbmanllr/systheme/drawer-keyboard-shell",
+        "Jbmanllr/systheme/runtime-primitives"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/overlays/drawer-keyboard-shell-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "drawer",
+        "keyboard",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating DrawerKeyboardShell wrapping stock DrawerContent across all four Edge Directions with scrollable keyboard clearance.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {

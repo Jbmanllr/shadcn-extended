@@ -22,7 +22,9 @@
 ## Tier 1 Component Documentation
 
 - [Adaptive](https://github.com/Jbmanllr/systheme/blob/main/docs/components/adaptive.mdx): Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements. (`adaptive`)
+- [Alert Drawer](https://github.com/Jbmanllr/systheme/blob/main/docs/components/alert-drawer.mdx): Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity. (`alert-drawer`)
 - [ByInput](https://github.com/Jbmanllr/systheme/blob/main/docs/components/by-input.mdx): Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies. (`by-input`)
+- [Drawer Keyboard Shell](https://github.com/Jbmanllr/systheme/blob/main/docs/components/drawer-keyboard-shell.mdx): Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity. (`drawer-keyboard-shell`)
 - [Systheme Dialog](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-dialog.mdx): Responsive adaptive dialog across Dialog, Drawer, and Sheet by Breakpoint, wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and detached handle support. (`systheme-dialog`)
 - [Systheme Dropdown Menu](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-dropdown-menu.mdx): Responsive adaptive dropdown menu across DropdownMenu, Drawer, and Sheet Action Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support. (`systheme-dropdown-menu`)
 - [Systheme Popover](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-popover.mdx): Responsive adaptive popover across Popover, Drawer, and Sheet wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and detached handle safety. (`systheme-popover`)
@@ -60,12 +62,14 @@
 - [Systheme Menubar](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-menubar.mdx): Responsive adaptive menubar across Menubar, Drawer, and Sheet Action Sheet with full 16-export host Menubar parity, composable SysthemeMenubarMobileTrigger, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation. (`systheme-menubar`)
 - [Systheme Navigation Menu](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-navigation-menu.mdx): Responsive adaptive navigation menu across NavigationMenu, Drawer, and Sheet with decoupled Accordion (SysthemeNavigationMenu) and tree-shakable Drilldown (SysthemeNavigationMenuDrilldown) roots sharing 100% of child parts, nested mega-menu support, scalar value sync, and zero NavigationMenu.Viewport mounts on adapted Surfaces. (`systheme-navigation-menu`)
 
-## Tier 1 Registry Catalog (29 Items)
+## Tier 1 Registry Catalog (33 Items)
 
 ### Public UI Components (`registry:ui`)
 
 - `adaptive`: Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements.
+- `alert-drawer`: Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity.
 - `by-input`: Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.
+- `drawer-keyboard-shell`: Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity.
 - `systheme-dialog`: Responsive adaptive dialog across Dialog, Drawer, and Sheet by Breakpoint, wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and detached handle support.
 - `systheme-dropdown-menu`: Responsive adaptive dropdown menu across DropdownMenu, Drawer, and Sheet Action Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support.
 - `systheme-popover`: Responsive adaptive popover across Popover, Drawer, and Sheet wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and detached handle safety.
@@ -82,7 +86,9 @@
 ### Runnable Demos (`registry:component`)
 
 - `adaptive-demo`: Runnable demo showcasing Adaptive Breakpoint switching between a compact card stack and a wide data table, explicit null hiding, and useBreakpointValue.
+- `alert-drawer-demo`: Runnable AlertDrawer demo showcasing non-dismissible 4-edge confirmation over stock Drawer with role="alertdialog", Cancel-first focus, and keyboard-safe typed confirmation.
 - `by-input-demo`: Runnable demo showcasing ByInput switching between compact fine-pointer keyboard controls and 44 px coarse-touch actions with zero Breakpoint dependencies.
+- `drawer-keyboard-shell-demo`: Runnable DrawerKeyboardShell demo composing unmodified stock Drawer with 4-edge selection, scrollable form fields, function children, and virtual-keyboard safe-area clearance.
 - `systheme-dialog-demo`: Runnable 3-way SysthemeDialog demo adapting from a bottom Drawer at base to a right Sheet at sm and a Dialog at lg.
 - `systheme-dropdown-menu-demo`: Runnable 3-way SysthemeDropdownMenu demo adapting across Action Sheet Drawer (mobile), Action Sheet Sheet (tablet), and DropdownMenu Native Surface (desktop) with nested submenus, checkboxes, radio groups, and destructive actions.
 - `systheme-popover-demo`: Runnable 3-way SysthemePopover demo adapting across Drawer (mobile), Sheet (tablet), and Popover Native Surface (desktop).
@@ -169,7 +175,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (25 Items — 106 Registry Items · 32 Public UI Components · 10 Public Hooks · 32 Runnable Demos Total)
+## Tier 3 Registry Catalog (25 Items — 110 Registry Items · 34 Public UI Components · 10 Public Hooks · 34 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
