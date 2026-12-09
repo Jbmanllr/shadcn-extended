@@ -4,10 +4,12 @@ import {
   memo,
   useCallback,
   useMemo,
+  useRef,
   type ComponentProps,
   type ReactNode,
   type Ref,
 } from "react"
+import type { DateRange } from "react-day-picker"
 
 import {
   CalendarAdapter,
@@ -16,6 +18,8 @@ import {
   type DatePickerCalendarBaseProps,
 } from "@/components/ui/calendar-adapter"
 import {
+  projectCivilDate,
+  projectCivilDateRange,
   toWallYearMonth,
   useDatePickerBase,
   useDatePickerBaseActions,
@@ -89,7 +93,23 @@ export function DatePickerTriggerBase({
   ...props
 }: DatePickerTriggerBaseProps) {
   const meta = useDatePickerBaseMeta(mode)
-  const mergedRef = useMergedRefs(meta.registerTriggerElement, ref)
+  const { registerTriggerElement } = meta
+  const cleanupRef = useRef<(() => void) | null>(null)
+  const registerTriggerRef = useCallback(
+    (node: HTMLElement | null) => {
+      cleanupRef.current?.()
+      cleanupRef.current = null
+      if (node !== null) {
+        cleanupRef.current = registerTriggerElement(node)
+      }
+      return () => {
+        cleanupRef.current?.()
+        cleanupRef.current = null
+      }
+    },
+    [registerTriggerElement],
+  )
+  const mergedRef = useMergedRefs(registerTriggerRef, ref)
   const resolvedAriaInvalid = ariaInvalidProp ?? meta.ariaInvalidProp
   const resolvedAriaRequired = resolveTriggerAriaRequired(
     meta.required,
@@ -107,7 +127,7 @@ export function DatePickerTriggerBase({
         [`data-date-${meta.mode === "range" ? "range-" : ""}picker-trigger`]:
           "",
       }}
-      disabled={disabledProp ?? meta.disabled}
+      disabled={meta.disabled ? true : disabledProp}
       data-readonly={meta.readOnly ? "" : undefined}
       data-required={meta.required ? "" : undefined}
       aria-required={resolvedAriaRequired}
@@ -263,9 +283,9 @@ export function DatePickerCloseBase({
 
 /** Shared presets container props for date pickers. */
 export interface DatePickerPresetsBaseProps extends ComponentProps<"div"> {
-  /** Presets layout (`"side"` rail on wide surfaces, `"inline"` strip, or `"auto"`). */
+  /** Presets layout (`"auto"`, `"side"`, `"bottom"`, `"rail"`, or `"wrap"`). Defaults to `"auto"`. */
   readonly layout?: PickerPresetsLayout | undefined
-  /** Placement of the side presets rail relative to the calendar (`"start"` or `"end"`). */
+  /** Placement of presets on the `"popover"` **Native Surface** when `layout="auto"` (`"side"` or `"bottom"`). Defaults to `"side"`. */
   readonly popoverPlacement?: PickerPresetsPopoverPlacement | undefined
 }
 
@@ -319,7 +339,7 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
   return (
     <PickerPreset<TValue>
       isActive={isActive}
-      disabled={disabledProp ?? (state.disabled || state.readOnly)}
+      disabled={state.disabled || state.readOnly ? true : disabledProp}
       onSelectPreset={() => {
         actions.applyPreset(value)
       }}
@@ -413,9 +433,9 @@ export const DatePickerCalendarAdapter = memo(
     const meta = useDatePickerBaseMeta()
 
     const resolvedLocale = localeProp ?? calendarState.calendarLocale
-    const resolvedTimeZone = normalizeTimeZone(
-      timeZoneProp ?? calendarState.timeZone,
-    )
+    const rootTimeZone = calendarState.timeZone
+    const resolvedTimeZone = normalizeTimeZone(timeZoneProp ?? rootTimeZone)
+    const hasTimeZoneOverride = resolvedTimeZone !== rootTimeZone
     const resolvedDisabled = calendarState.disabled ? true : disabledProp
 
     const { setMonth, syncNumberOfMonths } = actions
@@ -467,14 +487,8 @@ export const DatePickerCalendarAdapter = memo(
           ) ?? calendarState.month
         )
       }
-      if (
-        timeZoneProp !== undefined &&
-        resolvedTimeZone !== calendarState.timeZone
-      ) {
-        const wallMonth = toWallYearMonth(
-          calendarState.month,
-          calendarState.timeZone,
-        )
+      if (hasTimeZoneOverride) {
+        const wallMonth = toWallYearMonth(calendarState.month, rootTimeZone)
         if (wallMonth !== undefined) {
           return resolveCivilDateInTimeZone(
             wallMonth.year,
@@ -487,11 +501,45 @@ export const DatePickerCalendarAdapter = memo(
       return calendarState.month
     }, [
       calendarState.month,
-      calendarState.timeZone,
+      hasTimeZoneOverride,
       monthPropEpochMs,
       resolvedTimeZone,
-      timeZoneProp,
+      rootTimeZone,
     ])
+
+    const adaptedSelection = useMemo<DatePickerCalendarSelectionProps>(() => {
+      if (!hasTimeZoneOverride) {
+        return selection
+      }
+      if (selection.mode === "single") {
+        return {
+          ...selection,
+          selected: projectCivilDate(
+            selection.selected,
+            rootTimeZone,
+            resolvedTimeZone,
+          ),
+          onSelect: (next: Date | undefined) => {
+            selection.onSelect(
+              projectCivilDate(next, resolvedTimeZone, rootTimeZone),
+            )
+          },
+        }
+      }
+      return {
+        ...selection,
+        selected: projectCivilDateRange(
+          selection.selected,
+          rootTimeZone,
+          resolvedTimeZone,
+        ),
+        onSelect: (next: DateRange | undefined) => {
+          selection.onSelect(
+            projectCivilDateRange(next, resolvedTimeZone, rootTimeZone),
+          )
+        },
+      }
+    }, [hasTimeZoneOverride, resolvedTimeZone, rootTimeZone, selection])
 
     return (
       <DatePickerCalendarSurfaceFrame
@@ -501,7 +549,7 @@ export const DatePickerCalendarAdapter = memo(
         defaultNumberOfMonths={meta.defaultNumberOfMonths}
         syncNumberOfMonths={syncNumberOfMonths}
         disabled={resolvedDisabled}
-        selection={selection}
+        selection={adaptedSelection}
         month={effectiveMonth}
         onMonthChange={handleMonthChange}
         locale={resolvedLocale}

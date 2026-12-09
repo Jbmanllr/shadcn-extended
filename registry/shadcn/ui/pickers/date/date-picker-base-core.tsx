@@ -16,14 +16,21 @@ import {
   type SelectionCommitMode,
   type SelectionCommitSelectOptions,
 } from "@/components/ui/selection-commit"
-import { resolveCivilDateInTimeZone } from "@/lib/calendar-date-helpers"
+import {
+  getTodayInTimeZone,
+  resolveCivilDateInTimeZone,
+} from "@/lib/calendar-date-helpers"
 import type {
   DatePickerFormValueFormat,
   DatePickerMode,
   DatePickerModeValueMap,
 } from "@/lib/date-picker-helpers"
-import { getWallDateTimeParts, isValidDate } from "@systheme/time/dst"
-import type { EdgeDirection } from "@/lib/runtime-primitives"
+import {
+  getWallDateTimeParts,
+  isValidDate,
+  resolveWallDateTime,
+} from "@systheme/time/dst"
+import { NOOP, type EdgeDirection } from "@/lib/runtime-primitives"
 
 export type { DatePickerFormValueFormat }
 export type DatePickerLocale = Partial<Locale> | string | undefined
@@ -52,7 +59,7 @@ export interface DatePickerBaseActions<TValue = unknown> {
   readonly select: (
     nextValue: TValue,
     options?: SelectionCommitSelectOptions,
-  ) => void
+  ) => boolean
   readonly setValue: (nextValue: TValue) => void
   readonly applyPreset: (
     presetValue: TValue | ((today: Date) => TValue),
@@ -85,7 +92,7 @@ export interface DatePickerBaseMeta<
   readonly ariaLabelledBy: AriaAttributes["aria-labelledby"]
   readonly ariaDescribedBy: AriaAttributes["aria-describedby"]
   readonly ariaInvalidProp: AriaInvalidProp
-  readonly registerTriggerElement: (node: HTMLElement | null) => void
+  readonly registerTriggerElement: (node: HTMLElement | null) => () => void
   readonly popupRef: RefObject<HTMLDivElement | null>
   readonly initialFocus: PickerInitialFocusFn
   readonly defaultNumberOfMonths:
@@ -255,7 +262,7 @@ export interface DatePickerHookBaseActions<TValue> {
   readonly select: (
     next: TValue,
     options?: SelectionCommitSelectOptions,
-  ) => void
+  ) => boolean
   readonly setValue: (next: TValue) => void
   readonly setMonth: (nextMonth: Date) => void
   readonly clear: () => void
@@ -366,4 +373,284 @@ export function resolveWallYearMonthDate(
   resolvedTimeZone: string | undefined,
 ): Date {
   return resolveCivilDateInTimeZone(year, month, 1, resolvedTimeZone)
+}
+
+export function projectCivilDate(
+  date: Date | undefined,
+  fromTimeZone: string | undefined,
+  toTimeZone: string | undefined,
+): Date | undefined {
+  if (!isValidDate(date) || fromTimeZone === toTimeZone) {
+    return date
+  }
+  const parts = getWallDateTimeParts(date, fromTimeZone)
+  if (parts === undefined) {
+    return date
+  }
+  return resolveCivilDateInTimeZone(
+    parts.year,
+    parts.month,
+    parts.day,
+    toTimeZone,
+  )
+}
+
+export function projectCivilDateRange(
+  range: DateRange | undefined,
+  fromTimeZone: string | undefined,
+  toTimeZone: string | undefined,
+): DateRange | undefined {
+  if (range === undefined || fromTimeZone === toTimeZone) {
+    return range
+  }
+  return {
+    from: projectCivilDate(range.from, fromTimeZone, toTimeZone),
+    to: projectCivilDate(range.to, fromTimeZone, toTimeZone),
+  }
+}
+
+export function compareCivilDates(
+  a: Date,
+  b: Date,
+  resolvedTimeZone: string | undefined,
+): number | undefined {
+  const partsA = getWallDateTimeParts(a, resolvedTimeZone)
+  const partsB = getWallDateTimeParts(b, resolvedTimeZone)
+  if (partsA === undefined || partsB === undefined) {
+    return undefined
+  }
+  if (partsA.year !== partsB.year) {
+    return partsA.year - partsB.year
+  }
+  if (partsA.month !== partsB.month) {
+    return partsA.month - partsB.month
+  }
+  return partsA.day - partsB.day
+}
+
+export function isOrderedDateRange(
+  value: DateRange | undefined,
+  resolvedTimeZone: string | undefined,
+): value is { readonly from: Date; readonly to: Date } {
+  if (!isValidDate(value?.from) || !isValidDate(value?.to)) {
+    return false
+  }
+  const cmp = compareCivilDates(value.from, value.to, resolvedTimeZone)
+  return cmp !== undefined && cmp <= 0
+}
+
+export interface TriggerFocusRegistry {
+  readonly focusTargetRef: RefObject<HTMLElement | null>
+  readonly register: (node: HTMLElement | null) => () => void
+}
+
+function resolveConnectedElement(
+  elements: ReadonlySet<HTMLElement>,
+): HTMLElement | null {
+  for (const candidate of elements) {
+    if (candidate.isConnected !== false) {
+      return candidate
+    }
+  }
+  return null
+}
+
+export function createTriggerFocusRegistry(): TriggerFocusRegistry {
+  const mounted = new Set<HTMLElement>()
+  const focusTargetRef: { current: HTMLElement | null } = { current: null }
+
+  const register = (node: HTMLElement | null): (() => void) => {
+    if (node === null) {
+      return NOOP
+    }
+    mounted.add(node)
+    focusTargetRef.current = node
+    let active = true
+    return () => {
+      if (!active) {
+        return
+      }
+      active = false
+      mounted.delete(node)
+      if (
+        focusTargetRef.current === node ||
+        focusTargetRef.current?.isConnected === false
+      ) {
+        focusTargetRef.current = resolveConnectedElement(mounted)
+      }
+    }
+  }
+
+  return { focusTargetRef, register }
+}
+
+const MAX_MIDNIGHT_TIMEOUT_MS = 2_147_483_647
+const FALLBACK_MIDNIGHT_DELAY_MS = 60_000
+
+/**
+ * Computes milliseconds from `nowMs` until the next civil midnight
+ * (`00:00:00.000` of tomorrow) in `resolvedTimeZone`, accounting for leap
+ * years, month/year boundaries, and DST spring-forward/fall-back transitions.
+ */
+export function computeMsUntilNextCivilMidnight(
+  nowMs: number,
+  resolvedTimeZone: string | undefined,
+): number {
+  const nowParts = getWallDateTimeParts(new Date(nowMs), resolvedTimeZone)
+  if (nowParts === undefined) {
+    return FALLBACK_MIDNIGHT_DELAY_MS
+  }
+  const tomorrowUtc = new Date(
+    Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day + 1),
+  )
+  const nextMidnight = resolveWallDateTime(
+    {
+      year: tomorrowUtc.getUTCFullYear(),
+      month: tomorrowUtc.getUTCMonth() + 1,
+      day: tomorrowUtc.getUTCDate(),
+      hour: 0,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+    },
+    { timeZone: resolvedTimeZone, disambiguation: "compatible" },
+  )
+  if (nextMidnight.epochMs === undefined) {
+    return FALLBACK_MIDNIGHT_DELAY_MS
+  }
+  const rawDelay = nextMidnight.epochMs - nowMs
+  if (!Number.isFinite(rawDelay) || rawDelay <= 0) {
+    return FALLBACK_MIDNIGHT_DELAY_MS
+  }
+  return Math.min(rawDelay, MAX_MIDNIGHT_TIMEOUT_MS)
+}
+
+export interface CivilTodayStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => Date
+  readonly getServerSnapshot: () => Date
+  readonly refresh: () => void
+}
+
+export function createCivilTodayStore(
+  resolvedTimeZone: string | undefined,
+): CivilTodayStore {
+  let currentToday = getTodayInTimeZone(resolvedTimeZone)
+  const listeners = new Set<() => void>()
+
+  const refresh = () => {
+    const fresh = getTodayInTimeZone(resolvedTimeZone)
+    if (fresh.getTime() === currentToday.getTime()) {
+      return
+    }
+    currentToday = fresh
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot: () => currentToday,
+    getServerSnapshot: () => currentToday,
+    refresh,
+  }
+}
+
+export interface CivilDayVisibilityDocument {
+  readonly visibilityState: DocumentVisibilityState
+  readonly addEventListener: (
+    type: "visibilitychange",
+    listener: () => void,
+  ) => void
+  readonly removeEventListener: (
+    type: "visibilitychange",
+    listener: () => void,
+  ) => void
+}
+
+/**
+ * Schedules recurring civil-midnight refresh timers in `resolvedTimeZone` and
+ * re-synchronizes whenever the document returns to `"visible"`.
+ */
+export function subscribeCivilDayRefresh(
+  resolvedTimeZone: string | undefined,
+  onRefresh: () => void,
+  targetDocument?: CivilDayVisibilityDocument | undefined,
+): () => void {
+  let active = true
+  let timerId: ReturnType<typeof setTimeout> | undefined
+
+  const scheduleNext = () => {
+    if (!active) {
+      return
+    }
+    if (timerId !== undefined) {
+      clearTimeout(timerId)
+    }
+    const delayMs = computeMsUntilNextCivilMidnight(
+      Date.now(),
+      resolvedTimeZone,
+    )
+    timerId = setTimeout(() => {
+      timerId = undefined
+      if (!active) {
+        return
+      }
+      onRefresh()
+      scheduleNext()
+    }, delayMs)
+  }
+
+  const handleVisibilityChange = () => {
+    if (!active || targetDocument?.visibilityState !== "visible") {
+      return
+    }
+    onRefresh()
+    scheduleNext()
+  }
+
+  scheduleNext()
+  targetDocument?.addEventListener("visibilitychange", handleVisibilityChange)
+
+  return () => {
+    active = false
+    if (timerId !== undefined) {
+      clearTimeout(timerId)
+      timerId = undefined
+    }
+    targetDocument?.removeEventListener(
+      "visibilitychange",
+      handleVisibilityChange,
+    )
+  }
+}
+
+export function isMalformedDatePickerValue<TMode extends DatePickerMode>(
+  mode: TMode,
+  value: DatePickerModeValueMap[TMode],
+  resolvedTimeZone: string | undefined,
+): boolean {
+  if (value === undefined) {
+    return false
+  }
+  if (mode === "single") {
+    return !isValidDate(value)
+  }
+  const range = value as DateRange
+  if (range.from !== undefined && !isValidDate(range.from)) {
+    return true
+  }
+  if (range.to !== undefined && !isValidDate(range.to)) {
+    return true
+  }
+  if (range.from !== undefined && range.to !== undefined) {
+    return !isOrderedDateRange(range, resolvedTimeZone)
+  }
+  return false
 }

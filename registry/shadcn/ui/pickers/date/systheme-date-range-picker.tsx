@@ -21,6 +21,7 @@ import {
   DatePickerTitleBase,
   DatePickerTriggerBase,
   DatePickerValueBase,
+  isOrderedDateRange,
   useDatePickerBaseActions,
   useDatePickerBaseHook,
   useDatePickerBaseMeta,
@@ -52,7 +53,7 @@ import {
   formatDateRangeValue,
   resolveDateRangePresetMonth,
 } from "@/lib/date-picker-helpers"
-import { isValidDate } from "@systheme/time/dst"
+import { isValidDate, normalizeTimeZone } from "@systheme/time/dst"
 import type { Breakpoint } from "@/lib/responsive-engine"
 
 export type { DatePickerFormValueFormat }
@@ -122,10 +123,6 @@ function hasDateRangeValue(value: DateRange | undefined): value is DateRange {
   return value !== undefined && isValidDate(value.from)
 }
 
-function isDateRangeComplete(value: DateRange | undefined): boolean {
-  return isValidDate(value?.from) && isValidDate(value?.to)
-}
-
 function getRangeInitialMonthDate(
   value: DateRange | undefined,
 ): Date | undefined {
@@ -148,15 +145,19 @@ export function SysthemeDateRangePicker<
 >(props: SysthemeDateRangePickerProps<TBreakpoint>) {
   const isControlled = Object.hasOwn(props, "value")
   const { required = false, ...rest } = props
+  const resolvedTimeZone = normalizeTimeZone(rest.timeZone)
 
   const isDraftValid = useCallback(
     (draft: DateRange | undefined) => {
-      if (isDateRangeEmpty(draft)) {
+      if (
+        draft === undefined ||
+        (draft.from === undefined && draft.to === undefined)
+      ) {
         return !required
       }
-      return isDateRangeComplete(draft)
+      return isOrderedDateRange(draft, resolvedTimeZone)
     },
-    [required],
+    [required, resolvedTimeZone],
   )
 
   return (
@@ -366,7 +367,7 @@ export const SysthemeDateRangePickerClear = DatePickerClearBase
 
 /** Props for `<SysthemeDateRangePickerReset>`. */
 export type SysthemeDateRangePickerResetProps = DatePickerActionBaseProps
-/** Restores `resetValue` (or empty baseline) (**Reset**) without closing the overlay. */
+/** Restores `resetValue ?? defaultValue ?? empty` (**Reset**) without closing the overlay. */
 export const SysthemeDateRangePickerReset = DatePickerResetBase
 
 /** Props for `<SysthemeDateRangePickerCancel>`. */

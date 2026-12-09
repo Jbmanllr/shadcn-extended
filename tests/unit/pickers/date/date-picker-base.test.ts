@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { DayPicker } from "react-day-picker"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
   STABLE_CALENDAR_COMPONENTS,
@@ -401,6 +401,157 @@ describe("date-picker-base pure helpers", () => {
         NonNullable<SysthemeDateRangePickerPresetsProps["layout"]>
       >()
       expect("resolveDatePickerPresetsLayout" in datePickerHelpers).toBe(false)
+    })
+  })
+
+  describe("unpinned today civil-day refresh", () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it("computes exact delay to next civil midnight across time zones, leap years, and DST transitions", async () => {
+      const baseMod = await import("@/components/ui/date-picker-base")
+
+      // Ordinary UTC day: 30s before midnight
+      expect(
+        baseMod.computeMsUntilNextCivilMidnight(
+          Date.parse("2026-06-15T23:59:30.000Z"),
+          "UTC",
+        ),
+      ).toBe(30_000)
+
+      // Asia/Tokyo (+09:00): 2026-06-15T14:59:00Z is 23:59 JST -> 60s until June 16 00:00 JST
+      expect(
+        baseMod.computeMsUntilNextCivilMidnight(
+          Date.parse("2026-06-15T14:59:00.000Z"),
+          "Asia/Tokyo",
+        ),
+      ).toBe(60_000)
+
+      // Leap year rollover: 2024-02-28 23:00Z -> 1h to Feb 29, 2024-02-29 23:00Z -> 1h to Mar 1
+      expect(
+        baseMod.computeMsUntilNextCivilMidnight(
+          Date.parse("2024-02-28T23:00:00.000Z"),
+          "UTC",
+        ),
+      ).toBe(3_600_000)
+      expect(
+        baseMod.computeMsUntilNextCivilMidnight(
+          Date.parse("2024-02-29T23:00:00.000Z"),
+          "UTC",
+        ),
+      ).toBe(3_600_000)
+
+      // Year rollover: 2026-12-31 23:30Z -> 30m to 2027-01-01
+      expect(
+        baseMod.computeMsUntilNextCivilMidnight(
+          Date.parse("2026-12-31T23:30:00.000Z"),
+          "UTC",
+        ),
+      ).toBe(1_800_000)
+
+      // DST spring-forward 23h day in America/New_York (2026-03-08 00:00 EST -> 2026-03-09 00:00 EDT)
+      expect(
+        baseMod.computeMsUntilNextCivilMidnight(
+          Date.parse("2026-03-08T05:00:00.000Z"),
+          "America/New_York",
+        ),
+      ).toBe(23 * 3_600_000)
+
+      // DST fall-back 25h day in America/New_York (2026-11-01 00:00 EDT -> 2026-11-02 00:00 EST)
+      expect(
+        baseMod.computeMsUntilNextCivilMidnight(
+          Date.parse("2026-11-01T04:00:00.000Z"),
+          "America/New_York",
+        ),
+      ).toBe(25 * 3_600_000)
+
+      // Midnight spring-forward gap in America/Havana (2026-03-07 23:00 CST -> 1h to 2026-03-08 01:00 CDT)
+      expect(
+        baseMod.computeMsUntilNextCivilMidnight(
+          Date.parse("2026-03-08T04:00:00.000Z"),
+          "America/Havana",
+        ),
+      ).toBe(3_600_000)
+    })
+
+    it("refreshes CivilTodayStore only when civil day advances and fires on midnight and visibilitychange with clean teardown", async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date("2026-06-15T14:59:30.000Z")) // 2026-06-15 23:59:30 Asia/Tokyo
+
+      const baseMod = await import("@/components/ui/date-picker-base")
+      const store = baseMod.createCivilTodayStore("Asia/Tokyo")
+      const listener = vi.fn()
+      const unsubscribeStore = store.subscribe(listener)
+
+      const initialSnapshot = store.getSnapshot()
+      expect(initialSnapshot.getFullYear()).toBe(2026)
+      expect(initialSnapshot.getMonth()).toBe(5)
+      expect(initialSnapshot.getDate()).toBe(15)
+
+      // Refresh within the same civil day keeps snapshot identity and notifies zero listeners
+      store.refresh()
+      expect(store.getSnapshot()).toBe(initialSnapshot)
+      expect(listener).not.toHaveBeenCalled()
+
+      // Fake Document supporting visibilitychange
+      let visibilityState: DocumentVisibilityState = "visible"
+      const visibilityListeners = new Set<() => void>()
+      const fakeDoc = {
+        get visibilityState() {
+          return visibilityState
+        },
+        addEventListener: (_type: "visibilitychange", fn: () => void) => {
+          visibilityListeners.add(fn)
+        },
+        removeEventListener: (_type: "visibilitychange", fn: () => void) => {
+          visibilityListeners.delete(fn)
+        },
+      }
+
+      const stopRefresh = baseMod.subscribeCivilDayRefresh(
+        "Asia/Tokyo",
+        store.refresh,
+        fakeDoc,
+      )
+
+      // 1ms before Tokyo midnight: still June 15
+      vi.advanceTimersByTime(29_999)
+      expect(store.getSnapshot()).toBe(initialSnapshot)
+      expect(listener).not.toHaveBeenCalled()
+
+      // At exact Tokyo midnight: advances to June 16 and notifies listener
+      vi.advanceTimersByTime(1)
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(store.getSnapshot().getDate()).toBe(16)
+
+      // Reschedules across a second full day automatically -> June 17
+      vi.advanceTimersByTime(86_400_000)
+      expect(listener).toHaveBeenCalledTimes(2)
+      expect(store.getSnapshot().getDate()).toBe(17)
+
+      // Clock jumps across midnight while tab was hidden; visibilitychange -> visible refreshes immediately
+      vi.setSystemTime(new Date("2026-06-18T12:00:00.000Z")) // June 18 21:00 JST
+      visibilityState = "hidden"
+      for (const fn of visibilityListeners) {
+        fn()
+      }
+      expect(store.getSnapshot().getDate()).toBe(17)
+
+      visibilityState = "visible"
+      for (const fn of visibilityListeners) {
+        fn()
+      }
+      expect(listener).toHaveBeenCalledTimes(3)
+      expect(store.getSnapshot().getDate()).toBe(18)
+
+      // Cleanup removes timers and visibilitychange listener
+      stopRefresh()
+      expect(visibilityListeners.size).toBe(0)
+      vi.advanceTimersByTime(86_400_000)
+      expect(listener).toHaveBeenCalledTimes(3)
+
+      unsubscribeStore()
     })
   })
 })

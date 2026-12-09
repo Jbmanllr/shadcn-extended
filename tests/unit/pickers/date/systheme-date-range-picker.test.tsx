@@ -1,10 +1,14 @@
-import { createRef } from "react"
+import { createRef, type ComponentProps, type MouseEvent } from "react"
 import { renderToString } from "react-dom/server"
 import { subDays } from "date-fns/subDays"
 import type { DateRange } from "react-day-picker"
 import { fr } from "react-day-picker/locale"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
+import {
+  useDatePickerBase,
+  type DatePickerBaseContextValue,
+} from "@/components/ui/date-picker-base"
 import {
   useSelectionCommitContext,
   type SelectionCommitState,
@@ -33,6 +37,8 @@ import {
   SysthemeDateRangePickerTitle,
   SysthemeDateRangePickerTrigger,
   SysthemeDateRangePickerValue,
+  useDateRangePicker,
+  type UseDateRangePickerResult,
 } from "@/components/ui/systheme-date-range-picker"
 import { SysthemeDateRangePickerDemo } from "../../../../registry/shadcn/examples/pickers/systheme-date-range-picker-demo"
 
@@ -528,5 +534,220 @@ describe("SysthemeDateRangePicker SSR", () => {
     )
     expect(partialHtml).toContain('data-slot="date-range-picker-field-from"')
     expect(partialHtml).toContain('data-slot="date-range-picker-field-to"')
+  })
+
+  it("projects date-range calendar selection and selected highlight across calendar timeZone overrides", () => {
+    // Root UTC with June 12 already started (partial range) and Calendar Asia/Tokyo (+09:00):
+    // clicking June 15 in Tokyo produces 2026-06-14T15:00Z, which must project to June 15 in UTC.
+    const onValueChange = vi.fn<(next: DateRange | undefined) => void>()
+    const capturedDayButtons = new Map<
+      string,
+      NonNullable<ComponentProps<"button">["onClick"]>
+    >()
+
+    renderToString(
+      <SysthemeDateRangePicker
+        timeZone="UTC"
+        defaultValue={{
+          from: new Date("2026-06-12T00:00:00.000Z"),
+          to: undefined,
+        }}
+        defaultMonth={new Date("2026-06-01T00:00:00.000Z")}
+        onValueChange={onValueChange}
+      >
+        <SysthemeDateRangePickerCalendar
+          timeZone="Asia/Tokyo"
+          components={{
+            DayButton: ({ day, modifiers: _modifiers, onClick, ...rest }) => {
+              if (onClick !== undefined) {
+                capturedDayButtons.set(day.isoDate, onClick)
+              }
+              return <button type="button" {...rest} />
+            },
+          }}
+        />
+      </SysthemeDateRangePicker>,
+    )
+
+    const clickJune15 = capturedDayButtons.get("2026-06-15")
+    expect(clickJune15).toBeDefined()
+    clickJune15!({
+      preventDefault() {},
+      stopPropagation() {},
+    } as MouseEvent<HTMLButtonElement>)
+
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    const emitted = onValueChange.mock.calls[0]![0]
+    expect(emitted?.from?.getUTCFullYear()).toBe(2026)
+    expect(emitted?.from?.getUTCMonth()).toBe(5)
+    expect(emitted?.from?.getUTCDate()).toBe(12)
+    expect(emitted?.to?.getUTCFullYear()).toBe(2026)
+    expect(emitted?.to?.getUTCMonth()).toBe(5)
+    expect(emitted?.to?.getUTCDate()).toBe(15)
+
+    // Symmetric display direction: root Asia/Tokyo with Tokyo June 12..June 15,
+    // Calendar UTC must highlight June 12 and June 15 (not June 11 and June 14).
+    const utcRangeHtml = renderToString(
+      <SysthemeDateRangePicker
+        timeZone="Asia/Tokyo"
+        defaultValue={{
+          from: new Date("2026-06-11T15:00:00.000Z"),
+          to: new Date("2026-06-14T15:00:00.000Z"),
+        }}
+        defaultMonth={new Date("2026-06-15T00:00:00.000Z")}
+      >
+        <SysthemeDateRangePickerCalendar timeZone="UTC" />
+      </SysthemeDateRangePicker>,
+    )
+    expect(utcRangeHtml).toMatch(
+      /aria-label="[^"]*June 12[^"]*, selected"[^>]*data-range-start="true"/,
+    )
+    expect(utcRangeHtml).toMatch(
+      /aria-label="[^"]*June 15[^"]*, selected"[^>]*data-range-end="true"/,
+    )
+    expect(utcRangeHtml).not.toMatch(/aria-label="[^"]*June 11[^"]*, selected"/)
+    expect(utcRangeHtml).not.toMatch(/aria-label="[^"]*June 16[^"]*, selected"/)
+  })
+
+  it("rejects reversed and Invalid Date ranges in actions and form serialization while respecting zone-aware civil-day order", () => {
+    const june4 = new Date("2026-06-04T00:00:00.000Z")
+    const june7 = new Date("2026-06-07T00:00:00.000Z")
+    const onValueChange = vi.fn<(next: DateRange | undefined) => void>()
+    const announceSpy = vi.fn<(next: DateRange | undefined) => string>(
+      () => "ok",
+    )
+    let utcHook: UseDateRangePickerResult | null = null
+
+    function UtcProbe() {
+      utcHook = useDateRangePicker()
+      return null
+    }
+
+    renderToString(
+      <SysthemeDateRangePicker
+        timeZone="UTC"
+        onValueChange={onValueChange}
+        getSelectionAnnouncement={announceSpy}
+      >
+        <UtcProbe />
+      </SysthemeDateRangePicker>,
+    )
+
+    // Reversed range and Invalid Date endpoints must be rejected
+    utcHook!.actions.setValue({ from: june7, to: june4 })
+    utcHook!.actions.select({ from: june7, to: june4 })
+    utcHook!.actions.setValue({ from: new Date(Number.NaN), to: undefined })
+    utcHook!.actions.setValue({
+      from: new Date(Number.NaN),
+      to: new Date(Number.NaN),
+    })
+    utcHook!.actions.select({ from: june4, to: new Date(Number.NaN) })
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(announceSpy).not.toHaveBeenCalled()
+
+    // Ordered range and same-civil-day range (even with different wall times) succeed
+    utcHook!.actions.setValue({ from: june4, to: june7 })
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+
+    utcHook!.actions.setValue({
+      from: new Date("2026-06-07T18:00:00.000Z"),
+      to: new Date("2026-06-07T08:00:00.000Z"),
+    })
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+
+    // Zone-aware civil order in America/New_York (UTC-4):
+    // 2026-06-07T05:00Z is June 7 NY; 2026-06-07T03:00Z is June 6 NY -> reversed in NY!
+    // 2026-06-07T02:00Z is June 6 NY; 2026-06-06T22:00Z is June 6 NY -> same civil day in NY!
+    const nyOnChange = vi.fn<(next: DateRange | undefined) => void>()
+    let nyHook: UseDateRangePickerResult | null = null
+    function NyProbe() {
+      nyHook = useDateRangePicker()
+      return null
+    }
+
+    renderToString(
+      <SysthemeDateRangePicker
+        timeZone="America/New_York"
+        onValueChange={nyOnChange}
+      >
+        <NyProbe />
+      </SysthemeDateRangePicker>,
+    )
+
+    nyHook!.actions.setValue({
+      from: new Date("2026-06-07T05:00:00.000Z"),
+      to: new Date("2026-06-07T03:00:00.000Z"),
+    })
+    expect(nyOnChange).not.toHaveBeenCalled()
+
+    nyHook!.actions.setValue({
+      from: new Date("2026-06-07T02:00:00.000Z"),
+      to: new Date("2026-06-06T22:00:00.000Z"),
+    })
+    expect(nyOnChange).toHaveBeenCalledTimes(1)
+
+    // Form serialization must emit empty values rather than start > end for reversed ranges
+    const reversedFormHtml = renderToString(
+      <SysthemeDateRangePicker
+        timeZone="UTC"
+        startName="startDate"
+        endName="endDate"
+        defaultValue={{ from: june7, to: june4 }}
+      >
+        <SysthemeDateRangePickerTrigger>Open</SysthemeDateRangePickerTrigger>
+      </SysthemeDateRangePicker>,
+    )
+    const fromProxy =
+      reversedFormHtml.match(
+        /<input[^>]*data-slot="date-range-picker-field-from"[^>]*>/,
+      )?.[0] ?? ""
+    const toProxy =
+      reversedFormHtml.match(
+        /<input[^>]*data-slot="date-range-picker-field-to"[^>]*>/,
+      )?.[0] ?? ""
+    expect(fromProxy).toContain('value=""')
+    expect(toProxy).toContain('value=""')
+    expect(reversedFormHtml).not.toContain('value="2026-06-07"')
+    expect(reversedFormHtml).not.toContain('value="2026-06-04"')
+  })
+
+  it("skips preset month navigation when onValueChange vetoes a date-range preset", () => {
+    const juneRange: DateRange = {
+      from: new Date("2026-06-01T00:00:00.000Z"),
+      to: new Date("2026-06-05T00:00:00.000Z"),
+    }
+    const augRange: DateRange = {
+      from: new Date("2026-08-01T00:00:00.000Z"),
+      to: new Date("2026-08-07T00:00:00.000Z"),
+    }
+    const onMonthChange = vi.fn<(month: Date) => void>()
+    const onValueChange = vi.fn<(next: DateRange | undefined) => boolean>(
+      () => false,
+    )
+    let capturedBase: DatePickerBaseContextValue<
+      DateRange | undefined,
+      "range"
+    > | null = null
+
+    function Probe() {
+      capturedBase = useDatePickerBase("range")
+      return null
+    }
+
+    renderToString(
+      <SysthemeDateRangePicker
+        timeZone="UTC"
+        defaultValue={juneRange}
+        defaultMonth={new Date("2026-06-01T00:00:00.000Z")}
+        onValueChange={onValueChange}
+        onMonthChange={onMonthChange}
+      >
+        <Probe />
+      </SysthemeDateRangePicker>,
+    )
+
+    capturedBase!.actions.applyPreset(augRange)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onMonthChange).not.toHaveBeenCalled()
   })
 })
