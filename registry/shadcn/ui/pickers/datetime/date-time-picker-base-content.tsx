@@ -30,25 +30,45 @@ import type {
   SelectionCommitMode,
   SelectionCommitSelectOptions,
 } from "@/components/ui/selection-commit"
-import type {
-  TimePickerFormatFn,
-  TimePickerScrollBodyAdapter,
-  TimePickerScrollBodyProps,
-  TimePickerSegmentFormatFn,
-  TimePickerSelectOptions,
-  TimePickerTriggerAdapter,
+import {
+  TimePickerActionsContext,
+  TimePickerCommittedContext,
+  TimePickerConfigContext,
+  TimePickerContainerContext,
+  TimePickerDisplayContext,
+  type TimePickerActionsContextValue,
+  type TimePickerCommittedContextValue,
+  type TimePickerConfigContextValue,
+  type TimePickerDisplayContextValue,
+  type TimePickerFormatFn,
+  type TimePickerResolveTypedWallTimeFn,
+  type TimePickerScrollBodyAdapter,
+  type TimePickerScrollBodyProps,
+  type TimePickerSegmentFormatFn,
+  type TimePickerSelectOptions,
+  type TimePickerTriggerAdapter,
 } from "@/components/ui/time-picker-base"
-import type { DstDisambiguation, WallDateParts } from "@systheme/time/dst"
-import type { EdgeDirection } from "@/lib/runtime-primitives"
-import type {
-  TimeGranularity,
-  TimeHourCycle,
-  TimeIntlHourCycle,
-  TimeParts,
-  TimePeriodPosition,
-  TimeValue,
+import {
+  getWallDateTimeParts,
+  isValidDate,
+  type DstDisambiguation,
+  type WallDateParts,
+} from "@systheme/time/dst"
+import { NOOP, type EdgeDirection } from "@/lib/runtime-primitives"
+import {
+  formatTimeValue,
+  type TimeGranularity,
+  type TimeHourCycle,
+  type TimeIntlHourCycle,
+  type TimeParts,
+  type TimePeriodPosition,
+  type TimeValue,
 } from "@systheme/time/format"
-import type { ColumnGoal, TimeDisabledPredicate } from "@systheme/time/grid"
+import type {
+  ColumnGoal,
+  TimeDisabledPredicate,
+  TimeGrid,
+} from "@systheme/time/grid"
 
 // ---------------------------------------------------------------------------
 // Split Contexts & `useDateTimePicker()`
@@ -79,6 +99,12 @@ export interface DateTimePickerBooleanStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => boolean
   readonly getServerSnapshot: () => boolean
+}
+
+export interface DateTimePickerOwnerIdStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => string | null
+  readonly getServerSnapshot: () => string | null
 }
 
 export interface DateTimePickerConfigContextValue {
@@ -125,7 +151,7 @@ export interface DateTimePickerConfigContextValue {
   readonly triggerAdapter: DateTimePickerTriggerAdapter | undefined
   readonly componentName: string
   readonly hasLiveRegion: boolean
-  readonly validityOwnershipStore: DateTimePickerBooleanStore
+  readonly validityOwnershipStore: DateTimePickerOwnerIdStore
   readonly hasTriggerStore: DateTimePickerBooleanStore
 }
 
@@ -155,7 +181,7 @@ export interface DateTimePickerActionsContextValue {
   ) => void
   readonly setValue: (next: Date | undefined) => void
   readonly setAmbiguousOccurrence: (occurrence: AmbiguousOccurrence) => void
-  readonly setMonth: (nextMonth: Date) => void
+  readonly setMonth: (nextMonth: Date, sourceTimeZone?: string) => void
   readonly now: () => void
   readonly clear: () => void
   readonly reset: () => void
@@ -179,9 +205,11 @@ export interface DateTimePickerActionsContextValue {
     element: HTMLElement | null,
   ) => () => void
   readonly registerVisibleTimeInput: (
+    id: string,
     element: HTMLInputElement | null,
     container: PickerContainerKind,
   ) => () => void
+  readonly syncValidityOwnership: () => void
   readonly setCalendarDisabled: (
     id: string,
     matcher: Matcher | Matcher[] | undefined,
@@ -319,7 +347,7 @@ export interface DateTimePickerHookActions {
   ) => void
   readonly setValue: (next: Date | undefined) => void
   readonly setAmbiguousOccurrence: (occurrence: AmbiguousOccurrence) => void
-  readonly setMonth: (nextMonth: Date) => void
+  readonly setMonth: (nextMonth: Date, sourceTimeZone?: string) => void
   readonly now: () => void
   readonly clear: () => void
   readonly reset: () => void
@@ -410,12 +438,19 @@ export function useDateTimePicker(): UseDateTimePickerResult {
     [actions],
   )
 
+  const publicSetMonth = useCallback(
+    (nextMonth: Date) => {
+      actions.setMonth(nextMonth)
+    },
+    [actions],
+  )
+
   const hookActions = useMemo<DateTimePickerHookActions>(
     () => ({
       select: publicSelect,
       setValue: actions.setValue,
       setAmbiguousOccurrence: actions.setAmbiguousOccurrence,
-      setMonth: actions.setMonth,
+      setMonth: publicSetMonth,
       now: actions.now,
       clear: actions.clear,
       reset: actions.reset,
@@ -424,7 +459,7 @@ export function useDateTimePicker(): UseDateTimePickerResult {
       cancel: actions.cancel,
       setOpen: actions.setOpen,
     }),
-    [actions, publicSelect],
+    [actions, publicSelect, publicSetMonth],
   )
 
   const meta = useMemo<DateTimePickerHookMeta>(
@@ -476,11 +511,17 @@ export type DateTimePickerStaticConfig = Omit<
 
 export interface DateTimePickerBaseInnerProps {
   readonly staticConfig: DateTimePickerStaticConfig
+  readonly rootDisabledDates: Matcher | Matcher[] | undefined
+  readonly setCalendarDisabled: (
+    id: string,
+    matcher: Matcher | Matcher[] | undefined,
+  ) => void
+  readonly unregisterCalendarDisabled: (id: string) => void
   readonly getNow: (() => Date) | undefined
   readonly onInvalidInput: ((rawText: string) => void) | undefined
   readonly month: Date
   readonly defaultMonth: Date | undefined
-  readonly setMonth: (nextMonth: Date) => void
+  readonly setMonth: (nextMonth: Date, sourceTimeZone?: string) => void
   readonly isControlled: boolean
   readonly defaultValueDraft: DateTimeDraft
   readonly onValueChange:
@@ -495,5 +536,286 @@ export interface DateTimePickerBaseInnerProps {
   readonly setIntentMemory: (next: IntentMemory | null) => void
   readonly bindFlushOnOpen: (fn: () => boolean) => void
   readonly bindResetColumnGoal: (fn: () => void) => void
+  readonly overlayDraftsRef: RefObject<Map<string, string>>
   readonly children: ReactNode | undefined
+}
+
+export interface DateTimePickerTimeBridgeProviderProps {
+  readonly dayGrid: TimeGrid
+  readonly firstEnabled: TimeParts | null
+  readonly isTimeNonexistent: ((parts: TimeParts) => boolean) | undefined
+  readonly isFormPartial: boolean
+  readonly form: string | undefined
+  readonly resolveTypedWallTime: TimePickerResolveTypedWallTimeFn
+  readonly syncProxyDomValue: (canonical: string) => void
+  readonly liveDisplayDraftRef: RefObject<DateTimeDraft>
+  readonly getOverlayDraftText: (key: string) => string | null
+  readonly setOverlayDraftText: (key: string, text: string | null) => void
+  readonly children: ReactNode
+}
+
+/**
+ * Bridges Spec 1's five `TimePicker*` contexts so all four Time Views
+ * (`TimeColumns`, `TimeColumn`, `TimeSlots`, `TimeSlot`, `TimeList`, `TimeInput`)
+ * operate directly over `DateTimePickerBase`'s per-day `TimeGrid` and wall-intent draft.
+ */
+export function DateTimePickerTimeBridgeProvider({
+  dayGrid,
+  firstEnabled,
+  isTimeNonexistent,
+  isFormPartial,
+  form,
+  resolveTypedWallTime,
+  syncProxyDomValue,
+  liveDisplayDraftRef,
+  getOverlayDraftText,
+  setOverlayDraftText,
+  children,
+}: DateTimePickerTimeBridgeProviderProps) {
+  const config = useDateTimePickerConfig()
+  const actions = useDateTimePickerActions()
+  const committed = useDateTimePickerCommitted()
+  const display = useDateTimePickerDisplay()
+
+  const {
+    id,
+    granularity,
+    hourCycle,
+    intlHourCycle,
+    periodPosition,
+    localeCode,
+    labels,
+    surface,
+    edge,
+    disabled,
+    readOnly,
+    required,
+    ariaInvalid,
+    closeOnSelect,
+    formatTime,
+    formatSegment,
+    onInvalidInput,
+    scrollBodyAdapter,
+    triggerAdapter,
+    componentName,
+    hasLiveRegion,
+    timeZone,
+  } = config
+
+  const committedDisplayTimeParts = useMemo<TimeParts | null>(() => {
+    if (isValidDate(committed.committedDraft.resolvedDate)) {
+      const parts = getWallDateTimeParts(
+        committed.committedDraft.resolvedDate,
+        timeZone,
+      )
+      if (parts !== undefined) {
+        return { hour: parts.hour, minute: parts.minute, second: parts.second }
+      }
+    }
+    return committed.committedDraft.wallTime
+  }, [
+    committed.committedDraft.resolvedDate,
+    committed.committedDraft.wallTime,
+    timeZone,
+  ])
+
+  const activeDisplayTimeParts = useMemo<TimeParts | null>(() => {
+    if (isValidDate(display.displayDraft.resolvedDate)) {
+      const parts = getWallDateTimeParts(
+        display.displayDraft.resolvedDate,
+        timeZone,
+      )
+      if (parts !== undefined) {
+        return { hour: parts.hour, minute: parts.minute, second: parts.second }
+      }
+    }
+    return display.displayDraft.wallTime
+  }, [
+    display.displayDraft.resolvedDate,
+    display.displayDraft.wallTime,
+    timeZone,
+  ])
+
+  const timeConfigValue = useMemo<TimePickerConfigContextValue>(
+    () => ({
+      id,
+      granularity,
+      hourCycle,
+      intlHourCycle,
+      periodPosition,
+      locale: localeCode,
+      localeCode,
+      labels,
+      grid: dayGrid,
+      firstEnabled,
+      surface,
+      edge,
+      disabled,
+      readOnly,
+      required,
+      ariaInvalid,
+      closeOnSelect,
+      format: formatTime,
+      formatSegment,
+      getNow: undefined,
+      onInvalidInput,
+      onResolveTypedWallTime: resolveTypedWallTime,
+      scrollBodyAdapter,
+      triggerAdapter,
+      componentName,
+      hasLiveRegion,
+      isTimeNonexistent,
+      dataSlotPrefix: "date-time-picker-time",
+      incomplete: display.isPartial,
+      inputValidityMessage: isFormPartial
+        ? labels.incompleteDateTimeError
+        : undefined,
+      form,
+      canOwnInputValidity: false,
+    }),
+    [
+      ariaInvalid,
+      closeOnSelect,
+      componentName,
+      dayGrid,
+      disabled,
+      display.isPartial,
+      edge,
+      firstEnabled,
+      form,
+      formatSegment,
+      formatTime,
+      granularity,
+      hasLiveRegion,
+      hourCycle,
+      id,
+      intlHourCycle,
+      isFormPartial,
+      isTimeNonexistent,
+      labels,
+      localeCode,
+      onInvalidInput,
+      periodPosition,
+      readOnly,
+      required,
+      resolveTypedWallTime,
+      scrollBodyAdapter,
+      surface,
+      triggerAdapter,
+    ],
+  )
+
+  const bridgedTimeSelect = useCallback(
+    (next: TimeValue, options?: TimePickerSelectOptions) => {
+      actions.selectTime(next, options)
+    },
+    [actions],
+  )
+
+  const bridgedTimeRegisterFocusTarget = useCallback(
+    (
+      role: "external-input" | "trigger" | "panel",
+      element: HTMLElement | null,
+    ) => {
+      if (role === "external-input") {
+        return NOOP
+      }
+      return actions.registerFocusTarget(role, element)
+    },
+    [actions],
+  )
+
+  const bridgedTimeOnConfirm = useCallback((): boolean => {
+    return !isValidDate(liveDisplayDraftRef.current.resolvedDate)
+  }, [liveDisplayDraftRef])
+
+  const timeActionsValue = useMemo<TimePickerActionsContextValue>(
+    () => ({
+      select: bridgedTimeSelect,
+      setValue: (next) => actions.selectTime(next, { close: false }),
+      commitExternalValue: (next) => actions.selectTime(next, { close: false }),
+      now: actions.now,
+      clear: actions.clear,
+      reset: actions.reset,
+      commit: actions.commit,
+      discard: actions.discard,
+      cancel: actions.cancel,
+      setOpen: actions.setOpen,
+      requestClose: actions.requestClose,
+      announceValue: NOOP,
+      announceText: actions.announceText,
+      getColumnGoal: actions.getColumnGoal,
+      setColumnGoal: actions.setColumnGoal,
+      resetColumnGoal: actions.resetColumnGoal,
+      registerPendingInput: actions.registerPendingInput,
+      flushPendingInputs: actions.flushPendingInputs,
+      discardPendingInputs: actions.discardPendingInputs,
+      registerFocusTarget: bridgedTimeRegisterFocusTarget,
+      syncProxyDomValue,
+      onConfirm: bridgedTimeOnConfirm,
+      getOverlayDraftText,
+      setOverlayDraftText,
+    }),
+    [
+      actions,
+      bridgedTimeOnConfirm,
+      bridgedTimeRegisterFocusTarget,
+      bridgedTimeSelect,
+      getOverlayDraftText,
+      setOverlayDraftText,
+      syncProxyDomValue,
+    ],
+  )
+
+  const timeCommittedValue = useMemo<TimePickerCommittedContextValue>(
+    () => ({
+      committedValue:
+        committedDisplayTimeParts !== null
+          ? formatTimeValue(committedDisplayTimeParts, granularity)
+          : null,
+      committedParts: committedDisplayTimeParts,
+      open: committed.open,
+    }),
+    [committed.open, committedDisplayTimeParts, granularity],
+  )
+
+  const timeDisplayValue = useMemo<TimePickerDisplayContextValue>(
+    () => ({
+      displayValue:
+        activeDisplayTimeParts !== null
+          ? formatTimeValue(activeDisplayTimeParts, granularity)
+          : null,
+      displayParts: activeDisplayTimeParts,
+      isDirty: display.isDirty,
+      isEmpty: display.isEmpty,
+      mode: display.mode,
+      canCommit: display.canCommit,
+      canClear: display.canClear,
+      canReset: display.canReset,
+    }),
+    [
+      activeDisplayTimeParts,
+      display.canClear,
+      display.canCommit,
+      display.canReset,
+      display.isDirty,
+      display.isEmpty,
+      display.mode,
+      granularity,
+    ],
+  )
+
+  return (
+    <TimePickerConfigContext value={timeConfigValue}>
+      <TimePickerActionsContext value={timeActionsValue}>
+        <TimePickerCommittedContext value={timeCommittedValue}>
+          <TimePickerDisplayContext value={timeDisplayValue}>
+            <TimePickerContainerContext value="external">
+              {children}
+            </TimePickerContainerContext>
+          </TimePickerDisplayContext>
+        </TimePickerCommittedContext>
+      </TimePickerActionsContext>
+    </TimePickerConfigContext>
+  )
 }

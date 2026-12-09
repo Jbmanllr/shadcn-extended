@@ -40,6 +40,7 @@ import {
   DateTimePickerTriggerBase,
   DateTimePickerValueBase,
   useDateTimePicker,
+  useDateTimePickerActions,
   useDateTimePickerConfig,
   useDateTimePickerDisplay,
   useDateTimePickerPartial,
@@ -644,6 +645,7 @@ export function SysthemeDateTimePickerTabs({
   ...props
 }: SysthemeDateTimePickerTabsProps) {
   const config = useDateTimePickerConfig()
+  const actions = useDateTimePickerActions()
   const lifted = use(SysthemeDateTimePickerLiftedTabsContext)
   const { setActiveTab, registerDaySelectAutoAdvance } = use(
     SysthemeDateTimePickerLiftedTabsActionsContext,
@@ -678,6 +680,10 @@ export function SysthemeDateTimePickerTabs({
   useIsomorphicLayoutEffect(() => {
     effectiveActiveTabRef.current = effectiveActiveTab
   }, [effectiveActiveTab])
+
+  useIsomorphicLayoutEffect(() => {
+    actions.syncValidityOwnership()
+  }, [actions, effectiveActiveTab, resolvedLayout])
 
   const handleTabChange = useCallback(
     (next: unknown) => {
