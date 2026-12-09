@@ -694,10 +694,14 @@ export function expectFocusRingUnclipped(
     current = current.parentElement
   }
 
-  expect(
-    clippingAncestors.length,
-    'Expected at least one scrollable or clipping ancestor with overflow !== "visible"',
-  ).toBeGreaterThan(0)
+  const escapedToViewport = waitingFor === "fixed-cb"
+
+  if (!escapedToViewport) {
+    expect(
+      clippingAncestors.length,
+      'Expected at least one scrollable or clipping ancestor with overflow !== "visible"',
+    ).toBeGreaterThan(0)
+  }
 
   const elRect = element.getBoundingClientRect()
   for (const { el: ancestor, clipsX, clipsY } of clippingAncestors) {
@@ -714,6 +718,16 @@ export function expectFocusRingUnclipped(
         minClearancePx,
       )
     }
+  }
+  if (escapedToViewport) {
+    expect(elRect.left).toBeGreaterThanOrEqual(minClearancePx)
+    expect(window.innerWidth - elRect.right).toBeGreaterThanOrEqual(
+      minClearancePx,
+    )
+    expect(elRect.top).toBeGreaterThanOrEqual(minClearancePx)
+    expect(window.innerHeight - elRect.bottom).toBeGreaterThanOrEqual(
+      minClearancePx,
+    )
   }
 }
 

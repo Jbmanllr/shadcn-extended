@@ -35,8 +35,8 @@
     "check:t1": "pnpm format:check && pnpm lint && pnpm deslop && pnpm typecheck && pnpm registry:validate && pnpm registry:check && pnpm test:unit",
     "check:t2": "pnpm check:t1 && pnpm test:browser && pnpm registry:build && pnpm verify:cli",
     "check:t3": "pnpm check:t2 && pnpm verify:cli:multi-style",
-    "docs:check:t1": "pnpm --filter @systheme/docs check:t1",
-    "docs:check:t2": "pnpm --filter @systheme/docs check:t2"
+    "docs:check:t1": "pnpm time:build && pnpm --filter @systheme/docs check:t1",
+    "docs:check:t2": "pnpm time:build && pnpm --filter @systheme/docs check:t2"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

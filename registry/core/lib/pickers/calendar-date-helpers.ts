@@ -48,12 +48,19 @@ const HOST_TZ_PROBE_OCT = new Date(Date.UTC(2026, 9, 28, 12, 0, 0))
 let cachedImplicitHostTimeZoneKey: CachedImplicitHostTimeZoneKey | undefined
 
 function readRuntimeHostTzEnv(): string | undefined {
+  const runtimeProcess = (
+    globalThis as {
+      readonly process?: {
+        readonly env?: Readonly<Record<string, string | undefined>>
+      }
+    }
+  ).process
   if (
-    typeof process !== "undefined" &&
-    typeof process.env === "object" &&
-    process.env !== null
+    runtimeProcess !== undefined &&
+    typeof runtimeProcess.env === "object" &&
+    runtimeProcess.env !== null
   ) {
-    return process.env.TZ
+    return runtimeProcess.env.TZ
   }
   return undefined
 }
