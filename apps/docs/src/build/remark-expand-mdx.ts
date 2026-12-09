@@ -261,6 +261,27 @@ function getOwnRecordValue<T>(
   return Object.hasOwn(record, key) ? record[key] : undefined
 }
 
+function resolvePreviewDemoSource(
+  sources: Readonly<Record<string, RegistryItemSource>>,
+  rawName: string,
+): {
+  readonly demoSlug: string
+  readonly item: RegistryItemSource | undefined
+} {
+  const demoSlug = rawName.endsWith("-demo") ? rawName : `${rawName}-demo`
+  const byDemoSlug = getOwnRecordValue(sources, demoSlug)
+  if (byDemoSlug?.type === "registry:component") {
+    return { demoSlug, item: byDemoSlug }
+  }
+  if (demoSlug !== rawName) {
+    const byRawName = getOwnRecordValue(sources, rawName)
+    if (byRawName?.type === "registry:component") {
+      return { demoSlug, item: byRawName }
+    }
+  }
+  return { demoSlug, item: undefined }
+}
+
 function getFileLabel(file: VFileLike): string {
   const candidate = (file as { readonly path?: unknown } | undefined)?.path
   return typeof candidate === "string" && candidate.length > 0
@@ -296,12 +317,10 @@ export function remarkExpandMdx(
                 `[remark-expand-mdx] <ComponentPreview> is missing a required "name" attribute in ${fileLabel}.`,
               )
             }
-            const demoSlug = rawName.endsWith("-demo")
-              ? rawName
-              : `${rawName}-demo`
-            const item =
-              getOwnRecordValue(sources, rawName) ??
-              getOwnRecordValue(sources, demoSlug)
+            const { demoSlug, item } = resolvePreviewDemoSource(
+              sources,
+              rawName,
+            )
             if (!item) {
               throw new Error(
                 `[remark-expand-mdx] Missing preview demo "${rawName}" (resolved "${demoSlug}") in ${fileLabel}.`,

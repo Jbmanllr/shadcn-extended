@@ -34,6 +34,8 @@ export const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
   "tw-animate-css",
 ])
 
+export const CORE_FORBIDDEN_STYLE_ALIASES = Object.freeze(["@/lib/utils"])
+
 export const CORE_ALWAYS_FORBIDDEN_PACKAGES = Object.freeze([
   ...CORE_STYLE_HELPER_PACKAGES,
   ...ICON_LIBRARY_PACKAGES,
@@ -261,6 +263,13 @@ function validateCoreSpecifier(spec, isTypeOnly, node, sourceFile, relPosix) {
   }
   if (STYLESHEET_IMPORT_RE.test(spec)) {
     return `[core-purity-c1] Forbidden stylesheet import "${spec}" in core module ${relPosix}:${line}.`
+  }
+  const normalizedSpec = stripSourceExtension(spec)
+  const forbiddenStyleAlias = CORE_FORBIDDEN_STYLE_ALIASES.find(
+    (alias) => normalizedSpec === alias || spec.startsWith(`${alias}/`),
+  )
+  if (forbiddenStyleAlias !== undefined) {
+    return `[core-purity-c1] Forbidden style-helper alias import "${spec}" in core module ${relPosix}:${line}.`
   }
   if (spec.startsWith("@/components/ui/") || spec.startsWith("@/components/")) {
     return `[core-purity-c1] Forbidden UI/component alias import "${spec}" in core module ${relPosix}:${line}.`
@@ -568,7 +577,7 @@ export function validateCrossTargetIsolation(
 ) {
   const errors = []
   const ownerLayerByItemName = new Map()
-  const ownerLayerByAlias = new Map()
+  const ownerLayersByAlias = new Map()
 
   for (const entry of manifestEntries) {
     const relPosix = toPosixPath(entry.relPath)
@@ -585,7 +594,12 @@ export function validateCrossTargetIsolation(
       const alias = registryPathToConsumerAlias(file.path)
       const fileLayer = getRegistryLayerRoot(file.path)
       if (alias && fileLayer !== null && fileLayer !== "base") {
-        ownerLayerByAlias.set(alias, fileLayer)
+        let owners = ownerLayersByAlias.get(alias)
+        if (owners === undefined) {
+          owners = new Set()
+          ownerLayersByAlias.set(alias, owners)
+        }
+        owners.add(fileLayer)
       }
     }
   }
@@ -674,14 +688,19 @@ export function validateCrossTargetIsolation(
           continue
         }
         const normalized = stripSourceExtension(spec)
-        const targetLayer = ownerLayerByAlias.get(normalized)
+        const owners = ownerLayersByAlias.get(normalized)
         if (
-          targetLayer !== undefined &&
-          targetLayer !== "core" &&
-          targetLayer !== manifestLayer
+          owners !== undefined &&
+          !owners.has("core") &&
+          !owners.has(manifestLayer)
         ) {
+          const siblingTargets = [...owners].sort()
+          const targetDesc =
+            siblingTargets.length === 1
+              ? `sibling target "${siblingTargets[0]}"`
+              : `sibling targets ${siblingTargets.map((target) => `"${target}"`).join(", ")}`
           errors.push(
-            `[core-purity-c3] Cross-target isolation violation: "${manifestLayer}" module "${filePosix}" must not import "${spec}" owned by sibling target "${targetLayer}".`,
+            `[core-purity-c3] Cross-target isolation violation: "${manifestLayer}" module "${filePosix}" must not import "${spec}" owned by ${targetDesc}.`,
           )
         }
       }

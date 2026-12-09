@@ -8,6 +8,7 @@ import {
   validateCoreTargetAgnosticPurity,
   validateCrossTargetIsolation,
 } from "../../../scripts/lib/core-purity-invariants.mjs"
+import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
 import {
   REGISTRY_CORE_DIR,
   registryPathToConsumerAlias,
@@ -46,10 +47,15 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
 
     const badImports = [
       'import { cn } from "cn"',
+      'import { cn as hostCn } from "@/lib/utils"',
+      'import { cn as nestedHostCn } from "@/lib/utils/cn"',
       'import clsx from "clsx"',
       'import { twMerge } from "tailwind-merge"',
       'import { cva } from "class-variance-authority"',
       'import { Star } from "lucide-react"',
+      'import { SearchIcon } from "@hugeicons/core-free-icons"',
+      'import { RiSearchLine } from "@remixicon/react"',
+      'import { BeakerIcon } from "@heroicons/react/24/outline"',
       'import "./styles.css"',
       'import { Button } from "@/components/ui/button"',
       'import { Dialog } from "@base-ui/react/dialog"',
@@ -58,13 +64,13 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       'import { x } from "@shadcn-extended/time"',
       'import type { Menu } from "@base-ui/react"',
       'const lazy = () => import("@base-ui/react/drawer")',
-      "export { cn, clsx, twMerge, cva, Star, Button, Dialog, format, x, lazy }",
+      "export { cn, hostCn, nestedHostCn, clsx, twMerge, cva, Star, SearchIcon, RiSearchLine, BeakerIcon, Button, Dialog, format, x, lazy }",
     ].join("\n")
     const importErrors = validateCoreTargetAgnosticPurity(
       badImports,
       "registry/core/hooks/bad-hook.ts",
     )
-    expect(importErrors).toHaveLength(13)
+    expect(importErrors).toHaveLength(18)
     expect(importErrors.every((e) => e.includes("[core-purity-c1]"))).toBe(true)
 
     const cleanCore = [
@@ -72,9 +78,11 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
       'import { startOfMonth } from "date-fns/startOfMonth"',
       'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
+      'import { mergeRefs } from "@/lib/react-utils"',
+      'import { helper } from "@/lib/utils-extra"',
       'import { useEffect } from "react"',
       "export type D = DialogPrimitive.Root.Props",
-      "export { startOfMonth, resolveWallDateTime, useEffect }",
+      "export { startOfMonth, resolveWallDateTime, mergeRefs, helper, useEffect }",
     ].join("\n")
     expect(
       validateCoreTargetAgnosticPurity(
@@ -90,6 +98,41 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
       ),
     ).toEqual([])
+
+    // Capability isolation also rejects the 3 canonical icon libraries on icon-free items
+    const iconIsolationErrors = validateCapabilityIsolation([
+      {
+        name: "responsive-overlay",
+        type: "registry:ui",
+        dependencies: [
+          "@hugeicons/core-free-icons",
+          "@remixicon/react",
+          "@heroicons/react",
+        ],
+        registryDependencies: [],
+        files: [
+          {
+            path: "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+            content: [
+              'import { SearchIcon } from "@hugeicons/core-free-icons"',
+              'import { RiSearchLine } from "@remixicon/react"',
+              'import { BeakerIcon } from "@heroicons/react/24/outline"',
+              "export { SearchIcon, RiSearchLine, BeakerIcon }",
+            ].join("\n"),
+          },
+        ],
+      },
+    ])
+    for (const pkg of [
+      "@hugeicons/core-free-icons",
+      "@remixicon/react",
+      "@heroicons/react",
+    ]) {
+      expect(
+        iconIsolationErrors.some((e) => e.includes(pkg)),
+        `Expected capability isolation error for "${pkg}"`,
+      ).toBe(true)
+    }
   })
 
   it(
@@ -102,8 +145,11 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         [
           'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
           'import { startOfMonth } from "date-fns/startOfMonth"',
+          'import { mergeRefs } from "@/lib/react-utils"',
+          'import { helper } from "@/lib/utils-extra"',
           "export type DialogProps = DialogPrimitive.Root.Props",
           "export const month = startOfMonth(new Date())",
+          "export { mergeRefs, helper }",
           "",
         ].join("\n"),
         { filePath: path.join(ROOT_DIR, "registry/core/lib/clean-sample.ts") },
@@ -119,10 +165,16 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
           'import { Dialog } from "@base-ui/react/dialog"',
           'import type { Popover } from "@base-ui/react"',
           'import { cn } from "cn"',
+          'import { cn as hostCn } from "@/lib/utils"',
+          'import { cn as nestedHostCn } from "@/lib/utils/cn"',
           'import { Star } from "lucide-react"',
+          'import { SearchIcon } from "@hugeicons/core-free-icons"',
+          'import { RiSearchLine } from "@remixicon/react"',
+          'import { BeakerIcon } from "@heroicons/react"',
+          'import { CheckIcon } from "@heroicons/react/24/outline"',
           'import { Button } from "@/components/ui/button"',
           'import "./styles.css"',
-          "export { Dialog, cn, Star, Button }",
+          "export { Dialog, cn, hostCn, nestedHostCn, Star, SearchIcon, RiSearchLine, BeakerIcon, CheckIcon, Button }",
           "export type P = typeof Popover",
           "",
         ].join("\n"),
@@ -131,7 +183,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       const restrictedHits = (badLib?.messages ?? []).filter(
         (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
       )
-      expect(restrictedHits).toHaveLength(6)
+      expect(restrictedHits).toHaveLength(12)
+      expect(
+        restrictedHits.every((m) => m.message.includes("[core-purity-c1]")),
+      ).toBe(true)
 
       const [badProvider] = await eslint.lintText(
         [
@@ -454,6 +509,91 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     expect(isolationErrors.every((e) => e.includes("[core-purity-c3]"))).toBe(
       true,
     )
+
+    // Shared consumer alias across sibling Style Targets: intra-target imports pass,
+    // while a third target importing the shared alias fails deterministically.
+    const sharedAliasEntries = [
+      {
+        relPath: "registry/shadcn/ui/foundation/shared-overlay.manifest.json",
+        item: {
+          name: "shadcn-shared-overlay",
+          type: "registry:ui",
+          files: [
+            {
+              path: "registry/shadcn/ui/foundation/shared-overlay.tsx",
+              content: "export const SharedOverlay = () => null\n",
+            },
+          ],
+        },
+      },
+      {
+        relPath: "registry/tailwind/ui/foundation/shared-overlay.manifest.json",
+        item: {
+          name: "tw-shared-overlay",
+          type: "registry:ui",
+          files: [
+            {
+              path: "registry/tailwind/ui/foundation/shared-overlay.tsx",
+              content: "export const SharedOverlay = () => null\n",
+            },
+          ],
+        },
+      },
+      {
+        relPath: "registry/shadcn/ui/overlays/shadcn-dialog.manifest.json",
+        item: {
+          name: "shadcn-dialog",
+          type: "registry:ui",
+          files: [
+            {
+              path: "registry/shadcn/ui/overlays/shadcn-dialog.tsx",
+              content:
+                'import { SharedOverlay } from "@/components/ui/shared-overlay"\nexport { SharedOverlay }\n',
+            },
+          ],
+        },
+      },
+      {
+        relPath: "registry/tailwind/ui/overlays/tw-dialog.manifest.json",
+        item: {
+          name: "tw-dialog",
+          type: "registry:ui",
+          files: [
+            {
+              path: "registry/tailwind/ui/overlays/tw-dialog.tsx",
+              content:
+                'import { SharedOverlay } from "@/components/ui/shared-overlay"\nexport { SharedOverlay }\n',
+            },
+          ],
+        },
+      },
+    ]
+    expect(validateCrossTargetIsolation(sharedAliasEntries)).toEqual([])
+
+    const thirdTargetCrossErrors = validateCrossTargetIsolation([
+      ...[...sharedAliasEntries].reverse(),
+      {
+        relPath: "registry/css/ui/overlays/css-dialog.manifest.json",
+        item: {
+          name: "css-dialog",
+          type: "registry:ui",
+          files: [
+            {
+              path: "registry/css/ui/overlays/css-dialog.tsx",
+              content:
+                'import { SharedOverlay } from "@/components/ui/shared-overlay"\nexport { SharedOverlay }\n',
+            },
+          ],
+        },
+      },
+    ])
+    expect(thirdTargetCrossErrors).toHaveLength(1)
+    expect(thirdTargetCrossErrors[0]).toContain("[core-purity-c3]")
+    expect(thirdTargetCrossErrors[0]).toContain('"css"')
+    expect(thirdTargetCrossErrors[0]).toContain(
+      '"@/components/ui/shared-overlay"',
+    )
+    expect(thirdTargetCrossErrors[0]).toContain('"shadcn", "tailwind"')
   })
 
   it("maps core provider consumer aliases, requires @ui target in manifest coverage, and enforces core/providers layer rules", () => {

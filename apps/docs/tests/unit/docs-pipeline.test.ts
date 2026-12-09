@@ -734,6 +734,67 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-preview-demo/)
 
+    // Non-demo registry items (hooks, internal UI, libs) must fail fast instead of falling back to non-demo source
+    for (const nonDemoName of [
+      "use-responsive-surface",
+      "responsive-overlay",
+      "responsive-engine",
+    ]) {
+      await expect(
+        plugin(
+          makeFakeMdxTree([
+            {
+              type: "mdxJsxFlowElement",
+              name: "ComponentPreview",
+              attributes: [
+                {
+                  type: "mdxJsxAttribute",
+                  name: "name",
+                  value: nonDemoName,
+                },
+              ],
+              children: [],
+            },
+          ]),
+          { path: `docs/components/${nonDemoName}.mdx` },
+        ),
+      ).rejects.toThrow(new RegExp(nonDemoName))
+    }
+
+    // Short component slug resolves its "-demo" registry:component source, not the component UI source
+    const shortSlugTree = makeFakeMdxTree([
+      {
+        type: "mdxJsxFlowElement",
+        name: "ComponentPreview",
+        attributes: [
+          {
+            type: "mdxJsxAttribute",
+            name: "name",
+            value: "responsive-dialog",
+          },
+        ],
+        children: [],
+      },
+    ])
+    await plugin(shortSlugTree, {
+      path: "docs/components/responsive-dialog.mdx",
+    })
+    const shortSlugPreviewNode = (
+      shortSlugTree.children as Array<Record<string, unknown>>
+    )[1] as {
+      attributes: Array<{ name: string; value?: string }>
+    }
+    const injectedCode = shortSlugPreviewNode.attributes.find(
+      (attr) => attr.name === "code",
+    )?.value
+    const expectedDemoCode =
+      REGISTRY_SOURCES["responsive-dialog-demo"]?.files[0]?.content
+    const componentUiCode =
+      REGISTRY_SOURCES["responsive-dialog"]?.files[0]?.content
+    expect(expectedDemoCode).toBeTruthy()
+    expect(injectedCode).toBe(expectedDemoCode)
+    expect(injectedCode).not.toBe(componentUiCode)
+
     // Preview demo with zero files also fails fast
     const emptyFilesPlugin = remarkExpandMdx({
       sources: {

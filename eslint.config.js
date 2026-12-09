@@ -8,6 +8,7 @@ import tseslint from "typescript-eslint"
 import {
   CORE_ALWAYS_FORBIDDEN_PACKAGES,
   CORE_FORBIDDEN_ROOT_BARRELS,
+  CORE_FORBIDDEN_STYLE_ALIASES,
 } from "./scripts/lib/core-purity-invariants.mjs"
 
 const CORE_RESTRICTED_PATHS = [
@@ -21,18 +22,20 @@ const CORE_RESTRICTED_PATHS = [
       message: `[core-purity-c1] Style/UI/icon package '${name}' is forbidden in style-agnostic registry/core/.`,
     }),
   ),
+  ...CORE_FORBIDDEN_STYLE_ALIASES.map((name) => ({
+    name,
+    message: `[core-purity-c1] Host style-helper alias '${name}' is forbidden in style-agnostic registry/core/.`,
+  })),
 ]
 
 const CORE_RESTRICTED_SUBPATH_GROUPS = [
   ...CORE_ALWAYS_FORBIDDEN_PACKAGES.map((pkg) =>
     pkg.endsWith("/") ? `${pkg}*` : `${pkg}/*`,
   ),
-  "@hugeicons/core-free-icons",
-  "@hugeicons/core-free-icons/*",
-  "@remixicon/react",
-  "@remixicon/react/*",
-  "@heroicons/react",
-  "@heroicons/react/*",
+  ...CORE_FORBIDDEN_STYLE_ALIASES.flatMap((alias) => [
+    `${alias}/*`,
+    `${alias}/**`,
+  ]),
 ]
 
 export default defineConfig(

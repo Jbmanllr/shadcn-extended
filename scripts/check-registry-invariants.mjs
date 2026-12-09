@@ -712,7 +712,7 @@ export function validateManifestFilesCoverage(
     if (baseName.endsWith(".manifest.json")) {
       if (!discoveredManifestSet.has(absPath)) {
         errors.push(
-          `Undiscovered manifest outside CATEGORY_ORDER directories: ${relPath}`,
+          `Undiscovered manifest outside MANIFEST_CATEGORY_DIRS directories: ${relPath}`,
         )
       }
       continue
