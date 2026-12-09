@@ -544,7 +544,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }).filter((e) => e.includes("must not render raw @base-ui/react/dialog")),
     ).toHaveLength(2)
 
-    // Negative control 7: root src/index.css missing non-modal :has(~) rules
+    // Negative control 7: root src/index.css missing non-modal :has(~) rules or undefined
     expect(
       validateSplitSurfaceCssGovernance({
         drawerManifest,
@@ -555,6 +555,17 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         dialogSource,
         indexCssSource: "/* empty */",
       }).some((e) => e.includes("must mirror both non-modal Sheet and Dialog")),
+    ).toBe(true)
+    expect(
+      validateSplitSurfaceCssGovernance({
+        drawerManifest,
+        sheetManifest,
+        dialogManifest,
+        alertDrawerManifest,
+        sheetSource,
+        dialogSource,
+        indexCssSource: undefined,
+      }).some((e) => e.includes("Missing required stylesheet")),
     ).toBe(true)
   })
 

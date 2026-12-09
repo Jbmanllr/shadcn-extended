@@ -52,6 +52,7 @@ import {
   type BarRailMode,
   type BarToggleableScrollBehavior,
 } from "@/components/ui/navbar"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeNavigationMenu,
   SysthemeNavigationMenuContent,
@@ -604,6 +605,7 @@ function DemoResponsiveMenuContent({
     <SysthemeNavigationMenu
       aria-label="Product sections"
       responsive={THREE_WAY_MENU}
+      sheetSurface={sheetSurface}
     >
       <SysthemeNavigationMenuMobileTrigger
         render={<Button variant="outline" size="sm" />}

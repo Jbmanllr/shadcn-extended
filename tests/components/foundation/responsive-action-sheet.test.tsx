@@ -39,9 +39,10 @@ import {
   ResponsiveMenuProvider,
 } from "../../setup/action-sheet-test-wrappers"
 import {
-  ResponsiveDrawerContentShell,
-  ResponsiveOverlayBody,
-} from "@/components/ui/responsive-overlay"
+  DrawerSurfaceBody,
+  DrawerSurfaceContent,
+} from "@/components/ui/drawer-surface"
+import { SheetSurfaceBody } from "@/components/ui/sheet-surface"
 import {
   Sheet,
   SheetContent,
@@ -102,7 +103,7 @@ function DrawerActionSheetHarness({
         open={open}
         closeAll={() => handleOpenChange(false)}
       >
-        <ResponsiveDrawerContentShell
+        <DrawerSurfaceContent
           edge={edge}
           open={open}
           componentName="TestDrawerMenu"
@@ -110,12 +111,12 @@ function DrawerActionSheetHarness({
           <DrawerHeader>
             <DrawerTitle>Actions</DrawerTitle>
           </DrawerHeader>
-          <ResponsiveOverlayBody>
+          <DrawerSurfaceBody>
             <ActionSheetList aria-label="Actions" className="p-2">
               {children}
             </ActionSheetList>
-          </ResponsiveOverlayBody>
-        </ResponsiveDrawerContentShell>
+          </DrawerSurfaceBody>
+        </DrawerSurfaceContent>
       </ResponsiveMenuProvider>
     </Drawer>
   )
@@ -178,11 +179,11 @@ function SheetActionSheetHarness({
             controlledSectionId={controlledSectionId}
             onRootSectionChange={onRootSectionChange}
           >
-            <ResponsiveOverlayBody>
+            <SheetSurfaceBody>
               <ActionSheetList aria-label="Sheet actions" className="p-2">
                 {children}
               </ActionSheetList>
-            </ResponsiveOverlayBody>
+            </SheetSurfaceBody>
           </DrilldownProvider>
         </SheetContent>
       </Sheet>

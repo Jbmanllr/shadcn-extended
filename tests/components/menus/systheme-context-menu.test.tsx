@@ -30,7 +30,7 @@ import {
   type SysthemeContextMenuActions,
   type SysthemeContextMenuProps,
 } from "@/components/ui/systheme-context-menu"
-import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
+import { useSysthemeContextMenuInternalState } from "@/components/ui/systheme-context-menu-core"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runPortalAxe } from "../../setup/axe"
 import {
@@ -40,6 +40,7 @@ import {
   resetEmulation,
   withHydratedRoot,
 } from "../../setup/browser-helpers"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 
 async function rightClickElement(element: Element): Promise<void> {
   const rect = element.getBoundingClientRect()
@@ -148,6 +149,7 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
     const defaultCoarseView = await render(
       <SysthemeContextMenu
         responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
+        sheetSurface={actionSheetSheetSurface}
       >
         <SysthemeContextMenuTrigger>
           <div>
@@ -181,6 +183,7 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
       <SysthemeContextMenu
         responsive={{ base: "drawer", lg: "context-menu" }}
         coarseSurface="sheet-left"
+        sheetSurface={actionSheetSheetSurface}
       >
         <SysthemeContextMenuTrigger>
           <div>
@@ -220,6 +223,7 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
       <SysthemeContextMenu
         responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
         coarseSurface="context-menu"
+        sheetSurface={actionSheetSheetSurface}
       >
         <SysthemeContextMenuTrigger>
           <div>
@@ -258,6 +262,7 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
       <SysthemeContextMenu
         responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
         coarseSurface="context-menu"
+        sheetSurface={actionSheetSheetSurface}
       >
         <SysthemeContextMenuTrigger>
           <div className="p-8">
@@ -550,6 +555,7 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
               open={open}
               onOpenChange={(next) => setOpen(next)}
               coarseSurface={coarseSurface}
+              sheetSurface={actionSheetSheetSurface}
             >
               <SysthemeContextMenuTrigger>
                 <div className="flex items-center gap-4 p-4">
@@ -736,6 +742,7 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
             lg: "context-menu",
           }}
           modal="trap-focus"
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeContextMenuTrigger>
             <div className="flex items-center justify-between p-4">
@@ -999,6 +1006,7 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
       <SysthemeContextMenu
         actionsRef={actionsRef}
         responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
+        sheetSurface={actionSheetSheetSurface}
       >
         <SysthemeContextMenuTrigger>
           <div className="p-6">Resize target</div>
@@ -1216,12 +1224,12 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
     // 1. Lazy idle fallback mounting + rapid reopen before close animation completes
     const fallbackMountCount = { current: 0 }
     function FallbackMountProbe() {
-      const { state } = useResponsiveOverlay()
+      const state = useSysthemeContextMenuInternalState()
       useEffect(() => {
-        if (state.surface !== "context-menu") {
+        if (state.surface !== "context-menu" || state.fallbackOpen) {
           fallbackMountCount.current += 1
         }
-      }, [state.surface])
+      }, [state.fallbackOpen, state.surface])
       return null
     }
 
@@ -1478,9 +1486,11 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
     // 1. Native context-menu: WebkitTouchCallout="default", state.modal === true even with modal={false},
     // touch pointerType contextmenu blocked, reduced-motion + any-pointer-coarse:min-h-11 present
     function ModalProbe() {
-      const { state } = useResponsiveOverlay()
+      const state = useSysthemeContextMenuInternalState()
+      const resolvedModal =
+        state.surface === "context-menu" ? true : state.fallbackModal
       return (
-        <output data-testid="ctx-modal-probe">{String(state.modal)}</output>
+        <output data-testid="ctx-modal-probe">{String(resolvedModal)}</output>
       )
     }
 
@@ -1488,6 +1498,7 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
       <SysthemeContextMenu
         responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
         modal={false}
+        sheetSurface={actionSheetSheetSurface}
       >
         <ModalProbe />
         <SysthemeContextMenuTrigger
@@ -1591,7 +1602,11 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
       readonly disabled: boolean
     }) {
       return (
-        <SysthemeContextMenu responsive={{ base: "sheet" }} disabled={disabled}>
+        <SysthemeContextMenu
+          responsive={{ base: "sheet" }}
+          disabled={disabled}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeContextMenuTrigger>
             <SysthemeContextMenuMobileTrigger />
           </SysthemeContextMenuTrigger>
@@ -1626,7 +1641,11 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
     const onSubChange = vi.fn()
     function ControlledSheetCtx({ open }: { readonly open: boolean }) {
       return (
-        <SysthemeContextMenu responsive={{ base: "sheet" }} open={open}>
+        <SysthemeContextMenu
+          responsive={{ base: "sheet" }}
+          open={open}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeContextMenuTrigger>
             <SysthemeContextMenuMobileTrigger />
           </SysthemeContextMenuTrigger>

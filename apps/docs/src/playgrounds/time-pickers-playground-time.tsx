@@ -13,6 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeTimePicker,
   SysthemeTimePickerApply,
@@ -811,6 +812,7 @@ export function TimeWorkbenchSection({
                       ? wrapFieldRoot(
                           <SysthemeTimePicker
                             responsive={RESPONSIVE_MAP}
+                            sheetSurface={sheetSurface}
                             value={singleTime}
                             onValueChange={setSingleTime}
                             resetValue="09:30"
@@ -978,6 +980,7 @@ export function TimeWorkbenchSection({
                       ? wrapFieldRoot(
                           <SysthemeTimeRangePicker
                             responsive={RESPONSIVE_MAP}
+                            sheetSurface={sheetSurface}
                             value={rangeTime}
                             onValueChange={setRangeTime}
                             resetValue={DEFAULT_RANGE_RESET}

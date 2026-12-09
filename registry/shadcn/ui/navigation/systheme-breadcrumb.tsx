@@ -164,12 +164,7 @@ export function SysthemeBreadcrumb<TBreakpoint extends string = Breakpoint>(
       : {
           responsive: props.responsive,
         }
-  const {
-    responsive,
-    sheetSurface,
-    children,
-    ...breadcrumbProps
-  } = props
+  const { responsive, sheetSurface, children, ...breadcrumbProps } = props
 
   const [contextValue, setContextValue] =
     useState<SysthemeBreadcrumbContextValue>(() =>

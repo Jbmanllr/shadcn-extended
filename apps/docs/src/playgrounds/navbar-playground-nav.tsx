@@ -21,6 +21,7 @@ import {
   NavbarSeparator,
   type NavIndicatorActivePolicy,
 } from "@/components/ui/navbar"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeNavigationMenu,
   SysthemeNavigationMenuList,
@@ -187,6 +188,7 @@ export function PlaygroundResponsiveNavMenu({
     <SysthemeNavigationMenu
       aria-label={ariaLabel}
       responsive={NAV_MENU_RESPONSIVE}
+      sheetSurface={sheetSurface}
     >
       <SysthemeNavigationMenuMobileTrigger
         render={<Button type="button" variant="outline" size="sm" />}

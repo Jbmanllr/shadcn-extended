@@ -37,6 +37,7 @@ import {
   type FacetedFilterLoadMoreMode,
   type FacetedFilterSelectionLimitEvent,
 } from "@/components/ui/faceted-filter"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterApply,
@@ -672,6 +673,7 @@ function VirtualizationShowcase() {
           onValueChange={setResponsiveSelected}
           virtualized
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
         >
           <SysthemeFacetedFilterTrigger maxBadges={2} />
           <SysthemeFacetedFilterContent className="lg:w-72">
@@ -817,6 +819,7 @@ function SelectionBoundsShowcase() {
             commitMode="staged"
             onSelectionLimit={handleLimit}
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={sheetSurface}
           >
             <SysthemeFacetedFilterTrigger maxBadges={2} />
             <SysthemeFacetedFilterContent className="lg:w-72">

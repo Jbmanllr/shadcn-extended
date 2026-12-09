@@ -523,7 +523,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "Guides",
       "Packages",
       "Families",
-      "Overlays 6",
+      "Overlays 8",
       "Menus 3",
       "Navigation 6",
       "Layout 2",
@@ -698,7 +698,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(110)
+    expect(CATALOG_ITEMS).toHaveLength(119)
     expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(34)
 
     const plugin = remarkExpandMdx({
@@ -736,7 +736,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     // Non-demo registry items (hooks, internal UI, libs) must fail fast instead of falling back to non-demo source
     for (const nonDemoName of [
       "use-responsive-surface",
-      "responsive-overlay",
+      "drawer-surface",
       "responsive-engine",
     ]) {
       await expect(

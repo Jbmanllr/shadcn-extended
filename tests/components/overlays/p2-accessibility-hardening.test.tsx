@@ -3,6 +3,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeActionBar,
   SysthemeActionBarAction,
@@ -182,6 +183,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
               defaultOpen
               modal={modal}
               responsive={{ base: "sheet-bottom" }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeActionBarContent showCloseButton>
                 {titled ? (

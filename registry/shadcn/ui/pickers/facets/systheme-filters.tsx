@@ -91,13 +91,9 @@ const FILTERS_TRIGGER_BUTTON_CACHE = new Map<string, ReactElement>([
   ["outline:lg", DEFAULT_FILTERS_TRIGGER_BUTTON],
 ])
 
-function resolveEmptyStateStyle<
-  TState extends object = Record<string, never>,
->(
+function resolveEmptyStateStyle<TState extends object = Record<string, never>>(
   style:
-    | CSSProperties
-    | ((state: TState) => CSSProperties | undefined)
-    | undefined,
+    CSSProperties | ((state: TState) => CSSProperties | undefined) | undefined,
 ): CSSProperties | undefined {
   return typeof style === "function" ? style({} as TState) : style
 }

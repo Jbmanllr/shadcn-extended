@@ -87,6 +87,7 @@ import {
   supportsCdp,
   waitForSettledOpacity,
 } from "../../setup/browser-helpers"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 
 const FACET_ITEMS = createFacetItems([
   { value: "open", label: "Open" },
@@ -224,6 +225,7 @@ describe("Overlay chrome harmonization (#200)", () => {
         title="Status"
         items={FACET_ITEMS}
         responsive={{ base: "drawer", sm: "sheet" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterTrigger />
         <SysthemeFacetedFilterContent>
@@ -253,6 +255,7 @@ describe("Overlay chrome harmonization (#200)", () => {
       <SysthemeCommandDialog
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeCommandDialogContent>
           <SysthemeCommandInput placeholder="Search..." />
@@ -818,6 +821,7 @@ describe("Overlay chrome harmonization (#200)", () => {
       <SysthemeInspector
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "panel" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeInspectorContent
           showCloseButton={{ panel: true, drawer: true, sheet: true }}
@@ -1113,6 +1117,7 @@ describe("Overlay chrome harmonization (#200)", () => {
           defaultOpen
           defaultValue={{ status: [] }}
           responsive={{ base: surface, lg: "bar" }}
+          sheetSurface={sheetFiltersSurface}
         >
           <SysthemeFiltersContent
             showCloseButton={surface === "drawer" ? { drawer: true } : true}

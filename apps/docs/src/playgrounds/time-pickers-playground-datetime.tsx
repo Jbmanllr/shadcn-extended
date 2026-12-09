@@ -38,6 +38,7 @@ import {
   DateTimePickerValue,
   type DateTimeFormValueFormat,
 } from "@/components/ui/date-time-picker"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDateTimePicker,
   SysthemeDateTimePickerApply,
@@ -805,6 +806,7 @@ export function DateTimeWorkbenchSection({
                       <SysthemeDateTimePicker
                         key={`${timeZone}-${layout}`}
                         responsive={RESPONSIVE_MAP}
+                        sheetSurface={sheetSurface}
                         value={value}
                         onValueChange={setValue}
                         name={isFieldModeActive ? undefined : "scheduledAt"}

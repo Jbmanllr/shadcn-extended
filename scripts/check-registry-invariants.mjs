@@ -15,11 +15,11 @@ import {
 } from "./lib/core-purity-invariants.mjs"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
+  SINGLE_INSET_SHELL_OWNERS,
   isOverlayShellTagName,
   validateBarAndIndicatorCssInvariants,
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
@@ -76,7 +76,6 @@ export {
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -1498,36 +1497,12 @@ export function runRegistryInvariants() {
     }
   }
 
-  const responsiveOverlayManifest = loadedManifestByRelPath.get(
-    "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
-  )
-  const responsiveOverlaySource = registrySourceByRelPath.get(
-    "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-  )
-  const systhemeDialogSource = registrySourceByRelPath.get(
-    "registry/shadcn/ui/overlays/systheme-dialog.tsx",
-  )
-  if (
-    responsiveOverlayManifest !== undefined &&
-    responsiveOverlaySource !== undefined &&
-    systhemeDialogSource !== undefined
-  ) {
-    errors.push(
-      ...validateNonModalHasCssSync(
-        responsiveOverlayManifest,
-        responsiveOverlaySource,
-        systhemeDialogSource,
-        indexCssSource,
-        {
-          parsedOverlaySource: parsedSourceByRelPath.get(
-            "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          ),
-          parsedDialogSource: parsedSourceByRelPath.get(
-            "registry/shadcn/ui/overlays/systheme-dialog.tsx",
-          ),
-        },
-      ),
-    )
+  for (const ownerRelPath of SINGLE_INSET_SHELL_OWNERS.keys()) {
+    if (!registrySourceByRelPath.has(ownerRelPath)) {
+      errors.push(
+        `[single-inset-padding-owner] Missing required split single-inset owner module ${ownerRelPath}.`,
+      )
+    }
   }
 
   errors.push(
@@ -1579,6 +1554,10 @@ export function runRegistryInvariants() {
   if (typeof indexCssSource === "string") {
     errors.push(
       ...validateManifestCssMirrorSync(loadedManifestEntries, indexCssSource),
+    )
+  } else {
+    errors.push(
+      `[non-modal-has-css-sync] Missing required stylesheet src/index.css for manifest CSS mirror sync.`,
     )
   }
 

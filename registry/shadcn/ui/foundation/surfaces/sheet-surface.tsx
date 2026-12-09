@@ -324,7 +324,18 @@ export function SheetSurfaceHeader({
   const defaultEdge = useResponsiveDefaultEdge()
   const resolvedEdge = resolveSurfaceEdge("sheet", edge, defaultEdge)
   const shellHasClose = use(SheetSurfaceShowCloseContext)
-  const hasClose = clearCloseButton ?? shellHasClose
+  const hasExplicitDataAttr = Object.hasOwn(props, "data-has-close")
+  const explicitDataHasClose = (
+    props as { readonly "data-has-close"?: unknown }
+  )["data-has-close"]
+  const hasClose =
+    clearCloseButton !== undefined
+      ? clearCloseButton
+      : hasExplicitDataAttr
+        ? explicitDataHasClose !== undefined &&
+          explicitDataHasClose !== false &&
+          explicitDataHasClose !== "false"
+        : shellHasClose
 
   return (
     <SheetHeader

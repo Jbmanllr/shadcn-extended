@@ -19,6 +19,7 @@ import {
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
 import { Input } from "@/components/ui/input"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDialog,
   SysthemeDialogBody,
@@ -357,6 +358,7 @@ export function LandingHeroDemo() {
                 open={dialogOpen}
                 onOpenChange={handleDialogOpenChange}
                 responsive={THREE_WAY_RESPONSIVE}
+                sheetSurface={sheetSurface}
                 drawerProps={HERO_DRAWER_PROPS}
               >
                 <SysthemeDialogTrigger

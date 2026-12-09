@@ -1112,8 +1112,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 110-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 110-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 119-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1128,8 +1128,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 110
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(110)
-    expect(checkedIn.items).toHaveLength(110)
+    expect(assembled.items).toHaveLength(119)
+    expect(checkedIn.items).toHaveLength(119)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1137,9 +1137,9 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 110
         countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
       }
     }
-    expect(countsByType.get("registry:lib")).toBe(17)
+    expect(countsByType.get("registry:lib")).toBe(19)
     expect(countsByType.get("registry:hook")).toBe(10)
-    expect(countsByType.get("registry:ui")).toBe(49)
+    expect(countsByType.get("registry:ui")).toBe(56)
     expect(countsByType.get("registry:component")).toBe(34)
 
     const publicUiCount = assembled.items.filter(
@@ -1149,7 +1149,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 110
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
     expect(publicUiCount).toBe(34)
-    expect(INTERNAL_UI_ITEMS.size).toBe(15)
+    expect(INTERNAL_UI_ITEMS.size).toBe(22)
 
     const retiredSet = new Set<string>(RETIRED_23_COMPONENT_SLUGS)
     const retiredHits = assembled.items
@@ -1327,9 +1327,18 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 110
         .go(query, items, { keys: ["name", "description"], limit })
         .map((hit) => hit.obj.name)
 
-    // systheme-dialog ranks #1 across all five discovery queries
+    // systheme-dialog ranks #1 across all four adaptive/brand discovery queries on the full registry,
+    // and ranks #1 for bare "dialog" among public catalog items (excluding internal dialog-surface)
+    const publicItems = items.filter(
+      (item) => !INTERNAL_UI_ITEMS.has(item.name),
+    )
+    expect(
+      fuzzysort
+        .go("dialog", publicItems, { keys: ["name", "description"], limit: 3 })
+        .map((hit) => hit.obj.name)[0],
+    ).toBe("systheme-dialog")
+
     for (const query of [
-      "dialog",
       "responsive dialog",
       "adaptive dialog",
       "systheme dialog",

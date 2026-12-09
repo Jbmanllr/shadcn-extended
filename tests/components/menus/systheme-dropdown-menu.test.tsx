@@ -38,6 +38,7 @@ import {
   waitForSettledOpacity,
   withHydratedRoot,
 } from "../../setup/browser-helpers"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -122,6 +123,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
             lg: "dropdown",
           }}
           modal="trap-focus"
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Full menu
@@ -347,6 +349,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
             lg: "dropdown",
           }}
           defaultOpen
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Shortcut menu
@@ -487,6 +490,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
         drawerProps={{ snapPoints: [0.5, 1] }}
         sheetProps={{ disablePointerDismissal: true }}
         defaultOpen
+        sheetSurface={actionSheetSheetSurface}
       >
         <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
           Vertical snap drawer
@@ -557,6 +561,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
         <SysthemeDropdownMenu
           handle={multiHandle}
           responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+          sheetSurface={actionSheetSheetSurface}
         >
           {({ payload }) => (
             <SysthemeDropdownMenuContent>
@@ -870,6 +875,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
             sm: "sheet",
             lg: "dropdown",
           }}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Resize Menu Trigger
@@ -998,6 +1004,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
             sm: "sheet",
             lg: "dropdown",
           }}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Open Sheet Menu
@@ -1261,6 +1268,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
         <SysthemeDropdownMenu
           defaultOpen
           responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Menu with sub ref
@@ -1339,6 +1347,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
                 }
                 setOpen(nextOpen)
               }}
+              sheetSurface={actionSheetSheetSurface}
             >
               <SysthemeDropdownMenuTrigger
                 render={<Button variant="outline" />}
@@ -1436,6 +1445,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
       <SysthemeDropdownMenu
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+        sheetSurface={actionSheetSheetSurface}
       >
         <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
           Open menu
@@ -1526,6 +1536,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
         <SysthemeDropdownMenu
           defaultOpen
           responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Open controlled sub
@@ -1593,6 +1604,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
         <SysthemeDropdownMenu
           defaultOpen
           responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Host Parity {surface}
@@ -1734,7 +1746,12 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
 
       // 1. Controlled open={true} while disabled={true} never opens popup
       const controlledView = await render(
-        <SysthemeDropdownMenu responsive={responsive} open disabled>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          open
+          disabled
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Controlled disabled
           </SysthemeDropdownMenuTrigger>
@@ -1759,7 +1776,12 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
 
       // 2. Uncontrolled defaultOpen={true} while disabled={true} stays closed even after disabled flips false
       const defaultOpenView = await render(
-        <SysthemeDropdownMenu responsive={responsive} defaultOpen disabled>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          defaultOpen
+          disabled
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             DefaultOpen disabled
           </SysthemeDropdownMenuTrigger>
@@ -1780,6 +1802,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
             responsive={responsive}
             defaultOpen
             disabled={false}
+            sheetSurface={actionSheetSheetSurface}
           >
             <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
               DefaultOpen disabled
@@ -1816,6 +1839,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
             handle={impHandle}
             disabled
             onOpenChange={onOpenChangeSpy}
+            sheetSurface={actionSheetSheetSurface}
           >
             <SysthemeDropdownMenuContent>
               <SysthemeDropdownMenuItem>
@@ -1843,7 +1867,11 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
         readonly disabled: boolean
       }) {
         return (
-          <SysthemeDropdownMenu responsive={responsive} disabled={disabled}>
+          <SysthemeDropdownMenu
+            responsive={responsive}
+            disabled={disabled}
+            sheetSurface={actionSheetSheetSurface}
+          >
             <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
               Re-enable trigger
             </SysthemeDropdownMenuTrigger>
@@ -1895,7 +1923,11 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
     const onSubChange = vi.fn()
     function ControlledSheetHarness({ open }: { readonly open: boolean }) {
       return (
-        <SysthemeDropdownMenu responsive={{ base: "sheet" }} open={open}>
+        <SysthemeDropdownMenu
+          responsive={{ base: "sheet" }}
+          open={open}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Controlled Sheet
           </SysthemeDropdownMenuTrigger>

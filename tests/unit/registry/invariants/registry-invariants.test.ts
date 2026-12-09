@@ -16,7 +16,6 @@ import {
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -24,6 +23,7 @@ import {
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
+  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
@@ -31,6 +31,28 @@ import {
   extractImportSpecifiers,
   ROOT_DIR,
 } from "../../../../scripts/lib/registry-scan.mjs"
+
+function loadSplitSurfaceManifests() {
+  const read = (relPath: string) =>
+    JSON.parse(fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")) as Record<
+      string,
+      unknown
+    >
+  return {
+    drawerManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
+    ),
+    sheetManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
+    ),
+    dialogManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
+    ),
+    alertDrawerManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+    ),
+  }
+}
 
 describe(
   "check-registry-invariants Tier 2 static rules",
@@ -953,28 +975,49 @@ describe(
       ).toEqual([])
 
       // 2. [single-inset-padding-owner]
-      const missingTokenOverlay = `
-      export function ResponsiveDrawerContentShell() { return <div className="data-[edge=bottom]:pb-4" /> }
-      export function ResponsiveSheetContentShell() { return <div className="data-[edge=bottom]:pb-4" /> }
+      const missingTokenDrawer = `
+      export function DrawerSurfaceContent() { return <div className="data-[edge=bottom]:pb-4" /> }
     `
-      const overlayShellErrors = validateSingleInsetPaddingOwner(
-        missingTokenOverlay,
-        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+      const missingTokenSheet = `
+      export function SheetSurfaceContent() { return <div className="data-[edge=bottom]:pb-4" /> }
+    `
+      const drawerShellErrors = validateSingleInsetPaddingOwner(
+        missingTokenDrawer,
+        "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
       )
-      expect(overlayShellErrors).toHaveLength(2)
-      expect(overlayShellErrors[0]).toContain("[single-inset-padding-owner]")
+      const sheetShellErrors = validateSingleInsetPaddingOwner(
+        missingTokenSheet,
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+      )
+      expect(drawerShellErrors).toHaveLength(1)
+      expect(sheetShellErrors).toHaveLength(1)
+      expect(drawerShellErrors[0]).toContain("[single-inset-padding-owner]")
+      expect(sheetShellErrors[0]).toContain("[single-inset-padding-owner]")
 
-      const realOverlaySource = fs.readFileSync(
+      const realDrawerSurfaceSource = fs.readFileSync(
         path.join(
           ROOT_DIR,
-          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+          "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
+        ),
+        "utf8",
+      )
+      const realSheetSurfaceSource = fs.readFileSync(
+        path.join(
+          ROOT_DIR,
+          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
         ),
         "utf8",
       )
       expect(
         validateSingleInsetPaddingOwner(
-          realOverlaySource,
-          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+          realDrawerSurfaceSource,
+          "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
+        ),
+      ).toEqual([])
+      expect(
+        validateSingleInsetPaddingOwner(
+          realSheetSurfaceSource,
+          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
         ),
       ).toEqual([])
 
@@ -1090,18 +1133,13 @@ describe(
         ),
       ).toEqual([])
 
-      // 5. [non-modal-has-css-sync]
-      const realOverlayManifest = JSON.parse(
-        fs.readFileSync(
-          path.join(
-            ROOT_DIR,
-            "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
-          ),
-          "utf8",
+      // 5. [non-modal-has-css-sync] & split surface governance
+      const splitManifests = loadSplitSurfaceManifests()
+      const realDialogSurfaceSource = fs.readFileSync(
+        path.join(
+          ROOT_DIR,
+          "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
         ),
-      )
-      const realDialogSource = fs.readFileSync(
-        path.join(ROOT_DIR, "registry/shadcn/ui/overlays/systheme-dialog.tsx"),
         "utf8",
       )
       const realIndexCssSource = fs.readFileSync(
@@ -1109,26 +1147,28 @@ describe(
         "utf8",
       )
       expect(
-        validateNonModalHasCssSync(
-          realOverlayManifest,
-          realOverlaySource,
-          realDialogSource,
-          realIndexCssSource,
-        ),
+        validateSplitSurfaceCssGovernance({
+          ...splitManifests,
+          sheetSource: realSheetSurfaceSource,
+          dialogSource: realDialogSurfaceSource,
+          indexCssSource: realIndexCssSource,
+        }),
       ).toEqual([])
 
       // Rejects adjacent sibling '+' combinator (breaks across Base UI FocusGuard)
-      const adjacentCombinatorErrors = validateNonModalHasCssSync(
-        {
+      const adjacentCombinatorErrors = validateSplitSurfaceCssGovernance({
+        ...splitManifests,
+        sheetManifest: {
+          ...splitManifests.sheetManifest,
           css: {
             '[data-slot="sheet-overlay"]:has(+ [data-slot="sheet-content"][data-non-modal])':
               { display: "none" },
           },
         },
-        realOverlaySource,
-        realDialogSource,
-        realIndexCssSource,
-      )
+        sheetSource: realSheetSurfaceSource,
+        dialogSource: realDialogSurfaceSource,
+        indexCssSource: realIndexCssSource,
+      })
       expect(
         adjacentCombinatorErrors.some((e) =>
           e.includes("[non-modal-has-css-sync]"),
@@ -1136,23 +1176,24 @@ describe(
       ).toBe(true)
 
       // Rejects missing manifest "css" block
-      const missingCssErrors = validateNonModalHasCssSync(
-        {},
-        realOverlaySource,
-        realDialogSource,
-        realIndexCssSource,
-      )
+      const missingCssErrors = validateSplitSurfaceCssGovernance({
+        ...splitManifests,
+        sheetManifest: {},
+        sheetSource: realSheetSurfaceSource,
+        dialogSource: realDialogSurfaceSource,
+        indexCssSource: realIndexCssSource,
+      })
       expect(
         missingCssErrors.some((e) => e.includes("[non-modal-has-css-sync]")),
       ).toBe(true)
 
       // Rejects raw DialogPrimitive.Popup fallback fork
-      const rawPopupForkErrors = validateNonModalHasCssSync(
-        realOverlayManifest,
-        `import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"\n${realOverlaySource}\nfunction Fork() { return <DialogPrimitive.Popup /> }`,
-        realDialogSource,
-        realIndexCssSource,
-      )
+      const rawPopupForkErrors = validateSplitSurfaceCssGovernance({
+        ...splitManifests,
+        sheetSource: `import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"\n${realSheetSurfaceSource}\nfunction Fork() { return <DialogPrimitive.Popup /> }`,
+        dialogSource: realDialogSurfaceSource,
+        indexCssSource: realIndexCssSource,
+      })
       expect(
         rawPopupForkErrors.some((e) => e.includes("[non-modal-has-css-sync]")),
       ).toBe(true)
@@ -1339,54 +1380,54 @@ describe(
         ),
       ).toBe(true)
 
-      // Allowlisted shared internals (responsive-menu-parts) are allowed for UI, banned for examples
+      // Allowlisted shared internals (faceted-filter-core) are allowed for UI, banned for examples
       const sharedAllowErrors = validateManifestDependencySync(
         [
           {
-            name: "responsive-action-sheet",
+            name: "faceted-filter",
             type: "registry:ui",
             files: [
               {
-                path: "registry/shadcn/ui/foundation/responsive-action-sheet.tsx",
-                content: "export const AS = 1",
+                path: "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
+                content: "export const FF = 1",
               },
               {
-                path: "registry/shadcn/ui/foundation/responsive-menu-parts.tsx",
-                content: "export const MP = 2",
+                path: "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
+                content: "export const FC = 2",
               },
             ],
           },
           {
-            name: "menu-ui",
+            name: "filter-ui",
             type: "registry:ui",
-            registryDependencies: ["Jbmanllr/systheme/responsive-action-sheet"],
+            registryDependencies: ["Jbmanllr/systheme/faceted-filter"],
             files: [
               {
-                path: "registry/shadcn/ui/menus/menu-ui.tsx",
+                path: "registry/shadcn/ui/pickers/facets/filter-ui.tsx",
                 content:
-                  'import { MP } from "@/components/ui/responsive-menu-parts"\nexport { MP }',
+                  'import { FC } from "@/components/ui/faceted-filter-core"\nexport { FC }',
               },
             ],
           },
           {
-            name: "menu-demo",
+            name: "filter-demo",
             type: "registry:component",
-            registryDependencies: ["Jbmanllr/systheme/responsive-action-sheet"],
+            registryDependencies: ["Jbmanllr/systheme/faceted-filter"],
             files: [
               {
-                path: "registry/shadcn/examples/menus/menu-demo.tsx",
+                path: "registry/shadcn/examples/pickers/filter-demo.tsx",
                 content:
-                  'import { MP } from "@/components/ui/responsive-menu-parts"\nexport { MP }',
+                  'import { FC } from "@/components/ui/faceted-filter-core"\nexport { FC }',
               },
             ],
           },
         ],
         { stockUiNames: new Set() },
       )
-      expect(sharedAllowErrors.some((e) => e.includes("menu-ui"))).toBe(false)
+      expect(sharedAllowErrors.some((e) => e.includes("filter-ui"))).toBe(false)
       expect(
         sharedAllowErrors.some(
-          (e) => e.includes("menu-demo") && e.includes("responsive-menu-parts"),
+          (e) => e.includes("filter-demo") && e.includes("faceted-filter-core"),
         ),
       ).toBe(true)
 
@@ -1775,12 +1816,7 @@ describe(
     })
 
     it("hardens [non-modal-has-css-sync] with lexical @base-ui/react/dialog resolution, shadowing, computed keys, duplicates, and comment-stripped CSS display: none checks", () => {
-      const validManifest = {
-        css: {
-          '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])':
-            { display: "none" },
-        },
-      }
+      const splitManifests = loadSplitSurfaceManifests()
       const validIndexCss = [
         '/* Avoid [data-slot="sheet-overlay"]:has(+ ...) adjacent combinator */',
         '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),',
@@ -1794,12 +1830,12 @@ describe(
 
       // 1. Valid CSS with comment mentioning forbidden '+' passes cleanly
       expect(
-        validateNonModalHasCssSync(
-          validManifest,
-          cleanSource,
-          cleanSource,
-          validIndexCss,
-        ),
+        validateSplitSurfaceCssGovernance({
+          ...splitManifests,
+          sheetSource: cleanSource,
+          dialogSource: cleanSource,
+          indexCssSource: validIndexCss,
+        }),
       ).toEqual([])
 
       // 2. Rejects commented-out index.css rules and missing/partial display: none declarations
@@ -1808,12 +1844,12 @@ describe(
         '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { /* display: none; */ visibility: hidden; }',
         '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]) { display: none; }\n[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { opacity: 0; }',
       ]) {
-        const cssErrors = validateNonModalHasCssSync(
-          validManifest,
-          cleanSource,
-          cleanSource,
-          badCss,
-        )
+        const cssErrors = validateSplitSurfaceCssGovernance({
+          ...splitManifests,
+          sheetSource: cleanSource,
+          dialogSource: cleanSource,
+          indexCssSource: badCss,
+        })
         expect(
           cssErrors.some((e) => e.includes("[non-modal-has-css-sync]")),
           badCss,
@@ -1839,12 +1875,12 @@ describe(
           )
         }
       `
-      const aliasedErrors = validateNonModalHasCssSync(
-        validManifest,
-        badAliasedAndBindings,
-        cleanSource,
-        validIndexCss,
-      )
+      const aliasedErrors = validateSplitSurfaceCssGovernance({
+        ...splitManifests,
+        sheetSource: badAliasedAndBindings,
+        dialogSource: cleanSource,
+        indexCssSource: validIndexCss,
+      })
       expect(aliasedErrors).toHaveLength(7)
       expect(
         aliasedErrors.every((e) => e.includes("[non-modal-has-css-sync]")),
@@ -1874,12 +1910,12 @@ describe(
         }
       `
       expect(
-        validateNonModalHasCssSync(
-          validManifest,
-          shadowedAndSafeSource,
-          shadowedAndSafeSource,
-          validIndexCss,
-        ),
+        validateSplitSurfaceCssGovernance({
+          ...splitManifests,
+          sheetSource: shadowedAndSafeSource,
+          dialogSource: shadowedAndSafeSource,
+          indexCssSource: validIndexCss,
+        }),
       ).toEqual([])
     })
   },

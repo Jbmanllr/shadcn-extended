@@ -84,6 +84,7 @@ import {
   scrollWindowTo,
   waitForNoEndingOverlays,
 } from "../../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 const THREE_WAY_MENU = {
   base: "drawer",
@@ -150,7 +151,10 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
         <NavbarLayout>
           <Navbar data-testid="four-edge-navbar" aria-label={`Primary ${edge}`}>
             <NavbarContent>
-              <SysthemeNavigationMenu responsive={THREE_WAY_MENU}>
+              <SysthemeNavigationMenu
+                responsive={THREE_WAY_MENU}
+                sheetSurface={sheetSurface}
+              >
                 <SysthemeNavigationMenuMobileTrigger
                   render={<Button variant="outline" size="sm" />}
                 >
@@ -263,6 +267,7 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
           <SysthemeNavigationMenu
             aria-label="Static top sections"
             responsive={THREE_WAY_MENU}
+            sheetSurface={sheetSurface}
           >
             <SysthemeNavigationMenuList>
               <SysthemeNavigationMenuItem value="products">
@@ -334,7 +339,10 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
             <Navbar data-testid="retractable-bar" aria-label={`Bar ${edge}`}>
               <NavbarContent>
                 <NavbarBrand>Acme</NavbarBrand>
-                <MenuRoot responsive={THREE_WAY_MENU}>
+                <MenuRoot
+                  responsive={THREE_WAY_MENU}
+                  sheetSurface={sheetSurface}
+                >
                   <SysthemeNavigationMenuMobileTrigger
                     render={
                       <Button
@@ -471,6 +479,7 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
               <SysthemeNavigationMenu
                 data-testid="unlabelled-dedup-menu"
                 responsive={THREE_WAY_MENU}
+                sheetSurface={sheetSurface}
               >
                 <SysthemeNavigationMenuList>
                   <SysthemeNavigationMenuItem>
@@ -488,6 +497,7 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
                 data-testid="labelled-dedup-menu"
                 aria-label="Product sections"
                 responsive={THREE_WAY_MENU}
+                sheetSurface={sheetSurface}
               >
                 <SysthemeNavigationMenuList>
                   <SysthemeNavigationMenuItem>
@@ -509,6 +519,7 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
                 data-testid="standalone-main-menu"
                 aria-label="In-page sections"
                 responsive={THREE_WAY_MENU}
+                sheetSurface={sheetSurface}
               >
                 <SysthemeNavigationMenuList>
                   <SysthemeNavigationMenuItem>

@@ -70,10 +70,7 @@ import {
   useMergedRefs,
   useRequiredContext,
 } from "@/lib/react-utils"
-import {
-  normalizeSurfaceKind,
-  type Breakpoint,
-} from "@/lib/responsive-engine"
+import { normalizeSurfaceKind, type Breakpoint } from "@/lib/responsive-engine"
 
 const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
 const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run…"

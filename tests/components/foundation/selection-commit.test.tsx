@@ -8,6 +8,7 @@ import {
   ResponsivePickerHeader,
   ResponsivePickerScrollBody,
 } from "@/components/ui/responsive-picker-frame"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemePopover,
   SysthemePopoverContent,
@@ -136,6 +137,7 @@ function MultiSelectPickerHarness({
       />
       <SysthemePopover
         responsive={responsive}
+        sheetSurface={sheetSurface}
         open={open}
         onOpenChange={(nextOpen, details) => {
           commit.handleOpenChange(nextOpen, details)
@@ -282,6 +284,7 @@ function DateRangeImmediateHarness({
       <ContextConsumerReadout />
       <SysthemePopover
         responsive={responsive}
+        sheetSurface={sheetSurface}
         open={open}
         onOpenChange={(nextOpen, details) => {
           commit.handleOpenChange(nextOpen, details)

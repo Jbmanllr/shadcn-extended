@@ -14,7 +14,6 @@ export {
   validateBarAndIndicatorCssInvariants,
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,

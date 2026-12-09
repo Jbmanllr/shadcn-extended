@@ -28,10 +28,7 @@ import {
 } from "./registry-scan.mjs"
 
 export { validateOverflowXAutoClearance } from "./css-invariants-overflow-x.mjs"
-export {
-  validateNonModalHasCssSync,
-  validateSplitSurfaceCssGovernance,
-} from "./css-invariants-surfaces.mjs"
+export { validateSplitSurfaceCssGovernance } from "./css-invariants-surfaces.mjs"
 
 const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set([
   "NavbarContent",
@@ -745,11 +742,7 @@ function hasDescendantJsxTag(rootNode, targetTagName, sourceFile) {
   return found
 }
 
-const SINGLE_INSET_SHELL_OWNERS = new Map([
-  [
-    "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-    ["ResponsiveDrawerContentShell", "ResponsiveSheetContentShell"],
-  ],
+export const SINGLE_INSET_SHELL_OWNERS = new Map([
   [
     "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
     ["DrawerSurfaceContent"],

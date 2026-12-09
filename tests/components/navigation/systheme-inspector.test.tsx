@@ -21,10 +21,7 @@ import {
   type InspectorDismissBehavior,
   type InspectorSnapPoint,
 } from "@/components/ui/systheme-inspector"
-import {
-  useResponsiveOverlay,
-  type ResponsiveOverlayPrimitiveActions,
-} from "@/components/ui/responsive-overlay"
+import type { OverlaySurfacePrimitiveActions } from "@/lib/overlay-surface-contract"
 import { Slider } from "@/components/ui/slider"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { runAxe } from "../../setup/axe"
@@ -33,6 +30,7 @@ import {
   nextFrames,
   waitForDrawerSnapSettled,
 } from "../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 function parseCssPx(raw: string): number {
   const trimmed = raw.trim()
@@ -146,6 +144,7 @@ describe("SysthemeInspector", () => {
             defaultOpen
             responsive={{ base: "sheet-right" }}
             modal={{ sheet: isModal }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeInspectorContent>
               <SysthemeInspectorHeader>
@@ -214,6 +213,7 @@ describe("SysthemeInspector", () => {
               sm: "sheet-right",
               lg: "panel",
             }}
+            sheetSurface={sheetSurface}
           >
             <main data-testid="workspace-main" className="min-w-0 flex-1 p-4">
               <div className="flex flex-col items-start gap-2">
@@ -814,6 +814,7 @@ describe("SysthemeInspector", () => {
             sm: "sheet-right",
             lg: "panel",
           }}
+          sheetSurface={sheetSurface}
         >
           {({ payload }) => (
             <SysthemeInspectorContent>
@@ -1112,6 +1113,7 @@ describe("SysthemeInspector", () => {
           snapPoints={snapPoints}
           responsive={{ base: surface }}
           panelProps={{ side: "left", keepMounted: true }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeInspectorContent showCloseButton={showCloseButton}>
             <SysthemeInspectorHeader>
@@ -1241,7 +1243,7 @@ describe("SysthemeInspector", () => {
     await page.viewport(1280, 800)
 
     const completeCalls: boolean[] = []
-    const actionsRef = createRef<ResponsiveOverlayPrimitiveActions | null>()
+    const actionsRef = createRef<OverlaySurfacePrimitiveActions | null>()
     let vetoClose = false
 
     function PanelActionsFixture() {
@@ -1349,6 +1351,7 @@ describe("SysthemeInspector", () => {
             disablePointerDismissal={opts.disablePointerDismissal}
             sheetProps={opts.sheetProps}
             responsive={{ base: `${surface}-${edge}` }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeInspectorContent>
               <SysthemeInspectorHeader>
@@ -1468,12 +1471,12 @@ describe("SysthemeInspector", () => {
     await page.viewport(1024, 768)
 
     function OverlayCloseButton() {
-      const { actions } = useResponsiveOverlay()
+      const { actions } = useSysthemeInspector()
       return (
         <Button
           data-testid="overlay-ctx-close"
           variant="outline"
-          onClick={() => actions.close()}
+          onClick={() => actions.setOpen(false)}
         >
           Close via overlay actions
         </Button>
@@ -1625,7 +1628,7 @@ describe("SysthemeInspector", () => {
       await userEvent.keyboard(" ")
       await expect.element(panel).toBeVisible()
 
-      // Single controller.actionsRef chain: useResponsiveOverlay().actions.close() closes panel even without consumer actionsRef prop
+      // Inspector actions context: useSysthemeInspector().actions.setOpen(false) closes panel even without consumer actionsRef prop
       await page.getByTestId("overlay-ctx-close").click()
       await expect.element(panel).not.toBeInTheDocument()
       await expect.poll(() => document.activeElement === triggerEl).toBe(true)
@@ -1765,7 +1768,11 @@ describe("SysthemeInspector", () => {
     // Flat flex-row Header works uniformly on Sheet and Drawer (showCloseButton={true}) too
     for (const surface of ["sheet", "drawer"] as const) {
       const adaptedView = await render(
-        <SysthemeInspector defaultOpen responsive={{ base: surface }}>
+        <SysthemeInspector
+          defaultOpen
+          responsive={{ base: surface }}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeInspectorContent showCloseButton>
             <SysthemeInspectorHeader
               data-testid={`flat-header-${surface}`}

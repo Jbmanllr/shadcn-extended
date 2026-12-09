@@ -6,6 +6,7 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest"
 import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterContent,
@@ -472,6 +473,7 @@ describe("SysthemeFilters SSR", () => {
         title="Status"
         items={STATUS_ITEMS}
         responsive={{ base: "sheet" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeFacetedFilterHeader>
           <span>Status</span>
@@ -599,7 +601,9 @@ describe("SysthemeFilters SSR", () => {
   })
 
   it("narrows sheetSurface at compile time, falls back to Drawer at runtime without sheetSurface, and isolates default manifest from Sheet and drill-down (#358)", () => {
-    expectTypeOf(sheetFiltersSurface).toExtend<SysthemeFiltersSheetSurfaceAdapter>()
+    expectTypeOf(
+      sheetFiltersSurface,
+    ).toExtend<SysthemeFiltersSheetSurfaceAdapter>()
 
     const validDefaultProps: SysthemeFiltersProps<DemoFilters> = {
       responsive: { base: "drawer", lg: "bar" },

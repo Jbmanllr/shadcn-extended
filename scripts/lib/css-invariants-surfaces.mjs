@@ -245,6 +245,9 @@ function validateIndexCssNonModalHasRules(
   errors,
 ) {
   if (typeof indexCssSource !== "string") {
+    errors.push(
+      `[non-modal-has-css-sync] Missing required stylesheet ${indexCssPath}.`,
+    )
     return
   }
   const strippedIndexCss = stripCssComments(indexCssSource)
@@ -269,68 +272,6 @@ function validateIndexCssNonModalHasRules(
       `[non-modal-has-css-sync] ${indexCssPath} must mirror both non-modal Sheet and Dialog :has(~ ...[data-non-modal]) { display: none } backdrop rules outside comments.`,
     )
   }
-}
-
-export function validateNonModalHasCssSync(
-  overlayManifest,
-  overlaySource,
-  dialogSource,
-  indexCssSource,
-  {
-    manifestPath = "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
-    overlayPath = "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-    dialogPath = "registry/shadcn/ui/overlays/systheme-dialog.tsx",
-    indexCssPath = "src/index.css",
-    parsedOverlaySource,
-    parsedDialogSource,
-  } = {},
-) {
-  const errors = []
-  const cssEntries =
-    overlayManifest?.css && typeof overlayManifest.css === "object"
-      ? Object.entries(overlayManifest.css)
-      : []
-
-  if (cssEntries.length === 0) {
-    errors.push(
-      `[non-modal-has-css-sync] ${manifestPath} must define a functional "css" block hiding non-modal stock Sheet/Dialog backdrops via :has(~ ...).`,
-    )
-  } else {
-    let hasSheetRule = false
-    let hasDialogRule = false
-    for (const [selector, decls] of cssEntries) {
-      if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
-        errors.push(
-          `[non-modal-has-css-sync] ${manifestPath} uses adjacent sibling '+' in "${selector}" — MUST use general sibling '~' to cross Base UI FloatingFocusManager <FocusGuard> spans.`,
-        )
-      }
-      if (decls && typeof decls === "object" && decls.display === "none") {
-        if (NON_MODAL_SHEET_HAS_RULE_RE.test(selector)) hasSheetRule = true
-        if (NON_MODAL_DIALOG_HAS_RULE_RE.test(selector)) hasDialogRule = true
-      }
-    }
-    if (!hasSheetRule || !hasDialogRule) {
-      errors.push(
-        `[non-modal-has-css-sync] ${manifestPath} "css" must hide both [data-slot="sheet-overlay"] and [data-slot="dialog-overlay"] via :has(~ [data-slot="*-content"][data-non-modal]) { display: none }.`,
-      )
-    }
-  }
-
-  validateIndexCssNonModalHasRules(indexCssSource, indexCssPath, errors)
-
-  for (const [source, relPath, stockName, preParsed] of [
-    [overlaySource, overlayPath, "SheetContent", parsedOverlaySource],
-    [dialogSource, dialogPath, "DialogContent", parsedDialogSource],
-  ]) {
-    const sf = preParsed ?? parseWithParents(source, toPosixPath(relPath))
-    for (const v of findRawDialogJsxViolations(sf)) {
-      errors.push(
-        `[non-modal-has-css-sync] ${relPath}:${v.line} must not render raw @base-ui/react/dialog ${v.part} (<${v.tagText}>) — delegate to unmodified stock ${stockName} with data-non-modal (ADR-0015).`,
-      )
-    }
-  }
-
-  return errors
 }
 
 function hasManifestCoarseCloseTargetRule(cssObj, selectorRe) {

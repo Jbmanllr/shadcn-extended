@@ -143,7 +143,9 @@ export interface SysthemeFiltersSheetSurfaceAdapter {
   readonly kind: "sheet"
   readonly Root: (props: SysthemeFiltersSheetSurfaceRootProps) => ReactNode
   readonly Trigger: (props: OverlaySheetSurfaceTriggerProps) => ReactNode
-  readonly Content: (props: SysthemeFiltersSheetSurfaceContentProps) => ReactNode
+  readonly Content: (
+    props: SysthemeFiltersSheetSurfaceContentProps,
+  ) => ReactNode
   readonly Header: (props: OverlaySheetSurfaceHeaderProps) => ReactNode
   readonly Title: (props: OverlaySheetSurfaceTitleProps) => ReactNode
   readonly Description: (

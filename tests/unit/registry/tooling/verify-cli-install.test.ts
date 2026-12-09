@@ -51,7 +51,7 @@ describe("verify-cli-install helpers", () => {
       items: [
         { name: "systheme-sheet", type: "registry:ui", meta: { tier: 1 } },
         { name: "systheme-dialog", type: "registry:ui", meta: { tier: 1 } },
-        { name: "responsive-overlay", type: "registry:ui", meta: { tier: 1 } },
+        { name: "drawer-surface", type: "registry:ui", meta: { tier: 1 } },
         { name: "selection-commit", type: "registry:ui", meta: { tier: 2 } },
         { name: "navbar", type: "registry:ui", meta: { tier: 3 } },
         { name: "use-scroll-state", type: "registry:hook", meta: { tier: 3 } },
@@ -763,7 +763,8 @@ describe("verify-cli-install helpers", () => {
         "systheme-date-time-picker.tsx",
         "calendar-adapter.tsx",
         "calendar-date-helpers.ts",
-        "responsive-picker-shell.tsx",
+        "picker-shell.tsx",
+        "drawer-surface.tsx",
         "picker-tabs.tsx",
         "tabs.tsx",
       ]),
@@ -887,7 +888,7 @@ describe("verify-cli-install helpers", () => {
     const fixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode: "t2",
-      authoredBasenames: ["systheme-hover-card.tsx", "responsive-overlay.tsx"],
+      authoredBasenames: ["systheme-hover-card.tsx", "drawer-surface.tsx"],
     })
 
     const comboboxFixture = fixtures.find((f) => f.name === "systheme-combobox")
@@ -914,10 +915,7 @@ describe("verify-cli-install helpers", () => {
     )
     expect(hoverCardFixture).toBeDefined()
     expect(hoverCardFixture?.requiredBasenames).toEqual(
-      expect.arrayContaining([
-        "systheme-hover-card.tsx",
-        "responsive-overlay.tsx",
-      ]),
+      expect.arrayContaining(["systheme-hover-card.tsx", "drawer-surface.tsx"]),
     )
     expect(hoverCardFixture?.forbiddenBasenames).toEqual(
       expect.arrayContaining([

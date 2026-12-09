@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 import {
   SysthemeCommand,
   SysthemeCommandEmpty,
@@ -113,6 +114,7 @@ function FiltersWithEmbeddedCommandHarness() {
         emptyValue={EMPTY_FILTERS}
         onValueChange={setFilters}
         responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+        sheetSurface={sheetFiltersSurface}
       >
         <SysthemeFiltersTrigger />
         <SysthemeFiltersContent>

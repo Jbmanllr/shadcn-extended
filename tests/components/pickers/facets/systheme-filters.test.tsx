@@ -50,6 +50,7 @@ import {
   resetEmulation,
   withHydratedRoot,
 } from "../../../setup/browser-helpers"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 
 interface HubFilters extends Record<string, unknown> {
   readonly status: string[]
@@ -210,6 +211,7 @@ function MultiFacetHubHarness({
         dismissPolicy={dismissPolicy}
         onCancel={(draft) => onCancel?.(draft)}
         onDirtyDismissAttempt={() => onDirtyDismissAttempt?.()}
+        sheetSurface={sheetFiltersSurface}
       >
         <SysthemeFiltersTrigger data-testid="hub-trigger" />
         <SysthemeFiltersContent>
@@ -1107,6 +1109,7 @@ describe("SysthemeFilters resize & navigation", () => {
         <SysthemeFilters<HubFilters>
           defaultValue={{ status: ["todo"], priority: "high", minScore: 80 }}
           responsive={responsive}
+          sheetSurface={sheetFiltersSurface}
         >
           <SysthemeFiltersTrigger />
           <SysthemeFiltersContent>
@@ -1350,6 +1353,7 @@ describe("SysthemeFilters resize & navigation", () => {
               onValueChangeSpy(next)
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            sheetSurface={sheetFiltersSurface}
           >
             <div className="flex items-center gap-2">
               <SysthemeFiltersTrigger data-testid="controlled-hub-trigger" />

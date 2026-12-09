@@ -680,10 +680,10 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (24 Breakpoint-adaptive, 34 extended across 5 categories, 10 hooks, 110 total items, transitive item deps & manifest CSS)", () => {
+  it("confirms live prepared catalog invariants (24 Breakpoint-adaptive, 34 extended across 5 categories, 10 hooks, 119 total items, transitive item deps & manifest CSS)", () => {
     expect(CATALOG_STATS.publicComponents).toBe(34)
     expect(CATALOG_STATS.hooks).toBe(10)
-    expect(CATALOG_STATS.totalItems).toBe(110)
+    expect(CATALOG_STATS.totalItems).toBe(119)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 8,
       menus: 3,
@@ -693,7 +693,7 @@ describe("prepare-registry single-pass orchestrator", () => {
     })
     expect(CATALOG_COMPONENTS).toHaveLength(34)
     expect(CATALOG_HOOKS).toHaveLength(10)
-    expect(CATALOG_ITEMS).toHaveLength(110)
+    expect(CATALOG_ITEMS).toHaveLength(119)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
     ).toHaveLength(24)
@@ -737,16 +737,18 @@ describe("prepare-registry single-pass orchestrator", () => {
 
     const dialogDemoItem = CATALOG_ITEMS_BY_NAME["systheme-dialog-demo"]
     expect(dialogDemoItem?.internalDependencies).toContain("systheme-dialog")
-    expect(dialogDemoItem?.internalDependencies).toContain("responsive-overlay")
+    expect(dialogDemoItem?.internalDependencies).toContain("drawer-surface")
+    expect(dialogDemoItem?.internalDependencies).toContain("dialog-surface")
+    expect(dialogDemoItem?.internalDependencies).toContain("sheet-surface")
     expect(dialogDemoItem?.hostDependencies).toContain("dialog")
     expect(dialogDemoItem?.hostDependencies).toContain("drawer")
     expect(dialogDemoItem?.hostDependencies).toContain("sheet")
 
-    const overlayItem = CATALOG_ITEMS_BY_NAME["responsive-overlay"]
-    expect(overlayItem?.css).toBeDefined()
-    expect(Object.keys(overlayItem?.css ?? {}).length).toBeGreaterThan(0)
-    expect(REGISTRY_SOURCES["responsive-overlay"]?.css).toEqual(
-      overlayItem?.css,
+    const dialogSurfaceItem = CATALOG_ITEMS_BY_NAME["dialog-surface"]
+    expect(dialogSurfaceItem?.css).toBeDefined()
+    expect(Object.keys(dialogSurfaceItem?.css ?? {}).length).toBeGreaterThan(0)
+    expect(REGISTRY_SOURCES["dialog-surface"]?.css).toEqual(
+      dialogSurfaceItem?.css,
     )
     expect(REGISTRY_SOURCES["navbar"]?.css).toBeDefined()
     expect(REGISTRY_SOURCES["use-responsive-surface"]?.css).toBeUndefined()

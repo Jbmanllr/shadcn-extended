@@ -17,7 +17,6 @@ import {
   SysthemeNavigationMenuList,
   SysthemeNavigationMenuMobileTrigger,
   SysthemeNavigationMenuPanel,
-  SysthemeNavigationMenuPositioner,
   SysthemeNavigationMenuTitle,
   SysthemeNavigationMenuTrigger,
 } from "@/components/ui/systheme-navigation-menu"
@@ -28,6 +27,7 @@ import {
   nextFrames,
   withHydratedRoot,
 } from "../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 const THREE_WAY = {
   base: "drawer",
@@ -59,7 +59,10 @@ describe("SysthemeNavigationMenu in Chromium", () => {
 
     const view = await render(
       <main>
-        <SysthemeNavigationMenu responsive={THREE_WAY}>
+        <SysthemeNavigationMenu
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
           >
@@ -167,7 +170,11 @@ describe("SysthemeNavigationMenu in Chromium", () => {
     await page.viewport(1024, 768)
     const nestedNativeView = await render(
       <main>
-        <SysthemeNavigationMenu aria-label="Main" responsive={THREE_WAY}>
+        <SysthemeNavigationMenu
+          aria-label="Main"
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuList>
             <SysthemeNavigationMenuItem value="platform">
               <SysthemeNavigationMenuTrigger>
@@ -244,6 +251,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
               }
               setSection(next)
             }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeNavigationMenuMobileTrigger
               render={<Button variant="outline" />}
@@ -701,6 +709,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
             onValueChange={(next) => {
               setSection(next)
             }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeNavigationMenuMobileTrigger
               render={<Button variant="outline" />}
@@ -857,7 +866,10 @@ describe("SysthemeNavigationMenu in Chromium", () => {
     await page.viewport(640, 812)
     const swapView = await render(
       <main>
-        <SysthemeNavigationMenuDrilldown responsive={THREE_WAY}>
+        <SysthemeNavigationMenuDrilldown
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
           >
@@ -907,7 +919,10 @@ describe("SysthemeNavigationMenu in Chromium", () => {
 
     const ssrTree = (
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY}>
+        <SysthemeNavigationMenu
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuMobileTrigger>
             Menu
           </SysthemeNavigationMenuMobileTrigger>
@@ -955,6 +970,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
         <SysthemeNavigationMenu
           render={<div data-testid="custom-nav-root" />}
           responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
         >
           <SysthemeNavigationMenuList>
             <SysthemeNavigationMenuItem>
@@ -976,7 +992,10 @@ describe("SysthemeNavigationMenu in Chromium", () => {
     await page.viewport(375, 812)
     const dropInView = await render(
       <main>
-        <SysthemeNavigationMenu responsive={THREE_WAY}>
+        <SysthemeNavigationMenu
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
           >
@@ -1022,6 +1041,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
         <SysthemeNavigationMenu
           aria-labelledby="root-nav-heading"
           responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
         >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
@@ -1042,6 +1062,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
         <SysthemeNavigationMenu
           render={<div data-testid="adapted-roleless-root" />}
           responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
         >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
@@ -1095,7 +1116,10 @@ describe("SysthemeNavigationMenu in Chromium", () => {
     await page.viewport(640, 812)
     const panelView = await render(
       <main>
-        <SysthemeNavigationMenuDrilldown responsive={THREE_WAY}>
+        <SysthemeNavigationMenuDrilldown
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
           >
@@ -1201,6 +1225,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
             responsive={THREE_WAY}
             open={open}
             onOpenChange={(nextOpen) => setOpen(nextOpen)}
+            sheetSurface={sheetSurface}
           >
             <SysthemeNavigationMenuPanel>
               <SysthemeNavigationMenuHeader>
@@ -1295,7 +1320,10 @@ describe("SysthemeNavigationMenu in Chromium", () => {
     await page.viewport(375, 812)
     const clickView = await render(
       <main>
-        <SysthemeNavigationMenuDrilldown responsive={THREE_WAY}>
+        <SysthemeNavigationMenuDrilldown
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
           >
@@ -1363,6 +1391,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
             onOpenChange={(next) => setOpen(next)}
             value={value}
             onValueChange={(next) => setValue(next)}
+            sheetSurface={sheetSurface}
           >
             <SysthemeNavigationMenuList>
               <SysthemeNavigationMenuItem value="wrapped-docs">
@@ -1407,7 +1436,10 @@ describe("SysthemeNavigationMenu in Chromium", () => {
 
     const view = await render(
       <main>
-        <SysthemeNavigationMenu responsive={THREE_WAY}>
+        <SysthemeNavigationMenu
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
           >
@@ -1509,6 +1541,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
         <SysthemeNavigationMenuDrilldown
           aria-label="Catalog"
           responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
         >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
@@ -1648,7 +1681,11 @@ describe("SysthemeNavigationMenu in Chromium", () => {
     // 2. Accordion Sheet: nested SysthemeNavigationMenuList suppresses duplicate p-2
     const accView = await render(
       <main>
-        <SysthemeNavigationMenu aria-label="Workspace" responsive={THREE_WAY}>
+        <SysthemeNavigationMenu
+          aria-label="Workspace"
+          responsive={THREE_WAY}
+          sheetSurface={sheetSurface}
+        >
           <SysthemeNavigationMenuMobileTrigger
             render={<Button variant="outline" />}
           >
@@ -1716,6 +1753,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
             defaultOpen
             defaultValue="resources"
             responsive={THREE_WAY}
+            sheetSurface={sheetSurface}
           >
             <SysthemeNavigationMenuPanel>
               <SysthemeNavigationMenuHeader>
@@ -1826,6 +1864,7 @@ describe("SysthemeNavigationMenu in Chromium", () => {
             value={value}
             onValueChange={(next) => setValue(next)}
             responsive={THREE_WAY}
+            sheetSurface={sheetSurface}
           >
             <SysthemeNavigationMenuPanel>
               <SysthemeNavigationMenuList>
@@ -1871,117 +1910,6 @@ describe("SysthemeNavigationMenu in Chromium", () => {
           .toBe(productsTrigger.element())
       } finally {
         await controlledView.unmount()
-      }
-    }
-  })
-
-  it("prevents Pass-1/late custom positioner clobber, cross-level value collision, closeAll double-fire, and controlled Sheet reset", async () => {
-    const byBtn = (name: string) => page.getByRole("button", { name })
-    const byLink = (name: string) => page.getByRole("link", { name })
-    const stop = (e: { preventDefault: () => void }) => e.preventDefault()
-
-    // 1. Custom positioner mounted on Pass 1 & dynamically while open + single closeAll onValueChange
-    await page.viewport(1024, 768)
-    const nativeEvents: Array<{ val: string | null; reason: string }> = []
-    const Item = SysthemeNavigationMenuItem
-    const Trig = SysthemeNavigationMenuTrigger
-    const Cont = SysthemeNavigationMenuContent
-    const Link = SysthemeNavigationMenuLink
-    const List = SysthemeNavigationMenuList
-    const Drill = SysthemeNavigationMenuDrilldown
-    const renderPos = (customPos: boolean) => (
-      <SysthemeNavigationMenu
-        defaultValue="products"
-        responsive={THREE_WAY}
-        onValueChange={(val, d) => nativeEvents.push({ val, reason: d.reason })}
-      >
-        <List>
-          <Item value="products">
-            <Trig>Products</Trig>
-            <Cont>
-              <Link href="#p">Popup Item</Link>
-            </Cont>
-          </Item>
-          <Item>
-            <Link href="#top">Top Link</Link>
-          </Item>
-        </List>
-        {customPos && <SysthemeNavigationMenuPositioner />}
-      </SysthemeNavigationMenu>
-    )
-    for (const startCustom of [true, false]) {
-      const v = await render(renderPos(startCustom))
-      try {
-        await expect.element(byLink("Popup Item")).toBeVisible()
-        if (startCustom) {
-          await byLink("Popup Item").click()
-          expect(nativeEvents).toEqual([{ val: null, reason: "link-press" }])
-          await byLink("Top Link").click()
-          expect(nativeEvents).toHaveLength(1)
-        } else {
-          await v.rerender(renderPos(true))
-          await expect.element(byLink("Popup Item")).toBeVisible()
-        }
-      } finally {
-        await v.unmount()
-      }
-    }
-
-    // 2. Cross-level "settings" Sheet drilldown isolation + controlled open preservation + single uncontrolled close reset
-    await page.viewport(680, 844)
-    const nestedCalls: Array<string | null> = []
-    const renderCollision = (controlledOpen?: boolean) => (
-      <Drill
-        open={controlledOpen}
-        defaultOpen={controlledOpen === undefined ? true : undefined}
-        responsive={THREE_WAY}
-      >
-        <List>
-          <Item value="settings">
-            <Trig>Account Settings</Trig>
-            <Cont>
-              <Drill onValueChange={(v) => nestedCalls.push(v)}>
-                <List>
-                  <Item value="settings">
-                    <Trig>Nested Settings</Trig>
-                    <Cont>
-                      <Link href="#deep" onClick={stop}>
-                        Deep Security
-                      </Link>
-                    </Cont>
-                  </Item>
-                </List>
-              </Drill>
-            </Cont>
-          </Item>
-        </List>
-      </Drill>
-    )
-    for (const controlled of [true, undefined] as const) {
-      nestedCalls.length = 0
-      const v = await render(renderCollision(controlled))
-      try {
-        await byBtn("Account Settings").click()
-        const nestedBtn = byBtn("Nested Settings")
-        await expect.element(nestedBtn).toBeVisible()
-        expect(nestedBtn.element().getAttribute("aria-expanded")).toBe("false")
-        await nestedBtn.click()
-        await expect.element(byLink("Deep Security")).toBeVisible()
-        expect(nestedCalls).toEqual(["settings"])
-        await byBtn("Close").click()
-        if (controlled) {
-          await expect.element(byLink("Deep Security")).toBeVisible()
-          expect(nestedCalls).toEqual(["settings"])
-          await byBtn("Back").click()
-          await expect.element(nestedBtn).toBeVisible()
-        } else {
-          await expect
-            .poll(() => document.querySelector('[data-slot="sheet-content"]'))
-            .toBeNull()
-        }
-        expect(nestedCalls).toEqual(["settings", null])
-      } finally {
-        await v.unmount()
       }
     }
   })

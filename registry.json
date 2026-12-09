@@ -1814,10 +1814,11 @@
       "registryDependencies": [
         "button",
         "drawer",
+        "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -1832,97 +1833,6 @@
         "navigation"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared drill-down runtime providing an external selector store, Sheet Escape level-pop controller, nested Drawer finalFocus helper, and DrilldownSubHeader without pulling menu or separator primitives.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
-      "name": "responsive-overlay",
-      "type": "registry:ui",
-      "title": "Responsive Overlay Runtime",
-      "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createAdaptiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "drawer",
-        "sheet",
-        "button",
-        "Jbmanllr/systheme/adaptive-handle",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-responsive-surface",
-        "Jbmanllr/systheme/responsive-engine"
-      ],
-      "css": {
-        "[data-slot=\"sheet-overlay\"]:has(~ [data-slot=\"sheet-content\"][data-non-modal]), [data-slot=\"dialog-overlay\"]:has(~ [data-slot=\"dialog-content\"][data-non-modal])": {
-          "display": "none"
-        },
-        "[data-slot=\"drawer-popup\"][data-ending-style]": {
-          "transition-property": "transform, opacity, filter"
-        },
-        "@media (any-pointer: coarse)": {
-          ":where([data-slot=\"sheet-content\"] > [data-slot=\"sheet-close\"])::after": {
-            "content": "\"\"",
-            "position": "absolute",
-            "top": "50%",
-            "left": "50%",
-            "width": "100%",
-            "height": "100%",
-            "min-width": "2.75rem",
-            "min-height": "2.75rem",
-            "transform": "translate(-50%, -50%)"
-          },
-          ":where([data-slot=\"dialog-content\"] > [data-slot=\"dialog-close\"])::after": {
-            "content": "\"\"",
-            "position": "absolute",
-            "top": "50%",
-            "left": "50%",
-            "width": "100%",
-            "height": "100%",
-            "min-width": "2.75rem",
-            "min-height": "2.75rem",
-            "transform": "translate(-50%, -50%)"
-          }
-        },
-        "@media (prefers-reduced-motion: reduce)": {
-          "[data-slot=\"dialog-overlay\"], [data-slot=\"alert-dialog-overlay\"]": {
-            "animation": "none",
-            "animation-duration": "0s",
-            "transition": "none",
-            "transition-duration": "0s"
-          }
-        }
-      },
-      "files": [
-        {
-          "path": "registry/core/lib/overlay/responsive-overlay-focus.ts",
-          "type": "registry:lib",
-          "target": "@lib/responsive-overlay-focus.ts"
-        },
-        {
-          "path": "registry/core/lib/overlay/responsive-overlay-helpers.ts",
-          "type": "registry:lib",
-          "target": "@lib/responsive-overlay-helpers.ts"
-        },
-        {
-          "path": "registry/shadcn/ui/foundation/responsive-overlay-controller.tsx",
-          "type": "registry:ui",
-          "target": "@ui/responsive-overlay-controller.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          "type": "registry:ui",
-          "target": "@ui/responsive-overlay.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` and `DialogContent` close buttons (WCAG 2.5.8), and `prefers-reduced-motion: reduce` zero-duration suppression on stock `DialogOverlay` and `AlertDialogOverlay`.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -1957,40 +1867,6 @@
         "picker"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal capability-scoped 3-zone picker frame and touch-safe initialFocus foundation with zero `button` or `selection-commit` dependency.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "responsive-picker-shell",
-      "type": "registry:ui",
-      "title": "Responsive Picker Shell Foundation",
-      "description": "Internal 3-Surface responsive picker shell composing PickerShell inside SysthemePopover, ResponsivePickerFrame, and useTouchSafeInitialFocus with zero extra wrapper DOM elements inside ResponsivePickerFrame.",
-      "dependencies": [
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/systheme-popover",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/shared/responsive-picker-shell.tsx",
-          "type": "registry:ui",
-          "target": "@ui/responsive-picker-shell.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared 3-Surface responsive picker shell composing `PickerShell`, `SysthemePopover`, and `ResponsivePickerFrame`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -3564,6 +3440,7 @@
         "button",
         "toggle-group",
         "Jbmanllr/systheme/navbar",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-navigation-menu"
       ],
       "files": [

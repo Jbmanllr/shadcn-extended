@@ -26,7 +26,7 @@ import {
   SysthemeComboboxValue,
   createComboboxItems,
 } from "@/components/ui/systheme-combobox"
-import { useResponsiveOverlayActions } from "@/components/ui/responsive-overlay"
+import { useSysthemeComboboxStatic } from "@/components/ui/systheme-combobox-core"
 import { runAxe } from "../../setup/axe"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 import { sheetSurface } from "@/components/ui/sheet-surface"
@@ -1132,7 +1132,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
     }: {
       readonly onRender: () => void
     }) {
-      useResponsiveOverlayActions()
+      useSysthemeComboboxStatic()
       onRender()
       return null
     })

@@ -34,6 +34,7 @@ import {
   parsePx,
   resetEmulation,
 } from "../../../setup/browser-helpers"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -137,6 +138,7 @@ describe("SysthemeFilters hardening (#211)", () => {
               onCancel={onCancel}
               onActiveFacetChange={onActiveFacetChange}
               responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+              sheetSurface={sheetFiltersSurface}
             >
               <OpenFacetButton
                 facet="status"
@@ -671,6 +673,7 @@ describe("SysthemeFilters hardening (#211)", () => {
                 emptyValue={EMPTY_FILTERS}
                 onActiveFacetChange={onActiveFacetChange}
                 responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+                sheetSurface={sheetFiltersSurface}
               >
                 <SysthemeFiltersTrigger />
                 <SysthemeFiltersContent>
@@ -820,6 +823,7 @@ describe("SysthemeFilters hardening (#211)", () => {
               defaultOpen
               defaultValue={EMPTY_FILTERS}
               responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+              sheetSurface={sheetFiltersSurface}
             >
               <SysthemeFiltersTrigger />
               <SysthemeFiltersContent>

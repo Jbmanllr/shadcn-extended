@@ -26,6 +26,7 @@ import {
 import { useInRouterContext, useNavigate } from "react-router"
 
 import { Kbd } from "@/components/ui/kbd"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeCommandEmpty,
   SysthemeCommandFooter,
@@ -559,6 +560,7 @@ export function SiteSearchDialog({
         value={search}
         onValueChange={onSearchChange}
         responsive={SEARCH_RESPONSIVE_MAP}
+        sheetSurface={sheetSurface}
         drawerProps={SEARCH_DRAWER_PROPS}
         title="Search documentation and components"
         description={SITE_SEARCH_DESCRIPTION}

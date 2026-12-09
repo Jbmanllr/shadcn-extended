@@ -1,6 +1,10 @@
 import type ts from "typescript"
 
 export declare const ADR_0012_BAR_INDICATOR_FILES: ReadonlySet<string>
+export declare const SINGLE_INSET_SHELL_OWNERS: ReadonlyMap<
+  string,
+  readonly string[]
+>
 
 export declare function isOverlayShellTagName(tagName: string): boolean
 
@@ -56,21 +60,6 @@ export declare function validateNoMergePropsUndefinedKeys(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare function validateNonModalHasCssSync(
-  overlayManifest: Record<string, unknown>,
-  overlaySource: string,
-  dialogSource: string,
-  indexCssSource?: string,
-  options?: {
-    readonly manifestPath?: string | undefined
-    readonly overlayPath?: string | undefined
-    readonly dialogPath?: string | undefined
-    readonly indexCssPath?: string | undefined
-    readonly parsedOverlaySource?: ts.SourceFile | undefined
-    readonly parsedDialogSource?: ts.SourceFile | undefined
-  },
 ): string[]
 
 export declare function validateSplitSurfaceCssGovernance(options?: {

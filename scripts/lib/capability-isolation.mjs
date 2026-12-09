@@ -23,6 +23,15 @@ export const ICON_LIBRARY_PACKAGES = Object.freeze([
   "@heroicons/react",
 ])
 
+const DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS = Object.freeze([
+  "sheet",
+  "sheet-surface",
+  "action-sheet-sheet-surface",
+  "sheet-filters-surface",
+  "responsive-overlay",
+  "responsive-picker-shell",
+])
+
 const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
   "faceted-filter",
   "systheme-faceted-filter",
@@ -369,49 +378,118 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-overlay": {
+  "responsive-drilldown": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
+      "responsive-overlay",
+      "sheet",
+      "sheet-surface",
+      "separator",
       "dialog",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
+  "action-sheet-core": {
+    forbiddenTransitiveRegistryDeps: [
+      "drawer",
+      "sheet",
+      "dialog",
+      "popover",
+      "drawer-surface",
+      "sheet-surface",
+      "action-sheet-drawer-surface",
+      "action-sheet-sheet-surface",
+      "responsive-drilldown",
+      "responsive-overlay",
+      "separator",
+      "use-input-capability",
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-drilldown": {
+  "action-sheet-items": {
     forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "separator",
+      "drawer",
+      "sheet",
       "dialog",
+      "popover",
+      "drawer-surface",
+      "sheet-surface",
+      "action-sheet-drawer-surface",
+      "action-sheet-sheet-surface",
+      "responsive-drilldown",
+      "responsive-overlay",
+      "use-input-capability",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
+  "action-sheet-drawer-surface": {
+    forbiddenTransitiveRegistryDeps: [
+      "sheet",
+      "sheet-surface",
+      "action-sheet-sheet-surface",
+      "dialog",
+      "dialog-surface",
+      "responsive-drilldown",
+      "responsive-overlay",
+      "use-input-capability",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
+  "action-sheet-sheet-surface": {
+    forbiddenTransitiveRegistryDeps: [
+      "drawer-surface",
+      "action-sheet-drawer-surface",
+      "dialog",
+      "dialog-surface",
+      "responsive-overlay",
+      "use-input-capability",
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "systheme-dialog": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
+    ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
   "systheme-popover": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
+    ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
   "systheme-sheet": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability", "dialog"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "dialog",
+      "dialog-surface",
+      "responsive-overlay",
+      "responsive-picker-shell",
+    ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
   "systheme-dropdown-menu": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability", "context-menu"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "context-menu",
+      "responsive-drilldown",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
+    ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
 }
@@ -539,19 +617,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "responsive-picker-shell": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "systheme-command",
-      "tabs",
-      "calendar",
-    ],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
   "picker-tabs": {
     allowedTransitiveRegistryDeps: ["react-utils", "tabs"],
     forbiddenTransitivePackages: [
@@ -643,6 +708,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
       "responsive-action-sheet",
       "systheme-command",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: [
       "date-fns",
@@ -734,6 +800,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
       "responsive-action-sheet",
       "systheme-command",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: [
       "date-fns",
@@ -746,6 +813,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
       "responsive-action-sheet",
       "systheme-command",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
@@ -831,6 +899,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
       "responsive-action-sheet",
       "systheme-command",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
@@ -839,6 +908,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
       "responsive-action-sheet",
       "systheme-command",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
@@ -848,6 +918,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-action-sheet",
       "systheme-command",
       "date-picker-base",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
@@ -857,6 +928,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-action-sheet",
       "systheme-command",
       "combobox",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
@@ -916,16 +988,19 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "systheme-command",
       "use-async-facet-items",
       "use-virtual-facet-list",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
   "systheme-filters": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-action-sheet",
+      "responsive-drilldown",
       "systheme-command",
       "use-async-facet-items",
       "use-virtual-facet-list",
       "use-input-capability",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
@@ -967,11 +1042,16 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "selection-commit",
       "selection-commit-core",
       "command",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
   },
   "systheme-context-menu": {
-    forbiddenTransitiveRegistryDeps: ["dropdown-menu"],
+    forbiddenTransitiveRegistryDeps: [
+      "dropdown-menu",
+      "responsive-drilldown",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
+    ],
   },
   "systheme-combobox": {
     forbiddenTransitiveRegistryDeps: [
@@ -981,6 +1061,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-async-facet-items",
       "use-virtual-facet-list",
       "dropdown-menu",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
@@ -1065,7 +1146,10 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     ],
   },
   "systheme-alert-dialog": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
+    ],
     forbiddenTransitivePackages: ICON_LIBRARY_PACKAGES,
   },
   "systheme-hover-card": {
@@ -1074,6 +1158,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "systheme-command",
       "tooltip",
       "dropdown-menu",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
@@ -1081,7 +1166,11 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     ],
   },
   "systheme-breadcrumb": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-drilldown",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
+    ],
     forbiddenDirectPackages: ICON_LIBRARY_PACKAGES,
   },
   "systheme-navigation-menu": {
@@ -1091,27 +1180,22 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "navbar",
       "use-scroll-state",
       "use-virtual-keyboard",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
   },
   "systheme-menubar": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
-      "sheet",
-      "sheet-surface",
-      "action-sheet-sheet-surface",
       "responsive-drilldown",
-      "responsive-overlay",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
   },
   "systheme-action-bar": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "toolbar",
-      "sheet",
-      "sheet-surface",
-      "action-sheet-sheet-surface",
       "responsive-drilldown",
-      "responsive-overlay",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
       "navbar",
       "use-scroll-state",
       "bar-retraction-lock-context",
@@ -1123,6 +1207,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
+      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
   },
   "scroll-progress": {

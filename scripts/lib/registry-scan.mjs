@@ -19,7 +19,6 @@ export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/systheme/"
 export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
 export const INTERNAL_UI_ITEMS = new Set([
-  "responsive-overlay",
   "drawer-surface",
   "sheet-surface",
   "dialog-surface",
@@ -34,7 +33,6 @@ export const INTERNAL_UI_ITEMS = new Set([
   "selection-commit",
   "picker-form-field",
   "picker-shell",
-  "responsive-picker-shell",
   "picker-tabs",
   "calendar-adapter",
   "time-picker-base",

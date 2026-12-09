@@ -16,8 +16,8 @@ import {
   SysthemePopoverHeader,
   SysthemePopoverTitle,
   SysthemePopoverTrigger,
+  type SysthemePopoverActions,
 } from "@/components/ui/systheme-popover"
-import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { runAxe } from "../../setup/axe"
@@ -853,22 +853,17 @@ describe("SysthemePopover in Playwright Chromium", () => {
     await page.viewport(1200, 800)
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    // 1. Uncontrolled without handle: actions.close() fires onOpenChange and respects details.cancel()
+    // 1. Uncontrolled without handle: actionsRef.current.close() fires onOpenChange and respects details.cancel()
     let shouldCancel = true
     const uncontrolledReasons: string[] = []
-
-    function OverlayCloseButton() {
-      const { actions } = useResponsiveOverlay()
-      return (
-        <Button type="button" onClick={() => actions.close()}>
-          Imperative overlay close
-        </Button>
-      )
+    const actionsRef: { current: SysthemePopoverActions | null } = {
+      current: null,
     }
 
     const uncontrolledView = await render(
       <SysthemePopover
         defaultOpen
+        actionsRef={actionsRef}
         onOpenChange={(nextOpen, details) => {
           if (!nextOpen) {
             uncontrolledReasons.push(details.reason)
@@ -882,7 +877,9 @@ describe("SysthemePopover in Playwright Chromium", () => {
           Open uncontrolled
         </SysthemePopoverTrigger>
         <SysthemePopoverContent aria-label="Uncontrolled popover">
-          <OverlayCloseButton />
+          <Button type="button" onClick={() => actionsRef.current?.close()}>
+            Imperative overlay close
+          </Button>
         </SysthemePopoverContent>
       </SysthemePopover>,
     )

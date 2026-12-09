@@ -389,7 +389,18 @@ export function DrawerSurfaceHeader({
   const defaultEdge = useResponsiveDefaultEdge()
   const resolvedEdge = resolveSurfaceEdge("drawer", edge, defaultEdge)
   const shellHasClose = use(DrawerSurfaceShowCloseContext)
-  const hasClose = clearCloseButton ?? shellHasClose
+  const hasExplicitDataAttr = Object.hasOwn(props, "data-has-close")
+  const explicitDataHasClose = (
+    props as { readonly "data-has-close"?: unknown }
+  )["data-has-close"]
+  const hasClose =
+    clearCloseButton !== undefined
+      ? clearCloseButton
+      : hasExplicitDataAttr
+        ? explicitDataHasClose !== undefined &&
+          explicitDataHasClose !== false &&
+          explicitDataHasClose !== "false"
+        : shellHasClose
   const closeClearanceClass = !hasClose
     ? undefined
     : isVerticalEdge(resolvedEdge)

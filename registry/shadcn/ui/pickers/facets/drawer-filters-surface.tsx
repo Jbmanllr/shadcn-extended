@@ -420,11 +420,7 @@ export function DrawerHubFacetShell({
             data-drilldown-part="sub-title"
             className="min-w-0 flex-1 truncate pe-2"
           >
-            {hasVisibleTitle ? (
-              title
-            ) : (
-              <span className="sr-only">Submenu</span>
-            )}
+            {hasVisibleTitle ? title : <span className="sr-only">Submenu</span>}
           </DrawerTitle>
           {onClear !== undefined ? (
             <Button

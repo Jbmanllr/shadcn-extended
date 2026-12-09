@@ -1,20 +1,5 @@
 import type ts from "typescript"
 
-export declare function validateNonModalHasCssSync(
-  overlayManifest: Record<string, unknown>,
-  overlaySource: string,
-  dialogSource: string,
-  indexCssSource?: string,
-  options?: {
-    readonly manifestPath?: string | undefined
-    readonly overlayPath?: string | undefined
-    readonly dialogPath?: string | undefined
-    readonly indexCssPath?: string | undefined
-    readonly parsedOverlaySource?: ts.SourceFile | undefined
-    readonly parsedDialogSource?: ts.SourceFile | undefined
-  },
-): string[]
-
 export declare function validateSplitSurfaceCssGovernance(options?: {
   readonly drawerManifest?: Record<string, unknown> | undefined
   readonly sheetManifest?: Record<string, unknown> | undefined

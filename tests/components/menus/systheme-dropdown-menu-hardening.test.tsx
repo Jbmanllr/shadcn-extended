@@ -41,9 +41,10 @@ import {
   SysthemeMenubarSubTrigger,
   SysthemeMenubarTrigger,
 } from "@/components/ui/systheme-menubar"
-import type { ResponsiveOverlayPrimitiveActions } from "@/components/ui/responsive-overlay"
+import type { OverlaySurfacePrimitiveActions } from "@/lib/overlay-surface-contract"
 import { runAxe } from "../../setup/axe"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -59,7 +60,11 @@ describe("SysthemeDropdownMenu & sibling menu hardening (browser)", () => {
     // 1. SysthemeDropdownMenu with showCloseButton map { drawer: true, sheet: false } + closeIcon
     const responsive = { base: "drawer", sm: "sheet" } as const
     const dropdownView = await render(
-      <SysthemeDropdownMenu responsive={responsive} defaultOpen>
+      <SysthemeDropdownMenu
+        responsive={responsive}
+        defaultOpen
+        sheetSurface={actionSheetSheetSurface}
+      >
         <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
           Actions
         </SysthemeDropdownMenuTrigger>
@@ -227,7 +232,10 @@ describe("SysthemeDropdownMenu & sibling menu hardening (browser)", () => {
 
       // 1. Default (closeParentOnEsc omitted / false): Escape unwinds submenu only, root stays open
       const unwindView = await render(
-        <SysthemeDropdownMenu responsive={responsive}>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Menu Trigger
           </SysthemeDropdownMenuTrigger>
@@ -267,7 +275,11 @@ describe("SysthemeDropdownMenu & sibling menu hardening (browser)", () => {
 
       // 2. closeParentOnEsc={true}: Escape closes the entire menu stack
       const closeAllView = await render(
-        <SysthemeDropdownMenu responsive={responsive} closeParentOnEsc>
+        <SysthemeDropdownMenu
+          responsive={responsive}
+          closeParentOnEsc
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Stack Trigger
           </SysthemeDropdownMenuTrigger>
@@ -314,12 +326,16 @@ describe("SysthemeDropdownMenu & sibling menu hardening (browser)", () => {
       await page.viewport(surface === "drawer" ? 390 : 768, 844)
       const completed: boolean[] = []
       const subActionsRef: {
-        current: ResponsiveOverlayPrimitiveActions | null
+        current: OverlaySurfacePrimitiveActions | null
       } = { current: null }
 
       function SubForwardFixture() {
         return (
-          <SysthemeDropdownMenu responsive={{ base: surface }} defaultOpen>
+          <SysthemeDropdownMenu
+            responsive={{ base: surface }}
+            defaultOpen
+            sheetSurface={actionSheetSheetSurface}
+          >
             <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
               Open
             </SysthemeDropdownMenuTrigger>
@@ -409,7 +425,11 @@ describe("SysthemeDropdownMenu & sibling menu hardening (browser)", () => {
     // 1. Two-level SysthemeMenubar Sheet drill-down (Root -> Menu -> Sub) under StrictMode
     const menubarView = await render(
       <StrictMode>
-        <SysthemeMenubar responsive={{ base: "sheet" }} defaultOpen>
+        <SysthemeMenubar
+          responsive={{ base: "sheet" }}
+          defaultOpen
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeMenubarMenu id="file-menu" title="File">
             <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
             <SysthemeMenubarContent>
@@ -494,6 +514,7 @@ describe("SysthemeDropdownMenu & sibling menu hardening (browser)", () => {
         <SysthemeDropdownMenu
           responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
           defaultOpen
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
             Menu

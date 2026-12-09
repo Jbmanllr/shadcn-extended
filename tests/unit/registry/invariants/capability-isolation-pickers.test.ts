@@ -29,7 +29,7 @@ describe(
         "calendar-adapter",
         "calendar-date-helpers",
         "date-time-picker-base",
-        "responsive-picker-shell",
+        "picker-shell",
         "picker-tabs",
         "tabs",
       ]) {
@@ -110,8 +110,11 @@ describe(
         ROOT_DIR,
       )
       expect(hoverCardGraph.found).toBe(true)
-      expect(hoverCardGraph.registryDependencies.has("sheet")).toBe(true)
-      // Stock "sheet" imports lucide-react, but traversal stops at external stock host items.
+      expect(hoverCardGraph.registryDependencies.has("sheet")).toBe(false)
+      expect(hoverCardGraph.registryDependencies.has("sheet-surface")).toBe(
+        false,
+      )
+      expect(hoverCardGraph.registryDependencies.has("drawer")).toBe(true)
       expect(hoverCardGraph.transitiveDependencies.has("lucide-react")).toBe(
         false,
       )
@@ -172,6 +175,117 @@ describe(
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
           `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces zero-Sheet isolation on all 21 non-Sheet default adaptive components and zero-drilldown on default menus and Drawer Filters with negative controls", () => {
+      const itemsByName = getAssembledRegistryMap()
+      const nonSheetAdaptiveComponents = [
+        "systheme-dialog",
+        "systheme-popover",
+        "systheme-alert-dialog",
+        "systheme-hover-card",
+        "systheme-dropdown-menu",
+        "systheme-context-menu",
+        "systheme-menubar",
+        "systheme-breadcrumb",
+        "systheme-navigation-menu",
+        "systheme-action-bar",
+        "systheme-inspector",
+        "systheme-select",
+        "systheme-combobox",
+        "systheme-command-dialog",
+        "systheme-faceted-filter",
+        "systheme-filters",
+        "systheme-date-picker",
+        "systheme-date-range-picker",
+        "systheme-time-picker",
+        "systheme-time-range-picker",
+        "systheme-date-time-picker",
+      ] as const
+      expect(nonSheetAdaptiveComponents).toHaveLength(21)
+
+      const zeroDrilldownComponents = [
+        "systheme-dropdown-menu",
+        "systheme-context-menu",
+        "systheme-menubar",
+        "systheme-action-bar",
+        "systheme-breadcrumb",
+        "systheme-filters",
+      ] as const
+
+      for (const name of nonSheetAdaptiveComponents) {
+        const graph = resolveTransitiveRegistryGraph(
+          name,
+          itemsByName,
+          ROOT_DIR,
+        )
+        expect(graph.found, `Missing ${name} in assembled registry`).toBe(true)
+        for (const forbidden of [
+          "sheet",
+          "sheet-surface",
+          "action-sheet-sheet-surface",
+          "sheet-filters-surface",
+          "responsive-overlay",
+          "responsive-picker-shell",
+        ]) {
+          expect(
+            graph.registryDependencies.has(forbidden),
+            `${name} must not transitively depend on "${forbidden}"`,
+          ).toBe(false)
+        }
+      }
+
+      for (const name of zeroDrilldownComponents) {
+        const graph = resolveTransitiveRegistryGraph(
+          name,
+          itemsByName,
+          ROOT_DIR,
+        )
+        expect(
+          graph.registryDependencies.has("responsive-drilldown"),
+          `${name} must not transitively depend on "responsive-drilldown"`,
+        ).toBe(false)
+      }
+
+      // Negative controls: leaking sheet-surface on any of the 21 non-Sheet components
+      // or responsive-drilldown on default menus / Drawer Filters must fail loudly.
+      const poisonedSheetLeak = nonSheetAdaptiveComponents.map((name) => ({
+        name,
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: ["sheet", "Jbmanllr/systheme/sheet-surface"],
+        files: [],
+      }))
+      const sheetErrors = validateCapabilityIsolation(poisonedSheetLeak)
+      for (const name of nonSheetAdaptiveComponents) {
+        expect(
+          sheetErrors.some((e) => e.includes(name) && e.includes("sheet")),
+          `Expected sheet isolation failure for ${name}`,
+        ).toBe(true)
+        expect(
+          sheetErrors.some(
+            (e) => e.includes(name) && e.includes("sheet-surface"),
+          ),
+          `Expected sheet-surface isolation failure for ${name}`,
+        ).toBe(true)
+      }
+
+      const poisonedDrilldownLeak = zeroDrilldownComponents.map((name) => ({
+        name,
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: ["Jbmanllr/systheme/responsive-drilldown"],
+        files: [],
+      }))
+      const drilldownErrors = validateCapabilityIsolation(poisonedDrilldownLeak)
+      for (const name of zeroDrilldownComponents) {
+        expect(
+          drilldownErrors.some(
+            (e) => e.includes(name) && e.includes("responsive-drilldown"),
+          ),
+          `Expected responsive-drilldown isolation failure for ${name}`,
         ).toBe(true)
       }
     })

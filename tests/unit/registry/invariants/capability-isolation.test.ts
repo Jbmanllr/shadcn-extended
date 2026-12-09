@@ -99,7 +99,10 @@ describe(
       expect(responsiveFiltersGraph.found).toBe(true)
       expect(
         responsiveFiltersGraph.registryDependencies.has("responsive-drilldown"),
-      ).toBe(true)
+      ).toBe(false)
+      expect(responsiveFiltersGraph.registryDependencies.has("sheet")).toBe(
+        false,
+      )
       expect(
         responsiveFiltersGraph.registryDependencies.has(
           "responsive-action-sheet",
@@ -863,7 +866,11 @@ describe(
         "use-adaptive-overlay",
         "use-adaptive-selection",
         "use-overlay-outside-dismiss",
-        "responsive-overlay",
+        "drawer-surface",
+        "sheet-surface",
+        "dialog-surface",
+        "popover-surface",
+        "alert-drawer-surface",
         "responsive-drilldown",
         "action-sheet-core",
         "action-sheet-items",
@@ -896,13 +903,16 @@ describe(
           ?.allowedTransitiveRegistryDeps,
       ).toEqual(["use-scroll-state", "button"])
 
-      const overlayGraph = resolveTransitiveRegistryGraph(
-        "responsive-overlay",
+      const drawerSurfaceGraph = resolveTransitiveRegistryGraph(
+        "drawer-surface",
         itemsByName,
         ROOT_DIR,
       )
-      expect(overlayGraph.found).toBe(true)
-      expect(overlayGraph.registryDependencies.has("dialog")).toBe(false)
+      expect(drawerSurfaceGraph.found).toBe(true)
+      expect(drawerSurfaceGraph.registryDependencies.has("dialog")).toBe(false)
+      expect(drawerSurfaceGraph.registryDependencies.has("sheet")).toBe(false)
+      expect(itemsByName.has("responsive-overlay")).toBe(false)
+      expect(itemsByName.has("responsive-picker-shell")).toBe(false)
 
       const drilldownGraph = resolveTransitiveRegistryGraph(
         "responsive-drilldown",
@@ -1298,10 +1308,11 @@ describe(
       }
     })
 
-    it("registers picker-shell, responsive-picker-shell, and picker-tabs in INTERNAL_UI_ITEMS with strict isolation and zero widening of SHARED_INTERNAL_UI_ALLOWLIST", () => {
+    it("registers picker-shell and picker-tabs in INTERNAL_UI_ITEMS (with responsive-picker-shell retired) and enforces strict isolation with zero widening of SHARED_INTERNAL_UI_ALLOWLIST", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(INTERNAL_UI_ITEMS.has("picker-shell")).toBe(true)
-      expect(INTERNAL_UI_ITEMS.has("responsive-picker-shell")).toBe(true)
+      expect(INTERNAL_UI_ITEMS.has("responsive-picker-shell")).toBe(false)
+      expect(INTERNAL_UI_ITEMS.has("responsive-overlay")).toBe(false)
       expect(INTERNAL_UI_ITEMS.has("picker-tabs")).toBe(true)
 
       const invariantsSource = fs.readFileSync(
@@ -1369,21 +1380,7 @@ describe(
         "tabs",
       ])
 
-      const responsivePickerShellGraph = resolveTransitiveRegistryGraph(
-        "responsive-picker-shell",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(responsivePickerShellGraph.found).toBe(true)
-      expect(
-        responsivePickerShellGraph.registryDependencies.has("picker-shell"),
-      ).toBe(true)
-      expect(responsivePickerShellGraph.registryDependencies.has("tabs")).toBe(
-        false,
-      )
-      expect(
-        responsivePickerShellGraph.registryDependencies.has("calendar"),
-      ).toBe(false)
+      expect(itemsByName.has("responsive-picker-shell")).toBe(false)
 
       const responsiveTimePickerGraph = resolveTransitiveRegistryGraph(
         "systheme-time-picker",
@@ -1395,10 +1392,13 @@ describe(
         responsiveTimePickerGraph.registryDependencies.has("time-picker-base"),
       ).toBe(true)
       expect(
+        responsiveTimePickerGraph.registryDependencies.has("picker-shell"),
+      ).toBe(true)
+      expect(
         responsiveTimePickerGraph.registryDependencies.has(
           "responsive-picker-shell",
         ),
-      ).toBe(true)
+      ).toBe(false)
       expect(
         responsiveTimePickerGraph.registryDependencies.has(
           "responsive-picker-frame",
@@ -1466,7 +1466,7 @@ describe(
       expect(responsiveTimeRangePickerGraph.found).toBe(true)
       for (const expectedDep of [
         "time-range-picker-base",
-        "responsive-picker-shell",
+        "picker-shell",
         "responsive-picker-frame",
         "picker-tabs",
         "tabs",
@@ -1478,6 +1478,9 @@ describe(
       for (const forbidden of [
         "calendar",
         "date-picker-base",
+        "responsive-picker-shell",
+        "sheet",
+        "sheet-surface",
         "use-input-capability",
         "responsive-action-sheet",
         "systheme-command",

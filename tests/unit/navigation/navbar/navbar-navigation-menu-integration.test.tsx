@@ -16,6 +16,7 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeNavigationMenu,
   SysthemeNavigationMenuContent,
@@ -50,7 +51,10 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
               <NavbarLayout>
                 <Navbar aria-label={`Primary ${edge}`}>
                   <NavbarContent>
-                    <Root responsive={THREE_WAY_RESPONSIVE}>
+                    <Root
+                      responsive={THREE_WAY_RESPONSIVE}
+                      sheetSurface={sheetSurface}
+                    >
                       <SysthemeNavigationMenuMobileTrigger>
                         Menu
                       </SysthemeNavigationMenuMobileTrigger>
@@ -104,7 +108,10 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
             <ResponsiveProvider ssrBreakpoint={bp} ssrInputCapability="coarse">
               <Navbar edge={edge} aria-label={`Mobile ${edge}`}>
                 <NavbarContent>
-                  <Root responsive={THREE_WAY_RESPONSIVE}>
+                  <Root
+                    responsive={THREE_WAY_RESPONSIVE}
+                    sheetSurface={sheetSurface}
+                  >
                     <SysthemeNavigationMenuMobileTrigger>
                       Open Menu
                     </SysthemeNavigationMenuMobileTrigger>
@@ -134,7 +141,10 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <Navbar landmark="navigation" aria-label="Primary">
           <NavbarContent>
-            <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+            <SysthemeNavigationMenu
+              responsive={THREE_WAY_RESPONSIVE}
+              sheetSurface={sheetSurface}
+            >
               <SysthemeNavigationMenuList>
                 <SysthemeNavigationMenuItem>
                   <SysthemeNavigationMenuLink href="#home">
@@ -164,6 +174,7 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
           <NavbarContent>
             <SysthemeNavigationMenu
               responsive={THREE_WAY_RESPONSIVE}
+              sheetSurface={sheetSurface}
               aria-label="Product sections"
             >
               <SysthemeNavigationMenuList>
@@ -196,6 +207,7 @@ describe("Navbar × SysthemeNavigationMenu & stock NavigationMenu SSR integratio
             <NavbarContent>
               <SysthemeNavigationMenu
                 responsive={THREE_WAY_RESPONSIVE}
+                sheetSurface={sheetSurface}
                 aria-label="Site sections"
               >
                 <SysthemeNavigationMenuList>

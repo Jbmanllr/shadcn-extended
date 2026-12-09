@@ -285,7 +285,7 @@ html[data-docs-scope="root"] {
   }
 }
 
-/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors responsive-overlay.manifest.json "css") */
+/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors sheet-surface & dialog-surface manifest "css") */
 @media (any-pointer: coarse) {
   :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after {
     content: "";

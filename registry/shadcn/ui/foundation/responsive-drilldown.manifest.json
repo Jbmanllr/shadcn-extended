@@ -7,10 +7,11 @@
   "registryDependencies": [
     "button",
     "drawer",
+    "Jbmanllr/systheme/overlay-surface-contract",
     "Jbmanllr/systheme/react-utils",
     "Jbmanllr/systheme/responsive-engine",
-    "Jbmanllr/systheme/responsive-overlay",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/use-responsive-surface"
   ],
   "files": [
     {

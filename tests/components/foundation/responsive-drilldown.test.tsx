@@ -46,8 +46,8 @@ import {
 } from "@/components/ui/sheet"
 import {
   createOverlayChangeEventDetails,
-  type ResponsiveOverlayChangeEventDetails,
-} from "@/components/ui/responsive-overlay"
+  type OverlaySurfaceChangeEventDetails,
+} from "@/lib/overlay-surface-contract"
 
 import { runAxe } from "../../setup/axe"
 
@@ -61,20 +61,16 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
     const lifecycleOrder: string[] = []
     const storeHolder: { current: DrilldownStore | null } = { current: null }
     let allowParentClose = false
-    const onBeforeClose = vi.fn(
-      (details: ResponsiveOverlayChangeEventDetails) => {
-        lifecycleOrder.push(`before:${details.reason}`)
-      },
-    )
-    const onAfterClose = vi.fn(
-      (details: ResponsiveOverlayChangeEventDetails) => {
-        lifecycleOrder.push(
-          `after:${details.reason}:depth=${storeHolder.current?.getSnapshot().depth}`,
-        )
-      },
-    )
+    const onBeforeClose = vi.fn((details: OverlaySurfaceChangeEventDetails) => {
+      lifecycleOrder.push(`before:${details.reason}`)
+    })
+    const onAfterClose = vi.fn((details: OverlaySurfaceChangeEventDetails) => {
+      lifecycleOrder.push(
+        `after:${details.reason}:depth=${storeHolder.current?.getSnapshot().depth}`,
+      )
+    })
     const onRequestClose = vi.fn(
-      (details: ResponsiveOverlayChangeEventDetails) => {
+      (details: OverlaySurfaceChangeEventDetails) => {
         lifecycleOrder.push(`request:${details.reason}`)
       },
     )

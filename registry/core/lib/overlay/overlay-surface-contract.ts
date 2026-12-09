@@ -55,6 +55,64 @@ export interface OverlaySurfaceChangeEventDetails {
   readonly trigger?: Element | undefined
 }
 
+export interface SyntheticOverlayChangeEventDetails<
+  TReason extends string = "none",
+  TEvent extends Event = Event,
+> extends OverlaySurfaceChangeEventDetails {
+  readonly reason: TReason
+  readonly event: TEvent
+  readonly preventUnmountOnClose: () => void
+  readonly trigger: Element | undefined
+}
+
+export interface CreateOverlayChangeEventDetailsOptions<
+  TReason extends string = "none",
+  TEvent extends Event = Event,
+> {
+  readonly reason?: TReason | undefined
+  readonly event?: TEvent | undefined
+  readonly trigger?: Element | undefined
+}
+
+/**
+ * Canonical synthetic Base UI `ChangeEventDetails` factory shared across
+ * imperative close, keyboard shortcuts, drill-down, and custom-surface dismiss paths.
+ */
+export function createOverlayChangeEventDetails<
+  TReason extends string = "none",
+  TEvent extends Event = Event,
+>(
+  options?: CreateOverlayChangeEventDetailsOptions<TReason, TEvent>,
+): SyntheticOverlayChangeEventDetails<TReason, TEvent>
+export function createOverlayChangeEventDetails(
+  options?: CreateOverlayChangeEventDetailsOptions<string, Event>,
+): SyntheticOverlayChangeEventDetails<string, Event> {
+  let canceled = false
+  let propagationAllowed = false
+  const reason = options?.reason ?? "none"
+  const event = options?.event ?? new Event("close")
+  const trigger = options?.trigger
+
+  return {
+    reason,
+    event,
+    trigger,
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    preventUnmountOnClose() {},
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+}
+
 type OverlaySnapPointChangeCallback = {
   bivarianceHack(
     snapPoint: OverlayDrawerSnapPoint | null,
@@ -414,7 +472,10 @@ export function isConnectedOverlayHTMLElement(
   ) {
     return true
   }
-  return typeof HTMLElement !== "undefined" && target instanceof HTMLElement
+  if (typeof HTMLElement !== "undefined") {
+    return target instanceof HTMLElement
+  }
+  return "focus" in target && typeof target.focus === "function"
 }
 
 export function resolveOverlayFinalFocusTarget(

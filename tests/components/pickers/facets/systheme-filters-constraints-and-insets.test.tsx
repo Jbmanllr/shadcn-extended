@@ -39,6 +39,7 @@ import {
   parsePx,
   resetEmulation,
 } from "../../../setup/browser-helpers"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 
 interface HubFilters extends Record<string, unknown> {
   readonly status: string[]
@@ -129,6 +130,7 @@ function MinScoreInsetHubHarness({
         defaultOpen={defaultOpen}
         onValueChange={setFilters}
         responsive={responsive}
+        sheetSurface={sheetFiltersSurface}
       >
         <SysthemeFiltersTrigger data-testid="hub-trigger" />
         <SysthemeFiltersContent>
@@ -275,6 +277,7 @@ describe("SysthemeFilters constraints and insets", () => {
               onValueChange(next)
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            sheetSurface={sheetFiltersSurface}
           >
             <SysthemeFiltersTrigger data-testid="constrained-trigger" />
             <SysthemeFiltersContent>
@@ -433,6 +436,7 @@ describe("SysthemeFilters constraints and insets", () => {
               onValueChange(next)
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+            sheetSurface={sheetFiltersSurface}
           >
             <SysthemeFiltersTrigger data-testid="bounded-hub-trigger" />
             <SysthemeFiltersContent>

@@ -73,9 +73,13 @@ describe("SysthemeCommandDialog SSR, navigation, sub-pages, and manifest", () =>
       "registry/shadcn/ui/pickers/systheme-command-dialog.tsx",
     )
     const source = fs.readFileSync(sourcePath, "utf8")
-    expect(source).not.toMatch(/from\s+["']@\/components\/ui\/responsive-overlay["']/)
+    expect(source).not.toMatch(
+      /from\s+["']@\/components\/ui\/responsive-overlay["']/,
+    )
     expect(source).not.toMatch(/from\s+["']@\/lib\/overlay-controller["']/)
-    expect(source).not.toMatch(/from\s+["']@\/components\/ui\/sheet(?:-surface)?["']/)
+    expect(source).not.toMatch(
+      /from\s+["']@\/components\/ui\/sheet(?:-surface)?["']/,
+    )
   })
 
   it("renders SysthemeCommandDialog with opt-in sheetSurface cascade across Surfaces and runnable demo via renderToString", () => {

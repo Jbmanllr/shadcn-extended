@@ -793,7 +793,6 @@ export function prepareRegistry(options = {}) {
 
     const hasBreakpoint =
       fullDepSet.has("use-responsive-surface") ||
-      fullDepSet.has("responsive-overlay") ||
       fullDepSet.has("responsive-engine")
     const usesInputCapability =
       nonSurfaceDepSet.has("use-input-capability") ||

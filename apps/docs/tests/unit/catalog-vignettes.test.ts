@@ -819,7 +819,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, family: "overlays" },
       new Set(),
     )
-    expect(overlays).toHaveLength(13)
+    expect(overlays).toHaveLength(15)
 
     const aiFamily = filterCatalogComponents(
       ordered,
@@ -834,7 +834,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, tier: 1 },
       new Set(),
     )
-    expect(tier1).toHaveLength(6)
+    expect(tier1).toHaveLength(8)
     expect(tier1.every((c) => c.source === "extended")).toBe(true)
 
     const tier2 = filterCatalogComponents(
@@ -866,7 +866,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, adaptation: "standalone" },
       new Set(),
     )
-    expect(standalone).toHaveLength(6)
+    expect(standalone).toHaveLength(8)
 
     // Switching to Stock clears extended-only tier/adaptation filters cleanly
     const switchedToStock = applySourceFilterChange(

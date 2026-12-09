@@ -106,7 +106,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     // Capability isolation also rejects the 3 canonical icon libraries on icon-free items
     const iconIsolationErrors = validateCapabilityIsolation([
       {
-        name: "responsive-overlay",
+        name: "drawer-surface",
         type: "registry:ui",
         dependencies: [
           "@hugeicons/core-free-icons",
@@ -116,7 +116,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         registryDependencies: [],
         files: [
           {
-            path: "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+            path: "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
             content: [
               'import { SearchIcon } from "@hugeicons/core-free-icons"',
               'import { RiSearchLine } from "@remixicon/react"',
