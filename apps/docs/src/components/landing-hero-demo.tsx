@@ -177,7 +177,7 @@ function HeroHybridTooltipCard({
                     "inline-flex h-6 items-center rounded-md px-2 text-[11px] font-medium transition-[transform,background-color,color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
                     active
                       ? "bg-background text-foreground shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground",
+                      : "text-foreground/75 hover:text-foreground",
                   )}
                 >
                   {option.label}
@@ -273,14 +273,16 @@ export function LandingHeroDemo() {
             Breakpoint:{" "}
             <strong className="font-mono text-foreground">{breakpoint}</strong>
           </span>
-          <span className="hidden text-border sm:inline">·</span>
+          <span aria-hidden="true" className="hidden text-border sm:inline">
+            ·
+          </span>
           <div className="hidden flex-wrap items-center gap-1 font-mono text-[10px] sm:flex">
             <span
               className={cn(
                 "rounded px-1.5 py-0.5",
                 breakpoint === "base"
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted",
+                  : "bg-muted text-foreground/80",
               )}
             >
               base → Drawer
@@ -290,7 +292,7 @@ export function LandingHeroDemo() {
                 "rounded px-1.5 py-0.5",
                 breakpoint === "sm" || breakpoint === "md"
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted",
+                  : "bg-muted text-foreground/80",
               )}
             >
               sm → Sheet
@@ -302,7 +304,7 @@ export function LandingHeroDemo() {
                   breakpoint !== "sm" &&
                   breakpoint !== "md"
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted",
+                  : "bg-muted text-foreground/80",
               )}
             >
               lg → Native Surface
@@ -443,7 +445,7 @@ export function LandingHeroDemo() {
             </div>
             <div className="grid gap-1.5 font-mono text-[11px]">
               <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-muted-foreground">Dialog Surface</span>
+                <span className="text-foreground/75">Dialog Surface</span>
                 <strong className="text-foreground">
                   {resolvedDialog.surface === "dialog"
                     ? "Native Surface"
@@ -453,13 +455,13 @@ export function LandingHeroDemo() {
                 </strong>
               </div>
               <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-muted-foreground">Edge Direction</span>
+                <span className="text-foreground/75">Edge Direction</span>
                 <strong className="text-foreground">
                   {dialogEdge ?? "center"}
                 </strong>
               </div>
               <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-muted-foreground">Input Capability</span>
+                <span className="text-foreground/75">Input Capability</span>
                 <strong className="text-foreground">
                   {effectiveInputCapability === "coarse"
                     ? "Coarse Touch · Popover"
@@ -508,7 +510,7 @@ export function LandingHeroDemo() {
                       "inline-flex h-7 items-center justify-center rounded-md border px-1.5 text-[11px] font-medium transition-[transform,background-color,color,border-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
                       selected
                         ? "border-primary bg-primary text-primary-foreground shadow-2xs"
-                        : "border-border bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground",
+                        : "border-border bg-muted/40 text-foreground/75 hover:bg-accent hover:text-foreground",
                     )}
                   >
                     {preset.label}

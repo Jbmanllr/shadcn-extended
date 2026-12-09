@@ -632,15 +632,16 @@ export default function ComponentsCatalogPage() {
             </div>
 
             <div
+              data-slot="catalog-status-readout"
               aria-live="polite"
-              className="min-w-44 text-right text-xs text-muted-foreground tabular-nums"
+              className="min-w-48 text-right text-xs text-muted-foreground tabular-nums"
             >
               Showing{" "}
               <strong className="font-semibold text-foreground">
                 {filteredComponents.length}
               </strong>{" "}
               of {ORDERED_UNIFIED_COMPONENTS.length} · Style:{" "}
-              <strong className="font-semibold text-foreground">
+              <strong className="inline-block w-9 text-left font-semibold text-foreground">
                 {activeStyleLabel}
               </strong>
             </div>

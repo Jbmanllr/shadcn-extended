@@ -269,25 +269,41 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await page.keyboard.press("Escape")
       await searchDialog.waitFor({ state: "hidden" })
 
-      // Live 5-style swap with CLS = 0 (counting click-driven input shifts + card rect stability) across all 93 items
-      const readSampleCardRects = () =>
-        page.evaluate(() =>
-          ["systheme-dialog", "badge", "navbar"].map((slug) => {
+      // Live 5-style swap with CLS = 0 (counting click-driven input shifts outside
+      // isolated live-font vignette preview stages + exact host-chrome & card rect stability) across all 93 items
+      const readStableGeometry = () =>
+        page.evaluate(() => {
+          const snap = (selector: string) => {
             const rect = document
-              .querySelector<HTMLElement>(`[data-component-card="${slug}"]`)
+              .querySelector<HTMLElement>(selector)
               ?.getBoundingClientRect()
             return rect
               ? {
-                  slug,
+                  selector,
                   x: Math.round(rect.x),
                   y: Math.round(rect.y),
                   width: Math.round(rect.width),
                   height: Math.round(rect.height),
                 }
               : null
-          }),
-        )
-      const baselineCardRects = await readSampleCardRects()
+          }
+          return [
+            snap('[data-slot="navbar-content"]'),
+            snap('[data-docs-host-chrome="true"] [data-slot="toggle"]'),
+            snap('[data-slot="catalog-status-readout"]'),
+            snap('[data-component-card="systheme-dialog"]'),
+            snap(
+              '[data-component-card="systheme-dialog"] [data-slot="vignette-frame"]',
+            ),
+            snap('[data-component-card="badge"]'),
+            snap('[data-component-card="navbar"]'),
+          ]
+        })
+      const baselineGeometry = await readStableGeometry()
+      expect(
+        baselineGeometry.every((entry) => entry !== null),
+        "all sampled catalog chrome & card elements must be mounted before style swap",
+      ).toBe(true)
       const cls = await measureClsDuringAction(
         page,
         async () => {
@@ -322,14 +338,18 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
               )
               .toBe(true)
 
-            const currentRects = await readSampleCardRects()
+            const currentGeometry = await readStableGeometry()
             expect(
-              currentRects,
-              `catalog card rects must remain stationary after switching to ${styleName}`,
-            ).toEqual(baselineCardRects)
+              currentGeometry,
+              `catalog chrome & card rects must remain stationary after switching to ${styleName}`,
+            ).toEqual(baselineGeometry)
           }
         },
-        { includeRecentInput: true },
+        {
+          includeRecentInput: true,
+          ignoreSourcesInside:
+            '[data-slot="vignette-frame"] > .docs-preview-surface',
+        },
       )
       expect(cls).toBe(0)
 
@@ -585,6 +605,9 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         '[data-slot="component-preview"][data-demo="systheme-select-demo"]',
       )
       await waitForPreviewReady(selectPreview)
+      await selectPreview.evaluate((el) =>
+        el.scrollIntoView({ block: "center", behavior: "instant" }),
+      )
       await selectPreview.locator('[data-breakpoint-preset="sm"]').click()
       const selectFrame = page.frameLocator(
         '[data-slot="component-preview"][data-demo="systheme-select-demo"] iframe',
