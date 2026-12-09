@@ -14,6 +14,7 @@ import {
   createTitleRegistryStore,
   getRenderElementId,
   mergeRefs,
+  observeElementIdAttribute,
   renderInOptionalSlot,
   scheduleDoubleAnimationFrame,
   useCachedStoreSelector,
@@ -630,6 +631,156 @@ describe("ReactUtils", () => {
       // Render 5: same snapshot & exact same selector ref -> fast-path skips re-invoking selector
       expect(observed[4]).toBe(observed[3])
       expect(stableSelector).toHaveBeenCalledTimes(1)
+    })
+
+    it("recomputes instead of returning a suppressed cached value when isEqual tightens on the same snapshot and selector", () => {
+      interface StoreState {
+        readonly version: number
+        readonly label: string
+      }
+      const snap1: StoreState = { version: 1, label: "first" }
+      const snap2: StoreState = { version: 2, label: "second" }
+      const alwaysTrue = () => true
+      const stableSelector = vi.fn((snapshot: StoreState) => snapshot.label)
+
+      let currentSnapshot = snap1
+      const subscribe = () => () => {}
+      const getSnapshot = () => currentSnapshot
+      const observed: string[] = []
+
+      function ComparatorTighteningProbe() {
+        const [step, setStep] = useState(0)
+        // Step 0: snap1 + alwaysTrue -> "first"
+        // Step 1: snap2 + alwaysTrue -> suppressed to "first"
+        // Step 2: snap2 + Object.is (tightened!) -> must recompute to "second"
+        // Step 3: snap2 + Object.is (unchanged) -> fast-path hits without recomputing
+        currentSnapshot = step === 0 ? snap1 : snap2
+        const comparator = step < 2 ? alwaysTrue : Object.is
+        const value = useCachedStoreSelector(
+          subscribe,
+          getSnapshot,
+          getSnapshot,
+          stableSelector,
+          comparator,
+        )
+        observed.push(value)
+        if (step < 3) {
+          setStep(step + 1)
+        }
+        return <span>{value}</span>
+      }
+
+      const html = renderToString(<ComparatorTighteningProbe />)
+      expect(html).toContain("second")
+      expect(observed).toEqual(["first", "first", "second", "second"])
+      expect(stableSelector).toHaveBeenCalledTimes(3)
+    })
+  })
+
+  describe("observeElementIdAttribute", () => {
+    it("observes id attribute mutations on an element (including same-origin iframe realms) and disconnects cleanly", () => {
+      interface ObserverRecord {
+        readonly target: Node
+        readonly options: MutationObserverInit | undefined
+        readonly trigger: () => void
+        disconnected: boolean
+      }
+      const records: ObserverRecord[] = []
+
+      class FakeMutationObserver {
+        private readonly cb: MutationCallback
+        private record: ObserverRecord | null = null
+
+        constructor(cb: MutationCallback) {
+          this.cb = cb
+        }
+
+        observe(target: Node, options?: MutationObserverInit) {
+          this.record = {
+            target,
+            options,
+            trigger: () => {
+              if (this.record !== null && !this.record.disconnected) {
+                this.cb([], this as unknown as MutationObserver)
+              }
+            },
+            disconnected: false,
+          }
+          records.push(this.record)
+        }
+
+        disconnect() {
+          if (this.record !== null) {
+            this.record.disconnected = true
+          }
+        }
+
+        takeRecords(): MutationRecord[] {
+          return []
+        }
+      }
+
+      vi.stubGlobal("MutationObserver", FakeMutationObserver)
+
+      // Null element returns safe no-op cleanup
+      const noopCleanup = observeElementIdAttribute(null, () => {})
+      expect(records).toHaveLength(0)
+      noopCleanup()
+
+      // Main-realm element observation
+      const element = { id: "initial-title" } as unknown as HTMLElement
+      const seenIds: string[] = []
+      const stop = observeElementIdAttribute(element, (nextId) => {
+        seenIds.push(nextId)
+      })
+
+      expect(records).toHaveLength(1)
+      expect(records[0]!.target).toBe(element)
+      expect(records[0]!.options).toEqual({
+        attributes: true,
+        attributeFilter: ["id"],
+      })
+
+      ;(element as { id: string }).id = "state-updated-title"
+      records[0]!.trigger()
+      expect(seenIds).toEqual(["state-updated-title"])
+
+      ;(element as { id: string }).id = ""
+      records[0]!.trigger()
+      expect(seenIds).toEqual(["state-updated-title", ""])
+
+      // Idempotent disconnect stops further notifications
+      stop()
+      stop()
+      expect(records[0]!.disconnected).toBe(true)
+      ;(element as { id: string }).id = "after-disconnect"
+      records[0]!.trigger()
+      expect(seenIds).toEqual(["state-updated-title", ""])
+
+      // Same-origin iframe realm MutationObserver preference
+      const iframeRecords: ObserverRecord[] = []
+      class IframeMutationObserver extends FakeMutationObserver {
+        override observe(target: Node, options?: MutationObserverInit) {
+          super.observe(target, options)
+          iframeRecords.push(records[records.length - 1]!)
+        }
+      }
+      const iframeEl = {
+        id: "iframe-title-1",
+        ownerDocument: {
+          defaultView: { MutationObserver: IframeMutationObserver },
+        },
+      } as unknown as HTMLElement
+      const iframeSeen: string[] = []
+      const stopIframe = observeElementIdAttribute(iframeEl, (nextId) => {
+        iframeSeen.push(nextId)
+      })
+      expect(iframeRecords).toHaveLength(1)
+      ;(iframeEl as { id: string }).id = "iframe-title-2"
+      iframeRecords[0]!.trigger()
+      expect(iframeSeen).toEqual(["iframe-title-2"])
+      stopIframe()
+      expect(iframeRecords[0]!.disconnected).toBe(true)
     })
   })
 

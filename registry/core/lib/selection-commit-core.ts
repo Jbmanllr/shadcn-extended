@@ -138,10 +138,15 @@ export function createSelectionEquality<TValue>(
   }
 }
 
+function areSameValueZero<T>(a: T, b: T): boolean {
+  return a === b || (Number.isNaN(a) && Number.isNaN(b))
+}
+
 /**
- * Length-first O(n) order-insensitive multiset comparator for multi-select arrays.
- * Uses `Map` frequency counting when no custom item predicate is supplied, or
- * matched-index comparison when a custom `isItemEqual` predicate is provided.
+ * Length-first order-insensitive multiset comparator for multi-select arrays.
+ * Runs in O(n) time via `Map` frequency counting (SameValueZero) when no custom
+ * item predicate is supplied, or O(n²) worst-case matched-index search when a
+ * custom `isItemEqual` predicate is provided.
  */
 export function areSetValuesEqual<T>(
   a: readonly T[],
@@ -162,7 +167,7 @@ export function areSetValuesEqual<T>(
       for (const firstB of b) {
         return isItemEqual
           ? isItemEqual(firstA, firstB)
-          : Object.is(firstA, firstB)
+          : areSameValueZero(firstA, firstB)
       }
     }
   }

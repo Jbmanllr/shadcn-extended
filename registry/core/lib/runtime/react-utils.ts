@@ -133,10 +133,56 @@ export interface SyncedRenderElementIdResult<
   readonly ref: (node: TElement | null) => () => void
 }
 
+function noopCleanup(): void {}
+
+/**
+ * Observes `id` attribute mutations on `element` via a lightweight
+ * `MutationObserver` (preferring the element's own `ownerDocument.defaultView`
+ * constructor for same-origin iframe parity) and returns an idempotent
+ * disconnect cleanup.
+ */
+export function observeElementIdAttribute(
+  element: Element | null,
+  onIdChange: (nextId: string) => void,
+): () => void {
+  if (element === null) {
+    return noopCleanup
+  }
+  const ObserverCtor =
+    element.ownerDocument?.defaultView?.MutationObserver ??
+    (typeof MutationObserver === "function" ? MutationObserver : undefined)
+  if (ObserverCtor === undefined) {
+    return noopCleanup
+  }
+  let disconnected = false
+  let observer: MutationObserver
+  try {
+    observer = new ObserverCtor(() => {
+      if (!disconnected) {
+        onIdChange(element.id)
+      }
+    })
+    observer.observe(element, {
+      attributes: true,
+      attributeFilter: ["id"],
+    })
+  } catch {
+    return noopCleanup
+  }
+  return () => {
+    if (disconnected) {
+      return
+    }
+    disconnected = true
+    observer.disconnect()
+  }
+}
+
 /**
  * Synchronizes a custom `render` element's mounted DOM `id` (both element-form
- * and function-form) without feeding the derived DOM `id` back into the
- * rendered element's `id` prop (`Coding Standards` §4).
+ * and function-form, including post-mount DOM `id` mutations or node swaps
+ * driven by internal custom-component state) without feeding the derived DOM
+ * `id` back into the rendered element's `id` prop (`Coding Standards` §4).
  */
 export function useSyncedRenderElementId<
   TElement extends HTMLElement = HTMLElement,
@@ -151,6 +197,9 @@ export function useSyncedRenderElementId<
   const fallbackId =
     getRenderElementId(render) ?? idProp ?? fallbackIdProp ?? generatedId
   const elementRef = useRef<TElement | null>(null)
+  const observedElementRef = useRef<TElement | null>(null)
+  const disconnectObserverRef = useRef<(() => void) | null>(null)
+  const layoutMountedRef = useRef(false)
   const renderKind: "none" | "function" | "element" =
     render === undefined
       ? "none"
@@ -158,6 +207,17 @@ export function useSyncedRenderElementId<
         ? "function"
         : "element"
   const renderElementType = isValidElement(render) ? render.type : null
+  const syncConfigRef = useRef<{
+    readonly fallbackId: string
+    readonly ready: boolean
+    readonly renderElementType: unknown
+    readonly renderKind: "none" | "function" | "element"
+  }>({
+    fallbackId,
+    ready,
+    renderElementType,
+    renderKind,
+  })
   const [mountedIdState, setMountedIdState] = useState<{
     readonly renderKind: "function" | "element"
     readonly renderElementType: unknown
@@ -175,16 +235,21 @@ export function useSyncedRenderElementId<
       ? mountedIdState.id
       : null
 
-  const mergedRef = useMergedRefs<TElement>(elementRef, ref)
+  const disconnectObserver = useCallback(() => {
+    disconnectObserverRef.current?.()
+    disconnectObserverRef.current = null
+    observedElementRef.current = null
+  }, [])
 
-  useIsomorphicLayoutEffect(() => {
-    if (!ready || renderKind === "none") {
+  const syncMountedId = useCallback((domId: string | undefined) => {
+    const config = syncConfigRef.current
+    if (!config.ready || config.renderKind === "none") {
       setMountedIdState((prev) => (prev === null ? prev : null))
       return
     }
-    const domId = elementRef.current?.id
+    const activeRenderKind = config.renderKind
     const nextMountedId =
-      domId !== undefined && domId.length > 0 && domId !== fallbackId
+      domId !== undefined && domId.length > 0 && domId !== config.fallbackId
         ? domId
         : null
     setMountedIdState((prev) => {
@@ -193,21 +258,87 @@ export function useSyncedRenderElementId<
       }
       if (
         prev !== null &&
-        prev.renderKind === renderKind &&
-        prev.renderElementType === renderElementType &&
-        prev.fallbackId === fallbackId &&
+        prev.renderKind === activeRenderKind &&
+        prev.renderElementType === config.renderElementType &&
+        prev.fallbackId === config.fallbackId &&
         prev.id === nextMountedId
       ) {
         return prev
       }
       return {
-        renderKind,
-        renderElementType,
-        fallbackId,
+        renderKind: activeRenderKind,
+        renderElementType: config.renderElementType,
+        fallbackId: config.fallbackId,
         id: nextMountedId,
       }
     })
-  }, [fallbackId, ready, render, renderElementType, renderKind])
+  }, [])
+
+  const syncObserverAndId = useCallback(() => {
+    const config = syncConfigRef.current
+    const element = elementRef.current
+    if (!config.ready || config.renderKind === "none" || element === null) {
+      disconnectObserver()
+      setMountedIdState((prev) => (prev === null ? prev : null))
+      return
+    }
+    if (observedElementRef.current !== element) {
+      disconnectObserver()
+      observedElementRef.current = element
+      disconnectObserverRef.current = observeElementIdAttribute(
+        element,
+        (nextId) => {
+          syncMountedId(nextId)
+        },
+      )
+    }
+    syncMountedId(element.id)
+  }, [disconnectObserver, syncMountedId])
+
+  const attachElementRef = useCallback(
+    (node: TElement | null) => {
+      elementRef.current = node
+      if (layoutMountedRef.current) {
+        syncObserverAndId()
+      }
+      return () => {
+        if (elementRef.current === node) {
+          elementRef.current = null
+        }
+        if (layoutMountedRef.current) {
+          syncObserverAndId()
+        }
+      }
+    },
+    [syncObserverAndId],
+  )
+
+  const mergedRef = useMergedRefs<TElement>(attachElementRef, ref)
+
+  useIsomorphicLayoutEffect(() => {
+    layoutMountedRef.current = true
+    return () => {
+      layoutMountedRef.current = false
+      disconnectObserver()
+    }
+  }, [disconnectObserver])
+
+  useIsomorphicLayoutEffect(() => {
+    syncConfigRef.current = {
+      fallbackId,
+      ready,
+      renderElementType,
+      renderKind,
+    }
+    syncObserverAndId()
+  }, [
+    fallbackId,
+    ready,
+    render,
+    renderElementType,
+    renderKind,
+    syncObserverAndId,
+  ])
 
   return {
     fallbackId,
@@ -633,6 +764,8 @@ interface CachedSelectorEntry<TSnapshot, TSelected> {
   initialized: boolean
   snapshot: TSnapshot | undefined
   selector: ((snapshot: TSnapshot) => TSelected) | undefined
+  isEqual: ((a: TSelected, b: TSelected) => boolean) | undefined
+  retainedByIsEqual: boolean
   selected: TSelected | undefined
 }
 
@@ -645,7 +778,8 @@ function selectCachedSnapshot<TSnapshot, TSelected>(
   if (
     cache.initialized &&
     Object.is(cache.snapshot, nextSnapshot) &&
-    Object.is(cache.selector, selector)
+    Object.is(cache.selector, selector) &&
+    (!cache.retainedByIsEqual || Object.is(cache.isEqual, isEqual))
   ) {
     return cache.selected as TSelected
   }
@@ -653,11 +787,15 @@ function selectCachedSnapshot<TSnapshot, TSelected>(
   if (cache.initialized && isEqual(cache.selected as TSelected, nextSelected)) {
     cache.snapshot = nextSnapshot
     cache.selector = selector
+    cache.isEqual = isEqual
+    cache.retainedByIsEqual = !Object.is(cache.selected, nextSelected)
     return cache.selected as TSelected
   }
   cache.initialized = true
   cache.snapshot = nextSnapshot
   cache.selector = selector
+  cache.isEqual = isEqual
+  cache.retainedByIsEqual = false
   cache.selected = nextSelected
   return nextSelected
 }
@@ -681,12 +819,16 @@ export function useCachedStoreSelector<TSnapshot, TSelected>(
     initialized: false,
     snapshot: undefined,
     selector: undefined,
+    isEqual: undefined,
+    retainedByIsEqual: false,
     selected: undefined,
   })
   const serverCacheRef = useRef<CachedSelectorEntry<TSnapshot, TSelected>>({
     initialized: false,
     snapshot: undefined,
     selector: undefined,
+    isEqual: undefined,
+    retainedByIsEqual: false,
     selected: undefined,
   })
 

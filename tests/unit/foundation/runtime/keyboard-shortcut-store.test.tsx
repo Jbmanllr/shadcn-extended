@@ -1039,4 +1039,72 @@ describe("keyboard-shortcut-store", () => {
 
     expect(fake.activeListenerCount).toBe(0)
   })
+
+  it("checks subscriber liveness in O(1) without per-entry bucket scans on ignored repeats while preserving unsubscribe-during-dispatch safety", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const unsubs: Array<() => void> = []
+    const repeatCalls: number[] = []
+    for (let i = 0; i < 200; i += 1) {
+      unsubs.push(
+        subscribeCommandShortcut(
+          "Escape",
+          () => {
+            repeatCalls.push(i)
+          },
+          { preventDefault: false, allowRepeat: false },
+        ),
+      )
+    }
+
+    const includesSpy = vi.spyOn(Array.prototype, "includes")
+    try {
+      fake.dispatchKeyDown({ key: "Escape", repeat: true })
+      expect(repeatCalls).toEqual([])
+      expect(includesSpy).not.toHaveBeenCalled()
+    } finally {
+      includesSpy.mockRestore()
+      for (const unsub of unsubs) {
+        unsub()
+      }
+    }
+
+    // Unsubscribing a lower-priority Escape subscriber during fallthrough prevents it from running
+    const invoked: string[] = []
+    const unsubLower = subscribeCommandShortcut(
+      "Escape",
+      () => {
+        invoked.push("lower")
+      },
+      { preventDefault: false },
+    )
+    const unsubMiddle = subscribeCommandShortcut(
+      "Escape",
+      () => {
+        invoked.push("middle")
+      },
+      { preventDefault: false },
+    )
+    const unsubTop = subscribeCommandShortcut(
+      "Escape",
+      () => {
+        invoked.push("top")
+        unsubMiddle()
+        unsubMiddle()
+      },
+      { preventDefault: false },
+    )
+
+    try {
+      fake.dispatchKeyDown({ key: "Escape" })
+      expect(invoked).toEqual(["top", "lower"])
+    } finally {
+      unsubTop()
+      unsubMiddle()
+      unsubLower()
+    }
+    expect(fake.activeListenerCount).toBe(0)
+  })
 })
