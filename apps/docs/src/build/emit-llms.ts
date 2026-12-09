@@ -17,7 +17,7 @@ import { getMarkdownPath } from "../lib/ai-handoff.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
 import { assertNoUnexpandedCustomTags } from "./remark-expand-mdx.ts"
 
-const REGISTERED_SOURCE_KEY = Symbol.for("shadcn-extended:docs-source")
+const REGISTERED_SOURCE_KEY = Symbol.for("systheme:docs-source")
 
 const BUILD_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_DOCS_APP_DIR = path.resolve(BUILD_DIR, "../..")
@@ -191,7 +191,7 @@ export async function renderLlmsBundle(options: {
   const llmsFullTxt =
     llmsFullTxtRaw.trimEnd().length > 0
       ? `${llmsFullTxtRaw.trimEnd()}\n`
-      : "# shadcn-extended Documentation\n"
+      : "# Systheme Documentation\n"
   assertNoUnexpandedCustomTags(llmsFullTxt, "/llms-full.txt")
 
   const llmsIndexRaw = llmsInstance.index().trimEnd()

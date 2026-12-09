@@ -26,12 +26,12 @@ import { buildPageMeta } from "../lib/seo"
 import { normalizePackageManager } from "../lib/style-preference"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [
-  "responsive-dialog",
+  "systheme-dialog",
   "navbar",
   "hybrid-tooltip",
-  "responsive-time-picker",
-  "responsive-faceted-filter",
-  "responsive-command-dialog",
+  "systheme-time-picker",
+  "systheme-faceted-filter",
+  "systheme-command-dialog",
 ]
 
 const ARCHITECTURE_PILLARS: ReadonlyArray<{
@@ -57,7 +57,7 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
 
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
-    title: "shadcn-extended — Responsive Base UI Registry",
+    title: "Systheme — Responsive Base UI Registry",
     description: `${CATALOG_STATS.publicComponents} Base UI components for shadcn/ui that resolve cleanly between Native Surface, Drawer, and Sheet by Breakpoint and Input Capability.`,
     pathname: "/",
     pageType: "home",
@@ -73,7 +73,7 @@ export default function HomePage() {
   } = useCopyFeedback()
   const { bookmarkSet, toggle: toggleBookmark } = useBookmarks()
 
-  const installCommand = formatRegistryAddCommand("responsive-dialog", activePm)
+  const installCommand = formatRegistryAddCommand("systheme-dialog", activePm)
 
   const curatedComponents = useMemo(
     () =>

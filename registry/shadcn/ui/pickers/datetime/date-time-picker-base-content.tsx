@@ -38,10 +38,7 @@ import type {
   TimePickerSelectOptions,
   TimePickerTriggerAdapter,
 } from "@/components/ui/time-picker-base"
-import type {
-  DstDisambiguation,
-  WallDateParts,
-} from "@shadcn-extended/time/dst"
+import type { DstDisambiguation, WallDateParts } from "@systheme/time/dst"
 import type { EdgeDirection } from "@/lib/runtime-primitives"
 import type {
   TimeGranularity,
@@ -50,11 +47,8 @@ import type {
   TimeParts,
   TimePeriodPosition,
   TimeValue,
-} from "@shadcn-extended/time/format"
-import type {
-  ColumnGoal,
-  TimeDisabledPredicate,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/format"
+import type { ColumnGoal, TimeDisabledPredicate } from "@systheme/time/grid"
 
 // ---------------------------------------------------------------------------
 // Split Contexts & `useDateTimePicker()`

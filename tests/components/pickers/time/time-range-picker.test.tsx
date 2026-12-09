@@ -31,7 +31,7 @@ import {
   useTimeRangePicker,
   type TimeRangeSlotDescriptor,
 } from "@/components/ui/time-range-picker"
-import type { TimeRangeValue } from "@shadcn-extended/time/range"
+import type { TimeRangeValue } from "@systheme/time/range"
 import { TimeRangePickerDemo } from "../../../../registry/shadcn/examples/pickers/time/time-range-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {

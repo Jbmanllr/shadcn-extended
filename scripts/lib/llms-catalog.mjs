@@ -4,7 +4,7 @@ import path from "node:path"
 import { INTERNAL_UI_ITEMS, ROOT_DIR } from "./registry-scan.mjs"
 
 export const DEFAULT_REPO_BLOB_BASE_URL =
-  "https://github.com/Jbmanllr/shadcn-extended/blob/main"
+  "https://github.com/Jbmanllr/systheme/blob/main"
 
 export const ROOT_LLMS_PATH = path.join(ROOT_DIR, "public", "llms.txt")
 
@@ -370,17 +370,17 @@ export function renderRootLlmsTxt({
   const summary = classifyRegistryItems(items)
 
   const headerLines = [
-    "# shadcn-extended",
+    "# Systheme",
     "",
-    "> Open-source responsive component registry for `shadcn/ui` targeting `@base-ui/react` exclusively. Wraps unmodified host `shadcn/ui` Base UI (`base-*`) primitives to adapt overlays and pickers across **Breakpoints** into their **Native Surface**, **Drawer**, or **Sheet**, with orthogonal **Input Capability** hooks and shared **Selection Commit** / **Staged Draft** lifecycles.",
+    "> Open-source responsive component registry (`shadcn-systheme`) for `shadcn/ui` targeting `@base-ui/react` exclusively. Wraps unmodified host `shadcn/ui` Base UI (`base-*`) primitives to adapt overlays and pickers across **Breakpoints** into their **Native Surface**, **Drawer**, or **Sheet**, with orthogonal **Input Capability** hooks and shared **Selection Commit** / **Staged Draft** lifecycles.",
     "",
     "## Requirements & Zero-Config Install",
     "",
     "- **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.",
-    `- **Unmodified host primitives**: \`shadcn-extended\` never overwrites stock \`@/components/ui/*\` primitives (${HOST_PRIMITIVE_LIST.map((name) => `\`${name}\``).join(", ")}, or any pre-existing host \`command\`) and inherits your project's \`shadcn/create\` style tokens automatically.`,
+    `- **Unmodified host primitives**: \`shadcn-systheme\` never overwrites stock \`@/components/ui/*\` primitives (${HOST_PRIMITIVE_LIST.map((name) => `\`${name}\``).join(", ")}, or any pre-existing host \`command\`) and inherits your project's \`shadcn/create\` style tokens automatically.`,
     "- **Install via CLI**:",
     "  ```bash",
-    "  pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>",
+    "  pnpm dlx shadcn@latest add Jbmanllr/systheme/<item>",
     "  ```",
   ]
 

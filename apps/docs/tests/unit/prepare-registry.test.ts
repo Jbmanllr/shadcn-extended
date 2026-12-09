@@ -4,6 +4,12 @@ import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  CATALOG_COMPONENTS,
+  CATALOG_HOOKS,
+  CATALOG_ITEMS,
+  CATALOG_STATS,
+} from "../../src/.generated/catalog"
+import {
   finalizeStatic404,
   stampStatic404Html,
 } from "../../src/build/finalize-static-404"
@@ -45,41 +51,41 @@ describe("site-config and CLI addressing guards", () => {
   it("strips trailing slashes and supports explicit namespace cutover", () => {
     const urlCfg = resolveSiteConfig({
       SITE_ENV: "production",
-      SITE_URL: "https://shadcn-extended.dev///",
-      REGISTRY_ORIGIN: "https://cdn.shadcn-extended.dev/",
+      SITE_URL: "https://systheme.dev///",
+      REGISTRY_ORIGIN: "https://cdn.systheme.dev/",
     })
     expect(urlCfg).toEqual({
       siteEnv: "production",
-      siteUrl: "https://shadcn-extended.dev",
-      registryOrigin: "https://cdn.shadcn-extended.dev",
+      siteUrl: "https://systheme.dev",
+      registryOrigin: "https://cdn.systheme.dev",
       registryCliAddressing: "url",
-      registryDepPrefix: "https://cdn.shadcn-extended.dev/r",
+      registryDepPrefix: "https://cdn.systheme.dev/r",
     })
 
     const nsCfg = resolveSiteConfig({
       SITE_ENV: "production",
-      SITE_URL: "https://shadcn-extended.dev",
+      SITE_URL: "https://systheme.dev",
       REGISTRY_CLI_ADDRESSING: "namespace",
     })
     expect(nsCfg.registryCliAddressing).toBe("namespace")
-    expect(nsCfg.registryDepPrefix).toBe("@shadcn-extended")
+    expect(nsCfg.registryDepPrefix).toBe("@systheme")
   })
 
   it("normalizes query/hash/path inputs to pure origin and rejects invalid schemes", () => {
     const cfg = resolveSiteConfig({
       SITE_ENV: "production",
-      SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
-      REGISTRY_ORIGIN: "https://cdn.shadcn-extended.dev/r/?v=2#cdn",
+      SITE_URL: "https://systheme.dev/docs?utm=1#top",
+      REGISTRY_ORIGIN: "https://cdn.systheme.dev/r/?v=2#cdn",
     })
     expect(cfg).toEqual({
       siteEnv: "production",
-      siteUrl: "https://shadcn-extended.dev",
-      registryOrigin: "https://cdn.shadcn-extended.dev",
+      siteUrl: "https://systheme.dev",
+      registryOrigin: "https://cdn.systheme.dev",
       registryCliAddressing: "url",
-      registryDepPrefix: "https://cdn.shadcn-extended.dev/r",
+      registryDepPrefix: "https://cdn.systheme.dev/r",
     })
-    expect(formatRegistryAddCommand("responsive-dialog", "pnpm", {}, cfg)).toBe(
-      "pnpm dlx shadcn@latest add https://cdn.shadcn-extended.dev/r/responsive-dialog.json",
+    expect(formatRegistryAddCommand("systheme-dialog", "pnpm", {}, cfg)).toBe(
+      "pnpm dlx shadcn@latest add https://cdn.systheme.dev/r/systheme-dialog.json",
     )
 
     expect(() => resolveSiteConfig({ SITE_URL: "ftp://bad.example" })).toThrow(
@@ -93,11 +99,11 @@ describe("site-config and CLI addressing guards", () => {
     )
   })
 
-  it("fails fast on pre-directory @shadcn-extended under url mode, missing/relative prefix, or invalid addressing", () => {
+  it("fails fast on pre-directory @systheme under url mode, missing/relative prefix, or invalid addressing", () => {
     expect(() =>
       resolveSiteConfig({
         REGISTRY_CLI_ADDRESSING: "url",
-        REGISTRY_DEP_PREFIX: "@shadcn-extended",
+        REGISTRY_DEP_PREFIX: "@systheme",
       }),
     ).toThrow(/@namespace/i)
 
@@ -122,7 +128,7 @@ describe("site-config and CLI addressing guards", () => {
     expect(() =>
       resolveSiteConfig({
         REGISTRY_CLI_ADDRESSING: "namespace",
-        REGISTRY_DEP_PREFIX: "https://shadcn-extended.dev/r",
+        REGISTRY_DEP_PREFIX: "https://systheme.dev/r",
       }),
     ).toThrow(/@/)
 
@@ -138,44 +144,40 @@ describe("site-config and CLI addressing guards", () => {
       SITE_URL: "https://docs.example.com",
     })
     expect(
-      formatRegistryAddCommand("responsive-dialog", "pnpm", {}, urlCfg),
+      formatRegistryAddCommand("systheme-dialog", "pnpm", {}, urlCfg),
     ).toBe(
-      "pnpm dlx shadcn@latest add https://docs.example.com/r/responsive-dialog.json",
+      "pnpm dlx shadcn@latest add https://docs.example.com/r/systheme-dialog.json",
+    )
+    expect(formatRegistryAddCommand("systheme-dialog", "npm", {}, urlCfg)).toBe(
+      "npx shadcn@latest add https://docs.example.com/r/systheme-dialog.json",
     )
     expect(
-      formatRegistryAddCommand("responsive-dialog", "npm", {}, urlCfg),
+      formatRegistryAddCommand("systheme-dialog", "yarn", {}, urlCfg),
     ).toBe(
-      "npx shadcn@latest add https://docs.example.com/r/responsive-dialog.json",
+      "yarn dlx shadcn@latest add https://docs.example.com/r/systheme-dialog.json",
     )
-    expect(
-      formatRegistryAddCommand("responsive-dialog", "yarn", {}, urlCfg),
-    ).toBe(
-      "yarn dlx shadcn@latest add https://docs.example.com/r/responsive-dialog.json",
-    )
-    expect(
-      formatRegistryAddCommand("responsive-dialog", "bun", {}, urlCfg),
-    ).toBe(
-      "bunx --bun shadcn@latest add https://docs.example.com/r/responsive-dialog.json",
+    expect(formatRegistryAddCommand("systheme-dialog", "bun", {}, urlCfg)).toBe(
+      "bunx --bun shadcn@latest add https://docs.example.com/r/systheme-dialog.json",
     )
 
     const nsCfg = resolveSiteConfig({
       REGISTRY_CLI_ADDRESSING: "namespace",
     })
-    expect(
-      formatRegistryAddCommand("responsive-dialog", "pnpm", {}, nsCfg),
-    ).toBe("pnpm dlx shadcn@latest add @shadcn-extended/responsive-dialog")
+    expect(formatRegistryAddCommand("systheme-dialog", "pnpm", {}, nsCfg)).toBe(
+      "pnpm dlx shadcn@latest add @systheme/systheme-dialog",
+    )
 
-    expect(formatPackageInstallCommand("@shadcn-extended/time", "pnpm")).toBe(
-      "pnpm add @shadcn-extended/time",
+    expect(formatPackageInstallCommand("@systheme/time", "pnpm")).toBe(
+      "pnpm add @systheme/time",
     )
-    expect(formatPackageInstallCommand("@shadcn-extended/time", "npm")).toBe(
-      "npm install @shadcn-extended/time",
+    expect(formatPackageInstallCommand("@systheme/time", "npm")).toBe(
+      "npm install @systheme/time",
     )
-    expect(formatPackageInstallCommand("@shadcn-extended/time", "yarn")).toBe(
-      "yarn add @shadcn-extended/time",
+    expect(formatPackageInstallCommand("@systheme/time", "yarn")).toBe(
+      "yarn add @systheme/time",
     )
-    expect(formatPackageInstallCommand("@shadcn-extended/time", "bun")).toBe(
-      "bun add @shadcn-extended/time",
+    expect(formatPackageInstallCommand("@systheme/time", "bun")).toBe(
+      "bun add @systheme/time",
     )
   })
 })
@@ -234,7 +236,7 @@ describe("prepare-registry single-pass orchestrator", () => {
         "description: Responsive navigation bar.",
         "component: navbar",
         "related:",
-        "  - responsive-sheet",
+        "  - systheme-sheet",
         "playground: /playgrounds/navbar",
         "status: stable",
         "---",
@@ -252,7 +254,7 @@ describe("prepare-registry single-pass orchestrator", () => {
 
     const syntheticRegistry = {
       $schema: "https://ui.shadcn.com/schema/registry.json",
-      name: "shadcn-extended",
+      name: "systheme",
       homepage: "https://docs.example.test",
       items: [
         {
@@ -262,9 +264,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Hook",
           categories: ["responsive", "foundation"],
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/input-capability-context",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/input-capability-context"],
           files: [
             {
               path: "registry/core/hooks/use-responsive-surface.ts",
@@ -281,9 +281,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Input capability hook",
           categories: ["responsive", "foundation"],
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/input-capability-context",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/input-capability-context"],
           files: [
             {
               path: "registry/core/hooks/use-input-capability.ts",
@@ -321,7 +319,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           dependencies: ["@base-ui/react"],
           registryDependencies: [
             "button",
-            "Jbmanllr/shadcn-extended/use-responsive-surface",
+            "Jbmanllr/systheme/use-responsive-surface",
           ],
           files: [
             {
@@ -349,7 +347,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           registryDependencies: [
             "tooltip",
             "popover",
-            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/systheme/use-input-capability",
           ],
           files: [
             {
@@ -362,29 +360,29 @@ describe("prepare-registry single-pass orchestrator", () => {
           meta: { base: "base", tier: 1 },
         },
         {
-          name: "responsive-combobox",
+          name: "systheme-combobox",
           type: "registry:ui",
-          title: "Responsive Combobox",
+          title: "Systheme Combobox",
           description: "Picker with both breakpoint and input capability",
           categories: ["picker"],
           dependencies: ["@base-ui/react"],
           registryDependencies: [
             "popover",
-            "Jbmanllr/shadcn-extended/use-responsive-surface",
-            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/systheme/use-responsive-surface",
+            "Jbmanllr/systheme/use-input-capability",
           ],
           files: [
             {
-              path: "registry/shadcn/ui/pickers/responsive-combobox-core.tsx",
+              path: "registry/shadcn/ui/pickers/systheme-combobox-core.tsx",
               type: "registry:ui",
-              target: "@ui/responsive-combobox-core.tsx",
+              target: "@ui/systheme-combobox-core.tsx",
               content: "export const core = 1\n",
             },
             {
-              path: "registry/shadcn/ui/pickers/responsive-combobox.tsx",
+              path: "registry/shadcn/ui/pickers/systheme-combobox.tsx",
               type: "registry:ui",
-              target: "@ui/responsive-combobox.tsx",
-              content: "export function ResponsiveCombobox() { return null }\n",
+              target: "@ui/systheme-combobox.tsx",
+              content: "export function SysthemeCombobox() { return null }\n",
             },
           ],
           meta: { base: "base", tier: 2 },
@@ -396,7 +394,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Demo",
           categories: ["demo"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/navbar"],
+          registryDependencies: ["Jbmanllr/systheme/navbar"],
           files: [
             {
               path: "registry/shadcn/examples/navigation/navbar-demo.tsx",
@@ -413,7 +411,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Demo",
           categories: ["demo"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/hybrid-tooltip"],
+          registryDependencies: ["Jbmanllr/systheme/hybrid-tooltip"],
           files: [
             {
               path: "registry/shadcn/examples/overlays/hybrid-tooltip-demo.tsx",
@@ -424,21 +422,19 @@ describe("prepare-registry single-pass orchestrator", () => {
           meta: { base: "base", tier: 1 },
         },
         {
-          name: "responsive-combobox-demo",
+          name: "systheme-combobox-demo",
           type: "registry:component",
-          title: "Responsive Combobox Demo",
+          title: "Systheme Combobox Demo",
           description: "Demo",
           categories: ["demo"],
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-combobox",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/systheme-combobox"],
           files: [
             {
-              path: "registry/shadcn/examples/pickers/responsive-combobox-demo.tsx",
+              path: "registry/shadcn/examples/pickers/systheme-combobox-demo.tsx",
               type: "registry:component",
               content:
-                "export function ResponsiveComboboxDemo() { return null }\n",
+                "export function SysthemeComboboxDemo() { return null }\n",
             },
           ],
           meta: { base: "base", tier: 2 },
@@ -516,6 +512,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       "utf8",
     )
     expect(rootIndexRaw).toBe(rIndexRaw)
+    expect(rIndexRaw).not.toContain("Jbmanllr/systheme/")
     expect(rIndexRaw).not.toContain("Jbmanllr/shadcn-extended/")
 
     const navbarEntry = result.catalogComponents.find(
@@ -529,7 +526,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       usesInputCapability: false,
       demoName: "navbar-demo",
       demoExportName: "NavbarDemo",
-      related: ["responsive-sheet"],
+      related: ["systheme-sheet"],
       playground: "/playgrounds/navbar",
       status: "stable",
     })
@@ -545,14 +542,14 @@ describe("prepare-registry single-pass orchestrator", () => {
     })
 
     const comboboxEntry = result.catalogComponents.find(
-      (c) => c.name === "responsive-combobox",
+      (c) => c.name === "systheme-combobox",
     )
     expect(comboboxEntry).toMatchObject({
       primaryCategory: "pickers",
-      entryFilePath: "registry/shadcn/ui/pickers/responsive-combobox.tsx",
+      entryFilePath: "registry/shadcn/ui/pickers/systheme-combobox.tsx",
       adaptation: "breakpoint",
       usesInputCapability: true,
-      demoExportName: "ResponsiveComboboxDemo",
+      demoExportName: "SysthemeComboboxDemo",
     })
 
     const generatedDir = path.join(docsDir, "src", ".generated")
@@ -564,7 +561,25 @@ describe("prepare-registry single-pass orchestrator", () => {
     ).not.toContain("React.lazy")
   })
 
-  it("throws if any Jbmanllr/shadcn-extended/ leak survives rewriting", async () => {
+  it("confirms live prepared catalog invariants (23 Breakpoint-adaptive, 30 extended, 7 hooks, 98 total items)", () => {
+    expect(CATALOG_STATS.publicComponents).toBe(30)
+    expect(CATALOG_STATS.hooks).toBe(7)
+    expect(CATALOG_STATS.totalItems).toBe(98)
+    expect(CATALOG_COMPONENTS).toHaveLength(30)
+    expect(CATALOG_HOOKS).toHaveLength(7)
+    expect(CATALOG_ITEMS).toHaveLength(98)
+    expect(
+      CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
+    ).toHaveLength(23)
+    expect(
+      CATALOG_COMPONENTS.filter((c) => c.name.startsWith("systheme-")),
+    ).toHaveLength(23)
+    expect(
+      CATALOG_COMPONENTS.some((c) => c.name.startsWith("responsive-")),
+    ).toBe(false)
+  })
+
+  it("throws if any Jbmanllr/systheme/ or legacy Jbmanllr/shadcn-extended/ leak survives rewriting", async () => {
     const { prepareRegistry } =
       await import("../../scripts/prepare-registry.mjs")
     const rootDir = makeTempDir("docs-leak-root-")
@@ -573,52 +588,57 @@ describe("prepare-registry single-pass orchestrator", () => {
     fs.mkdirSync(componentDocsDir, { recursive: true })
     fs.mkdirSync(docsDir, { recursive: true })
 
-    const leakedItems = new Map([
-      [
-        "navbar",
-        {
-          name: "navbar",
-          type: "registry:ui",
-          title: "Navbar",
-          description: "Navbar",
-          categories: ["navigation"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
-          files: [
-            {
-              path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
-              type: "registry:ui",
-              content: "export function Navbar() { return null }\n",
-            },
-          ],
-          meta: { base: "base", tier: 3 },
-        },
-      ],
-    ])
+    for (const leakedPrefix of [
+      "Jbmanllr/systheme/",
+      "Jbmanllr/shadcn-extended/",
+    ]) {
+      const leakedItems = new Map([
+        [
+          "navbar",
+          {
+            name: "navbar",
+            type: "registry:ui",
+            title: "Navbar",
+            description: "Navbar",
+            categories: ["navigation"],
+            registryDependencies: [`${leakedPrefix}responsive-engine`],
+            files: [
+              {
+                path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
+                type: "registry:ui",
+                content: "export function Navbar() { return null }\n",
+              },
+            ],
+            meta: { base: "base", tier: 3 },
+          },
+        ],
+      ])
 
-    expect(() =>
-      prepareRegistry({
-        rootDir,
-        docsDir,
-        componentDocsDir,
-        env: { SITE_URL: "https://docs.example.test" },
-        assembleRegistry: () => ({
-          $schema: "https://ui.shadcn.com/schema/registry.json",
-          name: "shadcn-extended",
-          homepage: "https://docs.example.test",
-          items: [],
+      expect(() =>
+        prepareRegistry({
+          rootDir,
+          docsDir,
+          componentDocsDir,
+          env: { SITE_URL: "https://docs.example.test" },
+          assembleRegistry: () => ({
+            $schema: "https://ui.shadcn.com/schema/registry.json",
+            name: "systheme",
+            homepage: "https://docs.example.test",
+            items: [],
+          }),
+          runBuild: ({ outputDir }) => {
+            fs.mkdirSync(outputDir, { recursive: true })
+            fs.writeFileSync(
+              path.join(outputDir, "registry.json"),
+              '{"items":[]}\n',
+              "utf8",
+            )
+            return 0
+          },
+          rewriteOutput: () => leakedItems,
         }),
-        runBuild: ({ outputDir }) => {
-          fs.mkdirSync(outputDir, { recursive: true })
-          fs.writeFileSync(
-            path.join(outputDir, "registry.json"),
-            '{"items":[]}\n',
-            "utf8",
-          )
-          return 0
-        },
-        rewriteOutput: () => leakedItems,
-      }),
-    ).toThrow(/Jbmanllr\/shadcn-extended\//)
+      ).toThrow(new RegExp(leakedPrefix.replace(/\//g, "\\/")))
+    }
   })
 
   it("normalizes SITE_URL query/hash/path to origin and rejects invalid origin schemes in prepareRegistry", async () => {
@@ -647,7 +667,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       componentDocsDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
+        SITE_URL: "https://systheme.dev/docs?utm=1#top",
       },
       previewTiers: {
         topAligned: [],
@@ -659,7 +679,7 @@ describe("prepare-registry single-pass orchestrator", () => {
         capturedHomepages.push(homepage)
         return {
           $schema: "https://ui.shadcn.com/schema/registry.json",
-          name: "shadcn-extended",
+          name: "systheme",
           homepage,
           items: [],
         }
@@ -679,12 +699,10 @@ describe("prepare-registry single-pass orchestrator", () => {
       },
     })
 
-    expect(result.config.siteUrl).toBe("https://shadcn-extended.dev")
-    expect(result.config.registryDepPrefix).toBe(
-      "https://shadcn-extended.dev/r",
-    )
-    expect(capturedHomepages).toEqual(["https://shadcn-extended.dev"])
-    expect(capturedPrefixes).toEqual(["https://shadcn-extended.dev/r"])
+    expect(result.config.siteUrl).toBe("https://systheme.dev")
+    expect(result.config.registryDepPrefix).toBe("https://systheme.dev/r")
+    expect(capturedHomepages).toEqual(["https://systheme.dev"])
+    expect(capturedPrefixes).toEqual(["https://systheme.dev/r"])
   })
 
   it("throws before emitting generated files if any preview-tier entry references a stale or unmapped component slug", async () => {
@@ -705,7 +723,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       env: { SITE_URL: "https://docs.example.test" },
       assembleRegistry: () => ({
         $schema: "https://ui.shadcn.com/schema/registry.json",
-        name: "shadcn-extended",
+        name: "systheme",
         homepage: "https://docs.example.test",
         items: [],
       }),

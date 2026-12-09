@@ -24,14 +24,14 @@ import {
   useStabilizedResponsiveInput,
   type ResponsivePickerShellContextValue,
 } from "@/components/ui/responsive-picker-shell"
-import type { ResponsivePopoverActions } from "@/components/ui/responsive-popover"
+import type { SysthemePopoverActions } from "@/components/ui/systheme-popover"
 
 describe("ResponsivePickerShell", () => {
-  it("composes PickerShell inside ResponsivePopover + ResponsivePickerFrame + useTouchSafeInitialFocus across Surfaces with zero auto-mounted form proxies", () => {
+  it("composes PickerShell inside SysthemePopover + ResponsivePickerFrame + useTouchSafeInitialFocus across Surfaces with zero auto-mounted form proxies", () => {
     let nativeCtx: ResponsivePickerShellContextValue | null = null
     let drawerCtx: ResponsivePickerShellContextValue | null = null
     let sheetCtx: ResponsivePickerShellContextValue | null = null
-    const actionsRef = createRef<ResponsivePopoverActions | null>()
+    const actionsRef = createRef<SysthemePopoverActions | null>()
     const finalFocusRef = createRef<HTMLButtonElement | null>()
 
     function Probe({

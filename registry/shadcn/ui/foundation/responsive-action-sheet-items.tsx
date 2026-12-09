@@ -660,7 +660,7 @@ export function ActionSheetLabel({
     }
     warnedOutsideGroupRef.current = true
     console.warn(
-      "[shadcn-extended] ActionSheetLabel was rendered outside an ActionSheetGroup or ActionSheetRadioGroup. Wrap labels and their items in a group so assistive technologies announce the group name.",
+      "[systheme] ActionSheetLabel was rendered outside an ActionSheetGroup or ActionSheetRadioGroup. Wrap labels and their items in a group so assistive technologies announce the group name.",
     )
   }, [setLabelId])
 

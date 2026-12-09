@@ -335,7 +335,7 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     expect(warnSpy).toHaveBeenCalledTimes(3)
     expect(
       warnSpy.mock.calls.every((call) =>
-        String(call[0]).includes("[shadcn-extended]"),
+        String(call[0]).includes("[systheme]"),
       ),
     ).toBe(true)
   })

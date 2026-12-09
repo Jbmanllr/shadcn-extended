@@ -4,18 +4,18 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button"
 
 import { Button } from "@/components/ui/button"
 import {
-  ResponsiveActionBarOverflowCheckboxItem,
-  ResponsiveActionBarOverflowGroup,
-  ResponsiveActionBarOverflowItem,
-  ResponsiveActionBarOverflowLabel,
-  ResponsiveActionBarOverflowRadioGroup,
-  ResponsiveActionBarOverflowRadioItem,
-  ResponsiveActionBarOverflowSeparator,
-  ResponsiveActionBarOverflowShortcut,
-  ResponsiveActionBarOverflowSub,
-  ResponsiveActionBarOverflowSubContent,
-  ResponsiveActionBarOverflowSubTrigger,
-} from "@/components/ui/responsive-action-bar"
+  SysthemeActionBarOverflowCheckboxItem,
+  SysthemeActionBarOverflowGroup,
+  SysthemeActionBarOverflowItem,
+  SysthemeActionBarOverflowLabel,
+  SysthemeActionBarOverflowRadioGroup,
+  SysthemeActionBarOverflowRadioItem,
+  SysthemeActionBarOverflowSeparator,
+  SysthemeActionBarOverflowShortcut,
+  SysthemeActionBarOverflowSub,
+  SysthemeActionBarOverflowSubContent,
+  SysthemeActionBarOverflowSubTrigger,
+} from "@/components/ui/systheme-action-bar"
 import {
   ActionSheetDescription,
   ActionSheetFooter,
@@ -41,24 +41,24 @@ import {
   resolveOverlayShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import {
-  ResponsiveContextMenuCheckboxItem,
-  ResponsiveContextMenuClose,
-  ResponsiveContextMenuDescription,
-  ResponsiveContextMenuFooter,
-  ResponsiveContextMenuGroup,
-  ResponsiveContextMenuHeader,
-  ResponsiveContextMenuItem,
-  ResponsiveContextMenuLabel,
-  ResponsiveContextMenuPortal,
-  ResponsiveContextMenuRadioGroup,
-  ResponsiveContextMenuRadioItem,
-  ResponsiveContextMenuSeparator,
-  ResponsiveContextMenuShortcut,
-  ResponsiveContextMenuSub,
-  ResponsiveContextMenuSubContent,
-  ResponsiveContextMenuSubTrigger,
-  ResponsiveContextMenuTitle,
-} from "@/components/ui/responsive-context-menu"
+  SysthemeContextMenuCheckboxItem,
+  SysthemeContextMenuClose,
+  SysthemeContextMenuDescription,
+  SysthemeContextMenuFooter,
+  SysthemeContextMenuGroup,
+  SysthemeContextMenuHeader,
+  SysthemeContextMenuItem,
+  SysthemeContextMenuLabel,
+  SysthemeContextMenuPortal,
+  SysthemeContextMenuRadioGroup,
+  SysthemeContextMenuRadioItem,
+  SysthemeContextMenuSeparator,
+  SysthemeContextMenuShortcut,
+  SysthemeContextMenuSub,
+  SysthemeContextMenuSubContent,
+  SysthemeContextMenuSubTrigger,
+  SysthemeContextMenuTitle,
+} from "@/components/ui/systheme-context-menu"
 import {
   DrilldownHostContext,
   DrilldownProvider,
@@ -70,24 +70,24 @@ import {
   type DrilldownHost,
 } from "@/components/ui/responsive-drilldown"
 import {
-  ResponsiveDropdownMenuCheckboxItem,
-  ResponsiveDropdownMenuClose,
-  ResponsiveDropdownMenuDescription,
-  ResponsiveDropdownMenuFooter,
-  ResponsiveDropdownMenuGroup,
-  ResponsiveDropdownMenuHeader,
-  ResponsiveDropdownMenuItem,
-  ResponsiveDropdownMenuLabel,
-  ResponsiveDropdownMenuPortal,
-  ResponsiveDropdownMenuRadioGroup,
-  ResponsiveDropdownMenuRadioItem,
-  ResponsiveDropdownMenuSeparator,
-  ResponsiveDropdownMenuShortcut,
-  ResponsiveDropdownMenuSub,
-  ResponsiveDropdownMenuSubContent,
-  ResponsiveDropdownMenuSubTrigger,
-  ResponsiveDropdownMenuTitle,
-} from "@/components/ui/responsive-dropdown-menu"
+  SysthemeDropdownMenuCheckboxItem,
+  SysthemeDropdownMenuClose,
+  SysthemeDropdownMenuDescription,
+  SysthemeDropdownMenuFooter,
+  SysthemeDropdownMenuGroup,
+  SysthemeDropdownMenuHeader,
+  SysthemeDropdownMenuItem,
+  SysthemeDropdownMenuLabel,
+  SysthemeDropdownMenuPortal,
+  SysthemeDropdownMenuRadioGroup,
+  SysthemeDropdownMenuRadioItem,
+  SysthemeDropdownMenuSeparator,
+  SysthemeDropdownMenuShortcut,
+  SysthemeDropdownMenuSub,
+  SysthemeDropdownMenuSubContent,
+  SysthemeDropdownMenuSubTrigger,
+  SysthemeDropdownMenuTitle,
+} from "@/components/ui/systheme-dropdown-menu"
 import * as MenuPartsModule from "@/components/ui/responsive-menu-parts"
 import {
   NativeMenuContentSurface,
@@ -110,19 +110,19 @@ import {
   createResponsiveMenuTitle,
 } from "@/components/ui/responsive-menu-parts"
 import {
-  ResponsiveMenubarCheckboxItem,
-  ResponsiveMenubarGroup,
-  ResponsiveMenubarItem,
-  ResponsiveMenubarLabel,
-  ResponsiveMenubarPortal,
-  ResponsiveMenubarRadioGroup,
-  ResponsiveMenubarRadioItem,
-  ResponsiveMenubarSeparator,
-  ResponsiveMenubarShortcut,
-  ResponsiveMenubarSub,
-  ResponsiveMenubarSubContent,
-  ResponsiveMenubarSubTrigger,
-} from "@/components/ui/responsive-menubar"
+  SysthemeMenubarCheckboxItem,
+  SysthemeMenubarGroup,
+  SysthemeMenubarItem,
+  SysthemeMenubarLabel,
+  SysthemeMenubarPortal,
+  SysthemeMenubarRadioGroup,
+  SysthemeMenubarRadioItem,
+  SysthemeMenubarSeparator,
+  SysthemeMenubarShortcut,
+  SysthemeMenubarSub,
+  SysthemeMenubarSubContent,
+  SysthemeMenubarSubTrigger,
+} from "@/components/ui/systheme-menubar"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -381,84 +381,84 @@ describe("ActionSheet hardening (unit)", () => {
     }
 
     const dropdownMap: Record<string, { displayName?: string }> = {
-      Portal: ResponsiveDropdownMenuPortal,
-      Group: ResponsiveDropdownMenuGroup,
-      Label: ResponsiveDropdownMenuLabel,
-      Item: ResponsiveDropdownMenuItem,
-      CheckboxItem: ResponsiveDropdownMenuCheckboxItem,
-      RadioGroup: ResponsiveDropdownMenuRadioGroup,
-      RadioItem: ResponsiveDropdownMenuRadioItem,
-      Separator: ResponsiveDropdownMenuSeparator,
-      Shortcut: ResponsiveDropdownMenuShortcut,
-      Sub: ResponsiveDropdownMenuSub,
-      SubTrigger: ResponsiveDropdownMenuSubTrigger,
-      SubContent: ResponsiveDropdownMenuSubContent,
-      Header: ResponsiveDropdownMenuHeader,
-      Title: ResponsiveDropdownMenuTitle,
-      Description: ResponsiveDropdownMenuDescription,
-      Footer: ResponsiveDropdownMenuFooter,
-      Close: ResponsiveDropdownMenuClose,
+      Portal: SysthemeDropdownMenuPortal,
+      Group: SysthemeDropdownMenuGroup,
+      Label: SysthemeDropdownMenuLabel,
+      Item: SysthemeDropdownMenuItem,
+      CheckboxItem: SysthemeDropdownMenuCheckboxItem,
+      RadioGroup: SysthemeDropdownMenuRadioGroup,
+      RadioItem: SysthemeDropdownMenuRadioItem,
+      Separator: SysthemeDropdownMenuSeparator,
+      Shortcut: SysthemeDropdownMenuShortcut,
+      Sub: SysthemeDropdownMenuSub,
+      SubTrigger: SysthemeDropdownMenuSubTrigger,
+      SubContent: SysthemeDropdownMenuSubContent,
+      Header: SysthemeDropdownMenuHeader,
+      Title: SysthemeDropdownMenuTitle,
+      Description: SysthemeDropdownMenuDescription,
+      Footer: SysthemeDropdownMenuFooter,
+      Close: SysthemeDropdownMenuClose,
     }
     for (const [partName, comp] of Object.entries(dropdownMap)) {
-      expect(comp.displayName).toBe(`ResponsiveDropdownMenu${partName}`)
+      expect(comp.displayName).toBe(`SysthemeDropdownMenu${partName}`)
     }
 
     const contextMap: Record<string, { displayName?: string }> = {
-      Portal: ResponsiveContextMenuPortal,
-      Group: ResponsiveContextMenuGroup,
-      Label: ResponsiveContextMenuLabel,
-      Item: ResponsiveContextMenuItem,
-      CheckboxItem: ResponsiveContextMenuCheckboxItem,
-      RadioGroup: ResponsiveContextMenuRadioGroup,
-      RadioItem: ResponsiveContextMenuRadioItem,
-      Separator: ResponsiveContextMenuSeparator,
-      Shortcut: ResponsiveContextMenuShortcut,
-      Sub: ResponsiveContextMenuSub,
-      SubTrigger: ResponsiveContextMenuSubTrigger,
-      SubContent: ResponsiveContextMenuSubContent,
-      Header: ResponsiveContextMenuHeader,
-      Title: ResponsiveContextMenuTitle,
-      Description: ResponsiveContextMenuDescription,
-      Footer: ResponsiveContextMenuFooter,
-      Close: ResponsiveContextMenuClose,
+      Portal: SysthemeContextMenuPortal,
+      Group: SysthemeContextMenuGroup,
+      Label: SysthemeContextMenuLabel,
+      Item: SysthemeContextMenuItem,
+      CheckboxItem: SysthemeContextMenuCheckboxItem,
+      RadioGroup: SysthemeContextMenuRadioGroup,
+      RadioItem: SysthemeContextMenuRadioItem,
+      Separator: SysthemeContextMenuSeparator,
+      Shortcut: SysthemeContextMenuShortcut,
+      Sub: SysthemeContextMenuSub,
+      SubTrigger: SysthemeContextMenuSubTrigger,
+      SubContent: SysthemeContextMenuSubContent,
+      Header: SysthemeContextMenuHeader,
+      Title: SysthemeContextMenuTitle,
+      Description: SysthemeContextMenuDescription,
+      Footer: SysthemeContextMenuFooter,
+      Close: SysthemeContextMenuClose,
     }
     for (const [partName, comp] of Object.entries(contextMap)) {
-      expect(comp.displayName).toBe(`ResponsiveContextMenu${partName}`)
+      expect(comp.displayName).toBe(`SysthemeContextMenu${partName}`)
     }
 
     const menubarMap: Record<string, { displayName?: string }> = {
-      Portal: ResponsiveMenubarPortal,
-      Group: ResponsiveMenubarGroup,
-      Label: ResponsiveMenubarLabel,
-      Item: ResponsiveMenubarItem,
-      CheckboxItem: ResponsiveMenubarCheckboxItem,
-      RadioGroup: ResponsiveMenubarRadioGroup,
-      RadioItem: ResponsiveMenubarRadioItem,
-      Separator: ResponsiveMenubarSeparator,
-      Shortcut: ResponsiveMenubarShortcut,
-      Sub: ResponsiveMenubarSub,
-      SubTrigger: ResponsiveMenubarSubTrigger,
-      SubContent: ResponsiveMenubarSubContent,
+      Portal: SysthemeMenubarPortal,
+      Group: SysthemeMenubarGroup,
+      Label: SysthemeMenubarLabel,
+      Item: SysthemeMenubarItem,
+      CheckboxItem: SysthemeMenubarCheckboxItem,
+      RadioGroup: SysthemeMenubarRadioGroup,
+      RadioItem: SysthemeMenubarRadioItem,
+      Separator: SysthemeMenubarSeparator,
+      Shortcut: SysthemeMenubarShortcut,
+      Sub: SysthemeMenubarSub,
+      SubTrigger: SysthemeMenubarSubTrigger,
+      SubContent: SysthemeMenubarSubContent,
     }
     for (const [partName, comp] of Object.entries(menubarMap)) {
-      expect(comp.displayName).toBe(`ResponsiveMenubar${partName}`)
+      expect(comp.displayName).toBe(`SysthemeMenubar${partName}`)
     }
 
     const actionBarMap: Record<string, { displayName?: string }> = {
-      Group: ResponsiveActionBarOverflowGroup,
-      Label: ResponsiveActionBarOverflowLabel,
-      Item: ResponsiveActionBarOverflowItem,
-      CheckboxItem: ResponsiveActionBarOverflowCheckboxItem,
-      RadioGroup: ResponsiveActionBarOverflowRadioGroup,
-      RadioItem: ResponsiveActionBarOverflowRadioItem,
-      Separator: ResponsiveActionBarOverflowSeparator,
-      Shortcut: ResponsiveActionBarOverflowShortcut,
-      Sub: ResponsiveActionBarOverflowSub,
-      SubTrigger: ResponsiveActionBarOverflowSubTrigger,
-      SubContent: ResponsiveActionBarOverflowSubContent,
+      Group: SysthemeActionBarOverflowGroup,
+      Label: SysthemeActionBarOverflowLabel,
+      Item: SysthemeActionBarOverflowItem,
+      CheckboxItem: SysthemeActionBarOverflowCheckboxItem,
+      RadioGroup: SysthemeActionBarOverflowRadioGroup,
+      RadioItem: SysthemeActionBarOverflowRadioItem,
+      Separator: SysthemeActionBarOverflowSeparator,
+      Shortcut: SysthemeActionBarOverflowShortcut,
+      Sub: SysthemeActionBarOverflowSub,
+      SubTrigger: SysthemeActionBarOverflowSubTrigger,
+      SubContent: SysthemeActionBarOverflowSubContent,
     }
     for (const [partName, comp] of Object.entries(actionBarMap)) {
-      expect(comp.displayName).toBe(`ResponsiveActionBarOverflow${partName}`)
+      expect(comp.displayName).toBe(`SysthemeActionBarOverflow${partName}`)
     }
   })
 

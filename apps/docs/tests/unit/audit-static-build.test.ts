@@ -151,7 +151,7 @@ const ALL_FAMILY_SLUGS = [
 ] as const
 
 function createValidStaticClientFixture(
-  siteUrl = "https://shadcn-extended.dev",
+  siteUrl = "https://systheme.dev",
   siteEnv: "production" | "preview" | "development" = "production",
 ): string {
   const clientDir = makeTempDir("audit-client-")
@@ -173,11 +173,11 @@ function createValidStaticClientFixture(
   )
 
   const registryJson = JSON.stringify({
-    name: "shadcn-extended",
+    name: "systheme",
     homepage: siteUrl,
     items: [
       {
-        name: "responsive-dialog",
+        name: "systheme-dialog",
         type: "registry:ui",
         registryDependencies: [
           "dialog",
@@ -189,9 +189,9 @@ function createValidStaticClientFixture(
   write("registry.json", registryJson)
   write("r/registry.json", registryJson)
   write(
-    "r/responsive-dialog.json",
+    "r/systheme-dialog.json",
     JSON.stringify({
-      name: "responsive-dialog",
+      name: "systheme-dialog",
       registryDependencies: [`${siteUrl}/r/responsive-overlay.json`],
     }),
   )
@@ -199,16 +199,26 @@ function createValidStaticClientFixture(
   write("api/search.json", JSON.stringify({ indexes: [] }))
   write(
     "llms.txt",
-    "# shadcn-extended\n\n- [Responsive Dialog](/docs/components/responsive-dialog.md)\n",
+    [
+      "# Systheme",
+      "",
+      "- [Systheme Dialog](/docs/components/systheme-dialog.md)",
+      "",
+      "## Domain Glossary & Architecture Decisions",
+      "",
+      "- [Glossary](https://github.com/Jbmanllr/systheme/blob/main/GLOSSARY.md)",
+      "- [ADR-0017](https://github.com/Jbmanllr/systheme/blob/main/docs/adr/0017-systheme-modular-architecture-and-rebrand.md)",
+      "",
+    ].join("\n"),
   )
   write(
     "llms-full.txt",
-    '# Responsive Dialog\n\n```tsx\n<ComponentPreview name="responsive-dialog-demo" />\n```\n',
+    '# Systheme Dialog\n\n```tsx\n<ComponentPreview name="systheme-dialog-demo" />\n```\n',
   )
   write("docs.md", "# Documentation\n")
   write(
-    "docs/components/responsive-dialog.md",
-    "# Responsive Dialog\n\nUsage docs.\n",
+    "docs/components/systheme-dialog.md",
+    "# Systheme Dialog\n\nUsage docs. See [repository](https://github.com/Jbmanllr/systheme/blob/main/README.md).\n",
   )
 
   const png = buildMinimalValidPng()
@@ -219,14 +229,14 @@ function createValidStaticClientFixture(
     write(`og/families/${slug}.png`, png)
   }
   write("og/docs.png", png)
-  write("og/docs/components/responsive-dialog.png", png)
+  write("og/docs/components/systheme-dialog.png", png)
   write("og/playgrounds.png", png)
   write("og/playgrounds/navbar.png", png)
 
   write(
     "index.html",
     buildHtmlDocument({
-      title: "shadcn-extended",
+      title: "Systheme",
       robots: robotsContent,
       canonical: `${siteUrl}/`,
       ogImage: `${siteUrl}/og/index.png`,
@@ -277,13 +287,13 @@ function createValidStaticClientFixture(
     }),
   )
   write(
-    "docs/components/responsive-dialog/index.html",
+    "docs/components/systheme-dialog/index.html",
     buildHtmlDocument({
-      title: "Responsive Dialog",
+      title: "Systheme Dialog",
       robots: robotsContent,
-      canonical: `${siteUrl}/docs/components/responsive-dialog`,
-      markdownAlternate: `${siteUrl}/docs/components/responsive-dialog.md`,
-      ogImage: `${siteUrl}/og/docs/components/responsive-dialog.png`,
+      canonical: `${siteUrl}/docs/components/systheme-dialog`,
+      markdownAlternate: `${siteUrl}/docs/components/systheme-dialog.md`,
+      ogImage: `${siteUrl}/og/docs/components/systheme-dialog.png`,
       jsonLdTypes: ["TechArticle", "BreadcrumbList"],
     }),
   )
@@ -308,9 +318,9 @@ function createValidStaticClientFixture(
     }),
   )
   write(
-    "preview/responsive-dialog-demo/index.html",
+    "preview/systheme-dialog-demo/index.html",
     buildHtmlDocument({
-      title: "Responsive Dialog Preview",
+      title: "Systheme Dialog Preview",
       robots: "noindex, nofollow",
     }),
   )
@@ -329,7 +339,7 @@ function createValidStaticClientFixture(
     `${siteUrl}/families`,
     ...ALL_FAMILY_SLUGS.map((slug) => `${siteUrl}/families/${slug}`),
     `${siteUrl}/docs`,
-    `${siteUrl}/docs/components/responsive-dialog`,
+    `${siteUrl}/docs/components/systheme-dialog`,
     `${siteUrl}/playgrounds`,
     `${siteUrl}/playgrounds/navbar`,
   ]
@@ -344,13 +354,13 @@ function createValidStaticClientFixture(
 }
 
 describe("audit-static-build", () => {
-  it("passes cleanly on a compliant static build/client fixture and normalizes SITE_URL query/hash/path to origin", () => {
+  it("passes cleanly on a compliant static build/client fixture with legitimate LLM appendix repo links and normalizes SITE_URL query/hash/path to origin", () => {
     const clientDir = createValidStaticClientFixture()
     const result = auditStaticBuild({
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
+        SITE_URL: "https://systheme.dev/docs?utm=1#top",
       },
     })
 
@@ -372,7 +382,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
 
@@ -391,8 +401,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Component Families",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/families",
-        ogImage: "https://shadcn-extended.dev/og/families.png",
+        canonical: "https://systheme.dev/families",
+        ogImage: "https://systheme.dev/og/families.png",
         jsonLdTypes: ["WebSite"],
       }),
     )
@@ -401,8 +411,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Overlays",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/families/overlays",
-        ogImage: "https://shadcn-extended.dev/og/families/overlays.png",
+        canonical: "https://systheme.dev/families/overlays",
+        ogImage: "https://systheme.dev/og/families/overlays.png",
         jsonLdTypes: ["CollectionPage"],
       }),
     )
@@ -416,7 +426,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
 
@@ -449,7 +459,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
 
@@ -462,17 +472,24 @@ describe("audit-static-build", () => {
     )
   })
 
-  it("rejects /registry.json mismatch and GitHub leaks in /r/*.json", () => {
+  it("rejects /registry.json mismatch and both legacy and new GitHub raw prefixes unconditionally in hosted JSON", () => {
     const clientDir = createValidStaticClientFixture()
     fs.writeFileSync(
       path.join(clientDir, "registry.json"),
-      '{"different":true}',
+      JSON.stringify({
+        name: "systheme",
+        homepage: "https://github.com/Jbmanllr/systheme/tree/main",
+        items: [],
+      }),
     )
     fs.writeFileSync(
-      path.join(clientDir, "r", "responsive-dialog.json"),
+      path.join(clientDir, "r", "systheme-dialog.json"),
       JSON.stringify({
-        name: "responsive-dialog",
-        registryDependencies: ["Jbmanllr/shadcn-extended/responsive-overlay"],
+        name: "systheme-dialog",
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/responsive-overlay",
+          "Jbmanllr/systheme/responsive-engine",
+        ],
       }),
     )
 
@@ -480,22 +497,196 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
 
     expect(result.ok).toBe(false)
     expect(result.errors.some((e) => e.includes("byte-identical"))).toBe(true)
     expect(
-      result.errors.some((e) => e.includes("Jbmanllr/shadcn-extended/")),
+      result.errors.some(
+        (e) => e.includes("/registry.json") && e.includes("Jbmanllr/systheme/"),
+      ),
     ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) =>
+          e.includes("/r/systheme-dialog.json") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) =>
+          e.includes("/r/systheme-dialog.json") &&
+          e.includes("Jbmanllr/systheme/"),
+      ),
+    ).toBe(true)
+  })
+
+  it("rejects legacy GitHub prefix unconditionally and non-link new CLI leaks in hosted Markdown and LLM outputs while allowing github.com repo links", () => {
+    const clientDir = createValidStaticClientFixture()
+    fs.appendFileSync(
+      path.join(clientDir, "llms.txt"),
+      "\n- Legacy link: https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md\n",
+    )
+    fs.appendFileSync(
+      path.join(clientDir, "llms-full.txt"),
+      "\n```bash\npnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog\n```\n",
+    )
+    fs.appendFileSync(
+      path.join(clientDir, "docs.md"),
+      "\nLegacy: Jbmanllr/shadcn-extended/responsive-dialog\n",
+    )
+    fs.appendFileSync(
+      path.join(clientDir, "docs", "components", "systheme-dialog.md"),
+      "\nCLI leak: pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog-demo\n",
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+
+    expect(result.ok).toBe(false)
+    expect(
+      result.errors.some(
+        (e) =>
+          e.includes("/llms.txt") && e.includes("Jbmanllr/shadcn-extended/"),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) => e.includes("/llms.txt") && e.includes("Jbmanllr/systheme/"),
+      ),
+    ).toBe(false)
+    expect(
+      result.errors.some(
+        (e) => e.includes("/llms-full.txt") && e.includes("Jbmanllr/systheme/"),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) =>
+          e.includes("/docs.md") && e.includes("Jbmanllr/shadcn-extended/"),
+      ),
+    ).toBe(true)
+    expect(result.errors.filter((e) => e.includes("/docs.md")).length).toBe(1)
+    expect(
+      result.errors.some(
+        (e) =>
+          e.includes("/docs/components/systheme-dialog.md") &&
+          e.includes("Jbmanllr/systheme/"),
+      ),
+    ).toBe(true)
+  })
+
+  it("audits /api/search.json for legacy GitHub prefixes and bare CLI leaks while allowing github.com repo links", () => {
+    const validClientDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(validClientDir, "api", "search.json"),
+      JSON.stringify({
+        indexes: [
+          {
+            id: "docs/systheme-dialog",
+            content:
+              "See https://github.com/Jbmanllr/systheme/blob/main/README.md for source.",
+          },
+        ],
+      }),
+    )
+
+    const validResult = auditStaticBuild({
+      clientDir: validClientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+    expect(validResult.errors).toEqual([])
+    expect(validResult.ok).toBe(true)
+
+    const legacyLeakDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(legacyLeakDir, "api", "search.json"),
+      JSON.stringify({
+        indexes: [
+          {
+            id: "docs/legacy",
+            content:
+              "See https://github.com/Jbmanllr/systheme/blob/main/README.md and https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md",
+          },
+        ],
+      }),
+    )
+
+    const legacyLeakResult = auditStaticBuild({
+      clientDir: legacyLeakDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+    expect(legacyLeakResult.ok).toBe(false)
+    expect(
+      legacyLeakResult.errors.some(
+        (e) =>
+          e.includes("/api/search.json") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
+      ),
+    ).toBe(true)
+    expect(
+      legacyLeakResult.errors.some(
+        (e) =>
+          e.includes("/api/search.json") && e.includes("Jbmanllr/systheme/"),
+      ),
+    ).toBe(false)
+
+    const cliLeakDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(cliLeakDir, "api", "search.json"),
+      JSON.stringify({
+        indexes: [
+          {
+            id: "docs/cli-leak",
+            content:
+              "See https://github.com/Jbmanllr/systheme/blob/main/README.md or run pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog",
+          },
+        ],
+      }),
+    )
+
+    const cliLeakResult = auditStaticBuild({
+      clientDir: cliLeakDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+    expect(cliLeakResult.ok).toBe(false)
+    expect(
+      cliLeakResult.errors.some(
+        (e) =>
+          e.includes("/api/search.json") && e.includes("Jbmanllr/systheme/"),
+      ),
+    ).toBe(true)
+    expect(
+      cliLeakResult.errors.some(
+        (e) =>
+          e.includes("/api/search.json") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
+      ),
+    ).toBe(false)
   })
 
   it("rejects unexpanded MDX tags outside fenced/inline code in .md and /llms-full.txt", () => {
     const clientDir = createValidStaticClientFixture()
     fs.writeFileSync(
-      path.join(clientDir, "docs", "components", "responsive-dialog.md"),
-      '# Responsive Dialog\n\n<ComponentPreview name="responsive-dialog-demo" />\n',
+      path.join(clientDir, "docs", "components", "systheme-dialog.md"),
+      '# Systheme Dialog\n\n<ComponentPreview name="systheme-dialog-demo" />\n',
     )
     fs.appendFileSync(
       path.join(clientDir, "llms-full.txt"),
@@ -506,7 +697,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
 
@@ -514,7 +705,7 @@ describe("audit-static-build", () => {
     expect(
       result.errors.some(
         (e) =>
-          e.includes("responsive-dialog.md") && e.includes("ComponentPreview"),
+          e.includes("systheme-dialog.md") && e.includes("ComponentPreview"),
       ),
     ).toBe(true)
     expect(
@@ -529,7 +720,7 @@ describe("audit-static-build", () => {
     // Break sitemap parity
     fs.writeFileSync(
       path.join(clientDir, "sitemap.xml"),
-      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://shadcn-extended.dev/</loc></url></urlset>',
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://systheme.dev/</loc></url></urlset>',
     )
     // Oversize OG image (> 100 KiB)
     fs.writeFileSync(
@@ -538,11 +729,11 @@ describe("audit-static-build", () => {
     )
     // Preview canonical leak
     fs.writeFileSync(
-      path.join(clientDir, "preview", "responsive-dialog-demo", "index.html"),
+      path.join(clientDir, "preview", "systheme-dialog-demo", "index.html"),
       buildHtmlDocument({
         title: "Preview",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/preview/responsive-dialog-demo",
+        canonical: "https://systheme.dev/preview/systheme-dialog-demo",
       }),
     )
     // Bad robots.txt
@@ -560,7 +751,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
 
@@ -568,7 +759,7 @@ describe("audit-static-build", () => {
     expect(result.errors.some((e) => e.includes("sitemap.xml"))).toBe(true)
     expect(result.errors.some((e) => e.includes("100 KiB"))).toBe(true)
     expect(
-      result.errors.some((e) => e.includes("preview/responsive-dialog-demo")),
+      result.errors.some((e) => e.includes("preview/systheme-dialog-demo")),
     ).toBe(true)
     expect(result.errors.some((e) => e.includes("robots.txt"))).toBe(true)
     expect(result.errors.some((e) => e.includes("_headers"))).toBe(true)
@@ -592,7 +783,7 @@ describe("audit-static-build", () => {
       clientDir: validClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
     expect(validResult.ok, validResult.errors.join("\n")).toBe(true)
@@ -612,7 +803,7 @@ describe("audit-static-build", () => {
       clientDir: brokenClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
     expect(brokenResult.ok).toBe(false)
@@ -651,22 +842,22 @@ describe("audit-static-build", () => {
     for (const [rel, canonical, og, title, jsonLd] of [
       [
         "index.html",
-        "https://shadcn-extended.dev/",
-        "https://shadcn-extended.dev/og/index.png",
-        "shadcn-extended",
+        "https://systheme.dev/",
+        "https://systheme.dev/og/index.png",
+        "Systheme",
         ["WebSite", "SoftwareSourceCode"],
       ],
       [
         "components/index.html",
-        "https://shadcn-extended.dev/components",
-        "https://shadcn-extended.dev/og/components.png",
+        "https://systheme.dev/components",
+        "https://systheme.dev/og/components.png",
         "Components",
         ["CollectionPage", "BreadcrumbList"],
       ],
       [
         "families/index.html",
-        "https://shadcn-extended.dev/families",
-        "https://shadcn-extended.dev/og/families.png",
+        "https://systheme.dev/families",
+        "https://systheme.dev/og/families.png",
         "Component Families",
         ["CollectionPage", "BreadcrumbList"],
       ],
@@ -689,7 +880,7 @@ describe("audit-static-build", () => {
       clientDir: validClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
     expect(validResult.ok, validResult.errors.join("\n")).toBe(true)
@@ -716,10 +907,10 @@ describe("audit-static-build", () => {
     fs.writeFileSync(
       path.join(brokenClientDir, "index.html"),
       buildHtmlDocument({
-        title: "shadcn-extended",
+        title: "Systheme",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/",
-        ogImage: "https://shadcn-extended.dev/og/index.png",
+        canonical: "https://systheme.dev/",
+        ogImage: "https://systheme.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         scripts: ["/assets/recharts-vendor.js"],
       }),
@@ -729,8 +920,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Components",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/components",
-        ogImage: "https://shadcn-extended.dev/og/components.png",
+        canonical: "https://systheme.dev/components",
+        ogImage: "https://systheme.dev/og/components.png",
         jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
         modulePreloads: ["/assets/data-display-leak.js"],
       }),
@@ -740,8 +931,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Component Families",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/families",
-        ogImage: "https://shadcn-extended.dev/og/families.png",
+        canonical: "https://systheme.dev/families",
+        ogImage: "https://systheme.dev/og/families.png",
         jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
         scripts: ["/assets/families-entry.js"],
       }),
@@ -751,7 +942,7 @@ describe("audit-static-build", () => {
       clientDir: brokenClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
     expect(brokenResult.ok).toBe(false)
@@ -824,10 +1015,10 @@ describe("audit-static-build", () => {
     fs.writeFileSync(
       path.join(clientDir, "index.html"),
       buildHtmlDocument({
-        title: "shadcn-extended",
+        title: "Systheme",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/",
-        ogImage: "https://shadcn-extended.dev/og/index.png",
+        canonical: "https://systheme.dev/",
+        ogImage: "https://systheme.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         scripts: ["/assets/home-entry.js"],
       }),
@@ -837,8 +1028,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Components",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/components",
-        ogImage: "https://shadcn-extended.dev/og/components.png",
+        canonical: "https://systheme.dev/components",
+        ogImage: "https://systheme.dev/og/components.png",
         jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
         scripts: ["/assets/components-entry.js"],
       }),
@@ -848,8 +1039,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Component Families",
         robots: "index, follow",
-        canonical: "https://shadcn-extended.dev/families",
-        ogImage: "https://shadcn-extended.dev/og/families.png",
+        canonical: "https://systheme.dev/families",
+        ogImage: "https://systheme.dev/og/families.png",
         jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
         scripts: ["/assets/families-min.js"],
       }),
@@ -859,7 +1050,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://shadcn-extended.dev",
+        SITE_URL: "https://systheme.dev",
       },
     })
     expect(result.ok).toBe(false)

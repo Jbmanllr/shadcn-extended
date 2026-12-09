@@ -1,0 +1,412 @@
+---
+title: Systheme Filters
+description: Multi-facet filter hub adapting between an inline bar, nested Drawers, and single-portal Sheet drill-down with atomic Staged Draft commits.
+component: systheme-filters
+playground: /playgrounds/faceted-filter
+related:
+  - systheme-faceted-filter
+  - faceted-filter
+  - systheme-command
+  - systheme-date-range-picker
+---
+
+100% state-agnostic multi-facet SaaS filter hub adapting across an inline **Bar** (**Native Surface**), nested Base UI **Drawers**, and single-portal **Sheet** drill-down (**ADR-0005** & **ADR-0006**), lifting combined filter state into one atomic **Staged Draft** while composing `SysthemeFacetedFilter`, custom `<SysthemeFiltersItem>` slices, and optional embedded `<SysthemeCommand>` facet search.
+
+<ComponentPreview name="systheme-filters-demo" />
+
+> Interactive workbench: test inline **Bar**, nested **Drawers**, single-portal **Sheet** drill-down, and custom filter slices in the [Faceted Filter Playground](/playgrounds/faceted-filter).
+
+## When to use
+
+### Use when
+
+- A toolbar or table header combines 2+ facets (`SysthemeFacetedFilter` and/or custom controls via `<SysthemeFiltersItem>`) that should render inline on desktop (`"bar"`) and collapse into a unified mobile filter hub (**Drawer** or **Sheet**) below a **Breakpoint**.
+- Multiple facet edits on mobile should stage together in one atomic **Staged Draft** (`Apply`, `Cancel`, `Clear`, `Reset`) and fire `onValueChange` once.
+- You want store-backed slice subscriptions (`useResponsiveFilterSlice`) so editing one facet never re-renders sibling slices.
+
+### Avoid when
+
+- **You only have a single standalone filter**: use [SysthemeFacetedFilter](/docs/components/systheme-faceted-filter) or [FacetedFilter](/docs/components/faceted-filter) directly.
+- **You need a global `⌘K` action launcher rather than filter state**: use [SysthemeCommandDialog](/docs/components/systheme-command-dialog).
+
+## Installation
+
+<InstallTabs name="systheme-filters" />
+
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- **Unmodified host primitives**: Official host primitives (`drawer`, `sheet`, `badge`, `button`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Optional command composition**: `systheme-command` is strictly optional consumer composition and is not bundled as a dependency of `systheme-filters`.
+
+## Usage
+
+```tsx
+import { useState } from "react"
+
+import {
+  SysthemeFacetedFilter,
+  SysthemeFacetedFilterContent,
+  SysthemeFacetedFilterEmpty,
+  SysthemeFacetedFilterInput,
+  SysthemeFacetedFilterItem,
+  SysthemeFacetedFilterList,
+  SysthemeFacetedFilterTrigger,
+  createFacetItems,
+} from "@/components/ui/systheme-faceted-filter"
+import {
+  SysthemeFilters,
+  SysthemeFiltersApply,
+  SysthemeFiltersCancel,
+  SysthemeFiltersClear,
+  SysthemeFiltersContent,
+  SysthemeFiltersCount,
+  SysthemeFiltersDescription,
+  SysthemeFiltersFooter,
+  SysthemeFiltersHeader,
+  SysthemeFiltersList,
+  SysthemeFiltersReset,
+  SysthemeFiltersTitle,
+  SysthemeFiltersTrigger,
+} from "@/components/ui/systheme-filters"
+
+interface IssueFilters extends Record<string, unknown> {
+  readonly status: string[]
+  readonly priority: string | null
+}
+
+const EMPTY_FILTERS: IssueFilters = { status: [], priority: null }
+const STATUS_ITEMS = createFacetItems([
+  { value: "todo", label: "Todo", count: 9 },
+  { value: "in-progress", label: "In Progress", count: 6 },
+  { value: "done", label: "Done", count: 23 },
+])
+const PRIORITY_ITEMS = createFacetItems([
+  { value: "high", label: "High", count: 7 },
+  { value: "urgent", label: "Urgent", count: 2 },
+])
+
+export function Example() {
+  const [filters, setFilters] = useState<IssueFilters>({
+    status: ["todo"],
+    priority: "high",
+  })
+
+  return (
+    <SysthemeFilters<IssueFilters>
+      value={filters}
+      emptyValue={EMPTY_FILTERS}
+      onValueChange={setFilters}
+      responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+    >
+      <SysthemeFiltersTrigger />
+      <SysthemeFiltersContent>
+        <SysthemeFiltersHeader>
+          <SysthemeFiltersTitle>Filters</SysthemeFiltersTitle>
+          <SysthemeFiltersDescription>
+            Refine issues across status and priority.
+          </SysthemeFiltersDescription>
+        </SysthemeFiltersHeader>
+        <SysthemeFiltersList>
+          <SysthemeFacetedFilter
+            name="status"
+            title="Status"
+            items={STATUS_ITEMS}
+          >
+            <SysthemeFacetedFilterTrigger />
+            <SysthemeFacetedFilterContent>
+              <SysthemeFacetedFilterInput placeholder="Filter status..." />
+              <SysthemeFacetedFilterList>
+                {(item) => (
+                  <SysthemeFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </SysthemeFacetedFilterItem>
+                )}
+              </SysthemeFacetedFilterList>
+              <SysthemeFacetedFilterEmpty>
+                No statuses.
+              </SysthemeFacetedFilterEmpty>
+            </SysthemeFacetedFilterContent>
+          </SysthemeFacetedFilter>
+          <SysthemeFacetedFilter
+            name="priority"
+            title="Priority"
+            selectionMode="single"
+            items={PRIORITY_ITEMS}
+          >
+            <SysthemeFacetedFilterTrigger />
+            <SysthemeFacetedFilterContent>
+              <SysthemeFacetedFilterList>
+                {(item) => (
+                  <SysthemeFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </SysthemeFacetedFilterItem>
+                )}
+              </SysthemeFacetedFilterList>
+            </SysthemeFacetedFilterContent>
+          </SysthemeFacetedFilter>
+        </SysthemeFiltersList>
+        <SysthemeFiltersFooter>
+          <SysthemeFiltersClear />
+          <SysthemeFiltersReset />
+          <SysthemeFiltersCancel />
+          <SysthemeFiltersApply>
+            <span>Apply</span>
+            <SysthemeFiltersCount scope="draft" />
+          </SysthemeFiltersApply>
+        </SysthemeFiltersFooter>
+      </SysthemeFiltersContent>
+    </SysthemeFilters>
+  )
+}
+```
+
+## Composition
+
+```text
+SysthemeFilters                                (atomic SelectionCommit + store)
+├── SysthemeFiltersTrigger                     (adapted mobile hub trigger + committed count)
+└── SysthemeFiltersContent                     (inline Bar | Drawer | Sheet)
+    ├── SysthemeFiltersHeader                  (adapted Drawer/Sheet header)
+    │   ├── SysthemeFiltersTitle
+    │   └── SysthemeFiltersDescription
+    ├── SysthemeFiltersList
+    │   ├── SysthemeFacetedFilter              (slice DI via name="...")
+    │   ├── SysthemeFiltersItem                (custom slice wrapper + summary)
+    │   ├── SysthemeFiltersSeparator
+    │   └── SysthemeCommand                    (optional consumer quick-jump)
+    ├── SysthemeFiltersClose
+    └── SysthemeFiltersFooter                  (Zone 3 Selection Commit bar)
+        ├── SysthemeFiltersClear
+        ├── SysthemeFiltersReset
+        ├── SysthemeFiltersCancel
+        └── SysthemeFiltersApply
+            └── SysthemeFiltersCount           (scope="committed" | "draft")
+```
+
+## Examples
+
+### Custom Slice (`SysthemeFiltersItem` + `useResponsiveFilterSlice`)
+
+Embed custom controls such as `SysthemeDateRangePicker`, `ToggleGroup`, or sliders via `<SysthemeFiltersItem name title>` and `useResponsiveFilterSlice<TValue>(name)` to share the hub's atomic **Staged Draft** and mobile drill-down:
+
+```tsx
+import { useId } from "react"
+import { GaugeIcon } from "lucide-react"
+
+import { Field, FieldTitle } from "@/components/ui/field"
+import {
+  SysthemeFiltersItem,
+  useResponsiveFilterSlice,
+} from "@/components/ui/systheme-filters"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+
+interface IssueFilters {
+  readonly status: string[]
+  readonly minScore: number | null
+}
+
+const SCORE_THRESHOLDS = [50, 80, 95] as const
+
+function MinScoreFilterSlice() {
+  const { state, actions, meta } = useResponsiveFilterSlice<number | null>()
+  const labelId = useId()
+  const isAdapted = meta.activeSurface !== "native"
+
+  return (
+    <Field orientation="horizontal" className="w-auto flex-wrap">
+      {!isAdapted ? (
+        <FieldTitle id={labelId} className="flex-none">
+          Min score
+        </FieldTitle>
+      ) : null}
+      <ToggleGroup
+        aria-label={isAdapted ? "Minimum quality score" : undefined}
+        aria-labelledby={!isAdapted ? labelId : undefined}
+        variant="outline"
+        size={isAdapted ? "lg" : "sm"}
+        value={state.value !== null ? [String(state.value)] : []}
+        onValueChange={(nextValues) => {
+          const selected = nextValues[0]
+          actions.select(selected !== undefined ? Number(selected) : null)
+        }}
+      >
+        {SCORE_THRESHOLDS.map((threshold) => (
+          <ToggleGroupItem key={threshold} value={String(threshold)}>
+            {`${threshold}+`}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </Field>
+  )
+}
+
+export function CustomSliceExample() {
+  return (
+    <SysthemeFiltersItem<IssueFilters, "minScore">
+      name="minScore"
+      title="Min Score"
+      icon={<GaugeIcon />}
+      emptyValue={null}
+      summary={(value) => (value !== null ? `Score ${value}+` : undefined)}
+    >
+      <MinScoreFilterSlice />
+    </SysthemeFiltersItem>
+  )
+}
+```
+
+### Optional `<SysthemeCommand>` Facet Quick-Jump Composition
+
+Consumers who also install [SysthemeCommand](/docs/components/systheme-command) can embed `<SysthemeCommand>` inside `<SysthemeFiltersContent>` and call `useResponsiveFilters().actions.openFacet(name)` from `SysthemeCommandItem`'s `onSelect` handler to jump straight into a facet sub-panel on **Drawer** or **Sheet**:
+
+```tsx
+import {
+  SysthemeCommand,
+  SysthemeCommandInput,
+  SysthemeCommandItem,
+  SysthemeCommandList,
+} from "@/components/ui/systheme-command"
+import { useResponsiveFilters } from "@/components/ui/systheme-filters"
+
+export function FacetQuickJump() {
+  const { actions } = useResponsiveFilters()
+
+  return (
+    <SysthemeCommand>
+      <SysthemeCommandInput placeholder="Jump to filter..." />
+      <SysthemeCommandList>
+        <SysthemeCommandItem
+          value="status"
+          onSelect={() => actions.openFacet("status")}
+        >
+          Jump to Status
+        </SysthemeCommandItem>
+      </SysthemeCommandList>
+    </SysthemeCommand>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
+
+`responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** map over `"bar" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
+
+- **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
+- **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the inline `"bar"` **Native Surface** at `md` and above.
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
+
+### Surface, Edge Direction, Nested Navigation & Atomic Staging
+
+- **Atomic hub Staged Draft, Clear/Reset/Discard & Slice Constraints (ADR-0005)**: defaults `commitMode` to `{ native: "immediate", drawer: "staged", sheet: "staged" }` and `dismissPolicy` to `"discard"`. Page triggers (`SysthemeFiltersTrigger` and `SysthemeFiltersCount` default `scope="committed"`) display committed counts until `Apply` fires `onValueChange` once; in-hub facet rows and `<SysthemeFiltersCount scope="draft" />` show live draft counts. **Clear** (`clearAll` / `clearFilter`) empties selection when `canClear` allows; **Reset** (`resetAll` / `resetFilter`) restores `resetValue ?? defaultValue ?? emptyValue` (exposed via `state.resetValue` and `meta.resetFilters`) in both `"immediate"` and `"staged"` modes without closing; **Cancel** discards the **Staged Draft** and closes; and `discardAll()` / `discardFilter(name)` discard the **Staged Draft** without closing. Facets can register `{ isValid, canClearEmpty }` bounds via `actions.registerSliceConstraint(name, constraint)` so hub-level `canCommit`, `canClear`, and `HubFacetShell` facet clearing automatically honor every registered slice's constraints.
+- **Surface-native mobile facet navigation (zero `motion/react`)**:
+  - **Drawer**: tapping a facet row (or calling `openFacet(name)`) opens a React-tree-nested host `<Drawer>` inheriting the parent's **Edge Direction**, resolved `modal` setting (`false | true | "trap-focus"`), and `drawerProps.disablePointerDismissal` lock (`--nested-drawers`, `--stack-scale`, `isTopmost` isolation, per-facet `VirtualKeyboardProvider`, `>= 44px` Back header, `DrawerTitle` `aria-labelledby`, and facet-local `Clear` / `Done`).
+  - **Sheet**: tapping a facet row (or calling `openFacet(name)`) drills down inside the single `<SheetContent>` portal via Tier 1 `DrilldownProvider` (`responsive-drilldown`) (zero double backdrops), intercepting `Escape` / `close-watcher` via `details.cancel()` to pop one level and restore focus to the facet row without losing edits.
+  - **Controlled `open` & programmatic `openFacet(name)`**: calling `actions.openFacet(name)` while a controlled hub is closed routes through `onOpenChange(true, details)` (`reason: "imperative-action"`), allowing controlled parents to open directly to the requested facet or veto via `details.cancel()`. Ignored controlled dismissal attempts (`open={true}`) preserve both `activeFacet` and the **Staged Draft** without firing `onActiveFacetChange(null)` or `onCancel`, while an external `open: true -> false` transition clears `activeFacet` synchronously during render, notifies `onActiveFacetChange(null)` once post-commit, and discards the draft silently so re-opening returns to the hub root.
+- **Modality (`modal`)**: accepts `ResponsiveModalProp<"drawer" | "sheet">` (`boolean | "trap-focus"` or a `"drawer" | "sheet"` map) and forces the inline `"bar"` **Native Surface** non-modal at runtime.
+- **Live Breakpoint resize safety**: active facet state is keyed by `{ surface, facetId }` during render (zero `useEffect`). Swapping `"drawer" ↔ "sheet"` resets the open sub-panel while preserving the hub's open state and **Staged Draft**; resizing from a dirty mobile hub to `"bar"` latches `"staged"` and renders `SysthemeFiltersFooter` inline in the bar so edits are never lost or silently committed.
+- **Custom facets (`SysthemeFiltersItem` & `useResponsiveFilterSlice`)**: `SysthemeFilters` mounts `ResponsiveFiltersProvider` backed by `createResponsiveFiltersStore` so slice hooks (`useResponsiveFilterSlice`, `useResponsiveFiltersSelector`) re-render only the mutated slice (while `ResponsiveFiltersContext` serves `useResponsiveFilters()`).
+
+### Inherited Host Primitive Boundaries
+
+- **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/badge`, `@/components/ui/button`, `@/components/ui/separator`) untouched.
+- **State-agnostic**: zero mandatory coupling to TanStack Table or URL routers; wire `value` and `onValueChange` directly to your application state layer.
+
+## API Reference
+
+### `SysthemeFilters` & `SysthemeFiltersContent`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/systheme-filters.tsx"
+  name="SysthemeFiltersProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/systheme-filters.tsx"
+  name="SysthemeFiltersContentProps"
+/>
+
+### `SysthemeFiltersItem` & `SysthemeFiltersCount`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/systheme-filters.tsx"
+  name="SysthemeFiltersItemProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/systheme-filters.tsx"
+  name="SysthemeFiltersCountProps"
+/>
+
+### Selection Commit Controls (`Footer`, `Apply`, `Clear`, `Reset`, `Cancel`)
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/systheme-filters.tsx"
+  name="SysthemeFiltersFooterProps"
+/>
+
+| Control                 | Visibility                                    | Behavior & `disabled` Guard                                                                                                                   | Notes                                                                                   |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `SysthemeFiltersFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 hub footer; also renders inline in `"bar"` if resized from a dirty mobile hub.                                          | Defaults to `Clear` + `Apply` when given no children.                                   |
+| `SysthemeFiltersApply`  | Staged mode only                              | Commits combined **Staged Draft** once via `onValueChange` and closes; gated by `canCommit` (including `isDraftValid` and slice constraints). | Returns `null` in `"immediate"` mode.                                                   |
+| `SysthemeFiltersClear`  | Immediate & staged                            | Calls `clearAll()` without closing; disabled when `!canClear` (respecting slice `canClearEmpty`).                                             | Clears all clearable slices.                                                            |
+| `SysthemeFiltersReset`  | Immediate & staged                            | Calls `resetAll()` to restore `resetValue ?? defaultValue ?? emptyValue` without closing; disabled when `!canReset`.                          | Works in both `"immediate"` and `"staged"` modes.                                       |
+| `SysthemeFiltersCancel` | Staged mode only                              | Discards combined **Staged Draft** back to committed state and closes.                                                                        | Use `discardAll()` / `discardFilter(name)` programmatically to discard without closing. |
+
+### Composable Parts, Hooks & Helpers
+
+| Export                                                                                                         | Kind         | Role & Notes                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SysthemeFiltersTrigger`                                                                                       | Trigger      | Stamps `data-filters-part="trigger"`; supports Base UI `render`, `nativeButton`, and `disabled` without wrapping non-button elements in `<Button type="button">`. |
+| `SysthemeFiltersHeader` / `Title` / `Description` / `Close`                                                    | Hub header   | Adapted **Drawer**/**Sheet** header with symmetric `pe-12` clearance when `showCloseButton` is visible.                                                           |
+| `SysthemeFiltersList` / `Separator`                                                                            | Layout slots | Inline bar row on `"bar"`; vertical drill-down facet list on **Drawer** and **Sheet**.                                                                            |
+| `useResponsiveFilters` / `useResponsiveFilterSlice`                                                            | Hooks        | Hub-wide `{ state, actions, meta }` and isolated slice subscription hooks.                                                                                        |
+| `createFacetItems` / `groupFacetOptions` / `areFilterRecordsEqual` / `countActiveFilters` / `countFilterSlice` | Pure helpers | `O(1)` item builders, deep record equality, and active filter counters.                                                                                           |
+
+## Data Attributes
+
+| Attribute                   | Element / Part                 | Values                                                       | Notes                                                                                  |
+| --------------------------- | ------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `data-surface`              | Content, trigger, list, footer | `"bar" \| "drawer" \| "sheet"`                               | Reflects active resolved **Surface**.                                                  |
+| `data-filters-part`         | Trigger & adapted shell parts  | `"trigger"`, `"content"`, etc.                               | Identifies hub parts while preserving host `data-slot` attributes.                     |
+| `data-slot`                 | All hub & host primitives      | `"systheme-filters-*"`, `"drawer-*"`, `"sheet-*"`, `"badge"` | Canonical slot attributes.                                                             |
+| `data-facet`                | Facet shell & active sub-panel | `<facet-name>`                                               | Identifies the slice key of nested Drawers, Sheet drill-down panels, and summary rows. |
+| `data-scope`                | `SysthemeFiltersCount`         | `"committed" \| "draft"`                                     | Indicates whether the badge displays committed or live draft count.                    |
+| `data-active` / `data-mode` | Trigger, rows, footer          | `""` / `"immediate" \| "staged"`                             | Tracks active filter presence and active **Selection Commit** mode.                    |
+
+## Keyboard Interactions
+
+| Key               | Context                                | Behavior                                                                                                                        |
+| ----------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` | Hub facet row (**Drawer** / **Sheet**) | Opens the nested **Drawer** or **Sheet** drill-down panel for that facet (`openFacet(name)`).                                   |
+| `Escape`          | Nested **Sheet** facet sub-panel       | Pops one drill-down level back to the hub root via `details.cancel()` and restores focus to the facet row without losing edits. |
+| `Escape`          | Nested **Drawer** facet                | Closes only the topmost nested facet **Drawer** back to the parent hub **Drawer**.                                              |
+| `Escape`          | Hub root (**Drawer** / **Sheet**)      | Dismisses the hub according to `dismissPolicy` (`"discard"` by default).                                                        |
+| `Tab`             | Open **Drawer** / **Sheet**            | Cycles through facet rows and Zone 3 `SysthemeFiltersFooter` actions (`Clear`, `Reset`, `Cancel`, `Apply`).                     |
+
+## Accessibility, Motion & RTL
+
+- **Base UI Quick Start Peer CSS & Mobile Drawer Hygiene**: When resolved to `"drawer"`, both the root hub and nested facet Drawers unconditionally wrap host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with `ResponsivePickerFrame` scrolling and CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On **Sheet**, `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`.
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+- **Close-button clearance & RTL**: `SysthemeFiltersContent` accepts `showCloseButton?: ResponsiveShowCloseButton<"drawer" | "sheet">` (defaulting to `true` on `"sheet"` and `false` on `"drawer"`), `closeIcon`, and `innerClassName` forwarded on **Drawer** and **Sheet** and ignored on `"bar"`, with logical inline-end RTL close positioning and symmetric `pe-12` clearance on `SysthemeFiltersHeader` across **Sheet** and opt-in **Drawer**.
+- **Single-portal Sheet & nested Drawer accessibility**: Zero `motion/react` overhead; `>= 44px` Back headers and `DrawerTitle` `aria-labelledby` keep nested Drawers and single-portal Sheet drill-downs screen-reader and touch accessible.
+
+## Related
+
+<RelatedComponents />

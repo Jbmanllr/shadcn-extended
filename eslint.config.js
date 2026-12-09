@@ -223,12 +223,10 @@ export default defineConfig(
     },
   },
   {
-    // `ResponsiveNavigationMenuList` merges the shared static `NAV_INDICATOR_*`
+    // `SysthemeNavigationMenuList` merges the shared static `NAV_INDICATOR_*`
     // class constants imported from `@/components/ui/nav-indicator-classes` onto host
     // `NavigationMenuList` when `indicator` is enabled.
-    files: [
-      "registry/shadcn/ui/navigation/responsive-navigation-menu-core.tsx",
-    ],
+    files: ["registry/shadcn/ui/navigation/systheme-navigation-menu-core.tsx"],
     rules: {
       "shadcn/require-static-classes": [
         "error",

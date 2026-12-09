@@ -2,9 +2,9 @@
   "name": "faceted-filter-demo",
   "type": "registry:component",
   "title": "Faceted Filter Demo",
-  "description": "Runnable standalone non-responsive FacetedFilter and FacetedFilterInline demo showcasing grouped multi-select with split-button quick clear, SelectAll, selection bounds, Clear vs Reset, pinned-on-open ordering, custom render trigger composition, searchless single-select, and an embedded inline panel.",
+  "description": "Runnable standalone static FacetedFilter and FacetedFilterInline demo showcasing grouped multi-select with split-button quick clear, SelectAll, selection bounds, Clear vs Reset, pinned-on-open ordering, custom render trigger composition, searchless single-select, and an embedded inline panel.",
   "dependencies": ["lucide-react"],
-  "registryDependencies": ["button", "Jbmanllr/shadcn-extended/faceted-filter"],
+  "registryDependencies": ["button", "Jbmanllr/systheme/faceted-filter"],
   "files": [
     {
       "path": "registry/shadcn/examples/pickers/faceted-filter-demo.tsx",
@@ -12,7 +12,7 @@
     }
   ],
   "categories": ["filters", "picker", "combobox", "demo"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for standalone non-responsive `FacetedFilter` and `FacetedFilterInline` with grouped facets, split-button clear, `SelectAll`, selection bounds, Clear vs Reset, custom `render` trigger, and searchless single-select.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for standalone static `FacetedFilter` and `FacetedFilterInline` with grouped facets, split-button clear, `SelectAll`, selection bounds, Clear vs Reset, custom `render` trigger, and searchless single-select.",
   "meta": {
     "base": "base",
     "tier": 2

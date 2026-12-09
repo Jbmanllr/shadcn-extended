@@ -37,9 +37,9 @@ import {
   type DrilldownStore,
 } from "@/components/ui/responsive-drilldown"
 import type {
-  ResponsiveDropdownMenuCheckboxItemProps,
-  ResponsiveDropdownMenuRadioGroupProps,
-} from "@/components/ui/responsive-dropdown-menu"
+  SysthemeDropdownMenuCheckboxItemProps,
+  SysthemeDropdownMenuRadioGroupProps,
+} from "@/components/ui/systheme-dropdown-menu"
 import {
   OverlaySlotsProvider,
   ResponsiveOverlayProvider,
@@ -592,10 +592,10 @@ describe("responsive-action-sheet unit contract", () => {
 
   it("widens ResponsiveMenuParts CheckboxItem and RadioGroup eventDetails unions", () => {
     type CheckboxOnChange = NonNullable<
-      ResponsiveDropdownMenuCheckboxItemProps["onCheckedChange"]
+      SysthemeDropdownMenuCheckboxItemProps["onCheckedChange"]
     >
     type RadioOnChange = NonNullable<
-      ResponsiveDropdownMenuRadioGroupProps["onValueChange"]
+      SysthemeDropdownMenuRadioGroupProps["onValueChange"]
     >
 
     expectTypeOf<Parameters<CheckboxOnChange>[1]>().toEqualTypeOf<

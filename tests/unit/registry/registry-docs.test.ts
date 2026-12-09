@@ -77,9 +77,9 @@ function collectSmokeFixtureImportedDemos(
 const IMPLICIT_LANDMARK_ROLE_BY_TAG = new Map<string, string>([
   ["nav", "navigation"],
   ["NavbarNav", "navigation"],
-  ["ResponsiveNavigationMenu", "navigation"],
-  ["ResponsiveNavigationMenuDrilldown", "navigation"],
-  ["ResponsiveBreadcrumb", "navigation"],
+  ["SysthemeNavigationMenu", "navigation"],
+  ["SysthemeNavigationMenuDrilldown", "navigation"],
+  ["SysthemeBreadcrumb", "navigation"],
   ["aside", "complementary"],
   ["main", "main"],
   ["section", "region"],
@@ -1292,18 +1292,11 @@ describe("Registry documentation & metadata coverage", () => {
     for (const name of publicUiNames) {
       const docRelPath = `docs/components/${name}.mdx`
       const docBoundaryRe = new RegExp(`${escapeRegExp(docRelPath)}(?![a-z])`)
-      expect(llmsContent, `public/llms.txt missing ${docRelPath}`).toMatch(
-        docBoundaryRe,
-      )
       expect(readmeContent, `README.md missing ${docRelPath}`).toMatch(
         docBoundaryRe,
       )
     }
 
-    expect(
-      llmsContent,
-      "public/llms.txt must reference .mdx component docs exclusively",
-    ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
     expect(
       readmeContent,
       "README.md must reference .mdx component docs exclusively",
@@ -1354,17 +1347,31 @@ describe("Registry documentation & metadata coverage", () => {
       .filter((entry) => entry.endsWith(".md"))
       .sort()
     expect(adrFiles.length).toBeGreaterThan(0)
+    const latestAdrRelPath = `docs/adr/${adrFiles[adrFiles.length - 1]}`
+    expect(
+      readmeContent,
+      `README.md missing latest ADR ${latestAdrRelPath}`,
+    ).toContain(latestAdrRelPath)
+
+    for (const name of publicUiNames) {
+      const docRelPath = `docs/components/${name}.mdx`
+      const docBoundaryRe = new RegExp(`${escapeRegExp(docRelPath)}(?![a-z])`)
+      expect(llmsContent, `public/llms.txt missing ${docRelPath}`).toMatch(
+        docBoundaryRe,
+      )
+    }
+
+    expect(
+      llmsContent,
+      "public/llms.txt must reference .mdx component docs exclusively",
+    ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
+
     for (const adrFile of adrFiles) {
       const adrRelPath = `docs/adr/${adrFile}`
       expect(llmsContent, `public/llms.txt missing ${adrRelPath}`).toContain(
         adrRelPath,
       )
     }
-    const latestAdrRelPath = `docs/adr/${adrFiles[adrFiles.length - 1]}`
-    expect(
-      readmeContent,
-      `README.md missing latest ADR ${latestAdrRelPath}`,
-    ).toContain(latestAdrRelPath)
   })
 
   it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos, pure playgrounds, and the root smoke fixture", () => {
@@ -1577,9 +1584,9 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       }))
 
     const mixedExtensions = new Map<string, ".md" | ".mdx">([
-      ["responsive-dialog", ".mdx"],
+      ["systheme-dialog", ".mdx"],
       ["navbar", ".mdx"],
-      ["responsive-sheet", ".md"],
+      ["systheme-sheet", ".md"],
     ])
 
     const withoutSiteUrl = renderRootLlmsTxt({
@@ -1588,12 +1595,10 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       glossaryTerms,
       adrs,
     })
-    expect(withoutSiteUrl).toContain("docs/components/responsive-dialog.mdx")
+    expect(withoutSiteUrl).toContain("docs/components/systheme-dialog.mdx")
     expect(withoutSiteUrl).toContain("docs/components/navbar.mdx")
-    expect(withoutSiteUrl).toContain("docs/components/responsive-sheet.md")
-    expect(withoutSiteUrl).not.toContain(
-      "docs/components/responsive-dialog.md)",
-    )
+    expect(withoutSiteUrl).toContain("docs/components/systheme-sheet.md")
+    expect(withoutSiteUrl).not.toContain("docs/components/systheme-dialog.md)")
     expect(withoutSiteUrl).not.toContain("/llms.txt)")
 
     const withSiteUrl = renderRootLlmsTxt({
@@ -1601,9 +1606,9 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       componentDocExtensions: mixedExtensions,
       glossaryTerms,
       adrs,
-      siteUrl: "https://shadcn-extended.dev/",
+      siteUrl: "https://systheme.dev/",
     })
-    expect(withSiteUrl).toContain("https://shadcn-extended.dev/llms.txt")
+    expect(withSiteUrl).toContain("https://systheme.dev/llms.txt")
 
     const appendix = renderLlmsCatalogAppendix({
       registry,
@@ -1619,18 +1624,18 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
   })
 
   it("rejects duplicate .md and .mdx files for the same component slug in discoverComponentDocExtensions", () => {
-    withTempDir("shadcn-extended-llms-dup-", (tmpDir) => {
-      fs.writeFileSync(path.join(tmpDir, "responsive-dialog.md"), "# MD\n")
-      fs.writeFileSync(path.join(tmpDir, "responsive-dialog.mdx"), "---\n---\n")
+    withTempDir("systheme-llms-dup-", (tmpDir) => {
+      fs.writeFileSync(path.join(tmpDir, "systheme-dialog.md"), "# MD\n")
+      fs.writeFileSync(path.join(tmpDir, "systheme-dialog.mdx"), "---\n---\n")
 
       expect(() => discoverComponentDocExtensions(tmpDir)).toThrow(
-        /responsive-dialog/,
+        /systheme-dialog/,
       )
     })
   })
 
   it("syncs custom output llms.txt deterministically using the provided single assembled registry", () => {
-    withTempDir("shadcn-extended-llms-sync-", (tmpDir) => {
+    withTempDir("systheme-llms-sync-", (tmpDir) => {
       const registry = assembleRegistryObject()
       const targetPath = path.join(tmpDir, "llms.txt")
 
@@ -1655,42 +1660,42 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
 
 describe("Strict .mdx-only component docs parity and single-pass MDX schema validator", () => {
   const publicUiSlugs = new Set([
-    "responsive-dialog",
-    "responsive-alert-dialog",
-    "responsive-sheet",
-    "responsive-popover",
+    "systheme-dialog",
+    "systheme-alert-dialog",
+    "systheme-sheet",
+    "systheme-popover",
     "navbar",
   ])
   const demoSlugs = new Set([
-    "responsive-dialog-demo",
-    "responsive-sheet-demo",
+    "systheme-dialog-demo",
+    "systheme-sheet-demo",
     "navbar-demo",
   ])
 
   const VALID_COMPONENT_MDX = `---
-title: Responsive Dialog
+title: Systheme Dialog
 description: 3-way responsive dialog adapting across Dialog, Drawer, and Sheet by Breakpoint.
-component: responsive-dialog
+component: systheme-dialog
 related:
-  - responsive-alert-dialog
-  - responsive-sheet
-  - responsive-popover
+  - systheme-alert-dialog
+  - systheme-sheet
+  - systheme-popover
 playground: /playgrounds/navbar
 status: new
 ---
 
-<ComponentPreview name="responsive-dialog-demo" />
+<ComponentPreview name="systheme-dialog-demo" />
 
 ## Installation
 
-<InstallTabs name="responsive-dialog" />
+<InstallTabs name="systheme-dialog" />
 
 ## Usage
 
 \`\`\`tsx
 # Comment inside code block is allowed
 export function Example() {
-  return <ResponsiveDialog><Button>Open</Button></ResponsiveDialog>
+  return <SysthemeDialog><Button>Open</Button></SysthemeDialog>
 }
 \`\`\`
 
@@ -1699,13 +1704,13 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
 ## API Reference
 
 <auto-type-table
-  path="registry/shadcn/ui/overlays/responsive-dialog.tsx"
-  name="ResponsiveDialogProps"
+  path="registry/shadcn/ui/overlays/systheme-dialog.tsx"
+  name="SysthemeDialogProps"
 />
 
 ## Source
 
-<ComponentSource name="responsive-dialog" />
+<ComponentSource name="systheme-dialog" />
 
 ## Related
 
@@ -1715,7 +1720,7 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
   it("accepts a valid component MDX with all 5 self-closing allowlisted tags and reads each .mdx file once", () => {
     expect(
       validateMdxDocument({
-        filePath: "docs/components/responsive-dialog.mdx",
+        filePath: "docs/components/systheme-dialog.mdx",
         content: VALID_COMPONENT_MDX,
         kind: "component",
         publicUiSlugs,
@@ -1723,35 +1728,35 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
       }),
     ).toEqual([])
 
-    withTempDir("shadcn-extended-mdx-single-read-", (tmpRoot) => {
+    withTempDir("systheme-mdx-single-read-", (tmpRoot) => {
       const compDir = path.join(tmpRoot, "docs", "components")
       const guidesDir = path.join(tmpRoot, "docs", "guides")
       fs.mkdirSync(compDir, { recursive: true })
       fs.mkdirSync(guidesDir, { recursive: true })
       fs.writeFileSync(
-        path.join(compDir, "responsive-dialog.mdx"),
+        path.join(compDir, "systheme-dialog.mdx"),
         VALID_COMPONENT_MDX,
         "utf8",
       )
       fs.writeFileSync(
-        path.join(compDir, "responsive-sheet.mdx"),
-        VALID_COMPONENT_MDX.replaceAll("responsive-dialog", "responsive-sheet")
-          .replace("Responsive Dialog", "Responsive Sheet")
-          .replace("- responsive-sheet", "- responsive-dialog"),
+        path.join(compDir, "systheme-sheet.mdx"),
+        VALID_COMPONENT_MDX.replaceAll("systheme-dialog", "systheme-sheet")
+          .replace("Systheme Dialog", "Systheme Sheet")
+          .replace("- systheme-sheet", "- systheme-dialog"),
         "utf8",
       )
       fs.writeFileSync(
         path.join(guidesDir, "getting-started.mdx"),
         `---
 title: Getting Started
-description: Install and configure shadcn-extended in a Base UI project.
+description: Install and configure shadcn-systheme in a Base UI project.
 ---
 
 ## Install
 
-<InstallTabs package="@shadcn-extended/time" />
+<InstallTabs package="@systheme/time" />
 
-<RelatedComponents names={["responsive-dialog", "responsive-sheet"]} />
+<RelatedComponents names={["systheme-dialog", "systheme-sheet"]} />
 `,
         "utf8",
       )
@@ -1759,7 +1764,7 @@ description: Install and configure shadcn-extended in a Base UI project.
       const { slugs, errors: dirErrors } =
         collectStrictMdxComponentDocs(compDir)
       expect(dirErrors).toEqual([])
-      expect(slugs).toEqual(["responsive-dialog", "responsive-sheet"])
+      expect(slugs).toEqual(["systheme-dialog", "systheme-sheet"])
 
       const readSpy = vi.spyOn(fs, "readFileSync")
       try {
@@ -1780,25 +1785,25 @@ description: Install and configure shadcn-extended in a Base UI project.
   })
 
   it("rejects any .md component docs (standalone or alongside .mdx)", () => {
-    withTempDir("shadcn-extended-mdx-only-check-", (tmpDir) => {
-      fs.writeFileSync(path.join(tmpDir, "responsive-dialog.md"), "# MD\n")
+    withTempDir("systheme-mdx-only-check-", (tmpDir) => {
+      fs.writeFileSync(path.join(tmpDir, "systheme-dialog.md"), "# MD\n")
       fs.writeFileSync(
-        path.join(tmpDir, "responsive-dialog.mdx"),
+        path.join(tmpDir, "systheme-dialog.mdx"),
         VALID_COMPONENT_MDX,
       )
-      fs.writeFileSync(path.join(tmpDir, "responsive-sheet.md"), "# Legacy\n")
+      fs.writeFileSync(path.join(tmpDir, "systheme-sheet.md"), "# Legacy\n")
       const { slugs, errors } = collectStrictMdxComponentDocs(tmpDir)
-      expect(slugs).toEqual(["responsive-dialog"])
+      expect(slugs).toEqual(["systheme-dialog"])
       expect(errors).toHaveLength(2)
       expect(errors[0]).toMatch(/\.md component documentation is forbidden/i)
-      expect(errors[0]).toContain("responsive-dialog.md")
-      expect(errors[1]).toContain("responsive-sheet.md")
+      expect(errors[0]).toContain("systheme-dialog.md")
+      expect(errors[1]).toContain("systheme-sheet.md")
     })
   })
 
   it("rejects invalid frontmatter, self/duplicate/out-of-range related slugs, and duplicated registry.json metadata", () => {
     const missingFrontmatter = validateMdxDocument({
-      filePath: "docs/components/responsive-dialog.mdx",
+      filePath: "docs/components/systheme-dialog.mdx",
       content: "## Overview\n",
       kind: "component",
       publicUiSlugs,
@@ -1807,15 +1812,15 @@ description: Install and configure shadcn-extended in a Base UI project.
     expect(missingFrontmatter[0]).toMatch(/frontmatter/i)
 
     const badSchema = validateMdxDocument({
-      filePath: "docs/components/responsive-dialog.mdx",
+      filePath: "docs/components/systheme-dialog.mdx",
       content: `---
 title: ""
 description: "[link](https://example.com) ${"x".repeat(160)}"
-component: responsive-sheet
+component: systheme-sheet
 related:
-  - responsive-dialog
-  - responsive-alert-dialog
-  - responsive-alert-dialog
+  - systheme-dialog
+  - systheme-alert-dialog
+  - systheme-alert-dialog
   - unknown-slug
 playground: /not-a-playground
 status: deprecated
@@ -1830,7 +1835,7 @@ registryDependencies:
   - dialog
 files:
   - foo.tsx
-demoName: responsive-dialog-demo
+demoName: systheme-dialog-demo
 ---
 
 ## Overview
@@ -1857,10 +1862,10 @@ demoName: responsive-dialog-demo
 
   it("rejects body # Title (ATX, Setext, and HTML <h1>) while permitting ## headings", () => {
     const atxErrors = validateMdxDocument({
-      filePath: "docs/components/responsive-dialog.mdx",
+      filePath: "docs/components/systheme-dialog.mdx",
       content: VALID_COMPONENT_MDX.replace(
         "## Installation",
-        "# Responsive Dialog",
+        "# Systheme Dialog",
       ),
       kind: "component",
       publicUiSlugs,
@@ -1869,10 +1874,10 @@ demoName: responsive-dialog-demo
     expect(atxErrors.some((msg) => /ATX "# Title"/i.test(msg))).toBe(true)
 
     const setextErrors = validateMdxDocument({
-      filePath: "docs/components/responsive-dialog.mdx",
+      filePath: "docs/components/systheme-dialog.mdx",
       content: VALID_COMPONENT_MDX.replace(
         "## Installation",
-        "Responsive Dialog\n=================",
+        "Systheme Dialog\n=================",
       ),
       kind: "component",
       publicUiSlugs,
@@ -1881,7 +1886,7 @@ demoName: responsive-dialog-demo
     expect(setextErrors.some((msg) => /Setext <h1>/i.test(msg))).toBe(true)
 
     const htmlH1Errors = validateMdxDocument({
-      filePath: "docs/components/responsive-dialog.mdx",
+      filePath: "docs/components/systheme-dialog.mdx",
       content: `${VALID_COMPONENT_MDX}\n<h1 className="x">Heading</h1>\n`,
       kind: "component",
       publicUiSlugs,
@@ -1892,27 +1897,27 @@ demoName: responsive-dialog-demo
 
   it("rejects disallowed JSX/HTML tags, non-self-closing allowlisted tags, wrapped prose, and invalid tag props", () => {
     const badJsxErrors = validateMdxDocument({
-      filePath: "docs/components/responsive-dialog.mdx",
+      filePath: "docs/components/systheme-dialog.mdx",
       content: `---
-title: Responsive Dialog
+title: Systheme Dialog
 description: 3-way responsive dialog adapting across Dialog, Drawer, and Sheet by Breakpoint.
-component: responsive-dialog
+component: systheme-dialog
 related:
-  - responsive-alert-dialog
-  - responsive-sheet
+  - systheme-alert-dialog
+  - systheme-sheet
 ---
 
 <Callout title="Note" />
 
 <div>Wrapped prose inside HTML</div>
 
-<ComponentPreview name="responsive-dialog-demo">
+<ComponentPreview name="systheme-dialog-demo">
   Wrapped prose inside allowlisted tag
 </ComponentPreview>
 
-<InstallTabs name="responsive-dialog" package="foo" />
+<InstallTabs name="systheme-dialog" package="foo" />
 
-<RelatedComponents names={["responsive-sheet"]} />
+<RelatedComponents names={["systheme-sheet"]} />
 `,
       kind: "component",
       publicUiSlugs,

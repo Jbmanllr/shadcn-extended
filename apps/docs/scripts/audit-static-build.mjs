@@ -12,7 +12,9 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
 export const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
 
-const GITHUB_FALLBACK_PREFIX = "Jbmanllr/shadcn-extended/"
+const LEGACY_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+const NEW_GITHUB_PREFIX = "Jbmanllr/systheme/"
+const NEW_GITHUB_CLI_LEAK_RE = /(?<!github\.com\/)Jbmanllr\/systheme\//
 const CLOUDFLARE_MAX_FILES = 20_000
 const CLOUDFLARE_MAX_FILE_BYTES = 25 * 1024 * 1024
 const CLOUDFLARE_MAX_HEADER_RULES = 100
@@ -140,6 +142,28 @@ function auditBuiltCssThemeTokens(allFiles, errors) {
         `Built stylesheet ${relPosix} references undeclared Tailwind theme tokens without fallback: ${[...missing].sort().join(", ")}`,
       )
     }
+  }
+}
+
+function auditJsonGithubPrefixes(content, relPath, errors) {
+  if (content.includes(LEGACY_GITHUB_PREFIX)) {
+    errors.push(
+      `Legacy GitHub prefix leak "${LEGACY_GITHUB_PREFIX}" in /${relPath}`,
+    )
+  }
+  if (content.includes(NEW_GITHUB_PREFIX)) {
+    errors.push(`GitHub fallback leak "${NEW_GITHUB_PREFIX}" in /${relPath}`)
+  }
+}
+
+function auditMarkdownGithubPrefixes(content, relPath, errors) {
+  if (content.includes(LEGACY_GITHUB_PREFIX)) {
+    errors.push(
+      `Legacy GitHub prefix leak "${LEGACY_GITHUB_PREFIX}" in /${relPath}`,
+    )
+  }
+  if (NEW_GITHUB_CLI_LEAK_RE.test(content)) {
+    errors.push(`GitHub CLI prefix leak "${NEW_GITHUB_PREFIX}" in /${relPath}`)
   }
 }
 
@@ -533,11 +557,7 @@ export function auditStaticBuild(options = {}) {
       errors.push("/registry.json must be byte-identical to /r/registry.json")
     }
     const rootText = rootBuf.toString("utf8")
-    if (rootText.includes(GITHUB_FALLBACK_PREFIX)) {
-      errors.push(
-        `GitHub fallback leak "${GITHUB_FALLBACK_PREFIX}" in /registry.json`,
-      )
-    }
+    auditJsonGithubPrefixes(rootText, "registry.json", errors)
     try {
       const parsed = JSON.parse(rootText)
       const items = Array.isArray(parsed.items) ? parsed.items : []
@@ -557,36 +577,37 @@ export function auditStaticBuild(options = {}) {
   for (const file of allFiles) {
     if (file.relPosix.startsWith("r/") && file.relPosix.endsWith(".json")) {
       const content = fs.readFileSync(file.fullPath, "utf8")
-      if (content.includes(GITHUB_FALLBACK_PREFIX)) {
-        errors.push(
-          `GitHub fallback leak "${GITHUB_FALLBACK_PREFIX}" in /${file.relPosix}`,
-        )
-      }
+      auditJsonGithubPrefixes(content, file.relPosix, errors)
     }
   }
 
-  // 4. LLM, search index & Markdown unexpanded tag checks
+  // 4. LLM, search index, dual-prefix leak & Markdown unexpanded tag checks
   const searchJsonPath = path.join(clientDir, "api", "search.json")
   if (!fs.existsSync(searchJsonPath)) {
     errors.push("Missing /api/search.json")
   } else {
+    const searchJsonContent = fs.readFileSync(searchJsonPath, "utf8")
+    auditMarkdownGithubPrefixes(searchJsonContent, "api/search.json", errors)
     try {
-      JSON.parse(fs.readFileSync(searchJsonPath, "utf8"))
+      JSON.parse(searchJsonContent)
     } catch {
       errors.push("Invalid JSON in /api/search.json")
     }
   }
 
+  const auditedTextArtifacts = new Set()
   for (const textArtifact of ["llms.txt", "llms-full.txt", "docs.md"]) {
     const fullPath = path.join(clientDir, textArtifact)
     if (!fs.existsSync(fullPath)) {
       errors.push(`Missing /${textArtifact}`)
       continue
     }
+    auditedTextArtifacts.add(textArtifact)
     const content = fs.readFileSync(fullPath, "utf8")
     if (content.trim().length === 0) {
       errors.push(`Empty /${textArtifact}`)
     }
+    auditMarkdownGithubPrefixes(content, textArtifact, errors)
     const unexpanded = findUnexpandedCustomTags(content)
     if (unexpanded.length > 0) {
       errors.push(
@@ -598,7 +619,11 @@ export function auditStaticBuild(options = {}) {
   const markdownFiles = allFiles.filter((f) => f.relPosix.endsWith(".md"))
   stats.markdownFiles = markdownFiles.length
   for (const mdFile of markdownFiles) {
+    if (auditedTextArtifacts.has(mdFile.relPosix)) {
+      continue
+    }
     const content = fs.readFileSync(mdFile.fullPath, "utf8")
+    auditMarkdownGithubPrefixes(content, mdFile.relPosix, errors)
     const unexpanded = findUnexpandedCustomTags(content)
     if (unexpanded.length > 0) {
       errors.push(

@@ -1,19 +1,19 @@
 # Testing & CI Policy
 
-Canonical test tiers, role gates, CI policy, and visual verification rules for `shadcn-extended`. Exact script definitions live in `package.json`.
+Canonical test tiers, role gates, CI policy, and visual verification rules for **Systheme** (`shadcn-systheme`). Exact script definitions live in `package.json`.
 
 ## Verification tiers
 
 - **T0 (edit loop):** run targeted unit tests (`pnpm vitest run --project unit <path>`) and `pnpm typecheck` (~1.5 s) before running full `pnpm check:t1` after signature or API edits.
-- **T1 (`pnpm check:t1`):** fast local gate covering formatting, linting, architecture invariants, typecheck, registry validation/invariants, and unit tests. Run `pnpm registry:sync` first whenever files or manifests under `registry/core/` or `registry/shadcn/` change.
+- **T1 (`pnpm check:t1`):** fast local gate covering formatting, linting, architecture invariants (including Core Purity Rules C1–C3), typecheck, registry validation/invariants, and unit tests (including the ~1 s Vite/Rolldown menu tree-shaking gate). Run `pnpm registry:sync` first whenever files or manifests under `registry/core/` or `registry/shadcn/` change.
 - **T2 (`pnpm check:t2`):** heavy ready gate adding Playwright/axe browser tests, registry build, and CLI install verification.
 - **T3 (`pnpm check:t3`):** multi-style gate adding multi-style CLI install verification (`pnpm verify:cli:multi-style`).
-- **Docs T1 (`pnpm docs:check:t1`):** fast gate for `@shadcn-extended/docs` covering formatting, ESLint, `deslop`, typecheck, offline `sync:styles --check`, registry/doc parity tests, and docs unit tests.
+- **Docs T1 (`pnpm docs:check:t1`):** fast gate for `@systheme/docs` covering formatting, ESLint, `deslop`, typecheck, offline `sync:styles --check`, registry/doc parity tests, and docs unit tests.
 - **Docs T2 (`pnpm docs:check:t2`):** heavy docs gate adding full static build (`apps/docs/build`), static artifact audit, `wrangler dev` Playwright/axe E2E (`test:e2e`), and live `react-router dev` regression smoke (`test:e2e:dev`).
 
 ## Role gates
 
-- **Implementer done:** run `pnpm registry:sync` (when `registry/core/` or `registry/shadcn/` changed), `pnpm check:t1`, and `pnpm docs:check:t1` whenever docs-affecting paths (`apps/docs/`, `docs/**/*.mdx`, `registry/`, `scripts/`, `packages/time/`, `src/components/ui/`, `src/lib/`, `src/hooks/`, or root workspace/tsconfig/prettier manifests) changed. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change (`pnpm test:browser <path>` — both with and without `--` work), always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm verify:cli`, `pnpm verify:cli:multi-style`, and `@shadcn-extended/docs` E2E scripts automatically across worktrees and checks that Playwright's Chromium or WebKit binary exists before launch; skipped when `CI=true`). Leave full `check:t2`, `check:t3`, and `docs:check:t2` to the ready gate.
+- **Implementer done:** run `pnpm registry:sync` (when `registry/core/` or `registry/shadcn/` changed), `pnpm check:t1`, and `pnpm docs:check:t1` whenever docs-affecting paths (`apps/docs/`, `docs/**/*.mdx`, `registry/`, `scripts/`, `packages/time/`, `src/components/ui/`, `src/lib/`, `src/hooks/`, or root workspace/tsconfig/prettier manifests) changed. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change (`pnpm test:browser <path>` — both with and without `--` work), always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm verify:cli`, `pnpm verify:cli:multi-style`, and `@systheme/docs` E2E scripts automatically across worktrees and checks that Playwright's Chromium or WebKit binary exists before launch; skipped when `CI=true`). Leave full `check:t2`, `check:t3`, and `docs:check:t2` to the ready gate.
 - **Merger:** merge and push; `.githooks/pre-push` enforces `pnpm check:t1` locally and also runs `pnpm docs:check:t1` on pushes to `main` or diffs touching docs-affecting paths. Reuse passing checks on an unchanged `HEAD` instead of re-running them.
 - **Ready gate:** run once per PR to `main`, never duplicated locally and on CI.
 
@@ -29,7 +29,7 @@ If the Chromium or WebKit preflight fails locally, install the missing browser o
 
 ## Visual verification hygiene
 
-- **Clean dev server:** stop any existing `:5173` listener, then run `pnpm dev:clean` (clears build/Vite/docs caches per root `package.json`) so `@shadcn-extended/docs` stays on canonical `http://localhost:5173` (matching `DEFAULT_SITE_URL` and the user's tab).
+- **Clean dev server:** stop any existing `:5173` listener, then run `pnpm dev:clean` (clears build/Vite/docs caches per root `package.json`) so `@systheme/docs` stays on canonical `http://localhost:5173` (matching `DEFAULT_SITE_URL` and the user's tab).
 - **Isolated browser smokes:** run autonomous visual checks in an isolated headless browser (e.g., headless `agent-browser` saving temporary screenshots to a scratch folder). Never hijack or interact with the user's open browser preview tab.
 - **Computed-CSS regression helpers:** assert layout and painted-style invariants in browser tests with the shared helpers in `tests/setup/browser-helpers.ts`:
   - `expectFocusRingUnclipped` — verifies focus rings have horizontal and vertical clearance inside the nearest `overflow-y: auto|scroll` ancestor.

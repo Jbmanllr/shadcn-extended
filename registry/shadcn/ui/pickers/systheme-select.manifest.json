@@ -1,0 +1,38 @@
+{
+  "name": "systheme-select",
+  "type": "registry:ui",
+  "title": "Systheme Select",
+  "description": "Responsive adaptive select across Select, Drawer, and Sheet using a dual-engine single root (ADR-0008) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless SysthemeSelectValue resolution (O(1) single / O(K) multiple via Record or memoized O(N) Map index, O(N) custom-comparator fallback), rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to SysthemeCombobox.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "button",
+    "select",
+    "separator",
+    "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/picker-form-field",
+    "Jbmanllr/systheme/picker-value-utils",
+    "Jbmanllr/systheme/responsive-overlay",
+    "Jbmanllr/systheme/selection-commit",
+    "Jbmanllr/systheme/responsive-picker-frame",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/picker-roving-navigation"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/systheme-select-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-select-core.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/systheme-select.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-select.tsx"
+    }
+  ],
+  "categories": ["responsive", "select", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Follows ADR-0008 dual-engine architecture: wraps unmodified host `Select` on the `select` Native Surface and mounts a dedicated WAI-ARIA listbox inside `ResponsivePickerFrame` on `Drawer` and `Sheet` (never mounting `@base-ui/react/select` inside Drawer or Sheet). Usage guardrails: use `SysthemeSelect` for long lists (`>= 6` options) or rich rows (icon/avatar + subtitle) without search; do NOT adapt short 2-4 plain-text selects (use `NativeSelect`, `ToggleGroup`, or stock `Select`); route searchable or `> 30-50`-item lists to `SysthemeCombobox`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

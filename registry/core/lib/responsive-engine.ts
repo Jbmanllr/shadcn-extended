@@ -159,7 +159,7 @@ function warnNonAscendingBreakpoints(
       warnDevOnce(
         warnedBreakpointOrder,
         dedupeKey,
-        `[shadcn-extended] Custom Breakpoints must be declared in strictly ascending order: "${prevTier}" (${prevRaw}) is not smaller than "${tier}" (${raw}).`,
+        `[systheme] Custom Breakpoints must be declared in strictly ascending order: "${prevTier}" (${prevRaw}) is not smaller than "${tier}" (${raw}).`,
         MAX_WARNED_UNKNOWN_BREAKPOINTS,
       )
     }
@@ -198,7 +198,7 @@ function emitInvalidEdgeWarning(
   warnDevOnce(
     warnedUnknownSurfaces,
     dedupeKey,
-    `[shadcn-extended] Invalid Edge Direction in "${spec}"${location} in \`${field}\`. Expected one of: "bottom", "top", "left", "right".`,
+    `[systheme] Invalid Edge Direction in "${spec}"${location} in \`${field}\`. Expected one of: "bottom", "top", "left", "right".`,
     MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }
@@ -209,7 +209,7 @@ function emitNonStringSurfaceWarning(tier: string, entry: unknown): void {
   warnDevOnce(
     warnedUnknownSurfaces,
     dedupeKey,
-    `[shadcn-extended] Invalid Surface value ${described} at Breakpoint "${tier}". Expected a Surface string literal (e.g. "drawer", "sheet", "drawer-bottom", "sheet-left").`,
+    `[systheme] Invalid Surface value ${described} at Breakpoint "${tier}". Expected a Surface string literal (e.g. "drawer", "sheet", "drawer-bottom", "sheet-left").`,
     MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }
@@ -233,7 +233,7 @@ function emitUnknownSurfaceWarning(
   warnDevOnce(
     warnedUnknownSurfaces,
     dedupeKey,
-    `[shadcn-extended] Unknown Surface "${surface}" at Breakpoint "${tier}" in \`${field}\`. Expected one of: ${validSurfaces.join(", ")}.`,
+    `[systheme] Unknown Surface "${surface}" at Breakpoint "${tier}" in \`${field}\`. Expected one of: ${validSurfaces.join(", ")}.`,
     MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }
@@ -248,7 +248,7 @@ function emitUnknownBreakpointWarning(
   warnDevOnce(
     warnedUnknownBreakpoints,
     dedupeKey,
-    `[shadcn-extended] Unknown Breakpoint "${tier}" in \`${field}\`. Known Breakpoints: ${availableTiers}.`,
+    `[systheme] Unknown Breakpoint "${tier}" in \`${field}\`. Known Breakpoints: ${availableTiers}.`,
     MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }
@@ -574,7 +574,7 @@ export function resolveAdaptedSurfaceVariant(
         warnDevOnce(
           warnedUnknownSurfaces,
           dedupeKey,
-          `[shadcn-extended] Unknown adapted Surface "${spec}" in \`coarseSurface\`. Expected "drawer", "sheet", or a hyphenated Edge Direction literal (e.g. "drawer-bottom", "sheet-left"). Falling back to "drawer".`,
+          `[systheme] Unknown adapted Surface "${spec}" in \`coarseSurface\`. Expected "drawer", "sheet", or a hyphenated Edge Direction literal (e.g. "drawer-bottom", "sheet-left"). Falling back to "drawer".`,
           MAX_WARNED_UNKNOWN_BREAKPOINTS,
         )
       }
@@ -585,7 +585,7 @@ export function resolveAdaptedSurfaceVariant(
     warnDevOnce(
       warnedUnknownSurfaces,
       dedupeKey,
-      `[shadcn-extended] Invalid adapted Surface value ${described} in \`coarseSurface\`. Expected "drawer", "sheet", or a hyphenated Edge Direction literal (e.g. "drawer-bottom", "sheet-left"). Falling back to "drawer".`,
+      `[systheme] Invalid adapted Surface value ${described} in \`coarseSurface\`. Expected "drawer", "sheet", or a hyphenated Edge Direction literal (e.g. "drawer-bottom", "sheet-left"). Falling back to "drawer".`,
       MAX_WARNED_UNKNOWN_BREAKPOINTS,
     )
   }

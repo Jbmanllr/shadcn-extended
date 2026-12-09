@@ -75,19 +75,19 @@ import {
   isValidDate,
   resolveWallDateTime,
   type WallDateParts,
-} from "@shadcn-extended/time/dst"
+} from "@systheme/time/dst"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP } from "@/lib/runtime-primitives"
 import {
   formatTimeValue,
   type TimeParts,
   type TimeValue,
-} from "@shadcn-extended/time/format"
+} from "@systheme/time/format"
 import {
   firstEnabledTime,
   isTimeInWindow,
   type ColumnGoal,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/grid"
 
 export type { DateTimePickerBaseInnerProps, IntentMemory }
 

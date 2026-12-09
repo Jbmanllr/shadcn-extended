@@ -53,18 +53,18 @@ import {
   type BarToggleableScrollBehavior,
 } from "@/components/ui/navbar"
 import {
-  ResponsiveNavigationMenu,
-  ResponsiveNavigationMenuContent,
-  ResponsiveNavigationMenuDescription,
-  ResponsiveNavigationMenuHeader,
-  ResponsiveNavigationMenuItem,
-  ResponsiveNavigationMenuLink,
-  ResponsiveNavigationMenuList,
-  ResponsiveNavigationMenuMobileTrigger,
-  ResponsiveNavigationMenuPanel,
-  ResponsiveNavigationMenuTitle,
-  ResponsiveNavigationMenuTrigger,
-} from "@/components/ui/responsive-navigation-menu"
+  SysthemeNavigationMenu,
+  SysthemeNavigationMenuContent,
+  SysthemeNavigationMenuDescription,
+  SysthemeNavigationMenuHeader,
+  SysthemeNavigationMenuItem,
+  SysthemeNavigationMenuLink,
+  SysthemeNavigationMenuList,
+  SysthemeNavigationMenuMobileTrigger,
+  SysthemeNavigationMenuPanel,
+  SysthemeNavigationMenuTitle,
+  SysthemeNavigationMenuTrigger,
+} from "@/components/ui/systheme-navigation-menu"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 export type NavbarDemoView = "top" | "bottom" | "on-demand" | "rail" | "dual"
@@ -264,7 +264,7 @@ const PREVIEW_SECTIONS: readonly PreviewSection[] = [
     badge: "Dry Primitives",
     title: "Shared Retraction Lock and LIFO Escape unwinding",
     description:
-      "Coordinates ResponsiveNavigationMenu popups, Drawers, Sheets, and detached createNavbarHandle() controls without circular coupling.",
+      "Coordinates SysthemeNavigationMenu popups, Drawers, Sheets, and detached createNavbarHandle() controls without circular coupling.",
   },
 ] as const
 
@@ -601,35 +601,35 @@ function DemoResponsiveMenuContent({
   readonly shared: DemoSharedState
 }) {
   return (
-    <ResponsiveNavigationMenu
+    <SysthemeNavigationMenu
       aria-label="Product sections"
       responsive={THREE_WAY_MENU}
     >
-      <ResponsiveNavigationMenuMobileTrigger
+      <SysthemeNavigationMenuMobileTrigger
         render={<Button variant="outline" size="sm" />}
       >
         <MenuIcon data-icon="inline-start" aria-hidden="true" />
         <NavbarLabel>Menu</NavbarLabel>
-      </ResponsiveNavigationMenuMobileTrigger>
-      <ResponsiveNavigationMenuPanel>
-        <ResponsiveNavigationMenuHeader>
-          <ResponsiveNavigationMenuTitle>
+      </SysthemeNavigationMenuMobileTrigger>
+      <SysthemeNavigationMenuPanel>
+        <SysthemeNavigationMenuHeader>
+          <SysthemeNavigationMenuTitle>
             Product Navigation
-          </ResponsiveNavigationMenuTitle>
-          <ResponsiveNavigationMenuDescription>
+          </SysthemeNavigationMenuTitle>
+          <SysthemeNavigationMenuDescription>
             Holds a 4-edge Retraction Lock across NavigationMenu, Drawer, and
             Sheet Surfaces.
-          </ResponsiveNavigationMenuDescription>
-        </ResponsiveNavigationMenuHeader>
-        <ResponsiveNavigationMenuList indicator>
-          <ResponsiveNavigationMenuItem value="platform">
-            <ResponsiveNavigationMenuTrigger>
+          </SysthemeNavigationMenuDescription>
+        </SysthemeNavigationMenuHeader>
+        <SysthemeNavigationMenuList indicator>
+          <SysthemeNavigationMenuItem value="platform">
+            <SysthemeNavigationMenuTrigger>
               <CompassIcon aria-hidden="true" />
               <NavbarLabel>Platform</NavbarLabel>
-            </ResponsiveNavigationMenuTrigger>
-            <ResponsiveNavigationMenuContent>
+            </SysthemeNavigationMenuTrigger>
+            <SysthemeNavigationMenuContent>
               <div className="grid w-full gap-1.5 p-2 md:w-64">
-                <ResponsiveNavigationMenuLink
+                <SysthemeNavigationMenuLink
                   active={shared.activeSection === "overview"}
                   render={
                     <DemoSectionAnchor
@@ -644,8 +644,8 @@ function DemoResponsiveMenuContent({
                       4-edge compile-time axis narrowing
                     </span>
                   </span>
-                </ResponsiveNavigationMenuLink>
-                <ResponsiveNavigationMenuLink
+                </SysthemeNavigationMenuLink>
+                <SysthemeNavigationMenuLink
                   active={shared.activeSection === "explore"}
                   render={
                     <DemoSectionAnchor
@@ -660,12 +660,12 @@ function DemoResponsiveMenuContent({
                       Bar Item Display &amp; 2D Nav Indicator
                     </span>
                   </span>
-                </ResponsiveNavigationMenuLink>
+                </SysthemeNavigationMenuLink>
               </div>
-            </ResponsiveNavigationMenuContent>
-          </ResponsiveNavigationMenuItem>
-          <ResponsiveNavigationMenuItem>
-            <ResponsiveNavigationMenuLink
+            </SysthemeNavigationMenuContent>
+          </SysthemeNavigationMenuItem>
+          <SysthemeNavigationMenuItem>
+            <SysthemeNavigationMenuLink
               active={shared.activeSection === "projects"}
               render={
                 <DemoSectionAnchor
@@ -675,10 +675,10 @@ function DemoResponsiveMenuContent({
               }
             >
               <NavbarLabel>Projects</NavbarLabel>
-            </ResponsiveNavigationMenuLink>
-          </ResponsiveNavigationMenuItem>
-          <ResponsiveNavigationMenuItem>
-            <ResponsiveNavigationMenuLink
+            </SysthemeNavigationMenuLink>
+          </SysthemeNavigationMenuItem>
+          <SysthemeNavigationMenuItem>
+            <SysthemeNavigationMenuLink
               active={shared.activeSection === "inbox"}
               render={
                 <DemoSectionAnchor
@@ -688,11 +688,11 @@ function DemoResponsiveMenuContent({
               }
             >
               <NavbarLabel>Changelog</NavbarLabel>
-            </ResponsiveNavigationMenuLink>
-          </ResponsiveNavigationMenuItem>
-        </ResponsiveNavigationMenuList>
-      </ResponsiveNavigationMenuPanel>
-    </ResponsiveNavigationMenu>
+            </SysthemeNavigationMenuLink>
+          </SysthemeNavigationMenuItem>
+        </SysthemeNavigationMenuList>
+      </SysthemeNavigationMenuPanel>
+    </SysthemeNavigationMenu>
   )
 }
 

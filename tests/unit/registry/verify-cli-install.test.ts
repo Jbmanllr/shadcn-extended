@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest"
 
 import * as DateTimePickerPublicExports from "@/components/ui/date-time-picker"
 import * as NavbarPublicExports from "@/components/ui/navbar"
-import * as ResponsiveDateTimePickerPublicExports from "@/components/ui/responsive-date-time-picker"
-import * as ResponsiveNavMenuPublicExports from "@/components/ui/responsive-navigation-menu"
-import * as ResponsiveTimePickerPublicExports from "@/components/ui/responsive-time-picker"
+import * as SysthemeDateTimePickerPublicExports from "@/components/ui/systheme-date-time-picker"
+import * as SysthemeNavMenuPublicExports from "@/components/ui/systheme-navigation-menu"
+import * as SysthemeTimePickerPublicExports from "@/components/ui/systheme-time-picker"
 import * as TimePickerPublicExports from "@/components/ui/time-picker"
 import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
-import * as DateTimeHelpersPublicExports from "@shadcn-extended/time/dst"
+import * as DateTimeHelpersPublicExports from "@systheme/time/dst"
 
 import { withTempDir } from "../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
@@ -26,8 +26,8 @@ import {
   buildIsolatedCapabilityFixtures,
   buildNavbarNavigationMenuSmokeSource,
   buildNavbarSmokeSource,
-  buildResponsiveDateTimePickerSmokeSource,
-  buildResponsiveTimePickerSmokeSource,
+  buildSysthemeDateTimePickerSmokeSource,
+  buildSysthemeTimePickerSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   collectTargetRegistryItems,
@@ -45,8 +45,8 @@ describe("verify-cli-install helpers", () => {
   it("classifies, sorts, and filters target registry items while excluding internal shared modules", () => {
     const syntheticRegistry = {
       items: [
-        { name: "responsive-sheet", type: "registry:ui", meta: { tier: 1 } },
-        { name: "responsive-dialog", type: "registry:ui", meta: { tier: 1 } },
+        { name: "systheme-sheet", type: "registry:ui", meta: { tier: 1 } },
+        { name: "systheme-dialog", type: "registry:ui", meta: { tier: 1 } },
         { name: "responsive-overlay", type: "registry:ui", meta: { tier: 1 } },
         { name: "selection-commit", type: "registry:ui", meta: { tier: 2 } },
         { name: "navbar", type: "registry:ui", meta: { tier: 3 } },
@@ -67,7 +67,7 @@ describe("verify-cli-install helpers", () => {
           meta: { tier: 3 },
         },
         {
-          name: "responsive-dialog-demo",
+          name: "systheme-dialog-demo",
           type: "registry:component",
           meta: { tier: 1 },
         },
@@ -77,15 +77,15 @@ describe("verify-cli-install helpers", () => {
     const allTargets = collectTargetRegistryItems(syntheticRegistry)
     expect(allTargets.overlays).toEqual([
       "navbar",
-      "responsive-dialog",
-      "responsive-sheet",
+      "systheme-dialog",
+      "systheme-sheet",
     ])
     expect(allTargets.hooks).toEqual([
       "use-responsive-surface",
       "use-scroll-state",
       "use-virtual-keyboard",
     ])
-    expect(allTargets.demos).toEqual(["navbar-demo", "responsive-dialog-demo"])
+    expect(allTargets.demos).toEqual(["navbar-demo", "systheme-dialog-demo"])
     expect(allTargets.allTargetNames).toEqual([
       ...allTargets.overlays,
       ...allTargets.hooks,
@@ -143,7 +143,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("loads built flat JSON artifacts with loopback URLs, enforces strictRuleKeys by default, and throws on capability-isolation violations", () => {
-    withTempDir("shadcn-extended-built-isolation-", (tmpDir) => {
+    withTempDir("systheme-built-isolation-", (tmpDir) => {
       fs.writeFileSync(
         path.join(tmpDir, "hybrid-tooltip.json"),
         JSON.stringify({
@@ -231,7 +231,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("detects unrewritten @/ imports in custom-alias fixtures", () => {
-    withTempDir("shadcn-extended-alias-scan-", (tmpDir) => {
+    withTempDir("systheme-alias-scan-", (tmpDir) => {
       const srcDir = path.join(tmpDir, "src")
       fs.mkdirSync(srcDir, { recursive: true })
       fs.writeFileSync(
@@ -253,7 +253,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("serves built flat registry JSON on an ephemeral 127.0.0.1 loopback server and returns 404 for unknown paths", async () => {
-    await withTempDir("shadcn-extended-loopback-", async (tmpDir) => {
+    await withTempDir("systheme-loopback-", async (tmpDir) => {
       const server = await startLoopbackRegistryServer(tmpDir)
       try {
         expect(server.urlPrefix).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/r$/)
@@ -277,7 +277,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("scaffolds sentinels for every pre-customized host primitive", () => {
-    withTempDir("shadcn-extended-precustom-", (tmpDir) => {
+    withTempDir("systheme-precustom-", (tmpDir) => {
       const uiDir = path.join(tmpDir, "ui")
       const sentinels = scaffoldPrecustomizedHostPrimitives(uiDir)
 
@@ -293,7 +293,7 @@ describe("verify-cli-install helpers", () => {
     })
   })
 
-  it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated navbar, and combined navbar + responsive-navigation-menu without @/ leaks", () => {
+  it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated navbar, and combined navbar + systheme-navigation-menu without @/ leaks", () => {
     expect(ZERO_DEP_BAR_HOOK_SPECS.map((spec) => spec.itemName)).toEqual([
       "use-scroll-state",
       "use-nav-indicator",
@@ -301,22 +301,22 @@ describe("verify-cli-install helpers", () => {
     ])
 
     const targets = {
-      overlays: ["navbar", "responsive-navigation-menu", "scroll-progress"],
+      overlays: ["navbar", "systheme-navigation-menu", "scroll-progress"],
       hooks: ["use-nav-indicator", "use-scroll-state", "use-virtual-keyboard"],
       demos: [
         "navbar-demo",
-        "responsive-navigation-menu-demo",
+        "systheme-navigation-menu-demo",
         "scroll-progress-demo",
       ],
       allTargetNames: [
         "navbar",
-        "responsive-navigation-menu",
+        "systheme-navigation-menu",
         "scroll-progress",
         "use-nav-indicator",
         "use-scroll-state",
         "use-virtual-keyboard",
         "navbar-demo",
-        "responsive-navigation-menu-demo",
+        "systheme-navigation-menu-demo",
         "scroll-progress-demo",
       ],
     }
@@ -343,7 +343,7 @@ describe("verify-cli-install helpers", () => {
         expect.arrayContaining([
           "navbar.tsx",
           "navbar-core.tsx",
-          "responsive-action-bar.tsx",
+          "systheme-action-bar.tsx",
           "use-scroll-state.ts",
           "use-nav-indicator.ts",
         ]),
@@ -392,7 +392,7 @@ describe("verify-cli-install helpers", () => {
           "accordion.tsx",
           "responsive-overlay.tsx",
           "responsive-action-sheet.tsx",
-          "responsive-navigation-menu.tsx",
+          "systheme-navigation-menu.tsx",
           "use-input-capability.ts",
         ]),
       )
@@ -424,7 +424,7 @@ describe("verify-cli-install helpers", () => {
       expect(spFixture?.forbidPackageJsonDeps).toContain("lucide-react")
     }
 
-    // Combined navbar + responsive-navigation-menu across T2 (base-nova standard/tilde + base-vega standard)
+    // Combined navbar + systheme-navigation-menu across T2 (base-nova standard/tilde + base-vega standard)
     for (const expectedCombinedName of [
       "navbar-nav-menu-base-nova-standard",
       "navbar-nav-menu-base-nova-tilde",
@@ -434,7 +434,7 @@ describe("verify-cli-install helpers", () => {
       expect(combined, `Missing ${expectedCombinedName}`).toBeDefined()
       expect(combined?.itemNames).toEqual([
         "navbar",
-        "responsive-navigation-menu",
+        "systheme-navigation-menu",
       ])
       expect(combined?.forbiddenBasenames).toEqual(
         expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
@@ -465,10 +465,7 @@ describe("verify-cli-install helpers", () => {
       "base-vega",
     ])
     for (const fixture of multiStyleFixtures) {
-      expect(fixture.itemNames).toEqual([
-        "navbar",
-        "responsive-navigation-menu",
-      ])
+      expect(fixture.itemNames).toEqual(["navbar", "systheme-navigation-menu"])
       expect(fixture.forbiddenBasenames).toEqual(
         expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
       )
@@ -501,11 +498,11 @@ describe("verify-cli-install helpers", () => {
     const combinedSmoke = buildNavbarNavigationMenuSmokeSource(tildeConfig)
     expect(combinedSmoke).toContain(`from "${tildeConfig.aliases.ui}/navbar"`)
     expect(combinedSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/responsive-navigation-menu"`,
+      `from "${tildeConfig.aliases.ui}/systheme-navigation-menu"`,
     )
     expect(combinedSmoke).not.toContain("@/")
-    expect(ResponsiveNavMenuPublicExports).toHaveProperty(
-      "ResponsiveNavigationMenu",
+    expect(SysthemeNavMenuPublicExports).toHaveProperty(
+      "SysthemeNavigationMenu",
     )
 
     for (const source of [navbarSmoke, combinedSmoke]) {
@@ -536,18 +533,18 @@ describe("verify-cli-install helpers", () => {
       overlays: [
         "time-picker",
         "time-range-picker",
-        "responsive-time-picker",
+        "systheme-time-picker",
         "date-time-picker",
-        "responsive-date-time-picker",
+        "systheme-date-time-picker",
       ],
       hooks: [],
       demos: [],
       allTargetNames: [
         "time-picker",
         "time-range-picker",
-        "responsive-time-picker",
+        "systheme-time-picker",
         "date-time-picker",
-        "responsive-date-time-picker",
+        "systheme-date-time-picker",
       ],
     }
 
@@ -650,14 +647,14 @@ describe("verify-cli-install helpers", () => {
       )
     }
 
-    // T3 multi-style: responsive-time-picker & responsive-date-time-picker (base-vega)
+    // T3 multi-style: systheme-time-picker & systheme-date-time-picker (base-vega)
     const t3Fixtures = buildIsolatedCapabilityFixtures({
       targets: pickerTargets,
       mode: "multi-style",
       tier: 2,
     })
     const rtp = t3Fixtures.find(
-      (f) => f.name === "responsive-time-picker-multi-style-base-vega",
+      (f) => f.name === "systheme-time-picker-multi-style-base-vega",
     )
     expect(rtp).toBeDefined()
     expect(rtp?.style).toBe("base-vega")
@@ -675,13 +672,13 @@ describe("verify-cli-install helpers", () => {
     )
 
     const rdtp = t3Fixtures.find(
-      (f) => f.name === "responsive-date-time-picker-multi-style-base-vega",
+      (f) => f.name === "systheme-date-time-picker-multi-style-base-vega",
     )
     expect(rdtp).toBeDefined()
     expect(rdtp?.style).toBe("base-vega")
     expect(rdtp?.requiredBasenames).toEqual(
       expect.arrayContaining([
-        "responsive-date-time-picker.tsx",
+        "systheme-date-time-picker.tsx",
         "calendar-adapter.tsx",
         "calendar-date-helpers.ts",
         "responsive-picker-shell.tsx",
@@ -734,26 +731,26 @@ describe("verify-cli-install helpers", () => {
       expect(TimeRangePickerPublicExports).toHaveProperty(sym)
     }
 
-    const rtpSmoke = buildResponsiveTimePickerSmokeSource(tildeConfig)
+    const rtpSmoke = buildSysthemeTimePickerSmokeSource(tildeConfig)
     expect(rtpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/responsive-time-picker"`,
+      `from "${tildeConfig.aliases.ui}/systheme-time-picker"`,
     )
     expect(rtpSmoke).not.toContain("@/")
     for (const sym of [
-      "ResponsiveTimePicker",
-      "ResponsiveTimePickerColumns",
-      "ResponsiveTimePickerList",
-      "ResponsiveTimePickerInput",
+      "SysthemeTimePicker",
+      "SysthemeTimePickerColumns",
+      "SysthemeTimePickerList",
+      "SysthemeTimePickerInput",
     ]) {
       expect(rtpSmoke).toContain(sym)
-      expect(ResponsiveTimePickerPublicExports).toHaveProperty(sym)
+      expect(SysthemeTimePickerPublicExports).toHaveProperty(sym)
     }
 
     const dtpSmoke = buildDateTimePickerSmokeSource(tildeConfig)
     expect(dtpSmoke).toContain(
       `from "${tildeConfig.aliases.ui}/date-time-picker"`,
     )
-    expect(dtpSmoke).toContain(`from "@shadcn-extended/time/dst"`)
+    expect(dtpSmoke).toContain(`from "@systheme/time/dst"`)
     expect(dtpSmoke).not.toContain("@/")
     for (const sym of [
       "DateTimePicker",
@@ -769,24 +766,24 @@ describe("verify-cli-install helpers", () => {
     expect(dtpSmoke).toContain("resolveWallDateTime")
     expect(DateTimeHelpersPublicExports).toHaveProperty("resolveWallDateTime")
 
-    const rdtpSmoke = buildResponsiveDateTimePickerSmokeSource(tildeConfig)
+    const rdtpSmoke = buildSysthemeDateTimePickerSmokeSource(tildeConfig)
     expect(rdtpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/responsive-date-time-picker"`,
+      `from "${tildeConfig.aliases.ui}/systheme-date-time-picker"`,
     )
     expect(rdtpSmoke).not.toContain("@/")
     for (const sym of [
-      "ResponsiveDateTimePicker",
-      "ResponsiveDateTimePickerTabs",
-      "ResponsiveDateTimePickerCalendar",
-      "ResponsiveDateTimePickerTimeColumns",
+      "SysthemeDateTimePicker",
+      "SysthemeDateTimePickerTabs",
+      "SysthemeDateTimePickerCalendar",
+      "SysthemeDateTimePickerTimeColumns",
     ]) {
       expect(rdtpSmoke).toContain(sym)
-      expect(ResponsiveDateTimePickerPublicExports).toHaveProperty(sym)
+      expect(SysthemeDateTimePickerPublicExports).toHaveProperty(sym)
     }
     expect(rdtpSmoke).toContain(
-      `import { resolveWallDateTime } from "@shadcn-extended/time/dst"`,
+      `import { resolveWallDateTime } from "@systheme/time/dst"`,
     )
-    expect(ResponsiveDateTimePickerPublicExports).not.toHaveProperty(
+    expect(SysthemeDateTimePickerPublicExports).not.toHaveProperty(
       "resolveWallDateTime",
     )
 
@@ -803,32 +800,27 @@ describe("verify-cli-install helpers", () => {
     }
   })
 
-  it("plans isolated CLI capability fixtures for responsive-combobox and responsive-hover-card", () => {
+  it("plans isolated CLI capability fixtures for systheme-combobox and systheme-hover-card", () => {
     const targets = collectTargetRegistryItems(assembleRegistryObject())
     const fixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode: "t2",
-      authoredBasenames: [
-        "responsive-hover-card.tsx",
-        "responsive-overlay.tsx",
-      ],
+      authoredBasenames: ["systheme-hover-card.tsx", "responsive-overlay.tsx"],
     })
 
-    const comboboxFixture = fixtures.find(
-      (f) => f.name === "responsive-combobox",
-    )
+    const comboboxFixture = fixtures.find((f) => f.name === "systheme-combobox")
     expect(comboboxFixture).toBeDefined()
     expect(comboboxFixture?.requiredBasenames).toEqual(
       expect.arrayContaining([
-        "responsive-combobox.tsx",
-        "responsive-combobox-core.tsx",
+        "systheme-combobox.tsx",
+        "systheme-combobox-core.tsx",
       ]),
     )
     expect(comboboxFixture?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "combobox.tsx",
         "responsive-action-sheet.tsx",
-        "responsive-command.tsx",
+        "systheme-command.tsx",
         "use-async-facet-items.ts",
         "use-virtual-facet-list.ts",
         "dropdown-menu.tsx",
@@ -836,19 +828,19 @@ describe("verify-cli-install helpers", () => {
     )
 
     const hoverCardFixture = fixtures.find(
-      (f) => f.name === "responsive-hover-card",
+      (f) => f.name === "systheme-hover-card",
     )
     expect(hoverCardFixture).toBeDefined()
     expect(hoverCardFixture?.requiredBasenames).toEqual(
       expect.arrayContaining([
-        "responsive-hover-card.tsx",
+        "systheme-hover-card.tsx",
         "responsive-overlay.tsx",
       ]),
     )
     expect(hoverCardFixture?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "responsive-action-sheet.tsx",
-        "responsive-command.tsx",
+        "systheme-command.tsx",
         "tooltip.tsx",
         "dropdown-menu.tsx",
       ]),
@@ -884,13 +876,13 @@ describe("verify-cli-install helpers", () => {
         targets: {
           ...allTargets,
           overlays: allTargets.overlays.filter(
-            (name) => name !== "responsive-combobox",
+            (name) => name !== "systheme-combobox",
           ),
         },
         mode: "t2",
         registryObj,
       }),
-    ).toThrow(/responsive-combobox/)
+    ).toThrow(/systheme-combobox/)
 
     expect(() =>
       buildIsolatedCapabilityFixtures({
@@ -910,13 +902,13 @@ describe("verify-cli-install helpers", () => {
         targets: {
           ...allTargets,
           overlays: allTargets.overlays.filter(
-            (name) => name !== "responsive-time-picker",
+            (name) => name !== "systheme-time-picker",
           ),
         },
         mode: "multi-style",
         registryObj,
       }),
-    ).toThrow(/responsive-time-picker/)
+    ).toThrow(/systheme-time-picker/)
 
     // Tiered selection scopes fixtures cleanly without throwing on other-tier items.
     expect(
@@ -951,7 +943,7 @@ describe("verify-cli-install helpers", () => {
     expect(tier2T2FromAll.map((f) => f.name)).toEqual(
       tier2T2FromFiltered.map((f) => f.name),
     )
-    expect(tier2T2FromAll.some((f) => f.name === "responsive-combobox")).toBe(
+    expect(tier2T2FromAll.some((f) => f.name === "systheme-combobox")).toBe(
       true,
     )
     expect(tier2T2FromAll.some((f) => f.name === "navbar-standard")).toBe(false)
@@ -968,17 +960,15 @@ describe("verify-cli-install helpers", () => {
     ])
   })
 
-  it("packs @shadcn-extended/time offline into a temp .tgz (rebuilding when dist exports are missing or stale) and rewrites built registry dependencies to file:<tgz>", async () => {
+  it("packs @systheme/time offline into a temp .tgz (rebuilding when dist exports are missing or stale) and rewrites built registry dependencies to file:<tgz>", async () => {
     await withTempDir("verify-cli-time-pack-real-", async (packDir) => {
       const packed = await ensureAndPackTimePackage(packDir)
-      expect(packed.packageName).toBe("@shadcn-extended/time")
+      expect(packed.packageName).toBe("@systheme/time")
       expect(packed.version).toBe("0.1.0")
-      expect(packed.expectedSpecifier).toBe("@shadcn-extended/time@^0.1.0")
+      expect(packed.expectedSpecifier).toBe("@systheme/time@^0.1.0")
       expect(fs.existsSync(packed.tarballPath)).toBe(true)
       expect(packed.tarballPath.endsWith(".tgz")).toBe(true)
-      expect(packed.fileSpecifier).toMatch(
-        /^@shadcn-extended\/time@file:.*\.tgz$/,
-      )
+      expect(packed.fileSpecifier).toMatch(/^@systheme\/time@file:.*\.tgz$/)
 
       await withTempDir("verify-cli-time-built-", async (builtDir) => {
         const timePickerBasePath = path.join(builtDir, "time-picker-base.json")
@@ -987,7 +977,7 @@ describe("verify-cli-install helpers", () => {
           timePickerBasePath,
           JSON.stringify({
             name: "time-picker-base",
-            dependencies: ["@base-ui/react", "@shadcn-extended/time@^0.1.0"],
+            dependencies: ["@base-ui/react", "@systheme/time@^0.1.0"],
           }),
           "utf8",
         )
@@ -1024,13 +1014,13 @@ describe("verify-cli-install helpers", () => {
           path.join(builtDir, "bad-drift.json"),
           JSON.stringify({
             name: "bad-drift",
-            dependencies: ["@shadcn-extended/time@^0.2.0"],
+            dependencies: ["@systheme/time@^0.2.0"],
           }),
           "utf8",
         )
         expect(() =>
           injectLocalTimePackageIntoBuiltRegistry(builtDir, packed),
-        ).toThrow(/expected "@shadcn-extended\/time@\^0\.1\.0"/)
+        ).toThrow(/expected "@systheme\/time@\^0\.1\.0"/)
       })
     })
 
@@ -1042,7 +1032,7 @@ describe("verify-cli-install helpers", () => {
       fs.writeFileSync(
         path.join(fakePkgDir, "package.json"),
         JSON.stringify({
-          name: "@shadcn-extended/time",
+          name: "@systheme/time",
           version: "0.1.0",
           exports: {
             "./dst": { types: "./dist/dst.d.ts", import: "./dist/dst.js" },
@@ -1058,7 +1048,7 @@ describe("verify-cli-install helpers", () => {
           calls.push({ command, args })
           if (args.includes("pack")) {
             fs.writeFileSync(
-              path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
+              path.join(fakePackDir, "systheme-time-0.1.0.tgz"),
               "fake-tgz",
               "utf8",
             )
@@ -1070,13 +1060,13 @@ describe("verify-cli-install helpers", () => {
       expect(calls).toEqual([
         {
           command: "pnpm",
-          args: ["--filter", "@shadcn-extended/time", "build"],
+          args: ["--filter", "@systheme/time", "build"],
         },
         {
           command: "pnpm",
           args: [
             "--filter",
-            "@shadcn-extended/time",
+            "@systheme/time",
             "pack",
             "--pack-destination",
             fakePackDir,
@@ -1084,7 +1074,7 @@ describe("verify-cli-install helpers", () => {
         },
       ])
       expect(result.tarballPath).toBe(
-        path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
+        path.join(fakePackDir, "systheme-time-0.1.0.tgz"),
       )
     })
 
@@ -1108,7 +1098,7 @@ describe("verify-cli-install helpers", () => {
       fs.writeFileSync(
         pkgJsonPath,
         JSON.stringify({
-          name: "@shadcn-extended/time",
+          name: "@systheme/time",
           version: "0.1.0",
           exports: {
             "./dst": { types: "./dist/dst.d.ts", import: "./dist/dst.js" },
@@ -1142,7 +1132,7 @@ describe("verify-cli-install helpers", () => {
             calls.push({ command, args })
             if (args.includes("pack")) {
               fs.writeFileSync(
-                path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
+                path.join(fakePackDir, "systheme-time-0.1.0.tgz"),
                 "fake-tgz",
                 "utf8",
               )
@@ -1157,7 +1147,7 @@ describe("verify-cli-install helpers", () => {
       expect(await runFakePack()).toEqual([
         [
           "--filter",
-          "@shadcn-extended/time",
+          "@systheme/time",
           "pack",
           "--pack-destination",
           fakePackDir,
@@ -1176,10 +1166,10 @@ describe("verify-cli-install helpers", () => {
           await runFakePack(),
           `Expected rebuild for ${touchedPath}`,
         ).toEqual([
-          ["--filter", "@shadcn-extended/time", "build"],
+          ["--filter", "@systheme/time", "build"],
           [
             "--filter",
-            "@shadcn-extended/time",
+            "@systheme/time",
             "pack",
             "--pack-destination",
             fakePackDir,

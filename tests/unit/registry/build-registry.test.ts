@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"
+import { createRequire } from "node:module"
 import path from "node:path"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import { withTempDir } from "../../setup/registry-test-helpers"
@@ -14,47 +16,54 @@ import {
   serializeRegistry,
 } from "../../../scripts/build-registry.mjs"
 import {
+  parseWithParents,
+  resolveLexicalBindings,
+  unwrapTypeExpressions,
+} from "../../../scripts/lib/css-invariants-ast.mjs"
+import {
+  INTERNAL_UI_ITEMS,
+  REGISTRY_SHADCN_DIR,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
+  SOURCE_EXTENSIONS_RE,
+  toPosixPath,
+  walkFiles,
 } from "../../../scripts/lib/registry-scan.mjs"
 
 describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
   it("rewrites internal GitHub dependencies for loopback CI and HTTPS URLs", () => {
     expect(
       rewriteDependency(
-        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/systheme/responsive-engine",
         "http://127.0.0.1:4123/r",
       ),
     ).toBe("http://127.0.0.1:4123/r/responsive-engine.json")
 
     expect(
       rewriteDependency(
-        "Jbmanllr/shadcn-extended/responsive-overlay",
-        "https://preview.shadcn-extended.dev/r/",
+        "Jbmanllr/systheme/responsive-overlay",
+        "https://preview.systheme.dev/r/",
       ),
-    ).toBe("https://preview.shadcn-extended.dev/r/responsive-overlay.json")
+    ).toBe("https://preview.systheme.dev/r/responsive-overlay.json")
   })
 
   it("rewrites internal GitHub dependencies to canonical @namespace addresses", () => {
     expect(
-      rewriteDependency(
-        "Jbmanllr/shadcn-extended/responsive-engine",
-        "@shadcn-extended",
-      ),
-    ).toBe("@shadcn-extended/responsive-engine")
+      rewriteDependency("Jbmanllr/systheme/responsive-engine", "@systheme"),
+    ).toBe("@systheme/responsive-engine")
   })
 
   it("leaves official bare shadcn registry dependencies untouched", () => {
     expect(rewriteDependency("dialog", "http://127.0.0.1:4123/r")).toBe(
       "dialog",
     )
-    expect(rewriteDependency("drawer", "@shadcn-extended")).toBe("drawer")
+    expect(rewriteDependency("drawer", "@systheme")).toBe("drawer")
   })
 })
 
 describe("build-registry stale output cleanup", () => {
   it("deterministically removes stale registry .json files in outputDir while preserving non-registry json, non-json files, and creating missing directories", () => {
-    withTempDir("shadcn-extended-build-clean-", (tmpBase) => {
+    withTempDir("systheme-build-clean-", (tmpBase) => {
       const missingOut = path.join(tmpBase, "nested", "r")
       expect(cleanStaleRegistryOutputs(missingOut)).toEqual([])
       expect(fs.existsSync(missingOut)).toBe(true)
@@ -71,7 +80,7 @@ describe("build-registry stale output cleanup", () => {
       )
       fs.writeFileSync(
         path.join(missingOut, "registry.json"),
-        '{"$schema":"https://ui.shadcn.com/schema/registry.json","name":"shadcn-extended","items":[]}\n',
+        '{"$schema":"https://ui.shadcn.com/schema/registry.json","name":"systheme","items":[]}\n',
         "utf8",
       )
       fs.writeFileSync(
@@ -112,7 +121,7 @@ describe("build-registry stale output cleanup", () => {
       cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry", "shadcn")),
     ).toThrow(/unsafe/i)
 
-    withTempDir("shadcn-extended-build-unsafe-", (tmpBase) => {
+    withTempDir("systheme-build-unsafe-", (tmpBase) => {
       fs.writeFileSync(
         path.join(tmpBase, "package.json"),
         '{"name":"demo"}\n',
@@ -157,7 +166,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
   })
 
   it("preserves existing built outputs when shadcn build fails", () => {
-    withTempDir("shadcn-extended-atomic-fail-", (tmpOut) => {
+    withTempDir("systheme-atomic-fail-", (tmpOut) => {
       const existingFile = path.join(tmpOut, "existing.json")
       fs.writeFileSync(
         existingFile,
@@ -181,7 +190,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
     "builds flat registry outputs with --no-sync without modifying root registry.json",
     { timeout: 30_000 },
     () => {
-      withTempDir("shadcn-extended-no-sync-", (tmpOut) => {
+      withTempDir("systheme-no-sync-", (tmpOut) => {
         const beforeStat = fs.statSync(ROOT_REGISTRY_PATH)
         const beforeContent = fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")
 
@@ -207,7 +216,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
   )
 
   it("removes the temporary --no-sync registry directory even when shadcn build exits non-zero or throws", () => {
-    withTempDir("shadcn-extended-no-sync-fail-", (tmpOut) => {
+    withTempDir("systheme-no-sync-fail-", (tmpOut) => {
       let capturedInputDir: string | null = null
       const exitStatus = runRegistryBuild({
         serialized: '{"items":[]}\n',
@@ -250,7 +259,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
       rewriteBuiltOutput("/tmp/does-not-exist-shadcn-r", "https://x.test/r"),
     ).toEqual(new Map())
 
-    withTempDir("shadcn-extended-rewrite-map-", (tmpOut) => {
+    withTempDir("systheme-rewrite-map-", (tmpOut) => {
       const alphaPath = path.join(tmpOut, "alpha.json")
       const betaPath = path.join(tmpOut, "beta.json")
       const indexPath = path.join(tmpOut, "registry.json")
@@ -261,7 +270,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
           $schema: "https://ui.shadcn.com/schema/registry-item.json",
           name: "alpha",
           type: "registry:ui",
-          registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
+          registryDependencies: ["dialog", "Jbmanllr/systheme/beta"],
           files: [],
         }),
         "utf8",
@@ -281,12 +290,12 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
         indexPath,
         JSON.stringify({
           $schema: "https://ui.shadcn.com/schema/registry.json",
-          name: "shadcn-extended",
+          name: "systheme",
           homepage: "https://docs.example.com",
           items: [
             {
               name: "alpha",
-              registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
+              registryDependencies: ["dialog", "Jbmanllr/systheme/beta"],
             },
           ],
         }),
@@ -318,12 +327,12 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
   it("keeps zero-arg assembleRegistryObject byte-identical to default GitHub homepage while allowing custom homepage", () => {
     const defaultRegistry = assembleRegistryObject()
     expect(defaultRegistry.homepage).toBe(
-      "https://github.com/Jbmanllr/shadcn-extended",
+      "https://github.com/Jbmanllr/systheme",
     )
     expect(serializeRegistry(defaultRegistry)).toBe(
       serializeRegistry(
         assembleRegistryObject({
-          homepage: "https://github.com/Jbmanllr/shadcn-extended",
+          homepage: "https://github.com/Jbmanllr/systheme",
         }),
       ),
     )
@@ -332,9 +341,9 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
     expect(serializeRegistry(JSON.parse(checkedInRaw))).toBe(checkedInRaw)
 
     const hostedRegistry = assembleRegistryObject({
-      homepage: "https://docs.shadcn-extended.dev",
+      homepage: "https://docs.systheme.dev",
     })
-    expect(hostedRegistry.homepage).toBe("https://docs.shadcn-extended.dev")
+    expect(hostedRegistry.homepage).toBe("https://docs.systheme.dev")
     expect(hostedRegistry.items).toEqual(defaultRegistry.items)
   })
 
@@ -380,7 +389,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
       )
       expect(rejectSync.status).not.toBe(0)
 
-      withTempDir("shadcn-extended-no-sync-homepage-", (tmpOut) => {
+      withTempDir("systheme-no-sync-homepage-", (tmpOut) => {
         const beforeContent = fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")
         const result = spawnSync(
           process.execPath,
@@ -403,4 +412,640 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
       })
     },
   )
+})
+
+const RETIRED_23_COMPONENT_SLUGS = [
+  "responsive-action-bar",
+  "responsive-alert-dialog",
+  "responsive-breadcrumb",
+  "responsive-combobox",
+  "responsive-command",
+  "responsive-command-dialog",
+  "responsive-context-menu",
+  "responsive-date-picker",
+  "responsive-date-range-picker",
+  "responsive-date-time-picker",
+  "responsive-dialog",
+  "responsive-dropdown-menu",
+  "responsive-faceted-filter",
+  "responsive-filters",
+  "responsive-hover-card",
+  "responsive-inspector",
+  "responsive-menubar",
+  "responsive-navigation-menu",
+  "responsive-popover",
+  "responsive-select",
+  "responsive-sheet",
+  "responsive-time-picker",
+  "responsive-time-range-picker",
+] as const
+
+const RETIRED_23_COMPONENT_SLUGS_BY_LEN = [...RETIRED_23_COMPONENT_SLUGS].sort(
+  (a, b) => b.length - a.length,
+)
+
+const ALLOWED_2B_SHADCN_EXPORT_FILES = new Set([
+  "registry/shadcn/ui/pickers/shared/responsive-picker-shell.tsx",
+  "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+])
+
+const ALLOWED_2B_CORE_REEXPORTS = new Set([
+  "ResponsiveFiltersContextValue",
+  "ResponsiveFiltersSurface",
+  "useResponsiveFilterSlice",
+  "useResponsiveFilters",
+])
+
+const DATA_SLOT_PROP_NAMES = new Set([
+  "data-slot",
+  "innerDataSlot",
+  "bodyDataSlot",
+  "headerDataSlot",
+  "dataSlot",
+  "slotPrefix",
+  "dataSlotPrefix",
+])
+
+const QUOTED_OR_UNQUOTED_SLOT_SELECTOR_RE =
+  /(?:\[data-slot\s*=\s*|data-\[slot\s*=\s*)["']?(responsive-[a-z0-9-]+)["']?\]/g
+
+function isStaleComponentSlotToken(token: string): boolean {
+  return RETIRED_23_COMPONENT_SLUGS_BY_LEN.some(
+    (slug) => token === slug || token.startsWith(`${slug}-`),
+  )
+}
+
+function isAllowed2BFoundationFile(relPath: string): boolean {
+  return (
+    relPath.startsWith("registry/shadcn/ui/foundation/") ||
+    ALLOWED_2B_SHADCN_EXPORT_FILES.has(relPath)
+  )
+}
+
+function findStaleResponsivePublicExports(
+  source: string,
+  relPath: string,
+): string[] {
+  if (isAllowed2BFoundationFile(relPath)) {
+    return []
+  }
+
+  const sf = parseWithParents(source, relPath)
+  const violations: string[] = []
+
+  const checkSymbol = (
+    name: string,
+    node: ts.Node,
+    reExportSource?: string,
+  ): void => {
+    if (!/^(?:use)?Responsive[A-Z]/.test(name)) {
+      return
+    }
+    if (
+      reExportSource === "@/lib/responsive-filters-context" &&
+      ALLOWED_2B_CORE_REEXPORTS.has(name)
+    ) {
+      return
+    }
+    const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
+    violations.push(
+      `${relPath}:${line} stale Responsive* public export "${name}"`,
+    )
+  }
+
+  for (const stmt of sf.statements) {
+    const modifiers = ts.canHaveModifiers(stmt)
+      ? ts.getModifiers(stmt)
+      : undefined
+    const isExported = modifiers?.some(
+      (mod) => mod.kind === ts.SyntaxKind.ExportKeyword,
+    )
+    if (isExported) {
+      if (
+        (ts.isFunctionDeclaration(stmt) ||
+          ts.isClassDeclaration(stmt) ||
+          ts.isInterfaceDeclaration(stmt) ||
+          ts.isTypeAliasDeclaration(stmt)) &&
+        stmt.name
+      ) {
+        checkSymbol(stmt.name.text, stmt.name)
+      } else if (ts.isVariableStatement(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name)) {
+            checkSymbol(decl.name.text, decl.name)
+          }
+        }
+      }
+      continue
+    }
+
+    if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.exportClause &&
+      ts.isNamedExports(stmt.exportClause)
+    ) {
+      const moduleSpec =
+        stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)
+          ? stmt.moduleSpecifier.text
+          : undefined
+      for (const spec of stmt.exportClause.elements) {
+        checkSymbol(spec.name.text, spec.name, moduleSpec)
+      }
+    }
+  }
+
+  return violations
+}
+
+function collectStaticStringLiterals(
+  expr: ts.Expression | undefined,
+  seenIdentifiers = new Set<string>(),
+): string[] {
+  if (!expr) {
+    return []
+  }
+  const unwrapped = unwrapTypeExpressions(expr)
+  if (!unwrapped) {
+    return []
+  }
+  if (
+    ts.isStringLiteral(unwrapped) ||
+    ts.isNoSubstitutionTemplateLiteral(unwrapped)
+  ) {
+    return [unwrapped.text]
+  }
+  if (ts.isTemplateExpression(unwrapped)) {
+    const out: string[] = [unwrapped.head.text]
+    for (const span of unwrapped.templateSpans) {
+      out.push(
+        ...collectStaticStringLiterals(span.expression, seenIdentifiers),
+        span.literal.text,
+      )
+    }
+    return out
+  }
+  if (ts.isConditionalExpression(unwrapped)) {
+    return [
+      ...collectStaticStringLiterals(unwrapped.whenTrue, seenIdentifiers),
+      ...collectStaticStringLiterals(unwrapped.whenFalse, seenIdentifiers),
+    ]
+  }
+  if (ts.isBinaryExpression(unwrapped)) {
+    return [
+      ...collectStaticStringLiterals(unwrapped.left, seenIdentifiers),
+      ...collectStaticStringLiterals(unwrapped.right, seenIdentifiers),
+    ]
+  }
+  if (ts.isIdentifier(unwrapped)) {
+    if (seenIdentifiers.has(unwrapped.text)) {
+      return []
+    }
+    const nextSeen = new Set(seenIdentifiers)
+    nextSeen.add(unwrapped.text)
+    const bindings = resolveLexicalBindings(unwrapped.text, unwrapped, {
+      constOnly: true,
+    })
+    return bindings.flatMap((binding) =>
+      collectStaticStringLiterals(binding.initializer, nextSeen),
+    )
+  }
+  return []
+}
+
+function resolvePropertyKeyNames(
+  nameNode: ts.PropertyName,
+  sf: ts.SourceFile,
+): string[] {
+  if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode)) {
+    return [nameNode.text]
+  }
+  if (ts.isComputedPropertyName(nameNode)) {
+    return collectStaticStringLiterals(nameNode.expression)
+  }
+  return [nameNode.getText(sf)]
+}
+
+function findStaleComponentDataSlots(
+  source: string,
+  relPath: string,
+): string[] {
+  const sf = parseWithParents(source, relPath)
+  const violations: string[] = []
+
+  const report = (node: ts.Node, token: string): void => {
+    const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
+    violations.push(
+      `${relPath}:${line} stale component data-slot token "${token}"`,
+    )
+  }
+
+  const checkSelectorStrings = (text: string, node: ts.Node): void => {
+    QUOTED_OR_UNQUOTED_SLOT_SELECTOR_RE.lastIndex = 0
+    for (const match of text.matchAll(QUOTED_OR_UNQUOTED_SLOT_SELECTOR_RE)) {
+      const token = match[1] ?? ""
+      if (isStaleComponentSlotToken(token)) {
+        report(node, token)
+      }
+    }
+  }
+
+  const checkObjectProperties = (
+    obj: ts.ObjectLiteralExpression,
+    reportAt: ts.Node,
+  ): void => {
+    for (const prop of obj.properties) {
+      if (ts.isPropertyAssignment(prop)) {
+        const keys = resolvePropertyKeyNames(prop.name, sf)
+        if (keys.some((key) => DATA_SLOT_PROP_NAMES.has(key))) {
+          for (const val of collectStaticStringLiterals(prop.initializer)) {
+            if (isStaleComponentSlotToken(val)) {
+              report(reportAt, val)
+            }
+          }
+        }
+      } else if (ts.isShorthandPropertyAssignment(prop)) {
+        if (DATA_SLOT_PROP_NAMES.has(prop.name.text)) {
+          for (const val of collectStaticStringLiterals(prop.name)) {
+            if (isStaleComponentSlotToken(val)) {
+              report(reportAt, val)
+            }
+          }
+        }
+      } else if (ts.isSpreadAssignment(prop)) {
+        inspectSpreadExpression(prop.expression, reportAt)
+      }
+    }
+  }
+
+  const inspectSpreadExpression = (
+    expr: ts.Expression,
+    reportAt: ts.Node,
+    seen = new Set<string>(),
+  ): void => {
+    const unwrapped = unwrapTypeExpressions(expr)
+    if (!unwrapped) {
+      return
+    }
+    if (ts.isObjectLiteralExpression(unwrapped)) {
+      checkObjectProperties(unwrapped, reportAt)
+      return
+    }
+    if (ts.isIdentifier(unwrapped) && !seen.has(unwrapped.text)) {
+      const nextSeen = new Set(seen)
+      nextSeen.add(unwrapped.text)
+      for (const binding of resolveLexicalBindings(unwrapped.text, unwrapped, {
+        constOnly: true,
+      })) {
+        if (binding.initializer) {
+          inspectSpreadExpression(binding.initializer, reportAt, nextSeen)
+        }
+      }
+    }
+  }
+
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxAttribute(node)) {
+      const attrName = node.name.getText(sf)
+      if (DATA_SLOT_PROP_NAMES.has(attrName) && node.initializer) {
+        if (ts.isStringLiteral(node.initializer)) {
+          if (isStaleComponentSlotToken(node.initializer.text)) {
+            report(node, node.initializer.text)
+          }
+        } else if (
+          ts.isJsxExpression(node.initializer) &&
+          node.initializer.expression
+        ) {
+          for (const val of collectStaticStringLiterals(
+            node.initializer.expression,
+          )) {
+            if (isStaleComponentSlotToken(val)) {
+              report(node, val)
+            }
+          }
+        }
+      }
+    } else if (ts.isJsxSpreadAttribute(node)) {
+      inspectSpreadExpression(node.expression, node)
+    } else if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node)
+    ) {
+      checkSelectorStrings(node.text, node)
+    } else if (
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      checkSelectorStrings(node.text, node)
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sf)
+  return violations
+}
+
+interface FuzzysortResult<T> {
+  readonly obj: T
+  readonly score: number
+}
+
+interface FuzzysortModule {
+  go<T>(
+    search: string,
+    targets: readonly T[],
+    options: {
+      readonly keys: readonly string[]
+      readonly limit?: number
+    },
+  ): readonly FuzzysortResult<T>[]
+}
+
+function loadShadcnFuzzysort(): {
+  readonly fuzzysort: FuzzysortModule
+  readonly version: string
+} {
+  const rootRequire = createRequire(path.join(ROOT_DIR, "package.json"))
+  const shadcnEntry = fs.realpathSync(rootRequire.resolve("shadcn/registry"))
+  const shadcnRequire = createRequire(shadcnEntry)
+  const fuzzysort = shadcnRequire("fuzzysort") as FuzzysortModule
+  const pkg = shadcnRequire("fuzzysort/package.json") as {
+    readonly version: string
+  }
+  return { fuzzysort, version: pkg.version }
+}
+
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 98-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+    const assembled = assembleRegistryObject()
+    const checkedIn = JSON.parse(
+      fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
+    ) as {
+      readonly name: string
+      readonly homepage: string
+      readonly items: ReadonlyArray<{
+        readonly name: string
+        readonly type: string
+      }>
+    }
+
+    expect(assembled.name).toBe("systheme")
+    expect(checkedIn.name).toBe("systheme")
+    expect(assembled.items).toHaveLength(98)
+    expect(checkedIn.items).toHaveLength(98)
+
+    const countsByType = new Map<string, number>()
+    for (const item of assembled.items) {
+      if (typeof item.type === "string") {
+        countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
+      }
+    }
+    expect(countsByType.get("registry:lib")).toBe(16)
+    expect(countsByType.get("registry:hook")).toBe(7)
+    expect(countsByType.get("registry:ui")).toBe(45)
+    expect(countsByType.get("registry:component")).toBe(30)
+
+    const publicUiCount = assembled.items.filter(
+      (item) =>
+        item.type === "registry:ui" &&
+        typeof item.name === "string" &&
+        !INTERNAL_UI_ITEMS.has(item.name),
+    ).length
+    expect(publicUiCount).toBe(30)
+    expect(INTERNAL_UI_ITEMS.size).toBe(15)
+
+    const retiredSet = new Set<string>(RETIRED_23_COMPONENT_SLUGS)
+    const retiredHits = assembled.items
+      .map((item) => String(item.name))
+      .filter((name) => {
+        const base = name.endsWith("-demo") ? name.slice(0, -5) : name
+        return retiredSet.has(base)
+      })
+    expect(retiredHits).toEqual([])
+  })
+
+  it("enforces zero stale Responsive* public component exports across registry/shadcn/ui/ with negative and 2B positive controls", () => {
+    const staleInFixture = findStaleResponsivePublicExports(
+      `
+        export function ResponsiveDialog() { return null }
+        export type ResponsiveSheetProps = { open?: boolean }
+        export const ResponsivePopover = () => null
+        export function useResponsiveCommand() { return null }
+        const Internal = () => null
+        export { Internal as ResponsiveCommand }
+        export {
+          useResponsiveFilters,
+          type ResponsiveFiltersContextValue,
+        } from "@/lib/responsive-filters-context"
+      `,
+      "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+    )
+    expect(staleInFixture).toHaveLength(5)
+    expect(staleInFixture.some((v) => v.includes("ResponsiveDialog"))).toBe(
+      true,
+    )
+    expect(staleInFixture.some((v) => v.includes("ResponsiveSheetProps"))).toBe(
+      true,
+    )
+    expect(staleInFixture.some((v) => v.includes("ResponsivePopover"))).toBe(
+      true,
+    )
+    expect(staleInFixture.some((v) => v.includes("useResponsiveCommand"))).toBe(
+      true,
+    )
+    expect(staleInFixture.some((v) => v.includes("ResponsiveCommand"))).toBe(
+      true,
+    )
+    expect(staleInFixture.some((v) => v.includes("useResponsiveFilters"))).toBe(
+      false,
+    )
+
+    // 2B foundation modules are permitted to export Responsive* functional APIs
+    expect(
+      findStaleResponsivePublicExports(
+        `export function ResponsiveOverlayProvider() { return null }`,
+        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+      ),
+    ).toEqual([])
+    expect(
+      findStaleResponsivePublicExports(
+        `export function ResponsivePickerShell() { return null }`,
+        "registry/shadcn/ui/pickers/shared/responsive-picker-shell.tsx",
+      ),
+    ).toEqual([])
+
+    const uiFiles = walkFiles(path.join(REGISTRY_SHADCN_DIR, "ui")).filter(
+      (filePath) => SOURCE_EXTENSIONS_RE.test(path.basename(filePath)),
+    )
+    expect(uiFiles.length).toBeGreaterThanOrEqual(50)
+
+    const liveViolations: string[] = []
+    for (const fullPath of uiFiles) {
+      const relPath = toPosixPath(path.relative(ROOT_DIR, fullPath))
+      const source = fs.readFileSync(fullPath, "utf8")
+      liveViolations.push(...findStaleResponsivePublicExports(source, relPath))
+    }
+    expect(liveViolations).toEqual([])
+  })
+
+  it("enforces zero stale component-scoped responsive-<comp>* data-slot tokens (quoted or unquoted) with lexical binding, shadowing, and 2B controls", () => {
+    const badSlotsSource = `
+      const STALE_SLOT = "responsive-dialog-body" as const
+      const SLOT_KEY = "data-slot" satisfies string
+      const SPREAD_PROPS = { [SLOT_KEY]: ("responsive-popover-inner" as string) }
+      const hoisted = <div data-slot={STALE_SLOT} />
+
+      export function BadSlots() {
+        return (
+          <div
+            data-slot="responsive-command-list"
+            className="[:where(&:not(:has([data-slot=responsive-dialog-body])))]:overflow-y-auto data-[slot=responsive-action-bar-content]:px-2 [data-slot='responsive-filters-trigger']:gap-2"
+          >
+            {hoisted}
+            <section {...SPREAD_PROPS} />
+            <span data-slot={STALE_SLOT} />
+            <main innerDataSlot="responsive-sheet-inner" />
+          </div>
+        )
+      }
+
+      export function ShadowedParam(STALE_SLOT: string) {
+        return <div data-slot={STALE_SLOT} />
+      }
+
+      export function CleanFunction() {
+        const localSlot = "systheme-dialog-body"
+        return (
+          <div
+            data-slot={localSlot}
+            className="[:where(&:not(:has([data-slot=systheme-dialog-body])))]:overflow-y-auto"
+          >
+            <div data-slot="responsive-picker-frame" />
+            <div data-slot="responsive-picker-scroll-body" />
+          </div>
+        )
+      }
+    `
+    const fixtureViolations = findStaleComponentDataSlots(
+      badSlotsSource,
+      "registry/shadcn/ui/overlays/sample.tsx",
+    )
+    // Expect 8 violations: hoisted STALE_SLOT, direct responsive-command-list, 3 selector tokens (unquoted, tw data-[slot=...], single-quoted), SPREAD_PROPS, duplicate STALE_SLOT, innerDataSlot
+    expect(fixtureViolations).toHaveLength(8)
+    expect(
+      fixtureViolations.some((v) => v.includes("responsive-picker-frame")),
+    ).toBe(false)
+    expect(
+      fixtureViolations.some((v) => v.includes("systheme-dialog-body")),
+    ).toBe(false)
+
+    const scannedFiles = [
+      ...walkFiles(path.join(REGISTRY_SHADCN_DIR, "ui")),
+      ...walkFiles(path.join(REGISTRY_SHADCN_DIR, "examples")),
+    ].filter((filePath) => SOURCE_EXTENSIONS_RE.test(path.basename(filePath)))
+
+    const liveViolations: string[] = []
+    for (const fullPath of scannedFiles) {
+      const relPath = toPosixPath(path.relative(ROOT_DIR, fullPath))
+      const source = fs.readFileSync(fullPath, "utf8")
+      liveViolations.push(...findStaleComponentDataSlots(source, relPath))
+    }
+
+    const indexCss = fs.readFileSync(
+      path.join(ROOT_DIR, "src/index.css"),
+      "utf8",
+    )
+    QUOTED_OR_UNQUOTED_SLOT_SELECTOR_RE.lastIndex = 0
+    for (const match of indexCss.matchAll(
+      QUOTED_OR_UNQUOTED_SLOT_SELECTOR_RE,
+    )) {
+      const token = match[1] ?? ""
+      if (isStaleComponentSlotToken(token)) {
+        liveViolations.push(`src/index.css stale data-slot token "${token}"`)
+      }
+    }
+
+    expect(liveViolations).toEqual([])
+  })
+
+  it("ranks Systheme items accurately in live fuzzysort@3.1.0 against checked-in registry.json", () => {
+    const { fuzzysort, version } = loadShadcnFuzzysort()
+    expect(version).toBe("3.1.0")
+
+    const registry = JSON.parse(
+      fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
+    ) as {
+      readonly items: ReadonlyArray<{
+        readonly name: string
+        readonly description?: string
+      }>
+    }
+    const items = registry.items.map((item) => ({
+      name: item.name,
+      description: item.description ?? "",
+    }))
+
+    const rankTop = (query: string, limit = 5): string[] =>
+      fuzzysort
+        .go(query, items, { keys: ["name", "description"], limit })
+        .map((hit) => hit.obj.name)
+
+    // systheme-dialog ranks #1 across all five discovery queries
+    for (const query of [
+      "dialog",
+      "responsive dialog",
+      "adaptive dialog",
+      "systheme dialog",
+      "systheme-dialog",
+    ]) {
+      const top = rankTop(query, 3)
+      expect(
+        top[0],
+        `Expected systheme-dialog #1 for "${query}", got [${top.join(", ")}]`,
+      ).toBe("systheme-dialog")
+    }
+
+    // Exact demo slug ranks #1
+    expect(rankTop("systheme-dialog-demo", 3)[0]).toBe("systheme-dialog-demo")
+
+    // All four adaptive Systheme* pickers outrank their static counterparts on "responsive <picker>" queries
+    for (const [query, adaptiveSlug, staticSlug] of [
+      ["responsive time picker", "systheme-time-picker", "time-picker"],
+      [
+        "responsive time range picker",
+        "systheme-time-range-picker",
+        "time-range-picker",
+      ],
+      [
+        "responsive date time picker",
+        "systheme-date-time-picker",
+        "date-time-picker",
+      ],
+      [
+        "responsive faceted filter",
+        "systheme-faceted-filter",
+        "faceted-filter",
+      ],
+    ] as const) {
+      const ranked = fuzzysort
+        .go(query, items, { keys: ["name", "description"] })
+        .map((hit) => hit.obj.name)
+      const adaptiveIdx = ranked.indexOf(adaptiveSlug)
+      const staticIdx = ranked.indexOf(staticSlug)
+      expect(
+        adaptiveIdx,
+        `Expected ${adaptiveSlug} #1 for "${query}", got top 3: [${ranked.slice(0, 3).join(", ")}]`,
+      ).toBe(0)
+      if (staticIdx !== -1) {
+        expect(
+          adaptiveIdx,
+          `Expected ${adaptiveSlug} (${adaptiveIdx}) to outrank ${staticSlug} (${staticIdx}) for "${query}"`,
+        ).toBeLessThan(staticIdx)
+      }
+    }
+
+    // "responsive sheet" and "responsive filters" rank within top 2
+    expect(rankTop("responsive sheet", 2)).toContain("systheme-sheet")
+    expect(rankTop("responsive filters", 2)).toContain("systheme-filters")
+  })
 })

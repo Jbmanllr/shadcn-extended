@@ -3,8 +3,8 @@
   "type": "registry:lib",
   "title": "Calendar Date Helpers",
   "description": "Acyclic neutral calendar date helper library exporting FULL_DATE_FORMAT_OPTIONS, bounded-cache getCachedDateTimeFormat (MAX_FORMATTER_CACHE_SIZE = 64), formatDateValue, getTodayInTimeZone, and startOfMonthInTimeZone with TimeClip and IANA/ISO timezone guards.",
-  "dependencies": ["@shadcn-extended/time@^0.1.0", "react-day-picker@^10.0.0"],
-  "registryDependencies": ["Jbmanllr/shadcn-extended/runtime-primitives"],
+  "dependencies": ["@systheme/time@^0.1.0", "react-day-picker@^10.0.0"],
+  "registryDependencies": ["Jbmanllr/systheme/runtime-primitives"],
   "files": [
     {
       "path": "registry/core/lib/pickers/calendar-date-helpers.ts",
@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["responsive", "picker", "date"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `@shadcn-extended/time/dst`, `runtime-primitives`, and `react-day-picker` (`TZDate`) with zero direct `date-fns`, responsive-engine, or UI imports.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `@systheme/time/dst`, `runtime-primitives`, and `react-day-picker` (`TZDate`) with zero direct `date-fns`, responsive-engine, or UI imports.",
   "meta": {
     "base": "base",
     "tier": 2

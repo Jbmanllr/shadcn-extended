@@ -92,9 +92,9 @@ import {
   getWallDateTimeParts,
   isValidDate,
   type WallDateParts,
-} from "@shadcn-extended/time/dst"
-import { formatTimeValue } from "@shadcn-extended/time/format"
-import { resolveTypedTime } from "@shadcn-extended/time/grid"
+} from "@systheme/time/dst"
+import { formatTimeValue } from "@systheme/time/format"
+import { resolveTypedTime } from "@systheme/time/grid"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { NOOP, normalizeSurfaceKind } from "@/lib/runtime-primitives"
 

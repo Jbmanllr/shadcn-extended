@@ -174,8 +174,8 @@ export interface OverlaySlotsProviderProps {
 
 /**
  * Shared leading/trailing portal slot and `showCloseButton` context for
- * adapted overlay containers (`ActionSheet`, `ResponsiveNavigationMenu`,
- * `ResponsiveInspector`, and `ResponsiveActionBar`). Splits element slots,
+ * adapted overlay containers (`ActionSheet`, `SysthemeNavigationMenu`,
+ * `SysthemeInspector`, and `SysthemeActionBar`). Splits element slots,
  * close-button config, and stable registration actions into separate contexts
  * so config-only and action-only readers never re-render when slot DOM nodes attach.
  */

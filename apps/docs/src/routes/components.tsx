@@ -289,7 +289,7 @@ const SOURCE_PILLS = buildSourcePills(ORDERED_UNIFIED_COMPONENTS)
 
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
-    title: "Components — shadcn-extended",
+    title: "Components — Systheme",
     description: `Visual catalog of all ${UNIFIED_COUNTS.total} Base UI components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock shadcn/ui) across ${FAMILY_ORDER.length} unified families.`,
     pathname: "/components",
     pageType: "components",
@@ -372,7 +372,7 @@ export default function ComponentsCatalogPage() {
               {UNIFIED_COUNTS.total} Base UI components—
               {UNIFIED_COUNTS.extended} adaptive{" "}
               <code className="font-mono text-xs text-foreground">
-                shadcn-extended
+                shadcn-systheme
               </code>{" "}
               components and {UNIFIED_COUNTS.stock} stock{" "}
               <code className="font-mono text-xs text-foreground">
@@ -384,7 +384,7 @@ export default function ComponentsCatalogPage() {
                 to="/docs/packages/time"
                 className="font-mono text-xs text-foreground underline underline-offset-4 hover:text-primary"
               >
-                @shadcn-extended/time
+                @systheme/time
               </Link>
               ). Switch styles or themes above to inspect live token rendering.
             </p>
@@ -675,7 +675,7 @@ export default function ComponentsCatalogPage() {
                   to="/docs/packages/time"
                   className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 font-medium text-foreground shadow-2xs transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60"
                 >
-                  <span>@shadcn-extended/time docs</span>
+                  <span>@systheme/time docs</span>
                   <ArrowRightIcon aria-hidden="true" className="size-3" />
                 </Link>
               )}

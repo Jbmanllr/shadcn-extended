@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url"
 
 import { ROOT_DIR, SOURCE_EXTENSIONS_RE } from "./lib/registry-scan.mjs"
 
-export const TIME_WORKSPACE_PACKAGE = "@shadcn-extended/time"
+export const TIME_WORKSPACE_PACKAGE = "@systheme/time"
 
 const ROOT_SOURCE_DIRS = ["src", "registry", "scripts", "tests"]
 
@@ -123,7 +123,7 @@ export function runDeslopPlease({
   extraArgs = [],
   spawn = spawnSync,
   tmpDir = os.tmpdir(),
-  stagePrefix = "shadcn-extended-deslop-",
+  stagePrefix = "systheme-deslop-",
 } = {}) {
   const timeResult = spawn(
     "deslop-please",

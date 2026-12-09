@@ -40,8 +40,8 @@ import {
   type TimePickerConfigContextValue,
   type TimePickerDisplayContextValue,
 } from "@/components/ui/time-picker-base"
-import { DEFAULT_TIME_PICKER_LABELS } from "@shadcn-extended/time/format"
-import { createTimeGrid } from "@shadcn-extended/time/grid"
+import { DEFAULT_TIME_PICKER_LABELS } from "@systheme/time/format"
+import { createTimeGrid } from "@systheme/time/grid"
 
 describe("TimePicker Node SSR & contract", () => {
   it("renders Trigger, Value, hidden form proxy, and locale formatting without warnings or DOM access", () => {

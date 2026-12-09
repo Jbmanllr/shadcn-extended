@@ -4,7 +4,7 @@ import { buildPageMeta } from "../lib/seo"
 
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
-    title: "404 — Page not found | shadcn-extended",
+    title: "404 — Page not found | Systheme",
     description: "The requested page could not be found.",
     pathname: "/404.html",
     pageType: "notFound",

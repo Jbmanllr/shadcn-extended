@@ -159,7 +159,7 @@ export function resolveLockFilePath(cwd = process.cwd(), tmpDir = os.tmpdir()) {
     .update(identity)
     .digest("hex")
     .slice(0, 16)
-  return path.join(tmpDir, `shadcn-extended-heavy-${hash}.lock`)
+  return path.join(tmpDir, `systheme-heavy-${hash}.lock`)
 }
 
 function isProcessAlive(pid) {

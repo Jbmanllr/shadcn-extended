@@ -67,7 +67,7 @@ import {
   type TimePeriodPosition,
   type TimePickerLabels,
   type TimeValue,
-} from "@shadcn-extended/time/format"
+} from "@systheme/time/format"
 import {
   createTimeGrid,
   firstEnabledTime,
@@ -75,7 +75,7 @@ import {
   type ColumnGoal,
   type TimeDisabledPredicate,
   type TimeGrid,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/grid"
 
 export interface TimePickerScrollBodyProps {
   readonly className?: string | undefined
@@ -316,7 +316,7 @@ export type TimePickerShellRenderProps<
   readonly children: ReactNode
 }
 
-/** Shared root props inherited by `<TimePicker>` and `<ResponsiveTimePicker>`. */
+/** Shared root props inherited by `<TimePicker>` and `<SysthemeTimePicker>`. */
 export interface TimePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,

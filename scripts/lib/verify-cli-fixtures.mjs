@@ -43,14 +43,14 @@ const OPT_IN_FACET_HOOK_NAMES = [
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
   "faceted-filter",
-  "responsive-faceted-filter",
-  "responsive-combobox",
+  "systheme-faceted-filter",
+  "systheme-combobox",
   "hybrid-tooltip",
-  "responsive-alert-dialog",
-  "responsive-hover-card",
+  "systheme-alert-dialog",
+  "systheme-hover-card",
   "navbar",
   "scroll-progress",
-  "responsive-navigation-menu",
+  "systheme-navigation-menu",
   "time-picker",
   "time-range-picker",
   "date-time-picker",
@@ -63,9 +63,9 @@ const T2_ISOLATED_HOOK_TARGETS = [
 
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "navbar",
-  "responsive-navigation-menu",
-  "responsive-time-picker",
-  "responsive-date-time-picker",
+  "systheme-navigation-menu",
+  "systheme-time-picker",
+  "systheme-date-time-picker",
 ]
 
 const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
@@ -157,14 +157,14 @@ export function buildNavbarNavigationMenuSmokeSource(componentsJson) {
     "  NavbarProvider,",
     `} from "${componentsJson.aliases.ui}/navbar"`,
     "import {",
-    "  ResponsiveNavigationMenu,",
-    "  ResponsiveNavigationMenuContent,",
-    "  ResponsiveNavigationMenuItem,",
-    "  ResponsiveNavigationMenuLink,",
-    "  ResponsiveNavigationMenuList,",
-    "  ResponsiveNavigationMenuMobileTrigger,",
-    "  ResponsiveNavigationMenuTrigger,",
-    `} from "${componentsJson.aliases.ui}/responsive-navigation-menu"`,
+    "  SysthemeNavigationMenu,",
+    "  SysthemeNavigationMenuContent,",
+    "  SysthemeNavigationMenuItem,",
+    "  SysthemeNavigationMenuLink,",
+    "  SysthemeNavigationMenuList,",
+    "  SysthemeNavigationMenuMobileTrigger,",
+    "  SysthemeNavigationMenuTrigger,",
+    `} from "${componentsJson.aliases.ui}/systheme-navigation-menu"`,
     "",
     "export function NavbarNavigationMenuSmoke() {",
     "  return (",
@@ -173,23 +173,23 @@ export function buildNavbarNavigationMenuSmokeSource(componentsJson) {
     "        <Navbar>",
     "          <NavbarContent>",
     "            <NavbarBrand>Brand</NavbarBrand>",
-    '            <ResponsiveNavigationMenu aria-label="Primary">',
-    "              <ResponsiveNavigationMenuMobileTrigger>",
+    '            <SysthemeNavigationMenu aria-label="Primary">',
+    "              <SysthemeNavigationMenuMobileTrigger>",
     "                Menu",
-    "              </ResponsiveNavigationMenuMobileTrigger>",
-    "              <ResponsiveNavigationMenuList indicator>",
-    '                <ResponsiveNavigationMenuItem value="product">',
-    "                  <ResponsiveNavigationMenuTrigger>",
+    "              </SysthemeNavigationMenuMobileTrigger>",
+    "              <SysthemeNavigationMenuList indicator>",
+    '                <SysthemeNavigationMenuItem value="product">',
+    "                  <SysthemeNavigationMenuTrigger>",
     "                    <NavbarLabel>Product</NavbarLabel>",
-    "                  </ResponsiveNavigationMenuTrigger>",
-    "                  <ResponsiveNavigationMenuContent>",
-    '                    <ResponsiveNavigationMenuLink href="#overview">',
+    "                  </SysthemeNavigationMenuTrigger>",
+    "                  <SysthemeNavigationMenuContent>",
+    '                    <SysthemeNavigationMenuLink href="#overview">',
     "                      Overview",
-    "                    </ResponsiveNavigationMenuLink>",
-    "                  </ResponsiveNavigationMenuContent>",
-    "                </ResponsiveNavigationMenuItem>",
-    "              </ResponsiveNavigationMenuList>",
-    "            </ResponsiveNavigationMenu>",
+    "                    </SysthemeNavigationMenuLink>",
+    "                  </SysthemeNavigationMenuContent>",
+    "                </SysthemeNavigationMenuItem>",
+    "              </SysthemeNavigationMenuList>",
+    "            </SysthemeNavigationMenu>",
     "            <NavbarActions>",
     '              <a href="#signup">Sign up</a>',
     "            </NavbarActions>",
@@ -328,49 +328,49 @@ export function buildTimeRangePickerSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildResponsiveTimePickerSmokeSource(componentsJson) {
+export function buildSysthemeTimePickerSmokeSource(componentsJson) {
   return [
     "import {",
-    "  ResponsiveTimePicker,",
-    "  ResponsiveTimePickerApply,",
-    "  ResponsiveTimePickerClear,",
-    "  ResponsiveTimePickerColumns,",
-    "  ResponsiveTimePickerContent,",
-    "  ResponsiveTimePickerFooter,",
-    "  ResponsiveTimePickerHeader,",
-    "  ResponsiveTimePickerInput,",
-    "  ResponsiveTimePickerList,",
-    "  ResponsiveTimePickerNow,",
-    "  ResponsiveTimePickerTitle,",
-    "  ResponsiveTimePickerTrigger,",
-    "  ResponsiveTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/responsive-time-picker"`,
+    "  SysthemeTimePicker,",
+    "  SysthemeTimePickerApply,",
+    "  SysthemeTimePickerClear,",
+    "  SysthemeTimePickerColumns,",
+    "  SysthemeTimePickerContent,",
+    "  SysthemeTimePickerFooter,",
+    "  SysthemeTimePickerHeader,",
+    "  SysthemeTimePickerInput,",
+    "  SysthemeTimePickerList,",
+    "  SysthemeTimePickerNow,",
+    "  SysthemeTimePickerTitle,",
+    "  SysthemeTimePickerTrigger,",
+    "  SysthemeTimePickerValue,",
+    `} from "${componentsJson.aliases.ui}/systheme-time-picker"`,
     "",
-    "export function ResponsiveTimePickerSmoke() {",
+    "export function SysthemeTimePickerSmoke() {",
     "  return (",
-    "    <ResponsiveTimePicker",
+    "    <SysthemeTimePicker",
     '      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}',
     '      commitMode={{ drawer: "staged", sheet: "staged" }}',
     '      defaultValue="09:00"',
     "      minuteStep={15}",
     "    >",
-    "      <ResponsiveTimePickerTrigger>",
-    '        <ResponsiveTimePickerValue placeholder="Pick time" />',
-    "      </ResponsiveTimePickerTrigger>",
-    "      <ResponsiveTimePickerContent>",
-    "        <ResponsiveTimePickerHeader>",
-    "          <ResponsiveTimePickerTitle>Reminder time</ResponsiveTimePickerTitle>",
-    '          <ResponsiveTimePickerInput aria-label="Reminder input" />',
-    "        </ResponsiveTimePickerHeader>",
-    "        <ResponsiveTimePickerColumns />",
-    "        <ResponsiveTimePickerList />",
-    "        <ResponsiveTimePickerFooter>",
-    "          <ResponsiveTimePickerNow />",
-    "          <ResponsiveTimePickerClear />",
-    "          <ResponsiveTimePickerApply />",
-    "        </ResponsiveTimePickerFooter>",
-    "      </ResponsiveTimePickerContent>",
-    "    </ResponsiveTimePicker>",
+    "      <SysthemeTimePickerTrigger>",
+    '        <SysthemeTimePickerValue placeholder="Pick time" />',
+    "      </SysthemeTimePickerTrigger>",
+    "      <SysthemeTimePickerContent>",
+    "        <SysthemeTimePickerHeader>",
+    "          <SysthemeTimePickerTitle>Reminder time</SysthemeTimePickerTitle>",
+    '          <SysthemeTimePickerInput aria-label="Reminder input" />',
+    "        </SysthemeTimePickerHeader>",
+    "        <SysthemeTimePickerColumns />",
+    "        <SysthemeTimePickerList />",
+    "        <SysthemeTimePickerFooter>",
+    "          <SysthemeTimePickerNow />",
+    "          <SysthemeTimePickerClear />",
+    "          <SysthemeTimePickerApply />",
+    "        </SysthemeTimePickerFooter>",
+    "      </SysthemeTimePickerContent>",
+    "    </SysthemeTimePicker>",
     "  )",
     "}",
     "",
@@ -395,7 +395,7 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
     "  DateTimePickerTrigger,",
     "  DateTimePickerValue,",
     `} from "${componentsJson.aliases.ui}/date-time-picker"`,
-    'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
+    'import { resolveWallDateTime } from "@systheme/time/dst"',
     "",
     "const INITIAL_SCHEDULE = new Date(",
     "  resolveWallDateTime(",
@@ -446,27 +446,27 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildResponsiveDateTimePickerSmokeSource(componentsJson) {
+export function buildSysthemeDateTimePickerSmokeSource(componentsJson) {
   return [
     "import {",
-    "  ResponsiveDateTimePicker,",
-    "  ResponsiveDateTimePickerApply,",
-    "  ResponsiveDateTimePickerCalendar,",
-    "  ResponsiveDateTimePickerClear,",
-    "  ResponsiveDateTimePickerContent,",
-    "  ResponsiveDateTimePickerFooter,",
-    "  ResponsiveDateTimePickerHeader,",
-    "  ResponsiveDateTimePickerNow,",
-    "  ResponsiveDateTimePickerTab,",
-    "  ResponsiveDateTimePickerTabPanel,",
-    "  ResponsiveDateTimePickerTabs,",
-    "  ResponsiveDateTimePickerTabsList,",
-    "  ResponsiveDateTimePickerTimeColumns,",
-    "  ResponsiveDateTimePickerTitle,",
-    "  ResponsiveDateTimePickerTrigger,",
-    "  ResponsiveDateTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/responsive-date-time-picker"`,
-    'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
+    "  SysthemeDateTimePicker,",
+    "  SysthemeDateTimePickerApply,",
+    "  SysthemeDateTimePickerCalendar,",
+    "  SysthemeDateTimePickerClear,",
+    "  SysthemeDateTimePickerContent,",
+    "  SysthemeDateTimePickerFooter,",
+    "  SysthemeDateTimePickerHeader,",
+    "  SysthemeDateTimePickerNow,",
+    "  SysthemeDateTimePickerTab,",
+    "  SysthemeDateTimePickerTabPanel,",
+    "  SysthemeDateTimePickerTabs,",
+    "  SysthemeDateTimePickerTabsList,",
+    "  SysthemeDateTimePickerTimeColumns,",
+    "  SysthemeDateTimePickerTitle,",
+    "  SysthemeDateTimePickerTrigger,",
+    "  SysthemeDateTimePickerValue,",
+    `} from "${componentsJson.aliases.ui}/systheme-date-time-picker"`,
+    'import { resolveWallDateTime } from "@systheme/time/dst"',
     "",
     "const INITIAL_SCHEDULE = new Date(",
     "  resolveWallDateTime(",
@@ -475,40 +475,40 @@ export function buildResponsiveDateTimePickerSmokeSource(componentsJson) {
     "  ).epochMs ?? Date.UTC(2026, 6, 15, 13, 30, 0),",
     ")",
     "",
-    "export function ResponsiveDateTimePickerSmoke() {",
+    "export function SysthemeDateTimePickerSmoke() {",
     "  return (",
-    "    <ResponsiveDateTimePicker",
+    "    <SysthemeDateTimePicker",
     '      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}',
     "      defaultValue={INITIAL_SCHEDULE}",
     '      timeZone="America/New_York"',
     '      locale="en-US"',
     "    >",
-    "      <ResponsiveDateTimePickerTrigger>",
-    '        <ResponsiveDateTimePickerValue placeholder="Schedule" />',
-    "      </ResponsiveDateTimePickerTrigger>",
-    "      <ResponsiveDateTimePickerContent>",
-    "        <ResponsiveDateTimePickerHeader>",
-    "          <ResponsiveDateTimePickerTitle>Schedule</ResponsiveDateTimePickerTitle>",
-    "        </ResponsiveDateTimePickerHeader>",
-    '        <ResponsiveDateTimePickerTabs layout="auto">',
-    "          <ResponsiveDateTimePickerTabsList>",
-    '            <ResponsiveDateTimePickerTab value="date" />',
-    '            <ResponsiveDateTimePickerTab value="time" />',
-    "          </ResponsiveDateTimePickerTabsList>",
-    '          <ResponsiveDateTimePickerTabPanel value="date">',
-    "            <ResponsiveDateTimePickerCalendar />",
-    "          </ResponsiveDateTimePickerTabPanel>",
-    '          <ResponsiveDateTimePickerTabPanel value="time">',
-    "            <ResponsiveDateTimePickerTimeColumns />",
-    "          </ResponsiveDateTimePickerTabPanel>",
-    "        </ResponsiveDateTimePickerTabs>",
-    "        <ResponsiveDateTimePickerFooter>",
-    "          <ResponsiveDateTimePickerNow />",
-    "          <ResponsiveDateTimePickerClear />",
-    "          <ResponsiveDateTimePickerApply />",
-    "        </ResponsiveDateTimePickerFooter>",
-    "      </ResponsiveDateTimePickerContent>",
-    "    </ResponsiveDateTimePicker>",
+    "      <SysthemeDateTimePickerTrigger>",
+    '        <SysthemeDateTimePickerValue placeholder="Schedule" />',
+    "      </SysthemeDateTimePickerTrigger>",
+    "      <SysthemeDateTimePickerContent>",
+    "        <SysthemeDateTimePickerHeader>",
+    "          <SysthemeDateTimePickerTitle>Schedule</SysthemeDateTimePickerTitle>",
+    "        </SysthemeDateTimePickerHeader>",
+    '        <SysthemeDateTimePickerTabs layout="auto">',
+    "          <SysthemeDateTimePickerTabsList>",
+    '            <SysthemeDateTimePickerTab value="date" />',
+    '            <SysthemeDateTimePickerTab value="time" />',
+    "          </SysthemeDateTimePickerTabsList>",
+    '          <SysthemeDateTimePickerTabPanel value="date">',
+    "            <SysthemeDateTimePickerCalendar />",
+    "          </SysthemeDateTimePickerTabPanel>",
+    '          <SysthemeDateTimePickerTabPanel value="time">',
+    "            <SysthemeDateTimePickerTimeColumns />",
+    "          </SysthemeDateTimePickerTabPanel>",
+    "        </SysthemeDateTimePickerTabs>",
+    "        <SysthemeDateTimePickerFooter>",
+    "          <SysthemeDateTimePickerNow />",
+    "          <SysthemeDateTimePickerClear />",
+    "          <SysthemeDateTimePickerApply />",
+    "        </SysthemeDateTimePickerFooter>",
+    "      </SysthemeDateTimePickerContent>",
+    "    </SysthemeDateTimePicker>",
     "  )",
     "}",
     "",
@@ -683,14 +683,14 @@ export function buildIsolatedCapabilityFixtures({
   const fixtures = []
 
   const navbarCombinedBase = {
-    itemNames: ["navbar", "responsive-navigation-menu"],
+    itemNames: ["navbar", "systheme-navigation-menu"],
     itemKind: "ui",
     requiredBasenames: deriveRequiredBasenames(
-      ["navbar", "responsive-navigation-menu"],
+      ["navbar", "systheme-navigation-menu"],
       itemsByName,
     ),
     forbiddenBasenames: deriveForbiddenBasenames(
-      ["navbar", "responsive-navigation-menu"],
+      ["navbar", "systheme-navigation-menu"],
       itemsByName,
     ),
     forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
@@ -762,38 +762,38 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (hasTargetOverlay("responsive-faceted-filter")) {
+    if (hasTargetOverlay("systheme-faceted-filter")) {
       fixtures.push({
-        name: "responsive-faceted-filter",
-        itemName: "responsive-faceted-filter",
+        name: "systheme-faceted-filter",
+        itemName: "systheme-faceted-filter",
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["responsive-faceted-filter"],
+          ["systheme-faceted-filter"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["responsive-faceted-filter"],
+          ["systheme-faceted-filter"],
           itemsByName,
         ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
       })
     }
 
-    if (hasTargetOverlay("responsive-combobox")) {
+    if (hasTargetOverlay("systheme-combobox")) {
       fixtures.push({
-        name: "responsive-combobox",
-        itemName: "responsive-combobox",
+        name: "systheme-combobox",
+        itemName: "systheme-combobox",
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["responsive-combobox"],
+          ["systheme-combobox"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["responsive-combobox"],
+          ["systheme-combobox"],
           itemsByName,
         ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
@@ -818,19 +818,19 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (hasTargetOverlay("responsive-alert-dialog")) {
+    if (hasTargetOverlay("systheme-alert-dialog")) {
       fixtures.push({
-        name: "responsive-alert-dialog",
-        itemName: "responsive-alert-dialog",
+        name: "systheme-alert-dialog",
+        itemName: "systheme-alert-dialog",
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["responsive-alert-dialog"],
+          ["systheme-alert-dialog"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["responsive-alert-dialog"],
+          ["systheme-alert-dialog"],
           itemsByName,
         ),
         forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
@@ -839,19 +839,19 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (hasTargetOverlay("responsive-hover-card")) {
+    if (hasTargetOverlay("systheme-hover-card")) {
       fixtures.push({
-        name: "responsive-hover-card",
-        itemName: "responsive-hover-card",
+        name: "systheme-hover-card",
+        itemName: "systheme-hover-card",
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["responsive-hover-card"],
+          ["systheme-hover-card"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["responsive-hover-card"],
+          ["systheme-hover-card"],
           itemsByName,
         ),
         forbidPackageJsonDeps: [
@@ -942,7 +942,7 @@ export function buildIsolatedCapabilityFixtures({
 
     if (
       hasTargetOverlay("navbar") &&
-      hasTargetOverlay("responsive-navigation-menu")
+      hasTargetOverlay("systheme-navigation-menu")
     ) {
       for (const variant of [
         {
@@ -1038,7 +1038,7 @@ export function buildIsolatedCapabilityFixtures({
   } else if (mode === "multi-style") {
     if (
       hasTargetOverlay("navbar") &&
-      hasTargetOverlay("responsive-navigation-menu")
+      hasTargetOverlay("systheme-navigation-menu")
     ) {
       for (const variant of [
         {
@@ -1059,43 +1059,43 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (hasTargetOverlay("responsive-time-picker")) {
+    if (hasTargetOverlay("systheme-time-picker")) {
       fixtures.push({
-        name: "responsive-time-picker-multi-style-base-vega",
-        itemName: "responsive-time-picker",
+        name: "systheme-time-picker-multi-style-base-vega",
+        itemName: "systheme-time-picker",
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["responsive-time-picker"],
+          ["systheme-time-picker"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["responsive-time-picker"],
+          ["systheme-time-picker"],
           itemsByName,
         ),
         forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildResponsiveTimePickerSmokeSource,
+        smokeSourceFactory: buildSysthemeTimePickerSmokeSource,
       })
     }
 
-    if (hasTargetOverlay("responsive-date-time-picker")) {
+    if (hasTargetOverlay("systheme-date-time-picker")) {
       fixtures.push({
-        name: "responsive-date-time-picker-multi-style-base-vega",
-        itemName: "responsive-date-time-picker",
+        name: "systheme-date-time-picker-multi-style-base-vega",
+        itemName: "systheme-date-time-picker",
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["responsive-date-time-picker"],
+          ["systheme-date-time-picker"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["responsive-date-time-picker"],
+          ["systheme-date-time-picker"],
           itemsByName,
         ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildResponsiveDateTimePickerSmokeSource,
+        smokeSourceFactory: buildSysthemeDateTimePickerSmokeSource,
       })
     }
   }

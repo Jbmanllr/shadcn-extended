@@ -30,49 +30,57 @@ const VALID_PRIMARY_CATEGORIES = new Set([
   "pickers",
 ])
 
+const LEGACY_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+
 const TOP_ALIGNED_COMPONENTS = new Set([
   "navbar",
   "scroll-progress",
-  "responsive-navigation-menu",
-  "responsive-menubar",
-  "responsive-breadcrumb",
+  "systheme-navigation-menu",
+  "systheme-menubar",
+  "systheme-breadcrumb",
 ])
 
 const SMALL_HEIGHT_COMPONENTS = new Set([
   "hybrid-tooltip",
-  "responsive-popover",
-  "responsive-hover-card",
+  "systheme-popover",
+  "systheme-hover-card",
   "scroll-progress",
-  "responsive-breadcrumb",
-  "responsive-action-bar",
+  "systheme-breadcrumb",
+  "systheme-action-bar",
 ])
 
 const LARGE_HEIGHT_COMPONENTS = new Set([
   "navbar",
-  "responsive-navigation-menu",
-  "responsive-inspector",
-  "responsive-filters",
-  "responsive-date-range-picker",
-  "responsive-date-time-picker",
+  "systheme-navigation-menu",
+  "systheme-inspector",
+  "systheme-filters",
+  "systheme-date-range-picker",
+  "systheme-date-time-picker",
   "date-time-picker",
-  "responsive-command-dialog",
+  "systheme-command-dialog",
 ])
 
 function assertZeroGithubLeaks(itemsByName, registryIndexPath, readFile) {
+  const forbiddenPrefixes = [INTERNAL_GITHUB_PREFIX, LEGACY_GITHUB_PREFIX]
   for (const [itemName, item] of itemsByName.entries()) {
     for (const dep of item.registryDependencies ?? []) {
-      if (typeof dep === "string" && dep.includes(INTERNAL_GITHUB_PREFIX)) {
-        throw new Error(
-          `GitHub leak detected in built registry item "${itemName}" dependency "${dep}".`,
-        )
+      if (typeof dep !== "string") continue
+      for (const prefix of forbiddenPrefixes) {
+        if (dep.includes(prefix)) {
+          throw new Error(
+            `GitHub leak detected in built registry item "${itemName}" dependency "${dep}".`,
+          )
+        }
       }
     }
   }
   const indexContent = readFile(registryIndexPath, "utf8")
-  if (indexContent.includes(INTERNAL_GITHUB_PREFIX)) {
-    throw new Error(
-      `GitHub leak "${INTERNAL_GITHUB_PREFIX}" detected in ${registryIndexPath}.`,
-    )
+  for (const prefix of forbiddenPrefixes) {
+    if (indexContent.includes(prefix)) {
+      throw new Error(
+        `GitHub leak "${prefix}" detected in ${registryIndexPath}.`,
+      )
+    }
   }
 }
 

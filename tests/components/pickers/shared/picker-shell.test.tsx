@@ -37,16 +37,16 @@ import {
   ResponsivePickerShellTitle,
   ResponsivePickerShellTrigger,
 } from "@/components/ui/responsive-picker-shell"
-import type { ResponsivePopoverChangeEventDetails } from "@/components/ui/responsive-popover"
+import type { SysthemePopoverChangeEventDetails } from "@/components/ui/systheme-popover"
 import {
-  ResponsiveTimePicker,
-  ResponsiveTimePickerColumns,
-  ResponsiveTimePickerContent,
-  ResponsiveTimePickerHeader,
-  ResponsiveTimePickerTitle,
-  ResponsiveTimePickerTrigger,
-  ResponsiveTimePickerValue,
-} from "@/components/ui/responsive-time-picker"
+  SysthemeTimePicker,
+  SysthemeTimePickerColumns,
+  SysthemeTimePickerContent,
+  SysthemeTimePickerHeader,
+  SysthemeTimePickerTitle,
+  SysthemeTimePickerTrigger,
+  SysthemeTimePickerValue,
+} from "@/components/ui/systheme-time-picker"
 import {
   TimePicker,
   TimePickerPreset,
@@ -132,7 +132,7 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
           open={open}
           onOpenChange={(
             nextOpen: boolean,
-            details: ResponsivePopoverChangeEventDetails,
+            details: SysthemePopoverChangeEventDetails,
           ) => {
             if (!nextOpen && mode === "cancel-details") {
               details.cancel()
@@ -661,7 +661,7 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
     expect(clickOnlyPresetRenders).toBe(presetBefore)
     await screen.unmount()
 
-    // Verify ResponsiveTimePicker stabilizes inline responsive maps without JSON serialization
+    // Verify SysthemeTimePicker stabilizes inline responsive maps without JSON serialization
     const stringifySpy = vi.spyOn(JSON, "stringify")
     const parseSpy = vi.spyOn(JSON, "parse")
     function TimePickerStabilizeHarness() {
@@ -675,20 +675,20 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
           >
             Tick {tick}
           </button>
-          <ResponsiveTimePicker
+          <SysthemeTimePicker
             responsive={{ base: "popover" }}
             defaultValue="09:00"
           >
-            <ResponsiveTimePickerTrigger render={<Button variant="outline" />}>
-              <ResponsiveTimePickerValue placeholder="Pick time" />
-            </ResponsiveTimePickerTrigger>
-            <ResponsiveTimePickerContent>
-              <ResponsiveTimePickerHeader>
-                <ResponsiveTimePickerTitle>Pick time</ResponsiveTimePickerTitle>
-              </ResponsiveTimePickerHeader>
-              <ResponsiveTimePickerColumns />
-            </ResponsiveTimePickerContent>
-          </ResponsiveTimePicker>
+            <SysthemeTimePickerTrigger render={<Button variant="outline" />}>
+              <SysthemeTimePickerValue placeholder="Pick time" />
+            </SysthemeTimePickerTrigger>
+            <SysthemeTimePickerContent>
+              <SysthemeTimePickerHeader>
+                <SysthemeTimePickerTitle>Pick time</SysthemeTimePickerTitle>
+              </SysthemeTimePickerHeader>
+              <SysthemeTimePickerColumns />
+            </SysthemeTimePickerContent>
+          </SysthemeTimePicker>
         </div>
       )
     }
@@ -954,7 +954,7 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
 
     window.ResizeObserver = TrackingResizeObserver
     const screen = await render(
-      <ResponsiveTimePicker
+      <SysthemeTimePicker
         responsive={{ base: "popover" }}
         granularity="second"
         hourCycle={12}
@@ -962,16 +962,16 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
         defaultValue="14:30:45"
         defaultOpen
       >
-        <ResponsiveTimePickerTrigger render={<Button variant="outline" />}>
-          <ResponsiveTimePickerValue placeholder="Pick time" />
-        </ResponsiveTimePickerTrigger>
-        <ResponsiveTimePickerContent>
-          <ResponsiveTimePickerHeader>
-            <ResponsiveTimePickerTitle>Pick time</ResponsiveTimePickerTitle>
-          </ResponsiveTimePickerHeader>
-          <ResponsiveTimePickerColumns />
-        </ResponsiveTimePickerContent>
-      </ResponsiveTimePicker>,
+        <SysthemeTimePickerTrigger render={<Button variant="outline" />}>
+          <SysthemeTimePickerValue placeholder="Pick time" />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Pick time</SysthemeTimePickerTitle>
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerColumns />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
     )
 
     try {

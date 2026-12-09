@@ -102,7 +102,7 @@ export function useAnchoredNativeTriggerGuard({
     }
     if (isDevEnvironment()) {
       console.warn(
-        `[shadcn-extended] ${componentName}: Cannot open anchored "${surfaceName}" Surface without a mounted trigger. Pass a mounted trigger id to \`handle.open(triggerId)\` or mount a single trigger as fallback; closing gracefully.`,
+        `[systheme] ${componentName}: Cannot open anchored "${surfaceName}" Surface without a mounted trigger. Pass a mounted trigger id to \`handle.open(triggerId)\` or mount a single trigger as fallback; closing gracefully.`,
       )
     }
     handleCloseOverlay()
@@ -876,7 +876,7 @@ export function useDrawerSnapPointsGuard<S extends string>(
     }
     warnedRef.current = true
     console.warn(
-      `[shadcn-extended] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
+      `[systheme] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
     )
   }, [componentName, shouldWarnNoVerticalDrawer])
 
@@ -968,7 +968,7 @@ export function useDevModalPopoverCloseWarning({
         return false
       }
       console.warn(
-        `[shadcn-extended] ${componentName}: \`modal\` is enabled on the "popover" Surface, but no <${closeComponentName}> is mounted inside <${contentComponentName}>. Base UI only enables modal focus trapping on Popover when Popover.Close is rendered inside the popup (you can visually hide it with \`className="sr-only"\`).`,
+        `[systheme] ${componentName}: \`modal\` is enabled on the "popover" Surface, but no <${closeComponentName}> is mounted inside <${contentComponentName}>. Base UI only enables modal focus trapping on Popover when Popover.Close is rendered inside the popup (you can visually hide it with \`className="sr-only"\`).`,
       )
       return true
     },
@@ -1008,7 +1008,7 @@ export function useAccessibleDialogNameWarning({
       }
       console.warn(
         warningMessage ??
-          `[shadcn-extended] ${componentName}: Open ${role ?? "dialog"} popup is missing an accessible name. Render a Title component or provide \`aria-label\` / \`aria-labelledby\` on Content.`,
+          `[systheme] ${componentName}: Open ${role ?? "dialog"} popup is missing an accessible name. Render a Title component or provide \`aria-label\` / \`aria-labelledby\` on Content.`,
       )
       return true
     },
@@ -1089,7 +1089,7 @@ export interface UseNativeOverlayLifecycleOptions {
 
 /**
  * Shared lifecycle wiring for non-portal Native Surfaces (such as
- * `ResponsiveActionBar`'s `"bar"` and `ResponsiveInspector`'s `"panel"`):
+ * `SysthemeActionBar`'s `"bar"` and `SysthemeInspector`'s `"panel"`):
  * - Binds a memoized `onClose` adapter (guarded by a live `openRef`) to
  *   `actionsRef` while on the Native Surface.
  * - Synthesizes `onOpenChangeComplete(open)` transitions strictly while

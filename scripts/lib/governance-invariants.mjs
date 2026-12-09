@@ -80,19 +80,18 @@ const HARDCODED_BASE_NOVA_TOKEN_RE =
   /(?:^|:)(bg-input\/30|border-input\/30|rounded-\[min\(var\(--radius-md\),10px\)\])$/
 const DESTRUCTIVE_SLOT_REACH_RE = /(?:^|:)\*\*:data-\[slot=button\](?:$|:)/
 
-const TIME_PACKAGE_NAME = "@shadcn-extended/time"
+const TIME_PACKAGE_NAME = "@systheme/time"
 const ALLOWED_TIME_PACKAGE_SPECIFIERS = new Set([
-  "@shadcn-extended/time/dst",
-  "@shadcn-extended/time/format",
-  "@shadcn-extended/time/grid",
-  "@shadcn-extended/time/range",
+  "@systheme/time/dst",
+  "@systheme/time/format",
+  "@systheme/time/grid",
+  "@systheme/time/range",
 ])
 const ALLOWED_TIME_RANGE_DEMOS = new Set([
   "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
-  "registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo.tsx",
+  "registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo.tsx",
 ])
-const TIME_RANGE_MODULE_BASENAME_RE =
-  /^(?:responsive-)?time-range-picker(?:-|\.)/
+const TIME_RANGE_MODULE_BASENAME_RE = /^(?:systheme-)?time-range-picker(?:-|\.)/
 
 function getMemberKey(expr) {
   if (ts.isPropertyAccessExpression(expr)) {
@@ -704,12 +703,12 @@ export function validateTimePackagePurity(source, relPath, parsedSourceFile) {
     if (matchedForbidden) {
       const line = getLineNumber(sourceFile, node)
       errors.push(
-        `[rsc-boundary-purity] Forbidden "${matchedForbidden}" import "${specifier}" in pure @shadcn-extended/time source ${relPosix}:${line}.`,
+        `[rsc-boundary-purity] Forbidden "${matchedForbidden}" import "${specifier}" in pure @systheme/time source ${relPosix}:${line}.`,
       )
     } else if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
       const line = getLineNumber(sourceFile, node)
       errors.push(
-        `[rsc-boundary-purity] Forbidden external import "${specifier}" in zero-dependency @shadcn-extended/time source ${relPosix}:${line}.`,
+        `[rsc-boundary-purity] Forbidden external import "${specifier}" in zero-dependency @systheme/time source ${relPosix}:${line}.`,
       )
     }
   }
@@ -1051,7 +1050,7 @@ export function validateTimePackageSubpathIsolation(
       }
       const line = getLineNumber(sourceFile, node)
       errors.push(
-        `[time-package-subpath-isolation] Disallowed "${specifier}" import in ${relPosix}:${line} — import strictly from @shadcn-extended/time/{dst,format,grid,range} (no bare root or internal subpath imports).`,
+        `[time-package-subpath-isolation] Disallowed "${specifier}" import in ${relPosix}:${line} — import strictly from @systheme/time/{dst,format,grid,range} (no bare root or internal subpath imports).`,
       )
       continue
     }
@@ -1062,7 +1061,7 @@ export function validateTimePackageSubpathIsolation(
     ) {
       const line = getLineNumber(sourceFile, node)
       errors.push(
-        `[time-package-subpath-isolation] Disallowed "@shadcn-extended/time/range" import in ${relPosix}:${line} — only time-range-picker* / responsive-time-range-picker* modules and their demos may import /range.`,
+        `[time-package-subpath-isolation] Disallowed "@systheme/time/range" import in ${relPosix}:${line} — only time-range-picker* / systheme-time-range-picker* modules and their demos may import /range.`,
       )
     }
   }

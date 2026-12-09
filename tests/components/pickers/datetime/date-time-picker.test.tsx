@@ -40,7 +40,7 @@ import {
   type DateTimePickerConfigContextValue,
 } from "@/components/ui/date-time-picker-base"
 import { Separator } from "@/components/ui/separator"
-import { resolveWallDateTime } from "@shadcn-extended/time/dst"
+import { resolveWallDateTime } from "@systheme/time/dst"
 import { DateTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {

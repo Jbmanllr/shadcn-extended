@@ -2,11 +2,11 @@
   "name": "responsive-engine",
   "type": "registry:lib",
   "title": "Responsive Engine",
-  "description": "Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for shadcn-extended Base UI components.",
+  "description": "Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for Systheme Base UI components.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/shadcn-extended/responsive-config",
-    "Jbmanllr/shadcn-extended/runtime-primitives"
+    "Jbmanllr/systheme/responsive-config",
+    "Jbmanllr/systheme/runtime-primitives"
   ],
   "files": [
     {

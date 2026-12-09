@@ -9,14 +9,14 @@
     "drawer",
     "separator",
     "sheet",
-    "Jbmanllr/shadcn-extended/responsive-overlay",
-    "Jbmanllr/shadcn-extended/responsive-drilldown",
-    "Jbmanllr/shadcn-extended/responsive-engine",
-    "Jbmanllr/shadcn-extended/use-responsive-surface",
-    "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/roving-core",
-    "Jbmanllr/shadcn-extended/dom-utils",
-    "Jbmanllr/shadcn-extended/runtime-primitives"
+    "Jbmanllr/systheme/responsive-overlay",
+    "Jbmanllr/systheme/responsive-drilldown",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/use-responsive-surface",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/roving-core",
+    "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/runtime-primitives"
   ],
   "files": [
     {

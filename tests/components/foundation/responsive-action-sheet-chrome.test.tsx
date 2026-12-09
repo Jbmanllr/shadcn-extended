@@ -6,18 +6,18 @@ import { page, userEvent } from "vitest/browser"
 import { Button } from "@/components/ui/button"
 import { Drawer } from "@/components/ui/drawer"
 import {
-  ResponsiveActionBar,
-  ResponsiveActionBarAction,
-  ResponsiveActionBarClear,
-  ResponsiveActionBarContent,
-  ResponsiveActionBarCount,
-  ResponsiveActionBarGroup,
-  ResponsiveActionBarOverflow,
-  ResponsiveActionBarOverflowContent,
-  ResponsiveActionBarOverflowItem,
-  ResponsiveActionBarOverflowTrigger,
-  ResponsiveActionBarSelection,
-} from "@/components/ui/responsive-action-bar"
+  SysthemeActionBar,
+  SysthemeActionBarAction,
+  SysthemeActionBarClear,
+  SysthemeActionBarContent,
+  SysthemeActionBarCount,
+  SysthemeActionBarGroup,
+  SysthemeActionBarOverflow,
+  SysthemeActionBarOverflowContent,
+  SysthemeActionBarOverflowItem,
+  SysthemeActionBarOverflowTrigger,
+  SysthemeActionBarSelection,
+} from "@/components/ui/systheme-action-bar"
 import {
   ActionSheetClose,
   ActionSheetDescription,
@@ -36,43 +36,43 @@ import {
 } from "@/components/ui/responsive-action-sheet"
 import { useDrilldownController } from "@/components/ui/responsive-drilldown"
 import {
-  ResponsiveDropdownMenu,
-  ResponsiveDropdownMenuCheckboxItem,
-  ResponsiveDropdownMenuContent,
-  ResponsiveDropdownMenuItem,
-  ResponsiveDropdownMenuRadioGroup,
-  ResponsiveDropdownMenuRadioItem,
-  ResponsiveDropdownMenuTrigger,
-} from "@/components/ui/responsive-dropdown-menu"
+  SysthemeDropdownMenu,
+  SysthemeDropdownMenuCheckboxItem,
+  SysthemeDropdownMenuContent,
+  SysthemeDropdownMenuItem,
+  SysthemeDropdownMenuRadioGroup,
+  SysthemeDropdownMenuRadioItem,
+  SysthemeDropdownMenuTrigger,
+} from "@/components/ui/systheme-dropdown-menu"
 import {
-  ResponsiveCombobox,
-  ResponsiveComboboxChip,
-  ResponsiveComboboxChips,
-  ResponsiveComboboxValue,
+  SysthemeCombobox,
+  SysthemeComboboxChip,
+  SysthemeComboboxChips,
+  SysthemeComboboxValue,
   createComboboxItems,
-} from "@/components/ui/responsive-combobox"
+} from "@/components/ui/systheme-combobox"
 import {
-  ResponsiveFacetedFilter,
-  ResponsiveFacetedFilterContent,
-  ResponsiveFacetedFilterItem,
-  ResponsiveFacetedFilterList,
+  SysthemeFacetedFilter,
+  SysthemeFacetedFilterContent,
+  SysthemeFacetedFilterItem,
+  SysthemeFacetedFilterList,
   createFacetItems,
-} from "@/components/ui/responsive-faceted-filter"
+} from "@/components/ui/systheme-faceted-filter"
 import {
-  ResponsiveFilters,
-  ResponsiveFiltersContent,
-  ResponsiveFiltersHeader,
-  ResponsiveFiltersList,
-  ResponsiveFiltersTitle,
-  ResponsiveFiltersTrigger,
-} from "@/components/ui/responsive-filters"
+  SysthemeFilters,
+  SysthemeFiltersContent,
+  SysthemeFiltersHeader,
+  SysthemeFiltersList,
+  SysthemeFiltersTitle,
+  SysthemeFiltersTrigger,
+} from "@/components/ui/systheme-filters"
 import {
-  ResponsiveInspector,
-  ResponsiveInspectorBody,
-  ResponsiveInspectorContent,
-  ResponsiveInspectorHeader,
-  ResponsiveInspectorTitle,
-} from "@/components/ui/responsive-inspector"
+  SysthemeInspector,
+  SysthemeInspectorBody,
+  SysthemeInspectorContent,
+  SysthemeInspectorHeader,
+  SysthemeInspectorTitle,
+} from "@/components/ui/systheme-inspector"
 import { Sheet } from "@/components/ui/sheet"
 import { runAxe } from "../../setup/axe"
 import {
@@ -453,29 +453,29 @@ describe("ActionSheet chrome", () => {
       }
     }
 
-    // 1. ResponsiveActionBar Clear, Action, and OverflowTrigger (Drawer surface + fine bar off)
+    // 1. SysthemeActionBar Clear, Action, and OverflowTrigger (Drawer surface + fine bar off)
     await page.viewport(1280, 800)
     const actionBarView = await render(
-      <ResponsiveActionBar open responsive={{ base: "drawer", md: "bar" }}>
-        <ResponsiveActionBarContent>
-          <ResponsiveActionBarSelection>
-            <ResponsiveActionBarCount>2 selected</ResponsiveActionBarCount>
-            <ResponsiveActionBarClear />
-          </ResponsiveActionBarSelection>
-          <ResponsiveActionBarGroup>
-            <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-            <ResponsiveActionBarAction>Duplicate</ResponsiveActionBarAction>
-          </ResponsiveActionBarGroup>
-          <ResponsiveActionBarOverflow>
-            <ResponsiveActionBarOverflowTrigger />
-            <ResponsiveActionBarOverflowContent>
-              <ResponsiveActionBarOverflowItem>
+      <SysthemeActionBar open responsive={{ base: "drawer", md: "bar" }}>
+        <SysthemeActionBarContent>
+          <SysthemeActionBarSelection>
+            <SysthemeActionBarCount>2 selected</SysthemeActionBarCount>
+            <SysthemeActionBarClear />
+          </SysthemeActionBarSelection>
+          <SysthemeActionBarGroup>
+            <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
+            <SysthemeActionBarAction>Duplicate</SysthemeActionBarAction>
+          </SysthemeActionBarGroup>
+          <SysthemeActionBarOverflow>
+            <SysthemeActionBarOverflowTrigger />
+            <SysthemeActionBarOverflowContent>
+              <SysthemeActionBarOverflowItem>
                 Export
-              </ResponsiveActionBarOverflowItem>
-            </ResponsiveActionBarOverflowContent>
-          </ResponsiveActionBarOverflow>
-        </ResponsiveActionBarContent>
-      </ResponsiveActionBar>,
+              </SysthemeActionBarOverflowItem>
+            </SysthemeActionBarOverflowContent>
+          </SysthemeActionBarOverflow>
+        </SysthemeActionBarContent>
+      </SysthemeActionBar>,
     )
     try {
       // Fine desktop bar keeps ::after inactive
@@ -518,17 +518,17 @@ describe("ActionSheet chrome", () => {
       await resetEmulation()
     }
 
-    // 2. ResponsiveInspector Panel (coarse) and Drawer (showCloseButton) close buttons
+    // 2. SysthemeInspector Panel (coarse) and Drawer (showCloseButton) close buttons
     await emulateCoarseTouch(1280, 800)
     const inspectorView = await render(
-      <ResponsiveInspector open responsive={{ base: "drawer", md: "panel" }}>
-        <ResponsiveInspectorContent showCloseButton>
-          <ResponsiveInspectorHeader>
-            <ResponsiveInspectorTitle>Inspector</ResponsiveInspectorTitle>
-          </ResponsiveInspectorHeader>
-          <ResponsiveInspectorBody>Body</ResponsiveInspectorBody>
-        </ResponsiveInspectorContent>
-      </ResponsiveInspector>,
+      <SysthemeInspector open responsive={{ base: "drawer", md: "panel" }}>
+        <SysthemeInspectorContent showCloseButton>
+          <SysthemeInspectorHeader>
+            <SysthemeInspectorTitle>Inspector</SysthemeInspectorTitle>
+          </SysthemeInspectorHeader>
+          <SysthemeInspectorBody>Body</SysthemeInspectorBody>
+        </SysthemeInspectorContent>
+      </SysthemeInspector>,
     )
     try {
       await nextFrames(2)
@@ -547,44 +547,44 @@ describe("ActionSheet chrome", () => {
       await resetEmulation()
     }
 
-    // 3. ActionSheetSubHeader Back button (Sheet) & ResponsiveFilters facet header Clear/Done buttons (Sheet)
+    // 3. ActionSheetSubHeader Back button (Sheet) & SysthemeFilters facet header Clear/Done buttons (Sheet)
     await page.viewport(680, 844)
     const facetOptions = createFacetItems([
       { value: "todo", label: "Todo" },
       { value: "done", label: "Done" },
     ])
     const filtersView = await render(
-      <ResponsiveFilters
+      <SysthemeFilters
         responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
         defaultValue={{ status: ["todo"] }}
       >
-        <ResponsiveFiltersTrigger>Filters</ResponsiveFiltersTrigger>
-        <ResponsiveFiltersContent>
-          <ResponsiveFiltersHeader>
-            <ResponsiveFiltersTitle>Filters</ResponsiveFiltersTitle>
-          </ResponsiveFiltersHeader>
-          <ResponsiveFiltersList>
-            <ResponsiveFacetedFilter
+        <SysthemeFiltersTrigger>Filters</SysthemeFiltersTrigger>
+        <SysthemeFiltersContent>
+          <SysthemeFiltersHeader>
+            <SysthemeFiltersTitle>Filters</SysthemeFiltersTitle>
+          </SysthemeFiltersHeader>
+          <SysthemeFiltersList>
+            <SysthemeFacetedFilter
               name="status"
               title="Status"
               items={facetOptions}
             >
-              <ResponsiveFacetedFilterContent>
-                <ResponsiveFacetedFilterList>
+              <SysthemeFacetedFilterContent>
+                <SysthemeFacetedFilterList>
                   {(item) => (
-                    <ResponsiveFacetedFilterItem
+                    <SysthemeFacetedFilterItem
                       key={item.value}
                       value={item.value}
                     >
                       {item.label}
-                    </ResponsiveFacetedFilterItem>
+                    </SysthemeFacetedFilterItem>
                   )}
-                </ResponsiveFacetedFilterList>
-              </ResponsiveFacetedFilterContent>
-            </ResponsiveFacetedFilter>
-          </ResponsiveFiltersList>
-        </ResponsiveFiltersContent>
-      </ResponsiveFilters>,
+                </SysthemeFacetedFilterList>
+              </SysthemeFacetedFilterContent>
+            </SysthemeFacetedFilter>
+          </SysthemeFiltersList>
+        </SysthemeFiltersContent>
+      </SysthemeFilters>,
     )
     try {
       await page.getByRole("button", { name: /Filters/ }).click()
@@ -603,7 +603,7 @@ describe("ActionSheet chrome", () => {
       await filtersView.unmount()
     }
 
-    // 4. ResponsiveCombobox ChipRemove button on adapted Drawer surface & coarse desktop
+    // 4. SysthemeCombobox ChipRemove button on adapted Drawer surface & coarse desktop
     await page.viewport(390, 844)
     const comboboxItems = createComboboxItems(
       [
@@ -616,24 +616,24 @@ describe("ActionSheet chrome", () => {
       },
     )
     const comboboxView = await render(
-      <ResponsiveCombobox
+      <SysthemeCombobox
         multiple
         items={comboboxItems}
         defaultValue={["vite"]}
         responsive={{ base: "drawer", lg: "combobox" }}
       >
-        <ResponsiveComboboxChips>
-          <ResponsiveComboboxValue>
+        <SysthemeComboboxChips>
+          <SysthemeComboboxValue>
             {(values: readonly string[]) =>
               values.map((val) => (
-                <ResponsiveComboboxChip key={val}>
+                <SysthemeComboboxChip key={val}>
                   {val === "vite" ? "Vite" : "Next.js"}
-                </ResponsiveComboboxChip>
+                </SysthemeComboboxChip>
               ))
             }
-          </ResponsiveComboboxValue>
-        </ResponsiveComboboxChips>
-      </ResponsiveCombobox>,
+          </SysthemeComboboxValue>
+        </SysthemeComboboxChips>
+      </SysthemeCombobox>,
     )
     try {
       const chipRemove = page
@@ -749,44 +749,44 @@ describe("ActionSheet chrome", () => {
               submitCount += 1
             }}
           />
-          <ResponsiveDropdownMenu responsive={{ base: surface }} defaultOpen>
-            <ResponsiveDropdownMenuTrigger>
+          <SysthemeDropdownMenu responsive={{ base: surface }} defaultOpen>
+            <SysthemeDropdownMenuTrigger>
               Open adapted menu
-            </ResponsiveDropdownMenuTrigger>
-            <ResponsiveDropdownMenuContent aria-label="Form menu">
-              <ResponsiveDropdownMenuItem
+            </SysthemeDropdownMenuTrigger>
+            <SysthemeDropdownMenuContent aria-label="Form menu">
+              <SysthemeDropdownMenuItem
                 nativeButton
                 closeOnClick={false}
                 render={<button form="demo-action-sheet-form" />}
               >
                 Safe item button
-              </ResponsiveDropdownMenuItem>
-              <ResponsiveDropdownMenuCheckboxItem
+              </SysthemeDropdownMenuItem>
+              <SysthemeDropdownMenuCheckboxItem
                 nativeButton
                 closeOnClick={false}
                 render={<button form="demo-action-sheet-form" />}
               >
                 Safe checkbox button
-              </ResponsiveDropdownMenuCheckboxItem>
-              <ResponsiveDropdownMenuRadioGroup defaultValue="a">
-                <ResponsiveDropdownMenuRadioItem
+              </SysthemeDropdownMenuCheckboxItem>
+              <SysthemeDropdownMenuRadioGroup defaultValue="a">
+                <SysthemeDropdownMenuRadioItem
                   value="b"
                   nativeButton
                   closeOnClick={false}
                   render={<button form="demo-action-sheet-form" />}
                 >
                   Safe radio button
-                </ResponsiveDropdownMenuRadioItem>
-              </ResponsiveDropdownMenuRadioGroup>
-              <ResponsiveDropdownMenuItem
+                </SysthemeDropdownMenuRadioItem>
+              </SysthemeDropdownMenuRadioGroup>
+              <SysthemeDropdownMenuItem
                 nativeButton
                 closeOnClick={false}
                 render={<button form="demo-action-sheet-form" type="submit" />}
               >
                 Explicit submit button
-              </ResponsiveDropdownMenuItem>
-            </ResponsiveDropdownMenuContent>
-          </ResponsiveDropdownMenu>
+              </SysthemeDropdownMenuItem>
+            </SysthemeDropdownMenuContent>
+          </SysthemeDropdownMenu>
         </main>,
       )
 

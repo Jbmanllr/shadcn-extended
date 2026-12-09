@@ -12,11 +12,10 @@ export type LazyStyleStylesheetMap = Partial<Record<LazyStyleName, string>>
 export const DEFAULT_STYLE: StyleName = "nova"
 export const DEFAULT_SIDEBAR_VARIANT: SidebarVariant = "sidebar"
 export const DEFAULT_THEME: ThemePreference = "system"
-export const STYLE_STORAGE_KEY = "shadcn-extended:style" as const
-export const SIDEBAR_VARIANT_STORAGE_KEY =
-  "shadcn-extended:sidebar-variant" as const
-export const PM_STORAGE_KEY = "shadcn-extended:pm" as const
-export const BOOKMARKS_STORAGE_KEY = "shadcn-extended:bookmarks" as const
+export const STYLE_STORAGE_KEY = "systheme:style" as const
+export const SIDEBAR_VARIANT_STORAGE_KEY = "systheme:sidebar-variant" as const
+export const PM_STORAGE_KEY = "systheme:pm" as const
+export const BOOKMARKS_STORAGE_KEY = "systheme:bookmarks" as const
 export const THEME_STORAGE_KEY = "theme" as const
 
 export interface SidebarVariantMeta {

@@ -114,7 +114,7 @@ export function devSeoMiddleware(
   options: DevSeoMiddlewareOptions = {},
 ): Plugin {
   return {
-    name: "shadcn-extended-dev-seo",
+    name: "systheme-dev-seo",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         void handleDevSeoRequest(req, res, next, options)

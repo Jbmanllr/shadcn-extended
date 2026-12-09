@@ -643,9 +643,9 @@ describe("style and theme URL/storage resolution", () => {
 
   it("resolves host vs root scope for docs, preview, and playground routes and updates scope without clobbering active style", () => {
     expect(resolveDocsScope("/")).toBe("host")
-    expect(resolveDocsScope("/docs/components/responsive-dialog")).toBe("host")
+    expect(resolveDocsScope("/docs/components/systheme-dialog")).toBe("host")
     expect(resolveDocsScope("/components")).toBe("host")
-    expect(resolveDocsScope("/preview/responsive-dialog-demo")).toBe("root")
+    expect(resolveDocsScope("/preview/systheme-dialog-demo")).toBe("root")
     expect(resolveDocsScope("/playgrounds/navbar")).toBe("root")
 
     const dom = createMockDom("/playgrounds/navbar")
@@ -655,7 +655,7 @@ describe("style and theme URL/storage resolution", () => {
     expect(dom.documentElement.getAttribute("data-style")).toBe("vega")
     expect(dom.documentElement.classList.contains("style-vega")).toBe(true)
 
-    applyDocsScopeToDocument("/docs/components/responsive-dialog", {
+    applyDocsScopeToDocument("/docs/components/systheme-dialog", {
       doc: dom.doc,
     })
     expect(dom.documentElement.getAttribute("data-docs-scope")).toBe("host")
@@ -748,14 +748,14 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
     const scriptSource = buildAntiFoucBootScript(urls)
 
     // Case 1: Host page with ?style=base-lyra&theme=dark&sidebar=INSET
-    const hostDom = createMockDom("/docs/components/responsive-dialog")
+    const hostDom = createMockDom("/docs/components/systheme-dialog")
     const hostStorage = new Map<string, string>()
     const hostReplaceState = vi.fn()
     vm.runInNewContext(scriptSource, {
       document: hostDom.doc,
       window: {
         location: {
-          pathname: "/docs/components/responsive-dialog",
+          pathname: "/docs/components/systheme-dialog",
           search: "?style=base-lyra&theme=dark&sidebar=INSET",
           hash: "",
         },
@@ -786,7 +786,7 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
     expect(hostReplaceState).toHaveBeenCalledWith(
       null,
       "",
-      "/docs/components/responsive-dialog?style=lyra&theme=dark&sidebar=inset",
+      "/docs/components/systheme-dialog?style=lyra&theme=dark&sidebar=inset",
     )
     expect(
       hostDom
@@ -795,7 +795,7 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
     ).toEqual(["lyra"])
 
     // Case 2: /preview/* route with ?style=maia&theme=light&dir=rtl&sidebar=floating must not mutate host localStorage
-    const previewDom = createMockDom("/preview/responsive-dialog-demo")
+    const previewDom = createMockDom("/preview/systheme-dialog-demo")
     const previewStorage = new Map<string, string>([
       [STYLE_STORAGE_KEY, "nova"],
       [THEME_STORAGE_KEY, "dark"],
@@ -806,7 +806,7 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
       document: previewDom.doc,
       window: {
         location: {
-          pathname: "/preview/responsive-dialog-demo",
+          pathname: "/preview/systheme-dialog-demo",
           search: "?style=maia&theme=light&dir=rtl&sidebar=floating",
           hash: "",
         },

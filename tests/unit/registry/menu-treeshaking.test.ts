@@ -133,223 +133,223 @@ function findActiveModulesMatching(
 const FIXTURES = {
   dropdownFlat: `
 import {
-  ResponsiveDropdownMenu,
-  ResponsiveDropdownMenuContent,
-  ResponsiveDropdownMenuItem,
-  ResponsiveDropdownMenuTrigger,
-} from "@/components/ui/responsive-dropdown-menu"
+  SysthemeDropdownMenu,
+  SysthemeDropdownMenuContent,
+  SysthemeDropdownMenuItem,
+  SysthemeDropdownMenuTrigger,
+} from "@/components/ui/systheme-dropdown-menu"
 
 export function App() {
   return (
-    <ResponsiveDropdownMenu>
-      <ResponsiveDropdownMenuTrigger>Actions</ResponsiveDropdownMenuTrigger>
-      <ResponsiveDropdownMenuContent>
-        <ResponsiveDropdownMenuItem>Edit</ResponsiveDropdownMenuItem>
-        <ResponsiveDropdownMenuItem>Delete</ResponsiveDropdownMenuItem>
-      </ResponsiveDropdownMenuContent>
-    </ResponsiveDropdownMenu>
+    <SysthemeDropdownMenu>
+      <SysthemeDropdownMenuTrigger>Actions</SysthemeDropdownMenuTrigger>
+      <SysthemeDropdownMenuContent>
+        <SysthemeDropdownMenuItem>Edit</SysthemeDropdownMenuItem>
+        <SysthemeDropdownMenuItem>Delete</SysthemeDropdownMenuItem>
+      </SysthemeDropdownMenuContent>
+    </SysthemeDropdownMenu>
   )
 }
 `,
   dropdownFull: `
 import {
-  ResponsiveDropdownMenu,
-  ResponsiveDropdownMenuCheckboxItem,
-  ResponsiveDropdownMenuClose,
-  ResponsiveDropdownMenuContent,
-  ResponsiveDropdownMenuDescription,
-  ResponsiveDropdownMenuFooter,
-  ResponsiveDropdownMenuGroup,
-  ResponsiveDropdownMenuHeader,
-  ResponsiveDropdownMenuItem,
-  ResponsiveDropdownMenuLabel,
-  ResponsiveDropdownMenuPortal,
-  ResponsiveDropdownMenuRadioGroup,
-  ResponsiveDropdownMenuRadioItem,
-  ResponsiveDropdownMenuSeparator,
-  ResponsiveDropdownMenuShortcut,
-  ResponsiveDropdownMenuSub,
-  ResponsiveDropdownMenuSubContent,
-  ResponsiveDropdownMenuSubTrigger,
-  ResponsiveDropdownMenuTitle,
-  ResponsiveDropdownMenuTrigger,
-} from "@/components/ui/responsive-dropdown-menu"
+  SysthemeDropdownMenu,
+  SysthemeDropdownMenuCheckboxItem,
+  SysthemeDropdownMenuClose,
+  SysthemeDropdownMenuContent,
+  SysthemeDropdownMenuDescription,
+  SysthemeDropdownMenuFooter,
+  SysthemeDropdownMenuGroup,
+  SysthemeDropdownMenuHeader,
+  SysthemeDropdownMenuItem,
+  SysthemeDropdownMenuLabel,
+  SysthemeDropdownMenuPortal,
+  SysthemeDropdownMenuRadioGroup,
+  SysthemeDropdownMenuRadioItem,
+  SysthemeDropdownMenuSeparator,
+  SysthemeDropdownMenuShortcut,
+  SysthemeDropdownMenuSub,
+  SysthemeDropdownMenuSubContent,
+  SysthemeDropdownMenuSubTrigger,
+  SysthemeDropdownMenuTitle,
+  SysthemeDropdownMenuTrigger,
+} from "@/components/ui/systheme-dropdown-menu"
 
 export function App() {
   return (
-    <ResponsiveDropdownMenu>
-      <ResponsiveDropdownMenuTrigger>Actions</ResponsiveDropdownMenuTrigger>
-      <ResponsiveDropdownMenuPortal>
-        <ResponsiveDropdownMenuContent>
-          <ResponsiveDropdownMenuHeader>
-            <ResponsiveDropdownMenuTitle>Menu</ResponsiveDropdownMenuTitle>
-            <ResponsiveDropdownMenuDescription>Options</ResponsiveDropdownMenuDescription>
-          </ResponsiveDropdownMenuHeader>
-          <ResponsiveDropdownMenuGroup>
-            <ResponsiveDropdownMenuLabel>Main</ResponsiveDropdownMenuLabel>
-            <ResponsiveDropdownMenuItem>
-              Edit <ResponsiveDropdownMenuShortcut>⌘E</ResponsiveDropdownMenuShortcut>
-            </ResponsiveDropdownMenuItem>
-            <ResponsiveDropdownMenuCheckboxItem checked>
+    <SysthemeDropdownMenu>
+      <SysthemeDropdownMenuTrigger>Actions</SysthemeDropdownMenuTrigger>
+      <SysthemeDropdownMenuPortal>
+        <SysthemeDropdownMenuContent>
+          <SysthemeDropdownMenuHeader>
+            <SysthemeDropdownMenuTitle>Menu</SysthemeDropdownMenuTitle>
+            <SysthemeDropdownMenuDescription>Options</SysthemeDropdownMenuDescription>
+          </SysthemeDropdownMenuHeader>
+          <SysthemeDropdownMenuGroup>
+            <SysthemeDropdownMenuLabel>Main</SysthemeDropdownMenuLabel>
+            <SysthemeDropdownMenuItem>
+              Edit <SysthemeDropdownMenuShortcut>⌘E</SysthemeDropdownMenuShortcut>
+            </SysthemeDropdownMenuItem>
+            <SysthemeDropdownMenuCheckboxItem checked>
               Pin
-            </ResponsiveDropdownMenuCheckboxItem>
-          </ResponsiveDropdownMenuGroup>
-          <ResponsiveDropdownMenuSeparator />
-          <ResponsiveDropdownMenuRadioGroup value="a">
-            <ResponsiveDropdownMenuRadioItem value="a">A</ResponsiveDropdownMenuRadioItem>
-          </ResponsiveDropdownMenuRadioGroup>
-          <ResponsiveDropdownMenuSub>
-            <ResponsiveDropdownMenuSubTrigger>More</ResponsiveDropdownMenuSubTrigger>
-            <ResponsiveDropdownMenuSubContent>
-              <ResponsiveDropdownMenuItem>Nested</ResponsiveDropdownMenuItem>
-            </ResponsiveDropdownMenuSubContent>
-          </ResponsiveDropdownMenuSub>
-          <ResponsiveDropdownMenuFooter>
-            <ResponsiveDropdownMenuClose>Done</ResponsiveDropdownMenuClose>
-          </ResponsiveDropdownMenuFooter>
-        </ResponsiveDropdownMenuContent>
-      </ResponsiveDropdownMenuPortal>
-    </ResponsiveDropdownMenu>
+            </SysthemeDropdownMenuCheckboxItem>
+          </SysthemeDropdownMenuGroup>
+          <SysthemeDropdownMenuSeparator />
+          <SysthemeDropdownMenuRadioGroup value="a">
+            <SysthemeDropdownMenuRadioItem value="a">A</SysthemeDropdownMenuRadioItem>
+          </SysthemeDropdownMenuRadioGroup>
+          <SysthemeDropdownMenuSub>
+            <SysthemeDropdownMenuSubTrigger>More</SysthemeDropdownMenuSubTrigger>
+            <SysthemeDropdownMenuSubContent>
+              <SysthemeDropdownMenuItem>Nested</SysthemeDropdownMenuItem>
+            </SysthemeDropdownMenuSubContent>
+          </SysthemeDropdownMenuSub>
+          <SysthemeDropdownMenuFooter>
+            <SysthemeDropdownMenuClose>Done</SysthemeDropdownMenuClose>
+          </SysthemeDropdownMenuFooter>
+        </SysthemeDropdownMenuContent>
+      </SysthemeDropdownMenuPortal>
+    </SysthemeDropdownMenu>
   )
 }
 `,
   contextFlat: `
 import {
-  ResponsiveContextMenu,
-  ResponsiveContextMenuContent,
-  ResponsiveContextMenuItem,
-  ResponsiveContextMenuTrigger,
-} from "@/components/ui/responsive-context-menu"
+  SysthemeContextMenu,
+  SysthemeContextMenuContent,
+  SysthemeContextMenuItem,
+  SysthemeContextMenuTrigger,
+} from "@/components/ui/systheme-context-menu"
 
 export function App() {
   return (
-    <ResponsiveContextMenu>
-      <ResponsiveContextMenuTrigger>Canvas</ResponsiveContextMenuTrigger>
-      <ResponsiveContextMenuContent>
-        <ResponsiveContextMenuItem>Copy</ResponsiveContextMenuItem>
-        <ResponsiveContextMenuItem>Paste</ResponsiveContextMenuItem>
-      </ResponsiveContextMenuContent>
-    </ResponsiveContextMenu>
+    <SysthemeContextMenu>
+      <SysthemeContextMenuTrigger>Canvas</SysthemeContextMenuTrigger>
+      <SysthemeContextMenuContent>
+        <SysthemeContextMenuItem>Copy</SysthemeContextMenuItem>
+        <SysthemeContextMenuItem>Paste</SysthemeContextMenuItem>
+      </SysthemeContextMenuContent>
+    </SysthemeContextMenu>
   )
 }
 `,
   actionBarNoOverflow: `
 import {
-  ResponsiveActionBar,
-  ResponsiveActionBarAction,
-  ResponsiveActionBarContent,
-  ResponsiveActionBarCount,
-  ResponsiveActionBarSelection,
-} from "@/components/ui/responsive-action-bar"
+  SysthemeActionBar,
+  SysthemeActionBarAction,
+  SysthemeActionBarContent,
+  SysthemeActionBarCount,
+  SysthemeActionBarSelection,
+} from "@/components/ui/systheme-action-bar"
 
 export function App() {
   return (
-    <ResponsiveActionBar open>
-      <ResponsiveActionBarContent>
-        <ResponsiveActionBarSelection>
-          <ResponsiveActionBarCount>3 selected</ResponsiveActionBarCount>
-        </ResponsiveActionBarSelection>
-        <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-      </ResponsiveActionBarContent>
-    </ResponsiveActionBar>
+    <SysthemeActionBar open>
+      <SysthemeActionBarContent>
+        <SysthemeActionBarSelection>
+          <SysthemeActionBarCount>3 selected</SysthemeActionBarCount>
+        </SysthemeActionBarSelection>
+        <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
+      </SysthemeActionBarContent>
+    </SysthemeActionBar>
   )
 }
 `,
   actionBarFlatOverflow: `
 import {
-  ResponsiveActionBar,
-  ResponsiveActionBarAction,
-  ResponsiveActionBarContent,
-  ResponsiveActionBarOverflow,
-  ResponsiveActionBarOverflowContent,
-  ResponsiveActionBarOverflowItem,
-  ResponsiveActionBarOverflowTrigger,
-} from "@/components/ui/responsive-action-bar"
+  SysthemeActionBar,
+  SysthemeActionBarAction,
+  SysthemeActionBarContent,
+  SysthemeActionBarOverflow,
+  SysthemeActionBarOverflowContent,
+  SysthemeActionBarOverflowItem,
+  SysthemeActionBarOverflowTrigger,
+} from "@/components/ui/systheme-action-bar"
 
 export function App() {
   return (
-    <ResponsiveActionBar open>
-      <ResponsiveActionBarContent>
-        <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-        <ResponsiveActionBarOverflow>
-          <ResponsiveActionBarOverflowTrigger />
-          <ResponsiveActionBarOverflowContent>
-            <ResponsiveActionBarOverflowItem>Duplicate</ResponsiveActionBarOverflowItem>
-          </ResponsiveActionBarOverflowContent>
-        </ResponsiveActionBarOverflow>
-      </ResponsiveActionBarContent>
-    </ResponsiveActionBar>
+    <SysthemeActionBar open>
+      <SysthemeActionBarContent>
+        <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
+        <SysthemeActionBarOverflow>
+          <SysthemeActionBarOverflowTrigger />
+          <SysthemeActionBarOverflowContent>
+            <SysthemeActionBarOverflowItem>Duplicate</SysthemeActionBarOverflowItem>
+          </SysthemeActionBarOverflowContent>
+        </SysthemeActionBarOverflow>
+      </SysthemeActionBarContent>
+    </SysthemeActionBar>
   )
 }
 `,
   actionBarFullOverflow: `
 import {
-  ResponsiveActionBar,
-  ResponsiveActionBarAction,
-  ResponsiveActionBarClear,
-  ResponsiveActionBarContent,
-  ResponsiveActionBarInput,
-  ResponsiveActionBarOverflow,
-  ResponsiveActionBarOverflowCheckboxItem,
-  ResponsiveActionBarOverflowClose,
-  ResponsiveActionBarOverflowContent,
-  ResponsiveActionBarOverflowDescription,
-  ResponsiveActionBarOverflowFooter,
-  ResponsiveActionBarOverflowGroup,
-  ResponsiveActionBarOverflowHeader,
-  ResponsiveActionBarOverflowItem,
-  ResponsiveActionBarOverflowLabel,
-  ResponsiveActionBarOverflowRadioGroup,
-  ResponsiveActionBarOverflowRadioItem,
-  ResponsiveActionBarOverflowSeparator,
-  ResponsiveActionBarOverflowShortcut,
-  ResponsiveActionBarOverflowSub,
-  ResponsiveActionBarOverflowSubContent,
-  ResponsiveActionBarOverflowSubTrigger,
-  ResponsiveActionBarOverflowTitle,
-  ResponsiveActionBarOverflowTrigger,
-} from "@/components/ui/responsive-action-bar"
+  SysthemeActionBar,
+  SysthemeActionBarAction,
+  SysthemeActionBarClear,
+  SysthemeActionBarContent,
+  SysthemeActionBarInput,
+  SysthemeActionBarOverflow,
+  SysthemeActionBarOverflowCheckboxItem,
+  SysthemeActionBarOverflowClose,
+  SysthemeActionBarOverflowContent,
+  SysthemeActionBarOverflowDescription,
+  SysthemeActionBarOverflowFooter,
+  SysthemeActionBarOverflowGroup,
+  SysthemeActionBarOverflowHeader,
+  SysthemeActionBarOverflowItem,
+  SysthemeActionBarOverflowLabel,
+  SysthemeActionBarOverflowRadioGroup,
+  SysthemeActionBarOverflowRadioItem,
+  SysthemeActionBarOverflowSeparator,
+  SysthemeActionBarOverflowShortcut,
+  SysthemeActionBarOverflowSub,
+  SysthemeActionBarOverflowSubContent,
+  SysthemeActionBarOverflowSubTrigger,
+  SysthemeActionBarOverflowTitle,
+  SysthemeActionBarOverflowTrigger,
+} from "@/components/ui/systheme-action-bar"
 
 export function App() {
   return (
-    <ResponsiveActionBar open>
-      <ResponsiveActionBarContent>
-        <ResponsiveActionBarClear />
-        <ResponsiveActionBarInput aria-label="Filter" />
-        <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-        <ResponsiveActionBarOverflow>
-          <ResponsiveActionBarOverflowTrigger />
-          <ResponsiveActionBarOverflowContent>
-            <ResponsiveActionBarOverflowHeader>
-              <ResponsiveActionBarOverflowTitle>More</ResponsiveActionBarOverflowTitle>
-              <ResponsiveActionBarOverflowDescription>Bulk actions</ResponsiveActionBarOverflowDescription>
-            </ResponsiveActionBarOverflowHeader>
-            <ResponsiveActionBarOverflowGroup>
-              <ResponsiveActionBarOverflowLabel>Manage</ResponsiveActionBarOverflowLabel>
-              <ResponsiveActionBarOverflowItem>
-                Export <ResponsiveActionBarOverflowShortcut>⌘E</ResponsiveActionBarOverflowShortcut>
-              </ResponsiveActionBarOverflowItem>
-              <ResponsiveActionBarOverflowCheckboxItem checked>
+    <SysthemeActionBar open>
+      <SysthemeActionBarContent>
+        <SysthemeActionBarClear />
+        <SysthemeActionBarInput aria-label="Filter" />
+        <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
+        <SysthemeActionBarOverflow>
+          <SysthemeActionBarOverflowTrigger />
+          <SysthemeActionBarOverflowContent>
+            <SysthemeActionBarOverflowHeader>
+              <SysthemeActionBarOverflowTitle>More</SysthemeActionBarOverflowTitle>
+              <SysthemeActionBarOverflowDescription>Bulk actions</SysthemeActionBarOverflowDescription>
+            </SysthemeActionBarOverflowHeader>
+            <SysthemeActionBarOverflowGroup>
+              <SysthemeActionBarOverflowLabel>Manage</SysthemeActionBarOverflowLabel>
+              <SysthemeActionBarOverflowItem>
+                Export <SysthemeActionBarOverflowShortcut>⌘E</SysthemeActionBarOverflowShortcut>
+              </SysthemeActionBarOverflowItem>
+              <SysthemeActionBarOverflowCheckboxItem checked>
                 Pin
-              </ResponsiveActionBarOverflowCheckboxItem>
-            </ResponsiveActionBarOverflowGroup>
-            <ResponsiveActionBarOverflowSeparator />
-            <ResponsiveActionBarOverflowRadioGroup value="a">
-              <ResponsiveActionBarOverflowRadioItem value="a">A</ResponsiveActionBarOverflowRadioItem>
-            </ResponsiveActionBarOverflowRadioGroup>
-            <ResponsiveActionBarOverflowSub>
-              <ResponsiveActionBarOverflowSubTrigger>Move to</ResponsiveActionBarOverflowSubTrigger>
-              <ResponsiveActionBarOverflowSubContent>
-                <ResponsiveActionBarOverflowItem>Folder</ResponsiveActionBarOverflowItem>
-              </ResponsiveActionBarOverflowSubContent>
-            </ResponsiveActionBarOverflowSub>
-            <ResponsiveActionBarOverflowFooter>
-              <ResponsiveActionBarOverflowClose>Close</ResponsiveActionBarOverflowClose>
-            </ResponsiveActionBarOverflowFooter>
-          </ResponsiveActionBarOverflowContent>
-        </ResponsiveActionBarOverflow>
-      </ResponsiveActionBarContent>
-    </ResponsiveActionBar>
+              </SysthemeActionBarOverflowCheckboxItem>
+            </SysthemeActionBarOverflowGroup>
+            <SysthemeActionBarOverflowSeparator />
+            <SysthemeActionBarOverflowRadioGroup value="a">
+              <SysthemeActionBarOverflowRadioItem value="a">A</SysthemeActionBarOverflowRadioItem>
+            </SysthemeActionBarOverflowRadioGroup>
+            <SysthemeActionBarOverflowSub>
+              <SysthemeActionBarOverflowSubTrigger>Move to</SysthemeActionBarOverflowSubTrigger>
+              <SysthemeActionBarOverflowSubContent>
+                <SysthemeActionBarOverflowItem>Folder</SysthemeActionBarOverflowItem>
+              </SysthemeActionBarOverflowSubContent>
+            </SysthemeActionBarOverflowSub>
+            <SysthemeActionBarOverflowFooter>
+              <SysthemeActionBarOverflowClose>Close</SysthemeActionBarOverflowClose>
+            </SysthemeActionBarOverflowFooter>
+          </SysthemeActionBarOverflowContent>
+        </SysthemeActionBarOverflow>
+      </SysthemeActionBarContent>
+    </SysthemeActionBar>
   )
 }
 `,
@@ -371,8 +371,8 @@ const FLAT_MENU_FORBIDDEN_SYMBOLS = [
 ] as const
 
 const ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS = [
-  "responsive-action-bar-overflow-trigger",
-  "responsive-action-bar-overflow-inner",
+  "systheme-action-bar-overflow-trigger",
+  "systheme-action-bar-overflow-inner",
   "action-sheet-list",
   "action-sheet-item",
   "action-sheet-sub-content",
@@ -430,13 +430,13 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       [
         "action-bar-no-overflow",
         actionBarNoOverflow,
-        ["responsive-action-bar-content", "responsive-action-bar-action"],
+        ["systheme-action-bar-content", "systheme-action-bar-action"],
       ],
       [
         "action-bar-flat-overflow",
         actionBarFlatOverflow,
         [
-          "responsive-action-bar-overflow-trigger",
+          "systheme-action-bar-overflow-trigger",
           "action-sheet-list",
           "action-sheet-item",
         ],
@@ -445,7 +445,7 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
         "action-bar-full-overflow",
         actionBarFullOverflow,
         [
-          "responsive-action-bar-overflow-trigger",
+          "systheme-action-bar-overflow-trigger",
           "action-sheet-sub-content",
           "drilldown-sub-header",
         ],

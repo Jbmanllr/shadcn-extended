@@ -1,0 +1,333 @@
+---
+title: Systheme Menubar
+description: 3-way responsive application menubar adapting across Menubar, Action Sheet Drawer, and Action Sheet Sheet by Breakpoint.
+component: systheme-menubar
+related:
+  - systheme-dropdown-menu
+  - systheme-context-menu
+  - navbar
+---
+
+<ComponentPreview name="systheme-menubar-demo" />
+
+## When to use
+
+### Use when
+
+- You need a horizontal desktop application menubar (`File`, `Edit`, `View`) that automatically collapses into a single mobile trigger opening an **Action Sheet** **Drawer** or **Sheet** on narrower **Breakpoints**.
+- You want arbitrary-depth nested submenus (`SysthemeMenubarMenu` → `SysthemeMenubarSub`) to stack naturally on **Drawer** and drill down inside a single **Sheet** portal with zero `motion/react` dependency.
+- You want full 16-export `Menubar` host prop parity, composable `SysthemeMenubarMobileTrigger` customization, and pure-CSS **Input Capability** ergonomics with zero `use-input-capability` dependency.
+
+### Avoid when
+
+- You need a single standalone action menu from one button—use `SysthemeDropdownMenu`.
+- You are building primary site/page navigation landmarks rather than application command menus—use `Navbar` or `SysthemeNavigationMenu`.
+
+## Installation
+
+<InstallTabs name="systheme-menubar" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`menubar`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- Installs zero `use-input-capability` dependencies.
+
+Include `viewport-fit=cover` in your HTML viewport meta tag so bottom **Drawer** safe-area clearance (`env(safe-area-inset-bottom)`) activates on notched devices:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+```
+
+Base UI recommends the following peer CSS rules in your application's global stylesheet for reliable iOS 26+ Safari modal **Drawer** backdrops and nested **Drawer** transitions:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+Runnable demo:
+
+<InstallTabs name="systheme-menubar-demo" />
+
+## Usage
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  SysthemeMenubar,
+  SysthemeMenubarCheckboxItem,
+  SysthemeMenubarClose,
+  SysthemeMenubarContent,
+  SysthemeMenubarFooter,
+  SysthemeMenubarHeader,
+  SysthemeMenubarItem,
+  SysthemeMenubarMenu,
+  SysthemeMenubarSeparator,
+  SysthemeMenubarShortcut,
+  SysthemeMenubarSub,
+  SysthemeMenubarSubContent,
+  SysthemeMenubarSubTrigger,
+  SysthemeMenubarTitle,
+  SysthemeMenubarTrigger,
+} from "@/components/ui/systheme-menubar"
+
+export function Example() {
+  return (
+    <SysthemeMenubar
+      responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+    >
+      <SysthemeMenubarHeader>
+        <SysthemeMenubarTitle>Application Menu</SysthemeMenubarTitle>
+      </SysthemeMenubarHeader>
+      <SysthemeMenubarMenu>
+        <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
+        <SysthemeMenubarContent>
+          <SysthemeMenubarItem>
+            New Tab
+            <SysthemeMenubarShortcut>⌘T</SysthemeMenubarShortcut>
+          </SysthemeMenubarItem>
+          <SysthemeMenubarSeparator />
+          <SysthemeMenubarSub>
+            <SysthemeMenubarSubTrigger>Share</SysthemeMenubarSubTrigger>
+            <SysthemeMenubarSubContent>
+              <SysthemeMenubarItem>Email link</SysthemeMenubarItem>
+            </SysthemeMenubarSubContent>
+          </SysthemeMenubarSub>
+        </SysthemeMenubarContent>
+      </SysthemeMenubarMenu>
+      <SysthemeMenubarMenu>
+        <SysthemeMenubarTrigger>View</SysthemeMenubarTrigger>
+        <SysthemeMenubarContent>
+          <SysthemeMenubarCheckboxItem defaultChecked>
+            Always Show Bookmarks Bar
+          </SysthemeMenubarCheckboxItem>
+        </SysthemeMenubarContent>
+      </SysthemeMenubarMenu>
+      <SysthemeMenubarFooter>
+        <SysthemeMenubarClose render={<Button variant="outline" />}>
+          Close
+        </SysthemeMenubarClose>
+      </SysthemeMenubarFooter>
+    </SysthemeMenubar>
+  )
+}
+```
+
+## Composition
+
+```text
+SysthemeMenubar
+├── SysthemeMenubarMobileTrigger (optional; auto-fallback rendered if omitted)
+├── SysthemeMenubarHeader (adapted Action Sheet only)
+│   ├── SysthemeMenubarTitle
+│   └── SysthemeMenubarDescription
+├── SysthemeMenubarMenu (repeat per top-level menu)
+│   ├── SysthemeMenubarTrigger
+│   └── SysthemeMenubarContent
+│       ├── SysthemeMenubarGroup / SysthemeMenubarLabel
+│       ├── SysthemeMenubarItem (+ SysthemeMenubarShortcut)
+│       ├── SysthemeMenubarCheckboxItem
+│       ├── SysthemeMenubarRadioGroup / SysthemeMenubarRadioItem
+│       ├── SysthemeMenubarSeparator
+│       └── SysthemeMenubarSub (arbitrary-depth drill-down / nested Drawer)
+│           ├── SysthemeMenubarSubTrigger
+│           └── SysthemeMenubarSubContent
+└── SysthemeMenubarFooter (adapted Action Sheet only)
+    └── SysthemeMenubarClose
+```
+
+## Examples
+
+### Custom Mobile Trigger & Icon-Only Trigger (`menuLabel=""`)
+
+Customize the adapted launcher with `<SysthemeMenubarMobileTrigger>`, or pass `menuLabel=""` with an `aria-label` on `SysthemeMenubar` to render an icon-only default launcher.
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  SysthemeMenubar,
+  SysthemeMenubarClose,
+  SysthemeMenubarContent,
+  SysthemeMenubarDescription,
+  SysthemeMenubarFooter,
+  SysthemeMenubarHeader,
+  SysthemeMenubarItem,
+  SysthemeMenubarMenu,
+  SysthemeMenubarMobileTrigger,
+  SysthemeMenubarTitle,
+  SysthemeMenubarTrigger,
+} from "@/components/ui/systheme-menubar"
+
+export function CustomAndIconOnlyMenubarTriggers() {
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <SysthemeMenubar
+        responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+      >
+        <SysthemeMenubarMobileTrigger
+          render={<Button variant="secondary" size="sm" />}
+        >
+          Workspace Commands
+        </SysthemeMenubarMobileTrigger>
+        <SysthemeMenubarHeader>
+          <SysthemeMenubarTitle>Workspace Commands</SysthemeMenubarTitle>
+          <SysthemeMenubarDescription>
+            Quick tools and help shortcuts.
+          </SysthemeMenubarDescription>
+        </SysthemeMenubarHeader>
+        <SysthemeMenubarMenu>
+          <SysthemeMenubarTrigger>Tools</SysthemeMenubarTrigger>
+          <SysthemeMenubarContent>
+            <SysthemeMenubarItem>Command Palette</SysthemeMenubarItem>
+            <SysthemeMenubarItem>Inspect Layout</SysthemeMenubarItem>
+          </SysthemeMenubarContent>
+        </SysthemeMenubarMenu>
+        <SysthemeMenubarFooter>
+          <SysthemeMenubarClose render={<Button variant="outline" />}>
+            Done
+          </SysthemeMenubarClose>
+        </SysthemeMenubarFooter>
+      </SysthemeMenubar>
+
+      <SysthemeMenubar
+        responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+        menuLabel=""
+        aria-label="Quick actions"
+      >
+        <SysthemeMenubarHeader>
+          <SysthemeMenubarTitle>Quick Actions</SysthemeMenubarTitle>
+        </SysthemeMenubarHeader>
+        <SysthemeMenubarMenu>
+          <SysthemeMenubarTrigger>Actions</SysthemeMenubarTrigger>
+          <SysthemeMenubarContent>
+            <SysthemeMenubarItem>Duplicate</SysthemeMenubarItem>
+            <SysthemeMenubarItem>Export…</SysthemeMenubarItem>
+          </SysthemeMenubarContent>
+        </SysthemeMenubarMenu>
+      </SysthemeMenubar>
+    </div>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
+
+`responsive` accepts a **Breakpoint** shorthand or a per-**Breakpoint** map over `"menubar" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
+
+- **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward; tiers below the lowest configured **Breakpoint** fall back to the **Default Fallback Surface** (**Drawer** at `"bottom"`). Switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s own default **Edge Direction**.
+
+### Action Sheet Drill-Down, Pure-CSS Input Capability & Host Boundaries
+
+- **Strict Menu primitive isolation**: adapted **Drawer** and **Sheet** **Surfaces** never mount `@base-ui/react/menu` or `@base-ui/react/menubar` parts (which throw outside `<Menu.Root>`). Instead, each top-level `SysthemeMenubarMenu` becomes an **Action Sheet** entry opening a nested **Drawer** (on `"drawer"`) or single-portal `DrilldownProvider` (`responsive-drilldown`) view (on `"sheet"`), supporting arbitrary-depth nested `SysthemeMenubarSub` menus with zero `motion/react`.
+- **Single-level back & Android `CloseWatcher`**: inside single-portal **Sheet** drill-down, `Escape` (`reason: "escape-key"`) and Android Chrome Back (`reason: "close-watcher"`) cancel via `details.cancel()` to pop one submenu level at a time without dismissing the root **Sheet**.
+- **Pure-CSS Input Capability ergonomics (zero `use-input-capability`)**:
+  - `SysthemeMenubarShortcut` hides via pure CSS `@media (any-hover: none)` on `"menubar"` and `"sheet"` (keeping shortcuts visible on hybrid devices like iPad + Magic Keyboard) and renders `null` on `"drawer"`.
+  - Touch targets expand via `pointer-coarse:min-h-11` on `"menubar"` and default to `min-h-11` (`44px`) rows on **Drawer** and **Sheet**.
+- **Cascading `disabled`, `showCloseButton` & modal hygiene**: setting `disabled` on `SysthemeMenubar` or `SysthemeMenubarMenu` cascades to `SysthemeMenubarMobileTrigger` and child triggers/items; `showCloseButton` lives on the `SysthemeMenubar` root (`sheetProps` narrows to `ResponsiveSheetOptions`); `SysthemeMenubarMenu` intentionally omits `modal` to prevent Base UI nested-menu warnings when inside a `Menubar`.
+- **Mobile Drawer hygiene & host boundaries**: when resolved to **Drawer**, `SysthemeMenubar` unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with a scrollable **Action Sheet** shell (`min-h-0 flex-1`) and CSS-gated bottom clearance. Wraps `@/components/ui/menubar`, `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` untouched. **Sheet** stamps `data-non-modal=""` whenever `modal !== true` (ADR-0015), and **Drawer** `snapPoints` are guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`).
+
+## API Reference
+
+### `SysthemeMenubar`
+
+Root controller deriving directly from unmodified host `Menubar` props while adding `responsive`, `menuLabel`, `showCloseButton`, `closeIcon`, `overlayClassName`, `drawerProps`, and `sheetProps`.
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/systheme-menubar.tsx"
+  name="SysthemeMenubarProps"
+/>
+
+### `SysthemeMenubarMenu`
+
+Top-level menu item within `SysthemeMenubar`: delegates to host `MenubarMenu` on `"menubar"` (omitting `modal` to prevent nested-menu warnings) and to Tier 1 `ActionSheetSub` (Depth 1) on `"drawer"` and `"sheet"`.
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/systheme-menubar.tsx"
+  name="SysthemeMenubarMenuProps"
+/>
+
+### `SysthemeMenubarTrigger`
+
+Top-level menu bar button on `"menubar"` and **Action Sheet** submenu trigger row on `"drawer"` / `"sheet"`.
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/systheme-menubar.tsx"
+  name="SysthemeMenubarTriggerProps"
+/>
+
+### `SysthemeMenubarMobileTrigger`
+
+Returns `null` on `"menubar"` and renders host `DrawerTrigger` / `SheetTrigger` outside `ActionSheetSurfaceContent` on **Drawer** and **Sheet** with `render`, `nativeButton`, cascaded `disabled`, merged `setTriggerElement` ref for `finalFocus`, and a default host `Button` fallback. When omitted, `SysthemeMenubar` automatically renders a default mobile trigger using `menuLabel`.
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/systheme-menubar.tsx"
+  name="SysthemeMenubarMobileTriggerProps"
+/>
+
+### `SysthemeMenubarContent`
+
+Menu content panel on `"menubar"` and **Action Sheet** sub-screen content on `"drawer"` and `"sheet"`.
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/systheme-menubar.tsx"
+  name="SysthemeMenubarContentProps"
+/>
+
+### Menu & Action Sheet Parts
+
+| Part                                               | Role                           | Notes                                                                                          |
+| -------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `SysthemeMenubarPortal`                            | Native menu portal             | Delegates to `MenubarPortal` on `"menubar"`; fragment on **Drawer** / **Sheet**.               |
+| `SysthemeMenubarGroup` / `Label`                   | Section grouping               | Semantic menu group and label across all 3 **Surfaces**.                                       |
+| `SysthemeMenubarItem`                              | Menu action item               | Preserves `render`, `variant="default" \| "destructive"`, `inset`, `disabled`, `closeOnClick`. |
+| `SysthemeMenubarCheckboxItem`                      | Toggleable item                | Defaults `closeOnClick={false}`; cancelable `onCheckedChange`.                                 |
+| `SysthemeMenubarRadioGroup` / `RadioItem`          | Single-select radio items      | Widened `Object.is` values and cancelable `onValueChange`.                                     |
+| `SysthemeMenubarSeparator` / `Shortcut`            | Divider & shortcut hint        | Shortcut hides on `any-hover: none` and returns `null` on **Drawer**.                          |
+| `SysthemeMenubarSub` / `SubTrigger` / `SubContent` | Nested submenus                | Arbitrary-depth nested **Drawer**s or single-portal **Sheet** drill-down.                      |
+| `SysthemeMenubarHeader` / `Title` / `Description`  | Opt-in **Action Sheet** chrome | Render `null` on `"menubar"`.                                                                  |
+| `SysthemeMenubarFooter` / `Close`                  | Opt-in **Action Sheet** footer | Render `null` on `"menubar"`; `Close` delegates to `DrawerClose` / `SheetClose`.               |
+
+## Data Attributes
+
+| Attribute                                               | Target                           | Values                                                                    | Description                                                                                             |
+| ------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `data-surface`                                          | Root, Trigger, Content, parts    | `"menubar" \| "drawer" \| "sheet"`                                        | Active resolved **Surface**.                                                                            |
+| `data-edge`                                             | Root, Trigger, Content, parts    | `"bottom" \| "top" \| "left" \| "right"`                                  | Resolved **Edge Direction** on **Drawer** and **Sheet**.                                                |
+| `data-disabled`                                         | Root, Items, SubTrigger          | `""`                                                                      | Stamped when disabled state cascades across the menubar or menu items.                                  |
+| `data-has-submenu-open`                                 | Adapted **Action Sheet** content | `""`                                                                      | Present while a top-level menu or nested submenu is open on **Drawer** or **Sheet**.                    |
+| `data-menubar-part`                                     | `MobileTrigger`                  | `"mobile-trigger"`                                                        | Identifies the mobile launcher trigger.                                                                 |
+| `data-menubar-custom-trigger` / `data-menubar-fallback` | `MobileTrigger`                  | `""`                                                                      | Distinguishes consumer-mounted `SysthemeMenubarMobileTrigger` from the auto-rendered fallback launcher. |
+| `data-menubar-menu-order`                               | Adapted menu rows                | Order ID                                                                  | Preserves DOM order of top-level `SysthemeMenubarMenu` entries inside **Action Sheet**s.                |
+| `data-slot`                                             | Root, menu slot, SubTrigger      | `"systheme-menubar"`, `"menubar-menu-slot"`, `"action-sheet-sub-trigger"` | Slot markers paired with host `menubar-*` tokens.                                                       |
+
+## Keyboard Interactions
+
+| Key                        | Interaction                                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `ArrowLeft` / `ArrowRight` | Moves across top-level triggers on `"menubar"` (and enters/exits submenus in adapted **Action Sheet**s).    |
+| `ArrowDown` / `ArrowUp`    | Opens top-level menu on `"menubar"` or moves roving focus across items in open menus and **Action Sheet**s. |
+| `Enter` / `Space`          | Opens the focused menu, activates `SysthemeMenubarMobileTrigger`, or triggers the focused menu item.        |
+| `Home` / `End`             | Jumps to the first or last enabled trigger or menu item.                                                    |
+| `Escape`                   | Pops one submenu level inside **Sheet** drill-down (`details.cancel()`) or closes the active menu.          |
+
+## Accessibility, Motion & RTL
+
+- **Focus restoration**: `SysthemeMenubarMobileTrigger` registers its ref with `setTriggerElement` so closing the adapted **Action Sheet** restores `finalFocus` cleanly to the mobile trigger.
+- **Touch targets**: `SysthemeMenubarMobileTrigger` enforces `>= 44×44px` (`any-pointer-coarse:min-h-11` plus centered `::after` hit pad), and `"menubar"` triggers/items expand via `pointer-coarse:min-h-11`.
+- **Motion & RTL**: respects `prefers-reduced-motion` (`motion-reduce:*`) across `"menubar"`, **Drawer**, and **Sheet** drill-down transitions, and aligns chevrons and close controls using logical properties under `dir="rtl"`.
+
+## Related
+
+<RelatedComponents />

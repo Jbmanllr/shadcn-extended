@@ -10,7 +10,7 @@ import {
   getWallDateTimeParts,
   isValidDate,
   normalizeTimeZone,
-} from "@shadcn-extended/time/dst"
+} from "@systheme/time/dst"
 
 export type DatePickerSurface = "popover" | "drawer" | "sheet"
 

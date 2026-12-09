@@ -54,15 +54,15 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import {
-  ResponsiveNavigationMenuContent,
-  ResponsiveNavigationMenuDescription,
-  ResponsiveNavigationMenuFooter,
-  ResponsiveNavigationMenuHeader,
-  ResponsiveNavigationMenuItem,
-  ResponsiveNavigationMenuLink,
-  ResponsiveNavigationMenuTitle,
-  ResponsiveNavigationMenuTrigger,
-} from "@/components/ui/responsive-navigation-menu"
+  SysthemeNavigationMenuContent,
+  SysthemeNavigationMenuDescription,
+  SysthemeNavigationMenuFooter,
+  SysthemeNavigationMenuHeader,
+  SysthemeNavigationMenuItem,
+  SysthemeNavigationMenuLink,
+  SysthemeNavigationMenuTitle,
+  SysthemeNavigationMenuTrigger,
+} from "@/components/ui/systheme-navigation-menu"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"
 import {
@@ -158,7 +158,7 @@ function WorkbenchBarSurface({
           className={layout.edge === "bottom" ? "hidden sm:flex" : undefined}
         >
           <CompassIcon aria-hidden="true" />
-          <NavbarLabel>shadcn-extended</NavbarLabel>
+          <NavbarLabel>Systheme</NavbarLabel>
         </NavbarBrand>
 
         {accessoryChoice === "rail-fab" ? (
@@ -209,18 +209,18 @@ function WorkbenchBarSurface({
             indicator={indicatorEnabled}
             indicatorActivePolicy={resolvedPolicy}
             header={
-              <ResponsiveNavigationMenuHeader>
-                <ResponsiveNavigationMenuTitle>
+              <SysthemeNavigationMenuHeader>
+                <SysthemeNavigationMenuTitle>
                   4-Edge Navigation Menu
-                </ResponsiveNavigationMenuTitle>
-                <ResponsiveNavigationMenuDescription>
+                </SysthemeNavigationMenuTitle>
+                <SysthemeNavigationMenuDescription>
                   Adapts across Drawer, Sheet, and NavigationMenu with automatic
                   Retraction Lock and inward popupSide ({layout.popupSide}).
-                </ResponsiveNavigationMenuDescription>
-              </ResponsiveNavigationMenuHeader>
+                </SysthemeNavigationMenuDescription>
+              </SysthemeNavigationMenuHeader>
             }
             footer={
-              <ResponsiveNavigationMenuFooter>
+              <SysthemeNavigationMenuFooter>
                 <Button
                   type="button"
                   size="sm"
@@ -228,17 +228,17 @@ function WorkbenchBarSurface({
                 >
                   Jump to Pricing
                 </Button>
-              </ResponsiveNavigationMenuFooter>
+              </SysthemeNavigationMenuFooter>
             }
           >
-            <ResponsiveNavigationMenuItem value="sections">
-              <ResponsiveNavigationMenuTrigger>
+            <SysthemeNavigationMenuItem value="sections">
+              <SysthemeNavigationMenuTrigger>
                 <LayersIcon aria-hidden="true" />
                 <NavbarLabel>Sections</NavbarLabel>
-              </ResponsiveNavigationMenuTrigger>
-              <ResponsiveNavigationMenuContent>
+              </SysthemeNavigationMenuTrigger>
+              <SysthemeNavigationMenuContent>
                 <div className="grid w-full gap-1 p-2 md:w-72">
-                  <ResponsiveNavigationMenuLink
+                  <SysthemeNavigationMenuLink
                     href="#hero"
                     active={activeSection === "hero"}
                     onClick={handleLinkClick("hero")}
@@ -249,8 +249,8 @@ function WorkbenchBarSurface({
                         4-edge shell entry and glass backdrop layer
                       </span>
                     </span>
-                  </ResponsiveNavigationMenuLink>
-                  <ResponsiveNavigationMenuLink
+                  </SysthemeNavigationMenuLink>
+                  <SysthemeNavigationMenuLink
                     href="#features"
                     active={activeSection === "features"}
                     onClick={handleLinkClick("features")}
@@ -261,30 +261,30 @@ function WorkbenchBarSurface({
                         Zero-CLS grid, split contexts, and Retraction Lock
                       </span>
                     </span>
-                  </ResponsiveNavigationMenuLink>
+                  </SysthemeNavigationMenuLink>
                 </div>
-              </ResponsiveNavigationMenuContent>
-            </ResponsiveNavigationMenuItem>
-            <ResponsiveNavigationMenuItem>
-              <ResponsiveNavigationMenuLink
+              </SysthemeNavigationMenuContent>
+            </SysthemeNavigationMenuItem>
+            <SysthemeNavigationMenuItem>
+              <SysthemeNavigationMenuLink
                 href="#pricing"
                 active={activeSection === "pricing"}
                 onClick={handleLinkClick("pricing")}
               >
                 <CreditCardIcon aria-hidden="true" />
                 <NavbarLabel>Pricing</NavbarLabel>
-              </ResponsiveNavigationMenuLink>
-            </ResponsiveNavigationMenuItem>
-            <ResponsiveNavigationMenuItem>
-              <ResponsiveNavigationMenuLink
+              </SysthemeNavigationMenuLink>
+            </SysthemeNavigationMenuItem>
+            <SysthemeNavigationMenuItem>
+              <SysthemeNavigationMenuLink
                 href="#footer"
                 active={activeSection === "footer"}
                 onClick={handleLinkClick("footer")}
               >
                 <BellIcon aria-hidden="true" />
                 <NavbarLabel>Runway</NavbarLabel>
-              </ResponsiveNavigationMenuLink>
-            </ResponsiveNavigationMenuItem>
+              </SysthemeNavigationMenuLink>
+            </SysthemeNavigationMenuItem>
           </PlaygroundResponsiveNavMenu>
         ) : null}
 

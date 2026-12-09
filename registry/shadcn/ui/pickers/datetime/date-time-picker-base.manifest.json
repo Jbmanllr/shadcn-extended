@@ -5,18 +5,18 @@
   "description": "Internal shared DateTimePickerBase foundation encapsulating wall-intent DST Disambiguation drafts, CalendarAdapter integration, all four Time* views, pure Presets, Now, bounds intersection, atomic Clear/Reset, and single-proxy native HTML form integration without responsive overlay or tab dependencies.",
   "dependencies": [
     "@base-ui/react",
-    "@shadcn-extended/time@^0.1.0",
+    "@systheme/time@^0.1.0",
     "cn",
     "react-day-picker@^10.0.0"
   ],
   "registryDependencies": [
-    "Jbmanllr/shadcn-extended/calendar-adapter",
-    "Jbmanllr/shadcn-extended/calendar-date-helpers",
-    "Jbmanllr/shadcn-extended/picker-shell",
-    "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/runtime-primitives",
-    "Jbmanllr/shadcn-extended/selection-commit",
-    "Jbmanllr/shadcn-extended/time-picker-base"
+    "Jbmanllr/systheme/calendar-adapter",
+    "Jbmanllr/systheme/calendar-date-helpers",
+    "Jbmanllr/systheme/picker-shell",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/selection-commit",
+    "Jbmanllr/systheme/time-picker-base"
   ],
   "files": [
     {
@@ -51,7 +51,7 @@
     }
   ],
   "categories": ["overlay", "picker", "datetime"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared DateTimePickerBase foundation consumed through its entry point by `DateTimePicker` and `ResponsiveDateTimePicker`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared DateTimePickerBase foundation consumed through its entry point by `DateTimePicker` and `SysthemeDateTimePicker`.",
   "meta": {
     "base": "base",
     "tier": 2

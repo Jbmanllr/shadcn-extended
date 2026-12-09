@@ -1,0 +1,1018 @@
+import { useState } from "react"
+import { createPortal } from "react-dom"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { page, userEvent } from "vitest/browser"
+
+import { Button } from "@/components/ui/button"
+import { ResponsivePickerScrollBody } from "@/components/ui/responsive-picker-frame"
+import {
+  SysthemeTimePicker,
+  SysthemeTimePickerApply,
+  SysthemeTimePickerCancel,
+  SysthemeTimePickerClear,
+  SysthemeTimePickerClose,
+  SysthemeTimePickerColumns,
+  SysthemeTimePickerContent,
+  SysthemeTimePickerDescription,
+  SysthemeTimePickerFooter,
+  SysthemeTimePickerHeader,
+  SysthemeTimePickerInput,
+  SysthemeTimePickerList,
+  SysthemeTimePickerNow,
+  SysthemeTimePickerPreset,
+  SysthemeTimePickerPresets,
+  SysthemeTimePickerReset,
+  SysthemeTimePickerSlot,
+  SysthemeTimePickerSlots,
+  SysthemeTimePickerTitle,
+  SysthemeTimePickerTrigger,
+  SysthemeTimePickerValue,
+} from "@/components/ui/systheme-time-picker"
+import { Separator } from "@/components/ui/separator"
+import type { TimeValue } from "@systheme/time/format"
+import { SysthemeTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/time/systheme-time-picker-demo"
+import { runAxe } from "../../../setup/axe"
+import {
+  dispatchTouchDrag,
+  dispatchTouchTap,
+  dispatchVerticalSwipeDismiss,
+  emulateCoarseTouch,
+  emulateFineDesktop,
+  emulateSafeAreaInsets,
+  expectCenteredVerticalSeparator,
+  expectFocusRingUnclipped,
+  expectVisuallyChecked,
+  nextFrames,
+  parsePx,
+  resetEmulation,
+  scrollElementTo,
+  waitForNoEndingOverlays,
+  waitMs,
+} from "../../../setup/browser-helpers"
+
+async function waitForPopupSettled(
+  selector = '[data-slot="drawer-popup"], [data-slot="sheet-content"], [data-slot="popover-content"]',
+): Promise<HTMLElement> {
+  await expect
+    .poll(() => document.querySelector<HTMLElement>(selector))
+    .not.toBeNull()
+  const popup = document.querySelector<HTMLElement>(selector)!
+  await expect
+    .poll(() => {
+      if (
+        !popup.isConnected ||
+        popup.hasAttribute("data-starting-style") ||
+        popup.hasAttribute("data-ending-style")
+      ) {
+        return false
+      }
+      const style = getComputedStyle(popup)
+      if (style.opacity !== "1") return false
+      if (style.transform !== "none") {
+        const m = new DOMMatrixReadOnly(style.transform)
+        if (
+          Math.abs(m.a - 1) > 0.005 ||
+          Math.abs(m.d - 1) > 0.005 ||
+          Math.abs(m.e) > 0.5 ||
+          Math.abs(m.f) > 0.5
+        )
+          return false
+      }
+      return popup.getBoundingClientRect().height > 0
+    })
+    .toBe(true)
+  await nextFrames(3)
+  return popup
+}
+
+async function waitForPopupClosed(): Promise<void> {
+  await expect
+    .poll(() =>
+      document.querySelector(
+        '[data-slot="drawer-popup"], [data-slot="sheet-content"], [data-slot="popover-content"]',
+      ),
+    )
+    .toBeNull()
+  await waitForNoEndingOverlays()
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await resetEmulation()
+  await emulateFineDesktop(1280, 800)
+  await waitForNoEndingOverlays()
+})
+
+describe("SysthemeTimePicker 3-Surface adaptation & Selection Commit", () => {
+  it("adapts across Popover, Sheet, and Drawer preserving host data-slot and value", async () => {
+    const onValueChange = vi.fn()
+    await emulateFineDesktop(1280, 800)
+
+    const view = await render(
+      <main>
+        <SysthemeTimePicker
+          responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          defaultValue="09:30"
+          onValueChange={onValueChange}
+          drawerProps={{ showSwipeHandle: true }}
+          sheetProps={{ disablePointerDismissal: false }}
+          modal={{ popover: false, drawer: true, sheet: true }}
+        >
+          <SysthemeTimePickerTrigger>
+            <SysthemeTimePickerValue placeholder="Pick time" />
+          </SysthemeTimePickerTrigger>
+          <SysthemeTimePickerContent>
+            <SysthemeTimePickerHeader>
+              <SysthemeTimePickerTitle>Meeting</SysthemeTimePickerTitle>
+              <SysthemeTimePickerDescription>
+                Choose a meeting time.
+              </SysthemeTimePickerDescription>
+            </SysthemeTimePickerHeader>
+            <SysthemeTimePickerColumns />
+          </SysthemeTimePickerContent>
+        </SysthemeTimePicker>
+      </main>,
+    )
+
+    // Desktop (lg): Popover Native Surface
+    const trigger = page.getByRole("button", { name: "09:30" })
+    await trigger.click()
+    const popoverPopup = await waitForPopupSettled(
+      '[data-slot="popover-content"]',
+    )
+    expect(popoverPopup.getAttribute("data-surface")).toBe("popover")
+    expect(popoverPopup.getAttribute("data-time-picker-part")).toBe("content")
+    expect(popoverPopup.getAttribute("data-slot")).toBe("popover-content")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Resize to tablet (sm): right Sheet
+    await page.viewport(700, 800)
+    const sheetPopup = await waitForPopupSettled('[data-slot="sheet-content"]')
+    expect(sheetPopup.getAttribute("data-surface")).toBe("sheet")
+    expect(sheetPopup.getAttribute("data-edge")).toBe("right")
+    expect(sheetPopup.getAttribute("data-time-picker-part")).toBe("content")
+    expect(sheetPopup.getAttribute("data-slot")).toBe("sheet-content")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Resize to phone (base): bottom Drawer preserving host data-slot="drawer-popup"
+    await page.viewport(390, 844)
+    const drawerPopup = await waitForPopupSettled('[data-slot="drawer-popup"]')
+    expect(drawerPopup.getAttribute("data-surface")).toBe("drawer")
+    expect(drawerPopup.getAttribute("data-edge")).toBe("bottom")
+    expect(drawerPopup.getAttribute("data-time-picker-part")).toBe("content")
+    expect(drawerPopup.getAttribute("data-slot")).toBe("drawer-popup")
+    expect(
+      drawerPopup.querySelector('[data-slot="drawer-swipe-handle"]'),
+    ).not.toBeNull()
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await userEvent.keyboard("{Escape}")
+    await waitForPopupClosed()
+    await view.unmount()
+  })
+
+  it("preserves IMMEDIATE_COMMIT_DEFAULTS on footerless List vs staged mobile Columns", async () => {
+    await emulateCoarseTouch(390, 844)
+    const onListChange = vi.fn()
+
+    // 1. Footerless List on Drawer commits immediately & closes (never traps user)
+    const listView = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue="09:00"
+        minuteStep={30}
+        onValueChange={onListChange}
+      >
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue placeholder="Pick slot" />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Slot</SysthemeTimePickerTitle>
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerList />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+
+    await page.getByRole("button", { name: "09:00" }).click()
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    const opt1030 = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-list-item"][data-list-value="10:30"]',
+    )!
+    await userEvent.click(opt1030)
+    await waitForPopupClosed()
+    expect(onListChange).toHaveBeenCalledWith("10:30")
+    await listView.unmount()
+
+    // 2. Staged mobile Columns with Footer, Presets, Now, Clear, Reset, Cancel, Apply
+    const onColChange = vi.fn()
+    const onDirtyDismiss = vi.fn()
+
+    function StagedHarness() {
+      const [val, setVal] = useState<TimeValue>("09:00")
+      return (
+        <SysthemeTimePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          commitMode={{ drawer: "staged", sheet: "staged" }}
+          dismissPolicy="prevent"
+          value={val}
+          defaultValue="09:00"
+          resetValue="09:00"
+          minuteStep={15}
+          getNow={() => ({ hour: 13, minute: 45, second: 0 })}
+          onDirtyDismissAttempt={onDirtyDismiss}
+          onValueChange={(next) => {
+            setVal(next)
+            onColChange(next)
+          }}
+        >
+          <SysthemeTimePickerTrigger>
+            <SysthemeTimePickerValue placeholder="Empty" />
+          </SysthemeTimePickerTrigger>
+          <SysthemeTimePickerContent>
+            <SysthemeTimePickerHeader>
+              <SysthemeTimePickerTitle>Check-in</SysthemeTimePickerTitle>
+            </SysthemeTimePickerHeader>
+            <SysthemeTimePickerPresets aria-label="Staged quick times">
+              <SysthemeTimePickerPreset value="11:00">
+                11:00
+              </SysthemeTimePickerPreset>
+            </SysthemeTimePickerPresets>
+            <SysthemeTimePickerColumns />
+            <SysthemeTimePickerFooter>
+              <SysthemeTimePickerNow className="mr-auto" />
+              <SysthemeTimePickerClear />
+              <SysthemeTimePickerReset />
+              <SysthemeTimePickerCancel />
+              <SysthemeTimePickerApply />
+            </SysthemeTimePickerFooter>
+          </SysthemeTimePickerContent>
+        </SysthemeTimePicker>
+      )
+    }
+
+    const colView = await render(<StagedHarness />)
+    await page.getByRole("button", { name: "09:00" }).click()
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    // Clicking Now updates draft without committing or closing
+    await page.getByRole("button", { name: "Now" }).click()
+    expect(onColChange).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-slot="drawer-popup"]')).not.toBeNull()
+
+    // dismissPolicy="prevent" blocks Escape on dirty draft
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(2)
+    expect(onDirtyDismiss).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[data-slot="drawer-popup"]')).not.toBeNull()
+
+    // Cancel discards draft and closes
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await waitForPopupClosed()
+    expect(onColChange).not.toHaveBeenCalled()
+
+    // Reopen, click Preset -> Clear -> Reset -> Now -> Apply commits "13:45"
+    await page.getByRole("button", { name: "09:00" }).click()
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+    await page.getByRole("button", { name: "11:00" }).click()
+    expect(onColChange).not.toHaveBeenCalled()
+    await page.getByRole("button", { name: "Clear" }).click()
+    expect(document.querySelector('[data-slot="drawer-popup"]')).not.toBeNull()
+    await page.getByRole("button", { name: "Reset" }).click()
+    await page.getByRole("button", { name: "Now" }).click()
+    await page.getByRole("button", { name: "Apply" }).click()
+    await waitForPopupClosed()
+    expect(onColChange).toHaveBeenCalledWith("13:45")
+    await expect
+      .element(page.getByRole("button", { name: "13:45" }))
+      .toBeVisible()
+    await colView.unmount()
+  })
+})
+
+describe("SysthemeTimePicker touch gestures, focus & coarse ergonomics", () => {
+  it("protects Hour=0 and AM/PM from bottom Drawer swipe while header, handle, and right Drawer still close", async () => {
+    const hasCdp = await emulateCoarseTouch(390, 844)
+
+    // 1. Bottom Drawer: Hour at scrollTop=0 & AM/PM stay open; header closes
+    const bottomView = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer-bottom" }}
+        defaultOpen
+        defaultValue="00:00"
+        locale="en-US"
+        hourCycle={12}
+        drawerProps={{ showSwipeHandle: true }}
+      >
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Bottom Drawer</SysthemeTimePickerTitle>
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerColumns />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+    const columnsEl = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-columns"]',
+    )!
+    expect(columnsEl.getAttribute("data-base-ui-swipe-ignore")).toBe("y")
+
+    const hourList = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-column-list"][data-column="hour"]',
+    )!
+    const periodList = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-column-list"][data-column="period"]',
+    )!
+    expect(getComputedStyle(hourList).touchAction).toBe("pan-y")
+    expect(getComputedStyle(hourList).overscrollBehaviorY).toBe("contain")
+
+    if (hasCdp) {
+      await scrollElementTo(hourList, 0, 2)
+      expect(hourList.scrollTop).toBe(0)
+      await dispatchVerticalSwipeDismiss(hourList)
+      await waitMs(250)
+      expect(
+        document.querySelector('[data-slot="drawer-popup"]'),
+      ).not.toBeNull()
+
+      await dispatchVerticalSwipeDismiss(periodList)
+      await waitMs(250)
+      expect(
+        document.querySelector('[data-slot="drawer-popup"]'),
+      ).not.toBeNull()
+
+      const header = document.querySelector<HTMLElement>(
+        '[data-slot="drawer-header"]',
+      )!
+      await dispatchVerticalSwipeDismiss(header)
+      await waitForPopupClosed()
+    }
+    await bottomView.unmount()
+
+    // 2. Bottom Drawer swipe handle closes cleanly
+    if (hasCdp) {
+      const handleView = await render(
+        <SysthemeTimePicker
+          responsive={{ base: "drawer-bottom" }}
+          defaultOpen
+          defaultValue="09:00"
+          drawerProps={{ showSwipeHandle: true }}
+        >
+          <SysthemeTimePickerTrigger>
+            <SysthemeTimePickerValue />
+          </SysthemeTimePickerTrigger>
+          <SysthemeTimePickerContent>
+            <SysthemeTimePickerHeader>
+              <SysthemeTimePickerTitle>Handle test</SysthemeTimePickerTitle>
+            </SysthemeTimePickerHeader>
+            <SysthemeTimePickerColumns />
+          </SysthemeTimePickerContent>
+        </SysthemeTimePicker>,
+      )
+      await waitForPopupSettled('[data-slot="drawer-popup"]')
+      const handle = document.querySelector<HTMLElement>(
+        '[data-slot="drawer-swipe-handle"]',
+      )!
+      await dispatchVerticalSwipeDismiss(handle)
+      await waitForPopupClosed()
+      await handleView.unmount()
+    }
+
+    // 3. Right Drawer: vertical drag on Hour stays open; horizontal swipe closes
+    const rightView = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer-right" }}
+        defaultOpen
+        defaultValue="09:00"
+        hourCycle={24}
+      >
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Right Drawer</SysthemeTimePickerTitle>
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerColumns />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+    const rightPopup = await waitForPopupSettled('[data-slot="drawer-popup"]')
+    expect(rightPopup.getAttribute("data-edge")).toBe("right")
+
+    if (hasCdp) {
+      const rightHourList = document.querySelector<HTMLElement>(
+        '[data-slot="time-picker-column-list"][data-column="hour"]',
+      )!
+      await dispatchTouchDrag(rightHourList, 0, -120, {
+        steps: 6,
+        settleFrames: 4,
+      })
+      await waitMs(200)
+      expect(
+        document.querySelector('[data-slot="drawer-popup"]'),
+      ).not.toBeNull()
+
+      await dispatchTouchDrag(rightHourList, 240, 0, {
+        steps: 8,
+        settleFrames: 4,
+      })
+      await waitForPopupClosed()
+    }
+    await rightView.unmount()
+  })
+
+  it("applies useTouchSafeInitialFocus on touch vs keyboard open for Input and Columns", async () => {
+    const hasCdp = await emulateCoarseTouch(390, 844)
+
+    // 1. Touch tap open on Input-in-header Drawer focuses popup, NOT <input>
+    const touchView = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue="09:00"
+      >
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Touch focus</SysthemeTimePickerTitle>
+            <SysthemeTimePickerInput />
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerColumns />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+
+    if (hasCdp) {
+      const triggerEl = document.querySelector<HTMLElement>(
+        '[data-time-picker-part="trigger"]',
+      )!
+      await dispatchTouchTap(triggerEl, { enableTouch: true, settleFrames: 4 })
+      const popup = await waitForPopupSettled('[data-slot="drawer-popup"]')
+      expect(document.activeElement?.tagName).not.toBe("INPUT")
+      expect(
+        document.activeElement === popup ||
+          popup.contains(document.activeElement),
+      ).toBe(true)
+    }
+    await touchView.unmount()
+    await waitForNoEndingOverlays()
+
+    // 2. Keyboard Enter open on Input-in-header Drawer focuses <input>
+    await emulateFineDesktop(390, 844)
+    const kbInputView = await render(
+      <SysthemeTimePicker responsive={{ base: "drawer" }} defaultValue="09:00">
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>KB input</SysthemeTimePickerTitle>
+            <SysthemeTimePickerInput />
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerColumns />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+    const kbInputTrigger = document.querySelector<HTMLElement>(
+      '[data-time-picker-part="trigger"]',
+    )!
+    kbInputTrigger.focus()
+    await userEvent.keyboard("{Enter}")
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+    expect(document.activeElement?.tagName).toBe("INPUT")
+    await kbInputView.unmount()
+    await waitForNoEndingOverlays()
+
+    // 3. Keyboard Enter open on Columns Drawer focuses first active option
+    const kbColView = await render(
+      <SysthemeTimePicker responsive={{ base: "drawer" }} defaultValue="09:00">
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>KB columns</SysthemeTimePickerTitle>
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerColumns />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+    const kbColTrigger = document.querySelector<HTMLElement>(
+      '[data-time-picker-part="trigger"]',
+    )!
+    kbColTrigger.focus()
+    await userEvent.keyboard("{Enter}")
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+    expect(document.activeElement?.getAttribute("role")).toBe("option")
+    await kbColView.unmount()
+  })
+
+  it("enforces 44px coarse targets, adapted Slots scroll-body, and 16px Input externally, in header, and in scroll body", async () => {
+    const hasCdp = await emulateCoarseTouch(390, 844)
+
+    // 1. Columns, Presets, Now, Footer & Header Input in Drawer
+    const colView = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer" }}
+        commitMode={{ drawer: "staged" }}
+        defaultOpen
+        defaultValue="09:00"
+        minuteStep={15}
+      >
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Coarse targets</SysthemeTimePickerTitle>
+            <SysthemeTimePickerInput />
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerPresets aria-label="Coarse presets">
+            <SysthemeTimePickerPreset value="09:00">
+              09:00
+            </SysthemeTimePickerPreset>
+          </SysthemeTimePickerPresets>
+          <SysthemeTimePickerColumns />
+          <SysthemeTimePickerFooter>
+            <SysthemeTimePickerNow className="mr-auto" />
+            <SysthemeTimePickerApply />
+          </SysthemeTimePickerFooter>
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    const colOpt = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-option"]',
+    )!
+    expect(colOpt.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect(colOpt.getBoundingClientRect().width).toBeGreaterThanOrEqual(56)
+
+    const presetBtn = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-preset"]',
+    )!
+    expect(presetBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+
+    const nowBtn = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-now"]',
+    )!
+    expect(nowBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+
+    const applyBtn = document.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-apply"]',
+    )!
+    expect(applyBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+
+    const headerInput = document.querySelector<HTMLInputElement>(
+      '[data-slot="time-picker-input"] input',
+    )!
+    if (hasCdp) {
+      expect(
+        parsePx(getComputedStyle(headerInput).fontSize),
+      ).toBeGreaterThanOrEqual(16)
+    }
+    await colView.unmount()
+    await waitForNoEndingOverlays()
+
+    // 2. Adapted Slots (44px) inside ResponsivePickerScrollBody (adapted List 48px + override live in time-picker-webkit.test.tsx)
+    const slotsView = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer" }}
+        defaultOpen
+        defaultValue="09:00"
+        min="09:00"
+        max="11:00"
+        minuteStep={30}
+      >
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Adapted Slots</SysthemeTimePickerTitle>
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerSlots className="grid-cols-2" />
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    expect(
+      document.querySelectorAll('[data-slot="responsive-picker-scroll-body"]'),
+    ).toHaveLength(1)
+
+    const slotBtn = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-slot"]',
+    )!
+    expect(slotBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    await slotsView.unmount()
+    await waitForNoEndingOverlays()
+
+    // 3. External Input (16px + 44px clock trigger) & ScrollBody Input at tablet >= md (820x1180)
+    await emulateCoarseTouch(820, 1180)
+    const inputView = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer" }}
+        defaultOpen
+        defaultValue="09:00"
+      >
+        <SysthemeTimePickerInput containerClassName="max-w-56" />
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>ScrollBody Input</SysthemeTimePickerTitle>
+          </SysthemeTimePickerHeader>
+          <ResponsivePickerScrollBody className="p-4">
+            <SysthemeTimePickerInput aria-label="Body time input" />
+          </ResponsivePickerScrollBody>
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    const extInput = document.querySelector<HTMLInputElement>(
+      '[data-slot="time-picker-input"][data-container="external"] input',
+    )!
+    const clockTrigger = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-input-trigger"]',
+    )!
+    const bodyInput = document.querySelector<HTMLInputElement>(
+      '[data-slot="responsive-picker-scroll-body"] [data-slot="time-picker-input"] input',
+    )!
+
+    if (hasCdp) {
+      expect(
+        parsePx(getComputedStyle(extInput).fontSize),
+      ).toBeGreaterThanOrEqual(16)
+      expect(clockTrigger.getBoundingClientRect().width).toBeGreaterThanOrEqual(
+        44,
+      )
+      expect(
+        clockTrigger.getBoundingClientRect().height,
+      ).toBeGreaterThanOrEqual(44)
+      // Tablet >= md coarse pointer keeps 16px inside ResponsivePickerScrollBody (never drops to md:text-sm 14px)
+      expect(
+        parsePx(getComputedStyle(bodyInput).fontSize),
+      ).toBeGreaterThanOrEqual(16)
+    }
+    await inputView.unmount()
+  })
+
+  it("clears safe-area insets and 260px virtual keyboard while keeping Columns and Footer visible", async () => {
+    const hasCdp = await emulateCoarseTouch(390, 844)
+    if (hasCdp) {
+      await emulateSafeAreaInsets({ bottom: 34 })
+    }
+
+    const view = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer-bottom" }}
+        commitMode={{ drawer: "staged" }}
+        defaultOpen
+        defaultValue="09:30"
+        minuteStep={15}
+      >
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>
+              Keyboard clearance
+            </SysthemeTimePickerTitle>
+            <SysthemeTimePickerInput />
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerColumns />
+          <SysthemeTimePickerFooter>
+            <SysthemeTimePickerNow className="mr-auto" />
+            <SysthemeTimePickerApply />
+          </SysthemeTimePickerFooter>
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+
+    const popup = await waitForPopupSettled('[data-slot="drawer-popup"]')
+    const frame = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-picker-frame"]',
+    )!
+    const innerShell = document.querySelector<HTMLElement>(
+      '[data-slot="systheme-popover-inner"]',
+    )!
+    const columns = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-columns"]',
+    )!
+    const footer = document.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-footer"]',
+    )!
+
+    // Outer overlay shell neutralizes bottom inset; ResponsivePickerFrame is the sole inset owner
+    expect(parsePx(getComputedStyle(innerShell).paddingBottom)).toBe(0)
+    if (hasCdp) {
+      expect(parsePx(getComputedStyle(frame).paddingBottom)).toBe(34)
+    }
+
+    // Virtual keyboard opens at 260px
+    popup.style.setProperty("--drawer-keyboard-inset", "260px")
+    await nextFrames(3)
+
+    expect(parsePx(getComputedStyle(frame).paddingBottom)).toBe(260)
+    const columnsRect = columns.getBoundingClientRect()
+    const footerRect = footer.getBoundingClientRect()
+    expect(columnsRect.height).toBeGreaterThanOrEqual(120)
+    expect(columnsRect.bottom).toBeLessThanOrEqual(844 - 260 + 1)
+    expect(footerRect.bottom).toBeLessThanOrEqual(844 - 260 + 1)
+    expect(footerRect.height).toBeGreaterThanOrEqual(44)
+
+    await view.unmount()
+  })
+})
+
+describe("SysthemeTimePicker isolation, render parity, CSS helpers & demo", () => {
+  it("isolates portal and editable keys inside adapted Drawer", async () => {
+    await emulateFineDesktop(390, 844)
+    const onValueChange = vi.fn()
+
+    function PortalChild() {
+      return createPortal(
+        <div
+          data-testid="rtp-nested-portal"
+          className="fixed top-2 left-2 z-50"
+        >
+          <button type="button" data-testid="rtp-portal-btn">
+            Portal action
+          </button>
+          <input aria-label="Portal text" defaultValue="" />
+        </div>,
+        document.body,
+      )
+    }
+
+    const view = await render(
+      <SysthemeTimePicker
+        responsive={{ base: "drawer" }}
+        defaultOpen
+        defaultValue="09:00"
+        onValueChange={onValueChange}
+      >
+        <SysthemeTimePickerTrigger>
+          <SysthemeTimePickerValue />
+        </SysthemeTimePickerTrigger>
+        <SysthemeTimePickerContent>
+          <SysthemeTimePickerHeader>
+            <SysthemeTimePickerTitle>Portal isolation</SysthemeTimePickerTitle>
+            <SysthemeTimePickerInput />
+          </SysthemeTimePickerHeader>
+          <SysthemeTimePickerColumns>
+            <PortalChild />
+          </SysthemeTimePickerColumns>
+        </SysthemeTimePickerContent>
+      </SysthemeTimePicker>,
+    )
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    // Editable header input keeps OS keys
+    const headerInput = document.querySelector<HTMLInputElement>(
+      '[data-slot="time-picker-input"] input',
+    )!
+    await userEvent.click(headerInput)
+    await userEvent.clear(headerInput)
+    await userEvent.type(headerInput, "15:45")
+    await userEvent.keyboard("{ArrowLeft}{Backspace}3")
+    expect(headerInput.value).toBe("15:35")
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Non-editable button inside React portal does not trigger Columns keyboard roving
+    const portalBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="rtp-portal-btn"]',
+    )!
+    portalBtn.focus()
+    await nextFrames(2)
+    onValueChange.mockClear()
+    await userEvent.keyboard("{ArrowDown}{End}{Enter}")
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    const portalInputEl = document.querySelector<HTMLInputElement>(
+      '[data-testid="rtp-nested-portal"] input',
+    )!
+    portalInputEl.focus()
+    await userEvent.keyboard("23")
+    expect(portalInputEl.value).toBe("23")
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    await view.unmount()
+  })
+
+  it("supports Base UI render/nativeButton parity and computed-CSS helpers", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    const view = await render(
+      <main>
+        <SysthemeTimePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          defaultValue="10:00"
+          min="09:00"
+          max="12:00"
+          minuteStep={30}
+        >
+          <SysthemeTimePickerTrigger
+            render={(props) => <span {...props} />}
+            nativeButton={false}
+          >
+            <SysthemeTimePickerValue />
+          </SysthemeTimePickerTrigger>
+          <SysthemeTimePickerContent>
+            <SysthemeTimePickerHeader>
+              <SysthemeTimePickerTitle
+                render={(props) => <h4 {...props} id="custom-rtp-title" />}
+              >
+                Custom title
+              </SysthemeTimePickerTitle>
+              <SysthemeTimePickerClose
+                render={<Button variant="ghost" size="sm" />}
+              >
+                Dismiss
+              </SysthemeTimePickerClose>
+            </SysthemeTimePickerHeader>
+            <SysthemeTimePickerColumns />
+            <SysthemeTimePickerSlots className="grid-cols-3">
+              <SysthemeTimePickerSlot value="09:00" />
+              <SysthemeTimePickerSlot
+                value="10:00"
+                render={(props) => <span {...props} />}
+                nativeButton={false}
+              />
+            </SysthemeTimePickerSlots>
+            <SysthemeTimePickerFooter visibility="always">
+              <SysthemeTimePickerNow className="mr-auto" />
+              <Separator
+                orientation="vertical"
+                data-testid="footer-sep"
+                className="h-4 data-vertical:self-center"
+              />
+              <SysthemeTimePickerApply />
+            </SysthemeTimePickerFooter>
+          </SysthemeTimePickerContent>
+        </SysthemeTimePicker>
+      </main>,
+    )
+
+    const customTrigger = document.querySelector<HTMLElement>(
+      '[data-time-picker-part="trigger"]',
+    )!
+    expect(customTrigger.tagName).toBe("SPAN")
+    expect(customTrigger.getAttribute("role")).toBe("button")
+    expect(customTrigger.getAttribute("type")).toBeNull()
+
+    await userEvent.click(customTrigger)
+    const popup = await waitForPopupSettled('[data-slot="popover-content"]')
+
+    // Function-form Title keeps aria-labelledby wired
+    expect(popup.querySelector("#custom-rtp-title")).not.toBeNull()
+
+    // Non-button Slot parity
+    const customSlot = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-slot"][data-slot-value="10:00"]',
+    )!
+    expect(customSlot.tagName).toBe("SPAN")
+    expect(customSlot.getAttribute("role")).toBe("button")
+    expect(customSlot.getAttribute("type")).toBeNull()
+    expect(customSlot.getAttribute("aria-pressed")).toBe("true")
+    expectVisuallyChecked(customSlot, true)
+
+    // Selected Column option has visible non-transparent fill & unclipped focus ring
+    const selectedHour = document.querySelector<HTMLElement>(
+      '[data-column="hour"] [data-option-key="10"]',
+    )!
+    expectVisuallyChecked(selectedHour, true)
+    selectedHour.focus()
+    expectFocusRingUnclipped(selectedHour, 2)
+
+    // Centered vertical separator in Footer flex row
+    const sep = document.querySelector<HTMLElement>(
+      '[data-testid="footer-sep"]',
+    )!
+    expectCenteredVerticalSeparator(sep)
+
+    // Close button dismisses overlay
+    await page.getByRole("button", { name: "Dismiss" }).click()
+    await waitForPopupClosed()
+    await view.unmount()
+  })
+
+  it("renders SysthemeTimePickerDemo cleanly on desktop and 390x844 phone with zero overflow and zero axe violations", async () => {
+    await emulateFineDesktop(1280, 800)
+    const view = await render(
+      <main className="p-4">
+        <SysthemeTimePickerDemo />
+      </main>,
+    )
+
+    await expect
+      .element(
+        page.getByRole("heading", {
+          name: "3-Surface Staged Columns",
+          level: 4,
+        }),
+      )
+      .toBeVisible()
+    await expect
+      .element(
+        page.getByRole("heading", {
+          name: "Immediate List (15-min)",
+          level: 4,
+        }),
+      )
+      .toBeVisible()
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Phone 390x844: zero horizontal overflow and zero axe violations
+    await emulateCoarseTouch(390, 844)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await view.unmount()
+  })
+
+  it("preserves overlay Input text on surface swap, bounds 375x548 Columns, and hides immediate Apply/Cancel", async () => {
+    await emulateCoarseTouch(375, 548)
+    const view = await render(
+      <main className="p-2">
+        <SysthemeTimePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          commitMode={{ drawer: "staged", native: "immediate" }}
+          defaultValue="09:30"
+          minuteStep={5}
+        >
+          <SysthemeTimePickerTrigger>Open responsive</SysthemeTimePickerTrigger>
+          <SysthemeTimePickerContent>
+            <SysthemeTimePickerHeader>
+              <SysthemeTimePickerTitle>Pick time</SysthemeTimePickerTitle>
+            </SysthemeTimePickerHeader>
+            <SysthemeTimePickerInput aria-label="Surface swap overlay input" />
+            <SysthemeTimePickerColumns />
+            <SysthemeTimePickerFooter visibility="always">
+              <SysthemeTimePickerNow className="me-auto" />
+              <SysthemeTimePickerClear />
+              <SysthemeTimePickerCancel />
+              <SysthemeTimePickerApply />
+            </SysthemeTimePickerFooter>
+          </SysthemeTimePickerContent>
+        </SysthemeTimePicker>
+      </main>,
+    )
+
+    await page.getByRole("button", { name: "Open responsive" }).click()
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    // QA-T2: column-list never overlaps Footer on 375x548 Drawer
+    const footer = document.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-footer"]',
+    )!
+    const colList = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-column-list"]',
+    )!
+    const footerRect = footer.getBoundingClientRect()
+    const colRect = colList.getBoundingClientRect()
+    expect(footerRect.bottom).toBeLessThanOrEqual(548 + 1)
+    expect(colRect.bottom).toBeLessThanOrEqual(footerRect.top + 1)
+
+    // QA-J4: type unsubmitted "13:45" in Drawer, then resize to Desktop Popover -> text survives
+    const drawerInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Surface swap overlay input"]',
+    )!
+    await userEvent.click(drawerInput)
+    await userEvent.clear(drawerInput)
+    await userEvent.type(drawerInput, "13:45")
+    expect(drawerInput.value).toBe("13:45")
+
+    await emulateFineDesktop(1280, 800)
+    await waitForPopupSettled('[data-slot="popover-content"]')
+
+    const popoverInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Surface swap overlay input"]',
+    )!
+    expect(popoverInput.value).toBe("13:45")
+
+    // QA-T3: immediate-mode Popover hides Apply & Cancel even with Footer visibility="always"
+    expect(
+      document.querySelector('[data-slot="selection-commit-apply"]'),
+    ).toBeNull()
+    expect(
+      document.querySelector('[data-slot="selection-commit-cancel"]'),
+    ).toBeNull()
+    expect(
+      document.querySelector('[data-slot="selection-commit-clear"]'),
+    ).not.toBeNull()
+
+    await view.unmount()
+  })
+})

@@ -5,19 +5,19 @@
   "description": "Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.",
   "dependencies": [
     "@base-ui/react",
-    "@shadcn-extended/time@^0.1.0",
+    "@systheme/time@^0.1.0",
     "cn",
     "lucide-react"
   ],
   "registryDependencies": [
     "button",
     "input-group",
-    "Jbmanllr/shadcn-extended/dom-utils",
-    "Jbmanllr/shadcn-extended/picker-roving-navigation",
-    "Jbmanllr/shadcn-extended/picker-shell",
-    "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/runtime-primitives",
-    "Jbmanllr/shadcn-extended/selection-commit"
+    "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/picker-roving-navigation",
+    "Jbmanllr/systheme/picker-shell",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/selection-commit"
   ],
   "files": [
     {
@@ -42,7 +42,7 @@
     }
   ],
   "categories": ["overlay", "picker", "time"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Wall Time picker foundation consumed through its entry point by `TimePicker`, `ResponsiveTimePicker`, and `TimeRangePickerBase`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Wall Time picker foundation consumed through its entry point by `TimePicker`, `SysthemeTimePicker`, and `TimeRangePickerBase`.",
   "meta": {
     "base": "base",
     "tier": 2

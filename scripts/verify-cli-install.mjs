@@ -28,8 +28,8 @@ import {
   buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
   buildNavbarNavigationMenuSmokeSource,
   buildNavbarSmokeSource,
-  buildResponsiveDateTimePickerSmokeSource,
-  buildResponsiveTimePickerSmokeSource,
+  buildSysthemeDateTimePickerSmokeSource,
+  buildSysthemeTimePickerSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   createZeroDepBarHookSpecs,
@@ -60,8 +60,8 @@ export {
   buildDateTimePickerSmokeSource,
   buildNavbarNavigationMenuSmokeSource,
   buildNavbarSmokeSource,
-  buildResponsiveDateTimePickerSmokeSource,
-  buildResponsiveTimePickerSmokeSource,
+  buildSysthemeDateTimePickerSmokeSource,
+  buildSysthemeTimePickerSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
 }
@@ -789,9 +789,7 @@ async function verifyFixture({
   shadcnBin,
   tscBin,
 }) {
-  const fixtureDir = fs.mkdtempSync(
-    path.join(os.tmpdir(), `shadcn-extended-${name}-`),
-  )
+  const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), `systheme-${name}-`))
 
   try {
     console.log(
@@ -884,7 +882,7 @@ async function verifyIsolatedCapabilityInstall({
 
   const itemLabel = resolvedItemNames.join(" + ")
   const fixtureDir = fs.mkdtempSync(
-    path.join(os.tmpdir(), `shadcn-extended-isolation-${name}-`),
+    path.join(os.tmpdir(), `systheme-isolation-${name}-`),
   )
 
   try {
@@ -1034,11 +1032,9 @@ async function runCliVerification({ mode, tier }) {
     )
   }
 
-  const builtDir = fs.mkdtempSync(
-    path.join(os.tmpdir(), "shadcn-extended-built-r-"),
-  )
+  const builtDir = fs.mkdtempSync(path.join(os.tmpdir(), "systheme-built-r-"))
   const timePackDir = fs.mkdtempSync(
-    path.join(os.tmpdir(), "shadcn-extended-time-pack-"),
+    path.join(os.tmpdir(), "systheme-time-pack-"),
   )
   const server = await startLoopbackRegistryServer(builtDir)
 

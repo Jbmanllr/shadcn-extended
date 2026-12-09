@@ -197,13 +197,13 @@ export function normalizeFacetSelectionBounds(
   if (minSelectionProp !== undefined) {
     if (!Number.isFinite(minSelectionProp) || minSelectionProp < 0) {
       warnings.push(
-        `[shadcn-extended] FacetedFilter: Invalid minSelection (${String(minSelectionProp)}); clamping to 0.`,
+        `[systheme] FacetedFilter: Invalid minSelection (${String(minSelectionProp)}); clamping to 0.`,
       )
       min = 0
     } else if (!Number.isInteger(minSelectionProp)) {
       min = Math.floor(minSelectionProp)
       warnings.push(
-        `[shadcn-extended] FacetedFilter: Non-integer minSelection (${String(minSelectionProp)}); flooring to ${min}.`,
+        `[systheme] FacetedFilter: Non-integer minSelection (${String(minSelectionProp)}); flooring to ${min}.`,
       )
     } else {
       min = minSelectionProp
@@ -213,7 +213,7 @@ export function normalizeFacetSelectionBounds(
   if (selectionMode === "single") {
     if (min > 1) {
       warnings.push(
-        `[shadcn-extended] FacetedFilter: minSelection (${min}) exceeds 1 in single mode; clamping to 1.`,
+        `[systheme] FacetedFilter: minSelection (${min}) exceeds 1 in single mode; clamping to 1.`,
       )
       min = 1
     }
@@ -229,13 +229,13 @@ export function normalizeFacetSelectionBounds(
   if (maxSelectionProp !== undefined) {
     if (!Number.isFinite(maxSelectionProp) || maxSelectionProp < 0) {
       warnings.push(
-        `[shadcn-extended] FacetedFilter: Invalid maxSelection (${String(maxSelectionProp)}); clamping to 0.`,
+        `[systheme] FacetedFilter: Invalid maxSelection (${String(maxSelectionProp)}); clamping to 0.`,
       )
       max = 0
     } else if (!Number.isInteger(maxSelectionProp)) {
       max = Math.floor(maxSelectionProp)
       warnings.push(
-        `[shadcn-extended] FacetedFilter: Non-integer maxSelection (${String(maxSelectionProp)}); flooring to ${max}.`,
+        `[systheme] FacetedFilter: Non-integer maxSelection (${String(maxSelectionProp)}); flooring to ${max}.`,
       )
     } else {
       max = maxSelectionProp
@@ -244,7 +244,7 @@ export function normalizeFacetSelectionBounds(
 
   if (max !== undefined && min > max) {
     warnings.push(
-      `[shadcn-extended] FacetedFilter: minSelection (${min}) exceeds maxSelection (${max}); clamping effective minimum to ${max}.`,
+      `[systheme] FacetedFilter: minSelection (${min}) exceeds maxSelection (${max}); clamping effective minimum to ${max}.`,
     )
     min = max
   }

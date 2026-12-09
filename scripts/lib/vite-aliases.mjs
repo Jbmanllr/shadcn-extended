@@ -89,7 +89,7 @@ export function registryAliasPlugin(options = {}) {
   })
 
   return {
-    name: "shadcn-extended-registry-alias",
+    name: "systheme-registry-alias",
     enforce: "pre",
     resolveId(source) {
       for (const mapping of roots) {

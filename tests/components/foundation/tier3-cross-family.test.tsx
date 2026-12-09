@@ -10,26 +10,26 @@ import {
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
 import {
-  ResponsiveActionBar,
-  ResponsiveActionBarAction,
-  ResponsiveActionBarContent,
-  ResponsiveActionBarCount,
-  ResponsiveActionBarGroup,
-  ResponsiveActionBarSelection,
-  ResponsiveActionBarSeparator,
-  ResponsiveActionBarTitle,
-} from "@/components/ui/responsive-action-bar"
+  SysthemeActionBar,
+  SysthemeActionBarAction,
+  SysthemeActionBarContent,
+  SysthemeActionBarCount,
+  SysthemeActionBarGroup,
+  SysthemeActionBarSelection,
+  SysthemeActionBarSeparator,
+  SysthemeActionBarTitle,
+} from "@/components/ui/systheme-action-bar"
 import {
-  ResponsiveAlertDialog,
-  ResponsiveAlertDialogAction,
-  ResponsiveAlertDialogCancel,
-  ResponsiveAlertDialogContent,
-  ResponsiveAlertDialogDescription,
-  ResponsiveAlertDialogFooter,
-  ResponsiveAlertDialogHeader,
-  ResponsiveAlertDialogTitle,
-  ResponsiveAlertDialogTrigger,
-} from "@/components/ui/responsive-alert-dialog"
+  SysthemeAlertDialog,
+  SysthemeAlertDialogAction,
+  SysthemeAlertDialogCancel,
+  SysthemeAlertDialogContent,
+  SysthemeAlertDialogDescription,
+  SysthemeAlertDialogFooter,
+  SysthemeAlertDialogHeader,
+  SysthemeAlertDialogTitle,
+  SysthemeAlertDialogTrigger,
+} from "@/components/ui/systheme-alert-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
@@ -60,7 +60,7 @@ function CrossFamilyCompositionFixture({
           <h1 className="text-lg font-semibold">Cross-family composition</h1>
           <p data-testid="cross-family-status">{status}</p>
 
-          <ResponsiveAlertDialog
+          <SysthemeAlertDialog
             open={alertOpen}
             onOpenChange={setAlertOpen}
             responsive={{
@@ -68,29 +68,27 @@ function CrossFamilyCompositionFixture({
               md: "alert-dialog",
             }}
           >
-            <ResponsiveActionBar open={true}>
-              <ResponsiveActionBarContent position="sticky" anchor="bottom">
-                <ResponsiveActionBarTitle>
+            <SysthemeActionBar open={true}>
+              <SysthemeActionBarContent position="sticky" anchor="bottom">
+                <SysthemeActionBarTitle>
                   Bulk Selection Actions
-                </ResponsiveActionBarTitle>
-                <ResponsiveActionBarSelection>
-                  <ResponsiveActionBarCount>
-                    2 selected
-                  </ResponsiveActionBarCount>
-                </ResponsiveActionBarSelection>
-                <ResponsiveActionBarSeparator />
-                <ResponsiveActionBarGroup>
-                  <ResponsiveActionBarAction
+                </SysthemeActionBarTitle>
+                <SysthemeActionBarSelection>
+                  <SysthemeActionBarCount>2 selected</SysthemeActionBarCount>
+                </SysthemeActionBarSelection>
+                <SysthemeActionBarSeparator />
+                <SysthemeActionBarGroup>
+                  <SysthemeActionBarAction
                     onClick={() => setStatus("Archived 2 items")}
                   >
                     Archive
-                  </ResponsiveActionBarAction>
+                  </SysthemeActionBarAction>
 
-                  {/* Inverted HybridTooltipTrigger wrapping a disabled ResponsiveActionBarAction (focusableWhenDisabled) */}
+                  {/* Inverted HybridTooltipTrigger wrapping a disabled SysthemeActionBarAction (focusableWhenDisabled) */}
                   <HybridActionTooltip>
                     <HybridTooltipTrigger
                       render={
-                        <ResponsiveActionBarAction
+                        <SysthemeActionBarAction
                           disabled
                           onClick={onDisabledClick}
                         />
@@ -103,37 +101,35 @@ function CrossFamilyCompositionFixture({
                     </HybridTooltipContent>
                   </HybridActionTooltip>
 
-                  {/* ResponsiveActionBarAction composing ResponsiveAlertDialogTrigger via render */}
-                  <ResponsiveActionBarAction
+                  {/* SysthemeActionBarAction composing SysthemeAlertDialogTrigger via render */}
+                  <SysthemeActionBarAction
                     variant="outline"
-                    render={<ResponsiveAlertDialogTrigger />}
+                    render={<SysthemeAlertDialogTrigger />}
                   >
                     Delete selected
-                  </ResponsiveActionBarAction>
+                  </SysthemeActionBarAction>
 
-                  <ResponsiveActionBarAction
+                  <SysthemeActionBarAction
                     onClick={() => setStatus("Exported 2 items")}
                   >
                     Export
-                  </ResponsiveActionBarAction>
-                </ResponsiveActionBarGroup>
-              </ResponsiveActionBarContent>
-            </ResponsiveActionBar>
+                  </SysthemeActionBarAction>
+                </SysthemeActionBarGroup>
+              </SysthemeActionBarContent>
+            </SysthemeActionBar>
 
-            <ResponsiveAlertDialogContent>
-              <ResponsiveAlertDialogHeader>
-                <ResponsiveAlertDialogTitle>
+            <SysthemeAlertDialogContent>
+              <SysthemeAlertDialogHeader>
+                <SysthemeAlertDialogTitle>
                   Delete selected items?
-                </ResponsiveAlertDialogTitle>
-                <ResponsiveAlertDialogDescription>
+                </SysthemeAlertDialogTitle>
+                <SysthemeAlertDialogDescription>
                   This action permanently deletes the 2 selected items.
-                </ResponsiveAlertDialogDescription>
-              </ResponsiveAlertDialogHeader>
-              <ResponsiveAlertDialogFooter>
-                <ResponsiveAlertDialogCancel>
-                  Cancel
-                </ResponsiveAlertDialogCancel>
-                <ResponsiveAlertDialogAction
+                </SysthemeAlertDialogDescription>
+              </SysthemeAlertDialogHeader>
+              <SysthemeAlertDialogFooter>
+                <SysthemeAlertDialogCancel>Cancel</SysthemeAlertDialogCancel>
+                <SysthemeAlertDialogAction
                   onClick={() => {
                     onDeleted?.()
                     setStatus("Deleted 2 items")
@@ -141,10 +137,10 @@ function CrossFamilyCompositionFixture({
                   }}
                 >
                   Confirm delete
-                </ResponsiveAlertDialogAction>
-              </ResponsiveAlertDialogFooter>
-            </ResponsiveAlertDialogContent>
-          </ResponsiveAlertDialog>
+                </SysthemeAlertDialogAction>
+              </SysthemeAlertDialogFooter>
+            </SysthemeAlertDialogContent>
+          </SysthemeAlertDialog>
         </main>
       </HybridTooltipProvider>
     </ResponsiveProvider>
@@ -152,7 +148,7 @@ function CrossFamilyCompositionFixture({
 }
 
 describe("Tier 3 cross-family composition", () => {
-  it("preserves toolbar roving focus and opens fine Tooltip on inverted HybridTooltipTrigger wrapping a disabled ResponsiveActionBarAction", async () => {
+  it("preserves toolbar roving focus and opens fine Tooltip on inverted HybridTooltipTrigger wrapping a disabled SysthemeActionBarAction", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -220,7 +216,7 @@ describe("Tier 3 cross-family composition", () => {
     }
   })
 
-  it("keeps disabled ResponsiveActionBarAction inert and roving focus intact under coarse Input Capability", async () => {
+  it("keeps disabled SysthemeActionBarAction inert and roving focus intact under coarse Input Capability", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -273,7 +269,7 @@ describe("Tier 3 cross-family composition", () => {
     }
   })
 
-  it("composes ResponsiveActionBarAction with ResponsiveAlertDialogTrigger across desktop AlertDialog and mobile Drawer with focus restoration and zero axe violations", async () => {
+  it("composes SysthemeActionBarAction with SysthemeAlertDialogTrigger across desktop AlertDialog and mobile Drawer with focus restoration and zero axe violations", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

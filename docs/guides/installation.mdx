@@ -1,9 +1,9 @@
 ---
 title: Installation
-description: Install shadcn-extended via hosted registry URLs, the optional @shadcn-extended namespace, GitHub fallback, or @shadcn-extended/time.
+description: Install shadcn-systheme via hosted registry URLs, the optional @systheme namespace, GitHub fallback, or @systheme/time.
 ---
 
-`shadcn-extended` requires a `shadcn/ui` project configured with a Base UI style (`base-nova`, `base-vega`, `base-maia`, `base-lyra`, or `base-mira`) targeting `@base-ui/react`. There are zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
+`shadcn-systheme` requires a `shadcn/ui` project configured with a Base UI style (`base-nova`, `base-vega`, `base-maia`, `base-lyra`, or `base-mira`) targeting `@base-ui/react`. There are zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
 ## Prerequisites
 
@@ -31,21 +31,21 @@ body {
 
 ## Option 1: Hosted Registry URL (Zero Config)
 
-Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `responsive-dialog`:
+Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `systheme-dialog`:
 
-<InstallTabs name="responsive-dialog" />
+<InstallTabs name="systheme-dialog" />
 
 All `registryDependencies`—including stock `shadcn/ui` host primitives (`dialog`, `drawer`, `sheet`, `button`) and internal foundations—resolve automatically during `shadcn add`.
 
-## Option 2: `@shadcn-extended` Namespace (Optional)
+## Option 2: `@systheme` Namespace (Optional)
 
-To shorten CLI commands to `shadcn@latest add @shadcn-extended/<item>`, register the namespace in your project's `components.json` (replace the origin with your deployed registry URL or preview host):
+To shorten CLI commands to `shadcn@latest add @systheme/<item>`, register the namespace in your project's `components.json` (replace the origin with your deployed registry URL or preview host):
 
 ```json
 {
   "$schema": "https://ui.shadcn.com/schema.json",
   "registries": {
-    "@shadcn-extended": "https://shadcn-extended.dev/r/{name}.json"
+    "@systheme": "https://systheme.dev/r/{name}.json"
   }
 }
 ```
@@ -53,24 +53,24 @@ To shorten CLI commands to `shadcn@latest add @shadcn-extended/<item>`, register
 Once configured, install items with short namespace syntax:
 
 ```bash
-pnpm dlx shadcn@latest add @shadcn-extended/responsive-dialog
+pnpm dlx shadcn@latest add @systheme/systheme-dialog
 ```
 
 ## Option 3: GitHub Repository Fallback
 
-When working offline from the hosted site or targeting the upstream repository directly, `shadcn` can fetch checked-in manifests straight from GitHub (`Jbmanllr/shadcn-extended/<item>`):
+When working offline from the hosted site or targeting the [Systheme GitHub repository](https://github.com/Jbmanllr/systheme/blob/main/README.md#quickstart) directly, `shadcn` can fetch checked-in manifests straight from [GitHub `registry.json`](https://github.com/Jbmanllr/systheme/blob/main/registry.json) using `<owner>/<repo>/<item>` syntax (replace `<owner>/<repo>` with the repository path):
 
 ```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
+pnpm dlx shadcn@latest add <owner>/<repo>/systheme-dialog
 ```
 
-## Standalone `@shadcn-extended/time` Package
+## Standalone `@systheme/time` Package
 
-Date, time, time-range, and date-time pickers depend on `@shadcn-extended/time` automatically when installed via `shadcn add`. To adopt the pure TypeScript **Wall Time**, **Time Range**, **Hour Cycle**, or **DST Disambiguation** engines directly in any TypeScript or React Server Component project:
+Date, time, time-range, and date-time pickers depend on `@systheme/time` automatically when installed via `shadcn add`. To adopt the pure TypeScript **Wall Time**, **Time Range**, **Hour Cycle**, or **DST Disambiguation** engines directly in any TypeScript or React Server Component project:
 
-<InstallTabs package="@shadcn-extended/time" />
+<InstallTabs package="@systheme/time" />
 
-> **Important:** `@shadcn-extended/time` intentionally provides **no root barrel export**. Always import from an explicit subpath (`@shadcn-extended/time/grid`, `@shadcn-extended/time/range`, `@shadcn-extended/time/format`, or `@shadcn-extended/time/dst`). See the full [5-page `@shadcn-extended/time` reference](/docs/packages/time).
+> **Important:** `@systheme/time` intentionally provides **no root barrel export**. Always import from an explicit subpath (`@systheme/time/grid`, `@systheme/time/range`, `@systheme/time/format`, or `@systheme/time/dst`). See the full [5-page `@systheme/time` reference](/docs/packages/time).
 
 ## Next Steps
 

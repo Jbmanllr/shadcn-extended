@@ -40,7 +40,7 @@ import {
   TimeRangePickerRootBase,
   type UseTimeRangePickerResult,
 } from "@/components/ui/time-range-picker-base"
-import { enumerateGridTimes } from "@shadcn-extended/time/grid"
+import { enumerateGridTimes } from "@systheme/time/grid"
 import {
   DEFAULT_TIME_RANGE_PICKER_LABELS,
   computeAppliedDurationRange,
@@ -56,7 +56,7 @@ import {
   resolveExternalRangeEnterAction,
   resolveTimeRangeSlotDisplayMeta,
   resolveTwoClickSlotTransition,
-} from "@shadcn-extended/time/range"
+} from "@systheme/time/range"
 
 describe("TimeRangePicker Node SSR & contract", () => {
   it("renders Trigger, Value, Duration, dual 24h hidden proxies, and locale formatting in SSR", () => {

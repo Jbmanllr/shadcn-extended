@@ -3,7 +3,7 @@ title: Base UI Styling & 5-Style Presets
 description: Stock-first host primitive wrapping, automatic Nova-to-Mira preset inheritance, non-modal CSS rules, and safe-area tokens.
 ---
 
-`shadcn-extended` targets `@base-ui/react` exclusively and follows a strict **stock-first, zero-restyle** contract: components wrap your unmodified `shadcn/ui` host primitives (`@/components/ui/*`) so every button, dialog, drawer, sheet, input, popover, and select automatically inherits your project's theme tokens and `shadcn/create` style preset.
+`shadcn-systheme` targets `@base-ui/react` exclusively and follows a strict **stock-first, zero-restyle** contract: components wrap your unmodified `shadcn/ui` host primitives (`@/components/ui/*`) so every button, dialog, drawer, sheet, input, popover, and select automatically inherits your project's theme tokens and `shadcn/create` style preset.
 
 ## 5 Official Base UI Style Presets
 
@@ -17,7 +17,7 @@ Use the **Style** switcher in the top navigation bar on this site to inspect any
 | **Lyra** (`base-lyra`) | `JetBrains Mono Variable` | `0rem`     | Sharp & monospace         |
 | **Mira** (`base-mira`) | `Inter Variable`          | `0.625rem` | Dense & compact           |
 
-Because `shadcn-extended` does not fork stock `@/components/ui/dialog`, `@/components/ui/sheet`, `@/components/ui/drawer`, or `@/components/ui/button` class strings, switching presets or customizing your local host primitives applies uniformly across **Native Surfaces**, **Drawers**, and **Sheets**.
+Because `shadcn-systheme` does not fork stock `@/components/ui/dialog`, `@/components/ui/sheet`, `@/components/ui/drawer`, or `@/components/ui/button` class strings, switching presets or customizing your local host primitives applies uniformly across **Native Surfaces**, **Drawers**, and **Sheets**.
 
 ## Non-Modal Overlays Without Host Forks
 
@@ -40,6 +40,4 @@ Using the general sibling combinator `~` (instead of adjacent `+`) handles Base 
 - **Logical RTL properties:** Positioning and close-button offsets use logical CSS properties (`start`, `end`, `ps-*`, `pe-*`, `ms-*`, `me-*`) so switching `dir="rtl"` mirrors **Sheets**, **Drawers**, **Action Sheets**, and `Navbar` edges cleanly.
 - **Coarse touch targets & reduced motion:** On `@media (any-pointer: coarse)`, close buttons expand hit areas to `44×44 px` (`2.75rem`) via `::after` pseudo-elements without altering desktop layout sizing, and `@media (prefers-reduced-motion: reduce)` removes transition durations on dialog backdrops.
 
-<RelatedComponents
-  names={["responsive-sheet", "responsive-popover", "navbar"]}
-/>
+<RelatedComponents names={["systheme-sheet", "systheme-popover", "navbar"]} />

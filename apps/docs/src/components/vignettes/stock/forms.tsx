@@ -101,7 +101,7 @@ const STOCK_FORMS_VIGNETTES: Readonly<
   input: () => (
     <div className="flex w-[84%] flex-col gap-2">
       <div className="flex h-7 items-center rounded-md border border-ring bg-background px-2.5 text-[9.5px] text-foreground ring-2 ring-ring/30">
-        <span>jb@shadcn-extended.dev</span>
+        <span>jb@systheme.dev</span>
         <span className="ml-0.5 inline-block h-3 w-px bg-foreground" />
       </div>
       <div className="flex h-7 items-center rounded-md border border-input bg-background px-2.5 text-[9.5px] text-muted-foreground">

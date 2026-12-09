@@ -36,14 +36,14 @@ export { validateOverflowXAutoClearance } from "./css-invariants-overflow-x.mjs"
 
 const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set([
   "NavbarContent",
-  "ResponsiveSelectItemContent",
+  "SysthemeSelectItemContent",
 ])
 
 const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:(?:Responsive|ActionSheet|HybridTooltip|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell)\w*(?:Content|Shell)|PickerShell)$/
+  /^(?:(?:Systheme|Responsive|ActionSheet|HybridTooltip|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell)\w*(?:Content|Shell)|PickerShell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -85,7 +85,7 @@ const PICKER_ZONE_TAG_NAMES = new Set([
   "PickerFooter",
 ])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
-  /^(?:(?:Responsive(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
+  /^(?:(?:Systheme(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
@@ -1101,7 +1101,7 @@ export function validateNonModalHasCssSync(
   {
     manifestPath = "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
     overlayPath = "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-    dialogPath = "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+    dialogPath = "registry/shadcn/ui/overlays/systheme-dialog.tsx",
     indexCssPath = "src/index.css",
     parsedOverlaySource,
     parsedDialogSource,

@@ -109,7 +109,7 @@ export function devLlmsMiddleware(
     })
 
   return {
-    name: "shadcn-extended-dev-llms",
+    name: "systheme-dev-llms",
     configureServer(server) {
       devServer = server
       server.middlewares.use((req, res, next) => {

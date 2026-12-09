@@ -1,16 +1,16 @@
 ---
 title: Time Picker
-description: Standalone non-responsive Wall Time picker with Columns, Slots, List, and Input Time Views, inline Panel, and HTML form integration.
+description: Standalone static Wall Time picker with Columns, Slots, List, and Input Time Views, inline Panel, and HTML form integration.
 component: time-picker
 playground: /playgrounds/time-pickers
 related:
-  - responsive-time-picker
+  - systheme-time-picker
   - time-range-picker
   - date-time-picker
-  - responsive-popover
+  - systheme-popover
 ---
 
-Standalone non-responsive **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) built over unmodified host `shadcn/ui` `Popover`, `Button`, and `InputGroup` primitives with inline `TimePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), `Presets`, `Now`, **Selection Commit**, native HTML `<form>` submission and reset, and `useTimePicker()`, powered by [`@shadcn-extended/time`](/docs/packages/time) (see also [`@shadcn-extended/time/dst`](/docs/packages/time/dst) when combining **Wall Time** with calendar dates).
+Standalone static **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) built over unmodified host `shadcn/ui` `Popover`, `Button`, and `InputGroup` primitives with inline `TimePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), `Presets`, `Now`, **Selection Commit**, native HTML `<form>` submission and reset, and `useTimePicker()`, powered by [`@systheme/time`](/docs/packages/time) (see also [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** with calendar dates).
 
 <ComponentPreview name="time-picker-demo" />
 
@@ -26,23 +26,21 @@ Standalone non-responsive **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) b
 
 ### Avoid when
 
-- **The picker must adapt into a Drawer or Sheet by Breakpoint**: use [ResponsiveTimePicker](/docs/components/responsive-time-picker) for 3-**Surface** mobile ergonomics and swipe protection.
-- **You need a start-to-end time interval**: use [TimeRangePicker](/docs/components/time-range-picker) or [ResponsiveTimeRangePicker](/docs/components/responsive-time-range-picker).
-- **You need a combined calendar date and Wall Time**: use [DateTimePicker](/docs/components/date-time-picker) or [ResponsiveDateTimePicker](/docs/components/responsive-date-time-picker).
+- **The picker must adapt into a Drawer or Sheet by Breakpoint**: use [SysthemeTimePicker](/docs/components/systheme-time-picker) for 3-**Surface** mobile ergonomics and swipe protection.
+- **You need a start-to-end time interval**: use [TimeRangePicker](/docs/components/time-range-picker) or [SysthemeTimeRangePicker](/docs/components/systheme-time-range-picker).
+- **You need a combined calendar date and Wall Time**: use [DateTimePicker](/docs/components/date-time-picker) or [SysthemeDateTimePicker](/docs/components/systheme-date-time-picker).
 
 ## Installation
 
 <InstallTabs name="time-picker" />
 
-- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@shadcn-extended/time@^0.1.0` ([package docs](/docs/packages/time)).
-- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `ResponsivePopover`), `Tabs`, `Calendar`, `date-fns`, or `react-day-picker`.
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
+- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `SysthemePopover`), `Tabs`, `Calendar`, `date-fns`, or `react-day-picker`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
 
 Runnable demo:
 
-```bash
-pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/time-picker-demo
-```
+<InstallTabs name="time-picker-demo" />
 
 ## Usage
 
@@ -65,7 +63,7 @@ import {
   TimePickerTrigger,
   TimePickerValue,
 } from "@/components/ui/time-picker"
-import type { TimeValue } from "@shadcn-extended/time/format"
+import type { TimeValue } from "@systheme/time/format"
 
 export function Example() {
   const [time, setTime] = useState<TimeValue>("09:30")
@@ -144,7 +142,7 @@ import {
   TimePickerSlots,
   TimePickerTitle,
 } from "@/components/ui/time-picker"
-import type { TimeValue } from "@shadcn-extended/time/format"
+import type { TimeValue } from "@systheme/time/format"
 
 export function InlineSlotsExample() {
   const [time, setTime] = useState<TimeValue>("10:00")
@@ -238,7 +236,7 @@ export function FormExample() {
 
 ### Wall Time, Time Views, Selection Commit & Form Behavior
 
-- **Canonical 24-hour Wall Time**: Values are strictly `"HH:mm"` (for `"hour"` and `"minute"` **Time Granularity**) or `"HH:mm:ss"` (for `"second"`), or `null` when empty, independent of displayed **Hour Cycle** (`12` or `24`) and structural `locale` formatting. For calendar-date + **Wall Time** resolution across daylight-saving transitions, see [`@shadcn-extended/time/dst`](/docs/packages/time/dst).
+- **Canonical 24-hour Wall Time**: Values are strictly `"HH:mm"` (for `"hour"` and `"minute"` **Time Granularity**) or `"HH:mm:ss"` (for `"second"`), or `null` when empty, independent of displayed **Hour Cycle** (`12` or `24`) and structural `locale` formatting. For calendar-date + **Wall Time** resolution across daylight-saving transitions, see [`@systheme/time/dst`](/docs/packages/time/dst).
 - **Columns Time View**: Renders `<div role="group" dir="ltr" data-base-ui-swipe-ignore="y">` ordered by locale `periodPosition`, free scroll by default with permanent `snap-center` and opt-in `--time-picker-scroll-snap` (automatically disabled under `prefers-reduced-motion: reduce`), zero-re-render overflow fades (`data-overflow-start`/`data-overflow-end`), roving `tabindex` per column (`loop: false` clamping at `00`/`23`), `ArrowUp`/`ArrowDown` with `ColumnGoal`, `ArrowLeft`/`ArrowRight`, `Home`/`End`, `PageUp`/`PageDown` (±5), 2-digit numeric and AM/PM typeahead, `Space`, `Enter`, `Alt+ArrowUp`, and `Escape`.
 - **Slots Time View (`TimePickerSlots` / `TimePickerSlot`)**: Renders `<div role="group">` with `<button type="button" aria-pressed>` built on Base UI `Button` with full `render`/`nativeButton` parity (`min-h-9` fine / `min-h-11` coarse or adapted), overridable CSS grid (`grid grid-cols-1 gap-1.5`, zero JS `columns` prop), 2D spatial arrow roving (`Arrow*`, `Home`, `End`, manual `Enter`/`Space`), unified `children(slot: TimeSlotDescriptor)` (`{ value, parts, label, disabled, selected, isNextDay }`) and explicit `<TimePickerSlot value>` (auto-disabled when invalid), `disabledBehavior?: "disable" | "focusable" | "hide"` (`"disable"` default; `"focusable"` sets `aria-disabled="true"`), out-of-grid committed values rendered without active highlight while entering roving at `nearestEnabledTime` and never blocking `Apply`, and `{ close: closeOnSelect }`.
 - **List Time View (`TimePickerList`)**: Renders `<div role="listbox">` with `<div role="option" aria-selected>` and `<CheckIcon aria-hidden="true">` (no `*ListItem`, unified `children(slot)`), `disabledBehavior?: "disable" | "hide"`, single-line rows (`whitespace-nowrap` with secondary `truncate`), cascade-safe row height (`--_tp-row-h: 2.25rem` fine / `2.75rem` coarse / `3rem` adapted, overridable via `--time-picker-list-row-height`), zero-re-render overflow fades (`syncScrollOverflowAttributes`), roving `tabindex`, `offsetTop` scrolling, `PageUp`/`PageDown` (±10), 500 ms `Intl.Collator` typeahead preserving mid-`Space`, portal/editable keyboard guards, and `{ close: closeOnSelect }`.

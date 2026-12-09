@@ -35,16 +35,16 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
       {
         id: "p1",
         type: "page" as const,
-        url: "/docs/components/responsive-dialog",
-        content: "Responsive Dialog",
+        url: "/docs/components/systheme-dialog",
+        content: "Systheme Dialog",
         breadcrumbs: ["Components", "Overlays"],
       },
       {
         id: "h1",
         type: "heading" as const,
-        url: "/docs/components/responsive-dialog#resolution-cascade",
+        url: "/docs/components/systheme-dialog#resolution-cascade",
         content: "Resolution Cascade",
-        breadcrumbs: ["Responsive Dialog"],
+        breadcrumbs: ["Systheme Dialog"],
       },
       {
         id: "t1",
@@ -55,14 +55,14 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
           {
             id: "r1",
             type: "text" as const,
-            url: "/docs/components/responsive-dialog#props",
+            url: "/docs/components/systheme-dialog#props",
             content: "responsive: ResponsiveOverlayInput",
-            breadcrumbs: ["Responsive Dialog", "Props"],
+            breadcrumbs: ["Systheme Dialog", "Props"],
           },
           {
             id: "r2",
             type: "text" as const,
-            url: "/docs/components/responsive-dialog#props",
+            url: "/docs/components/systheme-dialog#props",
             content: "duplicate url row should be skipped",
           },
         ],
@@ -74,23 +74,23 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
       {
         id: "p1",
         kind: "page",
-        url: "/docs/components/responsive-dialog",
-        title: "Responsive Dialog",
+        url: "/docs/components/systheme-dialog",
+        title: "Systheme Dialog",
         breadcrumbs: ["Components", "Overlays"],
       },
       {
         id: "h1",
         kind: "heading",
-        url: "/docs/components/responsive-dialog#resolution-cascade",
+        url: "/docs/components/systheme-dialog#resolution-cascade",
         title: "Resolution Cascade",
-        breadcrumbs: ["Responsive Dialog"],
+        breadcrumbs: ["Systheme Dialog"],
       },
       {
         id: "r1",
         kind: "text",
-        url: "/docs/components/responsive-dialog#props",
+        url: "/docs/components/systheme-dialog#props",
         title: "responsive: ResponsiveOverlayInput",
-        breadcrumbs: ["Responsive Dialog", "Props"],
+        breadcrumbs: ["Systheme Dialog", "Props"],
       },
     ])
   })
@@ -102,9 +102,9 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
       "/docs/components/hybrid-tooltip",
     )
 
-    const dialogMatches = filterCatalogQuickMatches("responsive-dialog")
+    const dialogMatches = filterCatalogQuickMatches("systheme-dialog")
     expect(
-      dialogMatches.some((entry) => entry.name === "responsive-dialog"),
+      dialogMatches.some((entry) => entry.name === "systheme-dialog"),
     ).toBe(true)
 
     const codeBlockMatches = filterCatalogQuickMatches("code-block")
@@ -164,37 +164,22 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     expect(filterFamilyQuickMatches("")).toEqual([])
   })
 
-  it("matches space-separated multi-token queries across intervening words and fields in quick-match site search", () => {
-    const dialogTemplate = UNIFIED_COMPONENT_MAP.get("responsive-dialog")!
+  it("matches space-separated multi-token queries across intervening words and fields in live quick-match site search", () => {
+    const systhemeDialog = UNIFIED_COMPONENT_MAP.get("systheme-dialog")!
     const stockDialog = UNIFIED_COMPONENT_MAP.get("dialog")!
-    if (dialogTemplate.source !== "extended") {
-      throw new Error(
-        "Expected responsive-dialog to be an extended catalog item",
-      )
+    if (systhemeDialog.source !== "extended") {
+      throw new Error("Expected systheme-dialog to be an extended catalog item")
     }
 
-    const rebrandedDialog: UnifiedCatalogItem = {
-      ...dialogTemplate,
-      name: "systheme-dialog",
-      title: "Systheme Dialog",
-      description:
-        "Responsive adaptive dialog that renders a Dialog on desktop and a Drawer on mobile.",
-      docsHref: "/docs/components/systheme-dialog",
-      familyHref: "/families/overlays#systheme-dialog",
-      entry: {
-        ...dialogTemplate.entry,
-        name: "systheme-dialog",
-        title: "Systheme Dialog",
-        description:
-          "Responsive adaptive dialog that renders a Dialog on desktop and a Drawer on mobile.",
-      },
-    }
-    const items: readonly UnifiedCatalogItem[] = [rebrandedDialog, stockDialog]
+    const items: readonly UnifiedCatalogItem[] = [systhemeDialog, stockDialog]
 
-    // Space-separated tokens match descriptions with intervening words ("Responsive adaptive dialog").
+    // Space-separated tokens match live descriptions with intervening words ("Responsive adaptive dialog").
     expect(
       filterCatalogQuickMatches("responsive dialog", items).map((i) => i.name),
     ).toEqual(["systheme-dialog"])
+    expect(
+      filterCatalogQuickMatches("responsive dialog").map((i) => i.name),
+    ).toContain("systheme-dialog")
     expect(
       filterCatalogQuickMatches("  adaptive   dialog  ", items).map(
         (i) => i.name,
@@ -271,7 +256,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
-    expect(html).toContain("https://github.com/Jbmanllr/shadcn-extended")
+    expect(html).toContain("https://github.com/Jbmanllr/systheme")
 
     const headerMatches = html.match(/<header\b/g) ?? []
     const mainMatches = html.match(/<main\b/g) ?? []
@@ -297,7 +282,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
     expect(html.match(/data-component-card="/g) ?? []).toHaveLength(93)
-    expect(html).toContain('data-component-card="responsive-dialog"')
+    expect(html).toContain('data-component-card="systheme-dialog"')
     expect(html).toContain('data-component-card="code-block"')
     expect(html).toContain('href="/families"')
     expect(html).toContain("Extended")
@@ -318,14 +303,14 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
 describe("landing-hero preview registration & flagship Landing (/) showcase", () => {
   it("registers and prerenders /preview/landing-hero", () => {
     expect(hasPreviewDemo("landing-hero")).toBe(true)
-    expect(hasPreviewDemo("responsive-dialog-demo")).toBe(true)
+    expect(hasPreviewDemo("systheme-dialog-demo")).toBe(true)
     expect(hasPreviewDemo("does-not-exist")).toBe(false)
     expect(reactRouterConfig.prerender).toContain("/preview/landing-hero")
   })
 
-  it("renders LandingHeroDemo with 3-way ResponsiveDialog, HybridTooltip Input Capability, telemetry, and 5 styles", () => {
+  it("renders LandingHeroDemo with 3-way SysthemeDialog, HybridTooltip Input Capability, telemetry, and 5 styles", () => {
     const html = renderToStaticMarkup(createElement(LandingHeroDemo))
-    expect(html).toContain("ResponsiveDialog")
+    expect(html).toContain("SysthemeDialog")
     expect(html).toContain("HybridTooltip")
     expect(html).toContain("Fine Pointer")
     expect(html).toContain("Coarse Touch")

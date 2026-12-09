@@ -4,7 +4,7 @@
   "title": "Responsive Picker Frame",
   "description": "Shared 3-zone vertical flex picker frame (ResponsivePickerFrame, ResponsivePickerHeader, ResponsivePickerScrollBody, ResponsivePickerFooter), touch-safe initialFocus helper (createTouchSafeInitialFocus), CSS-gated bottom Drawer safe-area / --drawer-keyboard-inset clearance, and max-h-dvh Sheet hygiene with zero button or selection-commit dependency.",
   "dependencies": ["cn"],
-  "registryDependencies": ["Jbmanllr/shadcn-extended/responsive-engine"],
+  "registryDependencies": ["Jbmanllr/systheme/responsive-engine"],
   "files": [
     {
       "path": "registry/core/lib/responsive-picker-focus.ts",

@@ -30,7 +30,7 @@ import {
   type TimePeriodPosition,
   type TimePickerLabels,
   type TimeValue,
-} from "@shadcn-extended/time/format"
+} from "@systheme/time/format"
 import {
   createTimeGrid,
   getWindowLengthSeconds,
@@ -38,7 +38,7 @@ import {
   isTimeEnabled,
   offsetInWindow,
   resolveTypedTime,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/grid"
 import {
   areTimeRangesEqual,
   computeTimeRangeDurationSeconds,
@@ -53,7 +53,7 @@ import {
   type CompleteTimeRange,
   type TimeRangePickerLabels,
   type TimeRangeValue,
-} from "@shadcn-extended/time/range"
+} from "@systheme/time/range"
 
 describe("TimeGrid canonical types, strict parsing, and formatting", () => {
   it("strictly parses valid 24-hour HH:mm[:ss[.sss]] wall-time strings", () => {

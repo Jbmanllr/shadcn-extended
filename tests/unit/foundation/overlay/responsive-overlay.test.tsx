@@ -1,16 +1,16 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
-import type { ResponsiveInspectorContentProps } from "@/components/ui/responsive-inspector"
-import type { ResponsiveAlertDialogContentProps } from "@/components/ui/responsive-alert-dialog"
-import type { ResponsiveCommandDialogContentProps } from "@/components/ui/responsive-command-dialog"
-import type { ResponsiveDialogContentProps } from "@/components/ui/responsive-dialog"
-import type { ResponsiveFacetedFilterContentProps } from "@/components/ui/responsive-faceted-filter"
-import type { ResponsiveFiltersContentProps } from "@/components/ui/responsive-filters"
-import type { ResponsiveHoverCardContentProps } from "@/components/ui/responsive-hover-card"
+import type { SysthemeInspectorContentProps } from "@/components/ui/systheme-inspector"
+import type { SysthemeAlertDialogContentProps } from "@/components/ui/systheme-alert-dialog"
+import type { SysthemeCommandDialogContentProps } from "@/components/ui/systheme-command-dialog"
+import type { SysthemeDialogContentProps } from "@/components/ui/systheme-dialog"
+import type { SysthemeFacetedFilterContentProps } from "@/components/ui/systheme-faceted-filter"
+import type { SysthemeFiltersContentProps } from "@/components/ui/systheme-filters"
+import type { SysthemeHoverCardContentProps } from "@/components/ui/systheme-hover-card"
 import type { ResponsivePickerShellContentProps } from "@/components/ui/responsive-picker-shell"
-import type { ResponsivePopoverContentProps } from "@/components/ui/responsive-popover"
-import type { ResponsiveSheetContentProps } from "@/components/ui/responsive-sheet"
+import type { SysthemePopoverContentProps } from "@/components/ui/systheme-popover"
+import type { SysthemeSheetContentProps } from "@/components/ui/systheme-sheet"
 import {
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
@@ -457,7 +457,7 @@ describe("resolveOverlayTriggerSurface", () => {
     const handle = createResponsiveOverlayHandle<string>()
     handle.setActiveSurface("drawer", "bottom")
 
-    // Detached trigger inside a nested ResponsiveSheet must read its OWN handle, never the parent Sheet.
+    // Detached trigger inside a nested SysthemeSheet must read its OWN handle, never the parent Sheet.
     expect(
       resolveOverlayTriggerSurface({
         isDetached: true,
@@ -721,28 +721,24 @@ describe("resolveOverlayShowCloseButton and harmonized overlay chrome contracts"
   })
 
   it("narrows showCloseButton map keys per overlay and enforces closeIcon/innerClassName contracts", () => {
-    expectTypeOf<
-      ResponsiveDialogContentProps["showCloseButton"]
-    >().toEqualTypeOf<
+    expectTypeOf<SysthemeDialogContentProps["showCloseButton"]>().toEqualTypeOf<
       ResponsiveShowCloseButton<"dialog" | "drawer" | "sheet"> | undefined
     >()
     expectTypeOf<
-      ResponsiveCommandDialogContentProps["showCloseButton"]
+      SysthemeCommandDialogContentProps["showCloseButton"]
     >().toEqualTypeOf<
       ResponsiveShowCloseButton<"dialog" | "drawer" | "sheet"> | undefined
     >()
-    expectTypeOf<
-      ResponsiveSheetContentProps["showCloseButton"]
-    >().toEqualTypeOf<
+    expectTypeOf<SysthemeSheetContentProps["showCloseButton"]>().toEqualTypeOf<
       ResponsiveShowCloseButton<"sheet" | "drawer"> | undefined
     >()
     expectTypeOf<
-      ResponsiveInspectorContentProps["showCloseButton"]
+      SysthemeInspectorContentProps["showCloseButton"]
     >().toEqualTypeOf<
       ResponsiveShowCloseButton<"panel" | "drawer" | "sheet"> | undefined
     >()
     expectTypeOf<
-      ResponsivePopoverContentProps["showCloseButton"]
+      SysthemePopoverContentProps["showCloseButton"]
     >().toEqualTypeOf<
       ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
     >()
@@ -752,44 +748,44 @@ describe("resolveOverlayShowCloseButton and harmonized overlay chrome contracts"
       ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
     >()
     expectTypeOf<
-      ResponsiveHoverCardContentProps["showCloseButton"]
+      SysthemeHoverCardContentProps["showCloseButton"]
     >().toEqualTypeOf<
       ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
     >()
     expectTypeOf<
-      ResponsiveFiltersContentProps["showCloseButton"]
+      SysthemeFiltersContentProps["showCloseButton"]
     >().toEqualTypeOf<
       ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
     >()
     expectTypeOf<
-      ResponsiveFacetedFilterContentProps["showCloseButton"]
+      SysthemeFacetedFilterContentProps["showCloseButton"]
     >().toEqualTypeOf<
       ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
     >()
 
     // Invalid surface keys are rejected at compile time.
-    const invalidDialogMap: ResponsiveDialogContentProps = {
-      // @ts-expect-error "popover" is not a ResponsiveDialog surface
+    const invalidDialogMap: SysthemeDialogContentProps = {
+      // @ts-expect-error "popover" is not a SysthemeDialog surface
       showCloseButton: { popover: true },
     }
-    const invalidPopoverMap: ResponsivePopoverContentProps = {
+    const invalidPopoverMap: SysthemePopoverContentProps = {
       // @ts-expect-error "popover" does not own a built-in close button
       showCloseButton: { popover: true },
     }
-    const invalidHoverCardMap: ResponsiveHoverCardContentProps = {
+    const invalidHoverCardMap: SysthemeHoverCardContentProps = {
       // @ts-expect-error "hover-card" does not own a built-in close button
       showCloseButton: { "hover-card": true },
     }
-    const invalidInspectorMap: ResponsiveInspectorContentProps = {
-      // @ts-expect-error "dialog" is not a ResponsiveInspector surface
+    const invalidInspectorMap: SysthemeInspectorContentProps = {
+      // @ts-expect-error "dialog" is not a SysthemeInspector surface
       showCloseButton: { dialog: true },
     }
-    const invalidFiltersMap: ResponsiveFiltersContentProps = {
+    const invalidFiltersMap: SysthemeFiltersContentProps = {
       // @ts-expect-error "bar" does not own a built-in close button
       showCloseButton: { bar: true },
     }
-    const invalidFacetedMap: ResponsiveFacetedFilterContentProps = {
-      // @ts-expect-error "popover" is not valid on ResponsiveFacetedFilterContent
+    const invalidFacetedMap: SysthemeFacetedFilterContentProps = {
+      // @ts-expect-error "popover" is not valid on SysthemeFacetedFilterContent
       showCloseButton: { popover: true },
     }
     expect([
@@ -807,32 +803,32 @@ describe("resolveOverlayShowCloseButton and harmonized overlay chrome contracts"
       showCloseButton: true,
       closeIcon: <span aria-hidden="true">×</span>,
     }
-    const dialogWithIcon: ResponsiveDialogContentProps = {
+    const dialogWithIcon: SysthemeDialogContentProps = {
       showCloseButton: { dialog: true, drawer: true, sheet: false },
       closeIcon: <span aria-hidden="true">×</span>,
     }
-    const commandWithIcon: ResponsiveCommandDialogContentProps = {
+    const commandWithIcon: SysthemeCommandDialogContentProps = {
       showCloseButton: { drawer: true },
       closeIcon: <span aria-hidden="true">×</span>,
     }
-    const popoverWithIcon: ResponsivePopoverContentProps = {
+    const popoverWithIcon: SysthemePopoverContentProps = {
       showCloseButton: { drawer: true, sheet: false },
       closeIcon: <span aria-hidden="true">×</span>,
     }
-    const hoverCardWithIcon: ResponsiveHoverCardContentProps = {
+    const hoverCardWithIcon: SysthemeHoverCardContentProps = {
       showCloseButton: { drawer: true },
       closeIcon: <span aria-hidden="true">×</span>,
     }
-    const inspectorWithIcon: ResponsiveInspectorContentProps = {
+    const inspectorWithIcon: SysthemeInspectorContentProps = {
       showCloseButton: { panel: true, drawer: true, sheet: false },
       closeIcon: <span aria-hidden="true">×</span>,
     }
-    const filtersWithChrome: ResponsiveFiltersContentProps = {
+    const filtersWithChrome: SysthemeFiltersContentProps = {
       showCloseButton: { drawer: true, sheet: true },
       closeIcon: <span aria-hidden="true">×</span>,
       innerClassName: "gap-2",
     }
-    const alertWithInnerClass: ResponsiveAlertDialogContentProps = {
+    const alertWithInnerClass: SysthemeAlertDialogContentProps = {
       innerClassName: "gap-2",
     }
     expect([
@@ -846,8 +842,8 @@ describe("resolveOverlayShowCloseButton and harmonized overlay chrome contracts"
       alertWithInnerClass,
     ]).toHaveLength(8)
 
-    // ResponsiveAlertDialogContent keeps showCloseButton and closeIcon omitted.
-    type AlertContentKeys = keyof ResponsiveAlertDialogContentProps
+    // SysthemeAlertDialogContent keeps showCloseButton and closeIcon omitted.
+    type AlertContentKeys = keyof SysthemeAlertDialogContentProps
     expectTypeOf<"showCloseButton">().not.toExtend<AlertContentKeys>()
     expectTypeOf<"closeIcon">().not.toExtend<AlertContentKeys>()
   })

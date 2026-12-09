@@ -3,7 +3,7 @@ title: Standalone Hooks
 description: Reference for all 7 standalone public hooks across responsive surfaces, pointer capability, facets, scroll, and keyboard insets.
 ---
 
-`shadcn-extended` exports **7 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
+`shadcn-systheme` exports **7 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
 
 | Hook                     | Tier   | Responsibility                                                                                   |
 | ------------------------ | ------ | ------------------------------------------------------------------------------------------------ |
@@ -78,7 +78,7 @@ export function PointerSummary() {
 
 ## `use-async-facet-items`
 
-Manages async (or sync) option loading for `FacetedFilter` and `ResponsiveFacetedFilter` with debounced querying, per-instance LRU + TTL caching, cursor pagination (`loadMore()`), stale-request cancellation via `AbortSignal`, SWR-style `keepPreviousData`, and a ready-to-spread `filterProps` bag.
+Manages async (or sync) option loading for `FacetedFilter` and `SysthemeFacetedFilter` with debounced querying, per-instance LRU + TTL caching, cursor pagination (`loadMore()`), stale-request cancellation via `AbortSignal`, SWR-style `keepPreviousData`, and a ready-to-spread `filterProps` bag.
 
 <InstallTabs name="use-async-facet-items" />
 

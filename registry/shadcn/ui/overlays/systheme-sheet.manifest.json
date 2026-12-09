@@ -1,0 +1,24 @@
+{
+  "name": "systheme-sheet",
+  "type": "registry:ui",
+  "title": "Systheme Sheet",
+  "description": "Responsive adaptive sheet across Sheet and Drawer defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
+  "dependencies": ["@base-ui/react"],
+  "registryDependencies": [
+    "Jbmanllr/systheme/responsive-overlay",
+    "Jbmanllr/systheme/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/systheme-sheet.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-sheet.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "sheet"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<SysthemeSheet responsive={{ md: \"sheet-left\" }}>`). Dispatches strictly on `resolved.surface` so `Drawer ↔ Drawer` and `Sheet ↔ Sheet` edge transitions morph in place with zero DOM unmount.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

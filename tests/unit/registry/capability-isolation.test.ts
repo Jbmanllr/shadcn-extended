@@ -72,7 +72,7 @@ describe(
       expect(scrollProgressDemo?.files?.[0]?.target).toBeUndefined()
 
       const responsiveFacetedGraph = resolveTransitiveRegistryGraph(
-        "responsive-faceted-filter",
+        "systheme-faceted-filter",
         itemsByName,
         ROOT_DIR,
       )
@@ -92,7 +92,7 @@ describe(
       ).toBe(false)
 
       const responsiveFiltersGraph = resolveTransitiveRegistryGraph(
-        "responsive-filters",
+        "systheme-filters",
         itemsByName,
         ROOT_DIR,
       )
@@ -108,35 +108,33 @@ describe(
 
       const leakyItems = [
         {
-          name: "responsive-filters",
+          name: "systheme-filters",
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/responsive-action-sheet"],
         },
         {
-          name: "responsive-faceted-filter",
+          name: "systheme-faceted-filter",
           dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/helper-a"],
+          registryDependencies: ["Jbmanllr/systheme/helper-a"],
         },
         {
           name: "helper-a",
           dependencies: [],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-filters",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            "Jbmanllr/shadcn-extended/responsive-command",
-            "Jbmanllr/shadcn-extended/use-async-facet-items",
-            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+            "Jbmanllr/systheme/systheme-filters",
+            "Jbmanllr/systheme/responsive-action-sheet",
+            "Jbmanllr/systheme/systheme-command",
+            "Jbmanllr/systheme/use-async-facet-items",
+            "Jbmanllr/systheme/use-virtual-facet-list",
           ],
         },
         {
-          name: "responsive-command",
+          name: "systheme-command",
           dependencies: ["cmdk", "@radix-ui/react-dialog"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/selection-commit"],
+          registryDependencies: ["Jbmanllr/systheme/selection-commit"],
         },
         {
-          name: "responsive-context-menu",
+          name: "systheme-context-menu",
           dependencies: [],
           registryDependencies: ["dropdown-menu"],
         },
@@ -144,16 +142,16 @@ describe(
 
       const errors = validateCapabilityIsolation(leakyItems)
       for (const [itemName, forbidden] of [
-        ["responsive-filters", "responsive-action-sheet"],
-        ["responsive-faceted-filter", "responsive-filters"],
-        ["responsive-faceted-filter", "responsive-action-sheet"],
-        ["responsive-faceted-filter", "responsive-command"],
-        ["responsive-faceted-filter", "use-async-facet-items"],
-        ["responsive-faceted-filter", "use-virtual-facet-list"],
-        ["responsive-command", "selection-commit"],
-        ["responsive-command", "cmdk"],
-        ["responsive-command", "@radix-ui/"],
-        ["responsive-context-menu", "dropdown-menu"],
+        ["systheme-filters", "responsive-action-sheet"],
+        ["systheme-faceted-filter", "systheme-filters"],
+        ["systheme-faceted-filter", "responsive-action-sheet"],
+        ["systheme-faceted-filter", "systheme-command"],
+        ["systheme-faceted-filter", "use-async-facet-items"],
+        ["systheme-faceted-filter", "use-virtual-facet-list"],
+        ["systheme-command", "selection-commit"],
+        ["systheme-command", "cmdk"],
+        ["systheme-command", "@radix-ui/"],
+        ["systheme-context-menu", "dropdown-menu"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
@@ -168,11 +166,11 @@ describe(
           registryDependencies: [
             "drawer",
             "sheet",
-            "Jbmanllr/shadcn-extended/responsive-overlay",
-            "Jbmanllr/shadcn-extended/selection-commit",
-            "Jbmanllr/shadcn-extended/responsive-filters-context",
-            "Jbmanllr/shadcn-extended/use-async-facet-items",
-            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+            "Jbmanllr/systheme/responsive-overlay",
+            "Jbmanllr/systheme/selection-commit",
+            "Jbmanllr/systheme/responsive-filters-context",
+            "Jbmanllr/systheme/use-async-facet-items",
+            "Jbmanllr/systheme/use-virtual-facet-list",
           ],
         },
       ]
@@ -220,11 +218,11 @@ describe(
           type: "registry:hook",
           dependencies: ["@tanstack/react-virtual", "swr"],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/facet-items",
-            "Jbmanllr/shadcn-extended/use-async-facet-items",
-            "Jbmanllr/shadcn-extended/faceted-filter",
-            "Jbmanllr/shadcn-extended/responsive-faceted-filter",
-            "Jbmanllr/shadcn-extended/custom-ui-widget",
+            "Jbmanllr/systheme/facet-items",
+            "Jbmanllr/systheme/use-async-facet-items",
+            "Jbmanllr/systheme/faceted-filter",
+            "Jbmanllr/systheme/systheme-faceted-filter",
+            "Jbmanllr/systheme/custom-ui-widget",
           ],
           files: [
             {
@@ -249,7 +247,7 @@ describe(
       const virtualHookErrors = validateCapabilityIsolation(poisonedVirtualHook)
       for (const forbidden of [
         "faceted-filter",
-        "responsive-faceted-filter",
+        "systheme-faceted-filter",
         "use-async-facet-items",
         "custom-ui-widget",
         "@base-ui/react/combobox",
@@ -290,12 +288,12 @@ describe(
           type: "registry:hook",
           dependencies: ["@tanstack/react-query", "swr"],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/facet-items",
-            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
-            "Jbmanllr/shadcn-extended/faceted-filter",
-            "Jbmanllr/shadcn-extended/responsive-faceted-filter",
-            "Jbmanllr/shadcn-extended/responsive-overlay",
-            "Jbmanllr/shadcn-extended/custom-ui-widget",
+            "Jbmanllr/systheme/facet-items",
+            "Jbmanllr/systheme/use-virtual-facet-list",
+            "Jbmanllr/systheme/faceted-filter",
+            "Jbmanllr/systheme/systheme-faceted-filter",
+            "Jbmanllr/systheme/responsive-overlay",
+            "Jbmanllr/systheme/custom-ui-widget",
           ],
           files: [
             {
@@ -320,7 +318,7 @@ describe(
       const asyncHookErrors = validateCapabilityIsolation(poisonedAsyncHook)
       for (const forbidden of [
         "faceted-filter",
-        "responsive-faceted-filter",
+        "systheme-faceted-filter",
         "use-virtual-facet-list",
         "responsive-overlay",
         "custom-ui-widget",
@@ -364,7 +362,7 @@ describe(
           devDependencies: ["clsx"],
           registryDependencies: [
             "drawer",
-            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/systheme/responsive-engine",
           ],
           files: [
             {
@@ -435,7 +433,7 @@ describe(
       ).toEqual([])
     })
 
-    it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and tightened responsive-navigation-menu", () => {
+    it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and tightened systheme-navigation-menu", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(itemsByName.size).toBe(assembleRegistryObject().items.length)
 
@@ -479,7 +477,7 @@ describe(
       )
 
       const navMenuGraph = resolveTransitiveRegistryGraph(
-        "responsive-navigation-menu",
+        "systheme-navigation-menu",
         itemsByName,
         ROOT_DIR,
       )
@@ -513,13 +511,13 @@ describe(
           type: "registry:ui",
           dependencies: ["@base-ui/react", "cn"],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/use-responsive-surface",
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-            "Jbmanllr/shadcn-extended/use-nav-indicator",
-            "Jbmanllr/shadcn-extended/use-virtual-keyboard",
-            "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/use-responsive-surface",
+            "Jbmanllr/systheme/use-scroll-state",
+            "Jbmanllr/systheme/bar-retraction-lock-context",
+            "Jbmanllr/systheme/use-nav-indicator",
+            "Jbmanllr/systheme/use-virtual-keyboard",
+            "Jbmanllr/systheme/keyboard-shortcut-store",
           ],
           files: [
             {
@@ -543,7 +541,7 @@ describe(
           name: "use-responsive-surface",
           type: "registry:hook",
           dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          registryDependencies: ["Jbmanllr/systheme/responsive-engine"],
           files: [],
         },
         {
@@ -591,11 +589,11 @@ describe(
           dependencies: ["@base-ui/react", "cn", "lucide-react"],
           registryDependencies: [
             "navigation-menu",
-            "Jbmanllr/shadcn-extended/navbar",
-            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
-            "Jbmanllr/shadcn-extended/use-nav-indicator",
-            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-            "Jbmanllr/shadcn-extended/sample-ui",
+            "Jbmanllr/systheme/navbar",
+            "Jbmanllr/systheme/systheme-navigation-menu",
+            "Jbmanllr/systheme/use-nav-indicator",
+            "Jbmanllr/systheme/bar-retraction-lock-context",
+            "Jbmanllr/systheme/sample-ui",
           ],
           files: [],
         },
@@ -605,24 +603,24 @@ describe(
           dependencies: ["@base-ui/react", "cn", "motion"],
           registryDependencies: [
             "navigation-menu",
-            "Jbmanllr/shadcn-extended/navbar",
-            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-            "Jbmanllr/shadcn-extended/sample-ui",
+            "Jbmanllr/systheme/navbar",
+            "Jbmanllr/systheme/systheme-navigation-menu",
+            "Jbmanllr/systheme/use-scroll-state",
+            "Jbmanllr/systheme/bar-retraction-lock-context",
+            "Jbmanllr/systheme/sample-ui",
           ],
           files: [],
         },
         {
-          name: "responsive-navigation-menu",
+          name: "systheme-navigation-menu",
           type: "registry:ui",
           dependencies: [],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            "Jbmanllr/shadcn-extended/navbar",
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/use-virtual-keyboard",
+            "Jbmanllr/systheme/use-input-capability",
+            "Jbmanllr/systheme/responsive-action-sheet",
+            "Jbmanllr/systheme/navbar",
+            "Jbmanllr/systheme/use-scroll-state",
+            "Jbmanllr/systheme/use-virtual-keyboard",
           ],
           files: [],
         },
@@ -631,8 +629,8 @@ describe(
           type: "registry:ui",
           dependencies: ["react", "cn", "@base-ui/react"],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-nav-indicator",
-            "Jbmanllr/shadcn-extended/navbar",
+            "Jbmanllr/systheme/use-nav-indicator",
+            "Jbmanllr/systheme/navbar",
           ],
           files: [],
         },
@@ -649,7 +647,7 @@ describe(
       for (const [itemName, forbidden] of [
         ["use-scroll-state", "navigation-menu"],
         ["use-scroll-state", "navbar"],
-        ["use-scroll-state", "responsive-navigation-menu"],
+        ["use-scroll-state", "systheme-navigation-menu"],
         ["use-scroll-state", "use-nav-indicator"],
         ["use-scroll-state", "bar-retraction-lock-context"],
         ["use-scroll-state", "sample-ui"],
@@ -658,7 +656,7 @@ describe(
         ["use-scroll-state", "lucide-react"],
         ["use-nav-indicator", "navigation-menu"],
         ["use-nav-indicator", "navbar"],
-        ["use-nav-indicator", "responsive-navigation-menu"],
+        ["use-nav-indicator", "systheme-navigation-menu"],
         ["use-nav-indicator", "use-scroll-state"],
         ["use-nav-indicator", "bar-retraction-lock-context"],
         ["use-nav-indicator", "sample-ui"],
@@ -670,11 +668,11 @@ describe(
         ["nav-indicator-classes", "react"],
         ["nav-indicator-classes", "cn"],
         ["nav-indicator-classes", "@base-ui/react"],
-        ["responsive-navigation-menu", "use-input-capability"],
-        ["responsive-navigation-menu", "responsive-action-sheet"],
-        ["responsive-navigation-menu", "navbar"],
-        ["responsive-navigation-menu", "use-scroll-state"],
-        ["responsive-navigation-menu", "use-virtual-keyboard"],
+        ["systheme-navigation-menu", "use-input-capability"],
+        ["systheme-navigation-menu", "responsive-action-sheet"],
+        ["systheme-navigation-menu", "navbar"],
+        ["systheme-navigation-menu", "use-scroll-state"],
+        ["systheme-navigation-menu", "use-virtual-keyboard"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
@@ -683,7 +681,7 @@ describe(
       }
     })
 
-    it("enforces zero-dependency capability isolation on use-virtual-keyboard and tightened boundaries on responsive-action-bar", () => {
+    it("enforces zero-dependency capability isolation on use-virtual-keyboard and tightened boundaries on systheme-action-bar", () => {
       const itemsByName = getAssembledRegistryMap()
 
       const vkGraph = resolveTransitiveRegistryGraph(
@@ -700,7 +698,7 @@ describe(
       ).toEqual(["react"])
 
       const actionBarGraph = resolveTransitiveRegistryGraph(
-        "responsive-action-bar",
+        "systheme-action-bar",
         itemsByName,
         ROOT_DIR,
       )
@@ -732,21 +730,21 @@ describe(
           dependencies: ["@base-ui/react", "cn", "lucide-react"],
           registryDependencies: [
             "drawer",
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/responsive-action-bar",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/systheme-action-bar",
           ],
           files: [],
         },
         {
-          name: "responsive-action-bar",
+          name: "systheme-action-bar",
           type: "registry:ui",
           dependencies: [],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/navbar",
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-            "Jbmanllr/shadcn-extended/use-nav-indicator",
-            "Jbmanllr/shadcn-extended/nav-indicator-classes",
+            "Jbmanllr/systheme/navbar",
+            "Jbmanllr/systheme/use-scroll-state",
+            "Jbmanllr/systheme/bar-retraction-lock-context",
+            "Jbmanllr/systheme/use-nav-indicator",
+            "Jbmanllr/systheme/nav-indicator-classes",
           ],
           files: [],
         },
@@ -756,15 +754,15 @@ describe(
       for (const [itemName, forbidden] of [
         ["use-virtual-keyboard", "drawer"],
         ["use-virtual-keyboard", "responsive-engine"],
-        ["use-virtual-keyboard", "responsive-action-bar"],
+        ["use-virtual-keyboard", "systheme-action-bar"],
         ["use-virtual-keyboard", "@base-ui/react"],
         ["use-virtual-keyboard", "cn"],
         ["use-virtual-keyboard", "lucide-react"],
-        ["responsive-action-bar", "navbar"],
-        ["responsive-action-bar", "use-scroll-state"],
-        ["responsive-action-bar", "bar-retraction-lock-context"],
-        ["responsive-action-bar", "use-nav-indicator"],
-        ["responsive-action-bar", "nav-indicator-classes"],
+        ["systheme-action-bar", "navbar"],
+        ["systheme-action-bar", "use-scroll-state"],
+        ["systheme-action-bar", "bar-retraction-lock-context"],
+        ["systheme-action-bar", "use-nav-indicator"],
+        ["systheme-action-bar", "nav-indicator-classes"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
@@ -792,7 +790,7 @@ describe(
         "accordion",
         "responsive-overlay",
         "responsive-action-sheet",
-        "responsive-navigation-menu",
+        "systheme-navigation-menu",
         "use-input-capability",
       ]) {
         expect(navbarGraph.registryDependencies.has(forbidden)).toBe(false)
@@ -809,10 +807,10 @@ describe(
             "sidebar",
             "navigation-menu",
             "accordion",
-            "Jbmanllr/shadcn-extended/responsive-overlay",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
-            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/systheme/responsive-overlay",
+            "Jbmanllr/systheme/responsive-action-sheet",
+            "Jbmanllr/systheme/systheme-navigation-menu",
+            "Jbmanllr/systheme/use-input-capability",
           ],
           files: [],
         },
@@ -827,7 +825,7 @@ describe(
         "accordion",
         "responsive-overlay",
         "responsive-action-sheet",
-        "responsive-navigation-menu",
+        "systheme-navigation-menu",
         "use-input-capability",
         "lucide-react",
         "vaul",
@@ -862,10 +860,10 @@ describe(
         "responsive-overlay",
         "responsive-drilldown",
         "responsive-action-sheet",
-        "responsive-dialog",
-        "responsive-popover",
-        "responsive-sheet",
-        "responsive-dropdown-menu",
+        "systheme-dialog",
+        "systheme-popover",
+        "systheme-sheet",
+        "systheme-dropdown-menu",
       ]) {
         expect(TIER1_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier1Key)
         expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier1Key)
@@ -877,9 +875,9 @@ describe(
         "responsive-picker-frame",
         "selection-commit",
         "date-picker-base",
-        "responsive-date-picker",
-        "responsive-date-range-picker",
-        "responsive-select",
+        "systheme-date-picker",
+        "systheme-date-range-picker",
+        "systheme-select",
       ]) {
         expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier2Key)
       }
@@ -913,7 +911,7 @@ describe(
       }
 
       const sheetGraph = resolveTransitiveRegistryGraph(
-        "responsive-sheet",
+        "systheme-sheet",
         itemsByName,
         ROOT_DIR,
       )
@@ -921,7 +919,7 @@ describe(
       expect(sheetGraph.registryDependencies.has("dialog")).toBe(false)
 
       const dialogGraph = resolveTransitiveRegistryGraph(
-        "responsive-dialog",
+        "systheme-dialog",
         itemsByName,
         ROOT_DIR,
       )
@@ -930,7 +928,7 @@ describe(
       expect(dialogGraph.registryDependencies.has("dialog")).toBe(true)
 
       const dropdownGraph = resolveTransitiveRegistryGraph(
-        "responsive-dropdown-menu",
+        "systheme-dropdown-menu",
         itemsByName,
         ROOT_DIR,
       )
@@ -958,61 +956,51 @@ describe(
           name: "responsive-engine",
           dependencies: [],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/input-capability-context",
-            "Jbmanllr/shadcn-extended/media-query-store",
+            "Jbmanllr/systheme/input-capability-context",
+            "Jbmanllr/systheme/media-query-store",
           ],
           files: [],
         },
         {
           name: "use-input-capability",
           dependencies: ["cn"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          registryDependencies: ["Jbmanllr/systheme/responsive-engine"],
           files: [],
         },
         {
           name: "use-responsive-surface",
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
-          name: "responsive-dialog",
+          name: "systheme-dialog",
           dependencies: ["lucide-react"],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
-          name: "responsive-popover",
+          name: "systheme-popover",
           dependencies: ["lucide-react"],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
-          name: "responsive-sheet",
+          name: "systheme-sheet",
           dependencies: ["lucide-react"],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
-          name: "responsive-dropdown-menu",
+          name: "systheme-dropdown-menu",
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
           name: "keyboard-shortcut-store",
           dependencies: ["cn"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          registryDependencies: ["Jbmanllr/systheme/responsive-engine"],
           files: [],
         },
         {
@@ -1026,9 +1014,9 @@ describe(
           dependencies: ["lucide-react"],
           registryDependencies: [
             "popover",
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/responsive-config",
-            "Jbmanllr/shadcn-extended/input-capability-context",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/responsive-config",
+            "Jbmanllr/systheme/input-capability-context",
           ],
           files: [],
         },
@@ -1038,30 +1026,30 @@ describe(
           registryDependencies: [
             "separator",
             "dialog",
-            "Jbmanllr/shadcn-extended/use-input-capability",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            "Jbmanllr/systheme/use-input-capability",
+            "Jbmanllr/systheme/responsive-action-sheet",
           ],
           files: [],
         },
         {
           name: "picker-shell",
           dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          registryDependencies: ["Jbmanllr/systheme/responsive-engine"],
           files: [],
         },
         {
           name: "time-picker",
           dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          registryDependencies: ["Jbmanllr/systheme/responsive-engine"],
           files: [],
         },
         {
           name: "time-range-picker",
           dependencies: [],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/responsive-config",
-            "Jbmanllr/shadcn-extended/input-capability-context",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/responsive-config",
+            "Jbmanllr/systheme/input-capability-context",
           ],
           files: [],
         },
@@ -1069,47 +1057,41 @@ describe(
           name: "time-range-picker-base",
           dependencies: [],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-config",
-            "Jbmanllr/shadcn-extended/input-capability-context",
+            "Jbmanllr/systheme/responsive-config",
+            "Jbmanllr/systheme/input-capability-context",
           ],
           files: [],
         },
         {
           name: "responsive-filters-context",
           dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          registryDependencies: ["Jbmanllr/systheme/responsive-engine"],
           files: [],
         },
         {
-          name: "responsive-select",
+          name: "systheme-select",
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
-          name: "responsive-date-picker",
+          name: "systheme-date-picker",
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
-          name: "responsive-date-range-picker",
+          name: "systheme-date-range-picker",
           dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-          ],
+          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
           name: "scroll-progress",
           dependencies: ["lucide-react"],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/use-responsive-surface",
+            "Jbmanllr/systheme/use-scroll-state",
+            "Jbmanllr/systheme/use-responsive-surface",
             "popover",
           ],
           files: [],
@@ -1120,7 +1102,7 @@ describe(
           dependencies: ["cn", "@base-ui/react"],
           registryDependencies: [
             "button",
-            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/systheme/responsive-engine",
           ],
           files: [],
         },
@@ -1130,7 +1112,7 @@ describe(
           dependencies: ["cn", "@base-ui/react"],
           registryDependencies: [
             "button",
-            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/systheme/responsive-engine",
           ],
           files: [],
         },
@@ -1138,28 +1120,28 @@ describe(
           name: "runtime-primitives",
           type: "registry:lib",
           dependencies: ["react", "cn"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-config"],
+          registryDependencies: ["Jbmanllr/systheme/responsive-config"],
           files: [],
         },
         {
           name: "dom-utils",
           type: "registry:lib",
           dependencies: ["react-dom", "cn"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/runtime-primitives"],
+          registryDependencies: ["Jbmanllr/systheme/runtime-primitives"],
           files: [],
         },
         {
           name: "roving-core",
           type: "registry:lib",
           dependencies: ["react", "cn"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/runtime-primitives"],
+          registryDependencies: ["Jbmanllr/systheme/runtime-primitives"],
           files: [],
         },
         {
           name: "selection-commit-core",
           type: "registry:lib",
           dependencies: ["react"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          registryDependencies: ["Jbmanllr/systheme/responsive-engine"],
           files: [],
         },
       ]
@@ -1234,13 +1216,13 @@ describe(
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],
         ["use-responsive-surface", "use-input-capability"],
-        ["responsive-dialog", "lucide-react"],
-        ["responsive-dialog", "use-input-capability"],
-        ["responsive-popover", "lucide-react"],
-        ["responsive-popover", "use-input-capability"],
-        ["responsive-sheet", "lucide-react"],
-        ["responsive-sheet", "use-input-capability"],
-        ["responsive-dropdown-menu", "use-input-capability"],
+        ["systheme-dialog", "lucide-react"],
+        ["systheme-dialog", "use-input-capability"],
+        ["systheme-popover", "lucide-react"],
+        ["systheme-popover", "use-input-capability"],
+        ["systheme-sheet", "lucide-react"],
+        ["systheme-sheet", "use-input-capability"],
+        ["systheme-dropdown-menu", "use-input-capability"],
         ["keyboard-shortcut-store", "cn"],
         ["keyboard-shortcut-store", "responsive-engine"],
         ["responsive-picker-frame", "drawer"],
@@ -1263,9 +1245,9 @@ describe(
         ["time-range-picker-base", "responsive-config"],
         ["time-range-picker-base", "input-capability-context"],
         ["responsive-filters-context", "responsive-engine"],
-        ["responsive-select", "use-input-capability"],
-        ["responsive-date-picker", "use-input-capability"],
-        ["responsive-date-range-picker", "use-input-capability"],
+        ["systheme-select", "use-input-capability"],
+        ["systheme-date-picker", "use-input-capability"],
+        ["systheme-date-range-picker", "use-input-capability"],
         ["scroll-progress", "use-responsive-surface"],
         ["scroll-progress", "popover"],
         ["scroll-progress", "lucide-react"],
@@ -1338,7 +1320,7 @@ describe(
         "tabs",
         "calendar",
         "responsive-overlay",
-        "responsive-popover",
+        "systheme-popover",
         "responsive-picker-frame",
         "responsive-engine",
         "responsive-config",
@@ -1395,7 +1377,7 @@ describe(
       ).toBe(false)
 
       const responsiveTimePickerGraph = resolveTransitiveRegistryGraph(
-        "responsive-time-picker",
+        "systheme-time-picker",
         itemsByName,
         ROOT_DIR,
       )
@@ -1420,7 +1402,7 @@ describe(
         "date-picker-base",
         "use-input-capability",
         "responsive-action-sheet",
-        "responsive-command",
+        "systheme-command",
       ]) {
         expect(
           responsiveTimePickerGraph.registryDependencies.has(forbidden),
@@ -1436,14 +1418,14 @@ describe(
 
       const poisonedResponsiveTimePicker = [
         {
-          name: "responsive-time-picker",
+          name: "systheme-time-picker",
           type: "registry:ui",
           dependencies: ["date-fns", "react-day-picker"],
           registryDependencies: [
             "tabs",
-            "Jbmanllr/shadcn-extended/picker-tabs",
+            "Jbmanllr/systheme/picker-tabs",
             "calendar",
-            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/systheme/date-picker-base",
           ],
           files: [],
         },
@@ -1461,15 +1443,14 @@ describe(
       ]) {
         expect(
           rtpErrors.some(
-            (e) =>
-              e.includes("responsive-time-picker") && e.includes(forbidden),
+            (e) => e.includes("systheme-time-picker") && e.includes(forbidden),
           ),
-          `Expected responsive-time-picker isolation error for "${forbidden}"`,
+          `Expected systheme-time-picker isolation error for "${forbidden}"`,
         ).toBe(true)
       }
 
       const responsiveTimeRangePickerGraph = resolveTransitiveRegistryGraph(
-        "responsive-time-range-picker",
+        "systheme-time-range-picker",
         itemsByName,
         ROOT_DIR,
       )
@@ -1490,7 +1471,7 @@ describe(
         "date-picker-base",
         "use-input-capability",
         "responsive-action-sheet",
-        "responsive-command",
+        "systheme-command",
       ]) {
         expect(
           responsiveTimeRangePickerGraph.registryDependencies.has(forbidden),
@@ -1508,12 +1489,12 @@ describe(
 
       const poisonedResponsiveTimeRangePicker = [
         {
-          name: "responsive-time-range-picker",
+          name: "systheme-time-range-picker",
           type: "registry:ui",
           dependencies: ["date-fns", "react-day-picker"],
           registryDependencies: [
             "calendar",
-            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/systheme/date-picker-base",
           ],
           files: [],
         },
@@ -1530,10 +1511,9 @@ describe(
         expect(
           rtrpErrors.some(
             (e) =>
-              e.includes("responsive-time-range-picker") &&
-              e.includes(forbidden),
+              e.includes("systheme-time-range-picker") && e.includes(forbidden),
           ),
-          `Expected responsive-time-range-picker isolation error for "${forbidden}"`,
+          `Expected systheme-time-range-picker isolation error for "${forbidden}"`,
         ).toBe(true)
       }
     })
@@ -1593,10 +1573,10 @@ describe(
       )
       expect(datePickerBase?.registryDependencies ?? []).not.toContain("button")
       expect(datePickerBase?.registryDependencies ?? []).toContain(
-        "Jbmanllr/shadcn-extended/calendar-adapter",
+        "Jbmanllr/systheme/calendar-adapter",
       )
       expect(datePickerBase?.registryDependencies ?? []).toContain(
-        "Jbmanllr/shadcn-extended/calendar-date-helpers",
+        "Jbmanllr/systheme/calendar-date-helpers",
       )
 
       const poisonedCalendarItems = [
@@ -1605,9 +1585,9 @@ describe(
           type: "registry:lib",
           dependencies: ["lucide-react", "date-fns"],
           registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/calendar-adapter",
-            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/calendar-adapter",
+            "Jbmanllr/systheme/date-picker-base",
             "drawer",
             "calendar",
             "button",
@@ -1631,13 +1611,13 @@ describe(
             "drawer",
             "sheet",
             "popover",
-            "Jbmanllr/shadcn-extended/date-picker-base",
-            "Jbmanllr/shadcn-extended/responsive-picker-frame",
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/selection-commit",
-            "Jbmanllr/shadcn-extended/picker-shell",
-            "Jbmanllr/shadcn-extended/picker-tabs",
-            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/systheme/date-picker-base",
+            "Jbmanllr/systheme/responsive-picker-frame",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/selection-commit",
+            "Jbmanllr/systheme/picker-shell",
+            "Jbmanllr/systheme/picker-tabs",
+            "Jbmanllr/systheme/use-input-capability",
           ],
           files: [],
         },
@@ -1713,7 +1693,7 @@ describe(
         "tabs",
         "picker-tabs",
         "responsive-overlay",
-        "responsive-popover",
+        "systheme-popover",
         "responsive-picker-frame",
         "responsive-picker-shell",
         "responsive-engine",
@@ -1735,10 +1715,10 @@ describe(
             "drawer",
             "sheet",
             "tabs",
-            "Jbmanllr/shadcn-extended/picker-tabs",
-            "Jbmanllr/shadcn-extended/responsive-picker-shell",
-            "Jbmanllr/shadcn-extended/date-picker-base",
-            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/systheme/picker-tabs",
+            "Jbmanllr/systheme/responsive-picker-shell",
+            "Jbmanllr/systheme/date-picker-base",
+            "Jbmanllr/systheme/use-input-capability",
           ],
           files: [],
         },
@@ -1807,7 +1787,7 @@ describe(
         "drawer",
         "sheet",
         "responsive-overlay",
-        "responsive-popover",
+        "systheme-popover",
         "responsive-picker-frame",
         "responsive-picker-shell",
         "responsive-engine",
@@ -1832,17 +1812,17 @@ describe(
             "drawer",
             "sheet",
             "tabs",
-            "Jbmanllr/shadcn-extended/responsive-overlay",
-            "Jbmanllr/shadcn-extended/responsive-popover",
-            "Jbmanllr/shadcn-extended/responsive-picker-frame",
-            "Jbmanllr/shadcn-extended/responsive-picker-shell",
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/responsive-config",
-            "Jbmanllr/shadcn-extended/input-capability-context",
-            "Jbmanllr/shadcn-extended/date-picker-base",
-            "Jbmanllr/shadcn-extended/picker-tabs",
-            "Jbmanllr/shadcn-extended/use-responsive-surface",
-            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/systheme/responsive-overlay",
+            "Jbmanllr/systheme/systheme-popover",
+            "Jbmanllr/systheme/responsive-picker-frame",
+            "Jbmanllr/systheme/responsive-picker-shell",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/responsive-config",
+            "Jbmanllr/systheme/input-capability-context",
+            "Jbmanllr/systheme/date-picker-base",
+            "Jbmanllr/systheme/picker-tabs",
+            "Jbmanllr/systheme/use-responsive-surface",
+            "Jbmanllr/systheme/use-input-capability",
           ],
           files: [],
         },

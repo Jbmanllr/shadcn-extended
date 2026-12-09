@@ -51,18 +51,18 @@ afterEach(async () => {
 })
 
 describe("TimePickersPlayground workbench (#246)", () => {
-  it("keeps CLS <= 0.001 and zero section shift when canceling a staged ResponsiveTimeRangePicker edit", async () => {
+  it("keeps CLS <= 0.001 and zero section shift when canceling a staged SysthemeTimeRangePicker edit", async () => {
     await page.viewport(1280, 900)
     await emulateFineDesktop()
 
     render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
 
-    // Switch to ResponsiveTimeRangePicker + Staged + Allow overnight (+1d)
+    // Switch to SysthemeTimeRangePicker + Staged + Allow overnight (+1d)
     const familyGroup = page.getByRole("group", {
       name: "Time Pickers Playground picker family",
     })
     await userEvent.click(
-      familyGroup.getByRole("button", { name: "ResponsiveTimeRangePicker" }),
+      familyGroup.getByRole("button", { name: "SysthemeTimeRangePicker" }),
     )
 
     const commitGroup = page.getByRole("group", {
@@ -92,7 +92,7 @@ describe("TimePickersPlayground workbench (#246)", () => {
     const baselineReadoutLeft = getDocumentLeft(liveReadout)
     const baselineReadoutTop = getDocumentTop(liveReadout)
 
-    // Open ResponsiveTimeRangePicker popover
+    // Open SysthemeTimeRangePicker popover
     const stage = page.getByTestId("time-playground-stage")
     const trigger = stage.getByRole("button").first()
     await userEvent.click(trigger)
@@ -197,7 +197,7 @@ describe("TimePickersPlayground workbench (#246)", () => {
 
     // Presets must display 12-hour labels while Hour Cycle is 12h
     const presetsGroup12 = popupEl.querySelector<HTMLElement>(
-      '[aria-label="Time Pickers Playground ResponsiveTimePicker presets"]',
+      '[aria-label="Time Pickers Playground SysthemeTimePicker presets"]',
     )!
     expect(presetsGroup12).not.toBeNull()
     const presetButtons12 = Array.from(
@@ -218,7 +218,7 @@ describe("TimePickersPlayground workbench (#246)", () => {
     await userEvent.click(stage.getByRole("button").first())
     const popupEl24 = await waitForPopupSettled('[data-slot="popover-content"]')
     const presetsGroup24 = popupEl24.querySelector<HTMLElement>(
-      '[aria-label="Time Pickers Playground ResponsiveTimePicker presets"]',
+      '[aria-label="Time Pickers Playground SysthemeTimePicker presets"]',
     )!
     const presetButtons24 = Array.from(
       presetsGroup24.querySelectorAll<HTMLButtonElement>("button"),

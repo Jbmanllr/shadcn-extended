@@ -47,12 +47,12 @@ import {
   useResponsivePickerShell,
 } from "@/components/ui/responsive-picker-shell"
 import type {
-  ResponsivePopoverActions,
-  ResponsivePopoverChangeEventDetails,
-  ResponsivePopoverDrawerProps,
-  ResponsivePopoverSheetProps,
-  ResponsivePopoverSurface,
-} from "@/components/ui/responsive-popover"
+  SysthemePopoverActions,
+  SysthemePopoverChangeEventDetails,
+  SysthemePopoverDrawerProps,
+  SysthemePopoverSheetProps,
+  SysthemePopoverSurface,
+} from "@/components/ui/systheme-popover"
 import {
   useSelectionCommitContext,
   type SelectionCommitInput,
@@ -74,7 +74,7 @@ import {
   type DatePickerMode,
   type DatePickerModeValueMap,
 } from "@/lib/date-picker-helpers"
-import { isValidDate, normalizeTimeZone } from "@shadcn-extended/time/dst"
+import { isValidDate, normalizeTimeZone } from "@systheme/time/dst"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type {
   Breakpoint,
@@ -158,7 +158,7 @@ interface DatePickerBridgeStaticConfig<TMode extends DatePickerMode> {
   readonly today: Date | undefined
   readonly resolvedToday: Date
   readonly defaultNumberOfMonths:
-    number | Readonly<Record<ResponsivePopoverSurface, number>>
+    number | Readonly<Record<SysthemePopoverSurface, number>>
   readonly isEqual: (
     a: DatePickerModeValueMap[TMode],
     b: DatePickerModeValueMap[TMode],
@@ -273,7 +273,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
 
   const commitSnapshotRef = useRef<{
     isControlled: boolean
-    surface: ResponsivePopoverSurface
+    surface: SysthemePopoverSurface
     mode: SelectionCommitMode
     isDirty: boolean
     canCommit: boolean
@@ -352,8 +352,8 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     if (mode === "range" && Boolean(startName) !== Boolean(endName)) {
       warnDevOnce(
         warnedDateRangeMisuse,
-        "ResponsiveDateRangePicker:partial-form-names",
-        "[shadcn-extended] ResponsiveDateRangePicker received only one of startName/endName. Supply both startName and endName for dual form submission.",
+        "SysthemeDateRangePicker:partial-form-names",
+        "[systheme] SysthemeDateRangePicker received only one of startName/endName. Supply both startName and endName for dual form submission.",
       )
     }
   }, [endName, mode, startName])
@@ -888,7 +888,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   )
 }
 
-/** Shared root props inherited by `<ResponsiveDatePicker>` and `<ResponsiveDateRangePicker>`. */
+/** Shared root props inherited by `<SysthemeDatePicker>` and `<SysthemeDateRangePicker>`. */
 export interface DatePickerRootSharedProps<
   TValue,
   TBreakpoint extends string = Breakpoint,
@@ -926,25 +926,22 @@ export interface DatePickerRootSharedProps<
   readonly defaultOpen?: boolean | undefined
   /** Cancelable open-state change callback. */
   readonly onOpenChange?:
-    | ((
-        open: boolean,
-        eventDetails: ResponsivePopoverChangeEventDetails,
-      ) => void)
+    | ((open: boolean, eventDetails: SysthemePopoverChangeEventDetails) => void)
     | undefined
   /** Callback fired after open/close transitions complete. */
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
-  readonly actionsRef?: RefObject<ResponsivePopoverActions | null> | undefined
+  readonly actionsRef?: RefObject<SysthemePopoverActions | null> | undefined
   /** Controlled active trigger id when sharing one picker across multiple triggers. */
   readonly triggerId?: string | null | undefined
   /** Initial uncontrolled trigger id. */
   readonly defaultTriggerId?: string | null | undefined
   /** Per-Surface modal configuration. */
-  readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
+  readonly modal?: ResponsiveModalProp<SysthemePopoverSurface> | undefined
   /** Props forwarded to the adapted **Drawer** surface. */
-  readonly drawerProps?: ResponsivePopoverDrawerProps | undefined
+  readonly drawerProps?: SysthemePopoverDrawerProps | undefined
   /** Props forwarded to the adapted **Sheet** surface. */
-  readonly sheetProps?: ResponsivePopoverSheetProps | undefined
+  readonly sheetProps?: SysthemePopoverSheetProps | undefined
   /** Controlled visible calendar month. */
   readonly month?: Date | undefined
   /** Initial uncontrolled visible calendar month. */
@@ -997,7 +994,7 @@ export interface DatePickerRootBaseProps<
     | SelectionCommitMode
     | Readonly<Record<SelectionCommitSurfaceKind, SelectionCommitMode>>
   readonly defaultNumberOfMonths:
-    number | Readonly<Record<ResponsivePopoverSurface, number>>
+    number | Readonly<Record<SysthemePopoverSurface, number>>
   readonly isEqual: (
     a: DatePickerModeValueMap[TMode],
     b: DatePickerModeValueMap[TMode],
@@ -1095,7 +1092,7 @@ export function DatePickerRootBase<
   }, [disabled, effectiveOpen, onOpenChange, readOnly])
 
   const handleOpenChange = useCallback(
-    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+    (nextOpen: boolean, details: SysthemePopoverChangeEventDetails) => {
       onOpenChangeRef.current?.(nextOpen, details)
       if (!details.isCanceled && !isOpenControlled) {
         effectiveOpenRef.current = nextOpen
@@ -1110,7 +1107,7 @@ export function DatePickerRootBase<
       return
     }
     const details =
-      makeSyntheticOpenDetails<ResponsivePopoverChangeEventDetails>()
+      makeSyntheticOpenDetails<SysthemePopoverChangeEventDetails>()
     onOpenChangeRef.current?.(true, details)
     if (!details.isCanceled && !isOpenControlled) {
       effectiveOpenRef.current = true

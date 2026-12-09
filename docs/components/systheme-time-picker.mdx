@@ -1,0 +1,343 @@
+---
+title: Systheme Time Picker
+description: 3-Surface Wall Time picker adapting across Popover, Drawer, and Sheet with Columns, Slots, List, and Input Time Views.
+component: systheme-time-picker
+playground: /playgrounds/time-pickers
+related:
+  - time-picker
+  - systheme-time-range-picker
+  - systheme-date-time-picker
+  - systheme-popover
+---
+
+3-**Surface** responsive **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** via **Resolution Cascade**, composing `TimePickerBase`, `ResponsivePickerShell`, and `ResponsivePickerScrollBody` over unmodified host `shadcn/ui` `Popover`, `Drawer`, `Sheet`, `Button`, and `InputGroup` primitives with zero boolean layout or surface props, powered by [`@systheme/time`](/docs/packages/time) (see [`@systheme/time/dst`](/docs/packages/time/dst) for calendar-date DST resolution).
+
+<ComponentPreview name="systheme-time-picker-demo" />
+
+> Interactive workbench: compare **Popover**, **Drawer**, and **Sheet** adaptations, **Input Capability** targets, and **Selection Commit** modes in the [Time Pickers Playground](/playgrounds/time-pickers).
+
+## When to use
+
+### Use when
+
+- You need a **Wall Time** picker (`"HH:mm"` or `"HH:mm:ss"`) that adapts across desktop **Popover** and touch-friendly **Drawer** / **Sheet** **Surfaces** by **Breakpoint**.
+- You want swipe-protected `Columns`, `48 px` adapted `List` rows, `44 px` touch **Time Slots**, and `useTouchSafeInitialFocus` so touch opens never pop up the mobile virtual keyboard unexpectedly.
+- You want per-**Surface** **Selection Commit** (such as `"staged"` `Columns` on **Drawer**/**Sheet** and `"immediate"` on **Popover**).
+
+### Avoid when
+
+- **You need an inline embedded `Panel` or zero responsive overlay runtime**: use standalone [TimePicker](/docs/components/time-picker) (`TimePickerPanel`).
+- **You need a start-to-end time interval**: use [SysthemeTimeRangePicker](/docs/components/systheme-time-range-picker).
+- **You need combined date and Wall Time picking**: use [SysthemeDateTimePicker](/docs/components/systheme-date-time-picker).
+
+## Installation
+
+<InstallTabs name="systheme-time-picker" />
+
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
+- **Strictly capability-isolated**: Zero dependency on `Tabs`, `PickerTabs`, `Calendar`, `date-picker-base`, `date-fns`, or `react-day-picker`.
+- **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `sheet`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
+
+Runnable demo:
+
+<InstallTabs name="systheme-time-picker-demo" />
+
+## Usage
+
+### 3-Surface Staged Columns (Mobile Staged Recipe)
+
+```tsx
+import { useState } from "react"
+import { ClockIcon } from "lucide-react"
+
+import {
+  SysthemeTimePicker,
+  SysthemeTimePickerApply,
+  SysthemeTimePickerCancel,
+  SysthemeTimePickerClear,
+  SysthemeTimePickerColumns,
+  SysthemeTimePickerContent,
+  SysthemeTimePickerDescription,
+  SysthemeTimePickerFooter,
+  SysthemeTimePickerHeader,
+  SysthemeTimePickerNow,
+  SysthemeTimePickerPreset,
+  SysthemeTimePickerPresets,
+  SysthemeTimePickerTitle,
+  SysthemeTimePickerTrigger,
+  SysthemeTimePickerValue,
+} from "@/components/ui/systheme-time-picker"
+import type { TimeValue } from "@systheme/time/format"
+
+export function StagedColumnsExample() {
+  const [time, setTime] = useState<TimeValue>("09:30")
+
+  return (
+    <SysthemeTimePicker
+      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      commitMode={{ drawer: "staged", sheet: "staged" }}
+      value={time}
+      onValueChange={setTime}
+      locale="en-US"
+      hourCycle={12}
+      minuteStep={5}
+      drawerProps={{ showSwipeHandle: true }}
+    >
+      <SysthemeTimePickerTrigger className="w-48">
+        <ClockIcon data-icon="inline-start" aria-hidden="true" />
+        <SysthemeTimePickerValue placeholder="Pick a time" />
+      </SysthemeTimePickerTrigger>
+      <SysthemeTimePickerContent align="start">
+        <SysthemeTimePickerHeader>
+          <SysthemeTimePickerTitle>Check-in time</SysthemeTimePickerTitle>
+          <SysthemeTimePickerDescription>
+            Confirm staged edits on Drawer and Sheet, or edit live in Popover.
+          </SysthemeTimePickerDescription>
+        </SysthemeTimePickerHeader>
+        <SysthemeTimePickerPresets aria-label="Quick times">
+          <SysthemeTimePickerPreset value="09:00">
+            9:00 AM
+          </SysthemeTimePickerPreset>
+          <SysthemeTimePickerPreset value="12:30">
+            12:30 PM
+          </SysthemeTimePickerPreset>
+          <SysthemeTimePickerPreset value="16:00">
+            4:00 PM
+          </SysthemeTimePickerPreset>
+        </SysthemeTimePickerPresets>
+        <SysthemeTimePickerColumns />
+        <SysthemeTimePickerFooter visibility="always">
+          <SysthemeTimePickerNow className="mr-auto" />
+          <SysthemeTimePickerClear />
+          <SysthemeTimePickerCancel />
+          <SysthemeTimePickerApply />
+        </SysthemeTimePickerFooter>
+      </SysthemeTimePickerContent>
+    </SysthemeTimePicker>
+  )
+}
+```
+
+## Composition
+
+```text
+SysthemeTimePicker
+├── SysthemeTimePickerTrigger
+│   └── SysthemeTimePickerValue
+├── SysthemeTimePickerInput                      (contextual "external" container)
+└── SysthemeTimePickerContent                    ("popover" | "drawer" | "sheet")
+    ├── SysthemeTimePickerHeader                 (Zone 1 pinned header)
+    │   ├── SysthemeTimePickerTitle
+    │   ├── SysthemeTimePickerDescription
+    │   └── SysthemeTimePickerClose
+    ├── SysthemeTimePickerPresets
+    │   └── SysthemeTimePickerPreset
+    ├── SysthemeTimePickerInput                  (contextual "overlay" container)
+    ├── SysthemeTimePickerColumns                (swipe-protected columns)
+    │   └── SysthemeTimePickerColumn
+    ├── SysthemeTimePickerSlots                  (wrapped in ResponsivePickerScrollBody)
+    │   └── SysthemeTimePickerSlot
+    ├── SysthemeTimePickerList                   (wrapped in ResponsivePickerScrollBody)
+    └── SysthemeTimePickerFooter                 (Selection Commit Zone 3)
+        ├── SysthemeTimePickerNow
+        ├── SysthemeTimePickerClear
+        ├── SysthemeTimePickerReset
+        ├── SysthemeTimePickerCancel
+        └── SysthemeTimePickerApply
+```
+
+## Examples
+
+### Footerless Immediate List (`minuteStep={15}`)
+
+```tsx
+import { useState } from "react"
+import { ClockIcon } from "lucide-react"
+
+import {
+  SysthemeTimePicker,
+  SysthemeTimePickerContent,
+  SysthemeTimePickerHeader,
+  SysthemeTimePickerList,
+  SysthemeTimePickerTitle,
+  SysthemeTimePickerTrigger,
+  SysthemeTimePickerValue,
+} from "@/components/ui/systheme-time-picker"
+import type { TimeValue } from "@systheme/time/format"
+
+export function ImmediateListExample() {
+  const [time, setTime] = useState<TimeValue>("14:00")
+
+  return (
+    <SysthemeTimePicker
+      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      value={time}
+      onValueChange={setTime}
+      locale="en-US"
+      hourCycle={12}
+      minuteStep={15}
+    >
+      <SysthemeTimePickerTrigger className="w-48">
+        <ClockIcon data-icon="inline-start" aria-hidden="true" />
+        <SysthemeTimePickerValue placeholder="Select slot" />
+      </SysthemeTimePickerTrigger>
+      <SysthemeTimePickerContent align="start" className="lg:w-56">
+        <SysthemeTimePickerHeader>
+          <SysthemeTimePickerTitle>Appointment slot</SysthemeTimePickerTitle>
+        </SysthemeTimePickerHeader>
+        <SysthemeTimePickerList />
+      </SysthemeTimePickerContent>
+    </SysthemeTimePicker>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
+
+`responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** map over `"popover" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
+
+- **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
+- **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"popover"` **Native Surface** at `md` and above.
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
+- Configure overlay behavior declaratively via `modal`, `drawerProps`, and `sheetProps` (zero boolean layout or surface props; detached `handle` is intentionally omitted in v1 — lift `open` and `value` instead).
+
+### Touch Ergonomics, Selection Commit & Mobile Drawer Hygiene
+
+- **Immediate defaults (`IMMEDIATE_COMMIT_DEFAULTS`)**: defaults to `"immediate"` across all three **Surfaces** so footerless `List` and `Slots` pickers never trap users. Opt into staged mobile `Columns` via `commitMode={{ drawer: "staged", sheet: "staged" }}` paired with `SysthemeTimePickerFooter` (`Apply`, `Clear`, `Reset`, `Cancel`) and `dismissPolicy` (`"discard" | "commit" | "prevent"`).
+- **Swipe-protected `Columns` vs delegated scroll body**: `SysthemeTimePicker` injects `ResponsivePickerScrollBody` into `TimePickerBase` for `Slots` and `List` on adapted **Surfaces** (zero `swipe-ignore` so natural pull-to-dismiss works at scroll top) while preserving `Columns`'s own scrollers under `data-base-ui-swipe-ignore="y"` so dragging `Hour` at `scrollTop === 0` or a 2-item `AM/PM` column never dismisses a bottom **Drawer**, while dragging the header/swipe handle or swiping horizontally on a right **Drawer** still dismisses cleanly.
+- **Touch-safe initial focus (`useTouchSafeInitialFocus`)**: opening by touch focuses the overlay popup instead of auto-focusing an embedded `SysthemeTimePickerInput`, preventing unwanted mobile keyboard pop-up; keyboard and pointer opens focus the input or first active option directly.
+- **Coarse target sizes & 16 px anti-zoom**: on adapted **Surfaces** and coarse **Input Capability**, `Columns` options, `Slots`, `Presets`, `Now`, `Footer` actions, and external `Input` triggers size to `>= 44 px`; adapted `List` rows size to `48 px` (`--_tp-row-h: 3rem`, overridable via `--time-picker-list-row-height`); `SysthemeTimePickerInput` applies `any-pointer-coarse:text-base` (`16 px`) directly on `<InputGroupInput>` whether mounted externally, in a **Drawer** header, or inside a scroll body.
+- **Single bottom inset owner & virtual keyboard clearance**: inherits Tier 1 `SysthemePopover`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame`'s CSS custom-property bottom inset (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on bottom **Drawers**, `env(safe-area-inset-bottom, 0px)` on lateral **Drawers** and non-top **Sheets**) while shrinking `Columns` cleanly inside the flex frame so `Columns` and `Footer` remain visible above the keyboard.
+- **No inline `Panel`**: for inline embedded pickers or zero-responsive bundles, use standalone [TimePicker](/docs/components/time-picker) (`TimePickerPanel`), and see [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** values with calendar dates.
+
+## API Reference
+
+### `SysthemeTimePicker`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerProps"
+/>
+
+### `SysthemeTimePickerTrigger`, `Value` & `Input`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerValueProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerInputProps"
+/>
+
+### `SysthemeTimePickerContent`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerContentProps"
+/>
+
+### Time Views (`Columns`, `Slots`, `List`) & `Preset`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerColumnsProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerSlotsProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerListProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerPresetProps"
+/>
+
+### Selection Commit Controls (`Footer`, `Now`, `Apply`, `Clear`, `Reset`, `Cancel`)
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerFooterProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/systheme-time-picker.tsx"
+  name="SysthemeTimePickerApplyProps"
+/>
+
+| Control                    | Visibility                                    | Behavior & `disabled` Guard                                                                   | Notes                                                                                     |
+| -------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `SysthemeTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.       | Defaults to `SysthemeTimePickerClear` + `SysthemeTimePickerApply` when given no children. |
+| `SysthemeTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`. | Keeps overlays open (`{ close: false }`).                                                 |
+| `SysthemeTimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.          | Returns `null` in `"immediate"` mode.                                                     |
+| `SysthemeTimePickerClear`  | Immediate & staged                            | Empties selection to `null` without closing; disabled when `required` or empty.               | Clears draft in staged mode or committed value in immediate mode.                         |
+| `SysthemeTimePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? null` without closing; disabled when `!canReset`.     | Active whenever baseline differs from current value.                                      |
+| `SysthemeTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                | Use `actions.discard()` programmatically to discard without closing.                      |
+
+### Structural Slots & Hook
+
+| Export                                                         | Kind      | Role & Notes                                                                       |
+| -------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------- |
+| `SysthemeTimePickerHeader` / `Title` / `Description` / `Close` | Chrome    | Zone 1 pinned header (`<h2>` title, `<p>` description, close button).              |
+| `SysthemeTimePickerColumn` / `Slot` / `Presets`                | Sub-views | Individual `Columns` column, explicit `Slots` button, and preset group container.  |
+| `useTimePicker`                                                | Hook      | Returns `{ state, actions, meta }` for inspecting and driving **Wall Time** state. |
+
+## Data Attributes
+
+| Attribute                             | Element / Part                      | Values                                       | Notes                                                                           |
+| ------------------------------------- | ----------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------- |
+| `data-surface`                        | Content, views, footer              | `"popover" \| "drawer" \| "sheet"`           | Reflects active resolved **Surface** across all three modes.                    |
+| `data-slot`                           | All parts & host primitives         | `"time-picker-*"` / host slots               | Preserves host `popover-*`, `drawer-*`, `sheet-*`, and `input-group-*` slots.   |
+| `data-container`                      | `Input`, `Columns`, `Slots`, `List` | `"external" \| "overlay"`                    | Identifies external vs overlay mounting context.                                |
+| `data-column` / `data-option-key`     | `SysthemeTimePickerColumn`          | `"hour" \| "minute" \| "second" \| "period"` | Identifies column type and option key.                                          |
+| `data-slot-value` / `data-list-value` | `Slot` / `List` item                | `"HH:mm"` or `"HH:mm:ss"`                    | Canonical 24-hour **Wall Time** value on each pickable **Time Slot** or option. |
+| `data-selected` / `data-highlighted`  | Column option, `Slot`, `List` item  | `""`                                         | Active selection and roving highlight indicators.                               |
+| `data-disabled` / `data-readonly`     | Root parts, inputs, options         | `""`                                         | Disabled and `readOnly` state presence attributes.                              |
+| `data-next-day`                       | `Slot` / `List` item                | `""`                                         | Marks post-midnight times inside an **Overnight Window** (`min > max`).         |
+| `data-base-ui-swipe-ignore`           | `Columns` / `Input`                 | `"y"` / `""`                                 | Protects column scrollers and text inputs from Drawer swipe dismissal.          |
+
+## Keyboard Interactions
+
+| Key                               | Context                     | Behavior                                                                                           |
+| --------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` / `ArrowDown`   | Closed trigger              | Opens **Popover**, **Drawer**, or **Sheet** and focuses the active **Time View** or popup.         |
+| `ArrowUp` / `ArrowDown`           | `SysthemeTimePickerColumn`  | Moves focus by step with `ColumnGoal` retention (`PageUp`/`PageDown` ±5; `Home`/`End` clamps).     |
+| `ArrowLeft` / `ArrowRight`        | `SysthemeTimePickerColumns` | Moves focus across columns (`hour`, `minute`, `second`, `period`).                                 |
+| `ArrowUp`/`Down`/`Left`/`Right`   | `SysthemeTimePickerSlots`   | 2D spatial roving across grid columns and rows (`Home`/`End` jumps first/last enabled).            |
+| `ArrowUp` / `ArrowDown` / `Page*` | `SysthemeTimePickerList`    | Moves option highlight (`PageUp`/`PageDown` ±10; printable chars run `Intl.Collator` typeahead).   |
+| `ArrowUp` / `ArrowDown` / `Enter` | `SysthemeTimePickerInput`   | Steps enabled times (`Arrow*`), commits valid input (`Enter`), or opens overlay (`Alt+ArrowDown`). |
+| `Tab`                             | Open **Drawer** / **Sheet** | Moves focus between Zone 1 header/input, **Time View**, and Zone 3 footer controls.                |
+| `Escape`                          | Open overlay                | Dismisses per `dismissPolicy` and restores focus (`finalFocus`) to the opening trigger.            |
+
+## Accessibility, Motion & RTL
+
+- **Mobile Drawer hygiene & touch-safe focus**: Inherits Tier 1 `SysthemePopover`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame` bottom inset clearance, while `useTouchSafeInitialFocus` focuses the popup instead of `<input>` on touch opens so the virtual keyboard never flashes unexpectedly.
+- **RTL & Base UI peer CSS**: `Columns` locks `dir="ltr"` internally for numeric clock ordering while trigger, header, and footer spacing (`ms-*`, `me-*`) mirrors under `dir="rtl"`. Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+## Related
+
+<RelatedComponents />

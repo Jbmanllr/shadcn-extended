@@ -29,11 +29,11 @@ import { data, Link } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
 import {
-  ResponsiveBreadcrumb,
-  ResponsiveBreadcrumbItems,
-  ResponsiveBreadcrumbList,
-  type ResponsiveBreadcrumbSegment,
-} from "@/components/ui/responsive-breadcrumb"
+  SysthemeBreadcrumb,
+  SysthemeBreadcrumbItems,
+  SysthemeBreadcrumbList,
+  type SysthemeBreadcrumbSegment,
+} from "@/components/ui/systheme-breadcrumb"
 
 import type { Route } from "./+types/docs"
 import {
@@ -181,7 +181,7 @@ function buildSectionBreadcrumbs(
     breadcrumbs.push({ name: "Packages", pathname: "/docs" })
     if (slugs[1] === "time" && slugs.length > 2) {
       breadcrumbs.push({
-        name: "@shadcn-extended/time",
+        name: "@systheme/time",
         pathname: "/docs/packages/time",
       })
     }
@@ -219,7 +219,7 @@ async function resolveDocsData(
     const description =
       page.data.description ??
       catalogEntry?.description ??
-      "Documentation for shadcn-extended responsive Base UI components."
+      "Documentation for Systheme responsive Base UI components."
     const { breadcrumbs, articleSection } = buildSectionBreadcrumbs(
       slugs,
       title,
@@ -253,7 +253,7 @@ async function resolveDocsData(
       pathname: "/docs",
       slugs: [],
       title: "Documentation",
-      description: `Guides, @shadcn-extended/time API reference, and ${CATALOG_STATS.publicComponents} adaptive Base UI components.`,
+      description: `Guides, @systheme/time API reference, and ${CATALOG_STATS.publicComponents} adaptive Base UI components.`,
       toc: [],
       breadcrumbs: [
         { name: "Home", pathname: "/" },
@@ -290,7 +290,7 @@ clientLoader.hydrate = true as const
 export function meta({ loaderData }: Route.MetaArgs) {
   if (!loaderData) {
     return buildPageMeta({
-      title: "Documentation not found — shadcn-extended",
+      title: "Documentation not found — Systheme",
       description: "The requested documentation page could not be found.",
       pathname: "/404.html",
       pageType: "notFound",
@@ -301,8 +301,8 @@ export function meta({ loaderData }: Route.MetaArgs) {
   return buildPageMeta({
     title:
       loaderData.pathname === "/docs"
-        ? "Documentation — shadcn-extended"
-        : `${loaderData.title} — shadcn-extended`,
+        ? "Documentation — Systheme"
+        : `${loaderData.title} — Systheme`,
     description: loaderData.description,
     pathname: loaderData.pathname,
     pageType: "docs",
@@ -334,9 +334,9 @@ function DocsTopBar() {
               aria-hidden="true"
               className="inline-flex size-6 items-center justify-center rounded-md bg-primary font-mono text-[11px] font-bold text-primary-foreground"
             >
-              se
+              sy
             </span>
-            <span className="truncate">shadcn-extended</span>
+            <span className="truncate">Systheme</span>
           </Link>
         </div>
 
@@ -405,7 +405,7 @@ function DocsBreadcrumbBar({
 }: {
   readonly breadcrumbs: readonly BreadcrumbItem[]
 }) {
-  const segments: ResponsiveBreadcrumbSegment[] = breadcrumbs
+  const segments: SysthemeBreadcrumbSegment[] = breadcrumbs
     .filter((entry) => entry.pathname !== "/")
     .map((entry, idx, arr) => {
       const isLast = idx === arr.length - 1
@@ -423,11 +423,11 @@ function DocsBreadcrumbBar({
   }
 
   return (
-    <ResponsiveBreadcrumb>
-      <ResponsiveBreadcrumbList>
-        <ResponsiveBreadcrumbItems items={segments} />
-      </ResponsiveBreadcrumbList>
-    </ResponsiveBreadcrumb>
+    <SysthemeBreadcrumb>
+      <SysthemeBreadcrumbList>
+        <SysthemeBreadcrumbItems items={segments} />
+      </SysthemeBreadcrumbList>
+    </SysthemeBreadcrumb>
   )
 }
 

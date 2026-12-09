@@ -1,0 +1,30 @@
+{
+  "name": "systheme-menubar",
+  "type": "registry:ui",
+  "title": "Systheme Menubar",
+  "description": "Responsive adaptive menubar across Menubar, Drawer, and Sheet Action Sheet with full 16-export host Menubar parity, composable SysthemeMenubarMobileTrigger, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "menubar",
+    "button",
+    "Jbmanllr/systheme/responsive-overlay",
+    "Jbmanllr/systheme/responsive-drilldown",
+    "Jbmanllr/systheme/responsive-action-sheet",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/menus/systheme-menubar.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-menubar.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "menu", "menubar"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `Menubar`, `Drawer`, `Sheet`, and `Button` primitives while delegating adapted Drawer/Sheet rows and arbitrary-depth drill-down to Tier 1 `responsive-action-sheet`. Exports composable `SysthemeMenubarMobileTrigger` (returning `null` on `menubar`, rendering host `DrawerTrigger`/`SheetTrigger` on Drawer/Sheet with an automatic `menuLabel` fallback when omitted) and derives `SysthemeMenubar`, `SysthemeMenubarTrigger`, and `SysthemeMenubarContent` from host `Menubar` prop contracts. Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer or Sheet, omits `modal` on `SysthemeMenubarMenu` to prevent Base UI nested-menu warnings, hides `SysthemeMenubarShortcut` via pure CSS `@media (any-hover: none)` on `menubar` and `sheet` (omitted on `drawer`), and applies `pointer-coarse:min-h-11` on `menubar` and `min-h-11` on Drawer/Sheet with zero `use-input-capability` dependency.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

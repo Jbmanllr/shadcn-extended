@@ -768,7 +768,7 @@ export function usePickerExternalInputTriggerGuard({
     warnDevOnce(
       warnedMissingOverlayContent,
       `${componentName}:external-input-without-content`,
-      `[shadcn-extended] ${componentName} rendered an external Input with a trigger but no mounted Content overlay. The trigger button has been hidden automatically.`,
+      `[systheme] ${componentName} rendered an external Input with a trigger but no mounted Content overlay. The trigger button has been hidden automatically.`,
     )
   }, [componentName, enabled, overlayContentCountRef, hasOverlayContent])
 

@@ -14,25 +14,25 @@ import {
   useDateTimePicker,
 } from "@/components/ui/date-time-picker"
 import {
-  ResponsiveDateTimePicker,
-  ResponsiveDateTimePickerCalendar,
-  ResponsiveDateTimePickerContent,
-  ResponsiveDateTimePickerFooter,
-  ResponsiveDateTimePickerHeader,
-  ResponsiveDateTimePickerTab,
-  ResponsiveDateTimePickerTabPanel,
-  ResponsiveDateTimePickerTabs,
-  ResponsiveDateTimePickerTabsList,
-  ResponsiveDateTimePickerTimeColumns,
-  ResponsiveDateTimePickerTitle,
-  ResponsiveDateTimePickerTrigger,
-  ResponsiveDateTimePickerValue,
-} from "@/components/ui/responsive-date-time-picker"
+  SysthemeDateTimePicker,
+  SysthemeDateTimePickerCalendar,
+  SysthemeDateTimePickerContent,
+  SysthemeDateTimePickerFooter,
+  SysthemeDateTimePickerHeader,
+  SysthemeDateTimePickerTab,
+  SysthemeDateTimePickerTabPanel,
+  SysthemeDateTimePickerTabs,
+  SysthemeDateTimePickerTabsList,
+  SysthemeDateTimePickerTimeColumns,
+  SysthemeDateTimePickerTitle,
+  SysthemeDateTimePickerTrigger,
+  SysthemeDateTimePickerValue,
+} from "@/components/ui/systheme-date-time-picker"
 import {
   getDstGapsForDay,
   getWallDateTimeParts,
   resolveWallDateTime,
-} from "@shadcn-extended/time/dst"
+} from "@systheme/time/dst"
 import {
   emulateFineDesktop,
   nextFrames,
@@ -128,7 +128,7 @@ describe("DateTimePicker WebKit parity", () => {
     await nextFrames(2)
 
     const view = await render(
-      <ResponsiveDateTimePicker
+      <SysthemeDateTimePicker
         responsive={{ base: "drawer" }}
         defaultOpen
         defaultActiveTab="time"
@@ -137,33 +137,33 @@ describe("DateTimePicker WebKit parity", () => {
         locale="en-US"
         drawerProps={{ showSwipeHandle: true }}
       >
-        <ResponsiveDateTimePickerTrigger>
-          <ResponsiveDateTimePickerValue placeholder="Pick" />
-        </ResponsiveDateTimePickerTrigger>
-        <ResponsiveDateTimePickerContent>
-          <ResponsiveDateTimePickerHeader>
-            <ResponsiveDateTimePickerTitle>
+        <SysthemeDateTimePickerTrigger>
+          <SysthemeDateTimePickerValue placeholder="Pick" />
+        </SysthemeDateTimePickerTrigger>
+        <SysthemeDateTimePickerContent>
+          <SysthemeDateTimePickerHeader>
+            <SysthemeDateTimePickerTitle>
               Zero-shift tabs
-            </ResponsiveDateTimePickerTitle>
-          </ResponsiveDateTimePickerHeader>
-          <ResponsiveDateTimePickerTabs layout="tabs">
-            <ResponsiveDateTimePickerTabsList>
-              <ResponsiveDateTimePickerTab value="date" />
-              <ResponsiveDateTimePickerTab value="time" />
-            </ResponsiveDateTimePickerTabsList>
-            <ResponsiveDateTimePickerTabPanel value="date">
-              <ResponsiveDateTimePickerCalendar
+            </SysthemeDateTimePickerTitle>
+          </SysthemeDateTimePickerHeader>
+          <SysthemeDateTimePickerTabs layout="tabs">
+            <SysthemeDateTimePickerTabsList>
+              <SysthemeDateTimePickerTab value="date" />
+              <SysthemeDateTimePickerTab value="time" />
+            </SysthemeDateTimePickerTabsList>
+            <SysthemeDateTimePickerTabPanel value="date">
+              <SysthemeDateTimePickerCalendar
                 showWeekNumber
                 classNames={{ month: "pb-2" }}
               />
-            </ResponsiveDateTimePickerTabPanel>
-            <ResponsiveDateTimePickerTabPanel value="time">
-              <ResponsiveDateTimePickerTimeColumns />
-            </ResponsiveDateTimePickerTabPanel>
-          </ResponsiveDateTimePickerTabs>
-          <ResponsiveDateTimePickerFooter />
-        </ResponsiveDateTimePickerContent>
-      </ResponsiveDateTimePicker>,
+            </SysthemeDateTimePickerTabPanel>
+            <SysthemeDateTimePickerTabPanel value="time">
+              <SysthemeDateTimePickerTimeColumns />
+            </SysthemeDateTimePickerTabPanel>
+          </SysthemeDateTimePickerTabs>
+          <SysthemeDateTimePickerFooter />
+        </SysthemeDateTimePickerContent>
+      </SysthemeDateTimePicker>,
     )
 
     const popup = await waitForPopupSettled('[data-slot="drawer-popup"]')
@@ -232,7 +232,7 @@ describe("DateTimePicker WebKit parity", () => {
     await nextFrames(2)
 
     const view = await render(
-      <ResponsiveDateTimePicker
+      <SysthemeDateTimePicker
         responsive={{ base: "drawer" }}
         defaultOpen
         defaultValue={JULY_15_0930_NY}
@@ -240,30 +240,30 @@ describe("DateTimePicker WebKit parity", () => {
         locale="en-US"
         drawerProps={{ showSwipeHandle: true }}
       >
-        <ResponsiveDateTimePickerTrigger>
-          <ResponsiveDateTimePickerValue placeholder="Pick" />
-        </ResponsiveDateTimePickerTrigger>
-        <ResponsiveDateTimePickerContent>
-          <ResponsiveDateTimePickerHeader>
-            <ResponsiveDateTimePickerTitle>
+        <SysthemeDateTimePickerTrigger>
+          <SysthemeDateTimePickerValue placeholder="Pick" />
+        </SysthemeDateTimePickerTrigger>
+        <SysthemeDateTimePickerContent>
+          <SysthemeDateTimePickerHeader>
+            <SysthemeDateTimePickerTitle>
               Compact viewport
-            </ResponsiveDateTimePickerTitle>
-          </ResponsiveDateTimePickerHeader>
-          <ResponsiveDateTimePickerTabs layout="auto">
-            <ResponsiveDateTimePickerTabsList>
-              <ResponsiveDateTimePickerTab value="date" />
-              <ResponsiveDateTimePickerTab value="time" />
-            </ResponsiveDateTimePickerTabsList>
-            <ResponsiveDateTimePickerTabPanel value="date">
-              <ResponsiveDateTimePickerCalendar showWeekNumber />
-            </ResponsiveDateTimePickerTabPanel>
-            <ResponsiveDateTimePickerTabPanel value="time">
-              <ResponsiveDateTimePickerTimeColumns />
-            </ResponsiveDateTimePickerTabPanel>
-          </ResponsiveDateTimePickerTabs>
-          <ResponsiveDateTimePickerFooter />
-        </ResponsiveDateTimePickerContent>
-      </ResponsiveDateTimePicker>,
+            </SysthemeDateTimePickerTitle>
+          </SysthemeDateTimePickerHeader>
+          <SysthemeDateTimePickerTabs layout="auto">
+            <SysthemeDateTimePickerTabsList>
+              <SysthemeDateTimePickerTab value="date" />
+              <SysthemeDateTimePickerTab value="time" />
+            </SysthemeDateTimePickerTabsList>
+            <SysthemeDateTimePickerTabPanel value="date">
+              <SysthemeDateTimePickerCalendar showWeekNumber />
+            </SysthemeDateTimePickerTabPanel>
+            <SysthemeDateTimePickerTabPanel value="time">
+              <SysthemeDateTimePickerTimeColumns />
+            </SysthemeDateTimePickerTabPanel>
+          </SysthemeDateTimePickerTabs>
+          <SysthemeDateTimePickerFooter />
+        </SysthemeDateTimePickerContent>
+      </SysthemeDateTimePicker>,
     )
 
     const popup = await waitForPopupSettled('[data-slot="drawer-popup"]')
