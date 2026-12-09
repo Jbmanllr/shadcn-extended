@@ -1,15 +1,19 @@
 import { createRef } from "react"
+import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { withMockedPopoverContent } from "../../../setup/popover-content-mock"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { PickerFieldIsolation as FormFieldPickerFieldIsolation } from "@/components/ui/picker-form-field"
 import * as pickerShellModule from "@/components/ui/picker-shell"
 import {
   PickerApply,
   PickerCancel,
   PickerClear,
+  PickerFieldIsolation,
   PickerFooter,
   PickerFormField,
   PickerNow,
@@ -644,13 +648,13 @@ describe("PickerShell & PickerFormField", () => {
         makeInput({ form: null, hasFormAttr: true }),
       ),
     ).toBe(false)
-    // Neither has form or form attribute -> true
+    // Ownerless inputs (both form === null) have no shared <form> aggregating validity -> false (CODING_STANDARDS §8)
     expect(
       canDelegatePartialValidity(
         makeInput({ form: null }),
         makeInput({ form: null, hasFormAttr: false }),
       ),
-    ).toBe(true)
+    ).toBe(false)
 
     // Split-context exports & dead field removal
     expect(typeof usePickerShellChrome).toBe("function")
@@ -992,5 +996,180 @@ describe("PickerShell & PickerFormField", () => {
       html.match(/<button[^>]*data-case="explicit-override"[^>]*>/)?.[0] ?? ""
     expect(explicitBtn).toContain('data-required=""')
     expect(explicitBtn).toContain('aria-required="true"')
+  })
+
+  it("prevents explicit disabled={false} on PickerApply/Clear/Reset/Now from bypassing readOnly, disabled, nowDisabled, or empty locks while keeping PickerCancel enabled (F10)", () => {
+    // 1. Read-only family locks Clear, Reset, Apply, Now even with disabled={false}, while Cancel stays enabled
+    const readOnlyHtml = renderToString(
+      <PickerShell<string | null>
+        commitMode="staged"
+        emptyValue={null}
+        defaultValue="09:00"
+        resetValue="10:00"
+      >
+        <PickerShellFamilyProvider
+          family={{
+            slotPrefix: "demo",
+            readOnly: true,
+            disabled: false,
+          }}
+        >
+          <PickerShellPanel>
+            <PickerNow disabled={false} data-case="ro-now" />
+            <PickerFooter>
+              <PickerCancel disabled={false} data-case="ro-cancel" />
+              <PickerClear disabled={false} data-case="ro-clear" />
+              <PickerReset disabled={false} data-case="ro-reset" />
+              <PickerApply disabled={false} data-case="ro-apply" />
+            </PickerFooter>
+          </PickerShellPanel>
+        </PickerShellFamilyProvider>
+      </PickerShell>,
+    )
+
+    for (const key of ["ro-now", "ro-clear", "ro-reset", "ro-apply"]) {
+      const btn =
+        readOnlyHtml.match(
+          new RegExp(`<button[^>]*data-case="${key}"[^>]*>`),
+        )?.[0] ?? ""
+      expect(btn, `expected ${key} to stay disabled under readOnly`).toContain(
+        'disabled=""',
+      )
+    }
+    const roCancel =
+      readOnlyHtml.match(/<button[^>]*data-case="ro-cancel"[^>]*>/)?.[0] ?? ""
+    expect(roCancel).not.toContain('disabled=""')
+
+    // 2. Disabled family and nowDisabled lock Clear/Reset/Apply/Now even with disabled={false}
+    const disabledHtml = renderToString(
+      <PickerShell<string | null>
+        commitMode="staged"
+        emptyValue={null}
+        defaultValue="09:00"
+        resetValue="10:00"
+      >
+        <PickerShellFamilyProvider
+          family={{
+            slotPrefix: "demo",
+            disabled: true,
+          }}
+        >
+          <PickerShellPanel>
+            <PickerNow disabled={false} data-case="dis-now" />
+            <PickerFooter>
+              <PickerClear disabled={false} data-case="dis-clear" />
+              <PickerReset disabled={false} data-case="dis-reset" />
+              <PickerApply disabled={false} data-case="dis-apply" />
+            </PickerFooter>
+          </PickerShellPanel>
+        </PickerShellFamilyProvider>
+      </PickerShell>,
+    )
+    for (const key of ["dis-now", "dis-clear", "dis-reset", "dis-apply"]) {
+      const btn =
+        disabledHtml.match(
+          new RegExp(`<button[^>]*data-case="${key}"[^>]*>`),
+        )?.[0] ?? ""
+      expect(btn, `expected ${key} to stay disabled under disabled`).toContain(
+        'disabled=""',
+      )
+    }
+
+    // 3. nowDisabled=true cannot be bypassed by disabled={false}
+    const nowLockedHtml = renderToString(
+      <PickerShell<string | null> emptyValue={null} defaultValue="09:00">
+        <PickerShellFamilyProvider
+          family={{
+            slotPrefix: "demo",
+            nowDisabled: true,
+          }}
+        >
+          <PickerShellPanel>
+            <PickerNow disabled={false} data-case="now-locked" />
+          </PickerShellPanel>
+        </PickerShellFamilyProvider>
+      </PickerShell>,
+    )
+    const nowLockedBtn =
+      nowLockedHtml.match(/<button[^>]*data-case="now-locked"[^>]*>/)?.[0] ?? ""
+    expect(nowLockedBtn).toContain('disabled=""')
+
+    // 4. Unlocked empty picker disables Clear by default (undefined) while preserving explicit disabled={false} for external-partial callers (e.g. TimeRangePickerClear/Reset)
+    const emptyUnlockedHtml = renderToString(
+      <PickerShell<string | null>
+        commitMode="staged"
+        emptyValue={null}
+        defaultValue={null}
+      >
+        <PickerShellFamilyProvider family={{ slotPrefix: "demo" }}>
+          <PickerShellPanel>
+            <PickerFooter>
+              <PickerClear data-case="empty-clear-default" />
+              <PickerClear
+                disabled={false}
+                data-case="empty-clear-explicit-enabled"
+              />
+            </PickerFooter>
+          </PickerShellPanel>
+        </PickerShellFamilyProvider>
+      </PickerShell>,
+    )
+    expect(
+      emptyUnlockedHtml.match(
+        /<button[^>]*data-case="empty-clear-default"[^>]*>/,
+      )?.[0],
+    ).toContain('disabled=""')
+    expect(
+      emptyUnlockedHtml.match(
+        /<button[^>]*data-case="empty-clear-explicit-enabled"[^>]*>/,
+      )?.[0],
+    ).not.toContain('disabled=""')
+
+    const populatedUnlockedHtml = renderToString(
+      <PickerShell<string | null>
+        commitMode="staged"
+        emptyValue={null}
+        defaultValue="09:00"
+      >
+        <PickerShellFamilyProvider family={{ slotPrefix: "demo" }}>
+          <PickerShellPanel>
+            <PickerFooter>
+              <PickerClear disabled={false} data-case="pop-clear" />
+              <PickerClear disabled={true} data-case="pop-clear-explicit-dis" />
+            </PickerFooter>
+          </PickerShellPanel>
+        </PickerShellFamilyProvider>
+      </PickerShell>,
+    )
+    expect(
+      populatedUnlockedHtml.match(
+        /<button[^>]*data-case="pop-clear"[^>]*>/,
+      )?.[0],
+    ).not.toContain('disabled=""')
+    expect(
+      populatedUnlockedHtml.match(
+        /<button[^>]*data-case="pop-clear-explicit-dis"[^>]*>/,
+      )?.[0],
+    ).toContain('disabled=""')
+  })
+
+  it("re-exports PickerFieldIsolation from picker-shell to isolate inner inputs without adding manifest dependencies (neon:F1)", () => {
+    expect(PickerFieldIsolation).toBe(FormFieldPickerFieldIsolation)
+
+    const html = renderToString(
+      <Field.Root name="meetingTime" disabled>
+        <div data-wrapper="time-input">
+          <PickerFieldIsolation>
+            <Input data-testid="isolated-time-input" />
+          </PickerFieldIsolation>
+        </div>
+      </Field.Root>,
+    )
+    expect(html).toMatch(/<div data-wrapper="time-input"><input /)
+    const tag =
+      html.match(/<input[^>]*data-testid="isolated-time-input"[^>]*>/)?.[0] ??
+      ""
+    expect(tag).not.toContain('name="meetingTime"')
+    expect(tag).not.toContain('disabled=""')
   })
 })

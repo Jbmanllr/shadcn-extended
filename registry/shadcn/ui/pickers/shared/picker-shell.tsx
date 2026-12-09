@@ -1134,6 +1134,9 @@ export function PickerNow({
   const shell = usePickerShellChrome()
   const family = shell.family
   const isAdapted = shell.state.normalizedSurface !== "native"
+  const isNowDisabled =
+    Boolean(disabledProp) ||
+    Boolean(family?.disabled || family?.readOnly || family?.nowDisabled)
 
   return (
     <Button
@@ -1144,10 +1147,7 @@ export function PickerNow({
       data-surface={shell.state.surface}
       variant={variant}
       size={size ?? (isAdapted ? "default" : "sm")}
-      disabled={
-        disabledProp ??
-        Boolean(family?.disabled || family?.readOnly || family?.nowDisabled)
-      }
+      disabled={isNowDisabled}
       onMouseDown={(event) => {
         onMouseDown?.(event)
         preventPendingInputBlurMouseDown(
@@ -1157,7 +1157,9 @@ export function PickerNow({
       }}
       onClick={(event) => {
         onClick?.(event)
-        if (!event.defaultPrevented) (onNow ?? family?.onNow)?.()
+        if (!event.defaultPrevented && !isNowDisabled) {
+          ;(onNow ?? family?.onNow)?.()
+        }
       }}
       className={cn(
         "any-pointer-coarse:min-h-11",
@@ -1209,11 +1211,9 @@ function PickerCommitAction({
 
   const ActionComponent = PICKER_COMMIT_ACTION_COMPONENTS[kind]
   const resolvedHandler = family?.[FAMILY_ACTION_KEYS[kind]]
+  const isFamilyLocked = Boolean(family?.disabled || family?.readOnly)
   const resolvedDisabled =
-    kind === "cancel"
-      ? disabledProp
-      : (disabledProp ??
-        (family?.disabled || family?.readOnly ? true : undefined))
+    kind === "cancel" ? disabledProp : isFamilyLocked ? true : disabledProp
 
   return (
     <ActionComponent
@@ -1224,7 +1224,9 @@ function PickerCommitAction({
               onClick?.(event)
               if (!event.defaultPrevented) {
                 event.preventDefault()
-                resolvedHandler()
+                if (kind === "cancel" || !isFamilyLocked) {
+                  resolvedHandler()
+                }
               }
             }
           : onClick
@@ -1275,11 +1277,13 @@ export function PickerFooter({
 }
 
 export {
+  PickerFieldIsolation,
   PickerFormField,
   attachPickerFormResetListener,
   canDelegatePartialValidity,
   resolvePickerFormTarget,
   usePickerFormField,
+  type PickerFieldIsolationProps,
   type PickerFormFieldController,
   type PickerFormFieldProps,
   type PickerFormResetContext,
