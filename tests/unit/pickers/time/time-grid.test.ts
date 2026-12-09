@@ -33,11 +33,13 @@ import {
 } from "@systheme/time/format"
 import {
   createTimeGrid,
+  disambiguateBare12HourParts,
   getWindowLengthSeconds,
   isOvernightWindow,
   isTimeEnabled,
   offsetInWindow,
   resolveTypedTime,
+  stepEnabledTime,
 } from "@systheme/time/grid"
 import {
   areTimeRangesEqual,
@@ -317,23 +319,42 @@ describe("TimeGrid SSR locale formatting, bounded cache, and label stabilization
 
   it("caches failed invalid-locale probes under the 64-entry LRU cap so 96-slot formatting throws at most once", () => {
     const OriginalDateTimeFormat = Intl.DateTimeFormat
+    const originalSupportedLocalesOf = Intl.DateTimeFormat.supportedLocalesOf
+    let probeCalls = 0
     let ctorCalls = 0
     let rangeErrors = 0
-    const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (
-      this: Intl.DateTimeFormat,
-      locales?: Intl.LocalesArgument,
-      options?: Intl.DateTimeFormatOptions,
-    ) {
-      ctorCalls += 1
-      try {
-        return new OriginalDateTimeFormat(locales, options)
-      } catch (err) {
-        if (err instanceof RangeError) {
-          rangeErrors += 1
+    const supportedSpy = vi
+      .spyOn(Intl.DateTimeFormat, "supportedLocalesOf")
+      .mockImplementation((locales, options) => {
+        probeCalls += 1
+        try {
+          return originalSupportedLocalesOf.call(
+            OriginalDateTimeFormat,
+            locales,
+            options,
+          )
+        } catch (err) {
+          if (err instanceof RangeError) {
+            rangeErrors += 1
+          }
+          throw err
         }
-        throw err
-      }
-    } as unknown as typeof Intl.DateTimeFormat)
+      })
+    const ctorSpy = vi
+      .spyOn(Intl, "DateTimeFormat")
+      .mockImplementation(function (
+        this: Intl.DateTimeFormat,
+        locales?: Intl.LocalesArgument,
+        options?: Intl.DateTimeFormatOptions,
+      ) {
+        ctorCalls += 1
+        return new OriginalDateTimeFormat(locales, options)
+      } as unknown as typeof Intl.DateTimeFormat)
+    Object.defineProperty(Intl.DateTimeFormat, "supportedLocalesOf", {
+      value: supportedSpy,
+      configurable: true,
+      writable: true,
+    })
 
     try {
       const invalidLocale = "invalid_locale_96slot!!!"
@@ -352,11 +373,12 @@ describe("TimeGrid SSR locale formatting, bounded cache, and label stabilization
       expect(formattedSlots).toHaveLength(96)
       expect(formattedSlots[0]).toBe("00:00")
       expect(formattedSlots[95]).toBe("23:45")
-      expect(ctorCalls).toBe(1)
+      expect(probeCalls).toBe(1)
+      expect(ctorCalls).toBe(0)
       expect(rangeErrors).toBe(1)
 
       // Negative entries share the strict MAX_FORMATTER_CACHE_SIZE (64) LRU ceiling.
-      const beforeNegFill = ctorCalls
+      const beforeNegFill = probeCalls
       for (let i = 0; i < MAX_FORMATTER_CACHE_SIZE; i += 1) {
         expect(resolveLocaleTimeFormat(`invalid_neg_lru_${i}!!!`)).toEqual({
           hourCycle: 24,
@@ -366,24 +388,26 @@ describe("TimeGrid SSR locale formatting, bounded cache, and label stabilization
           pmLabel: "PM",
         })
       }
-      const callsAfterNegFill = ctorCalls
+      const callsAfterNegFill = probeCalls
       expect(callsAfterNegFill - beforeNegFill).toBe(MAX_FORMATTER_CACHE_SIZE)
 
       // Re-reading the oldest invalid entry hits the cached null and refreshes its recency.
       resolveLocaleTimeFormat("invalid_neg_lru_0!!!")
-      expect(ctorCalls).toBe(callsAfterNegFill)
+      expect(probeCalls).toBe(callsAfterNegFill)
 
       // Inserting a 65th invalid locale evicts invalid_neg_lru_1!!!, keeping invalid_neg_lru_0!!! cached.
       resolveLocaleTimeFormat("invalid_neg_lru_overflow!!!")
-      expect(ctorCalls).toBe(callsAfterNegFill + 1)
+      expect(probeCalls).toBe(callsAfterNegFill + 1)
 
       resolveLocaleTimeFormat("invalid_neg_lru_0!!!")
-      expect(ctorCalls).toBe(callsAfterNegFill + 1)
+      expect(probeCalls).toBe(callsAfterNegFill + 1)
 
       resolveLocaleTimeFormat("invalid_neg_lru_1!!!")
-      expect(ctorCalls).toBe(callsAfterNegFill + 2)
+      expect(probeCalls).toBe(callsAfterNegFill + 2)
+      expect(ctorCalls).toBe(0)
     } finally {
-      spy.mockRestore()
+      ctorSpy.mockRestore()
+      supportedSpy.mockRestore()
     }
   })
 
@@ -774,6 +798,147 @@ describe("TimeGrid tolerant parseTimeInput and resolveTypedTime", () => {
         grid: afternoonGrid,
         hourCycle: 24,
         snapToGrid: false,
+      }),
+    ).toBeNull()
+  })
+
+  it("handles non-finite deltas in stepEnabledTime without returning disabled times or looping forever", () => {
+    const grid = createTimeGrid({
+      min: "09:00",
+      max: "12:00",
+      minuteStep: 30,
+      isTimeDisabled: (_parts, value) => value === "10:00",
+    })
+
+    // NaN treats delta as 0, snapping a disabled current time to nearestEnabledTime (09:30, tie breaks earlier)
+    expect(
+      stepEnabledTime(grid, { hour: 10, minute: 0, second: 0 }, Number.NaN),
+    ).toEqual({ hour: 9, minute: 30, second: 0 })
+    expect(
+      stepEnabledTime(grid, { hour: 9, minute: 30, second: 0 }, Number.NaN),
+    ).toEqual({ hour: 9, minute: 30, second: 0 })
+    expect(stepEnabledTime(grid, null, Number.NaN)).toEqual({
+      hour: 9,
+      minute: 0,
+      second: 0,
+    })
+
+    // ±Infinity resolves directly to grid boundaries for both loop: false and loop: true
+    expect(
+      stepEnabledTime(
+        grid,
+        { hour: 10, minute: 30, second: 0 },
+        Number.POSITIVE_INFINITY,
+        { loop: false },
+      ),
+    ).toEqual({ hour: 12, minute: 0, second: 0 })
+    expect(
+      stepEnabledTime(
+        grid,
+        { hour: 10, minute: 30, second: 0 },
+        Number.NEGATIVE_INFINITY,
+        { loop: false },
+      ),
+    ).toEqual({ hour: 9, minute: 0, second: 0 })
+    expect(
+      stepEnabledTime(
+        grid,
+        { hour: 10, minute: 30, second: 0 },
+        Number.POSITIVE_INFINITY,
+        { loop: true },
+      ),
+    ).toEqual({ hour: 12, minute: 0, second: 0 })
+    expect(
+      stepEnabledTime(
+        grid,
+        { hour: 10, minute: 30, second: 0 },
+        Number.NEGATIVE_INFINITY,
+        { loop: true },
+      ),
+    ).toEqual({ hour: 9, minute: 0, second: 0 })
+    expect(
+      stepEnabledTime(grid, null, Number.POSITIVE_INFINITY, { loop: true }),
+    ).toEqual({ hour: 9, minute: 0, second: 0 })
+    expect(
+      stepEnabledTime(grid, null, Number.NEGATIVE_INFINITY, { loop: true }),
+    ).toEqual({ hour: 12, minute: 0, second: 0 })
+
+    const emptyGrid = createTimeGrid({
+      min: "09:00",
+      max: "10:00",
+      isTimeDisabled: () => true,
+    })
+    expect(
+      stepEnabledTime(emptyGrid, "09:30", Number.POSITIVE_INFINITY, {
+        loop: true,
+      }),
+    ).toBeNull()
+    expect(stepEnabledTime(emptyGrid, "09:30", Number.NaN)).toBeNull()
+  })
+
+  it("disambiguates bare hour 0 in h11 12-hour locales (ja-JP) across afternoon grids and referenceTime", () => {
+    const afternoonGrid = createTimeGrid({
+      min: "12:00",
+      max: "17:00",
+      minuteStep: 15,
+    })
+    // In ja-JP 12h (h11), noon is 午後 00:30 so bare "0:30" on an afternoon grid resolves to 12:30.
+    expect(
+      resolveTypedTime("0:30", {
+        grid: afternoonGrid,
+        locale: "ja-JP",
+        hourCycle: 12,
+      }),
+    ).toEqual({ hour: 12, minute: 30, second: 0 })
+
+    const fullDay = createTimeGrid({ minuteStep: 15 })
+    // With PM referenceTime in ja-JP h11, bare "0:30" resolves to 12:30; with AM referenceTime -> 00:30.
+    expect(
+      resolveTypedTime("0:30", {
+        grid: fullDay,
+        locale: "ja-JP",
+        hourCycle: 12,
+        referenceTime: "14:00",
+      }),
+    ).toEqual({ hour: 12, minute: 30, second: 0 })
+    expect(
+      resolveTypedTime("0:30", {
+        grid: fullDay,
+        locale: "ja-JP",
+        hourCycle: 12,
+        referenceTime: "09:00",
+      }),
+    ).toEqual({ hour: 0, minute: 30, second: 0 })
+    // Without referenceTime on a full-day grid, bare "0:30" defaults to AM (00:30).
+    expect(
+      resolveTypedTime("0:30", {
+        grid: fullDay,
+        locale: "ja-JP",
+        hourCycle: 12,
+      }),
+    ).toEqual({ hour: 0, minute: 30, second: 0 })
+
+    // Direct disambiguateBare12HourParts with intlHourCycle: "h11" vs default "h12"
+    expect(
+      disambiguateBare12HourParts(
+        { hour: 0, minute: 30, second: 0 },
+        { grid: afternoonGrid, intlHourCycle: "h11" },
+      ),
+    ).toEqual({ hour: 12, minute: 30, second: 0 })
+    // In h12 (en-US), bare "0:30" stays 00:30 (not flipped to 12:30)
+    expect(
+      resolveTypedTime("0:30", {
+        grid: fullDay,
+        locale: "en-US",
+        hourCycle: 12,
+        referenceTime: "14:00",
+      }),
+    ).toEqual({ hour: 0, minute: 30, second: 0 })
+    expect(
+      resolveTypedTime("0:30", {
+        grid: afternoonGrid,
+        locale: "en-US",
+        hourCycle: 12,
       }),
     ).toBeNull()
   })

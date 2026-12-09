@@ -1,4 +1,6 @@
+import { ALL_DISABLED_TIME_PREDICATE } from "./_internal/empty-grid.js"
 import {
+  areTimePartsEqual,
   DEFAULT_TIME_PICKER_LABELS,
   SECONDS_PER_DAY,
   SECONDS_PER_HOUR,
@@ -22,8 +24,8 @@ import {
   isTimeEnabled,
   isTimeInWindow,
   lastEnabledTime,
-  nearestEnabledTime,
   offsetInWindow,
+  stepEnabledTime,
   type TimeDisabledPredicate,
   type TimeGrid,
 } from "./grid.js"
@@ -356,8 +358,47 @@ function createAllDisabledGrid(baseGrid: TimeGrid): TimeGrid {
     secondStep: baseGrid.secondStep,
     min: formatTimeValue(secondsToTimeParts(baseGrid.minSeconds), "second"),
     max: formatTimeValue(secondsToTimeParts(baseGrid.maxSeconds), "second"),
-    isTimeDisabled: () => true,
+    isTimeDisabled: ALL_DISABLED_TIME_PREDICATE,
   })
+}
+
+function isToRangeArithmeticallyEmpty(
+  rules: TimeRangeValidationRules,
+  fromParts: TimeParts,
+  forceSameDay = false,
+): boolean {
+  const {
+    baseGrid,
+    minDurationSeconds,
+    maxDurationSeconds,
+    effectiveAllowOvernight,
+  } = rules
+  const maxDur =
+    maxDurationSeconds !== undefined
+      ? Math.min(maxDurationSeconds, SECONDS_PER_DAY - 1)
+      : SECONDS_PER_DAY - 1
+  if (maxDur < minDurationSeconds) {
+    return true
+  }
+  if (baseGrid.isOvernight) {
+    const fromOff = offsetInWindow(baseGrid, fromParts)
+    if (fromOff === null) {
+      return true
+    }
+    const minToOff = fromOff + minDurationSeconds
+    const maxToOff = Math.min(baseGrid.windowLengthSeconds, fromOff + maxDur)
+    return minToOff > maxToOff
+  }
+  if (!isTimeInWindow(baseGrid, fromParts)) {
+    return true
+  }
+  if (!effectiveAllowOvernight || forceSameDay) {
+    const fromSec = timePartsToSeconds(fromParts)
+    const minSec = Math.max(baseGrid.minSeconds, fromSec + minDurationSeconds)
+    const maxSec = Math.min(baseGrid.maxSeconds, fromSec + maxDur)
+    return minSec > maxSec
+  }
+  return false
 }
 
 /** Derives the permitted `TimeGrid` for the `to` bound given `fromParts` and `rules`. */
@@ -410,9 +451,13 @@ export function deriveTimeRangeToGrid(
     })
   }
 
+  if (!isTimeInWindow(baseGrid, fromParts)) {
+    return createAllDisabledGrid(baseGrid)
+  }
+
   const fromSec = timePartsToSeconds(fromParts)
   if (!effectiveAllowOvernight || forceSameDay) {
-    const minSec = fromSec + minDurationSeconds
+    const minSec = Math.max(baseGrid.minSeconds, fromSec + minDurationSeconds)
     const maxSec = Math.min(baseGrid.maxSeconds, fromSec + maxDur)
     if (minSec > maxSec) {
       return createAllDisabledGrid(baseGrid)
@@ -461,19 +506,55 @@ export function createMemoizedRangeFromDisabledChecker(
 ): (parts: TimeParts, canonical?: string) => boolean {
   const cache = new Map<string, boolean>()
   return (parts: TimeParts, canonical?: string): boolean => {
+    if (isToRangeArithmeticallyEmpty(rules, parts)) {
+      return true
+    }
+    if (!isTimeEnabled(rules.baseGrid, parts)) {
+      return true
+    }
     const key = canonical ?? formatTimeValue(parts, rules.baseGrid.granularity)
     const cached = cache.get(key)
     if (cached !== undefined) {
       return cached
     }
-    if (!isTimeEnabled(rules.baseGrid, parts)) {
-      cache.set(key, true)
-      return true
-    }
     const unreachable = !hasEnabledTime(deriveTimeRangeToGrid(rules, parts))
     cache.set(key, unreachable)
     return unreachable
   }
+}
+
+function nearestEnabledByElapsedDuration(
+  targetGrid: TimeGrid,
+  targetTime: TimeParts,
+  newFromParts: TimeParts,
+  targetDurationSeconds: number,
+): TimeParts | null {
+  const prev = stepEnabledTime(targetGrid, targetTime, -1, { loop: false })
+  const next = stepEnabledTime(targetGrid, targetTime, 1, { loop: false })
+  if (prev === null) {
+    return next
+  }
+  if (next === null) {
+    return prev
+  }
+  const prevDur = computeTimeRangeDurationSeconds(newFromParts, prev, {
+    allowOvernight: true,
+  })
+  const nextDur = computeTimeRangeDurationSeconds(newFromParts, next, {
+    allowOvernight: true,
+  })
+  if (prevDur === null) {
+    return next
+  }
+  if (nextDur === null) {
+    return prev
+  }
+  const prevDiff = Math.abs(prevDur - targetDurationSeconds)
+  const nextDiff = Math.abs(nextDur - targetDurationSeconds)
+  if (prevDiff !== nextDiff) {
+    return prevDiff < nextDiff ? prev : next
+  }
+  return prevDur <= nextDur ? prev : next
 }
 
 /** Computes the clamped `to` target when shifting `from` under **Sticky Duration** (`durationPolicy="preserve"`). */
@@ -512,7 +593,12 @@ export function computeStickyDurationTarget(
       if (!keepSameDay || shifted.dayOffset === 0) {
         return isTimeEnabled(targetGrid, shifted.time)
           ? shifted.time
-          : nearestEnabledTime(targetGrid, shifted.time)
+          : nearestEnabledByElapsedDuration(
+              targetGrid,
+              shifted.time,
+              newFromParts,
+              targetDurationSeconds,
+            )
       }
     }
     return lastEnabledTime(targetGrid)
@@ -521,7 +607,12 @@ export function computeStickyDurationTarget(
   const shifted = shiftTimeBySeconds(newFromParts, targetDurationSeconds)
   return isTimeEnabled(targetGrid, shifted.time)
     ? shifted.time
-    : nearestEnabledTime(targetGrid, shifted.time)
+    : nearestEnabledByElapsedDuration(
+        targetGrid,
+        shifted.time,
+        newFromParts,
+        targetDurationSeconds,
+      )
 }
 
 /** Returns `true` when `candidateParts` lies strictly between `fromParts` and `toParts` (including overnight ranges). */
@@ -733,10 +824,11 @@ export function resolveTwoClickSlotTransition(
   }
 
   const current = normalizeTimeRangeValue(currentRange)
-  const hasOpenStartOnly =
-    current !== null && current.from !== null && current.to === null
+  const fromValue =
+    current !== null && current.to === null ? current.from : null
+  const fromParts = fromValue !== null ? parseTimeValue(fromValue) : null
 
-  if (!hasOpenStartOnly) {
+  if (fromValue === null || fromParts === null) {
     if (isRangeDisabled(clickedParts, clickedValue)) {
       return {
         handled: false,
@@ -753,9 +845,7 @@ export function resolveTwoClickSlotTransition(
     }
   }
 
-  const fromValue = current.from!
-  const fromParts = parseTimeValue(fromValue)!
-  if (clickedValue === fromValue) {
+  if (areTimePartsEqual(clickedParts, fromParts)) {
     const allowZero = rules.minDurationSeconds === 0
     return {
       handled: true,
@@ -1001,7 +1091,7 @@ export function computeAppliedDurationRange(
   if (
     fromParts === null ||
     !Number.isFinite(params.durationSeconds) ||
-    params.durationSeconds <= 0 ||
+    params.durationSeconds < 0 ||
     params.durationSeconds >= SECONDS_PER_DAY
   ) {
     return null
@@ -1075,13 +1165,14 @@ export function evaluateTimeRangeSlotState(
     isRangeDisabled,
     mode,
   } = params
-  const fromVal = range?.from ?? null
   const toVal = range?.to ?? null
-  const fromParts = rangeParts?.from ?? null
-  const toParts = rangeParts?.to ?? null
+  const fromParts =
+    rangeParts !== null ? rangeParts.from : parseTimeValue(range?.from)
+  const toParts =
+    rangeParts !== null ? rangeParts.to : parseTimeValue(range?.to)
 
-  const isRangeStart = fromVal !== null && value === fromVal
-  const isRangeEnd = toVal !== null && value === toVal
+  const isRangeStart = fromParts !== null && areTimePartsEqual(parts, fromParts)
+  const isRangeEnd = toParts !== null && areTimePartsEqual(parts, toParts)
   const isRangeMiddle =
     !isRangeStart &&
     !isRangeEnd &&
@@ -1107,21 +1198,26 @@ export function evaluateTimeRangeSlotState(
           )
         : false)
 
+  const baseEnabled = isTimeEnabled(rules.baseGrid, parts)
   const durationSeconds =
-    fromParts !== null && (mode === "to" || mode === "standalone")
+    baseEnabled &&
+    fromParts !== null &&
+    (mode === "to" || mode === "standalone")
       ? computeValidatedTimeRangeDuration(rules, fromParts, parts, true)
       : null
 
   let derivedDisabled = false
-  if (mode === "from") {
+  if (!baseEnabled) {
+    derivedDisabled = true
+  } else if (mode === "from") {
     derivedDisabled = isRangeDisabled(parts, value)
   } else if (mode === "to") {
     derivedDisabled = !isTimeEnabled(derivedToGrid, parts)
   } else {
-    const hasOpenStartOnly = fromParts !== null && toParts === null
+    const hasOpenStartOnly = fromParts !== null && toVal === null
     if (!hasOpenStartOnly) {
       derivedDisabled = isRangeDisabled(parts, value)
-    } else if (value !== fromVal) {
+    } else if (!isRangeStart) {
       derivedDisabled =
         durationSeconds === null && isRangeDisabled(parts, value)
     }
