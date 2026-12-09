@@ -921,7 +921,7 @@ export function FacetedFilterCore<
       const live = latestSelectionRef.current
       setTransientSelection(null)
       if (live.onSelectValues !== undefined) {
-        if (live.commitMode === "staged") {
+        if (live.commitMode === "staged" || !live.isValueControlled) {
           syncLiveDraftSnapshot(nextValues, false)
         }
         live.onSelectValues(nextValues)
@@ -1087,7 +1087,7 @@ export function FacetedFilterCore<
     }
     setTransientSelection(null)
     if (live.onClearOverride !== undefined) {
-      if (live.commitMode === "staged") {
+      if (live.commitMode === "staged" || !live.isValueControlled) {
         syncLiveDraftSnapshot(EMPTY_STRING_VALUES, false)
       }
       live.onClearOverride()
@@ -1124,7 +1124,7 @@ export function FacetedFilterCore<
     }
     setTransientSelection(null)
     if (live.onResetOverride !== undefined) {
-      if (live.commitMode === "staged") {
+      if (live.commitMode === "staged" || !live.isValueControlled) {
         syncLiveDraftSnapshot(live.resolvedResetValues, false)
       }
       live.onResetOverride()

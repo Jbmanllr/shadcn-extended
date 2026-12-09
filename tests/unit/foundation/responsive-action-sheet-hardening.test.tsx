@@ -846,7 +846,6 @@ describe("ActionSheet hardening (unit)", () => {
         disabled: false,
         drilldownController: controller,
         onOpenChange: rootOnOpenChange,
-        closeParentOnEsc: true,
       })
       onCapture(handlers.handleSheetOpenChange)
       return null
@@ -1028,6 +1027,98 @@ describe("ActionSheet hardening (unit)", () => {
 
     const enabled = getEnabledMenuItems(menu as unknown as HTMLElement)
     expect(enabled).toEqual([usableRow])
+  })
+
+  it("memoizes ancestor getComputedStyle checks per getEnabledMenuItems call in O(N + uniqueAncestors) (#4)", () => {
+    const computedStyleCounts = new Map<unknown, number>()
+    const styles = new Map<unknown, { display: string; visibility: string }>()
+    const ownerDoc = {
+      defaultView: {
+        getComputedStyle(node: unknown) {
+          computedStyleCounts.set(
+            node,
+            (computedStyleCounts.get(node) ?? 0) + 1,
+          )
+          return styles.get(node) ?? { display: "block", visibility: "visible" }
+        },
+      },
+    }
+
+    const menu: Record<string, unknown> = {
+      ownerDocument: ownerDoc,
+      parentElement: null,
+    }
+    const makeContainer = (
+      parentElement: unknown,
+      style?: { display: string; visibility: string },
+    ) => {
+      const node = { ownerDocument: ownerDoc, parentElement }
+      if (style !== undefined) {
+        styles.set(node, style)
+      }
+      return node
+    }
+    const makeItem = (
+      id: string,
+      parentElement: unknown,
+      style?: { display: string; visibility: string },
+    ) => {
+      const node = {
+        dataset: { actionSheetItemId: id },
+        ownerDocument: ownerDoc,
+        parentElement,
+        closest(selector: string) {
+          return selector === '[role="menu"]' ? menu : null
+        },
+        hasAttribute() {
+          return false
+        },
+        getAttribute() {
+          return null
+        },
+        matches() {
+          return false
+        },
+      }
+      if (style !== undefined) {
+        styles.set(node, style)
+      }
+      return node
+    }
+
+    const visibleSection = makeContainer(menu)
+    const visibleGroup = makeContainer(visibleSection)
+    const item1 = makeItem("item-1", visibleGroup)
+    const item2 = makeItem("item-2", visibleGroup)
+    const item3 = makeItem("item-3", visibleGroup)
+    const hiddenItem = makeItem("item-hidden", visibleGroup, {
+      display: "block",
+      visibility: "hidden",
+    })
+
+    const hiddenSection = makeContainer(menu, {
+      display: "none",
+      visibility: "visible",
+    })
+    const hiddenGroup = makeContainer(hiddenSection)
+    const hiddenChild1 = makeItem("hidden-child-1", hiddenGroup)
+    const hiddenChild2 = makeItem("hidden-child-2", hiddenGroup)
+
+    menu.querySelectorAll = () => [
+      hiddenItem,
+      item1,
+      item2,
+      item3,
+      hiddenChild1,
+      hiddenChild2,
+    ]
+
+    const enabled = getEnabledMenuItems(menu as unknown as HTMLElement)
+    expect(enabled).toEqual([item1, item2, item3])
+    expect(computedStyleCounts.get(visibleGroup)).toBe(1)
+    expect(computedStyleCounts.get(visibleSection)).toBe(1)
+    expect(computedStyleCounts.get(hiddenGroup)).toBe(1)
+    expect(computedStyleCounts.get(hiddenSection)).toBe(1)
   })
 
   it("accepts same-origin iframe DOM realm targets in ActionSheetList and ActionSheetItem handlers (astra:F13)", () => {

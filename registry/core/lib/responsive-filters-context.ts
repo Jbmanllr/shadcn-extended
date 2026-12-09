@@ -785,6 +785,9 @@ export interface ResponsiveFiltersActions<
     name: K,
     emptyValue?: TFilters[K],
   ) => void
+  readonly clearCommittedFilter?:
+    | (<K extends keyof TFilters>(name: K, emptyValue?: TFilters[K]) => void)
+    | undefined
   readonly resetFilter: <K extends keyof TFilters>(name: K) => void
   readonly discardFilter: <K extends keyof TFilters>(name: K) => void
   readonly commit: (onCommitted?: (value: TFilters) => void) => boolean

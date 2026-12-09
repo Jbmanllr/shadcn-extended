@@ -36,23 +36,19 @@ import {
   ResponsiveSheetContentShell,
   isVerticalEdge,
   resolveOverlayShowCloseButton,
-  resolveOverlayTriggerSurface,
   useAccessibleDialogNameWarning,
-  useDetachedOverlayTrigger,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useOptionalResponsiveOverlay,
   useOverlayShowCloseButton,
+  useResolvedOverlayTrigger,
   useResponsiveOverlayOpen,
   useResponsiveOverlaySurface,
   useSyncedRenderElementId,
   type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import { resolveSurfaceEdge, type EdgeDirection } from "@/lib/responsive-engine"
-import {
-  useResponsiveOverlayHandleSurface,
-  type ResponsiveOverlayHandle,
-} from "@/lib/responsive-overlay-handle"
+import type { ResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { subscribeNoop } from "@/lib/runtime-primitives"
 import {
   EMPTY_INSPECTOR_PANEL_META_SNAPSHOT,
@@ -269,31 +265,25 @@ function SysthemeInspectorTrigger<Payload = unknown>({
   const internalActions = use(SysthemeInspectorInternalActionsContext)
   const panelMeta = use(SysthemeInspectorPanelMetaContext)
   const adaptedTriggerHandle = use(SysthemeInspectorAdaptedTriggerHandleContext)
-  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
   const {
+    surface,
+    edge,
     triggerId: resolvedId,
     triggerRef: mergedTriggerRef,
     isDetached,
-  } = useDetachedOverlayTrigger<Payload, HTMLButtonElement>({
+  } = useResolvedOverlayTrigger<
+    SysthemeInspectorSurface,
+    Payload,
+    HTMLButtonElement
+  >({
     handle,
     id,
     payload,
-    overlayContext,
-    userRef: ref,
-  })
-
-  if (overlayContext === null && handle === undefined) {
-    throw new Error(
-      "SysthemeInspectorTrigger must be used within a SysthemeInspector or provided a handle prop.",
-    )
-  }
-
-  const { surface, edge } = resolveOverlayTriggerSurface({
-    isDetached,
-    overlayContext,
-    handleSnapshot,
+    ref,
     isSurface: isResponsiveInspectorSurface,
     fallbackSurface: "panel",
+    missingRootMessage:
+      "SysthemeInspectorTrigger must be used within a SysthemeInspector or provided a handle prop.",
   })
 
   const watchDetachedPanelExpanded =
@@ -341,7 +331,12 @@ function SysthemeInspectorTrigger<Payload = unknown>({
         overlaySetTriggerElement?.(event.currentTarget)
       }
       if (internalSetOpen !== undefined) {
-        internalSetOpen(!inlineOpen, "trigger-press", event.nativeEvent)
+        internalSetOpen(
+          !inlineOpen,
+          "trigger-press",
+          event.nativeEvent,
+          event.currentTarget,
+        )
         return
       }
       overlaySetOpen?.(!inlineOpen)

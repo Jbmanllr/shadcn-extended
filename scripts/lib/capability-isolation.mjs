@@ -677,6 +677,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   },
   "systheme-command": {
     allowedTransitiveRegistryDeps: [
+      "dom-utils",
       "input-group",
       "kbd",
       "picker-value-utils",

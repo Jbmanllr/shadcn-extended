@@ -285,7 +285,6 @@ export function SysthemeActionBarOverflow<
       onOpenChange: controllerOnOpenChange,
       isOpenControlled: open !== undefined,
       open: effectiveOpen,
-      closeParentOnEsc,
     })
 
   return (

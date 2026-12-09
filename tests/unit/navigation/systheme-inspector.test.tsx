@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { act, type MouseEvent as ReactMouseEvent } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { SysthemeInspectorDemo } from "../../../registry/shadcn/examples/navigation/systheme-inspector-demo"
 import {
@@ -27,8 +29,10 @@ import {
 import {
   OverlaySlotsProvider,
   ResponsiveOverlayProvider,
+  useResponsiveOverlay,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
 describe("SysthemeInspector snap-point validation, SSR, and type contracts", () => {
@@ -651,5 +655,228 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
     }).toThrow(
       "useSysthemeInspectorActions must be used within a SysthemeInspector.",
     )
+  })
+
+  it("tracks inline multi-trigger payload from panel Trigger click and preserves opener trigger A across panel -> sheet Surface swap (#10)", async () => {
+    class FakeInspectorElement {
+      readonly nodeType: number
+      readonly tagName: string
+      readonly ownerDocument: unknown
+      readonly childNodes: FakeInspectorElement[] = []
+      readonly attributes = new Map<string, string>()
+      readonly style: Record<string, string> = {}
+      parentNode: FakeInspectorElement | null = null
+      nodeValue: string | null = null
+      isConnected = true
+      constructor(tag: string, doc: unknown, nodeType = 1) {
+        this.tagName = tag.toUpperCase()
+        this.ownerDocument = doc
+        this.nodeType = nodeType
+      }
+      get firstChild() {
+        return this.childNodes[0] ?? null
+      }
+      appendChild(child: FakeInspectorElement) {
+        child.parentNode = this
+        child.isConnected = this.isConnected
+        this.childNodes.push(child)
+        return child
+      }
+      insertBefore(
+        child: FakeInspectorElement,
+        refNode: FakeInspectorElement | null,
+      ) {
+        child.parentNode = this
+        child.isConnected = this.isConnected
+        const idx = refNode ? this.childNodes.indexOf(refNode) : -1
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 0, child)
+        } else {
+          this.childNodes.push(child)
+        }
+        return child
+      }
+      removeChild(child: FakeInspectorElement) {
+        const idx = this.childNodes.indexOf(child)
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 1)
+        }
+        child.parentNode = null
+        child.isConnected = false
+        return child
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes.set(name, String(value))
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name)
+      }
+      getAttribute(name: string) {
+        return this.attributes.get(name) ?? null
+      }
+      hasAttribute(name: string) {
+        return this.attributes.has(name)
+      }
+      contains(other: unknown): boolean {
+        return (
+          other === this ||
+          this.childNodes.some((child) => child.contains(other))
+        )
+      }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+
+    const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null as unknown,
+      defaultView: null as unknown,
+      createElement: (tag: string) => new FakeInspectorElement(tag, fakeDoc, 1),
+      createElementNS: (_ns: string, tag: string) =>
+        new FakeInspectorElement(tag, fakeDoc, 1),
+      createTextNode: (text: string) => {
+        const node = new FakeInspectorElement("#text", fakeDoc, 3)
+        node.nodeValue = text
+        return node
+      },
+      createComment: (text: string) => {
+        const node = new FakeInspectorElement("#comment", fakeDoc, 8)
+        node.nodeValue = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeInspectorElement,
+      Element: FakeInspectorElement,
+      HTMLElement: FakeInspectorElement,
+      HTMLButtonElement: FakeInspectorElement,
+      HTMLIFrameElement: class {},
+      matchMedia: () => ({
+        matches: false,
+        media: "",
+        addEventListener() {},
+        removeEventListener() {},
+        removeListener() {},
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    fakeDoc.defaultView = fakeWin
+
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("Node", FakeInspectorElement)
+    vi.stubGlobal("Element", FakeInspectorElement)
+    vi.stubGlobal("HTMLElement", FakeInspectorElement)
+
+    const rootEl = new FakeInspectorElement("div", fakeDoc, 1)
+    const root = createRoot(rootEl as unknown as HTMLElement)
+    try {
+      let triggerA: FakeInspectorElement | null = null
+      let triggerB: FakeInspectorElement | null = null
+      let triggerAOnClick:
+        ((event: ReactMouseEvent<HTMLButtonElement>) => void) | undefined
+      let observedPayload: { readonly node: string } | undefined
+      let getTriggerElement: (() => HTMLElement | null) | undefined
+
+      function OverlayProbe() {
+        const overlay = useResponsiveOverlay()
+        getTriggerElement = overlay.meta.getTriggerElement
+        return null
+      }
+
+      function Harness({ surface }: { readonly surface: "panel" | "sheet" }) {
+        return (
+          <ResponsiveProvider ssrBreakpoint="base">
+            <SysthemeInspector<{ readonly node: string }>
+              responsive={{ base: surface }}
+            >
+              {({ payload }) => {
+                observedPayload = payload
+                return (
+                  <>
+                    <OverlayProbe />
+                    <SysthemeInspectorTrigger
+                      id="inspector-node-a"
+                      payload={{ node: "Alpha" }}
+                      ref={(node) => {
+                        triggerA =
+                          node as unknown as FakeInspectorElement | null
+                      }}
+                      render={(props) => {
+                        triggerAOnClick =
+                          props.onClick as typeof triggerAOnClick
+                        return <button {...props} />
+                      }}
+                    >
+                      Node A
+                    </SysthemeInspectorTrigger>
+                    <SysthemeInspectorTrigger
+                      id="inspector-node-b"
+                      payload={{ node: "Beta" }}
+                      ref={(node) => {
+                        triggerB =
+                          node as unknown as FakeInspectorElement | null
+                      }}
+                    >
+                      Node B
+                    </SysthemeInspectorTrigger>
+                  </>
+                )
+              }}
+            </SysthemeInspector>
+          </ResponsiveProvider>
+        )
+      }
+
+      await act(async () => {
+        root.render(<Harness surface="panel" />)
+      })
+
+      expect(triggerA).not.toBeNull()
+      expect(triggerB).not.toBeNull()
+      expect(triggerAOnClick).toBeTypeOf("function")
+      const triggerAOnPanel = triggerA!
+
+      // Click Trigger A on "panel" Surface -> must pass trigger into createOverlayChangeEventDetails
+      await act(async () => {
+        triggerAOnClick!({
+          defaultPrevented: false,
+          currentTarget: triggerAOnPanel as unknown as HTMLButtonElement,
+          nativeEvent: new Event("click"),
+        } as unknown as ReactMouseEvent<HTMLButtonElement>)
+      })
+
+      expect(observedPayload).toEqual({ node: "Alpha" })
+      expect(getTriggerElement?.()).toBe(triggerAOnPanel)
+
+      // Swap panel -> sheet while open: Trigger A & B remount onto adapted Sheet triggers
+      await act(async () => {
+        root.render(<Harness surface="sheet" />)
+      })
+
+      expect(triggerA).not.toBeNull()
+      expect(triggerA).not.toBe(triggerAOnPanel)
+      expect(observedPayload).toEqual({ node: "Alpha" })
+      expect(getTriggerElement?.()).toBe(triggerA)
+      expect(getTriggerElement?.()).not.toBe(triggerB)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    }
   })
 })

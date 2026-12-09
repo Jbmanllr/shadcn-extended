@@ -1086,7 +1086,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     expect(nestedListTag).not.toContain("justify-center")
   })
 
-  it("applies rtl:starting:-translate-x-2 alongside starting:translate-x-2 on Sheet Drilldown sub-panel (Neon F8)", async () => {
+  it("gates Sheet Drilldown sub-panel LTR/RTL slide transforms under motion-safe so RTL never overrides reduced-motion cascade (Neon F8 / #2)", async () => {
     const env = installFakeNavDom()
     const root = createRoot(env.rootEl as unknown as HTMLElement)
     try {
@@ -1119,9 +1119,15 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
         "systheme-navigation-menu-drilldown-panel",
       )
       expect(panel).not.toBeNull()
-      const panelClass = panel!.getAttribute("class") ?? ""
-      expect(panelClass).toContain("starting:translate-x-2")
-      expect(panelClass).toContain("rtl:starting:-translate-x-2")
+      const panelTokens = (panel!.getAttribute("class") ?? "")
+        .split(/\s+/)
+        .filter(Boolean)
+      expect(panelTokens).toContain("motion-safe:starting:translate-x-2")
+      expect(panelTokens).toContain("motion-safe:rtl:starting:-translate-x-2")
+      expect(panelTokens).toContain("motion-reduce:transition-none")
+      expect(panelTokens).not.toContain("starting:translate-x-2")
+      expect(panelTokens).not.toContain("rtl:starting:-translate-x-2")
+      expect(panelTokens).not.toContain("motion-reduce:starting:translate-x-0")
     } finally {
       await act(async () => {
         root.unmount()

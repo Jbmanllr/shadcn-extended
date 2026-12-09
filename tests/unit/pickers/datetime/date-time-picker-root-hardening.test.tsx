@@ -74,9 +74,21 @@ interface FakeElement {
   appendChild(child: FakeElement): FakeElement
   removeChild(child: FakeElement): FakeElement
   insertBefore(child: FakeElement, ref: FakeElement | null): FakeElement
-  addEventListener(type: string, cb: (event: unknown) => void): void
-  removeEventListener(type: string, cb: (event: unknown) => void): void
-  dispatchEvent(event: { type: string; defaultPrevented?: boolean }): boolean
+  addEventListener(
+    type: string,
+    cb: (event: unknown) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void
+  removeEventListener(
+    type: string,
+    cb: (event: unknown) => void,
+    options?: boolean | EventListenerOptions,
+  ): void
+  dispatchEvent(event: {
+    type: string
+    target?: unknown
+    defaultPrevented?: boolean
+  }): boolean
   setCustomValidity(msg: string): void
   closest(selector: string): FakeElement | null
   contains(node: unknown): boolean
@@ -96,9 +108,17 @@ interface FakeDocument {
   createTextNode(text: string): FakeElement
   createComment(text: string): FakeElement
   getElementById(id: string): FakeElement | null
-  addEventListener(type: string, cb: (event: unknown) => void): void
-  removeEventListener(type: string, cb: (event: unknown) => void): void
-  dispatchEvent(event: { type: string }): boolean
+  addEventListener(
+    type: string,
+    cb: (event: unknown) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void
+  removeEventListener(
+    type: string,
+    cb: (event: unknown) => void,
+    options?: boolean | EventListenerOptions,
+  ): void
+  dispatchEvent(event: { type: string; target?: unknown }): boolean
 }
 
 function createFakeDomEnv() {
@@ -234,7 +254,11 @@ function createFakeDomEnv() {
         setSubtreeConnected(child, this.isConnected)
         return child
       },
-      addEventListener(type: string, cb: (event: unknown) => void) {
+      addEventListener(
+        type: string,
+        cb: (event: unknown) => void,
+        _options?: boolean | AddEventListenerOptions,
+      ) {
         let set = this.listeners.get(type)
         if (!set) {
           set = new Set()
@@ -242,10 +266,25 @@ function createFakeDomEnv() {
         }
         set.add(cb)
       },
-      removeEventListener(type: string, cb: (event: unknown) => void) {
+      removeEventListener(
+        type: string,
+        cb: (event: unknown) => void,
+        _options?: boolean | EventListenerOptions,
+      ) {
         this.listeners.get(type)?.delete(cb)
       },
-      dispatchEvent(event: { type: string; defaultPrevented?: boolean }) {
+      dispatchEvent(event: {
+        type: string
+        target?: unknown
+        defaultPrevented?: boolean
+      }) {
+        event.target ??= el
+        const captureSet = docCaptureListeners.get(event.type)
+        if (captureSet) {
+          for (const cb of [...captureSet]) {
+            cb(event)
+          }
+        }
         const set = this.listeners.get(event.type)
         if (set) {
           for (const cb of [...set]) {
@@ -302,7 +341,14 @@ function createFakeDomEnv() {
   }
 
   const docListeners = new Map<string, Set<(event: unknown) => void>>()
+  const docCaptureListeners = new Map<string, Set<(event: unknown) => void>>()
   const winListeners = new Map<string, Set<(event: unknown) => void>>()
+
+  function isCaptureOption(
+    options?: boolean | AddEventListenerOptions | EventListenerOptions,
+  ): boolean {
+    return typeof options === "boolean" ? options : Boolean(options?.capture)
+  }
 
   const fakeDoc: FakeDocument = {
     nodeType: 9,
@@ -332,18 +378,38 @@ function createFakeDomEnv() {
       }
       return null
     },
-    addEventListener(type: string, cb: (event: unknown) => void) {
-      let set = docListeners.get(type)
+    addEventListener(
+      type: string,
+      cb: (event: unknown) => void,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      const targetMap = isCaptureOption(options)
+        ? docCaptureListeners
+        : docListeners
+      let set = targetMap.get(type)
       if (!set) {
         set = new Set()
-        docListeners.set(type, set)
+        targetMap.set(type, set)
       }
       set.add(cb)
     },
-    removeEventListener(type: string, cb: (event: unknown) => void) {
-      docListeners.get(type)?.delete(cb)
+    removeEventListener(
+      type: string,
+      cb: (event: unknown) => void,
+      options?: boolean | EventListenerOptions,
+    ) {
+      const targetMap = isCaptureOption(options)
+        ? docCaptureListeners
+        : docListeners
+      targetMap.get(type)?.delete(cb)
     },
-    dispatchEvent(event: { type: string }) {
+    dispatchEvent(event: { type: string; target?: unknown }) {
+      const captureSet = docCaptureListeners.get(event.type)
+      if (captureSet) {
+        for (const cb of [...captureSet]) {
+          cb(event)
+        }
+      }
       const set = docListeners.get(event.type)
       if (set) {
         for (const cb of [...set]) {

@@ -282,7 +282,12 @@ interface SysthemeInspectorInternalActionsValue {
   readonly setContentElement: (element: HTMLElement | null) => void
   readonly nonModalFinalFocus: NonModalFinalFocusFn
   readonly getOpen: () => boolean
-  readonly setOpen: SysthemeInspectorActions["setOpen"]
+  readonly setOpen: (
+    nextOpen: boolean,
+    reason?: "trigger-press" | "close-press" | "none",
+    event?: Event,
+    trigger?: Element,
+  ) => void
 }
 
 interface SysthemeInspectorPanelMetaValue {
@@ -864,11 +869,9 @@ export function SysthemeInspector<
 
   const getFallbackElement = useCallback(
     () =>
-      resolved.surface === "panel"
-        ? (getTriggerElement?.() ?? overlayTriggerRef.current ?? null)
-        : handle !== undefined
-          ? null
-          : overlayTriggerRef.current,
+      resolved.surface !== "panel" && handle !== undefined
+        ? null
+        : (getTriggerElement?.() ?? overlayTriggerRef.current ?? null),
     [getTriggerElement, handle, overlayTriggerRef, resolved.surface],
   )
 
@@ -903,14 +906,23 @@ export function SysthemeInspector<
     preventScroll: true,
   })
 
-  const setOpenAction = useCallback<SysthemeInspectorActions["setOpen"]>(
-    (nextOpen, reason = "none", event) => {
+  const setInternalOpenAction = useCallback<
+    SysthemeInspectorInternalActionsValue["setOpen"]
+  >(
+    (nextOpen, reason = "none", event, trigger) => {
       controllerOnOpenChange(
         nextOpen,
-        createOverlayChangeEventDetails({ reason, event }),
+        createOverlayChangeEventDetails({ reason, event, trigger }),
       )
     },
     [controllerOnOpenChange],
+  )
+
+  const setOpenAction = useCallback<SysthemeInspectorActions["setOpen"]>(
+    (nextOpen, reason = "none", event) => {
+      setInternalOpenAction(nextOpen, reason, event)
+    },
+    [setInternalOpenAction],
   )
 
   const setSnapPointAction = useCallback(
@@ -960,7 +972,7 @@ export function SysthemeInspector<
       setContentElement,
       nonModalFinalFocus,
       getOpen,
-      setOpen: setOpenAction,
+      setOpen: setInternalOpenAction,
     }),
     [
       getOpen,
@@ -970,7 +982,7 @@ export function SysthemeInspector<
       panelTitleRegistry.registerTitle,
       registerPanelFinalFocus,
       setContentElement,
-      setOpenAction,
+      setInternalOpenAction,
     ],
   )
 

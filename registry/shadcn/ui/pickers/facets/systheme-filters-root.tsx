@@ -76,6 +76,7 @@ import {
   FILTER_HUB_BOUNDARY,
   ResponsiveFiltersProvider,
   areFilterRecordsEqual,
+  areFilterSliceValuesEqual,
   countActiveFilters,
   createResponsiveFiltersStore,
   extractDeclarativeSliceConstraints,
@@ -1534,7 +1535,11 @@ export function SysthemeFilters<
   const resetAllFilters = selectionCommit.actions.reset
   const discardAllFilters = selectionCommit.actions.discard
   const cancelFilters = selectionCommit.actions.cancel
+  const setCommittedFilters = selectionCommit.setCommittedValue
+  const draftFilters = selectionCommit.state.value
   const committedFilters = selectionCommit.state.committedValue
+  const selectionCommitMode = selectionCommit.state.mode
+  const isValueControlled = valueProp !== undefined
   const rawResetFilters = selectionCommit.state.resetValue
   const [stableResetFilters, setStableResetFilters] = useState<TFilters>(
     () => rawResetFilters,
@@ -1544,20 +1549,35 @@ export function SysthemeFilters<
   }
   const resolvedResetFilters = stableResetFilters
 
+  const draftFiltersRef = useRef<TFilters>(draftFilters)
   const committedFiltersRef = useRef<TFilters>(committedFilters)
+  const selectionCommitModeRef = useRef(selectionCommitMode)
+  const isValueControlledRef = useRef(isValueControlled)
+  const onValueChangeRef = useRef(onValueChange)
+  const combinedIsDraftValidRef = useRef(combinedIsDraftValid)
   const resolvedResetFiltersRef = useRef<TFilters>(resolvedResetFilters)
   useIsomorphicLayoutEffect(() => {
     controllerOpenRef.current = controllerOpen
     resolvedEmptyValueRef.current = resolvedEmptyValue
     declarativeConstraintsRef.current = declarativeConstraints
+    draftFiltersRef.current = draftFilters
     committedFiltersRef.current = committedFilters
+    selectionCommitModeRef.current = selectionCommitMode
+    isValueControlledRef.current = isValueControlled
+    onValueChangeRef.current = onValueChange
+    combinedIsDraftValidRef.current = combinedIsDraftValid
     resolvedResetFiltersRef.current = resolvedResetFilters
   }, [
+    combinedIsDraftValid,
     committedFilters,
     controllerOpen,
     declarativeConstraints,
+    draftFilters,
+    isValueControlled,
+    onValueChange,
     resolvedEmptyValue,
     resolvedResetFilters,
+    selectionCommitMode,
   ])
 
   const setFilter = useCallback(
@@ -1613,6 +1633,70 @@ export function SysthemeFilters<
       })
     },
     [selectFilters],
+  )
+
+  const clearCommittedFilter = useCallback(
+    <K extends keyof TFilters>(name: K, sliceEmpty?: TFilters[K]) => {
+      if (
+        selectionCommitModeRef.current === "staged" &&
+        controllerOpenRef.current
+      ) {
+        return
+      }
+      const currentCommitted = committedFiltersRef.current
+      const currentSlice = currentCommitted[name]
+      const explicitHubEmpty = readExplicitHubEmpty(
+        resolvedEmptyValueRef.current,
+        name,
+      )
+      const nextSlice =
+        sliceEmpty !== undefined
+          ? sliceEmpty
+          : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
+      const constraint =
+        typeof name === "string"
+          ? (registeredConstraintsRef.current.get(name) ??
+            declarativeConstraintsRef.current.get(name))
+          : undefined
+      if (
+        constraint !== undefined &&
+        (!constraint.canClearEmpty || !constraint.isValid(nextSlice))
+      ) {
+        return
+      }
+      if (areFilterSliceValuesEqual(currentSlice, nextSlice)) {
+        return
+      }
+      const nextCommitted: TFilters = {
+        ...currentCommitted,
+        [name]: nextSlice,
+      }
+      if (
+        combinedIsDraftValidRef.current !== undefined &&
+        !combinedIsDraftValidRef.current(nextCommitted)
+      ) {
+        return
+      }
+      const prevDraft = draftFiltersRef.current
+      const hadOtherSliceDraft =
+        selectionCommitModeRef.current === "staged" &&
+        !areFilterRecordsEqual(prevDraft, currentCommitted)
+      if (!isValueControlledRef.current) {
+        committedFiltersRef.current = nextCommitted
+      }
+      onValueChangeRef.current?.(nextCommitted)
+      setCommittedFilters(nextCommitted)
+      if (hadOtherSliceDraft && !isValueControlledRef.current) {
+        const nextDraft: TFilters = {
+          ...prevDraft,
+          [name]: nextSlice,
+        }
+        if (!areFilterRecordsEqual(nextDraft, nextCommitted)) {
+          selectFilters(nextDraft)
+        }
+      }
+    },
+    [selectFilters, setCommittedFilters],
   )
 
   const resetFilter = useCallback(
@@ -1731,6 +1815,7 @@ export function SysthemeFilters<
     () => ({
       setFilter,
       clearFilter,
+      clearCommittedFilter,
       resetFilter,
       discardFilter,
       commit: commitFilters,
@@ -1745,6 +1830,7 @@ export function SysthemeFilters<
     [
       cancelFilters,
       clearAllFilters,
+      clearCommittedFilter,
       clearFilter,
       closeFacet,
       commitFilters,
