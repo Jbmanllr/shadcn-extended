@@ -1,9 +1,9 @@
 # ADR-0008: ResponsiveSelect Adapted WAI-ARIA Listbox and Stateless Value Resolution
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): renames `ResponsiveSelect` / `SysthemeSelect` to **`AdaptiveSelect`** (`adaptive-select`) and adopts split `drawer-surface` default (`0 B Sheet`) with opt-in `sheetSurface`, while explicitly preserving §2's `onValueChange(value)` contract unchanged)
 - **Date:** 2026-12-01
 - **Source:** [Issue #25](https://github.com/Jbmanllr/shadcn-extended/issues/25), [Issue #7](https://github.com/Jbmanllr/shadcn-extended/issues/7)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md)
 
 ## Context
 
@@ -20,3 +20,7 @@ Unlike `@base-ui/react/combobox`, `@base-ui/react/select` (`v1.9.0`) has no `inl
 
 - Clean SSR and unmounted trigger rendering on all 3 **Surfaces** without keeping overlays mounted.
 - Zero conflict with Base UI `Select.Positioner` or `FloatingFocusManager` inside `Drawer`/`Sheet`.
+
+## ADR-0018 Amendments
+
+Per [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), `ResponsiveSelect` / `SysthemeSelect` is renamed to **`AdaptiveSelect`** (`adaptive-select`, `adaptive-select-demo`, `data-slot="adaptive-select*"`) and migrates its adapted overlay onto isolated `drawer-surface` by default (`0 B Sheet`), accepting opt-in `sheetSurface={sheetSurface}` for `"sheet"` / `"sheet-*"` configurations. The dual-engine adapted WAI-ARIA listbox, stateless `AdaptiveSelectValue` resolution, and §2's committed-value `onValueChange(value)` callback contract remain unchanged in v2.
