@@ -32,6 +32,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./registry/shadcn/ui/overlays/*",
       "./registry/shadcn/ui/menus/*",
       "./registry/shadcn/ui/pickers/*",
+      "./registry/shadcn/ui/pickers/combobox/*",
       "./registry/shadcn/ui/pickers/date/*",
       "./registry/shadcn/ui/pickers/facets/*",
       "./registry/shadcn/ui/pickers/shared/*",

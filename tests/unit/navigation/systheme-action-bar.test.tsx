@@ -898,14 +898,17 @@ describe("SysthemeActionBar SSR", () => {
       expect(observedCloseParentOnEsc).toBe(true)
     }
 
-    // Verify adapted Sheet handleSheetOpenChange passes closeParentOnEsc so Escape dismisses
-    // the entire overflow instead of only popping the drill-down stack.
+    // Verify adapted Sheet forwards closeParentOnEsc to ResponsiveAdaptedMenuRoot
+    // and routes Escape through the active drill-down entry (depth > 0) so nested
+    // submenus enforce their effective closeParentOnEsc policy (including child
+    // false overrides), while depth === 0 dismisses the root Sheet directly.
     let capturedSheetOnOpenChange:
       | ((
           open: boolean,
           details: ReturnType<typeof createOverlayChangeEventDetails>,
         ) => void)
       | undefined
+    let capturedRootCloseParentOnEsc: boolean | undefined
     let capturedDrilldownController:
       | {
           readonly bind: (binding: {
@@ -926,10 +929,13 @@ describe("SysthemeActionBar SSR", () => {
         children: null,
       }) as React.ReactElement<{
         readonly children: React.ReactElement<{
+          readonly closeParentOnEsc?: boolean
           readonly onSheetOpenChange?: typeof capturedSheetOnOpenChange
           readonly drilldownController?: typeof capturedDrilldownController
         }>
       }>
+      capturedRootCloseParentOnEsc =
+        rendered.props.children.props.closeParentOnEsc
       capturedSheetOnOpenChange =
         rendered.props.children.props.onSheetOpenChange
       capturedDrilldownController =
@@ -947,21 +953,34 @@ describe("SysthemeActionBar SSR", () => {
       </ResponsiveProvider>,
     )
 
+    expect(capturedRootCloseParentOnEsc).toBe(true)
     expect(typeof capturedSheetOnOpenChange).toBe("function")
+    let depth = 1
     const popSpy = vi.fn(() => true)
     capturedDrilldownController!.bind({
-      getDepth: () => 1,
+      getDepth: () => depth,
       pop: popSpy,
       reset: vi.fn(),
     })
 
-    const escapeDetails = createOverlayChangeEventDetails({
+    const escapeWithSubmenu = createOverlayChangeEventDetails({
       reason: "escape-key",
     })
-    capturedSheetOnOpenChange!(false, escapeDetails)
-    expect(escapeDetails.isCanceled).toBe(false)
-    expect(popSpy).not.toHaveBeenCalled()
-    expect(onRootOpenChange).toHaveBeenCalledWith(false, escapeDetails)
+    capturedSheetOnOpenChange!(false, escapeWithSubmenu)
+    expect(escapeWithSubmenu.isCanceled).toBe(true)
+    expect(popSpy).toHaveBeenCalledTimes(1)
+    expect(popSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "escape-key", isCanceled: false }),
+    )
+    expect(onRootOpenChange).not.toHaveBeenCalled()
+
+    depth = 0
+    const escapeAtRoot = createOverlayChangeEventDetails({
+      reason: "escape-key",
+    })
+    capturedSheetOnOpenChange!(false, escapeAtRoot)
+    expect(escapeAtRoot.isCanceled).toBe(false)
+    expect(onRootOpenChange).toHaveBeenCalledWith(false, escapeAtRoot)
   })
 
   it("forwards showCloseButton to ResponsiveDrawerContentShell, ResponsiveAdaptedOverlayHeader, and edge-aware toolbar clearance on Drawer Surfaces (Neon F3)", () => {
