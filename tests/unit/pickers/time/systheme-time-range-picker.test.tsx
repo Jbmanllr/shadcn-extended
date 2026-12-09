@@ -2,6 +2,9 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import { SysthemeTimeRangePickerDemo } from "../../../../registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo"
+import systhemeTimeRangePickerManifest from "../../../../registry/shadcn/ui/pickers/time/systheme-time-range-picker.manifest.json"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeTimeRangePicker,
   SysthemeTimeRangePickerApply,
@@ -39,6 +42,7 @@ describe("SysthemeTimeRangePicker Node SSR & contract", () => {
     const html = renderToString(
       <SysthemeTimeRangePicker
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={{ from: "09:00", to: "11:30" }}
         startName="shiftStart"
         endName="shiftEnd"
@@ -106,6 +110,7 @@ describe("SysthemeTimeRangePicker Node SSR & contract", () => {
         </SysthemeTimeRangePicker>
         <SysthemeTimeRangePicker
           responsive={{ base: "sheet-right" }}
+          sheetSurface={sheetSurface}
           defaultValue={{ from: "09:00", to: "10:00" }}
         >
           <Inspector tag="sheet" />
@@ -171,6 +176,7 @@ describe("SysthemeTimeRangePicker Node SSR & contract", () => {
     const html = renderToString(
       <SysthemeTimeRangePicker
         responsive={{ base: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={{ from: "22:00", to: "02:00" }}
         allowOvernight
         durationPolicy="preserve"
@@ -305,5 +311,42 @@ describe("SysthemeTimeRangePicker Node SSR & contract", () => {
     )?.[0]
     expect(fromClockTrigger).toContain('aria-label="Open time picker (Start)"')
     expect(toClockTrigger).toContain('aria-label="Open time picker (End)"')
+  })
+
+  it("enforces default 0 B Sheet with opt-in sheetSurface narrowing, runtime sheet->drawer fallback, and zero responsive-picker-shell manifest deps", () => {
+    expect(systhemeTimeRangePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-picker-shell",
+    )
+    expect(systhemeTimeRangePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/sheet-surface",
+    )
+    expect(systhemeTimeRangePickerManifest.registryDependencies).not.toContain(
+      "sheet",
+    )
+
+    const _rejectsSheetWithoutSurface = (
+      // @ts-expect-error "sheet" requires explicit sheetSurface opt-in
+      <SysthemeTimeRangePicker responsive={{ base: "sheet" }} />
+    )
+    const _rejectsSheetPropsWithoutSurface = (
+      // @ts-expect-error sheetProps requires explicit sheetSurface opt-in
+      <SysthemeTimeRangePicker sheetProps={{ disablePointerDismissal: true }} />
+    )
+    expect(_rejectsSheetWithoutSurface).toBeDefined()
+    expect(_rejectsSheetPropsWithoutSurface).toBeDefined()
+
+    let fallbackSurface: string | undefined
+    function Probe() {
+      fallbackSurface = useTimeRangePicker().state.surface
+      return null
+    }
+    renderToString(
+      <ResponsiveProvider defaultResponsive={{ base: "sheet" }}>
+        <SysthemeTimeRangePicker>
+          <Probe />
+        </SysthemeTimeRangePicker>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackSurface).toBe("drawer")
   })
 })

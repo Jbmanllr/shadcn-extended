@@ -10,6 +10,7 @@ import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDatePicker,
   SysthemeDatePickerApply,
@@ -255,6 +256,7 @@ describe("SysthemeDatePicker", () => {
     const weekNumView = await render(
       <SysthemeDatePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultValue={new Date(2026, 1, 8)}
         defaultMonth={new Date(2026, 1, 1)}
@@ -330,6 +332,7 @@ describe("SysthemeDatePicker", () => {
     const adaptedView = await render(
       <SysthemeDatePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultValue={new Date(2026, 1, 8)}
         defaultMonth={new Date(2026, 1, 1)}
@@ -433,6 +436,7 @@ describe("SysthemeDatePicker", () => {
     const view = await render(
       <SysthemeDatePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultMonth={new Date("2026-07-01T00:00:00.000+09:00")}
         timeZone="Asia/Tokyo"
@@ -1120,6 +1124,7 @@ describe("SysthemeDatePicker", () => {
           md: "sheet-bottom",
           lg: "popover",
         }}
+        sheetSurface={sheetSurface}
         defaultOpen
         commitMode="staged"
         defaultValue={new Date(2026, 6, 20)}

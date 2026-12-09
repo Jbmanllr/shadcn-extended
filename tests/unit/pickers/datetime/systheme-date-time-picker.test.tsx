@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest"
 
 import responsiveDateTimePickerManifest from "../../../../registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.manifest.json"
 import { SysthemeDateTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/datetime/systheme-date-time-picker-demo"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDateTimePicker,
   type SysthemeDateTimePickerProps,
@@ -115,6 +117,7 @@ describe("SysthemeDateTimePicker Node SSR & contract", () => {
         </SysthemeDateTimePicker>
         <SysthemeDateTimePicker
           responsive={{ base: "sheet-right" }}
+          sheetSurface={sheetSurface}
           defaultValue={SAMPLE_UTC}
           timeZone="America/New_York"
         >
@@ -204,6 +207,7 @@ describe("SysthemeDateTimePicker Node SSR & contract", () => {
     const html = renderToString(
       <SysthemeDateTimePicker
         responsive={{ base: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={SAMPLE_UTC}
         timeZone="America/New_York"
         modal={{ popover: false, drawer: true, sheet: true }}
@@ -370,5 +374,42 @@ describe("SysthemeDateTimePicker Node SSR & contract", () => {
     expect(html).toContain("<article")
     expect(html).toContain('data-fn-render="time-pane"')
     expect(html).toContain('data-tab-value="time"')
+  })
+
+  it("enforces default 0 B Sheet with opt-in sheetSurface narrowing, runtime sheet->drawer fallback, and zero responsive-picker-shell manifest deps", () => {
+    expect(responsiveDateTimePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-picker-shell",
+    )
+    expect(responsiveDateTimePickerManifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/sheet-surface",
+    )
+    expect(responsiveDateTimePickerManifest.registryDependencies).not.toContain(
+      "sheet",
+    )
+
+    const _rejectsSheetWithoutSurface = (
+      // @ts-expect-error "sheet" requires explicit sheetSurface opt-in
+      <SysthemeDateTimePicker responsive={{ base: "sheet" }} />
+    )
+    const _rejectsSheetPropsWithoutSurface = (
+      // @ts-expect-error sheetProps requires explicit sheetSurface opt-in
+      <SysthemeDateTimePicker sheetProps={{ disablePointerDismissal: true }} />
+    )
+    expect(_rejectsSheetWithoutSurface).toBeDefined()
+    expect(_rejectsSheetPropsWithoutSurface).toBeDefined()
+
+    let fallbackSurface: string | undefined
+    function Probe() {
+      fallbackSurface = useDateTimePicker().state.surface
+      return null
+    }
+    renderToString(
+      <ResponsiveProvider defaultResponsive={{ base: "sheet" }}>
+        <SysthemeDateTimePicker>
+          <Probe />
+        </SysthemeDateTimePicker>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackSurface).toBe("drawer")
   })
 })

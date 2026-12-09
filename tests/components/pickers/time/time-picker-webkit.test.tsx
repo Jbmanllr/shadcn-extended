@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeTimePicker,
   SysthemeTimePickerContent,
@@ -368,6 +369,7 @@ describe("TimePicker WebKit parity", () => {
     const view = await render(
       <SysthemeTimeRangePicker
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={null}
         min="09:00"
         max="12:00"

@@ -237,6 +237,33 @@
       }
     },
     {
+      "name": "picker-overlay-helpers",
+      "type": "registry:lib",
+      "title": "Picker Overlay Helpers",
+      "description": "Pure picker focus and option stabilization helpers (getTimeViewFocusSelectors, createTimeViewInitialFocusTarget, useStabilizedResponsiveInput, areOverlayOptionsEqual, useStabilizedOverlayOptions) shared across adaptive temporal pickers.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/core/lib/pickers/picker-overlay-helpers.ts",
+          "type": "registry:lib",
+          "target": "@lib/picker-overlay-helpers.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure focus-target and option-stabilization helpers shared by adaptive temporal pickers with zero UI primitive dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "picker-roving-navigation",
       "type": "registry:lib",
       "title": "Picker Roving Navigation",
@@ -1107,9 +1134,11 @@
       "name": "date-picker-base",
       "type": "registry:ui",
       "title": "Date Picker Base",
-      "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, PickerShell, and ResponsivePickerShell with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
+      "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, and PickerShell's injectable overlay seam with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
       "dependencies": [
+        "@base-ui/react",
         "@systheme/time@^0.1.0",
+        "cn",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
@@ -1117,10 +1146,6 @@
         "Jbmanllr/systheme/calendar-date-helpers",
         "Jbmanllr/systheme/picker-shell",
         "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/responsive-picker-shell",
-        "Jbmanllr/systheme/systheme-popover",
         "Jbmanllr/systheme/runtime-primitives",
         "Jbmanllr/systheme/selection-commit"
       ],
@@ -1146,12 +1171,11 @@
         }
       ],
       "categories": [
-        "responsive",
         "overlay",
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `SysthemeDatePicker` and `SysthemeDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, `PickerShell`, and `ResponsivePickerShell` with zero direct `date-fns` imports.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `SysthemeDatePicker` and `SysthemeDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, and `PickerShell` overlay injection with zero `responsive-picker-shell`, `responsive-overlay`, or direct `date-fns` imports.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2518,16 +2542,24 @@
       "name": "systheme-date-picker",
       "type": "registry:ui",
       "title": "Systheme Date Picker",
-      "description": "Responsive adaptive date picker across Popover, Drawer, and Sheet (Date | undefined) composing Tier 1 SysthemePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
+      "description": "Responsive adaptive date picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing Tier 1 SysthemePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
       "dependencies": [
-        "@systheme/time@^0.1.0"
+        "@systheme/time@^0.1.0",
+        "cn"
       ],
       "registryDependencies": [
         "Jbmanllr/systheme/calendar-adapter",
         "Jbmanllr/systheme/calendar-date-helpers",
         "Jbmanllr/systheme/date-picker-base",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/picker-overlay-helpers",
+        "Jbmanllr/systheme/picker-shell",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/responsive-picker-frame",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/systheme/systheme-popover",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2542,7 +2574,7 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `SysthemePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"` across `popover`, `drawer`, and `sheet` Surfaces, with uniform `44 px` adapted mobile cells, opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `SysthemePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"`, with uniform `44 px` adapted mobile cells, opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2552,16 +2584,24 @@
       "name": "systheme-date-range-picker",
       "type": "registry:ui",
       "title": "Systheme Date Range Picker",
-      "description": "Responsive adaptive date range picker across Popover, Drawer, and Sheet (DateRange | undefined) composing Tier 1 SysthemePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
+      "description": "Responsive adaptive date range picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing Tier 1 SysthemePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
       "dependencies": [
         "@systheme/time@^0.1.0",
+        "cn",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
         "Jbmanllr/systheme/calendar-adapter",
         "Jbmanllr/systheme/date-picker-base",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/picker-overlay-helpers",
+        "Jbmanllr/systheme/picker-shell",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/responsive-picker-frame",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/systheme/systheme-popover",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2577,7 +2617,7 @@
         "date",
         "date-range"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `SysthemePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, with uniform `44 px` adapted mobile cells, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `SysthemePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, with uniform `44 px` adapted mobile cells, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2587,7 +2627,7 @@
       "name": "systheme-date-time-picker",
       "type": "registry:ui",
       "title": "Systheme Date Time Picker",
-      "description": "Responsive adaptive date time picker across Popover, Drawer, and Sheet (Date | undefined, read-only TZDate with timeZone) via Resolution Cascade with pure-CSS 0 px SysthemeDateTimePickerTabs (auto side-by-side on Popover, tabs on Drawer/Sheet), uniform 44 px adapted CalendarAdapter cells, all four Time* views, STAGED_ADAPTED_COMMIT_DEFAULTS, wall-intent DST Disambiguation, focus-safe Date -> Time auto-advance, Presets, Now, native HTML form integration, and useDateTimePicker() with zero date-picker-base or use-input-capability dependencies.",
+      "description": "Responsive adaptive date time picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) (Date | undefined, read-only TZDate with timeZone) via Resolution Cascade with pure-CSS 0 px SysthemeDateTimePickerTabs (auto side-by-side on Popover, tabs on Drawer/Sheet), uniform 44 px adapted CalendarAdapter cells, all four Time* views, STAGED_ADAPTED_COMMIT_DEFAULTS, wall-intent DST Disambiguation, focus-safe Date -> Time auto-advance, Presets, Now, native HTML form integration, and useDateTimePicker() with zero date-picker-base or use-input-capability dependencies.",
       "dependencies": [
         "@base-ui/react",
         "@systheme/time@^0.1.0",
@@ -2596,14 +2636,17 @@
       "registryDependencies": [
         "Jbmanllr/systheme/date-time-picker-base",
         "Jbmanllr/systheme/input-capability-context",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/picker-overlay-helpers",
+        "Jbmanllr/systheme/picker-shell",
         "Jbmanllr/systheme/picker-tabs",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/responsive-picker-shell",
-        "Jbmanllr/systheme/systheme-popover",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/time-picker-base"
+        "Jbmanllr/systheme/systheme-popover",
+        "Jbmanllr/systheme/time-picker-base",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2618,7 +2661,7 @@
         "picker",
         "datetime"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). 3-Surface responsive Date & Time picker pairing `DateTimePickerBase`, `ResponsivePickerShell`, and `PickerTabs` over unmodified host `Popover`, `Drawer`, `Sheet`, `Tabs`, `Calendar`, `Button`, and `InputGroup` primitives with pure-CSS `0 px` `SysthemeDateTimePickerTabs`, `STAGED_ADAPTED_COMMIT_DEFAULTS`, and zero `date-picker-base` or `use-input-capability` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Date & Time picker pairing `DateTimePickerBase`, `SysthemePopover`, and `PickerTabs` over unmodified host `Popover`, `Drawer`, `Tabs`, `Calendar`, `Button`, and `InputGroup` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation), pure-CSS `0 px` `SysthemeDateTimePickerTabs`, `STAGED_ADAPTED_COMMIT_DEFAULTS`, and zero `date-picker-base` or `use-input-capability` dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -3105,15 +3148,21 @@
       "name": "systheme-time-picker",
       "type": "registry:ui",
       "title": "Systheme Time Picker",
-      "description": "Responsive adaptive time picker across Popover, Drawer, and Sheet (\"HH:mm\" | \"HH:mm:ss\" | null) via Resolution Cascade with all four Time Views (Columns, Slots, List, and contextual Input), touch-safe initial focus, swipe-protected columns, Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Tabs or date-library dependencies.",
-      "dependencies": [],
+      "description": "Responsive adaptive time picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) (\"HH:mm\" | \"HH:mm:ss\" | null) via Resolution Cascade with all four Time Views (Columns, Slots, List, and contextual Input), touch-safe initial focus, swipe-protected columns, Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Tabs or date-library dependencies.",
+      "dependencies": [
+        "cn"
+      ],
       "registryDependencies": [
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/picker-overlay-helpers",
+        "Jbmanllr/systheme/picker-shell",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/responsive-picker-shell",
-        "Jbmanllr/systheme/systheme-popover",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/time-picker-base"
+        "Jbmanllr/systheme/systheme-popover",
+        "Jbmanllr/systheme/time-picker-base",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -3128,7 +3177,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). 3-Surface responsive Wall Time picker adapting across unmodified host `Popover`, `Drawer`, and `Sheet` primitives via `ResponsivePickerShell` and `TimePickerBase` with zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time picker composing `SysthemePopover` and `TimePickerBase` over unmodified host `Popover` and `Drawer` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -3138,19 +3187,24 @@
       "name": "systheme-time-range-picker",
       "type": "registry:ui",
       "title": "Systheme Time Range Picker",
-      "description": "Responsive adaptive time range picker across Popover, Drawer, and Sheet (CompleteTimeRange | null) via Resolution Cascade with STAGED_ADAPTED_COMMIT_DEFAULTS, PickerTabs, multi-trigger triggerId and finalFocus coordination, duration and Overnight Window (+1d) rules, Sticky Duration, List duration hints, Presets, DurationPreset, Now, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero date-library dependencies.",
+      "description": "Responsive adaptive time range picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) (CompleteTimeRange | null) via Resolution Cascade with STAGED_ADAPTED_COMMIT_DEFAULTS, PickerTabs, multi-trigger triggerId and finalFocus coordination, duration and Overnight Window (+1d) rules, Sticky Duration, List duration hints, Presets, DurationPreset, Now, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero date-library dependencies.",
       "dependencies": [
-        "@systheme/time@^0.1.0"
+        "@systheme/time@^0.1.0",
+        "cn"
       ],
       "registryDependencies": [
         "Jbmanllr/systheme/input-capability-context",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/picker-overlay-helpers",
+        "Jbmanllr/systheme/picker-shell",
         "Jbmanllr/systheme/picker-tabs",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/responsive-picker-shell",
-        "Jbmanllr/systheme/systheme-popover",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/time-range-picker-base"
+        "Jbmanllr/systheme/systheme-popover",
+        "Jbmanllr/systheme/time-range-picker-base",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -3165,7 +3219,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). 3-Surface responsive Wall Time range picker adapting across unmodified host `Popover`, `Drawer`, `Sheet`, and `Tabs` primitives via `ResponsivePickerShell`, `PickerTabs`, and `TimeRangePickerBase` with zero `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time range picker composing `SysthemePopover`, `PickerTabs`, and `TimeRangePickerBase` over unmodified host `Popover`, `Drawer`, and `Tabs` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -3856,6 +3910,7 @@
       ],
       "registryDependencies": [
         "button",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-date-picker"
       ],
       "files": [
@@ -3889,6 +3944,7 @@
       ],
       "registryDependencies": [
         "button",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-date-range-picker"
       ],
       "files": [
@@ -3922,6 +3978,7 @@
       ],
       "registryDependencies": [
         "button",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-date-time-picker"
       ],
       "files": [
@@ -4309,6 +4366,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-time-picker"
       ],
       "files": [
@@ -4341,6 +4399,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-time-range-picker"
       ],
       "files": [

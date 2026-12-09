@@ -2,15 +2,19 @@
   "name": "systheme-time-picker",
   "type": "registry:ui",
   "title": "Systheme Time Picker",
-  "description": "Responsive adaptive time picker across Popover, Drawer, and Sheet (\"HH:mm\" | \"HH:mm:ss\" | null) via Resolution Cascade with all four Time Views (Columns, Slots, List, and contextual Input), touch-safe initial focus, swipe-protected columns, Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Tabs or date-library dependencies.",
-  "dependencies": [],
+  "description": "Responsive adaptive time picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) (\"HH:mm\" | \"HH:mm:ss\" | null) via Resolution Cascade with all four Time Views (Columns, Slots, List, and contextual Input), touch-safe initial focus, swipe-protected columns, Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Tabs or date-library dependencies.",
+  "dependencies": ["cn"],
   "registryDependencies": [
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/picker-overlay-helpers",
+    "Jbmanllr/systheme/picker-shell",
+    "Jbmanllr/systheme/react-utils",
     "Jbmanllr/systheme/responsive-engine",
     "Jbmanllr/systheme/responsive-picker-frame",
-    "Jbmanllr/systheme/responsive-picker-shell",
-    "Jbmanllr/systheme/systheme-popover",
     "Jbmanllr/systheme/selection-commit",
-    "Jbmanllr/systheme/time-picker-base"
+    "Jbmanllr/systheme/systheme-popover",
+    "Jbmanllr/systheme/time-picker-base",
+    "Jbmanllr/systheme/use-responsive-surface"
   ],
   "files": [
     {
@@ -20,7 +24,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "picker", "time"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). 3-Surface responsive Wall Time picker adapting across unmodified host `Popover`, `Drawer`, and `Sheet` primitives via `ResponsivePickerShell` and `TimePickerBase` with zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time picker composing `SysthemePopover` and `TimePickerBase` over unmodified host `Popover` and `Drawer` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
   "meta": {
     "base": "base",
     "tier": 2

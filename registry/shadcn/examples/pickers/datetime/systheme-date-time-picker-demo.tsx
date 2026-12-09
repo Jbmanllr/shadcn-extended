@@ -4,6 +4,7 @@ import { useId, useState } from "react"
 import { CalendarClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDateTimePicker,
   SysthemeDateTimePickerApply,
@@ -154,6 +155,7 @@ function DstTabsSection() {
       <div className="flex flex-wrap items-center gap-3">
         <SysthemeDateTimePicker
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
           value={dstDateTime}
           onValueChange={setDstDateTime}
           timeZone="America/New_York"
@@ -230,6 +232,7 @@ function BoundedWindowSection() {
       <div className="flex flex-wrap items-center gap-3">
         <SysthemeDateTimePicker
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
           value={boundedDateTime}
           onValueChange={setBoundedDateTime}
           timeZone="America/New_York"

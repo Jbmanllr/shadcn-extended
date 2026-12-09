@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useMemo, type Ref } from "react"
+import { useCallback, useEffect, useMemo, useRef, type Ref } from "react"
+import { cn } from "cn"
 
 import type { DatePickerCalendarBaseProps } from "@/components/ui/calendar-adapter"
 import {
@@ -8,16 +9,11 @@ import {
   DatePickerCalendarAdapter,
   DatePickerCancelBase,
   DatePickerClearBase,
-  DatePickerCloseBase,
-  DatePickerContentBase,
-  DatePickerDescriptionBase,
   DatePickerFooterBase,
-  DatePickerHeaderBase,
   DatePickerPresetBase,
   DatePickerPresetsBase,
   DatePickerResetBase,
   DatePickerRootBase,
-  DatePickerTitleBase,
   DatePickerTriggerBase,
   DatePickerValueBase,
   useDatePickerBaseActions,
@@ -26,34 +22,85 @@ import {
   useDatePickerSelectionValue,
   type DatePickerActionBaseProps,
   type DatePickerCalendarSelectionProps,
-  type DatePickerCloseBaseProps,
-  type DatePickerContentBaseProps,
-  type DatePickerDescriptionBaseProps,
   type DatePickerFooterBaseProps,
   type DatePickerFormValueFormat,
-  type DatePickerHeaderBaseProps,
   type DatePickerHookBaseActions,
   type DatePickerHookBaseMeta,
   type DatePickerHookBaseState,
   type DatePickerPresetBaseProps,
   type DatePickerPresetsBaseProps,
   type DatePickerRootSharedProps,
-  type DatePickerTitleBaseProps,
   type DatePickerTriggerBaseProps,
   type DatePickerValueSharedProps,
   type UseDatePickerBaseResult,
 } from "@/components/ui/date-picker-base"
 import {
+  PickerContainerScopeProvider,
+  getPickerShellPartProps,
+  usePickerRootIdOwner,
+  usePickerShellChrome,
+  usePickerShellOpen,
+  useRegisterPickerOverlayContent,
+  useSyncedBaseUiElementProps,
+  type PickerShellOverlayRenderProps,
+  type PickerShellTriggerProps,
+} from "@/components/ui/picker-shell"
+import {
+  ResponsivePickerFrame,
+  ResponsivePickerHeader,
+  ResponsivePickerScrollBody,
+  useTouchSafeInitialFocus,
+} from "@/components/ui/responsive-picker-frame"
+import {
   IMMEDIATE_COMMIT_DEFAULTS,
   areDatesEqual,
 } from "@/components/ui/selection-commit"
+import {
+  SysthemePopover,
+  SysthemePopoverClose,
+  SysthemePopoverContent,
+  SysthemePopoverDescription,
+  SysthemePopoverHeader,
+  SysthemePopoverTitle,
+  SysthemePopoverTrigger,
+  useSysthemePopoverSurface,
+  type SysthemePopoverChangeEventDetails,
+  type SysthemePopoverCloseProps,
+  type SysthemePopoverContentProps,
+  type SysthemePopoverDescriptionProps,
+  type SysthemePopoverDrawerProps,
+  type SysthemePopoverHeaderProps,
+  type SysthemePopoverSheetProps,
+  type SysthemePopoverSurface,
+  type SysthemePopoverTitleProps,
+} from "@/components/ui/systheme-popover"
+import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import { formatDateValue } from "@/lib/calendar-date-helpers"
 import {
   SINGLE_DATE_DEFAULT_MONTHS,
   resolveDatePresetMonth,
 } from "@/lib/date-picker-helpers"
+import {
+  resolveSheetSurfaceFallback,
+  warnSheetSurfaceFallbackOnce,
+  type OverlaySheetSurfaceAdapter,
+  type ResponsiveOverlayInputWithoutSheet,
+  type SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
+import {
+  useStabilizedOverlayOptions,
+  useStabilizedResponsiveInput,
+} from "@/lib/picker-overlay-helpers"
+import { useMergedRefs } from "@/lib/react-utils"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
+import {
+  getResolvedSurfaceEdge,
+  normalizeSurfaceKind,
+  type Breakpoint,
+  type EdgeDirection,
+  type ResponsiveModalProp,
+} from "@/lib/responsive-engine"
 import { isValidDate } from "@systheme/time/dst"
-import type { Breakpoint } from "@/lib/responsive-engine"
 
 export type { DatePickerFormValueFormat }
 
@@ -71,15 +118,29 @@ export function useDatePicker(): UseDatePickerResult {
   return useDatePickerBaseHook("single")
 }
 
-/** Props for `<SysthemeDatePicker>`. */
-export interface SysthemeDatePickerProps<
-  TBreakpoint extends string = Breakpoint,
-> extends DatePickerRootSharedProps<Date | undefined, TBreakpoint> {
+interface SysthemeDatePickerBaseProps extends DatePickerRootSharedProps<
+  Date | undefined,
+  SysthemePopoverChangeEventDetails
+> {
+  /** Per-Surface modal configuration. */
+  readonly modal?: ResponsiveModalProp<SysthemePopoverSurface> | undefined
+  /** Props forwarded to the adapted **Drawer** surface. */
+  readonly drawerProps?: SysthemePopoverDrawerProps | undefined
   /** Form field name serialized from the committed `Date`. */
   readonly name?: string | undefined
   /** Ref attached to the committed-value hidden `<input>`. */
   readonly inputRef?: Ref<HTMLInputElement> | undefined
 }
+
+/** Props for `<SysthemeDatePicker>`. */
+export type SysthemeDatePickerProps<TBreakpoint extends string = Breakpoint> =
+  SysthemeDatePickerBaseProps &
+    SheetSurfaceOptInProps<
+      "popover",
+      OverlaySheetSurfaceAdapter,
+      SysthemePopoverSheetProps,
+      TBreakpoint
+    >
 
 function isSingleDateEmpty(value: Date | undefined): boolean {
   return !isValidDate(value)
@@ -93,16 +154,131 @@ function getSingleInitialMonthDate(value: Date | undefined): Date | undefined {
   return isValidDate(value) ? value : undefined
 }
 
+function getCalendarInitialFocusTarget(
+  popup: HTMLDivElement | null,
+): HTMLElement | null {
+  if (popup === null) {
+    return null
+  }
+  return popup.querySelector<HTMLElement>(
+    '[data-slot="calendar"] button[tabindex="0"]',
+  )
+}
+
+function DatePickerPopoverTriggerAdapter({
+  id: idProp,
+  handle: _handle,
+  ...props
+}: PickerShellTriggerProps) {
+  const resolvedId = usePickerRootIdOwner("trigger", idProp)
+
+  return (
+    <SysthemePopoverTrigger
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      {...props}
+    />
+  )
+}
+
 /**
- * Single-date picker adapting across `"popover"` (**Native Surface**), **Drawer**,
- * and **Sheet** with `"immediate"` **Selection Commit** defaults and committed-value
- * `<form>` serialization.
+ * Single-date picker adapting across `"popover"` (**Native Surface**) and
+ * **Drawer** by default (`0 B` stock **Sheet**, opt-in `sheetSurface`) with
+ * `"immediate"` **Selection Commit** defaults and committed-value `<form>`
+ * serialization.
  */
 export function SysthemeDatePicker<TBreakpoint extends string = Breakpoint>(
   props: SysthemeDatePickerProps<TBreakpoint>,
 ) {
   const isControlled = Object.hasOwn(props, "value")
-  const { required = false, ...rest } = props
+  const {
+    responsive: responsiveProp,
+    sheetSurface,
+    modal,
+    drawerProps: drawerPropsProp,
+    sheetProps: sheetPropsProp,
+    triggerId,
+    defaultTriggerId,
+    required = false,
+    ...rest
+  } = props
+
+  const responsive = useStabilizedResponsiveInput(responsiveProp)
+  const drawerProps = useStabilizedOverlayOptions(drawerPropsProp)
+  const sheetProps = useStabilizedOverlayOptions(sheetPropsProp)
+  const rawResolved = useResponsiveSurface(responsive, "popover")
+  const defaultEdge = useResponsiveDefaultEdge()
+  const { resolved, didFallback } = resolveSheetSurfaceFallback(rawResolved, {
+    allowSheet: sheetSurface !== undefined,
+    defaultDrawerEdge: defaultEdge.drawer,
+  })
+
+  useEffect(() => {
+    if (didFallback) {
+      warnSheetSurfaceFallbackOnce("SysthemeDatePicker")
+    }
+  }, [didFallback])
+
+  const surface: SysthemePopoverSurface = resolved.surface
+  const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
+
+  const renderOverlay = useCallback(
+    ({
+      open,
+      onOpenChange,
+      onOpenChangeComplete,
+      actionsRef,
+      children: overlayChildren,
+    }: PickerShellOverlayRenderProps<SysthemePopoverChangeEventDetails>) => {
+      if (sheetSurface !== undefined) {
+        return (
+          <SysthemePopover<unknown, TBreakpoint>
+            responsive={responsive}
+            sheetSurface={sheetSurface}
+            sheetProps={sheetProps}
+            open={open}
+            onOpenChange={onOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={actionsRef}
+            modal={modal}
+            triggerId={triggerId}
+            defaultTriggerId={defaultTriggerId}
+            drawerProps={drawerProps}
+          >
+            {overlayChildren}
+          </SysthemePopover>
+        )
+      }
+
+      return (
+        <SysthemePopover<unknown, TBreakpoint>
+          responsive={
+            responsive as
+              | ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint>
+              | undefined
+          }
+          open={open}
+          onOpenChange={onOpenChange}
+          onOpenChangeComplete={onOpenChangeComplete}
+          actionsRef={actionsRef}
+          modal={modal}
+          triggerId={triggerId}
+          defaultTriggerId={defaultTriggerId}
+          drawerProps={drawerProps}
+        >
+          {overlayChildren}
+        </SysthemePopover>
+      )
+    },
+    [
+      defaultTriggerId,
+      drawerProps,
+      modal,
+      responsive,
+      sheetProps,
+      sheetSurface,
+      triggerId,
+    ],
+  )
 
   const isDraftValid = useCallback(
     (draft: Date | undefined) =>
@@ -111,9 +287,16 @@ export function SysthemeDatePicker<TBreakpoint extends string = Breakpoint>(
   )
 
   return (
-    <DatePickerRootBase<"single", TBreakpoint>
+    <DatePickerRootBase<"single", SysthemePopoverChangeEventDetails>
       {...rest}
       mode="single"
+      surface={surface}
+      edge={edge}
+      triggerId={triggerId}
+      defaultTriggerId={defaultTriggerId}
+      renderOverlay={renderOverlay}
+      scrollBodyAdapter={ResponsivePickerScrollBody}
+      triggerAdapter={DatePickerPopoverTriggerAdapter}
       required={required}
       isControlled={isControlled}
       emptyValue={undefined}
@@ -131,7 +314,7 @@ export function SysthemeDatePicker<TBreakpoint extends string = Breakpoint>(
 /** Props for `<SysthemeDatePickerTrigger>`. */
 export type SysthemeDatePickerTriggerProps = Omit<
   DatePickerTriggerBaseProps,
-  "mode"
+  "mode" | "handle"
 >
 
 /** Trigger button opening `<SysthemeDatePickerContent>`. */
@@ -161,60 +344,164 @@ export function SysthemeDatePickerValue(props: SysthemeDatePickerValueProps) {
 }
 
 /** Props for `<SysthemeDatePickerContent>`. */
-export type SysthemeDatePickerContentProps = Omit<
-  DatePickerContentBaseProps,
-  "mode"
->
+export interface SysthemeDatePickerContentProps extends SysthemePopoverContentProps {
+  readonly frameClassName?: string | undefined
+}
 
-/** Adaptive overlay container rendering the calendar on `"popover"`, **Drawer**, or **Sheet**. */
+/** Adaptive overlay container rendering the calendar on `"popover"`, **Drawer**, or opt-in **Sheet**. */
 export function SysthemeDatePickerContent({
+  align = "start",
+  sideOffset = 4,
+  initialFocus,
+  finalFocus,
+  className,
+  innerClassName,
+  frameClassName,
+  ref,
+  children,
   ...props
 }: SysthemeDatePickerContentProps) {
-  return <DatePickerContentBase mode="single" {...props} />
+  useDatePickerBaseMeta("single")
+  const { family } = usePickerShellChrome()
+  const isOpen = usePickerShellOpen()
+  const { surface, edge } = useSysthemePopoverSurface()
+  const popupRef = useRef<HTMLDivElement | null>(null)
+  const mergedPopupRef = useMergedRefs(popupRef, ref)
+
+  const resolveInitialFocusTarget = useCallback(
+    () => getCalendarInitialFocusTarget(popupRef.current),
+    [],
+  )
+  const defaultInitialFocus = useTouchSafeInitialFocus(
+    resolveInitialFocusTarget,
+    popupRef,
+  )
+
+  useRegisterPickerOverlayContent()
+
+  return (
+    <SysthemePopoverContent
+      ref={mergedPopupRef}
+      {...getPickerShellPartProps(family, "content")}
+      align={align}
+      sideOffset={sideOffset}
+      initialFocus={initialFocus ?? defaultInitialFocus}
+      finalFocus={finalFocus}
+      className={cn(surface === "popover" ? "w-auto p-0" : "p-0", className)}
+      innerClassName={innerClassName}
+      {...props}
+    >
+      <ResponsivePickerFrame
+        surface={normalizeSurfaceKind(surface)}
+        edge={edge}
+        className={cn(
+          "data-[surface=native]:has-[>[data-presets-layout=side]]:grid data-[surface=native]:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
+          frameClassName,
+        )}
+      >
+        <PickerContainerScopeProvider container="overlay" isVisible={isOpen}>
+          {children}
+        </PickerContainerScopeProvider>
+      </ResponsivePickerFrame>
+    </SysthemePopoverContent>
+  )
 }
 
 /** Props for `<SysthemeDatePickerHeader>`. */
-export type SysthemeDatePickerHeaderProps = DatePickerHeaderBaseProps
+export type SysthemeDatePickerHeaderProps = SysthemePopoverHeaderProps
+
 /** Header region for `<SysthemeDatePickerTitle>` and `<SysthemeDatePickerDescription>`. */
-export const SysthemeDatePickerHeader = DatePickerHeaderBase
+export function SysthemeDatePickerHeader({
+  className,
+  ...props
+}: SysthemeDatePickerHeaderProps) {
+  useDatePickerBaseMeta()
+  const { family } = usePickerShellChrome()
+  const { surface } = useSysthemePopoverSurface()
+  const resolvedDataSlot =
+    family !== undefined ? `${family.slotPrefix}-header` : "picker-header"
+
+  return (
+    <ResponsivePickerHeader
+      data-slot={resolvedDataSlot}
+      className="col-span-full"
+    >
+      <SysthemePopoverHeader
+        {...getPickerShellPartProps(family, "header")}
+        className={cn(
+          surface === "popover" && "border-b border-border px-3 py-2.5",
+          className,
+        )}
+        {...props}
+      />
+    </ResponsivePickerHeader>
+  )
+}
 
 /** Props for `<SysthemeDatePickerTitle>`. */
-export type SysthemeDatePickerTitleProps = Omit<
-  DatePickerTitleBaseProps,
-  "mode"
->
+export type SysthemeDatePickerTitleProps = SysthemePopoverTitleProps
 
 /** Accessible title for the date-picker overlay. */
-export function SysthemeDatePickerTitle({
-  ...props
-}: SysthemeDatePickerTitleProps) {
-  return <DatePickerTitleBase mode="single" {...props} />
+export function SysthemeDatePickerTitle(props: SysthemeDatePickerTitleProps) {
+  useDatePickerBaseMeta("single")
+  const { family } = usePickerShellChrome()
+  return (
+    <SysthemePopoverTitle
+      {...getPickerShellPartProps(family, "title")}
+      {...props}
+    />
+  )
 }
 
 /** Props for `<SysthemeDatePickerDescription>`. */
-export type SysthemeDatePickerDescriptionProps = Omit<
-  DatePickerDescriptionBaseProps,
-  "mode"
->
+export type SysthemeDatePickerDescriptionProps = SysthemePopoverDescriptionProps
 
 /** Accessible description for the date-picker overlay. */
 export function SysthemeDatePickerDescription({
+  id,
+  render,
+  ref,
   ...props
 }: SysthemeDatePickerDescriptionProps) {
-  return <DatePickerDescriptionBase mode="single" {...props} />
+  useDatePickerBaseMeta("single")
+  const { family } = usePickerShellChrome()
+  const {
+    resolvedId,
+    render: effectiveRender,
+    ref: mergedRef,
+  } = useSyncedBaseUiElementProps<
+    HTMLParagraphElement,
+    SysthemeDatePickerDescriptionProps["render"]
+  >({
+    render,
+    id,
+    ref,
+  })
+
+  return (
+    <SysthemePopoverDescription
+      {...getPickerShellPartProps(family, "description")}
+      ref={mergedRef}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      render={effectiveRender}
+      {...props}
+    />
+  )
 }
 
 /** Props for `<SysthemeDatePickerClose>`. */
-export type SysthemeDatePickerCloseProps = Omit<
-  DatePickerCloseBaseProps,
-  "mode"
->
+export type SysthemeDatePickerCloseProps = SysthemePopoverCloseProps
 
 /** Overlay close button for `<SysthemeDatePickerContent>`. */
-export function SysthemeDatePickerClose({
-  ...props
-}: SysthemeDatePickerCloseProps) {
-  return <DatePickerCloseBase mode="single" {...props} />
+export function SysthemeDatePickerClose(props: SysthemeDatePickerCloseProps) {
+  useDatePickerBaseMeta("single")
+  const { family } = usePickerShellChrome()
+  return (
+    <SysthemePopoverClose
+      {...getPickerShellPartProps(family, "close")}
+      {...props}
+    />
+  )
 }
 
 /** Props for `<SysthemeDatePickerPresets>`. */

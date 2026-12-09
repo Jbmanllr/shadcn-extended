@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import { findPickerTabsInitialFocusTarget } from "@/components/ui/picker-tabs"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeTimeRangePicker,
   SysthemeTimeRangePickerApply,
@@ -110,6 +111,7 @@ describe("SysthemeTimeRangePicker surfaces & staged defaults", () => {
       <main>
         <SysthemeTimeRangePicker
           responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          sheetSurface={sheetSurface}
           defaultValue={{ from: "09:00", to: "10:30" }}
           min="08:00"
           max="18:00"
@@ -201,6 +203,7 @@ describe("SysthemeTimeRangePicker surfaces & staged defaults", () => {
     const popoverView = await render(
       <SysthemeTimeRangePicker
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={null}
         min="09:00"
         max="12:00"
@@ -253,6 +256,7 @@ describe("SysthemeTimeRangePicker surfaces & staged defaults", () => {
     const drawerView = await render(
       <SysthemeTimeRangePicker
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={{ from: "09:00", to: "10:00" }}
         resetValue={{ from: "09:00", to: "10:00" }}
         min="09:00"
@@ -378,6 +382,7 @@ describe("SysthemeTimeRangePicker multi-trigger, tabs, list & overnight", () => 
         <div className="flex flex-wrap items-center gap-4 lg:gap-48">
           <SysthemeTimeRangePicker
             responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+            sheetSurface={sheetSurface}
             defaultValue={{ from: "09:00", to: "11:00" }}
             min="08:00"
             max="18:00"
@@ -513,6 +518,7 @@ describe("SysthemeTimeRangePicker multi-trigger, tabs, list & overnight", () => 
           </Button>
           <SysthemeTimeRangePicker
             responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+            sheetSurface={sheetSurface}
             open={open}
             triggerId={triggerId}
             onOpenChange={(nextOpen, details) => {
@@ -575,6 +581,7 @@ describe("SysthemeTimeRangePicker multi-trigger, tabs, list & overnight", () => 
     const view = await render(
       <SysthemeTimeRangePicker
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={null}
         min="09:00"
         max="12:00"
@@ -648,6 +655,7 @@ describe("SysthemeTimeRangePicker multi-trigger, tabs, list & overnight", () => 
             sm: "sheet",
             lg: "popover",
           }}
+          sheetSurface={sheetSurface}
           value={range}
           onValueChange={(next) => {
             setRange(next)

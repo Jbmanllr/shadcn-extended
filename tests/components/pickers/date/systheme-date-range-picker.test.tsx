@@ -7,6 +7,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDatePicker,
   SysthemeDatePickerCalendar,
@@ -119,6 +120,7 @@ describe("SysthemeDateRangePicker", () => {
     const view = await render(
       <SysthemeDateRangePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultMonth={new Date(2026, 6, 1)}
         drawerProps={{ showSwipeHandle: false }}
@@ -382,6 +384,7 @@ describe("SysthemeDateRangePicker", () => {
     const drawerView = await render(
       <SysthemeDateRangePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultValue={initialRange}
         defaultMonth={new Date(2026, 6, 1)}
         dismissPolicy="commit"
@@ -512,6 +515,7 @@ describe("SysthemeDateRangePicker", () => {
     const sheetView = await render(
       <SysthemeDateRangePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         required
         defaultMonth={new Date(2026, 6, 1)}
@@ -581,6 +585,7 @@ describe("SysthemeDateRangePicker", () => {
     const view = await render(
       <SysthemeDateRangePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultMonth={new Date("2026-07-01T00:00:00.000+09:00")}
         timeZone="Asia/Tokyo"
@@ -657,6 +662,7 @@ describe("SysthemeDateRangePicker", () => {
     const layoutView = await render(
       <SysthemeDateRangePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultMonth={new Date(2026, 6, 1)}
       >
@@ -884,6 +890,7 @@ describe("SysthemeDateRangePicker", () => {
           md: "sheet-bottom",
           lg: "popover",
         }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultValue={{
           from: new Date(2026, 6, 5),
@@ -1171,6 +1178,7 @@ describe("SysthemeDateRangePicker", () => {
     const weekNumView = await render(
       <SysthemeDateRangePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultValue={{
           from: new Date("2026-02-08T12:00:00.000Z"),
@@ -1228,6 +1236,7 @@ describe("SysthemeDateRangePicker", () => {
     const sevenColView = await render(
       <SysthemeDateRangePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
         defaultOpen
         defaultValue={{
           from: new Date("2026-02-08T12:00:00.000Z"),

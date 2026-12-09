@@ -4,7 +4,10 @@
   "title": "Systheme Time Picker Demo",
   "description": "Runnable SysthemeTimePicker demo showcasing 3-Surface staged Columns with Footer, Presets, and Now, footerless immediate List (minuteStep={15}), and staged dismissPolicy commit/prevent examples.",
   "dependencies": ["@systheme/time@^0.1.0", "lucide-react"],
-  "registryDependencies": ["Jbmanllr/systheme/systheme-time-picker"],
+  "registryDependencies": [
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/systheme-time-picker"
+  ],
   "files": [
     {
       "path": "registry/shadcn/examples/pickers/time/systheme-time-picker-demo.tsx",

@@ -5,6 +5,7 @@ import { addDays } from "date-fns/addDays"
 import { CalendarIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeDatePicker,
   SysthemeDatePickerCalendar,
@@ -54,6 +55,7 @@ export function SysthemeDatePickerDemo() {
   return (
     <SysthemeDatePicker
       responsive={THREE_WAY_RESPONSIVE}
+      sheetSurface={sheetSurface}
       name="scheduledDate"
       value={date}
       onValueChange={setDate}

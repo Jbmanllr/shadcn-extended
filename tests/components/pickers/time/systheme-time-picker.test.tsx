@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import { ResponsivePickerScrollBody } from "@/components/ui/responsive-picker-frame"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeTimePicker,
   SysthemeTimePickerApply,
@@ -113,6 +114,7 @@ describe("SysthemeTimePicker 3-Surface adaptation & Selection Commit", () => {
       <main>
         <SysthemeTimePicker
           responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          sheetSurface={sheetSurface}
           defaultValue="09:30"
           onValueChange={onValueChange}
           drawerProps={{ showSwipeHandle: true }}

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { ClockIcon } from "lucide-react"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeTimeRangePicker,
   SysthemeTimeRangePickerApply,
@@ -66,6 +67,7 @@ function MeetingWindowSection() {
       <div className="flex flex-wrap items-center gap-3">
         <SysthemeTimeRangePicker
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
           value={meetingRange}
           onValueChange={setMeetingRange}
           min="08:00"
@@ -149,6 +151,7 @@ function OvernightShiftSection() {
       <div className="flex flex-wrap items-center gap-2">
         <SysthemeTimeRangePicker
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetSurface}
           value={overnightRange}
           onValueChange={setOvernightRange}
           minuteStep={30}

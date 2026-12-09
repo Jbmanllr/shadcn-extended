@@ -1,32 +1,52 @@
 "use client"
 
-import type { ComponentType, RefObject } from "react"
-
-import { ResponsivePickerScrollBody } from "@/components/ui/responsive-picker-frame"
 import {
-  ResponsivePickerShellAdapter,
-  ResponsivePickerShellAdapterProvider,
-  ResponsivePickerShellClose,
-  ResponsivePickerShellContent,
-  ResponsivePickerShellDescription,
-  ResponsivePickerShellHeader,
-  ResponsivePickerShellTitle,
-  ResponsivePickerTriggerAdapter,
-  createTimeViewInitialFocusTarget,
-  type ResponsivePickerShellCloseProps,
-  type ResponsivePickerShellContentProps,
-  type ResponsivePickerShellDescriptionProps,
-  type ResponsivePickerShellHeaderProps,
-  type ResponsivePickerShellTitleProps,
-} from "@/components/ui/responsive-picker-shell"
-import type {
-  SysthemePopoverActions,
-  SysthemePopoverChangeEventDetails,
-  SysthemePopoverDrawerProps,
-  SysthemePopoverSheetProps,
-  SysthemePopoverSurface,
-} from "@/components/ui/systheme-popover"
+  useCallback,
+  useEffect,
+  useRef,
+  type ComponentType,
+  type RefObject,
+} from "react"
+import { cn } from "cn"
+
+import {
+  PickerContainerScopeProvider,
+  getPickerShellPartProps,
+  usePickerRootIdOwner,
+  usePickerShellChrome,
+  usePickerShellOpen,
+  useRegisterPickerOverlayContent,
+  useSyncedBaseUiElementProps,
+  type PickerShellOverlayRenderProps,
+  type PickerShellTriggerProps,
+} from "@/components/ui/picker-shell"
+import {
+  ResponsivePickerFrame,
+  ResponsivePickerHeader,
+  ResponsivePickerScrollBody,
+  useTouchSafeInitialFocus,
+} from "@/components/ui/responsive-picker-frame"
 import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
+import {
+  SysthemePopover,
+  SysthemePopoverClose,
+  SysthemePopoverContent,
+  SysthemePopoverDescription,
+  SysthemePopoverHeader,
+  SysthemePopoverTitle,
+  SysthemePopoverTrigger,
+  useSysthemePopoverSurface,
+  type SysthemePopoverActions,
+  type SysthemePopoverChangeEventDetails,
+  type SysthemePopoverCloseProps,
+  type SysthemePopoverContentProps,
+  type SysthemePopoverDescriptionProps,
+  type SysthemePopoverDrawerProps,
+  type SysthemePopoverHeaderProps,
+  type SysthemePopoverSheetProps,
+  type SysthemePopoverSurface,
+  type SysthemePopoverTitleProps,
+} from "@/components/ui/systheme-popover"
 import {
   TimePickerApplyBase,
   TimePickerCancelBase,
@@ -67,10 +87,27 @@ import {
   type TimeSlotDisabledBehavior,
   type UseTimePickerResult,
 } from "@/components/ui/time-picker-base"
-import type {
-  Breakpoint,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
+import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+import {
+  resolveSheetSurfaceFallback,
+  warnSheetSurfaceFallbackOnce,
+  type OverlaySheetSurfaceAdapter,
+  type ResponsiveOverlayInputWithoutSheet,
+  type SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
+import {
+  createTimeViewInitialFocusTarget,
+  useStabilizedOverlayOptions,
+  useStabilizedResponsiveInput,
+} from "@/lib/picker-overlay-helpers"
+import { useMergedRefs } from "@/lib/react-utils"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
+import {
+  getResolvedSurfaceEdge,
+  normalizeSurfaceKind,
+  type Breakpoint,
+  type EdgeDirection,
+  type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
 export { useTimePicker }
@@ -98,10 +135,22 @@ export type {
 const getResponsiveTimePickerInitialFocusTarget =
   createTimeViewInitialFocusTarget("time-picker")
 
-/** Props for `<SysthemeTimePicker>`. */
-export interface SysthemeTimePickerProps<
-  TBreakpoint extends string = Breakpoint,
-> extends Omit<
+function TimePickerPopoverTriggerAdapter({
+  id: idProp,
+  handle: _handle,
+  ...props
+}: PickerShellTriggerProps) {
+  const resolvedId = usePickerRootIdOwner("trigger", idProp)
+
+  return (
+    <SysthemePopoverTrigger
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      {...props}
+    />
+  )
+}
+
+interface SysthemeTimePickerBaseProps extends Omit<
   TimePickerRootBaseProps<SysthemePopoverChangeEventDetails>,
   | "isControlled"
   | "surface"
@@ -117,57 +166,140 @@ export interface SysthemeTimePickerProps<
   | "defaultCommitMode"
   | "onResolveTypedWallTime"
 > {
-  /** Breakpoint-to-Surface map adapting between `"popover"` (**Native Surface**), **Drawer**, and **Sheet**. */
-  readonly responsive?:
-    ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
   /** Per-Surface modal configuration. */
   readonly modal?: ResponsiveModalProp<SysthemePopoverSurface> | undefined
   /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?: RefObject<SysthemeTimePickerActions | null> | undefined
   /** Props forwarded to the adapted **Drawer** surface. */
   readonly drawerProps?: SysthemeTimePickerDrawerProps | undefined
-  /** Props forwarded to the adapted **Sheet** surface. */
-  readonly sheetProps?: SysthemeTimePickerSheetProps | undefined
 }
 
+/** Props for `<SysthemeTimePicker>`. */
+export type SysthemeTimePickerProps<TBreakpoint extends string = Breakpoint> =
+  SysthemeTimePickerBaseProps &
+    SheetSurfaceOptInProps<
+      "popover",
+      OverlaySheetSurfaceAdapter,
+      SysthemeTimePickerSheetProps,
+      TBreakpoint
+    >
+
 /**
- * Responsive **Wall Time** picker adapting across `"popover"` (**Native Surface**),
- * **Drawer**, and **Sheet** with `Columns`, `Slots`, `List`, and `Input` **Time Views**.
+ * Responsive **Wall Time** picker adapting across `"popover"` (**Native Surface**)
+ * and **Drawer** by default (`0 B` stock **Sheet**, opt-in `sheetSurface`) with
+ * `Columns`, `Slots`, `List`, and `Input` **Time Views**.
  */
 export function SysthemeTimePicker<TBreakpoint extends string = Breakpoint>(
   props: SysthemeTimePickerProps<TBreakpoint>,
 ) {
   const isControlled = Object.hasOwn(props, "value")
   const {
-    responsive,
+    responsive: responsiveProp,
+    sheetSurface,
     modal,
-    drawerProps,
-    sheetProps,
+    drawerProps: drawerPropsProp,
+    sheetProps: sheetPropsProp,
+    triggerId,
+    defaultTriggerId,
     dismissPolicy = "discard",
     closeOnSelect = true,
     ...rest
   } = props
 
+  const responsive = useStabilizedResponsiveInput(responsiveProp)
+  const drawerProps = useStabilizedOverlayOptions(drawerPropsProp)
+  const sheetProps = useStabilizedOverlayOptions(sheetPropsProp)
+  const rawResolved = useResponsiveSurface(responsive, "popover")
+  const defaultEdge = useResponsiveDefaultEdge()
+  const { resolved, didFallback } = resolveSheetSurfaceFallback(rawResolved, {
+    allowSheet: sheetSurface !== undefined,
+    defaultDrawerEdge: defaultEdge.drawer,
+  })
+
+  useEffect(() => {
+    if (didFallback) {
+      warnSheetSurfaceFallbackOnce("SysthemeTimePicker")
+    }
+  }, [didFallback])
+
+  const surface: SysthemePopoverSurface = resolved.surface
+  const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
+
+  const renderOverlay = useCallback(
+    ({
+      open,
+      onOpenChange,
+      onOpenChangeComplete,
+      actionsRef,
+      children: overlayChildren,
+    }: PickerShellOverlayRenderProps<SysthemePopoverChangeEventDetails>) => {
+      if (sheetSurface !== undefined) {
+        return (
+          <SysthemePopover<unknown, TBreakpoint>
+            responsive={responsive}
+            sheetSurface={sheetSurface}
+            sheetProps={sheetProps}
+            open={open}
+            onOpenChange={onOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={actionsRef}
+            modal={modal}
+            triggerId={triggerId}
+            defaultTriggerId={defaultTriggerId}
+            drawerProps={drawerProps}
+          >
+            {overlayChildren}
+          </SysthemePopover>
+        )
+      }
+
+      return (
+        <SysthemePopover<unknown, TBreakpoint>
+          responsive={
+            responsive as
+              | ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint>
+              | undefined
+          }
+          open={open}
+          onOpenChange={onOpenChange}
+          onOpenChangeComplete={onOpenChangeComplete}
+          actionsRef={actionsRef}
+          modal={modal}
+          triggerId={triggerId}
+          defaultTriggerId={defaultTriggerId}
+          drawerProps={drawerProps}
+        >
+          {overlayChildren}
+        </SysthemePopover>
+      )
+    },
+    [
+      defaultTriggerId,
+      drawerProps,
+      modal,
+      responsive,
+      sheetProps,
+      sheetSurface,
+      triggerId,
+    ],
+  )
+
   return (
-    <ResponsivePickerShellAdapterProvider
-      responsive={responsive}
-      modal={modal}
-      drawerProps={drawerProps}
-      sheetProps={sheetProps}
-      getInitialFocusTarget={getResponsiveTimePickerInitialFocusTarget}
-    >
-      <TimePickerRootBase<SysthemePopoverChangeEventDetails>
-        {...rest}
-        isControlled={isControlled}
-        defaultCommitMode={IMMEDIATE_COMMIT_DEFAULTS}
-        dismissPolicy={dismissPolicy}
-        closeOnSelect={closeOnSelect}
-        shellComponent={ResponsivePickerShellAdapter}
-        scrollBodyAdapter={ResponsivePickerScrollBody}
-        triggerAdapter={ResponsivePickerTriggerAdapter}
-        componentName="SysthemeTimePicker"
-      />
-    </ResponsivePickerShellAdapterProvider>
+    <TimePickerRootBase<SysthemePopoverChangeEventDetails>
+      {...rest}
+      surface={surface}
+      edge={edge}
+      triggerId={triggerId}
+      defaultTriggerId={defaultTriggerId}
+      renderOverlay={renderOverlay}
+      isControlled={isControlled}
+      defaultCommitMode={IMMEDIATE_COMMIT_DEFAULTS}
+      dismissPolicy={dismissPolicy}
+      closeOnSelect={closeOnSelect}
+      scrollBodyAdapter={ResponsivePickerScrollBody}
+      triggerAdapter={TimePickerPopoverTriggerAdapter}
+      componentName="SysthemeTimePicker"
+    />
   )
 }
 
@@ -191,46 +323,159 @@ export type SysthemeTimePickerInputProps = TimePickerInputBaseProps
 export const SysthemeTimePickerInput = TimePickerInputBase
 
 /** Props for `<SysthemeTimePickerContent>`. */
-export type SysthemeTimePickerContentProps = ResponsivePickerShellContentProps
+export interface SysthemeTimePickerContentProps extends SysthemePopoverContentProps {
+  readonly frameClassName?: string | undefined
+}
 
-/** Adaptive overlay container rendering time views on `"popover"`, **Drawer**, or **Sheet**. */
+/** Adaptive overlay container rendering time views on `"popover"`, **Drawer**, or opt-in **Sheet**. */
 export function SysthemeTimePickerContent({
+  align = "start",
+  sideOffset = 4,
+  initialFocus,
+  finalFocus,
+  className,
+  innerClassName,
+  frameClassName,
+  ref,
   children,
   ...props
 }: SysthemeTimePickerContentProps) {
+  const { family } = usePickerShellChrome()
+  const isOpen = usePickerShellOpen()
+  const { surface, edge } = useSysthemePopoverSurface()
+  const popupRef = useRef<HTMLDivElement | null>(null)
+  const mergedPopupRef = useMergedRefs(popupRef, ref)
+
+  const resolveInitialFocusTarget = useCallback(
+    () => getResponsiveTimePickerInitialFocusTarget(popupRef.current),
+    [],
+  )
+  const defaultInitialFocus = useTouchSafeInitialFocus(
+    resolveInitialFocusTarget,
+    popupRef,
+  )
+
+  useRegisterPickerOverlayContent()
+
   return (
-    <ResponsivePickerShellContent {...props}>
-      <TimePickerContainerContext value="overlay">
-        {children}
-      </TimePickerContainerContext>
-    </ResponsivePickerShellContent>
+    <SysthemePopoverContent
+      ref={mergedPopupRef}
+      {...getPickerShellPartProps(family, "content")}
+      align={align}
+      sideOffset={sideOffset}
+      initialFocus={initialFocus ?? defaultInitialFocus}
+      finalFocus={finalFocus}
+      className={cn(surface === "popover" ? "w-auto p-0" : "p-0", className)}
+      innerClassName={innerClassName}
+      {...props}
+    >
+      <ResponsivePickerFrame
+        surface={normalizeSurfaceKind(surface)}
+        edge={edge}
+        className={cn(
+          "data-[surface=native]:has-[>[data-presets-layout=side]]:grid data-[surface=native]:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
+          frameClassName,
+        )}
+      >
+        <PickerContainerScopeProvider container="overlay" isVisible={isOpen}>
+          <TimePickerContainerContext value="overlay">
+            {children}
+          </TimePickerContainerContext>
+        </PickerContainerScopeProvider>
+      </ResponsivePickerFrame>
+    </SysthemePopoverContent>
   )
 }
 
 /** Props for `<SysthemeTimePickerHeader>`. */
-export type SysthemeTimePickerHeaderProps = Omit<
-  ResponsivePickerShellHeaderProps,
-  "dataSlot" | "wrapperClassName"
->
+export type SysthemeTimePickerHeaderProps = SysthemePopoverHeaderProps
+
 /** Header region for `<SysthemeTimePickerTitle>` and `<SysthemeTimePickerDescription>`. */
-export const SysthemeTimePickerHeader: ComponentType<SysthemeTimePickerHeaderProps> =
-  ResponsivePickerShellHeader
+export function SysthemeTimePickerHeader({
+  className,
+  ...props
+}: SysthemeTimePickerHeaderProps) {
+  const { family } = usePickerShellChrome()
+  const { surface } = useSysthemePopoverSurface()
+  const resolvedDataSlot =
+    family !== undefined ? `${family.slotPrefix}-header` : "picker-header"
+
+  return (
+    <ResponsivePickerHeader
+      data-slot={resolvedDataSlot}
+      className="col-span-full"
+    >
+      <SysthemePopoverHeader
+        {...getPickerShellPartProps(family, "header")}
+        className={cn(
+          surface === "popover" && "border-b border-border px-3 py-2.5",
+          className,
+        )}
+        {...props}
+      />
+    </ResponsivePickerHeader>
+  )
+}
 
 /** Props for `<SysthemeTimePickerTitle>`. */
-export type SysthemeTimePickerTitleProps = ResponsivePickerShellTitleProps
+export type SysthemeTimePickerTitleProps = SysthemePopoverTitleProps
 /** Accessible title for `<SysthemeTimePickerContent>`. */
-export const SysthemeTimePickerTitle = ResponsivePickerShellTitle
+export function SysthemeTimePickerTitle(props: SysthemeTimePickerTitleProps) {
+  const { family } = usePickerShellChrome()
+  return (
+    <SysthemePopoverTitle
+      {...getPickerShellPartProps(family, "title")}
+      {...props}
+    />
+  )
+}
 
 /** Props for `<SysthemeTimePickerDescription>`. */
-export type SysthemeTimePickerDescriptionProps =
-  ResponsivePickerShellDescriptionProps
+export type SysthemeTimePickerDescriptionProps = SysthemePopoverDescriptionProps
 /** Accessible description for `<SysthemeTimePickerContent>`. */
-export const SysthemeTimePickerDescription = ResponsivePickerShellDescription
+export function SysthemeTimePickerDescription({
+  id,
+  render,
+  ref,
+  ...props
+}: SysthemeTimePickerDescriptionProps) {
+  const { family } = usePickerShellChrome()
+  const {
+    resolvedId,
+    render: effectiveRender,
+    ref: mergedRef,
+  } = useSyncedBaseUiElementProps<
+    HTMLParagraphElement,
+    SysthemeTimePickerDescriptionProps["render"]
+  >({
+    render,
+    id,
+    ref,
+  })
+
+  return (
+    <SysthemePopoverDescription
+      {...getPickerShellPartProps(family, "description")}
+      ref={mergedRef}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      render={effectiveRender}
+      {...props}
+    />
+  )
+}
 
 /** Props for `<SysthemeTimePickerClose>`. */
-export type SysthemeTimePickerCloseProps = ResponsivePickerShellCloseProps
+export type SysthemeTimePickerCloseProps = SysthemePopoverCloseProps
 /** Overlay close button for `<SysthemeTimePickerContent>`. */
-export const SysthemeTimePickerClose = ResponsivePickerShellClose
+export function SysthemeTimePickerClose(props: SysthemeTimePickerCloseProps) {
+  const { family } = usePickerShellChrome()
+  return (
+    <SysthemePopoverClose
+      {...getPickerShellPartProps(family, "close")}
+      {...props}
+    />
+  )
+}
 
 /** Props for `<SysthemeTimePickerColumns>`. */
 export type SysthemeTimePickerColumnsProps = TimePickerColumnsBaseProps
