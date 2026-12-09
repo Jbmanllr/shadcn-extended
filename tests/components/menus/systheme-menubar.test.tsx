@@ -1,6 +1,4 @@
 import { Profiler, useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
@@ -39,6 +37,7 @@ import {
   isScrollUnlocked,
   nextFrames,
   resetEmulation,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 afterEach(async () => {
@@ -68,22 +67,15 @@ describe("SysthemeMenubar", () => {
       </SysthemeMenubar>
     )
 
-    const desktopContainer = document.createElement("div")
-    desktopContainer.innerHTML = renderToString(desktopElement)
-    document.body.appendChild(desktopContainer)
-    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
-    await nextFrames(3)
+    await withHydratedRoot(desktopElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("menuitem", { name: "File" }).click()
-    await expect
-      .element(page.getByRole("menuitem", { name: /New Tab/ }))
-      .toBeVisible()
-
-    desktopRoot.unmount()
-    desktopContainer.remove()
+      await page.getByRole("menuitem", { name: "File" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: /New Tab/ }))
+        .toBeVisible()
+    })
 
     // Mobile "drawer" Surface
     await page.viewport(390, 844)
@@ -100,22 +92,15 @@ describe("SysthemeMenubar", () => {
       </ResponsiveProvider>
     )
 
-    const mobileContainer = document.createElement("div")
-    mobileContainer.innerHTML = renderToString(mobileElement)
-    document.body.appendChild(mobileContainer)
-    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
-    await nextFrames(3)
+    await withHydratedRoot(mobileElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Menu" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Menu" }))
-      .toHaveAttribute("data-surface", "drawer")
-
-    mobileRoot.unmount()
-    mobileContainer.remove()
+      await page.getByRole("button", { name: "Menu" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Menu" }))
+        .toHaveAttribute("data-surface", "drawer")
+    })
   })
 
   it("isolates menu/menubar primitives, supports compact & mobile triggers, menuLabel/Title AccName, overlayClassName, and axe", async () => {
@@ -1425,115 +1410,116 @@ describe("SysthemeMenubar", () => {
       </ResponsiveProvider>
     )
 
-    // 1. SSR + CSS check BEFORE hydration: wrapped trigger is visible, fallback trigger is hidden by CSS (zero duplicate visible buttons)
+    // 1. SSR + CSS check BEFORE hydration, then hydrate cleanly with guaranteed cleanup
     await page.viewport(390, 844)
-    const ssrHtml = renderToString(buildTree())
-    const container = document.createElement("div")
-    container.innerHTML = ssrHtml
-    document.body.appendChild(container)
+    await withHydratedRoot(
+      buildTree,
+      async ({ container }) => {
+        expect(errorSpy).not.toHaveBeenCalled()
+        expect(warnSpy).not.toHaveBeenCalled()
+        expect(
+          container.querySelectorAll('[data-menubar-part="mobile-trigger"]'),
+        ).toHaveLength(1)
 
-    const ssrVisibleTriggers = Array.from(
-      container.querySelectorAll<HTMLElement>(
-        '[data-menubar-part="mobile-trigger"]',
-      ),
-    ).filter((el) => getComputedStyle(el).display !== "none")
-    expect(ssrVisibleTriggers).toHaveLength(1)
-    expect(ssrVisibleTriggers[0]?.textContent).toContain("Wrapped Launcher")
+        // F-05: Custom render & function-form style work on adapted container
+        const navRoot = page.getByTestId("adapted-nav-root")
+        await expect.element(navRoot).toBeVisible()
+        expect(navRoot.element().tagName).toBe("NAV")
+        expect(navRoot.element().style.opacity).toBe("0.85")
 
-    // 2. Hydrate cleanly with zero hydration warnings; client effect unmounts fallback trigger completely
-    const root = hydrateRoot(container, buildTree())
-    await nextFrames(3)
+        // 3. Click wrapped launcher -> Drawer opens with header, menus, keyboard roving nav, and function style updates
+        await page.getByRole("button", { name: "Wrapped Launcher" }).click()
+        await expect
+          .element(page.getByRole("dialog", { name: "Wrapped Commands" }))
+          .toBeVisible()
+        expect(navRoot.element().style.opacity).toBe("1")
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-    expect(
-      container.querySelectorAll('[data-menubar-part="mobile-trigger"]'),
-    ).toHaveLength(1)
+        const fileItem = page.getByRole("menuitem", { name: "File" })
+        const editItem = page.getByRole("menuitem", { name: "Edit" })
+        await expect.element(fileItem).toBeVisible()
+        await expect.element(editItem).toBeVisible()
+        // Non-native DrawerTrigger must emit zero Base UI warnings
+        expect(warnSpy).not.toHaveBeenCalled()
+        expect(errorSpy).not.toHaveBeenCalled()
 
-    // F-05: Custom render & function-form style work on adapted container
-    const navRoot = page.getByTestId("adapted-nav-root")
-    await expect.element(navRoot).toBeVisible()
-    expect(navRoot.element().tagName).toBe("NAV")
-    expect(navRoot.element().style.opacity).toBe("0.85")
+        // ArrowDown roving focus works across portaled SysthemeMenubarMenu items
+        ;(fileItem.element() as HTMLElement).focus()
+        await userEvent.keyboard("{ArrowDown}")
+        await expect.element(editItem).toHaveFocus()
 
-    // 3. Click wrapped launcher -> Drawer opens with header, menus, keyboard roving nav, and function style updates
-    await page.getByRole("button", { name: "Wrapped Launcher" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Wrapped Commands" }))
-      .toBeVisible()
-    expect(navRoot.element().style.opacity).toBe("1")
+        // Click File -> opens nested Drawer submenu
+        await fileItem.click()
+        await expect
+          .element(page.getByRole("menuitem", { name: "New File" }))
+          .toBeVisible()
 
-    const fileItem = page.getByRole("menuitem", { name: "File" })
-    const editItem = page.getByRole("menuitem", { name: "Edit" })
-    await expect.element(fileItem).toBeVisible()
-    await expect.element(editItem).toBeVisible()
-    // Non-native DrawerTrigger must emit zero Base UI warnings
-    expect(warnSpy).not.toHaveBeenCalled()
-    expect(errorSpy).not.toHaveBeenCalled()
+        // 4. Swap live to Sheet -> root header clears SheetClose; drill-down hides root header/footer & aligns SubHeader
+        await page.viewport(700, 800)
+        const sheetFileItem = page.getByRole("menuitem", { name: "File" })
+        await expect.element(sheetFileItem).toBeVisible()
+        expect(sheetFileItem.element().hasAttribute("nativebutton")).toBe(false)
 
-    // ArrowDown roving focus works across portaled SysthemeMenubarMenu items
-    ;(fileItem.element() as HTMLElement).focus()
-    await userEvent.keyboard("{ArrowDown}")
-    await expect.element(editItem).toHaveFocus()
+        const sheetCloseBtn = page
+          .getByRole("button", { name: "Close" })
+          .element()
+        const sheetRootHeader = document.querySelector<HTMLElement>(
+          '[data-slot="sheet-header"]',
+        )!
+        const sheetRootTitle = document.querySelector<HTMLElement>(
+          '[data-slot="sheet-title"]',
+        )!
+        const sheetRootFooter = document.querySelector<HTMLElement>(
+          '[data-slot="sheet-footer"]',
+        )!
+        expect(
+          sheetRootTitle.getBoundingClientRect().right,
+        ).toBeLessThanOrEqual(sheetCloseBtn.getBoundingClientRect().left - 8)
 
-    // Click File -> opens nested Drawer submenu
-    await fileItem.click()
-    await expect
-      .element(page.getByRole("menuitem", { name: "New File" }))
-      .toBeVisible()
+        await sheetFileItem.click()
+        await expect
+          .element(page.getByRole("menuitem", { name: "New File" }))
+          .toBeVisible()
+        expect(sheetRootHeader.getBoundingClientRect().height).toBe(0)
+        expect(sheetRootFooter.getBoundingClientRect().height).toBe(0)
 
-    // 4. Swap live to Sheet -> root header clears SheetClose; drill-down hides root header/footer & aligns SubHeader
-    await page.viewport(700, 800)
-    const sheetFileItem = page.getByRole("menuitem", { name: "File" })
-    await expect.element(sheetFileItem).toBeVisible()
-    expect(sheetFileItem.element().hasAttribute("nativebutton")).toBe(false)
+        const subHeader = document.querySelector<HTMLElement>(
+          '[data-slot="action-sheet-sub-content"][data-active] [data-drilldown-part="sub-header"]',
+        )!
+        const subHeaderRect = subHeader.getBoundingClientRect()
+        const closeRect = sheetCloseBtn.getBoundingClientRect()
+        expect(
+          Math.abs(
+            subHeaderRect.top +
+              subHeaderRect.height / 2 -
+              (closeRect.top + closeRect.height / 2),
+          ),
+        ).toBeLessThanOrEqual(2)
 
-    const sheetCloseBtn = page.getByRole("button", { name: "Close" }).element()
-    const sheetRootHeader = document.querySelector<HTMLElement>(
-      '[data-slot="sheet-header"]',
-    )!
-    const sheetRootTitle = document.querySelector<HTMLElement>(
-      '[data-slot="sheet-title"]',
-    )!
-    const sheetRootFooter = document.querySelector<HTMLElement>(
-      '[data-slot="sheet-footer"]',
-    )!
-    expect(sheetRootTitle.getBoundingClientRect().right).toBeLessThanOrEqual(
-      sheetCloseBtn.getBoundingClientRect().left - 8,
+        // Escape unwinds 1 drill-down level back to root, restoring root footer ("Close Menu")
+        await userEvent.keyboard("{Escape}")
+        await expect.element(sheetFileItem).toBeVisible()
+        await page.getByRole("button", { name: "Close Menu" }).click()
+        await expect
+          .poll(
+            () =>
+              document.querySelectorAll('[data-slot="sheet-content"]').length,
+          )
+          .toBe(0)
+      },
+      {
+        beforeHydrate: ({ container }) => {
+          const ssrVisibleTriggers = Array.from(
+            container.querySelectorAll<HTMLElement>(
+              '[data-menubar-part="mobile-trigger"]',
+            ),
+          ).filter((el) => getComputedStyle(el).display !== "none")
+          expect(ssrVisibleTriggers).toHaveLength(1)
+          expect(ssrVisibleTriggers[0]?.textContent).toContain(
+            "Wrapped Launcher",
+          )
+        },
+      },
     )
-
-    await sheetFileItem.click()
-    await expect
-      .element(page.getByRole("menuitem", { name: "New File" }))
-      .toBeVisible()
-    expect(sheetRootHeader.getBoundingClientRect().height).toBe(0)
-    expect(sheetRootFooter.getBoundingClientRect().height).toBe(0)
-
-    const subHeader = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-sub-content"][data-active] [data-drilldown-part="sub-header"]',
-    )!
-    const subHeaderRect = subHeader.getBoundingClientRect()
-    const closeRect = sheetCloseBtn.getBoundingClientRect()
-    expect(
-      Math.abs(
-        subHeaderRect.top +
-          subHeaderRect.height / 2 -
-          (closeRect.top + closeRect.height / 2),
-      ),
-    ).toBeLessThanOrEqual(2)
-
-    // Escape unwinds 1 drill-down level back to root, restoring root footer ("Close Menu")
-    await userEvent.keyboard("{Escape}")
-    await expect.element(sheetFileItem).toBeVisible()
-    await page.getByRole("button", { name: "Close Menu" }).click()
-    await expect
-      .poll(
-        () => document.querySelectorAll('[data-slot="sheet-content"]').length,
-      )
-      .toBe(0)
-
-    root.unmount()
-    container.remove()
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
   })

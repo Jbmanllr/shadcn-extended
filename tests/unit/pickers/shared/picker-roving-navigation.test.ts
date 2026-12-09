@@ -1204,12 +1204,15 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
   it("handles malformed locale in getTypeaheadCollator safely and short-circuits ignored/horizontal grid keys without DOM or layout reads", () => {
     // 1. Malformed locales never throw RangeError and cache fallback collator
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const badCollator = getTypeaheadCollator("fr_FR")
-    expect(badCollator.compare("abc", "ABC")).toBe(0)
-    expect(getTypeaheadCollator("fr_FR")).toBe(badCollator)
-    const wsCollator = getTypeaheadCollator("   ")
-    expect(wsCollator.compare("a", "A")).toBe(0)
-    warnSpy.mockRestore()
+    try {
+      const badCollator = getTypeaheadCollator("fr_FR")
+      expect(badCollator.compare("abc", "ABC")).toBe(0)
+      expect(getTypeaheadCollator("fr_FR")).toBe(badCollator)
+      const wsCollator = getTypeaheadCollator("   ")
+      expect(wsCollator.compare("a", "A")).toBe(0)
+    } finally {
+      warnSpy.mockRestore()
+    }
 
     // 2. O(1) key pre-check skips querySelectorAll on ignored keys and non-Space chars without typeahead
     let queryCount = 0

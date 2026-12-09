@@ -1,4 +1,4 @@
-import { Profiler, useState } from "react"
+import { memo, Profiler, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { userEvent } from "vitest/browser"
@@ -72,13 +72,6 @@ function countNamedFibers(rootEl: Element, componentName: string): number {
     }
   }
   return count
-}
-
-function getReactPropsObject(el: Element): unknown {
-  const propsKey = Object.keys(el).find((k) => k.startsWith("__reactProps$"))
-  return propsKey !== undefined
-    ? (el as unknown as Record<string, unknown>)[propsKey]
-    : undefined
 }
 
 afterEach(async () => {
@@ -329,6 +322,8 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
     const invalidCalls: string[] = []
     let nowHour = 10
     const inputMountCommits: string[] = []
+    let memoConfigCommits = 0
+    let memoColumnsCommits = 0
 
     function ConfigObserver({
       bucket,
@@ -338,6 +333,17 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       bucket.push(useTimePickerConfig())
       return null
     }
+
+    const MemoConfigConsumer = memo(function MemoConfigConsumer() {
+      const config = useTimePickerConfig()
+      return (
+        <span data-testid="memo-config-granularity">{config.granularity}</span>
+      )
+    })
+
+    const MemoColumns = memo(function MemoColumns() {
+      return <TimePickerColumns />
+    })
 
     function Harness() {
       const [tick, setTick] = useState(0)
@@ -360,6 +366,14 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
             onInvalidInput={(raw) => invalidCalls.push(`tp:${tick}:${raw}`)}
           >
             <ConfigObserver bucket={tpConfigs} />
+            <Profiler
+              id="memo-config-consumer"
+              onRender={() => {
+                memoConfigCommits += 1
+              }}
+            >
+              <MemoConfigConsumer />
+            </Profiler>
             <label htmlFor="labeled-mount-input">External labeled time</label>
             <Profiler
               id="labeled-input"
@@ -373,7 +387,14 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
               <TimePickerColumns />
             </TimePickerContent>
             <TimePickerPanel aria-label="Memo columns panel">
-              <TimePickerColumns />
+              <Profiler
+                id="memo-columns"
+                onRender={() => {
+                  memoColumnsCommits += 1
+                }}
+              >
+                <MemoColumns />
+              </Profiler>
               <TimePickerNow />
             </TimePickerPanel>
           </TimePicker>
@@ -425,6 +446,8 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       expect(inputMountCommits).toEqual(["mount"])
 
       // Re-rendering parent with fresh inline getNow/onInvalidInput/onResolveTypedWallTime keeps config context identical
+      const memoConfigBeforeParentTick = memoConfigCommits
+      const memoColumnsBeforeParentTick = memoColumnsCommits
       nowHour = 14
       await userEvent.click(
         document.querySelector('[data-testid="rerender-parent"]')!,
@@ -433,6 +456,8 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       expect(tpConfigs[tpConfigs.length - 1]).toBe(tpBefore)
       expect(rtpConfigs[rtpConfigs.length - 1]).toBe(rtpBefore)
       expect(baseConfigs[baseConfigs.length - 1]).toBe(baseBefore)
+      expect(memoConfigCommits).toBe(memoConfigBeforeParentTick)
+      expect(memoColumnsCommits).toBe(memoColumnsBeforeParentTick)
 
       // Latest closure is still invoked after parent re-render
       await userEvent.click(
@@ -441,7 +466,7 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       await nextFrames(1)
       expect(labeledInput.value).toBe("02:00:00 PM")
 
-      // Changing hour in TimePickerColumns does not re-render unchanged minute, second, or period TimeColumnOption rows
+      // Changing hour in TimePickerColumns isolates config-only consumers and keeps unchanged minute, second, and period option rows untouched
       const cols = document.querySelector(
         '[aria-label="Memo columns panel"] [data-slot="time-picker-columns"]',
       )!
@@ -464,20 +489,52 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
         '[data-column="hour"] [data-option-key="15"]',
       )!
 
-      const beforeMinute00Props = getReactPropsObject(minute00)
-      const beforeMinute30Props = getReactPropsObject(minute30)
-      const beforeSecond00Props = getReactPropsObject(second00)
-      const beforeSecond15Props = getReactPropsObject(second15)
-      const beforePeriodPmProps = getReactPropsObject(periodPm)
+      const unchangedRows = [minute00, minute30, second00, second15, periodPm]
+      const observedMutations: MutationRecord[] = []
+      const observer = new MutationObserver((records) => {
+        observedMutations.push(...records)
+      })
+      for (const row of unchangedRows) {
+        observer.observe(row, {
+          attributes: true,
+          childList: true,
+          characterData: true,
+          subtree: true,
+        })
+      }
 
-      await userEvent.click(hour15)
-      await nextFrames(1)
+      const memoConfigBeforeHourPick = memoConfigCommits
+      try {
+        await userEvent.click(hour15)
+        await nextFrames(1)
+      } finally {
+        observer.disconnect()
+      }
+
       expect(hour15.getAttribute("aria-selected")).toBe("true")
-      expect(getReactPropsObject(minute00)).toBe(beforeMinute00Props)
-      expect(getReactPropsObject(minute30)).toBe(beforeMinute30Props)
-      expect(getReactPropsObject(second00)).toBe(beforeSecond00Props)
-      expect(getReactPropsObject(second15)).toBe(beforeSecond15Props)
-      expect(getReactPropsObject(periodPm)).toBe(beforePeriodPmProps)
+      expect(labeledInput.value).toBe("03:00:00 PM")
+      expect(memoConfigCommits).toBe(memoConfigBeforeHourPick)
+      expect(observedMutations).toEqual([])
+      expect(
+        cols.querySelector('[data-column="minute"] [data-option-key="0"]'),
+      ).toBe(minute00)
+      expect(minute00.getAttribute("aria-selected")).toBe("true")
+      expect(
+        cols.querySelector('[data-column="minute"] [data-option-key="30"]'),
+      ).toBe(minute30)
+      expect(minute30.getAttribute("aria-selected")).toBe("false")
+      expect(
+        cols.querySelector('[data-column="second"] [data-option-key="0"]'),
+      ).toBe(second00)
+      expect(second00.getAttribute("aria-selected")).toBe("true")
+      expect(
+        cols.querySelector('[data-column="second"] [data-option-key="15"]'),
+      ).toBe(second15)
+      expect(second15.getAttribute("aria-selected")).toBe("false")
+      expect(
+        cols.querySelector('[data-column="period"] [data-option-key="pm"]'),
+      ).toBe(periodPm)
+      expect(periodPm.getAttribute("aria-selected")).toBe("true")
     } finally {
       await view.unmount()
     }

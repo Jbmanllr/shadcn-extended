@@ -1,6 +1,4 @@
 import { memo, Profiler, useRef, useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -28,6 +26,7 @@ import {
   resetEmulation,
   supportsCdp,
   waitForSettledOpacity,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 afterEach(async () => {
@@ -56,22 +55,15 @@ describe("SysthemePopover in Playwright Chromium", () => {
       </SysthemePopover>
     )
 
-    const desktopContainer = document.createElement("div")
-    desktopContainer.innerHTML = renderToString(desktopElement)
-    document.body.appendChild(desktopContainer)
-    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
-    await nextFrames(3)
+    await withHydratedRoot(desktopElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Hydrate desktop" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Desktop hydration" }))
-      .toHaveAttribute("data-surface", "popover")
-
-    desktopRoot.unmount()
-    desktopContainer.remove()
+      await page.getByRole("button", { name: "Hydrate desktop" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Desktop hydration" }))
+        .toHaveAttribute("data-surface", "popover")
+    })
 
     await page.viewport(390, 844)
     const mobileElement = (
@@ -87,22 +79,15 @@ describe("SysthemePopover in Playwright Chromium", () => {
       </ResponsiveProvider>
     )
 
-    const mobileContainer = document.createElement("div")
-    mobileContainer.innerHTML = renderToString(mobileElement)
-    document.body.appendChild(mobileContainer)
-    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
-    await nextFrames(3)
+    await withHydratedRoot(mobileElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Hydrate mobile" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Mobile hydration" }))
-      .toHaveAttribute("data-surface", "drawer")
-
-    mobileRoot.unmount()
-    mobileContainer.remove()
+      await page.getByRole("button", { name: "Hydrate mobile" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Mobile hydration" }))
+        .toHaveAttribute("data-surface", "drawer")
+    })
   })
 
   it("renders all 3 Surfaces with host data-slot, data-surface, data-edge, nativeButton={false}, and zero axe-core violations", async () => {

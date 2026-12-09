@@ -1,4 +1,5 @@
 import js from "@eslint/js"
+import { plugin as shadcn } from "@shadcn/lint"
 import { defineConfig } from "eslint/config"
 import reactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
@@ -73,6 +74,28 @@ export default defineConfig(
     files: ["src/lib/style-preference.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...BUTTON_NATIVE_BUTTON_RESTRICTIONS],
+    },
+  },
+  {
+    // Shared interactive playgrounds are imported by root browser tests and follow
+    // the same @shadcn/lint semantic token and static class rules as registry code.
+    files: ["src/playgrounds/**/*.{ts,tsx}"],
+    plugins: {
+      shadcn,
+    },
+    settings: {
+      shadcn: {
+        ui: "@/components/ui",
+        note: "Follow AGENTS.md, GLOSSARY.md, and ADR-0004 (semantic theme tokens only; no raw colors or inline styles).",
+      },
+    },
+    rules: {
+      "shadcn/no-raw-colors": "error",
+      "shadcn/no-unknown-classes": "error",
+      "shadcn/no-arbitrary-values": ["error", { allow: ["layout"] }],
+      "shadcn/no-inline-styles": "error",
+      "shadcn/require-static-classes": "error",
+      "shadcn/no-restyle": ["error", { allow: ["layout"] }],
     },
   },
   {

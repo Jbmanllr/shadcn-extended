@@ -1,6 +1,4 @@
 import { useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -59,6 +57,7 @@ import {
   isScrollUnlocked,
   nextFrames,
   resetEmulation,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 afterEach(async () => {
@@ -96,22 +95,15 @@ describe("SysthemeActionBar", () => {
       </SysthemeActionBar>
     )
 
-    const desktopContainer = document.createElement("div")
-    desktopContainer.innerHTML = renderToString(desktopElement)
-    document.body.appendChild(desktopContainer)
-    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
-    await nextFrames(3)
+    await withHydratedRoot(desktopElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "More actions" }).click()
-    await expect
-      .element(page.getByRole("menuitem", { name: "Duplicate" }))
-      .toBeVisible()
-
-    desktopRoot.unmount()
-    desktopContainer.remove()
+      await page.getByRole("button", { name: "More actions" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Duplicate" }))
+        .toBeVisible()
+    })
 
     await page.viewport(390, 844)
     const mobileElement = (
@@ -135,17 +127,10 @@ describe("SysthemeActionBar", () => {
       </ResponsiveProvider>
     )
 
-    const mobileContainer = document.createElement("div")
-    mobileContainer.innerHTML = renderToString(mobileElement)
-    document.body.appendChild(mobileContainer)
-    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
-    await nextFrames(3)
-
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    mobileRoot.unmount()
-    mobileContainer.remove()
+    await withHydratedRoot(mobileElement, () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+    })
   })
 
   it("enforces Toolbar.Root single-tab-stop arrow roving focus, skips Separator, isolates portaled Overflow items, and auto-flips Separator orientation", async () => {

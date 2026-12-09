@@ -1,7 +1,5 @@
 import { useRef, useState } from "react"
 import { Field } from "@base-ui/react/field"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -45,6 +43,7 @@ import {
   dispatchVerticalSwipeDismiss,
   nextFrames,
   resetEmulation,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 interface FrameworkOption {
@@ -994,22 +993,19 @@ describe("SysthemeCombobox SSR hydration and runnable demo", () => {
         <SysthemeComboboxDemo />
       </main>
     )
-    const html = renderToString(element)
-    const container = document.createElement("div")
-    container.innerHTML = html
-    document.body.appendChild(container)
-
-    const root = hydrateRoot(container, element)
-    await nextFrames(4)
-
-    expect(consoleErrors).toEqual([])
-
-    const demoAxe = await runAxe(container)
-    expect(demoAxe.violations).toEqual([])
-
-    root.unmount()
-    container.remove()
-    errorSpy.mockRestore()
+    try {
+      await withHydratedRoot(
+        element,
+        async ({ container }) => {
+          expect(consoleErrors).toEqual([])
+          const demoAxe = await runAxe(container)
+          expect(demoAxe.violations).toEqual([])
+        },
+        { settleFrames: 4 },
+      )
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 })
 

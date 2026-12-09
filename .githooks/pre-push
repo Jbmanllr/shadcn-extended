@@ -71,21 +71,57 @@ inspect_ref_for_docs() {
     diff_range="${merge_base}..${local_oid}^{commit}"
   fi
 
-  local changed_files=""
-  if ! changed_files="$(git diff --name-only "$diff_range" </dev/null 2>/dev/null)"; then
+  local diff_tmp=""
+  diff_tmp="$(mktemp)"
+  if ! git diff --no-renames --name-only -z "$diff_range" </dev/null >"$diff_tmp" 2>/dev/null; then
+    rm -f "$diff_tmp"
     run_docs_t1=true
     docs_reason="git diff failed"
     return 0
   fi
 
   local changed_path=""
-  while IFS= read -r changed_path; do
+  while IFS= read -r -d '' changed_path || [ -n "$changed_path" ]; do
     if [[ -n "$changed_path" && "$changed_path" =~ $docs_affecting_pattern ]]; then
+      rm -f "$diff_tmp"
       run_docs_t1=true
       docs_reason="docs-affecting change (${changed_path})"
       return 0
     fi
-  done <<< "$changed_files"
+  done < "$diff_tmp"
+  rm -f "$diff_tmp"
+}
+
+verify_clean_head_matches_pushed_oids() {
+  local head_oid=""
+  if ! head_oid="$(git rev-parse --verify "HEAD^{commit}" </dev/null 2>/dev/null)" || [ -z "$head_oid" ]; then
+    echo "[pre-push] Refusing to verify working tree: unable to resolve checked-out HEAD commit." >&2
+    exit 1
+  fi
+
+  local oid=""
+  local resolved_oid=""
+  local saw_resolvable_oid=false
+  for oid in "$@"; do
+    if resolved_oid="$(git rev-parse --verify "${oid}^{commit}" </dev/null 2>/dev/null)" && [ -n "$resolved_oid" ]; then
+      saw_resolvable_oid=true
+      if [ "$resolved_oid" != "$head_oid" ]; then
+        echo "[pre-push] Refusing to verify working tree: pushed commit (${oid}) does not match checked-out HEAD (${head_oid})." >&2
+        echo "[pre-push] Check out the ref you are pushing before running git push so local gates test the exact commit being pushed." >&2
+        exit 1
+      fi
+    fi
+  done
+
+  if [ "$saw_resolvable_oid" = true ]; then
+    local dirty_tracked=""
+    dirty_tracked="$(git status --porcelain --untracked-files=no </dev/null)"
+    if [ -n "$dirty_tracked" ]; then
+      echo "[pre-push] Refusing to verify dirty working tree: tracked files have uncommitted changes relative to HEAD." >&2
+      echo "[pre-push] Commit or stash tracked changes before pushing so local gates test the exact commit being pushed." >&2
+      exit 1
+    fi
+  fi
 }
 
 # Inspect stdin ref updates: skip gates on deletion-only pushes, and enable
@@ -93,6 +129,7 @@ inspect_ref_for_docs() {
 if [ ! -t 0 ]; then
   has_push_ref=false
   saw_any_ref=false
+  pushed_oids=()
   while read -r _local_ref local_oid remote_ref remote_oid || [ -n "${local_oid:-}" ]; do
     if [ -z "${local_oid:-}" ]; then
       continue
@@ -102,6 +139,7 @@ if [ ! -t 0 ]; then
       continue
     fi
     has_push_ref=true
+    pushed_oids+=("$local_oid")
     if [ "$run_docs_t1" = false ]; then
       inspect_ref_for_docs "$local_oid" "${remote_ref:-}" "${remote_oid:-}"
     fi
@@ -110,6 +148,10 @@ if [ ! -t 0 ]; then
   if [ "$saw_any_ref" = true ] && [ "$has_push_ref" = false ]; then
     echo "[pre-push] Remote ref deletion only; skipping pnpm check:t1."
     exit 0
+  fi
+
+  if [ "$has_push_ref" = true ]; then
+    verify_clean_head_matches_pushed_oids "${pushed_oids[@]}"
   fi
 
   if [ "$saw_any_ref" = false ]; then

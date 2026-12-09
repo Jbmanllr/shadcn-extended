@@ -1,3 +1,6 @@
+import type { ReactElement } from "react"
+import { hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { expect } from "vitest"
 import { cdp, page, server, userEvent } from "vitest/browser"
 
@@ -552,77 +555,247 @@ export async function waitForNoEndingOverlays(): Promise<void> {
     .toBeNull()
 }
 
+function establishesFixedContainingBlock(style: CSSStyleDeclaration): boolean {
+  if (
+    style.transform !== "none" ||
+    style.perspective !== "none" ||
+    style.filter !== "none" ||
+    (style.backdropFilter !== "" && style.backdropFilter !== "none")
+  ) {
+    return true
+  }
+  const { contain, willChange } = style
+  if (
+    contain.includes("paint") ||
+    contain.includes("layout") ||
+    contain.includes("strict") ||
+    contain.includes("content")
+  ) {
+    return true
+  }
+  return (
+    willChange.includes("transform") ||
+    willChange.includes("perspective") ||
+    willChange.includes("filter") ||
+    willChange.includes("backdrop-filter")
+  )
+}
+
+function getClippingRect(ancestor: HTMLElement): {
+  readonly left: number
+  readonly right: number
+  readonly top: number
+  readonly bottom: number
+} {
+  if (ancestor === document.documentElement) {
+    return {
+      left: 0,
+      top: 0,
+      right: ancestor.clientWidth,
+      bottom: ancestor.clientHeight,
+    }
+  }
+  const rect = ancestor.getBoundingClientRect()
+  const style = getComputedStyle(ancestor)
+  const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0
+  const borderTop = Number.parseFloat(style.borderTopWidth) || 0
+  const borderRight = Number.parseFloat(style.borderRightWidth) || 0
+  const borderBottom = Number.parseFloat(style.borderBottomWidth) || 0
+  const rawScrollbarX =
+    ancestor.offsetWidth -
+    ancestor.clientWidth -
+    Math.round(borderLeft + borderRight)
+  const rawScrollbarY =
+    ancestor.offsetHeight -
+    ancestor.clientHeight -
+    Math.round(borderTop + borderBottom)
+  const scrollbarX = rawScrollbarX > 1 ? rawScrollbarX : 0
+  const scrollbarY = rawScrollbarY > 1 ? rawScrollbarY : 0
+  const isRtl = style.direction === "rtl"
+
+  return {
+    left: rect.left + borderLeft + (isRtl ? scrollbarX : 0),
+    right: rect.right - borderRight - (isRtl ? 0 : scrollbarX),
+    top: rect.top + borderTop,
+    bottom: rect.bottom - borderBottom - scrollbarY,
+  }
+}
+
+function nextPositionRequirement(
+  node: HTMLElement,
+  current: "none" | "positioned" | "fixed-cb",
+): "none" | "positioned" | "fixed-cb" {
+  const pos = getComputedStyle(node).position
+  if (pos === "fixed") {
+    return "fixed-cb"
+  }
+  if (pos === "absolute" && current === "none") {
+    return "positioned"
+  }
+  return current
+}
+
 /**
- * Finds the nearest scrollable ancestor (`overflow-y: auto | scroll`), falling
- * back to the nearest clipping ancestor (`overflow-x/y: hidden | clip`), and
- * asserts that `element` maintains at least `minClearancePx` on all four edges
- * so focus rings (such as Tailwind `ring-3`) are never clipped.
+ * Walks all ancestors up to `document.documentElement` (respecting `fixed` and
+ * `absolute` containing-block boundaries), collects every ancestor clipping on
+ * X (`overflowX !== "visible"`) and/or Y (`overflowY !== "visible"`), requires
+ * at least one clipping/scrolling ancestor, and asserts at least
+ * `minClearancePx` on each clipped axis against every applicable ancestor's
+ * padding/client clipping rect so focus rings (such as `ring-3`) are never
+ * clipped by an inner `overflow: hidden|clip` or outer scroller.
  */
 export function expectFocusRingUnclipped(
   element: HTMLElement,
   minClearancePx = 3,
 ): void {
-  let scrollAncestor: HTMLElement | null = null
-  let clipAncestor: HTMLElement | null = null
+  const rootStyle = getComputedStyle(document.documentElement)
+  let waitingFor = nextPositionRequirement(element, "none")
+
+  const clippingAncestors: Array<{
+    readonly el: HTMLElement
+    readonly clipsX: boolean
+    readonly clipsY: boolean
+  }> = []
+
   let current: HTMLElement | null = element.parentElement
   while (current !== null) {
-    const { overflowX, overflowY } = getComputedStyle(current)
-    if (overflowY === "auto" || overflowY === "scroll") {
-      scrollAncestor = current
-      break
+    const style = getComputedStyle(current)
+    if (waitingFor === "fixed-cb") {
+      if (!establishesFixedContainingBlock(style)) {
+        current = current.parentElement
+        continue
+      }
+      waitingFor = "none"
+    } else if (waitingFor === "positioned") {
+      if (
+        style.position === "static" &&
+        !establishesFixedContainingBlock(style)
+      ) {
+        current = current.parentElement
+        continue
+      }
+      waitingFor = "none"
     }
-    if (
-      clipAncestor === null &&
-      (overflowX === "hidden" ||
-        overflowX === "clip" ||
-        overflowY === "hidden" ||
-        overflowY === "clip")
-    ) {
-      clipAncestor = current
+
+    const isBodyPropagatingToViewport =
+      current === document.body &&
+      rootStyle.overflowX === "visible" &&
+      rootStyle.overflowY === "visible"
+
+    if (!isBodyPropagatingToViewport) {
+      const clipsX = style.overflowX !== "visible"
+      const clipsY = style.overflowY !== "visible"
+      if (clipsX || clipsY) {
+        clippingAncestors.push({ el: current, clipsX, clipsY })
+      }
     }
+
+    waitingFor = nextPositionRequirement(current, waitingFor)
     current = current.parentElement
   }
 
-  const ancestor = scrollAncestor ?? clipAncestor
   expect(
-    ancestor,
-    'Expected a scrollable or clipping ancestor with overflow "auto", "scroll", "hidden", or "clip"',
-  ).not.toBeNull()
-  if (ancestor === null) {
-    return
-  }
+    clippingAncestors.length,
+    'Expected at least one scrollable or clipping ancestor with overflow !== "visible"',
+  ).toBeGreaterThan(0)
 
   const elRect = element.getBoundingClientRect()
-  const ancestorRect = ancestor.getBoundingClientRect()
+  for (const { el: ancestor, clipsX, clipsY } of clippingAncestors) {
+    const clipRect = getClippingRect(ancestor)
+    if (clipsX) {
+      expect(elRect.left - clipRect.left).toBeGreaterThanOrEqual(minClearancePx)
+      expect(clipRect.right - elRect.right).toBeGreaterThanOrEqual(
+        minClearancePx,
+      )
+    }
+    if (clipsY) {
+      expect(elRect.top - clipRect.top).toBeGreaterThanOrEqual(minClearancePx)
+      expect(clipRect.bottom - elRect.bottom).toBeGreaterThanOrEqual(
+        minClearancePx,
+      )
+    }
+  }
+}
 
-  expect(elRect.left - ancestorRect.left).toBeGreaterThanOrEqual(minClearancePx)
-  expect(ancestorRect.right - elRect.right).toBeGreaterThanOrEqual(
-    minClearancePx,
-  )
-  expect(elRect.top - ancestorRect.top).toBeGreaterThanOrEqual(minClearancePx)
-  expect(ancestorRect.bottom - elRect.bottom).toBeGreaterThanOrEqual(
-    minClearancePx,
-  )
+function parseAlphaToken(rawToken: string): number {
+  const token = rawToken.trim().toLowerCase()
+  if (token === "none") {
+    return 0
+  }
+  if (token.endsWith("%")) {
+    const parsed = Number.parseFloat(token.slice(0, -1))
+    return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed / 100)) : 1
+  }
+  const parsed = Number.parseFloat(token)
+  return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 1
+}
+
+/**
+ * Extracts the normalized `[0, 1]` alpha channel from a computed CSS color
+ * string, handling `"transparent"`, legacy comma-separated `rgba`/`hsla`,
+ * CSS Color 4 slash-alpha (`rgb(... / a)`, `oklch(... / a)`, `color(... / a)`),
+ * percentage alpha, and `#rgba`/`#rrggbbaa` hex forms.
+ */
+export function parseComputedColorAlpha(color: string): number {
+  const trimmed = color.trim().toLowerCase()
+  if (trimmed === "" || trimmed === "transparent") {
+    return 0
+  }
+
+  if (trimmed.startsWith("#")) {
+    const hex = trimmed.slice(1)
+    if (hex.length === 4) {
+      const parsed = Number.parseInt(hex[3] + hex[3], 16)
+      return Number.isFinite(parsed) ? parsed / 255 : 1
+    }
+    if (hex.length === 8) {
+      const parsed = Number.parseInt(hex.slice(6, 8), 16)
+      return Number.isFinite(parsed) ? parsed / 255 : 1
+    }
+    return 1
+  }
+
+  const fnMatch = /^[a-z0-9-]+\((.+)\)$/.exec(trimmed)
+  if (fnMatch === null) {
+    return 1
+  }
+  const args = fnMatch[1] ?? ""
+
+  const slashIndex = args.lastIndexOf("/")
+  if (slashIndex !== -1) {
+    return parseAlphaToken(args.slice(slashIndex + 1))
+  }
+
+  const commaParts = args.split(",")
+  if (commaParts.length === 4) {
+    return parseAlphaToken(commaParts[3] ?? "")
+  }
+
+  return 1
 }
 
 /**
  * Asserts that a checkbox/selection indicator element renders a visible
  * non-transparent fill when `expectedChecked` is `true`, or a transparent
- * background when `false`.
+ * background (`alpha === 0`) when `false`.
  */
 export function expectVisuallyChecked(
   indicatorEl: HTMLElement,
   expectedChecked: boolean,
 ): void {
   const { backgroundColor } = getComputedStyle(indicatorEl)
-  const isTransparent =
-    backgroundColor === "rgba(0, 0, 0, 0)" || backgroundColor === "transparent"
+  const isTransparent = parseComputedColorAlpha(backgroundColor) === 0
 
   if (expectedChecked) {
-    expect(backgroundColor).not.toBe("rgba(0, 0, 0, 0)")
-    expect(backgroundColor).not.toBe("transparent")
+    expect(
+      isTransparent,
+      `Expected visually checked fill, got transparent backgroundColor="${backgroundColor}"`,
+    ).toBe(false)
   } else {
-    expect(isTransparent).toBe(true)
+    expect(
+      isTransparent,
+      `Expected transparent unchecked background, got backgroundColor="${backgroundColor}"`,
+    ).toBe(true)
   }
 }
 
@@ -694,4 +867,55 @@ export async function scrollElementTo(
 export async function scrollWindowTo(top: number, frames = 3): Promise<void> {
   window.scrollTo({ top, behavior: "instant" })
   await nextFrames(frames)
+}
+
+export interface WithHydratedRootContext {
+  readonly container: HTMLDivElement
+  readonly root: Root
+  readonly ssrHtml: string
+}
+
+export interface WithHydratedRootOptions {
+  /** Number of animation frames to wait after calling `hydrateRoot`. Defaults to `3`. */
+  readonly settleFrames?: number
+  /** Optional callback invoked after SSR markup is appended to `document.body` and before `hydrateRoot` runs. */
+  readonly beforeHydrate?: (ctx: {
+    readonly container: HTMLDivElement
+    readonly ssrHtml: string
+  }) => void | Promise<void>
+}
+
+/**
+ * Renders an element via `renderToString`, appends a temporary `<div>` host to
+ * `document.body`, hydrates it with `hydrateRoot`, runs `callback`, and always
+ * unmounts the React root and removes the host container in `finally`.
+ */
+export async function withHydratedRoot<T>(
+  elementOrFactory: ReactElement | (() => ReactElement),
+  callback: (ctx: WithHydratedRootContext) => T | Promise<T>,
+  options: WithHydratedRootOptions = {},
+): Promise<T> {
+  const { settleFrames = 3, beforeHydrate } = options
+  const createElement =
+    typeof elementOrFactory === "function"
+      ? elementOrFactory
+      : () => elementOrFactory
+  const container = document.createElement("div")
+  let root: Root | null = null
+  try {
+    const ssrHtml = renderToString(createElement())
+    container.innerHTML = ssrHtml
+    document.body.appendChild(container)
+    if (beforeHydrate) {
+      await beforeHydrate({ container, ssrHtml })
+    }
+    root = hydrateRoot(container, createElement())
+    if (settleFrames > 0) {
+      await nextFrames(settleFrames)
+    }
+    return await callback({ container, root, ssrHtml })
+  } finally {
+    root?.unmount()
+    container.remove()
+  }
 }

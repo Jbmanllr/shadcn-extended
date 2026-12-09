@@ -1,6 +1,4 @@
 import { useRef, useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
@@ -38,6 +36,7 @@ import {
   nextFrames,
   resetEmulation,
   waitForSettledOpacity,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 afterEach(async () => {
@@ -69,22 +68,15 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
       </SysthemeDropdownMenu>
     )
 
-    const desktopContainer = document.createElement("div")
-    desktopContainer.innerHTML = renderToString(desktopElement)
-    document.body.appendChild(desktopContainer)
-    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
-    await nextFrames(3)
+    await withHydratedRoot(desktopElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Hydrate desktop" }).click()
-    await expect
-      .element(page.getByRole("menuitem", { name: /Edit/ }))
-      .toBeVisible()
-
-    desktopRoot.unmount()
-    desktopContainer.remove()
+      await page.getByRole("button", { name: "Hydrate desktop" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: /Edit/ }))
+        .toBeVisible()
+    })
 
     await page.viewport(390, 844)
     const mobileElement = (
@@ -100,22 +92,15 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
       </ResponsiveProvider>
     )
 
-    const mobileContainer = document.createElement("div")
-    mobileContainer.innerHTML = renderToString(mobileElement)
-    document.body.appendChild(mobileContainer)
-    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
-    await nextFrames(3)
+    await withHydratedRoot(mobileElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Hydrate mobile" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Menu" }))
-      .toHaveAttribute("data-surface", "drawer")
-
-    mobileRoot.unmount()
-    mobileContainer.remove()
+      await page.getByRole("button", { name: "Hydrate mobile" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Menu" }))
+        .toHaveAttribute("data-surface", "drawer")
+    })
   })
 
   it("supports all 15 drop-in parts and 5 opt-in helpers across dropdown, Drawer, and Sheet with zero axe violations", async () => {

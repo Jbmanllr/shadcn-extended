@@ -150,13 +150,16 @@ describe("ResponsivePickerShell", () => {
       return null
     }
 
-    renderToString(<StabilizeProbe />)
-    expect(captured).toEqual({ base: "drawer", lg: "popover" })
-    expect(Object.isFrozen(captured)).toBe(true)
-    expect(stringifySpy).not.toHaveBeenCalled()
-    expect(parseSpy).not.toHaveBeenCalled()
-    stringifySpy.mockRestore()
-    parseSpy.mockRestore()
+    try {
+      renderToString(<StabilizeProbe />)
+      expect(captured).toEqual({ base: "drawer", lg: "popover" })
+      expect(Object.isFrozen(captured)).toBe(true)
+      expect(stringifySpy).not.toHaveBeenCalled()
+      expect(parseSpy).not.toHaveBeenCalled()
+    } finally {
+      stringifySpy.mockRestore()
+      parseSpy.mockRestore()
+    }
   })
 
   it("builds slot-scoped selectors in createTimeViewInitialFocusTarget with optional tab bounding", () => {

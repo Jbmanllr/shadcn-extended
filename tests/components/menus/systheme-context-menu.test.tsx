@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
@@ -40,6 +38,7 @@ import {
   emulateFineDesktop,
   nextFrames,
   resetEmulation,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 async function rightClickElement(element: Element): Promise<void> {
@@ -87,35 +86,28 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
       </SysthemeContextMenu>
     )
 
-    const desktopContainer = document.createElement("div")
-    desktopContainer.innerHTML = renderToString(desktopElement)
-    document.body.appendChild(desktopContainer)
-    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
-    await nextFrames(3)
+    await withHydratedRoot(desktopElement, async ({ container }) => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
+      const desktopMobileBtn = container.querySelector<HTMLElement>(
+        '[data-context-menu-part="mobile-trigger"]',
+      )
+      expect(desktopMobileBtn).not.toBeNull()
+      expect(desktopMobileBtn?.getAttribute("data-slot")).toBe(
+        "context-menu-mobile-trigger",
+      )
+      expect(window.getComputedStyle(desktopMobileBtn!).display).toBe("none")
 
-    const desktopMobileBtn = desktopContainer.querySelector<HTMLElement>(
-      '[data-context-menu-part="mobile-trigger"]',
-    )
-    expect(desktopMobileBtn).not.toBeNull()
-    expect(desktopMobileBtn?.getAttribute("data-slot")).toBe(
-      "context-menu-mobile-trigger",
-    )
-    expect(window.getComputedStyle(desktopMobileBtn!).display).toBe("none")
-
-    const desktopTrigger = desktopContainer.querySelector<HTMLElement>(
-      '[data-slot="context-menu-trigger"]',
-    )
-    expect(desktopTrigger).not.toBeNull()
-    await rightClickElement(desktopTrigger!)
-    await expect
-      .element(page.getByRole("menuitem", { name: /Edit/ }))
-      .toBeVisible()
-
-    desktopRoot.unmount()
-    desktopContainer.remove()
+      const desktopTrigger = container.querySelector<HTMLElement>(
+        '[data-slot="context-menu-trigger"]',
+      )
+      expect(desktopTrigger).not.toBeNull()
+      await rightClickElement(desktopTrigger!)
+      await expect
+        .element(page.getByRole("menuitem", { name: /Edit/ }))
+        .toBeVisible()
+    })
 
     await emulateCoarseTouch(390, 844)
 
@@ -135,24 +127,17 @@ describe("SysthemeContextMenu in Playwright Chromium", () => {
       </ResponsiveProvider>
     )
 
-    const mobileContainer = document.createElement("div")
-    mobileContainer.innerHTML = renderToString(mobileElement)
-    document.body.appendChild(mobileContainer)
-    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
-    await nextFrames(3)
+    await withHydratedRoot(mobileElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    const mobileBtn = page.getByRole("button", { name: "Open menu" })
-    await expect.element(mobileBtn).toBeVisible()
-    await mobileBtn.click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Menu" }))
-      .toHaveAttribute("data-surface", "drawer")
-
-    mobileRoot.unmount()
-    mobileContainer.remove()
+      const mobileBtn = page.getByRole("button", { name: "Open menu" })
+      await expect.element(mobileBtn).toBeVisible()
+      await mobileBtn.click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Menu" }))
+        .toHaveAttribute("data-surface", "drawer")
+    })
   })
 
   it("enforces 2-stage Breakpoint x Input Capability arbitration without downgrading Stage 1 Drawer/Sheet", async () => {
