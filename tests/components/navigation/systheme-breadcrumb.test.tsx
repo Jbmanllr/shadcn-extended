@@ -12,6 +12,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { SysthemeBreadcrumbDemo } from "../../../registry/shadcn/examples/navigation/systheme-breadcrumb-demo"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemeBreadcrumb,
@@ -130,7 +131,10 @@ describe("SysthemeBreadcrumb", () => {
 
     const view = await render(
       <main className="p-8">
-        <SysthemeBreadcrumb responsive={THREE_WAY}>
+        <SysthemeBreadcrumb
+          responsive={THREE_WAY}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeBreadcrumbList>
             <SysthemeBreadcrumbItem>
               <SysthemeBreadcrumbLink
@@ -353,7 +357,10 @@ describe("SysthemeBreadcrumb", () => {
     await page.viewport(390, 844)
     const view = await render(
       <main className="p-6">
-        <SysthemeBreadcrumb responsive={THREE_WAY}>
+        <SysthemeBreadcrumb
+          responsive={THREE_WAY}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeBreadcrumbList>
             <SysthemeBreadcrumbItems
               items={segments}
@@ -765,7 +772,10 @@ describe("SysthemeBreadcrumb", () => {
 
     const view = await render(
       <main className="p-8">
-        <SysthemeBreadcrumb responsive={THREE_WAY}>
+        <SysthemeBreadcrumb
+          responsive={THREE_WAY}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeBreadcrumbList>
             <SysthemeBreadcrumbItems items={segments} collapse={2} />
           </SysthemeBreadcrumbList>
@@ -899,7 +909,10 @@ describe("SysthemeBreadcrumb", () => {
           >
             Switch
           </button>
-          <SysthemeBreadcrumb responsive={inlineResponsive}>
+          <SysthemeBreadcrumb
+            responsive={inlineResponsive}
+            sheetSurface={actionSheetSheetSurface}
+          >
             <SysthemeBreadcrumbList>
               <SysthemeBreadcrumbItem>
                 <MemoizedBreadcrumbMenu />

@@ -4,7 +4,11 @@
   "title": "Systheme Breadcrumb Demo",
   "description": "Runnable SysthemeBreadcrumb demo showcasing 3-way manual ellipsis and segment menus alongside declarative Breakpoint-driven SysthemeBreadcrumbItems collapsing and router Link render prop parity.",
   "dependencies": [],
-  "registryDependencies": ["button", "Jbmanllr/systheme/systheme-breadcrumb"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/action-sheet-sheet-surface",
+    "Jbmanllr/systheme/systheme-breadcrumb"
+  ],
   "files": [
     {
       "path": "registry/shadcn/examples/navigation/systheme-breadcrumb-demo.tsx",
