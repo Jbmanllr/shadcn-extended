@@ -96,10 +96,34 @@ export function DefaultScrollBodyAdapter({
 
 export { isEditableEventTarget }
 
+const activeViewPointerDiscardEntries = new WeakMap<
+  Document,
+  { readonly target: Element; readonly cleanup: () => void }
+>()
+
+export function consumeActiveViewPointerDiscardTarget(
+  target: Element | null,
+): boolean {
+  if (target === null) {
+    return false
+  }
+  const doc = target.ownerDocument
+  if (doc === null || doc === undefined) {
+    return false
+  }
+  const active = activeViewPointerDiscardEntries.get(doc)
+  if (active === undefined || active.target !== target) {
+    return false
+  }
+  active.cleanup()
+  return true
+}
+
 export function preventPendingInputBlurOnViewMouseDown(
   event: {
     readonly defaultPrevented: boolean
     readonly button: number
+    readonly currentTarget?: Element | null | undefined
     preventDefault: () => void
   },
   disabled: boolean,
@@ -118,6 +142,27 @@ export function preventPendingInputBlurOnViewMouseDown(
     isEditableEventTarget(document.activeElement)
   ) {
     event.preventDefault()
+    const target = event.currentTarget
+    const doc = target?.ownerDocument ?? document
+    if (target != null && doc != null) {
+      activeViewPointerDiscardEntries.get(doc)?.cleanup()
+      const cleanup = () => {
+        if (typeof doc.removeEventListener === "function") {
+          doc.removeEventListener("mouseup", cleanup, true)
+          doc.removeEventListener("pointerup", cleanup, true)
+          doc.removeEventListener("pointercancel", cleanup, true)
+        }
+        if (activeViewPointerDiscardEntries.get(doc)?.cleanup === cleanup) {
+          activeViewPointerDiscardEntries.delete(doc)
+        }
+      }
+      activeViewPointerDiscardEntries.set(doc, { target, cleanup })
+      if (typeof doc.addEventListener === "function") {
+        doc.addEventListener("mouseup", cleanup, true)
+        doc.addEventListener("pointerup", cleanup, true)
+        doc.addEventListener("pointercancel", cleanup, true)
+      }
+    }
     return true
   }
   return false

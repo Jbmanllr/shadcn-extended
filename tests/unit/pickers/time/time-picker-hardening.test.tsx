@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { mountInFakeDom } from "./time-picker-test-helpers"
+import { FakeEvent, mountInFakeDom } from "./time-picker-test-helpers"
 
 import {
   TimePicker,
@@ -87,6 +87,38 @@ describe("TimePicker hardening regressions", () => {
     expect(endInput).toBeDefined()
     expect(startInput).not.toContain('name="shiftRange"')
     expect(endInput).not.toContain('name="shiftRange"')
+
+    // Outside Field.Root, TimePickerInput preserves exact explicit SSR id without Field.Root wrapping
+    const standaloneHtml = renderToString(
+      <TimePicker defaultValue="14:30">
+        <TimePickerInput id="standalone-ssr-time" />
+      </TimePicker>,
+    )
+    const standaloneInput = standaloneHtml.match(
+      /<input[^>]*data-slot="input-group-control"[^>]*>/,
+    )?.[0]
+    expect(standaloneInput).toBeDefined()
+    expect(standaloneInput).toContain('id="standalone-ssr-time"')
+  })
+
+  it("neon:F1 (mount) — removes fallback aria-label for <label htmlFor> outside Field.Root without extra Field.Root id swap", async () => {
+    const standaloneEnv = await mountInFakeDom(
+      <div>
+        <label htmlFor="standalone-labeled-time">Meeting time</label>
+        <TimePicker id="standalone-labeled-time" defaultValue="14:30">
+          <TimePickerInput data-testid="standalone-labeled-input" />
+        </TimePicker>
+      </div>,
+    )
+    try {
+      const input = standaloneEnv.container.querySelector(
+        '[data-testid="standalone-labeled-input"]',
+      )!
+      expect(input.id).toBe("standalone-labeled-time")
+      expect(input.getAttribute("aria-label")).toBeNull()
+    } finally {
+      await standaloneEnv.unmount()
+    }
   })
 
   it("astra:F10 — prevents explicit disabled={false} on TimePickerSlot from bypassing grid bounds or root disabled", async () => {
@@ -283,7 +315,7 @@ describe("TimePicker hardening regressions", () => {
     }
   })
 
-  it("astra:F21 — marks Time View options with blur-discard semantics and prevents blur-before-pick commit", async () => {
+  it("astra:F21 — marks Time View options with pointer-only blur-discard semantics, prevents blur-before-pick commit, and flushes on non-pointer blur", async () => {
     const html = renderToString(
       <TimePicker defaultValue="09:00" min="09:00" max="11:00" minuteStep={60}>
         <TimePickerPanel>
@@ -302,9 +334,9 @@ describe("TimePicker hardening regressions", () => {
     const colTag = html.match(
       /<div[^>]*data-slot="time-picker-option"[^>]*data-option-key="11"[^>]*>/,
     )?.[0]
-    expect(slotTag).toContain('data-selection-commit-discard-input=""')
-    expect(listTag).toContain('data-selection-commit-discard-input=""')
-    expect(colTag).toContain('data-selection-commit-discard-input=""')
+    expect(slotTag).toContain('data-selection-commit-discard-input="pointer"')
+    expect(listTag).toContain('data-selection-commit-discard-input="pointer"')
+    expect(colTag).toContain('data-selection-commit-discard-input="pointer"')
 
     const onValueChange = vi.fn()
     const onInvalidInput = vi.fn()
@@ -329,13 +361,33 @@ describe("TimePicker hardening regressions", () => {
       await env.typeInput(input, "10:00")
       const mdEvent = await env.mouseDown(slot11, 0)
       expect(mdEvent.defaultPrevented).toBe(true)
-      // Even if blur fires with relatedTarget=slot11, input must not flush "10:00"
+      // Even if blur fires with relatedTarget=slot11 after pointer press, input must not flush "10:00"
       await env.blurInput(input, slot11)
       expect(onValueChange).not.toHaveBeenCalled()
       await env.click(slot11)
       expect(onValueChange).toHaveBeenCalledTimes(1)
       expect(onValueChange).toHaveBeenCalledWith("11:00")
       expect(onInvalidInput).not.toHaveBeenCalled()
+
+      // Keyboard/non-pointer blur (e.g. Tab) onto a Time View option DOES flush pending typed text
+      onValueChange.mockClear()
+      await env.typeInput(input, "10:00")
+      await env.blurInput(input, slot11)
+      expect(onValueChange).toHaveBeenCalledTimes(1)
+      expect(onValueChange).toHaveBeenCalledWith("10:00")
+
+      // Drag-off cancellation clears pointer-discard state so a subsequent Tab blur still flushes
+      onValueChange.mockClear()
+      await env.typeInput(input, "09:00")
+      await env.mouseDown(slot11, 0)
+      await act(async () => {
+        env.document.body.dispatchEvent(
+          new FakeEvent("mouseup", { bubbles: true }),
+        )
+      })
+      await env.blurInput(input, slot11)
+      expect(onValueChange).toHaveBeenCalledTimes(1)
+      expect(onValueChange).toHaveBeenCalledWith("09:00")
     } finally {
       await env.unmount()
     }

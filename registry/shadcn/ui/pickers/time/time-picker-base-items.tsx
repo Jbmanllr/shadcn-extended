@@ -524,7 +524,7 @@ function TimeSlotButtonView({
       data-range-middle={isRangeMiddle ? "" : undefined}
       data-range-end={isRangeEnd ? "" : undefined}
       data-next-day={isNextDay ? "" : undefined}
-      data-selection-commit-discard-input={disabled ? undefined : ""}
+      data-selection-commit-discard-input={disabled ? undefined : "pointer"}
       className={cn(
         "tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
         isRangeMiddle &&

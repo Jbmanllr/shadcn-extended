@@ -359,7 +359,7 @@ const TimeListOption = memo(function TimeListOption({
       data-range-middle={isRangeMiddle ? "" : undefined}
       data-range-end={isRangeEnd ? "" : undefined}
       data-next-day={isNextDay ? "" : undefined}
-      data-selection-commit-discard-input={disabled ? undefined : ""}
+      data-selection-commit-discard-input={disabled ? undefined : "pointer"}
       tabIndex={isActive && !disabled ? 0 : -1}
       onMouseDown={(event) => {
         preventPendingInputBlurOnViewMouseDown(
