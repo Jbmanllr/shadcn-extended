@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  Fragment,
   use,
   useEffect,
   useEffectEvent,
@@ -30,6 +31,46 @@ import type {
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { MoreVerticalIcon } from "lucide-react"
+
+import {
+  ActionSheetMenuDisabledContext,
+  ActionSheetMenuProvider,
+  NativeMenuContentSurface,
+  useActionSheetMenu,
+  useActionSheetMenuDisabled,
+  useOptionalActionSheetMenuStable,
+  useOptionalActionSheetSheetSurface,
+  warnDroppedMenuPortalProps,
+  type ActionSheetChromeCloseProps,
+  type ActionSheetChromeDescriptionProps,
+  type ActionSheetChromeFooterProps,
+  type ActionSheetChromeHeaderProps,
+  type ActionSheetChromeTitleProps,
+  type ActionSheetItemChangeEventDetails,
+  type ActionSheetSubChangeEventDetails,
+} from "@/components/ui/action-sheet-core"
+import {
+  ActionSheetDrawerClose,
+  ActionSheetDrawerDescription,
+  ActionSheetDrawerFooter,
+  ActionSheetDrawerHeader,
+  ActionSheetDrawerSub,
+  ActionSheetDrawerSubContent,
+  ActionSheetDrawerSubTrigger,
+  ActionSheetDrawerTitle,
+  actionSheetDrawerSurface,
+} from "@/components/ui/action-sheet-drawer-surface"
+import {
+  ActionSheetCheckboxItem,
+  ActionSheetGroup,
+  ActionSheetItem,
+  ActionSheetLabel,
+  ActionSheetRadioGroup,
+  ActionSheetRadioItem,
+  ActionSheetSeparator,
+  ActionSheetShortcut,
+  resolveNativeButton,
+} from "@/components/ui/action-sheet-items"
 import { Button } from "@/components/ui/button"
 import {
   ContextMenuCheckboxItem,
@@ -48,12 +89,6 @@ import {
   type ContextMenuPortal,
 } from "@/components/ui/context-menu"
 import {
-  ActionSheetSurfaceContent,
-  ResponsiveAdaptedMenuRoot,
-  resolveNativeButton,
-  useResponsiveMenuDisabled,
-} from "@/components/ui/responsive-action-sheet"
-import {
   SysthemeContextMenuOpenSourceContext,
   useSysthemeContextMenuConfig,
   useSysthemeContextMenuInternalActions,
@@ -66,44 +101,11 @@ import {
   type SysthemeContextMenuSurface,
   type SysthemeContextMenuTriggerState,
 } from "@/components/ui/systheme-context-menu-core"
-import {
-  NativeMenuContentSurface,
-  createResponsiveMenuCheckboxItem,
-  createResponsiveMenuClose,
-  createResponsiveMenuDescription,
-  createResponsiveMenuFooter,
-  createResponsiveMenuGroup,
-  createResponsiveMenuHeader,
-  createResponsiveMenuItem,
-  createResponsiveMenuLabel,
-  createResponsiveMenuPortal,
-  createResponsiveMenuRadioGroup,
-  createResponsiveMenuRadioItem,
-  createResponsiveMenuSeparator,
-  createResponsiveMenuShortcut,
-  createResponsiveMenuSub,
-  createResponsiveMenuSubContent,
-  createResponsiveMenuSubTrigger,
-  createResponsiveMenuTitle,
-  type ResponsiveMenuCloseProps,
-  type ResponsiveMenuDescriptionProps,
-  type ResponsiveMenuFooterProps,
-  type ResponsiveMenuHeaderProps,
-  type ResponsiveMenuItemState,
-  type ResponsiveMenuPartConfig,
-  type ResponsiveMenuSelectableItemState,
-  type ResponsiveMenuSubContentState,
-  type ResponsiveMenuSubTriggerState,
-  type ResponsiveMenuTitleProps,
-} from "@/components/ui/responsive-menu-parts"
-import {
-  useMergedRefs,
-  useResponsiveOverlayActions,
-  useResponsiveOverlayOpen,
-  useResponsiveOverlaySurface,
-  type ResponsiveOverlayFinalFocus,
-  type ResponsiveShowCloseButton,
-} from "@/components/ui/responsive-overlay"
+import type {
+  OverlayShowCloseButton,
+  OverlaySurfaceFinalFocus,
+} from "@/lib/overlay-surface-contract"
+import { useMergedRefs } from "@/lib/react-utils"
 import type {
   OverlayModalMode,
   ResolvedSurfaceVariant,
@@ -125,6 +127,25 @@ export {
   type SysthemeContextMenuTransitionStatus,
   type SysthemeContextMenuTriggerState,
 } from "@/components/ui/systheme-context-menu-core"
+
+export interface SysthemeContextMenuItemState {
+  readonly disabled: boolean
+}
+
+export interface SysthemeContextMenuSelectableItemState {
+  readonly checked: boolean
+  readonly disabled: boolean
+}
+
+export interface SysthemeContextMenuSubTriggerState {
+  readonly open: boolean
+  readonly disabled: boolean
+}
+
+export interface SysthemeContextMenuSubContentState {
+  readonly open: boolean
+  readonly nested: boolean
+}
 
 const TRIGGER_OPEN_STATE_MAPPING = {
   open(value: boolean) {
@@ -425,15 +446,16 @@ function SysthemeContextMenuAdaptedTrigger({
   ref,
   ...props
 }: SysthemeContextMenuTriggerProps) {
-  const surfaceState = useResponsiveOverlaySurface<SysthemeContextMenuSurface>()
-  const open = useResponsiveOverlayOpen()
-  const { actions } = useResponsiveOverlayActions()
-  const isDisabled = useResponsiveMenuDisabled()
+  const menuContext = useActionSheetMenu<SysthemeContextMenuSurface>()
+  const isDisabled = useActionSheetMenuDisabled()
   const internalActions = useSysthemeContextMenuInternalActions()
   const isTouchActiveRef = useRef(false)
   const lastTouchEndTimeRef = useRef(0)
 
-  const mergedTriggerRef = useMergedRefs(actions.setTriggerElement, ref)
+  const mergedTriggerRef = useMergedRefs<HTMLDivElement>(
+    internalActions.setTriggerElement as Ref<HTMLDivElement>,
+    ref,
+  )
 
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     isTouchActiveRef.current = true
@@ -473,10 +495,12 @@ function SysthemeContextMenuAdaptedTrigger({
   }
 
   const resolvedEdge =
-    surfaceState.resolved.surface === "context-menu"
+    menuContext.state.surface === "context-menu"
       ? undefined
-      : surfaceState.resolved.edge
-  const triggerState: SysthemeContextMenuTriggerState = { open }
+      : menuContext.state.edge
+  const triggerState: SysthemeContextMenuTriggerState = {
+    open: menuContext.state.open,
+  }
 
   return useRender<SysthemeContextMenuTriggerState, HTMLDivElement>({
     defaultTagName: "div",
@@ -486,7 +510,7 @@ function SysthemeContextMenuAdaptedTrigger({
     stateAttributesMapping: TRIGGER_OPEN_STATE_MAPPING,
     props: {
       "data-slot": "context-menu-trigger",
-      "data-surface": surfaceState.resolved.surface,
+      "data-surface": menuContext.state.surface,
       "data-edge": resolvedEdge,
       className: cn("select-auto", className),
       style: typeof style === "function" ? style(triggerState) : style,
@@ -510,15 +534,18 @@ export function SysthemeContextMenuTrigger({
   ref,
   ...props
 }: SysthemeContextMenuTriggerProps) {
-  const surfaceState = useResponsiveOverlaySurface<SysthemeContextMenuSurface>()
-  const { actions } = useResponsiveOverlayActions()
-  const isDisabled = useResponsiveMenuDisabled()
+  const menuContext = useActionSheetMenu<SysthemeContextMenuSurface>()
+  const isDisabled = useActionSheetMenuDisabled()
+  const internalActions = useSysthemeContextMenuInternalActions()
   const isTouchActiveRef = useRef(false)
   const lastTouchEndTimeRef = useRef(0)
 
-  const mergedTriggerRef = useMergedRefs(actions.setTriggerElement, ref)
+  const mergedTriggerRef = useMergedRefs<HTMLDivElement>(
+    internalActions.setTriggerElement as Ref<HTMLDivElement>,
+    ref,
+  )
 
-  if (surfaceState.resolved.surface !== "context-menu") {
+  if (menuContext.state.surface !== "context-menu") {
     return (
       <SysthemeContextMenuAdaptedTrigger
         ref={ref}
@@ -581,9 +608,6 @@ export function SysthemeContextMenuTrigger({
         ) {
           event.preventBaseUIHandler()
           if (!isDisabled) {
-            // Stop the native event from reaching Base UI's document-level contextmenu
-            // bubble listener (which calls preventDefault() on trigger targets) while
-            // leaving defaultPrevented false so the browser's touch callout stays intact.
             event.nativeEvent.stopPropagation()
             if (
               event.nativeEvent.currentTarget ===
@@ -617,21 +641,6 @@ export interface SysthemeContextMenuMobileTriggerProps extends Omit<
     | undefined
 }
 
-/**
- * Explicit discoverable touch/keyboard Action Sheet trigger (`⋮`, `>= 44×44px`
- * coarse touch hit target, default `aria-label="Open menu"`):
- * - `visibility="auto"` (default): CSS-first `hidden any-pointer-coarse:inline-flex`
- *   on `"context-menu"` and visible `inline-flex` on adapted Drawer/Sheet
- *   Surfaces for zero SSR flash.
- * - `visibility="always"`: visible across all Surfaces and pointer types.
- * - `visibility="coarse"`: CSS-first `hidden any-pointer-coarse:inline-flex`
- *   across all Surfaces.
- * - Stamps `data-slot="context-menu-mobile-trigger"` and enforces `>= 44×44px`
- *   coarse hit area (`any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11`
- *   plus centered `::after` hit pad) on both default and custom-`render`
- *   branches while preserving compact fine-pointer sizing.
- * - Toggles closed on second click when already expanded (e.g. `modal={false}`).
- */
 export function SysthemeContextMenuMobileTrigger({
   visibility = "auto",
   disabled: disabledProp,
@@ -649,19 +658,20 @@ export function SysthemeContextMenuMobileTrigger({
   ref,
   ...props
 }: SysthemeContextMenuMobileTriggerProps) {
-  const surfaceState = useResponsiveOverlaySurface<SysthemeContextMenuSurface>()
-  const open = useResponsiveOverlayOpen()
-  const parentDisabled = useResponsiveMenuDisabled()
+  const menuContext = useActionSheetMenu<SysthemeContextMenuSurface>()
+  const parentDisabled = useActionSheetMenuDisabled()
   const internalState = useSysthemeContextMenuInternalState()
   const internalActions = useSysthemeContextMenuInternalActions()
 
   const isDisabled = Boolean(disabledProp || parentDisabled)
   const isExpanded =
-    surfaceState.surface !== "context-menu" ? open : internalState.fallbackOpen
+    menuContext.state.surface !== "context-menu"
+      ? menuContext.state.open
+      : internalState.fallbackOpen
   const isIconOnly = children === undefined && render === undefined
   const useCssCoarseOnly =
     visibility === "coarse" ||
-    (visibility === "auto" && surfaceState.surface === "context-menu")
+    (visibility === "auto" && menuContext.state.surface === "context-menu")
 
   const resolvedAriaLabel =
     ariaLabelProp !== undefined
@@ -735,9 +745,9 @@ export function SysthemeContextMenuMobileTrigger({
     const internalProps: HTMLProps & Record<string, unknown> = {
       "data-slot": "context-menu-mobile-trigger",
       "data-context-menu-part": "mobile-trigger",
-      "data-surface": surfaceState.surface,
+      "data-surface": menuContext.state.surface,
       "data-visibility": visibility,
-      "data-popup-open": isExpanded ? "" : undefined,
+      ...(isExpanded ? { "data-popup-open": "" } : {}),
       "aria-haspopup": "dialog",
       ...(isExpanded
         ? { "aria-expanded": true as const }
@@ -789,7 +799,7 @@ export function SysthemeContextMenuMobileTrigger({
       disabled={isDisabled}
       data-slot="context-menu-mobile-trigger"
       data-context-menu-part="mobile-trigger"
-      data-surface={surfaceState.surface}
+      data-surface={menuContext.state.surface}
       data-visibility={visibility}
       data-popup-open={isExpanded ? "" : undefined}
       aria-haspopup="dialog"
@@ -811,11 +821,11 @@ export interface SysthemeContextMenuContentProps
     SysthemeContextMenuPositioningProps {
   readonly ref?: Ref<HTMLDivElement> | undefined
   readonly showCloseButton?:
-    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    OverlayShowCloseButton<"drawer" | "sheet"> | undefined
   readonly closeIcon?: ReactNode | undefined
   readonly defaultAriaLabel?: string | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
-  readonly finalFocus?: ResponsiveOverlayFinalFocus
+  readonly finalFocus?: OverlaySurfaceFinalFocus
   readonly className?: string | undefined
   readonly style?:
     | CSSProperties
@@ -838,8 +848,8 @@ type SysthemeContextMenuAdaptedContentProps = Omit<
 }
 
 function SysthemeContextMenuAdaptedContent({
-  surface,
-  edge,
+  surface: surfaceProp,
+  edge: edgeProp,
   openOverride,
   modalOverride,
   onFocus,
@@ -851,10 +861,13 @@ function SysthemeContextMenuAdaptedContent({
   children,
   ...props
 }: SysthemeContextMenuAdaptedContentProps) {
-  const overlayOpen = useResponsiveOverlayOpen()
+  const menuContext = useActionSheetMenu<SysthemeContextMenuSurface>()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
   const config = useSysthemeContextMenuConfig()
   const internalActions = useSysthemeContextMenuInternalActions()
-  const resolvedOpen = openOverride ?? overlayOpen
+  const resolvedOpen = openOverride ?? menuContext.state.open
+  const resolvedSurface =
+    surfaceProp ?? (menuContext.state.surface === "sheet" ? "sheet" : "drawer")
   const highlightBridgeProps = useAdaptedHighlightBridge({
     open: resolvedOpen,
     highlightItemOnHover: config.highlightItemOnHover,
@@ -867,20 +880,35 @@ function SysthemeContextMenuAdaptedContent({
     onPointerLeave,
   })
 
+  const sharedContentProps = {
+    edge: edgeProp ?? menuContext.state.edge,
+    open: resolvedOpen,
+    modal: modalOverride ?? menuContext.state.modal,
+    componentName: "SysthemeContextMenu",
+    innerDataSlot: "systheme-context-menu-inner",
+    bodyDataSlot: "systheme-context-menu-body",
+    ...props,
+    ...highlightBridgeProps,
+  }
+
+  if (resolvedSurface === "sheet" && sheetSurface !== null) {
+    const SheetContentPart = sheetSurface.Content
+    return (
+      <SheetContentPart
+        {...sharedContentProps}
+        disablePointerDismissal={Boolean(
+          config.sheetProps?.disablePointerDismissal,
+        )}
+        getDismissTriggerElement={menuContext.meta.getTriggerElement}
+      >
+        {children}
+      </SheetContentPart>
+    )
+  }
+
+  const DrawerContentPart = actionSheetDrawerSurface.Content
   return (
-    <ActionSheetSurfaceContent
-      surface={surface}
-      edge={edge}
-      open={openOverride}
-      modal={modalOverride}
-      componentName="SysthemeContextMenu"
-      innerDataSlot="systheme-context-menu-inner"
-      bodyDataSlot="systheme-context-menu-body"
-      {...props}
-      {...highlightBridgeProps}
-    >
-      {children}
-    </ActionSheetSurfaceContent>
+    <DrawerContentPart {...sharedContentProps}>{children}</DrawerContentPart>
   )
 }
 
@@ -890,58 +918,88 @@ function SysthemeContextMenuFallbackContent(
     keyof SysthemeContextMenuPositioningProps
   >,
 ) {
+  const menuContext = useActionSheetMenu<SysthemeContextMenuSurface>()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
   const config = useSysthemeContextMenuConfig()
-  const parentDisabled = useResponsiveMenuDisabled()
+  const parentDisabled = useActionSheetMenuDisabled()
   const internalState = useSysthemeContextMenuInternalState()
   const internalActions = useSysthemeContextMenuInternalActions()
 
   const fallbackSurface = internalState.fallbackResolved
   const fallbackOpen = internalState.fallbackOpen
 
+  const contentNode = (
+    <SysthemeContextMenuAdaptedContent
+      surface={fallbackSurface.surface}
+      edge={fallbackSurface.edge}
+      openOverride={fallbackOpen}
+      modalOverride={internalState.fallbackModal}
+      {...props}
+    />
+  )
+
+  let rootTree: ReactNode
+  if (fallbackSurface.surface === "sheet" && sheetSurface !== null) {
+    const SheetRoot = sheetSurface.Root
+    rootTree = (
+      <SheetRoot
+        open={fallbackOpen}
+        edge={fallbackSurface.edge}
+        modal={internalState.fallbackModal}
+        disabled={parentDisabled}
+        isOpenControlled={config.isOpenControlled}
+        sheetProps={config.sheetProps}
+        onOpenChange={internalActions.handleAdaptedOpenChange}
+        onOpenChangeComplete={internalActions.handleFallbackOpenChangeComplete}
+        actionsRef={internalActions.fallbackActionsRef}
+      >
+        {contentNode}
+      </SheetRoot>
+    )
+  } else {
+    const DrawerRoot = actionSheetDrawerSurface.Root
+    rootTree = (
+      <DrawerRoot
+        open={fallbackOpen}
+        edge={fallbackSurface.edge}
+        modal={internalState.fallbackModal}
+        swipeDirection={
+          fallbackSurface.surface === "drawer"
+            ? fallbackSurface.swipeDirection
+            : undefined
+        }
+        disabled={parentDisabled}
+        isOpenControlled={config.isOpenControlled}
+        drawerProps={config.drawerProps}
+        onOpenChange={internalActions.handleAdaptedOpenChange}
+        onOpenChangeComplete={internalActions.handleFallbackOpenChangeComplete}
+        actionsRef={internalActions.fallbackActionsRef}
+      >
+        {contentNode}
+      </DrawerRoot>
+    )
+  }
+
   return (
-    <ResponsiveAdaptedMenuRoot
-      overlayContextValue={internalState.fallbackOverlayContextValue}
+    <ActionSheetMenuProvider
       surface={fallbackSurface.surface}
       edge={fallbackSurface.edge}
       open={fallbackOpen}
-      isOpenControlled={config.isOpenControlled}
       modal={internalState.fallbackModal}
-      swipeDirection={
-        fallbackSurface.surface === "drawer"
-          ? fallbackSurface.swipeDirection
-          : undefined
-      }
+      isOpenControlled={config.isOpenControlled}
       loopFocus={config.loopFocus}
       disabled={parentDisabled}
+      setOpen={menuContext.actions.setOpen}
       closeAll={internalActions.closeAll}
-      drilldownController={internalActions.drilldownController}
-      drawerProps={config.drawerProps}
-      sheetProps={config.sheetProps}
-      onDrawerOpenChange={internalActions.handleFallbackDrawerOpenChange}
-      onSheetOpenChange={internalActions.handleFallbackSheetOpenChange}
-      onOpenChangeComplete={internalActions.handleFallbackOpenChangeComplete}
-      actionsRef={internalActions.fallbackActionsRef}
-      snapPointsProps={internalState.fallbackSnapPointsProps}
+      resolveFinalFocus={menuContext.meta.resolveFinalFocus}
+      getTriggerElement={menuContext.meta.getTriggerElement}
+      sheetSurface={sheetSurface}
     >
-      <SysthemeContextMenuAdaptedContent
-        surface={fallbackSurface.surface}
-        edge={fallbackSurface.edge}
-        openOverride={fallbackOpen}
-        modalOverride={internalState.fallbackModal}
-        {...props}
-      />
-    </ResponsiveAdaptedMenuRoot>
+      {rootTree}
+    </ActionSheetMenuProvider>
   )
 }
 
-/**
- * Adaptive content container for `SysthemeContextMenu`:
- * - `"context-menu"` + right-click: delegates to host `ContextMenuContent`.
- * - `"context-menu"` + `MobileTrigger` / programmatic open: mounts a controlled
- *   non-remounting fallback Action Sheet portal (`Drawer` or `Sheet`) so
- *   `Trigger` children never unmount and the menu never anchors at `(0, 0)`.
- * - `"drawer"` & `"sheet"`: delegates to `ActionSheetSurfaceContent`.
- */
 export function SysthemeContextMenuContent({
   align = "start",
   alignOffset = 4,
@@ -961,12 +1019,11 @@ export function SysthemeContextMenuContent({
   children,
   ...props
 }: SysthemeContextMenuContentProps) {
-  const surfaceState = useResponsiveOverlaySurface<SysthemeContextMenuSurface>()
-  const { meta } = useResponsiveOverlayActions()
+  const menuContext = useActionSheetMenu<SysthemeContextMenuSurface>()
   const openSource = use(SysthemeContextMenuOpenSourceContext)
 
   if (
-    surfaceState.surface === "context-menu" &&
+    menuContext.state.surface === "context-menu" &&
     openSource === "context-menu"
   ) {
     const contextMenuAriaProps = {
@@ -984,7 +1041,7 @@ export function SysthemeContextMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
-        finalFocus={meta.resolveFinalFocus(finalFocus)}
+        finalFocus={menuContext.meta.resolveFinalFocus(finalFocus)}
         data-surface="context-menu"
         className={className}
         style={style}
@@ -998,7 +1055,7 @@ export function SysthemeContextMenuContent({
   }
 
   const ContentComponent =
-    surfaceState.surface === "context-menu"
+    menuContext.state.surface === "context-menu"
       ? SysthemeContextMenuFallbackContent
       : SysthemeContextMenuAdaptedContent
 
@@ -1022,133 +1079,722 @@ export function SysthemeContextMenuContent({
   )
 }
 
+// ---------------------------------------------------------------------------
+// Direct tree-shakeable context-menu sub-parts (0 B on flat menus)
+// ---------------------------------------------------------------------------
+
 function useIsNativeContextMenu(): boolean {
-  const surfaceState = useResponsiveOverlaySurface<SysthemeContextMenuSurface>()
+  const menuContext = useActionSheetMenu<SysthemeContextMenuSurface>()
   const openSource = use(SysthemeContextMenuOpenSourceContext)
   return (
-    surfaceState.surface === "context-menu" && openSource === "context-menu"
+    menuContext.state.surface === "context-menu" &&
+    openSource === "context-menu"
   )
 }
-
-const CONTEXT_MENU_PART_CONFIG: ResponsiveMenuPartConfig<"context-menu"> = {
-  nativeSurface: "context-menu",
-  displayNamePrefix: "SysthemeContextMenu",
-  useIsNative: useIsNativeContextMenu,
-  defaultSubContentAlignOffset: 4,
-  nativeSubContentClassName: "shadow-lg",
-}
-
-export const SysthemeContextMenuPortal =
-  /*#__PURE__*/ createResponsiveMenuPortal<
-    ComponentProps<typeof ContextMenuPortal>
-  >(CONTEXT_MENU_PART_CONFIG)
-export const SysthemeContextMenuGroup = /*#__PURE__*/ createResponsiveMenuGroup(
-  CONTEXT_MENU_PART_CONFIG,
-  ContextMenuGroup,
-)
-export const SysthemeContextMenuLabel = /*#__PURE__*/ createResponsiveMenuLabel(
-  CONTEXT_MENU_PART_CONFIG,
-  ContextMenuLabel,
-)
-export const SysthemeContextMenuItem = /*#__PURE__*/ createResponsiveMenuItem(
-  CONTEXT_MENU_PART_CONFIG,
-  ContextMenuItem,
-)
-export const SysthemeContextMenuCheckboxItem =
-  /*#__PURE__*/ createResponsiveMenuCheckboxItem(
-    CONTEXT_MENU_PART_CONFIG,
-    ContextMenuCheckboxItem,
-  )
-export const SysthemeContextMenuRadioGroup =
-  /*#__PURE__*/ createResponsiveMenuRadioGroup(
-    CONTEXT_MENU_PART_CONFIG,
-    ContextMenuRadioGroup,
-  )
-export const SysthemeContextMenuRadioItem =
-  /*#__PURE__*/ createResponsiveMenuRadioItem(
-    CONTEXT_MENU_PART_CONFIG,
-    ContextMenuRadioItem,
-  )
-export const SysthemeContextMenuSeparator =
-  /*#__PURE__*/ createResponsiveMenuSeparator(
-    CONTEXT_MENU_PART_CONFIG,
-    ContextMenuSeparator,
-  )
-export const SysthemeContextMenuShortcut =
-  /*#__PURE__*/ createResponsiveMenuShortcut(
-    CONTEXT_MENU_PART_CONFIG,
-    ContextMenuShortcut,
-  )
-export const SysthemeContextMenuSub = /*#__PURE__*/ createResponsiveMenuSub(
-  CONTEXT_MENU_PART_CONFIG,
-  ContextMenuSub,
-)
-export const SysthemeContextMenuSubTrigger =
-  /*#__PURE__*/ createResponsiveMenuSubTrigger(
-    CONTEXT_MENU_PART_CONFIG,
-    ContextMenuSubTrigger,
-  )
-export const SysthemeContextMenuSubContent =
-  /*#__PURE__*/ createResponsiveMenuSubContent(
-    CONTEXT_MENU_PART_CONFIG,
-    ContextMenuSubContent,
-  )
-export const SysthemeContextMenuHeader =
-  /*#__PURE__*/ createResponsiveMenuHeader(CONTEXT_MENU_PART_CONFIG)
-export const SysthemeContextMenuTitle = /*#__PURE__*/ createResponsiveMenuTitle(
-  CONTEXT_MENU_PART_CONFIG,
-)
-export const SysthemeContextMenuDescription =
-  /*#__PURE__*/ createResponsiveMenuDescription(CONTEXT_MENU_PART_CONFIG)
-export const SysthemeContextMenuFooter =
-  /*#__PURE__*/ createResponsiveMenuFooter(CONTEXT_MENU_PART_CONFIG)
-export const SysthemeContextMenuClose = /*#__PURE__*/ createResponsiveMenuClose(
-  CONTEXT_MENU_PART_CONFIG,
-)
 
 export type SysthemeContextMenuPortalProps = ComponentProps<
-  typeof SysthemeContextMenuPortal
+  typeof ContextMenuPortal
 >
-export type SysthemeContextMenuGroupProps = ComponentProps<
-  typeof SysthemeContextMenuGroup
+
+export function SysthemeContextMenuPortal({
+  container,
+  keepMounted,
+  children,
+}: SysthemeContextMenuPortalProps) {
+  const isNative = useIsNativeContextMenu()
+  warnDroppedMenuPortalProps(
+    "SysthemeContextMenuPortal",
+    isNative,
+    "context-menu",
+    container,
+    keepMounted,
+  )
+  return <Fragment>{children}</Fragment>
+}
+
+export type SysthemeContextMenuGroupProps = Omit<
+  ComponentProps<typeof ContextMenuGroup>,
+  "className"
+> & {
+  readonly className?: string | undefined
+}
+
+export function SysthemeContextMenuGroup({
+  className,
+  ...props
+}: SysthemeContextMenuGroupProps) {
+  if (useIsNativeContextMenu()) {
+    return (
+      <ContextMenuGroup
+        data-surface="context-menu"
+        className={className}
+        {...props}
+      />
+    )
+  }
+  return (
+    <ActionSheetGroup
+      className={className}
+      {...(props as ComponentProps<typeof ActionSheetGroup>)}
+    />
+  )
+}
+
+export type SysthemeContextMenuLabelProps = Omit<
+  ComponentProps<typeof ContextMenuLabel>,
+  "className"
+> & {
+  readonly className?: string | undefined
+}
+
+export function SysthemeContextMenuLabel({
+  className,
+  ...props
+}: SysthemeContextMenuLabelProps) {
+  if (useIsNativeContextMenu()) {
+    return (
+      <ContextMenuLabel
+        data-surface="context-menu"
+        className={className}
+        {...props}
+      />
+    )
+  }
+  return (
+    <ActionSheetLabel
+      className={className}
+      {...(props as ComponentProps<typeof ActionSheetLabel>)}
+    />
+  )
+}
+
+export type SysthemeContextMenuItemProps = Omit<
+  ComponentProps<typeof ContextMenuItem>,
+  "className" | "render" | "style"
+> & {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: SysthemeContextMenuItemState) => CSSProperties | undefined)
+    | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, SysthemeContextMenuItemState>
+    | undefined
+}
+
+export function SysthemeContextMenuItem({
+  disabled,
+  variant = "default",
+  label,
+  className,
+  ...props
+}: SysthemeContextMenuItemProps) {
+  const isNative = useIsNativeContextMenu()
+  const parentDisabled = useActionSheetMenuDisabled()
+  const effectiveDisabled = parentDisabled ? true : disabled
+
+  if (isNative) {
+    return (
+      <ContextMenuItem
+        data-surface="context-menu"
+        disabled={effectiveDisabled}
+        variant={variant}
+        label={label}
+        className={cn("any-pointer-coarse:min-h-11", className)}
+        {...(props as Omit<
+          ComponentProps<typeof ContextMenuItem>,
+          "disabled" | "variant" | "label" | "className"
+        >)}
+      />
+    )
+  }
+
+  return (
+    <ActionSheetItem
+      disabled={effectiveDisabled}
+      variant={variant}
+      data-label={
+        (props as Record<string, unknown>)["data-label"] !== undefined
+          ? ((props as Record<string, unknown>)["data-label"] as string)
+          : label
+      }
+      className={className}
+      {...(props as Omit<
+        ComponentProps<typeof ActionSheetItem>,
+        "disabled" | "variant" | "className"
+      >)}
+    />
+  )
+}
+
+export type SysthemeContextMenuCheckboxItemProps = Omit<
+  ComponentProps<typeof ContextMenuCheckboxItem>,
+  "className" | "render" | "style" | "onCheckedChange"
+> & {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((
+        state: SysthemeContextMenuSelectableItemState,
+      ) => CSSProperties | undefined)
+    | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, SysthemeContextMenuSelectableItemState>
+    | undefined
+  readonly onCheckedChange?:
+    | ((
+        checked: boolean,
+        eventDetails:
+          | ContextMenuPrimitive.CheckboxItem.ChangeEventDetails
+          | ActionSheetItemChangeEventDetails,
+      ) => void)
+    | undefined
+}
+
+export function SysthemeContextMenuCheckboxItem({
+  disabled,
+  label,
+  className,
+  onCheckedChange,
+  ...props
+}: SysthemeContextMenuCheckboxItemProps) {
+  const isNative = useIsNativeContextMenu()
+  const parentDisabled = useActionSheetMenuDisabled()
+  const effectiveDisabled = parentDisabled ? true : disabled
+
+  if (isNative) {
+    return (
+      <ContextMenuCheckboxItem
+        data-surface="context-menu"
+        disabled={effectiveDisabled}
+        label={label}
+        onCheckedChange={
+          onCheckedChange as ComponentProps<
+            typeof ContextMenuCheckboxItem
+          >["onCheckedChange"]
+        }
+        className={cn("any-pointer-coarse:min-h-11", className)}
+        {...(props as Omit<
+          ComponentProps<typeof ContextMenuCheckboxItem>,
+          "disabled" | "label" | "className" | "onCheckedChange"
+        >)}
+      />
+    )
+  }
+
+  return (
+    <ActionSheetCheckboxItem
+      disabled={effectiveDisabled}
+      data-label={
+        (props as Record<string, unknown>)["data-label"] !== undefined
+          ? ((props as Record<string, unknown>)["data-label"] as string)
+          : label
+      }
+      onCheckedChange={onCheckedChange}
+      className={className}
+      {...(props as Omit<
+        ComponentProps<typeof ActionSheetCheckboxItem>,
+        "disabled" | "className" | "onCheckedChange"
+      >)}
+    />
+  )
+}
+
+type ContextMenuRadioGroupValue = Parameters<
+  NonNullable<ComponentProps<typeof ContextMenuRadioGroup>["onValueChange"]>
+>[0]
+
+export type SysthemeContextMenuRadioGroupProps = Omit<
+  ComponentProps<typeof ContextMenuRadioGroup>,
+  "className" | "onValueChange"
+> & {
+  readonly className?: string | undefined
+  readonly onValueChange?:
+    | ((
+        value: ContextMenuRadioGroupValue,
+        eventDetails:
+          | ContextMenuPrimitive.RadioGroup.ChangeEventDetails
+          | ActionSheetItemChangeEventDetails,
+      ) => void)
+    | undefined
+}
+
+export function SysthemeContextMenuRadioGroup({
+  disabled,
+  className,
+  onValueChange,
+  ...props
+}: SysthemeContextMenuRadioGroupProps) {
+  const isNative = useIsNativeContextMenu()
+  const parentDisabled = useActionSheetMenuDisabled()
+  const effectiveDisabled = parentDisabled ? true : disabled
+
+  if (isNative) {
+    return (
+      <ContextMenuRadioGroup
+        data-surface="context-menu"
+        disabled={effectiveDisabled}
+        onValueChange={
+          onValueChange as ComponentProps<
+            typeof ContextMenuRadioGroup
+          >["onValueChange"]
+        }
+        className={className}
+        {...props}
+      />
+    )
+  }
+
+  return (
+    <ActionSheetRadioGroup
+      disabled={effectiveDisabled}
+      onValueChange={onValueChange}
+      className={className}
+      {...(props as Omit<
+        ComponentProps<typeof ActionSheetRadioGroup>,
+        "disabled" | "className" | "onValueChange"
+      >)}
+    />
+  )
+}
+
+export type SysthemeContextMenuRadioItemProps = Omit<
+  ComponentProps<typeof ContextMenuRadioItem>,
+  "className" | "render" | "style"
+> & {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((
+        state: SysthemeContextMenuSelectableItemState,
+      ) => CSSProperties | undefined)
+    | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, SysthemeContextMenuSelectableItemState>
+    | undefined
+}
+
+export function SysthemeContextMenuRadioItem({
+  disabled,
+  label,
+  className,
+  ...props
+}: SysthemeContextMenuRadioItemProps) {
+  const isNative = useIsNativeContextMenu()
+  const parentDisabled = useActionSheetMenuDisabled()
+  const effectiveDisabled = parentDisabled ? true : disabled
+
+  if (isNative) {
+    return (
+      <ContextMenuRadioItem
+        data-surface="context-menu"
+        disabled={effectiveDisabled}
+        label={label}
+        className={cn("any-pointer-coarse:min-h-11", className)}
+        {...(props as Omit<
+          ComponentProps<typeof ContextMenuRadioItem>,
+          "disabled" | "label" | "className"
+        >)}
+      />
+    )
+  }
+
+  return (
+    <ActionSheetRadioItem
+      disabled={effectiveDisabled}
+      data-label={
+        (props as Record<string, unknown>)["data-label"] !== undefined
+          ? ((props as Record<string, unknown>)["data-label"] as string)
+          : label
+      }
+      className={className}
+      {...(props as Omit<
+        ComponentProps<typeof ActionSheetRadioItem>,
+        "disabled" | "className"
+      >)}
+    />
+  )
+}
+
+export type SysthemeContextMenuSeparatorProps = Omit<
+  ComponentProps<typeof ContextMenuSeparator>,
+  "className"
+> & {
+  readonly className?: string | undefined
+}
+
+export function SysthemeContextMenuSeparator({
+  className,
+  ...props
+}: SysthemeContextMenuSeparatorProps) {
+  if (useIsNativeContextMenu()) {
+    return (
+      <ContextMenuSeparator
+        data-surface="context-menu"
+        className={className}
+        {...props}
+      />
+    )
+  }
+  return <ActionSheetSeparator className={className} {...props} />
+}
+
+export type SysthemeContextMenuShortcutProps = Omit<
+  ComponentProps<typeof ContextMenuShortcut>,
+  "className"
+> & {
+  readonly className?: string | undefined
+}
+
+export function SysthemeContextMenuShortcut({
+  className,
+  ...props
+}: SysthemeContextMenuShortcutProps) {
+  if (useIsNativeContextMenu()) {
+    return (
+      <ContextMenuShortcut
+        data-surface="context-menu"
+        className={cn("[@media(any-hover:none)]:hidden", className)}
+        {...props}
+      />
+    )
+  }
+  return <ActionSheetShortcut className={className} {...props} />
+}
+
+export type SysthemeContextMenuSubProps = Omit<
+  ComponentProps<typeof ContextMenuSub>,
+  "onOpenChange"
+> & {
+  readonly id?: string | undefined
+  readonly title?: ReactNode | undefined
+  readonly onOpenChange?:
+    | ((
+        open: boolean,
+        eventDetails:
+          | ContextMenuPrimitive.SubmenuRoot.ChangeEventDetails
+          | ActionSheetSubChangeEventDetails,
+      ) => void)
+    | undefined
+}
+
+export function SysthemeContextMenuSub({
+  id,
+  title,
+  open,
+  defaultOpen,
+  disabled,
+  loopFocus,
+  closeParentOnEsc,
+  onOpenChange,
+  onOpenChangeComplete,
+  actionsRef,
+  children,
+  ...props
+}: SysthemeContextMenuSubProps) {
+  const isNative = useIsNativeContextMenu()
+  const menuContext = useOptionalActionSheetMenuStable()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
+  const parentDisabled = useActionSheetMenuDisabled()
+  const effectiveDisabled = parentDisabled || Boolean(disabled)
+  const effectiveLoopFocus = loopFocus ?? menuContext?.state.loopFocus
+  const effectiveCloseParentOnEsc =
+    closeParentOnEsc ?? menuContext?.state.closeParentOnEsc
+
+  const wrappedChildren = (
+    <ActionSheetMenuDisabledContext value={effectiveDisabled}>
+      {children}
+    </ActionSheetMenuDisabledContext>
+  )
+
+  if (isNative) {
+    return (
+      <ContextMenuSub
+        open={open}
+        defaultOpen={defaultOpen}
+        disabled={effectiveDisabled}
+        loopFocus={effectiveLoopFocus}
+        closeParentOnEsc={effectiveCloseParentOnEsc}
+        onOpenChange={
+          onOpenChange as ComponentProps<typeof ContextMenuSub>["onOpenChange"]
+        }
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={actionsRef}
+        {...props}
+      >
+        {wrappedChildren}
+      </ContextMenuSub>
+    )
+  }
+
+  const subProps = {
+    id,
+    title,
+    open,
+    defaultOpen,
+    disabled: effectiveDisabled,
+    loopFocus: effectiveLoopFocus,
+    closeParentOnEsc: effectiveCloseParentOnEsc,
+    onOpenChange,
+    onOpenChangeComplete,
+    actionsRef,
+    children: wrappedChildren,
+  }
+
+  if (menuContext?.state.surface === "sheet" && sheetSurface !== null) {
+    const SheetSub = sheetSurface.Sub
+    return <SheetSub {...subProps} />
+  }
+
+  return <ActionSheetDrawerSub {...subProps} />
+}
+
+export type SysthemeContextMenuSubTriggerProps = Omit<
+  ComponentProps<typeof ContextMenuSubTrigger>,
+  "className" | "render" | "style"
+> & {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: SysthemeContextMenuSubTriggerState) => CSSProperties | undefined)
+    | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, SysthemeContextMenuSubTriggerState>
+    | undefined
+}
+
+export function SysthemeContextMenuSubTrigger({
+  disabled,
+  label,
+  openOnHover,
+  delay,
+  closeDelay,
+  className,
+  ...props
+}: SysthemeContextMenuSubTriggerProps) {
+  const isNative = useIsNativeContextMenu()
+  const menuContext = useOptionalActionSheetMenuStable()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
+  const parentDisabled = useActionSheetMenuDisabled()
+  const effectiveDisabled = parentDisabled ? true : disabled
+
+  if (isNative) {
+    return (
+      <ContextMenuSubTrigger
+        data-surface="context-menu"
+        disabled={effectiveDisabled}
+        label={label}
+        openOnHover={openOnHover}
+        delay={delay}
+        closeDelay={closeDelay}
+        className={cn("any-pointer-coarse:min-h-11", className)}
+        {...(props as Omit<
+          ComponentProps<typeof ContextMenuSubTrigger>,
+          | "disabled"
+          | "label"
+          | "openOnHover"
+          | "delay"
+          | "closeDelay"
+          | "className"
+        >)}
+      />
+    )
+  }
+
+  const adaptedTriggerProps = {
+    disabled: effectiveDisabled,
+    "data-label":
+      (props as Record<string, unknown>)["data-label"] !== undefined
+        ? ((props as Record<string, unknown>)["data-label"] as string)
+        : label,
+    className,
+    ...(props as Omit<
+      ComponentProps<typeof ActionSheetDrawerSubTrigger>,
+      "disabled" | "className"
+    >),
+  }
+
+  if (menuContext?.state.surface === "sheet" && sheetSurface !== null) {
+    const SheetSubTrigger = sheetSurface.SubTrigger
+    return <SheetSubTrigger {...adaptedTriggerProps} />
+  }
+
+  return <ActionSheetDrawerSubTrigger {...adaptedTriggerProps} />
+}
+
+export type SysthemeContextMenuSubContentProps = Omit<
+  ComponentProps<typeof ContextMenuSubContent>,
+  "className" | "render" | "style" | "title"
+> & {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: SysthemeContextMenuSubContentState) => CSSProperties | undefined)
+    | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, SysthemeContextMenuSubContentState>
+    | undefined
+  readonly title?: ReactNode | undefined
+  readonly backLabel?: string | undefined
+  readonly loopFocus?: boolean | undefined
+}
+
+export function SysthemeContextMenuSubContent({
+  align = "start",
+  alignOffset = 4,
+  side = "inline-end",
+  sideOffset = 0,
+  title,
+  backLabel,
+  loopFocus,
+  className,
+  ...props
+}: SysthemeContextMenuSubContentProps) {
+  const isNative = useIsNativeContextMenu()
+  const menuContext = useOptionalActionSheetMenuStable()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
+
+  if (isNative) {
+    return (
+      <ContextMenuSubContent
+        data-surface="context-menu"
+        align={align}
+        alignOffset={alignOffset}
+        side={side}
+        sideOffset={sideOffset}
+        className={cn(
+          "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0 shadow-lg",
+          className,
+        )}
+        {...(props as Omit<
+          ComponentProps<typeof ContextMenuSubContent>,
+          "align" | "alignOffset" | "side" | "sideOffset" | "className"
+        >)}
+      />
+    )
+  }
+
+  const adaptedSubContentProps = {
+    title,
+    backLabel,
+    loopFocus,
+    className,
+    ...(props as Omit<
+      ComponentProps<typeof ActionSheetDrawerSubContent>,
+      "title" | "backLabel" | "loopFocus" | "className"
+    >),
+  }
+
+  if (menuContext?.state.surface === "sheet" && sheetSurface !== null) {
+    const SheetSubContent = sheetSurface.SubContent
+    return <SheetSubContent {...adaptedSubContentProps} />
+  }
+
+  return <ActionSheetDrawerSubContent {...adaptedSubContentProps} />
+}
+
+export type SysthemeContextMenuHeaderProps = Omit<
+  ActionSheetChromeHeaderProps,
+  "edge"
 >
-export type SysthemeContextMenuLabelProps = ComponentProps<
-  typeof SysthemeContextMenuLabel
+
+export function SysthemeContextMenuHeader(
+  props: SysthemeContextMenuHeaderProps,
+) {
+  const isNative = useIsNativeContextMenu()
+  const menuContext = useOptionalActionSheetMenuStable()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
+  if (isNative) {
+    return null
+  }
+  if (menuContext?.state.surface === "sheet" && sheetSurface !== null) {
+    const SheetHeaderPart = sheetSurface.Header
+    return <SheetHeaderPart {...props} />
+  }
+  return <ActionSheetDrawerHeader {...props} />
+}
+
+export type SysthemeContextMenuTitleProps = Omit<
+  ActionSheetChromeTitleProps,
+  "edge"
 >
-export type SysthemeContextMenuItemState = ResponsiveMenuItemState
-export type SysthemeContextMenuSelectableItemState =
-  ResponsiveMenuSelectableItemState
-export type SysthemeContextMenuSubTriggerState = ResponsiveMenuSubTriggerState
-export type SysthemeContextMenuSubContentState = ResponsiveMenuSubContentState
-export type SysthemeContextMenuItemProps = ComponentProps<
-  typeof SysthemeContextMenuItem
+
+export function SysthemeContextMenuTitle(props: SysthemeContextMenuTitleProps) {
+  const isNative = useIsNativeContextMenu()
+  const menuContext = useOptionalActionSheetMenuStable()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
+  if (isNative) {
+    return null
+  }
+  if (menuContext?.state.surface === "sheet" && sheetSurface !== null) {
+    const SheetTitlePart = sheetSurface.Title
+    return <SheetTitlePart {...props} />
+  }
+  return <ActionSheetDrawerTitle {...props} />
+}
+
+export type SysthemeContextMenuDescriptionProps = Omit<
+  ActionSheetChromeDescriptionProps,
+  "edge"
 >
-export type SysthemeContextMenuCheckboxItemProps = ComponentProps<
-  typeof SysthemeContextMenuCheckboxItem
+
+export function SysthemeContextMenuDescription(
+  props: SysthemeContextMenuDescriptionProps,
+) {
+  const isNative = useIsNativeContextMenu()
+  const menuContext = useOptionalActionSheetMenuStable()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
+  if (isNative) {
+    return null
+  }
+  if (menuContext?.state.surface === "sheet" && sheetSurface !== null) {
+    const SheetDescriptionPart = sheetSurface.Description
+    return <SheetDescriptionPart {...props} />
+  }
+  return <ActionSheetDrawerDescription {...props} />
+}
+
+export type SysthemeContextMenuFooterProps = Omit<
+  ActionSheetChromeFooterProps,
+  "edge"
 >
-export type SysthemeContextMenuRadioGroupProps = ComponentProps<
-  typeof SysthemeContextMenuRadioGroup
+
+export function SysthemeContextMenuFooter(
+  props: SysthemeContextMenuFooterProps,
+) {
+  const isNative = useIsNativeContextMenu()
+  const menuContext = useOptionalActionSheetMenuStable()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
+  if (isNative) {
+    return null
+  }
+  if (menuContext?.state.surface === "sheet" && sheetSurface !== null) {
+    const SheetFooterPart = sheetSurface.Footer
+    return <SheetFooterPart {...props} />
+  }
+  return <ActionSheetDrawerFooter {...props} />
+}
+
+export type SysthemeContextMenuCloseProps = Omit<
+  ActionSheetChromeCloseProps,
+  "edge"
 >
-export type SysthemeContextMenuRadioItemProps = ComponentProps<
-  typeof SysthemeContextMenuRadioItem
->
-export type SysthemeContextMenuSeparatorProps = ComponentProps<
-  typeof SysthemeContextMenuSeparator
->
-export type SysthemeContextMenuShortcutProps = ComponentProps<
-  typeof SysthemeContextMenuShortcut
->
-export type SysthemeContextMenuSubProps = ComponentProps<
-  typeof SysthemeContextMenuSub
->
-export type SysthemeContextMenuSubTriggerProps = ComponentProps<
-  typeof SysthemeContextMenuSubTrigger
->
-export type SysthemeContextMenuSubContentProps = ComponentProps<
-  typeof SysthemeContextMenuSubContent
->
-export type SysthemeContextMenuHeaderProps = ResponsiveMenuHeaderProps
-export type SysthemeContextMenuTitleProps = ResponsiveMenuTitleProps
-export type SysthemeContextMenuDescriptionProps = ResponsiveMenuDescriptionProps
-export type SysthemeContextMenuFooterProps = ResponsiveMenuFooterProps
-export type SysthemeContextMenuCloseProps = ResponsiveMenuCloseProps
+
+export function SysthemeContextMenuClose(props: SysthemeContextMenuCloseProps) {
+  const isNative = useIsNativeContextMenu()
+  const menuContext = useOptionalActionSheetMenuStable()
+  const sheetSurface = useOptionalActionSheetSheetSurface()
+  if (isNative) {
+    return null
+  }
+  if (menuContext?.state.surface === "sheet" && sheetSurface !== null) {
+    const SheetClosePart = sheetSurface.Close
+    return <SheetClosePart {...props} />
+  }
+  return <ActionSheetDrawerClose {...props} />
+}

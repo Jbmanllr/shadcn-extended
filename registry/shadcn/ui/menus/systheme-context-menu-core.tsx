@@ -15,43 +15,44 @@ import {
 import type { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import { ContextMenu } from "@/components/ui/context-menu"
+
 import {
-  ResponsiveAdaptedMenuRoot,
-  useMenuAdaptedOpenChangeHandlers,
+  ActionSheetMenuProvider,
+  createActionSheetChangeEventDetails,
   type ActionSheetPopupState,
-} from "@/components/ui/responsive-action-sheet"
-import {
-  useDrilldownController,
-  type DrilldownController,
-} from "@/components/ui/responsive-drilldown"
-import {
-  createOverlayChangeEventDetails,
-  resolveDrawerSnapPoints,
-  resolveSurfaceModal,
-  useIsomorphicLayoutEffect,
-  useResponsiveOverlayController,
-  type DrawerSnapPointsConfig,
-  type ResponsiveDrawerOptions,
-  type ResponsiveOverlayContextValue,
-  type ResponsiveOverlayFinalFocus,
-  type ResponsiveOverlayPrimitiveActions,
-  type ResponsiveSheetOptions,
-} from "@/components/ui/responsive-overlay"
+  type ActionSheetSheetSurfaceAdapter,
+} from "@/components/ui/action-sheet-core"
+import { actionSheetDrawerSurface } from "@/components/ui/action-sheet-drawer-surface"
+import { ContextMenu } from "@/components/ui/context-menu"
+import { useSheetSurfaceGuard } from "@/hooks/use-adaptive-overlay"
 import { useInputCapability } from "@/hooks/use-input-capability"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
+import type {
+  HybridSheetSurfaceOptInProps,
+  OverlayDrawerOptions,
+  OverlaySheetOptions,
+  OverlaySurfaceChangeEventDetails,
+  OverlaySurfaceFinalFocus,
+  OverlaySurfacePrimitiveActions,
+} from "@/lib/overlay-surface-contract"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
+  ResponsiveDefaultResponsiveContext,
+  useResponsiveBreakpointConfig,
+  useResponsiveConfig,
+} from "@/lib/responsive-config-context"
+import {
+  compileResponsiveTable,
   resolveAdaptedSurfaceVariant,
-  warnDevOnce,
   type Breakpoint,
   type InputCapability,
   type OverlayModalMode,
   type ResolvedSurfaceVariant,
   type ResponsiveConfig,
   type ResponsiveModalProp,
-  type ResponsiveOverlayInput,
   type ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
+import { warnDevOnce } from "@/lib/runtime-primitives"
 
 export type SysthemeContextMenuSurface = "context-menu" | "drawer" | "sheet"
 
@@ -65,12 +66,13 @@ export type SysthemeContextMenuChangeEventDetails =
   | ContextMenuPrimitive.Root.ChangeEventDetails
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
+  | OverlaySurfaceChangeEventDetails
 
-export type SysthemeContextMenuActions = ResponsiveOverlayPrimitiveActions
+export type SysthemeContextMenuActions = OverlaySurfacePrimitiveActions
 
-export type SysthemeContextMenuDrawerProps = ResponsiveDrawerOptions
+export type SysthemeContextMenuDrawerProps = OverlayDrawerOptions
 
-export type SysthemeContextMenuSheetProps = ResponsiveSheetOptions
+export type SysthemeContextMenuSheetProps = OverlaySheetOptions
 
 export type SysthemeContextMenuTransitionStatus =
   ContextMenuPrimitive.Popup.State["transitionStatus"]
@@ -96,6 +98,24 @@ export type ContextMenuHighlightEventDetails = Parameters<
 >[1]
 
 const warnedAdaptedOrientation = /*#__PURE__*/ new Set<string>()
+
+function isOverlayModalMode(value: unknown): value is OverlayModalMode {
+  return typeof value === "boolean" || value === "trap-focus"
+}
+
+function resolveModalForSurface<S extends string>(
+  modal: ResponsiveModalProp<S> | undefined,
+  surface: S,
+  defaultModal: OverlayModalMode,
+): OverlayModalMode {
+  if (modal === undefined) {
+    return defaultModal
+  }
+  if (isOverlayModalMode(modal)) {
+    return modal
+  }
+  return modal[surface] ?? defaultModal
+}
 
 /**
  * Stage 2 Breakpoint × Input Capability arbitration for `SysthemeContextMenu`
@@ -145,21 +165,19 @@ export interface SysthemeContextMenuConfig {
 }
 
 export interface SysthemeContextMenuInternalState {
+  readonly resolved: ResolvedSurfaceVariant<SysthemeContextMenuSurface>
   readonly surface: SysthemeContextMenuSurface
   readonly openSource: SysthemeContextMenuOpenSource
   readonly fallbackOpen: boolean
   readonly fallbackResolved: ResolvedSurfaceVariant<"drawer" | "sheet">
   readonly fallbackModal: OverlayModalMode
-  readonly fallbackOverlayContextValue: ResponsiveOverlayContextValue<SysthemeContextMenuSurface>
-  readonly fallbackSnapPointsProps: DrawerSnapPointsConfig
 }
 
 export const SysthemeContextMenuOpenSourceContext =
   /*#__PURE__*/ createContext<SysthemeContextMenuOpenSource>("context-menu")
 
 export interface SysthemeContextMenuInternalActions {
-  readonly drilldownController: DrilldownController
-  readonly fallbackActionsRef: RefObject<ResponsiveOverlayPrimitiveActions | null>
+  readonly fallbackActionsRef: RefObject<OverlaySurfacePrimitiveActions | null>
   readonly closeAll: () => boolean | void
   readonly openFromAdaptedContextMenu: (
     nativeEvent: Event,
@@ -169,16 +187,13 @@ export interface SysthemeContextMenuInternalActions {
     nativeEvent: Event,
     triggerElement: HTMLElement,
   ) => void
+  readonly setTriggerElement: (element: HTMLElement | null) => () => void
   readonly setMobileTriggerElement: (
     element: HTMLElement | null,
   ) => (() => void) | undefined
-  readonly handleFallbackDrawerOpenChange: (
+  readonly handleAdaptedOpenChange: (
     nextOpen: boolean,
-    eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
-  ) => void
-  readonly handleFallbackSheetOpenChange: (
-    nextOpen: boolean,
-    eventDetails: DialogPrimitive.Root.ChangeEventDetails,
+    eventDetails: OverlaySurfaceChangeEventDetails,
   ) => void
   readonly handleFallbackOpenChangeComplete: (nextOpen: boolean) => void
   readonly notifyAdaptedItemHighlighted: (
@@ -226,13 +241,7 @@ export function useSysthemeContextMenuInternalActions(): SysthemeContextMenuInte
   return context
 }
 
-export interface SysthemeContextMenuProps<
-  TBreakpoint extends string = Breakpoint,
-> {
-  readonly responsive?:
-    ResponsiveOverlayInput<"context-menu", TBreakpoint> | undefined
-  readonly coarseSurface?:
-    ResponsiveSurfaceSpec<SysthemeContextMenuSurface> | undefined
+interface SysthemeContextMenuBaseProps {
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -245,41 +254,33 @@ export interface SysthemeContextMenuProps<
   readonly actionsRef?: RefObject<SysthemeContextMenuActions | null> | undefined
   readonly modal?: ResponsiveModalProp<"drawer" | "sheet"> | undefined
   readonly loopFocus?: boolean | undefined
-  /**
-   * Controls pointer-hover item highlighting on both the native `"context-menu"`
-   * Surface and adapted/fallback Action Sheet Surfaces (default `true`). When
-   * `false`, adapted/fallback Action Sheet content marks
-   * `data-highlight-on-hover="false"` and suppresses `"pointer"`
-   * `onItemHighlighted` callbacks while preserving keyboard focus highlights.
-   */
   readonly highlightItemOnHover?: boolean | undefined
-  /**
-   * Controls arrow-key roving orientation on the native `"context-menu"` Surface
-   * (default `"vertical"`). Adapted/fallback Action Sheet Surfaces (`"drawer"` /
-   * `"sheet"`) always render vertical full-width rows per ADR-0006 and emit a
-   * dev-only contract warning when `"horizontal"` is passed on an adapted or
-   * active fallback Surface.
-   */
   readonly orientation?: ContextMenuPrimitive.Root.Props["orientation"]
   readonly disabled?: boolean | undefined
-  /**
-   * Called when an item is highlighted or cleared across both the native
-   * `"context-menu"` Surface and adapted/fallback Action Sheet Surfaces
-   * (`reason: "pointer" | "keyboard" | "none"`).
-   */
   readonly onItemHighlighted?:
     ContextMenuPrimitive.Root.Props["onItemHighlighted"] | undefined
   readonly drawerProps?: SysthemeContextMenuDrawerProps | undefined
-  readonly sheetProps?: SysthemeContextMenuSheetProps | undefined
   readonly children?: ReactNode | undefined
 }
 
+export type SysthemeContextMenuProps<TBreakpoint extends string = Breakpoint> =
+  SysthemeContextMenuBaseProps &
+    HybridSheetSurfaceOptInProps<
+      "context-menu",
+      "context-menu",
+      ActionSheetSheetSurfaceAdapter,
+      SysthemeContextMenuSheetProps,
+      TBreakpoint
+    >
+
 /**
- * 2-stage Breakpoint × Input Capability responsive context menu (ADR-0003 &
- * ADR-0006):
+ * 2-stage Breakpoint × Input Capability responsive context menu (ADR-0003,
+ * ADR-0006 & ADR-0018):
  * - Stage 1 resolves `responsive` (`"context-menu" | "drawer" | "sheet"`).
  * - Stage 2 applies `coarseSurface` (default `"drawer"`) only when Stage 1
  *   resolves `"context-menu"` and `useInputCapability() === "coarse"`.
+ * - Defaults to `Native + actionSheetDrawerSurface` (`0 B` Sheet, `0 B`
+ *   drill-down); opt into `"sheet"` via `sheetSurface={actionSheetSheetSurface}`.
  * - Zero long-press by default; right-click works across all 3 Surfaces.
  * - Explicit `SysthemeContextMenuMobileTrigger` opens a non-remounting
  *   Action Sheet portal when activated on `"context-menu"`.
@@ -287,8 +288,9 @@ export interface SysthemeContextMenuProps<
 export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
   responsive,
   coarseSurface,
+  sheetSurface,
   open: openProp,
-  defaultOpen,
+  defaultOpen = false,
   onOpenChange: onOpenChangeProp,
   onOpenChangeComplete,
   actionsRef: actionsRefProp,
@@ -303,18 +305,77 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
   children,
 }: SysthemeContextMenuProps<TBreakpoint>) {
   const config = useResponsiveConfig()
+  const breakpointConfig = useResponsiveBreakpointConfig()
   const inputCapability = useInputCapability()
-  const drilldownController = useDrilldownController()
+  const defaultResponsive =
+    responsive === undefined
+      ? use(ResponsiveDefaultResponsiveContext)
+      : undefined
+  const allowSheet = sheetSurface !== undefined
+
+  const compiled = compileResponsiveTable<
+    SysthemeContextMenuSurface,
+    Readonly<Record<string, string>>
+  >(responsive, "context-menu", {
+    breakpoints: breakpointConfig.breakpoints,
+    defaultEdge: config.defaultEdge,
+    defaultResponsive,
+    ssrBreakpoint: breakpointConfig.ssrBreakpoint,
+  })
+  const stage1 = useCompiledResponsiveSurface(compiled, { breakpointConfig })
+  const stage2Raw = resolveContextMenuSurface(
+    stage1,
+    inputCapability,
+    coarseSurface,
+    config.defaultEdge,
+  )
+  const resolved = useSheetSurfaceGuard<"context-menu">(stage2Raw, {
+    allowSheet,
+    defaultDrawerEdge: config.defaultEdge.drawer,
+    componentName: "SysthemeContextMenu",
+  })
+
+  const rawFallbackResolved = resolveContextMenuFallbackSurface(
+    coarseSurface,
+    config.defaultEdge,
+  )
+  const fallbackResolved = useSheetSurfaceGuard<"drawer">(
+    rawFallbackResolved as ResolvedSurfaceVariant<"drawer" | "sheet">,
+    {
+      allowSheet,
+      defaultDrawerEdge: config.defaultEdge.drawer,
+      componentName: "SysthemeContextMenu",
+    },
+  ) as ResolvedSurfaceVariant<"drawer" | "sheet">
+
+  const surface = resolved.surface
+  const edge = "edge" in resolved ? resolved.edge : undefined
+  const swipeDirection =
+    "swipeDirection" in resolved ? resolved.swipeDirection : undefined
+
+  const isControlled = openProp !== undefined
+  const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(() =>
+    disabled ? false : defaultOpen,
+  )
+  const [prevDisabled, setPrevDisabled] = useState(disabled)
+  if (prevDisabled !== disabled) {
+    setPrevDisabled(disabled)
+    if (disabled && !isControlled && uncontrolledOpen) {
+      setUncontrolledOpen(false)
+    }
+  }
+  const effectiveOpen = disabled
+    ? false
+    : isControlled
+      ? openProp
+      : uncontrolledOpen
 
   const nativeActionsRef = useRef<ContextMenuPrimitive.Root.Actions | null>(
     null,
   )
-  const adaptedActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
-    null,
-  )
-  const fallbackActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
-    null,
-  )
+  const adaptedActionsRef = useRef<OverlaySurfacePrimitiveActions | null>(null)
+  const fallbackActionsRef = useRef<OverlaySurfacePrimitiveActions | null>(null)
+  const triggerElementRef = useRef<HTMLElement | null>(null)
   const mobileTriggerRef = useRef<HTMLElement | null>(null)
   const focusRestoreTargetRef = useRef<HTMLElement | null>(null)
 
@@ -322,6 +383,14 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
     surface: SysthemeContextMenuSurface
     openSource: SysthemeContextMenuOpenSource
     effectiveOpen: boolean
+    disabled: boolean
+    isControlled: boolean
+    onOpenChange:
+      | ((
+          open: boolean,
+          eventDetails: SysthemeContextMenuChangeEventDetails,
+        ) => void)
+      | undefined
     onOpenChangeComplete: ((open: boolean) => void) | undefined
     onItemHighlighted:
       ContextMenuPrimitive.Root.Props["onItemHighlighted"] | undefined
@@ -329,111 +398,23 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
     surface: "context-menu",
     openSource: "context-menu",
     effectiveOpen: false,
+    disabled,
+    isControlled,
+    onOpenChange: onOpenChangeProp,
     onOpenChangeComplete,
     onItemHighlighted,
   })
 
-  const getActivePrimitiveActions =
-    useCallback((): ResponsiveOverlayPrimitiveActions | null => {
-      if (latestRef.current.surface === "context-menu") {
-        return latestRef.current.openSource === "context-menu"
-          ? nativeActionsRef.current
-          : fallbackActionsRef.current
-      }
-      return adaptedActionsRef.current
-    }, [])
-
-  const closeActivePrimitive = useCallback((): boolean => {
-    const primitiveActions = getActivePrimitiveActions()
-    if (primitiveActions === null) {
-      return false
-    }
-    primitiveActions.close()
-    return true
-  }, [getActivePrimitiveActions])
-
-  const transformResolved = useCallback(
-    (stage1: ResolvedSurfaceVariant<SysthemeContextMenuSurface>) =>
-      resolveContextMenuSurface(
-        stage1,
-        inputCapability,
-        coarseSurface,
-        config.defaultEdge,
-      ),
-    [coarseSurface, config.defaultEdge, inputCapability],
-  )
-
-  const fallbackResolved = resolveContextMenuFallbackSurface(
-    coarseSurface,
-    config.defaultEdge,
-  )
-  const extraSnapSurfaces = useMemo(
-    () => [fallbackResolved] as const,
-    [fallbackResolved],
-  )
-
-  const controller = useResponsiveOverlayController<
-    SysthemeContextMenuSurface,
-    SysthemeContextMenuChangeEventDetails,
-    unknown,
-    TBreakpoint
-  >({
-    responsive,
-    nativeSurface: "context-menu",
-    transformResolved,
-    extraSnapSurfaces,
-    open: openProp,
-    defaultOpen,
-    onOpenChange: onOpenChangeProp,
-    disabled,
-    modal: modalProp,
-    defaultModal: true,
-    drawerSnapPoints: drawerProps,
-    componentName: "SysthemeContextMenu",
-    closePrimitive: closeActivePrimitive,
-  })
-
-  const {
-    resolved,
-    compiled,
-    open: controllerOpen,
-    modal: rawResolvedModal,
-    snapPointsProps: drawerSnapPointsProps,
-    onOpenChange: controllerOnOpenChange,
-    contextValue: controllerContextValue,
-  } = controller
-  const {
-    close: closeOverlay,
-    setOpen: controllerSetOpen,
-    onOpenChange: dispatchOverlayOpenChange,
-  } = controllerContextValue.actions
-
-  const surface = resolved.surface
-  const edge = "edge" in resolved ? resolved.edge : undefined
-  const swipeDirection =
-    "swipeDirection" in resolved ? resolved.swipeDirection : undefined
-
   // Base UI ContextMenu.Root is unconditionally modal (ADR-0003 / Base UI parity).
   const resolvedModal: OverlayModalMode =
-    surface === "context-menu" ? true : rawResolvedModal
-  const fallbackModal = resolveSurfaceModal<"drawer" | "sheet">(
+    surface === "context-menu"
+      ? true
+      : resolveModalForSurface<"drawer" | "sheet">(modalProp, surface, true)
+  const fallbackModal = resolveModalForSurface<"drawer" | "sheet">(
     modalProp,
     fallbackResolved.surface,
     true,
   )
-
-  const { snapPointsProps: fallbackSnapPointsProps } = useMemo(
-    () =>
-      resolveDrawerSnapPoints(
-        drawerProps,
-        fallbackResolved,
-        compiled,
-        extraSnapSurfaces,
-      ),
-    [compiled, drawerProps, extraSnapSurfaces, fallbackResolved],
-  )
-
-  const effectiveOpen = disabled ? false : controllerOpen
 
   const [sourceState, setSourceState] = useState<{
     readonly source: SysthemeContextMenuOpenSource
@@ -479,8 +460,6 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
         nextSource = "adapted-context-menu"
       }
     } else if (hasPendingSource) {
-      // Controlled parent ignored the open request; clear pending intent without
-      // spuriously mounting the fallback portal on idle "context-menu".
       nextSource =
         surface === "context-menu" ? "context-menu" : "adapted-context-menu"
     }
@@ -498,15 +477,64 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
     latestRef.current.surface = surface
     latestRef.current.openSource = activeOpenSource
     latestRef.current.effectiveOpen = effectiveOpen
+    latestRef.current.disabled = disabled
+    latestRef.current.isControlled = isControlled
+    latestRef.current.onOpenChange = onOpenChangeProp
     latestRef.current.onOpenChangeComplete = onOpenChangeComplete
     latestRef.current.onItemHighlighted = onItemHighlighted
   }, [
     activeOpenSource,
+    disabled,
     effectiveOpen,
+    isControlled,
     onItemHighlighted,
     onOpenChangeComplete,
+    onOpenChangeProp,
     surface,
   ])
+
+  const getActivePrimitiveActions =
+    useCallback((): OverlaySurfacePrimitiveActions | null => {
+      if (latestRef.current.surface === "context-menu") {
+        return latestRef.current.openSource === "context-menu"
+          ? nativeActionsRef.current
+          : fallbackActionsRef.current
+      }
+      return adaptedActionsRef.current
+    }, [])
+
+  const applyOpenChange = useCallback(
+    (
+      nextOpen: boolean,
+      eventDetails: SysthemeContextMenuChangeEventDetails,
+    ): boolean => {
+      if (latestRef.current.disabled && nextOpen) {
+        eventDetails.cancel()
+        return false
+      }
+      latestRef.current.onOpenChange?.(nextOpen, eventDetails)
+      if (eventDetails.isCanceled) {
+        return false
+      }
+      if (!latestRef.current.isControlled) {
+        setUncontrolledOpen(nextOpen)
+      }
+      return true
+    },
+    [],
+  )
+
+  const closeOverlay = useCallback((): boolean => {
+    const primitiveActions = getActivePrimitiveActions()
+    if (primitiveActions !== null) {
+      primitiveActions.close()
+      return true
+    }
+    return applyOpenChange(
+      false,
+      createActionSheetChangeEventDetails({ reason: "none" }),
+    )
+  }, [applyOpenChange, getActivePrimitiveActions])
 
   const unmountImperative = useCallback(() => {
     getActivePrimitiveActions()?.unmount()
@@ -525,10 +553,13 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
 
   const setOpenImperative = useCallback(
     (nextOpen: boolean): boolean => {
-      if (nextOpen && disabled) {
+      if (nextOpen && latestRef.current.disabled) {
         return false
       }
-      const accepted = controllerSetOpen(nextOpen) !== false
+      const accepted = applyOpenChange(
+        nextOpen,
+        createActionSheetChangeEventDetails({ reason: "none" }),
+      )
       if (nextOpen && accepted) {
         focusRestoreTargetRef.current = null
         setSourceState((prev) => ({
@@ -538,8 +569,17 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
       }
       return accepted
     },
-    [controllerSetOpen, disabled],
+    [applyOpenChange],
   )
+
+  const setTriggerElement = useCallback((element: HTMLElement | null) => {
+    triggerElementRef.current = element
+    return () => {
+      if (triggerElementRef.current === element) {
+        triggerElementRef.current = null
+      }
+    }
+  }, [])
 
   const setMobileTriggerElement = useCallback(
     (element: HTMLElement | null): (() => void) | undefined => {
@@ -556,6 +596,24 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
     [],
   )
 
+  const getTriggerElement = useCallback((): HTMLElement | null => {
+    if (latestRef.current.openSource === "mobile-trigger") {
+      if (
+        focusRestoreTargetRef.current !== null &&
+        focusRestoreTargetRef.current.isConnected
+      ) {
+        return focusRestoreTargetRef.current
+      }
+      if (
+        mobileTriggerRef.current !== null &&
+        mobileTriggerRef.current.isConnected
+      ) {
+        return mobileTriggerRef.current
+      }
+    }
+    return triggerElementRef.current
+  }, [])
+
   const defaultFinalFocus = useCallback((): HTMLElement | boolean => {
     if (latestRef.current.openSource === "mobile-trigger") {
       const primary = focusRestoreTargetRef.current
@@ -571,9 +629,7 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
   }, [])
 
   const resolveFinalFocus = useCallback(
-    (
-      userFinalFocus?: ResponsiveOverlayFinalFocus,
-    ): ResponsiveOverlayFinalFocus => {
+    (userFinalFocus?: OverlaySurfaceFinalFocus): OverlaySurfaceFinalFocus => {
       if (userFinalFocus !== undefined) {
         return userFinalFocus
       }
@@ -584,16 +640,15 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
 
   const openFromAdaptedContextMenu = useCallback(
     (nativeEvent: Event, triggerElement: HTMLElement) => {
-      if (disabled) {
+      if (latestRef.current.disabled) {
         return
       }
-      const details = createOverlayChangeEventDetails({
+      const details = createActionSheetChangeEventDetails({
         reason: "trigger-press",
         event: nativeEvent,
         trigger: triggerElement,
       })
-      dispatchOverlayOpenChange(true, details)
-      if (!details.isCanceled) {
+      if (applyOpenChange(true, details)) {
         focusRestoreTargetRef.current = null
         setSourceState((prev) => ({
           ...prev,
@@ -601,21 +656,20 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
         }))
       }
     },
-    [disabled, dispatchOverlayOpenChange],
+    [applyOpenChange],
   )
 
   const openFromMobileTrigger = useCallback(
     (nativeEvent: Event, triggerElement: HTMLElement) => {
-      if (disabled) {
+      if (latestRef.current.disabled) {
         return
       }
-      const details = createOverlayChangeEventDetails({
+      const details = createActionSheetChangeEventDetails({
         reason: "trigger-press",
         event: nativeEvent,
         trigger: triggerElement,
       })
-      dispatchOverlayOpenChange(true, details)
-      if (!details.isCanceled) {
+      if (applyOpenChange(true, details)) {
         mobileTriggerRef.current = triggerElement
         focusRestoreTargetRef.current = triggerElement
         setSourceState((prev) => ({
@@ -624,7 +678,7 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
         }))
       }
     },
-    [disabled, dispatchOverlayOpenChange],
+    [applyOpenChange],
   )
 
   const handleNativeContextMenuOpenChange = useCallback(
@@ -632,12 +686,12 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
       nextOpen: boolean,
       eventDetails: ContextMenuPrimitive.Root.ChangeEventDetails,
     ) => {
-      if (disabled && nextOpen) {
+      if (latestRef.current.disabled && nextOpen) {
         eventDetails.cancel()
         return
       }
-      controllerOnOpenChange(nextOpen, eventDetails)
-      if (nextOpen && !eventDetails.isCanceled) {
+      const accepted = applyOpenChange(nextOpen, eventDetails)
+      if (nextOpen && accepted) {
         focusRestoreTargetRef.current = null
         setSourceState((prev) => ({
           ...prev,
@@ -645,7 +699,14 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
         }))
       }
     },
-    [controllerOnOpenChange, disabled],
+    [applyOpenChange],
+  )
+
+  const handleAdaptedOpenChange = useCallback(
+    (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
+      applyOpenChange(nextOpen, eventDetails)
+    },
+    [applyOpenChange],
   )
 
   const handleFallbackOpenChangeComplete = useCallback((nextOpen: boolean) => {
@@ -672,55 +733,6 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
     [],
   )
 
-  const { handleDrawerOpenChange, handleSheetOpenChange } =
-    useMenuAdaptedOpenChangeHandlers<
-      DrawerPrimitive.Root.ChangeEventDetails,
-      DialogPrimitive.Root.ChangeEventDetails
-    >({
-      disabled,
-      drilldownController,
-      onOpenChange: controllerOnOpenChange,
-      isOpenControlled: openProp !== undefined,
-      open: effectiveOpen,
-    })
-
-  const contextActions = useMemo(
-    () => ({
-      ...controllerContextValue.actions,
-      setOpen: setOpenImperative,
-    }),
-    [controllerContextValue.actions, setOpenImperative],
-  )
-
-  const contextMeta = useMemo(
-    () => ({
-      ...controllerContextValue.meta,
-      resolveFinalFocus,
-    }),
-    [controllerContextValue.meta, resolveFinalFocus],
-  )
-
-  const contextValue = useMemo<
-    ResponsiveOverlayContextValue<SysthemeContextMenuSurface>
-  >(
-    () => ({
-      state: {
-        ...controllerContextValue.state,
-        open: effectiveOpen,
-        modal: resolvedModal,
-      },
-      actions: contextActions,
-      meta: contextMeta,
-    }),
-    [
-      contextActions,
-      contextMeta,
-      controllerContextValue.state,
-      effectiveOpen,
-      resolvedModal,
-    ],
-  )
-
   const fallbackOpen =
     surface === "context-menu" &&
     activeOpenSource !== "context-menu" &&
@@ -745,45 +757,11 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
     }
   }, [adaptedHorizontalSurfaceKey])
 
-  const fallbackMeta = useMemo(
-    () => ({
-      ...controllerContextValue.meta,
-      triggerRef: mobileTriggerRef,
-      resolveFinalFocus,
-    }),
-    [controllerContextValue.meta, resolveFinalFocus],
-  )
-
-  const fallbackOverlayContextValue = useMemo<
-    ResponsiveOverlayContextValue<SysthemeContextMenuSurface>
-  >(
-    () => ({
-      state: {
-        ...controllerContextValue.state,
-        resolved: fallbackResolved,
-        surface: fallbackResolved.surface,
-        open: fallbackOpen,
-        modal: fallbackModal,
-      },
-      actions: contextActions,
-      meta: fallbackMeta,
-    }),
-    [
-      contextActions,
-      controllerContextValue.state,
-      fallbackMeta,
-      fallbackModal,
-      fallbackOpen,
-      fallbackResolved,
-    ],
-  )
-
-  const isOpenControlled = openProp !== undefined
   const resolvedHighlightItemOnHover = highlightItemOnHover ?? true
 
   const configValue = useMemo<SysthemeContextMenuConfig>(
     () => ({
-      isOpenControlled,
+      isOpenControlled: isControlled,
       loopFocus,
       highlightItemOnHover: resolvedHighlightItemOnHover,
       drawerProps,
@@ -791,7 +769,7 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
     }),
     [
       drawerProps,
-      isOpenControlled,
+      isControlled,
       loopFocus,
       resolvedHighlightItemOnHover,
       sheetProps,
@@ -800,48 +778,44 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
 
   const internalStateValue = useMemo<SysthemeContextMenuInternalState>(
     () => ({
+      resolved,
       surface,
       openSource: activeOpenSource,
       fallbackOpen,
       fallbackResolved,
       fallbackModal,
-      fallbackOverlayContextValue,
-      fallbackSnapPointsProps,
     }),
     [
       activeOpenSource,
       fallbackModal,
       fallbackOpen,
-      fallbackOverlayContextValue,
       fallbackResolved,
-      fallbackSnapPointsProps,
+      resolved,
       surface,
     ],
   )
 
   const internalActionsValue = useMemo<SysthemeContextMenuInternalActions>(
     () => ({
-      drilldownController,
       fallbackActionsRef,
       closeAll: closeOverlay,
       openFromAdaptedContextMenu,
       openFromMobileTrigger,
+      setTriggerElement,
       setMobileTriggerElement,
-      handleFallbackDrawerOpenChange: handleDrawerOpenChange,
-      handleFallbackSheetOpenChange: handleSheetOpenChange,
+      handleAdaptedOpenChange,
       handleFallbackOpenChangeComplete,
       notifyAdaptedItemHighlighted,
     }),
     [
       closeOverlay,
-      drilldownController,
-      handleDrawerOpenChange,
+      handleAdaptedOpenChange,
       handleFallbackOpenChangeComplete,
-      handleSheetOpenChange,
       notifyAdaptedItemHighlighted,
       openFromAdaptedContextMenu,
       openFromMobileTrigger,
       setMobileTriggerElement,
+      setTriggerElement,
     ],
   )
 
@@ -850,49 +824,81 @@ export function SysthemeContextMenu<TBreakpoint extends string = Breakpoint>({
     activeOpenSource === "context-menu" &&
     effectiveOpen
 
+  let surfaceTree: ReactNode
+  if (surface === "context-menu") {
+    surfaceTree = (
+      <ContextMenu
+        open={nativeContextMenuOpen}
+        onOpenChange={handleNativeContextMenuOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={nativeActionsRef}
+        loopFocus={loopFocus}
+        highlightItemOnHover={highlightItemOnHover}
+        orientation={orientation}
+        disabled={disabled}
+        onItemHighlighted={onItemHighlighted}
+      >
+        {children}
+      </ContextMenu>
+    )
+  } else if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetRoot = sheetSurface.Root
+    surfaceTree = (
+      <SheetRoot
+        open={effectiveOpen}
+        edge={edge}
+        modal={resolvedModal}
+        disabled={disabled}
+        isOpenControlled={isControlled}
+        sheetProps={sheetProps}
+        onOpenChange={handleAdaptedOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={adaptedActionsRef}
+      >
+        {children}
+      </SheetRoot>
+    )
+  } else {
+    const DrawerRoot = actionSheetDrawerSurface.Root
+    surfaceTree = (
+      <DrawerRoot
+        open={effectiveOpen}
+        edge={edge}
+        modal={resolvedModal}
+        swipeDirection={swipeDirection}
+        disabled={disabled}
+        isOpenControlled={isControlled}
+        drawerProps={drawerProps}
+        onOpenChange={handleAdaptedOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={adaptedActionsRef}
+      >
+        {children}
+      </DrawerRoot>
+    )
+  }
+
   return (
     <SysthemeContextMenuConfigContext value={configValue}>
       <SysthemeContextMenuInternalActionsContext value={internalActionsValue}>
         <SysthemeContextMenuOpenSourceContext value={activeOpenSource}>
           <SysthemeContextMenuInternalStateContext value={internalStateValue}>
-            <ResponsiveAdaptedMenuRoot
-              overlayContextValue={contextValue}
+            <ActionSheetMenuProvider
               surface={surface}
               edge={edge}
               open={effectiveOpen}
-              isOpenControlled={isOpenControlled}
               modal={resolvedModal}
-              swipeDirection={swipeDirection}
+              isOpenControlled={isControlled}
               loopFocus={loopFocus}
               disabled={disabled}
+              setOpen={setOpenImperative}
               closeAll={closeOverlay}
-              drilldownController={drilldownController}
-              drawerProps={drawerProps}
-              sheetProps={sheetProps}
-              onDrawerOpenChange={handleDrawerOpenChange}
-              onSheetOpenChange={handleSheetOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={adaptedActionsRef}
-              snapPointsProps={drawerSnapPointsProps}
+              resolveFinalFocus={resolveFinalFocus}
+              getTriggerElement={getTriggerElement}
+              sheetSurface={sheetSurface ?? null}
             >
-              {surface === "context-menu" ? (
-                <ContextMenu
-                  open={nativeContextMenuOpen}
-                  onOpenChange={handleNativeContextMenuOpenChange}
-                  onOpenChangeComplete={onOpenChangeComplete}
-                  actionsRef={nativeActionsRef}
-                  loopFocus={loopFocus}
-                  highlightItemOnHover={highlightItemOnHover}
-                  orientation={orientation}
-                  disabled={disabled}
-                  onItemHighlighted={onItemHighlighted}
-                >
-                  {children}
-                </ContextMenu>
-              ) : (
-                children
-              )}
-            </ResponsiveAdaptedMenuRoot>
+              {surfaceTree}
+            </ActionSheetMenuProvider>
           </SysthemeContextMenuInternalStateContext>
         </SysthemeContextMenuOpenSourceContext>
       </SysthemeContextMenuInternalActionsContext>

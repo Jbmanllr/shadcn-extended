@@ -9,6 +9,7 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemeDropdownMenu,
@@ -43,7 +44,10 @@ export function SysthemeDropdownMenuDemo() {
   const [density, setDensity] = useState("comfortable")
 
   return (
-    <SysthemeDropdownMenu responsive={THREE_WAY_RESPONSIVE}>
+    <SysthemeDropdownMenu
+      responsive={THREE_WAY_RESPONSIVE}
+      sheetSurface={actionSheetSheetSurface}
+    >
       <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
         Actions
       </SysthemeDropdownMenuTrigger>

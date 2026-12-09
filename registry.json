@@ -818,6 +818,160 @@
       }
     },
     {
+      "name": "action-sheet-core",
+      "type": "registry:ui",
+      "title": "Action Sheet Core Foundation",
+      "description": "Shared Action Sheet menu context, surface adapter contracts, slot portal coordination, and DOM/keyboard utilities with zero Drawer, Sheet, Drilldown, Separator, or icon imports.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/action-sheet-core.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Action Sheet core layer providing menu context, adapter interfaces, slot coordination, and DOM helpers with literal `0 B` `Drawer`, `Sheet`, `responsive-drilldown`, `Separator`, and icon dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "action-sheet-drawer-surface",
+      "type": "registry:ui",
+      "title": "Action Sheet Drawer Surface Foundation",
+      "description": "Default Drawer Action Sheet Surface module with native nested Base UI Drawer submenu stacking, separate named submenu/chrome exports for zero flat-menu retention, and zero Sheet or responsive-drilldown imports.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "drawer",
+        "Jbmanllr/systheme/action-sheet-core",
+        "Jbmanllr/systheme/action-sheet-items",
+        "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-drawer-surface.tsx",
+          "type": "registry:ui",
+          "target": "@ui/action-sheet-drawer-surface.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Default Drawer Action Sheet surface adapter (`actionSheetDrawerSurface`) plus separate named `ActionSheetDrawer*` chrome and nested Drawer submenu exports (`0 B` `sheet.tsx`, `0 B` `responsive-drilldown.tsx`).",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "action-sheet-items",
+      "type": "registry:ui",
+      "title": "Action Sheet Items Foundation",
+      "description": "Shared Action Sheet list, roving tabindex, accent-insensitive typeahead, groups, labels, selectable items, separators, and shortcuts with zero Drawer, Sheet, or Drilldown imports.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "separator",
+        "Jbmanllr/systheme/action-sheet-core",
+        "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/roving-core",
+        "Jbmanllr/systheme/runtime-primitives"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-items.tsx",
+          "type": "registry:ui",
+          "target": "@ui/action-sheet-items.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Action Sheet item primitives (`ActionSheetList`, `ActionSheetItem`, `ActionSheetCheckboxItem`, `ActionSheetRadioGroup`, `ActionSheetRadioItem`, `ActionSheetGroup`, `ActionSheetLabel`, `ActionSheetSeparator`, `ActionSheetShortcut`) tree-shakeable per export with zero `Drawer`, `Sheet`, or `responsive-drilldown` imports.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "action-sheet-sheet-surface",
+      "type": "registry:ui",
+      "title": "Action Sheet Sheet Surface Foundation",
+      "description": "Opt-in Sheet Action Sheet Surface module owning stock Sheet, single-portal responsive-drilldown submenu navigation, and Escape level-pop interception with zero Drawer cross-imports.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "sheet",
+        "Jbmanllr/systheme/action-sheet-core",
+        "Jbmanllr/systheme/action-sheet-items",
+        "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-drilldown",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/sheet-surface",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
+          "type": "registry:ui",
+          "target": "@ui/action-sheet-sheet-surface.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Opt-in Sheet Action Sheet surface adapter (`actionSheetSheetSurface`) passed via `sheetSurface={actionSheetSheetSurface}` to unlock `\"sheet\"` / `\"sheet-*\"` and single-portal drill-down navigation on adaptive menus.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "alert-drawer-surface",
       "type": "registry:ui",
       "title": "Alert Drawer Surface Foundation",
@@ -2310,20 +2464,24 @@
       "name": "systheme-context-menu",
       "type": "registry:ui",
       "title": "Systheme Context Menu",
-      "description": "Responsive adaptive context menu across ContextMenu, Drawer, and Sheet Action Sheet using 2-stage Breakpoint x Input Capability arbitration with zero long-press default, universal right-click, CSS-first MobileTrigger with non-remounting Action Sheet portal, and full 15-part plus Action Sheet helper parity.",
+      "description": "Responsive adaptive context menu across ContextMenu and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface}, 2-stage Breakpoint x Input Capability arbitration, zero long-press default, universal right-click, CSS-first MobileTrigger with non-remounting Action Sheet portal, and full 15-part plus Action Sheet helper parity.",
       "dependencies": [
         "@base-ui/react",
         "cn",
         "lucide-react"
       ],
       "registryDependencies": [
-        "context-menu",
         "button",
-        "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/responsive-drilldown",
-        "Jbmanllr/systheme/use-input-capability",
-        "Jbmanllr/systheme/responsive-action-sheet",
+        "context-menu",
+        "Jbmanllr/systheme/action-sheet-core",
+        "Jbmanllr/systheme/action-sheet-drawer-surface",
+        "Jbmanllr/systheme/action-sheet-items",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-input-capability",
         "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
@@ -2344,7 +2502,7 @@
         "menu",
         "context-menu"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, `Sheet`, and `Button` primitives while reusing `responsive-action-sheet` with zero `dropdown-menu`, `selection-commit`, or `motion/react` dependencies. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()`, `WebkitTouchCallout: \"default\"`, `select-auto`, and touch `contextmenu` guard), preserves right-click across all three Surfaces, provides a CSS-first `SysthemeContextMenuMobileTrigger` (`>= 44x44px` touch hit area) that opens a non-remounting Action Sheet portal on `context-menu`, keeps `context-menu` unconditionally modal per Base UI while `modal` governs adapted `drawer` and `sheet` Surfaces (default `true`), and hides `SysthemeContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, and `Button` primitives with split Action Sheet modules (`0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default). Opt into `\"sheet\"` / `\"sheet-*\"` across `responsive` and `coarseSurface` via `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface`. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()`, `WebkitTouchCallout: \"default\"`, `select-auto`, and touch `contextmenu` guard), preserves right-click across all three Surfaces, provides a CSS-first `SysthemeContextMenuMobileTrigger` (`>= 44x44px` touch hit area) that opens a non-remounting Action Sheet portal on `context-menu`, keeps `context-menu` unconditionally modal per Base UI while `modal` governs adapted `drawer` and `sheet` Surfaces (default `true`), and hides `SysthemeContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2497,17 +2655,21 @@
       "name": "systheme-dropdown-menu",
       "type": "registry:ui",
       "title": "Systheme Dropdown Menu",
-      "description": "Responsive adaptive dropdown menu across DropdownMenu, Drawer, and Sheet Action Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support.",
+      "description": "Responsive adaptive dropdown menu across DropdownMenu and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface} for single-portal Sheet drill-down, full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, CSS-gated shortcuts, and detached handle support.",
       "dependencies": [
-        "@base-ui/react"
+        "@base-ui/react",
+        "cn"
       ],
       "registryDependencies": [
         "dropdown-menu",
-        "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/responsive-drilldown",
-        "Jbmanllr/systheme/responsive-action-sheet",
+        "Jbmanllr/systheme/action-sheet-core",
+        "Jbmanllr/systheme/action-sheet-drawer-surface",
+        "Jbmanllr/systheme/action-sheet-items",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/adaptive-handle"
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/use-adaptive-overlay"
       ],
       "files": [
         {
@@ -2522,7 +2684,7 @@
         "menu",
         "dropdown-menu"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `DropdownMenu`, `Drawer`, and `Sheet` primitives with shared `responsive-action-sheet` rows and nested submenu navigation. Defaults `modal` to `true` (narrowing `\"trap-focus\"` to `true` on `dropdown`), applies default `aria-label=\"Menu\"` on adapted Drawer/Sheet Content (superseded whenever `SysthemeDropdownMenuTitle` mounts), hides `SysthemeDropdownMenuShortcut` via CSS `@media (any-hover: none)` on `dropdown` and `sheet`, and omits it on `drawer`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `DropdownMenu` and `Drawer` primitives with split Action Sheet modules (`0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default). Opt into `\"sheet\"` / `\"sheet-*\"` and single-portal Sheet drill-down by passing `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface`. Defaults `modal` to `true` (narrowing `\"trap-focus\"` to `true` on `dropdown`), applies default `aria-label=\"Menu\"` on adapted Action Sheet Content (superseded whenever `SysthemeDropdownMenuTitle` mounts), hides `SysthemeDropdownMenuShortcut` via CSS `@media (any-hover: none)` on `dropdown` and `sheet`, and omits it on `drawer`.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -3634,6 +3796,7 @@
         "badge",
         "button",
         "card",
+        "Jbmanllr/systheme/action-sheet-sheet-surface",
         "Jbmanllr/systheme/systheme-context-menu"
       ],
       "files": [
@@ -3794,6 +3957,7 @@
       ],
       "registryDependencies": [
         "button",
+        "Jbmanllr/systheme/action-sheet-sheet-surface",
         "Jbmanllr/systheme/systheme-dropdown-menu"
       ],
       "files": [
