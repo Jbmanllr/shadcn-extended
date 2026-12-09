@@ -62,6 +62,8 @@ export interface MeasurableContainer {
   readonly clientTop: number
   readonly scrollLeft: number
   readonly scrollTop: number
+  readonly offsetWidth?: number | undefined
+  readonly offsetHeight?: number | undefined
 }
 
 export interface MeasurableItem {
@@ -100,11 +102,16 @@ export const DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR =
 
 const POPUP_OPEN_SELECTOR = '[data-popup-open]:not([data-popup-open="false"])'
 
-const MUTATION_ATTRIBUTE_FILTER = [
+const BASE_MUTATION_ATTRIBUTE_FILTER = [
   "data-popup-open",
   "data-active",
   "aria-current",
-]
+  "disabled",
+  "data-disabled",
+  "aria-disabled",
+  "href",
+  "data-slot",
+] as const
 
 const CSS_VAR_X = "--nav-indicator-x"
 const CSS_VAR_Y = "--nav-indicator-y"
@@ -114,10 +121,137 @@ const CSS_VAR_PROPS = [CSS_VAR_X, CSS_VAR_Y, CSS_VAR_W, CSS_VAR_H] as const
 const ATTR_VISIBLE = "data-indicator-visible"
 const ATTR_INSTANT = "data-indicator-instant"
 
+function collectSelectorObservedAttributes(
+  selector: string,
+  attributes: Set<string>,
+): void {
+  let i = 0
+  const len = selector.length
+  while (i < len) {
+    const ch = selector[i]
+    if (ch === "\\") {
+      i += 2
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      const quote = ch
+      i += 1
+      while (i < len) {
+        const q = selector[i]
+        if (q === "\\") {
+          i += 2
+          continue
+        }
+        i += 1
+        if (q === quote) {
+          break
+        }
+      }
+      continue
+    }
+    if (ch === "[") {
+      i += 1
+      while (i < len && /\s/.test(selector[i] ?? "")) {
+        i += 1
+      }
+      const nameStart = i
+      while (i < len) {
+        const c = selector[i] ?? ""
+        if (c === "\\") {
+          i += 2
+          continue
+        }
+        if (
+          c === "]" ||
+          c === "=" ||
+          c === "~" ||
+          c === "^" ||
+          c === "$" ||
+          c === "*" ||
+          /\s/.test(c)
+        ) {
+          break
+        }
+        if (c === "|") {
+          if (selector[i + 1] === "=") {
+            break
+          }
+          i += 1
+          continue
+        }
+        i += 1
+      }
+      const rawName = selector.slice(nameStart, i).trim()
+      const pipeIdx = rawName.lastIndexOf("|")
+      const attrName = (
+        pipeIdx !== -1 ? rawName.slice(pipeIdx + 1) : rawName
+      ).toLowerCase()
+      if (
+        attrName.length > 0 &&
+        attrName !== ATTR_VISIBLE &&
+        attrName !== ATTR_INSTANT
+      ) {
+        attributes.add(attrName)
+      }
+      while (i < len) {
+        const c = selector[i]
+        if (c === "\\") {
+          i += 2
+          continue
+        }
+        if (c === '"' || c === "'") {
+          const quote = c
+          i += 1
+          while (i < len) {
+            const q = selector[i]
+            if (q === "\\") {
+              i += 2
+              continue
+            }
+            i += 1
+            if (q === quote) {
+              break
+            }
+          }
+          continue
+        }
+        i += 1
+        if (c === "]") {
+          break
+        }
+      }
+      continue
+    }
+    if (ch === ".") {
+      attributes.add("class")
+      i += 1
+      continue
+    }
+    if (ch === "#") {
+      attributes.add("id")
+      i += 1
+      continue
+    }
+    i += 1
+  }
+}
+
+function deriveMutationAttributeFilter(
+  itemSelector: string,
+  activeSelector: string,
+): string[] {
+  const attributes = new Set<string>(BASE_MUTATION_ATTRIBUTE_FILTER)
+  collectSelectorObservedAttributes(itemSelector, attributes)
+  collectSelectorObservedAttributes(activeSelector, attributes)
+  return [...attributes]
+}
+
 /**
  * Measures an item's subpixel bounding box relative to `container`'s
  * padding-box (`clientLeft`/`clientTop` subtracted, `scrollLeft`/`scrollTop`
- * added). Returns `null` when the item has zero width or height.
+ * added), normalized into `container`'s local CSS-pixel coordinate system
+ * when an ancestor CSS transform scales the container. Returns `null` when
+ * the item has zero width or height.
  */
 export function measureNavIndicatorRect(
   item: MeasurableItem,
@@ -128,19 +262,37 @@ export function measureNavIndicatorRect(
     return null
   }
   const containerRect = container.getBoundingClientRect()
+  const rawHorizontalFactor =
+    container.offsetWidth !== undefined && container.offsetWidth > 0
+      ? containerRect.width / container.offsetWidth
+      : 1
+  const rawVerticalFactor =
+    container.offsetHeight !== undefined && container.offsetHeight > 0
+      ? containerRect.height / container.offsetHeight
+      : 1
+  const horizontalFactor =
+    Number.isFinite(rawHorizontalFactor) && rawHorizontalFactor > 0
+      ? rawHorizontalFactor
+      : 1
+  const verticalFactor =
+    Number.isFinite(rawVerticalFactor) && rawVerticalFactor > 0
+      ? rawVerticalFactor
+      : 1
+
   const rawX =
-    itemRect.left -
-    containerRect.left -
+    (itemRect.left - containerRect.left) / horizontalFactor -
     container.clientLeft +
     container.scrollLeft
   const rawY =
-    itemRect.top - containerRect.top - container.clientTop + container.scrollTop
+    (itemRect.top - containerRect.top) / verticalFactor -
+    container.clientTop +
+    container.scrollTop
 
   return Object.freeze({
     x: rawX === 0 ? 0 : rawX,
     y: rawY === 0 ? 0 : rawY,
-    width: itemRect.width,
-    height: itemRect.height,
+    width: itemRect.width / horizontalFactor,
+    height: itemRect.height / verticalFactor,
   })
 }
 
@@ -463,12 +615,17 @@ export function createNavIndicatorController(
       return
     }
 
-    if (pointerItem !== null && !listElement.contains(pointerItem)) {
+    if (
+      pointerItem !== null &&
+      (!listElement.contains(pointerItem) || !pointerItem.matches(itemSelector))
+    ) {
       pointerItem = null
     }
     if (
       focusItem !== null &&
-      (!listElement.contains(focusItem) || !isFocusVisibleElement(focusItem))
+      (!listElement.contains(focusItem) ||
+        !focusItem.matches(itemSelector) ||
+        !isFocusVisibleElement(focusItem))
     ) {
       focusItem = null
     }
@@ -611,10 +768,29 @@ export function createNavIndicatorController(
     }
   }
 
+  const mutationAttributeFilter = deriveMutationAttributeFilter(
+    itemSelector,
+    activeSelector,
+  )
+
   const mutationObserver =
     typeof MutationObserver === "function"
-      ? new MutationObserver(() => {
+      ? new MutationObserver((records) => {
           if (destroyed) {
+            return
+          }
+          if (
+            Array.isArray(records) &&
+            records.length > 0 &&
+            records.every(
+              (record) =>
+                record.type === "attributes" &&
+                record.target === measureElement &&
+                (record.attributeName === ATTR_VISIBLE ||
+                  record.attributeName === ATTR_INSTANT ||
+                  record.attributeName === "style"),
+            )
+          ) {
             return
           }
           evaluate(false)
@@ -626,7 +802,7 @@ export function createNavIndicatorController(
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: MUTATION_ATTRIBUTE_FILTER,
+      attributeFilter: mutationAttributeFilter,
     })
   }
 
@@ -648,7 +824,8 @@ export function createNavIndicatorController(
     if (
       targetItem !== null &&
       targetItem.isConnected &&
-      listElement.contains(targetItem)
+      listElement.contains(targetItem) &&
+      targetItem.matches(itemSelector)
     ) {
       const rect = measureNavIndicatorRect(targetItem, measureElement)
       if (rect === null) {

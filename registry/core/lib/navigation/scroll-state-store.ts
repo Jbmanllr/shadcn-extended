@@ -16,6 +16,7 @@ import {
   normalizeRetractOption,
   normalizeThresholdConfig,
   readClampedPosition,
+  resolveLandmarkObserverRoot,
   resolveScrollContainer,
   subscribeContainerDiscrete,
   subscribeContainerProgress,
@@ -123,7 +124,7 @@ interface ScrollStateController<
 
 interface ActiveLandmarkBinding {
   readonly element: Element
-  readonly root: Element | null
+  readonly root: Element | Document | null
   readonly rootMargin: string
   readonly thresholdKey: string
   readonly unsubscribe: () => void
@@ -728,9 +729,7 @@ class ScrollStateControllerImpl<
     if (resolvedContainer === null) {
       return this.landmarkBindings.size === 0
     }
-    const ioRoot: Element | null = isWindowScrollContainer(resolvedContainer)
-      ? null
-      : resolvedContainer
+    const ioRoot = resolveLandmarkObserverRoot(resolvedContainer)
     for (const key of this.landmarkKeys) {
       const normalized = normalizeLandmarkInput(rawLandmarks[key])
       const existing = this.landmarkBindings.get(key)
@@ -757,9 +756,7 @@ class ScrollStateControllerImpl<
     resolvedContainer: ResolvedScrollContainer,
     rawLandmarks: Readonly<Record<TLandmarks, ScrollLandmarkInput>> | undefined,
   ): void {
-    const ioRoot: Element | null = isWindowScrollContainer(resolvedContainer)
-      ? null
-      : resolvedContainer
+    const ioRoot = resolveLandmarkObserverRoot(resolvedContainer)
     const activeKeySet = new Set<string>(this.landmarkKeys)
 
     for (const [key, binding] of [...this.landmarkBindings.entries()]) {
@@ -791,6 +788,12 @@ class ScrollStateControllerImpl<
       if (existing !== undefined) {
         existing.unsubscribe()
         this.landmarkBindings.delete(key)
+        if (
+          existing.element !== normalized.element ||
+          existing.root !== ioRoot
+        ) {
+          this.landmarkState[key] = "upcoming"
+        }
       }
 
       if (normalized.element === null) {
@@ -799,6 +802,9 @@ class ScrollStateControllerImpl<
       }
 
       const landmarkKey = key
+      const observerWindow = isWindowScrollContainer(resolvedContainer)
+        ? resolvedContainer
+        : (resolvedContainer.ownerDocument?.defaultView ?? null)
       const unsubscribe = subscribePooledLandmark(
         ioRoot,
         normalized.rootMargin,
@@ -818,6 +824,7 @@ class ScrollStateControllerImpl<
           },
           notify: this.notifyReact,
         },
+        observerWindow,
       )
 
       this.landmarkBindings.set(key, {

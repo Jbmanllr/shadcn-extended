@@ -43,7 +43,9 @@ interface InternalHidingState extends BarHidingLifecycleState {
 }
 
 const FALLBACK_PADDING_MS = 80
-const MAX_FALLBACK_TIMEOUT_MS = 1200
+// Maximum signed 32-bit timer delay in JS runtimes (avoids setTimeout overflow
+// without truncating finite CSS transitions longer than 1.2s).
+const MAX_FALLBACK_TIMEOUT_MS = 2_147_483_647
 
 function noop(): void {}
 
@@ -130,7 +132,10 @@ function getActiveFiniteTransformAnimations(el: HTMLElement): Animation[] {
     return []
   }
   return el.getAnimations().filter((anim) => {
-    if (!anim.pending && anim.playState !== "running") {
+    if (
+      (!anim.pending && anim.playState !== "running") ||
+      anim.playbackRate === 0
+    ) {
       return false
     }
     const timing = anim.effect?.getTiming()
@@ -190,11 +195,19 @@ function watchTransformTransition(
     }
   }
 
+  let fallbackTimer: ReturnType<typeof setTimeout> | null = null
+  const clearFallbackTimer = () => {
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer)
+      fallbackTimer = null
+    }
+  }
+
   const fallbackMs = Math.min(
     Math.ceil(transformMs) + FALLBACK_PADDING_MS,
     MAX_FALLBACK_TIMEOUT_MS,
   )
-  const fallbackTimer = setTimeout(finish, fallbackMs)
+  fallbackTimer = setTimeout(finish, fallbackMs)
 
   // Web Animations API path (Chromium, WebKit/Safari, Firefox).
   if (
@@ -210,9 +223,12 @@ function watchTransformTransition(
       }
       const animations = getActiveFiniteTransformAnimations(el)
       if (animations.length === 0) {
+        clearFallbackTimer()
         finish()
         return
       }
+      // Confirmed finite WAAPI transitions own settlement via animation.finished.
+      clearFallbackTimer()
       const recheckOrFinish = () => {
         if (aborted || settled) {
           return
@@ -248,13 +264,18 @@ function watchTransformTransition(
       if (activeRafId !== null) {
         cancelAnimationFrame(activeRafId)
       }
-      clearTimeout(fallbackTimer)
+      clearFallbackTimer()
     }
   }
 
   // Fallback for non-WAAPI DOM test environments (e.g. JSDOM).
   const handleTransitionEnd = (event: TransitionEvent) => {
-    if (event.target === el && event.propertyName === "transform") {
+    if (
+      event.target === el &&
+      (event.propertyName === "transform" || event.propertyName === "translate")
+    ) {
+      el.removeEventListener("transitionend", handleTransitionEnd)
+      clearFallbackTimer()
       finish()
     }
   }
@@ -264,7 +285,7 @@ function watchTransformTransition(
     aborted = true
     settled = true
     el.removeEventListener("transitionend", handleTransitionEnd)
-    clearTimeout(fallbackTimer)
+    clearFallbackTimer()
   }
 }
 

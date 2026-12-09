@@ -1,4 +1,5 @@
-import { createElement, useRef, useSyncExternalStore } from "react"
+import { act, createElement, useRef, useSyncExternalStore } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -189,6 +190,26 @@ class FakeElement extends FakeNode {
     if (part.startsWith("button")) {
       return this.tagName === "BUTTON"
     }
+    if (part.startsWith(".")) {
+      const className = part.slice(1).split(/[[:\s]/)[0] ?? ""
+      const tokens = (this.getAttribute("class") ?? "").split(/\s+/)
+      return className.length > 0 && tokens.includes(className)
+    }
+    if (part.startsWith("#")) {
+      const id = part.slice(1).split(/[[:\s]/)[0] ?? ""
+      return id.length > 0 && this.getAttribute("id") === id
+    }
+    const attrMatch = /^\[([a-z0-9-]+)(?:="([^"]*)")?\]/i.exec(part)
+    if (attrMatch !== null) {
+      const [, attrName, expectedValue] = attrMatch
+      if (attrName === undefined) {
+        return false
+      }
+      if (expectedValue === undefined) {
+        return this.hasAttribute(attrName)
+      }
+      return this.getAttribute(attrName) === expectedValue
+    }
     return false
   }
 
@@ -228,7 +249,9 @@ class FakeElement extends FakeNode {
 interface FakeEnvironment {
   readonly flushRaf: () => void
   readonly triggerResize: () => void
-  readonly triggerMutation: () => void
+  readonly triggerMutation: (
+    records?: readonly Partial<MutationRecord>[],
+  ) => void
   readonly resolveFonts: () => Promise<void>
   readonly getObservedResizeTargets: () => readonly unknown[]
   readonly getLastMutationOptions: () => MutationObserverInit | null
@@ -245,7 +268,9 @@ function installFakeDomEnvironment(): FakeEnvironment {
   let nextRafId = 1
   const rafQueue = new Map<number, () => void>()
   const resizeCallbacks: Array<() => void> = []
-  const mutationCallbacks: Array<() => void> = []
+  const mutationCallbacks: Array<
+    (records?: readonly Partial<MutationRecord>[]) => void
+  > = []
   const observedResizeTargets = new Set<unknown>()
   let lastMutationOptions: MutationObserverInit | null = null
   let resizeConstructed = 0
@@ -298,8 +323,12 @@ function installFakeDomEnvironment(): FakeEnvironment {
   }
 
   class FakeMutationObserver {
-    private readonly callback: () => void
-    constructor(callback: () => void) {
+    private readonly callback: (
+      records?: readonly Partial<MutationRecord>[],
+    ) => void
+    constructor(
+      callback: (records?: readonly Partial<MutationRecord>[]) => void,
+    ) {
       mutationConstructed += 1
       this.callback = callback
       mutationCallbacks.push(callback)
@@ -332,9 +361,9 @@ function installFakeDomEnvironment(): FakeEnvironment {
         cb()
       }
     },
-    triggerMutation() {
+    triggerMutation(records?: readonly Partial<MutationRecord>[]) {
       for (const cb of [...mutationCallbacks]) {
-        cb()
+        cb(records)
       }
     },
     async resolveFonts() {
@@ -364,6 +393,9 @@ function installFakeDomEnvironment(): FakeEnvironment {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  ;(
+    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = undefined
 })
 
 describe("nav-indicator-engine geometry", () => {
@@ -441,6 +473,102 @@ describe("nav-indicator-engine geometry", () => {
         container,
       ),
     ).toBeNull()
+  })
+
+  it("normalizes viewport rects into local container CSS pixels when the container is scaled by CSS transforms (F29)", () => {
+    // Uniform scale(0.5) with border (clientLeft/clientTop = 2) and scroll offsets (20, 10).
+    const scaledHalf = {
+      getBoundingClientRect: () => ({
+        left: 50,
+        top: 20,
+        width: 200,
+        height: 24,
+      }),
+      offsetWidth: 400,
+      offsetHeight: 48,
+      clientLeft: 2,
+      clientTop: 2,
+      scrollLeft: 20,
+      scrollTop: 10,
+    }
+    const scaledItem = {
+      getBoundingClientRect: () => ({
+        left: 91,
+        top: 19,
+        width: 40,
+        height: 18,
+      }),
+    }
+    expect(measureNavIndicatorRect(scaledItem, scaledHalf)).toEqual({
+      x: 100,
+      y: 6,
+      width: 80,
+      height: 36,
+    })
+
+    // Non-uniform scale(2, 0.5).
+    const nonUniform = {
+      getBoundingClientRect: () => ({
+        left: 10,
+        top: 10,
+        width: 400,
+        height: 20,
+      }),
+      offsetWidth: 200,
+      offsetHeight: 40,
+      clientLeft: 0,
+      clientTop: 0,
+      scrollLeft: 0,
+      scrollTop: 0,
+    }
+    const nonUniformItem = {
+      getBoundingClientRect: () => ({
+        left: 90,
+        top: 14,
+        width: 160,
+        height: 16,
+      }),
+    }
+    expect(measureNavIndicatorRect(nonUniformItem, nonUniform)).toEqual({
+      x: 40,
+      y: 8,
+      width: 80,
+      height: 32,
+    })
+
+    // Zero offsetWidth/offsetHeight falls back safely to 1 without NaN/Infinity.
+    const zeroOffset = {
+      getBoundingClientRect: () => ({
+        left: 10,
+        top: 20,
+        width: 300,
+        height: 40,
+      }),
+      offsetWidth: 0,
+      offsetHeight: 0,
+      clientLeft: 0,
+      clientTop: 0,
+      scrollLeft: 0,
+      scrollTop: 0,
+    }
+    expect(
+      measureNavIndicatorRect(
+        {
+          getBoundingClientRect: () => ({
+            left: 30,
+            top: 24,
+            width: 80,
+            height: 32,
+          }),
+        },
+        zeroOffset,
+      ),
+    ).toEqual({
+      x: 20,
+      y: 4,
+      width: 80,
+      height: 32,
+    })
   })
 })
 
@@ -1179,6 +1307,162 @@ describe("createNavIndicatorController", () => {
 
     controller.destroy()
   })
+
+  it("derives MutationObserver attributeFilter from baseline eligibility and custom selectors, ignores self-mutations, and drops disabled pointer/focus targets (F28)", () => {
+    const env = installFakeDomEnvironment()
+
+    // 1. Default selectors observe baseline eligibility attributes (and do NOT add class/id or self indicator attrs).
+    const defaultList = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 40,
+    })
+    const btnA = defaultList.appendChild(
+      new FakeElement("button", { left: 10, top: 4, width: 80, height: 32 }),
+    )
+    const btnB = defaultList.appendChild(
+      new FakeElement("button", { left: 100, top: 4, width: 80, height: 32 }),
+    )
+
+    const defaultController = createNavIndicatorController({
+      listElement: defaultList as unknown as HTMLElement,
+    })
+    const defaultFilter = env.getLastMutationOptions()?.attributeFilter ?? []
+    expect(defaultFilter).toEqual(
+      expect.arrayContaining([
+        "data-popup-open",
+        "data-active",
+        "aria-current",
+        "disabled",
+        "data-disabled",
+        "aria-disabled",
+        "href",
+        "data-slot",
+      ]),
+    )
+    expect(defaultFilter).not.toContain("class")
+    expect(defaultFilter).not.toContain("data-indicator-visible")
+    expect(defaultFilter).not.toContain("data-indicator-instant")
+    expect(defaultFilter).not.toContain("style")
+
+    // Hover btnA, then disable it -> MutationObserver re-evaluates and drops ineligible pointerItem.
+    defaultList.dispatch("pointerover", { pointerType: "mouse", target: btnA })
+    expect(defaultController.getSnapshot().visible).toBe(true)
+    expect(defaultController.getSnapshot().reason).toBe("pointer")
+
+    btnA.setAttribute("disabled", "")
+    env.triggerMutation([
+      {
+        type: "attributes",
+        target: btnA as unknown as Node,
+        attributeName: "disabled",
+      },
+    ])
+    expect(defaultController.getSnapshot().visible).toBe(false)
+    expect(defaultController.getSnapshot().reason).toBe("idle")
+
+    // Focus-visible btnB, then mark aria-disabled="true" -> evaluate() drops ineligible focusItem.
+    btnB.focusVisible = true
+    defaultList.dispatch("focusin", { target: btnB })
+    expect(defaultController.getSnapshot().visible).toBe(true)
+    expect(defaultController.getSnapshot().reason).toBe("focus")
+
+    // Self-mutations on measureElement (style / data-indicator-*) are ignored with zero re-measurement.
+    const btnBRectSpy = vi.spyOn(btnB, "getBoundingClientRect")
+    env.triggerMutation([
+      {
+        type: "attributes",
+        target: defaultList as unknown as Node,
+        attributeName: "data-indicator-visible",
+      },
+      {
+        type: "attributes",
+        target: defaultList as unknown as Node,
+        attributeName: "style",
+      },
+    ])
+    expect(btnBRectSpy).not.toHaveBeenCalled()
+
+    btnB.setAttribute("aria-disabled", "true")
+    env.triggerMutation([
+      {
+        type: "attributes",
+        target: btnB as unknown as Node,
+        attributeName: "aria-disabled",
+      },
+    ])
+    expect(defaultController.getSnapshot().visible).toBe(false)
+    expect(defaultController.getSnapshot().reason).toBe("idle")
+    defaultController.destroy()
+
+    // 2. Custom activeSelector=".selected" observes "class" and tracks class swaps between items.
+    const customList = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 40,
+    })
+    const linkA = customList.appendChild(
+      new FakeElement(
+        "a",
+        { left: 10, top: 4, width: 80, height: 32 },
+        { href: "#a", class: "selected" },
+      ),
+    )
+    const linkB = customList.appendChild(
+      new FakeElement(
+        "a",
+        { left: 110, top: 4, width: 90, height: 32 },
+        { href: "#b" },
+      ),
+    )
+
+    const classController = createNavIndicatorController({
+      listElement: customList as unknown as HTMLElement,
+      activePolicy: "rest",
+      activeSelector: ".selected",
+    })
+    const classFilter = env.getLastMutationOptions()?.attributeFilter ?? []
+    expect(classFilter).toContain("class")
+    expect(classController.getSnapshot().rect).toEqual({
+      x: 10,
+      y: 4,
+      width: 80,
+      height: 32,
+    })
+
+    linkA.removeAttribute("class")
+    linkB.setAttribute("class", "selected")
+    env.triggerMutation([
+      {
+        type: "attributes",
+        target: linkB as unknown as Node,
+        attributeName: "class",
+      },
+    ])
+    expect(classController.getSnapshot().rect).toEqual({
+      x: 110,
+      y: 4,
+      width: 90,
+      height: 32,
+    })
+    classController.destroy()
+
+    // 3. Custom attribute and id selectors extract attribute names without being fooled by quoted strings.
+    const attrController = createNavIndicatorController({
+      listElement: customList as unknown as HTMLElement,
+      itemSelector: 'a[href="foo.bar#baz"][data-nav-item]:not([data-locked])',
+      activeSelector: '[data-state="active"], #pinned-link',
+    })
+    const attrFilter = env.getLastMutationOptions()?.attributeFilter ?? []
+    expect(attrFilter).toContain("data-nav-item")
+    expect(attrFilter).toContain("data-locked")
+    expect(attrFilter).toContain("data-state")
+    expect(attrFilter).toContain("id")
+    expect(attrFilter).not.toContain("class")
+    attrController.destroy()
+  })
 })
 
 describe("useNavIndicator SSR", () => {
@@ -1218,5 +1502,149 @@ describe("useNavIndicator SSR", () => {
     expect(htmlA).toContain('data-reason="idle"')
     expect(htmlA).toContain('data-rect="null"')
     expect(htmlA).toContain('data-store-match="true"')
+  })
+})
+
+describe("useNavIndicator controller replacement lifecycle (F30)", () => {
+  it("notifies onIndicatorChange with IDLE_NAV_INDICATOR_STATE once when replacing a visible controller with an idle one, without double-emitting on idle->idle or visible->visible swaps", async () => {
+    installFakeDomEnvironment()
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null,
+      fonts: { ready: Promise.resolve() },
+      addEventListener() {},
+      removeEventListener() {},
+      createElement: () => ({
+        nodeType: 1,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+      requestAnimationFrame: globalThis.requestAnimationFrame,
+      cancelAnimationFrame: globalThis.cancelAnimationFrame,
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+
+    const rootContainer = {
+      nodeType: 1,
+      tagName: "DIV",
+      namespaceURI: "http://www.w3.org/1999/xhtml",
+      ownerDocument: fakeDoc,
+      firstChild: null,
+      childNodes: [],
+      addEventListener() {},
+      removeEventListener() {},
+      appendChild() {},
+      removeChild() {},
+    } as unknown as HTMLElement
+
+    const list = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 40,
+    })
+    list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 10, top: 4, width: 80, height: 32 },
+        { href: "#a", "aria-current": "page" },
+      ),
+    )
+    list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 120, top: 4, width: 90, height: 32 },
+        { href: "#b", class: "alt-active" },
+      ),
+    )
+
+    const listRef = { current: list as unknown as HTMLElement }
+    const changes: NavIndicatorState[] = []
+    const latestHandle: { current: ReturnType<typeof useNavIndicator> | null } =
+      { current: null }
+
+    function HookProbe({
+      activePolicy,
+      activeSelector,
+    }: {
+      readonly activePolicy: "rest" | "none" | "separate"
+      readonly activeSelector?: string | undefined
+    }) {
+      latestHandle.current = useNavIndicator({
+        listRef,
+        activePolicy,
+        activeSelector,
+        onIndicatorChange: (next) => {
+          changes.push(next)
+        },
+      })
+      return null
+    }
+
+    const root = createRoot(rootContainer)
+    try {
+      // 1. Mount resting on active item -> emits visible state.
+      await act(async () => {
+        root.render(createElement(HookProbe, { activePolicy: "rest" }))
+      })
+      expect(latestHandle.current?.getSnapshot().visible).toBe(true)
+      expect(changes).toHaveLength(1)
+      expect(changes[0]).toMatchObject({ visible: true, reason: "active" })
+
+      // 2. Replace controller via activePolicy "rest" -> "none" -> MUST notify IDLE_NAV_INDICATOR_STATE once!
+      changes.length = 0
+      await act(async () => {
+        root.render(createElement(HookProbe, { activePolicy: "none" }))
+      })
+      expect(latestHandle.current?.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+      expect(changes).toEqual([IDLE_NAV_INDICATOR_STATE])
+
+      // 3. Replace idle controller via activePolicy "none" -> "separate" -> NO redundant idle callback.
+      changes.length = 0
+      await act(async () => {
+        root.render(createElement(HookProbe, { activePolicy: "separate" }))
+      })
+      expect(changes).toEqual([])
+
+      // 4. Restore "rest" -> visible again, then replace with activeSelector=".alt-active" (visible -> visible):
+      // emits ONLY the new visible state (zero spurious idle callback).
+      await act(async () => {
+        root.render(createElement(HookProbe, { activePolicy: "rest" }))
+      })
+      expect(latestHandle.current?.getSnapshot().rect?.x).toBe(10)
+
+      changes.length = 0
+      await act(async () => {
+        root.render(
+          createElement(HookProbe, {
+            activePolicy: "rest",
+            activeSelector: ".alt-active",
+          }),
+        )
+      })
+      expect(latestHandle.current?.getSnapshot().rect?.x).toBe(120)
+      expect(changes).toHaveLength(1)
+      expect(changes[0]).toMatchObject({
+        visible: true,
+        reason: "active",
+        rect: { x: 120, y: 4, width: 90, height: 32 },
+      })
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+    }
   })
 })
