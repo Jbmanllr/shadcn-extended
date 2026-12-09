@@ -133,7 +133,59 @@ export function validateRegistryJsonFreshness(
   return []
 }
 
+const NAMESPACE_PREFIX_RE = /^@[a-z0-9][a-z0-9-]*$/i
+
+function assertValidBuildDepPrefix(prefix) {
+  if (typeof prefix !== "string" || prefix.length === 0) {
+    throw new Error("REGISTRY_DEP_PREFIX must be a non-empty string.")
+  }
+  if (/[\s?#]/.test(prefix)) {
+    throw new Error(
+      `Invalid REGISTRY_DEP_PREFIX "${prefix}": whitespace, query strings ("?"), and fragments ("#") are not permitted.`,
+    )
+  }
+  if (prefix.startsWith("http://") || prefix.startsWith("https://")) {
+    let parsed
+    try {
+      parsed = new URL(prefix)
+    } catch {
+      throw new Error(
+        `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected a valid http(s) URL.`,
+      )
+    }
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.hostname ||
+      parsed.search !== "" ||
+      parsed.hash !== ""
+    ) {
+      throw new Error(
+        `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected a clean http(s) URL without query or fragment.`,
+      )
+    }
+    return prefix
+  }
+  if (prefix.startsWith("@")) {
+    if (!NAMESPACE_PREFIX_RE.test(prefix)) {
+      throw new Error(
+        `Invalid REGISTRY_DEP_PREFIX "${prefix}": @namespace prefixes must match /^@[a-z0-9][a-z0-9-]*$/i.`,
+      )
+    }
+    return prefix
+  }
+  if (
+    (prefix.startsWith("/") && !prefix.startsWith("//")) ||
+    prefix.startsWith("./")
+  ) {
+    return prefix
+  }
+  throw new Error(
+    `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected an http(s):// URL, @namespace, or "/" / "./" path prefix.`,
+  )
+}
+
 export function rewriteDependency(dep, prefix) {
+  assertValidBuildDepPrefix(prefix)
   if (!dep.startsWith(INTERNAL_GITHUB_PREFIX)) {
     return dep
   }
@@ -170,6 +222,7 @@ function rewriteItemRegistryDependencies(target, prefix) {
 }
 
 export function rewriteBuiltOutput(outputDir, prefix) {
+  assertValidBuildDepPrefix(prefix)
   const itemsByName = new Map()
   if (!fs.existsSync(outputDir)) {
     return itemsByName
@@ -412,6 +465,10 @@ export function runRegistryBuild({
   runCommand = (command, args, options) => spawnSync(command, args, options),
 }) {
   const resolvedOut = assertSafeOutputDir(outputDir)
+  const trimmedPrefix = typeof depPrefix === "string" ? depPrefix.trim() : ""
+  if (trimmedPrefix.length > 0) {
+    assertValidBuildDepPrefix(trimmedPrefix)
+  }
 
   let tempRegistryDir = null
   let stagingOutputDir = null
@@ -453,7 +510,6 @@ export function runRegistryBuild({
       return status
     }
 
-    const trimmedPrefix = typeof depPrefix === "string" ? depPrefix.trim() : ""
     if (trimmedPrefix.length > 0) {
       rewriteBuiltOutput(stagingOutputDir, trimmedPrefix)
     }
@@ -551,6 +607,9 @@ function main() {
   }
 
   const depPrefix = process.env.REGISTRY_DEP_PREFIX?.trim() || undefined
+  if (depPrefix !== undefined) {
+    assertValidBuildDepPrefix(depPrefix)
+  }
   const exitStatus = runRegistryBuild({
     serialized,
     outputDir,

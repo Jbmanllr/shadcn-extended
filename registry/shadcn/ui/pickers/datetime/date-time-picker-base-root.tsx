@@ -106,7 +106,7 @@ export interface DateTimePickerRootBaseProps<
   readonly value?: Date | undefined
   /** Initial uncontrolled `Date` instant. */
   readonly defaultValue?: Date | undefined
-  /** Baseline `Date` restored by `<Reset>`; falls back to `undefined` when omitted. */
+  /** Baseline `Date` restored by **Reset**; falls back to `defaultValue ?? undefined` when omitted. */
   readonly resetValue?: Date | undefined
   readonly isControlled?: boolean | undefined
   /** Callback fired when committed date-time changes; return `false` to cancel. */

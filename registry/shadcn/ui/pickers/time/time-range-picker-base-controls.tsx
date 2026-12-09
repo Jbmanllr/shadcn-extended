@@ -231,14 +231,10 @@ function TimeRangePickerBaseInner<
   const committedFrom = committedRange?.from ?? null
   const committedTo = committedRange?.to ?? null
 
-  // Reconcile local partial state when controlled `value` (or committedRange)
-  // changes externally so stale partial input / blur errors never shadow parent
-  // updates or resurrect after ABA value transitions (zero `useEffect`).
-  const [prevCommitted, setPrevCommitted] = useState<{
-    readonly from: string | null
-    readonly to: string | null
-  }>(() => ({ from: committedFrom, to: committedTo }))
-
+  // Clear stale parent-owned partial state in a layout effect after render
+  // (never call parent setState during child render). Render-time values below
+  // already guard on `baseFrom`/`baseTo` so stale state never shadows parent
+  // updates or resurrects after ABA value transitions.
   const hasStaleExternalPartial =
     externalPartialState !== null &&
     (externalPartialState.baseFrom !== committedFrom ||
@@ -248,25 +244,19 @@ function TimeRangePickerBaseInner<
     (partialBlurErrorState.baseFrom !== committedFrom ||
       partialBlurErrorState.baseTo !== committedTo)
 
-  if (
-    prevCommitted.from !== committedFrom ||
-    prevCommitted.to !== committedTo ||
-    hasStaleExternalPartial ||
-    hasStalePartialBlurError
-  ) {
-    if (
-      prevCommitted.from !== committedFrom ||
-      prevCommitted.to !== committedTo
-    ) {
-      setPrevCommitted({ from: committedFrom, to: committedTo })
-    }
-    if (externalPartialState !== null) {
+  useIsomorphicLayoutEffect(() => {
+    if (hasStaleExternalPartial) {
       setExternalPartialState(null)
     }
-    if (partialBlurErrorState !== null) {
+    if (hasStalePartialBlurError) {
       setPartialBlurErrorState(null)
     }
-  }
+  }, [
+    hasStaleExternalPartial,
+    hasStalePartialBlurError,
+    setExternalPartialState,
+    setPartialBlurErrorState,
+  ])
 
   const externalPartial: TimeRangeValue =
     externalPartialState !== null &&

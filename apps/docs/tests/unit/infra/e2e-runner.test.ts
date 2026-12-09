@@ -291,6 +291,57 @@ describe("e2e-runner waitForServerReady timeout and abort handling (F26)", () =>
 
     expect(Date.now() - start).toBeLessThan(1_000)
   })
+
+  it("cancels unconsumed response bodies across status>=400, omitted validateResponse, and non-consuming validateResponse", async () => {
+    const cancels: string[] = []
+    const makeMockRes = (
+      label: string,
+      status: number,
+      bodyUsed = false,
+    ): Response =>
+      ({
+        status,
+        bodyUsed,
+        body: {
+          cancel: vi.fn(async () => {
+            cancels.push(label)
+          }),
+        },
+      }) as unknown as Response
+
+    let attempt = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        attempt += 1
+        if (attempt === 1) return makeMockRes("503-retry", 503)
+        if (attempt === 2) return makeMockRes("200-rejected", 200)
+        return makeMockRes("200-ready", 200)
+      }),
+    )
+
+    let validateCalls = 0
+    await waitForServerReady(
+      "http://127.0.0.1:49996",
+      {
+        aborted: false,
+        exited: false,
+        exitCode: null,
+        spawnError: null,
+        stderr: "",
+      },
+      "body-cancel-server",
+      5_000,
+      {
+        validateResponse: async () => {
+          validateCalls += 1
+          return validateCalls >= 2
+        },
+      },
+    )
+
+    expect(cancels).toEqual(["503-retry", "200-rejected", "200-ready"])
+  })
 })
 
 describe("e2e-runner child tracking and signal cleanup (F25)", () => {

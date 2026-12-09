@@ -20,9 +20,12 @@ import {
   createFilteredTypeTablePipeline,
 } from "../../../src/lib/filtered-type-table"
 import {
+  OG_MAX_BYTES_PER_IMAGE,
+  computeOgContentHash,
   createOgGenerator,
   pruneStaleCacheEntries,
   resolveOgSpecForPathname,
+  type OgCardSpec,
 } from "../../../src/lib/og-image"
 import { routeToCandidateSourcePaths } from "../../../src/lib/sitemap-robots"
 import { PLAYGROUND_CATALOG } from "../../../src/playgrounds/playground-catalog"
@@ -360,6 +363,61 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
     expect(fs.existsSync(staleTmp)).toBe(false)
     expect(fs.existsSync(activePng)).toBe(true)
     expect(fs.existsSync(stalePng)).toBe(false)
+  })
+
+  it("re-renders when a cached OG PNG is truncated, has a bad CRC32, or exceeds OG_MAX_BYTES_PER_IMAGE", async () => {
+    const cacheDir = makeTempDir("og-corrupt-cache-")
+    const spec: OgCardSpec = {
+      pathname: "/docs/components/navbar",
+      eyebrow: "NAVIGATION",
+      title: "Navbar",
+      description: "Adaptive 4-edge navigation bar.",
+      pills: ["Breakpoint"],
+    }
+    const hash = computeOgContentHash(spec)
+    const cacheFile = path.join(cacheDir, `${hash}.png`)
+
+    const defaultGen = createOgGenerator({ cacheDir })
+    const renderNodeSpy = vi.fn(defaultGen.internals.renderNode)
+    const generator = createOgGenerator({
+      cacheDir,
+      renderNode: renderNodeSpy,
+    })
+
+    // Seed a real valid PNG first
+    const validFirst = await generator.renderCard(spec)
+    expect(validFirst.cacheHit).toBe(false)
+    expect(renderNodeSpy).toHaveBeenCalledTimes(1)
+
+    // Warm hit with valid PNG does not re-render
+    const warmHit = await generator.renderCard(spec)
+    expect(warmHit.cacheHit).toBe(true)
+    expect(renderNodeSpy).toHaveBeenCalledTimes(1)
+
+    // 1. Truncated bytes -> cache miss, re-renders fresh valid PNG
+    await fsPromises.writeFile(cacheFile, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const afterTruncated = await generator.renderCard(spec)
+    expect(afterTruncated.cacheHit).toBe(false)
+    expect(renderNodeSpy).toHaveBeenCalledTimes(2)
+    expect(afterTruncated.buffer.byteLength).toBe(validFirst.buffer.byteLength)
+
+    // 2. Corrupted IHDR CRC32 -> cache miss, re-renders fresh valid PNG
+    const badCrc = Uint8Array.from(validFirst.buffer)
+    badCrc[29] = (badCrc[29]! ^ 0xff) & 0xff
+    await fsPromises.writeFile(cacheFile, badCrc)
+    const afterBadCrc = await generator.renderCard(spec)
+    expect(afterBadCrc.cacheHit).toBe(false)
+    expect(renderNodeSpy).toHaveBeenCalledTimes(3)
+
+    // 3. Oversized cached buffer (> OG_MAX_BYTES_PER_IMAGE) -> cache miss, re-renders
+    const oversized = Buffer.alloc(OG_MAX_BYTES_PER_IMAGE + 16, 0)
+    validFirst.buffer.forEach((b, idx) => {
+      oversized[idx] = b
+    })
+    await fsPromises.writeFile(cacheFile, oversized)
+    const afterOversized = await generator.renderCard(spec)
+    expect(afterOversized.cacheHit).toBe(false)
+    expect(renderNodeSpy).toHaveBeenCalledTimes(4)
   })
 })
 

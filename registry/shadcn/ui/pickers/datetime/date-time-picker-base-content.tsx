@@ -153,6 +153,7 @@ export interface DateTimePickerConfigContextValue {
   readonly hasLiveRegion: boolean
   readonly validityOwnershipStore: DateTimePickerOwnerIdStore
   readonly hasTriggerStore: DateTimePickerBooleanStore
+  readonly nowDisabledStore: DateTimePickerBooleanStore
 }
 
 export interface DateTimePickerSelectOptions extends SelectionCommitSelectOptions {
@@ -170,7 +171,7 @@ export interface DateTimePickerActionsContextValue {
     options?: TimePickerSelectOptions & {
       readonly container?: PickerContainerKind | undefined
     },
-  ) => void
+  ) => boolean
   readonly select: (
     next: Date | undefined,
     options?: DateTimePickerSelectOptions,
@@ -216,6 +217,7 @@ export interface DateTimePickerActionsContextValue {
   ) => void
   readonly unregisterCalendarDisabled: (id: string) => void
   readonly registerApplyButton: () => () => void
+  readonly registerNowConsumer: () => () => void
   readonly isDateTimeAllowed: (date: Date) => boolean
 }
 
@@ -507,6 +509,7 @@ export type DateTimePickerStaticConfig = Omit<
   | "rootDisabledDates"
   | "validityOwnershipStore"
   | "hasTriggerStore"
+  | "nowDisabledStore"
 >
 
 export interface DateTimePickerBaseInnerProps {
@@ -706,9 +709,8 @@ export function DateTimePickerTimeBridgeProvider({
   )
 
   const bridgedTimeSelect = useCallback(
-    (next: TimeValue, options?: TimePickerSelectOptions) => {
-      actions.selectTime(next, options)
-    },
+    (next: TimeValue, options?: TimePickerSelectOptions): boolean =>
+      actions.selectTime(next, options),
     [actions],
   )
 
@@ -732,7 +734,9 @@ export function DateTimePickerTimeBridgeProvider({
   const timeActionsValue = useMemo<TimePickerActionsContextValue>(
     () => ({
       select: bridgedTimeSelect,
-      setValue: (next) => actions.selectTime(next, { close: false }),
+      setValue: (next) => {
+        actions.selectTime(next, { close: false })
+      },
       commitExternalValue: (next) => actions.selectTime(next, { close: false }),
       now: actions.now,
       clear: actions.clear,

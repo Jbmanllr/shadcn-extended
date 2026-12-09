@@ -19,24 +19,28 @@ describe("navbar playground sections, scenarios & SSR", () => {
     expect(getPlaygroundDockCorner("bottom")).toBe("top-right")
     expect(getPlaygroundDockCorner("right")).toBe("bottom-left")
 
-    // Inline lateral rails mirror physically across CSS Grid columns in RTL
-    expect(getPlaygroundDockCorner("left", { dir: "rtl" })).toBe("bottom-left")
-    expect(getPlaygroundDockCorner("right", { dir: "rtl" })).toBe(
-      "bottom-right",
-    )
+    // Lateral rails stay anchored to their physical edge in RTL across inline,
+    // window-fixed overlay, and custom-container overlay layouts
+    expect(getPlaygroundDockCorner("left", { dir: "rtl" })).toBe("bottom-right")
+    expect(getPlaygroundDockCorner("right", { dir: "rtl" })).toBe("bottom-left")
     expect(getPlaygroundDockCorner("top", { dir: "rtl" })).toBe("bottom-left")
     expect(getPlaygroundDockCorner("bottom", { dir: "rtl" })).toBe("top-left")
 
-    // Window-fixed overlay lateral rails stay anchored to their physical edge in RTL
     expect(
       getPlaygroundDockCorner("right", { dir: "rtl", flow: "overlay" }),
     ).toBe("bottom-left")
     expect(
       getPlaygroundDockCorner("left", { dir: "rtl", flow: "overlay" }),
     ).toBe("bottom-right")
-    // Custom-container overlay lateral rails use logical grid placement and mirror in RTL
     expect(
       getPlaygroundDockCorner("left", {
+        dir: "rtl",
+        flow: "overlay",
+        isCustomScrollContainer: true,
+      }),
+    ).toBe("bottom-right")
+    expect(
+      getPlaygroundDockCorner("right", {
         dir: "rtl",
         flow: "overlay",
         isCustomScrollContainer: true,

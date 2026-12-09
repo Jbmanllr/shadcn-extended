@@ -810,4 +810,68 @@ describe("TimeRangePicker hardening regressions", () => {
       await freeEnv.unmount()
     }
   })
+
+  it("clears stale external partial and blur error on controlled value change without cross-component render-phase setState", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+    const latestStateRef: {
+      current: ReturnType<typeof useTimeRangePicker>["state"] | null
+    } = { current: null }
+    function Probe() {
+      latestStateRef.current = useTimeRangePicker().state
+      return null
+    }
+    let setControlledValue!: (next: TimeRangeValue) => void
+    function ControlledHarness() {
+      const [val, setVal] = useState<TimeRangeValue>(null)
+      setControlledValue = setVal
+      return (
+        <TimeRangePicker value={val} onValueChange={setVal}>
+          <Probe />
+          <TimeRangePickerInput bound="from" aria-label="Controlled start" />
+          <TimeRangePickerInput bound="to" aria-label="Controlled end" />
+        </TimeRangePicker>
+      )
+    }
+
+    const env = await mountInFakeDom(<ControlledHarness />)
+    try {
+      const startInput = env.container.querySelector(
+        '[aria-label="Controlled start"]',
+      )!
+      const endInput = env.container.querySelector(
+        '[aria-label="Controlled end"]',
+      )!
+
+      await env.typeInput(startInput, "09:00")
+      await env.blurInput(startInput)
+      expect(latestStateRef.current?.isPartial).toBe(true)
+      expect(latestStateRef.current?.invalid).toBe(true)
+      expect(endInput.getAttribute("aria-invalid")).toBe("true")
+
+      await act(async () => {
+        setControlledValue({ from: "10:00", to: "11:00" })
+      })
+      expect(latestStateRef.current?.isPartial).toBe(false)
+      expect(latestStateRef.current?.invalid).toBe(false)
+      expect(endInput.getAttribute("aria-invalid")).toBeNull()
+      expect(startInput.value).toBe("10:00")
+      expect(endInput.value).toBe("11:00")
+
+      // ABA transition back to null must not resurrect the stale partial or blur error
+      await act(async () => {
+        setControlledValue(null)
+      })
+      expect(latestStateRef.current?.isPartial).toBe(false)
+      expect(latestStateRef.current?.invalid).toBe(false)
+      expect(endInput.getAttribute("aria-invalid")).toBeNull()
+      expect(startInput.value).toBe("")
+      expect(endInput.value).toBe("")
+      expect(consoleErrorSpy).not.toHaveBeenCalled()
+    } finally {
+      await env.unmount()
+      consoleErrorSpy.mockRestore()
+    }
+  })
 })

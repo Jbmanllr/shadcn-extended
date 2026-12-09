@@ -210,9 +210,14 @@ function parseScopedCssFile(cleanedCss) {
   const globalVars = new Set()
   const usageScopes = []
 
-  function walk(content, inheritedLocalVars) {
+  function walk(content, inheritedLocalVars, isGlobalScope) {
     const { directText, blocks } = splitDeclarationsAndChildBlocks(content)
     const directDecls = extractDeclaredCustomProps(directText)
+    if (isGlobalScope) {
+      for (const v of directDecls) {
+        globalVars.add(v)
+      }
+    }
     const directRefs = extractUnfallbackThemeVarRefs(directText)
     if (directRefs.size > 0) {
       usageScopes.push({
@@ -240,22 +245,15 @@ function parseScopedCssFile(cleanedCss) {
       }
 
       if (WRAPPER_AT_RULE_RE.test(preamble)) {
-        walk(body, nextInherited)
+        walk(body, nextInherited, isGlobalScope)
         continue
       }
 
-      const { directText: ruleDirect } = splitDeclarationsAndChildBlocks(body)
-      const ruleDecls = extractDeclaredCustomProps(ruleDirect)
-      if (isGlobalScopeSelector(preamble)) {
-        for (const v of ruleDecls) {
-          globalVars.add(v)
-        }
-      }
-      walk(body, nextInherited)
+      walk(body, nextInherited, isGlobalScopeSelector(preamble))
     }
   }
 
-  walk(cleanedCss, new Set())
+  walk(cleanedCss, new Set(), false)
   return { globalVars, usageScopes }
 }
 
@@ -263,10 +261,11 @@ export function extractLinkedAssetStylesheets(html) {
   const linked = new Set()
   for (const match of html.matchAll(/<link\b([^>]*)>/gi)) {
     const attrs = {}
-    const attrRe = /([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+    const attrRe =
+      /([a-zA-Z_:.-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
     let m
     while ((m = attrRe.exec(match[1] ?? "")) !== null) {
-      attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? ""
+      attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? ""
     }
     const rel = (attrs.rel ?? "").toLowerCase()
     const href = attrs.href ?? ""

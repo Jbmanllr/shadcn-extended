@@ -74,6 +74,68 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
     )
     expect(rewriteDependency("drawer", "@systheme")).toBe("drawer")
   })
+
+  it("rejects malformed REGISTRY_DEP_PREFIX values across rewriteDependency, rewriteBuiltOutput, and runRegistryBuild", () => {
+    for (const valid of [
+      "http://127.0.0.1:4123/r",
+      "https://preview.systheme.dev/r/",
+      "@systheme",
+      "@my-reg-2",
+      "/",
+      "./",
+      "/r/",
+      "./r/",
+    ]) {
+      expect(() =>
+        rewriteDependency("Jbmanllr/systheme/navbar", valid),
+      ).not.toThrow()
+    }
+
+    const malformed = [
+      "",
+      "   ",
+      "https://example.com/r?build=one",
+      "https://example.com/r#frag",
+      "https://example.com/r two",
+      "https://",
+      "http://",
+      "ftp://example.com/r",
+      "@",
+      "@-bad",
+      "@bad/sub",
+      "@bad space",
+      "@bad?x=1",
+      "/r?a=1",
+      "./r#hash",
+      "/r with space",
+      "//protocol-relative.example/r",
+      "bare-prefix",
+    ]
+    for (const bad of malformed) {
+      expect(
+        () => rewriteDependency("Jbmanllr/systheme/navbar", bad),
+        `expected rewriteDependency with ${JSON.stringify(bad)} to throw`,
+      ).toThrow(/REGISTRY_DEP_PREFIX/i)
+    }
+
+    withTempDir("systheme-bad-prefix-", (tmpOut) => {
+      expect(() =>
+        rewriteBuiltOutput(tmpOut, "https://example.com/r?build=one"),
+      ).toThrow(/REGISTRY_DEP_PREFIX/i)
+
+      const runCommand = vi.fn(() => ({ status: 0 }))
+      expect(() =>
+        runRegistryBuild({
+          serialized: '{"items":[]}\n',
+          outputDir: tmpOut,
+          noSync: true,
+          depPrefix: "https://example.com/r?build=one",
+          runCommand,
+        }),
+      ).toThrow(/REGISTRY_DEP_PREFIX/i)
+      expect(runCommand).not.toHaveBeenCalled()
+    })
+  })
 })
 
 describe("build-registry stale output cleanup", () => {

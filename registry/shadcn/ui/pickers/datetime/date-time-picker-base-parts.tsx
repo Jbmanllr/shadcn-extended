@@ -892,8 +892,33 @@ export type DateTimePickerNowBaseProps = Omit<
   PickerNowProps,
   "dataSlot" | "onNow"
 >
-export const DateTimePickerNowBase: ComponentType<DateTimePickerNowBaseProps> =
-  PickerNow
+export function DateTimePickerNowBase({
+  disabled: disabledProp,
+  ...props
+}: DateTimePickerNowBaseProps) {
+  const config = useDateTimePickerConfig()
+  const actions = useDateTimePickerActions()
+  const container = useDateTimePickerContainer()
+  const committed = useDateTimePickerCommitted()
+  const isNowActive = container !== "overlay" || committed.open
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isNowActive) {
+      return
+    }
+    return actions.registerNowConsumer()
+  }, [actions, isNowActive])
+
+  const nowDisabled = useSyncExternalStore(
+    config.nowDisabledStore.subscribe,
+    config.nowDisabledStore.getSnapshot,
+    config.nowDisabledStore.getServerSnapshot,
+  )
+
+  return (
+    <PickerNow disabled={Boolean(disabledProp) || nowDisabled} {...props} />
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Selection Commit Action Parts & Footer
