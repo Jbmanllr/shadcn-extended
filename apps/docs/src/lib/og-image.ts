@@ -759,6 +759,122 @@ export async function pruneStaleCacheEntries(
   return pruned
 }
 
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const
+const PNG_VALID_BIT_DEPTHS = new Map<number, ReadonlySet<number>>([
+  [0, new Set([1, 2, 4, 8, 16])],
+  [2, new Set([8, 16])],
+  [3, new Set([1, 2, 4, 8])],
+  [4, new Set([8, 16])],
+  [6, new Set([8, 16])],
+])
+
+const PNG_CRC32_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let n = 0; n < 256; n += 1) {
+    let c = n
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    }
+    table[n] = c >>> 0
+  }
+  return table
+})()
+
+function computePngCrc32(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+): number {
+  let c = 0xffffffff
+  for (let i = start; i < end; i += 1) {
+    c = (PNG_CRC32_TABLE[(c ^ bytes[i]!) & 0xff] ?? 0) ^ (c >>> 8)
+  }
+  return (c ^ 0xffffffff) >>> 0
+}
+
+function isValidCachedOgPng(buffer: Uint8Array): boolean {
+  if (
+    buffer.byteLength < 8 + 12 + 13 + 12 ||
+    buffer.byteLength > OG_MAX_BYTES_PER_IMAGE
+  ) {
+    return false
+  }
+  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
+    if (buffer[i] !== PNG_SIGNATURE[i]) {
+      return false
+    }
+  }
+
+  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+  let offset = 8
+  let chunkIndex = 0
+  let hasIdat = false
+  let sawIend = false
+
+  while (offset < buffer.byteLength) {
+    if (offset + 12 > buffer.byteLength) {
+      return false
+    }
+    const length = view.getUint32(offset, false)
+    const type = String.fromCharCode(
+      buffer[offset + 4]!,
+      buffer[offset + 5]!,
+      buffer[offset + 6]!,
+      buffer[offset + 7]!,
+    )
+    const dataStart = offset + 8
+    const dataEnd = dataStart + length
+    const crcOffset = dataEnd
+    if (crcOffset + 4 > buffer.byteLength) {
+      return false
+    }
+    const expectedCrc = view.getUint32(crcOffset, false)
+    if (computePngCrc32(buffer, offset + 4, dataEnd) !== expectedCrc) {
+      return false
+    }
+
+    if (chunkIndex === 0) {
+      if (type !== "IHDR" || length !== 13) {
+        return false
+      }
+      const width = view.getUint32(dataStart, false)
+      const height = view.getUint32(dataStart + 4, false)
+      const bitDepth = buffer[dataStart + 8]!
+      const colorType = buffer[dataStart + 9]!
+      const compression = buffer[dataStart + 10]!
+      const filter = buffer[dataStart + 11]!
+      const interlace = buffer[dataStart + 12]!
+      const allowedDepths = PNG_VALID_BIT_DEPTHS.get(colorType)
+      if (
+        width !== OG_WIDTH ||
+        height !== OG_HEIGHT ||
+        !allowedDepths?.has(bitDepth) ||
+        compression !== 0 ||
+        filter !== 0 ||
+        (interlace !== 0 && interlace !== 1)
+      ) {
+        return false
+      }
+    } else if (type === "IDAT") {
+      if (length > 0) {
+        hasIdat = true
+      }
+    } else if (type === "IEND") {
+      if (length !== 0) {
+        return false
+      }
+      sawIend = true
+      offset = crcOffset + 4
+      break
+    }
+
+    offset = crcOffset + 4
+    chunkIndex += 1
+  }
+
+  return hasIdat && sawIend && offset === buffer.byteLength
+}
+
 export function createOgGenerator(
   options: CreateOgGeneratorOptions = {},
 ): OgGenerator {
@@ -795,7 +911,7 @@ export function createOgGenerator(
 
     try {
       const cachedBuffer = await fsPromises.readFile(cacheFile)
-      if (cachedBuffer.byteLength > 0) {
+      if (isValidCachedOgPng(cachedBuffer)) {
         return {
           spec,
           ogPath,

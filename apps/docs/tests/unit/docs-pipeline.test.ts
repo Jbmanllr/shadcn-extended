@@ -44,10 +44,10 @@ import {
   MdxPageContext,
   RelatedComponents,
 } from "../../src/components/mdx-components"
-import * as aiHandoff from "../../src/lib/ai-handoff"
 import {
   buildAiHandoffLinks,
   buildMcpConfigSnippet,
+  buildRegistryConfigSnippet,
   getMarkdownPath,
   getRegistryItemJsonUrl,
 } from "../../src/lib/ai-handoff"
@@ -412,7 +412,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
         name: "NavbarProps",
       },
       {
-        path: "registry/shadcn/ui/pickers/systheme-combobox.tsx",
+        path: "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
         name: "SysthemeComboboxProps",
       },
     ]
@@ -1299,20 +1299,13 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
       encodeURIComponent("https://ui.systheme.dev/r/systheme-dialog.json"),
     )
 
-    const buildRegistryConfigSnippet = (
-      aiHandoff as {
-        readonly buildRegistryConfigSnippet?: (siteConfig?: {
-          readonly registryOrigin: string
-        }) => string
-      }
-    ).buildRegistryConfigSnippet
     expect(
       typeof buildRegistryConfigSnippet,
       "ai-handoff.ts must export buildRegistryConfigSnippet separately from buildMcpConfigSnippet",
     ).toBe("function")
 
     const registrySnippet = JSON.parse(
-      buildRegistryConfigSnippet!({
+      buildRegistryConfigSnippet({
         registryOrigin: "https://ui.systheme.dev",
       }),
     ) as Record<string, unknown>

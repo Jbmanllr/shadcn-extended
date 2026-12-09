@@ -609,6 +609,18 @@ export async function waitForFamilyPageReady(
       timeout: 15_000,
     })
     .toBe(0)
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(
+          () =>
+            document.querySelectorAll(
+              '[role="combobox"][aria-expanded="true"]:not([aria-controls])',
+            ).length,
+        ),
+      { timeout: 15_000 },
+    )
+    .toBe(0)
 
   if (slug === "ai") {
     // Wait for async Shiki highlighter tokens before running axe-core contrast checks.

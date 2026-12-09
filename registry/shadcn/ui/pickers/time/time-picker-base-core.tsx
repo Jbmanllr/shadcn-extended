@@ -369,7 +369,7 @@ export interface TimePickerRootBaseProps<
   readonly value?: TimeValue | undefined
   /** Initial uncontrolled **Wall Time** value. */
   readonly defaultValue?: TimeValue | undefined
-  /** Baseline **Wall Time** restored by `<Reset>`; falls back to `null` when omitted. */
+  /** Baseline **Wall Time** restored by **Reset**; falls back to `defaultValue ?? null` when omitted. */
   readonly resetValue?: TimeValue | undefined
   readonly isControlled?: boolean | undefined
   /** Callback fired when committed **Wall Time** changes; return `false` to cancel. */

@@ -531,7 +531,7 @@ export interface TimeRangePickerRootBaseProps<
   readonly value?: TimeRangeValue | undefined
   /** Initial uncontrolled **Time Range** value. */
   readonly defaultValue?: TimeRangeValue | undefined
-  /** Baseline **Time Range** restored by `<Reset>`; falls back to `null` when omitted. */
+  /** Baseline **Time Range** restored by **Reset**; falls back to `defaultValue ?? null` when omitted. */
   readonly resetValue?: TimeRangeValue | undefined
   /** Callback fired when a complete **Time Range** (or `null`) commits; return `false` to cancel. */
   readonly onValueChange?:

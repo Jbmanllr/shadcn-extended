@@ -292,8 +292,9 @@ export async function waitForServerReady(
       ? AbortSignal.any([timeoutSignal, serverState.abortSignal])
       : timeoutSignal
 
+    let res
     try {
-      const res = await fetch(baseUrl, { redirect: "manual", signal })
+      res = await fetch(baseUrl, { redirect: "manual", signal })
       if (serverState.aborted) {
         throw new Error(`${label} startup aborted by signal`)
       }
@@ -313,6 +314,10 @@ export async function waitForServerReady(
         throw new Error(`${label} startup aborted by signal`, { cause: error })
       }
       // Server not listening yet or attempt timed out.
+    } finally {
+      if (res && !res.bodyUsed) {
+        await res.body?.cancel().catch(() => {})
+      }
     }
 
     const pauseMs = Math.min(250, deadline - Date.now())

@@ -106,12 +106,7 @@ export function getPlaygroundDockCorner(
   if (edge === "top") {
     return isRtl ? "bottom-left" : "bottom-right"
   }
-  const mirrorsInRtl =
-    (options?.flow ?? "inline") === "inline" ||
-    options?.isCustomScrollContainer === true
-  const physicalEdge =
-    isRtl && mirrorsInRtl ? (edge === "left" ? "right" : "left") : edge
-  return physicalEdge === "right" ? "bottom-left" : "bottom-right"
+  return edge === "right" ? "bottom-left" : "bottom-right"
 }
 
 export type PlaygroundMode = "workbench" | "scenarios"

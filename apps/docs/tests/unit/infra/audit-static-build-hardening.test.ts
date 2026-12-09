@@ -446,6 +446,55 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     ).toBe(true)
     // lazy-route.css itself uses its own :root declaration, so it should NOT fail.
     expect(res.errors.some((e) => e.includes("lazy-route.css"))).toBe(false)
+
+    // Unquoted HTML attributes on <link rel=stylesheet href=/assets/...> supply shared global
+    // tokens (including inside nested wrapper at-rules), while rel=preload and scoped rules stay isolated
+    const unquotedDir = createValidStaticClientFixture(tempDirs)
+    const unquotedAssets = path.join(unquotedDir, "assets")
+    fs.mkdirSync(unquotedAssets, { recursive: true })
+    const rawIndexHtml = buildHtmlDocument({
+      title: "Systheme",
+      robots: "index, follow",
+      canonical: "https://systheme.dev/",
+      ogImage: "https://systheme.dev/og/index.png",
+      jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
+      stylesheets: [],
+    }).replace(
+      "</head>",
+      "<link rel=stylesheet href=/assets/app-unquoted.css crossorigin><link rel=preload href=/assets/preloaded-only.css as=style></head>",
+    )
+    fs.writeFileSync(path.join(unquotedDir, "index.html"), rawIndexHtml)
+    fs.writeFileSync(
+      path.join(unquotedAssets, "app-unquoted.css"),
+      ":root { --color-shared-root: #111; @media (prefers-color-scheme: dark) { --color-shared-media: #eee; } }\n.local-only { --color-private: #999; }\n",
+    )
+    fs.writeFileSync(
+      path.join(unquotedAssets, "preloaded-only.css"),
+      ":root { --color-preloaded-only: #222; }\n",
+    )
+    fs.writeFileSync(
+      path.join(unquotedAssets, "lazy-consumer.css"),
+      ".consumer { color: var(--color-shared-root); background: var(--color-shared-media); border-color: var(--color-private); outline-color: var(--color-preloaded-only); }\n",
+    )
+    const unquotedRes = auditStaticBuild({
+      clientDir: unquotedDir,
+      env: PROD_ENV,
+    })
+    const lazyConsumerErrors = unquotedRes.errors.filter((e) =>
+      e.includes("lazy-consumer.css"),
+    )
+    expect(
+      lazyConsumerErrors.some((e) => e.includes("--color-shared-root")),
+    ).toBe(false)
+    expect(
+      lazyConsumerErrors.some((e) => e.includes("--color-shared-media")),
+    ).toBe(false)
+    expect(lazyConsumerErrors.some((e) => e.includes("--color-private"))).toBe(
+      true,
+    )
+    expect(
+      lazyConsumerErrors.some((e) => e.includes("--color-preloaded-only")),
+    ).toBe(true)
   })
 
   it("F23: requires blocking synchronous anti-FOUC inline <script> inside <head> before stylesheets", () => {

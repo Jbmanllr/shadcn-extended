@@ -449,13 +449,13 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/shadcn/ui/pickers/systheme-combobox-core.tsx",
+              path: "registry/shadcn/ui/pickers/combobox/systheme-combobox-core.tsx",
               type: "registry:ui",
               target: "@ui/systheme-combobox-core.tsx",
               content: "export const core = 1\n",
             },
             {
-              path: "registry/shadcn/ui/pickers/systheme-combobox.tsx",
+              path: "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
               type: "registry:ui",
               target: "@ui/systheme-combobox.tsx",
               content: "export function SysthemeCombobox() { return null }\n",
@@ -622,7 +622,8 @@ describe("prepare-registry single-pass orchestrator", () => {
     )
     expect(comboboxEntry).toMatchObject({
       primaryCategory: "pickers",
-      entryFilePath: "registry/shadcn/ui/pickers/systheme-combobox.tsx",
+      entryFilePath:
+        "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
       adaptation: "breakpoint",
       usesInputCapability: true,
       demoExportName: "SysthemeComboboxDemo",
