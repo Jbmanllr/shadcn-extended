@@ -1,6 +1,12 @@
 "use client"
 
-import { useRef, useState, type ComponentProps, type RefObject } from "react"
+import {
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type RefObject,
+} from "react"
 import {
   CalendarIcon,
   CreditCardIcon,
@@ -42,6 +48,176 @@ type CommandDialogActions =
     ? T
     : never
 
+type CommandDialogShortcutProp = ComponentProps<
+  typeof SysthemeCommandDialog
+>["shortcut"]
+
+export interface SysthemeCommandDialogDemoProps {
+  /**
+   * Optional global keyboard shortcut for the primary command palette.
+   * Defaults to `"mod+k"` for standalone previews; pass a non-colliding
+   * shortcut (for example `"mod+j"`) or `false` when embedded alongside
+   * another document-level palette.
+   */
+  readonly shortcut?: CommandDialogShortcutProp | undefined
+}
+
+type ShortcutPlatform = "apple" | "other" | "ssr"
+
+const APPLE_PLATFORM_RE = /mac|iphone|ipad|ipod/i
+const subscribeNoop = () => () => {}
+const getServerShortcutPlatform = (): ShortcutPlatform => "ssr"
+
+function isAppleClientPlatform(): boolean {
+  if (typeof navigator === "undefined") {
+    return false
+  }
+  if (
+    "userAgentData" in navigator &&
+    typeof navigator.userAgentData === "object" &&
+    navigator.userAgentData !== null &&
+    "platform" in navigator.userAgentData &&
+    typeof navigator.userAgentData.platform === "string" &&
+    navigator.userAgentData.platform.length > 0
+  ) {
+    return APPLE_PLATFORM_RE.test(navigator.userAgentData.platform)
+  }
+  if (typeof navigator.platform === "string" && navigator.platform.length > 0) {
+    return APPLE_PLATFORM_RE.test(navigator.platform)
+  }
+  if (typeof navigator.userAgent === "string") {
+    return APPLE_PLATFORM_RE.test(navigator.userAgent)
+  }
+  return false
+}
+
+function getClientShortcutPlatform(): ShortcutPlatform {
+  return isAppleClientPlatform() ? "apple" : "other"
+}
+
+function formatPrimaryKeyLabel(token: string): string {
+  if (token === "esc" || token === "escape") {
+    return "Esc"
+  }
+  if (token === "space" || token === "spacebar" || token === " ") {
+    return "Space"
+  }
+  if (token === "plus") {
+    return "+"
+  }
+  if (token.length === 1) {
+    return token.toUpperCase()
+  }
+  return `${token[0]!.toUpperCase()}${token.slice(1)}`
+}
+
+function formatCommandShortcutLabel(
+  shortcut: CommandDialogShortcutProp,
+  platform: ShortcutPlatform,
+): string | null {
+  if (shortcut === false || shortcut === undefined) {
+    return null
+  }
+  const rawKey =
+    typeof shortcut === "string"
+      ? shortcut
+      : shortcut.enabled === false
+        ? ""
+        : shortcut.key
+  const trimmed = rawKey.trim()
+  if (trimmed.length === 0) {
+    return null
+  }
+
+  let hasMod = false
+  let hasCtrl = false
+  let hasMeta = false
+  let hasAlt = false
+  let hasShift = false
+  let primaryKey = ""
+
+  const rawParts = trimmed.split("+")
+  let hasTrailingLiteralPlus = false
+  if (
+    rawParts.length >= 2 &&
+    rawParts[rawParts.length - 1]?.trim().length === 0 &&
+    rawParts[rawParts.length - 2]?.trim().length === 0
+  ) {
+    rawParts.pop()
+    rawParts.pop()
+    hasTrailingLiteralPlus = true
+  }
+
+  for (const rawPart of rawParts) {
+    const token = rawPart.trim().toLowerCase()
+    if (token.length === 0) {
+      continue
+    }
+    if (token === "mod") {
+      hasMod = true
+    } else if (token === "ctrl" || token === "control") {
+      hasCtrl = true
+    } else if (token === "meta" || token === "cmd" || token === "command") {
+      hasMeta = true
+    } else if (token === "alt" || token === "opt" || token === "option") {
+      hasAlt = true
+    } else if (token === "shift") {
+      hasShift = true
+    } else {
+      primaryKey = token
+    }
+  }
+
+  if (hasTrailingLiteralPlus) {
+    primaryKey = "+"
+  }
+  if (primaryKey.length === 0) {
+    return null
+  }
+
+  const keyLabel = formatPrimaryKeyLabel(primaryKey)
+
+  if (platform === "apple") {
+    const tokens: string[] = []
+    if (hasCtrl) tokens.push("⌃")
+    if (hasAlt) tokens.push("⌥")
+    if (hasShift) tokens.push("⇧")
+    if (hasMeta || hasMod) tokens.push("⌘")
+    tokens.push(keyLabel)
+    return tokens.join("")
+  }
+
+  if (platform === "other") {
+    const tokens: string[] = []
+    if (hasCtrl || hasMod) tokens.push("Ctrl")
+    if (hasAlt) tokens.push("Alt")
+    if (hasShift) tokens.push("Shift")
+    if (hasMeta) tokens.push("Meta")
+    tokens.push(keyLabel)
+    return tokens.join("+")
+  }
+
+  if (hasMod) {
+    const tokens: string[] = ["Ctrl/⌘"]
+    if (hasAlt) tokens.push("Alt")
+    if (hasShift) tokens.push("Shift")
+    tokens.push(keyLabel)
+    return tokens.join(" ")
+  }
+
+  if (hasMeta && !hasCtrl && !hasAlt && !hasShift) {
+    return `⌘${keyLabel}`
+  }
+
+  const tokens: string[] = []
+  if (hasCtrl) tokens.push("Ctrl")
+  if (hasAlt) tokens.push("Alt")
+  if (hasShift) tokens.push("Shift")
+  if (hasMeta) tokens.push("Meta")
+  tokens.push(keyLabel)
+  return tokens.join("+")
+}
+
 const THREE_WAY_RESPONSIVE = {
   base: "drawer",
   sm: "sheet",
@@ -52,17 +228,36 @@ const COMMAND_DRAWER_PROPS = {
   showSwipeHandle: true,
 } as const
 
-export function SysthemeCommandDialogDemo() {
+export function SysthemeCommandDialogDemo({
+  shortcut = "mod+k",
+}: SysthemeCommandDialogDemoProps = {}) {
   const [lastCommand, setLastCommand] = useState<string>("None")
   const [controlledPages, setControlledPages] = useState<readonly string[]>([])
   const primaryActionsRef = useRef<CommandDialogActions>(null)
   const controlledActionsRef = useRef<CommandDialogActions>(null)
+  const shortcutPlatform = useSyncExternalStore(
+    subscribeNoop,
+    getClientShortcutPlatform,
+    getServerShortcutPlatform,
+  )
+  const triggerShortcutLabel = formatCommandShortcutLabel(
+    shortcut,
+    shortcutPlatform,
+  )
+  const calendarShortcutLabel = formatCommandShortcutLabel(
+    "mod+c",
+    shortcutPlatform,
+  )
+  const settingsShortcutLabel = formatCommandShortcutLabel(
+    "mod+,",
+    shortcutPlatform,
+  )
 
   return (
     <div className="flex w-full max-w-md flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <SysthemeCommandDialog
-          shortcut="mod+k"
+          shortcut={shortcut}
           responsive={THREE_WAY_RESPONSIVE}
           drawerProps={COMMAND_DRAWER_PROPS}
           actionsRef={primaryActionsRef}
@@ -70,9 +265,11 @@ export function SysthemeCommandDialogDemo() {
           <SysthemeCommandTrigger render={<Button variant="outline" />}>
             <SearchIcon data-icon="inline-start" />
             <span>Open Command Palette</span>
-            <Kbd dir="ltr" className="[unicode-bidi:isolate]">
-              <span className="text-foreground">⌘K</span>
-            </Kbd>
+            {triggerShortcutLabel !== null ? (
+              <Kbd dir="ltr" className="[unicode-bidi:isolate]">
+                <span className="text-foreground">{triggerShortcutLabel}</span>
+              </Kbd>
+            ) : null}
           </SysthemeCommandTrigger>
           <SysthemeCommandDialogContent showCloseButton={false}>
             <SysthemeCommandInput placeholder="Type a command or search…" />
@@ -87,7 +284,9 @@ export function SysthemeCommandDialogDemo() {
                   >
                     <CalendarIcon />
                     <span>Calendar</span>
-                    <SysthemeCommandShortcut>⌘C</SysthemeCommandShortcut>
+                    <SysthemeCommandShortcut>
+                      {calendarShortcutLabel}
+                    </SysthemeCommandShortcut>
                   </SysthemeCommandItem>
                   <SysthemeCommandItem
                     value="settings"
@@ -96,7 +295,9 @@ export function SysthemeCommandDialogDemo() {
                   >
                     <SettingsIcon />
                     <span>Settings</span>
-                    <SysthemeCommandShortcut>⌘,</SysthemeCommandShortcut>
+                    <SysthemeCommandShortcut>
+                      {settingsShortcutLabel}
+                    </SysthemeCommandShortcut>
                   </SysthemeCommandItem>
                   <SysthemeCommandItem
                     value="billing"
