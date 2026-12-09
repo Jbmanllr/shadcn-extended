@@ -751,33 +751,38 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
   )
 })
 
-const RETIRED_23_COMPONENT_SLUGS = [
-  "responsive-action-bar",
-  "responsive-alert-dialog",
-  "responsive-breadcrumb",
-  "responsive-combobox",
-  "responsive-command",
-  "responsive-command-dialog",
-  "responsive-context-menu",
-  "responsive-date-picker",
-  "responsive-date-range-picker",
-  "responsive-date-time-picker",
-  "responsive-dialog",
-  "responsive-dropdown-menu",
-  "responsive-faceted-filter",
-  "responsive-filters",
-  "responsive-hover-card",
-  "responsive-inspector",
-  "responsive-menubar",
-  "responsive-navigation-menu",
-  "responsive-popover",
-  "responsive-select",
-  "responsive-sheet",
-  "responsive-time-picker",
-  "responsive-time-range-picker",
+const RETIRED_COMPONENT_BASES = [
+  "action-bar",
+  "alert-dialog",
+  "breadcrumb",
+  "combobox",
+  "command",
+  "command-dialog",
+  "context-menu",
+  "date-picker",
+  "date-range-picker",
+  "date-time-picker",
+  "dialog",
+  "dropdown-menu",
+  "faceted-filter",
+  "filters",
+  "hover-card",
+  "inspector",
+  "menubar",
+  "navigation-menu",
+  "popover",
+  "select",
+  "sheet",
+  "time-picker",
+  "time-range-picker",
 ] as const
 
-const RETIRED_23_COMPONENT_SLUGS_BY_LEN = [...RETIRED_23_COMPONENT_SLUGS].sort(
+const RETIRED_COMPONENT_SLUGS = [
+  ...RETIRED_COMPONENT_BASES.map((base) => `responsive-${base}`),
+  ...RETIRED_COMPONENT_BASES.map((base) => `systheme-${base}`),
+] as const
+
+const RETIRED_COMPONENT_SLUGS_BY_LEN = [...RETIRED_COMPONENT_SLUGS].sort(
   (a, b) => b.length - a.length,
 )
 
@@ -804,10 +809,10 @@ const DATA_SLOT_PROP_NAMES = new Set([
 ])
 
 const QUOTED_OR_UNQUOTED_SLOT_SELECTOR_RE =
-  /(?:\[data-slot\s*=\s*|data-\[slot\s*=\s*)["']?(responsive-[a-z0-9-]+)["']?\]/g
+  /(?:\[data-slot\s*=\s*|data-\[slot\s*=\s*)["']?((?:responsive|systheme)-[a-z0-9-]+)["']?\]/g
 
 function isStaleComponentSlotToken(token: string): boolean {
-  return RETIRED_23_COMPONENT_SLUGS_BY_LEN.some(
+  return RETIRED_COMPONENT_SLUGS_BY_LEN.some(
     (slug) => token === slug || token.startsWith(`${slug}-`),
   )
 }
@@ -835,7 +840,7 @@ function findStaleResponsivePublicExports(
     node: ts.Node,
     reExportSource?: string,
   ): void => {
-    if (!/^(?:use)?Responsive[A-Z]/.test(name)) {
+    if (!/^(?:use)?(?:Responsive|Systheme)[A-Z]/.test(name)) {
       return
     }
     if (
@@ -846,7 +851,7 @@ function findStaleResponsivePublicExports(
     }
     const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
     violations.push(
-      `${relPath}:${line} stale Responsive* public export "${name}"`,
+      `${relPath}:${line} stale Responsive*/Systheme* public export "${name}"`,
     )
   }
 
@@ -1151,7 +1156,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
     expect(publicUiCount).toBe(34)
     expect(INTERNAL_UI_ITEMS.size).toBe(22)
 
-    const retiredSet = new Set<string>(RETIRED_23_COMPONENT_SLUGS)
+    const retiredSet = new Set<string>(RETIRED_COMPONENT_SLUGS)
     const retiredHits = assembled.items
       .map((item) => String(item.name))
       .filter((name) => {
@@ -1175,7 +1180,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
           type ResponsiveFiltersContextValue,
         } from "@/lib/responsive-filters-context"
       `,
-      "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+      "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
     )
     expect(staleInFixture).toHaveLength(5)
     expect(staleInFixture.some((v) => v.includes("ResponsiveDialog"))).toBe(
@@ -1251,11 +1256,11 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
       }
 
       export function CleanFunction() {
-        const localSlot = "systheme-dialog-body"
+        const localSlot = "adaptive-dialog-body"
         return (
           <div
             data-slot={localSlot}
-            className="[:where(&:not(:has([data-slot=systheme-dialog-body])))]:overflow-y-auto"
+            className="[:where(&:not(:has([data-slot=adaptive-dialog-body])))]:overflow-y-auto"
           >
             <div data-slot="responsive-picker-frame" />
             <div data-slot="responsive-picker-scroll-body" />
@@ -1273,7 +1278,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
       fixtureViolations.some((v) => v.includes("responsive-picker-frame")),
     ).toBe(false)
     expect(
-      fixtureViolations.some((v) => v.includes("systheme-dialog-body")),
+      fixtureViolations.some((v) => v.includes("adaptive-dialog-body")),
     ).toBe(false)
 
     const scannedFiles = [
@@ -1327,7 +1332,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
         .go(query, items, { keys: ["name", "description"], limit })
         .map((hit) => hit.obj.name)
 
-    // systheme-dialog ranks #1 across all four adaptive/brand discovery queries on the full registry,
+    // adaptive-dialog ranks #1 across all four adaptive/brand discovery queries on the full registry,
     // and ranks #1 for bare "dialog" among public catalog items (excluding internal dialog-surface)
     const publicItems = items.filter(
       (item) => !INTERNAL_UI_ITEMS.has(item.name),
@@ -1336,40 +1341,44 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
       fuzzysort
         .go("dialog", publicItems, { keys: ["name", "description"], limit: 3 })
         .map((hit) => hit.obj.name)[0],
-    ).toBe("systheme-dialog")
+    ).toBe("adaptive-dialog")
 
     for (const query of [
       "responsive dialog",
       "adaptive dialog",
-      "systheme dialog",
-      "systheme-dialog",
+      "adaptive-dialog",
     ]) {
       const top = rankTop(query, 3)
       expect(
         top[0],
-        `Expected systheme-dialog #1 for "${query}", got [${top.join(", ")}]`,
-      ).toBe("systheme-dialog")
+        `Expected adaptive-dialog #1 for "${query}", got [${top.join(", ")}]`,
+      ).toBe("adaptive-dialog")
     }
 
+    expect(rankTop("command panel", 3)[0]).toBe("command-panel")
+    expect(rankTop("adaptive command dialog", 3)[0]).toBe(
+      "adaptive-command-dialog",
+    )
+
     // Exact demo slug ranks #1
-    expect(rankTop("systheme-dialog-demo", 3)[0]).toBe("systheme-dialog-demo")
+    expect(rankTop("adaptive-dialog-demo", 3)[0]).toBe("adaptive-dialog-demo")
 
     // All four adaptive Systheme* pickers outrank their static counterparts on "responsive <picker>" queries
     for (const [query, adaptiveSlug, staticSlug] of [
-      ["responsive time picker", "systheme-time-picker", "time-picker"],
+      ["responsive time picker", "adaptive-time-picker", "time-picker"],
       [
         "responsive time range picker",
-        "systheme-time-range-picker",
+        "adaptive-time-range-picker",
         "time-range-picker",
       ],
       [
         "responsive date time picker",
-        "systheme-date-time-picker",
+        "adaptive-date-time-picker",
         "date-time-picker",
       ],
       [
         "responsive faceted filter",
-        "systheme-faceted-filter",
+        "adaptive-faceted-filter",
         "faceted-filter",
       ],
     ] as const) {
@@ -1391,7 +1400,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
     }
 
     // "responsive sheet" and "responsive filters" rank within top 2
-    expect(rankTop("responsive sheet", 2)).toContain("systheme-sheet")
-    expect(rankTop("responsive filters", 2)).toContain("systheme-filters")
+    expect(rankTop("responsive sheet", 2)).toContain("adaptive-sheet")
+    expect(rankTop("responsive filters", 2)).toContain("adaptive-filters")
   })
 })

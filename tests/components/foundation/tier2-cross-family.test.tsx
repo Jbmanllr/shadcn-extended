@@ -5,37 +5,37 @@ import { page, userEvent } from "vitest/browser"
 
 import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 import {
-  SysthemeCommand,
-  SysthemeCommandEmpty,
-  SysthemeCommandGroup,
-  SysthemeCommandInput,
-  SysthemeCommandItem,
-  SysthemeCommandList,
-} from "@/components/ui/systheme-command"
+  CommandPanel,
+  CommandPanelEmpty,
+  CommandPanelGroup,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
 import {
-  SysthemeFacetedFilter,
-  SysthemeFacetedFilterContent,
-  SysthemeFacetedFilterEmpty,
-  SysthemeFacetedFilterInput,
-  SysthemeFacetedFilterItem,
-  SysthemeFacetedFilterList,
-  SysthemeFacetedFilterTrigger,
+  AdaptiveFacetedFilter,
+  AdaptiveFacetedFilterContent,
+  AdaptiveFacetedFilterEmpty,
+  AdaptiveFacetedFilterInput,
+  AdaptiveFacetedFilterItem,
+  AdaptiveFacetedFilterList,
+  AdaptiveFacetedFilterTrigger,
   createFacetItems,
-} from "@/components/ui/systheme-faceted-filter"
+} from "@/components/ui/adaptive-faceted-filter"
 import {
-  SysthemeFilters,
-  SysthemeFiltersApply,
-  SysthemeFiltersCancel,
-  SysthemeFiltersContent,
-  SysthemeFiltersCount,
-  SysthemeFiltersDescription,
-  SysthemeFiltersFooter,
-  SysthemeFiltersHeader,
-  SysthemeFiltersList,
-  SysthemeFiltersTitle,
-  SysthemeFiltersTrigger,
+  AdaptiveFilters,
+  AdaptiveFiltersApply,
+  AdaptiveFiltersCancel,
+  AdaptiveFiltersContent,
+  AdaptiveFiltersCount,
+  AdaptiveFiltersDescription,
+  AdaptiveFiltersFooter,
+  AdaptiveFiltersHeader,
+  AdaptiveFiltersList,
+  AdaptiveFiltersTitle,
+  AdaptiveFiltersTrigger,
   useResponsiveFilters,
-} from "@/components/ui/systheme-filters"
+} from "@/components/ui/adaptive-filters"
 
 import { runAxe } from "../../setup/axe"
 
@@ -75,28 +75,28 @@ function FacetQuickJumpCommand() {
       data-testid="filters-command-jump"
       className="border-b border-border p-2"
     >
-      <SysthemeCommand>
-        <SysthemeCommandInput placeholder="Jump to filter facet..." />
-        <SysthemeCommandList>
-          <SysthemeCommandGroup heading="Jump to facet">
-            <SysthemeCommandItem
+      <CommandPanel>
+        <CommandPanelInput placeholder="Jump to filter facet..." />
+        <CommandPanelList>
+          <CommandPanelGroup heading="Jump to facet">
+            <CommandPanelItem
               value="status"
               keywords={["workflow", "state"]}
               onSelect={() => actions.openFacet("status")}
             >
               <span>Status</span>
-            </SysthemeCommandItem>
-            <SysthemeCommandItem
+            </CommandPanelItem>
+            <CommandPanelItem
               value="priority"
               keywords={["severity", "urgency"]}
               onSelect={() => actions.openFacet("priority")}
             >
               <span>Priority</span>
-            </SysthemeCommandItem>
-          </SysthemeCommandGroup>
-        </SysthemeCommandList>
-        <SysthemeCommandEmpty>No matching facets.</SysthemeCommandEmpty>
-      </SysthemeCommand>
+            </CommandPanelItem>
+          </CommandPanelGroup>
+        </CommandPanelList>
+        <CommandPanelEmpty>No matching facets.</CommandPanelEmpty>
+      </CommandPanel>
     </div>
   )
 }
@@ -109,82 +109,82 @@ function FiltersWithEmbeddedCommandHarness() {
 
   return (
     <div className="p-4">
-      <SysthemeFilters<TicketFilters>
+      <AdaptiveFilters<TicketFilters>
         value={filters}
         emptyValue={EMPTY_FILTERS}
         onValueChange={setFilters}
         responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
         sheetSurface={sheetFiltersSurface}
       >
-        <SysthemeFiltersTrigger />
-        <SysthemeFiltersContent>
-          <SysthemeFiltersHeader>
-            <SysthemeFiltersTitle>Issue Filters</SysthemeFiltersTitle>
-            <SysthemeFiltersDescription>
+        <AdaptiveFiltersTrigger />
+        <AdaptiveFiltersContent>
+          <AdaptiveFiltersHeader>
+            <AdaptiveFiltersTitle>Issue Filters</AdaptiveFiltersTitle>
+            <AdaptiveFiltersDescription>
               Search or pick a facet to refine issues.
-            </SysthemeFiltersDescription>
-          </SysthemeFiltersHeader>
+            </AdaptiveFiltersDescription>
+          </AdaptiveFiltersHeader>
 
           <FacetQuickJumpCommand />
 
-          <SysthemeFiltersList>
-            <SysthemeFacetedFilter
+          <AdaptiveFiltersList>
+            <AdaptiveFacetedFilter
               name="status"
               title="Status"
               items={STATUS_ITEMS}
             >
-              <SysthemeFacetedFilterTrigger />
-              <SysthemeFacetedFilterContent>
-                <SysthemeFacetedFilterInput placeholder="Filter status..." />
-                <SysthemeFacetedFilterList>
+              <AdaptiveFacetedFilterTrigger />
+              <AdaptiveFacetedFilterContent>
+                <AdaptiveFacetedFilterInput placeholder="Filter status..." />
+                <AdaptiveFacetedFilterList>
                   {(item) => (
-                    <SysthemeFacetedFilterItem
+                    <AdaptiveFacetedFilterItem
                       key={item.value}
                       value={item.value}
                       count={item.count}
                     >
                       {item.label}
-                    </SysthemeFacetedFilterItem>
+                    </AdaptiveFacetedFilterItem>
                   )}
-                </SysthemeFacetedFilterList>
-                <SysthemeFacetedFilterEmpty>
+                </AdaptiveFacetedFilterList>
+                <AdaptiveFacetedFilterEmpty>
                   No matching statuses.
-                </SysthemeFacetedFilterEmpty>
-              </SysthemeFacetedFilterContent>
-            </SysthemeFacetedFilter>
+                </AdaptiveFacetedFilterEmpty>
+              </AdaptiveFacetedFilterContent>
+            </AdaptiveFacetedFilter>
 
-            <SysthemeFacetedFilter
+            <AdaptiveFacetedFilter
               name="priority"
               title="Priority"
               selectionMode="single"
               items={PRIORITY_ITEMS}
             >
-              <SysthemeFacetedFilterTrigger />
-              <SysthemeFacetedFilterContent>
-                <SysthemeFacetedFilterList>
+              <AdaptiveFacetedFilterTrigger />
+              <AdaptiveFacetedFilterContent>
+                <AdaptiveFacetedFilterList>
                   {(item) => (
-                    <SysthemeFacetedFilterItem
+                    <AdaptiveFacetedFilterItem
                       key={item.value}
                       value={item.value}
                       count={item.count}
                     >
                       {item.label}
-                    </SysthemeFacetedFilterItem>
+                    </AdaptiveFacetedFilterItem>
                   )}
-                </SysthemeFacetedFilterList>
-              </SysthemeFacetedFilterContent>
-            </SysthemeFacetedFilter>
-          </SysthemeFiltersList>
+                </AdaptiveFacetedFilterList>
+              </AdaptiveFacetedFilterContent>
+            </AdaptiveFacetedFilter>
+          </AdaptiveFiltersList>
 
-          <SysthemeFiltersFooter>
-            <SysthemeFiltersCancel />
-            <SysthemeFiltersApply>
+          <AdaptiveFiltersFooter>
+            <AdaptiveFiltersCancel />
+            <AdaptiveFiltersApply>
               <span>Apply</span>
-              <SysthemeFiltersCount scope="draft" />
-            </SysthemeFiltersApply>
-          </SysthemeFiltersFooter>
-        </SysthemeFiltersContent>
-      </SysthemeFilters>
+              <AdaptiveFiltersCount scope="draft" />
+            </AdaptiveFiltersApply>
+          </AdaptiveFiltersFooter>
+        </AdaptiveFiltersContent>
+      </AdaptiveFilters>
 
       <output data-testid="committed-filters" className="mt-3 block text-xs">
         {`status:${filters.status.join(",")}|priority:${filters.priority ?? "none"}`}
@@ -197,8 +197,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("Tier 2: Command inside SysthemeFilters", () => {
-  it("jumps from embedded SysthemeCommand into a nested Drawer facet via openFacet(name), stages edits, applies atomically, and passes axe", async () => {
+describe("Tier 2: Command inside AdaptiveFilters", () => {
+  it("jumps from embedded CommandPanel into a nested Drawer facet via openFacet(name), stages edits, applies atomically, and passes axe", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -213,7 +213,7 @@ describe("Tier 2: Command inside SysthemeFilters", () => {
     const hubAxe = await runAxe(document.body)
     expect(hubAxe.violations).toEqual([])
 
-    // Filter inside embedded SysthemeCommand and select "Priority" -> openFacet("priority").
+    // Filter inside embedded CommandPanel and select "Priority" -> openFacet("priority").
     const jumpInput = page.getByPlaceholder("Jump to filter facet...")
     await jumpInput.click()
     await userEvent.type(jumpInput, "urgency")
@@ -252,7 +252,7 @@ describe("Tier 2: Command inside SysthemeFilters", () => {
     await view.unmount()
   })
 
-  it("jumps from embedded SysthemeCommand into a Sheet drill-down facet via openFacet(name) and passes axe", async () => {
+  it("jumps from embedded CommandPanel into a Sheet drill-down facet via openFacet(name) and passes axe", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -267,7 +267,7 @@ describe("Tier 2: Command inside SysthemeFilters", () => {
     const sheetHubAxe = await runAxe(document.body)
     expect(sheetHubAxe.violations).toEqual([])
 
-    // Filter inside embedded SysthemeCommand and jump straight into "Status" drill-down sub-panel.
+    // Filter inside embedded CommandPanel and jump straight into "Status" drill-down sub-panel.
     const jumpInput = page.getByPlaceholder("Jump to filter facet...")
     await jumpInput.click()
     await userEvent.type(jumpInput, "workflow")

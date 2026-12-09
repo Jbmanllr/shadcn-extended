@@ -110,7 +110,7 @@ describe(
       expect(
         validateImportSpecifier(
           "@base-ui/react/autocomplete",
-          "registry/shadcn/ui/pickers/systheme-command.tsx",
+          "registry/shadcn/ui/pickers/command-panel.tsx",
         ),
       ).toBeNull()
     })
@@ -119,7 +119,7 @@ describe(
       expect(
         validateManifestRegistryDependency(
           "command",
-          "registry/shadcn/ui/pickers/systheme-command.manifest.json",
+          "registry/shadcn/ui/pickers/command-panel.manifest.json",
         ),
       ).toContain("command")
       expect(
@@ -130,8 +130,8 @@ describe(
       ).toContain("./responsive-engine")
       expect(
         validateManifestRegistryDependency(
-          "Jbmanllr/systheme/systheme-command",
-          "registry/shadcn/ui/pickers/systheme-filters.manifest.json",
+          "Jbmanllr/systheme/command-panel",
+          "registry/shadcn/ui/pickers/adaptive-filters.manifest.json",
         ),
       ).toBeNull()
       expect(
@@ -217,7 +217,7 @@ describe(
       expect(
         validateLayerImport(
           "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          "@/components/ui/systheme-dialog",
+          "@/components/ui/adaptive-dialog",
           { foundationUiNames, stockUiNames },
         ),
       ).toContain("Layer violation")
@@ -232,7 +232,7 @@ describe(
 
       expect(
         validateLayerImport(
-          "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+          "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
           "@/components/ui/responsive-overlay",
           { foundationUiNames, stockUiNames },
         ),
@@ -362,7 +362,7 @@ describe(
 
       const isolationErrors = validateCapabilityIsolation([
         {
-          name: "systheme-alert-dialog",
+          name: "adaptive-alert-dialog",
           dependencies: ["lucide-react@^1.0.0"],
           files: [],
         },
@@ -458,17 +458,17 @@ describe(
             <PopoverContent data-slot="custom-popover">D</PopoverContent>
             <ResponsiveDrawerContentShell data-slot="custom-shell">E</ResponsiveDrawerContentShell>
             <ResponsiveSheetContentShell data-slot="custom-sheet-shell">F</ResponsiveSheetContentShell>
-            <SysthemePopoverContent data-slot="custom-rpop">G</SysthemePopoverContent>
-            <SysthemeDialogContent data-slot="custom-rdlg">H</SysthemeDialogContent>
-            <SysthemeAlertDialogContent data-slot="custom-ralert">I</SysthemeAlertDialogContent>
-            <SysthemeSheetContent data-slot="custom-rsheet">J</SysthemeSheetContent>
+            <AdaptivePopoverContent data-slot="custom-rpop">G</AdaptivePopoverContent>
+            <AdaptiveDialogContent data-slot="custom-rdlg">H</AdaptiveDialogContent>
+            <AdaptiveAlertDialogContent data-slot="custom-ralert">I</AdaptiveAlertDialogContent>
+            <AdaptiveSheetContent data-slot="custom-rsheet">J</AdaptiveSheetContent>
           </>
         )
       }
     `
       const errors = validateNoOverlayShellDataSlotOverride(
         badSource,
-        "registry/shadcn/ui/pickers/systheme-faceted-filter.tsx",
+        "registry/shadcn/ui/pickers/adaptive-faceted-filter.tsx",
       )
       expect(errors).toHaveLength(10)
       expect(errors[0]).toContain("no-overlay-shell-data-slot-override")
@@ -479,16 +479,16 @@ describe(
       const goodSource = `
       export function Demo() {
         return (
-          <SysthemePopoverContent data-faceted-filter-part="content">
+          <AdaptivePopoverContent data-faceted-filter-part="content">
             <div data-slot="inner-frame" />
-          </SysthemePopoverContent>
+          </AdaptivePopoverContent>
         )
       }
     `
       expect(
         validateNoOverlayShellDataSlotOverride(
           goodSource,
-          "registry/shadcn/ui/pickers/systheme-faceted-filter.tsx",
+          "registry/shadcn/ui/pickers/adaptive-faceted-filter.tsx",
         ),
       ).toEqual([])
     })
@@ -564,7 +564,7 @@ describe(
     `
       const errors = validateOverflowYAutoHorizontalClearance(
         badSource,
-        "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+        "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
       )
       expect(errors).toHaveLength(3)
       expect(errors[0]).toContain("overflow-y-auto-horizontal-clearance")
@@ -591,12 +591,12 @@ describe(
       expect(
         validateOverflowYAutoHorizontalClearance(
           goodSource,
-          "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+          "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
         ),
       ).toEqual([])
     })
 
-    it("enforces unused npm dependencies, examples internal-module boundaries, lib data-selected ban, expanded overlay shells, ADR-0012 bar/indicator CSS guard, facet-items/systheme-filters isolation, and strictRuleKeys", () => {
+    it("enforces unused npm dependencies, examples internal-module boundaries, lib data-selected ban, expanded overlay shells, ADR-0012 bar/indicator CSS guard, facet-items/adaptive-filters isolation, and strictRuleKeys", () => {
       // 1. Unused npm dependency detection in validateManifestDependencySync
       const unusedNpmErrors = validateManifestDependencySync(
         [
@@ -738,11 +738,11 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const OK = "transition-all scaleX(1)"',
-          "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+          "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
         ),
       ).toEqual([])
 
-      // 6. facet-items and systheme-filters isolation + strictRuleKeys
+      // 6. facet-items and adaptive-filters isolation + strictRuleKeys
       const poisonedFacetAndFilters = [
         {
           name: "facet-items",
@@ -752,7 +752,7 @@ describe(
           files: [],
         },
         {
-          name: "systheme-filters",
+          name: "adaptive-filters",
           type: "registry:ui",
           dependencies: ["@tanstack/react-query"],
           registryDependencies: [
@@ -774,14 +774,14 @@ describe(
       expect(
         facetErrors.some(
           (e) =>
-            e.includes("systheme-filters") &&
+            e.includes("adaptive-filters") &&
             e.includes("use-input-capability"),
         ),
       ).toBe(true)
       expect(
         facetErrors.some(
           (e) =>
-            e.includes("systheme-filters") &&
+            e.includes("adaptive-filters") &&
             e.includes("@tanstack/react-query"),
         ),
       ).toBe(true)
@@ -795,7 +795,7 @@ describe(
     })
 
     it("enforces hardened overlay shell patterns, vertical SeparatorPrimitive/NavbarSeparator, overflow-y-scroll/overflow-auto, and dynamic ADR-0012 navigation CSS rules", () => {
-      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & apps/docs/src/playgrounds/ while excluding NavbarContent & SysthemeSelectItemContent
+      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & apps/docs/src/playgrounds/ while excluding NavbarContent & AdaptiveSelectItemContent
       const wrapperShellBad = `
       export function Shells() {
         return (
@@ -809,12 +809,12 @@ describe(
             <ActionSheetSubContent data-slot="bad-sub" />
             <HybridTooltipContent data-slot="bad-ht" />
             <FacetedFilterContent data-slot="bad-ff" />
-            <SysthemeHoverCardContent data-slot="bad-hc" />
-            <SysthemeDropdownMenuSubContent data-slot="bad-dd" />
-            <SysthemeCommandDialogContent data-slot="bad-cmd" />
-            <SysthemeInspectorContent data-slot="bad-insp" />
+            <AdaptiveHoverCardContent data-slot="bad-hc" />
+            <AdaptiveDropdownMenuSubContent data-slot="bad-dd" />
+            <AdaptiveCommandDialogContent data-slot="bad-cmd" />
+            <AdaptiveInspectorContent data-slot="bad-insp" />
             <NavbarContent data-slot="navbar-content" />
-            <SysthemeSelectItemContent data-slot="select-item-content" />
+            <AdaptiveSelectItemContent data-slot="select-item-content" />
           </>
         )
       }
@@ -826,17 +826,17 @@ describe(
       expect(shellErrors).toHaveLength(13)
       expect(shellErrors.some((e) => e.includes("NavbarContent"))).toBe(false)
       expect(
-        shellErrors.some((e) => e.includes("SysthemeSelectItemContent")),
+        shellErrors.some((e) => e.includes("AdaptiveSelectItemContent")),
       ).toBe(false)
       expect(
         validateNoOverlayShellDataSlotOverride(
-          `export const D = <SysthemeDialogContent data-slot="bad" />`,
+          `export const D = <AdaptiveDialogContent data-slot="bad" />`,
           "dev/sample.tsx",
         ),
       ).toEqual([])
       expect(
         validateNoOverlayShellDataSlotOverride(
-          `export const D = <SysthemeDialogContent data-slot="bad" />`,
+          `export const D = <AdaptiveDialogContent data-slot="bad" />`,
           "apps/docs/src/playgrounds/sample.tsx",
         ),
       ).toHaveLength(1)
@@ -1026,12 +1026,12 @@ describe(
         const pickerFrame = <ResponsivePickerFrame surface="drawer" />
         return (
           <>
-            <SysthemePopoverContent innerClassName="pb-0">
+            <AdaptivePopoverContent innerClassName="pb-0">
               <ResponsivePickerFrame surface="drawer" />
-            </SysthemePopoverContent>
-            <SysthemeDialogContent innerClassName={cn("gap-0", "data-[edge=bottom]:pb-0")}>
+            </AdaptivePopoverContent>
+            <AdaptiveDialogContent innerClassName={cn("gap-0", "data-[edge=bottom]:pb-0")}>
               <ResponsivePickerFrame surface="sheet" />
-            </SysthemeDialogContent>
+            </AdaptiveDialogContent>
             <ResponsiveDrawerContentShell edge="bottom" innerClassName="data-[surface=drawer]:pb-0">
               {pickerFrame}
             </ResponsiveDrawerContentShell>
@@ -1060,9 +1060,9 @@ describe(
       const pickerGood = `
       export function Picker() {
         return (
-          <SysthemeDialogContent innerClassName={cn("gap-0", innerClassName)}>
+          <AdaptiveDialogContent innerClassName={cn("gap-0", innerClassName)}>
             <ResponsivePickerFrame surface="drawer" />
-          </SysthemeDialogContent>
+          </AdaptiveDialogContent>
         )
       }
     `
@@ -1572,7 +1572,7 @@ describe(
           return (
             <>
               <SelectionCommitFooter className="data-[surface=drawer]:data-[edge=bottom]:pb-[calc(0.625rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]" />
-              <SysthemeCommandFooter className="data-[surface=sheet]:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
+              <CommandPanelFooter className="data-[surface=sheet]:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
             </>
           )
         }
@@ -1661,7 +1661,7 @@ describe(
       for (const realRelPath of [
         "registry/shadcn/ui/foundation/responsive-picker-frame.tsx",
         "registry/shadcn/ui/foundation/selection-commit.tsx",
-        "registry/shadcn/ui/pickers/systheme-command.tsx",
+        "registry/shadcn/ui/pickers/command-panel.tsx",
       ]) {
         const realSource = fs.readFileSync(
           path.join(ROOT_DIR, realRelPath),

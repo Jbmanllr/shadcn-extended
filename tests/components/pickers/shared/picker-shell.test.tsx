@@ -31,23 +31,23 @@ import {
 import { useSelectionCommitContext } from "@/components/ui/selection-commit"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  SysthemePopover,
-  SysthemePopoverContent,
-  SysthemePopoverDescription,
-  SysthemePopoverHeader,
-  SysthemePopoverTitle,
-  SysthemePopoverTrigger,
-  type SysthemePopoverChangeEventDetails,
-} from "@/components/ui/systheme-popover"
+  AdaptivePopover,
+  AdaptivePopoverContent,
+  AdaptivePopoverDescription,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+  type AdaptivePopoverChangeEventDetails,
+} from "@/components/ui/adaptive-popover"
 import {
-  SysthemeTimePicker,
-  SysthemeTimePickerColumns,
-  SysthemeTimePickerContent,
-  SysthemeTimePickerHeader,
-  SysthemeTimePickerTitle,
-  SysthemeTimePickerTrigger,
-  SysthemeTimePickerValue,
-} from "@/components/ui/systheme-time-picker"
+  AdaptiveTimePicker,
+  AdaptiveTimePickerColumns,
+  AdaptiveTimePickerContent,
+  AdaptiveTimePickerHeader,
+  AdaptiveTimePickerTitle,
+  AdaptiveTimePickerTrigger,
+  AdaptiveTimePickerValue,
+} from "@/components/ui/adaptive-time-picker"
 import {
   TimePicker,
   TimePickerPreset,
@@ -133,7 +133,7 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
           open={open}
           onOpenChange={(
             nextOpen: boolean,
-            details: SysthemePopoverChangeEventDetails,
+            details: AdaptivePopoverChangeEventDetails,
           ) => {
             if (!nextOpen && mode === "cancel-details") {
               details.cancel()
@@ -419,7 +419,7 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
     expect(panelEl.getAttribute("aria-describedby")).toBe("inline-fn-desc-2")
     inlineScreen.unmount()
 
-    // 2. PickerShell renderOverlay + SysthemePopover across Popover, Drawer, and Sheet
+    // 2. PickerShell renderOverlay + AdaptivePopover across Popover, Drawer, and Sheet
     for (const surface of ["popover", "drawer", "sheet"] as const) {
       await page.viewport(surface === "popover" ? 1280 : 375, 812)
       const titleId = `resp-${surface}-title`
@@ -432,7 +432,7 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
           defaultValue="09:00"
           defaultOpen
           renderOverlay={({ open, onOpenChange, children }) => (
-            <SysthemePopover
+            <AdaptivePopover
               responsive={{ base: surface }}
               sheetSurface={sheetSurface}
               open={open}
@@ -444,15 +444,15 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
               }
             >
               {children}
-            </SysthemePopover>
+            </AdaptivePopover>
           )}
         >
-          <SysthemePopoverTrigger render={<Button variant="outline" />}>
+          <AdaptivePopoverTrigger render={<Button variant="outline" />}>
             Open {surface}
-          </SysthemePopoverTrigger>
-          <SysthemePopoverContent>
-            <SysthemePopoverHeader>
-              <SysthemePopoverTitle
+          </AdaptivePopoverTrigger>
+          <AdaptivePopoverContent>
+            <AdaptivePopoverHeader>
+              <AdaptivePopoverTitle
                 render={
                   surface === "drawer" ? (
                     (props) => <h2 {...props} id={titleId} />
@@ -462,8 +462,8 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
                 }
               >
                 {surface} Title
-              </SysthemePopoverTitle>
-              <SysthemePopoverDescription
+              </AdaptivePopoverTitle>
+              <AdaptivePopoverDescription
                 render={
                   surface === "sheet" ? (
                     <p id={descId} />
@@ -473,9 +473,9 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
                 }
               >
                 {surface} Description
-              </SysthemePopoverDescription>
-            </SysthemePopoverHeader>
-          </SysthemePopoverContent>
+              </AdaptivePopoverDescription>
+            </AdaptivePopoverHeader>
+          </AdaptivePopoverContent>
         </PickerShell>,
       )
 
@@ -675,7 +675,7 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
     expect(clickOnlyPresetRenders).toBe(presetBefore)
     await screen.unmount()
 
-    // Verify SysthemeTimePicker stabilizes inline responsive maps without JSON serialization
+    // Verify AdaptiveTimePicker stabilizes inline responsive maps without JSON serialization
     const stringifySpy = vi.spyOn(JSON, "stringify")
     const parseSpy = vi.spyOn(JSON, "parse")
     function TimePickerStabilizeHarness() {
@@ -689,20 +689,20 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
           >
             Tick {tick}
           </button>
-          <SysthemeTimePicker
+          <AdaptiveTimePicker
             responsive={{ base: "popover" }}
             defaultValue="09:00"
           >
-            <SysthemeTimePickerTrigger render={<Button variant="outline" />}>
-              <SysthemeTimePickerValue placeholder="Pick time" />
-            </SysthemeTimePickerTrigger>
-            <SysthemeTimePickerContent>
-              <SysthemeTimePickerHeader>
-                <SysthemeTimePickerTitle>Pick time</SysthemeTimePickerTitle>
-              </SysthemeTimePickerHeader>
-              <SysthemeTimePickerColumns />
-            </SysthemeTimePickerContent>
-          </SysthemeTimePicker>
+            <AdaptiveTimePickerTrigger render={<Button variant="outline" />}>
+              <AdaptiveTimePickerValue placeholder="Pick time" />
+            </AdaptiveTimePickerTrigger>
+            <AdaptiveTimePickerContent>
+              <AdaptiveTimePickerHeader>
+                <AdaptiveTimePickerTitle>Pick time</AdaptiveTimePickerTitle>
+              </AdaptiveTimePickerHeader>
+              <AdaptiveTimePickerColumns />
+            </AdaptiveTimePickerContent>
+          </AdaptiveTimePicker>
         </div>
       )
     }
@@ -968,7 +968,7 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
 
     window.ResizeObserver = TrackingResizeObserver
     const screen = await render(
-      <SysthemeTimePicker
+      <AdaptiveTimePicker
         responsive={{ base: "popover" }}
         granularity="second"
         hourCycle={12}
@@ -976,16 +976,16 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
         defaultValue="14:30:45"
         defaultOpen
       >
-        <SysthemeTimePickerTrigger render={<Button variant="outline" />}>
-          <SysthemeTimePickerValue placeholder="Pick time" />
-        </SysthemeTimePickerTrigger>
-        <SysthemeTimePickerContent>
-          <SysthemeTimePickerHeader>
-            <SysthemeTimePickerTitle>Pick time</SysthemeTimePickerTitle>
-          </SysthemeTimePickerHeader>
-          <SysthemeTimePickerColumns />
-        </SysthemeTimePickerContent>
-      </SysthemeTimePicker>,
+        <AdaptiveTimePickerTrigger render={<Button variant="outline" />}>
+          <AdaptiveTimePickerValue placeholder="Pick time" />
+        </AdaptiveTimePickerTrigger>
+        <AdaptiveTimePickerContent>
+          <AdaptiveTimePickerHeader>
+            <AdaptiveTimePickerTitle>Pick time</AdaptiveTimePickerTitle>
+          </AdaptiveTimePickerHeader>
+          <AdaptiveTimePickerColumns />
+        </AdaptiveTimePickerContent>
+      </AdaptiveTimePicker>,
     )
 
     try {

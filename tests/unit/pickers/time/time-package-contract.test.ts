@@ -221,7 +221,7 @@ describe("@systheme/time package contract", () => {
           if (spec === "@systheme/time/range") {
             expect(
               base.startsWith("time-range-picker") ||
-                base.startsWith("systheme-time-range-picker"),
+                base.startsWith("adaptive-time-range-picker"),
               `Only time-range-picker* modules may import "@systheme/time/range" (found in ${relPosix})`,
             ).toBe(true)
           }

@@ -266,7 +266,7 @@ describe("compileResponsiveTable Resolution Cascade", () => {
     expect(compiled.table.lg).toEqual({ surface: "popover" })
   })
 
-  it("handles 2-way SysthemeSheet and same-Surface Edge Direction morphing", () => {
+  it("handles 2-way AdaptiveSheet and same-Surface Edge Direction morphing", () => {
     const shorthand = compileResponsiveTable<"sheet" | "drawer">("md", "sheet")
     expect(shorthand.transitions).toEqual(["md"])
     expect(shorthand.table.base).toEqual({

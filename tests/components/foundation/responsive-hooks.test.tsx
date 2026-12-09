@@ -9,30 +9,30 @@ import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
 import {
-  SysthemeAlertDialog,
-  SysthemeAlertDialogContent,
-  SysthemeAlertDialogTitle,
-} from "@/components/ui/systheme-alert-dialog"
+  AdaptiveAlertDialog,
+  AdaptiveAlertDialogContent,
+  AdaptiveAlertDialogTitle,
+} from "@/components/ui/adaptive-alert-dialog"
 import {
-  SysthemeDialog,
-  SysthemeDialogContent,
-  SysthemeDialogTitle,
-} from "@/components/ui/systheme-dialog"
+  AdaptiveDialog,
+  AdaptiveDialogContent,
+  AdaptiveDialogTitle,
+} from "@/components/ui/adaptive-dialog"
 import {
-  SysthemePopover,
-  SysthemePopoverContent,
-  SysthemePopoverTitle,
-  SysthemePopoverTrigger,
-} from "@/components/ui/systheme-popover"
+  AdaptivePopover,
+  AdaptivePopoverContent,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+} from "@/components/ui/adaptive-popover"
 import {
   ResponsiveProvider,
   useResponsiveConfig,
 } from "@/components/ui/responsive-provider"
 import {
-  SysthemeSheet,
-  SysthemeSheetContent,
-  SysthemeSheetTitle,
-} from "@/components/ui/systheme-sheet"
+  AdaptiveSheet,
+  AdaptiveSheetContent,
+  AdaptiveSheetTitle,
+} from "@/components/ui/adaptive-sheet"
 import {
   useSlotPresence,
   useSlotRegistrationCounter,
@@ -808,13 +808,13 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     await assertSyncedTitleLifecycle(
       "dialog",
       (mode) => (
-        <SysthemeDialog responsive="base" defaultOpen>
-          <SysthemeDialogContent>
-            <SysthemeDialogTitle render={makeTitleRender(mode, "dialog")}>
+        <AdaptiveDialog responsive="base" defaultOpen>
+          <AdaptiveDialogContent>
+            <AdaptiveDialogTitle render={makeTitleRender(mode, "dialog")}>
               dialog heading
-            </SysthemeDialogTitle>
-          </SysthemeDialogContent>
-        </SysthemeDialog>
+            </AdaptiveDialogTitle>
+          </AdaptiveDialogContent>
+        </AdaptiveDialog>
       ),
       '[data-slot="dialog-content"]',
     )
@@ -822,15 +822,15 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     await assertSyncedTitleLifecycle(
       "alert-dialog",
       (mode) => (
-        <SysthemeAlertDialog responsive="base" defaultOpen>
-          <SysthemeAlertDialogContent>
-            <SysthemeAlertDialogTitle
+        <AdaptiveAlertDialog responsive="base" defaultOpen>
+          <AdaptiveAlertDialogContent>
+            <AdaptiveAlertDialogTitle
               render={makeTitleRender(mode, "alert-dialog")}
             >
               alert-dialog heading
-            </SysthemeAlertDialogTitle>
-          </SysthemeAlertDialogContent>
-        </SysthemeAlertDialog>
+            </AdaptiveAlertDialogTitle>
+          </AdaptiveAlertDialogContent>
+        </AdaptiveAlertDialog>
       ),
       '[data-slot="alert-dialog-content"]',
     )
@@ -838,13 +838,13 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     await assertSyncedTitleLifecycle(
       "sheet",
       (mode) => (
-        <SysthemeSheet responsive="base" defaultOpen>
-          <SysthemeSheetContent>
-            <SysthemeSheetTitle render={makeTitleRender(mode, "sheet")}>
+        <AdaptiveSheet responsive="base" defaultOpen>
+          <AdaptiveSheetContent>
+            <AdaptiveSheetTitle render={makeTitleRender(mode, "sheet")}>
               sheet heading
-            </SysthemeSheetTitle>
-          </SysthemeSheetContent>
-        </SysthemeSheet>
+            </AdaptiveSheetTitle>
+          </AdaptiveSheetContent>
+        </AdaptiveSheet>
       ),
       '[data-slot="sheet-content"]',
     )
@@ -852,14 +852,14 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     await assertSyncedTitleLifecycle(
       "popover",
       (mode) => (
-        <SysthemePopover responsive="base" defaultOpen>
-          <SysthemePopoverTrigger>Open popover</SysthemePopoverTrigger>
-          <SysthemePopoverContent>
-            <SysthemePopoverTitle render={makeTitleRender(mode, "popover")}>
+        <AdaptivePopover responsive="base" defaultOpen>
+          <AdaptivePopoverTrigger>Open popover</AdaptivePopoverTrigger>
+          <AdaptivePopoverContent>
+            <AdaptivePopoverTitle render={makeTitleRender(mode, "popover")}>
               popover heading
-            </SysthemePopoverTitle>
-          </SysthemePopoverContent>
-        </SysthemePopover>
+            </AdaptivePopoverTitle>
+          </AdaptivePopoverContent>
+        </AdaptivePopover>
       ),
       '[data-slot="popover-content"]',
     )

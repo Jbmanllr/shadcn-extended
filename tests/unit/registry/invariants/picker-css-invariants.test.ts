@@ -19,9 +19,9 @@ describe("picker governance closures", () => {
             <DateTimePickerContent data-slot="bad-dtp" />
             <PickerShell data-slot="bad-ps" />
             <PickerShellContent data-slot="bad-ps-content" />
-            <SysthemeTimePickerContent data-slot="bad-rtp" />
-            <SysthemeTimeRangePickerContent data-slot="bad-rtrp" />
-            <SysthemeDateTimePickerContent data-slot="bad-rdtp" />
+            <AdaptiveTimePickerContent data-slot="bad-rtp" />
+            <AdaptiveTimeRangePickerContent data-slot="bad-rtrp" />
+            <AdaptiveDateTimePickerContent data-slot="bad-rdtp" />
             <ResponsivePickerShell data-slot="bad-rps" />
             <TimePickerContent data-slot="bad-tp-duplicate" />
           </>
@@ -127,10 +127,10 @@ describe("picker governance closures", () => {
         return (
           <>
             <TimePickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
-            <SysthemeTimePickerFooter className="data-[surface=drawer]:pb-[var(--drawer-keyboard-inset,0px)]" />
+            <AdaptiveTimePickerFooter className="data-[surface=drawer]:pb-[var(--drawer-keyboard-inset,0px)]" />
             <TimeRangePickerFooter className="pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
             <DateTimePickerFooter className="data-[surface=sheet]:pb-[env(safe-area-inset-bottom,0px)]" />
-            <SysthemeDateTimePickerFooter className="pb-[var(--picker-bottom-inset,0px)]" />
+            <AdaptiveDateTimePickerFooter className="pb-[var(--picker-bottom-inset,0px)]" />
             <PickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
             <TimePickerList className="pb-[env(safe-area-inset-bottom,0px)]" />
             <TimeRangePickerList className="pb-[var(--drawer-keyboard-inset,0px)]" />

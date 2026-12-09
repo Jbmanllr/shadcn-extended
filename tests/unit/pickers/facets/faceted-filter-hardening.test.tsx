@@ -29,28 +29,28 @@ import {
 } from "@/components/ui/faceted-filter-core"
 import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 import {
-  SysthemeFacetedFilter,
-  SysthemeFacetedFilterContent,
-  SysthemeFacetedFilterInput,
-  SysthemeFacetedFilterItem,
-  SysthemeFacetedFilterList,
-  SysthemeFacetedFilterTrigger,
-  SysthemeFacetedFilterTriggerClear,
-  SysthemeFacetedFilterTriggerGroup,
-  type SysthemeFacetedFilterContentProps,
-} from "@/components/ui/systheme-faceted-filter"
+  AdaptiveFacetedFilter,
+  AdaptiveFacetedFilterContent,
+  AdaptiveFacetedFilterInput,
+  AdaptiveFacetedFilterItem,
+  AdaptiveFacetedFilterList,
+  AdaptiveFacetedFilterTrigger,
+  AdaptiveFacetedFilterTriggerClear,
+  AdaptiveFacetedFilterTriggerGroup,
+  type AdaptiveFacetedFilterContentProps,
+} from "@/components/ui/adaptive-faceted-filter"
 import {
-  SysthemeFilters,
-  SysthemeFiltersClear,
-  SysthemeFiltersContent,
-  SysthemeFiltersCount,
-  SysthemeFiltersFooter,
-  SysthemeFiltersItem,
-  SysthemeFiltersList,
-  SysthemeFiltersReset,
+  AdaptiveFilters,
+  AdaptiveFiltersClear,
+  AdaptiveFiltersContent,
+  AdaptiveFiltersCount,
+  AdaptiveFiltersFooter,
+  AdaptiveFiltersItem,
+  AdaptiveFiltersList,
+  AdaptiveFiltersReset,
   useResponsiveFilters,
   type ResponsiveFiltersContextValue,
-} from "@/components/ui/systheme-filters"
+} from "@/components/ui/adaptive-filters"
 import {
   DrilldownProvider,
   useOptionalDrilldownStore,
@@ -1162,7 +1162,7 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
   })
 })
 
-describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
+describe("AdaptiveFacetedFilter & AdaptiveFilters hardening (Step 5)", () => {
   it("clears committed values directly from closed TriggerClear on staged surfaces and locks TriggerClear while staged overlay is open (neon:F1)", async () => {
     const { container, fakeDoc } = createFakeDomEnv()
     const onValueChange = vi.fn()
@@ -1175,7 +1175,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
 
     function StagedHarness({ open }: { readonly open: boolean }) {
       return (
-        <SysthemeFacetedFilter
+        <AdaptiveFacetedFilter
           title="Status"
           items={ITEMS}
           defaultValue={["a", "b"]}
@@ -1185,11 +1185,11 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
           open={open}
         >
           <StateProbe />
-          <SysthemeFacetedFilterTriggerGroup>
-            <SysthemeFacetedFilterTrigger />
-            <SysthemeFacetedFilterTriggerClear />
-          </SysthemeFacetedFilterTriggerGroup>
-        </SysthemeFacetedFilter>
+          <AdaptiveFacetedFilterTriggerGroup>
+            <AdaptiveFacetedFilterTrigger />
+            <AdaptiveFacetedFilterTriggerClear />
+          </AdaptiveFacetedFilterTriggerGroup>
+        </AdaptiveFacetedFilter>
       )
     }
 
@@ -1326,27 +1326,27 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
       await act(async () => {
         root.render(
           <ResponsiveFiltersProvider value={createHub("status")}>
-            <SysthemeFacetedFilter
+            <AdaptiveFacetedFilter
               name="status"
               title="Status"
               items={ITEMS}
               onInputValueChange={onInputValueChange}
             >
               <StateProbe />
-              <SysthemeFacetedFilterContent>
-                <SysthemeFacetedFilterInput />
-                <SysthemeFacetedFilterList>
+              <AdaptiveFacetedFilterContent>
+                <AdaptiveFacetedFilterInput />
+                <AdaptiveFacetedFilterList>
                   {(item) => (
-                    <SysthemeFacetedFilterItem
+                    <AdaptiveFacetedFilterItem
                       key={item.value}
                       value={item.value}
                     >
                       {item.label}
-                    </SysthemeFacetedFilterItem>
+                    </AdaptiveFacetedFilterItem>
                   )}
-                </SysthemeFacetedFilterList>
-              </SysthemeFacetedFilterContent>
-            </SysthemeFacetedFilter>
+                </AdaptiveFacetedFilterList>
+              </AdaptiveFacetedFilterContent>
+            </AdaptiveFacetedFilter>
           </ResponsiveFiltersProvider>,
         )
       })
@@ -1361,27 +1361,27 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
       await act(async () => {
         root.render(
           <ResponsiveFiltersProvider value={createHub(null)}>
-            <SysthemeFacetedFilter
+            <AdaptiveFacetedFilter
               name="status"
               title="Status"
               items={ITEMS}
               onInputValueChange={onInputValueChange}
             >
               <StateProbe />
-              <SysthemeFacetedFilterContent>
-                <SysthemeFacetedFilterInput />
-                <SysthemeFacetedFilterList>
+              <AdaptiveFacetedFilterContent>
+                <AdaptiveFacetedFilterInput />
+                <AdaptiveFacetedFilterList>
                   {(item) => (
-                    <SysthemeFacetedFilterItem
+                    <AdaptiveFacetedFilterItem
                       key={item.value}
                       value={item.value}
                     >
                       {item.label}
-                    </SysthemeFacetedFilterItem>
+                    </AdaptiveFacetedFilterItem>
                   )}
-                </SysthemeFacetedFilterList>
-              </SysthemeFacetedFilterContent>
-            </SysthemeFacetedFilter>
+                </AdaptiveFacetedFilterList>
+              </AdaptiveFacetedFilterContent>
+            </AdaptiveFacetedFilter>
           </ResponsiveFiltersProvider>,
         )
       })
@@ -1402,7 +1402,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
     const { container, fakeDoc } = createFakeDomEnv()
     const capturedShellProps: HubFacetShellProps[] = []
     const customRender: NonNullable<
-      SysthemeFacetedFilterContentProps["render"]
+      AdaptiveFacetedFilterContentProps["render"]
     > = (props) => <section {...props} data-custom-hub-render="yes" />
 
     const PassthroughShell = (shellProps: HubFacetShellProps) => {
@@ -1453,17 +1453,17 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
 
     renderToString(
       <ResponsiveFiltersProvider value={hub}>
-        <SysthemeFacetedFilter name="status" title="Status" items={ITEMS}>
-          <SysthemeFacetedFilterContent render={customRender}>
-            <SysthemeFacetedFilterList>
+        <AdaptiveFacetedFilter name="status" title="Status" items={ITEMS}>
+          <AdaptiveFacetedFilterContent render={customRender}>
+            <AdaptiveFacetedFilterList>
               {(item) => (
-                <SysthemeFacetedFilterItem key={item.value} value={item.value}>
+                <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
                   {item.label}
-                </SysthemeFacetedFilterItem>
+                </AdaptiveFacetedFilterItem>
               )}
-            </SysthemeFacetedFilterList>
-          </SysthemeFacetedFilterContent>
-        </SysthemeFacetedFilter>
+            </AdaptiveFacetedFilterList>
+          </AdaptiveFacetedFilterContent>
+        </AdaptiveFacetedFilter>
       </ResponsiveFiltersProvider>,
     )
     expect(capturedShellProps[0]?.contentRender).toBe(customRender)
@@ -1479,7 +1479,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
       }
       await act(async () => {
         root.render(
-          <SysthemeFilters
+          <AdaptiveFilters
             defaultValue={{ status: ["a"] }}
             responsive={{ base: "sheet" }}
             sheetSurface={sheetFiltersSurface}
@@ -1487,22 +1487,22 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
           >
             <HubProbe />
             <DrilldownProvider controlledSectionId="status">
-              <SysthemeFacetedFilter name="status" title="Status" items={ITEMS}>
-                <SysthemeFacetedFilterContent render={customRender}>
-                  <SysthemeFacetedFilterList>
+              <AdaptiveFacetedFilter name="status" title="Status" items={ITEMS}>
+                <AdaptiveFacetedFilterContent render={customRender}>
+                  <AdaptiveFacetedFilterList>
                     {(item) => (
-                      <SysthemeFacetedFilterItem
+                      <AdaptiveFacetedFilterItem
                         key={item.value}
                         value={item.value}
                       >
                         {item.label}
-                      </SysthemeFacetedFilterItem>
+                      </AdaptiveFacetedFilterItem>
                     )}
-                  </SysthemeFacetedFilterList>
-                </SysthemeFacetedFilterContent>
-              </SysthemeFacetedFilter>
+                  </AdaptiveFacetedFilterList>
+                </AdaptiveFacetedFilterContent>
+              </AdaptiveFacetedFilter>
             </DrilldownProvider>
-          </SysthemeFilters>,
+          </AdaptiveFilters>,
         )
       })
       expect(hubCtx).not.toBeNull()
@@ -1523,7 +1523,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
 
     // s1 astra:F10: per-facet constraint signature uses JSON.stringify tuple
     const extracted = extractDeclarativeSliceConstraints(
-      <SysthemeFacetedFilter
+      <AdaptiveFacetedFilter
         name="a:single:1"
         title="Colons"
         items={ITEMS}
@@ -1538,7 +1538,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
     )
   })
 
-  it("reports 0 active filters and isEmpty=true after Clear when SysthemeFilters has explicit numeric emptyValue={ minScore: 0 } (astra:F22)", async () => {
+  it("reports 0 active filters and isEmpty=true after Clear when AdaptiveFilters has explicit numeric emptyValue={ minScore: 0 } (astra:F22)", async () => {
     const { container } = createFakeDomEnv()
     interface ScoreFilters {
       readonly minScore: number
@@ -1555,28 +1555,28 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
     try {
       await act(async () => {
         root.render(
-          <SysthemeFilters<ScoreFilters>
+          <AdaptiveFilters<ScoreFilters>
             defaultValue={{ minScore: 50, status: ["a"] }}
             emptyValue={{ minScore: 0, status: [] }}
             responsive={{ base: "bar" }}
           >
             <HubProbe />
-            <SysthemeFiltersContent>
-              <SysthemeFiltersCount mode="facets" />
-              <SysthemeFiltersList>
-                <SysthemeFiltersItem<ScoreFilters, "minScore">
+            <AdaptiveFiltersContent>
+              <AdaptiveFiltersCount mode="facets" />
+              <AdaptiveFiltersList>
+                <AdaptiveFiltersItem<ScoreFilters, "minScore">
                   name="minScore"
                   title="Min Score"
                 >
                   <span>Body</span>
-                </SysthemeFiltersItem>
-              </SysthemeFiltersList>
-              <SysthemeFiltersFooter visibility="always">
-                <SysthemeFiltersClear />
-                <SysthemeFiltersReset />
-              </SysthemeFiltersFooter>
-            </SysthemeFiltersContent>
-          </SysthemeFilters>,
+                </AdaptiveFiltersItem>
+              </AdaptiveFiltersList>
+              <AdaptiveFiltersFooter visibility="always">
+                <AdaptiveFiltersClear />
+                <AdaptiveFiltersReset />
+              </AdaptiveFiltersFooter>
+            </AdaptiveFiltersContent>
+          </AdaptiveFilters>,
         )
       })
 
@@ -1594,15 +1594,15 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
       expect(hubCtx!.state.isEmpty).toBe(true)
       expect(hubCtx!.state.canClear).toBe(false)
 
-      // Also verify SysthemeFiltersCount mode="facets" renders null when cleared to { minScore: 0 }
+      // Also verify AdaptiveFiltersCount mode="facets" renders null when cleared to { minScore: 0 }
       const clearedCountHtml = renderToString(
-        <SysthemeFilters<ScoreFilters>
+        <AdaptiveFilters<ScoreFilters>
           value={{ minScore: 0, status: [] }}
           emptyValue={{ minScore: 0, status: [] }}
           responsive={{ base: "bar" }}
         >
-          <SysthemeFiltersCount mode="facets" />
-        </SysthemeFilters>,
+          <AdaptiveFiltersCount mode="facets" />
+        </AdaptiveFilters>,
       )
       expect(clearedCountHtml).toBe("")
     } finally {
@@ -1631,14 +1631,14 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
       // Initial render: nullable slices are null
       await act(async () => {
         root.render(
-          <SysthemeFilters<NullableFilters>
+          <AdaptiveFilters<NullableFilters>
             value={{ priority: null, minScore: null }}
             resetValue={{ priority: null, minScore: null }}
             onValueChange={onValueChange}
             responsive={{ base: "bar" }}
           >
             <HubProbe />
-          </SysthemeFilters>,
+          </AdaptiveFilters>,
         )
       })
       expect(hubCtx!.meta.emptyFilters).toEqual({
@@ -1649,14 +1649,14 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
       // Parent selects non-null values -> auto-derived emptyFilters must STAY { priority: null, minScore: null }
       await act(async () => {
         root.render(
-          <SysthemeFilters<NullableFilters>
+          <AdaptiveFilters<NullableFilters>
             value={{ priority: "high", minScore: 80 }}
             resetValue={{ priority: null, minScore: null }}
             onValueChange={onValueChange}
             responsive={{ base: "bar" }}
           >
             <HubProbe />
-          </SysthemeFilters>,
+          </AdaptiveFilters>,
         )
       })
       expect(hubCtx!.meta.emptyFilters).toEqual({
@@ -1695,7 +1695,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
     // Use real Sheet Drilldown wiring via a wrapper that binds activeFacet + onRootSectionChange
     function RealSheetHub({ disabled }: { readonly disabled: boolean }) {
       return (
-        <SysthemeFilters
+        <AdaptiveFilters
           defaultValue={{ status: ["a"] }}
           responsive={{ base: "sheet" }}
           sheetSurface={sheetFiltersSurface}
@@ -1703,7 +1703,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
           onActiveFacetChange={onActiveFacetChange}
         >
           <SheetInner disabled={disabled} />
-        </SysthemeFilters>
+        </AdaptiveFilters>
       )
     }
 
@@ -1722,25 +1722,25 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
           }}
         >
           <SheetProbes />
-          <SysthemeFacetedFilter
+          <AdaptiveFacetedFilter
             name="status"
             title="Status"
             items={ITEMS}
             disabled={disabled}
           >
-            <SysthemeFacetedFilterContent>
-              <SysthemeFacetedFilterList>
+            <AdaptiveFacetedFilterContent>
+              <AdaptiveFacetedFilterList>
                 {(item) => (
-                  <SysthemeFacetedFilterItem
+                  <AdaptiveFacetedFilterItem
                     key={item.value}
                     value={item.value}
                   >
                     {item.label}
-                  </SysthemeFacetedFilterItem>
+                  </AdaptiveFacetedFilterItem>
                 )}
-              </SysthemeFacetedFilterList>
-            </SysthemeFacetedFilterContent>
-          </SysthemeFacetedFilter>
+              </AdaptiveFacetedFilterList>
+            </AdaptiveFacetedFilterContent>
+          </AdaptiveFacetedFilter>
         </DrilldownProvider>
       )
     }
@@ -1779,36 +1779,36 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
 
     function DrawerHub({ disabled }: { readonly disabled: boolean }) {
       return (
-        <SysthemeFilters
+        <AdaptiveFilters
           defaultValue={{ status: ["a"] }}
           responsive={{ base: "drawer" }}
           open
           onActiveFacetChange={onDrawerFacetChange}
         >
           <DrawerHubInner disabled={disabled} />
-        </SysthemeFilters>
+        </AdaptiveFilters>
       )
     }
 
     function DrawerHubInner({ disabled }: { readonly disabled: boolean }) {
       drawerHubCtx = useResponsiveFilters<{ status: string[] }>()
       return (
-        <SysthemeFacetedFilter
+        <AdaptiveFacetedFilter
           name="status"
           title="Status"
           items={ITEMS}
           disabled={disabled}
         >
-          <SysthemeFacetedFilterContent>
-            <SysthemeFacetedFilterList>
+          <AdaptiveFacetedFilterContent>
+            <AdaptiveFacetedFilterList>
               {(item) => (
-                <SysthemeFacetedFilterItem key={item.value} value={item.value}>
+                <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
                   {item.label}
-                </SysthemeFacetedFilterItem>
+                </AdaptiveFacetedFilterItem>
               )}
-            </SysthemeFacetedFilterList>
-          </SysthemeFacetedFilterContent>
-        </SysthemeFacetedFilter>
+            </AdaptiveFacetedFilterList>
+          </AdaptiveFacetedFilterContent>
+        </AdaptiveFacetedFilter>
       )
     }
 
@@ -1854,20 +1854,20 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
     try {
       await act(async () => {
         root.render(
-          <SysthemeFilters<HubBarFilters>
+          <AdaptiveFilters<HubBarFilters>
             commitMode="staged"
             responsive={{ base: "bar" }}
             defaultValue={{ status: ["a", "b"], priority: "high" }}
             onValueChange={onValueChange}
           >
-            <SysthemeFacetedFilter name="status" title="Status" items={ITEMS}>
+            <AdaptiveFacetedFilter name="status" title="Status" items={ITEMS}>
               <Probes />
-              <SysthemeFacetedFilterTriggerGroup>
-                <SysthemeFacetedFilterTrigger />
-                <SysthemeFacetedFilterTriggerClear />
-              </SysthemeFacetedFilterTriggerGroup>
-            </SysthemeFacetedFilter>
-          </SysthemeFilters>,
+              <AdaptiveFacetedFilterTriggerGroup>
+                <AdaptiveFacetedFilterTrigger />
+                <AdaptiveFacetedFilterTriggerClear />
+              </AdaptiveFacetedFilterTriggerGroup>
+            </AdaptiveFacetedFilter>
+          </AdaptiveFilters>,
         )
       })
 
@@ -1919,7 +1919,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
     }
   })
 
-  it("composes same-tick toggle/clear/reset on uncontrolled immediate-mode SysthemeFacetedFilter while preserving controlled-ignore guard (#12)", async () => {
+  it("composes same-tick toggle/clear/reset on uncontrolled immediate-mode AdaptiveFacetedFilter while preserving controlled-ignore guard (#12)", async () => {
     const { container } = createFakeDomEnv()
     const onValueChange = vi.fn()
     let facetCtx: FacetedFilterContextValue | null = null
@@ -1933,7 +1933,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
     try {
       await act(async () => {
         root.render(
-          <SysthemeFacetedFilter
+          <AdaptiveFacetedFilter
             commitMode="immediate"
             responsive={{ base: "popover" }}
             open
@@ -1942,7 +1942,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
             onValueChange={onValueChange}
           >
             <Probe />
-          </SysthemeFacetedFilter>,
+          </AdaptiveFacetedFilter>,
         )
       })
 
@@ -1967,7 +1967,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
       const controlledOnChange = vi.fn()
       await act(async () => {
         root.render(
-          <SysthemeFacetedFilter
+          <AdaptiveFacetedFilter
             key="controlled"
             commitMode="immediate"
             responsive={{ base: "popover" }}
@@ -1977,7 +1977,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
             onValueChange={controlledOnChange}
           >
             <Probe />
-          </SysthemeFacetedFilter>,
+          </AdaptiveFacetedFilter>,
         )
       })
 

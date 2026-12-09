@@ -24,11 +24,11 @@ import {
   type NavbarOpenChangeEventDetails,
 } from "@/components/ui/navbar"
 import {
-  SysthemeActionBar,
-  SysthemeActionBarClear,
-  SysthemeActionBarContent,
-  SysthemeActionBarSelection,
-} from "@/components/ui/systheme-action-bar"
+  AdaptiveActionBar,
+  AdaptiveActionBarClear,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarSelection,
+} from "@/components/ui/adaptive-action-bar"
 import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../../setup/axe"
 import {
@@ -533,7 +533,7 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     await unmount()
   })
 
-  it("handles opt-in shortcut and global LIFO closeOnEscape isolated from editable targets, defaultPrevented, and Retraction Lock across Navbar and SysthemeActionBar", async () => {
+  it("handles opt-in shortcut and global LIFO closeOnEscape isolated from editable targets, defaultPrevented, and Retraction Lock across Navbar and AdaptiveActionBar", async () => {
     await emulateFineDesktop(1280, 800)
 
     const navOneHandle = createNavbarHandle()
@@ -567,17 +567,17 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
             </Navbar>
           </NavbarProvider>
 
-          <SysthemeActionBar
+          <AdaptiveActionBar
             open={actionBarOpen}
             onOpenChange={(next) => setActionBarOpen(next)}
           >
-            <SysthemeActionBarContent aria-label="Bulk selection actions">
-              <SysthemeActionBarSelection>
+            <AdaptiveActionBarContent aria-label="Bulk selection actions">
+              <AdaptiveActionBarSelection>
                 2 selected
-              </SysthemeActionBarSelection>
-              <SysthemeActionBarClear>Clear</SysthemeActionBarClear>
-            </SysthemeActionBarContent>
-          </SysthemeActionBar>
+              </AdaptiveActionBarSelection>
+              <AdaptiveActionBarClear>Clear</AdaptiveActionBarClear>
+            </AdaptiveActionBarContent>
+          </AdaptiveActionBar>
 
           <NavbarProvider
             edge="bottom"
@@ -661,7 +661,7 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
       page.getByTestId("nav-one-link").element(),
     )
 
-    // 2. Open SysthemeActionBar second, then nav-two third
+    // 2. Open AdaptiveActionBar second, then nav-two third
     await userEvent.click(page.getByTestId("open-action-bar"))
     await nextFrames(2)
     await userEvent.click(page.getByTestId("trigger-two"))
@@ -696,16 +696,16 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     await nextFrames(1)
     expect(navTwo.hasAttribute("inert")).toBe(false)
 
-    // Real Escape while nav-two holds Retraction Lock: nav-two yields (stays open!) and falls through to SysthemeActionBar!
+    // Real Escape while nav-two holds Retraction Lock: nav-two yields (stays open!) and falls through to AdaptiveActionBar!
     await userEvent.keyboard("{Escape}")
     await nextFrames(2)
     expect(navTwo.hasAttribute("inert")).toBe(false)
     expect(navOne.hasAttribute("inert")).toBe(false)
 
-    // Re-open SysthemeActionBar and release child lock on nav-two to verify full 3-layer LIFO unwinding: nav-two -> SysthemeActionBar -> nav-one
+    // Re-open AdaptiveActionBar and release child lock on nav-two to verify full 3-layer LIFO unwinding: nav-two -> AdaptiveActionBar -> nav-one
     await userEvent.click(page.getByTestId("open-action-bar"))
     await nextFrames(2)
-    // Close and re-open nav-two so nav-two is again the most recent LIFO subscriber above SysthemeActionBar
+    // Close and re-open nav-two so nav-two is again the most recent LIFO subscriber above AdaptiveActionBar
     navTwoHandle.close()
     await nextFrames(2)
     await userEvent.click(page.getByTestId("toggle-lock"))
@@ -722,7 +722,7 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     expect(navOne.hasAttribute("inert")).toBe(false)
     expect(document.activeElement).toBe(outsideBtn)
 
-    // Escape #2: dismisses SysthemeActionBar (second opened), nav-one STILL stays open!
+    // Escape #2: dismisses AdaptiveActionBar (second opened), nav-one STILL stays open!
     await userEvent.keyboard("{Escape}")
     await nextFrames(2)
     expect(navOne.hasAttribute("inert")).toBe(false)

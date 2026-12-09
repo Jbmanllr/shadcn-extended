@@ -18,15 +18,15 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type {
-  SysthemeDialogChangeEventDetails,
-  SysthemeDialogProps,
-} from "@/components/ui/systheme-dialog"
+  AdaptiveDialogChangeEventDetails,
+  AdaptiveDialogProps,
+} from "@/components/ui/adaptive-dialog"
 import type {
-  SysthemeSheetChangeEventDetails,
-  SysthemeSheetProps,
-} from "@/components/ui/systheme-sheet"
-import { SysthemeDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-dialog-demo"
-import { SysthemeSheetDemo } from "../../../registry/shadcn/examples/overlays/systheme-sheet-demo"
+  AdaptiveSheetChangeEventDetails,
+  AdaptiveSheetProps,
+} from "@/components/ui/adaptive-sheet"
+import { AdaptiveDialogDemo } from "../../../registry/shadcn/examples/overlays/adaptive-dialog-demo"
+import { AdaptiveSheetDemo } from "../../../registry/shadcn/examples/overlays/adaptive-sheet-demo"
 
 import { installFakeClientEnv } from "./demo-test-dom"
 
@@ -113,11 +113,11 @@ const StubOverlayContext = createContext<StubOverlayContextValue | null>(null)
 
 type StubOpenChangeHandler = (
   open: boolean,
-  details: SysthemeDialogChangeEventDetails | SysthemeSheetChangeEventDetails,
+  details: AdaptiveDialogChangeEventDetails | AdaptiveSheetChangeEventDetails,
 ) => void
 
-const EMPTY_OPEN_CHANGE_DETAILS = {} as SysthemeDialogChangeEventDetails &
-  SysthemeSheetChangeEventDetails
+const EMPTY_OPEN_CHANGE_DETAILS = {} as AdaptiveDialogChangeEventDetails &
+  AdaptiveSheetChangeEventDetails
 
 function StubOverlayRoot({
   open: openProp,
@@ -215,14 +215,14 @@ function StubOverlayBody({ children }: { readonly children?: ReactNode }) {
   return createElement("div", null, children)
 }
 
-vi.mock("@/components/ui/systheme-sheet", async (importOriginal) => {
+vi.mock("@/components/ui/adaptive-sheet", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@/components/ui/systheme-sheet")>()
+    await importOriginal<typeof import("@/components/ui/adaptive-sheet")>()
   return {
     ...actual,
-    SysthemeSheet(props: SysthemeSheetProps) {
+    AdaptiveSheet(props: AdaptiveSheetProps) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheet(props)
+        return actual.AdaptiveSheet(props)
       }
       return createElement(StubOverlayRoot, {
         open: props.open,
@@ -231,65 +231,65 @@ vi.mock("@/components/ui/systheme-sheet", async (importOriginal) => {
         children: props.children as ReactNode,
       })
     },
-    SysthemeSheetTrigger(
-      props: Parameters<typeof actual.SysthemeSheetTrigger>[0],
+    AdaptiveSheetTrigger(
+      props: Parameters<typeof actual.AdaptiveSheetTrigger>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheetTrigger(props)
+        return actual.AdaptiveSheetTrigger(props)
       }
       return createElement(StubOverlayTrigger, {
         children: props.children as ReactNode,
       })
     },
-    SysthemeSheetContent(
-      props: Parameters<typeof actual.SysthemeSheetContent>[0],
+    AdaptiveSheetContent(
+      props: Parameters<typeof actual.AdaptiveSheetContent>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheetContent(props)
+        return actual.AdaptiveSheetContent(props)
       }
       return createElement(StubOverlayContent, {
         children: props.children as ReactNode,
       })
     },
-    SysthemeSheetHeader(
-      props: Parameters<typeof actual.SysthemeSheetHeader>[0],
+    AdaptiveSheetHeader(
+      props: Parameters<typeof actual.AdaptiveSheetHeader>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheetHeader(props)
+        return actual.AdaptiveSheetHeader(props)
       }
       return createElement("div", null, props.children)
     },
-    SysthemeSheetTitle(props: Parameters<typeof actual.SysthemeSheetTitle>[0]) {
+    AdaptiveSheetTitle(props: Parameters<typeof actual.AdaptiveSheetTitle>[0]) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheetTitle(props)
+        return actual.AdaptiveSheetTitle(props)
       }
       return createElement("h2", null, props.children as ReactNode)
     },
-    SysthemeSheetDescription(
-      props: Parameters<typeof actual.SysthemeSheetDescription>[0],
+    AdaptiveSheetDescription(
+      props: Parameters<typeof actual.AdaptiveSheetDescription>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheetDescription(props)
+        return actual.AdaptiveSheetDescription(props)
       }
       return createElement("p", null, props.children as ReactNode)
     },
-    SysthemeSheetBody(props: Parameters<typeof actual.SysthemeSheetBody>[0]) {
+    AdaptiveSheetBody(props: Parameters<typeof actual.AdaptiveSheetBody>[0]) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheetBody(props)
+        return actual.AdaptiveSheetBody(props)
       }
       return createElement(StubOverlayBody, { children: props.children })
     },
-    SysthemeSheetFooter(
-      props: Parameters<typeof actual.SysthemeSheetFooter>[0],
+    AdaptiveSheetFooter(
+      props: Parameters<typeof actual.AdaptiveSheetFooter>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheetFooter(props)
+        return actual.AdaptiveSheetFooter(props)
       }
       return createElement("div", null, props.children)
     },
-    SysthemeSheetClose(props: Parameters<typeof actual.SysthemeSheetClose>[0]) {
+    AdaptiveSheetClose(props: Parameters<typeof actual.AdaptiveSheetClose>[0]) {
       if (!overlayHarness.active) {
-        return actual.SysthemeSheetClose(props)
+        return actual.AdaptiveSheetClose(props)
       }
       return createElement(StubOverlayClose, {
         children: props.children as ReactNode,
@@ -298,14 +298,14 @@ vi.mock("@/components/ui/systheme-sheet", async (importOriginal) => {
   }
 })
 
-vi.mock("@/components/ui/systheme-dialog", async (importOriginal) => {
+vi.mock("@/components/ui/adaptive-dialog", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@/components/ui/systheme-dialog")>()
+    await importOriginal<typeof import("@/components/ui/adaptive-dialog")>()
   return {
     ...actual,
-    SysthemeDialog(props: SysthemeDialogProps) {
+    AdaptiveDialog(props: AdaptiveDialogProps) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialog(props)
+        return actual.AdaptiveDialog(props)
       }
       return createElement(StubOverlayRoot, {
         open: props.open,
@@ -314,69 +314,69 @@ vi.mock("@/components/ui/systheme-dialog", async (importOriginal) => {
         children: props.children as ReactNode,
       })
     },
-    SysthemeDialogTrigger(
-      props: Parameters<typeof actual.SysthemeDialogTrigger>[0],
+    AdaptiveDialogTrigger(
+      props: Parameters<typeof actual.AdaptiveDialogTrigger>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialogTrigger(props)
+        return actual.AdaptiveDialogTrigger(props)
       }
       return createElement(StubOverlayTrigger, {
         children: props.children as ReactNode,
       })
     },
-    SysthemeDialogContent(
-      props: Parameters<typeof actual.SysthemeDialogContent>[0],
+    AdaptiveDialogContent(
+      props: Parameters<typeof actual.AdaptiveDialogContent>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialogContent(props)
+        return actual.AdaptiveDialogContent(props)
       }
       return createElement(StubOverlayContent, {
         children: props.children as ReactNode,
       })
     },
-    SysthemeDialogHeader(
-      props: Parameters<typeof actual.SysthemeDialogHeader>[0],
+    AdaptiveDialogHeader(
+      props: Parameters<typeof actual.AdaptiveDialogHeader>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialogHeader(props)
+        return actual.AdaptiveDialogHeader(props)
       }
       return createElement("div", null, props.children)
     },
-    SysthemeDialogTitle(
-      props: Parameters<typeof actual.SysthemeDialogTitle>[0],
+    AdaptiveDialogTitle(
+      props: Parameters<typeof actual.AdaptiveDialogTitle>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialogTitle(props)
+        return actual.AdaptiveDialogTitle(props)
       }
       return createElement("h2", null, props.children as ReactNode)
     },
-    SysthemeDialogDescription(
-      props: Parameters<typeof actual.SysthemeDialogDescription>[0],
+    AdaptiveDialogDescription(
+      props: Parameters<typeof actual.AdaptiveDialogDescription>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialogDescription(props)
+        return actual.AdaptiveDialogDescription(props)
       }
       return createElement("p", null, props.children as ReactNode)
     },
-    SysthemeDialogBody(props: Parameters<typeof actual.SysthemeDialogBody>[0]) {
+    AdaptiveDialogBody(props: Parameters<typeof actual.AdaptiveDialogBody>[0]) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialogBody(props)
+        return actual.AdaptiveDialogBody(props)
       }
       return createElement(StubOverlayBody, { children: props.children })
     },
-    SysthemeDialogFooter(
-      props: Parameters<typeof actual.SysthemeDialogFooter>[0],
+    AdaptiveDialogFooter(
+      props: Parameters<typeof actual.AdaptiveDialogFooter>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialogFooter(props)
+        return actual.AdaptiveDialogFooter(props)
       }
       return createElement("div", null, props.children)
     },
-    SysthemeDialogClose(
-      props: Parameters<typeof actual.SysthemeDialogClose>[0],
+    AdaptiveDialogClose(
+      props: Parameters<typeof actual.AdaptiveDialogClose>[0],
     ) {
       if (!overlayHarness.active) {
-        return actual.SysthemeDialogClose(props)
+        return actual.AdaptiveDialogClose(props)
       }
       return createElement(StubOverlayClose, {
         children: props.children as ReactNode,
@@ -546,8 +546,8 @@ afterEach(() => {
 })
 
 describe("Profile overlay demos (F20 draft isolation, Save commit, Cancel & dismissal discard)", () => {
-  it("renders SysthemeSheetDemo and SysthemeDialogDemo deterministically on SSR with valid heading/testid boundaries", () => {
-    for (const Demo of [SysthemeSheetDemo, SysthemeDialogDemo] as const) {
+  it("renders AdaptiveSheetDemo and AdaptiveDialogDemo deterministically on SSR with valid heading/testid boundaries", () => {
+    for (const Demo of [AdaptiveSheetDemo, AdaptiveDialogDemo] as const) {
       const first = renderToString(<Demo />)
       const second = renderToString(<Demo />)
       expect(first).toBe(second)
@@ -559,8 +559,8 @@ describe("Profile overlay demos (F20 draft isolation, Save commit, Cancel & dism
 
   it.each([
     {
-      name: "SysthemeSheetDemo",
-      Demo: SysthemeSheetDemo,
+      name: "AdaptiveSheetDemo",
+      Demo: AdaptiveSheetDemo,
       firstField: "name",
       secondField: "username",
       initialFirst: "Alex Morgan",
@@ -571,8 +571,8 @@ describe("Profile overlay demos (F20 draft isolation, Save commit, Cancel & dism
       savedSecond: "@jlee",
     },
     {
-      name: "SysthemeDialogDemo",
-      Demo: SysthemeDialogDemo,
+      name: "AdaptiveDialogDemo",
+      Demo: AdaptiveDialogDemo,
       firstField: "name",
       secondField: "email",
       initialFirst: "Jean-Baptiste",
