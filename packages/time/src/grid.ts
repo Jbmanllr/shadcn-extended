@@ -1,3 +1,4 @@
+import { ALL_DISABLED_TIME_PREDICATE } from "./_internal/empty-grid.js"
 import {
   formatTimeValue,
   parseTimeInput,
@@ -195,9 +196,16 @@ export function isTimeOnGrid(
   return parts.second % grid.secondStep === 0
 }
 
+function isAllDisabledGrid(grid: TimeGrid): boolean {
+  return grid.isTimeDisabled === ALL_DISABLED_TIME_PREDICATE
+}
+
 function isPartsDisabledByPredicate(grid: TimeGrid, parts: TimeParts): boolean {
   if (grid.isTimeDisabled === undefined) {
     return false
+  }
+  if (isAllDisabledGrid(grid)) {
+    return true
   }
   return grid.isTimeDisabled(parts, formatTimeValue(parts, grid.granularity))
 }
@@ -207,6 +215,9 @@ export function isTimeEnabled(
   grid: TimeGrid,
   time: TimeValue | TimeParts | undefined,
 ): boolean {
+  if (isAllDisabledGrid(grid)) {
+    return false
+  }
   const parts = resolveTimeParts(time)
   if (parts === null) {
     return false
@@ -600,6 +611,9 @@ export function firstEnabledTime(
   grid: TimeGrid,
   filter?: TimeGridFilter,
 ): TimeParts | null {
+  if (isAllDisabledGrid(grid)) {
+    return null
+  }
   const bounds = resolveFieldBounds(grid, filter)
   if (bounds === null) {
     return null
@@ -627,6 +641,9 @@ export function lastEnabledTime(
   grid: TimeGrid,
   filter?: TimeGridFilter,
 ): TimeParts | null {
+  if (isAllDisabledGrid(grid)) {
+    return null
+  }
   const bounds = resolveFieldBounds(grid, filter)
   if (bounds === null) {
     return null
@@ -678,6 +695,9 @@ export function nearestEnabledTime(
   target: TimeValue | TimeParts | undefined,
   filter?: TimeGridFilter,
 ): TimeParts | null {
+  if (isAllDisabledGrid(grid)) {
+    return null
+  }
   const targetParts = resolveTimeParts(target)
   if (targetParts === null) {
     return firstEnabledTime(grid, filter)
@@ -867,15 +887,40 @@ function findPrevEnabledBefore(
   return lastEnabledTime(grid)
 }
 
-/** Steps `delta` enabled grid entries forward or backward from `current`. */
+/**
+ * Steps `delta` enabled grid entries forward or backward from `current`.
+ *
+ * Non-finite deltas do not iterate: `NaN` is treated as `0` (returning `current`
+ * when enabled or snapping via `nearestEnabledTime`, or `firstEnabledTime` when
+ * `current` is empty), while `+Infinity` / `-Infinity` resolve deterministically
+ * to `lastEnabledTime` / `firstEnabledTime` (or `firstEnabledTime` /
+ * `lastEnabledTime` when `current` is empty) regardless of `options.loop`.
+ */
 export function stepEnabledTime(
   grid: TimeGrid,
   current: TimeValue | TimeParts | undefined,
   delta: number,
   options?: StepEnabledTimeOptions,
 ): TimeParts | null {
-  const steps = Math.trunc(delta)
+  if (isAllDisabledGrid(grid)) {
+    return null
+  }
   const currentParts = resolveTimeParts(current)
+  if (!Number.isFinite(delta)) {
+    if (Number.isNaN(delta)) {
+      if (currentParts === null) {
+        return firstEnabledTime(grid)
+      }
+      return isTimeEnabled(grid, currentParts)
+        ? currentParts
+        : nearestEnabledTime(grid, currentParts)
+    }
+    if (currentParts === null) {
+      return delta < 0 ? lastEnabledTime(grid) : firstEnabledTime(grid)
+    }
+    return delta > 0 ? lastEnabledTime(grid) : firstEnabledTime(grid)
+  }
+  const steps = Math.trunc(delta)
   if (currentParts === null) {
     return steps < 0 ? lastEnabledTime(grid) : firstEnabledTime(grid)
   }
@@ -1152,6 +1197,9 @@ export function enumerateGridTimes(
   }
 
   const includeDisabled = options?.includeDisabled !== false
+  if (!includeDisabled && isAllDisabledGrid(grid)) {
+    return []
+  }
   const entries: TimeGridEntry[] = []
 
   if (!grid.isOvernight) {
@@ -1204,20 +1252,27 @@ export interface ResolveTypedTimeOptions {
 export interface DisambiguateBare12HourOptions {
   readonly grid: TimeGrid
   readonly referenceTime?: TimeValue | TimeParts | undefined
+  /**
+   * 12-hour `Intl` hour-cycle convention (`"h12"` default for `1..12`, or `"h11"`
+   * for `0..11` locales such as `ja-JP` where bare hour `0` maps to `00` AM / `12` PM).
+   */
+  readonly intlHourCycle?: "h11" | "h12" | undefined
 }
 
 /**
- * Disambiguates a bare `1..12` hour input in a 12-hour display cycle against
- * the active `TimeGrid`, checking enabled status first (`amEnabled !== pmEnabled`),
- * then window membership (`amInWindow !== pmInWindow`), and finally falling
- * back to `referenceTime`'s period (defaulting `12` to PM and `1..11` to AM).
- * Returns `null` when neither AM nor PM falls inside the grid window.
+ * Disambiguates a bare 12-hour input (`1..12` in `"h12"`, or `0..12` in `"h11"`)
+ * against the active `TimeGrid`, checking enabled status first
+ * (`amEnabled !== pmEnabled`), then window membership (`amInWindow !== pmInWindow`),
+ * and finally falling back to `referenceTime`'s period (defaulting `12` to PM
+ * and `0..11` to AM). Returns `null` when neither AM nor PM falls inside the
+ * grid window.
  */
 export function disambiguateBare12HourParts(
   truncated: TimeParts,
   options: DisambiguateBare12HourOptions,
 ): TimeParts | null {
-  if (truncated.hour < 1 || truncated.hour > 12) {
+  const minBareHour = options.intlHourCycle === "h11" ? 0 : 1
+  if (truncated.hour < minBareHour || truncated.hour > 12) {
     return truncated
   }
   const { grid } = options
@@ -1227,7 +1282,8 @@ export function disambiguateBare12HourParts(
     second: truncated.second,
   }
   const pmCandidate: TimeParts = {
-    hour: truncated.hour === 12 ? 12 : truncated.hour + 12,
+    hour:
+      truncated.hour === 0 || truncated.hour === 12 ? 12 : truncated.hour + 12,
     minute: truncated.minute,
     second: truncated.second,
   }
@@ -1274,16 +1330,18 @@ export function resolveTypedTime(
   const truncated = truncateTimeParts(parsed.parts, grid.granularity)
   let candidate: TimeParts = truncated
 
-  // Disambiguate bare 1..12 hour inputs in 12-hour display cycles.
+  // Disambiguate bare 12-hour inputs (1..12 in h12, 0..12 in h11).
+  const minBareHour = localeFormat.intlHourCycle === "h11" ? 0 : 1
   if (
     parsed.explicitPeriod === null &&
     localeFormat.hourCycle === 12 &&
-    truncated.hour >= 1 &&
+    truncated.hour >= minBareHour &&
     truncated.hour <= 12
   ) {
     const disambiguated = disambiguateBare12HourParts(truncated, {
       grid,
       referenceTime: options.referenceTime,
+      intlHourCycle: localeFormat.intlHourCycle === "h11" ? "h11" : "h12",
     })
     if (disambiguated === null) {
       return null

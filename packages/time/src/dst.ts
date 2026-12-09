@@ -134,8 +134,12 @@ interface CachedDayDstEnvelope {
 }
 
 const MS_PER_SECOND = 1_000
+const MS_PER_MINUTE = 60_000
 const MS_PER_HOUR = 3_600_000
 const MS_PER_DAY = 86_400_000
+const MAX_INTERNAL_WALL_MS = MAX_TIME_CLIP_MS + MS_PER_DAY
+const MIN_PROLEPTIC_YEAR = -271_822
+const MAX_PROLEPTIC_YEAR = 275_761
 const ENVELOPE_BEFORE_MS = 14 * MS_PER_HOUR
 const ENVELOPE_AFTER_MS = 12 * MS_PER_HOUR
 const ENVELOPE_HALF_MS = 25 * MS_PER_HOUR
@@ -165,8 +169,18 @@ const NEGATIVE_ZERO_OFFSET_RE = /^[-−]00(?::?\d{2}(?::?\d{2}(?:\.\d+)?)?)?$/
 
 interface CachedHostWallPartsState {
   readonly tzEnv: string | undefined
+  readonly offsetSignature: string
   readonly formatter: Intl.DateTimeFormat
   readonly resolvedZone: string
+}
+
+const HOST_TZ_PROBE_JAN = new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
+const HOST_TZ_PROBE_MAR = new Date(Date.UTC(2026, 2, 20, 12, 0, 0))
+const HOST_TZ_PROBE_JUL = new Date(Date.UTC(2026, 6, 1, 12, 0, 0))
+const HOST_TZ_PROBE_OCT = new Date(Date.UTC(2026, 9, 28, 12, 0, 0))
+
+function readHostOffsetSignature(): string {
+  return `${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JAN)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_MAR)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JUL)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_OCT)}`
 }
 
 const warnedInvalidTimeZones = new Set<string>()
@@ -261,19 +275,37 @@ function getOrCreateTimeZoneFormatter(
 }
 
 /**
- * Returns `true` only for `Date` instances whose finite timestamps fall within
- * ECMAScript `TimeClip` limits (`[-8.64e15, 8.64e15]`).
+ * Returns `true` only for `Date` instances (including cross-realm instances)
+ * whose finite timestamps fall within ECMAScript `TimeClip` limits
+ * (`[-8.64e15, 8.64e15]`).
  */
 export function isValidDate(value: unknown): value is Date {
-  if (!(value instanceof Date)) {
+  if (typeof value !== "object" || value === null) {
     return false
   }
-  const time = value.getTime()
-  return (
-    Number.isFinite(time) &&
-    time >= -MAX_TIME_CLIP_MS &&
-    time <= MAX_TIME_CLIP_MS
-  )
+  let intrinsicTime: number
+  try {
+    intrinsicTime = Date.prototype.getTime.call(value)
+  } catch {
+    return false
+  }
+  if (!isWithinTimeClip(intrinsicTime)) {
+    return false
+  }
+  const maybeGetTime = (value as { readonly getTime?: unknown }).getTime
+  if (typeof maybeGetTime === "function") {
+    try {
+      const reportedTime = (maybeGetTime as (this: unknown) => unknown).call(
+        value,
+      )
+      if (typeof reportedTime !== "number" || !isWithinTimeClip(reportedTime)) {
+        return false
+      }
+    } catch {
+      return false
+    }
+  }
+  return true
 }
 
 /**
@@ -320,9 +352,13 @@ export function normalizeTimeZone(timeZone?: string): string | undefined {
 
 function getHostWallPartsState(): CachedHostWallPartsState {
   const currentTzEnv = readRuntimeHostTzEnv()
+  const currentOffsetSignature = readHostOffsetSignature()
   if (
     cachedHostWallPartsState === undefined ||
-    cachedHostWallPartsState.tzEnv !== currentTzEnv
+    cachedHostWallPartsState.tzEnv !== currentTzEnv ||
+    cachedHostWallPartsState.offsetSignature !== currentOffsetSignature ||
+    cachedHostWallPartsState.formatter.resolvedOptions().timeZone !==
+      cachedHostWallPartsState.resolvedZone
   ) {
     const formatter = new Intl.DateTimeFormat("en-US", {
       calendar: "gregory",
@@ -338,6 +374,7 @@ function getHostWallPartsState(): CachedHostWallPartsState {
     })
     cachedHostWallPartsState = {
       tzEnv: currentTzEnv,
+      offsetSignature: currentOffsetSignature,
       formatter,
       resolvedZone: formatter.resolvedOptions().timeZone,
     }
@@ -438,7 +475,10 @@ export function getWallDateTimeParts(
   }
   const resolvedTimeZone = normalizeTimeZone(timeZone)
   const formatter = getWallPartsFormatterForResolvedZone(resolvedTimeZone)
-  return readWallDateTimePartsWithFormatter(date.getTime(), formatter)
+  return readWallDateTimePartsWithFormatter(
+    Date.prototype.getTime.call(date),
+    formatter,
+  )
 }
 
 function isWithinTimeClip(epochMs: number): boolean {
@@ -459,12 +499,39 @@ function clampProbeMs(epochMs: number): number {
   return epochMs
 }
 
-/**
- * Converts validated wall-clock date/time parts into a UTC epoch timestamp
- * (ms) without remapping years `0..99` to `1900..1999`, returning `undefined`
- * on non-integer fields, calendar overflow, or values outside `TimeClip`.
- */
-export function wallPartsToUtcMs(parts: WallDateTimeInput): number | undefined {
+function isProlepticGregorianLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+}
+
+function daysInProlepticGregorianMonth(year: number, month: number): number {
+  switch (month) {
+    case 2:
+      return isProlepticGregorianLeapYear(year) ? 29 : 28
+    case 4:
+    case 6:
+    case 9:
+    case 11:
+      return 30
+    default:
+      return 31
+  }
+}
+
+// Howard Hinnant's exact proleptic Gregorian civil-to-days algorithm (days since 1970-01-01).
+function daysFromCivil(year: number, month: number, day: number): number {
+  const y = month <= 2 ? year - 1 : year
+  const era = Math.floor(y / 400)
+  const yoe = y - era * 400
+  const doy =
+    Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy
+  return era * 146_097 + doe - 719_468
+}
+
+function wallPartsToUtcMsBounded(
+  parts: WallDateTimeInput,
+  maxAbsMs: number,
+): number | undefined {
   const { year, month, day } = parts
   const hour = parts.hour ?? 0
   const minute = parts.minute ?? 0
@@ -484,10 +551,12 @@ export function wallPartsToUtcMs(parts: WallDateTimeInput): number | undefined {
   }
 
   if (
+    year < MIN_PROLEPTIC_YEAR ||
+    year > MAX_PROLEPTIC_YEAR ||
     month < 1 ||
     month > 12 ||
     day < 1 ||
-    day > 31 ||
+    day > daysInProlepticGregorianMonth(year, month) ||
     hour < 0 ||
     hour > 23 ||
     minute < 0 ||
@@ -500,31 +569,27 @@ export function wallPartsToUtcMs(parts: WallDateTimeInput): number | undefined {
     return undefined
   }
 
-  // Use `setUTCFullYear` + `setUTCHours` (never `Date.UTC`) so years `0..99`
-  // are not remapped to `1900..1999`.
-  const probe = new Date(0)
-  probe.setUTCFullYear(year, month - 1, day)
-  probe.setUTCHours(hour, minute, second, millisecond)
-  const utcMs = probe.getTime()
+  const utcMs =
+    daysFromCivil(year, month, day) * MS_PER_DAY +
+    hour * MS_PER_HOUR +
+    minute * MS_PER_MINUTE +
+    second * MS_PER_SECOND +
+    millisecond
 
-  if (!isWithinTimeClip(utcMs)) {
+  if (!Number.isFinite(utcMs) || utcMs < -maxAbsMs || utcMs > maxAbsMs) {
     return undefined
   }
 
-  // Reject calendar overflow (e.g. Feb 29 on a non-leap year, April 31).
-  if (
-    probe.getUTCFullYear() !== year ||
-    probe.getUTCMonth() !== month - 1 ||
-    probe.getUTCDate() !== day ||
-    probe.getUTCHours() !== hour ||
-    probe.getUTCMinutes() !== minute ||
-    probe.getUTCSeconds() !== second ||
-    probe.getUTCMilliseconds() !== millisecond
-  ) {
-    return undefined
-  }
+  return utcMs === 0 ? 0 : utcMs
+}
 
-  return utcMs
+/**
+ * Converts validated wall-clock date/time parts into a UTC epoch timestamp
+ * (ms) without remapping years `0..99` to `1900..1999`, returning `undefined`
+ * on non-integer fields, calendar overflow, or values outside `TimeClip`.
+ */
+export function wallPartsToUtcMs(parts: WallDateTimeInput): number | undefined {
+  return wallPartsToUtcMsBounded(parts, MAX_TIME_CLIP_MS)
 }
 
 function getOffsetMsAt(
@@ -533,7 +598,7 @@ function getOffsetMsAt(
 ): number {
   const clampedMs = clampProbeMs(epochMs)
   const wallParts = readWallDateTimePartsWithFormatter(clampedMs, formatter)
-  const wallUtcMs = wallPartsToUtcMs(wallParts)
+  const wallUtcMs = wallPartsToUtcMsBounded(wallParts, MAX_INTERNAL_WALL_MS)
   if (wallUtcMs === undefined) {
     return 0
   }
@@ -549,7 +614,9 @@ function roundTripsToWallMs(
     return false
   }
   const actualParts = readWallDateTimePartsWithFormatter(candidateMs, formatter)
-  return wallPartsToUtcMs(actualParts) === targetWallMs
+  return (
+    wallPartsToUtcMsBounded(actualParts, MAX_INTERNAL_WALL_MS) === targetWallMs
+  )
 }
 
 function isDifferentCalendarDay(
@@ -578,7 +645,7 @@ export function resolveWallDateTime(
   parts: WallDateTimeInput,
   options?: ResolveWallDateTimeOptions,
 ): ResolveWallDateTimeResult {
-  const targetWallMs = wallPartsToUtcMs(parts)
+  const targetWallMs = wallPartsToUtcMsBounded(parts, MAX_INTERNAL_WALL_MS)
   if (targetWallMs === undefined) {
     return INVALID_RESOLUTION
   }
@@ -782,7 +849,7 @@ function getDstEnvelopeForDay(
   let hostFormatter: Intl.DateTimeFormat | undefined
   if (resolvedTimeZone === undefined) {
     const hostState = getHostWallPartsState()
-    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|host:${hostState.resolvedZone}`
+    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|host:${hostState.resolvedZone}|${hostState.offsetSignature}`
     hostFormatter = hostState.formatter
   } else {
     cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone}`

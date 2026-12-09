@@ -61,7 +61,7 @@ function isValidTimeParts(parts: TimeParts): boolean {
   )
 }
 
-/** Strictly parses a canonical `"HH:mm"` or `"HH:mm:ss"` **Wall Time** string, returning `null` on invalid input. */
+/** Strictly parses a canonical `"HH:mm"` or `"HH:mm:ss"` **Wall Time** string (accepting optional 1–3 digit fractional seconds `"HH:mm:ss.s"`..`"HH:mm:ss.sss"`, truncated to whole seconds), returning `null` on invalid input. */
 export function parseTimeValue(value: TimeValue | undefined): TimeParts | null {
   if (typeof value !== "string" || value.length === 0) {
     return null
@@ -285,6 +285,20 @@ const UTC_PM_PROBE_DATE = new Date(Date.UTC(2000, 0, 1, 12, 30, 0))
 
 const LOCALE_PROBE_CACHE = new Map<string, LocaleProbeEntry | null>()
 const TIME_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>()
+const NATIVE_SUPPORTED_DATE_TIME_LOCALES_OF =
+  typeof Intl.DateTimeFormat.supportedLocalesOf === "function"
+    ? Intl.DateTimeFormat.supportedLocalesOf.bind(Intl.DateTimeFormat)
+    : undefined
+
+function isSupportedDateTimeLocale(localeCode: string): boolean {
+  if (typeof Intl.DateTimeFormat.supportedLocalesOf === "function") {
+    return Intl.DateTimeFormat.supportedLocalesOf([localeCode]).length > 0
+  }
+  if (NATIVE_SUPPORTED_DATE_TIME_LOCALES_OF !== undefined) {
+    return NATIVE_SUPPORTED_DATE_TIME_LOCALES_OF([localeCode]).length > 0
+  }
+  return true
+}
 
 function getUtcTimeFormatterCacheKey(
   localeCode: string,
@@ -354,6 +368,15 @@ function probeLocaleTimeFormat(localeCode: string): LocaleProbeEntry | null {
   }
 
   try {
+    if (!isSupportedDateTimeLocale(localeCode)) {
+      setBoundedMapEntry(
+        LOCALE_PROBE_CACHE,
+        localeCode,
+        null,
+        MAX_FORMATTER_CACHE_SIZE,
+      )
+      return null
+    }
     const defaultFormatter = getCachedUtcTimeFormatter(localeCode, undefined)
     const defaultResolved = defaultFormatter.resolvedOptions()
     const defaultCycle = normalizeIntlHourCycle(defaultResolved)
