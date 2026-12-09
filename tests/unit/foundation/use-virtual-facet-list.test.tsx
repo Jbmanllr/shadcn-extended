@@ -229,6 +229,43 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
     )
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
+
+  it("tracks the latest scroll element through a stable getScrollElement callback when the target element swaps (astra:F14)", () => {
+    const firstEl = {
+      scrollTop: 0,
+      clientHeight: 160,
+    } as unknown as HTMLElement
+    const secondEl = {
+      scrollTop: 0,
+      clientHeight: 160,
+    } as unknown as HTMLElement
+    let currentEl: HTMLElement | null = firstEl
+    const stableGetScrollElement = () => currentEl
+
+    let captured: UseVirtualFacetListResult<FacetOption<string>> | undefined
+    renderToString(
+      <VirtualFacetProbe
+        options={{
+          items: makeFlatOptions(100),
+          getScrollElement: stableGetScrollElement,
+          estimateItemHeight: 32,
+        }}
+        onResult={(res) => {
+          captured = res
+        }}
+      />,
+    )
+
+    captured?.scrollToIndex(20, "start")
+    expect(firstEl.scrollTop).toBe(640)
+    expect(secondEl.scrollTop).toBe(0)
+
+    // Swap underlying element behind the exact same getScrollElement reference
+    currentEl = secondEl
+    captured?.scrollToIndex(10, "start")
+    expect(firstEl.scrollTop).toBe(640)
+    expect(secondEl.scrollTop).toBe(320)
+  })
 })
 
 export type _VirtualFacetContractSmoke = [

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
+import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
   resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+} from "../../../../scripts/lib/capability-isolation.mjs"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe(
   "capability-isolation transitive dependency rules (pickers & hover-card)",

@@ -6,6 +6,7 @@ import {
   ExternalLinkIcon,
 } from "lucide-react"
 import {
+  type ComponentType,
   createContext,
   type ReactNode,
   Suspense,
@@ -400,16 +401,20 @@ function ExtendedDemoFallback() {
 export interface ExtendedDemoCanvasProps {
   readonly name: string
   readonly className?: string | undefined
+  readonly demoProps?: Readonly<Record<string, unknown>> | undefined
 }
 
 export function ExtendedDemoCanvas({
   name,
   className,
+  demoProps,
 }: ExtendedDemoCanvasProps) {
   const catalogEntry = CATALOG_COMPONENTS_BY_NAME[name]
   const resolvedDemoName = catalogEntry?.demoName ?? name
   const DemoComponent = Object.hasOwn(LAZY_DEMOS, resolvedDemoName)
-    ? LAZY_DEMOS[resolvedDemoName as DemoName]
+    ? (LAZY_DEMOS[resolvedDemoName as DemoName] as ComponentType<
+        Readonly<Record<string, unknown>>
+      >)
     : null
 
   if (!DemoComponent) {
@@ -434,7 +439,7 @@ export function ExtendedDemoCanvas({
       )}
     >
       <Suspense fallback={<ExtendedDemoFallback />}>
-        <DemoComponent />
+        <DemoComponent {...demoProps} />
       </Suspense>
     </div>
   )

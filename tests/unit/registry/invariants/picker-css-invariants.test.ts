@@ -4,8 +4,8 @@ import {
   validateNoBaseUiDataSelectedVariant,
   validateNoOverlayShellDataSlotOverride,
   validatePickerZoneNoInsetOverride,
-} from "../../../scripts/check-registry-invariants.mjs"
-import { parseSourceFile } from "../../../scripts/lib/registry-scan.mjs"
+} from "../../../../scripts/check-registry-invariants.mjs"
+import { parseSourceFile } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("picker governance closures", () => {
   it("enforces [no-overlay-shell-data-slot-override] for TimePicker*, TimeRangePicker*, DateTimePicker*, and PickerShell* across lexical consts, hoisted JSX, as/satisfies, computed keys, shadowing, non-interference, and duplicates", () => {

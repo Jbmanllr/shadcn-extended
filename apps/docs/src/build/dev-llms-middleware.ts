@@ -2,7 +2,13 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin, ViteDevServer } from "vite"
 
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
-import { type LlmsSourceLike, renderLlmsBundle } from "./emit-llms.ts"
+import {
+  findDocPageByMarkdownPath,
+  type LlmsSourceLike,
+  renderLlmsFullTxt,
+  renderLlmsIndexTxt,
+  renderSingleDocPageMarkdown,
+} from "./emit-llms.ts"
 
 export interface DevLlmsMiddlewareOptions {
   readonly rootDir?: string | undefined
@@ -52,17 +58,21 @@ export async function handleDevLlmsRequest(
 
     const source = await options.getSource()
     const siteConfig = options.siteConfig ?? resolveSiteConfig()
-    const bundle = await renderLlmsBundle({
-      source,
-      rootDir: options.rootDir,
-      siteConfig,
-    })
 
     if (pathname === "/llms.txt") {
       res.statusCode = 200
       res.setHeader("Content-Type", "text/plain; charset=utf-8")
       res.setHeader("Cache-Control", "no-cache")
-      res.end(method === "HEAD" ? undefined : bundle.llmsTxt)
+      if (method === "HEAD") {
+        res.end()
+        return
+      }
+      const llmsTxt = renderLlmsIndexTxt({
+        source,
+        rootDir: options.rootDir,
+        siteConfig,
+      })
+      res.end(llmsTxt)
       return
     }
 
@@ -70,12 +80,17 @@ export async function handleDevLlmsRequest(
       res.statusCode = 200
       res.setHeader("Content-Type", "text/plain; charset=utf-8")
       res.setHeader("Cache-Control", "no-cache")
-      res.end(method === "HEAD" ? undefined : bundle.llmsFullTxt)
+      if (method === "HEAD") {
+        res.end()
+        return
+      }
+      const llmsFullTxt = await renderLlmsFullTxt(source)
+      res.end(llmsFullTxt)
       return
     }
 
-    const markdown = bundle.markdownByPath.get(pathname)
-    if (markdown === undefined) {
+    const matchingPage = findDocPageByMarkdownPath(source, pathname)
+    if (!matchingPage && pathname !== "/docs.md") {
       res.statusCode = 404
       res.setHeader("Content-Type", "text/plain; charset=utf-8")
       res.end(method === "HEAD" ? undefined : "Not Found")
@@ -85,7 +100,19 @@ export async function handleDevLlmsRequest(
     res.statusCode = 200
     res.setHeader("Content-Type", "text/markdown; charset=utf-8")
     res.setHeader("Cache-Control", "no-cache")
-    res.end(method === "HEAD" ? undefined : markdown)
+    if (method === "HEAD") {
+      res.end()
+      return
+    }
+
+    const markdown = matchingPage
+      ? await renderSingleDocPageMarkdown(source, matchingPage)
+      : renderLlmsIndexTxt({
+          source,
+          rootDir: options.rootDir,
+          siteConfig,
+        })
+    res.end(markdown)
   } catch (error) {
     next(error)
   }

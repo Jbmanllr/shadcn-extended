@@ -8,13 +8,6 @@ import {
 export type { RegistryCliAddressing, SiteConfig, SiteConfigEnvInput }
 
 function readRuntimeEnv(): SiteConfigEnvInput {
-  const importMetaEnv =
-    typeof import.meta !== "undefined" &&
-    typeof import.meta.env === "object" &&
-    import.meta.env !== null
-      ? (import.meta.env as unknown as Record<string, string | undefined>)
-      : {}
-
   const processEnv =
     typeof process !== "undefined" &&
     typeof process.env === "object" &&
@@ -22,16 +15,37 @@ function readRuntimeEnv(): SiteConfigEnvInput {
       ? process.env
       : {}
 
+  const hasImportMetaEnv =
+    typeof import.meta !== "undefined" &&
+    typeof import.meta.env === "object" &&
+    import.meta.env !== null
+
   return {
-    SITE_ENV: processEnv.SITE_ENV ?? importMetaEnv.SITE_ENV,
-    SITE_URL: processEnv.SITE_URL ?? importMetaEnv.SITE_URL,
+    SITE_ENV:
+      processEnv.SITE_ENV ??
+      (hasImportMetaEnv
+        ? (import.meta.env.SITE_ENV as string | undefined)
+        : undefined),
+    SITE_URL:
+      processEnv.SITE_URL ??
+      (hasImportMetaEnv
+        ? (import.meta.env.SITE_URL as string | undefined)
+        : undefined),
     REGISTRY_ORIGIN:
-      processEnv.REGISTRY_ORIGIN ?? importMetaEnv.REGISTRY_ORIGIN,
+      processEnv.REGISTRY_ORIGIN ??
+      (hasImportMetaEnv
+        ? (import.meta.env.REGISTRY_ORIGIN as string | undefined)
+        : undefined),
     REGISTRY_CLI_ADDRESSING:
       processEnv.REGISTRY_CLI_ADDRESSING ??
-      importMetaEnv.REGISTRY_CLI_ADDRESSING,
+      (hasImportMetaEnv
+        ? (import.meta.env.REGISTRY_CLI_ADDRESSING as string | undefined)
+        : undefined),
     REGISTRY_DEP_PREFIX:
-      processEnv.REGISTRY_DEP_PREFIX ?? importMetaEnv.REGISTRY_DEP_PREFIX,
+      processEnv.REGISTRY_DEP_PREFIX ??
+      (hasImportMetaEnv
+        ? (import.meta.env.REGISTRY_DEP_PREFIX as string | undefined)
+        : undefined),
   }
 }
 

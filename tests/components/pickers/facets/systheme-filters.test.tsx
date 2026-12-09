@@ -1,6 +1,4 @@
 import { useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -50,6 +48,7 @@ import {
   dispatchTouchTap,
   nextFrames,
   resetEmulation,
+  withHydratedRoot,
 } from "../../../setup/browser-helpers"
 
 interface HubFilters extends Record<string, unknown> {
@@ -1145,18 +1144,13 @@ describe("SysthemeFilters resize & navigation", () => {
       )
     }
 
-    const ssrHtml = renderToString(<HydrationFixture />)
-    const container = document.createElement("div")
-    container.innerHTML = ssrHtml
-    document.body.appendChild(container)
-
-    const root = hydrateRoot(container, <HydrationFixture />)
-    await nextFrames(4)
-
-    expect(errorSpy).not.toHaveBeenCalled()
-
-    root.unmount()
-    container.remove()
+    await withHydratedRoot(
+      () => <HydrationFixture />,
+      () => {
+        expect(errorSpy).not.toHaveBeenCalled()
+      },
+      { settleFrames: 4 },
+    )
   })
 
   it("renders SysthemeFiltersDemo cleanly across desktop bar and phone drawer with zero console errors or axe violations", async () => {

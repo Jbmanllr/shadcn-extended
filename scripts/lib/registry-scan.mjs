@@ -242,6 +242,12 @@ export function extractImportSpecifiers(sourceOrFile, fileName = "module.tsx") {
       ts.isStringLiteralLike(node.arguments[0])
     ) {
       specifiers.push(node.arguments[0].text)
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteralLike(node.argument.literal)
+    ) {
+      specifiers.push(node.argument.literal.text)
     }
     ts.forEachChild(node, visit)
   }

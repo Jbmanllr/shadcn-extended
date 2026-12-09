@@ -506,4 +506,53 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     )
     expect(warnSpy).toHaveBeenCalledTimes(1)
   })
+
+  it("falls back to table.base when ssrBreakpoint is an Object.prototype key such as toString or constructor", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const html = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint={"toString" as unknown as "md"}
+        defaultResponsive="md"
+      >
+        <DialogSurfaceProbe />
+      </ResponsiveProvider>,
+    )
+    expect(html).toContain('data-surface="drawer"')
+    expect(html).toContain('data-edge="bottom"')
+
+    // Also guard plain-object tables passed directly to useCompiledBreakpointValue
+    const plainCompiled = {
+      table: { base: "fallback-base", md: "desktop-md" } as Record<
+        string,
+        string
+      > & { readonly base: string },
+      transitions: ["md"] as const,
+    }
+    const observed: { value: unknown } = { value: undefined }
+    function PlainTableProbe({
+      onObserve,
+    }: {
+      readonly onObserve: (value: unknown) => void
+    }) {
+      const value = useCompiledBreakpointValue(plainCompiled, {
+        breakpointConfig: {
+          breakpoints: { md: "48rem" },
+          ssrBreakpoint: "toString",
+        },
+      })
+      onObserve(value)
+      return <span>{String(value)}</span>
+    }
+
+    const plainHtml = renderToString(
+      <PlainTableProbe
+        onObserve={(value) => {
+          observed.value = value
+        }}
+      />,
+    )
+    expect(observed.value).toBe("fallback-base")
+    expect(plainHtml).toContain("fallback-base")
+    expect(warnSpy).toHaveBeenCalled()
+  })
 })

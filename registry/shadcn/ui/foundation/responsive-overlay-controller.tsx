@@ -7,9 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
@@ -38,7 +36,6 @@ import {
 } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleState,
-  useResponsiveOverlayHandleSurface,
   useResponsiveOverlayHandleTriggerMeta,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayHandleRootBridge,
@@ -47,24 +44,13 @@ import {
 } from "@/lib/responsive-overlay-handle"
 import {
   createOverlayChangeEventDetails,
-  EMPTY_INLINE_TRIGGER_IDS,
-  resolveOverlayTriggerSurface,
   resolveSurfaceModal,
-  useAnchoredNativeTriggerGuard,
-  useDetachedOverlayTrigger,
   useDrawerSnapPointsGuard,
-  useInlineTriggerRegistry,
-  useOverlayPrimitiveHandleBridge,
-  type AnchoredOverlayPrimitiveHandleLike,
   type DrawerSnapPointsConfig,
-  type OverlayPrimitiveHandleBridge,
-  type OverlayPrimitiveHandleBridgeState,
-  type OverlayPrimitiveHandleLike,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
 } from "@/lib/responsive-overlay-helpers"
-import { subscribeNoop } from "@/lib/runtime-primitives"
 
 export function getOverlayPrimitiveHandle<THandle, Payload = unknown>(
   handle: ResponsiveOverlayHandle<Payload> | undefined,
@@ -108,33 +94,6 @@ export function resolveOverlayChildren<Payload = unknown>(
   return typeof children === "function" ? children({ payload }) : children
 }
 
-function useSyncOverlayPrimitiveHandle<Payload = unknown>(
-  bridge: OverlayPrimitiveHandleBridge<Payload>,
-  state: OverlayPrimitiveHandleBridgeState<Payload>,
-): void {
-  const { syncState } = bridge
-  const { activeHandle, anchored, inlineTriggerIds, getInlineTriggerIds } =
-    state
-
-  useIsomorphicLayoutEffect(() => {
-    if (anchored) {
-      syncState({
-        anchored: true,
-        activeHandle,
-        inlineTriggerIds,
-        getInlineTriggerIds,
-      })
-    } else {
-      syncState({
-        anchored: false,
-        activeHandle,
-        inlineTriggerIds,
-        getInlineTriggerIds,
-      })
-    }
-  }, [activeHandle, anchored, getInlineTriggerIds, inlineTriggerIds, syncState])
-}
-
 export interface ResponsiveOverlaySurfaceState<S extends string = string> {
   readonly resolved: ResolvedSurfaceVariant<S>
   readonly surface: S
@@ -161,6 +120,16 @@ export interface ResponsiveOverlayActions {
   readonly setTriggerElement: (element: HTMLElement | null) => void
 }
 
+export interface InlineOverlayTriggerEntry<Payload = unknown> {
+  readonly element: HTMLElement | null
+  readonly payload: Payload | undefined
+}
+
+export interface InlineOverlayTriggerRegistration<Payload = unknown> {
+  readonly update: (entry: InlineOverlayTriggerEntry<Payload>) => void
+  readonly unregister: () => void
+}
+
 export interface ResponsiveOverlayMeta<Payload = unknown> {
   readonly triggerRef: RefObject<HTMLElement | null>
   readonly handle: ResponsiveOverlayHandle<Payload> | undefined
@@ -170,6 +139,12 @@ export interface ResponsiveOverlayMeta<Payload = unknown> {
   readonly getTriggerElement?: (() => HTMLElement | null) | undefined
   readonly registerInlineTrigger?:
     ((triggerId: string) => () => void) | undefined
+  readonly registerInlineTriggerEntry?:
+    | ((
+        triggerId: string,
+        entry: InlineOverlayTriggerEntry<unknown>,
+      ) => InlineOverlayTriggerRegistration<unknown>)
+    | undefined
 }
 
 export interface ResponsiveOverlayActionsContextValue<Payload = unknown> {
@@ -299,8 +274,115 @@ export function ResponsiveOverlayProvider<
 }
 
 interface PendingControlledOpenRecord extends ResponsiveOverlayPendingOpenIntent<unknown> {
+  readonly inlineTriggerId?: string | null | undefined
   readonly triggerElement: HTMLElement | null
   cancel: () => void
+}
+
+interface InlineTriggerSlot {
+  entry: InlineOverlayTriggerEntry<unknown>
+}
+
+interface InlineTriggerOpenState {
+  readonly activeTriggerId: string | null
+  readonly payload: unknown
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function areInlinePayloadsEquivalent(
+  a: unknown,
+  b: unknown,
+  depth = 0,
+): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (depth >= 6) {
+    return false
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false
+    }
+    for (let i = 0; i < a.length; i += 1) {
+      if (!areInlinePayloadsEquivalent(a[i], b[i], depth + 1)) {
+        return false
+      }
+    }
+    return true
+  }
+  if (!isPlainRecord(a) || !isPlainRecord(b)) {
+    return false
+  }
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) {
+    return false
+  }
+  for (const key of keysA) {
+    if (
+      !Object.hasOwn(b, key) ||
+      !areInlinePayloadsEquivalent(a[key], b[key], depth + 1)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+const EMPTY_INLINE_OPEN_STATE: InlineTriggerOpenState = Object.freeze({
+  activeTriggerId: null,
+  payload: undefined,
+})
+
+function findInlineTriggerMatch(
+  entries: ReadonlyMap<string, InlineTriggerSlot>,
+  trigger: Element | null | undefined,
+): {
+  readonly triggerId: string
+  readonly entry: InlineOverlayTriggerEntry<unknown>
+} | null {
+  if (trigger === null || trigger === undefined) {
+    return null
+  }
+  for (const [triggerId, slot] of entries) {
+    if (slot.entry.element !== null && slot.entry.element === trigger) {
+      return { triggerId, entry: slot.entry }
+    }
+  }
+  if (typeof trigger.id === "string" && trigger.id.length > 0) {
+    const matched = entries.get(trigger.id)
+    if (matched !== undefined) {
+      return { triggerId: trigger.id, entry: matched.entry }
+    }
+  }
+  return null
+}
+
+function isOverlayHTMLElement(target: unknown): target is HTMLElement {
+  if (target === null || target === undefined || typeof target !== "object") {
+    return false
+  }
+  const ownerView =
+    "ownerDocument" in target &&
+    target.ownerDocument !== null &&
+    typeof target.ownerDocument === "object"
+      ? (target.ownerDocument as Document).defaultView
+      : null
+  if (
+    ownerView?.HTMLElement !== undefined &&
+    target instanceof ownerView.HTMLElement
+  ) {
+    return true
+  }
+  return typeof HTMLElement !== "undefined" && target instanceof HTMLElement
 }
 
 type OverlayOpenChangeCallback<
@@ -527,10 +609,28 @@ export function useResponsiveOverlayController({
   const [pendingControlledOpen, setPendingControlledOpen] =
     useState<PendingControlledOpenRecord | null>(null)
 
+  const [inlineOpenState, setInlineOpenState] =
+    useState<InlineTriggerOpenState>(() => {
+      const initialId =
+        handle === undefined &&
+        !isControlled &&
+        !suppressInitialUncontrolledOpen &&
+        defaultOpen === true &&
+        defaultTriggerId !== undefined &&
+        defaultTriggerId !== null &&
+        defaultTriggerId.length > 0
+          ? defaultTriggerId
+          : null
+      return initialId !== null
+        ? { activeTriggerId: initialId, payload: undefined }
+        : EMPTY_INLINE_OPEN_STATE
+    })
+
   const [prevHandle, setPrevHandle] = useState(handle)
   if (prevHandle !== handle) {
     setPrevHandle(handle)
     setPendingControlledOpen(null)
+    setInlineOpenState(EMPTY_INLINE_OPEN_STATE)
     setUninitializedDefaultOpenHandle(
       !isControlled &&
         !suppressInitialUncontrolledOpen &&
@@ -645,7 +745,9 @@ export function useResponsiveOverlayController({
           : isPendingDefaultOpen && normalizedDefaultTriggerId !== null
             ? handle.getTrigger(normalizedDefaultTriggerId)?.payload
             : undefined
-      : undefined
+      : activePendingControlledOpen !== null
+        ? activePendingControlledOpen.payload
+        : inlineOpenState.payload
 
   const effectiveActiveTriggerId =
     handle !== undefined
@@ -653,7 +755,9 @@ export function useResponsiveOverlayController({
         ? activePendingControlledOpen.activeTriggerId
         : (handleTriggerMeta.activeTriggerId ??
           (isPendingDefaultOpen ? normalizedDefaultTriggerId : null))
-      : null
+      : activePendingControlledOpen !== null
+        ? activePendingControlledOpen.activeTriggerId
+        : (triggerIdProp ?? inlineOpenState.activeTriggerId)
 
   let effectiveTriggerId: string | null | undefined
   if (triggerIdProp !== undefined) {
@@ -681,6 +785,13 @@ export function useResponsiveOverlayController({
 
   const triggerRef = useRef<HTMLElement | null>(null)
   const lastOpenTriggerRef = useRef<HTMLElement | null>(null)
+  const inlineTriggerEntriesRef = useRef<Map<string, InlineTriggerSlot>>(
+    new Map(),
+  )
+  const activeInlineTriggerIdRef = useRef<string | null>(
+    triggerIdProp ?? inlineOpenState.activeTriggerId,
+  )
+  const handleRef = useRef(handle)
   const clearLastOpenTriggerTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null)
@@ -724,6 +835,7 @@ export function useResponsiveOverlayController({
         pendingControlledOpenRef.current = null
       }
       lastOpenTriggerRef.current = null
+      activeInlineTriggerIdRef.current = null
       swappedWhileOpenRef.current = false
     },
     [clearScheduledTriggerCleanup],
@@ -748,14 +860,35 @@ export function useResponsiveOverlayController({
     closePrimitiveRef.current = closePrimitive
     effectiveOpenRef.current = effectiveOpen
     disabledRef.current = disabled
+    handleRef.current = handle
   }, [
     closePrimitive,
     disabled,
     effectiveActionsRef,
     effectiveOpen,
+    handle,
     onOpenChangeProp,
     primitiveHandleAdapter,
   ])
+
+  useIsomorphicLayoutEffect(() => {
+    if (handle !== undefined || triggerIdProp === undefined) {
+      return
+    }
+    const nextId =
+      triggerIdProp !== null && triggerIdProp.length > 0 ? triggerIdProp : null
+    activeInlineTriggerIdRef.current = nextId
+    const matchedPayload =
+      nextId !== null
+        ? inlineTriggerEntriesRef.current.get(nextId)?.entry.payload
+        : undefined
+    setInlineOpenState((current) =>
+      current.activeTriggerId === nextId &&
+      Object.is(current.payload, matchedPayload)
+        ? current
+        : { activeTriggerId: nextId, payload: matchedPayload },
+    )
+  }, [handle, triggerIdProp])
 
   useIsomorphicLayoutEffect(() => {
     if (
@@ -778,16 +911,25 @@ export function useResponsiveOverlayController({
       swappedWhileOpenRef.current = false
       if (!openedViaEventRef.current) {
         lastOpenTriggerRef.current = null
+        activeInlineTriggerIdRef.current =
+          handle === undefined &&
+          triggerIdProp !== undefined &&
+          triggerIdProp !== null &&
+          triggerIdProp.length > 0
+            ? triggerIdProp
+            : null
       }
       openedViaEventRef.current = false
     } else if (!effectiveOpen && surfaceChanged) {
       clearScheduledTriggerCleanup()
       swappedWhileOpenRef.current = false
       lastOpenTriggerRef.current = null
+      activeInlineTriggerIdRef.current = null
     } else if (closedNow) {
       clearScheduledTriggerCleanup()
       if (!swappedWhileOpenRef.current) {
         lastOpenTriggerRef.current = null
+        activeInlineTriggerIdRef.current = null
       } else {
         // Post-swap default `finalFocus` consumes `lastOpenTriggerRef` on popup
         // unmount; clear on a bounded fallback if custom `finalFocus` bypasses it.
@@ -795,6 +937,7 @@ export function useResponsiveOverlayController({
           clearLastOpenTriggerTimerRef.current = null
           swappedWhileOpenRef.current = false
           lastOpenTriggerRef.current = null
+          activeInlineTriggerIdRef.current = null
         }, 600)
       }
     }
@@ -823,6 +966,7 @@ export function useResponsiveOverlayController({
     nativeSurface,
     resetUncontrolledOpenOnNative,
     resolvedSurface,
+    triggerIdProp,
   ])
 
   useIsomorphicLayoutEffect(() => {
@@ -890,6 +1034,7 @@ export function useResponsiveOverlayController({
         if (pending.triggerElement !== null) {
           lastOpenTriggerRef.current = pending.triggerElement
         }
+        activeInlineTriggerIdRef.current = pending.inlineTriggerId ?? null
         if (handle !== undefined) {
           handle.syncState({
             open: true,
@@ -897,14 +1042,38 @@ export function useResponsiveOverlayController({
             openedWithoutTrigger: pending.openedWithoutTrigger,
             payload: pending.payload,
           })
+        } else {
+          setInlineOpenState((current) =>
+            current.activeTriggerId === pending.activeTriggerId &&
+            Object.is(current.payload, pending.payload)
+              ? current
+              : {
+                  activeTriggerId: pending.activeTriggerId,
+                  payload: pending.payload,
+                },
+          )
         }
         return
+      }
+      if (handle === undefined && triggerIdProp === undefined) {
+        setInlineOpenState((current) =>
+          current.activeTriggerId === null && current.payload === undefined
+            ? current
+            : EMPTY_INLINE_OPEN_STATE,
+        )
       }
       handle?.syncState({ open: true })
     } else {
       handle?.syncState({ open: false })
     }
-  }, [clearPendingControlledOpen, disabled, handle, isControlled, openProp])
+  }, [
+    clearPendingControlledOpen,
+    disabled,
+    handle,
+    isControlled,
+    openProp,
+    triggerIdProp,
+  ])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: ResponsiveOverlayChangeEventDetails) => {
@@ -925,34 +1094,58 @@ export function useResponsiveOverlayController({
         return
       }
 
+      const inlineMatch = nextOpen
+        ? findInlineTriggerMatch(
+            inlineTriggerEntriesRef.current,
+            eventDetails.trigger,
+          )
+        : null
       const triggerElement =
-        typeof HTMLElement !== "undefined" &&
-        eventDetails.trigger instanceof HTMLElement
+        inlineMatch?.entry.element ??
+        (isOverlayHTMLElement(eventDetails.trigger)
           ? eventDetails.trigger
-          : null
+          : null)
+      const matchedInlineTriggerId = inlineMatch?.triggerId ?? null
+      const matchedInlinePayload = inlineMatch?.entry.payload
 
       if (nextOpen && (!isControlled || effectiveOpenRef.current)) {
         swappedWhileOpenRef.current = false
         openedViaEventRef.current = true
         lastOpenTriggerRef.current = triggerElement
+        activeInlineTriggerIdRef.current = matchedInlineTriggerId
+        if (handle === undefined) {
+          setInlineOpenState((current) =>
+            current.activeTriggerId === matchedInlineTriggerId &&
+            Object.is(current.payload, matchedInlinePayload)
+              ? current
+              : {
+                  activeTriggerId: matchedInlineTriggerId,
+                  payload: matchedInlinePayload,
+                },
+          )
+        }
       } else if (nextOpen && handle === undefined) {
         clearPendingControlledOpen()
         const scheduledAtCommitGen = commitGenRef.current
-        const record: ResponsiveOverlayPendingOpenIntent<unknown> & {
-          readonly triggerElement: HTMLElement | null
-          cancel: () => void
-        } = {
-          activeTriggerId: null,
-          openedWithoutTrigger: false,
-          payload: undefined,
+        const record: PendingControlledOpenRecord = {
+          activeTriggerId: matchedInlineTriggerId,
+          inlineTriggerId: matchedInlineTriggerId,
+          openedWithoutTrigger:
+            eventDetails.reason === "imperative-action" &&
+            eventDetails.trigger === undefined,
+          payload: matchedInlinePayload,
           triggerElement,
           cancel: () => {},
         }
         pendingControlledOpenRef.current = record
+        setPendingControlledOpen(record)
         record.cancel = scheduleDoubleAnimationFrame(
           () => {
             if (pendingControlledOpenRef.current === record) {
               pendingControlledOpenRef.current = null
+              setPendingControlledOpen((current) =>
+                current === record ? null : current,
+              )
             }
           },
           () => commitGenRef.current > scheduledAtCommitGen,
@@ -1015,6 +1208,7 @@ export function useResponsiveOverlayController({
           const scheduledAtCommitGen = commitGenRef.current
           const record: PendingControlledOpenRecord = {
             ...nextMeta,
+            inlineTriggerId: matchedInlineTriggerId,
             triggerElement,
             cancel: () => {},
           }
@@ -1041,6 +1235,9 @@ export function useResponsiveOverlayController({
         return
       }
 
+      if (!nextOpen) {
+        clearPendingControlledOpen()
+      }
       if (!isControlled) {
         setUncontrolledOpen(nextOpen)
       }
@@ -1198,6 +1395,55 @@ export function useResponsiveOverlayController({
     triggerRef.current = element
   }, [])
 
+  const registerInlineTriggerEntry = useCallback(
+    (
+      triggerId: string,
+      initialEntry: InlineOverlayTriggerEntry<unknown>,
+    ): InlineOverlayTriggerRegistration<unknown> => {
+      const slot: InlineTriggerSlot = { entry: initialEntry }
+      inlineTriggerEntriesRef.current.set(triggerId, slot)
+      const syncActivePayload = (nextPayload: unknown) => {
+        if (
+          handleRef.current !== undefined ||
+          activeInlineTriggerIdRef.current !== triggerId
+        ) {
+          return
+        }
+        setInlineOpenState((current) =>
+          current.activeTriggerId === triggerId &&
+          areInlinePayloadsEquivalent(current.payload, nextPayload)
+            ? current
+            : {
+                activeTriggerId: triggerId,
+                payload: nextPayload,
+              },
+        )
+      }
+      syncActivePayload(initialEntry.payload)
+      return {
+        update(nextEntry) {
+          if (inlineTriggerEntriesRef.current.get(triggerId) !== slot) {
+            return
+          }
+          const payloadChanged = !Object.is(
+            slot.entry.payload,
+            nextEntry.payload,
+          )
+          slot.entry = nextEntry
+          if (payloadChanged) {
+            syncActivePayload(nextEntry.payload)
+          }
+        },
+        unregister() {
+          if (inlineTriggerEntriesRef.current.get(triggerId) === slot) {
+            inlineTriggerEntriesRef.current.delete(triggerId)
+          }
+        },
+      }
+    },
+    [],
+  )
+
   const getTriggerElement = useCallback((): HTMLElement | null => {
     if (handle !== undefined) {
       const snap = handle.getSnapshot()
@@ -1213,14 +1459,24 @@ export function useResponsiveOverlayController({
       }
     }
 
-    if (triggerRef.current !== null && triggerRef.current.isConnected) {
-      return triggerRef.current
+    const activeInlineId = activeInlineTriggerIdRef.current
+    if (activeInlineId !== null) {
+      const inlineEl =
+        inlineTriggerEntriesRef.current.get(activeInlineId)?.entry.element ??
+        null
+      if (inlineEl !== null && inlineEl.isConnected) {
+        return inlineEl
+      }
     }
+
     if (
       lastOpenTriggerRef.current !== null &&
       lastOpenTriggerRef.current.isConnected
     ) {
       return lastOpenTriggerRef.current
+    }
+    if (triggerRef.current !== null && triggerRef.current.isConnected) {
+      return triggerRef.current
     }
     return null
   }, [handle])
@@ -1235,6 +1491,7 @@ export function useResponsiveOverlayController({
       if (!effectiveOpenRef.current) {
         clearScheduledTriggerCleanup()
         lastOpenTriggerRef.current = null
+        activeInlineTriggerIdRef.current = null
       }
       return true
     }
@@ -1247,6 +1504,7 @@ export function useResponsiveOverlayController({
       clearScheduledTriggerCleanup()
       swappedWhileOpenRef.current = false
       lastOpenTriggerRef.current = null
+      activeInlineTriggerIdRef.current = null
     }
 
     return target
@@ -1281,8 +1539,15 @@ export function useResponsiveOverlayController({
       resolveFinalFocus,
       getTriggerElement,
       registerInlineTrigger,
+      registerInlineTriggerEntry,
     }),
-    [getTriggerElement, handle, registerInlineTrigger, resolveFinalFocus],
+    [
+      getTriggerElement,
+      handle,
+      registerInlineTrigger,
+      registerInlineTriggerEntry,
+      resolveFinalFocus,
+    ],
   )
 
   const contextValue = useMemo<ResponsiveOverlayContextValue<string, unknown>>(
@@ -1328,462 +1593,5 @@ export function useResponsiveOverlayController({
     onOpenChange: handleOpenChange,
     contextValue,
     renderPayloadChildren,
-  }
-}
-
-export type UseOverlaySurfaceHandlesOptions<
-  Payload = unknown,
-  TNativeHandle extends AnchoredOverlayPrimitiveHandleLike<Payload> =
-    OverlayPrimitiveHandleLike<Payload>,
-> =
-  | {
-      readonly handle: ResponsiveOverlayHandle<Payload> | undefined
-      readonly bridge: OverlayPrimitiveHandleBridge<Payload>
-      readonly surface: string
-      readonly nativeHandle?: TNativeHandle | undefined
-      readonly anchored: true
-      readonly inlineTriggerIds?: readonly string[] | undefined
-      readonly getInlineTriggerIds?: (() => readonly string[]) | undefined
-    }
-  | {
-      readonly handle: ResponsiveOverlayHandle<Payload> | undefined
-      readonly bridge: OverlayPrimitiveHandleBridge<Payload>
-      readonly surface: string
-      readonly nativeHandle?: OverlayPrimitiveHandleLike<Payload> | undefined
-      readonly anchored?: false | undefined
-      readonly inlineTriggerIds?: readonly string[] | undefined
-      readonly getInlineTriggerIds?: (() => readonly string[]) | undefined
-    }
-
-export function useOverlaySurfaceHandles<
-  Payload = unknown,
-  TNativeHandle extends AnchoredOverlayPrimitiveHandleLike<Payload> =
-    OverlayPrimitiveHandleLike<Payload>,
->(
-  options: UseOverlaySurfaceHandlesOptions<Payload, TNativeHandle>,
-): {
-  readonly drawerHandle: DrawerPrimitive.Handle<Payload> | undefined
-  readonly sheetHandle: DialogPrimitive.Handle<Payload> | undefined
-} {
-  const { handle, bridge, surface, inlineTriggerIds, getInlineTriggerIds } =
-    options
-  const drawerHandle = getDrawerPrimitiveHandle(handle, surface === "drawer")
-  const sheetHandle = getSheetPrimitiveHandle(handle, surface === "sheet")
-  const resolvedInlineTriggerIds = inlineTriggerIds ?? EMPTY_INLINE_TRIGGER_IDS
-
-  useSyncOverlayPrimitiveHandle(
-    bridge,
-    options.anchored
-      ? {
-          anchored: true,
-          activeHandle:
-            options.nativeHandle ?? drawerHandle ?? sheetHandle ?? null,
-          inlineTriggerIds: resolvedInlineTriggerIds,
-          getInlineTriggerIds,
-        }
-      : {
-          anchored: false,
-          activeHandle:
-            options.nativeHandle ?? drawerHandle ?? sheetHandle ?? null,
-          inlineTriggerIds: resolvedInlineTriggerIds,
-          getInlineTriggerIds,
-        },
-  )
-
-  return { drawerHandle, sheetHandle }
-}
-
-export interface UseAnchoredOverlayControllerOptions<
-  S extends string,
-  TEventDetails extends ResponsiveOverlayChangeEventDetails =
-    ResponsiveOverlayChangeEventDetails,
-  Payload = unknown,
-  TBreakpoint extends string = Breakpoint,
-  TResolvedSurface extends string = S | "drawer" | "sheet",
-  TNativeHandle extends AnchoredOverlayPrimitiveHandleLike<Payload> =
-    AnchoredOverlayPrimitiveHandleLike<Payload>,
-> extends Omit<
-  UseResponsiveOverlayControllerOptions<
-    S,
-    TEventDetails,
-    Payload,
-    TBreakpoint,
-    TResolvedSurface
-  >,
-  "primitiveHandleAdapter" | "registerInlineTrigger"
-> {
-  readonly isAnchoredSurface?:
-    ((surface: TResolvedSurface) => boolean) | undefined
-  readonly getNativeHandle: (
-    handle: ResponsiveOverlayHandle<Payload>,
-    surface: TResolvedSurface,
-  ) => TNativeHandle | undefined
-}
-
-export interface AnchoredOverlayControllerResult<
-  S extends string,
-  TEventDetails extends ResponsiveOverlayChangeEventDetails =
-    ResponsiveOverlayChangeEventDetails,
-  Payload = unknown,
-  TResolvedSurface extends string = S | "drawer" | "sheet",
-  TNativeHandle extends AnchoredOverlayPrimitiveHandleLike<Payload> =
-    AnchoredOverlayPrimitiveHandleLike<Payload>,
-> {
-  readonly controller: ResponsiveOverlayControllerResult<
-    S,
-    TEventDetails,
-    Payload,
-    TResolvedSurface
-  >
-  readonly nativeHandle: TNativeHandle | undefined
-  readonly drawerHandle: DrawerPrimitive.Handle<Payload> | undefined
-  readonly sheetHandle: DialogPrimitive.Handle<Payload> | undefined
-  readonly isAnchoredSurface: boolean
-  readonly anchoredOpen: boolean
-  readonly anchoredTriggerId: string | null | undefined
-}
-
-function getZeroTriggerCount(): number {
-  return 0
-}
-
-function getEmptyInlineTriggerIds(): readonly string[] {
-  return EMPTY_INLINE_TRIGGER_IDS
-}
-
-/**
- * Shared anchored-overlay runtime unifying `SysthemePopover`,
- * `SysthemeDropdownMenu`, and `SysthemeHoverCard` detached handle
- * orchestration, inline trigger registration, primitive handle bridging, and
- * unanchored native-surface closing guards.
- */
-export function useAnchoredOverlayController<
-  S extends string,
-  TEventDetails extends ResponsiveOverlayChangeEventDetails =
-    ResponsiveOverlayChangeEventDetails,
-  Payload = unknown,
-  TBreakpoint extends string = Breakpoint,
-  TResolvedSurface extends string = S | "drawer" | "sheet",
-  TNativeHandle extends AnchoredOverlayPrimitiveHandleLike<Payload> =
-    AnchoredOverlayPrimitiveHandleLike<Payload>,
->({
-  isAnchoredSurface: isAnchoredSurfaceProp,
-  getNativeHandle,
-  handle,
-  componentName = "ResponsiveOverlay",
-  nativeSurface,
-  ...controllerOptions
-}: UseAnchoredOverlayControllerOptions<
-  S,
-  TEventDetails,
-  Payload,
-  TBreakpoint,
-  TResolvedSurface,
-  TNativeHandle
->): AnchoredOverlayControllerResult<
-  S,
-  TEventDetails,
-  Payload,
-  TResolvedSurface,
-  TNativeHandle
-> {
-  const inlineTriggerRegistry = useInlineTriggerRegistry()
-  const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
-
-  const controller = useResponsiveOverlayController<
-    S,
-    TEventDetails,
-    Payload,
-    TBreakpoint,
-    TResolvedSurface
-  >({
-    ...controllerOptions,
-    nativeSurface,
-    handle,
-    componentName,
-    primitiveHandleAdapter: primitiveHandleBridge.adapter,
-    registerInlineTrigger:
-      handle !== undefined
-        ? inlineTriggerRegistry.registerInlineTrigger
-        : undefined,
-  })
-
-  const surface: TResolvedSurface = controller.contextValue.state.surface
-  const isAnchoredSurface =
-    isAnchoredSurfaceProp !== undefined
-      ? isAnchoredSurfaceProp(surface)
-      : String(surface) === String(nativeSurface)
-
-  const watchHandleTriggers =
-    handle !== undefined && isAnchoredSurface && controller.open
-  const getHandleTriggerCount = useCallback(
-    () => (handle !== undefined ? handle.getSnapshot().triggerCount : 0),
-    [handle],
-  )
-  const triggerCount = useSyncExternalStore(
-    watchHandleTriggers ? handle.subscribe : subscribeNoop,
-    watchHandleTriggers ? getHandleTriggerCount : getZeroTriggerCount,
-    getZeroTriggerCount,
-  )
-  const inlineTriggerIds = useSyncExternalStore(
-    watchHandleTriggers ? inlineTriggerRegistry.subscribe : subscribeNoop,
-    watchHandleTriggers
-      ? inlineTriggerRegistry.getSnapshot
-      : getEmptyInlineTriggerIds,
-    getEmptyInlineTriggerIds,
-  )
-
-  const nativeHandle =
-    handle !== undefined && isAnchoredSurface
-      ? getNativeHandle(handle, surface)
-      : undefined
-
-  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles(
-    isAnchoredSurface
-      ? {
-          handle,
-          bridge: primitiveHandleBridge,
-          surface,
-          nativeHandle,
-          anchored: true,
-          inlineTriggerIds,
-          getInlineTriggerIds: inlineTriggerRegistry.getSnapshot,
-        }
-      : {
-          handle,
-          bridge: primitiveHandleBridge,
-          surface,
-          anchored: false,
-          inlineTriggerIds,
-          getInlineTriggerIds: inlineTriggerRegistry.getSnapshot,
-        },
-  )
-
-  const { resolvedAnchorTriggerId, canAnchor } = useAnchoredNativeTriggerGuard({
-    handle,
-    triggerCount,
-    isAnchoredSurface,
-    open: controller.open,
-    triggerId: controller.triggerId,
-    inlineTriggerIds,
-    closeOverlay: controller.contextValue.actions.close,
-    componentName,
-    surfaceName: surface,
-  })
-
-  const anchoredOpen = isAnchoredSurface && !canAnchor ? false : controller.open
-  const anchoredTriggerId =
-    handle !== undefined ? resolvedAnchorTriggerId : controller.triggerId
-
-  return {
-    controller,
-    nativeHandle,
-    drawerHandle,
-    sheetHandle,
-    isAnchoredSurface,
-    anchoredOpen,
-    anchoredTriggerId,
-  }
-}
-
-export interface UseUnanchoredOverlayControllerOptions<
-  S extends string,
-  TEventDetails extends ResponsiveOverlayChangeEventDetails =
-    ResponsiveOverlayChangeEventDetails,
-  Payload = unknown,
-  TBreakpoint extends string = Breakpoint,
-  TResolvedSurface extends string = S | "drawer" | "sheet",
-  TNativeHandle extends OverlayPrimitiveHandleLike<Payload> =
-    OverlayPrimitiveHandleLike<Payload>,
-> extends Omit<
-  UseResponsiveOverlayControllerOptions<
-    S,
-    TEventDetails,
-    Payload,
-    TBreakpoint,
-    TResolvedSurface
-  >,
-  "primitiveHandleAdapter" | "registerInlineTrigger"
-> {
-  readonly getNativeHandle?:
-    | ((
-        handle: ResponsiveOverlayHandle<Payload>,
-        surface: TResolvedSurface,
-      ) => TNativeHandle | undefined)
-    | undefined
-}
-
-export interface UnanchoredOverlayControllerResult<
-  S extends string,
-  TEventDetails extends ResponsiveOverlayChangeEventDetails =
-    ResponsiveOverlayChangeEventDetails,
-  Payload = unknown,
-  TResolvedSurface extends string = S | "drawer" | "sheet",
-  TNativeHandle extends OverlayPrimitiveHandleLike<Payload> =
-    OverlayPrimitiveHandleLike<Payload>,
-> {
-  readonly controller: ResponsiveOverlayControllerResult<
-    S,
-    TEventDetails,
-    Payload,
-    TResolvedSurface
-  >
-  readonly nativeHandle: TNativeHandle | undefined
-  readonly drawerHandle: DrawerPrimitive.Handle<Payload> | undefined
-  readonly sheetHandle: DialogPrimitive.Handle<Payload> | undefined
-}
-
-/**
- * Shared unanchored-overlay runtime unifying `SysthemeDialog`,
- * `SysthemeAlertDialog`, and `SysthemeSheet` primitive handle bridging
- * and per-Surface handle selection.
- */
-export function useUnanchoredOverlayController<
-  S extends string,
-  TEventDetails extends ResponsiveOverlayChangeEventDetails =
-    ResponsiveOverlayChangeEventDetails,
-  Payload = unknown,
-  TBreakpoint extends string = Breakpoint,
-  TResolvedSurface extends string = S | "drawer" | "sheet",
-  TNativeHandle extends OverlayPrimitiveHandleLike<Payload> =
-    OverlayPrimitiveHandleLike<Payload>,
->({
-  getNativeHandle,
-  handle,
-  nativeSurface,
-  ...controllerOptions
-}: UseUnanchoredOverlayControllerOptions<
-  S,
-  TEventDetails,
-  Payload,
-  TBreakpoint,
-  TResolvedSurface,
-  TNativeHandle
->): UnanchoredOverlayControllerResult<
-  S,
-  TEventDetails,
-  Payload,
-  TResolvedSurface,
-  TNativeHandle
-> {
-  const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
-
-  const controller = useResponsiveOverlayController<
-    S,
-    TEventDetails,
-    Payload,
-    TBreakpoint,
-    TResolvedSurface
-  >({
-    ...controllerOptions,
-    nativeSurface,
-    handle,
-    primitiveHandleAdapter: primitiveHandleBridge.adapter,
-  })
-
-  const surface: TResolvedSurface = controller.contextValue.state.surface
-  const nativeHandle =
-    handle !== undefined &&
-    getNativeHandle !== undefined &&
-    String(surface) === String(nativeSurface)
-      ? getNativeHandle(handle, surface)
-      : undefined
-
-  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
-    handle,
-    bridge: primitiveHandleBridge,
-    surface,
-    nativeHandle,
-  })
-
-  return {
-    controller,
-    nativeHandle,
-    drawerHandle,
-    sheetHandle,
-  }
-}
-
-export interface UseResolvedOverlayTriggerOptions<
-  TSurface extends string,
-  Payload = unknown,
-  TElement extends HTMLElement = HTMLButtonElement,
-> {
-  readonly handle: ResponsiveOverlayHandle<Payload> | undefined
-  readonly id: string | undefined
-  readonly payload: Payload | undefined
-  readonly ref: Ref<TElement> | undefined
-  readonly isSurface: (value: string | null | undefined) => value is TSurface
-  readonly fallbackSurface: TSurface
-  readonly missingRootMessage: string
-  readonly hasRootContext?: boolean | undefined
-}
-
-export interface ResolvedOverlayTriggerResult<
-  TSurface extends string,
-  TElement extends HTMLElement = HTMLButtonElement,
-> {
-  readonly surface: TSurface
-  readonly edge: EdgeDirection | undefined
-  readonly triggerId: string | undefined
-  readonly triggerRef: (node: TElement | null) => () => void
-  readonly isDetached: boolean
-}
-
-/**
- * Shared inline/detached trigger resolution hook unifying context guard,
- * handle registration, ref merging, and Surface/Edge resolution.
- */
-export function useResolvedOverlayTrigger<
-  TSurface extends string,
-  Payload = unknown,
-  TElement extends HTMLElement = HTMLButtonElement,
->({
-  handle,
-  id,
-  payload,
-  ref,
-  isSurface,
-  fallbackSurface,
-  missingRootMessage,
-  hasRootContext,
-}: UseResolvedOverlayTriggerOptions<
-  TSurface,
-  Payload,
-  TElement
->): ResolvedOverlayTriggerResult<TSurface, TElement> {
-  const overlaySurface = useOptionalResponsiveOverlaySurface()
-  const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
-  const { triggerId, triggerRef, isDetached } = useDetachedOverlayTrigger<
-    Payload,
-    TElement
-  >({
-    handle,
-    id,
-    payload,
-    overlayActions,
-    userRef: ref,
-  })
-
-  const resolvedHasRootContext = hasRootContext ?? overlaySurface !== null
-  if (!resolvedHasRootContext && handle === undefined) {
-    throw new Error(missingRootMessage)
-  }
-
-  const { surface, edge } = resolveOverlayTriggerSurface({
-    isDetached,
-    overlaySurface,
-    handleSnapshot,
-    isSurface,
-    fallbackSurface,
-  })
-
-  return {
-    surface,
-    edge,
-    triggerId,
-    triggerRef,
-    isDetached,
   }
 }

@@ -64,6 +64,15 @@ export type FacetItemCollection<
 export interface CreateFacetItemsOptions<TRaw, TValue extends string = string> {
   readonly getValue: (item: TRaw) => TValue
   readonly getLabel: (item: TRaw) => string
+  /**
+   * Explicitly disambiguates flat vs. grouped input when domain records carry
+   * both `value: string` and `items: Array`.
+   * - `true`: treat input entries as `RawFacetGroup<TRaw>[]`.
+   * - `false`: treat input entries as flat `TRaw[]`.
+   * - `undefined` (default): auto-detect grouped input only when every entry
+   *   satisfies the `RawFacetGroup` shape.
+   */
+  readonly grouped?: boolean | undefined
 }
 
 export type RawFacetGroup<TRaw> = {
@@ -104,7 +113,9 @@ export function isGroupedFacetItems<
     | null
     | undefined,
 ): items is readonly FacetGroup<TItem>[] {
-  return Array.isArray(items) && items.length > 0 && isFacetGroupEntry(items[0])
+  return (
+    Array.isArray(items) && items.length > 0 && items.every(isFacetGroupEntry)
+  )
 }
 
 function normalizeFacetOption<TRaw, TValue extends string>(
@@ -139,6 +150,14 @@ export function createFacetItems<
 >(
   items: readonly TItem[] | readonly FacetGroup<TItem>[],
 ): FacetItemCollection<TItem, TValue>
+export function createFacetItems<TRaw, TValue extends string = string>(
+  items: readonly RawFacetGroup<TRaw>[],
+  options: CreateFacetItemsOptions<TRaw, TValue> & { readonly grouped: true },
+): GroupedFacetItemCollection<FacetOption<TValue>, TValue>
+export function createFacetItems<TRaw, TValue extends string = string>(
+  items: readonly TRaw[],
+  options: CreateFacetItemsOptions<TRaw, TValue> & { readonly grouped: false },
+): FlatFacetItemCollection<FacetOption<TValue>, TValue>
 export function createFacetItems<TRaw, TValue extends string = string>(
   items: readonly RawFacetGroup<TRaw>[],
   options: CreateFacetItemsOptions<TRaw, TValue>,
@@ -193,7 +212,10 @@ export function createFacetItems<TRaw, TValue extends string = string>(
     size: byValue.size,
   })
 
-  const isGrouped = rawItems.length > 0 && isFacetGroupEntry(rawItems[0])
+  const isGrouped =
+    options?.grouped !== undefined
+      ? options.grouped
+      : rawItems.length > 0 && rawItems.every(isFacetGroupEntry)
   if (isGrouped) {
     const rawGroups = rawItems as readonly RawFacetGroup<TRaw>[]
     const normalizedGroups: FacetGroup<FacetOption<TValue>>[] = []

@@ -10,34 +10,25 @@ export const ROOT_LLMS_PATH = path.join(ROOT_DIR, "public", "llms.txt")
 
 const TIER_ORDER = [1, 2, 3]
 
-const HOST_PRIMITIVE_LIST = [
-  "dialog",
-  "drawer",
-  "sheet",
-  "popover",
-  "dropdown-menu",
-  "context-menu",
-  "select",
-  "calendar",
-  "input-group",
-  "kbd",
-  "tooltip",
-  "alert-dialog",
-  "hover-card",
-  "breadcrumb",
-  "navigation-menu",
-  "accordion",
-  "menubar",
-  "badge",
-  "button",
-  "field",
-  "input",
-  "separator",
-  "slider",
-  "spinner",
-  "tabs",
-  "toggle-group",
-]
+function collectHostPrimitiveNames(items) {
+  const names = new Set()
+  for (const item of items) {
+    if (!item || !Array.isArray(item.registryDependencies)) {
+      continue
+    }
+    for (const dep of item.registryDependencies) {
+      if (
+        typeof dep === "string" &&
+        dep.length > 0 &&
+        !dep.includes("/") &&
+        !dep.startsWith("@")
+      ) {
+        names.add(dep)
+      }
+    }
+  }
+  return [...names].sort((a, b) => a.localeCompare(b, "en"))
+}
 
 function normalizeSingleLine(text) {
   return String(text ?? "")
@@ -218,9 +209,6 @@ function classifyRegistryItems(items) {
   for (const item of sortedItems) {
     const tier = TIER_ORDER.includes(item?.meta?.tier) ? item.meta.tier : 3
     const bucket = byTier.get(tier)
-    if (!bucket) {
-      continue
-    }
 
     if (item.type === "registry:ui") {
       if (INTERNAL_UI_ITEMS.has(item.name)) {
@@ -249,7 +237,7 @@ function classifyRegistryItems(items) {
   }
 }
 
-function renderTierCatalogLines(tier, bucket, summary, repoBlobBaseUrl) {
+function renderTierCatalogLines(tier, bucket, summary) {
   const tierTotal =
     bucket.publicUi.length +
     bucket.publicHooks.length +
@@ -293,7 +281,7 @@ function renderTierCatalogLines(tier, bucket, summary, repoBlobBaseUrl) {
     }
   }
 
-  return { lines, repoBlobBaseUrl }
+  return lines
 }
 
 function renderGlossaryAndAdrLines({ glossaryTerms, adrs, repoBlobBaseUrl }) {
@@ -333,16 +321,7 @@ export function renderLlmsCatalogAppendix({
 
   for (const tier of TIER_ORDER) {
     const bucket = summary.byTier.get(tier)
-    if (!bucket) {
-      continue
-    }
-    const { lines } = renderTierCatalogLines(
-      tier,
-      bucket,
-      summary,
-      cleanRepoBase,
-    )
-    sections.push(lines.join("\n"))
+    sections.push(renderTierCatalogLines(tier, bucket, summary).join("\n"))
   }
 
   sections.push(
@@ -368,6 +347,11 @@ export function renderRootLlmsTxt({
   const cleanSiteUrl = normalizeSiteUrl(siteUrl)
   const items = Array.isArray(registry?.items) ? registry.items : []
   const summary = classifyRegistryItems(items)
+  const hostPrimitives = collectHostPrimitiveNames(items)
+  const hostPrimitivesText =
+    hostPrimitives.length > 0
+      ? `${hostPrimitives.map((name) => `\`${name}\``).join(", ")}, or any pre-existing host \`command\``
+      : "or any pre-existing host `command`"
 
   const headerLines = [
     "# Systheme",
@@ -377,7 +361,7 @@ export function renderRootLlmsTxt({
     "## Requirements & Zero-Config Install",
     "",
     "- **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.",
-    `- **Unmodified host primitives**: \`shadcn-systheme\` never overwrites stock \`@/components/ui/*\` primitives (${HOST_PRIMITIVE_LIST.map((name) => `\`${name}\``).join(", ")}, or any pre-existing host \`command\`) and inherits your project's \`shadcn/create\` style tokens automatically.`,
+    `- **Unmodified host primitives**: \`shadcn-systheme\` never overwrites stock \`@/components/ui/*\` primitives (${hostPrimitivesText}) and inherits your project's \`shadcn/create\` style tokens automatically.`,
     "- **Install via CLI**:",
     "  ```bash",
     "  pnpm dlx shadcn@latest add Jbmanllr/systheme/<item>",
@@ -405,9 +389,6 @@ export function renderRootLlmsTxt({
 
   for (const tier of TIER_ORDER) {
     const bucket = summary.byTier.get(tier)
-    if (!bucket) {
-      continue
-    }
 
     if (bucket.publicUi.length > 0) {
       const docLines = [`## Tier ${tier} Component Documentation`, ""]
@@ -427,16 +408,7 @@ export function renderRootLlmsTxt({
 
   for (const tier of TIER_ORDER) {
     const bucket = summary.byTier.get(tier)
-    if (!bucket) {
-      continue
-    }
-    const { lines } = renderTierCatalogLines(
-      tier,
-      bucket,
-      summary,
-      cleanRepoBase,
-    )
-    sections.push(lines.join("\n"))
+    sections.push(renderTierCatalogLines(tier, bucket, summary).join("\n"))
   }
 
   sections.push(

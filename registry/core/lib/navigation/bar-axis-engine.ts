@@ -1246,6 +1246,7 @@ function buildCompiledBarTier(params: {
   readonly scrollBehaviorOverride: BarToggleableScrollBehavior | undefined
   readonly keyboardBehaviorOverride: BarKeyboardBehavior | undefined
   readonly hasAnyBottomTier: boolean
+  readonly hasAnyBottomToggleableTier: boolean
   readonly hasAnyLateralTier: boolean
   readonly hasAnyToggleableTier: boolean
   readonly visual: VisualAxisOverrides
@@ -1329,10 +1330,12 @@ function buildCompiledBarTier(params: {
       params.scrollBehaviorOverride === "minimizable" &&
       edge !== "bottom"
     ) {
-      warnConfigMismatch(
-        `scrollBehavior:minimizable:${edge}`,
-        `Navbar normalized \`scrollBehavior="minimizable"\` to \`"pinned"\` because \`"minimizable"\` is exclusive to \`edge="bottom"\`.`,
-      )
+      if (!params.hasAnyBottomToggleableTier) {
+        warnConfigMismatch(
+          `scrollBehavior:minimizable:${edge}`,
+          `Navbar normalized \`scrollBehavior="minimizable"\` to \`"pinned"\` because \`"minimizable"\` is exclusive to \`edge="bottom"\`.`,
+        )
+      }
     } else {
       scrollBehavior = params.scrollBehaviorOverride
     }
@@ -1617,6 +1620,7 @@ export function compileBarTable(
 
   const cacheParts = [input.scrollBehavior ?? "", input.keyboardBehavior ?? ""]
   let hasAnyBottomTier = false
+  let hasAnyBottomToggleableTier = false
   let hasAnyLateralTier = false
   let hasAnyToggleableTier = false
   for (const tier of allTiers) {
@@ -1634,6 +1638,9 @@ export function compileBarTable(
       behaviorByTier.get(tier) ?? BAR_PRESET_DEFINITIONS[tierPreset].behavior
     if (effectiveTierBehavior === "toggleable") {
       hasAnyToggleableTier = true
+      if (effectiveTierEdge === "bottom") {
+        hasAnyBottomToggleableTier = true
+      }
     }
     cacheParts.push(
       [
@@ -1666,6 +1673,7 @@ export function compileBarTable(
       scrollBehaviorOverride: input.scrollBehavior,
       keyboardBehaviorOverride: input.keyboardBehavior,
       hasAnyBottomTier,
+      hasAnyBottomToggleableTier,
       hasAnyLateralTier,
       hasAnyToggleableTier,
       visual: {

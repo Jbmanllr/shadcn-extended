@@ -218,12 +218,12 @@ export function getNavbarTrackLayoutClasses(
   if (flow === "overlay") {
     if (edge === "left") {
       return useCustomSticky
-        ? "sticky top-0 self-start col-start-1 row-start-1 w-0 h-(--navbar-scrollport-height,100%) overflow-visible grid gap-0 content-center justify-start"
-        : "fixed inset-y-0 left-0 w-0 overflow-visible grid gap-0 content-center justify-start"
+        ? "sticky top-0 self-start col-start-1 row-start-1 justify-self-start rtl:justify-self-end w-0 h-(--navbar-scrollport-height,100%) overflow-visible grid gap-0 content-center justify-start rtl:justify-end"
+        : "fixed inset-y-0 left-0 w-0 overflow-visible grid gap-0 content-center justify-start rtl:justify-end"
     }
     return useCustomSticky
-      ? "sticky top-0 self-start col-start-1 row-start-1 justify-self-end w-0 h-(--navbar-scrollport-height,100%) overflow-visible grid gap-0 content-center justify-end"
-      : "fixed inset-y-0 right-0 w-0 overflow-visible grid gap-0 content-center justify-end"
+      ? "sticky top-0 self-start col-start-1 row-start-1 justify-self-end rtl:justify-self-start w-0 h-(--navbar-scrollport-height,100%) overflow-visible grid gap-0 content-center justify-end rtl:justify-start"
+      : "fixed inset-y-0 right-0 w-0 overflow-visible grid gap-0 content-center justify-end rtl:justify-start"
   }
 
   const heightClass = isCustomScrollContainer
@@ -235,7 +235,10 @@ export function getNavbarTrackLayoutClasses(
     behavior === "static"
       ? "relative self-stretch"
       : `sticky top-0 self-start ${heightClass}`
-  const placement = edge === "right" ? "col-start-2 row-start-1" : ""
+  const placement =
+    edge === "right"
+      ? "col-start-2 row-start-1 rtl:col-start-1"
+      : "col-start-1 row-start-1 rtl:col-start-2"
   const widthClass =
     edge === "left" && safeArea.left
       ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-left))]"

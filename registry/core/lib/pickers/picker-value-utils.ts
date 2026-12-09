@@ -15,6 +15,10 @@ export function hasLabelProp(
   )
 }
 
+function hasLabelKey(value: unknown): value is { readonly label: unknown } {
+  return typeof value === "object" && value !== null && "label" in value
+}
+
 export function hasValueProp(
   value: unknown,
 ): value is { readonly value: unknown } {
@@ -56,7 +60,8 @@ export function serializePickerValue(value: unknown): string {
     return value
   }
   try {
-    return JSON.stringify(value)
+    const serialized = JSON.stringify(value)
+    return serialized !== undefined ? serialized : String(value)
   } catch {
     return String(value)
   }
@@ -69,7 +74,7 @@ export function stringifyPickerValue<Value = unknown>(
   if (itemToStringValue !== undefined && item != null) {
     return itemToStringValue(item) ?? ""
   }
-  if (hasValueProp(item) && hasLabelProp(item)) {
+  if (hasValueProp(item) && hasLabelKey(item)) {
     return serializePickerValue(item.value)
   }
   return serializePickerValue(item)

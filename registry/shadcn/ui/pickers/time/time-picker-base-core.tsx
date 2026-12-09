@@ -96,6 +96,78 @@ export function DefaultScrollBodyAdapter({
 
 export { isEditableEventTarget }
 
+const activeViewPointerDiscardEntries = new WeakMap<
+  Document,
+  { readonly target: Element; readonly cleanup: () => void }
+>()
+
+export function consumeActiveViewPointerDiscardTarget(
+  target: Element | null,
+): boolean {
+  if (target === null) {
+    return false
+  }
+  const doc = target.ownerDocument
+  if (doc === null || doc === undefined) {
+    return false
+  }
+  const active = activeViewPointerDiscardEntries.get(doc)
+  if (active === undefined || active.target !== target) {
+    return false
+  }
+  active.cleanup()
+  return true
+}
+
+export function preventPendingInputBlurOnViewMouseDown(
+  event: {
+    readonly defaultPrevented: boolean
+    readonly button: number
+    readonly currentTarget?: Element | null | undefined
+    preventDefault: () => void
+  },
+  disabled: boolean,
+  hasRegisteredPendingInputs: (() => boolean) | undefined,
+): boolean {
+  if (
+    disabled ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    hasRegisteredPendingInputs?.() === false
+  ) {
+    return false
+  }
+  if (
+    typeof document !== "undefined" &&
+    isEditableEventTarget(document.activeElement)
+  ) {
+    event.preventDefault()
+    const target = event.currentTarget
+    const doc = target?.ownerDocument ?? document
+    if (target != null && doc != null) {
+      activeViewPointerDiscardEntries.get(doc)?.cleanup()
+      const cleanup = () => {
+        if (typeof doc.removeEventListener === "function") {
+          doc.removeEventListener("mouseup", cleanup, true)
+          doc.removeEventListener("pointerup", cleanup, true)
+          doc.removeEventListener("pointercancel", cleanup, true)
+        }
+        if (activeViewPointerDiscardEntries.get(doc)?.cleanup === cleanup) {
+          activeViewPointerDiscardEntries.delete(doc)
+        }
+      }
+      activeViewPointerDiscardEntries.set(doc, { target, cleanup })
+      if (typeof doc.addEventListener === "function") {
+        doc.addEventListener("mouseup", cleanup, true)
+        doc.addEventListener("pointerup", cleanup, true)
+        doc.addEventListener("pointercancel", cleanup, true)
+      }
+    }
+    return true
+  }
+  return false
+}
+
 export function shouldIgnorePickerKeyEvent(event: {
   readonly currentTarget: HTMLElement
   readonly target: EventTarget | null
@@ -179,10 +251,12 @@ export interface TimePickerConfigContextValue {
   readonly inputValidityMessage?: string | undefined
   readonly form?: string | undefined
   readonly canOwnInputValidity?: boolean | undefined
+  readonly inputValidityOwner?: HTMLInputElement | null | undefined
 }
 
 export interface TimePickerExternalEnterDetails {
   readonly valid: boolean
+  readonly applied: boolean
   readonly nextCanonical: TimeValue
   readonly event: KeyboardEvent<HTMLInputElement>
 }
@@ -190,10 +264,18 @@ export interface TimePickerExternalEnterDetails {
 export interface TimePickerSelectOptions extends SelectionCommitSelectOptions {
   readonly suppressAnnouncement?: boolean | undefined
   readonly preserveColumnGoal?: boolean | undefined
+  readonly preservePendingInputs?: boolean | undefined
+}
+
+export interface TimePickerSetOpenOptions {
+  readonly triggerId?: string | undefined
 }
 
 export interface TimePickerActionsContextValue {
-  readonly select: (next: TimeValue, options?: TimePickerSelectOptions) => void
+  readonly select: (
+    next: TimeValue,
+    options?: TimePickerSelectOptions,
+  ) => boolean | void
   readonly setValue: (next: TimeValue) => void
   readonly commitExternalValue: (next: TimeValue) => boolean | void
   readonly now: () => void
@@ -202,7 +284,10 @@ export interface TimePickerActionsContextValue {
   readonly commit: () => boolean
   readonly discard: () => void
   readonly cancel: () => void
-  readonly setOpen: (nextOpen: boolean) => void
+  readonly setOpen: (
+    nextOpen: boolean,
+    options?: TimePickerSetOpenOptions,
+  ) => void
   readonly requestClose: () => void
   readonly announceValue: (value: TimeValue) => void
   readonly announceText: (text: string) => void
@@ -212,6 +297,7 @@ export interface TimePickerActionsContextValue {
   readonly registerPendingInput: (
     controller: PendingInputController,
   ) => () => void
+  readonly hasRegisteredPendingInputs?: (() => boolean) | undefined
   readonly flushPendingInputs: () => boolean
   readonly discardPendingInputs: () => void
   readonly registerFocusTarget: (
@@ -219,6 +305,7 @@ export interface TimePickerActionsContextValue {
     element: HTMLElement | null,
   ) => () => void
   readonly syncProxyDomValue: (canonical: string) => void
+  readonly syncInputValidity?: (() => void) | undefined
   readonly onConfirm?: (() => boolean) | undefined
   readonly onExternalEnter?:
     ((details: TimePickerExternalEnterDetails) => boolean) | undefined
@@ -327,7 +414,7 @@ export interface TimePickerRootBaseProps<
   readonly value?: TimeValue | undefined
   /** Initial uncontrolled **Wall Time** value. */
   readonly defaultValue?: TimeValue | undefined
-  /** Baseline **Wall Time** restored by `<Reset>`; falls back to `null` when omitted. */
+  /** Baseline **Wall Time** restored by **Reset**; falls back to `defaultValue ?? null` when omitted. */
   readonly resetValue?: TimeValue | undefined
   readonly isControlled?: boolean | undefined
   /** Callback fired when committed **Wall Time** changes; return `false` to cancel. */
@@ -516,6 +603,8 @@ export function useTimeOverlayOpenState<
   const open = isOpenControlled ? openProp : internalOpen
   const openRef = useRef(open)
   const prevOpenRef = useRef(open)
+  const handledControlledOpenRef = useRef(false)
+  const controlledOpenSeqRef = useRef(0)
   const internalActionsRef = useRef<TimePickerActionsHandle | null>(null)
   const effectiveActionsRef = actionsRef ?? internalActionsRef
   const latestRef = useRef({
@@ -537,8 +626,18 @@ export function useTimeOverlayOpenState<
     const prevOpen = prevOpenRef.current
     prevOpenRef.current = open
     openRef.current = open
-    if (isOpenControlled && prevOpen === true && open === false) {
+    if (!isOpenControlled) {
+      return
+    }
+    if (prevOpen === true && open === false) {
+      handledControlledOpenRef.current = false
       latestRef.current.onAfterClose?.()
+    } else if (prevOpen === false && open === true) {
+      if (handledControlledOpenRef.current) {
+        handledControlledOpenRef.current = false
+      } else {
+        latestRef.current.onBeforeOpen?.(undefined)
+      }
     }
   }, [isOpenControlled, open])
 
@@ -549,6 +648,15 @@ export function useTimeOverlayOpenState<
         const trigger = (
           details as unknown as { readonly trigger?: { readonly id?: string } }
         ).trigger
+        if (isOpenControlled) {
+          handledControlledOpenRef.current = true
+          const seq = ++controlledOpenSeqRef.current
+          queueMicrotask(() => {
+            if (controlledOpenSeqRef.current === seq && !openRef.current) {
+              handledControlledOpenRef.current = false
+            }
+          })
+        }
         latestRef.current.onBeforeOpen?.(
           typeof trigger?.id === "string" && trigger.id.length > 0
             ? trigger.id
@@ -556,7 +664,7 @@ export function useTimeOverlayOpenState<
         )
       }
     },
-    [],
+    [isOpenControlled],
   )
 
   const handleAfterOpenChange = useCallback(
@@ -573,12 +681,24 @@ export function useTimeOverlayOpenState<
   )
 
   const setOpenImperative = useCallback(
-    (nextOpen: boolean) => {
+    (nextOpen: boolean, options?: TimePickerSetOpenOptions) => {
       if (nextOpen) {
         if (latestRef.current.disabledOrReadOnly || openRef.current) {
           return
         }
         const details = makeSyntheticOpenDetails<TDetails>()
+        const triggerId = options?.triggerId
+        if (typeof triggerId === "string" && triggerId.length > 0) {
+          const triggerEl =
+            typeof document !== "undefined"
+              ? document.getElementById(triggerId)
+              : null
+          ;(
+            details as unknown as {
+              trigger?: Element | { readonly id: string } | undefined
+            }
+          ).trigger = triggerEl ?? { id: triggerId }
+        }
         handleOpenChange(true, details)
         if (!details.isCanceled && !isOpenControlled) {
           openRef.current = true
@@ -714,10 +834,14 @@ interface TimePickerBaseInnerProps {
   readonly name: string | undefined
   readonly form: string | undefined
   readonly inputRef: Ref<HTMLInputElement> | undefined
-  readonly setOpenImperative: (nextOpen: boolean) => void
+  readonly setOpenImperative: (
+    nextOpen: boolean,
+    options?: TimePickerSetOpenOptions,
+  ) => void
   readonly bindFlushOnOpen: (fn: () => boolean) => void
   readonly bindResetColumnGoal: (fn: () => void) => void
   readonly overlayDraftsRef: RefObject<Map<string, string>>
+  readonly shellVetoedRef: RefObject<boolean>
   readonly children: ReactNode | undefined
 }
 
@@ -736,6 +860,7 @@ function TimePickerBaseInner({
   bindFlushOnOpen,
   bindResetColumnGoal,
   overlayDraftsRef,
+  shellVetoedRef,
   children,
 }: TimePickerBaseInnerProps) {
   const {
@@ -899,25 +1024,32 @@ function TimePickerBaseInner({
   ])
 
   const select = useCallback(
-    (next: TimeValue, options?: TimePickerSelectOptions) => {
+    (next: TimeValue, options?: TimePickerSelectOptions): boolean => {
       const latest = latestRef.current
       if (latest.disabled || latest.readOnly) {
-        return
+        return false
       }
       if (options?.preserveColumnGoal !== true) {
         columnGoalRef.current = null
       }
-      shell.actions.discardPendingInputs()
-      overlayDraftsRef.current.clear()
+      if (options?.preservePendingInputs !== true) {
+        shell.actions.discardPendingInputs()
+        overlayDraftsRef.current.clear()
+      }
       const changed = !Object.is(next, latest.displayValue)
+      shellVetoedRef.current = false
       commit.actions.select(next, {
         close: options?.close ?? false,
       })
+      if (shellVetoedRef.current) {
+        return false
+      }
       if (changed && options?.suppressAnnouncement !== true) {
         shell.actions.announceValue(next)
       }
+      return true
     },
-    [commit.actions, overlayDraftsRef, shell.actions],
+    [commit.actions, overlayDraftsRef, shell.actions, shellVetoedRef],
   )
 
   const externalCommitSeqRef = useRef(0)
@@ -985,29 +1117,37 @@ function TimePickerBaseInner({
     if (latest.disabled || latest.readOnly) {
       return
     }
+    const willClear = latest.canClear
+    shellVetoedRef.current = false
+    commit.actions.clear()
+    if (shellVetoedRef.current) {
+      return
+    }
     columnGoalRef.current = null
     overlayDraftsRef.current.clear()
-    const willClear = latest.canClear
-    commit.actions.clear()
     if (willClear) {
       shell.actions.announceValue(null)
     }
-  }, [commit.actions, overlayDraftsRef, shell.actions])
+  }, [commit.actions, overlayDraftsRef, shell.actions, shellVetoedRef])
 
   const reset = useCallback(() => {
     const latest = latestRef.current
     if (latest.disabled || latest.readOnly) {
       return
     }
-    columnGoalRef.current = null
-    overlayDraftsRef.current.clear()
     const willReset = latest.canReset
     const target = latest.resetValue
+    shellVetoedRef.current = false
     commit.actions.reset()
+    if (shellVetoedRef.current) {
+      return
+    }
+    columnGoalRef.current = null
+    overlayDraftsRef.current.clear()
     if (willReset) {
       shell.actions.announceValue(target)
     }
-  }, [commit.actions, overlayDraftsRef, shell.actions])
+  }, [commit.actions, overlayDraftsRef, shell.actions, shellVetoedRef])
 
   const commitAction = useCallback((): boolean => {
     const latest = latestRef.current
@@ -1033,9 +1173,12 @@ function TimePickerBaseInner({
     commit.actions.cancel()
   }, [commit.actions, overlayDraftsRef])
 
-  const setOpen = useCallback((nextOpen: boolean) => {
-    latestRef.current.setOpenImperative(nextOpen)
-  }, [])
+  const setOpen = useCallback(
+    (nextOpen: boolean, options?: TimePickerSetOpenOptions) => {
+      latestRef.current.setOpenImperative(nextOpen, options)
+    },
+    [],
+  )
 
   const formController = usePickerFormField<TimeValue>({
     form,
@@ -1138,6 +1281,7 @@ function TimePickerBaseInner({
       setColumnGoal,
       resetColumnGoal,
       registerPendingInput: shell.actions.registerPendingInput,
+      hasRegisteredPendingInputs: shell.actions.hasRegisteredPendingInputs,
       flushPendingInputs: shell.actions.flushPendingInputs,
       discardPendingInputs: shell.actions.discardPendingInputs,
       registerFocusTarget,
@@ -1168,6 +1312,7 @@ function TimePickerBaseInner({
       shell.actions.announceValue,
       shell.actions.discardPendingInputs,
       shell.actions.flushPendingInputs,
+      shell.actions.hasRegisteredPendingInputs,
       shell.actions.registerPendingInput,
       shell.actions.requestClose,
       syncProxyDomValue,
@@ -1314,6 +1459,19 @@ export function TimePickerRootBase<
   const flushOnOpenRef = useRef<(() => boolean) | null>(null)
   const resetColumnGoalRef = useRef<(() => void) | null>(null)
   const overlayDraftsRef = useRef<Map<string, string>>(new Map())
+  const shellVetoedRef = useRef(false)
+  const stableOnValueChange = useLatestCallback(onValueChange)
+  const handleShellValueChange = useCallback(
+    (next: TimeValue): boolean | void => {
+      const result = stableOnValueChange?.(next)
+      if (result === false) {
+        shellVetoedRef.current = true
+        return false
+      }
+      return result
+    },
+    [stableOnValueChange],
+  )
 
   const bindFlushOnOpen = useCallback((fn: () => boolean) => {
     flushOnOpenRef.current = fn
@@ -1461,6 +1619,7 @@ export function TimePickerRootBase<
       bindFlushOnOpen={bindFlushOnOpen}
       bindResetColumnGoal={bindResetColumnGoal}
       overlayDraftsRef={overlayDraftsRef}
+      shellVetoedRef={shellVetoedRef}
     >
       {children}
     </TimePickerBaseInner>
@@ -1475,7 +1634,7 @@ export function TimePickerRootBase<
     resetValue,
     isControlled,
     emptyValue: null,
-    onValueChange,
+    onValueChange: handleShellValueChange,
     open: openState.open,
     onOpenChange: openState.handleOpenChange,
     onOpenChangeComplete,

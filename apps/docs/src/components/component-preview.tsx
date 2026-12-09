@@ -31,6 +31,7 @@ import {
   computePreviewScale,
   DEFAULT_PREVIEW_OVERRIDES,
   handlePreviewHostMessageEvent,
+  measureUsableStageWidth,
   PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_HEIGHT_TIERS,
   PREVIEW_MAX_WIDTH,
@@ -327,25 +328,26 @@ export function ComponentPreview({
     }
   }, [frozenIframeSrc])
 
-  // Measure available stage width for proportional narrow-column scaling
+  // Measure usable stage content-box width (excluding horizontal padding) for proportional scaling
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) {
       return
     }
-    const updateWidth = () => {
-      const next = Math.round(stage.clientWidth)
+    const updateWidth = (entry?: ResizeObserverEntry) => {
+      const next = measureUsableStageWidth(stage, entry)
       setAvailableWidth((prev) => (prev === next ? prev : next))
     }
     updateWidth()
 
     if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", updateWidth)
-      return () => window.removeEventListener("resize", updateWidth)
+      const handleResize = () => updateWidth()
+      window.addEventListener("resize", handleResize)
+      return () => window.removeEventListener("resize", handleResize)
     }
 
-    const observer = new ResizeObserver(() => {
-      updateWidth()
+    const observer = new ResizeObserver((entries) => {
+      updateWidth(entries[0])
     })
     observer.observe(stage)
     return () => {
@@ -353,19 +355,26 @@ export function ComponentPreview({
     }
   }, [])
 
+  const getLatestSyncMessage = useEffectEvent(
+    (
+      options: { readonly ping?: boolean | undefined } = {},
+    ): PreviewSyncMessage => ({
+      type: PREVIEW_SYNC_MESSAGE_TYPE,
+      style: effectiveStyle,
+      theme: effectiveTheme,
+      dir: localDir,
+      inputCapability: localInput,
+      resetNonce,
+      ...(options.ping ? { ping: true } : {}),
+    }),
+  )
+
   // Receive discrete PreviewHostMessage events strictly from this preview's iframe
   const onHostWindowMessage = useEffectEvent((event: MessageEvent) => {
     handlePreviewHostMessageEvent(event, {
       iframeWindow: iframeRef.current?.contentWindow,
       expectedOrigin: window.location.origin,
-      getLatestSyncMessage: () => ({
-        type: PREVIEW_SYNC_MESSAGE_TYPE,
-        style: effectiveStyle,
-        theme: effectiveTheme,
-        dir: localDir,
-        inputCapability: localInput,
-        resetNonce,
-      }),
+      getLatestSyncMessage: () => getLatestSyncMessage(),
       onReady: () => setPreviewReady(true),
       onState: (stateMsg) => setTelemetry(stateMsg),
       postSync: postSyncToIframe,
@@ -381,10 +390,27 @@ export function ComponentPreview({
     }
 
     window.addEventListener("message", handleMessage)
+    // Host-initiated handshake recovery for eager SSR iframes that hydrated
+    // before this listener mounted.
+    if (iframeRef.current?.contentWindow) {
+      postSyncToIframe(getLatestSyncMessage({ ping: true }))
+    }
     return () => {
       window.removeEventListener("message", handleMessage)
     }
-  }, [])
+  }, [postSyncToIframe])
+
+  const handleIframeLoad = () => {
+    postSyncToIframe({
+      type: PREVIEW_SYNC_MESSAGE_TYPE,
+      style: effectiveStyle,
+      theme: effectiveTheme,
+      dir: localDir,
+      inputCapability: localInput,
+      resetNonce,
+      ping: true,
+    })
+  }
 
   // Push live style/theme/dir/input/reset changes over postMessage without mutating iframe.src
   useEffect(() => {
@@ -423,7 +449,8 @@ export function ComponentPreview({
 
   const effectiveWidthPx =
     requestedWidth ?? (availableWidth > 0 ? availableWidth : 768)
-  const activeBreakpoint = resolveBreakpointFromWidth(effectiveWidthPx)
+  const activeBreakpoint =
+    telemetry?.breakpoint ?? resolveBreakpointFromWidth(effectiveWidthPx)
   const activePresetKey: PreviewBreakpointPresetId | "custom" =
     customWidth !== null ? "custom" : selectedPreset
 
@@ -613,6 +640,7 @@ export function ComponentPreview({
                   ref={iframeRef}
                   title={`${displayTitle} interactive preview`}
                   src={frozenIframeSrc}
+                  onLoad={handleIframeLoad}
                   data-slot="component-preview-iframe"
                   className="block size-full border-0 bg-background"
                 />

@@ -34,6 +34,7 @@ export {
   type TimePickerScrollBodyProps,
   type TimePickerSegmentFormatFn,
   type TimePickerSelectOptions,
+  type TimePickerSetOpenOptions,
   type TimePickerShellRenderProps,
   type TimePickerTriggerAdapter,
 } from "@/components/ui/time-picker-base-core"
@@ -116,6 +117,8 @@ import type {
 } from "@/components/ui/selection-commit"
 import {
   TimePickerContainerContext,
+  isEditableEventTarget,
+  preventPendingInputBlurOnViewMouseDown,
   readCurrentWallTimeParts,
   shouldIgnorePickerKeyEvent,
   useTimePickerActions,
@@ -309,6 +312,7 @@ interface TimeListOptionProps extends CommonDecoratedItemProps {
   readonly secondaryLabel: ReactNode | undefined
   readonly customContent: ReactNode | undefined
   readonly store: ActiveOptionStore
+  readonly hasRegisteredPendingInputs: (() => boolean) | undefined
   readonly onPick: (value: string, id: string) => void
   readonly onFocusOption: (id: string) => void
 }
@@ -331,6 +335,7 @@ const TimeListOption = memo(function TimeListOption({
   nextDayAnnouncement,
   customContent,
   store,
+  hasRegisteredPendingInputs,
   onPick,
   onFocusOption,
 }: TimeListOptionProps) {
@@ -354,16 +359,31 @@ const TimeListOption = memo(function TimeListOption({
       data-range-middle={isRangeMiddle ? "" : undefined}
       data-range-end={isRangeEnd ? "" : undefined}
       data-next-day={isNextDay ? "" : undefined}
+      data-selection-commit-discard-input={disabled ? undefined : "pointer"}
       tabIndex={isActive && !disabled ? 0 : -1}
+      onMouseDown={(event) => {
+        preventPendingInputBlurOnViewMouseDown(
+          event,
+          disabled,
+          hasRegisteredPendingInputs,
+        )
+      }}
       onFocus={() => {
         if (!disabled) onFocusOption(id)
       }}
       onClick={
         disabled
           ? undefined
-          : () => {
+          : (event) => {
               onFocusOption(id)
               onPick(value, id)
+              if (
+                event.currentTarget.isConnected &&
+                typeof document !== "undefined" &&
+                isEditableEventTarget(document.activeElement)
+              ) {
+                event.currentTarget.focus({ preventScroll: true })
+              }
             }
       }
       className="relative flex min-h-[var(--time-picker-list-row-height,var(--_tp-row-h))] w-full shrink-0 cursor-default items-center gap-2 rounded-md py-0 pe-9 ps-3 text-sm whitespace-nowrap tabular-nums outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover aria-disabled:pointer-events-none aria-disabled:opacity-40 aria-selected:bg-accent aria-selected:font-medium aria-selected:text-accent-foreground"
@@ -572,6 +592,9 @@ export function TimePickerListBase({
       actions.requestClose()
       return
     }
+    if (config.disabled) {
+      return
+    }
     handleRovingKeyDown<HTMLElement>(event, {
       container: listRef.current,
       store,
@@ -602,13 +625,14 @@ export function TimePickerListBase({
       role="listbox"
       aria-label={resolvedAriaLabel}
       aria-labelledby={ariaLabelledByProp}
+      aria-disabled={config.disabled ? "true" : undefined}
       aria-readonly={config.readOnly ? "true" : undefined}
       data-slot={`${slotPrefix}-list`}
       data-surface={config.surface}
       data-bound={config.bound}
       data-readonly={config.readOnly ? "" : undefined}
       data-disabled={config.disabled ? "" : undefined}
-      tabIndex={hasEnabledOptions ? -1 : 0}
+      tabIndex={hasEnabledOptions || config.disabled ? -1 : 0}
       onScroll={handleScroll}
       onKeyDown={handleKeyDown}
       className={cn(
@@ -636,6 +660,7 @@ export function TimePickerListBase({
               : undefined
           }
           store={store}
+          hasRegisteredPendingInputs={actions.hasRegisteredPendingInputs}
           onPick={selectOption}
           onFocusOption={store.setActiveId}
           {...getCommonDecoratedProps(item)}
@@ -881,7 +906,10 @@ export function TimePickerPresetBase({
     display.displayValue === normalizedStaticValue
 
   const isDisabled =
-    disabledProp ?? (config.disabled || config.readOnly || !isStaticPresetValid)
+    Boolean(disabledProp) ||
+    config.disabled ||
+    config.readOnly ||
+    !isStaticPresetValid
 
   const handleSelectPreset = useCallback(() => {
     if (config.disabled || config.readOnly) {

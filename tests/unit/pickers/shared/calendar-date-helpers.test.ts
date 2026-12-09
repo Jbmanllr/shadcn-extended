@@ -5,6 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { promisify } from "node:util"
+import vm from "node:vm"
 import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { TZDate } from "react-day-picker"
@@ -17,10 +18,12 @@ import {
   formatDateValue,
   getCachedDateTimeFormat,
   getTodayInTimeZone,
+  normalizeValidDate,
   resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
 } from "@/lib/calendar-date-helpers"
 import {
+  formatDateFormValue,
   formatDateRangeValue,
   resolveDatePresetMonth,
   resolveDateRangePresetMonth,
@@ -816,4 +819,238 @@ process.stdout.write(JSON.stringify({
       }
     },
   )
+
+  it("invalidates implicit host-timezone formatter cache on process.env.TZ mutations and OS offset changes with zero steady-state allocations (astra:F39)", () => {
+    const sample = new Date("2026-07-15T23:30:00.000Z")
+    const originalTz = process.env.TZ
+    try {
+      process.env.TZ = "Pacific/Honolulu"
+      const honoluluFmt = getCachedDateTimeFormat("en-US", undefined, {
+        dateStyle: "medium",
+      })
+      const OriginalDateTimeFormat = Intl.DateTimeFormat
+      let ctorCalls = 0
+      Intl.DateTimeFormat = new Proxy(OriginalDateTimeFormat, {
+        construct(target, args, newTarget) {
+          ctorCalls += 1
+          return Reflect.construct(
+            target,
+            args,
+            newTarget,
+          ) as Intl.DateTimeFormat
+        },
+        apply(target, thisArg, args) {
+          ctorCalls += 1
+          return Reflect.apply(target, thisArg, args) as Intl.DateTimeFormat
+        },
+      })
+      try {
+        expect(
+          getCachedDateTimeFormat("en-US", undefined, { dateStyle: "medium" }),
+        ).toBe(honoluluFmt)
+        expect(ctorCalls).toBe(0)
+      } finally {
+        Intl.DateTimeFormat = OriginalDateTimeFormat
+      }
+      const honoluluText = formatDateValue(sample, {
+        locale: "en-US",
+        formatOptions: { dateStyle: "medium" },
+      })
+      expect(honoluluText).toBe(
+        new Intl.DateTimeFormat("en-US", {
+          dateStyle: "medium",
+          timeZone: "Pacific/Honolulu",
+        }).format(sample),
+      )
+
+      process.env.TZ = "Asia/Tokyo"
+      const tokyoFmt = getCachedDateTimeFormat("en-US", undefined, {
+        dateStyle: "medium",
+      })
+      expect(tokyoFmt).not.toBe(honoluluFmt)
+      const tokyoText = formatDateValue(sample, {
+        locale: "en-US",
+        formatOptions: { dateStyle: "medium" },
+      })
+      expect(tokyoText).toBe(
+        new Intl.DateTimeFormat("en-US", {
+          dateStyle: "medium",
+          timeZone: "Asia/Tokyo",
+        }).format(sample),
+      )
+      expect(tokyoText).not.toBe(honoluluText)
+
+      // Simulate browser OS timezone change without process.env.TZ mutation
+      let simulatedOffsets = { jan: 300, jul: 240 }
+      const offsetSpy = vi
+        .spyOn(Date.prototype, "getTimezoneOffset")
+        .mockImplementation(function (this: Date) {
+          return this.getUTCMonth() === 6
+            ? simulatedOffsets.jul
+            : simulatedOffsets.jan
+        })
+      try {
+        const beforeOsChange = getCachedDateTimeFormat("en-US", undefined, {
+          dateStyle: "short",
+        })
+        expect(
+          getCachedDateTimeFormat("en-US", undefined, { dateStyle: "short" }),
+        ).toBe(beforeOsChange)
+        simulatedOffsets = { jan: 0, jul: -60 }
+        const afterOsChange = getCachedDateTimeFormat("en-US", undefined, {
+          dateStyle: "short",
+        })
+        expect(afterOsChange).not.toBe(beforeOsChange)
+      } finally {
+        offsetSpy.mockRestore()
+      }
+    } finally {
+      if (originalTz === undefined) {
+        delete process.env.TZ
+      } else {
+        process.env.TZ = originalTz
+      }
+    }
+  })
+
+  it("preserves prototype-inherited Intl.DateTimeFormatOptions properties and avoids cache collisions with and without explicit timeZone (astra:F42)", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const sample = new Date("2026-07-15T12:00:00.000Z")
+
+    const dayProto = {
+      get day(): "2-digit" {
+        return "2-digit"
+      },
+    }
+    const yearProto = {
+      get year(): "numeric" {
+        return "numeric"
+      },
+    }
+    const dayOpts = Object.create(dayProto) as Intl.DateTimeFormatOptions
+    const yearOpts = Object.create(yearProto) as Intl.DateTimeFormatOptions
+
+    // Without explicit timeZone: no cache collision between distinct prototype chains
+    expect(
+      formatDateValue(sample, { locale: "en-US", formatOptions: dayOpts }),
+    ).toBe("15")
+    expect(
+      formatDateValue(sample, { locale: "en-US", formatOptions: yearOpts }),
+    ).toBe("2026")
+
+    // With explicit timeZone: inherited properties/getters are preserved (not dropped by object spread)
+    expect(
+      formatDateValue(sample, {
+        locale: "en-US",
+        timeZone: "UTC",
+        formatOptions: dayOpts,
+      }),
+    ).toBe("15")
+    expect(
+      formatDateValue(sample, {
+        locale: "en-US",
+        timeZone: "UTC",
+        formatOptions: yearOpts,
+      }),
+    ).toBe("2026")
+
+    // Inherited invalid timeZone is safely stripped without losing inherited formatting fields
+    const invalidTzOpts = Object.create({
+      day: "2-digit",
+      timeZone: "Invalid/PrototypeZone",
+    }) as Intl.DateTimeFormatOptions
+    expect(
+      formatDateValue(sample, {
+        locale: "en-US",
+        formatOptions: invalidTzOpts,
+      }),
+    ).toBe("15")
+    expect(warnSpy).toHaveBeenCalled()
+  })
+
+  it("handles valid cross-realm Date instances from node:vm across calendar-date and date-picker helpers (astra:F40)", () => {
+    const vmDate = vm.runInNewContext(
+      'new Date("2026-07-15T23:30:00.000Z")',
+    ) as Date
+    const vmEndDate = vm.runInNewContext(
+      'new Date("2026-07-20T12:00:00.000Z")',
+    ) as Date
+    const vmToday = vm.runInNewContext(
+      'new Date("2026-07-25T12:00:00.000Z")',
+    ) as Date
+    const vmInvalid = vm.runInNewContext("new Date(NaN)") as Date
+    const vmOverriddenNaN = vm.runInNewContext(`
+      class PoisonedDate extends Date {
+        getTime() { return Number.NaN }
+      }
+      new PoisonedDate("2026-07-15T23:30:00.000Z")
+    `) as Date
+
+    expect(vmDate instanceof Date).toBe(false)
+    expect(normalizeValidDate(vmOverriddenNaN)).toBeUndefined()
+    expect(formatDateValue(vmOverriddenNaN, { timeZone: "UTC" })).toBe("")
+    expect(formatDateFormValue(vmOverriddenNaN, "iso-date", "UTC")).toBe("")
+
+    expect(formatDateFormValue(vmDate, "iso-date", "Asia/Tokyo")).toBe(
+      "2026-07-16",
+    )
+    expect(formatDateFormValue(vmDate, "iso-date", "America/New_York")).toBe(
+      "2026-07-15",
+    )
+    expect(formatDateFormValue(vmDate, "iso-utc")).toBe(
+      "2026-07-15T23:30:00.000Z",
+    )
+    expect(
+      formatDateFormValue(
+        vmDate,
+        (d, ctx) => `${d instanceof Date}:${ctx.timeZone}:${d.getTime()}`,
+        "UTC",
+      ),
+    ).toBe(`true:UTC:${Date.parse("2026-07-15T23:30:00.000Z")}`)
+    expect(formatDateFormValue(vmInvalid, "iso-date", "UTC")).toBe("")
+
+    expect(
+      formatDateValue(vmDate, { locale: "en-US", timeZone: "Asia/Tokyo" }),
+    ).toBe(
+      new Intl.DateTimeFormat("en-US", {
+        dateStyle: "medium",
+        timeZone: "Asia/Tokyo",
+      }).format(new Date("2026-07-15T23:30:00.000Z")),
+    )
+    expect(
+      formatDateRangeValue(
+        { from: vmDate, to: vmEndDate },
+        { locale: "en-US", timeZone: "UTC" },
+      ),
+    ).toBe(
+      new Intl.DateTimeFormat("en-US", {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      }).formatRange(
+        new Date("2026-07-15T23:30:00.000Z"),
+        new Date("2026-07-20T12:00:00.000Z"),
+      ),
+    )
+
+    const tokyoToday = getTodayInTimeZone("Asia/Tokyo", vmDate)
+    expect(tokyoToday).toBeInstanceOf(TZDate)
+    expect(tokyoToday.getFullYear()).toBe(2026)
+    expect(tokyoToday.getMonth()).toBe(6)
+    expect(tokyoToday.getDate()).toBe(16)
+
+    const tokyoMonth = startOfMonthInTimeZone(vmDate, "Asia/Tokyo")
+    expect(tokyoMonth?.getMonth()).toBe(6)
+    expect(startOfMonthInTimeZone(vmInvalid, "Asia/Tokyo")).toBeUndefined()
+
+    const presetMonth = resolveDatePresetMonth(vmDate, {
+      timeZone: "Asia/Tokyo",
+    })
+    expect(presetMonth?.getMonth()).toBe(6)
+
+    const rangePresetMonth = resolveDateRangePresetMonth(
+      { from: vmDate, to: vmEndDate },
+      { numberOfMonths: 2, today: vmToday, timeZone: "UTC" },
+    )
+    expect(rangePresetMonth?.getMonth()).toBe(5)
+  })
 })

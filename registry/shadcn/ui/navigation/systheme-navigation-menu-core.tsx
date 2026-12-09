@@ -130,6 +130,7 @@ export interface NavigationLandmarkContextValue {
   readonly navProps: NavigationLandmarkProps
   readonly render: NavigationRootRenderProp
   readonly ref: Ref<HTMLElement> | undefined
+  readonly className: string | undefined
 }
 
 export interface SysthemeNavigationMenuItemProps extends Omit<
@@ -175,6 +176,7 @@ const EMPTY_LANDMARK_CONTEXT: NavigationLandmarkContextValue = Object.freeze({
   navProps: EMPTY_NAV_PROPS,
   render: undefined,
   ref: undefined,
+  className: undefined,
 })
 
 function areShallowNavPropsEqual(
@@ -262,6 +264,7 @@ export interface SysthemeNavigationMenuStaticContextValue {
   readonly presentation: NavigationPresentation
   readonly orientation: BarOrientation
   readonly isNested: boolean
+  readonly isValueControlled: boolean
   readonly drilldownScopeId: string | null
   readonly actions: SysthemeNavigationMenuActions
   readonly navAriaLabel: string | undefined
@@ -714,6 +717,7 @@ export function TopLevelNavigationMenuRoot<
       presentation,
       orientation: resolvedOrientation,
       isNested: false,
+      isValueControlled,
       drilldownScopeId: null,
       actions,
       navAriaLabel: normalizedAriaLabel,
@@ -731,6 +735,7 @@ export function TopLevelNavigationMenuRoot<
       ariaLabelledBy,
       controller.modal,
       drilldown,
+      isValueControlled,
       normalizedAriaLabel,
       presentation,
       registerCustomPositioner,
@@ -863,8 +868,9 @@ export function TopLevelNavigationMenuRoot<
       navProps: stableNavProps,
       render,
       ref,
+      className,
     }),
-    [ref, render, stableNavProps],
+    [className, ref, render, stableNavProps],
   )
 
   return (
@@ -983,6 +989,23 @@ export function NestedNavigationMenuRoot<
     resetOnNative: false,
   })
 
+  const [prevParentOpen, setPrevParentOpen] = useState<boolean>(
+    parentState.open,
+  )
+  if (prevParentOpen !== parentState.open) {
+    setPrevParentOpen(parentState.open)
+    if (
+      prevParentOpen &&
+      !parentState.open &&
+      surface !== "navigation-menu" &&
+      !isValueControlled &&
+      !(surface === "sheet" && presentation === "drilldown") &&
+      effectiveValue !== null
+    ) {
+      setUncontrolledValue(null)
+    }
+  }
+
   const parentCloseAll = parentStatic.actions.closeAll
   const parentSetOpen = parentStatic.actions.setOpen
 
@@ -999,24 +1022,9 @@ export function NestedNavigationMenuRoot<
         if (getEffectiveValue() !== null) {
           setValue(null, eventDetails)
         }
-        return
-      }
-      if (
-        !isValueControlled &&
-        !(surface === "sheet" && presentation === "drilldown")
-      ) {
-        setUncontrolledValue(null)
       }
     },
-    [
-      getEffectiveValue,
-      isValueControlled,
-      parentCloseAll,
-      presentation,
-      setUncontrolledValue,
-      setValue,
-      surface,
-    ],
+    [getEffectiveValue, parentCloseAll, setValue, surface],
   )
 
   const actions = useMemo<SysthemeNavigationMenuActions>(
@@ -1041,6 +1049,7 @@ export function NestedNavigationMenuRoot<
       presentation,
       orientation: orientation ?? "horizontal",
       isNested: true,
+      isValueControlled,
       drilldownScopeId,
       actions,
       navAriaLabel: normalizedAriaLabel ?? parentStatic.navAriaLabel,
@@ -1053,6 +1062,7 @@ export function NestedNavigationMenuRoot<
       ariaLabelledBy,
       drilldownScopeId,
       inheritedDrilldown,
+      isValueControlled,
       normalizedAriaLabel,
       orientation,
       parentStatic,

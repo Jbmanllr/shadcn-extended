@@ -15,6 +15,104 @@ export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
 
 export const MAX_FORMATTER_CACHE_SIZE = 64
 
+/**
+ * Validates same-realm and cross-realm `Date` instances (e.g. from same-origin
+ * iframes or `node:vm` contexts) via `@systheme/time/dst`'s `isValidDate`
+ * (checking both intrinsic `[[DateValue]]` and overridden `getTime()` within
+ * ECMAScript `TimeClip` bounds). Returns the original same-realm `Date`
+ * (preserving `TZDate` subclasses) or a local-realm `Date` wrapper for
+ * cross-realm instances, and `undefined` for non-Date or invalid values.
+ */
+export function normalizeValidDate(value: unknown): Date | undefined {
+  if (!isValidDate(value)) {
+    return undefined
+  }
+  if (value instanceof Date) {
+    return value
+  }
+  return new Date(Date.prototype.getTime.call(value))
+}
+
+interface CachedImplicitHostTimeZoneKey {
+  readonly tzEnv: string | undefined
+  readonly offsetSignature: string
+  readonly cacheKey: string
+}
+
+const HOST_TZ_PROBE_HIST = new Date(Date.UTC(2018, 11, 1, 12, 0, 0))
+const HOST_TZ_PROBE_JAN = new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
+const HOST_TZ_PROBE_MAR = new Date(Date.UTC(2026, 2, 20, 12, 0, 0))
+const HOST_TZ_PROBE_JUL = new Date(Date.UTC(2026, 6, 1, 12, 0, 0))
+const HOST_TZ_PROBE_OCT = new Date(Date.UTC(2026, 9, 28, 12, 0, 0))
+
+let cachedImplicitHostTimeZoneKey: CachedImplicitHostTimeZoneKey | undefined
+
+function readRuntimeHostTzEnv(): string | undefined {
+  const runtimeProcess = (
+    globalThis as {
+      readonly process?: {
+        readonly env?: Readonly<Record<string, string | undefined>>
+      }
+    }
+  ).process
+  if (
+    runtimeProcess !== undefined &&
+    typeof runtimeProcess.env === "object" &&
+    runtimeProcess.env !== null
+  ) {
+    return runtimeProcess.env.TZ
+  }
+  return undefined
+}
+
+function readHostOffsetSignature(): string {
+  return `${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_HIST)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JAN)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_MAR)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JUL)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_OCT)}`
+}
+
+function resolveImplicitHostTimeZoneKey(): string {
+  const tzEnv = readRuntimeHostTzEnv()
+  const offsetSignature = readHostOffsetSignature()
+  if (
+    cachedImplicitHostTimeZoneKey !== undefined &&
+    cachedImplicitHostTimeZoneKey.tzEnv === tzEnv &&
+    cachedImplicitHostTimeZoneKey.offsetSignature === offsetSignature
+  ) {
+    return cachedImplicitHostTimeZoneKey.cacheKey
+  }
+  let resolvedZone: string
+  try {
+    resolvedZone = new Intl.DateTimeFormat().resolvedOptions().timeZone ?? ""
+  } catch {
+    resolvedZone = ""
+  }
+  const cacheKey = `host:${tzEnv ?? ""}:${resolvedZone}:${offsetSignature}`
+  cachedImplicitHostTimeZoneKey = {
+    tzEnv,
+    offsetSignature,
+    cacheKey,
+  }
+  return cacheKey
+}
+
+function isPlainFormatOptions(options: Intl.DateTimeFormatOptions): boolean {
+  const proto = Object.getPrototypeOf(options) as unknown
+  return proto === Object.prototype || proto === null
+}
+
+function withInheritedTimeZoneOverride(
+  formatOptions: Intl.DateTimeFormatOptions,
+  timeZone: string | undefined,
+): Intl.DateTimeFormatOptions {
+  return Object.create(formatOptions, {
+    timeZone: {
+      value: timeZone,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    },
+  }) as Intl.DateTimeFormatOptions
+}
+
 export interface DatePickerFormatOptions {
   readonly locale?: string | Partial<Locale> | undefined
   readonly timeZone?: string | undefined
@@ -153,6 +251,7 @@ function createSafeDateTimeFormat(
 function resolveCachedFormatOptions(
   formatOptions: Intl.DateTimeFormatOptions | undefined,
   resolvedTimeZone: string | undefined,
+  isPlain: boolean,
 ): Intl.DateTimeFormatOptions {
   if (formatOptions === undefined) {
     return resolvedTimeZone !== undefined
@@ -161,16 +260,25 @@ function resolveCachedFormatOptions(
   }
   if (formatOptions.timeZone !== undefined) {
     if (resolvedTimeZone !== undefined) {
-      return resolvedTimeZone === formatOptions.timeZone
-        ? formatOptions
-        : { ...formatOptions, timeZone: resolvedTimeZone }
+      if (resolvedTimeZone === formatOptions.timeZone) {
+        return formatOptions
+      }
+      return isPlain
+        ? { ...formatOptions, timeZone: resolvedTimeZone }
+        : withInheritedTimeZoneOverride(formatOptions, resolvedTimeZone)
     }
-    const { timeZone: _invalidTimeZone, ...rest } = formatOptions
-    return rest
+    if (isPlain) {
+      const { timeZone: _invalidTimeZone, ...rest } = formatOptions
+      return rest
+    }
+    return withInheritedTimeZoneOverride(formatOptions, undefined)
   }
-  return resolvedTimeZone !== undefined
-    ? { ...formatOptions, timeZone: resolvedTimeZone }
-    : formatOptions
+  if (resolvedTimeZone !== undefined) {
+    return isPlain
+      ? { ...formatOptions, timeZone: resolvedTimeZone }
+      : withInheritedTimeZoneOverride(formatOptions, resolvedTimeZone)
+  }
+  return formatOptions
 }
 
 function insertCachedFormatter(
@@ -202,10 +310,30 @@ export function getCachedDateTimeFormat(
     formatOptions?.timeZone !== undefined
       ? normalizeTimeZone(formatOptions.timeZone)
       : normalizeTimeZone(timeZone)
+  const isPlain =
+    formatOptions === undefined || isPlainFormatOptions(formatOptions)
+
+  if (!isPlain) {
+    const resolvedOptions = resolveCachedFormatOptions(
+      formatOptions,
+      resolvedTimeZone,
+      false,
+    )
+    return createSafeDateTimeFormat(
+      localeCode,
+      resolvedTimeZone,
+      resolvedOptions,
+    )
+  }
+
   const normalizedOptions =
     formatOptions !== undefined ? formatOptions : DEFAULT_DATE_FORMAT_OPTIONS
   const optionsSuffix = serializeFormatOptions(normalizedOptions)
-  const cacheKey = `${localeCode ?? ""}|${resolvedTimeZone ?? ""}|${optionsSuffix}`
+  const timeZoneCacheKey =
+    resolvedTimeZone !== undefined
+      ? `tz:${resolvedTimeZone}`
+      : resolveImplicitHostTimeZoneKey()
+  const cacheKey = `${localeCode ?? ""}|${timeZoneCacheKey}|${optionsSuffix}`
 
   const cached = DATE_TIME_FORMAT_CACHE.get(cacheKey)
   if (cached !== undefined) {
@@ -217,6 +345,7 @@ export function getCachedDateTimeFormat(
   const resolvedOptions = resolveCachedFormatOptions(
     formatOptions,
     resolvedTimeZone,
+    true,
   )
   const formatter = createSafeDateTimeFormat(
     localeCode,
@@ -236,7 +365,8 @@ export function formatDateValue(
   date: Date,
   options?: DatePickerFormatOptions,
 ): string {
-  if (!isValidDate(date)) {
+  const validDate = normalizeValidDate(date)
+  if (validDate === undefined) {
     return ""
   }
   const formatter = getCachedDateTimeFormat(
@@ -244,7 +374,7 @@ export function formatDateValue(
     options?.timeZone,
     options?.formatOptions,
   )
-  return formatter.format(date)
+  return formatter.format(validDate)
 }
 
 /**
@@ -291,7 +421,7 @@ export function getTodayInTimeZone(
   referenceDate?: Date,
 ): Date {
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const validReference = isValidDate(referenceDate) ? referenceDate : new Date()
+  const validReference = normalizeValidDate(referenceDate) ?? new Date()
   const parts = getWallDateTimeParts(validReference, resolvedTimeZone)
   if (parts !== undefined) {
     return resolveCivilDateInTimeZone(
@@ -318,11 +448,12 @@ export function startOfMonthInTimeZone(
   date: Date | undefined,
   timeZone?: string,
 ): Date | undefined {
-  if (!isValidDate(date)) {
+  const validDate = normalizeValidDate(date)
+  if (validDate === undefined) {
     return undefined
   }
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const parts = getWallDateTimeParts(date, resolvedTimeZone)
+  const parts = getWallDateTimeParts(validDate, resolvedTimeZone)
   if (parts === undefined) {
     return undefined
   }

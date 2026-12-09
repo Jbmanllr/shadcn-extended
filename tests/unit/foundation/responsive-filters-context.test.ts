@@ -1,8 +1,10 @@
-import { createElement } from "react"
+import { createElement, forwardRef, memo } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  FILTER_HUB_BOUNDARY,
+  FILTER_SLICE_CONSTRAINT_EXTRACTOR,
   ResponsiveFilterSliceItemProvider,
   ResponsiveFiltersContext,
   ResponsiveFiltersProvider,
@@ -12,6 +14,8 @@ import {
   countFilterSlice,
   createResponsiveFiltersStore,
   deriveEmptyFilters,
+  extractDeclarativeSliceConstraints,
+  reconcileDerivedEmptyFilters,
   resolveSliceEmptyValue,
   useHasResponsiveFiltersHub,
   useOptionalResponsiveFiltersMeta,
@@ -20,6 +24,7 @@ import {
   useResponsiveFiltersActions,
   useResponsiveFiltersMeta,
   useResponsiveFiltersSelector,
+  type ExtractedFilterSliceConstraint,
   type FilterRecord,
   type HubFacetShellProps,
   type ResponsiveFiltersContextValue,
@@ -742,5 +747,514 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     )
 
     expect(observedActiveCount).toBe(2)
+  })
+})
+
+describe("responsive-filters-context hardening (F1, F7-F11)", () => {
+  it("isolates failed speculative pairs during unordered array/Set structural comparison while preserving cycle termination (astra:F1)", () => {
+    const x = { value: "one" }
+    const y = { value: "two" }
+
+    // Failed speculative pair (x, y) must not poison later slots
+    expect(areFilterSliceValuesEqual([x, x], [y, x])).toBe(false)
+    expect(areFilterSliceValuesEqual([y, x], [x, x])).toBe(false)
+    expect(
+      areFilterSliceValuesEqual(
+        [{ value: "two" }, { value: "one" }],
+        [{ value: "one" }, { value: "one" }],
+      ),
+    ).toBe(false)
+    expect(areFilterRecordsEqual({ items: [x, x] }, { items: [y, x] })).toBe(
+      false,
+    )
+
+    // Set wrappers with distinct object instances having unequal values
+    const s1 = new Set([{ value: "two" }, { value: "one" }])
+    const s2 = new Set([{ value: "one" }, { value: "one" }])
+    expect(areFilterSliceValuesEqual(s1, s2)).toBe(false)
+
+    // Valid unordered object arrays and Sets remain equal
+    expect(
+      areFilterSliceValuesEqual(
+        [{ value: "two" }, { value: "one" }],
+        [{ value: "one" }, { value: "two" }],
+      ),
+    ).toBe(true)
+    expect(
+      areFilterSliceValuesEqual(
+        new Set([{ value: "two" }, { value: "one" }]),
+        new Set([{ value: "one" }, { value: "two" }]),
+      ),
+    ).toBe(true)
+
+    // True cyclic graphs still terminate accurately in both equal and unequal array arrangements
+    const cycA: Record<string, unknown> = { id: "a" }
+    cycA.self = cycA
+    const cycACopy: Record<string, unknown> = { id: "a" }
+    cycACopy.self = cycACopy
+    const cycB: Record<string, unknown> = { id: "b" }
+    cycB.self = cycB
+
+    expect(areFilterSliceValuesEqual([cycA, cycB], [cycB, cycACopy])).toBe(true)
+    expect(areFilterSliceValuesEqual([cycA, cycA], [cycB, cycA])).toBe(false)
+  })
+
+  it("enforces hook-local isDraftValid in slice state and commit/clear/reset actions and forwards onCommitted (astra:F7, astra:F8)", () => {
+    interface SliceModel {
+      readonly status: readonly string[]
+    }
+    const StubShell = (_props: HubFacetShellProps) => null
+
+    function makeSliceHub(overrides?: {
+      readonly value?: SliceModel
+      readonly committedValue?: SliceModel
+      readonly resetValue?: SliceModel
+      readonly canCommit?: boolean
+      readonly commitImpl?: (
+        onCommitted?: (value: SliceModel) => void,
+      ) => boolean
+    }) {
+      const value = overrides?.value ?? { status: ["todo"] }
+      const committedValue = overrides?.committedValue ?? { status: [] }
+      const resetValue = overrides?.resetValue ?? { status: [] }
+      const clearFilter = vi.fn()
+      const resetFilter = vi.fn()
+      const commit = vi.fn(
+        overrides?.commitImpl ??
+          ((onCommitted?: (val: SliceModel) => void) => {
+            onCommitted?.(value)
+            return true
+          }),
+      )
+
+      const hub: ResponsiveFiltersContextValue<SliceModel> = {
+        state: {
+          value,
+          committedValue,
+          resetValue,
+          mode: "staged",
+          isDirty: !areFilterRecordsEqual(value, committedValue),
+          isEmpty: countActiveFilters(value) === 0,
+          canCommit: overrides?.canCommit ?? true,
+          canClear: countActiveFilters(value) > 0,
+          canReset: !areFilterRecordsEqual(value, resetValue),
+          activeCount: countActiveFilters(value),
+          committedActiveCount: countActiveFilters(committedValue),
+          surface: "drawer",
+          edge: "bottom",
+          open: true,
+          activeFacet: "status",
+        },
+        actions: {
+          setFilter: vi.fn(),
+          clearFilter,
+          resetFilter,
+          discardFilter: vi.fn(),
+          commit,
+          clearAll: vi.fn(),
+          resetAll: vi.fn(),
+          discardAll: vi.fn(),
+          cancel: vi.fn(),
+          openFacet: vi.fn(),
+          closeFacet: vi.fn(),
+          registerSliceConstraint: vi.fn(() => () => {}),
+        },
+        meta: {
+          HubFacetShell: StubShell,
+          hasHubState: true,
+          emptyFilters: { status: [] },
+          resetFilters: resetValue,
+          dismissPolicy: "discard",
+        },
+      }
+      return { hub, spies: { clearFilter, resetFilter, commit } }
+    }
+
+    // 1. Invalid empty/reset values are blocked in clear()/reset(); valid value respects hubCanCommit=false
+    const { hub: hubBlocked, spies: blockedSpies } = makeSliceHub({
+      value: { status: ["todo"] },
+      resetValue: { status: [] },
+      canCommit: false,
+    })
+    let sliceWhenHubBlocked: SelectionCommitContextValue<
+      readonly string[]
+    > | null = null
+
+    function BlockedHubProbe() {
+      sliceWhenHubBlocked = useResponsiveFilterSlice<SliceModel, "status">(
+        "status",
+        {
+          emptyValue: [] as readonly string[],
+          isDraftValid: (next) => next.length >= 1,
+        },
+      )
+      return null
+    }
+
+    renderToString(
+      createElement(
+        ResponsiveFiltersProvider<SliceModel>,
+        { value: hubBlocked },
+        createElement(BlockedHubProbe),
+      ),
+    )
+
+    expect(sliceWhenHubBlocked!.state.canCommit).toBe(false)
+    expect(sliceWhenHubBlocked!.state.canClear).toBe(false)
+    expect(sliceWhenHubBlocked!.state.canReset).toBe(false)
+
+    sliceWhenHubBlocked!.actions.clear()
+    sliceWhenHubBlocked!.actions.reset()
+    expect(blockedSpies.clearFilter).not.toHaveBeenCalled()
+    expect(blockedSpies.resetFilter).not.toHaveBeenCalled()
+
+    // 2. Live store draft failing hook-local isDraftValid aborts commit() and skips onCommitted
+    const { hub: liveHub, spies: liveSpies } = makeSliceHub({
+      value: { status: ["todo"] },
+      committedValue: { status: ["backlog"] },
+      resetValue: { status: ["backlog"] },
+      canCommit: true,
+    })
+    const externalStore = createResponsiveFiltersStore(liveHub.state)
+    let liveSlice: SelectionCommitContextValue<readonly string[]> | null = null
+
+    function LiveSliceProbe() {
+      liveSlice = useResponsiveFilterSlice<SliceModel, "status">("status", {
+        emptyValue: [] as readonly string[],
+        isDraftValid: (next) => next.length >= 1,
+      })
+      return null
+    }
+
+    renderToString(
+      createElement(
+        ResponsiveFiltersProvider<SliceModel>,
+        { value: liveHub, store: externalStore },
+        createElement(LiveSliceProbe),
+      ),
+    )
+
+    // Mutate live store snapshot to invalid empty slice; commit must abort using live snapshot
+    externalStore.setSnapshot({
+      ...liveHub.state,
+      value: { status: [] },
+    })
+    const vetoedCb = vi.fn()
+    expect(liveSlice!.actions.commit(vetoedCb)).toBe(false)
+    expect(liveSpies.commit).not.toHaveBeenCalled()
+    expect(vetoedCb).not.toHaveBeenCalled()
+
+    // Valid live slice commits and projects slice value to onCommitted
+    externalStore.setSnapshot({
+      ...liveHub.state,
+      value: { status: ["todo", "done"] },
+    })
+    liveSpies.commit.mockImplementationOnce((cb) => {
+      cb?.({ status: ["todo", "done"] })
+      return true
+    })
+    const dirtyCb = vi.fn()
+    expect(liveSlice!.actions.commit(dirtyCb)).toBe(true)
+    expect(liveSpies.commit).toHaveBeenCalledTimes(1)
+    expect(dirtyCb).toHaveBeenCalledWith(["todo", "done"])
+
+    // Clean commit where hub commit does not invoke callback must not invoke onCommitted
+    liveSpies.commit.mockImplementationOnce(() => false)
+    const cleanCb = vi.fn()
+    expect(liveSlice!.actions.commit(cleanCb)).toBe(false)
+    expect(cleanCb).not.toHaveBeenCalled()
+
+    // Undefined slice field on committed hub record falls back to resolvedEmptyValue
+    liveSpies.commit.mockImplementationOnce((cb) => {
+      cb?.({} as SliceModel)
+      return true
+    })
+    const fallbackCb = vi.fn()
+    expect(liveSlice!.actions.commit(fallbackCb)).toBe(true)
+    expect(fallbackCb).toHaveBeenCalledWith([])
+  })
+
+  it("stops declarative constraint extraction at FILTER_HUB_BOUNDARY hubs including ResponsiveFiltersProvider, memo, and forwardRef (astra:F9)", () => {
+    function MockFacet(_props: {
+      readonly name: string
+      readonly minSelection?: number
+    }) {
+      return null
+    }
+    Object.defineProperty(MockFacet, FILTER_SLICE_CONSTRAINT_EXTRACTOR, {
+      value: (
+        props: Record<string, unknown>,
+      ): ExtractedFilterSliceConstraint | null => {
+        if (typeof props.name !== "string" || props.minSelection !== 1) {
+          return null
+        }
+        return {
+          name: props.name,
+          signature: `${props.name}:multiple:1:`,
+          constraint: {
+            isValid: (v) => Array.isArray(v) && v.length >= 1,
+            canClearEmpty: false,
+          },
+        }
+      },
+    })
+
+    function CustomHub({ children }: { readonly children?: React.ReactNode }) {
+      return createElement("div", null, children)
+    }
+    Object.defineProperty(CustomHub, FILTER_HUB_BOUNDARY, { value: true })
+
+    const MemoHub = memo(CustomHub)
+    const ForwardedHub = forwardRef<
+      HTMLDivElement,
+      { readonly children?: React.ReactNode }
+    >(function ForwardedHub({ children }, _ref) {
+      return createElement("div", null, children)
+    })
+    Object.defineProperty(ForwardedHub, FILTER_HUB_BOUNDARY, { value: true })
+    const MemoForwardedHub = memo(ForwardedHub)
+
+    expect(Reflect.get(ResponsiveFiltersProvider, FILTER_HUB_BOUNDARY)).toBe(
+      true,
+    )
+
+    const tree = createElement(
+      "div",
+      null,
+      createElement(MockFacet, { name: "outerStatus", minSelection: 1 }),
+      createElement(
+        ResponsiveFiltersProvider,
+        {
+          value: {} as ResponsiveFiltersContextValue<FilterRecord>,
+        },
+        createElement(MockFacet, {
+          name: "innerProviderFacet",
+          minSelection: 1,
+        }),
+      ),
+      createElement(
+        CustomHub,
+        null,
+        createElement(MockFacet, { name: "innerCustomFacet", minSelection: 1 }),
+      ),
+      createElement(
+        MemoHub,
+        null,
+        createElement(MockFacet, { name: "innerMemoFacet", minSelection: 1 }),
+      ),
+      createElement(
+        MemoForwardedHub,
+        null,
+        createElement(MockFacet, {
+          name: "innerMemoForwardFacet",
+          minSelection: 1,
+        }),
+      ),
+    )
+
+    const extracted = extractDeclarativeSliceConstraints(tree)
+    expect([...extracted.constraints.keys()]).toEqual(["outerStatus"])
+  })
+
+  it("serializes declarative constraint signatures unambiguously to prevent delimiter collisions (astra:F10)", () => {
+    function MockFacet(_props: {
+      readonly name: string
+      readonly signature: string
+    }) {
+      return null
+    }
+    Object.defineProperty(MockFacet, FILTER_SLICE_CONSTRAINT_EXTRACTOR, {
+      value: (
+        props: Record<string, unknown>,
+      ): ExtractedFilterSliceConstraint | null => {
+        if (
+          typeof props.name !== "string" ||
+          typeof props.signature !== "string"
+        ) {
+          return null
+        }
+        return {
+          name: props.name,
+          signature: props.signature,
+          constraint: {
+            isValid: () => true,
+            canClearEmpty: true,
+          },
+        }
+      },
+    })
+
+    const twoFacets = extractDeclarativeSliceConstraints(
+      createElement(
+        "div",
+        null,
+        createElement(MockFacet, {
+          name: "a",
+          signature: "a:multiple:1:",
+        }),
+        createElement(MockFacet, {
+          name: "b",
+          signature: "b:multiple:1:",
+        }),
+      ),
+    )
+    const collidingSingleFacet = extractDeclarativeSliceConstraints(
+      createElement(
+        "div",
+        null,
+        createElement(MockFacet, {
+          name: "a:multiple:1:|b",
+          signature: "a:multiple:1:|b:multiple:1:",
+        }),
+      ),
+    )
+
+    expect(twoFacets.signature).not.toBe(collidingSingleFacet.signature)
+  })
+
+  it("handles enumerable symbol-keyed filter slices across equality, counting, and empty derivation (astra:F11)", () => {
+    const TAGS = Symbol("tags")
+    const HIDDEN = Symbol("hidden")
+
+    const recA: Record<PropertyKey, unknown> = {
+      status: ["todo"],
+      [TAGS]: ["p1"],
+    }
+    const recB: Record<PropertyKey, unknown> = {
+      status: ["todo"],
+      [TAGS]: ["p1"],
+    }
+    const recDiff: Record<PropertyKey, unknown> = {
+      status: ["todo"],
+      [TAGS]: ["p2"],
+    }
+    Object.defineProperty(recA, HIDDEN, {
+      value: "secret-a",
+      enumerable: false,
+    })
+    Object.defineProperty(recB, HIDDEN, {
+      value: "secret-b",
+      enumerable: false,
+    })
+
+    // Equality includes enumerable symbol keys and ignores non-enumerable symbols
+    expect(areFilterRecordsEqual(recA, recB)).toBe(true)
+    expect(areFilterRecordsEqual(recA, recDiff)).toBe(false)
+    expect(areFilterRecordsEqual({ status: ["todo"] }, recA)).toBe(false)
+
+    // Nested plain objects with symbol keys
+    expect(
+      areFilterSliceValuesEqual({ [TAGS]: ["a"] }, { [TAGS]: ["b"] }),
+    ).toBe(false)
+    expect(
+      areFilterSliceValuesEqual({ [TAGS]: ["a", "b"] }, { [TAGS]: ["b", "a"] }),
+    ).toBe(true)
+
+    // Counting includes enumerable symbol keys (both values & facets modes)
+    expect(countActiveFilters(recA)).toBe(2)
+    expect(countActiveFilters(recA, { mode: "facets" })).toBe(2)
+    expect(countFilterSlice({ [TAGS]: ["p1"] })).toBe(1)
+
+    // Empty derivation preserves enumerable symbol keys and skips non-enumerable ones
+    const empty = deriveEmptyFilters(recA)
+    expect(Reflect.get(empty, "status")).toEqual([])
+    expect(Reflect.get(empty, TAGS)).toEqual([])
+    expect(Object.hasOwn(empty, HIDDEN)).toBe(false)
+    expect(countActiveFilters(empty)).toBe(0)
+  })
+
+  it("excludes slices equal to configured emptyValue (including numeric 0 and default arrays) from countActiveFilters (astra:F22)", () => {
+    const TAG = Symbol("tag")
+    const emptyValue = {
+      minScore: 0,
+      status: "all",
+      tags: ["default"],
+      [TAG]: 0,
+    }
+    const cleared = {
+      minScore: 0,
+      status: "all",
+      tags: ["default"],
+      [TAG]: 0,
+    }
+    const partial = {
+      minScore: 0,
+      status: "open",
+      tags: ["a", "b"],
+      [TAG]: 5,
+    }
+
+    expect(countActiveFilters(cleared, { emptyValue })).toBe(0)
+    expect(countActiveFilters(cleared, { mode: "facets", emptyValue })).toBe(0)
+    expect(countActiveFilters(partial, { emptyValue })).toBe(4)
+    expect(countActiveFilters(partial, { mode: "facets", emptyValue })).toBe(3)
+    // Order-insensitive array match against configured emptyValue
+    expect(
+      countActiveFilters(
+        { minScore: 0, tags: ["b", "a"] },
+        { emptyValue: { minScore: 0, tags: ["a", "b"] } },
+      ),
+    ).toBe(0)
+    // Explicit undefined slice when emptyValue is numeric 0 still counts as 0
+    expect(countActiveFilters({ minScore: undefined }, { emptyValue })).toBe(0)
+  })
+
+  it("reconciles derived empty filters without corrupting nullable slices or colliding on delimiter keys (neon:F4, astra:F23)", () => {
+    const SYM = Symbol("sym")
+    // Nullable initial record transitions to non-null values without losing null empty values
+    const initial = reconcileDerivedEmptyFilters(undefined, {
+      priority: null as string | null,
+      minScore: null as number | null,
+      status: [] as string[],
+      [SYM]: null as string | null,
+    })
+    expect(initial).toEqual({
+      priority: null,
+      minScore: null,
+      status: [],
+      [SYM]: null,
+    })
+
+    const afterSelection = reconcileDerivedEmptyFilters(initial, {
+      priority: "high",
+      minScore: 80,
+      status: ["todo"],
+      [SYM]: "tagged",
+    })
+    expect(afterSelection).toBe(initial)
+    expect(afterSelection.priority).toBeNull()
+    expect(afterSelection.minScore).toBeNull()
+    expect(afterSelection.status).toEqual([])
+    expect(Reflect.get(afterSelection, SYM)).toBeNull()
+
+    // Non-null initial value consults baseline (defaultValue / resetValue) for null empty value
+    const withBaseline = reconcileDerivedEmptyFilters(
+      undefined,
+      { priority: "high", minScore: 80 },
+      [undefined, { priority: null, minScore: null }],
+    )
+    expect(withBaseline).toEqual({ priority: null, minScore: null })
+
+    // Delimiter-containing keys never collide and removed keys are pruned
+    const delimA = reconcileDerivedEmptyFilters(undefined, {
+      "a:string|b": "x",
+    })
+    const delimB = reconcileDerivedEmptyFilters(delimA, {
+      a: "x",
+      b: "y",
+    })
+    expect(delimB).not.toBe(delimA)
+    expect(Object.keys(delimB)).toEqual(["a", "b"])
+    expect(Object.hasOwn(delimB, "a:string|b")).toBe(false)
+
+    // Non-null string transitioning to null learns nullability and keeps it
+    const learnedNull = reconcileDerivedEmptyFilters(
+      reconcileDerivedEmptyFilters(undefined, { priority: "high" }),
+      { priority: null },
+    )
+    expect(learnedNull).toEqual({ priority: null })
+    expect(reconcileDerivedEmptyFilters(learnedNull, { priority: "low" })).toBe(
+      learnedNull,
+    )
   })
 })

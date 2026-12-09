@@ -512,6 +512,7 @@ export function SysthemeContextMenuTrigger({
 }: SysthemeContextMenuTriggerProps) {
   const surfaceState = useResponsiveOverlaySurface<SysthemeContextMenuSurface>()
   const { actions } = useResponsiveOverlayActions()
+  const isDisabled = useResponsiveMenuDisabled()
   const isTouchActiveRef = useRef(false)
   const lastTouchEndTimeRef = useRef(0)
 
@@ -579,6 +580,18 @@ export function SysthemeContextMenuTrigger({
           )
         ) {
           event.preventBaseUIHandler()
+          if (!isDisabled) {
+            // Stop the native event from reaching Base UI's document-level contextmenu
+            // bubble listener (which calls preventDefault() on trigger targets) while
+            // leaving defaultPrevented false so the browser's touch callout stays intact.
+            event.nativeEvent.stopPropagation()
+            if (
+              event.nativeEvent.currentTarget ===
+              event.currentTarget?.ownerDocument
+            ) {
+              event.nativeEvent.stopImmediatePropagation()
+            }
+          }
         }
       }}
       {...props}

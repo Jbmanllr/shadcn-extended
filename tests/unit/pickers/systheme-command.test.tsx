@@ -454,4 +454,237 @@ describe("SysthemeCommand embedded core SSR, isolation, and virtualization", () 
     expect(typeof SysthemeCommandModule.useCommandActions).toBe("function")
     expect(typeof SysthemeCommandModule.useCommandMeta).toBe("function")
   })
+
+  it("supports function-form style and element/function render on determinate SysthemeCommandLoading (astra:F1)", () => {
+    const fnHtml = renderToString(
+      <SysthemeCommand>
+        <SysthemeCommandLoading
+          progress={65}
+          label="Indexing workspace"
+          style={() => ({ opacity: 0.75 })}
+          render={(props) => <section {...props} data-custom="fn-render" />}
+        >
+          Indexing 65%
+        </SysthemeCommandLoading>
+      </SysthemeCommand>,
+    )
+
+    expect(fnHtml).toMatch(
+      /<section[^>]*data-slot="systheme-command-loading"[^>]*>/,
+    )
+    expect(fnHtml).toContain('role="progressbar"')
+    expect(fnHtml).toContain('aria-valuenow="65"')
+    expect(fnHtml).toContain('aria-valuemin="0"')
+    expect(fnHtml).toContain('aria-valuemax="100"')
+    expect(fnHtml).toContain('aria-label="Indexing workspace"')
+    expect(fnHtml).toContain('data-custom="fn-render"')
+    expect(fnHtml).toContain("opacity:0.75")
+
+    const elHtml = renderToString(
+      <SysthemeCommand>
+        <SysthemeCommandLoading
+          progress={42}
+          render={<output data-custom="el-render" />}
+        >
+          42%
+        </SysthemeCommandLoading>
+      </SysthemeCommand>,
+    )
+
+    expect(elHtml).toMatch(
+      /<output[^>]*data-slot="systheme-command-loading"[^>]*>/,
+    )
+    expect(elHtml).toContain('role="progressbar"')
+    expect(elHtml).toContain('aria-valuenow="42"')
+    expect(elHtml).toContain('data-custom="el-render"')
+  })
+
+  it("guards SysthemeCommandList onKeyDown against IME composition, portaled targets, and editable descendants (astra:F8)", () => {
+    let capturedOnKeyDown:
+      ((event: Record<string, unknown>) => void) | undefined
+    const callerKeyDown = vi.fn()
+
+    renderToString(
+      <SysthemeCommand>
+        <SysthemeCommandList
+          onKeyDown={callerKeyDown}
+          render={(props) => {
+            capturedOnKeyDown = props.onKeyDown as
+              ((event: Record<string, unknown>) => void) | undefined
+            return <div {...props} />
+          }}
+        >
+          <SysthemeCommandItem value="alpha">Alpha</SysthemeCommandItem>
+        </SysthemeCommandList>
+      </SysthemeCommand>,
+    )
+
+    expect(capturedOnKeyDown).toBeDefined()
+
+    const listEl = {
+      contains: (node: unknown) =>
+        node === insideOption ||
+        node === innerInput ||
+        node === detachedContentEditable,
+    }
+    const insideOption = { tagName: "DIV", getAttribute: () => "option" }
+    const innerInput = { tagName: "INPUT", getAttribute: () => null }
+    const detachedContentEditable = {
+      tagName: "DIV",
+      isContentEditable: false,
+      getAttribute: (attr: string) =>
+        attr === "contenteditable" ? "true" : null,
+    }
+    const portaledBtn = { tagName: "BUTTON", getAttribute: () => null }
+
+    const runKey = (
+      target: unknown,
+      opts?: { isComposing?: boolean; keyCode?: number },
+    ) => {
+      const preventDefault = vi.fn()
+      const stopPropagation = vi.fn()
+      const syntheticEvent: Record<string, unknown> = {
+        key: "Enter",
+        keyCode: opts?.keyCode ?? 13,
+        nativeEvent: { isComposing: opts?.isComposing ?? false },
+        currentTarget: listEl,
+        target,
+        preventDefault,
+        stopPropagation,
+      }
+      let reachedBaseUiHandler = false
+      try {
+        capturedOnKeyDown!(syntheticEvent)
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message.includes("Cannot call an event handler while rendering")
+        ) {
+          reachedBaseUiHandler = true
+        } else {
+          throw error
+        }
+      }
+      return {
+        baseUIHandlerPrevented: Boolean(syntheticEvent.baseUIHandlerPrevented),
+        reachedBaseUiHandler,
+        preventDefault,
+        stopPropagation,
+      }
+    }
+
+    const portalResult = runKey(portaledBtn)
+    expect(portalResult.baseUIHandlerPrevented).toBe(true)
+    expect(portalResult.reachedBaseUiHandler).toBe(false)
+    expect(portalResult.preventDefault).not.toHaveBeenCalled()
+
+    const editableResult = runKey(innerInput)
+    expect(editableResult.baseUIHandlerPrevented).toBe(true)
+    expect(editableResult.reachedBaseUiHandler).toBe(false)
+    expect(editableResult.preventDefault).not.toHaveBeenCalled()
+
+    const detachedContentEditableResult = runKey(detachedContentEditable)
+    expect(detachedContentEditableResult.baseUIHandlerPrevented).toBe(true)
+    expect(detachedContentEditableResult.reachedBaseUiHandler).toBe(false)
+    expect(detachedContentEditableResult.preventDefault).not.toHaveBeenCalled()
+
+    const imeResult = runKey(insideOption, { isComposing: true })
+    expect(imeResult.baseUIHandlerPrevented).toBe(true)
+    expect(imeResult.reachedBaseUiHandler).toBe(false)
+    expect(imeResult.preventDefault).not.toHaveBeenCalled()
+
+    const normalResult = runKey(insideOption)
+    expect(normalResult.baseUIHandlerPrevented).toBe(false)
+    expect(normalResult.reachedBaseUiHandler).toBe(true)
+    expect(callerKeyDown).toHaveBeenCalledTimes(5)
+  })
+
+  it("does not double-filter keyword matches in implicit function-form list children or useCommandFilteredItems consumers (astra:F9)", () => {
+    interface KeywordCommand {
+      readonly id: string
+      readonly label: string
+      readonly keywords: readonly string[]
+    }
+    const items: readonly KeywordCommand[] = [
+      {
+        id: "deploy",
+        label: "Deploy Production",
+        keywords: ["ship", "launch"],
+      },
+      { id: "billing", label: "Manage Billing", keywords: ["invoice"] },
+    ]
+
+    const implicitHtml = renderToString(
+      <SysthemeCommand<KeywordCommand>
+        items={items}
+        itemToStringValue={(item) => item.label}
+        defaultValue="ship"
+      >
+        <SysthemeCommandInput placeholder="Search…" />
+        <SysthemeCommandList>
+          {(item: KeywordCommand) => (
+            <SysthemeCommandItem<KeywordCommand> key={item.id} value={item}>
+              {item.label}
+            </SysthemeCommandItem>
+          )}
+        </SysthemeCommandList>
+        <SysthemeCommandEmpty>No matches.</SysthemeCommandEmpty>
+      </SysthemeCommand>,
+    )
+
+    expect(implicitHtml).toContain("Deploy Production")
+    expect(implicitHtml).not.toContain("Manage Billing")
+    expect(implicitHtml).not.toContain('data-empty=""')
+    expect(implicitHtml).not.toContain("No matches.")
+
+    function FilteredList() {
+      const filtered = useCommandFilteredItems<KeywordCommand>()
+      return (
+        <>
+          {filtered.map((item) => (
+            <SysthemeCommandItem<KeywordCommand> key={item.id} value={item}>
+              {item.label}
+            </SysthemeCommandItem>
+          ))}
+        </>
+      )
+    }
+
+    const hookHtml = renderToString(
+      <SysthemeCommand<KeywordCommand>
+        items={items}
+        itemToStringValue={(item) => item.label}
+        defaultValue="ship"
+      >
+        <SysthemeCommandInput placeholder="Search…" />
+        <SysthemeCommandList>
+          <FilteredList />
+        </SysthemeCommandList>
+        <SysthemeCommandEmpty>No matches.</SysthemeCommandEmpty>
+      </SysthemeCommand>,
+    )
+
+    expect(hookHtml).toContain("Deploy Production")
+    expect(hookHtml).not.toContain("Manage Billing")
+    expect(hookHtml).not.toContain('data-empty=""')
+  })
+
+  it("stamps data-disabled on disabled SysthemeCommand root and data-surface on SysthemeCommandFooter (astra:F33)", () => {
+    const html = renderToString(
+      <SysthemeCommand disabled>
+        <SysthemeCommandInput placeholder="Search…" />
+        <SysthemeCommandList>
+          <SysthemeCommandItem value="one">One</SysthemeCommandItem>
+        </SysthemeCommandList>
+        <SysthemeCommandFooter>Keyboard hints</SysthemeCommandFooter>
+      </SysthemeCommand>,
+    )
+
+    expect(html).toMatch(
+      /<div[^>]*data-slot="systheme-command"[^>]*data-disabled=""[^>]*>/,
+    )
+    expect(html).toMatch(
+      /<div[^>]*data-slot="systheme-command-footer"[^>]*data-surface="embedded"[^>]*>/,
+    )
+  })
 })

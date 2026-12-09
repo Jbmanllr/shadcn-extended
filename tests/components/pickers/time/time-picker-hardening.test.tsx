@@ -1,4 +1,5 @@
-import { Profiler, useState } from "react"
+import { memo, Profiler, useState } from "react"
+import { Field } from "@base-ui/react/field"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { userEvent } from "vitest/browser"
@@ -39,47 +40,6 @@ import {
   nextFrames,
   resetEmulation,
 } from "../../../setup/browser-helpers"
-
-function countNamedFibers(rootEl: Element, componentName: string): number {
-  const fiberKey = Object.keys(rootEl).find((k) =>
-    k.startsWith("__reactFiber$"),
-  )
-  if (fiberKey === undefined) return -1
-  const rootFiber = (rootEl as unknown as Record<string, unknown>)[
-    fiberKey
-  ] as {
-    readonly type?: unknown
-    readonly child?: unknown
-    readonly sibling?: unknown
-  } | null
-  let count = 0
-  const stack: (typeof rootFiber)[] = [rootFiber]
-  while (stack.length > 0) {
-    const node = stack.pop()
-    if (node == null) continue
-    const type = node.type as
-      | (((...args: never[]) => unknown) & { readonly displayName?: string })
-      | undefined
-    if (
-      typeof type === "function" &&
-      (type.name === componentName || type.displayName === componentName)
-    ) {
-      count += 1
-    }
-    if (node.child != null) stack.push(node.child as typeof rootFiber)
-    if (node !== rootFiber && node.sibling != null) {
-      stack.push(node.sibling as typeof rootFiber)
-    }
-  }
-  return count
-}
-
-function getReactPropsObject(el: Element): unknown {
-  const propsKey = Object.keys(el).find((k) => k.startsWith("__reactProps$"))
-  return propsKey !== undefined
-    ? (el as unknown as Record<string, unknown>)[propsKey]
-    : undefined
-}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -241,7 +201,7 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
     }
   })
 
-  it("mounts zero SlotNextDayBadge fibers for 1,440 daytime List options and daytime Slots while preserving overnight +1d badges", async () => {
+  it("omits +1d day-offset badges on 1,440 daytime List options and daytime Slots while rendering overnight +1d badges and announcements", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const view = await render(
       <main>
@@ -286,6 +246,16 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       </main>,
     )
 
+    const countVisibleNextDayBadges = (container: Element) =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>('span[aria-hidden="true"]'),
+      ).filter((el) => el.textContent?.trim() === "+1d").length
+
+    const countNextDayAnnouncements = (container: Element) =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>("span.sr-only"),
+      ).filter((el) => el.textContent?.trim() === "next day").length
+
     try {
       const denseList = document.querySelector(
         '[aria-label="Dense daytime list"] [data-slot="time-picker-list"]',
@@ -294,7 +264,8 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
         denseList.querySelectorAll('[data-slot="time-picker-list-item"]')
           .length,
       ).toBe(1440)
-      expect(countNamedFibers(denseList, "SlotNextDayBadge")).toBe(0)
+      expect(countVisibleNextDayBadges(denseList)).toBe(0)
+      expect(countNextDayAnnouncements(denseList)).toBe(0)
 
       const daytimeSlots = document.querySelector(
         '[aria-label="Daytime slots"] [data-slot="time-picker-slots"]',
@@ -302,20 +273,20 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       expect(
         daytimeSlots.querySelectorAll('[data-slot="time-picker-slot"]').length,
       ).toBe(5)
-      expect(countNamedFibers(daytimeSlots, "SlotNextDayBadge")).toBe(0)
+      expect(countVisibleNextDayBadges(daytimeSlots)).toBe(0)
+      expect(countNextDayAnnouncements(daytimeSlots)).toBe(0)
 
       const overnightList = document.querySelector(
         '[aria-label="Overnight views"] [data-slot="time-picker-list"]',
       )!
-      expect(countNamedFibers(overnightList, "SlotNextDayBadge")).toBe(2)
-      expect(overnightList.textContent).toContain("+1d")
-      expect(overnightList.textContent).toContain("next day")
+      expect(countVisibleNextDayBadges(overnightList)).toBe(2)
+      expect(countNextDayAnnouncements(overnightList)).toBe(2)
 
       const overnightSlots = document.querySelector(
         '[aria-label="Overnight views"] [data-slot="time-picker-slots"]',
       )!
-      expect(countNamedFibers(overnightSlots, "SlotNextDayBadge")).toBe(2)
-      expect(overnightSlots.textContent).toContain("+1d")
+      expect(countVisibleNextDayBadges(overnightSlots)).toBe(2)
+      expect(countNextDayAnnouncements(overnightSlots)).toBe(2)
     } finally {
       warnSpy.mockRestore()
       await view.unmount()
@@ -329,6 +300,8 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
     const invalidCalls: string[] = []
     let nowHour = 10
     const inputMountCommits: string[] = []
+    let memoConfigCommits = 0
+    let memoColumnsCommits = 0
 
     function ConfigObserver({
       bucket,
@@ -338,6 +311,35 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       bucket.push(useTimePickerConfig())
       return null
     }
+
+    const MemoConfigConsumer = memo(function MemoConfigConsumer() {
+      const config = useTimePickerConfig()
+      return (
+        <Profiler
+          id="memo-config-consumer"
+          onRender={() => {
+            memoConfigCommits += 1
+          }}
+        >
+          <span data-testid="memo-config-granularity">
+            {config.granularity}
+          </span>
+        </Profiler>
+      )
+    })
+
+    const MemoColumns = memo(function MemoColumns() {
+      return (
+        <Profiler
+          id="memo-columns"
+          onRender={() => {
+            memoColumnsCommits += 1
+          }}
+        >
+          <TimePickerColumns />
+        </Profiler>
+      )
+    })
 
     function Harness() {
       const [tick, setTick] = useState(0)
@@ -360,6 +362,7 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
             onInvalidInput={(raw) => invalidCalls.push(`tp:${tick}:${raw}`)}
           >
             <ConfigObserver bucket={tpConfigs} />
+            <MemoConfigConsumer />
             <label htmlFor="labeled-mount-input">External labeled time</label>
             <Profiler
               id="labeled-input"
@@ -373,7 +376,7 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
               <TimePickerColumns />
             </TimePickerContent>
             <TimePickerPanel aria-label="Memo columns panel">
-              <TimePickerColumns />
+              <MemoColumns />
               <TimePickerNow />
             </TimePickerPanel>
           </TimePicker>
@@ -425,6 +428,8 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       expect(inputMountCommits).toEqual(["mount"])
 
       // Re-rendering parent with fresh inline getNow/onInvalidInput/onResolveTypedWallTime keeps config context identical
+      const memoConfigBeforeParentTick = memoConfigCommits
+      const memoColumnsBeforeParentTick = memoColumnsCommits
       nowHour = 14
       await userEvent.click(
         document.querySelector('[data-testid="rerender-parent"]')!,
@@ -433,6 +438,8 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       expect(tpConfigs[tpConfigs.length - 1]).toBe(tpBefore)
       expect(rtpConfigs[rtpConfigs.length - 1]).toBe(rtpBefore)
       expect(baseConfigs[baseConfigs.length - 1]).toBe(baseBefore)
+      expect(memoConfigCommits).toBe(memoConfigBeforeParentTick)
+      expect(memoColumnsCommits).toBe(memoColumnsBeforeParentTick)
 
       // Latest closure is still invoked after parent re-render
       await userEvent.click(
@@ -441,7 +448,7 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       await nextFrames(1)
       expect(labeledInput.value).toBe("02:00:00 PM")
 
-      // Changing hour in TimePickerColumns does not re-render unchanged minute, second, or period TimeColumnOption rows
+      // Changing hour in TimePickerColumns isolates config-only consumers and keeps unchanged minute, second, and period option rows untouched
       const cols = document.querySelector(
         '[aria-label="Memo columns panel"] [data-slot="time-picker-columns"]',
       )!
@@ -464,20 +471,52 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
         '[data-column="hour"] [data-option-key="15"]',
       )!
 
-      const beforeMinute00Props = getReactPropsObject(minute00)
-      const beforeMinute30Props = getReactPropsObject(minute30)
-      const beforeSecond00Props = getReactPropsObject(second00)
-      const beforeSecond15Props = getReactPropsObject(second15)
-      const beforePeriodPmProps = getReactPropsObject(periodPm)
+      const unchangedRows = [minute00, minute30, second00, second15, periodPm]
+      const observedMutations: MutationRecord[] = []
+      const observer = new MutationObserver((records) => {
+        observedMutations.push(...records)
+      })
+      for (const row of unchangedRows) {
+        observer.observe(row, {
+          attributes: true,
+          childList: true,
+          characterData: true,
+          subtree: true,
+        })
+      }
 
-      await userEvent.click(hour15)
-      await nextFrames(1)
+      const memoConfigBeforeHourPick = memoConfigCommits
+      try {
+        await userEvent.click(hour15)
+        await nextFrames(1)
+      } finally {
+        observer.disconnect()
+      }
+
       expect(hour15.getAttribute("aria-selected")).toBe("true")
-      expect(getReactPropsObject(minute00)).toBe(beforeMinute00Props)
-      expect(getReactPropsObject(minute30)).toBe(beforeMinute30Props)
-      expect(getReactPropsObject(second00)).toBe(beforeSecond00Props)
-      expect(getReactPropsObject(second15)).toBe(beforeSecond15Props)
-      expect(getReactPropsObject(periodPm)).toBe(beforePeriodPmProps)
+      expect(labeledInput.value).toBe("03:00:00 PM")
+      expect(memoConfigCommits).toBe(memoConfigBeforeHourPick)
+      expect(observedMutations).toEqual([])
+      expect(
+        cols.querySelector('[data-column="minute"] [data-option-key="0"]'),
+      ).toBe(minute00)
+      expect(minute00.getAttribute("aria-selected")).toBe("true")
+      expect(
+        cols.querySelector('[data-column="minute"] [data-option-key="30"]'),
+      ).toBe(minute30)
+      expect(minute30.getAttribute("aria-selected")).toBe("false")
+      expect(
+        cols.querySelector('[data-column="second"] [data-option-key="0"]'),
+      ).toBe(second00)
+      expect(second00.getAttribute("aria-selected")).toBe("true")
+      expect(
+        cols.querySelector('[data-column="second"] [data-option-key="15"]'),
+      ).toBe(second15)
+      expect(second15.getAttribute("aria-selected")).toBe("false")
+      expect(
+        cols.querySelector('[data-column="period"] [data-option-key="pm"]'),
+      ).toBe(periodPm)
+      expect(periodPm.getAttribute("aria-selected")).toBe("true")
     } finally {
       await view.unmount()
     }
@@ -801,6 +840,72 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       )
       await nextFrames(1)
       expect(input.getAttribute("aria-label")).toBeNull()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("isolates TimePickerInput inside Field.Root while removing fallback aria-label for <label htmlFor>, and flushes Tab vs discards pointer clicks on Time Views", async () => {
+    const onValueChange = vi.fn()
+    const onInvalidInput = vi.fn()
+    const view = await render(
+      <main>
+        <Field.Root name="meetingTime" data-testid="outer-field">
+          <label htmlFor="field-labeled-time">Meeting time</label>
+          <TimePicker
+            id="field-labeled-time"
+            defaultValue="09:00"
+            minuteStep={30}
+            onValueChange={onValueChange}
+            onInvalidInput={onInvalidInput}
+          >
+            <TimePickerInput data-testid="field-labeled-input" trigger={null} />
+            <TimePickerPanel aria-label="Field time panel">
+              <TimePickerColumns />
+            </TimePickerPanel>
+          </TimePicker>
+        </Field.Root>
+      </main>,
+    )
+
+    try {
+      await nextFrames(2)
+      const outerField = document.querySelector<HTMLElement>(
+        '[data-testid="outer-field"]',
+      )!
+      const input = document.querySelector<HTMLInputElement>(
+        '[data-testid="field-labeled-input"]',
+      )!
+
+      // 1. Inside Field.Root: visible input is isolated from name/dirty while keeping <label htmlFor> association
+      expect(input.id).toBe("field-labeled-time")
+      expect(input.getAttribute("name")).toBeNull()
+      expect(input.getAttribute("aria-label")).toBeNull()
+
+      // Typing uncommitted draft text must not mark enclosing Field.Root dirty
+      await userEvent.click(input)
+      await userEvent.clear(input)
+      await userEvent.type(input, "bad-draft")
+      await nextFrames(1)
+      expect(outerField.hasAttribute("data-dirty")).toBe(false)
+
+      // 2. Clicking a TimeColumnOption discards invalid pending text without firing onInvalidInput
+      const hour11 = document.querySelector<HTMLElement>(
+        '[data-column="hour"] [data-option-key="11"]',
+      )!
+      await userEvent.click(hour11)
+      await nextFrames(1)
+      expect(onInvalidInput).not.toHaveBeenCalled()
+      expect(onValueChange).toHaveBeenLastCalledWith("11:00")
+
+      // 3. Pressing Tab from TimePickerInput into TimePickerColumns flushes valid typed text
+      onValueChange.mockClear()
+      await userEvent.click(input)
+      await userEvent.clear(input)
+      await userEvent.type(input, "13:30{Tab}")
+      await nextFrames(2)
+      expect(onValueChange).toHaveBeenCalledTimes(1)
+      expect(onValueChange).toHaveBeenCalledWith("13:30")
     } finally {
       await view.unmount()
     }

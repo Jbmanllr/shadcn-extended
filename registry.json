@@ -741,6 +741,11 @@
           "target": "@ui/date-time-picker-base-core.tsx"
         },
         {
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-transitions.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker-base-transitions.tsx"
+        },
+        {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-content.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker-base-content.tsx"
@@ -824,6 +829,7 @@
         "popover",
         "separator",
         "spinner",
+        "Jbmanllr/systheme/dom-utils",
         "Jbmanllr/systheme/facet-items",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/runtime-primitives"
@@ -834,9 +840,19 @@
           "type": "registry:lib"
         },
         {
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-context.tsx",
+          "type": "registry:ui",
+          "target": "@ui/faceted-filter-context.tsx"
+        },
+        {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
           "type": "registry:ui",
           "target": "@ui/faceted-filter-core.tsx"
+        },
+        {
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-load-more.tsx",
+          "type": "registry:ui",
+          "target": "@ui/faceted-filter-load-more.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-parts.tsx",
@@ -1275,7 +1291,7 @@
           }
         },
         "@media (prefers-reduced-motion: reduce)": {
-          "[data-slot=\"dialog-overlay\"]": {
+          "[data-slot=\"dialog-overlay\"], [data-slot=\"alert-dialog-overlay\"]": {
             "animation": "none",
             "animation-duration": "0s",
             "transition": "none",
@@ -1284,6 +1300,10 @@
         }
       },
       "files": [
+        {
+          "path": "registry/core/lib/responsive-overlay-focus.ts",
+          "type": "registry:lib"
+        },
         {
           "path": "registry/core/lib/responsive-overlay-helpers.ts",
           "type": "registry:lib"
@@ -1308,7 +1328,7 @@
         "responsive",
         "overlay"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` and `DialogContent` close buttons (WCAG 2.5.8), and `prefers-reduced-motion: reduce` zero-duration suppression on stock `DialogOverlay`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Automatically installs narrow functional CSS rules: general-sibling `:has(~)` backdrop hiding for non-modal / `trap-focus` stock `SheetContent` and `DialogContent`, the `Drawer` close-animation fix (`shadcn-ui/ui#12665`), coarse-pointer 44×44 px `::after` hit-target expansion for stock `SheetContent` and `DialogContent` close buttons (WCAG 2.5.8), and `prefers-reduced-motion: reduce` zero-duration suppression on stock `DialogOverlay` and `AlertDialogOverlay`.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -1407,7 +1427,7 @@
         "navigation",
         "scroll-progress"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ScrollProgress`, `ScrollProgressBar` (`top`, `bottom`, `left`, `right` with `sticky`, `fixed`, or `static` positioning), `ScrollProgressRing` (clockwise `pathLength={100}` SVG ring with composable centered slot and `useRender` Back-to-Top support), `ScrollProgressSegments` (multi-segment stepped reading track), and `ScrollProgressValue` (imperative `tabular-nums` percentage readout) on top of `use-scroll-state` with zero React re-renders per scroll pixel.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ScrollProgress`, `ScrollProgressBar` (`top`, `bottom`, `left`, `right` with `sticky`, `fixed`, or `static` positioning), `ScrollProgressRing` (clockwise `pathLength={100}` SVG ring with composable centered slot, stock `Button` interactive default, and `useRender` Back-to-Top support), `ScrollProgressSegments` (multi-segment stepped reading track), and `ScrollProgressValue` (imperative `tabular-nums` percentage readout) on top of stock `button` and `use-scroll-state` with zero React re-renders per scroll pixel.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -1582,6 +1602,7 @@
         "button",
         "badge",
         "separator",
+        "Jbmanllr/systheme/dom-utils",
         "Jbmanllr/systheme/picker-form-field",
         "Jbmanllr/systheme/picker-value-utils",
         "Jbmanllr/systheme/react-utils",
@@ -1593,17 +1614,22 @@
       ],
       "files": [
         {
-          "path": "registry/shadcn/ui/pickers/systheme-combobox-core.tsx",
+          "path": "registry/shadcn/ui/pickers/combobox/systheme-combobox-helpers.ts",
+          "type": "registry:ui",
+          "target": "@ui/systheme-combobox-helpers.ts"
+        },
+        {
+          "path": "registry/shadcn/ui/pickers/combobox/systheme-combobox-core.tsx",
           "type": "registry:ui",
           "target": "@ui/systheme-combobox-core.tsx"
         },
         {
-          "path": "registry/shadcn/ui/pickers/systheme-combobox-parts.tsx",
+          "path": "registry/shadcn/ui/pickers/combobox/systheme-combobox-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/systheme-combobox-parts.tsx"
         },
         {
-          "path": "registry/shadcn/ui/pickers/systheme-combobox.tsx",
+          "path": "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
           "type": "registry:ui",
           "target": "@ui/systheme-combobox.tsx"
         }
@@ -1674,6 +1700,7 @@
         "input-group",
         "kbd",
         "separator",
+        "Jbmanllr/systheme/dom-utils",
         "Jbmanllr/systheme/picker-value-utils",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/runtime-primitives"
@@ -2233,6 +2260,11 @@
       ],
       "files": [
         {
+          "path": "registry/shadcn/ui/pickers/systheme-select-helpers.ts",
+          "type": "registry:ui",
+          "target": "@ui/systheme-select-helpers.ts"
+        },
+        {
           "path": "registry/shadcn/ui/pickers/systheme-select-core.tsx",
           "type": "registry:ui",
           "target": "@ui/systheme-select-core.tsx"
@@ -2369,6 +2401,7 @@
         "button",
         "input-group",
         "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/picker-form-field",
         "Jbmanllr/systheme/picker-roving-navigation",
         "Jbmanllr/systheme/picker-shell",
         "Jbmanllr/systheme/react-utils",
@@ -2459,6 +2492,11 @@
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
           "type": "registry:ui",
           "target": "@ui/time-range-picker-base-core.tsx"
+        },
+        {
+          "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-controls.tsx",
+          "type": "registry:ui",
+          "target": "@ui/time-range-picker-base-controls.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",

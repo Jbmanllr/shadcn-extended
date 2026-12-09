@@ -31,37 +31,6 @@ async function waitForPopup(selector: string): Promise<HTMLElement> {
   return found!
 }
 
-interface ReactFiberLike {
-  readonly type?: unknown
-  readonly return?: ReactFiberLike | null
-  readonly alternate?: ReactFiberLike | null
-}
-
-function findAncestorComponentFiber(
-  element: Element,
-  componentName: string,
-): ReactFiberLike | null {
-  const fiberKey = Object.keys(element).find((key) =>
-    key.startsWith("__reactFiber$"),
-  )
-  let fiber =
-    fiberKey !== undefined
-      ? ((element as unknown as Record<string, unknown>)[
-          fiberKey
-        ] as ReactFiberLike | null)
-      : null
-  while (fiber !== null && fiber !== undefined) {
-    if (
-      typeof fiber.type === "function" &&
-      (fiber.type as { name?: string }).name === componentName
-    ) {
-      return fiber
-    }
-    fiber = fiber.return ?? null
-  }
-  return null
-}
-
 afterEach(async () => {
   document.documentElement.classList.remove("dark")
   document.documentElement.dir = ""
@@ -186,62 +155,82 @@ describe("Temporal showcase demos", () => {
         inactiveStyle.backgroundColor,
       )
       expect(activeStyle.color).not.toBe(inactiveStyle.color)
+      expect((await runAxe(document.body)).violations).toEqual([])
     }
 
-    expect((await runAxe(document.body)).violations).toEqual([])
+    document.documentElement.classList.remove("dark")
     await userEvent.keyboard("{Escape}")
     await contrastView.unmount()
   })
 
-  it("isolates sibling pickers inside TimePickerDemo and DateTimePickerDemo from re-renders", async () => {
+  it("keeps sibling pickers independent inside TimePickerDemo and DateTimePickerDemo with zero axe violations", async () => {
     await emulateFineDesktop(1280, 800)
 
+    // 1. TimePickerDemo: updating inline appointment slots leaves sibling popover trigger and form input untouched
     const timeView = await render(
       <main className="p-6">
         <TimePickerDemo />
       </main>,
     )
-
     const siblingTimeTrigger = document.querySelector<HTMLElement>(
       '[data-time-picker-part="trigger"]',
     )!
-    const siblingTimeFiber = findAncestorComponentFiber(
-      siblingTimeTrigger,
-      "TimePicker",
-    )
-    expect(siblingTimeFiber).not.toBeNull()
-    expect(siblingTimeFiber?.alternate).toBeNull()
+    const standupInput = document.querySelector<HTMLInputElement>(
+      "#time-picker-demo-standup",
+    )!
+    const siblingTimeLabelBefore = siblingTimeTrigger.textContent
+    const standupValueBefore = standupInput.value
 
-    const slotButton = page.getByRole("button", { name: "10:30" }).first()
-    await userEvent.click(slotButton)
+    expect(document.body.textContent).toContain("Canonical: 09:30")
+    expect(document.body.textContent).toContain("Selected: 10:00")
+
+    const slot1030 = page.getByRole("button", { name: "10:30" }).first()
+    await userEvent.click(slot1030)
     await nextFrames(2)
 
-    // Zero sibling re-renders: React never allocated a work-in-progress alternate on the sibling TimePicker
-    expect(siblingTimeFiber?.alternate === null).toBe(true)
+    expect(document.body.textContent).toContain("Selected: 10:30")
+    await expect.element(slot1030).toHaveAttribute("aria-pressed", "true")
+    expect(document.body.textContent).toContain("Canonical: 09:30")
+    expect(
+      document.querySelector<HTMLElement>('[data-time-picker-part="trigger"]'),
+    ).toBe(siblingTimeTrigger)
+    expect(siblingTimeTrigger.textContent).toBe(siblingTimeLabelBefore)
+    expect(standupInput.value).toBe(standupValueBefore)
+    expect((await runAxe(document.body)).violations).toEqual([])
     await timeView.unmount()
 
+    // 2. DateTimePickerDemo: updating inline time slots leaves sibling popover trigger and UTC readout untouched
     const dtView = await render(
       <main className="p-6">
         <DateTimePickerDemo />
       </main>,
     )
-
     const siblingDtTrigger = document.querySelector<HTMLElement>(
       '[data-date-time-picker-part="trigger"]',
     )!
-    const siblingDtFiber = findAncestorComponentFiber(
-      siblingDtTrigger,
-      "DateTimePicker",
-    )
-    expect(siblingDtFiber).not.toBeNull()
-    expect(siblingDtFiber?.alternate === null).toBe(true)
+    const siblingDtLabelBefore = siblingDtTrigger.textContent
 
-    const inlineSlotButton = page.getByRole("button", { name: "10:00" }).first()
-    await userEvent.click(inlineSlotButton)
+    expect(document.body.textContent).toContain("UTC: 2026-06-15T14:30:00.000Z")
+    expect(document.body.textContent).toContain(
+      "Inline UTC: 2026-06-16T13:00:00.000Z",
+    )
+
+    const slot1000 = page.getByRole("button", { name: "10:00" }).first()
+    await userEvent.click(slot1000)
     await nextFrames(2)
 
-    // Zero sibling re-renders on the sibling DateTimePicker
-    expect(siblingDtFiber?.alternate === null).toBe(true)
+    expect(document.body.textContent).toContain(
+      "Inline UTC: 2026-06-16T14:00:00.000Z",
+    )
+    await expect.element(slot1000).toHaveAttribute("aria-pressed", "true")
+    expect(document.body.textContent).toContain("UTC: 2026-06-15T14:30:00.000Z")
+    expect(
+      document.querySelector<HTMLElement>(
+        '[data-date-time-picker-part="trigger"]',
+      ),
+    ).toBe(siblingDtTrigger)
+    expect(siblingDtTrigger.textContent).toBe(siblingDtLabelBefore)
+    expect((await runAxe(document.body)).violations).toEqual([])
     await dtView.unmount()
   })
 

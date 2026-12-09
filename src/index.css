@@ -236,9 +236,10 @@
   }
 }
 
-/* Disable stock DialogOverlay animations and transitions under prefers-reduced-motion (mirrors responsive-overlay.manifest.json "css") */
+/* Disable stock DialogOverlay and AlertDialogOverlay animations and transitions under prefers-reduced-motion (mirrors responsive-overlay.manifest.json "css") */
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="dialog-overlay"] {
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"] {
     animation: none;
     animation-duration: 0s;
     transition: none;

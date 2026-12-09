@@ -164,6 +164,8 @@ TimeRangePicker
 ### Inline Panel with 2-Click Slots
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 
 import {
@@ -305,14 +307,14 @@ export function InlineTwoClickSlotsExample() {
   name="TimeRangePickerApplyProps"
 />
 
-| Control                 | Visibility                                    | Behavior & `disabled` Guard                                                                         | Notes                                                                   |
-| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `TimeRangePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                | Defaults to `TimeRangePickerClear` + `TimeRangePickerApply` when empty. |
-| `TimeRangePickerNow`    | Always when mounted                           | Sets `bound ?? activeBound` to the nearest enabled **Wall Time** from `getNow()`.                   | Keeps overlays open (`{ close: false }`).                               |
-| `TimeRangePickerApply`  | Staged mode only                              | Commits complete `{ from, to }` **Staged Draft** and closes; disabled when `!canCommit` or partial. | Returns `null` in `"immediate"` mode.                                   |
-| `TimeRangePickerClear`  | Immediate & staged                            | Empties range to `null` and clears **Partial Selection** without closing; disabled when `required`. | Clears draft in staged mode or committed value in immediate mode.       |
-| `TimeRangePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? null` without closing; disabled when `!canReset`.           | Derives `canReset` via `isDraftValid(resolvedResetValue)`.              |
-| `TimeRangePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                      | Use `actions.discard()` programmatically to discard without closing.    |
+| Control                 | Visibility                                    | Behavior & `disabled` Guard                                                                                                                   | Notes                                                                                                         |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `TimeRangePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                                                          | Defaults to `TimeRangePickerClear` + `TimeRangePickerApply` when empty.                                       |
+| `TimeRangePickerNow`    | Always when mounted                           | Sets `bound ?? activeBound` to the nearest enabled **Wall Time** from `getNow()`.                                                             | Keeps overlays open (`{ close: false }`).                                                                     |
+| `TimeRangePickerApply`  | Staged mode only                              | Commits complete `{ from, to }` **Staged Draft** and closes; disabled when `!canCommit` or partial.                                           | Returns `null` in `"immediate"` mode.                                                                         |
+| `TimeRangePickerClear`  | Immediate & staged                            | Empties range to `null` and clears **Partial Selection** without closing; disabled when `required`.                                           | Clears draft in staged mode or committed value in immediate mode.                                             |
+| `TimeRangePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `null` without closing; disabled when `!canReset`. | Derives `canReset` via `isDraftValid(resolvedResetValue)`; explicit `resetValue={null}` beats `defaultValue`. |
+| `TimeRangePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                | Use `actions.discard()` programmatically to discard without closing.                                          |
 
 ### Structural Slots & Hook
 
@@ -340,7 +342,7 @@ export function InlineTwoClickSlotsExample() {
 
 | Key                               | Context                         | Behavior                                                                                        |
 | --------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `Enter` / `Space` / `ArrowDown`   | Closed `TimeRangePickerTrigger` | Opens `Popover` and focuses the bound matching `trigger.bound ?? activeBound`.                  |
+| `Enter` / `Space`                 | Closed `TimeRangePickerTrigger` | Opens `Popover` and focuses the bound matching `trigger.bound ?? activeBound`.                  |
 | `ArrowLeft` / `ArrowRight`        | `TimeRangePickerTabsList`       | Switches between `"from"` (Start) and `"to"` (End) tabs.                                        |
 | `ArrowUp` / `ArrowDown` / `Page*` | `Column` / `List`               | Navigates options with `ColumnGoal` retention (`PageUp`/`PageDown` ±5 on Columns, ±10 on List). |
 | `ArrowUp`/`Down`/`Left`/`Right`   | `TimeRangePickerSlots`          | 2D spatial roving across slot grid; 1st activation sets Start, 2nd sets End.                    |

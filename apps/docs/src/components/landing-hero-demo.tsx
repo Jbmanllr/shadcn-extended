@@ -45,6 +45,7 @@ import { formatPreviewTelemetry } from "../lib/preview-protocol"
 import {
   getActiveStyleSnapshot,
   getServerStyleSnapshot,
+  handleRovingRadioKeyDown,
   normalizeStyleName,
   prefetchStyle,
   setStylePreference,
@@ -176,7 +177,7 @@ function HeroHybridTooltipCard({
                     "inline-flex h-6 items-center rounded-md px-2 text-[11px] font-medium transition-[transform,background-color,color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
                     active
                       ? "bg-background text-foreground shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground",
+                      : "text-foreground/75 hover:text-foreground",
                   )}
                 >
                   {option.label}
@@ -220,9 +221,15 @@ function HeroHybridTooltipCard({
 
 export function LandingHeroDemo() {
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [name, setName] = useState("Jean-Baptiste")
+  const [committedName, setCommittedName] = useState("Jean-Baptiste")
+  const [draftName, setDraftName] = useState("Jean-Baptiste")
   const [inputOverride, setInputOverride] = useState<HeroInputOverride>("auto")
   const formId = useId()
+
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    setDraftName(committedName)
+    setDialogOpen(nextOpen)
+  }
 
   const breakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
   const resolvedDialog = useResponsiveSurface(THREE_WAY_RESPONSIVE, "dialog")
@@ -266,14 +273,16 @@ export function LandingHeroDemo() {
             Breakpoint:{" "}
             <strong className="font-mono text-foreground">{breakpoint}</strong>
           </span>
-          <span className="hidden text-border sm:inline">·</span>
+          <span aria-hidden="true" className="hidden text-border sm:inline">
+            ·
+          </span>
           <div className="hidden flex-wrap items-center gap-1 font-mono text-[10px] sm:flex">
             <span
               className={cn(
                 "rounded px-1.5 py-0.5",
                 breakpoint === "base"
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted",
+                  : "bg-muted text-foreground/80",
               )}
             >
               base → Drawer
@@ -283,7 +292,7 @@ export function LandingHeroDemo() {
                 "rounded px-1.5 py-0.5",
                 breakpoint === "sm" || breakpoint === "md"
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted",
+                  : "bg-muted text-foreground/80",
               )}
             >
               sm → Sheet
@@ -295,7 +304,7 @@ export function LandingHeroDemo() {
                   breakpoint !== "sm" &&
                   breakpoint !== "md"
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted",
+                  : "bg-muted text-foreground/80",
               )}
             >
               lg → Native Surface
@@ -346,7 +355,7 @@ export function LandingHeroDemo() {
 
               <SysthemeDialog
                 open={dialogOpen}
-                onOpenChange={setDialogOpen}
+                onOpenChange={handleDialogOpenChange}
                 responsive={THREE_WAY_RESPONSIVE}
                 drawerProps={HERO_DRAWER_PROPS}
               >
@@ -374,6 +383,7 @@ export function LandingHeroDemo() {
                       id={formId}
                       onSubmit={(event) => {
                         event.preventDefault()
+                        setCommittedName(draftName)
                         setDialogOpen(false)
                       }}
                     >
@@ -384,15 +394,20 @@ export function LandingHeroDemo() {
                           </FieldLabel>
                           <Input
                             id={`${formId}-name`}
-                            value={name}
-                            onChange={(event) => setName(event.target.value)}
+                            value={draftName}
+                            onChange={(event) =>
+                              setDraftName(event.target.value)
+                            }
                           />
                         </Field>
                       </FieldGroup>
                     </form>
                   </SysthemeDialogBody>
                   <SysthemeDialogFooter>
-                    <SysthemeDialogClose render={<Button variant="outline" />}>
+                    <SysthemeDialogClose
+                      render={<Button variant="outline" />}
+                      onClick={() => setDraftName(committedName)}
+                    >
                       Cancel
                     </SysthemeDialogClose>
                     <Button type="submit" form={formId}>
@@ -430,7 +445,7 @@ export function LandingHeroDemo() {
             </div>
             <div className="grid gap-1.5 font-mono text-[11px]">
               <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-muted-foreground">Dialog Surface</span>
+                <span className="text-foreground/75">Dialog Surface</span>
                 <strong className="text-foreground">
                   {resolvedDialog.surface === "dialog"
                     ? "Native Surface"
@@ -440,13 +455,13 @@ export function LandingHeroDemo() {
                 </strong>
               </div>
               <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-muted-foreground">Edge Direction</span>
+                <span className="text-foreground/75">Edge Direction</span>
                 <strong className="text-foreground">
                   {dialogEdge ?? "center"}
                 </strong>
               </div>
               <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-muted-foreground">Input Capability</span>
+                <span className="text-foreground/75">Input Capability</span>
                 <strong className="text-foreground">
                   {effectiveInputCapability === "coarse"
                     ? "Coarse Touch · Popover"
@@ -466,7 +481,7 @@ export function LandingHeroDemo() {
               aria-label="Simulator Base UI style"
               className="grid grid-cols-5 gap-1"
             >
-              {STYLE_NAMES.map((styleName) => {
+              {STYLE_NAMES.map((styleName, index) => {
                 const preset = STYLE_PRESETS[styleName]
                 const selected = activeStyle === styleName
                 return (
@@ -474,6 +489,7 @@ export function LandingHeroDemo() {
                     key={styleName}
                     type="button"
                     role="radio"
+                    tabIndex={selected ? 0 : -1}
                     aria-checked={selected}
                     onPointerEnter={() =>
                       prefetchStyle(styleName, LAZY_STYLE_STYLESHEET_URLS)
@@ -482,11 +498,19 @@ export function LandingHeroDemo() {
                       prefetchStyle(styleName, LAZY_STYLE_STYLESHEET_URLS)
                     }
                     onClick={() => handleSelectStyle(styleName)}
+                    onKeyDown={(event) =>
+                      handleRovingRadioKeyDown(
+                        event,
+                        STYLE_NAMES,
+                        index,
+                        handleSelectStyle,
+                      )
+                    }
                     className={cn(
                       "inline-flex h-7 items-center justify-center rounded-md border px-1.5 text-[11px] font-medium transition-[transform,background-color,color,border-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
                       selected
                         ? "border-primary bg-primary text-primary-foreground shadow-2xs"
-                        : "border-border bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground",
+                        : "border-border bg-muted/40 text-foreground/75 hover:bg-accent hover:text-foreground",
                     )}
                   >
                     {preset.label}

@@ -3,6 +3,7 @@ import {
   createTextTypeaheadMatcher,
   findCyclicalCollatorMatch,
   getTypeaheadCollator,
+  isPrintableTypeaheadKey,
   resolveLinearRovingIndex,
   startsWithCollator,
   type ActiveOptionStore,
@@ -384,7 +385,7 @@ export function createTypeaheadMatcher(
     labels: readonly string[],
     currentIndex: number,
   ): TypeaheadMatchResult {
-    if (key.length !== 1 || labels.length === 0) {
+    if (!isPrintableTypeaheadKey(key) || labels.length === 0) {
       return UNCONSUMED_RESULT
     }
 
@@ -1123,7 +1124,7 @@ function isHandledRovingKey<TItem extends RovingItemElementLike>(
   if (key === " ") {
     return options.activateOnSpace !== false || options.typeahead != null
   }
-  return options.typeahead != null && key.length === 1
+  return options.typeahead != null && isPrintableTypeaheadKey(key)
 }
 
 function resolveGridNonVerticalIndex(
@@ -1465,7 +1466,7 @@ export function handleRovingKeyDown<
       : IGNORED_KEY_RESULT
   }
 
-  if (event.key.length === 1) {
+  if (isPrintableTypeaheadKey(event.key)) {
     const charMatch = tryMatchTypeaheadItem(
       event,
       event.key,

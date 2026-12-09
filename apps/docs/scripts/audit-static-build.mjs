@@ -7,9 +7,20 @@ import {
   isIndexableSite,
   resolveSiteConfigFromEnv,
 } from "../src/lib/site-config-core.mjs"
+import {
+  auditBuiltCssThemeTokens,
+  extractLinkedAssetStylesheets,
+} from "./lib/css-token-audit.mjs"
+import {
+  CORE_PUBLIC_ROUTES,
+  deriveDefaultExpectedInventory,
+  REQUIRED_FAMILY_ROUTES,
+} from "./lib/expected-routes.mjs"
+import { validatePngBuffer } from "./lib/png-validator.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
+export const ROOT_DIR = path.resolve(DOCS_DIR, "..", "..")
 export const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
 
 const LEGACY_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
@@ -23,7 +34,6 @@ const OG_WIDTH = 1200
 const OG_HEIGHT = 630
 const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
 const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
 const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
   "assets",
@@ -34,32 +44,7 @@ const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
   "404",
 ])
 
-const TAILWIND_THEME_TOKEN_RE =
-  /^--(spacing|text-|radius-|font-|tracking-|leading-|shadow-|inset-shadow-|drop-shadow-|blur-|color-|breakpoint-|container-|ease-|animate-)/
-
-// Stock shadcn/ui ChartTooltipContent sets `--color-bg` and `--color-border`
-// inline per series swatch and references them via Tailwind arbitrary variable
-// utilities (`bg-(--color-bg)`, `border-(--color-border)`).
-const RUNTIME_INLINE_THEME_VARS = new Set(["--color-bg", "--color-border"])
-
-const REQUIRED_FAMILY_ROUTES = [
-  "/families",
-  "/families/overlays",
-  "/families/menus",
-  "/families/navigation",
-  "/families/layout",
-  "/families/pickers",
-  "/families/forms",
-  "/families/data-display",
-  "/families/feedback",
-  "/families/ai",
-]
-
-const EAGER_ISOLATION_ROUTES = [
-  { routePath: "/", htmlRelPath: "index.html" },
-  { routePath: "/components", htmlRelPath: "components/index.html" },
-  { routePath: "/families", htmlRelPath: "families/index.html" },
-]
+const EAGER_ISOLATION_ROUTE_PATHS = ["/", "/components", "/families"]
 
 const HEAVY_LAZY_LIBRARIES = [
   {
@@ -76,74 +61,9 @@ const HEAVY_LAZY_LIBRARIES = [
 ]
 
 const STATIC_IMPORT_FROM_RE =
-  /(?:^|[;}\n]|\*\/)\s*(?:import|export)(?:\s+|\s*(?=[{*]))[^"'();=]*?\bfrom\s*["'](\.\.?\/[^"']+\.js)["']/gm
+  /(?:^|[;}\n]|\*\/)\s*(?:import|export)(?:\s+|\s*(?=[{*]))[^"'();=]*?\bfrom\s*["']((?:\.\.?\/|\/assets\/)[^"']+\.js)["']/gm
 const STATIC_SIDE_EFFECT_IMPORT_RE =
-  /(?:^|[;}\n]|\*\/)\s*import\s*["'](\.\.?\/[^"']+\.js)["']/gm
-
-function stripCssComments(css) {
-  return css.replace(/\/\*[\s\S]*?\*\//g, "")
-}
-
-function auditBuiltCssThemeTokens(allFiles, errors) {
-  const cssFiles = allFiles.filter(
-    (entry) =>
-      entry.relPosix.startsWith("assets/") && entry.relPosix.endsWith(".css"),
-  )
-  if (cssFiles.length === 0) {
-    return
-  }
-
-  const declaredVars = new Set()
-  const parsedFiles = cssFiles.map((entry) => {
-    const cleaned = stripCssComments(fs.readFileSync(entry.fullPath, "utf8"))
-    for (const m of cleaned.matchAll(/(?:^|[{;,\s])(--[A-Za-z0-9_-]+)\s*:/g)) {
-      declaredVars.add(m[1])
-    }
-    for (const m of cleaned.matchAll(/@property\s+(--[A-Za-z0-9_-]+)\b/g)) {
-      declaredVars.add(m[1])
-    }
-    return { relPosix: entry.relPosix, cleaned }
-  })
-
-  for (const { relPosix, cleaned } of parsedFiles) {
-    const missing = new Set()
-    for (const m of cleaned.matchAll(/\bvar\(\s*(--[A-Za-z0-9_-]+)/g)) {
-      const name = m[1]
-      if (
-        !TAILWIND_THEME_TOKEN_RE.test(name) ||
-        declaredVars.has(name) ||
-        RUNTIME_INLINE_THEME_VARS.has(name)
-      ) {
-        continue
-      }
-      let depth = 1
-      let hasTopLevelComma = false
-      for (
-        let i = m.index + m[0].length;
-        i < cleaned.length && depth > 0;
-        i += 1
-      ) {
-        const ch = cleaned[i]
-        if (ch === "(") {
-          depth += 1
-        } else if (ch === ")") {
-          depth -= 1
-        } else if (ch === "," && depth === 1) {
-          hasTopLevelComma = true
-          break
-        }
-      }
-      if (!hasTopLevelComma) {
-        missing.add(name)
-      }
-    }
-    if (missing.size > 0) {
-      errors.push(
-        `Built stylesheet ${relPosix} references undeclared Tailwind theme tokens without fallback: ${[...missing].sort().join(", ")}`,
-      )
-    }
-  }
-}
+  /(?:^|[;}\n]|\*\/)\s*import\s*["']((?:\.\.?\/|\/assets\/)[^"']+\.js)["']/gm
 
 function auditJsonGithubPrefixes(content, relPath, errors) {
   if (content.includes(LEGACY_GITHUB_PREFIX)) {
@@ -201,10 +121,12 @@ function isAllowedRouterDataSidecar(relPosix) {
 
 function parseTagAttributes(tagContent) {
   const attrs = {}
-  const attrRe = /([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+  const attrRe =
+    /([a-zA-Z_:.-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
   let match
   while ((match = attrRe.exec(tagContent)) !== null) {
-    attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? ""
+    const key = match[1].toLowerCase()
+    attrs[key] = match[2] ?? match[3] ?? match[4] ?? ""
   }
   return attrs
 }
@@ -240,7 +162,56 @@ function extractHeadMetadata(html) {
     }
   }
 
-  return { metaTags, linkTags, jsonLdTypes }
+  return { head, metaTags, linkTags, jsonLdTypes }
+}
+
+function auditAntiFoucHeadScript(headHtml, routePath, errors) {
+  let bootScriptIndex = -1
+  for (const match of headHtml.matchAll(
+    /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
+  )) {
+    const attrs = parseTagAttributes(match[1] ?? "")
+    const body = match[2] ?? ""
+    const hasSrc = Object.hasOwn(attrs, "src")
+    const hasAsync = Object.hasOwn(attrs, "async")
+    const hasDefer = Object.hasOwn(attrs, "defer")
+    const type = attrs.type?.toLowerCase()
+    const isClassicInline =
+      !type || type === "text/javascript" || type === "application/javascript"
+
+    if (
+      !hasSrc &&
+      !hasAsync &&
+      !hasDefer &&
+      isClassicInline &&
+      body.includes("data-style")
+    ) {
+      bootScriptIndex = match.index ?? -1
+      break
+    }
+  }
+
+  if (bootScriptIndex < 0) {
+    errors.push(
+      `Route ${routePath} missing blocking inline <script> anti-FOUC boot snippet in <head>`,
+    )
+    return
+  }
+
+  let firstStylesheetIndex = -1
+  for (const match of headHtml.matchAll(/<link\b([^>]*)>/gi)) {
+    const attrs = parseTagAttributes(match[1] ?? "")
+    if ((attrs.rel ?? "").toLowerCase() === "stylesheet") {
+      firstStylesheetIndex = match.index ?? -1
+      break
+    }
+  }
+
+  if (firstStylesheetIndex >= 0 && bootScriptIndex > firstStylesheetIndex) {
+    errors.push(
+      `Route ${routePath} anti-FOUC inline <script> must appear before <link rel="stylesheet"> in <head>`,
+    )
+  }
 }
 
 function htmlRelPathToRoutePath(relPosix) {
@@ -287,23 +258,97 @@ function parseHeadersRules(content) {
   return rules
 }
 
-function readPngDimensions(buffer) {
-  if (buffer.byteLength < 24) {
-    return { valid: false, width: 0, height: 0 }
+function isPlainRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+function extractSameRegistryDepName(dep, siteConfig) {
+  if (typeof dep !== "string" || dep.length === 0) {
+    return null
   }
-  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
-    if (buffer[i] !== PNG_SIGNATURE[i]) {
-      return { valid: false, width: 0, height: 0 }
+  const cleanOrigin = siteConfig.registryOrigin.replace(/\/+$/, "")
+  const originPrefix = `${cleanOrigin}/r/`
+  if (dep.startsWith(originPrefix) && dep.endsWith(".json")) {
+    return dep.slice(originPrefix.length, -".json".length)
+  }
+
+  const depPrefix = siteConfig.registryDepPrefix.replace(/\/+$/, "")
+  if (
+    (depPrefix.startsWith("http://") || depPrefix.startsWith("https://")) &&
+    dep.startsWith(`${depPrefix}/`) &&
+    dep.endsWith(".json")
+  ) {
+    return dep.slice(`${depPrefix}/`.length, -".json".length)
+  }
+  if (depPrefix.startsWith("@") && dep.startsWith(`${depPrefix}/`)) {
+    return dep.slice(`${depPrefix}/`.length)
+  }
+  return null
+}
+
+function validateRegistryItemPayload(parsed, expectedName, relPosix, errors) {
+  if (!isPlainRecord(parsed)) {
+    errors.push(`Invalid registry item object in /${relPosix}`)
+    return
+  }
+  if (typeof parsed.name !== "string" || parsed.name.trim().length === 0) {
+    errors.push(`Registry item /${relPosix} missing non-empty "name"`)
+  } else if (parsed.name !== expectedName) {
+    errors.push(
+      `Registry item /${relPosix} name "${parsed.name}" does not match filename "${expectedName}"`,
+    )
+  }
+  if (typeof parsed.type !== "string" || parsed.type.trim().length === 0) {
+    errors.push(`Registry item /${relPosix} missing non-empty "type"`)
+  }
+  if (!Array.isArray(parsed.files) || parsed.files.length === 0) {
+    errors.push(`Registry item /${relPosix} missing non-empty "files" array`)
+  } else {
+    for (const file of parsed.files) {
+      if (
+        !isPlainRecord(file) ||
+        typeof file.path !== "string" ||
+        file.path.trim().length === 0 ||
+        typeof file.type !== "string" ||
+        file.type.trim().length === 0
+      ) {
+        errors.push(`Registry item /${relPosix} contains invalid file entry`)
+        break
+      }
     }
   }
-  const ihdr = buffer.subarray(12, 16).toString("ascii")
-  if (ihdr !== "IHDR") {
-    return { valid: false, width: 0, height: 0 }
+}
+
+function validateSearchIndexPayload(parsed, errors) {
+  if (!isPlainRecord(parsed)) {
+    errors.push(
+      "Invalid /api/search.json payload: expected a Fumadocs static search export object",
+    )
+    return
   }
-  return {
-    valid: true,
-    width: buffer.readUInt32BE(16),
-    height: buffer.readUInt32BE(20),
+  if (parsed.type !== "advanced" && parsed.type !== "simple") {
+    errors.push(
+      `Invalid /api/search.json export type ${JSON.stringify(parsed.type)}: expected "advanced" or "simple"`,
+    )
+  }
+  if (!isPlainRecord(parsed.index) || !isPlainRecord(parsed.index.indexes)) {
+    errors.push(
+      "Invalid /api/search.json payload: missing serialized index.indexes map",
+    )
+  }
+  const docsSection = parsed.docs
+  const docCount =
+    isPlainRecord(docsSection) && typeof docsSection.count === "number"
+      ? docsSection.count
+      : 0
+  const docsMap =
+    isPlainRecord(docsSection) && isPlainRecord(docsSection.docs)
+      ? docsSection.docs
+      : null
+  if (!docsMap || docCount <= 0 || Object.keys(docsMap).length === 0) {
+    errors.push(
+      "Invalid /api/search.json payload: search index contains zero indexed documents",
+    )
   }
 }
 
@@ -352,14 +397,60 @@ function auditHeadersFile(clientDir, errors) {
     errors.push('_headers /r/registry.json must include "! Cache-Control"')
   }
 
-  const previewRules = rules.get("/preview/*") ?? []
-  for (const expectedLine of [
-    "X-Robots-Tag: noindex, nofollow",
-    "X-Frame-Options: SAMEORIGIN",
-    "Content-Security-Policy: frame-ancestors 'self'",
-  ]) {
-    if (!previewRules.includes(expectedLine)) {
-      errors.push(`_headers /preview/* missing "${expectedLine}"`)
+  const requiredDirectivesByPath = [
+    [
+      "/r/*",
+      [
+        "Access-Control-Allow-Origin: *",
+        "Access-Control-Allow-Methods: GET, HEAD, OPTIONS",
+        "Content-Type: application/json; charset=utf-8",
+      ],
+    ],
+    [
+      "/registry.json",
+      [
+        "Access-Control-Allow-Origin: *",
+        "Access-Control-Allow-Methods: GET, HEAD, OPTIONS",
+        "Content-Type: application/json; charset=utf-8",
+      ],
+    ],
+    [
+      "/llms.txt",
+      [
+        "Access-Control-Allow-Origin: *",
+        "Content-Type: text/plain; charset=utf-8",
+      ],
+    ],
+    [
+      "/llms-full.txt",
+      [
+        "Access-Control-Allow-Origin: *",
+        "Content-Type: text/plain; charset=utf-8",
+      ],
+    ],
+    [
+      "/docs/*.md",
+      [
+        "Access-Control-Allow-Origin: *",
+        "Content-Type: text/markdown; charset=utf-8",
+      ],
+    ],
+    [
+      "/preview/*",
+      [
+        "X-Robots-Tag: noindex, nofollow",
+        "X-Frame-Options: SAMEORIGIN",
+        "Content-Security-Policy: frame-ancestors 'self'",
+      ],
+    ],
+  ]
+
+  for (const [rulePath, expectedLines] of requiredDirectivesByPath) {
+    const actualLines = rules.get(rulePath) ?? []
+    for (const expectedLine of expectedLines) {
+      if (!actualLines.includes(expectedLine)) {
+        errors.push(`_headers ${rulePath} missing "${expectedLine}"`)
+      }
     }
   }
 }
@@ -388,7 +479,13 @@ function extractEagerAssetScripts(html) {
   return [...scripts]
 }
 
-function resolveRelativeAssetChunk(fromChunk, specifier) {
+function resolveAssetChunkSpecifier(fromChunk, specifier) {
+  if (specifier.startsWith("/assets/")) {
+    const normalized = path.posix.normalize(specifier.slice("/assets/".length))
+    return normalized.startsWith("../") || normalized === ".."
+      ? null
+      : normalized
+  }
   const fromDir = path.posix.dirname(fromChunk)
   const resolved = path.posix.normalize(
     fromDir === "." ? specifier : path.posix.join(fromDir, specifier),
@@ -396,7 +493,12 @@ function resolveRelativeAssetChunk(fromChunk, specifier) {
   return resolved.startsWith("../") ? null : resolved
 }
 
-function collectTransitiveStaticJsChunks(assetsDir, entryChunks, chunkCache) {
+function collectTransitiveStaticJsChunks(
+  assetsDir,
+  entryChunks,
+  chunkCache,
+  missingChunks,
+) {
   const visited = new Set()
   const queue = [...entryChunks]
 
@@ -410,13 +512,21 @@ function collectTransitiveStaticJsChunks(assetsDir, entryChunks, chunkCache) {
     let code = chunkCache.get(chunkName)
     if (code === undefined) {
       const chunkPath = path.join(assetsDir, chunkName)
-      code = fs.existsSync(chunkPath) ? fs.readFileSync(chunkPath, "utf8") : ""
+      if (!fs.existsSync(chunkPath)) {
+        chunkCache.set(chunkName, null)
+        missingChunks.add(chunkName)
+        continue
+      }
+      code = fs.readFileSync(chunkPath, "utf8")
       chunkCache.set(chunkName, code)
+    } else if (code === null) {
+      missingChunks.add(chunkName)
+      continue
     }
 
     for (const match of code.matchAll(STATIC_IMPORT_FROM_RE)) {
       const nextChunk = match[1]
-        ? resolveRelativeAssetChunk(chunkName, match[1])
+        ? resolveAssetChunkSpecifier(chunkName, match[1])
         : null
       if (nextChunk) {
         queue.push(nextChunk)
@@ -424,7 +534,7 @@ function collectTransitiveStaticJsChunks(assetsDir, entryChunks, chunkCache) {
     }
     for (const match of code.matchAll(STATIC_SIDE_EFFECT_IMPORT_RE)) {
       const nextChunk = match[1]
-        ? resolveRelativeAssetChunk(chunkName, match[1])
+        ? resolveAssetChunkSpecifier(chunkName, match[1])
         : null
       if (nextChunk) {
         queue.push(nextChunk)
@@ -435,25 +545,39 @@ function collectTransitiveStaticJsChunks(assetsDir, entryChunks, chunkCache) {
   return visited
 }
 
-function auditLazyChunkIsolation(clientDir, errors) {
+function auditLazyChunkIsolation(clientDir, emittedRouteHtmlPaths, errors) {
   const assetsDir = path.join(clientDir, "assets")
   const chunkCache = new Map()
 
-  for (const { routePath, htmlRelPath } of EAGER_ISOLATION_ROUTES) {
-    const htmlPath = path.join(clientDir, htmlRelPath)
-    if (!fs.existsSync(htmlPath)) {
+  for (const routePath of EAGER_ISOLATION_ROUTE_PATHS) {
+    const htmlPath = emittedRouteHtmlPaths.get(routePath)
+    if (!htmlPath || !fs.existsSync(htmlPath)) {
+      errors.push(
+        `Missing required eager-isolation HTML route ${routePath} (cannot verify recharts/shiki isolation)`,
+      )
       continue
     }
     const html = fs.readFileSync(htmlPath, "utf8")
     const entryChunks = extractEagerAssetScripts(html)
+    const missingChunks = new Set()
     const reachableChunks = collectTransitiveStaticJsChunks(
       assetsDir,
       entryChunks,
       chunkCache,
+      missingChunks,
     )
 
+    for (const missingChunk of [...missingChunks].sort()) {
+      errors.push(
+        `Route ${routePath} references missing static JS chunk "/assets/${missingChunk}"`,
+      )
+    }
+
     for (const chunkName of [...reachableChunks].sort()) {
-      const code = chunkCache.get(chunkName) ?? ""
+      const code = chunkCache.get(chunkName)
+      if (typeof code !== "string") {
+        continue
+      }
       for (const lib of HEAVY_LAZY_LIBRARIES) {
         if (lib.filenameRe.test(chunkName) || lib.contentRe.test(code)) {
           errors.push(
@@ -467,9 +591,33 @@ function auditLazyChunkIsolation(clientDir, errors) {
 
 export function auditStaticBuild(options = {}) {
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR
+  const isDefaultBuild =
+    path.resolve(clientDir) === path.resolve(DEFAULT_CLIENT_DIR)
   const siteConfig = resolveSiteConfigFromEnv(options.env ?? process.env)
   const indexable = isIndexableSite(siteConfig)
   const errors = []
+
+  const defaultInventory = isDefaultBuild
+    ? deriveDefaultExpectedInventory(ROOT_DIR)
+    : null
+
+  const expectedRoutes = options.expectedRoutes
+    ? [...options.expectedRoutes]
+    : defaultInventory
+      ? defaultInventory.expectedRoutes
+      : [...CORE_PUBLIC_ROUTES, ...REQUIRED_FAMILY_ROUTES]
+
+  const expectedPreviewRoutes = options.expectedPreviewRoutes
+    ? [...options.expectedPreviewRoutes]
+    : defaultInventory
+      ? defaultInventory.expectedPreviewRoutes
+      : null
+
+  const expectedRegistryItems = options.expectedRegistryItems
+    ? [...options.expectedRegistryItems]
+    : defaultInventory
+      ? defaultInventory.expectedRegistryItems
+      : null
 
   const stats = {
     totalFiles: 0,
@@ -545,9 +693,23 @@ export function auditStaticBuild(options = {}) {
     }
   }
 
-  // 3. Registry parity & zero GitHub leaks
+  // 3. Registry parity, schema integrity, same-registry dependency closure & zero GitHub leaks
+  const emittedRegistryItemNames = new Set()
+  const rItemFiles = allFiles.filter(
+    (file) =>
+      file.relPosix.startsWith("r/") &&
+      file.relPosix.endsWith(".json") &&
+      file.relPosix !== "r/registry.json",
+  )
+  for (const file of rItemFiles) {
+    emittedRegistryItemNames.add(
+      file.relPosix.slice("r/".length, -".json".length),
+    )
+  }
+
   const rootRegistryPath = path.join(clientDir, "registry.json")
   const rRegistryPath = path.join(clientDir, "r", "registry.json")
+  const indexItemNames = new Set()
   if (!fs.existsSync(rootRegistryPath) || !fs.existsSync(rRegistryPath)) {
     errors.push("Missing /registry.json or /r/registry.json")
   } else {
@@ -560,13 +722,43 @@ export function auditStaticBuild(options = {}) {
     auditJsonGithubPrefixes(rootText, "registry.json", errors)
     try {
       const parsed = JSON.parse(rootText)
-      const items = Array.isArray(parsed.items) ? parsed.items : []
-      stats.registryItems = items.length
-      for (const item of items) {
-        if (typeof item?.name !== "string") continue
-        const itemPath = path.join(clientDir, "r", `${item.name}.json`)
-        if (!fs.existsSync(itemPath)) {
-          errors.push(`Missing hosted registry item JSON: /r/${item.name}.json`)
+      if (
+        !isPlainRecord(parsed) ||
+        !Array.isArray(parsed.items) ||
+        parsed.items.length === 0
+      ) {
+        errors.push("/registry.json must contain a non-empty items array")
+      } else {
+        stats.registryItems = parsed.items.length
+        for (const item of parsed.items) {
+          if (typeof item?.name !== "string" || item.name.trim().length === 0) {
+            errors.push("/registry.json contains item without a valid name")
+            continue
+          }
+          indexItemNames.add(item.name)
+          const itemPath = path.join(clientDir, "r", `${item.name}.json`)
+          if (!fs.existsSync(itemPath)) {
+            errors.push(
+              `Missing hosted registry item JSON: /r/${item.name}.json`,
+            )
+          }
+          for (const dep of item.registryDependencies ?? []) {
+            const depName = extractSameRegistryDepName(dep, siteConfig)
+            if (depName && !emittedRegistryItemNames.has(depName)) {
+              errors.push(
+                `Unresolved same-registry dependency "${dep}" in /registry.json item "${item.name}": missing /r/${depName}.json`,
+              )
+            }
+          }
+        }
+        if (expectedRegistryItems) {
+          for (const expectedName of expectedRegistryItems) {
+            if (!indexItemNames.has(expectedName)) {
+              errors.push(
+                `/registry.json missing expected registry item "${expectedName}"`,
+              )
+            }
+          }
         }
       }
     } catch {
@@ -578,6 +770,29 @@ export function auditStaticBuild(options = {}) {
     if (file.relPosix.startsWith("r/") && file.relPosix.endsWith(".json")) {
       const content = fs.readFileSync(file.fullPath, "utf8")
       auditJsonGithubPrefixes(content, file.relPosix, errors)
+      if (file.relPosix === "r/registry.json") {
+        continue
+      }
+      const expectedName = file.relPosix.slice("r/".length, -".json".length)
+      try {
+        const parsed = JSON.parse(content)
+        validateRegistryItemPayload(parsed, expectedName, file.relPosix, errors)
+        if (
+          isPlainRecord(parsed) &&
+          Array.isArray(parsed.registryDependencies)
+        ) {
+          for (const dep of parsed.registryDependencies) {
+            const depName = extractSameRegistryDepName(dep, siteConfig)
+            if (depName && !emittedRegistryItemNames.has(depName)) {
+              errors.push(
+                `Unresolved same-registry dependency "${dep}" in /${file.relPosix}: missing /r/${depName}.json`,
+              )
+            }
+          }
+        }
+      } catch {
+        errors.push(`Invalid JSON in /${file.relPosix}`)
+      }
     }
   }
 
@@ -589,7 +804,8 @@ export function auditStaticBuild(options = {}) {
     const searchJsonContent = fs.readFileSync(searchJsonPath, "utf8")
     auditMarkdownGithubPrefixes(searchJsonContent, "api/search.json", errors)
     try {
-      JSON.parse(searchJsonContent)
+      const parsedSearch = JSON.parse(searchJsonContent)
+      validateSearchIndexPayload(parsedSearch, errors)
     } catch {
       errors.push("Invalid JSON in /api/search.json")
     }
@@ -623,6 +839,9 @@ export function auditStaticBuild(options = {}) {
       continue
     }
     const content = fs.readFileSync(mdFile.fullPath, "utf8")
+    if (content.trim().length === 0) {
+      errors.push(`Empty /${mdFile.relPosix}`)
+    }
     auditMarkdownGithubPrefixes(content, mdFile.relPosix, errors)
     const unexpanded = findUnexpandedCustomTags(content)
     if (unexpanded.length > 0) {
@@ -632,7 +851,7 @@ export function auditStaticBuild(options = {}) {
     }
   }
 
-  // 5. OG PNG verification
+  // 5. OG PNG verification (full chunk-stream & CRC32 validation + dimensions + size caps)
   const ogFiles = allFiles.filter(
     (f) => f.relPosix.startsWith("og/") && f.relPosix.endsWith(".png"),
   )
@@ -645,10 +864,15 @@ export function auditStaticBuild(options = {}) {
         `OG PNG /${ogFile.relPosix} (${ogFile.size} bytes) must be < 100 KiB (${OG_MAX_BYTES_PER_IMAGE} bytes)`,
       )
     }
-    const dims = readPngDimensions(fs.readFileSync(ogFile.fullPath))
-    if (!dims.valid || dims.width !== OG_WIDTH || dims.height !== OG_HEIGHT) {
+    const pngInfo = validatePngBuffer(fs.readFileSync(ogFile.fullPath))
+    if (
+      !pngInfo.valid ||
+      pngInfo.width !== OG_WIDTH ||
+      pngInfo.height !== OG_HEIGHT
+    ) {
+      const detail = pngInfo.reason ? ` (${pngInfo.reason})` : ""
       errors.push(
-        `OG PNG /${ogFile.relPosix} must be valid ${OG_WIDTH}x${OG_HEIGHT} PNG (got valid=${dims.valid} ${dims.width}x${dims.height})`,
+        `OG PNG /${ogFile.relPosix} must be valid ${OG_WIDTH}x${OG_HEIGHT} PNG (got valid=${pngInfo.valid} ${pngInfo.width}x${pngInfo.height})${detail}`,
       )
     }
   }
@@ -659,11 +883,19 @@ export function auditStaticBuild(options = {}) {
     )
   }
 
-  // 6. Preview routes noindex + no canonical
+  // 6. Preview routes existence, noindex + no canonical
   const previewHtmlFiles = allFiles.filter(
     (f) => f.relPosix.startsWith("preview/") && f.relPosix.endsWith(".html"),
   )
+  const emittedPreviewRoutes = new Set()
+  if (previewHtmlFiles.length === 0) {
+    errors.push("Missing prerendered /preview/* HTML routes (found 0)")
+  }
   for (const previewFile of previewHtmlFiles) {
+    const previewRoute = htmlRelPathToRoutePath(previewFile.relPosix)
+    if (previewRoute) {
+      emittedPreviewRoutes.add(previewRoute)
+    }
     const html = fs.readFileSync(previewFile.fullPath, "utf8")
     const { metaTags, linkTags } = extractHeadMetadata(html)
     const robots = metaTags.find((m) => m.name === "robots")?.content
@@ -678,8 +910,15 @@ export function auditStaticBuild(options = {}) {
       )
     }
   }
+  if (expectedPreviewRoutes) {
+    for (const expectedPreview of expectedPreviewRoutes) {
+      if (!emittedPreviewRoutes.has(expectedPreview)) {
+        errors.push(`Missing required preview route ${expectedPreview}`)
+      }
+    }
+  }
 
-  // 7. Public HTML routes, canonicals, JSON-LD, markdown alternates, and 1:1 sitemap.xml parity
+  // 7. Public HTML routes, canonicals, JSON-LD, anti-FOUC head script, markdown alternates, and 1:1 sitemap.xml parity
   const publicHtmlFiles = allFiles.filter((f) => {
     if (!f.relPosix.endsWith(".html")) return false
     if (f.relPosix === "404.html" || f.relPosix === "__spa-fallback.html")
@@ -690,6 +929,8 @@ export function auditStaticBuild(options = {}) {
 
   const expectedSitemapLocs = new Set()
   const emittedRoutes = new Set()
+  const emittedRouteHtmlPaths = new Map()
+  const linkedCssRelPaths = new Set()
   const expectedRobotsMeta = indexable ? "index, follow" : "noindex, nofollow"
 
   for (const htmlFile of publicHtmlFiles) {
@@ -697,12 +938,17 @@ export function auditStaticBuild(options = {}) {
     if (!routePath) continue
     stats.publicHtmlRoutes += 1
     emittedRoutes.add(routePath)
+    emittedRouteHtmlPaths.set(routePath, htmlFile.fullPath)
 
     const expectedCanonical = `${siteConfig.siteUrl}${routePath}`
     expectedSitemapLocs.add(expectedCanonical)
 
     const html = fs.readFileSync(htmlFile.fullPath, "utf8")
-    const { metaTags, linkTags, jsonLdTypes } = extractHeadMetadata(html)
+    for (const cssRel of extractLinkedAssetStylesheets(html)) {
+      linkedCssRelPaths.add(cssRel)
+    }
+    const { head, metaTags, linkTags, jsonLdTypes } = extractHeadMetadata(html)
+    auditAntiFoucHeadScript(head, routePath, errors)
 
     const robots = metaTags.find((m) => m.name === "robots")?.content
     if (robots !== expectedRobotsMeta) {
@@ -797,9 +1043,9 @@ export function auditStaticBuild(options = {}) {
     }
   }
 
-  for (const requiredFamilyRoute of REQUIRED_FAMILY_ROUTES) {
-    if (!emittedRoutes.has(requiredFamilyRoute)) {
-      errors.push(`Missing required family route ${requiredFamilyRoute}`)
+  for (const requiredRoute of expectedRoutes) {
+    if (!emittedRoutes.has(requiredRoute)) {
+      errors.push(`Missing required route ${requiredRoute}`)
     }
   }
 
@@ -847,11 +1093,11 @@ export function auditStaticBuild(options = {}) {
   // 9. _headers contract
   auditHeadersFile(clientDir, errors)
 
-  // 10. Built assets/*.css Tailwind theme-token declarations
-  auditBuiltCssThemeTokens(allFiles, errors)
+  // 10. Scoped built assets/*.css Tailwind theme-token declarations
+  auditBuiltCssThemeTokens(allFiles, linkedCssRelPaths, errors)
 
   // 11. Lazy chunk isolation (/, /components, /families never eagerly load recharts/shiki)
-  auditLazyChunkIsolation(clientDir, errors)
+  auditLazyChunkIsolation(clientDir, emittedRouteHtmlPaths, errors)
 
   return {
     ok: errors.length === 0,

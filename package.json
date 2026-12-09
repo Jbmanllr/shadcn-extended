@@ -21,13 +21,13 @@
     "lint": "eslint --cache .",
     "deslop": "node scripts/deslop-please.mjs",
     "typecheck": "pnpm time:build && tsc --noEmit",
-    "test": "vitest run",
+    "test": "pnpm test:unit && pnpm test:browser && pnpm test:browser:webkit",
     "test:unit": "vitest run --project unit",
     "test:browser": "node scripts/with-heavy-lock.mjs --check-chromium -- vitest run --project browser",
     "test:browser:webkit": "node scripts/with-heavy-lock.mjs --check-webkit -- vitest run --project browser-webkit",
     "registry:sync": "node scripts/build-registry.mjs --sync-only",
     "registry:build": "node scripts/build-registry.mjs",
-    "registry:validate": "pnpm exec shadcn registry validate ./registry.json",
+    "registry:validate": "node scripts/check-registry-invariants.mjs --freshness-only && pnpm exec shadcn registry validate ./registry.json",
     "registry:check": "node scripts/check-registry-invariants.mjs",
     "time:build": "pnpm --filter @systheme/time build",
     "verify:cli": "node scripts/with-heavy-lock.mjs -- node scripts/verify-cli-install.mjs",
@@ -35,8 +35,8 @@
     "check:t1": "pnpm format:check && pnpm lint && pnpm deslop && pnpm typecheck && pnpm registry:validate && pnpm registry:check && pnpm test:unit",
     "check:t2": "pnpm check:t1 && pnpm test:browser && pnpm registry:build && pnpm verify:cli",
     "check:t3": "pnpm check:t2 && pnpm verify:cli:multi-style",
-    "docs:check:t1": "pnpm --filter @systheme/docs check:t1",
-    "docs:check:t2": "pnpm --filter @systheme/docs check:t2"
+    "docs:check:t1": "pnpm time:build && pnpm --filter @systheme/docs check:t1",
+    "docs:check:t2": "pnpm time:build && pnpm --filter @systheme/docs check:t2"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

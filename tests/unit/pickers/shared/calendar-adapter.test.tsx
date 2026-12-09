@@ -1,5 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
+import { act, createElement, type ComponentProps } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import {
   CalendarDay,
@@ -460,5 +462,246 @@ describe("CalendarAdapter", () => {
     )
     expect(frHtml).toContain(`data-day="${expectedFr}"`)
     expect(toLocaleSpy).not.toHaveBeenCalled()
+  })
+
+  it("invokes the latest onMonthChange closure (including undefined -> fn transitions) from memoized StableCalendarDayButton keyboard navigation without stale closures (F29)", async () => {
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    class FakeHTMLElement {}
+    class FakeHTMLButtonElement extends FakeHTMLElement {}
+    const createFakeEl = (tag: string) => {
+      const attrs = new Map<string, string>()
+      const el = Object.assign(
+        tag.toLowerCase() === "button"
+          ? new FakeHTMLButtonElement()
+          : new FakeHTMLElement(),
+        {
+          nodeType: 1,
+          tagName: tag.toUpperCase(),
+          namespaceURI: "http://www.w3.org/1999/xhtml",
+          style: {} as Record<string, string>,
+          firstChild: null,
+          childNodes: [] as unknown[],
+          ownerDocument: null as unknown,
+          parentNode: null as unknown,
+          focus() {},
+          setAttribute(name: string, val: string) {
+            attrs.set(name, String(val))
+          },
+          setAttributeNS(_ns: string | null, name: string, val: string) {
+            attrs.set(name, String(val))
+          },
+          removeAttribute(name: string) {
+            attrs.delete(name)
+          },
+          getAttribute(name: string) {
+            return attrs.get(name) ?? null
+          },
+          hasAttribute(name: string) {
+            return attrs.has(name)
+          },
+          getRootNode() {
+            return fakeDoc
+          },
+          addEventListener() {},
+          removeEventListener() {},
+          appendChild(child: { parentNode?: unknown }) {
+            child.parentNode = el
+            el.childNodes.push(child)
+            return child
+          },
+          removeChild(child: { parentNode?: unknown }) {
+            const idx = el.childNodes.indexOf(child)
+            if (idx >= 0) el.childNodes.splice(idx, 1)
+            child.parentNode = null
+            return child
+          },
+          insertBefore(child: { parentNode?: unknown }) {
+            child.parentNode = el
+            el.childNodes.push(child)
+            return child
+          },
+        },
+      )
+      return el
+    }
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null,
+      createElement: (tag: string) => {
+        const el = createFakeEl(tag)
+        el.ownerDocument = fakeDoc
+        return el
+      },
+      createElementNS: (ns: string, tag: string) => {
+        const el = createFakeEl(tag)
+        el.namespaceURI = ns
+        el.ownerDocument = fakeDoc
+        return el
+      },
+      createTextNode: (text: string) => ({
+        nodeType: 3,
+        nodeValue: text,
+        ownerDocument: fakeDoc,
+      }),
+      createComment: (text: string) => ({
+        nodeType: 8,
+        nodeValue: text,
+        ownerDocument: fakeDoc,
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      HTMLElement: FakeHTMLElement,
+      HTMLButtonElement: FakeHTMLButtonElement,
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+    vi.stubGlobal("HTMLElement", FakeHTMLElement)
+    vi.stubGlobal("HTMLButtonElement", FakeHTMLButtonElement)
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+
+    let july15RenderCount = 0
+    let july15OnKeyDown:
+      | ComponentProps<
+          typeof import("@/components/ui/button").Button
+        >["onKeyDown"]
+      | undefined
+    let july15OnFocus:
+      | ComponentProps<
+          typeof import("@/components/ui/button").Button
+        >["onFocus"]
+      | undefined
+
+    vi.resetModules()
+    vi.doMock("@/components/ui/button", async (importOriginal) => {
+      const actual =
+        await importOriginal<typeof import("@/components/ui/button")>()
+      return {
+        ...actual,
+        Button: (
+          props: React.ComponentProps<typeof actual.Button> & {
+            readonly "data-day"?: string | undefined
+          },
+        ) => {
+          if (props["data-day"] === "7/15/2026") {
+            july15RenderCount += 1
+            july15OnKeyDown = props.onKeyDown
+            july15OnFocus = props.onFocus
+          }
+          return actual.Button(props)
+        },
+      }
+    })
+
+    const root = createRoot(
+      fakeDoc.createElement("div") as unknown as HTMLElement,
+    )
+    try {
+      const { CalendarAdapter: IsolatedCalendarAdapter } =
+        await import("@/components/ui/calendar-adapter")
+
+      const displayMonth = new TZDate(2026, 6, 1, "UTC")
+      const selection = {
+        mode: "single" as const,
+        required: false,
+        selected: new TZDate(2026, 6, 15, "UTC"),
+        onSelect: () => {},
+      }
+      const locale = { code: "en-US" }
+
+      // 1. Mount initially with onMonthChange={undefined}
+      await act(async () => {
+        root.render(
+          createElement(IsolatedCalendarAdapter, {
+            month: displayMonth,
+            timeZone: "UTC",
+            locale,
+            selection,
+          }),
+        )
+      })
+      expect(july15RenderCount).toBe(1)
+      expect(typeof july15OnKeyDown).toBe("function")
+      expect(typeof july15OnFocus).toBe("function")
+
+      // Focus July 15 so DayPicker's useFocus knows the active day cell
+      await act(async () => {
+        july15OnFocus?.({
+          preventBaseUIHandler() {},
+        } as unknown as Parameters<NonNullable<typeof july15OnFocus>>[0])
+      })
+
+      const rendersBeforeCallbackSwap = july15RenderCount
+      const triggerPageDown = () => {
+        july15OnKeyDown?.({
+          key: "PageDown",
+          shiftKey: false,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn(),
+          preventBaseUIHandler() {},
+        } as unknown as Parameters<NonNullable<typeof july15OnKeyDown>>[0])
+      }
+
+      // 2. Transition onMonthChange from undefined -> onMonthChangeV1 without changing month or day modifiers
+      const onMonthChangeV1 = vi.fn()
+      await act(async () => {
+        root.render(
+          createElement(IsolatedCalendarAdapter, {
+            month: displayMonth,
+            timeZone: "UTC",
+            locale,
+            selection,
+            onMonthChange: onMonthChangeV1,
+          }),
+        )
+      })
+      expect(july15RenderCount).toBe(rendersBeforeCallbackSwap)
+
+      await act(async () => {
+        triggerPageDown()
+      })
+      expect(onMonthChangeV1).toHaveBeenCalledTimes(1)
+      expect(onMonthChangeV1.mock.calls[0]?.[0]).toBeInstanceOf(Date)
+      expect((onMonthChangeV1.mock.calls[0]?.[0] as Date).getUTCMonth()).toBe(7)
+
+      // 3. Replace onMonthChangeV1 -> onMonthChangeV2 while keeping month stable:
+      // memoized day button must invoke onMonthChangeV2, never stale onMonthChangeV1
+      const onMonthChangeV2 = vi.fn()
+      await act(async () => {
+        root.render(
+          createElement(IsolatedCalendarAdapter, {
+            month: displayMonth,
+            timeZone: "UTC",
+            locale,
+            selection,
+            onMonthChange: onMonthChangeV2,
+          }),
+        )
+      })
+      await act(async () => {
+        triggerPageDown()
+      })
+      expect(onMonthChangeV1).toHaveBeenCalledTimes(1)
+      expect(onMonthChangeV2).toHaveBeenCalledTimes(1)
+      expect((onMonthChangeV2.mock.calls[0]?.[0] as Date).getUTCMonth()).toBe(7)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.doUnmock("@/components/ui/button")
+      vi.resetModules()
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = undefined
+    }
   })
 })

@@ -521,7 +521,9 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
     const headingNoRoot = document.getElementById("sub-heading")!
     expect(headingNoRoot.tagName).toBe("H2")
     expect(headingNoRoot.textContent).toBe("Submenu")
-    expect(page.getByRole("region", { name: "Submenu" })).toBeDefined()
+    await expect
+      .element(page.getByRole("region", { name: "Submenu" }))
+      .toBeVisible()
 
     const customIcon = document.querySelector('[data-testid="custom-icon"]')!
     expect(customIcon.parentElement?.getAttribute("aria-hidden")).toBe("true")

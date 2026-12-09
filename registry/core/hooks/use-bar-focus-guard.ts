@@ -74,6 +74,86 @@ const TABBABLE_CANDIDATE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(", ")
 
+const FIELDSET_DISABLEABLE_TAGS: ReadonlySet<string> = new Set([
+  "BUTTON",
+  "FIELDSET",
+  "INPUT",
+  "OPTGROUP",
+  "OPTION",
+  "SELECT",
+  "TEXTAREA",
+])
+
+function isDisabledByAncestorFieldset(element: HTMLElement): boolean {
+  if (typeof element.tagName !== "string") {
+    return false
+  }
+  if (!FIELDSET_DISABLEABLE_TAGS.has(element.tagName.toUpperCase())) {
+    return false
+  }
+  let child: HTMLElement = element
+  let parent: HTMLElement | null = element.parentElement ?? null
+  while (parent !== null) {
+    if (
+      typeof parent.tagName === "string" &&
+      parent.tagName.toUpperCase() === "FIELDSET" &&
+      typeof parent.hasAttribute === "function" &&
+      parent.hasAttribute("disabled")
+    ) {
+      let firstLegend: Element | null = null
+      const children = parent.children
+      if (children !== undefined) {
+        for (let i = 0; i < children.length; i += 1) {
+          const entry = children[i]
+          if (
+            entry !== undefined &&
+            typeof entry.tagName === "string" &&
+            entry.tagName.toUpperCase() === "LEGEND"
+          ) {
+            firstLegend = entry
+            break
+          }
+        }
+      }
+      if (firstLegend === null || firstLegend !== child) {
+        return true
+      }
+    }
+    child = parent
+    parent = parent.parentElement ?? null
+  }
+  return false
+}
+
+function isNativelyDisabled(element: HTMLElement): boolean {
+  if ("disabled" in element && element.disabled === true) {
+    return true
+  }
+  if (typeof element.matches === "function") {
+    try {
+      return element.matches(":disabled")
+    } catch {
+      // Fall back to explicit ancestor <fieldset disabled> walk.
+    }
+  }
+  return isDisabledByAncestorFieldset(element)
+}
+
+function tryFocusElement(element: HTMLElement): boolean {
+  element.focus({ preventScroll: true })
+  const doc = element.ownerDocument
+  if (doc == null || !("activeElement" in doc)) {
+    return true
+  }
+  const root =
+    typeof element.getRootNode === "function" ? element.getRootNode() : null
+  const activeRoot =
+    root !== null && typeof root === "object" && "activeElement" in root
+      ? (root as Document | ShadowRoot)
+      : doc
+  return activeRoot.activeElement === element
+}
+
 function isElementRenderedVisible(
   element: HTMLElement,
   boundary: HTMLElement | null,
@@ -105,11 +185,12 @@ function isElementRenderedVisible(
 }
 
 /**
- * Finds the first visible, non-inert tabbable descendant inside `container`.
+ * Finds and focuses the first visible, enabled, non-inert tabbable descendant
+ * inside `container` whose `.focus()` call actually lands `activeElement`.
  * When `skipEditable` is `true` (touch tap with `focusOnOpen="first"`), skips
  * editable controls so mobile browsers do not unexpectedly open the OSK.
  */
-function findFirstTabbableInBar(
+function focusFirstTabbableInBar(
   container: HTMLElement,
   options?: { readonly skipEditable?: boolean | undefined },
 ): HTMLElement | null {
@@ -121,6 +202,9 @@ function findFirstTabbableInBar(
     if (candidate.tabIndex < 0) {
       continue
     }
+    if (isNativelyDisabled(candidate)) {
+      continue
+    }
     if (candidate.getAttribute("aria-disabled") === "true") {
       continue
     }
@@ -130,7 +214,9 @@ function findFirstTabbableInBar(
     if (!isElementRenderedVisible(candidate, container)) {
       continue
     }
-    return candidate
+    if (tryFocusElement(candidate)) {
+      return candidate
+    }
   }
   return null
 }
@@ -156,17 +242,17 @@ export function focusNavbarOnOpen(
     if (modality === "touch") {
       return null
     }
-    container.focus({ preventScroll: true })
-    return container
+    return tryFocusElement(container) ? container : null
   }
 
   // "auto" (keyboard) or "first"
-  const target =
-    findFirstTabbableInBar(container, {
-      skipEditable: modality === "touch",
-    }) ?? container
-  target.focus({ preventScroll: true })
-  return target
+  const focusedCandidate = focusFirstTabbableInBar(container, {
+    skipEditable: modality === "touch",
+  })
+  if (focusedCandidate !== null) {
+    return focusedCandidate
+  }
+  return tryFocusElement(container) ? container : null
 }
 
 /**
@@ -179,7 +265,7 @@ export function restoreFocusToTrigger(
   if (trigger === null || trigger === undefined || !trigger.isConnected) {
     return false
   }
-  if ("disabled" in trigger && trigger.disabled === true) {
+  if (isNativelyDisabled(trigger)) {
     return false
   }
   if (trigger.getAttribute("aria-disabled") === "true") {
@@ -188,8 +274,7 @@ export function restoreFocusToTrigger(
   if (!isElementRenderedVisible(trigger, null)) {
     return false
   }
-  trigger.focus({ preventScroll: true })
-  return true
+  return tryFocusElement(trigger)
 }
 
 export function isElementInsideBar(

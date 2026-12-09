@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   FacetedFilter,
@@ -21,6 +21,10 @@ import {
   type FacetOption,
 } from "@/components/ui/faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
+import {
+  useFacetedFilterBridgeController,
+  type FacetedFilterInternalBridge,
+} from "@/lib/faceted-filter-helpers"
 
 const LARGE_OPTIONS: readonly FacetOption[] = Array.from(
   { length: 12 },
@@ -417,5 +421,189 @@ describe("FacetedFilter large-list & pagination SSR contracts", () => {
     expect(html).toContain('aria-posinset="1"')
     expect(html).toContain('aria-posinset="4"')
     expect(html).not.toContain("[content-visibility:auto]")
+  })
+})
+
+describe("useFacetedFilterInternalBridge indexed/virtualized sync guard (astra:F13)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function captureBridgeController(): ReturnType<
+    typeof useFacetedFilterBridgeController
+  > {
+    let controller: ReturnType<typeof useFacetedFilterBridgeController> | null =
+      null
+    function Probe({
+      onController,
+    }: {
+      readonly onController: (
+        value: ReturnType<typeof useFacetedFilterBridgeController>,
+      ) => void
+    }) {
+      onController(useFacetedFilterBridgeController(() => undefined))
+      return null
+    }
+    renderToString(
+      <Probe
+        onController={(value) => {
+          controller = value
+        }}
+      />,
+    )
+    return controller!
+  }
+
+  function captureBridge(): FacetedFilterInternalBridge {
+    return captureBridgeController().bridgeValue
+  }
+
+  function makeFakeOption(
+    indexAttr: string | null,
+    initialHighlighted = false,
+  ) {
+    let highlighted = initialHighlighted
+    const dispatchedTypes: string[] = []
+    const scrollIntoView = vi.fn()
+    const el = {
+      isConnected: true,
+      getAttribute(name: string) {
+        if (name === "data-faceted-filter-index") {
+          return indexAttr
+        }
+        return null
+      },
+      hasAttribute(name: string) {
+        if (name === "data-highlighted") {
+          return highlighted
+        }
+        return false
+      },
+      dispatchEvent(event: { readonly type: string }) {
+        dispatchedTypes.push(event.type)
+        if (event.type === "mousemove") {
+          highlighted = true
+        }
+        return true
+      },
+      scrollIntoView,
+    }
+    return {
+      el: el as unknown as HTMLElement,
+      dispatchedTypes,
+      scrollIntoView,
+    }
+  }
+
+  function makeFakeList(options: readonly ReturnType<typeof makeFakeOption>[]) {
+    const dispatchEvent = vi.fn(() => true)
+    const listEl = {
+      dispatchEvent,
+      querySelector(selector: string) {
+        if (selector === '[role="option"][data-faceted-filter-index]') {
+          return (
+            options.find(
+              (o) => o.el.getAttribute("data-faceted-filter-index") !== null,
+            )?.el ?? null
+          )
+        }
+        const match =
+          /^\[role="option"\]\[data-faceted-filter-index="(\d+)"\]$/.exec(
+            selector,
+          )
+        if (match !== null) {
+          const wanted = match[1]
+          return (
+            options.find(
+              (o) => o.el.getAttribute("data-faceted-filter-index") === wanted,
+            )?.el ?? null
+          )
+        }
+        return null
+      },
+      querySelectorAll(selector: string) {
+        if (selector === '[role="option"]') {
+          return options.map((o) => o.el)
+        }
+        return []
+      },
+    }
+    return listEl as unknown as HTMLDivElement
+  }
+
+  it("never falls back to positional option 0 when virtualized or indexed options are mounted and target row has not mounted yet", () => {
+    class FakeEvent {
+      readonly type: string
+      constructor(type: string) {
+        this.type = type
+      }
+    }
+    vi.stubGlobal("KeyboardEvent", FakeEvent)
+    vi.stubGlobal("MouseEvent", FakeEvent)
+
+    const bridge = captureBridge()
+    const opt100 = makeFakeOption("100", true)
+    const opt101 = makeFakeOption("101", false)
+    const scrolledList = makeFakeList([opt100, opt101])
+    bridge.attachList(scrolledList)
+
+    // Case 1: virtual scroller registered, target index 0 not mounted yet
+    const unregister = bridge.registerVirtualScroller(vi.fn())
+    expect(bridge.syncActiveIndex(0)).toBe(false)
+    expect(opt100.dispatchedTypes).toEqual([])
+
+    // Case 2: even without virtualScroller registered, indexed options disable positional fallback
+    unregister()
+    expect(bridge.syncActiveIndex(0)).toBe(false)
+    expect(opt100.dispatchedTypes).toEqual([])
+    expect(bridge.scrollToLeafIndex(0)).toBe(false)
+    expect(opt100.scrollIntoView).not.toHaveBeenCalled()
+
+    // Case 3: once target row 0 mounts, syncActiveIndex highlights row 0 cleanly
+    const opt0 = makeFakeOption("0", false)
+    bridge.attachList(makeFakeList([opt0, opt100]))
+    expect(bridge.syncActiveIndex(0)).toBe(true)
+    expect(opt0.dispatchedTypes).toEqual(["mousemove"])
+    expect(opt100.dispatchedTypes).toEqual([])
+
+    // Case 4: non-indexed non-virtualized custom list retains positional fallback
+    const plainOpt0 = makeFakeOption(null, false)
+    const plainOpt1 = makeFakeOption(null, false)
+    bridge.attachList(makeFakeList([plainOpt0, plainOpt1]))
+    expect(bridge.syncActiveIndex(1)).toBe(true)
+    expect(plainOpt1.dispatchedTypes).toEqual(["mousemove"])
+    expect(bridge.scrollToLeafIndex(0)).toBe(true)
+    expect(plainOpt0.scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it("enforces exactIndex matching and activeIndex agreement in syncActiveIndex for virtual jumps (astra:F7)", () => {
+    class FakeEvent {
+      readonly type: string
+      constructor(type: string) {
+        this.type = type
+      }
+    }
+    vi.stubGlobal("KeyboardEvent", FakeEvent)
+    vi.stubGlobal("MouseEvent", FakeEvent)
+
+    const { bridgeValue: bridge, emitItemHighlight } = captureBridgeController()
+
+    // Even before virtualScroller is registered and with non-indexed DOM options,
+    // exactIndex: true must reject positional fallback.
+    const plainOpt0 = makeFakeOption(null, true)
+    bridge.attachList(makeFakeList([plainOpt0]))
+    expect(bridge.syncActiveIndex(0, { exactIndex: true })).toBe(false)
+    expect(plainOpt0.dispatchedTypes).toEqual([])
+
+    // When activeIndexRef is currently 100 and row 0 mounts with stale data-highlighted
+    // (before Base UI actually emits highlight for index 0), exactIndex must return false
+    // until activeIndexRef updates to 0.
+    emitItemHighlight("item-100", { reason: "keyboard", index: 100 })
+    const opt0 = makeFakeOption("0", true)
+    bridge.attachList(makeFakeList([opt0]))
+    expect(bridge.syncActiveIndex(0, { exactIndex: true })).toBe(false)
+
+    emitItemHighlight("item-0", { reason: "keyboard", index: 0 })
+    expect(bridge.syncActiveIndex(0, { exactIndex: true })).toBe(true)
   })
 })

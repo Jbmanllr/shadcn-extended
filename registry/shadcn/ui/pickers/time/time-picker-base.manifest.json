@@ -13,6 +13,7 @@
     "button",
     "input-group",
     "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/picker-form-field",
     "Jbmanllr/systheme/picker-roving-navigation",
     "Jbmanllr/systheme/picker-shell",
     "Jbmanllr/systheme/react-utils",

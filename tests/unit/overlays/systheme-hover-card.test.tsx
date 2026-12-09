@@ -1,3 +1,5 @@
+import { act, type ComponentProps, type ReactElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -833,5 +835,506 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
     expect(demoHtml).toContain("@grace_hopper")
     expect(demoHtml).toContain("@alan_turing")
     expect(demoHtml).toContain("Detached")
+  })
+
+  it("forwards explicit button type on native HoverCard Surface for default entity and custom button renders while omitting type on link triggers (astra:F23)", () => {
+    const defaultResetHtml = renderToString(
+      <SysthemeHoverCard>
+        <SysthemeHoverCardTrigger type="reset">
+          Reset entity
+        </SysthemeHoverCardTrigger>
+      </SysthemeHoverCard>,
+    )
+    expect(defaultResetHtml).toMatch(/<button[^>]*type="reset"/)
+
+    const defaultSubmitHtml = renderToString(
+      <SysthemeHoverCard>
+        <SysthemeHoverCardTrigger type="submit">
+          Submit entity
+        </SysthemeHoverCardTrigger>
+      </SysthemeHoverCard>,
+    )
+    expect(defaultSubmitHtml).toMatch(/<button[^>]*type="submit"/)
+
+    const fnRenderResetHtml = renderToString(
+      <SysthemeHoverCard>
+        <SysthemeHoverCardTrigger
+          type="reset"
+          render={(props) => <button {...props} />}
+        >
+          Custom reset
+        </SysthemeHoverCardTrigger>
+      </SysthemeHoverCard>,
+    )
+    expect(fnRenderResetHtml).toMatch(/<button[^>]*type="reset"/)
+
+    const linkTriggerHtml = renderToString(
+      <SysthemeLinkHoverCard>
+        <SysthemeHoverCardTrigger href="https://example.com" type="reset">
+          Docs link
+        </SysthemeHoverCardTrigger>
+      </SysthemeLinkHoverCard>,
+    )
+    expect(linkTriggerHtml).toContain('href="https://example.com"')
+    expect(linkTriggerHtml).not.toContain('type="reset"')
+  })
+
+  it("does not synchronously schedule trigger focus restoration inside controlled open={true} onOpenChange before open transitions to false (astra:F10 / neon:F5)", () => {
+    const focusSpy = vi.fn()
+    const fakeTrigger = {
+      isConnected: true,
+      focus: focusSpy,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as HTMLElement
+    const fakeDoc = { activeElement: null }
+    const queuedMicrotasks: Array<() => void> = []
+
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal(
+      "queueMicrotask",
+      vi.fn((cb: () => void) => {
+        queuedMicrotasks.push(cb)
+      }),
+    )
+
+    try {
+      let capturedHoverCardOnOpenChange:
+        | ((
+            open: boolean,
+            details: {
+              readonly reason: string
+              readonly isCanceled: boolean
+              cancel(): void
+              allowPropagation(): void
+              readonly isPropagationAllowed: boolean
+              readonly event: Event
+            },
+          ) => void)
+        | null = null
+      const triggerSetterBox: {
+        setTriggerElement: ((element: HTMLElement | null) => void) | null
+      } = { setTriggerElement: null }
+
+      function CaptureTriggerActions({
+        onCapture,
+      }: {
+        readonly onCapture: (
+          setTriggerElement: (element: HTMLElement | null) => void,
+        ) => void
+      }) {
+        onCapture(useResponsiveOverlay().actions.setTriggerElement)
+        return null
+      }
+
+      function CaptureHoverCardRoot({
+        onCapture,
+      }: {
+        readonly onCapture: (
+          handler: typeof capturedHoverCardOnOpenChange,
+        ) => void
+      }) {
+        const wrapper = SysthemeHoverCard({
+          open: true,
+          onOpenChange: () => {
+            // Controlled consumer intentionally ignores Escape without calling cancel()
+          },
+          children: (
+            <CaptureTriggerActions
+              onCapture={(setter) => {
+                triggerSetterBox.setTriggerElement = setter
+              }}
+            />
+          ),
+        }) as {
+          readonly type: (props: Record<string, unknown>) => {
+            readonly props?: {
+              readonly children?: {
+                readonly props?: {
+                  readonly children?: {
+                    readonly props?: {
+                      readonly onOpenChange?: typeof capturedHoverCardOnOpenChange
+                    }
+                  }
+                }
+              }
+            }
+          }
+          readonly props: Record<string, unknown>
+        }
+        const tree = wrapper.type(wrapper.props)
+        onCapture(
+          tree.props?.children?.props?.children?.props?.onOpenChange ?? null,
+        )
+        return tree as React.ReactNode
+      }
+
+      renderToString(
+        <CaptureHoverCardRoot
+          onCapture={(handler) => {
+            capturedHoverCardOnOpenChange = handler
+          }}
+        />,
+      )
+
+      expect(capturedHoverCardOnOpenChange).toBeTypeOf("function")
+      triggerSetterBox.setTriggerElement?.(fakeTrigger)
+
+      for (const reason of ["escape-key", "imperative-action"] as const) {
+        let canceled = false
+        capturedHoverCardOnOpenChange!(false, {
+          reason,
+          event: new Event("close"),
+          cancel() {
+            canceled = true
+          },
+          allowPropagation() {},
+          get isCanceled() {
+            return canceled
+          },
+          isPropagationAllowed: false,
+        })
+      }
+
+      while (queuedMicrotasks.length > 0) {
+        queuedMicrotasks.shift()!()
+      }
+
+      // Controlled open stayed true -> focus must NEVER be stolen back to trigger
+      expect(focusSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("applies Tailwind v4-safe motion-reduce animation suppression on hover-card and popover Surfaces (neon:F6)", () => {
+    const requiredTokens = [
+      "motion-reduce:animate-none",
+      "motion-reduce:data-open:animate-none",
+      "motion-reduce:data-closed:animate-none",
+      "motion-reduce:transition-none",
+      "motion-reduce:duration-0",
+    ] as const
+
+    function CaptureContentClass({
+      onCapture,
+    }: {
+      readonly onCapture: (className: string | undefined) => void
+    }) {
+      const element = SysthemeHoverCardContent({
+        children: <span>Hover card body</span>,
+      }) as ReactElement<{ readonly className?: string }>
+      onCapture(element.props.className)
+      return null
+    }
+
+    let hoverCardClassName: string | undefined
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
+        <SysthemeHoverCard responsive="md">
+          <CaptureContentClass
+            onCapture={(cls) => {
+              hoverCardClassName = cls
+            }}
+          />
+        </SysthemeHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    expect(hoverCardClassName).toBeDefined()
+    for (const token of requiredTokens) {
+      expect(hoverCardClassName).toContain(token)
+    }
+
+    let popoverClassName: string | undefined
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
+        <SysthemeHoverCard responsive="md" coarseSurface="popover">
+          <CaptureContentClass
+            onCapture={(cls) => {
+              popoverClassName = cls
+            }}
+          />
+        </SysthemeHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    expect(popoverClassName).toBeDefined()
+    expect(popoverClassName).toContain("w-64")
+    for (const token of requiredTokens) {
+      expect(popoverClassName).toContain(token)
+    }
+  })
+
+  it("restores focus to opener trigger A (not last-mounted trigger B) on inline multi-trigger Escape and imperative close (#1)", async () => {
+    class FakeHoverElement {
+      readonly nodeType: number
+      readonly tagName: string
+      readonly ownerDocument: unknown
+      readonly childNodes: FakeHoverElement[] = []
+      readonly attributes = new Map<string, string>()
+      readonly style: Record<string, string> = {}
+      parentNode: FakeHoverElement | null = null
+      nodeValue: string | null = null
+      focusCalls = 0
+      constructor(tag: string, doc: unknown, nodeType = 1) {
+        this.tagName = tag.toUpperCase()
+        this.ownerDocument = doc
+        this.nodeType = nodeType
+      }
+      get firstChild() {
+        return this.childNodes[0] ?? null
+      }
+      get isConnected() {
+        return true
+      }
+      appendChild(child: FakeHoverElement) {
+        child.parentNode = this
+        this.childNodes.push(child)
+        return child
+      }
+      insertBefore(child: FakeHoverElement, refNode: FakeHoverElement | null) {
+        child.parentNode = this
+        const idx = refNode ? this.childNodes.indexOf(refNode) : -1
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 0, child)
+        } else {
+          this.childNodes.push(child)
+        }
+        return child
+      }
+      removeChild(child: FakeHoverElement) {
+        const idx = this.childNodes.indexOf(child)
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 1)
+        }
+        child.parentNode = null
+        return child
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes.set(name, String(value))
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name)
+      }
+      getAttribute(name: string) {
+        return this.attributes.get(name) ?? null
+      }
+      hasAttribute(name: string) {
+        return this.attributes.has(name)
+      }
+      contains(other: unknown): boolean {
+        return (
+          other === this ||
+          this.childNodes.some((child) => child.contains(other))
+        )
+      }
+      focus() {
+        this.focusCalls += 1
+        ;(this.ownerDocument as { activeElement: unknown }).activeElement = this
+      }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+
+    const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    const queuedMicrotasks: Array<() => void> = []
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null as unknown,
+      defaultView: null as unknown,
+      createElement: (tag: string) => new FakeHoverElement(tag, fakeDoc, 1),
+      createElementNS: (_ns: string, tag: string) =>
+        new FakeHoverElement(tag, fakeDoc, 1),
+      createTextNode: (text: string) => {
+        const node = new FakeHoverElement("#text", fakeDoc, 3)
+        node.nodeValue = text
+        return node
+      },
+      createComment: (text: string) => {
+        const node = new FakeHoverElement("#comment", fakeDoc, 8)
+        node.nodeValue = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeHoverElement,
+      Element: FakeHoverElement,
+      HTMLElement: FakeHoverElement,
+      HTMLButtonElement: FakeHoverElement,
+      HTMLIFrameElement: class {},
+      matchMedia: () => ({
+        matches: false,
+        media: "",
+        addEventListener() {},
+        removeEventListener() {},
+        removeListener() {},
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    fakeDoc.defaultView = fakeWin
+
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("Node", FakeHoverElement)
+    vi.stubGlobal("Element", FakeHoverElement)
+    vi.stubGlobal("HTMLElement", FakeHoverElement)
+    vi.stubGlobal(
+      "queueMicrotask",
+      vi.fn((cb: () => void) => {
+        queuedMicrotasks.push(cb)
+      }),
+    )
+
+    let capturedOnOpenChange:
+      | ((
+          nextOpen: boolean,
+          details: {
+            readonly reason: string
+            readonly isCanceled: boolean
+            cancel(): void
+            allowPropagation(): void
+            readonly isPropagationAllowed: boolean
+            readonly event: Event
+            readonly trigger?: Element
+          },
+        ) => void)
+      | null = null
+
+    vi.resetModules()
+    vi.doMock("@/components/ui/hover-card", async (importOriginal) => {
+      const actual =
+        await importOriginal<typeof import("@/components/ui/hover-card")>()
+      return {
+        ...actual,
+        HoverCard(props: ComponentProps<typeof actual.HoverCard>) {
+          capturedOnOpenChange = (props.onOpenChange ??
+            null) as typeof capturedOnOpenChange
+          return actual.HoverCard(props)
+        },
+      }
+    })
+
+    const rootEl = new FakeHoverElement("div", fakeDoc, 1)
+    const root = createRoot(rootEl as unknown as HTMLElement)
+    try {
+      const [
+        { ResponsiveProvider: ScopedResponsiveProvider },
+        {
+          SysthemeHoverCard: ScopedHoverCard,
+          SysthemeHoverCardTrigger: ScopedHoverCardTrigger,
+        },
+      ] = await Promise.all([
+        import("@/components/ui/responsive-provider"),
+        import("@/components/ui/systheme-hover-card"),
+      ])
+
+      let triggerA: FakeHoverElement | null = null
+      let triggerB: FakeHoverElement | null = null
+      const actionsRef: {
+        current: { close(): void; unmount(): void } | null
+      } = { current: null }
+
+      await act(async () => {
+        root.render(
+          <ScopedResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
+            <ScopedHoverCard responsive="base" actionsRef={actionsRef}>
+              <ScopedHoverCardTrigger
+                id="trigger-a"
+                payload="A"
+                ref={(node) => {
+                  triggerA = node as unknown as FakeHoverElement | null
+                }}
+              >
+                Trigger A
+              </ScopedHoverCardTrigger>
+              <ScopedHoverCardTrigger
+                id="trigger-b"
+                payload="B"
+                ref={(node) => {
+                  triggerB = node as unknown as FakeHoverElement | null
+                }}
+              >
+                Trigger B
+              </ScopedHoverCardTrigger>
+            </ScopedHoverCard>
+          </ScopedResponsiveProvider>,
+        )
+      })
+
+      expect(triggerA).not.toBeNull()
+      expect(triggerB).not.toBeNull()
+      expect(capturedOnOpenChange).toBeTypeOf("function")
+
+      const makeDetails = (reason: string, trigger?: Element) => {
+        let canceled = false
+        return {
+          reason,
+          event: new Event(reason),
+          trigger,
+          cancel() {
+            canceled = true
+          },
+          allowPropagation() {},
+          get isCanceled() {
+            return canceled
+          },
+          isPropagationAllowed: false,
+        }
+      }
+
+      // Case 1: Open from trigger A and dismiss via Escape
+      await act(async () => {
+        capturedOnOpenChange!(
+          true,
+          makeDetails("trigger-hover", triggerA as unknown as Element),
+        )
+      })
+      fakeDoc.activeElement = null
+      await act(async () => {
+        capturedOnOpenChange!(false, makeDetails("escape-key"))
+      })
+      while (queuedMicrotasks.length > 0) {
+        queuedMicrotasks.shift()!()
+      }
+      expect(triggerA!.focusCalls).toBe(1)
+      expect(triggerB!.focusCalls).toBe(0)
+
+      // Case 2: Open from trigger A and dismiss via imperative close()
+      await act(async () => {
+        capturedOnOpenChange!(
+          true,
+          makeDetails("trigger-hover", triggerA as unknown as Element),
+        )
+      })
+      fakeDoc.activeElement = null
+      await act(async () => {
+        actionsRef.current!.close()
+      })
+      while (queuedMicrotasks.length > 0) {
+        queuedMicrotasks.shift()!()
+      }
+      expect(triggerA!.focusCalls).toBe(2)
+      expect(triggerB!.focusCalls).toBe(0)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.doUnmock("@/components/ui/hover-card")
+      vi.resetModules()
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    }
   })
 })

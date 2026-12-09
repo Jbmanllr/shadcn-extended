@@ -1,6 +1,4 @@
 import { useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { startOfMonth } from "date-fns/startOfMonth"
 import { subDays } from "date-fns/subDays"
 import type { DateRange } from "react-day-picker"
@@ -34,7 +32,11 @@ import {
 } from "@/components/ui/systheme-date-range-picker"
 import { SysthemeDateRangePickerDemo } from "../../../../registry/shadcn/examples/pickers/systheme-date-range-picker-demo"
 import { runAxe } from "../../../setup/axe"
-import { nextFrames, resetEmulation } from "../../../setup/browser-helpers"
+import {
+  nextFrames,
+  resetEmulation,
+  withHydratedRoot,
+} from "../../../setup/browser-helpers"
 
 function getMonthCaptions(): string[] {
   return Array.from(document.querySelectorAll(".rdp-caption_label")).map(
@@ -782,18 +784,19 @@ describe("SysthemeDateRangePicker", () => {
       </SysthemeDateRangePicker>
     )
 
-    const container = document.createElement("div")
-    container.innerHTML = renderToString(ssrElement)
-    document.body.appendChild(container)
-
-    const root = hydrateRoot(container, ssrElement)
-    await nextFrames(4)
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-    root.unmount()
-    container.remove()
-    errorSpy.mockRestore()
-    warnSpy.mockRestore()
+    try {
+      await withHydratedRoot(
+        ssrElement,
+        () => {
+          expect(errorSpy).not.toHaveBeenCalled()
+          expect(warnSpy).not.toHaveBeenCalled()
+        },
+        { settleFrames: 4 },
+      )
+    } finally {
+      errorSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
 
     // 2. Runnable SysthemeDateRangePickerDemo at desktop 1440x900
     await page.viewport(1440, 900)

@@ -8,6 +8,7 @@
     "input-group",
     "kbd",
     "separator",
+    "Jbmanllr/systheme/dom-utils",
     "Jbmanllr/systheme/picker-value-utils",
     "Jbmanllr/systheme/react-utils",
     "Jbmanllr/systheme/runtime-primitives"

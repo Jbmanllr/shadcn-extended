@@ -40,6 +40,8 @@ Runnable demo:
 ## Usage
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { startOfMonth } from "date-fns/startOfMonth"
 import { subDays } from "date-fns/subDays"
@@ -211,7 +213,7 @@ export function BookingRangeFormExample() {
 ### Surface, Edge Direction, Half-Range Guard & Selection Commit
 
 - **Adaptive `numberOfMonths` (`2 ↔ 1`) & uniform `44 px` adapted cells**: defaults to `{ popover: 2, drawer: 1, sheet: 1 }` via `resolveNumberOfMonths`. On **Drawer** and **Sheet**, `CalendarAdapter` standardizes uniform `44 px` mobile calendar cells (`aspect-auto h-(--cell-size) min-h-11`, keeping `>= 44 px` height even when `showWeekNumber` clamps `--cell-size` to `40 px` across 8 columns at `360 px` and branching left selection border-radius on `showWeekNumber ? :nth-child(2) : :first-child`) while preserving `aspect-square` cells on **Native Surface** `Popover`. `fixedWeeks` enables automatically on adapted surfaces and `bg-transparent` inherits the surface background.
-- **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }`. **Clear** disables when `required` or empty (`canClear`); **Reset** restores `resetValue ?? defaultValue ?? undefined` in both `"immediate"` and `"staged"` modes without closing (announcing the restored `resetValue` once via `getSelectionAnnouncement`); **Cancel** discards the **Staged Draft** back to `committedValue` and closes (and `actions.discard()` discards without closing).
+- **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }`. **Clear** disables when `required` or empty (`canClear`); **Reset** restores `resetValue` when not `undefined` (else `defaultValue` when not `undefined`, else `undefined`) in both `"immediate"` and `"staged"` modes without closing (announcing the restored `resetValue` once via `getSelectionAnnouncement`); **Cancel** discards the **Staged Draft** back to `committedValue` and closes (and `actions.discard()` discards without closing).
 - **Transient half-range protection**:
   - Defaults `resetOnSelect={true}` and validates drafts (`canCommit`) to complete `{ from, to }` ranges (`undefined` is valid when not `required`).
   - On `"popover"` in `"immediate"` mode, clicking the first date buffers a transient half-range (`staged: false`) so the calendar previews the start date without firing `onValueChange`, closing the popover, or flashing `SysthemeDateRangePickerFooter`. Clicking the second date commits once and closes; pressing `Escape` discards the half-range cleanly.
@@ -284,13 +286,13 @@ export function BookingRangeFormExample() {
   name="SysthemeDateRangePickerApplyProps"
 />
 
-| Control                         | Visibility                                    | Behavior & `disabled` Guard                                                                         | Notes                                                                                   |
-| ------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `SysthemeDateRangePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.             | Defaults to `SysthemeDateRangePickerClear` + `SysthemeDateRangePickerApply` when empty. |
-| `SysthemeDateRangePickerApply`  | Staged mode only                              | Commits complete `{ from, to }` **Staged Draft** and closes; disabled when `!canCommit` or partial. | Returns `null` in `"immediate"` mode.                                                   |
-| `SysthemeDateRangePickerClear`  | Immediate & staged                            | Empties selection without closing; disabled when `required` or empty (`!canClear`).                 | Remains enabled during **Partial Selection** when not `required`.                       |
-| `SysthemeDateRangePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? undefined` without closing; disabled when `!canReset`.      | Announces restored `resetValue` once via `getSelectionAnnouncement`.                    |
-| `SysthemeDateRangePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                      | Use `actions.discard()` programmatically to discard without closing.                    |
+| Control                         | Visibility                                    | Behavior & `disabled` Guard                                                                                                                        | Notes                                                                                   |
+| ------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `SysthemeDateRangePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.                                                            | Defaults to `SysthemeDateRangePickerClear` + `SysthemeDateRangePickerApply` when empty. |
+| `SysthemeDateRangePickerApply`  | Staged mode only                              | Commits complete `{ from, to }` **Staged Draft** and closes; disabled when `!canCommit` or partial.                                                | Returns `null` in `"immediate"` mode.                                                   |
+| `SysthemeDateRangePickerClear`  | Immediate & staged                            | Empties selection without closing; disabled when `required` or empty (`!canClear`).                                                                | Remains enabled during **Partial Selection** when not `required`.                       |
+| `SysthemeDateRangePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `undefined` without closing; disabled when `!canReset`. | Announces restored `resetValue` once via `getSelectionAnnouncement`.                    |
+| `SysthemeDateRangePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                     | Use `actions.discard()` programmatically to discard without closing.                    |
 
 ### Structural Slots & Hook
 
@@ -315,16 +317,16 @@ export function BookingRangeFormExample() {
 
 ## Keyboard Interactions
 
-| Key                             | Context                                 | Behavior                                                                                                      |
-| ------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `Enter` / `Space` / `ArrowDown` | Closed `SysthemeDateRangePickerTrigger` | Opens **Popover**, **Drawer**, or **Sheet** and focuses the range start or today calendar day.                |
-| `ArrowLeft` / `ArrowRight`      | Calendar grid                           | Moves day focus backward or forward by 1 day across week and month boundaries.                                |
-| `ArrowUp` / `ArrowDown`         | Calendar grid                           | Moves day focus by 1 week (`±7` days).                                                                        |
-| `Home` / `End`                  | Calendar grid                           | Jumps to the start or end of the current week row.                                                            |
-| `PageUp` / `PageDown`           | Calendar grid                           | Navigates to the previous or next month (`Shift+PageUp`/`Shift+PageDown` shifts by year).                     |
-| `Enter` / `Space`               | Focused day button                      | 1st press sets `from` (**Partial Selection**); 2nd press completes `{ from, to }` (commits in `"immediate"`). |
-| `Tab`                           | Open overlay                            | Moves focus between presets, calendar navigation/grid, and Zone 3 footer controls (`Clear`/`Reset`/`Apply`).  |
-| `Escape`                        | Open overlay                            | Discards transient half-range or **Staged Draft** per `dismissPolicy` and restores focus to the trigger.      |
+| Key                        | Context                                 | Behavior                                                                                                      |
+| -------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space`          | Closed `SysthemeDateRangePickerTrigger` | Opens **Popover**, **Drawer**, or **Sheet** and focuses the range start or today calendar day.                |
+| `ArrowLeft` / `ArrowRight` | Calendar grid                           | Moves day focus backward or forward by 1 day across week and month boundaries.                                |
+| `ArrowUp` / `ArrowDown`    | Calendar grid                           | Moves day focus by 1 week (`±7` days).                                                                        |
+| `Home` / `End`             | Calendar grid                           | Jumps to the start or end of the current week row.                                                            |
+| `PageUp` / `PageDown`      | Calendar grid                           | Navigates to the previous or next month (`Shift+PageUp`/`Shift+PageDown` shifts by year).                     |
+| `Enter` / `Space`          | Focused day button                      | 1st press sets `from` (**Partial Selection**); 2nd press completes `{ from, to }` (commits in `"immediate"`). |
+| `Tab`                      | Open overlay                            | Moves focus between presets, calendar navigation/grid, and Zone 3 footer controls (`Clear`/`Reset`/`Apply`).  |
+| `Escape`                   | Open overlay                            | Discards transient half-range or **Staged Draft** per `dismissPolicy` and restores focus to the trigger.      |
 
 ## Accessibility, Motion & RTL
 

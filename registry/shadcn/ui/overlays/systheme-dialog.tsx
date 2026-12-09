@@ -3,6 +3,7 @@
 import {
   createContext,
   use,
+  useCallback,
   useRef,
   type ComponentProps,
   type CSSProperties,
@@ -357,6 +358,11 @@ function SysthemeDialogContent({
     componentName: "SysthemeDialog",
   })
 
+  const getDismissTriggerElement = useCallback(
+    () => resolveOverlayDismissTriggerElement(meta),
+    [meta],
+  )
+
   useTrapFocusOutsideDismiss({
     open: open && resolved.surface === "dialog",
     modal,
@@ -364,7 +370,7 @@ function SysthemeDialogContent({
     disablePointerDismissal,
     onOpenChange: actions.onOpenChange,
     handle: meta.handle,
-    getTriggerElement: () => resolveOverlayDismissTriggerElement(meta),
+    getTriggerElement: getDismissTriggerElement,
   })
 
   if (resolved.surface === "dialog") {
@@ -383,7 +389,7 @@ function SysthemeDialogContent({
         }
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         className={cn(
-          "flex max-h-[calc(100dvh-2rem)] flex-col motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          "flex max-h-[calc(100dvh-2rem)] flex-col motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0",
           DIALOG_UNSTRUCTURED_SCROLL_CLASS,
           !hasCustomCloseControl && DIALOG_RTL_CLOSE_FLIP_CLASS,
           className,

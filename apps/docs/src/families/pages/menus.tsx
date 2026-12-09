@@ -12,7 +12,11 @@ import {
   UserIcon,
   UserPlusIcon,
 } from "lucide-react"
-import { useState } from "react"
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useRef,
+  useState,
+} from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -77,16 +81,50 @@ function StockContextMenuDemo() {
   const [showRulers, setShowRulers] = useState(false)
   const [zoom, setZoom] = useState("100%")
   const [lastAction, setLastAction] = useState("Ready")
+  const triggerRef = useRef<HTMLDivElement | null>(null)
+
+  const openContextMenuAtTrigger = (target: HTMLElement | null) => {
+    if (!target) {
+      return
+    }
+    const rect = target.getBoundingClientRect()
+    target.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+      }),
+    )
+  }
+
+  const handleTriggerKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.key === "ContextMenu" ||
+      (event.shiftKey && event.key === "F10")
+    ) {
+      event.preventDefault()
+      openContextMenuAtTrigger(event.currentTarget)
+    }
+  }
 
   return (
     <div className="flex w-full flex-col items-center gap-3">
       <ContextMenu>
-        <ContextMenuTrigger className="flex h-36 w-full max-w-sm flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-card px-4 text-center text-sm text-foreground">
+        <ContextMenuTrigger
+          ref={triggerRef}
+          tabIndex={0}
+          onKeyDown={handleTriggerKeyDown}
+          aria-label="Canvas context menu surface. Right-click or press Shift+F10 to open actions."
+          className="flex h-36 w-full max-w-sm flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-card px-4 text-center text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
           <MousePointerClickIcon
             aria-hidden="true"
             className="size-5 text-muted-foreground"
           />
-          <span className="font-medium">Right-click inside this frame</span>
+          <span className="font-medium">
+            Right-click or press Shift+F10 inside this frame
+          </span>
           <span className="text-xs text-muted-foreground">
             Includes submenus, checkboxes, and radio zoom levels
           </span>
@@ -182,6 +220,15 @@ function StockContextMenuDemo() {
           </ContextMenuGroup>
         </ContextMenuContent>
       </ContextMenu>
+
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => openContextMenuAtTrigger(triggerRef.current)}
+      >
+        Open canvas actions
+      </Button>
 
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         <Badge variant="outline">Zoom: {zoom}</Badge>

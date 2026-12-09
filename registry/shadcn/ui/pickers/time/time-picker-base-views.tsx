@@ -19,6 +19,7 @@ import {
   type UIEvent,
 } from "react"
 import { flushSync } from "react-dom"
+import { Field } from "@base-ui/react/field"
 import { cn } from "cn"
 import { ClockIcon } from "lucide-react"
 
@@ -28,6 +29,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { PickerFieldIsolation } from "@/components/ui/picker-form-field"
 import {
   PickerShellTrigger,
   usePickerContainerActivation,
@@ -37,6 +39,9 @@ import {
   usePickerShellChrome,
 } from "@/components/ui/picker-shell"
 import {
+  consumeActiveViewPointerDiscardTarget,
+  isEditableEventTarget,
+  preventPendingInputBlurOnViewMouseDown,
   shouldIgnorePickerKeyEvent,
   useTimePickerActions,
   useTimePickerCommitted,
@@ -310,6 +315,7 @@ interface TimeColumnOptionProps {
   readonly nonexistent: boolean
   readonly selected: boolean
   readonly store: ActiveOptionStore
+  readonly hasRegisteredPendingInputs: (() => boolean) | undefined
   readonly onPick: (optionKey: string) => void
   readonly onFocusOption: (id: string) => void
 }
@@ -323,6 +329,7 @@ const TimeColumnOption = memo(function TimeColumnOption({
   nonexistent,
   selected,
   store,
+  hasRegisteredPendingInputs,
   onPick,
   onFocusOption,
 }: TimeColumnOptionProps) {
@@ -340,13 +347,28 @@ const TimeColumnOption = memo(function TimeColumnOption({
       data-highlighted={isActive ? "" : undefined}
       data-disabled={disabled ? "" : undefined}
       data-dst-nonexistent={nonexistent ? "" : undefined}
+      data-selection-commit-discard-input={disabled ? undefined : "pointer"}
       tabIndex={isActive && !disabled ? 0 : -1}
+      onMouseDown={(event) => {
+        preventPendingInputBlurOnViewMouseDown(
+          event,
+          disabled,
+          hasRegisteredPendingInputs,
+        )
+      }}
       onClick={
         disabled
           ? undefined
-          : () => {
+          : (event) => {
               onFocusOption(id)
               onPick(optionKey)
+              if (
+                event.currentTarget.isConnected &&
+                typeof document !== "undefined" &&
+                isEditableEventTarget(document.activeElement)
+              ) {
+                event.currentTarget.focus({ preventScroll: true })
+              }
             }
       }
       onFocus={() => {
@@ -724,9 +746,9 @@ export function TimePickerColumnBase({
     (
       item: ColumnOptionItem,
       pickOptions?: { readonly suppressAnnouncement?: boolean | undefined },
-    ) => {
+    ): boolean => {
       if (config.disabled || config.readOnly || item.disabled) {
-        return
+        return false
       }
       const currentGoal = actions.getColumnGoal()
       const resolved = resolveColumnPick(
@@ -736,15 +758,21 @@ export function TimePickerColumnBase({
         currentGoal,
       )
       if (resolved === null) {
-        return
+        return false
       }
-      actions.setColumnGoal(updateColumnGoal(currentGoal, item.pick, resolved))
       const formatted = formatTimeValue(resolved, config.grid.granularity)
-      actions.select(formatted, {
-        close: false,
-        preserveColumnGoal: true,
-        suppressAnnouncement: pickOptions?.suppressAnnouncement,
-      })
+      const applied =
+        actions.select(formatted, {
+          close: false,
+          preserveColumnGoal: true,
+          suppressAnnouncement: pickOptions?.suppressAnnouncement,
+        }) !== false
+      if (applied) {
+        actions.setColumnGoal(
+          updateColumnGoal(currentGoal, item.pick, resolved),
+        )
+      }
+      return applied
     },
     [actions, config.disabled, config.grid, config.readOnly],
   )
@@ -813,14 +841,20 @@ export function TimePickerColumnBase({
         }
       },
       onActivate: (item, _index, key) => {
+        let applied = true
         const optionKey = item.getAttribute("data-option-key")
         if (optionKey !== null) {
           const option = optionsByKey.get(optionKey)
           if (option !== undefined) {
-            commitPick(option, { suppressAnnouncement: false })
+            applied = commitPick(option, { suppressAnnouncement: false })
           }
         }
-        if (key === "Enter" && !config.disabled && !config.readOnly) {
+        if (
+          applied &&
+          key === "Enter" &&
+          !config.disabled &&
+          !config.readOnly
+        ) {
           if (actions.onConfirm?.() === true) {
             return
           }
@@ -898,6 +932,7 @@ export function TimePickerColumnBase({
             nonexistent={item.nonexistent}
             selected={selectedKey === item.key}
             store={store}
+            hasRegisteredPendingInputs={actions.hasRegisteredPendingInputs}
             onPick={handleOptionClick}
             onFocusOption={handleOptionFocus}
           />
@@ -1076,6 +1111,46 @@ function resolveSteppedWallTime(
 // Input View (`TimePickerInputBase`)
 // ---------------------------------------------------------------------------
 
+/**
+ * Engages `<PickerFieldIsolation>` only when an enclosing Base UI `<Field.Root>`
+ * is active. Outside `<Field.Root>`, two disabled probe controls receive
+ * distinct `useId()` values and render `children` directly with zero mount-time
+ * `setState` commits and exact SSR/mount `id` association. Inside any
+ * `<Field.Root>`, both probes share the enclosing `LabelableProvider`'s
+ * `controlId`, isolating the inner `<InputGroupInput>` from outer `name`,
+ * `disabled`, dirty/filled, and validation registration.
+ */
+function ConditionalPickerFieldIsolation({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  return (
+    <Field.Control
+      disabled
+      render={(firstProps, firstState) => (
+        <Field.Control
+          disabled
+          render={(secondProps) => {
+            const firstInputProps = firstProps as ComponentProps<"input">
+            const hasOuterField =
+              (firstInputProps.id !== undefined &&
+                firstInputProps.id === secondProps.id) ||
+              firstInputProps.name !== undefined ||
+              firstInputProps["aria-labelledby"] !== undefined ||
+              firstState.valid !== null
+            return hasOuterField ? (
+              <PickerFieldIsolation>{children}</PickerFieldIsolation>
+            ) : (
+              <>{children}</>
+            )
+          }}
+        />
+      )}
+    />
+  )
+}
+
 /** Props for the `Input` **Time View** supporting tolerant localized parsing and arrow stepping. */
 export interface TimePickerInputBaseProps extends Omit<
   ComponentProps<"input">,
@@ -1214,10 +1289,13 @@ export function TimePickerInputBase({
     setEditText(null)
     setLocalInvalid(false)
     const { config: latestConfig } = latestRef.current
-    inputElRef.current?.setCustomValidity(
-      latestConfig.canOwnInputValidity !== false
-        ? (latestConfig.inputValidityMessage ?? "")
-        : "",
+    const inputEl = inputElRef.current
+    const ownsValidity =
+      latestConfig.inputValidityOwner !== undefined
+        ? inputEl !== null && latestConfig.inputValidityOwner === inputEl
+        : latestConfig.canOwnInputValidity !== false
+    inputEl?.setCustomValidity(
+      ownsValidity ? (latestConfig.inputValidityMessage ?? "") : "",
     )
   }, [])
 
@@ -1226,8 +1304,12 @@ export function TimePickerInputBase({
     if (latest.isExternal && !latest.open) {
       return latest.actions.commitExternalValue(nextCanonical) !== false
     }
-    latest.actions.select(nextCanonical, { close: false })
-    return true
+    return (
+      latest.actions.select(nextCanonical, {
+        close: false,
+        preservePendingInputs: true,
+      }) !== false
+    )
   }, [])
 
   const markInvalid = useCallback((rawText: string, message: string) => {
@@ -1284,15 +1366,19 @@ export function TimePickerInputBase({
           latest.config.grid.granularity,
         )
         let candidate: TimeParts | null = truncated
+        const bareIntlHourCycle =
+          latest.config.intlHourCycle === "h11" ? "h11" : "h12"
+        const minBareHour = bareIntlHourCycle === "h11" ? 0 : 1
         if (
           parsedRaw.explicitPeriod === null &&
           latest.config.hourCycle === 12 &&
-          truncated.hour >= 1 &&
+          truncated.hour >= minBareHour &&
           truncated.hour <= 12
         ) {
           candidate = disambiguateBare12HourParts(truncated, {
             grid: latest.config.grid,
             referenceTime: latest.activeParts,
+            intlHourCycle: bareIntlHourCycle,
           })
         }
         if (candidate !== null) {
@@ -1369,6 +1455,10 @@ export function TimePickerInputBase({
     container !== "overlay" ? (formProp ?? config.form) : formProp
 
   useIsomorphicLayoutEffect(() => {
+    actions.syncInputValidity?.()
+  }, [actions, isDisabled, isReadOnly, resolvedForm])
+
+  useIsomorphicLayoutEffect(() => {
     const inputEl = inputElRef.current
     if (
       inputEl === null ||
@@ -1377,14 +1467,17 @@ export function TimePickerInputBase({
     ) {
       return
     }
+    const ownsValidity =
+      config.inputValidityOwner !== undefined
+        ? config.inputValidityOwner === inputEl
+        : config.canOwnInputValidity !== false
     inputEl.setCustomValidity(
-      config.canOwnInputValidity !== false
-        ? (config.inputValidityMessage ?? "")
-        : "",
+      ownsValidity ? (config.inputValidityMessage ?? "") : "",
     )
   }, [
     config.canOwnInputValidity,
     config.inputValidityMessage,
+    config.inputValidityOwner,
     isDisabled,
     isReadOnly,
     resolvedForm,
@@ -1401,30 +1494,53 @@ export function TimePickerInputBase({
     if (inputEl === null || !isExternal) {
       return
     }
-    if (ariaLabelProp !== undefined) {
-      if (inputEl.getAttribute("aria-label") !== ariaLabelProp) {
-        inputEl.setAttribute("aria-label", ariaLabelProp)
+    const syncAriaLabel = () => {
+      const currentInput = inputElRef.current
+      if (currentInput === null) {
+        return
       }
-      return
-    }
-    if (ariaLabelledByProp !== undefined) {
-      return
-    }
-    const labels = inputEl.labels
-    const hasAssociated =
-      labels != null &&
-      Array.from(labels).some(
-        (label) => (label.textContent ?? "").trim().length > 0,
-      )
-    if (hasAssociated) {
-      if (inputEl.hasAttribute("aria-label")) {
-        inputEl.removeAttribute("aria-label")
+      if (ariaLabelProp !== undefined) {
+        if (currentInput.getAttribute("aria-label") !== ariaLabelProp) {
+          currentInput.setAttribute("aria-label", ariaLabelProp)
+        }
+        return
       }
-    } else if (
-      fallbackAriaLabel !== undefined &&
-      inputEl.getAttribute("aria-label") !== fallbackAriaLabel
+      if (ariaLabelledByProp !== undefined) {
+        return
+      }
+      const labels = currentInput.labels
+      const hasAssociated =
+        labels != null &&
+        Array.from(labels).some(
+          (label) => (label.textContent ?? "").trim().length > 0,
+        )
+      if (hasAssociated) {
+        if (currentInput.hasAttribute("aria-label")) {
+          currentInput.removeAttribute("aria-label")
+        }
+      } else if (
+        fallbackAriaLabel !== undefined &&
+        currentInput.getAttribute("aria-label") !== fallbackAriaLabel
+      ) {
+        currentInput.setAttribute("aria-label", fallbackAriaLabel)
+      }
+    }
+
+    syncAriaLabel()
+    if (
+      ariaLabelProp === undefined &&
+      ariaLabelledByProp === undefined &&
+      inputEl.id !== resolvedId
     ) {
-      inputEl.setAttribute("aria-label", fallbackAriaLabel)
+      let active = true
+      queueMicrotask(() => {
+        if (active) {
+          syncAriaLabel()
+        }
+      })
+      return () => {
+        active = false
+      }
     }
   }, [
     ariaLabelProp,
@@ -1483,8 +1599,19 @@ export function TimePickerInputBase({
       return
     }
     const related = event.relatedTarget as Element | null
-    if (related?.closest("[data-selection-commit-discard-input]") != null) {
-      return
+    const discardTarget = related?.closest(
+      "[data-selection-commit-discard-input]",
+    )
+    if (discardTarget != null) {
+      const discardMode = discardTarget.getAttribute(
+        "data-selection-commit-discard-input",
+      )
+      if (
+        discardMode !== "pointer" ||
+        consumeActiveViewPointerDiscardTarget(discardTarget)
+      ) {
+        return
+      }
     }
     flushPendingInput()
     if (isExternal) {
@@ -1508,8 +1635,7 @@ export function TimePickerInputBase({
       }
       event.preventDefault()
       if (!isDisabled && !isReadOnly) {
-        flushPendingInput()
-        actions.setOpen(true)
+        actions.setOpen(true, { triggerId: config.inputTriggerId })
       }
       return
     }
@@ -1592,6 +1718,7 @@ export function TimePickerInputBase({
         if (
           actions.onExternalEnter?.({
             valid: flushResult.valid,
+            applied: flushResult.applied,
             nextCanonical: flushResult.nextCanonical,
             event,
           }) === true
@@ -1605,7 +1732,7 @@ export function TimePickerInputBase({
       }
       event.preventDefault()
       const result = evaluateAndFlush()
-      if (result.valid) {
+      if (result.valid && result.applied) {
         if (actions.onConfirm?.() === true) {
           return
         }
@@ -1653,34 +1780,36 @@ export function TimePickerInputBase({
         containerClassName,
       )}
     >
-      <InputGroupInput
-        ref={mergedInputRef}
-        id={resolvedId}
-        form={resolvedForm}
-        type="text"
-        inputMode={
-          inputModeProp ?? (config.hourCycle === 24 ? "numeric" : "text")
-        }
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={placeholderProp ?? defaultPlaceholder}
-        value={displayedText}
-        disabled={isDisabled}
-        readOnly={isReadOnly}
-        data-bound={config.bound}
-        data-incomplete={config.incomplete ? "" : undefined}
-        data-required={isRequired ? "" : undefined}
-        aria-label={resolvedAriaLabel}
-        aria-labelledby={ariaLabelledByProp}
-        aria-invalid={isInvalid ? "true" : undefined}
-        aria-required={ariaRequiredProp ?? (isRequired ? true : undefined)}
-        aria-keyshortcuts={canOpenOverlay ? "Alt+ArrowDown" : undefined}
-        onChange={handleChange}
-        onBlur={handleBlur}
-        onKeyDown={handleKeyDown}
-        className={cn("tabular-nums any-pointer-coarse:text-base", className)}
-        {...props}
-      />
+      <ConditionalPickerFieldIsolation>
+        <InputGroupInput
+          ref={mergedInputRef}
+          id={resolvedId}
+          form={resolvedForm}
+          type="text"
+          inputMode={
+            inputModeProp ?? (config.hourCycle === 24 ? "numeric" : "text")
+          }
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={placeholderProp ?? defaultPlaceholder}
+          value={displayedText}
+          disabled={isDisabled}
+          readOnly={isReadOnly}
+          data-bound={config.bound}
+          data-incomplete={config.incomplete ? "" : undefined}
+          data-required={isRequired ? "" : undefined}
+          aria-label={resolvedAriaLabel}
+          aria-labelledby={ariaLabelledByProp}
+          aria-invalid={isInvalid ? "true" : undefined}
+          aria-required={ariaRequiredProp ?? (isRequired ? true : undefined)}
+          aria-keyshortcuts={canOpenOverlay ? "Alt+ArrowDown" : undefined}
+          onChange={handleChange}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          className={cn("tabular-nums any-pointer-coarse:text-base", className)}
+          {...props}
+        />
+      </ConditionalPickerFieldIsolation>
       {showExternalTrigger ? (
         <InputGroupAddon align="inline-end" className="any-pointer-coarse:py-0">
           {trigger !== undefined ? (

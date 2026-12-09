@@ -119,6 +119,7 @@ import {
   useFacetedFilterState,
   type FacetedFilterCoreActions,
   type FacetedFilterRenderAdapter,
+  type FacetedFilterRenderDescriptionProps,
   type FacetedFilterRenderFooterWrapperProps,
   type FacetedFilterRenderScrollWrapperProps,
   type FacetedFilterRenderTitleProps,
@@ -194,6 +195,7 @@ import {
   useResponsiveFiltersSelector,
   type ExtractedFilterSliceConstraint,
   type HubFacetShellComponent,
+  type HubFacetShellProps,
   type HubInitialFocus,
   type ResponsiveFiltersState,
   type ResponsiveFiltersSurface,
@@ -339,6 +341,7 @@ function renderResponsiveTriggerPrimitive({
   render,
   nativeButton,
   className,
+  style,
   triggerProps,
   children,
 }: FacetedFilterRenderTriggerProps): ReactNode {
@@ -350,6 +353,7 @@ function renderResponsiveTriggerPrimitive({
       nativeButton={nativeButton}
       render={render}
       className={className}
+      style={style}
       {...triggerProps}
     >
       {children}
@@ -395,11 +399,13 @@ function renderResponsiveTitlePrimitive({
   )
 }
 
-function renderResponsiveDescriptionPrimitive(
-  props: FacetedFilterDescriptionProps,
-): ReactNode {
+function renderResponsiveDescriptionPrimitive({
+  descriptionRef,
+  ...props
+}: FacetedFilterRenderDescriptionProps): ReactNode {
   return (
     <SysthemePopoverDescription
+      ref={descriptionRef}
       data-faceted-filter-part="description"
       {...props}
     />
@@ -563,6 +569,7 @@ interface SysthemeFacetedFilterCoreBridgeProps<
   readonly edge: EdgeDirection | undefined
   readonly isOpen: boolean
   readonly internalPopoverActionsRef: RefObject<SysthemePopoverActions | null>
+  readonly onClearCommitted?: (() => void) | undefined
   readonly requestOpenHub?: (() => void) | undefined
   readonly requestClose: () => void
   readonly handlePopoverOpenChange: (
@@ -586,6 +593,7 @@ function SysthemeFacetedFilterCoreBridge<
   edge,
   isOpen,
   internalPopoverActionsRef,
+  onClearCommitted,
   requestOpenHub,
   requestClose,
   handlePopoverOpenChange,
@@ -699,6 +707,16 @@ function SysthemeFacetedFilterCoreBridge<
   )
 
   const handleBridgePopoverOpenChangeRef = useRef(handleBridgePopoverOpenChange)
+  const prevHubEffectiveOpenRef = useRef<boolean>(isHubAdapted && effectiveOpen)
+
+  useEffect(() => {
+    const wasHubOpen = prevHubEffectiveOpenRef.current
+    const isHubNowOpen = isHubAdapted && effectiveOpen
+    prevHubEffectiveOpenRef.current = isHubNowOpen
+    if (wasHubOpen && !isHubNowOpen) {
+      coreActionsRef.current?.resetInputOnClose()
+    }
+  }, [effectiveOpen, isHubAdapted])
 
   useIsomorphicLayoutEffect(() => {
     effectiveOpenRef.current = effectiveOpen
@@ -869,6 +887,7 @@ function SysthemeFacetedFilterCoreBridge<
           canResetOverride={commitContext.state.canReset}
           onSelectValues={handleSelectValues}
           onClearOverride={commitClear}
+          onClearCommittedOverride={onClearCommitted}
           onResetOverride={commitReset}
           onRequestClose={requestClose}
           adapter={adapter}
@@ -1155,6 +1174,62 @@ function HubResponsiveFacetedFilter<
     [commitOpenState, onOpenChange],
   )
 
+  const clearHubCommittedFilter = hubActions?.clearCommittedFilter
+  const clearHubFilter = hubActions?.clearFilter
+  const latestHubClearRef = useRef({
+    disabled: Boolean(disabled),
+    minSelection: bounds.min,
+    mode: hubSliceCommit.state.mode,
+    isOpen: isHubAdapted ? hubSnapshot.isFacetActive : isOpen,
+    committedValue: hubSliceCommit.state.committedValue,
+    name,
+    emptyValue,
+    clearCommittedFilter: clearHubCommittedFilter,
+    clearFilter: clearHubFilter,
+  })
+  useIsomorphicLayoutEffect(() => {
+    latestHubClearRef.current = {
+      disabled: Boolean(disabled),
+      minSelection: bounds.min,
+      mode: hubSliceCommit.state.mode,
+      isOpen: isHubAdapted ? hubSnapshot.isFacetActive : isOpen,
+      committedValue: hubSliceCommit.state.committedValue,
+      name,
+      emptyValue,
+      clearCommittedFilter: clearHubCommittedFilter,
+      clearFilter: clearHubFilter,
+    }
+  }, [
+    bounds.min,
+    clearHubCommittedFilter,
+    clearHubFilter,
+    disabled,
+    emptyValue,
+    hubSliceCommit.state.committedValue,
+    hubSliceCommit.state.mode,
+    hubSnapshot.isFacetActive,
+    isHubAdapted,
+    isOpen,
+    name,
+  ])
+
+  const handleHubClearCommitted = useCallback(() => {
+    const live = latestHubClearRef.current
+    if (
+      live.disabled ||
+      live.minSelection > 0 ||
+      isUnknownFacetValueEmpty(live.committedValue) ||
+      (live.mode === "staged" && live.isOpen)
+    ) {
+      return
+    }
+    if (live.clearCommittedFilter !== undefined) {
+      live.clearCommittedFilter(live.name, live.emptyValue)
+      return
+    }
+    live.clearFilter?.(live.name, live.emptyValue)
+  }, [])
+
   const shellMode: SysthemeFacetedFilterShellMode<TBreakpoint> = isHubAdapted
     ? {
         kind: "hub-adapted",
@@ -1176,6 +1251,7 @@ function HubResponsiveFacetedFilter<
       edge={hubSnapshot.edge}
       isOpen={isOpen}
       internalPopoverActionsRef={internalPopoverActionsRef}
+      onClearCommitted={handleHubClearCommitted}
       requestOpenHub={requestOpenHub}
       requestClose={requestClose}
       handlePopoverOpenChange={handlePopoverOpenChange}
@@ -1210,6 +1286,7 @@ function StandaloneResponsiveFacetedFilter<
     minSelection,
     maxSelection,
     closeOnSelect,
+    bounds,
     hasBounds,
     isFacetDraftValid,
     emptyValue,
@@ -1309,7 +1386,57 @@ function StandaloneResponsiveFacetedFilter<
     onDirtyDismissAttempt,
   })
 
-  const { handleOpenChange: handleStandaloneOpenChange } = standaloneCommit
+  const {
+    handleOpenChange: handleStandaloneOpenChange,
+    setCommittedValue: setStandaloneCommittedValue,
+    state: standaloneCommitState,
+  } = standaloneCommit
+
+  const latestStandaloneClearRef = useRef({
+    disabled: Boolean(disabled),
+    minSelection: bounds.min,
+    mode: standaloneCommitState.mode,
+    isOpen,
+    committedValue: standaloneCommitState.committedValue,
+    emptyValue,
+    onValueChange: handleStandaloneValueChange,
+    setCommittedValue: setStandaloneCommittedValue,
+  })
+  useIsomorphicLayoutEffect(() => {
+    latestStandaloneClearRef.current = {
+      disabled: Boolean(disabled),
+      minSelection: bounds.min,
+      mode: standaloneCommitState.mode,
+      isOpen,
+      committedValue: standaloneCommitState.committedValue,
+      emptyValue,
+      onValueChange: handleStandaloneValueChange,
+      setCommittedValue: setStandaloneCommittedValue,
+    }
+  }, [
+    bounds.min,
+    disabled,
+    emptyValue,
+    handleStandaloneValueChange,
+    isOpen,
+    setStandaloneCommittedValue,
+    standaloneCommitState.committedValue,
+    standaloneCommitState.mode,
+  ])
+
+  const handleStandaloneClearCommitted = useCallback(() => {
+    const live = latestStandaloneClearRef.current
+    if (
+      live.disabled ||
+      live.minSelection > 0 ||
+      isUnknownFacetValueEmpty(live.committedValue) ||
+      (live.mode === "staged" && live.isOpen)
+    ) {
+      return
+    }
+    live.onValueChange(live.emptyValue)
+    live.setCommittedValue(live.emptyValue)
+  }, [])
 
   const handlePopoverOpenChange = useCallback(
     (nextOpen: boolean, details: SysthemePopoverChangeEventDetails) => {
@@ -1337,6 +1464,7 @@ function StandaloneResponsiveFacetedFilter<
       edge={edge}
       isOpen={isOpen}
       internalPopoverActionsRef={internalPopoverActionsRef}
+      onClearCommitted={handleStandaloneClearCommitted}
       requestClose={requestClose}
       handlePopoverOpenChange={handlePopoverOpenChange}
     />
@@ -1374,7 +1502,12 @@ function extractResponsiveFacetedFilterConstraint(
   }
   return {
     name,
-    signature: `${name}:${selectionMode}:${bounds.min}:${bounds.max ?? ""}`,
+    signature: JSON.stringify([
+      name,
+      selectionMode,
+      bounds.min,
+      bounds.max ?? null,
+    ]),
     constraint: {
       isValid: (candidate) =>
         isFacetValueValidForBounds(toFacetValuesArray(candidate), bounds),
@@ -1441,6 +1574,7 @@ function HubAdaptedFacetedFilterContent({
   contentInnerClassName,
   contentAriaLabel,
   contentAriaLabelledBy,
+  contentRender,
   contentProps,
   children,
 }: {
@@ -1451,6 +1585,7 @@ function HubAdaptedFacetedFilterContent({
   readonly contentInnerClassName?: string | undefined
   readonly contentAriaLabel?: string | undefined
   readonly contentAriaLabelledBy?: string | undefined
+  readonly contentRender?: HubFacetShellProps["contentRender"]
   readonly contentProps?:
     | Omit<
         HTMLAttributes<HTMLDivElement>,
@@ -1490,6 +1625,7 @@ function HubAdaptedFacetedFilterContent({
       contentInnerClassName={contentInnerClassName}
       contentAriaLabel={contentAriaLabel}
       contentAriaLabelledBy={contentAriaLabelledBy}
+      contentRender={contentRender}
       contentProps={contentProps}
     >
       <ResponsivePickerFrame
@@ -1567,6 +1703,7 @@ export function SysthemeFacetedFilterContent({
         contentInnerClassName={innerClassName}
         contentAriaLabel={ariaLabelProp}
         contentAriaLabelledBy={ariaLabelledByProp}
+        contentRender={render}
         contentProps={forwardedContentProps}
       >
         {children}

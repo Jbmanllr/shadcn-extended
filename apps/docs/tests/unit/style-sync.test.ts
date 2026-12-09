@@ -4,16 +4,22 @@ import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import vm from "node:vm"
+import { createElement, isValidElement, type ReactElement } from "react"
+import { Links } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   DOCS_DIR,
+  getPinnedShadcnVersion,
   ROOT_DIR,
+  sha256,
   SUPPORTED_STYLES,
+  syncStyles,
   transformUpstreamStyleCss,
   verifySyncedStyles,
 } from "../../scripts/sync-styles.mjs"
 import { buildAntiFoucBootScript } from "../../src/lib/boot-script"
+import { Layout as RootLayout } from "../../src/root"
 import {
   applyDocsScopeToDocument,
   applySidebarVariantToDocument,
@@ -342,6 +348,267 @@ describe("offline style sync and manifest guard", () => {
     expect(output).not.toContain("right-3")
     expect(output).not.toContain("cn-menu-translucent")
     expect(output).not.toContain("cn-unused-widget")
+  })
+
+  it("preserves live selectors inside grouped selector lists and conditional at-rules while pruning unused ones", () => {
+    const sampleCss = `
+.style-lyra {
+  .cn-button,
+  .cn-unused-widget {
+    @apply px-3 py-1.5;
+  }
+  .cn-button:is(.cn-badge, .cn-button), .cn-unused-other {
+    @apply font-medium;
+  }
+  @media (min-width: 768px) {
+    .cn-dialog-close,
+    .cn-unused-media {
+      @apply right-4;
+    }
+    .cn-unused-only {
+      @apply hidden;
+    }
+  }
+  @supports (backdrop-filter: blur(4px)) {
+    .cn-sheet-close {
+      @apply right-2;
+    }
+  }
+  @container (min-width: 320px) {
+    .cn-button {
+      @apply text-sm;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cn-unused-motion {
+      @apply transition-none;
+    }
+  }
+}
+`
+    const output = transformUpstreamStyleCss(sampleCss, {
+      styleName: "lyra",
+      usedCnClasses: new Set([
+        "cn-button",
+        "cn-badge",
+        "cn-dialog-close",
+        "cn-sheet-close",
+      ]),
+    })
+
+    expect(output).toContain(".cn-button {")
+    expect(output).toContain(".cn-button:is(.cn-badge, .cn-button)")
+    expect(output).not.toContain(".cn-unused-widget")
+    expect(output).not.toContain(".cn-unused-other")
+    expect(output).toContain("@media (min-width: 768px) {")
+    expect(output).toContain(".cn-dialog-close {")
+    expect(output).toContain("end-4")
+    expect(output).not.toContain("right-4")
+    expect(output).not.toContain(".cn-unused-media")
+    expect(output).not.toContain(".cn-unused-only")
+    expect(output).toContain("@supports (backdrop-filter: blur(4px)) {")
+    expect(output).toContain("end-2")
+    expect(output).not.toContain("right-2")
+    expect(output).toContain("@container (min-width: 320px) {")
+    expect(output).not.toContain("prefers-reduced-motion")
+    expect(output).not.toContain(".cn-unused-motion")
+  })
+
+  it("normalizes CRLF line endings before hashing so clean CRLF checkouts pass sync:styles --check", () => {
+    expect(sha256("line1\r\nline2\r\n")).toBe(sha256("line1\nline2\n"))
+
+    const tempRoot = makeTempDir("docs-style-crlf-")
+    const tempStockDir = path.join(tempRoot, "src", "components", "ui")
+    const tempStyledDir = path.join(
+      tempRoot,
+      "apps",
+      "docs",
+      "src",
+      "styled-ui",
+    )
+    const tempStylesDir = path.join(tempRoot, "apps", "docs", "src", "styles")
+
+    fs.mkdirSync(tempStockDir, { recursive: true })
+    fs.mkdirSync(tempStyledDir, { recursive: true })
+    fs.mkdirSync(tempStylesDir, { recursive: true })
+
+    fs.copyFileSync(
+      path.join(ROOT_DIR, "package.json"),
+      path.join(tempRoot, "package.json"),
+    )
+
+    for (const file of fs.readdirSync(
+      path.join(ROOT_DIR, "src", "components", "ui"),
+    )) {
+      if (file.endsWith(".tsx")) {
+        fs.copyFileSync(
+          path.join(ROOT_DIR, "src", "components", "ui", file),
+          path.join(tempStockDir, file),
+        )
+      }
+    }
+
+    for (const file of fs.readdirSync(
+      path.join(DOCS_DIR, "src", "styled-ui"),
+    )) {
+      const content = fs.readFileSync(
+        path.join(DOCS_DIR, "src", "styled-ui", file),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tempStyledDir, file),
+        content.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"),
+        "utf8",
+      )
+    }
+
+    for (const styleName of SUPPORTED_STYLES) {
+      const content = fs.readFileSync(
+        path.join(DOCS_DIR, "src", "styles", `style-${styleName}.css`),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tempStylesDir, `style-${styleName}.css`),
+        content.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"),
+        "utf8",
+      )
+    }
+
+    const result = verifySyncedStyles({
+      rootDir: tempRoot,
+      docsDir: path.join(tempRoot, "apps", "docs"),
+    })
+    expect(result.ok).toBe(true)
+    expect(result.errors).toEqual([])
+  })
+
+  it("rejects range operators and installed version skew in getPinnedShadcnVersion", () => {
+    for (const rangeVersion of [
+      "^4.23.1",
+      "~4.23.1",
+      "=4.23.1",
+      "*",
+      ">=4.23.1",
+    ]) {
+      const tempRoot = makeTempDir("docs-shadcn-range-")
+      fs.writeFileSync(
+        path.join(tempRoot, "package.json"),
+        JSON.stringify({ devDependencies: { shadcn: rangeVersion } }),
+        "utf8",
+      )
+      expect(() => getPinnedShadcnVersion(tempRoot)).toThrow(
+        /exact|Invalid pinned "shadcn"/i,
+      )
+    }
+
+    const skewRoot = makeTempDir("docs-shadcn-skew-")
+    fs.writeFileSync(
+      path.join(skewRoot, "package.json"),
+      JSON.stringify({ devDependencies: { shadcn: "4.99.0" } }),
+      "utf8",
+    )
+    expect(() => getPinnedShadcnVersion(skewRoot)).toThrow(
+      /does not match installed/i,
+    )
+
+    const localSkewRoot = makeTempDir("docs-shadcn-local-skew-")
+    fs.writeFileSync(
+      path.join(localSkewRoot, "package.json"),
+      JSON.stringify({ devDependencies: { shadcn: "4.23.1" } }),
+      "utf8",
+    )
+    fs.mkdirSync(path.join(localSkewRoot, "node_modules", "shadcn"), {
+      recursive: true,
+    })
+    fs.writeFileSync(
+      path.join(localSkewRoot, "node_modules", "shadcn", "package.json"),
+      JSON.stringify({ name: "shadcn", version: "4.24.0" }),
+      "utf8",
+    )
+    expect(() => getPinnedShadcnVersion(localSkewRoot)).toThrow(
+      /does not match installed/i,
+    )
+  })
+
+  it("validates TSX and CSS invariants in syncStyles before unlinking or overwriting tracked mirror files", async () => {
+    const tempRoot = makeTempDir("docs-sync-atomic-")
+    const tempStockDir = path.join(tempRoot, "src", "components", "ui")
+    const tempDocsDir = path.join(tempRoot, "apps", "docs")
+    const tempStyledDir = path.join(tempDocsDir, "src", "styled-ui")
+    const tempStylesDir = path.join(tempDocsDir, "src", "styles")
+
+    fs.mkdirSync(tempStockDir, { recursive: true })
+    fs.mkdirSync(tempStyledDir, { recursive: true })
+    fs.mkdirSync(tempStylesDir, { recursive: true })
+
+    fs.copyFileSync(
+      path.join(ROOT_DIR, "package.json"),
+      path.join(tempRoot, "package.json"),
+    )
+    fs.writeFileSync(
+      path.join(tempStockDir, "dialog.tsx"),
+      "export function Dialog() { return null }\n",
+      "utf8",
+    )
+
+    const originalDialog = "// pristine tracked dialog\n"
+    const originalStale = "// pristine stale file that must not be unlinked\n"
+    const originalStyle = "/* pristine tracked nova style */\n"
+    const originalManifest = '{"shadcnVersion":"pristine"}\n'
+
+    fs.writeFileSync(
+      path.join(tempStyledDir, "dialog.tsx"),
+      originalDialog,
+      "utf8",
+    )
+    fs.writeFileSync(
+      path.join(tempStyledDir, "stale.tsx"),
+      originalStale,
+      "utf8",
+    )
+    fs.writeFileSync(
+      path.join(tempStylesDir, "style-nova.css"),
+      originalStyle,
+      "utf8",
+    )
+    fs.writeFileSync(
+      path.join(tempStyledDir, ".sync-manifest.json"),
+      originalManifest,
+      "utf8",
+    )
+
+    const badFetch = async (url: string): Promise<string> => {
+      if (url.endsWith("/dialog.tsx")) {
+        return [
+          'import * as DialogPrimitive from "@radix-ui/react-dialog"',
+          'export function Dialog() { return <div className="cn-dialog-close cn-sheet-close">{String(Boolean(DialogPrimitive))}</div> }',
+        ].join("\n")
+      }
+      const match = /style-([a-z]+)\.css$/.exec(url)
+      const style = match?.[1] ?? "nova"
+      return `.style-${style} {\n  .cn-dialog-close { @apply right-2; }\n  .cn-sheet-close { @apply right-2; }\n}\n`
+    }
+
+    await expect(
+      syncStyles({
+        rootDir: tempRoot,
+        docsDir: tempDocsDir,
+        fetchText: badFetch,
+      }),
+    ).rejects.toThrow(/@radix-ui/i)
+
+    expect(
+      fs.readFileSync(path.join(tempStyledDir, "dialog.tsx"), "utf8"),
+    ).toBe(originalDialog)
+    expect(fs.readFileSync(path.join(tempStyledDir, "stale.tsx"), "utf8")).toBe(
+      originalStale,
+    )
+    expect(
+      fs.readFileSync(path.join(tempStylesDir, "style-nova.css"), "utf8"),
+    ).toBe(originalStyle)
+    expect(
+      fs.readFileSync(path.join(tempStyledDir, ".sync-manifest.json"), "utf8"),
+    ).toBe(originalManifest)
   })
 
   it("declares --radius-sm through --radius-4xl runtime tokens in app.css across :root, preview surfaces, and root-scoped routes", () => {
@@ -838,5 +1105,78 @@ describe("atomic stylesheet swap, prefetch, and anti-FOUC boot script", () => {
         .getStyleLinks()
         .map((l) => l.getAttribute("data-docs-style-sheet")),
     ).toEqual(["maia"])
+  })
+
+  it("places a blocking synchronous anti-FOUC inline <script> inside <head> before <Links /> and <body>", () => {
+    const rootTree = RootLayout({
+      children: createElement("main", null, "Docs"),
+    }) as ReactElement<{ readonly children: unknown }>
+
+    expect(isValidElement(rootTree)).toBe(true)
+    expect(rootTree.type).toBe("html")
+
+    const htmlChildren = (
+      Array.isArray(rootTree.props.children)
+        ? rootTree.props.children
+        : [rootTree.props.children]
+    ).filter((child): child is ReactElement<{ readonly children?: unknown }> =>
+      isValidElement(child),
+    )
+
+    const headIdx = htmlChildren.findIndex((child) => child.type === "head")
+    const bodyIdx = htmlChildren.findIndex((child) => child.type === "body")
+    expect(headIdx).toBeGreaterThanOrEqual(0)
+    expect(bodyIdx).toBeGreaterThan(headIdx)
+
+    const headEl = htmlChildren[headIdx]!
+    const headChildren = (
+      Array.isArray(headEl.props.children)
+        ? headEl.props.children
+        : [headEl.props.children]
+    ).filter((child): child is ReactElement<Record<string, unknown>> =>
+      isValidElement(child),
+    )
+
+    const scriptIdx = headChildren.findIndex((child) => child.type === "script")
+    const linksIdx = headChildren.findIndex((child) => child.type === Links)
+    expect(scriptIdx).toBeGreaterThanOrEqual(0)
+    expect(linksIdx).toBeGreaterThan(scriptIdx)
+
+    const scriptEl = headChildren[scriptIdx]!
+    expect(scriptEl.props.async).toBeUndefined()
+    expect(scriptEl.props.defer).toBeUndefined()
+    expect(scriptEl.props.type).toBeUndefined()
+    expect(scriptEl.props.src).toBeUndefined()
+
+    const inlineHtml = (
+      scriptEl.props.dangerouslySetInnerHTML as
+        { readonly __html?: string } | undefined
+    )?.__html
+    expect(typeof inlineHtml).toBe("string")
+    expect(inlineHtml).toContain("data-style")
+    expect(inlineHtml).toContain("style-")
+
+    // Confirm the actual inline script rendered by Layout applies ?style=lyra&theme=dark before hydration.
+    const dom = createMockDom("/")
+    const storage = new Map<string, string>()
+    vm.runInNewContext(inlineHtml!, {
+      document: dom.doc,
+      window: {
+        location: {
+          pathname: "/",
+          search: "?style=lyra&theme=dark",
+          hash: "",
+        },
+        history: { state: null, replaceState: vi.fn() },
+        matchMedia: () => ({ matches: false }),
+      },
+      localStorage: {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => storage.set(k, v),
+      },
+      URLSearchParams,
+    })
+    expect(dom.documentElement.classList.contains("dark")).toBe(true)
+    expect(dom.documentElement.classList.contains("style-lyra")).toBe(true)
   })
 })

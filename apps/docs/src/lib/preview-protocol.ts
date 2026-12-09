@@ -65,6 +65,7 @@ export interface PreviewSyncMessage {
   readonly dir?: PreviewDirection | undefined
   readonly inputCapability?: PreviewInputOverride | undefined
   readonly resetNonce?: number | undefined
+  readonly ping?: boolean | undefined
 }
 
 export interface PreviewReadyMessage {
@@ -358,6 +359,14 @@ export function parsePreviewSyncMessage(
     resetNonce = data.resetNonce
   }
 
+  let ping: boolean | undefined
+  if (data.ping !== undefined) {
+    if (typeof data.ping !== "boolean") {
+      return null
+    }
+    ping = data.ping
+  }
+
   return {
     type: PREVIEW_SYNC_MESSAGE_TYPE,
     ...(style !== undefined ? { style } : {}),
@@ -365,6 +374,7 @@ export function parsePreviewSyncMessage(
     ...(dir !== undefined ? { dir } : {}),
     ...(inputCapability !== undefined ? { inputCapability } : {}),
     ...(resetNonce !== undefined ? { resetNonce } : {}),
+    ...(ping !== undefined ? { ping } : {}),
   }
 }
 
@@ -429,9 +439,17 @@ export function parsePreviewHostMessage(
 }
 
 export function readPreviewSyncEvent(
-  event: { readonly origin: string; readonly data: unknown },
+  event: {
+    readonly origin: string
+    readonly source?: unknown
+    readonly data: unknown
+  },
   expectedOrigin?: string,
+  expectedSource?: unknown,
 ): PreviewSyncMessage | null {
+  if (expectedSource !== undefined && event.source !== expectedSource) {
+    return null
+  }
   if (!isAllowedPreviewOrigin(event.origin, expectedOrigin)) {
     return null
   }
@@ -550,6 +568,47 @@ export function resolveBreakpointFromWidth(width: number): Breakpoint {
     return "xl"
   }
   return "2xl"
+}
+
+export function measureUsableStageWidth(
+  element: Pick<HTMLElement, "clientWidth">,
+  entry?: Pick<ResizeObserverEntry, "contentBoxSize" | "contentRect">,
+): number {
+  if (entry) {
+    const boxSize = entry.contentBoxSize
+    const firstBox = Array.isArray(boxSize) ? boxSize[0] : boxSize
+    if (
+      firstBox &&
+      typeof firstBox.inlineSize === "number" &&
+      Number.isFinite(firstBox.inlineSize)
+    ) {
+      return Math.max(0, Math.floor(firstBox.inlineSize))
+    }
+    if (
+      entry.contentRect &&
+      typeof entry.contentRect.width === "number" &&
+      Number.isFinite(entry.contentRect.width)
+    ) {
+      return Math.max(0, Math.floor(entry.contentRect.width))
+    }
+  }
+
+  let horizontalPadding = 0
+  if (typeof getComputedStyle === "function") {
+    try {
+      const computed = getComputedStyle(element as Element)
+      const paddingLeft = Number.parseFloat(computed.paddingLeft) || 0
+      const paddingRight = Number.parseFloat(computed.paddingRight) || 0
+      horizontalPadding = paddingLeft + paddingRight
+    } catch {
+      horizontalPadding = 0
+    }
+  }
+
+  const rawWidth = Number.isFinite(element.clientWidth)
+    ? element.clientWidth
+    : 0
+  return Math.max(0, Math.floor(rawWidth - horizontalPadding))
 }
 
 export function computePreviewScale({

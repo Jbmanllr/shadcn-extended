@@ -125,6 +125,8 @@ SysthemeAlertDialog
 Block `Escape` dismissal during in-flight async confirmation with `details.cancel()`, use `size="sm"` with `SysthemeAlertDialogMedia` for compact confirmations, or include a typed confirmation `Input` (protected above the mobile software keyboard on **Drawer**).
 
 ```tsx
+"use client"
+
 import { useId, useState } from "react"
 import { TriangleAlertIcon } from "lucide-react"
 
@@ -219,6 +221,8 @@ export function AsyncAndTypedConfirmation() {
 Share one `<SysthemeAlertDialog>` instance across multiple table or list rows via `createResponsiveOverlayHandle<Payload>()` and payload render-prop children.
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"

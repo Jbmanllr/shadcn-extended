@@ -10,6 +10,7 @@ import { RootProvider } from "fumadocs-ui/provider/react-router"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router"
+import { rawConfigSchema } from "shadcn/schema"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("fumadocs-mdx/macro", () => ({
@@ -46,6 +47,7 @@ import {
 import {
   buildAiHandoffLinks,
   buildMcpConfigSnippet,
+  buildRegistryConfigSnippet,
   getMarkdownPath,
   getRegistryItemJsonUrl,
 } from "../../src/lib/ai-handoff"
@@ -410,7 +412,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
         name: "NavbarProps",
       },
       {
-        path: "registry/shadcn/ui/pickers/systheme-combobox.tsx",
+        path: "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
         name: "SysthemeComboboxProps",
       },
     ]
@@ -1297,18 +1299,63 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
       encodeURIComponent("https://ui.systheme.dev/r/systheme-dialog.json"),
     )
 
-    const mcpSnippet = JSON.parse(
-      buildMcpConfigSnippet({
+    expect(
+      typeof buildRegistryConfigSnippet,
+      "ai-handoff.ts must export buildRegistryConfigSnippet separately from buildMcpConfigSnippet",
+    ).toBe("function")
+
+    const registrySnippet = JSON.parse(
+      buildRegistryConfigSnippet({
         registryOrigin: "https://ui.systheme.dev",
       }),
-    ) as {
-      registries: Record<string, string>
-      mcpServers: { shadcn: { command: string; args: string[] } }
+    ) as Record<string, unknown>
+    expect(registrySnippet).toEqual({
+      registries: {
+        "@systheme": "https://ui.systheme.dev/r/{name}.json",
+      },
+    })
+    expect(Object.hasOwn(registrySnippet, "mcpServers")).toBe(false)
+
+    const baseComponentsConfig = {
+      style: "base-nova",
+      rsc: false,
+      tsx: true,
+      tailwind: {
+        config: "",
+        css: "src/index.css",
+        baseColor: "neutral",
+        cssVariables: true,
+      },
+      aliases: {
+        components: "@/components",
+        utils: "@/lib/utils",
+      },
     }
-    expect(mcpSnippet.registries["@systheme"]).toBe(
-      "https://ui.systheme.dev/r/{name}.json",
-    )
-    expect(mcpSnippet.mcpServers.shadcn.args).toContain("mcp")
+    expect(
+      rawConfigSchema.safeParse({
+        ...baseComponentsConfig,
+        ...registrySnippet,
+      }).success,
+    ).toBe(true)
+
+    const mcpSnippet = JSON.parse(buildMcpConfigSnippet()) as Record<
+      string,
+      unknown
+    >
+    expect(Object.hasOwn(mcpSnippet, "registries")).toBe(false)
+    expect(
+      (
+        mcpSnippet.mcpServers as {
+          readonly shadcn: { readonly command: string; readonly args: string[] }
+        }
+      ).shadcn.args,
+    ).toContain("mcp")
+    expect(
+      rawConfigSchema.safeParse({
+        ...baseComponentsConfig,
+        ...mcpSnippet,
+      }).success,
+    ).toBe(false)
 
     const html = renderToStaticMarkup(
       createElement(AIHandoffMenu, {

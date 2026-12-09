@@ -13,6 +13,8 @@ import {
   type ReactNode,
 } from "react"
 import { Autocomplete } from "@base-ui/react/autocomplete"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { SearchIcon } from "lucide-react"
 
@@ -25,6 +27,7 @@ import { Kbd } from "@/components/ui/kbd"
 import {
   SysthemeCommand,
   SysthemeCommandBody,
+  extractCommandItemKeywords,
   stringifyCommandItem,
   useCommandActions,
   useCommandFilter,
@@ -49,6 +52,7 @@ import {
   type UseCommandSearchOptions,
 } from "@/components/ui/systheme-command-core"
 import { Separator } from "@/components/ui/separator"
+import { isEditableEventTarget } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { subscribeNoop } from "@/lib/runtime-primitives"
 
@@ -66,6 +70,26 @@ const COMMAND_SCROLL_BODY_CLASS =
 
 function getFalseServerSnapshot(): boolean {
   return false
+}
+
+const EMPTY_COMMAND_LOADING_STATE = Object.freeze({})
+
+function isOutsideCommandList(
+  currentTarget: EventTarget | null,
+  target: EventTarget | null,
+): boolean {
+  if (
+    currentTarget === null ||
+    typeof currentTarget !== "object" ||
+    typeof (currentTarget as { readonly contains?: unknown }).contains !==
+      "function"
+  ) {
+    return false
+  }
+  if (typeof Node !== "undefined" && !(target instanceof Node)) {
+    return true
+  }
+  return !(currentTarget as Node).contains(target as Node | null)
 }
 
 const plainTextCache = new WeakMap<object, string>()
@@ -279,7 +303,9 @@ export interface SysthemeCommandListProps extends Omit<
 export function SysthemeCommandList({
   ref,
   className,
+  onKeyDown,
   onPointerMove,
+  children,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   ...props
@@ -296,6 +322,16 @@ export function SysthemeCommandList({
 
   const mergedRef = useMergedRefs(meta.listRef, ref)
 
+  const resolvedChildren = useMemo(
+    () =>
+      typeof children === "function" ? (
+        <SysthemeCommandCollection>{children}</SysthemeCommandCollection>
+      ) : (
+        children
+      ),
+    [children],
+  )
+
   return (
     <Autocomplete.List
       ref={mergedRef}
@@ -307,6 +343,18 @@ export function SysthemeCommandList({
       aria-busy={isLoading ? true : undefined}
       aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : "Commands")}
       aria-labelledby={ariaLabelledBy}
+      onKeyDown={(event) => {
+        const isComposing =
+          event.nativeEvent.isComposing || event.keyCode === 229
+        if (
+          isComposing ||
+          isOutsideCommandList(event.currentTarget, event.target) ||
+          isEditableEventTarget(event.target)
+        ) {
+          event.preventBaseUIHandler()
+        }
+        onKeyDown?.(event)
+      }}
       onPointerMove={(event) => {
         onPointerMove?.(event)
         if (!internal.shouldHighlightItemOnHover()) {
@@ -322,7 +370,9 @@ export function SysthemeCommandList({
         className,
       )}
       {...props}
-    />
+    >
+      {resolvedChildren}
+    </Autocomplete.List>
   )
 }
 
@@ -379,6 +429,46 @@ export interface SysthemeCommandLoadingProps extends Omit<
   readonly className?: string | undefined
 }
 
+function SysthemeCommandDeterminateLoading({
+  progress,
+  label,
+  className,
+  style,
+  render,
+  ref,
+  children,
+  ...props
+}: SysthemeCommandLoadingProps & { readonly progress: number }) {
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_COMMAND_LOADING_STATE) : style
+
+  return useRender({
+    defaultTagName: "div",
+    render,
+    ref,
+    state: EMPTY_COMMAND_LOADING_STATE,
+    props: {
+      "data-slot": "systheme-command-loading",
+      ...mergeProps<"div">(
+        {
+          role: "progressbar",
+          ...(progress !== undefined ? { "aria-valuenow": progress } : {}),
+          "aria-valuemin": 0,
+          "aria-valuemax": 100,
+          "aria-label": label ?? "Loading",
+          className: cn(
+            "py-6 text-center text-sm text-muted-foreground",
+            className,
+          ),
+          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+          ...(children !== undefined ? { children } : {}),
+        },
+        props,
+      ),
+    },
+  })
+}
+
 export function SysthemeCommandLoading({
   progress,
   label,
@@ -394,21 +484,14 @@ export function SysthemeCommandLoading({
 
   if (progress !== undefined) {
     return (
-      <div
-        data-slot="systheme-command-loading"
-        role="progressbar"
-        aria-valuenow={progress}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={label ?? "Loading"}
-        className={cn(
-          "py-6 text-center text-sm text-muted-foreground",
-          className,
-        )}
-        {...(props as ComponentProps<"div">)}
+      <SysthemeCommandDeterminateLoading
+        progress={progress}
+        label={label}
+        className={className}
+        {...props}
       >
         {children}
-      </div>
+      </SysthemeCommandDeterminateLoading>
     )
   }
 
@@ -541,18 +624,34 @@ function SysthemeCommandItemInner<ItemValue = string>({
     !isInsideCollection &&
     index === undefined
 
+  const hasFilteredItemsConsumer = useSyncExternalStore(
+    isStaticItemOutsideCollection
+      ? internal.subscribeFilteredItemsConsumer
+      : subscribeNoop,
+    internal.hasFilteredItemsConsumer,
+    getFalseServerSnapshot,
+  )
+
   useEffect(() => {
     if (
       isStaticItemOutsideCollection &&
       filter.shouldFilter &&
-      !internal.hasFilteredItemsConsumer()
+      !hasFilteredItemsConsumer
     ) {
       internal.warnItemsWithStaticChildren()
     }
-  }, [filter.shouldFilter, internal, isStaticItemOutsideCollection])
+  }, [
+    filter.shouldFilter,
+    hasFilteredItemsConsumer,
+    internal,
+    isStaticItemOutsideCollection,
+  ])
 
   const needsDeclarativeFilter =
-    !filter.hasItemsProp || isStaticItemOutsideCollection
+    !filter.hasItemsProp ||
+    (isStaticItemOutsideCollection && !hasFilteredItemsConsumer)
+
+  const resolvedKeywords = keywords ?? extractCommandItemKeywords(resolvedValue)
 
   const isVisible =
     !needsDeclarativeFilter ||
@@ -560,7 +659,7 @@ function SysthemeCommandItemInner<ItemValue = string>({
     !filter.shouldFilter ||
     filter.matchesItem(
       stringifyCommandItem(resolvedValue, filter.itemToStringValue),
-      keywords,
+      resolvedKeywords,
     )
 
   useIsomorphicLayoutEffect(() => {
@@ -723,6 +822,7 @@ export function SysthemeCommandFooter({
   return (
     <div
       data-slot="systheme-command-footer"
+      data-surface={meta.surface}
       data-picker-zone="footer"
       className={cn(
         "flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground [@media(any-hover:none)]:hidden",

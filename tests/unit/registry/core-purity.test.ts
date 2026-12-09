@@ -245,21 +245,30 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       'export const C = "[transform:translate3d(0,0,0)]"',
       'export const D = "shadow-sm"',
       'export const E = "hover:bg-accent"',
+      'export const F = "flex items-center justify-between gap-2"',
+      'export const G = "grid grid-cols-2 p-4 text-sm font-medium"',
+      'export const H = "relative overflow-hidden min-w-0 h-4"',
+      'export const I = "gap-2"',
+      'export const J = "inset-0"',
+      'export const K = "overflow-hidden"',
+      'export const L = "items-center"',
     ].join("\n")
     const stringErrors = validateCoreTargetAgnosticPurity(
       badStrings,
       "registry/core/lib/navigation/bad-style.ts",
     )
-    expect(stringErrors).toHaveLength(5)
+    expect(stringErrors).toHaveLength(12)
     expect(stringErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(true)
 
-    // Media queries, selectors, and dev warnings must NOT false-positive
+    // Media queries, selectors, single CSS keywords, and dev warnings must NOT false-positive
     const safeStrings = [
       'const Q1 = "(hover: hover) and (pointer: fine)"',
       'const Q2 = "(any-hover: hover)"',
       'const SEL = \'[data-slot="navbar-link"]:not([aria-disabled="true"])\'',
+      'const CSS_KW = ["flex", "relative", "absolute", "hidden", "grid"]',
+      'const DOMAIN = "nav-indicator-active"',
       'warnDevOnce(set, "k", "Do not pass hover:bg-accent here")',
-      "export { Q1, Q2, SEL }",
+      "export { Q1, Q2, SEL, CSS_KW, DOMAIN }",
     ].join("\n")
     expect(
       validateCoreTargetAgnosticPurity(
@@ -268,10 +277,33 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       ),
     ).toEqual([])
 
+    // Member-expression lowercase providers (<ctx.Provider>) are component references, not intrinsic DOM tags
+    const memberProviderSource = [
+      'import { createContext, type ReactNode } from "react"',
+      "const ctx = createContext(0)",
+      "export function P({ children }: { readonly children: ReactNode }) {",
+      "  return <ctx.Provider value={1}>{children}</ctx.Provider>",
+      "}",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(
+        memberProviderSource,
+        "registry/core/providers/member-provider.tsx",
+      ),
+    ).toEqual([])
+
+    // Namespaced intrinsic SVG/XML tags (<svg:path />) are still rejected
+    const namespacedErrors = validateCoreTargetAgnosticPurity(
+      "export function BadSvg() { return <svg:path /> }\n",
+      "registry/core/providers/bad-svg.tsx",
+    )
+    expect(namespacedErrors).toHaveLength(1)
+    expect(namespacedErrors[0]).toContain("[core-purity-c2]")
+
     // Headless core provider JSX checks: hoisted intrinsic JSX, direct + spread className/style, computed keys, shadowing, cross-function, duplicates
     const providerSource = [
       'const CLASS_KEY = "className" as const',
-      'const BAD_SPREAD = ({ [CLASS_KEY]: "p-2", style: { color: "red" } }) satisfies Record<string, unknown>',
+      'const BAD_SPREAD = ({ [CLASS_KEY]: "foo", style: { color: "red" } }) satisfies Record<string, unknown>',
       "const HOISTED = <div />",
       "function badProvider() {",
       '  const a = <Ctx className="x" />',
@@ -591,6 +623,34 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       '"@/components/ui/shared-overlay"',
     )
     expect(thirdTargetCrossErrors[0]).toContain('"shadcn", "tailwind"')
+
+    // External HTTP(S) URLs in checked-in manifests are forbidden in both Core and Style Targets
+    const externalUrlErrors = validateCrossTargetIsolation([
+      {
+        relPath: "registry/core/hooks/url-core.manifest.json",
+        item: {
+          name: "url-core",
+          type: "registry:hook",
+          registryDependencies: [
+            "https://evil.example/r/responsive-engine.json",
+          ],
+          files: [],
+        },
+      },
+      {
+        relPath: "registry/shadcn/ui/overlays/url-ui.manifest.json",
+        item: {
+          name: "url-ui",
+          type: "registry:ui",
+          registryDependencies: ["http://evil.example/r/dialog.json"],
+          files: [],
+        },
+      },
+    ])
+    expect(externalUrlErrors).toHaveLength(2)
+    expect(externalUrlErrors.every((e) => e.includes("[core-purity-c3]"))).toBe(
+      true,
+    )
   })
 
   it("maps core provider consumer aliases, requires @ui target in manifest coverage, and enforces core/providers layer rules", () => {

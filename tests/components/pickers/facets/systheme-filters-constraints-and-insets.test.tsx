@@ -34,6 +34,7 @@ import type { ResponsiveOverlayInput } from "@/lib/responsive-engine"
 import { runAxe } from "../../../setup/axe"
 import {
   expectFocusRingUnclipped,
+  getTransformTranslate,
   nextFrames,
   parsePx,
   resetEmulation,
@@ -606,7 +607,26 @@ describe("SysthemeFilters constraints and insets", () => {
         .toBe(surface)
       await userEvent.click(qs(triggerSel))
       await expect.poll(() => document.querySelector(contentSel)).not.toBeNull()
-      await nextFrames(4)
+      await expect
+        .poll(() => {
+          const popup = document
+            .querySelector<HTMLElement>(popupSel)
+            ?.closest<HTMLElement>(
+              '[data-slot="drawer-popup"], [data-slot="sheet-content"]',
+            )
+          if (
+            !popup ||
+            !popup.isConnected ||
+            popup.hasAttribute("data-starting-style") ||
+            popup.hasAttribute("data-ending-style")
+          ) {
+            return false
+          }
+          const translate = getTransformTranslate(popup)
+          return Math.abs(translate.x) < 1 && Math.abs(translate.y) < 1
+        })
+        .toBe(true)
+      await nextFrames(1)
       const body = qs('[data-slot="systheme-filters-item-body"]')
       const btns = Array.from(
         body.querySelectorAll<HTMLButtonElement>("button"),

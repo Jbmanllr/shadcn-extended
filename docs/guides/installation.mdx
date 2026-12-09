@@ -29,6 +29,8 @@ body {
 }
 ```
 
+4. **React Server Components (`"use client"`):** Interactive `shadcn-systheme` components and React hooks rely on client state and browser APIs. Add `"use client"` at the top of any component module that renders interactive components or invokes hooks in RSC frameworks (such as Next.js App Router); pure `@systheme/time` subpaths and `registry/core/lib/` helpers remain RSC-safe.
+
 ## Option 1: Hosted Registry URL (Zero Config)
 
 Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `systheme-dialog`:

@@ -31,12 +31,16 @@ import {
 } from "@/components/ui/date-time-picker-base-content"
 import {
   createNoonAnchorForYmd,
-  isDateTimeAllowedForConfig,
   readCurrentDateInstant,
-  stepDateTimeWallTime,
+  toDateTimeWallYearMonth,
   warnExternalTimeInputOnce,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base-core"
+import {
+  buildDateTimeDayGrid,
+  isDateTimeAllowedForConfig,
+  stepDateTimeWallTime,
+} from "@/components/ui/date-time-picker-base-transitions"
 import {
   PickerApply,
   PickerCancel,
@@ -89,12 +93,18 @@ import {
   type TimePickerSlotsBaseProps,
 } from "@/components/ui/time-picker-base"
 import {
+  getTodayInTimeZone,
+  resolveCivilDateInTimeZone,
+  startOfMonthInTimeZone,
+} from "@/lib/calendar-date-helpers"
+import {
   getWallDateTimeParts,
   isValidDate,
+  normalizeTimeZone,
   type WallDateParts,
 } from "@systheme/time/dst"
 import { formatTimeValue } from "@systheme/time/format"
-import { resolveTypedTime } from "@systheme/time/grid"
+import { firstEnabledTime, resolveTypedTime } from "@systheme/time/grid"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { NOOP, normalizeSurfaceKind } from "@/lib/runtime-primitives"
 
@@ -353,7 +363,7 @@ export function DateTimePickerCalendarBase({
     [actions, calendarId],
   )
 
-  const resolvedTimeZone = timeZoneProp ?? config.timeZone
+  const resolvedTimeZone = normalizeTimeZone(timeZoneProp ?? config.timeZone)
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
 
   const selectedYmdYear = selectedYmd?.year
@@ -382,33 +392,54 @@ export function DateTimePickerCalendarBase({
       return true
     }
     const matchers: Matcher[] = []
+    const isBoundaryDayDisabled = (ymd: WallDateParts): boolean => {
+      const result = buildDateTimeDayGrid({
+        ymd,
+        timeZone: config.timeZone,
+        granularity: config.granularity,
+        hourStep: config.hourStep,
+        minuteStep: config.minuteStep,
+        secondStep: config.secondStep,
+        minTime: config.minTime,
+        maxTime: config.maxTime,
+        minDateTime: config.minDateTime,
+        maxDateTime: config.maxDateTime,
+        isTimeDisabled: config.isTimeDisabled,
+        disabledDates: undefined,
+      })
+      return result.dayFullyDisabled || firstEnabledTime(result.grid) === null
+    }
     if (isValidDate(config.minDateTime)) {
-      const minParts = getWallDateTimeParts(
-        config.minDateTime,
-        resolvedTimeZone,
-      )
+      const minParts = getWallDateTimeParts(config.minDateTime, config.timeZone)
       if (minParts !== undefined) {
-        const minAnchor = createNoonAnchorForYmd(
-          { year: minParts.year, month: minParts.month, day: minParts.day },
-          resolvedTimeZone,
-        )
+        const minYmd: WallDateParts = {
+          year: minParts.year,
+          month: minParts.month,
+          day: minParts.day,
+        }
+        const minAnchor = createNoonAnchorForYmd(minYmd, resolvedTimeZone)
         if (minAnchor !== undefined) {
           matchers.push({ before: minAnchor })
+          if (isBoundaryDayDisabled(minYmd)) {
+            matchers.push(minAnchor)
+          }
         }
       }
     }
     if (isValidDate(config.maxDateTime)) {
-      const maxParts = getWallDateTimeParts(
-        config.maxDateTime,
-        resolvedTimeZone,
-      )
+      const maxParts = getWallDateTimeParts(config.maxDateTime, config.timeZone)
       if (maxParts !== undefined) {
-        const maxAnchor = createNoonAnchorForYmd(
-          { year: maxParts.year, month: maxParts.month, day: maxParts.day },
-          resolvedTimeZone,
-        )
+        const maxYmd: WallDateParts = {
+          year: maxParts.year,
+          month: maxParts.month,
+          day: maxParts.day,
+        }
+        const maxAnchor = createNoonAnchorForYmd(maxYmd, resolvedTimeZone)
         if (maxAnchor !== undefined) {
           matchers.push({ after: maxAnchor })
+          if (isBoundaryDayDisabled(maxYmd)) {
+            matchers.push(maxAnchor)
+          }
         }
       }
     }
@@ -427,27 +458,99 @@ export function DateTimePickerCalendarBase({
     return matchers.length === 0 ? undefined : matchers
   }, [
     config.disabled,
+    config.granularity,
+    config.hourStep,
+    config.isTimeDisabled,
     config.maxDateTime,
+    config.maxTime,
     config.minDateTime,
+    config.minTime,
+    config.minuteStep,
     config.rootDisabledDates,
+    config.secondStep,
+    config.timeZone,
     resolvedTimeZone,
     stabilizedDisabledProp,
   ])
 
   const handleSelect = useCallback(
     (next: Date | undefined) => {
+      if (next !== undefined && resolvedTimeZone !== config.timeZone) {
+        const parts = getWallDateTimeParts(next, resolvedTimeZone)
+        if (parts !== undefined) {
+          const translated = createNoonAnchorForYmd(
+            { year: parts.year, month: parts.month, day: parts.day },
+            config.timeZone,
+          )
+          actions.selectDate(translated ?? next, container)
+          return
+        }
+      }
       actions.selectDate(next, container)
     },
-    [actions, container],
+    [actions, config.timeZone, container, resolvedTimeZone],
   )
 
   const handleMonthChange = useCallback(
     (nextMonth: Date) => {
-      actions.setMonth(nextMonth)
+      actions.setMonth(nextMonth, resolvedTimeZone)
       onMonthChangeProp?.(nextMonth)
     },
-    [actions, onMonthChangeProp],
+    [actions, onMonthChangeProp, resolvedTimeZone],
   )
+
+  const effectiveTodayInput = todayProp ?? config.today
+  const effectiveTodayEpochMs = isValidDate(effectiveTodayInput)
+    ? effectiveTodayInput.getTime()
+    : undefined
+  const stableToday = useMemo(
+    () =>
+      effectiveTodayEpochMs !== undefined
+        ? new Date(effectiveTodayEpochMs)
+        : undefined,
+    [effectiveTodayEpochMs],
+  )
+
+  const hasTodayOverride = todayProp !== undefined || timeZoneProp !== undefined
+  const effectiveResolvedToday = useMemo(() => {
+    if (!hasTodayOverride) {
+      return config.resolvedToday
+    }
+    return getTodayInTimeZone(resolvedTimeZone, stableToday)
+  }, [config.resolvedToday, hasTodayOverride, resolvedTimeZone, stableToday])
+
+  const monthPropEpochMs = isValidDate(monthProp)
+    ? monthProp.getTime()
+    : undefined
+  const effectiveMonth = useMemo(() => {
+    if (monthPropEpochMs !== undefined) {
+      return (
+        startOfMonthInTimeZone(new Date(monthPropEpochMs), resolvedTimeZone) ??
+        committed.month
+      )
+    }
+    if (timeZoneProp !== undefined && resolvedTimeZone !== config.timeZone) {
+      const wallMonth = toDateTimeWallYearMonth(
+        committed.month,
+        config.timeZone,
+      )
+      if (wallMonth !== undefined) {
+        return resolveCivilDateInTimeZone(
+          wallMonth.year,
+          wallMonth.month,
+          1,
+          resolvedTimeZone,
+        )
+      }
+    }
+    return committed.month
+  }, [
+    committed.month,
+    config.timeZone,
+    monthPropEpochMs,
+    resolvedTimeZone,
+    timeZoneProp,
+  ])
 
   const selection = useMemo<CalendarAdapterSelectionProps>(
     () => ({
@@ -468,12 +571,12 @@ export function DateTimePickerCalendarBase({
       {...props}
       adapted={isAdapted}
       numberOfMonths={numberOfMonths}
-      month={monthProp ?? committed.month}
+      month={effectiveMonth}
       onMonthChange={handleMonthChange}
       locale={resolvedLocale}
       timeZone={resolvedTimeZone}
-      today={todayProp ?? config.today}
-      resolvedToday={config.resolvedToday}
+      today={stableToday}
+      resolvedToday={effectiveResolvedToday}
       disabled={mergedDisabled}
       selection={selection}
     />
@@ -511,6 +614,7 @@ export type DateTimePickerTimeInputBaseProps = Omit<
  * `sr-only` form proxy.
  */
 export function DateTimePickerTimeInputBase({
+  form: formProp,
   disabled: disabledProp,
   readOnly: readOnlyProp,
   onKeyDown,
@@ -524,11 +628,25 @@ export function DateTimePickerTimeInputBase({
   const timeConfig = useTimePickerConfig()
   const timeDisplay = useTimePickerDisplay()
 
-  const canOwnInputValidity = useSyncExternalStore(
+  const inputId = useId()
+  const validityOwnerId = useSyncExternalStore(
     config.validityOwnershipStore.subscribe,
     config.validityOwnershipStore.getSnapshot,
     config.validityOwnershipStore.getServerSnapshot,
   )
+  const canOwnInputValidity = validityOwnerId === inputId
+
+  const resolvedForm =
+    container !== "overlay" ? (formProp ?? timeConfig.form) : formProp
+  const effectiveDisabled = disabledProp ?? config.disabled
+  const effectiveReadOnly = readOnlyProp ?? config.readOnly
+
+  useIsomorphicLayoutEffect(() => {
+    if (container === "external") {
+      return
+    }
+    actions.syncValidityOwnership()
+  }, [actions, container, effectiveDisabled, effectiveReadOnly, resolvedForm])
 
   const bridgedTimeConfig = useMemo(
     () =>
@@ -539,9 +657,10 @@ export function DateTimePickerTimeInputBase({
   )
 
   const registerInputRef = useCallback(
-    (node: HTMLInputElement | null) =>
-      actions.registerVisibleTimeInput(node, container),
-    [actions, container],
+    (node: HTMLInputElement | null) => {
+      return actions.registerVisibleTimeInput(inputId, node, container)
+    },
+    [actions, container, inputId],
   )
   const mergedRef = useMergedRefs(registerInputRef, ref)
 
@@ -610,6 +729,7 @@ export function DateTimePickerTimeInputBase({
       <TimePickerInputBase
         ref={mergedRef}
         trigger={null}
+        form={formProp}
         disabled={disabledProp}
         readOnly={readOnlyProp}
         onKeyDown={handleKeyDown}
@@ -772,8 +892,33 @@ export type DateTimePickerNowBaseProps = Omit<
   PickerNowProps,
   "dataSlot" | "onNow"
 >
-export const DateTimePickerNowBase: ComponentType<DateTimePickerNowBaseProps> =
-  PickerNow
+export function DateTimePickerNowBase({
+  disabled: disabledProp,
+  ...props
+}: DateTimePickerNowBaseProps) {
+  const config = useDateTimePickerConfig()
+  const actions = useDateTimePickerActions()
+  const container = useDateTimePickerContainer()
+  const committed = useDateTimePickerCommitted()
+  const isNowActive = container !== "overlay" || committed.open
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isNowActive) {
+      return
+    }
+    return actions.registerNowConsumer()
+  }, [actions, isNowActive])
+
+  const nowDisabled = useSyncExternalStore(
+    config.nowDisabledStore.subscribe,
+    config.nowDisabledStore.getSnapshot,
+    config.nowDisabledStore.getServerSnapshot,
+  )
+
+  return (
+    <PickerNow disabled={Boolean(disabledProp) || nowDisabled} {...props} />
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Selection Commit Action Parts & Footer

@@ -1,62 +1,131 @@
-import { Field } from "@base-ui/react/field"
 import type { Select as SelectPrimitive } from "@base-ui/react/select"
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from "vitest"
 
-import { SysthemeSelectDemo } from "../../../registry/shadcn/examples/pickers/systheme-select-demo"
-import {
-  attachPickerFormResetListener,
-  type UsePickerFormFieldOptions,
-} from "@/components/ui/picker-form-field"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import {
-  SysthemeSelect,
-  SysthemeSelectApply,
-  SysthemeSelectCancel,
-  SysthemeSelectClear,
-  SysthemeSelectContent,
-  SysthemeSelectDescription,
-  SysthemeSelectFooter,
-  SysthemeSelectGroup,
-  SysthemeSelectHeader,
-  SysthemeSelectItem,
-  SysthemeSelectItemContent,
-  SysthemeSelectItemDescription,
-  SysthemeSelectItemMedia,
-  SysthemeSelectItemTitle,
-  SysthemeSelectLabel,
-  SysthemeSelectReset,
-  SysthemeSelectScrollDownButton,
-  SysthemeSelectScrollUpButton,
-  SysthemeSelectSeparator,
-  SysthemeSelectTitle,
-  SysthemeSelectTrigger,
-  SysthemeSelectValue,
-  buildSelectItemsIndex,
-  resolveSelectValueLabel,
-  useSysthemeSelect,
-} from "@/components/ui/systheme-select"
-import {
-  useSelectionCommitContext,
-  type SelectionCommitState,
-} from "@/components/ui/selection-commit"
+import type { UsePickerFormFieldOptions } from "@/components/ui/picker-form-field"
+import type { SelectionCommitState } from "@/components/ui/selection-commit"
 
-const pickerFormFieldCapture = vi.hoisted(() => ({
+type FieldModule = typeof import("@base-ui/react/field")
+type PickerFormFieldModule = typeof import("@/components/ui/picker-form-field")
+type ResponsiveProviderModule =
+  typeof import("@/components/ui/responsive-provider")
+type SelectionCommitModule = typeof import("@/components/ui/selection-commit")
+type SysthemeSelectModule = typeof import("@/components/ui/systheme-select")
+type SysthemeSelectDemoModule =
+  typeof import("../../../registry/shadcn/examples/pickers/systheme-select-demo")
+
+let Field: FieldModule["Field"]
+let attachPickerFormResetListener: PickerFormFieldModule["attachPickerFormResetListener"]
+let ResponsiveProvider: ResponsiveProviderModule["ResponsiveProvider"]
+let useSelectionCommitContext: SelectionCommitModule["useSelectionCommitContext"]
+let SysthemeSelectDemo: SysthemeSelectDemoModule["SysthemeSelectDemo"]
+let SysthemeSelect: SysthemeSelectModule["SysthemeSelect"]
+let SysthemeSelectApply: SysthemeSelectModule["SysthemeSelectApply"]
+let SysthemeSelectCancel: SysthemeSelectModule["SysthemeSelectCancel"]
+let SysthemeSelectClear: SysthemeSelectModule["SysthemeSelectClear"]
+let SysthemeSelectContent: SysthemeSelectModule["SysthemeSelectContent"]
+let SysthemeSelectDescription: SysthemeSelectModule["SysthemeSelectDescription"]
+let SysthemeSelectFooter: SysthemeSelectModule["SysthemeSelectFooter"]
+let SysthemeSelectGroup: SysthemeSelectModule["SysthemeSelectGroup"]
+let SysthemeSelectHeader: SysthemeSelectModule["SysthemeSelectHeader"]
+let SysthemeSelectItem: SysthemeSelectModule["SysthemeSelectItem"]
+let SysthemeSelectItemContent: SysthemeSelectModule["SysthemeSelectItemContent"]
+let SysthemeSelectItemDescription: SysthemeSelectModule["SysthemeSelectItemDescription"]
+let SysthemeSelectItemMedia: SysthemeSelectModule["SysthemeSelectItemMedia"]
+let SysthemeSelectItemTitle: SysthemeSelectModule["SysthemeSelectItemTitle"]
+let SysthemeSelectLabel: SysthemeSelectModule["SysthemeSelectLabel"]
+let SysthemeSelectReset: SysthemeSelectModule["SysthemeSelectReset"]
+let SysthemeSelectScrollDownButton: SysthemeSelectModule["SysthemeSelectScrollDownButton"]
+let SysthemeSelectScrollUpButton: SysthemeSelectModule["SysthemeSelectScrollUpButton"]
+let SysthemeSelectSeparator: SysthemeSelectModule["SysthemeSelectSeparator"]
+let SysthemeSelectTitle: SysthemeSelectModule["SysthemeSelectTitle"]
+let SysthemeSelectTrigger: SysthemeSelectModule["SysthemeSelectTrigger"]
+let SysthemeSelectValue: SysthemeSelectModule["SysthemeSelectValue"]
+let buildSelectItemsIndex: SysthemeSelectModule["buildSelectItemsIndex"]
+let resolveSelectValueLabel: SysthemeSelectModule["resolveSelectValueLabel"]
+let useSysthemeSelect: SysthemeSelectModule["useSysthemeSelect"]
+
+const pickerFormFieldCapture = {
   onCall: null as ((options: UsePickerFormFieldOptions) => void) | null,
-}))
+}
 
-vi.mock("@/components/ui/picker-form-field", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/components/ui/picker-form-field")>()
-  return {
-    ...actual,
-    usePickerFormField<TValue = unknown>(
-      options: UsePickerFormFieldOptions<TValue>,
-    ) {
-      pickerFormFieldCapture.onCall?.(options as UsePickerFormFieldOptions)
-      return actual.usePickerFormField(options)
-    },
-  }
+beforeAll(async () => {
+  vi.resetModules()
+  vi.doMock("@/components/ui/picker-form-field", async (importOriginal) => {
+    const actual = await importOriginal<PickerFormFieldModule>()
+    return {
+      ...actual,
+      usePickerFormField<TValue = unknown>(
+        options: UsePickerFormFieldOptions<TValue>,
+      ) {
+        pickerFormFieldCapture.onCall?.(options as UsePickerFormFieldOptions)
+        return actual.usePickerFormField(options)
+      },
+    }
+  })
+
+  const [
+    fieldMod,
+    pickerFormFieldMod,
+    responsiveProviderMod,
+    selectionCommitMod,
+    selectMod,
+    demoMod,
+  ] = await Promise.all([
+    import("@base-ui/react/field"),
+    import("@/components/ui/picker-form-field"),
+    import("@/components/ui/responsive-provider"),
+    import("@/components/ui/selection-commit"),
+    import("@/components/ui/systheme-select"),
+    import("../../../registry/shadcn/examples/pickers/systheme-select-demo"),
+  ])
+
+  ;({ Field } = fieldMod)
+  ;({ attachPickerFormResetListener } = pickerFormFieldMod)
+  ;({ ResponsiveProvider } = responsiveProviderMod)
+  ;({ useSelectionCommitContext } = selectionCommitMod)
+  ;({ SysthemeSelectDemo } = demoMod)
+  ;({
+    SysthemeSelect,
+    SysthemeSelectApply,
+    SysthemeSelectCancel,
+    SysthemeSelectClear,
+    SysthemeSelectContent,
+    SysthemeSelectDescription,
+    SysthemeSelectFooter,
+    SysthemeSelectGroup,
+    SysthemeSelectHeader,
+    SysthemeSelectItem,
+    SysthemeSelectItemContent,
+    SysthemeSelectItemDescription,
+    SysthemeSelectItemMedia,
+    SysthemeSelectItemTitle,
+    SysthemeSelectLabel,
+    SysthemeSelectReset,
+    SysthemeSelectScrollDownButton,
+    SysthemeSelectScrollUpButton,
+    SysthemeSelectSeparator,
+    SysthemeSelectTitle,
+    SysthemeSelectTrigger,
+    SysthemeSelectValue,
+    buildSelectItemsIndex,
+    resolveSelectValueLabel,
+    useSysthemeSelect,
+  } = selectMod)
+})
+
+afterAll(() => {
+  vi.doUnmock("@/components/ui/picker-form-field")
+  vi.resetModules()
 })
 
 afterEach(() => {

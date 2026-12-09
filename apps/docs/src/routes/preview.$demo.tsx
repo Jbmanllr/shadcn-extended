@@ -16,7 +16,11 @@ import { useParams } from "react-router"
 
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useInputCapability } from "@/hooks/use-input-capability"
-import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+import {
+  useCompiledBreakpointValue,
+  useResponsiveSurface,
+} from "@/hooks/use-responsive-surface"
+import { compileBreakpointCascade } from "@/lib/responsive-engine"
 
 import type { Route } from "./+types/preview.$demo"
 import {
@@ -25,6 +29,8 @@ import {
 } from "../.generated/catalog"
 import { type DemoName, LAZY_DEMOS } from "../.generated/demos"
 import {
+  type Breakpoint,
+  BREAKPOINTS,
   EDGE_DIRECTIONS,
   type EdgeDirection,
   parsePreviewQueryParams,
@@ -35,12 +41,12 @@ import {
   type PreviewInputOverride,
   type PreviewTheme,
   readPreviewSyncEvent,
-  resolveBreakpointFromWidth,
 } from "../lib/preview-protocol"
 import { buildPageMeta } from "../lib/seo"
 import {
   applyDocsScopeToDocument,
   DEFAULT_STYLE,
+  getSafeLocalStorage,
   normalizeStyleName,
   normalizeThemePreference,
   setStylePreference,
@@ -50,21 +56,41 @@ import {
 } from "../lib/style-preference"
 import { LAZY_STYLE_STYLESHEET_URLS } from "../lib/style-stylesheets"
 
-interface PreviewRuntimeState {
+export interface PreviewRuntimeState {
   readonly style: StyleName
   readonly theme: PreviewTheme
   readonly dir: PreviewDirection
   readonly inputOverride: PreviewInputOverride
   readonly remountKey: number
+  readonly syncSeq: number
 }
 
-const SSR_PREVIEW_STATE: PreviewRuntimeState = {
+export const SSR_PREVIEW_STATE: PreviewRuntimeState = {
   style: DEFAULT_STYLE,
   theme: "light",
   dir: "ltr",
   inputOverride: "auto",
   remountKey: 0,
+  syncSeq: 0,
 }
+
+const PREVIEW_BREAKPOINT_TABLE = compileBreakpointCascade<Breakpoint>({
+  allTiers: BREAKPOINTS,
+  fallbackValue: "base",
+  getExplicitValue: (tier) => tier as Breakpoint,
+  getValueKey: (value) => value,
+})
+
+const OPEN_PORTAL_SURFACE_SELECTOR = [
+  "[data-surface][data-open]:not([data-closed]):not([data-ending-style])",
+  '[role="alertdialog"][data-surface]:not([data-closed]):not([data-ending-style])',
+  '[role="dialog"][data-surface]:not([data-closed]):not([data-ending-style])',
+].join(", ")
+
+const EXPANDED_TRIGGER_SURFACE_SELECTOR = [
+  '[data-surface][aria-expanded="true"]',
+  "[data-surface][data-popup-open]",
+].join(", ")
 
 const EDGE_SET = new Set<string>(EDGE_DIRECTIONS)
 
@@ -105,13 +131,13 @@ function findComponentByDemoName(
 }
 
 function readReadonlyInitialStyle(): StyleName {
-  if (typeof window === "undefined") {
+  const storage = getSafeLocalStorage()
+  if (!storage) {
     return DEFAULT_STYLE
   }
   try {
     return (
-      normalizeStyleName(window.localStorage.getItem(STYLE_STORAGE_KEY)) ??
-      DEFAULT_STYLE
+      normalizeStyleName(storage.getItem(STYLE_STORAGE_KEY)) ?? DEFAULT_STYLE
     )
   } catch {
     return DEFAULT_STYLE
@@ -122,15 +148,18 @@ function readReadonlyInitialTheme(): PreviewTheme {
   if (typeof window === "undefined") {
     return "light"
   }
-  try {
-    const stored = normalizeThemePreference(
-      window.localStorage.getItem(THEME_STORAGE_KEY),
-    )
-    if (stored === "light" || stored === "dark") {
-      return stored
+  const storage = getSafeLocalStorage()
+  if (storage) {
+    try {
+      const stored = normalizeThemePreference(
+        storage.getItem(THEME_STORAGE_KEY),
+      )
+      if (stored === "light" || stored === "dark") {
+        return stored
+      }
+    } catch {
+      // Ignore storage read errors.
     }
-  } catch {
-    // Ignore storage read errors.
   }
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches
     ? "dark"
@@ -148,10 +177,20 @@ function resolveInitialClientPreviewState(): PreviewRuntimeState {
     dir: query.dir ?? "ltr",
     inputOverride: query.input ?? "auto",
     remountKey: 0,
+    syncSeq: 0,
   }
 }
 
-function createPreviewStore() {
+export interface PreviewStore {
+  readonly getSnapshot: () => PreviewRuntimeState
+  readonly getServerSnapshot: () => PreviewRuntimeState
+  readonly subscribe: (listener: () => void) => () => void
+  readonly update: (
+    updater: (prev: PreviewRuntimeState) => PreviewRuntimeState,
+  ) => void
+}
+
+export function createPreviewStore(): PreviewStore {
   let state: PreviewRuntimeState | null = null
   const listeners = new Set<() => void>()
 
@@ -181,7 +220,8 @@ function createPreviewStore() {
         next.theme === prev.theme &&
         next.dir === prev.dir &&
         next.inputOverride === prev.inputOverride &&
-        next.remountKey === prev.remountKey
+        next.remountKey === prev.remountKey &&
+        next.syncSeq === prev.syncSeq
       ) {
         return
       }
@@ -193,6 +233,13 @@ function createPreviewStore() {
   }
 }
 
+export function shouldApplyPreviewDocumentSync(
+  runtime: PreviewRuntimeState,
+  store: Pick<PreviewStore, "getSnapshot">,
+): boolean {
+  return runtime === store.getSnapshot()
+}
+
 function postHostMessage(message: PreviewHostMessage): void {
   if (typeof window === "undefined" || window.parent === window) {
     return
@@ -200,92 +247,141 @@ function postHostMessage(message: PreviewHostMessage): void {
   window.parent.postMessage(message, window.location.origin)
 }
 
-function readDomSurfaceState(
-  root: HTMLDivElement | null,
-): { readonly surface?: string; readonly edge?: EdgeDirection } | null {
-  if (!root) {
-    return null
-  }
-  const el = root.querySelector<HTMLElement>("[data-surface]")
+function extractSurfaceFromElement(
+  el: Element | null | undefined,
+): { readonly surface: string; readonly edge?: EdgeDirection } | null {
   if (!el) {
     return null
   }
   const surface = el.getAttribute("data-surface") ?? undefined
-  const rawEdge = el.getAttribute("data-edge")
-  const edge =
-    rawEdge && EDGE_SET.has(rawEdge) ? (rawEdge as EdgeDirection) : undefined
   if (!surface) {
     return null
   }
+  const rawEdge = el.getAttribute("data-edge")
+  const edge =
+    rawEdge && EDGE_SET.has(rawEdge) ? (rawEdge as EdgeDirection) : undefined
   return {
     surface,
     ...(edge !== undefined ? { edge } : {}),
   }
 }
 
+function findLastVisibleSurfaceElement(
+  nodes: ArrayLike<Element>,
+): Element | null {
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const el = nodes[i]
+    if (
+      el &&
+      !el.hasAttribute("hidden") &&
+      el.getAttribute("aria-hidden") !== "true" &&
+      !el.hasAttribute("data-closed") &&
+      !el.hasAttribute("data-ending-style")
+    ) {
+      return el
+    }
+  }
+  return null
+}
+
+export function readDomSurfaceState(
+  root: HTMLDivElement | null,
+  doc: Document | null = typeof document !== "undefined" ? document : null,
+): { readonly surface?: string; readonly edge?: EdgeDirection } | null {
+  if (doc?.body) {
+    const openOverlays = doc.body.querySelectorAll(OPEN_PORTAL_SURFACE_SELECTOR)
+    const activeOverlay = findLastVisibleSurfaceElement(openOverlays)
+    const overlayState = extractSurfaceFromElement(activeOverlay)
+    if (overlayState) {
+      return overlayState
+    }
+  }
+
+  if (!root) {
+    return null
+  }
+
+  const expandedTriggers = root.querySelectorAll(
+    EXPANDED_TRIGGER_SURFACE_SELECTOR,
+  )
+  const activeTrigger = findLastVisibleSurfaceElement(expandedTriggers)
+  const triggerState = extractSurfaceFromElement(activeTrigger)
+  if (triggerState) {
+    return triggerState
+  }
+
+  return extractSurfaceFromElement(root.querySelector("[data-surface]"))
+}
+
 interface PreviewTelemetryProbeProps {
   readonly demoRootRef: RefObject<HTMLDivElement | null>
   readonly surfaceProbe: boolean
   readonly remountKey: number
+  readonly syncSeq: number
 }
 
 function PreviewTelemetryProbe({
   demoRootRef,
   surfaceProbe,
   remountKey,
+  syncSeq,
 }: PreviewTelemetryProbeProps) {
   const inputCapability = useInputCapability()
+  const breakpoint = useCompiledBreakpointValue(PREVIEW_BREAKPOINT_TABLE)
   const fallbackVariant = useResponsiveSurface(undefined, "native")
   const lastSignatureRef = useRef<string | null>(null)
   const readySentRef = useRef(false)
 
-  const emitStateIfChanged = useCallback(() => {
-    if (typeof window === "undefined") {
-      return
-    }
-    const width = Math.max(
-      0,
-      Math.round(
-        window.innerWidth || document.documentElement.clientWidth || 0,
-      ),
-    )
-    const breakpoint = resolveBreakpointFromWidth(width)
-    const domSurface = readDomSurfaceState(demoRootRef.current)
-    const fallbackEdge =
-      "edge" in fallbackVariant && EDGE_SET.has(fallbackVariant.edge)
-        ? (fallbackVariant.edge as EdgeDirection)
-        : undefined
-    const resolvedSurface =
-      domSurface?.surface ?? (surfaceProbe ? fallbackVariant.surface : "native")
-    const resolvedEdge = domSurface
-      ? domSurface.edge
-      : surfaceProbe
-        ? fallbackEdge
-        : undefined
+  const emitStateIfChanged = useCallback(
+    (force = false) => {
+      if (typeof window === "undefined") {
+        return
+      }
+      const width = Math.max(
+        0,
+        Math.round(
+          window.innerWidth || document.documentElement.clientWidth || 0,
+        ),
+      )
+      const domSurface = readDomSurfaceState(demoRootRef.current)
+      const fallbackEdge =
+        "edge" in fallbackVariant && EDGE_SET.has(fallbackVariant.edge)
+          ? (fallbackVariant.edge as EdgeDirection)
+          : undefined
+      const resolvedSurface =
+        domSurface?.surface ??
+        (surfaceProbe ? fallbackVariant.surface : "native")
+      const resolvedEdge = domSurface
+        ? domSurface.edge
+        : surfaceProbe
+          ? fallbackEdge
+          : undefined
 
-    const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}`
-    if (signature === lastSignatureRef.current) {
-      return
-    }
-    lastSignatureRef.current = signature
+      const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}`
+      if (!force && signature === lastSignatureRef.current) {
+        return
+      }
+      lastSignatureRef.current = signature
 
-    postHostMessage({
-      type: PREVIEW_STATE_MESSAGE_TYPE,
-      width,
-      breakpoint,
-      inputCapability,
-      surface: resolvedSurface,
-      ...(resolvedEdge !== undefined ? { edge: resolvedEdge } : {}),
-    })
-  }, [demoRootRef, fallbackVariant, inputCapability, surfaceProbe])
+      postHostMessage({
+        type: PREVIEW_STATE_MESSAGE_TYPE,
+        width,
+        breakpoint,
+        inputCapability,
+        surface: resolvedSurface,
+        ...(resolvedEdge !== undefined ? { edge: resolvedEdge } : {}),
+      })
+    },
+    [breakpoint, demoRootRef, fallbackVariant, inputCapability, surfaceProbe],
+  )
 
   useEffect(() => {
     if (!readySentRef.current) {
       readySentRef.current = true
       postHostMessage({ type: PREVIEW_READY_MESSAGE_TYPE })
     }
-    emitStateIfChanged()
-  }, [emitStateIfChanged, remountKey])
+    emitStateIfChanged(syncSeq > 0)
+  }, [emitStateIfChanged, remountKey, syncSeq])
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -304,18 +400,27 @@ function PreviewTelemetryProbe({
         : null
     resizeObserver?.observe(document.documentElement)
 
+    const observeTarget = document.body ?? demoRootRef.current
     const mutationObserver =
-      typeof MutationObserver !== "undefined" && demoRootRef.current
+      typeof MutationObserver !== "undefined" && observeTarget
         ? new MutationObserver(() => {
             emitStateIfChanged()
           })
         : null
-    if (mutationObserver && demoRootRef.current) {
-      mutationObserver.observe(demoRootRef.current, {
+    if (mutationObserver && observeTarget) {
+      mutationObserver.observe(observeTarget, {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ["data-surface", "data-edge"],
+        attributeFilter: [
+          "data-surface",
+          "data-edge",
+          "data-open",
+          "data-closed",
+          "data-ending-style",
+          "data-popup-open",
+          "aria-expanded",
+        ],
       })
     }
 
@@ -389,6 +494,9 @@ export default function PreviewDemoRoute() {
     if (typeof document === "undefined") {
       return
     }
+    if (!shouldApplyPreviewDocumentSync(runtime, store)) {
+      return
+    }
     const root = document.documentElement
     applyDocsScopeToDocument("/preview")
     root.setAttribute("dir", runtime.dir)
@@ -407,14 +515,18 @@ export default function PreviewDemoRoute() {
       persist: false,
       stylesheetUrls: LAZY_STYLE_STYLESHEET_URLS,
     })
-  }, [runtime.dir, runtime.inputOverride, runtime.style, runtime.theme])
+  }, [runtime, store])
 
   useEffect(() => {
     if (typeof window === "undefined") {
       return
     }
     const handleMessage = (event: MessageEvent) => {
-      const msg = readPreviewSyncEvent(event, window.location.origin)
+      const msg = readPreviewSyncEvent(
+        event,
+        window.location.origin,
+        window.parent,
+      )
       if (!msg) {
         return
       }
@@ -433,6 +545,7 @@ export default function PreviewDemoRoute() {
           dir: msg.dir ?? prev.dir,
           inputOverride: msg.inputCapability ?? prev.inputOverride,
           remountKey: nextRemountKey,
+          syncSeq: prev.syncSeq + 1,
         }
       })
     }
@@ -477,6 +590,7 @@ export default function PreviewDemoRoute() {
           demoRootRef={demoRootRef}
           surfaceProbe={surfaceProbe}
           remountKey={runtime.remountKey}
+          syncSeq={runtime.syncSeq}
         />
         <div
           ref={demoRootRef}

@@ -60,7 +60,33 @@ const CORE_TAILWIND_MULTI_UTILITY_RE =
   /(?:^|\s)(?:bg-[a-z]|border-[a-z]|shadow-[a-z]|rounded-[a-z]|px-\d|py-\d|w-full)/
 
 const CORE_TAILWIND_EXACT_UTILITY_RE =
-  /^(?:bg-[a-z][a-z0-9/-]*|border-[a-z][a-z0-9/-]*|shadow-(?:2xs|xs|sm|md|lg|xl|2xl|none)|rounded-(?:none|sm|md|lg|xl|2xl|full)|px-\d+(?:\.\d+)?|py-\d+(?:\.\d+)?|w-full)$/
+  /^(?:bg-[a-z][a-z0-9/-]*|border(?:-[trblxyse])?-[a-z0-9/-]+|shadow-(?:2xs|xs|sm|md|lg|xl|2xl|none)|rounded(?:-[trblse]{1,2})?-(?:none|xs|sm|md|lg|xl|2xl|3xl|full)|-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)-(?:\d+(?:\.\d+)?|px|auto|\[[^\]]+\])|(?:items|content|justify|justify-items|justify-self|self|place-items|place-content|place-self)-(?:start|end|center|between|around|evenly|stretch|baseline|auto)|flex-(?:row|col|row-reverse|col-reverse|wrap|nowrap|wrap-reverse|1|auto|initial|none|grow|shrink)|grid-(?:cols|rows)-(?:\d+|none|subgrid|\[[^\]]+\])|(?:col|row)-span-(?:\d+|full)|(?:w|h|size|min-w|max-w|min-h|max-h)-(?:\d+(?:\.\d+)?|px|full|screen|dvh|svh|lvh|fit|min|max|auto|xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|none|\[[^\]]+\])|-?(?:inset|inset-x|inset-y|top|right|bottom|left|start|end)-(?:\d+(?:\.\d+)?|px|full|auto|\[[^\]]+\])|z-(?:\d+|auto|\[[^\]]+\])|overflow(?:-[xy])?-(?:auto|hidden|clip|visible|scroll)|text-(?:2xs|xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|8xl|9xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|foreground|muted-foreground|primary|secondary|destructive|accent-foreground|card-foreground|popover-foreground)|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|sans|serif|mono)|leading-(?:none|tight|snug|normal|relaxed|loose|\d+)|tracking-(?:tighter|tight|normal|wide|wider|widest)|whitespace-(?:normal|nowrap|pre|pre-line|pre-wrap|break-spaces)|opacity-\d+|shrink-0|grow-0|sr-only|truncate|cursor-(?:pointer|default|not-allowed|grab|grabbing)|select-(?:none|text|all|auto))$/
+
+const CORE_TAILWIND_BARE_LAYOUT_TOKENS = new Set([
+  "flex",
+  "inline-flex",
+  "grid",
+  "inline-grid",
+  "block",
+  "inline-block",
+  "hidden",
+  "relative",
+  "absolute",
+  "fixed",
+  "sticky",
+  "static",
+  "border",
+  "rounded",
+  "shadow",
+  "grow",
+  "shrink",
+  "underline",
+  "italic",
+  "uppercase",
+  "lowercase",
+  "capitalize",
+  "antialiased",
+])
 
 const STITCH_FORBIDDEN_PREFIX_RE =
   /^--(?:color|font|text|leading|tracking|font-weight|radius|spacing|rounded)-/
@@ -297,7 +323,28 @@ function hasForbiddenTailwindString(text) {
   if (CORE_TAILWIND_EXACT_UTILITY_RE.test(trimmed)) {
     return true
   }
-  return text.includes(" ") && CORE_TAILWIND_MULTI_UTILITY_RE.test(text)
+  if (!/\s/.test(trimmed)) {
+    return false
+  }
+  if (CORE_TAILWIND_MULTI_UTILITY_RE.test(text)) {
+    return true
+  }
+  // Ignore CSS queries/selectors/declarations (parentheses, brackets with attrs, braces, semicolons, colons without variant prefix).
+  if (/[();{}]/.test(trimmed)) {
+    return false
+  }
+  const tokens = trimmed.split(/\s+/)
+  let recognizedCount = 0
+  let unambiguousCount = 0
+  for (const token of tokens) {
+    if (CORE_TAILWIND_EXACT_UTILITY_RE.test(token)) {
+      recognizedCount += 1
+      unambiguousCount += 1
+    } else if (CORE_TAILWIND_BARE_LAYOUT_TOKENS.has(token)) {
+      recognizedCount += 1
+    }
+  }
+  return recognizedCount >= 2 || unambiguousCount >= 1
 }
 
 function isStitchTokenName(name) {
@@ -428,8 +475,11 @@ export function validateCoreTargetAgnosticPurity(
 
     // Rule C2 (JSX in headless core providers): forbid intrinsic tags and className/style props
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tagName = node.tagName.getText(sourceFile)
-      if (/^[a-z]/.test(tagName)) {
+      const isIntrinsicTag =
+        (ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text)) ||
+        ts.isJsxNamespacedName(node.tagName)
+      if (isIntrinsicTag) {
+        const tagName = node.tagName.getText(sourceFile)
         const line = getLineNumber(sourceFile, node)
         errors.push(
           `[core-purity-c2] Forbidden intrinsic DOM/SVG JSX element <${tagName}> in headless core module ${relPosix}:${line}.`,
@@ -640,10 +690,13 @@ export function validateCrossTargetIsolation(
           )
         }
       } else if (
-        manifestLayer === "core" &&
-        !regDep.startsWith("http://") &&
-        !regDep.startsWith("https://")
+        regDep.startsWith("http://") ||
+        regDep.startsWith("https://")
       ) {
+        errors.push(
+          `[core-purity-c3] Manifest "${item.name}" (${relPosix}) must not declare external URL registryDependency "${regDep}".`,
+        )
+      } else if (manifestLayer === "core") {
         errors.push(
           `[core-purity-c3] Core manifest "${item.name}" (${relPosix}) must not depend on host UI target item "${regDep}".`,
         )

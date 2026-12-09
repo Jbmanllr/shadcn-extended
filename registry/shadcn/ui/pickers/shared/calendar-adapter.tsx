@@ -589,18 +589,26 @@ export const CalendarAdapter = memo(function CalendarAdapter({
     }
   }, [adapted, buttonVariant, captionLayout, classNames, showWeekNumber])
 
-  const handleMonthChange = useCallback(
-    (nextMonth: Date) => {
-      if (onMonthChangeProp === undefined) {
-        return
-      }
-      const normalized = startOfMonthInTimeZone(nextMonth, resolvedTimeZone)
-      if (normalized !== undefined) {
-        onMonthChangeProp(normalized)
-      }
-    },
-    [onMonthChangeProp, resolvedTimeZone],
-  )
+  const onMonthChangeRef = useRef(onMonthChangeProp)
+  const resolvedTimeZoneRef = useRef(resolvedTimeZone)
+  useIsomorphicLayoutEffect(() => {
+    onMonthChangeRef.current = onMonthChangeProp
+    resolvedTimeZoneRef.current = resolvedTimeZone
+  }, [onMonthChangeProp, resolvedTimeZone])
+
+  const handleMonthChange = useCallback((nextMonth: Date) => {
+    const callback = onMonthChangeRef.current
+    if (callback === undefined) {
+      return
+    }
+    const normalized = startOfMonthInTimeZone(
+      nextMonth,
+      resolvedTimeZoneRef.current,
+    )
+    if (normalized !== undefined) {
+      callback(normalized)
+    }
+  }, [])
 
   const mergedDateLib = useMemo<PropsBase["dateLib"]>(() => {
     if (dateLibProp?.format !== undefined) {
@@ -690,8 +698,7 @@ export const CalendarAdapter = memo(function CalendarAdapter({
     numberOfMonths,
     fixedWeeks: fixedWeeksProp ?? true,
     month: validMonth,
-    onMonthChange:
-      onMonthChangeProp !== undefined ? handleMonthChange : undefined,
+    onMonthChange: handleMonthChange,
     locale,
     timeZone: resolvedTimeZone,
     today: validToday,

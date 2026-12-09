@@ -125,10 +125,10 @@ function getNavbarLayoutGridClass(edge: EdgeDirection, flow: BarFlow): string {
     return "relative grid grid-cols-[minmax(0,1fr)]"
   }
   if (edge === "left") {
-    return "relative grid grid-cols-[auto_minmax(0,1fr)]"
+    return "relative grid grid-cols-[auto_minmax(0,1fr)] rtl:grid-cols-[minmax(0,1fr)_auto]"
   }
   if (edge === "right") {
-    return "relative grid grid-cols-[minmax(0,1fr)_auto]"
+    return "relative grid grid-cols-[minmax(0,1fr)_auto] rtl:grid-cols-[auto_minmax(0,1fr)]"
   }
   return "relative grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]"
 }
@@ -234,9 +234,11 @@ export function NavbarInset({
   const insetPlacementClass =
     layout.flow === "overlay"
       ? "col-start-1 row-start-1"
-      : layout.edge === "right" && layout.flow === "inline"
-        ? "col-start-1 row-start-1"
-        : ""
+      : layout.flow === "inline" && layout.edge === "right"
+        ? "col-start-1 row-start-1 rtl:col-start-2"
+        : layout.flow === "inline" && layout.edge === "left"
+          ? "col-start-2 row-start-1 rtl:col-start-1"
+          : ""
 
   const element = useRender<NavbarInsetState, HTMLDivElement>({
     defaultTagName: "div",
@@ -368,19 +370,27 @@ export function NavbarNav({
   const resolvedActivePolicy: NavIndicatorActivePolicy =
     indicatorActivePolicy ?? (layout.edge === "top" ? "separate" : "rest")
 
-  const deduplicateLandmark = layout.landmark === "navigation"
+  const isExplicitGenericDivRender =
+    isValidElement<{ readonly role?: unknown }>(render) &&
+    render.type === "div" &&
+    render.props.role === undefined
+  const deduplicateLandmark =
+    layout.landmark === "navigation" && render === undefined
+  const isNavLandmarkHost =
+    !deduplicateLandmark &&
+    (render === undefined || (isValidElement(render) && render.type === "nav"))
 
   useEffect(() => {
     if (
       !isDevEnvironment() ||
-      deduplicateLandmark ||
+      !isNavLandmarkHost ||
       ariaLabel === undefined ||
       ariaLabel.trim().length === 0
     ) {
       return
     }
     warnRedundantNavigationLabel("NavbarNav", ariaLabel)
-  }, [ariaLabel, deduplicateLandmark])
+  }, [ariaLabel, isNavLandmarkHost])
 
   const navRef = useRef<HTMLElement | null>(null)
   const listRef = useRef<HTMLUListElement | null>(null)
@@ -531,8 +541,11 @@ export function NavbarNav({
   const hasExplicitLabel =
     (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
     (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0)
-  const resolvedRole =
-    role ?? (deduplicateLandmark && hasExplicitLabel ? "group" : undefined)
+  const applyImplicitGroupRole =
+    layout.landmark === "navigation" &&
+    hasExplicitLabel &&
+    (render === undefined || isExplicitGenericDivRender)
+  const resolvedRole = role ?? (applyImplicitGroupRole ? "group" : undefined)
 
   const refs = ref !== undefined ? [setNavElement, ref] : setNavElement
 

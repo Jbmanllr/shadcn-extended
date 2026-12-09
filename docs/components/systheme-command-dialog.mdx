@@ -37,6 +37,8 @@ related:
 ## Usage
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { CalendarIcon, PaletteIcon, SearchIcon, SunIcon } from "lucide-react"
 
@@ -148,6 +150,8 @@ SysthemeCommandDialog
 Drive nested sub-page history from parent state with `pages` and `onPagesChange`, disable global shortcut registration with `shortcut={false}` on secondary palettes, and trigger imperative actions via `actionsRef`.
 
 ```tsx
+"use client"
+
 import { useRef, useState, type ComponentProps, type RefObject } from "react"
 import { RocketIcon, SettingsIcon } from "lucide-react"
 
@@ -303,24 +307,25 @@ export function ControlledPagesExample() {
 
 ## Data Attributes
 
-| Attribute                            | Element / Part                             | Values                                                                                                                               | Notes                                                                                           |
-| ------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `data-surface`                       | Dialog content, breadcrumb, embedded parts | `"dialog" \| "drawer" \| "sheet"`                                                                                                    | Reflects active resolved **Surface**.                                                           |
-| `data-slot`                          | Sub-components                             | `"systheme-command-dialog-content"`, `"systheme-command-breadcrumb"`, `"systheme-command-page-trigger"`, plus embedded command slots | Canonical slot attributes alongside host `dialog-content`, `drawer-popup`, and `sheet-content`. |
-| `data-picker-zone`                   | `ResponsivePickerFrame` zones              | `"header" \| "body" \| "footer"`                                                                                                     | Structures Zone 1 search/breadcrumb, Zone 2 scrollable list, and Zone 3 footer.                 |
-| `data-base-ui-swipe-ignore`          | Search input & breadcrumb                  | `""`                                                                                                                                 | Prevents **Drawer** swipe-to-dismiss interference during input selection or breadcrumb taps.    |
-| `data-highlighted` / `data-disabled` | Command items                              | `""`                                                                                                                                 | Inherited from embedded `SysthemeCommandItem`.                                                  |
+| Attribute                            | Element / Part                             | Values                                                                                                                                                                                                                  | Notes                                                                                                                                |
+| ------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data-surface`                       | Dialog content, breadcrumb, embedded parts | `"dialog" \| "drawer" \| "sheet"`                                                                                                                                                                                       | Reflects active resolved **Surface**.                                                                                                |
+| `data-slot`                          | Sub-components & host shells               | `"systheme-command-breadcrumb"`, `"systheme-command-breadcrumb-back"`, `"systheme-command-breadcrumb-current"`, `"systheme-command-breadcrumb-segment"`, `"systheme-command-page-trigger"`, plus embedded command slots | Preserves stock host `"dialog-content"`, `"drawer-popup"`, and `"sheet-content"` slots on `SysthemeCommandDialogContent` (ADR-0013). |
+| `data-picker-zone`                   | `ResponsivePickerFrame` zones              | `"header" \| "body" \| "footer"`                                                                                                                                                                                        | Structures Zone 1 search/breadcrumb, Zone 2 scrollable list, and Zone 3 footer.                                                      |
+| `data-base-ui-swipe-ignore`          | Search input & breadcrumb                  | `""`                                                                                                                                                                                                                    | Prevents **Drawer** swipe-to-dismiss interference during input selection or breadcrumb taps.                                         |
+| `data-highlighted` / `data-disabled` | Command items                              | `""`                                                                                                                                                                                                                    | Inherited from embedded `SysthemeCommandItem`.                                                                                       |
 
 ## Keyboard Interactions
 
-| Key                                      | Context                                  | Behavior                                                                                                                       |
-| ---------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `Mod+K` (or configured `shortcut`)       | Global window                            | Toggles palette open/closed via deduplicated LIFO `keyboard-shortcut-store` (falls back to `event.code` on non-Latin layouts). |
-| `ArrowDown` / `ArrowUp` / `Home` / `End` | Open palette                             | Navigates visible enabled items and sub-page triggers inside the active `SysthemeCommandPage`.                                 |
-| `Enter`                                  | Highlighted `SysthemeCommandPageTrigger` | Pushes the nested sub-page, clears search, resets scroll, and refocuses input on fine pointers.                                |
-| `Enter`                                  | Highlighted `SysthemeCommandItem`        | Invokes `onSelect` and closes the palette (`closeOnSelect` defaults to `true`).                                                |
-| `Backspace`                              | Empty search inside nested sub-page      | Pops one page back (`popPage`) outside IME compositions (`isComposing` / `keyCode === 229`).                                   |
-| `Escape`                                 | Open palette                             | Pops one page when `pages.length > 0`; closes palette at root outside IME compositions.                                        |
+| Key                                | Context                                  | Behavior                                                                                                                       |
+| ---------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Mod+K` (or configured `shortcut`) | Global window                            | Toggles palette open/closed via deduplicated LIFO `keyboard-shortcut-store` (falls back to `event.code` on non-Latin layouts). |
+| `ArrowDown` / `ArrowUp`            | Open palette                             | Navigates visible enabled items and sub-page triggers inside the active `SysthemeCommandPage`.                                 |
+| `Home` / `End`                     | `SysthemeCommandInput`                   | Moves the text caret to the start or end of the search query (standard Base UI `Autocomplete.Input` text-editing behavior).    |
+| `Enter`                            | Highlighted `SysthemeCommandPageTrigger` | Pushes the nested sub-page, clears search, resets scroll, and refocuses input on fine pointers.                                |
+| `Enter`                            | Highlighted `SysthemeCommandItem`        | Invokes `onSelect` and closes the palette (`closeOnSelect` defaults to `true`).                                                |
+| `Backspace`                        | Empty search inside nested sub-page      | Pops one page back (`popPage`) outside IME compositions (`isComposing` / `keyCode === 229`).                                   |
+| `Escape`                           | Open palette                             | Pops one page when `pages.length > 0`; closes palette at root outside IME compositions.                                        |
 
 ## Accessibility, Motion & RTL
 

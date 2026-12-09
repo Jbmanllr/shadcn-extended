@@ -37,6 +37,7 @@ interface HandlerEntry {
   readonly preventDefault: boolean
   readonly ignoreEditable: IgnoreEditablePolicy
   readonly allowRepeat: boolean
+  active: boolean
 }
 
 interface ClientShortcutStore {
@@ -360,8 +361,7 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
       : matchedBuckets.flat().sort((a, b) => b.sequence - a.sequence)
 
   for (const entry of orderedEntries) {
-    const liveBucket = store.registry.get(entry.normalizedKey)
-    if (liveBucket === undefined || !liveBucket.includes(entry)) {
+    if (!entry.active) {
       continue
     }
     if (event.repeat && !entry.allowRepeat) {
@@ -429,6 +429,7 @@ export function subscribeCommandShortcut(
     preventDefault: options?.preventDefault ?? true,
     ignoreEditable: options?.ignoreEditable ?? defaultIgnoreEditable,
     allowRepeat: options?.allowRepeat ?? false,
+    active: true,
   }
 
   let list = activeStore.registry.get(normalizedKey)
@@ -453,6 +454,7 @@ export function subscribeCommandShortcut(
       return
     }
     unsubscribed = true
+    entry.active = false
 
     const currentList = activeStore.registry.get(normalizedKey)
     if (currentList !== undefined) {

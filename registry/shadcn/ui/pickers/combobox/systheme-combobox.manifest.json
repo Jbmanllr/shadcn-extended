@@ -9,6 +9,7 @@
     "button",
     "badge",
     "separator",
+    "Jbmanllr/systheme/dom-utils",
     "Jbmanllr/systheme/picker-form-field",
     "Jbmanllr/systheme/picker-value-utils",
     "Jbmanllr/systheme/react-utils",
@@ -20,17 +21,22 @@
   ],
   "files": [
     {
-      "path": "registry/shadcn/ui/pickers/systheme-combobox-core.tsx",
+      "path": "registry/shadcn/ui/pickers/combobox/systheme-combobox-helpers.ts",
+      "type": "registry:ui",
+      "target": "@ui/systheme-combobox-helpers.ts"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/combobox/systheme-combobox-core.tsx",
       "type": "registry:ui",
       "target": "@ui/systheme-combobox-core.tsx"
     },
     {
-      "path": "registry/shadcn/ui/pickers/systheme-combobox-parts.tsx",
+      "path": "registry/shadcn/ui/pickers/combobox/systheme-combobox-parts.tsx",
       "type": "registry:ui",
       "target": "@ui/systheme-combobox-parts.tsx"
     },
     {
-      "path": "registry/shadcn/ui/pickers/systheme-combobox.tsx",
+      "path": "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
       "type": "registry:ui",
       "target": "@ui/systheme-combobox.tsx"
     }

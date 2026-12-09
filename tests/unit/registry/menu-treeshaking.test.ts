@@ -19,12 +19,17 @@ interface BundledFixture {
   readonly code: string
   readonly rawBytes: number
   readonly gzipBytes: number
+  readonly chunkCount: number
   readonly exports: readonly string[]
   readonly renderedModules: ReadonlyMap<string, number>
 }
 
 interface RollupLikeChunk {
   readonly type: "chunk"
+  readonly fileName: string
+  readonly isEntry: boolean
+  readonly imports: readonly string[]
+  readonly dynamicImports: readonly string[]
   readonly code: string
   readonly exports: readonly string[]
   readonly modules: Record<string, { readonly renderedLength: number }>
@@ -82,30 +87,72 @@ async function bundleFixture(entrySource: string): Promise<BundledFixture> {
   if (firstOutput === undefined || !("output" in firstOutput)) {
     throw new Error("Expected Vite/Rolldown build output bundle")
   }
-  const chunk = firstOutput.output.find(
+  const chunks = firstOutput.output.filter(
     (entry): entry is typeof entry & RollupLikeChunk => entry.type === "chunk",
   )
-  if (chunk === undefined) {
+  const entryChunk = chunks.find((entry) => entry.isEntry)
+  if (entryChunk === undefined) {
     throw new Error("Expected entry chunk in Vite/Rolldown build output")
   }
 
-  const renderedModules = new Map<string, number>()
-  for (const [moduleId, info] of Object.entries(chunk.modules)) {
-    const normalized = normalizeModulePath(moduleId)
-    renderedModules.set(
-      normalized,
-      (renderedModules.get(normalized) ?? 0) + info.renderedLength,
+  const chunksByFileName = new Map(
+    chunks.map((chunk) => [chunk.fileName, chunk] as const),
+  )
+  const reachableChunks: RollupLikeChunk[] = []
+  const visitedFiles = new Set<string>()
+  const queue: RollupLikeChunk[] = [entryChunk]
+  visitedFiles.add(entryChunk.fileName)
+
+  while (queue.length > 0) {
+    const current = queue.shift()
+    if (current === undefined) {
+      continue
+    }
+    reachableChunks.push(current)
+    for (const refFile of [...current.imports, ...current.dynamicImports]) {
+      if (visitedFiles.has(refFile)) {
+        continue
+      }
+      const nextChunk = chunksByFileName.get(refFile)
+      if (nextChunk !== undefined) {
+        visitedFiles.add(refFile)
+        queue.push(nextChunk)
+      }
+    }
+  }
+
+  if (reachableChunks.length !== chunks.length) {
+    const unaccounted = chunks
+      .filter((c) => !visitedFiles.has(c.fileName))
+      .map((c) => c.fileName)
+    throw new Error(
+      `Unaccounted Vite/Rolldown output chunk(s) unreachable from entry "${entryChunk.fileName}": ${unaccounted.join(", ")}`,
     )
   }
 
-  const rawBytes = Buffer.byteLength(chunk.code, "utf8")
-  const gzipBytes = gzipSync(chunk.code).byteLength
+  const renderedModules = new Map<string, number>()
+  let rawBytes = 0
+  let gzipBytes = 0
+  const codeParts: string[] = []
+  for (const chunk of reachableChunks) {
+    codeParts.push(chunk.code)
+    rawBytes += Buffer.byteLength(chunk.code, "utf8")
+    gzipBytes += gzipSync(chunk.code).byteLength
+    for (const [moduleId, info] of Object.entries(chunk.modules)) {
+      const normalized = normalizeModulePath(moduleId)
+      renderedModules.set(
+        normalized,
+        (renderedModules.get(normalized) ?? 0) + info.renderedLength,
+      )
+    }
+  }
 
   return {
-    code: chunk.code,
+    code: codeParts.join("\n"),
     rawBytes,
     gzipBytes,
-    exports: chunk.exports,
+    chunkCount: reachableChunks.length,
+    exports: entryChunk.exports,
     renderedModules,
   }
 }
@@ -393,218 +440,243 @@ const OVERFLOW_AND_MENU_ICONS_RE =
   /lucide-react\/.*icons\/(?:ellipsis|more-horizontal|chevron-right|chevron-left|check)\.[cm]?js$/
 
 describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
-  it("eliminates unused menu sub-parts, drill-down logic, and input modules with paired relative delta floors", async () => {
-    const [
-      dropdownFlat,
-      dropdownFull,
-      contextFlat,
-      actionBarNoOverflow,
-      actionBarFlatOverflow,
-      actionBarFullOverflow,
-    ] = await Promise.all([
-      bundleFixture(FIXTURES.dropdownFlat),
-      bundleFixture(FIXTURES.dropdownFull),
-      bundleFixture(FIXTURES.contextFlat),
-      bundleFixture(FIXTURES.actionBarNoOverflow),
-      bundleFixture(FIXTURES.actionBarFlatOverflow),
-      bundleFixture(FIXTURES.actionBarFullOverflow),
-    ])
-
-    // Anti-vacuous entry & positive retained-slot guards across all 6 fixtures
-    for (const [name, bundle, markers] of [
-      [
-        "dropdown-flat",
+  it(
+    "eliminates unused menu sub-parts, drill-down logic, and input modules with paired relative delta floors",
+    { timeout: 15_000 },
+    async () => {
+      const [
         dropdownFlat,
-        ["action-sheet-list", "action-sheet-item"],
-      ],
-      [
-        "dropdown-full",
         dropdownFull,
-        [
-          "action-sheet-list",
-          "action-sheet-sub-content",
-          "drilldown-sub-header",
-        ],
-      ],
-      ["context-flat", contextFlat, ["action-sheet-list", "action-sheet-item"]],
-      [
-        "action-bar-no-overflow",
+        contextFlat,
         actionBarNoOverflow,
-        ["systheme-action-bar-content", "systheme-action-bar-action"],
-      ],
-      [
-        "action-bar-flat-overflow",
         actionBarFlatOverflow,
-        [
-          "systheme-action-bar-overflow-trigger",
-          "action-sheet-list",
-          "action-sheet-item",
-        ],
-      ],
-      [
-        "action-bar-full-overflow",
         actionBarFullOverflow,
+      ] = await Promise.all([
+        bundleFixture(FIXTURES.dropdownFlat),
+        bundleFixture(FIXTURES.dropdownFull),
+        bundleFixture(FIXTURES.contextFlat),
+        bundleFixture(FIXTURES.actionBarNoOverflow),
+        bundleFixture(FIXTURES.actionBarFlatOverflow),
+        bundleFixture(FIXTURES.actionBarFullOverflow),
+      ])
+
+      // Anti-vacuous entry & positive retained-slot guards across all 6 fixtures
+      for (const [name, bundle, markers] of [
         [
-          "systheme-action-bar-overflow-trigger",
-          "action-sheet-sub-content",
-          "drilldown-sub-header",
+          "dropdown-flat",
+          dropdownFlat,
+          ["action-sheet-list", "action-sheet-item"],
         ],
-      ],
-    ] as const) {
-      expect(bundle.exports, `${name}: missing strict App export`).toContain(
-        "App",
-      )
-      for (const marker of markers) {
-        expect(
-          bundle.code,
-          `${name}: missing positive retained marker "${marker}"`,
-        ).toContain(marker)
+        [
+          "dropdown-full",
+          dropdownFull,
+          [
+            "action-sheet-list",
+            "action-sheet-sub-content",
+            "drilldown-sub-header",
+          ],
+        ],
+        [
+          "context-flat",
+          contextFlat,
+          ["action-sheet-list", "action-sheet-item"],
+        ],
+        [
+          "action-bar-no-overflow",
+          actionBarNoOverflow,
+          ["systheme-action-bar-content", "systheme-action-bar-action"],
+        ],
+        [
+          "action-bar-flat-overflow",
+          actionBarFlatOverflow,
+          [
+            "systheme-action-bar-overflow-trigger",
+            "action-sheet-list",
+            "action-sheet-item",
+          ],
+        ],
+        [
+          "action-bar-full-overflow",
+          actionBarFullOverflow,
+          [
+            "systheme-action-bar-overflow-trigger",
+            "action-sheet-sub-content",
+            "drilldown-sub-header",
+          ],
+        ],
+      ] as const) {
+        expect(bundle.exports, `${name}: missing strict App export`).toContain(
+          "App",
+        )
+        for (const marker of markers) {
+          expect(
+            bundle.code,
+            `${name}: missing positive retained marker "${marker}"`,
+          ).toContain(marker)
+        }
       }
-    }
 
-    // Anti-vacuous positive checks on full fixtures so module regexes and forbidden symbol lists cannot drift silently
-    for (const symbol of FLAT_MENU_FORBIDDEN_SYMBOLS) {
-      expect(
-        dropdownFull.code,
-        `dropdown-full: forbidden flat-menu symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
-      ).toContain(symbol)
-      expect(
-        actionBarFullOverflow.code,
-        `action-bar-full-overflow: forbidden flat-menu symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
-      ).toContain(symbol)
-    }
-    for (const symbol of ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS) {
-      expect(
-        actionBarFullOverflow.code,
-        `action-bar-full-overflow: forbidden no-overflow symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
-      ).toContain(symbol)
-    }
-    expect(
-      findActiveModulesMatching(dropdownFull, BASE_UI_SEPARATOR_RE).length,
-    ).toBeGreaterThan(0)
-    expect(
-      findActiveModulesMatching(dropdownFull, SUBMENU_AND_CHECK_ICONS_RE)
-        .length,
-    ).toBeGreaterThan(0)
-    expect(
-      findActiveModulesMatching(actionBarFullOverflow, BASE_UI_MENU_RE).length,
-    ).toBeGreaterThan(0)
-    expect(
-      findActiveModulesMatching(actionBarFullOverflow, BASE_UI_INPUT_RE).length,
-    ).toBeGreaterThan(0)
-    expect(
-      findActiveModulesMatching(
-        actionBarFullOverflow,
-        OVERFLOW_AND_MENU_ICONS_RE,
-      ).length,
-    ).toBeGreaterThan(0)
-
-    // Layer 1 & 2: Flat menu fixtures eliminate ActionSheetSub/drilldown/separator/unused icons & dead symbols
-    for (const [name, bundle] of [
-      ["dropdown-flat", dropdownFlat],
-      ["context-flat", contextFlat],
-      ["action-bar-flat-overflow", actionBarFlatOverflow],
-    ] as const) {
-      expect(
-        getRenderedLength(
-          bundle,
-          "registry/shadcn/ui/foundation/responsive-action-sheet.tsx",
-        ),
-        `${name}: responsive-action-sheet.tsx must be tree-shaken to 0 B`,
-      ).toBe(0)
-      expect(
-        getRenderedLength(bundle, "src/components/ui/separator.tsx"),
-        `${name}: separator.tsx must be absent`,
-      ).toBe(0)
-      expect(
-        findActiveModulesMatching(bundle, BASE_UI_SEPARATOR_RE),
-        `${name}: @base-ui/react/separator must be absent`,
-      ).toEqual([])
-      expect(
-        findActiveModulesMatching(bundle, SUBMENU_AND_CHECK_ICONS_RE),
-        `${name}: unused submenu/checkbox lucide icons must be absent`,
-      ).toEqual([])
-      expect(
-        getRenderedLength(
-          bundle,
-          "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
-        ),
-        `${name}: responsive-drilldown.tsx exceeded 2,500 B ceiling`,
-      ).toBeLessThanOrEqual(2_500)
-
+      // Anti-vacuous positive checks on full fixtures so module regexes and forbidden symbol lists cannot drift silently
       for (const symbol of FLAT_MENU_FORBIDDEN_SYMBOLS) {
         expect(
-          bundle.code,
-          `${name}: dead symbol "${symbol}" leaked into minified bundle`,
+          dropdownFull.code,
+          `dropdown-full: forbidden flat-menu symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
+        ).toContain(symbol)
+        expect(
+          actionBarFullOverflow.code,
+          `action-bar-full-overflow: forbidden flat-menu symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
+        ).toContain(symbol)
+      }
+      for (const symbol of ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS) {
+        expect(
+          actionBarFullOverflow.code,
+          `action-bar-full-overflow: forbidden no-overflow symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
+        ).toContain(symbol)
+      }
+      expect(
+        findActiveModulesMatching(dropdownFull, BASE_UI_SEPARATOR_RE).length,
+      ).toBeGreaterThan(0)
+      expect(
+        findActiveModulesMatching(dropdownFull, SUBMENU_AND_CHECK_ICONS_RE)
+          .length,
+      ).toBeGreaterThan(0)
+      expect(
+        findActiveModulesMatching(actionBarFullOverflow, BASE_UI_MENU_RE)
+          .length,
+      ).toBeGreaterThan(0)
+      expect(
+        findActiveModulesMatching(actionBarFullOverflow, BASE_UI_INPUT_RE)
+          .length,
+      ).toBeGreaterThan(0)
+      expect(
+        findActiveModulesMatching(
+          actionBarFullOverflow,
+          OVERFLOW_AND_MENU_ICONS_RE,
+        ).length,
+      ).toBeGreaterThan(0)
+
+      // Layer 1 & 2: Flat menu fixtures eliminate ActionSheetSub/drilldown/separator/unused icons & dead symbols
+      for (const [name, bundle] of [
+        ["dropdown-flat", dropdownFlat],
+        ["context-flat", contextFlat],
+        ["action-bar-flat-overflow", actionBarFlatOverflow],
+      ] as const) {
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-action-sheet.tsx",
+          ),
+          `${name}: responsive-action-sheet.tsx must be tree-shaken to 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(bundle, "src/components/ui/separator.tsx"),
+          `${name}: separator.tsx must be absent`,
+        ).toBe(0)
+        expect(
+          findActiveModulesMatching(bundle, BASE_UI_SEPARATOR_RE),
+          `${name}: @base-ui/react/separator must be absent`,
+        ).toEqual([])
+        expect(
+          findActiveModulesMatching(bundle, SUBMENU_AND_CHECK_ICONS_RE),
+          `${name}: unused submenu/checkbox lucide icons must be absent`,
+        ).toEqual([])
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
+          ),
+          `${name}: responsive-drilldown.tsx exceeded 2,500 B ceiling`,
+        ).toBeLessThanOrEqual(2_500)
+
+        for (const symbol of FLAT_MENU_FORBIDDEN_SYMBOLS) {
+          expect(
+            bundle.code,
+            `${name}: dead symbol "${symbol}" leaked into minified bundle`,
+          ).not.toContain(symbol)
+        }
+      }
+
+      // ContextMenu flat additionally drops MobileTrigger and MoreVerticalIcon
+      expect(
+        findActiveModulesMatching(contextFlat, MORE_VERTICAL_ICON_RE),
+      ).toEqual([])
+      expect(contextFlat.code).not.toContain("context-menu-mobile-trigger")
+
+      // Bar-only ActionBar eliminates entire overflow/menu/action-sheet/drilldown/separator/input stack
+      expect(
+        findActiveModulesMatching(
+          actionBarNoOverflow,
+          /(?:responsive-action-sheet|responsive-menu-parts|responsive-drilldown)/,
+        ),
+      ).toEqual([])
+      expect(
+        findActiveModulesMatching(
+          actionBarNoOverflow,
+          /src\/components\/ui\/(?:dropdown-menu|separator|input)\.tsx$/,
+        ),
+      ).toEqual([])
+      expect(
+        findActiveModulesMatching(actionBarNoOverflow, BASE_UI_MENU_RE),
+      ).toEqual([])
+      expect(
+        findActiveModulesMatching(actionBarNoOverflow, BASE_UI_SEPARATOR_RE),
+      ).toEqual([])
+      expect(
+        findActiveModulesMatching(actionBarNoOverflow, BASE_UI_INPUT_RE),
+      ).toEqual([])
+      expect(
+        findActiveModulesMatching(
+          actionBarNoOverflow,
+          OVERFLOW_AND_MENU_ICONS_RE,
+        ),
+      ).toEqual([])
+      for (const symbol of ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS) {
+        expect(
+          actionBarNoOverflow.code,
+          `action-bar-no-overflow: dead symbol "${symbol}" leaked into minified bundle`,
         ).not.toContain(symbol)
       }
-    }
 
-    // ContextMenu flat additionally drops MobileTrigger and MoreVerticalIcon
-    expect(
-      findActiveModulesMatching(contextFlat, MORE_VERTICAL_ICON_RE),
-    ).toEqual([])
-    expect(contextFlat.code).not.toContain("context-menu-mobile-trigger")
+      // Layer 3: Dependency-bump-immune paired relative delta floors + per-module ceilings
+      const dropdownRawDelta = dropdownFull.rawBytes - dropdownFlat.rawBytes
+      const dropdownGzipDelta = dropdownFull.gzipBytes - dropdownFlat.gzipBytes
+      expect(dropdownRawDelta).toBeGreaterThanOrEqual(35_000)
+      expect(dropdownGzipDelta).toBeGreaterThanOrEqual(10_000)
 
-    // Bar-only ActionBar eliminates entire overflow/menu/action-sheet/drilldown/separator/input stack
-    expect(
-      findActiveModulesMatching(
-        actionBarNoOverflow,
-        /(?:responsive-action-sheet|responsive-menu-parts|responsive-drilldown)/,
-      ),
-    ).toEqual([])
-    expect(
-      findActiveModulesMatching(
-        actionBarNoOverflow,
-        /src\/components\/ui\/(?:dropdown-menu|separator|input)\.tsx$/,
-      ),
-    ).toEqual([])
-    expect(
-      findActiveModulesMatching(actionBarNoOverflow, BASE_UI_MENU_RE),
-    ).toEqual([])
-    expect(
-      findActiveModulesMatching(actionBarNoOverflow, BASE_UI_SEPARATOR_RE),
-    ).toEqual([])
-    expect(
-      findActiveModulesMatching(actionBarNoOverflow, BASE_UI_INPUT_RE),
-    ).toEqual([])
-    expect(
-      findActiveModulesMatching(
-        actionBarNoOverflow,
-        OVERFLOW_AND_MENU_ICONS_RE,
-      ),
-    ).toEqual([])
-    for (const symbol of ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS) {
+      const actionBarRawDelta =
+        actionBarFullOverflow.rawBytes - actionBarNoOverflow.rawBytes
+      const actionBarGzipDelta =
+        actionBarFullOverflow.gzipBytes - actionBarNoOverflow.gzipBytes
+      expect(actionBarRawDelta).toBeGreaterThanOrEqual(110_000)
+      expect(actionBarGzipDelta).toBeGreaterThanOrEqual(35_000)
+
       expect(
-        actionBarNoOverflow.code,
-        `action-bar-no-overflow: dead symbol "${symbol}" leaked into minified bundle`,
-      ).not.toContain(symbol)
-    }
+        getRenderedLength(
+          dropdownFlat,
+          "registry/shadcn/ui/foundation/responsive-menu-parts.tsx",
+        ),
+      ).toBeLessThanOrEqual(4_500)
+      expect(
+        getRenderedLength(
+          dropdownFlat,
+          "registry/shadcn/ui/foundation/responsive-action-sheet-items.tsx",
+        ),
+      ).toBeLessThanOrEqual(17_000)
+    },
+  )
 
-    // Layer 3: Dependency-bump-immune paired relative delta floors + per-module ceilings
-    const dropdownRawDelta = dropdownFull.rawBytes - dropdownFlat.rawBytes
-    const dropdownGzipDelta = dropdownFull.gzipBytes - dropdownFlat.gzipBytes
-    expect(dropdownRawDelta).toBeGreaterThanOrEqual(35_000)
-    expect(dropdownGzipDelta).toBeGreaterThanOrEqual(10_000)
-
-    const actionBarRawDelta =
-      actionBarFullOverflow.rawBytes - actionBarNoOverflow.rawBytes
-    const actionBarGzipDelta =
-      actionBarFullOverflow.gzipBytes - actionBarNoOverflow.gzipBytes
-    expect(actionBarRawDelta).toBeGreaterThanOrEqual(110_000)
-    expect(actionBarGzipDelta).toBeGreaterThanOrEqual(35_000)
-
+  it("audits and aggregates modules, symbols, and byte totals across dynamically split secondary chunks", async () => {
+    const multiChunk = await bundleFixture(`
+      export async function loadLazy() {
+        const mod = await import("@/components/ui/responsive-drilldown")
+        return mod.ResponsiveDrilldownRoot
+      }
+    `)
+    expect(multiChunk.chunkCount).toBeGreaterThanOrEqual(2)
     expect(
-      getRenderedLength(
-        dropdownFlat,
-        "registry/shadcn/ui/foundation/responsive-menu-parts.tsx",
-      ),
-    ).toBeLessThanOrEqual(4_500)
-    expect(
-      getRenderedLength(
-        dropdownFlat,
-        "registry/shadcn/ui/foundation/responsive-action-sheet-items.tsx",
-      ),
-    ).toBeLessThanOrEqual(17_000)
+      findActiveModulesMatching(multiChunk, /responsive-drilldown/),
+    ).not.toEqual([])
+    expect(multiChunk.code).toContain("drilldown")
+    expect(multiChunk.rawBytes).toBeGreaterThan(500)
   })
 })

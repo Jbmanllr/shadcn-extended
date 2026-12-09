@@ -38,16 +38,22 @@ import {
   type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import {
+  createSlotRegistrationStore,
   mergeRefs,
   useIsomorphicLayoutEffect as reactUtilsUseIsomorphicLayoutEffect,
   useMergedRefs as reactUtilsUseMergedRefs,
+  type SlotRegistrationStore,
 } from "@/lib/react-utils"
 import { compileResponsiveTable } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import {
+  formatModalPopoverCloseWarning,
   hasAccessibleDialogName,
+  hasRegisteredModalPopoverClose,
   resolveAnchoredTriggerId,
   resolveOverlayShowCloseButton as helpersResolveOverlayShowCloseButton,
+  useOverlayCloseRegistry,
+  useRegisterOverlayClose,
   type ResponsiveShowCloseButton as HelpersResponsiveShowCloseButton,
 } from "@/lib/responsive-overlay-helpers"
 
@@ -232,6 +238,183 @@ describe("hasAccessibleDialogName", () => {
       hasAccessibleDialogName(createStubElement({ "aria-labelledby": "" })),
     ).toBe(false)
     expect(hasAccessibleDialogName(createStubElement({}))).toBe(false)
+  })
+
+  it("rejects dangling or empty aria-labelledby IDREFs on connected elements and resolves Document/ShadowRoot targets with text, aria-label, or img alt", () => {
+    const createTarget = (opts: {
+      readonly textContent?: string | null
+      readonly ariaLabel?: string | null
+      readonly alt?: string | null
+      readonly descendants?: readonly Element[]
+    }) =>
+      ({
+        textContent: opts.textContent ?? null,
+        getAttribute: (name: string) => {
+          if (name === "aria-label") return opts.ariaLabel ?? null
+          if (name === "alt") return opts.alt ?? null
+          return null
+        },
+        querySelectorAll: () => opts.descendants ?? [],
+      }) as unknown as Element
+
+    const targets = new Map<string, Element>([
+      ["valid-text", createTarget({ textContent: "  Account Settings  " })],
+      ["empty-text", createTarget({ textContent: "   \n  " })],
+      ["aria-only", createTarget({ ariaLabel: "Profile dialog" })],
+      ["img-target", createTarget({ alt: "Brand emblem" })],
+      [
+        "wrapped-img",
+        createTarget({
+          textContent: "",
+          descendants: [createTarget({ alt: "Nested icon title" })],
+        }),
+      ],
+    ])
+
+    const fakeRoot = {
+      getElementById: (id: string) => targets.get(id) ?? null,
+    } as unknown as Document
+
+    const createConnectedDialog = (
+      attrs: Record<string, string | null>,
+      useShadowRoot = false,
+    ) =>
+      ({
+        isConnected: true,
+        ownerDocument: useShadowRoot
+          ? ({ getElementById: () => null } as unknown as Document)
+          : fakeRoot,
+        getRootNode: () => fakeRoot,
+        getAttribute: (name: string) => attrs[name] ?? null,
+      }) as unknown as Element
+
+    // Dangling IDREF or empty target must return false
+    expect(
+      hasAccessibleDialogName(
+        createConnectedDialog({ "aria-labelledby": "gone" }),
+      ),
+    ).toBe(false)
+    expect(
+      hasAccessibleDialogName(
+        createConnectedDialog({ "aria-labelledby": "empty-text" }),
+      ),
+    ).toBe(false)
+    expect(
+      hasAccessibleDialogName(
+        createConnectedDialog({ "aria-labelledby": "gone empty-text" }),
+      ),
+    ).toBe(false)
+
+    // Resolving at least one non-empty target (text, aria-label, alt, descendant alt, or ShadowRoot) returns true
+    expect(
+      hasAccessibleDialogName(
+        createConnectedDialog({ "aria-labelledby": "gone valid-text" }),
+      ),
+    ).toBe(true)
+    expect(
+      hasAccessibleDialogName(
+        createConnectedDialog({ "aria-labelledby": "aria-only" }),
+      ),
+    ).toBe(true)
+    expect(
+      hasAccessibleDialogName(
+        createConnectedDialog({ "aria-labelledby": "img-target" }),
+      ),
+    ).toBe(true)
+    expect(
+      hasAccessibleDialogName(
+        createConnectedDialog({ "aria-labelledby": "wrapped-img" }),
+      ),
+    ).toBe(true)
+    expect(
+      hasAccessibleDialogName(
+        createConnectedDialog({ "aria-labelledby": "valid-text" }, true),
+      ),
+    ).toBe(true)
+  })
+})
+
+describe("headless modal popover close registration and styling-agnostic warning", () => {
+  it("uses headless closeRegistry without DOM data-slot queries, supports custom hasCloseControl predicates, rejects legacy DOM slot fallback, and keeps core warning styling-agnostic", () => {
+    const querySpy = vi.fn(() => null)
+    const popupWithoutSlot = {
+      querySelector: querySpy,
+    } as unknown as HTMLElement
+
+    const closeRegistry = createSlotRegistrationStore()
+
+    // Unregistered headless store -> false without touching DOM querySelector
+    expect(
+      hasRegisteredModalPopoverClose(popupWithoutSlot, { closeRegistry }),
+    ).toBe(false)
+    expect(querySpy).not.toHaveBeenCalled()
+
+    // Registered headless store -> true even when custom data-slot overrides omit popover-close
+    const unregister = closeRegistry.register()
+    expect(
+      hasRegisteredModalPopoverClose(popupWithoutSlot, { closeRegistry }),
+    ).toBe(true)
+    expect(querySpy).not.toHaveBeenCalled()
+
+    // Unregistering returns to false
+    unregister()
+    expect(
+      hasRegisteredModalPopoverClose(popupWithoutSlot, { closeRegistry }),
+    ).toBe(false)
+
+    // Custom Style Target predicate works without touching data-slot
+    expect(
+      hasRegisteredModalPopoverClose(popupWithoutSlot, {
+        hasCloseControl: () => true,
+      }),
+    ).toBe(true)
+    expect(querySpy).not.toHaveBeenCalled()
+
+    // No legacy DOM [data-slot="popover-close"] fallback when neither closeRegistry nor hasCloseControl is passed
+    const fallbackQuerySpy = vi.fn((selector: string) =>
+      selector === '[data-slot="popover-close"]' ? ({} as Element) : null,
+    )
+    const popupWithFallbackSlot = {
+      querySelector: fallbackQuerySpy,
+    } as unknown as HTMLElement
+    expect(hasRegisteredModalPopoverClose(popupWithFallbackSlot)).toBe(false)
+    expect(fallbackQuerySpy).not.toHaveBeenCalled()
+    expect(hasRegisteredModalPopoverClose(popupWithoutSlot)).toBe(false)
+
+    // Core warning guidance is styling-agnostic (zero Tailwind className="sr-only" leakage)
+    const warning = formatModalPopoverCloseWarning(
+      "SysthemePopover",
+      "SysthemePopoverClose",
+      "SysthemePopoverContent",
+    )
+    expect(warning).toContain("SysthemePopover")
+    expect(warning).toContain("<SysthemePopoverClose>")
+    expect(warning).toContain("<SysthemePopoverContent>")
+    expect(warning).not.toContain("sr-only")
+    expect(warning).not.toContain("className=")
+
+    // Hooks initialize cleanly during SSR
+    const captured: { store: SlotRegistrationStore | null } = { store: null }
+    function CloseRegistrySsrProbe({
+      onCapture,
+    }: {
+      readonly onCapture: (store: SlotRegistrationStore) => void
+    }) {
+      const store = useOverlayCloseRegistry()
+      onCapture(store)
+      useRegisterOverlayClose(store, true)
+      return <span data-close-registry="ok" />
+    }
+    expect(
+      renderToString(
+        <CloseRegistrySsrProbe
+          onCapture={(store) => {
+            captured.store = store
+          }}
+        />,
+      ),
+    ).toContain('data-close-registry="ok"')
+    expect(captured.store).not.toBeNull()
   })
 })
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useId, useState, type FormEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -17,13 +17,39 @@ import {
   SysthemeSheetTrigger,
 } from "@/components/ui/systheme-sheet"
 
+interface SheetProfileValues {
+  readonly name: string
+  readonly username: string
+}
+
+const INITIAL_PROFILE: SheetProfileValues = {
+  name: "Alex Morgan",
+  username: "@alexm",
+}
+
 export function SysthemeSheetDemo() {
-  const [name, setName] = useState("Alex Morgan")
-  const [username, setUsername] = useState("@alexm")
+  const [open, setOpen] = useState(false)
+  const [committedProfile, setCommittedProfile] =
+    useState<SheetProfileValues>(INITIAL_PROFILE)
+  const [draftProfile, setDraftProfile] =
+    useState<SheetProfileValues>(INITIAL_PROFILE)
   const id = useId()
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen || !open) {
+      setDraftProfile(committedProfile)
+    }
+    setOpen(nextOpen)
+  }
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setCommittedProfile(draftProfile)
+    setOpen(false)
+  }
+
   return (
-    <SysthemeSheet>
+    <SysthemeSheet open={open} onOpenChange={handleOpenChange}>
       <SysthemeSheetTrigger render={<Button variant="outline" />}>
         Edit Profile
       </SysthemeSheetTrigger>
@@ -36,35 +62,46 @@ export function SysthemeSheetDemo() {
           </SysthemeSheetDescription>
         </SysthemeSheetHeader>
         <SysthemeSheetBody>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
-              <Input
-                id={`${id}-name`}
-                name="name"
-                autoComplete="name"
-                spellCheck={false}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-username`}>Username</FieldLabel>
-              <Input
-                id={`${id}-username`}
-                name="username"
-                autoComplete="username"
-                spellCheck={false}
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-              />
-            </Field>
-          </FieldGroup>
+          <form id={`${id}-form`} onSubmit={handleSubmit}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+                <Input
+                  id={`${id}-name`}
+                  name="name"
+                  autoComplete="name"
+                  spellCheck={false}
+                  value={draftProfile.name}
+                  onChange={(event) => {
+                    const nextName = event.target.value
+                    setDraftProfile((prev) => ({ ...prev, name: nextName }))
+                  }}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${id}-username`}>Username</FieldLabel>
+                <Input
+                  id={`${id}-username`}
+                  name="username"
+                  autoComplete="username"
+                  spellCheck={false}
+                  value={draftProfile.username}
+                  onChange={(event) => {
+                    const nextUsername = event.target.value
+                    setDraftProfile((prev) => ({
+                      ...prev,
+                      username: nextUsername,
+                    }))
+                  }}
+                />
+              </Field>
+            </FieldGroup>
+          </form>
         </SysthemeSheetBody>
         <SysthemeSheetFooter>
-          <SysthemeSheetClose render={<Button />}>
+          <Button type="submit" form={`${id}-form`}>
             Save Changes
-          </SysthemeSheetClose>
+          </Button>
           <SysthemeSheetClose render={<Button variant="outline" />}>
             Cancel
           </SysthemeSheetClose>

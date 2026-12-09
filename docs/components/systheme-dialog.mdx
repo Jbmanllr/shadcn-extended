@@ -121,6 +121,8 @@ SysthemeDialog
 Lift uncontrolled form state (`name`, `email`) above `<SysthemeDialogContent>` so user edits survive live **Breakpoint** swaps between **Drawer**, **Sheet**, and **Dialog**.
 
 ```tsx
+"use client"
+
 import { useId, useState, type FormEvent } from "react"
 
 import { Button } from "@/components/ui/button"

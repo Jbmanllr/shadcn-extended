@@ -14,7 +14,11 @@ import {
 import {
   formatPackageInstallCommand,
   formatRegistryAddCommand,
+  formatRegistryCssTree,
   PACKAGE_MANAGERS,
+  type RegistryCssTree,
+  type RegistryGraphItemLike,
+  resolveRegistryItemDependencies,
 } from "../lib/cli-command.ts"
 import { highlightCodeToHtml } from "../lib/filtered-type-table.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
@@ -81,8 +85,18 @@ export interface HighlightedSourceFilePayload {
   readonly highlightedHtml: string
 }
 
+export interface ManualCssBlockPayload {
+  readonly name: string
+  readonly css: string
+}
+
+export type RegistryItemSourceWithCss = RegistryItemSource & {
+  readonly css?: RegistryCssTree | undefined
+}
+
 export interface RemarkExpandMdxOptions {
-  readonly sources?: Readonly<Record<string, RegistryItemSource>> | undefined
+  readonly sources?:
+    Readonly<Record<string, RegistryItemSourceWithCss>> | undefined
   readonly catalogComponentsByName?:
     Readonly<Record<string, CatalogComponentEntry>> | undefined
   readonly catalogItems?: readonly CatalogItemSummary[] | undefined
@@ -412,7 +426,6 @@ export function remarkExpandMdx(
               )
             }
             const item = getOwnRecordValue(sources, itemName)
-            const catalogEntry = getOwnRecordValue(componentsByName, itemName)
             const catalogSummary = itemsByName.get(itemName)
 
             if (!item && !catalogSummary) {
@@ -440,14 +453,21 @@ export function remarkExpandMdx(
               ),
             ]
 
-            const npmDeps =
-              catalogEntry?.npmDependencies ??
-              catalogSummary?.dependencies ??
-              item?.dependencies ??
-              []
-            const hostDeps = catalogEntry?.hostDependencies ?? []
+            const resolvedDeps = resolveRegistryItemDependencies(
+              itemName,
+              catalogItems as readonly RegistryGraphItemLike[],
+              componentsByName,
+              sources as Readonly<Record<string, RegistryGraphItemLike>>,
+            )
+            const npmDeps = resolvedDeps.npmDependencies
+            const hostDeps = resolvedDeps.hostDependencies
+            const internalDeps = resolvedDeps.internalDependencies
 
-            if (npmDeps.length > 0 || hostDeps.length > 0) {
+            if (
+              npmDeps.length > 0 ||
+              hostDeps.length > 0 ||
+              internalDeps.length > 0
+            ) {
               const prereqLines: string[] = ["### Manual Prerequisites", ""]
               if (npmDeps.length > 0) {
                 prereqLines.push(
@@ -459,7 +479,50 @@ export function remarkExpandMdx(
                   `- host shadcn/ui primitives: ${hostDeps.map((dep) => `\`${dep}\``).join(", ")}`,
                 )
               }
+              if (internalDeps.length > 0) {
+                prereqLines.push(
+                  `- internal registry items: ${internalDeps.map((dep) => `\`${dep}\``).join(", ")}`,
+                )
+              }
               sections.push(prereqLines.join("\n"))
+            }
+
+            const cssBlocks: ManualCssBlockPayload[] = []
+            for (const depOrSelf of [...internalDeps, itemName]) {
+              const depSource = getOwnRecordValue(sources, depOrSelf) as
+                | (RegistryItemSource & {
+                    readonly css?: Readonly<Record<string, unknown>> | undefined
+                  })
+                | undefined
+              const depSummary = itemsByName.get(depOrSelf) as
+                RegistryGraphItemLike | undefined
+              const cssText = formatRegistryCssTree(
+                depSource?.css ?? depSummary?.css,
+              )
+              if (cssText.length > 0) {
+                cssBlocks.push({ name: depOrSelf, css: cssText })
+              }
+            }
+
+            if (
+              cssBlocks.length > 0 &&
+              getStringAttribute(node, "cssBlocksJson") === undefined
+            ) {
+              upsertStringAttribute(
+                node,
+                "cssBlocksJson",
+                JSON.stringify(cssBlocks),
+              )
+            }
+
+            if (cssBlocks.length > 0) {
+              const cssMarkdown = cssBlocks
+                .map(
+                  (block) =>
+                    `**\`${block.name}\` (global CSS)**\n\n${formatFencedCodeBlock(block.css, "css")}`,
+                )
+                .join("\n\n")
+              sections.push("### Manual CSS", cssMarkdown)
             }
 
             if (item && item.files.length > 0) {

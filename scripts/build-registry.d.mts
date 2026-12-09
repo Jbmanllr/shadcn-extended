@@ -47,6 +47,13 @@ export function assembleRegistryObject(options?: AssembleRegistryOptions): {
   readonly items: readonly Record<string, unknown>[]
 }
 export function serializeRegistry(registryObj: unknown): string
+export function validateRegistryJsonFreshness(
+  scanRootDir?: string,
+  options?: {
+    readonly assembledRegistry?: unknown
+    readonly registryPath?: string | undefined
+  },
+): string[]
 export function rewriteDependency(dep: string, prefix: string): string
 export function rewriteBuiltOutput(
   outputDir: string,
@@ -68,6 +75,7 @@ export interface RunRegistryBuildOptions {
   readonly serialized: string
   readonly outputDir: string
   readonly noSync?: boolean | undefined
+  readonly depPrefix?: string | undefined
   readonly runCommand?:
     | ((
         command: string,

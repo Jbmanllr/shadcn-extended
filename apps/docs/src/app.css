@@ -312,9 +312,10 @@ html[data-docs-scope="root"] {
   }
 }
 
-/* Disable stock DialogOverlay animations and transitions under prefers-reduced-motion (mirrors responsive-overlay.manifest.json "css") */
+/* Disable stock DialogOverlay and AlertDialogOverlay animations and transitions under prefers-reduced-motion (mirrors responsive-overlay.manifest.json "css") */
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="dialog-overlay"] {
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"] {
     animation: none;
     animation-duration: 0s;
     transition: none;
@@ -490,10 +491,23 @@ html.dark
 [data-docs-host-chrome] [data-slot="toggle-group-item"] {
   height: 2rem;
   min-width: 2rem;
+  gap: 0.25rem;
   padding-inline: 0.625rem;
   font-size: 0.75rem;
   line-height: 1rem;
   transition-property: color, background-color, border-color;
+}
+
+[data-docs-host-chrome] [data-slot="toggle"] svg:not([class*="size-"]),
+[data-docs-host-chrome]
+  [data-slot="toggle-group-item"]
+  svg:not([class*="size-"]),
+[data-docs-host-chrome]
+  [data-slot="input-group-addon"]
+  svg:not([class*="size-"]),
+[data-docs-host-chrome] [data-slot="button"] svg:not([class*="size-"]) {
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 [data-docs-host-chrome] [data-slot="input-group"] {
@@ -501,6 +515,7 @@ html.dark
 }
 
 [data-docs-host-chrome] [data-slot="input-group-addon"] {
+  gap: 0.5rem;
   padding-inline: 0.5rem;
 }
 
@@ -530,6 +545,8 @@ html.dark
 
 [data-docs-host-chrome] [data-slot="button"] {
   height: 1.75rem;
+  gap: 0.25rem;
+  padding-inline: 0.625rem;
   font-size: 0.75rem;
   transition-property: color, background-color, border-color;
 }
@@ -546,6 +563,8 @@ html.dark
 
 [data-docs-host-chrome] [data-slot="badge"] {
   height: 1.25rem;
+  gap: 0.25rem;
+  padding-inline: 0.5rem;
   font-size: 0.6875rem;
   line-height: 1rem;
   transition-property: color, background-color, border-color;

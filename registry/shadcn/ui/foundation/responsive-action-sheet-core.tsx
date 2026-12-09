@@ -20,7 +20,6 @@ import {
 import {
   ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
-  createOverlayChangeEventDetails,
   resolveEmptyStateClassName,
   useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlayActions,
@@ -130,15 +129,126 @@ export function useWarnStandaloneActionSheetChrome(
 export const MENU_ITEM_SELECTOR =
   '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
 
+export function isNodeInRealm(
+  target: unknown,
+  doc: Document | null | undefined,
+): target is Node {
+  if (target === null || target === undefined || typeof target !== "object") {
+    return false
+  }
+  const realmNode = doc?.defaultView?.Node
+  if (realmNode !== undefined && target instanceof realmNode) {
+    return true
+  }
+  if (
+    "ownerDocument" in target &&
+    target.ownerDocument !== null &&
+    typeof target.ownerDocument === "object"
+  ) {
+    const targetRealmNode = (target.ownerDocument as Document).defaultView?.Node
+    if (targetRealmNode !== undefined && target instanceof targetRealmNode) {
+      return true
+    }
+  }
+  return typeof Node !== "undefined" && target instanceof Node
+}
+
+export function isElementInRealm(
+  target: Node,
+  doc: Document | null | undefined,
+): target is Element {
+  const realmElement = doc?.defaultView?.Element
+  if (realmElement !== undefined && target instanceof realmElement) {
+    return true
+  }
+  const targetRealmElement = target.ownerDocument?.defaultView?.Element
+  if (
+    targetRealmElement !== undefined &&
+    target instanceof targetRealmElement
+  ) {
+    return true
+  }
+  return typeof Element !== "undefined" && target instanceof Element
+}
+
+export function isHTMLElementInRealm(
+  target: unknown,
+  doc: Document | null | undefined,
+): target is HTMLElement {
+  if (target === null || target === undefined || typeof target !== "object") {
+    return false
+  }
+  const targetDoc =
+    "ownerDocument" in target &&
+    target.ownerDocument !== null &&
+    typeof target.ownerDocument === "object"
+      ? (target.ownerDocument as Document)
+      : doc
+  const realmHTMLElement = targetDoc?.defaultView?.HTMLElement
+  if (realmHTMLElement !== undefined && target instanceof realmHTMLElement) {
+    return true
+  }
+  const fallbackRealmHTMLElement = doc?.defaultView?.HTMLElement
+  if (
+    fallbackRealmHTMLElement !== undefined &&
+    target instanceof fallbackRealmHTMLElement
+  ) {
+    return true
+  }
+  return typeof HTMLElement !== "undefined" && target instanceof HTMLElement
+}
+
+function isHiddenByCssWithinMenu(
+  candidate: HTMLElement,
+  container: HTMLElement,
+  cssHiddenCache: Map<HTMLElement, boolean>,
+): boolean {
+  const ownerWindow =
+    candidate.ownerDocument?.defaultView ?? container.ownerDocument?.defaultView
+  if (typeof ownerWindow?.getComputedStyle !== "function") {
+    return false
+  }
+  const visited: HTMLElement[] = []
+  let current: HTMLElement | null = candidate
+  let hidden = false
+  while (current !== null && current !== container) {
+    const cached = cssHiddenCache.get(current)
+    if (cached !== undefined) {
+      hidden = cached
+      break
+    }
+    const computed = ownerWindow.getComputedStyle(current)
+    if (
+      computed.display === "none" ||
+      computed.visibility === "hidden" ||
+      computed.visibility === "collapse"
+    ) {
+      cssHiddenCache.set(current, true)
+      hidden = true
+      break
+    }
+    visited.push(current)
+    current = current.parentElement
+  }
+  for (const node of visited) {
+    cssHiddenCache.set(node, hidden)
+  }
+  return hidden
+}
+
 export function getEnabledMenuItems(container: HTMLElement): HTMLElement[] {
   const candidates = container.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)
   const items: HTMLElement[] = []
+  const cssHiddenCache = new Map<HTMLElement, boolean>()
 
   for (const candidate of candidates) {
     if (candidate.closest('[role="menu"]') !== container) {
       continue
     }
-    if (candidate.closest("[hidden]") !== null) {
+    if (
+      candidate.closest("[hidden]") !== null ||
+      candidate.closest("[inert]") !== null
+    ) {
       continue
     }
     if (
@@ -146,6 +256,15 @@ export function getEnabledMenuItems(container: HTMLElement): HTMLElement[] {
       candidate.getAttribute("aria-disabled") === "true" ||
       candidate.hasAttribute("data-disabled")
     ) {
+      continue
+    }
+    if (
+      typeof candidate.matches === "function" &&
+      candidate.matches(":disabled")
+    ) {
+      continue
+    }
+    if (isHiddenByCssWithinMenu(candidate, container, cssHiddenCache)) {
       continue
     }
     items.push(candidate)
@@ -207,16 +326,15 @@ export interface UseMenuAdaptedOpenChangeHandlersOptions<
   ) => void
   readonly isOpenControlled?: boolean | undefined
   readonly open?: boolean | undefined
-  readonly closeParentOnEsc?: boolean | undefined
 }
 
 /**
  * Shared Drawer & Sheet `onOpenChange` guards for menu overlays:
  * - Blocks opens when `disabled` is true via `eventDetails.cancel()`.
- * - Intercepts `Escape` / `close-watcher` on Sheet to pop one Action Sheet
- *   drill-down level before allowing the root Sheet to dismiss (unless
- *   `closeParentOnEsc` is `true`, in which case `Escape` dismisses the entire
- *   menu stack cleanly).
+ * - Delegates `Escape` / `close-watcher` on Sheet to `drilldownController`
+ *   so the active Action Sheet submenu entry enforces its effective
+ *   `closeParentOnEsc` policy and atomic parent/child vetoes before allowing
+ *   the root Sheet to dismiss.
  * - Preserves Sheet drill-down depth on ignored controlled dismissal requests
  *   and silently resets drill-down once when controlled `open` transitions
  *   `true -> false` or `disabled` transitions `false -> true`.
@@ -230,7 +348,6 @@ export function useMenuAdaptedOpenChangeHandlers<
   onOpenChange,
   isOpenControlled,
   open,
-  closeParentOnEsc = false,
 }: UseMenuAdaptedOpenChangeHandlersOptions<TDrawerDetails, TSheetDetails>) {
   const prevControlledOpenRef = useRef<boolean | undefined>(open)
   const prevDisabledRef = useRef<boolean>(disabled)
@@ -265,24 +382,10 @@ export function useMenuAdaptedOpenChangeHandlers<
         eventDetails.cancel()
         return
       }
-      if (
-        closeParentOnEsc &&
-        !nextOpen &&
-        (eventDetails.reason === "escape-key" ||
-          eventDetails.reason === "close-watcher")
-      ) {
-        onOpenChange(nextOpen, eventDetails)
-        if (!eventDetails.isCanceled && isOpenControlled !== true) {
-          drilldownController.reset(
-            createOverlayChangeEventDetails({
-              reason: eventDetails.reason,
-              event: eventDetails.event,
-              trigger: eventDetails.trigger,
-            }),
-          )
-        }
-        return
-      }
+      // Always delegate to `drilldownController.handleSheetOpenChange` so that
+      // when `depth > 0`, the active submenu entry enforces its effective
+      // `closeParentOnEsc` policy (including child `false` overrides when the
+      // root has `closeParentOnEsc={true}`) and atomic parent/child vetoes.
       drilldownController.handleSheetOpenChange(
         nextOpen,
         eventDetails,
@@ -290,13 +393,7 @@ export function useMenuAdaptedOpenChangeHandlers<
         { isOpenControlled: isOpenControlled === true },
       )
     },
-    [
-      closeParentOnEsc,
-      disabled,
-      drilldownController,
-      isOpenControlled,
-      onOpenChange,
-    ],
+    [disabled, drilldownController, isOpenControlled, onOpenChange],
   )
 
   return { handleDrawerOpenChange, handleSheetOpenChange }

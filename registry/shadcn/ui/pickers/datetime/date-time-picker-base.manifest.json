@@ -25,6 +25,11 @@
       "target": "@ui/date-time-picker-base-core.tsx"
     },
     {
+      "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-transitions.tsx",
+      "type": "registry:ui",
+      "target": "@ui/date-time-picker-base-transitions.tsx"
+    },
+    {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-content.tsx",
       "type": "registry:ui",
       "target": "@ui/date-time-picker-base-content.tsx"

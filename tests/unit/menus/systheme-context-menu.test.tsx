@@ -809,4 +809,124 @@ describe("SysthemeContextMenu SSR", () => {
       warnSpy.mockRestore()
     }
   })
+
+  it("stops touch-originated contextmenu propagation on native ContextMenuTrigger without calling preventDefault so Base UI's document listener preserves native touch callouts", () => {
+    const captureNativeTriggerOnContextMenu = (options: {
+      readonly disabled?: boolean
+      readonly onContextMenu?: (event: unknown) => void
+    }) => {
+      let capturedOnContextMenu: ((event: unknown) => void) | undefined
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
+          <SysthemeContextMenu
+            responsive={{ base: "context-menu" }}
+            disabled={options.disabled}
+          >
+            <SysthemeContextMenuTrigger
+              onContextMenu={options.onContextMenu}
+              render={(props) => {
+                capturedOnContextMenu = props.onContextMenu as
+                  ((event: unknown) => void) | undefined
+                return <div {...props}>Target</div>
+              }}
+            />
+          </SysthemeContextMenu>
+        </ResponsiveProvider>,
+      )
+      expect(typeof capturedOnContextMenu).toBe("function")
+      return capturedOnContextMenu!
+    }
+
+    const createTouchEvent = (options: {
+      readonly pointerType?: "touch" | "mouse"
+      readonly sameDocumentRoot?: boolean
+    }) => {
+      const fakeDocument = {} as Document
+      const fakeRootContainer = options.sameDocumentRoot
+        ? fakeDocument
+        : ({ ownerDocument: fakeDocument } as unknown as EventTarget)
+      let defaultPrevented = false
+      const stopPropagation = vi.fn()
+      const stopImmediatePropagation = vi.fn()
+      const preventDefault = vi.fn(() => {
+        defaultPrevented = true
+      })
+      const nativeEvent = {
+        type: "contextmenu",
+        pointerType: options.pointerType ?? "touch",
+        button: options.pointerType === "mouse" ? 2 : 0,
+        currentTarget: fakeRootContainer,
+        get defaultPrevented() {
+          return defaultPrevented
+        },
+        preventDefault,
+        stopPropagation,
+        stopImmediatePropagation,
+      }
+      const syntheticEvent = {
+        nativeEvent,
+        currentTarget: { ownerDocument: fakeDocument },
+        clientX: 12,
+        clientY: 24,
+        get defaultPrevented() {
+          return defaultPrevented
+        },
+        preventDefault,
+        stopPropagation: vi.fn(),
+        isPropagationStopped: () => false,
+      }
+      return {
+        syntheticEvent,
+        nativeEvent,
+        stopPropagation,
+        stopImmediatePropagation,
+        preventDefault,
+      }
+    }
+
+    // Enabled native trigger + touch contextmenu: runs consumer handler, suppresses Base UI
+    // trigger handler AND stops native bubble before document listener without preventDefault.
+    const consumerHandler = vi.fn()
+    const onContextMenu = captureNativeTriggerOnContextMenu({
+      onContextMenu: consumerHandler,
+    })
+    const touchAttempt = createTouchEvent({ pointerType: "touch" })
+    onContextMenu(touchAttempt.syntheticEvent)
+    expect(consumerHandler).toHaveBeenCalledTimes(1)
+    expect(touchAttempt.syntheticEvent.defaultPrevented).toBe(false)
+    expect(touchAttempt.preventDefault).not.toHaveBeenCalled()
+    expect(touchAttempt.stopPropagation).toHaveBeenCalledTimes(1)
+    expect(touchAttempt.stopImmediatePropagation).not.toHaveBeenCalled()
+
+    // Full-document hydration root (nativeEvent.currentTarget === ownerDocument): also stops
+    // immediate propagation so Base UI's document listener registered after React cannot preventDefault.
+    const docRootAttempt = createTouchEvent({
+      pointerType: "touch",
+      sameDocumentRoot: true,
+    })
+    onContextMenu(docRootAttempt.syntheticEvent)
+    expect(docRootAttempt.syntheticEvent.defaultPrevented).toBe(false)
+    expect(docRootAttempt.stopPropagation).toHaveBeenCalledTimes(1)
+    expect(docRootAttempt.stopImmediatePropagation).toHaveBeenCalledTimes(1)
+
+    // Disabled native trigger: Base UI document listener already ignores disabled triggers,
+    // so touch contextmenu does not unnecessarily stop propagation or call preventDefault.
+    const disabledOnContextMenu = captureNativeTriggerOnContextMenu({
+      disabled: true,
+    })
+    const disabledAttempt = createTouchEvent({ pointerType: "touch" })
+    disabledOnContextMenu(disabledAttempt.syntheticEvent)
+    expect(disabledAttempt.syntheticEvent.defaultPrevented).toBe(false)
+    expect(disabledAttempt.stopPropagation).not.toHaveBeenCalled()
+
+    // Fine-pointer right-click still delegates to Base UI (calls preventDefault).
+    vi.stubGlobal("document", { addEventListener: vi.fn() })
+    try {
+      const mouseAttempt = createTouchEvent({ pointerType: "mouse" })
+      onContextMenu(mouseAttempt.syntheticEvent)
+      expect(mouseAttempt.syntheticEvent.defaultPrevented).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

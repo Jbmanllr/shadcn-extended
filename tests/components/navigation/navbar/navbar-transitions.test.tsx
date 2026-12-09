@@ -30,9 +30,52 @@ function trackCssTransition(
 ) {
   let started = false
   let completedElapsed = 0
+  let midpointWidth: number | null = null
+
+  const sampleMidpoint = () => {
+    if (midpointWidth !== null || typeof element.getAnimations !== "function") {
+      return
+    }
+    const matching = element
+      .getAnimations()
+      .filter(
+        (candidate): candidate is CSSTransition =>
+          "transitionProperty" in candidate &&
+          properties.has((candidate as CSSTransition).transitionProperty),
+      )
+    if (matching.length === 0) {
+      return
+    }
+    const saved = matching.map((anim) => ({
+      anim,
+      currentTime: anim.currentTime,
+      playState: anim.playState,
+      duration: Number(anim.effect?.getComputedTiming().duration ?? 0),
+    }))
+    if (!saved.some((entry) => entry.duration > 0)) {
+      return
+    }
+    for (const entry of saved) {
+      if (entry.duration > 0) {
+        entry.anim.pause()
+        entry.anim.currentTime = entry.duration * 0.5
+      }
+    }
+    midpointWidth = Math.round(element.getBoundingClientRect().width)
+    for (const entry of saved) {
+      if (entry.duration > 0) {
+        entry.anim.currentTime = entry.currentTime
+        if (entry.playState === "running") {
+          entry.anim.play()
+        }
+      }
+    }
+  }
+
   const onRun = (event: TransitionEvent) => {
     if (event.target === element && properties.has(event.propertyName)) {
       started = true
+      sampleMidpoint()
     }
   }
   const onEnd = (event: TransitionEvent) => {
@@ -49,6 +92,10 @@ function trackCssTransition(
     get completedElapsed() {
       return completedElapsed
     },
+    get midpointWidth() {
+      return midpointWidth
+    },
+    sampleMidpoint,
     cleanup() {
       element.removeEventListener("transitionrun", onRun)
       element.removeEventListener("transitionend", onEnd)
@@ -110,6 +157,7 @@ describe("Navbar Transitions", () => {
       window.scrollTo({ top: 120, behavior: "instant" })
       for (let i = 0; i < 24; i += 1) {
         await nextFrames(1)
+        widthTransition.sampleMidpoint()
         const width = Math.round(morphContent.getBoundingClientRect().width)
         sampledWidths.push(width)
         if (width === 1024 && widthTransition.completedElapsed >= 0.2) {
@@ -136,10 +184,14 @@ describe("Navbar Transitions", () => {
         `sampledWidths=${JSON.stringify(sampledWidths)}`,
       ).toBeGreaterThanOrEqual(2)
     } else {
-      expect(
+      const hasIntermediateWidth =
         intermediateWidths.length >= 2 ||
-          widthTransition.completedElapsed >= 0.2,
-        `sampledWidths=${JSON.stringify(sampledWidths)} elapsed=${widthTransition.completedElapsed}`,
+        (widthTransition.midpointWidth !== null &&
+          widthTransition.midpointWidth > 1024 &&
+          widthTransition.midpointWidth < 1440)
+      expect(
+        hasIntermediateWidth,
+        `sampledWidths=${JSON.stringify(sampledWidths)} midpointWidth=${String(widthTransition.midpointWidth)}`,
       ).toBe(true)
     }
 
@@ -311,6 +363,7 @@ describe("Navbar Transitions", () => {
       window.scrollTo({ top: 200, behavior: "instant" })
       for (let i = 0; i < 24; i += 1) {
         await nextFrames(1)
+        minWidthTransition.sampleMidpoint()
         const width = Math.round(minSmoothContent.getBoundingClientRect().width)
         minSampledWidths.push(width)
         if (width < 140 && minWidthTransition.completedElapsed >= 0.2) {
@@ -345,9 +398,14 @@ describe("Navbar Transitions", () => {
         `minSampledWidths=${JSON.stringify(minSampledWidths)}`,
       ).toBeGreaterThanOrEqual(2)
     } else {
+      const hasIntermediateWidth =
+        midMinWidths.length >= 2 ||
+        (minWidthTransition.midpointWidth !== null &&
+          minWidthTransition.midpointWidth > finalMinWidth + 20 &&
+          minWidthTransition.midpointWidth < expandedMinWidth - 20)
       expect(
-        midMinWidths.length >= 2 || minWidthTransition.completedElapsed >= 0.2,
-        `minSampledWidths=${JSON.stringify(minSampledWidths)} elapsed=${minWidthTransition.completedElapsed}`,
+        hasIntermediateWidth,
+        `minSampledWidths=${JSON.stringify(minSampledWidths)} midpointWidth=${String(minWidthTransition.midpointWidth)}`,
       ).toBe(true)
     }
   })

@@ -55,6 +55,7 @@ export declare function validateCapabilityIsolation(
     readonly rules?:
       Readonly<Record<string, CapabilityIsolationRule>> | undefined
     readonly strictRuleKeys?: boolean | undefined
+    readonly allowedRegistryDepUrlPrefix?: string | null | undefined
     readonly parsedSourceByRelPath?:
       ReadonlyMap<string, ts.SourceFile> | undefined
     readonly specifiersByRelPath?:

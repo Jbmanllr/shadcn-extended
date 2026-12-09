@@ -109,19 +109,95 @@ export function serializeRegistry(registryObj) {
   return `${JSON.stringify(registryObj, null, 2)}\n`
 }
 
+export function validateRegistryJsonFreshness(
+  scanRootDir = ROOT_DIR,
+  { assembledRegistry, registryPath } = {},
+) {
+  const targetRegistryPath =
+    registryPath ??
+    (scanRootDir === ROOT_DIR
+      ? ROOT_REGISTRY_PATH
+      : path.join(scanRootDir, "registry.json"))
+  const expected = serializeRegistry(
+    assembledRegistry ?? assembleRegistryObject(),
+  )
+  if (!fs.existsSync(targetRegistryPath)) {
+    return ["Missing root registry.json (run `pnpm registry:sync` to generate)"]
+  }
+  const actual = fs.readFileSync(targetRegistryPath, "utf8")
+  if (actual !== expected) {
+    return [
+      "Root registry.json is out of sync with per-item manifests (run `pnpm registry:sync`)",
+    ]
+  }
+  return []
+}
+
+const NAMESPACE_PREFIX_RE = /^@[a-z0-9][a-z0-9-]*$/i
+
+function assertValidBuildDepPrefix(prefix) {
+  if (typeof prefix !== "string" || prefix.length === 0) {
+    throw new Error("REGISTRY_DEP_PREFIX must be a non-empty string.")
+  }
+  if (/[\s?#]/.test(prefix)) {
+    throw new Error(
+      `Invalid REGISTRY_DEP_PREFIX "${prefix}": whitespace, query strings ("?"), and fragments ("#") are not permitted.`,
+    )
+  }
+  if (prefix.startsWith("http://") || prefix.startsWith("https://")) {
+    let parsed
+    try {
+      parsed = new URL(prefix)
+    } catch {
+      throw new Error(
+        `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected a valid http(s) URL.`,
+      )
+    }
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.hostname ||
+      parsed.search !== "" ||
+      parsed.hash !== ""
+    ) {
+      throw new Error(
+        `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected a clean http(s) URL without query or fragment.`,
+      )
+    }
+    return prefix
+  }
+  if (prefix.startsWith("@")) {
+    if (!NAMESPACE_PREFIX_RE.test(prefix)) {
+      throw new Error(
+        `Invalid REGISTRY_DEP_PREFIX "${prefix}": @namespace prefixes must match /^@[a-z0-9][a-z0-9-]*$/i.`,
+      )
+    }
+    return prefix
+  }
+  if (
+    (prefix.startsWith("/") && !prefix.startsWith("//")) ||
+    prefix.startsWith("./")
+  ) {
+    return prefix
+  }
+  throw new Error(
+    `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected an http(s):// URL, @namespace, or "/" / "./" path prefix.`,
+  )
+}
+
 export function rewriteDependency(dep, prefix) {
+  assertValidBuildDepPrefix(prefix)
   if (!dep.startsWith(INTERNAL_GITHUB_PREFIX)) {
     return dep
   }
   const itemName = dep.slice(INTERNAL_GITHUB_PREFIX.length)
+  const isUrlOrPath =
+    prefix.startsWith("http://") ||
+    prefix.startsWith("https://") ||
+    prefix.startsWith("/") ||
+    prefix.startsWith("./")
   const cleanPrefix = prefix.replace(/\/+$/, "")
 
-  if (
-    cleanPrefix.startsWith("http://") ||
-    cleanPrefix.startsWith("https://") ||
-    cleanPrefix.startsWith("/") ||
-    cleanPrefix.startsWith("./")
-  ) {
+  if (isUrlOrPath) {
     return `${cleanPrefix}/${itemName}.json`
   }
 
@@ -146,6 +222,7 @@ function rewriteItemRegistryDependencies(target, prefix) {
 }
 
 export function rewriteBuiltOutput(outputDir, prefix) {
+  assertValidBuildDepPrefix(prefix)
   const itemsByName = new Map()
   if (!fs.existsSync(outputDir)) {
     return itemsByName
@@ -157,7 +234,15 @@ export function rewriteBuiltOutput(outputDir, prefix) {
 
   for (const entry of files) {
     const filePath = path.join(outputDir, entry.name)
-    const json = JSON.parse(fs.readFileSync(filePath, "utf8"))
+    let json
+    try {
+      json = JSON.parse(fs.readFileSync(filePath, "utf8"))
+    } catch {
+      continue
+    }
+    if (!isShadcnRegistryObject(json)) {
+      continue
+    }
     let changed = rewriteItemRegistryDependencies(json, prefix)
 
     if (Array.isArray(json.items)) {
@@ -235,17 +320,69 @@ function assertSafeOutputDir(outputDir) {
   return resolvedOut
 }
 
+function isShadcnRegistryObject(parsed) {
+  return (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    typeof parsed.$schema === "string" &&
+    SHADCN_REGISTRY_SCHEMAS.has(parsed.$schema)
+  )
+}
+
 function isShadcnRegistryJsonFile(filePath) {
   try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"))
-    return (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      typeof parsed.$schema === "string" &&
-      SHADCN_REGISTRY_SCHEMAS.has(parsed.$schema)
-    )
+    return isShadcnRegistryObject(JSON.parse(fs.readFileSync(filePath, "utf8")))
   } catch {
     return false
+  }
+}
+
+function scanPublishOutputDir(resolvedOut) {
+  const existingEntriesByName = new Map()
+  const ownedNames = []
+  if (!fs.existsSync(resolvedOut)) {
+    return { existingEntriesByName, ownedNames }
+  }
+  const entries = fs
+    .readdirSync(resolvedOut, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name, "en"))
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      existingEntriesByName.set(entry.name, "non-file")
+      continue
+    }
+    if (!entry.name.endsWith(".json")) {
+      existingEntriesByName.set(entry.name, "unowned")
+      continue
+    }
+    if (isShadcnRegistryJsonFile(path.join(resolvedOut, entry.name))) {
+      existingEntriesByName.set(entry.name, "owned")
+      ownedNames.push(entry.name)
+    } else {
+      existingEntriesByName.set(entry.name, "unowned")
+    }
+  }
+  return { existingEntriesByName, ownedNames }
+}
+
+function preflightPublishCollisions(
+  resolvedOut,
+  builtEntries,
+  existingEntriesByName,
+) {
+  for (const entry of builtEntries) {
+    const kind = existingEntriesByName.get(entry.name)
+    if (kind === undefined || kind === "owned") {
+      continue
+    }
+    if (kind === "non-file") {
+      throw new Error(
+        `Refusing to publish registry artifact "${entry.name}" into "${resolvedOut}": destination collision with existing non-file entry.`,
+      )
+    }
+    throw new Error(
+      `Refusing to publish registry artifact "${entry.name}" into "${resolvedOut}": destination collision with existing unowned file.`,
+    )
   }
 }
 
@@ -324,12 +461,18 @@ export function runRegistryBuild({
   serialized,
   outputDir,
   noSync = false,
+  depPrefix,
   runCommand = (command, args, options) => spawnSync(command, args, options),
 }) {
   const resolvedOut = assertSafeOutputDir(outputDir)
+  const trimmedPrefix = typeof depPrefix === "string" ? depPrefix.trim() : ""
+  if (trimmedPrefix.length > 0) {
+    assertValidBuildDepPrefix(trimmedPrefix)
+  }
 
   let tempRegistryDir = null
   let stagingOutputDir = null
+  let backupOutputDir = null
   let registryInputPath = "./registry.json"
   try {
     if (noSync) {
@@ -367,15 +510,57 @@ export function runRegistryBuild({
       return status
     }
 
-    cleanStaleRegistryOutputs(resolvedOut)
+    if (trimmedPrefix.length > 0) {
+      rewriteBuiltOutput(stagingOutputDir, trimmedPrefix)
+    }
+
     const builtEntries = fs
       .readdirSync(stagingOutputDir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-    for (const entry of builtEntries) {
-      fs.copyFileSync(
-        path.join(stagingOutputDir, entry.name),
-        path.join(resolvedOut, entry.name),
+      .sort((a, b) => a.name.localeCompare(b.name, "en"))
+
+    const { existingEntriesByName, ownedNames: priorOwnedNames } =
+      scanPublishOutputDir(resolvedOut)
+    preflightPublishCollisions(resolvedOut, builtEntries, existingEntriesByName)
+
+    fs.mkdirSync(resolvedOut, { recursive: true })
+    if (priorOwnedNames.length > 0) {
+      backupOutputDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), "systheme-registry-backup-"),
       )
+      for (const name of priorOwnedNames) {
+        fs.copyFileSync(
+          path.join(resolvedOut, name),
+          path.join(backupOutputDir, name),
+        )
+      }
+    }
+
+    const writtenNames = []
+    try {
+      for (const name of priorOwnedNames) {
+        fs.rmSync(path.join(resolvedOut, name), { force: true })
+      }
+      for (const entry of builtEntries) {
+        writtenNames.push(entry.name)
+        fs.copyFileSync(
+          path.join(stagingOutputDir, entry.name),
+          path.join(resolvedOut, entry.name),
+        )
+      }
+    } catch (publishError) {
+      for (const name of writtenNames) {
+        fs.rmSync(path.join(resolvedOut, name), { force: true })
+      }
+      if (backupOutputDir !== null) {
+        for (const name of priorOwnedNames) {
+          fs.copyFileSync(
+            path.join(backupOutputDir, name),
+            path.join(resolvedOut, name),
+          )
+        }
+      }
+      throw publishError
     }
     return 0
   } finally {
@@ -384,6 +569,9 @@ export function runRegistryBuild({
     }
     if (stagingOutputDir !== null) {
       fs.rmSync(stagingOutputDir, { recursive: true, force: true })
+    }
+    if (backupOutputDir !== null) {
+      fs.rmSync(backupOutputDir, { recursive: true, force: true })
     }
   }
 }
@@ -412,20 +600,24 @@ function main() {
 
   if (!noSync) {
     fs.writeFileSync(ROOT_REGISTRY_PATH, serialized, "utf8")
-    syncRootLlmsTxt(registryObj)
+    syncRootLlmsTxt(registryObj, { siteUrl: null })
     if (syncOnly) {
       return
     }
   }
 
-  const exitStatus = runRegistryBuild({ serialized, outputDir, noSync })
+  const depPrefix = process.env.REGISTRY_DEP_PREFIX?.trim() || undefined
+  if (depPrefix !== undefined) {
+    assertValidBuildDepPrefix(depPrefix)
+  }
+  const exitStatus = runRegistryBuild({
+    serialized,
+    outputDir,
+    noSync,
+    depPrefix,
+  })
   if (exitStatus !== 0) {
     process.exit(exitStatus)
-  }
-
-  const depPrefix = process.env.REGISTRY_DEP_PREFIX?.trim()
-  if (depPrefix) {
-    rewriteBuiltOutput(outputDir, depPrefix)
   }
 }
 

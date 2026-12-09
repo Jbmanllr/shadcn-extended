@@ -5,7 +5,7 @@
 ## Requirements & Zero-Config Install
 
 - **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `context-menu`, `select`, `calendar`, `input-group`, `kbd`, `tooltip`, `alert-dialog`, `hover-card`, `breadcrumb`, `navigation-menu`, `accordion`, `menubar`, `badge`, `button`, `field`, `input`, `separator`, `slider`, `spinner`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `alert-dialog`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `field`, `hover-card`, `input`, `input-group`, `kbd`, `label`, `menubar`, `navigation-menu`, `popover`, `select`, `separator`, `sheet`, `slider`, `spinner`, `tabs`, `toggle-group`, `tooltip`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/systheme/<item>

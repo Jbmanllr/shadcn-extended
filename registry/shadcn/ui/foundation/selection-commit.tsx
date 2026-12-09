@@ -461,6 +461,7 @@ export function useSelectionCommit<T>({
         },
         () => commitGenRef.current > scheduledAtCommitGen,
       )
+      return record
     },
     [clearPendingControlledClose],
   )
@@ -926,7 +927,22 @@ export function useSelectionCommit<T>({
 
       if (explicitCloseRef.current) {
         if (latestConfigRef.current.isOpenControlled) {
-          schedulePendingControlledClose(details, true)
+          const scheduled = schedulePendingControlledClose(details, true)
+          try {
+            notifyOpenChange?.(nextOpen, details)
+          } catch (error) {
+            if (pendingControlledCloseRef.current === scheduled) {
+              clearPendingControlledClose()
+            }
+            throw error
+          }
+          if (
+            details.isCanceled &&
+            pendingControlledCloseRef.current === scheduled
+          ) {
+            clearPendingControlledClose()
+          }
+          return
         }
         notifyOpenChange?.(nextOpen, details)
         return
@@ -951,13 +967,27 @@ export function useSelectionCommit<T>({
         return
       }
 
-      notifyOpenChange?.(nextOpen, details)
-      if (details.isCanceled) {
+      if (config.isOpenControlled) {
+        const scheduled = schedulePendingControlledClose(details, false)
+        try {
+          notifyOpenChange?.(nextOpen, details)
+        } catch (error) {
+          if (pendingControlledCloseRef.current === scheduled) {
+            clearPendingControlledClose()
+          }
+          throw error
+        }
+        if (
+          details.isCanceled &&
+          pendingControlledCloseRef.current === scheduled
+        ) {
+          clearPendingControlledClose()
+        }
         return
       }
 
-      if (config.isOpenControlled) {
-        schedulePendingControlledClose(details, false)
+      notifyOpenChange?.(nextOpen, details)
+      if (details.isCanceled) {
         return
       }
 

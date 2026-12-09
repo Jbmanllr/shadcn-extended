@@ -652,15 +652,30 @@ describe("FacetedFilter & FacetedFilterInline hardening (#238)", () => {
     const axeResults = await runAxe(document.body)
     expect(axeResults.violations).toEqual([])
 
+    const resolveAccessibleRegionName = (el: HTMLElement): string => {
+      const ariaLabel = el.getAttribute("aria-label")?.trim()
+      if (ariaLabel) {
+        return ariaLabel
+      }
+      const labelledBy = el.getAttribute("aria-labelledby")?.trim()
+      if (!labelledBy) {
+        return ""
+      }
+      return labelledBy
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+        .filter((text) => text.length > 0)
+        .join(" ")
+    }
+
     const regions = Array.from(
-      document.querySelectorAll<HTMLElement>('[role="region"]'),
+      document.querySelectorAll<HTMLElement>(
+        '[role="region"], section[aria-label], section[aria-labelledby]',
+      ),
     )
-    const regionNames = regions.map(
-      (el) =>
-        el.getAttribute("aria-label") ??
-        el.getAttribute("aria-labelledby") ??
-        "",
-    )
+    expect(regions.length).toBeGreaterThanOrEqual(1)
+    const regionNames = regions.map(resolveAccessibleRegionName)
+    expect(regionNames).toContain("Embedded Environment Filter")
     expect(regionNames.every((name) => name.length > 0)).toBe(true)
     expect(new Set(regionNames).size).toBe(regionNames.length)
 

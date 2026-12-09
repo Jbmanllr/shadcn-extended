@@ -38,6 +38,8 @@ Single and multi-select responsive combobox adapting across **Combobox** (**Nati
 ### Pattern A — Page Input / Multi-Select Chips
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 
 import {
@@ -164,6 +166,8 @@ SysthemeCombobox
 Place `SysthemeComboboxTrigger` on the page and `SysthemeComboboxInput` inside `SysthemeComboboxContent`. Combine `filter={null}` (or `filteredItems`), `SysthemeComboboxStatus`, `aria-busy`, and `virtualized` (disabling `[content-visibility:auto]` when pairing with `@tanstack/react-virtual` via React 19 `ref` forwarding on `SysthemeComboboxList`).
 
 ```tsx
+"use client"
+
 import { useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -259,6 +263,8 @@ export function TriggerComboboxExample() {
 Pass a custom `filter` predicate and wrap `SysthemeCombobox` inside `@base-ui/react`'s `<Field.Root name="...">` for native form submission and validation.
 
 ```tsx
+"use client"
+
 import { Field } from "@base-ui/react/field"
 
 import {
@@ -354,7 +360,7 @@ export function FieldComboboxExample() {
   - `multiple` defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }`.
   - Page `SysthemeComboboxValue` displays `committedValue` while staged so background chips never flicker before `Apply`, whereas in-`Content` `SysthemeComboboxChips` render a live horizontal rail with `data-base-ui-swipe-ignore="x"` (preserving vertical **Drawer** swipe).
   - Resizing from a dirty staged **Drawer**/**Sheet** to `"combobox"` latches `mode` to `"staged"` until committed or discarded; `dismissPolicy` supports `"discard"` (default), `"commit"`, and `"prevent"`.
-  - **Clear, Reset, `discard`, and Cancel**: `SysthemeComboboxClear` empties selection without closing when `canClear` is true; `SysthemeComboboxReset` restores `resetValue ?? defaultValue ?? emptyValue` in both `"immediate"` and `"staged"` modes without closing whenever `canReset` is true (configure `resetValue` on controlled instances); `SysthemeComboboxCancel` discards the **Staged Draft** back to `committedValue` and closes (use `actions.discard()` programmatically to discard without closing).
+  - **Clear, Reset, `discard`, and Cancel**: `SysthemeComboboxClear` empties selection without closing when `canClear` is true; `SysthemeComboboxReset` restores `resetValue` when not `undefined` (else `defaultValue` when not `undefined`, else `emptyValue`; explicit `resetValue={null}` takes precedence over `defaultValue`) in both `"immediate"` and `"staged"` modes without closing whenever `canReset` is true (configure `resetValue` on controlled instances); `SysthemeComboboxCancel` discards the **Staged Draft** back to `committedValue` and closes (use `actions.discard()` programmatically to discard without closing).
 - **Touch-safe focus & inline fixes**: `createTouchSafeInitialFocus` focuses the popup on `touch` (avoiding automatic software keyboard pop-up) and focuses the search input on keyboard/mouse open. Adapted **Drawer**/**Sheet** surfaces keep `SysthemeComboboxEmpty` (`role="status" aria-live="polite"`) visible when empty and let `SysthemeComboboxList` fill Zone 2 without `--available-height` clipping.
 - **Cancelable input callbacks & valid trigger ARIA**: `onInputValueChange` executes before uncontrolled input mutation (including search clear) and respects `details.cancel()`, adapted **Drawer**/**Sheet** close resets notify `onInputValueChange` once exit transitions finish, and read-only button triggers expose `data-readonly` without emitting invalid `aria-readonly` on native `<button>` elements.
 - **Committed-value HTML `<form>` & `<Field>` parity**: across adapted **Drawer**/**Sheet** **Surfaces** and whenever `commitMode` resolves to `"staged"` on `"combobox"`, `SysthemeCombobox` serializes strictly from `committedValue` (silencing host `Combobox.Root` with `form=""` so uncommitted **Staged Drafts** never leak and `<Field.Root name>` never duplicates inputs), enforces strict HTML `form` attribute precedence (`form=""` or a missing ID dissociates cleanly while omitted `form` re-syncs late-mounted input/trigger refs), isolates in-content search inputs with `form=""`, forwards `aria-required`/`data-required` onto triggers and page inputs, and redirects `required` `onInvalid`/`onFocus` to the visible page input or trigger.
@@ -370,43 +376,43 @@ export function FieldComboboxExample() {
 ### `SysthemeCombobox`
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/systheme-combobox.tsx"
+  path="registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx"
   name="SysthemeComboboxProps"
 />
 
 ### `SysthemeComboboxInput` & `SysthemeComboboxContent`
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/systheme-combobox.tsx"
+  path="registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx"
   name="SysthemeComboboxInputProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/systheme-combobox.tsx"
+  path="registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx"
   name="SysthemeComboboxContentProps"
 />
 
 ### `SysthemeComboboxList` & `SysthemeComboboxFooter`
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/systheme-combobox.tsx"
+  path="registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx"
   name="SysthemeComboboxListProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/systheme-combobox.tsx"
+  path="registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx"
   name="SysthemeComboboxFooterProps"
 />
 
 ### Selection Commit Controls (`Footer`, `Apply`, `Clear`, `Reset`, `Cancel`)
 
-| Control                  | Visibility                                    | Behavior & `disabled` Guard                                                                     | Notes                                                                                      |
-| ------------------------ | --------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `SysthemeComboboxFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.         | Defaults to `SysthemeComboboxClear` + `SysthemeComboboxApply` when no children are passed. |
-| `SysthemeComboboxApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.            | Returns `null` in `"immediate"` mode.                                                      |
-| `SysthemeComboboxClear`  | Immediate & staged                            | Empties selection without closing; disabled when `!canClear`.                                   | Updates draft in staged mode or committed value in immediate mode.                         |
-| `SysthemeComboboxReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? emptyValue` without closing; disabled when `!canReset`. | Configure `resetValue` on controlled instances.                                            |
-| `SysthemeComboboxCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                  | Use `actions.discard()` programmatically to discard without closing.                       |
+| Control                  | Visibility                                    | Behavior & `disabled` Guard                                                                                                                         | Notes                                                                                              |
+| ------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `SysthemeComboboxFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.                                                             | Defaults to `SysthemeComboboxClear` + `SysthemeComboboxApply` when no children are passed.         |
+| `SysthemeComboboxApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.                                                                | Returns `null` in `"immediate"` mode.                                                              |
+| `SysthemeComboboxClear`  | Immediate & staged                            | Empties selection without closing; disabled when `!canClear`.                                                                                       | Updates draft in staged mode or committed value in immediate mode.                                 |
+| `SysthemeComboboxReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `emptyValue` without closing; disabled when `!canReset`. | Configure `resetValue` on controlled instances; explicit `resetValue={null}` beats `defaultValue`. |
+| `SysthemeComboboxCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                      | Use `actions.discard()` programmatically to discard without closing.                               |
 
 ### Composable Parts & Helpers
 

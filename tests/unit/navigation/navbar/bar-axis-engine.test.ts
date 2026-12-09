@@ -952,4 +952,51 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       vi.resetModules()
     }
   })
+
+  it("suppresses scrollBehavior='minimizable' warning when any responsive tier is bottom+toggleable while still normalizing non-bottom tiers and warning when no bottom toggleable tier exists (F8)", async () => {
+    vi.resetModules()
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    try {
+      const { compileBarTable: compileBarTableFresh } =
+        await import("@/lib/bar-axis-engine")
+
+      // Valid responsive bottom -> top toggleable bar with scalar scrollBehavior="minimizable": zero warnings.
+      const validResponsive = compileBarTableFresh({
+        edge: { base: "bottom", md: "top" },
+        behavior: "toggleable",
+        scrollBehavior: "minimizable",
+      })
+      expect(validResponsive.table.base.scrollBehavior).toBe("minimizable")
+      expect(validResponsive.table.md.scrollBehavior).toBe("pinned")
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Responsive bar with a bottom tier that is NOT toggleable (no bottom+toggleable tier): warns!
+      const noBottomToggleable = compileBarTableFresh({
+        edge: { base: "bottom", md: "top" },
+        behavior: { base: "pinned", md: "toggleable" },
+        scrollBehavior: "minimizable",
+      })
+      expect(noBottomToggleable.table.base.scrollBehavior).toBe("pinned")
+      expect(noBottomToggleable.table.md.scrollBehavior).toBe("pinned")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain(
+        'scrollBehavior="minimizable"',
+      )
+
+      // Static non-bottom toggleable bar still warns once.
+      const staticLeft = compileBarTableFresh({
+        edge: "left",
+        behavior: "toggleable",
+        scrollBehavior: "minimizable" as never,
+      })
+      expect(staticLeft.table.base.scrollBehavior).toBe("pinned")
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(String(warnSpy.mock.calls[1]?.[0])).toContain(
+        'scrollBehavior="minimizable"',
+      )
+    } finally {
+      vi.resetModules()
+    }
+  })
 })

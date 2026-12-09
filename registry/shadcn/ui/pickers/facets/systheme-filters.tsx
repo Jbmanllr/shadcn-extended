@@ -154,17 +154,18 @@ export function SysthemeFiltersCount({
   className,
   ...props
 }: SysthemeFiltersCountProps) {
+  const { emptyFilters } = useResponsiveFiltersMeta()
   const selectCount = useCallback(
     (state: ResponsiveFiltersState): number => {
       if (mode !== undefined) {
         return countActiveFilters(
           scope === "draft" ? state.value : state.committedValue,
-          { mode },
+          { mode, emptyValue: emptyFilters },
         )
       }
       return scope === "draft" ? state.activeCount : state.committedActiveCount
     },
-    [mode, scope],
+    [emptyFilters, mode, scope],
   )
 
   const count = useResponsiveFiltersSelector(selectCount)
@@ -748,7 +749,8 @@ function AdaptedResponsiveFiltersItem<
   )
   const slice = useResponsiveFilterSlice<TFilters, K>(name, sliceOptions)
   const sliceValue = slice.state.value
-  const resolvedCount = activeCountProp ?? countFilterSlice(sliceValue)
+  const resolvedCount =
+    activeCountProp ?? (slice.state.isEmpty ? 0 : countFilterSlice(sliceValue))
   const resolvedSummary =
     typeof summary === "function" ? summary(sliceValue) : summary
 

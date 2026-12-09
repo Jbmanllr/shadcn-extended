@@ -1,7 +1,13 @@
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { findFreePort, runCommand, runServerE2e } from "./e2e-runner.mjs"
+import {
+  findDistinctFreePorts,
+  resolvePackageBinEntry,
+  runCommand,
+  runServerE2e,
+  runWithPortRetry,
+} from "./e2e-runner.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
@@ -13,6 +19,7 @@ async function main() {
     {
       cwd: DOCS_DIR,
       env: process.env,
+      handleSignals: true,
     },
   )
   if (prepareExitCode !== 0) {
@@ -20,28 +27,38 @@ async function main() {
     return
   }
 
-  const port = await findFreePort("127.0.0.1")
-  const baseUrl = `http://127.0.0.1:${port}`
-  const reactRouterBin = path.join(
-    DOCS_DIR,
-    "node_modules",
-    ".bin",
+  const reactRouterEntry = resolvePackageBinEntry(
+    "@react-router/dev",
     "react-router",
+    DOCS_DIR,
   )
 
-  process.exitCode = await runServerE2e({
-    label: "react-router dev",
-    logPrefix: "[dev-e2e]",
-    docsDir: DOCS_DIR,
-    bin: reactRouterBin,
-    serverArgs: ["dev", "--host", "127.0.0.1", "--port", String(port)],
-    baseUrl,
-    env: {
-      ...process.env,
-      NO_COLOR: "1",
-    },
-    defaultSpec: "tests/browser/dev-smoke.spec.ts",
-    extraArgs: process.argv.slice(2),
+  process.exitCode = await runWithPortRetry(async () => {
+    const [port] = await findDistinctFreePorts(1, "127.0.0.1")
+    const baseUrl = `http://127.0.0.1:${port}`
+
+    return runServerE2e({
+      label: "react-router dev",
+      logPrefix: "[dev-e2e]",
+      docsDir: DOCS_DIR,
+      bin: process.execPath,
+      serverArgs: [
+        reactRouterEntry,
+        "dev",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(port),
+        "--strictPort",
+      ],
+      baseUrl,
+      env: {
+        ...process.env,
+        NO_COLOR: "1",
+      },
+      defaultSpec: "tests/browser/dev-smoke.spec.ts",
+      extraArgs: process.argv.slice(2),
+    })
   })
 }
 

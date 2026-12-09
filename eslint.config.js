@@ -44,7 +44,6 @@ export default defineConfig(
       "dist/**",
       "packages/*/dist/**",
       "apps/docs/**",
-      "!apps/docs/src/playgrounds/**",
       "public/r/**",
       "coverage/**",
       "node_modules/**",
@@ -391,10 +390,7 @@ export default defineConfig(
   },
   {
     // Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} and forbids button `type`.
-    files: [
-      "registry/shadcn/**/*.{ts,tsx}",
-      "apps/docs/src/playgrounds/**/*.{ts,tsx}",
-    ],
+    files: ["registry/shadcn/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error",

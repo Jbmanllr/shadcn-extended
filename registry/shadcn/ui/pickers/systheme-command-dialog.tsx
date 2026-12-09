@@ -78,7 +78,9 @@ const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
 const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run…"
 
 const EMPTY_PAGES: readonly string[] = Object.freeze([])
-const EMPTY_PAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({})
+const EMPTY_PAGE_LABELS: Readonly<Record<string, string>> = Object.freeze(
+  Object.create(null) as Record<string, string>,
+)
 
 const CHEVRON_LEFT_ICON = (
   <ChevronLeftIcon
@@ -132,7 +134,7 @@ function prunePageLabels(
   }
   const allowed = new Set(nextPages)
   let changed = false
-  const next: Record<string, string> = {}
+  const next = Object.create(null) as Record<string, string>
   for (const key of prevKeys) {
     if (allowed.has(key)) {
       next[key] = prev[key]!
@@ -143,7 +145,8 @@ function prunePageLabels(
   if (
     addedLabel !== undefined &&
     allowed.has(addedLabel.page) &&
-    next[addedLabel.page] !== addedLabel.text
+    (!Object.hasOwn(next, addedLabel.page) ||
+      next[addedLabel.page] !== addedLabel.text)
   ) {
     next[addedLabel.page] = addedLabel.text
     changed = true
@@ -180,6 +183,7 @@ export interface CommandNavigationController {
   readonly pagesState: SysthemeCommandPagesState
   readonly pagesActions: SysthemeCommandPagesActions
   readonly pagesRef: RefObject<readonly string[]>
+  readonly pagesKey: string
   readonly isCoarse: boolean
 }
 
@@ -361,7 +365,9 @@ export function useCommandNavigation({
     [pagesActions, pagesState, search],
   )
 
-  return { slice, pagesState, pagesActions, pagesRef, isCoarse }
+  const pagesKey = useMemo(() => JSON.stringify(pages), [pages])
+
+  return { slice, pagesState, pagesActions, pagesRef, pagesKey, isCoarse }
 }
 
 type ForwardedCommandProps<ItemValue = string> = Pick<
@@ -551,6 +557,7 @@ export function SysthemeCommandDialog<
     pagesState,
     pagesActions,
     pagesRef: navPagesRef,
+    pagesKey,
     isCoarse,
   } = useCommandNavigation({
     value: valueProp,
@@ -563,7 +570,6 @@ export function SysthemeCommandDialog<
 
   const { popPage: navPopPage, resetPages: navResetPages } = pagesActions
   const { setSearch: navSetSearch, inputRef: navInputRef } = navSlice.search
-  const pagesKey = pagesState.pages.join("\0")
   const hasActivePage = pagesState.pages.length > 0
 
   const openRef = useRef<boolean>(openProp ?? defaultOpen ?? false)
@@ -969,8 +975,10 @@ export function SysthemeCommandBreadcrumb({
       <BreadcrumbList className="min-w-0 flex-nowrap gap-1 text-xs">
         {pagesState.pages.map((pageId, index) => {
           const isCurrent = index === pagesState.pages.length - 1
-          const label =
-            getPageLabel?.(pageId) ?? pagesState.pageLabels[pageId] ?? pageId
+          const storedPageLabel = Object.hasOwn(pagesState.pageLabels, pageId)
+            ? pagesState.pageLabels[pageId]
+            : undefined
+          const label = getPageLabel?.(pageId) ?? storedPageLabel ?? pageId
 
           return (
             <Fragment key={`${pageId}-${index}`}>

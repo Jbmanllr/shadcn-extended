@@ -56,11 +56,14 @@ import {
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
   ResponsiveSyncedOverlayText,
+  scheduleDoubleAnimationFrame,
   useAnchoredOverlayController,
   useDevModalPopoverCloseWarning,
   useDevPostOpenCheck,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  useOverlayCloseRegistry,
+  useRegisterOverlayClose,
   useResolvedOverlayTrigger,
   useResponsiveOverlayActions,
   useResponsiveOverlayOpen,
@@ -70,6 +73,7 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
   type ResponsiveShowCloseButton,
+  type SlotRegistrationStore,
 } from "@/components/ui/responsive-overlay"
 import {
   useInputCapability,
@@ -191,6 +195,7 @@ function resolveHoverCardSurface(
 interface SysthemeHoverCardContextValue {
   readonly rootKind: HoverCardRootKind
   readonly componentName: string
+  readonly closeRegistry: SlotRegistrationStore
   readonly registerContentFinalFocus: (
     finalFocus: ResponsiveOverlayFinalFocus,
   ) => () => void
@@ -277,6 +282,13 @@ function SysthemeHoverCardRoot<
 
   const contentFinalFocusOwnerRef = useRef<symbol | null>(null)
   const contentFinalFocusRef = useRef<ResponsiveOverlayFinalFocus>(undefined)
+  const isMountedRef = useRef(true)
+  const restoreSeqRef = useRef(0)
+  const commitGenRef = useRef(0)
+  const pendingFocusRestoreRef = useRef<{
+    cancel: () => void
+    readonly fallbackTrigger: HTMLElement | null
+  } | null>(null)
   const suppressedTriggerFocusRef = useRef<{
     readonly target: HTMLElement
     readonly cleanup: () => void
@@ -290,7 +302,23 @@ function SysthemeHoverCardRoot<
     }
   }, [])
 
-  useEffect(() => clearSuppressedTriggerFocus, [clearSuppressedTriggerFocus])
+  const clearPendingFocusRestore = useCallback(() => {
+    const pending = pendingFocusRestoreRef.current
+    if (pending !== null) {
+      pending.cancel()
+      pendingFocusRestoreRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      restoreSeqRef.current += 1
+      clearPendingFocusRestore()
+      clearSuppressedTriggerFocus()
+    }
+  }, [clearPendingFocusRestore, clearSuppressedTriggerFocus])
 
   const transformResolved = useCallback(
     (stage1: ResolvedSurfaceVariant<SysthemeHoverCardStage1Surface>) =>
@@ -380,50 +408,111 @@ function SysthemeHoverCardRoot<
     ? (nativeHandle as PopoverPrimitive.Handle<Payload> | undefined)
     : undefined
 
-  const restoreHoverCardFocus = useCallback(() => {
-    if (typeof document === "undefined") {
-      return
-    }
-    const resolvedFinalFocus = controllerResolveFinalFocus(
-      contentFinalFocusRef.current,
-    )
+  const anchoredOpenRef = useRef(anchoredOpen)
+  const prevAnchoredOpenRef = useRef(anchoredOpen)
+  const prevHoverCardSurfaceRef = useRef(isHoverCardSurface)
+
+  const armPendingFocusRestore = useCallback(() => {
+    clearPendingFocusRestore()
+    const scheduledAtCommitGen = commitGenRef.current
     const fallbackTrigger = controllerGetTriggerElement?.() ?? null
-    const restore = () => {
-      const target = resolveFinalFocusTarget(
-        resolvedFinalFocus,
-        fallbackTrigger,
-        "keyboard",
-      )
-      if (typeof target === "boolean" || !target.isConnected) {
+    const record = { cancel: () => {}, fallbackTrigger }
+    pendingFocusRestoreRef.current = record
+    record.cancel = scheduleDoubleAnimationFrame(
+      () => {
+        if (pendingFocusRestoreRef.current === record) {
+          pendingFocusRestoreRef.current = null
+        }
+      },
+      () => commitGenRef.current > scheduledAtCommitGen,
+    )
+    return record
+  }, [clearPendingFocusRestore, controllerGetTriggerElement])
+
+  const restoreHoverCardFocus = useCallback(
+    (capturedFallbackTrigger: HTMLElement | null = null) => {
+      if (typeof document === "undefined") {
         return
       }
-      if (document.activeElement !== target) {
-        clearSuppressedTriggerFocus()
-        const onBlur = () => {
-          if (suppressedTriggerFocusRef.current?.target === target) {
-            suppressedTriggerFocusRef.current = null
+      const resolvedFinalFocus = controllerResolveFinalFocus(
+        contentFinalFocusRef.current,
+      )
+      const fallbackTrigger =
+        capturedFallbackTrigger ?? controllerGetTriggerElement?.() ?? null
+      const seq = ++restoreSeqRef.current
+      const restore = () => {
+        if (
+          !isMountedRef.current ||
+          anchoredOpenRef.current ||
+          restoreSeqRef.current !== seq
+        ) {
+          return
+        }
+        const target = resolveFinalFocusTarget(
+          resolvedFinalFocus,
+          fallbackTrigger,
+          "keyboard",
+        )
+        if (typeof target === "boolean" || !target.isConnected) {
+          return
+        }
+        if (document.activeElement !== target) {
+          clearSuppressedTriggerFocus()
+          const onBlur = () => {
+            if (suppressedTriggerFocusRef.current?.target === target) {
+              suppressedTriggerFocusRef.current = null
+            }
+          }
+          target.addEventListener("blur", onBlur, { once: true })
+          suppressedTriggerFocusRef.current = {
+            target,
+            cleanup: () => {
+              target.removeEventListener("blur", onBlur)
+            },
           }
         }
-        target.addEventListener("blur", onBlur, { once: true })
-        suppressedTriggerFocusRef.current = {
-          target,
-          cleanup: () => {
-            target.removeEventListener("blur", onBlur)
-          },
-        }
+        target.focus()
       }
-      target.focus()
-    }
-    // Base UI PreviewCard.Popup has no `finalFocus` prop; defer restoration until after close commit.
-    if (typeof queueMicrotask === "function") {
-      queueMicrotask(restore)
-    } else {
-      restore()
+      // Base UI PreviewCard.Popup has no `finalFocus` prop; defer restoration until after close commit.
+      if (typeof queueMicrotask === "function") {
+        queueMicrotask(restore)
+      } else {
+        restore()
+      }
+    },
+    [
+      clearSuppressedTriggerFocus,
+      controllerGetTriggerElement,
+      controllerResolveFinalFocus,
+    ],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    commitGenRef.current += 1
+    const wasOpen = prevAnchoredOpenRef.current
+    const wasHoverCardSurface = prevHoverCardSurfaceRef.current
+    prevAnchoredOpenRef.current = anchoredOpen
+    prevHoverCardSurfaceRef.current = isHoverCardSurface
+    anchoredOpenRef.current = anchoredOpen
+
+    if (wasOpen && !anchoredOpen) {
+      const pending = pendingFocusRestoreRef.current
+      clearPendingFocusRestore()
+      if (pending !== null && wasHoverCardSurface && isHoverCardSurface) {
+        restoreHoverCardFocus(
+          pending.fallbackTrigger ?? controllerGetTriggerElement?.() ?? null,
+        )
+      }
+    } else if (anchoredOpen) {
+      restoreSeqRef.current += 1
+      clearPendingFocusRestore()
     }
   }, [
-    clearSuppressedTriggerFocus,
+    anchoredOpen,
+    clearPendingFocusRestore,
     controllerGetTriggerElement,
-    controllerResolveFinalFocus,
+    isHoverCardSurface,
+    restoreHoverCardFocus,
   ])
 
   const handleHoverCardOpenChange = useCallback(
@@ -447,20 +536,37 @@ function SysthemeHoverCardRoot<
       }
       if (nextOpen) {
         clearSuppressedTriggerFocus()
+        clearPendingFocusRestore()
       }
       const shouldRestoreFocus =
         !nextOpen &&
         (eventDetails.reason === "escape-key" ||
           eventDetails.reason === "imperative-action")
-      controllerOnOpenChange(nextOpen, eventDetails)
-      if (shouldRestoreFocus && !eventDetails.isCanceled) {
-        restoreHoverCardFocus()
+      // Arm focus-restore intent BEFORE notifying so synchronous controlled closes
+      // (`flushSync`) settle cleanly, while ignored controlled closes leave focus
+      // untouched until `anchoredOpen` actually commits `true -> false`.
+      const armed = shouldRestoreFocus ? armPendingFocusRestore() : null
+      try {
+        controllerOnOpenChange(nextOpen, eventDetails)
+      } catch (error) {
+        if (armed !== null && pendingFocusRestoreRef.current === armed) {
+          clearPendingFocusRestore()
+        }
+        throw error
+      }
+      if (
+        eventDetails.isCanceled &&
+        armed !== null &&
+        pendingFocusRestoreRef.current === armed
+      ) {
+        clearPendingFocusRestore()
       }
     },
     [
+      armPendingFocusRestore,
+      clearPendingFocusRestore,
       clearSuppressedTriggerFocus,
       controllerOnOpenChange,
-      restoreHoverCardFocus,
     ],
   )
 
@@ -479,13 +585,16 @@ function SysthemeHoverCardRoot<
     [],
   )
 
+  const closeRegistry = useOverlayCloseRegistry()
+
   const hoverCardContextValue = useMemo<SysthemeHoverCardContextValue>(
     () => ({
       rootKind,
       componentName,
+      closeRegistry,
       registerContentFinalFocus,
     }),
-    [componentName, registerContentFinalFocus, rootKind],
+    [closeRegistry, componentName, registerContentFinalFocus, rootKind],
   )
 
   const renderedChildren = resolveOverlayChildren(children, controllerPayload)
@@ -723,12 +832,14 @@ function HoverCardContentDevChecks({
   modal,
   popupRef,
   componentName,
+  closeRegistry,
 }: {
   readonly rootKind: HoverCardRootKind
   readonly surface: SysthemeHoverCardSurface
   readonly modal: OverlayModalMode
   readonly popupRef: RefObject<HTMLDivElement | null>
   readonly componentName: string
+  readonly closeRegistry: SlotRegistrationStore
 }) {
   const open = useResponsiveOverlayOpen()
 
@@ -760,10 +871,14 @@ function HoverCardContentDevChecks({
     componentName,
     closeComponentName: "SysthemeHoverCardClose",
     contentComponentName: "SysthemeHoverCardContent",
+    closeRegistry,
   })
 
   return null
 }
+
+const HOVER_CARD_REDUCED_MOTION_CLASS =
+  "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0"
 
 export function SysthemeHoverCardContent({
   side = "bottom",
@@ -782,7 +897,7 @@ export function SysthemeHoverCardContent({
   children,
   ...props
 }: SysthemeHoverCardContentProps) {
-  const { rootKind, componentName, registerContentFinalFocus } =
+  const { rootKind, componentName, closeRegistry, registerContentFinalFocus } =
     useSysthemeHoverCardContext("SysthemeHoverCardContent")
   const { resolved, modal } =
     useResponsiveOverlaySurface<SysthemeHoverCardSurface>()
@@ -803,6 +918,7 @@ export function SysthemeHoverCardContent({
       modal={modal}
       popupRef={popupRef}
       componentName={componentName}
+      closeRegistry={closeRegistry}
     />
   ) : null
 
@@ -815,7 +931,7 @@ export function SysthemeHoverCardContent({
         align={align}
         alignOffset={alignOffset}
         data-surface="hover-card"
-        className={className}
+        className={cn(HOVER_CARD_REDUCED_MOTION_CLASS, className)}
         style={style}
         render={render}
         {...props}
@@ -837,7 +953,7 @@ export function SysthemeHoverCardContent({
         initialFocus={initialFocus}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="popover"
-        className={cn("w-64", className)}
+        className={cn("w-64", HOVER_CARD_REDUCED_MOTION_CLASS, className)}
         style={style}
         render={render}
         {...props}
@@ -1123,9 +1239,13 @@ function HoverCardNativeClose({
 }
 
 export function SysthemeHoverCardClose(props: SysthemeHoverCardCloseProps) {
-  useSysthemeHoverCardContext("SysthemeHoverCardClose")
+  const { closeRegistry } = useSysthemeHoverCardContext(
+    "SysthemeHoverCardClose",
+  )
   const { resolved } = useResponsiveOverlaySurface<SysthemeHoverCardSurface>()
   const { actions } = useResponsiveOverlayActions()
+
+  useRegisterOverlayClose(closeRegistry, resolved.surface === "popover")
 
   if (resolved.surface === "hover-card") {
     return <HoverCardNativeClose onCloseHoverCard={actions.close} {...props} />

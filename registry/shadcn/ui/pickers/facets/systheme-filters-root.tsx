@@ -18,6 +18,8 @@ import {
 import { createPortal } from "react-dom"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { ChevronRightIcon } from "lucide-react"
 
@@ -71,19 +73,21 @@ import {
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
+  FILTER_HUB_BOUNDARY,
   ResponsiveFiltersProvider,
   areFilterRecordsEqual,
+  areFilterSliceValuesEqual,
   countActiveFilters,
   createResponsiveFiltersStore,
-  deriveEmptyFilters,
   extractDeclarativeSliceConstraints,
-  isDateRangeLike,
+  reconcileDerivedEmptyFilters,
   resolveSliceEmptyValue,
   useResponsiveFiltersActions,
   useResponsiveFiltersSelector,
   type CountActiveFiltersOptions,
   type FilterRecord,
   type FilterSliceConstraint,
+  type HubFacetContentRenderState,
   type HubFacetShellProps,
   type ResponsiveFiltersContextValue,
   type ResponsiveFiltersMeta,
@@ -433,6 +437,7 @@ function DrawerHubFacetShell({
   contentInnerClassName,
   contentAriaLabel,
   contentAriaLabelledBy,
+  contentRender,
   contentProps,
   children,
 }: HubFacetShellProps) {
@@ -462,6 +467,12 @@ function DrawerHubFacetShell({
     () => registerMountedFacet(name),
     [name, registerMountedFacet],
   )
+
+  useIsomorphicLayoutEffect(() => {
+    if (disabled && rawIsOpen) {
+      closeFacet()
+    }
+  }, [closeFacet, disabled, rawIsOpen])
 
   const rowButtonRef = useRef<HTMLButtonElement | null>(null)
   const backButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -533,6 +544,21 @@ function DrawerHubFacetShell({
       : {}),
   }
 
+  const drawerRender = useMemo<DrawerPrimitive.Popup.Props["render"]>(() => {
+    if (typeof contentRender !== "function") {
+      return contentRender
+    }
+    return (renderProps, drawerState) =>
+      contentRender(renderProps, {
+        open: drawerState.open,
+        transitionStatus:
+          drawerState.transitionStatus === "starting" ||
+          drawerState.transitionStatus === "ending"
+            ? drawerState.transitionStatus
+            : undefined,
+      })
+  }, [contentRender])
+
   return (
     <Drawer
       open={isOpen}
@@ -558,6 +584,7 @@ function DrawerHubFacetShell({
         ref={mergedNestedPopupRef}
         edge={edge}
         open={isOpen}
+        render={drawerRender}
         initialFocus={
           initialFocus !== undefined
             ? (initialFocus as DrawerPrimitive.Popup.Props["initialFocus"])
@@ -640,6 +667,119 @@ function areSheetDrilldownSnapshotsEqual(
  *   so opening a closed Sheet directly to a facet focuses cleanly without racing.
  * - Coordinates Back button & trigger elements with `DrilldownProvider`.
  */
+const SHEET_FACET_PANEL_RENDER_STATE: HubFacetContentRenderState =
+  Object.freeze({
+    open: true,
+    transitionStatus: undefined,
+  })
+
+interface SheetHubFacetPanelProps {
+  readonly name: string
+  readonly title: ReactNode
+  readonly headingId: string
+  readonly backLabel: string
+  readonly clearFacetLabel: string
+  readonly doneLabel: string
+  readonly clearSheetCloseButton: boolean
+  readonly canClear: boolean
+  readonly onClear?: (() => void) | undefined
+  readonly onBack: () => void
+  readonly backButtonRef: RefObject<HTMLButtonElement | null>
+  readonly resolveClearFocusFallback: () => HTMLElement | null
+  readonly contentRef?: Ref<HTMLDivElement> | undefined
+  readonly contentClassName?: string | undefined
+  readonly contentAriaLabel?: string | undefined
+  readonly contentAriaLabelledBy?: string | undefined
+  readonly contentRender?: HubFacetShellProps["contentRender"]
+  readonly contentProps?: HubFacetShellProps["contentProps"]
+  readonly children: ReactNode
+}
+
+function SheetHubFacetPanel({
+  name,
+  title,
+  headingId,
+  backLabel,
+  clearFacetLabel,
+  doneLabel,
+  clearSheetCloseButton,
+  canClear,
+  onClear,
+  onBack,
+  backButtonRef,
+  resolveClearFocusFallback,
+  contentRef,
+  contentClassName,
+  contentAriaLabel,
+  contentAriaLabelledBy,
+  contentRender,
+  contentProps,
+  children,
+}: SheetHubFacetPanelProps) {
+  const resolvedAriaLabelledBy =
+    contentAriaLabelledBy ??
+    (contentAriaLabel === undefined ? headingId : undefined)
+  const panelChildren = (
+    <>
+      <DrilldownSubHeader
+        surface="sheet"
+        title={title}
+        titleId={headingId}
+        backLabel={backLabel}
+        onBack={onBack}
+        // Keep `backButtonRef` local so `useTouchSafeInitialFocus` owns initial focus.
+        backButtonRef={backButtonRef}
+        clearSheetCloseButton={clearSheetCloseButton}
+        data-filters-part="facet-header"
+        trailingActions={
+          <HubFacetTrailingActions
+            surface="sheet"
+            canClear={canClear}
+            onClear={onClear}
+            onClearFocusFallback={resolveClearFocusFallback}
+            clearFacetLabel={clearFacetLabel}
+            doneLabel={doneLabel}
+            onDone={onBack}
+          />
+        }
+      />
+      <div
+        data-slot="systheme-filters-facet-body"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        {children}
+      </div>
+    </>
+  )
+
+  return useRender({
+    defaultTagName: "div",
+    render: contentRender,
+    ref: contentRef,
+    state: SHEET_FACET_PANEL_RENDER_STATE,
+    props: {
+      "data-slot": "systheme-filters-facet-content",
+      "data-filters-part": "facet-content",
+      "data-facet": name,
+      "data-surface": "sheet",
+      ...mergeProps<"div">(contentProps, {
+        role: "region",
+        ...(contentAriaLabel !== undefined
+          ? { "aria-label": contentAriaLabel }
+          : {}),
+        ...(resolvedAriaLabelledBy !== undefined
+          ? { "aria-labelledby": resolvedAriaLabelledBy }
+          : {}),
+        className: cn(
+          "flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0",
+          contentClassName,
+        ),
+        children: panelChildren,
+      }),
+    },
+  })
+}
+
 function SheetHubFacetShell({
   name,
   title,
@@ -655,6 +795,7 @@ function SheetHubFacetShell({
   contentClassName,
   contentAriaLabel,
   contentAriaLabelledBy,
+  contentRender,
   contentProps,
   children,
 }: HubFacetShellProps) {
@@ -699,11 +840,24 @@ function SheetHubFacetShell({
     [name, registerMountedFacet],
   )
 
-  const isActive =
-    !disabled &&
-    isSheetOpen &&
-    (drilldownStore !== null ? isDrilldownActive : isStoreActive)
+  const isRawActive =
+    isSheetOpen && (drilldownStore !== null ? isDrilldownActive : isStoreActive)
+  const isActive = !disabled && isRawActive
   const isPanelMounted = isActive && slotElement !== null
+
+  useIsomorphicLayoutEffect(() => {
+    if (!disabled || !isRawActive) {
+      return
+    }
+    if (
+      drilldownStore !== null &&
+      drilldownStore.getSnapshot().activeId === name
+    ) {
+      drilldownStore.actions.pop()
+      return
+    }
+    closeFacet()
+  }, [closeFacet, disabled, drilldownStore, isRawActive, name])
 
   const rowButtonRef = useRef<HTMLButtonElement | null>(null)
   const backButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -853,53 +1007,28 @@ function SheetHubFacetShell({
 
       {isPanelMounted
         ? createPortal(
-            <div
-              {...contentProps}
-              ref={contentRef}
-              role="region"
-              aria-label={contentAriaLabel}
-              aria-labelledby={
-                contentAriaLabelledBy ??
-                (contentAriaLabel === undefined ? headingId : undefined)
-              }
-              data-slot="systheme-filters-facet-content"
-              data-filters-part="facet-content"
-              data-facet={name}
-              data-surface="sheet"
-              className={cn(
-                "flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0",
-                contentClassName,
-              )}
+            <SheetHubFacetPanel
+              name={name}
+              title={title}
+              headingId={headingId}
+              backLabel={internal.backLabel}
+              clearFacetLabel={internal.clearFacetLabel}
+              doneLabel={internal.doneLabel}
+              clearSheetCloseButton={contentMeta.showCloseButton}
+              canClear={canClear}
+              onClear={onClear}
+              onBack={handleBack}
+              backButtonRef={backButtonRef}
+              resolveClearFocusFallback={resolveClearFocusFallback}
+              contentRef={contentRef}
+              contentClassName={contentClassName}
+              contentAriaLabel={contentAriaLabel}
+              contentAriaLabelledBy={contentAriaLabelledBy}
+              contentRender={contentRender}
+              contentProps={contentProps}
             >
-              <DrilldownSubHeader
-                surface="sheet"
-                title={title}
-                titleId={headingId}
-                backLabel={internal.backLabel}
-                onBack={handleBack}
-                // Keep `backButtonRef` local so `useTouchSafeInitialFocus` owns initial focus.
-                backButtonRef={backButtonRef}
-                clearSheetCloseButton={contentMeta.showCloseButton}
-                data-filters-part="facet-header"
-                trailingActions={
-                  <HubFacetTrailingActions
-                    surface="sheet"
-                    canClear={canClear}
-                    onClear={onClear}
-                    onClearFocusFallback={resolveClearFocusFallback}
-                    clearFacetLabel={internal.clearFacetLabel}
-                    doneLabel={internal.doneLabel}
-                    onDone={handleBack}
-                  />
-                }
-              />
-              <div
-                data-slot="systheme-filters-facet-body"
-                className="flex min-h-0 flex-1 flex-col overflow-hidden"
-              >
-                {children}
-              </div>
-            </div>,
+              {children}
+            </SheetHubFacetPanel>,
             slotElement,
           )
         : null}
@@ -1031,33 +1160,6 @@ function useActiveFacetState(
   }, [])
 
   return { activeFacet, setActiveFacet, registerMountedFacet }
-}
-
-function getFilterShapeSignature(source: FilterRecord | undefined): string {
-  if (source === undefined) {
-    return ""
-  }
-  const parts: string[] = []
-  for (const [key, entry] of Object.entries(source)) {
-    let kind: string
-    if (Array.isArray(entry)) {
-      kind = "arr"
-    } else if (entry instanceof Set) {
-      kind = "set"
-    } else if (entry === null) {
-      kind = "null"
-    } else if (entry instanceof Date) {
-      kind = "date"
-    } else if (isDateRangeLike(entry)) {
-      kind = "range"
-    } else if (typeof entry === "object") {
-      kind = "obj"
-    } else {
-      kind = typeof entry
-    }
-    parts.push(`${key}:${kind}`)
-  }
-  return parts.join("|")
 }
 
 export interface SysthemeFiltersProps<
@@ -1197,38 +1299,40 @@ export function SysthemeFilters<
 
   const { hasMountedTitle: hasTitle, registerTitle } = useTitleRegistry()
 
-  // Stabilize derived empty filters on the filter record's key+shape signature
-  // rather than re-allocating on every controlled `valueProp` update.
+  // Reconcile per-key auto-derived empty filters without delimiter signatures
+  // and without overwriting previously observed nullable (`null`) slices.
   const shapeSource =
     emptyValueProp === undefined ? (valueProp ?? defaultValueProp) : undefined
-  const shapeSignature = getFilterShapeSignature(shapeSource)
-  const [derivedEmptyCache, setDerivedEmptyCache] = useState<{
-    readonly signature: string
-    readonly value: Record<string, unknown>
-  }>(() => ({
-    signature: shapeSignature,
-    value: deriveEmptyFilters(shapeSource),
-  }))
+  const [derivedEmptyValue, setDerivedEmptyValue] = useState<
+    Record<PropertyKey, unknown>
+  >(() =>
+    reconcileDerivedEmptyFilters(undefined, shapeSource, [
+      defaultValueProp,
+      resetValueProp,
+    ]),
+  )
+  const nextDerivedEmptyValue =
+    emptyValueProp === undefined
+      ? reconcileDerivedEmptyFilters(derivedEmptyValue, shapeSource, [
+          defaultValueProp,
+          resetValueProp,
+        ])
+      : derivedEmptyValue
 
-  if (
-    emptyValueProp === undefined &&
-    derivedEmptyCache.signature !== shapeSignature
-  ) {
-    setDerivedEmptyCache({
-      signature: shapeSignature,
-      value: deriveEmptyFilters(shapeSource),
-    })
+  if (nextDerivedEmptyValue !== derivedEmptyValue) {
+    setDerivedEmptyValue(nextDerivedEmptyValue)
   }
 
   const resolvedEmptyValue = (
-    emptyValueProp !== undefined ? emptyValueProp : derivedEmptyCache.value
+    emptyValueProp !== undefined ? emptyValueProp : nextDerivedEmptyValue
   ) as TFilters
 
   const resolvedEmptyValueRef = useRef<TFilters>(resolvedEmptyValue)
 
   const isFiltersEmpty = useCallback(
-    (filters: TFilters) => countActiveFilters(filters) === 0,
-    [],
+    (filters: TFilters) =>
+      countActiveFilters(filters, { emptyValue: resolvedEmptyValue }) === 0,
+    [resolvedEmptyValue],
   )
 
   const requestClose = useCallback(() => {
@@ -1431,7 +1535,11 @@ export function SysthemeFilters<
   const resetAllFilters = selectionCommit.actions.reset
   const discardAllFilters = selectionCommit.actions.discard
   const cancelFilters = selectionCommit.actions.cancel
+  const setCommittedFilters = selectionCommit.setCommittedValue
+  const draftFilters = selectionCommit.state.value
   const committedFilters = selectionCommit.state.committedValue
+  const selectionCommitMode = selectionCommit.state.mode
+  const isValueControlled = valueProp !== undefined
   const rawResetFilters = selectionCommit.state.resetValue
   const [stableResetFilters, setStableResetFilters] = useState<TFilters>(
     () => rawResetFilters,
@@ -1441,20 +1549,35 @@ export function SysthemeFilters<
   }
   const resolvedResetFilters = stableResetFilters
 
+  const draftFiltersRef = useRef<TFilters>(draftFilters)
   const committedFiltersRef = useRef<TFilters>(committedFilters)
+  const selectionCommitModeRef = useRef(selectionCommitMode)
+  const isValueControlledRef = useRef(isValueControlled)
+  const onValueChangeRef = useRef(onValueChange)
+  const combinedIsDraftValidRef = useRef(combinedIsDraftValid)
   const resolvedResetFiltersRef = useRef<TFilters>(resolvedResetFilters)
   useIsomorphicLayoutEffect(() => {
     controllerOpenRef.current = controllerOpen
     resolvedEmptyValueRef.current = resolvedEmptyValue
     declarativeConstraintsRef.current = declarativeConstraints
+    draftFiltersRef.current = draftFilters
     committedFiltersRef.current = committedFilters
+    selectionCommitModeRef.current = selectionCommitMode
+    isValueControlledRef.current = isValueControlled
+    onValueChangeRef.current = onValueChange
+    combinedIsDraftValidRef.current = combinedIsDraftValid
     resolvedResetFiltersRef.current = resolvedResetFilters
   }, [
+    combinedIsDraftValid,
     committedFilters,
     controllerOpen,
     declarativeConstraints,
+    draftFilters,
+    isValueControlled,
+    onValueChange,
     resolvedEmptyValue,
     resolvedResetFilters,
+    selectionCommitMode,
   ])
 
   const setFilter = useCallback(
@@ -1490,8 +1613,10 @@ export function SysthemeFilters<
             ? sliceEmpty
             : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
         const constraint =
-          registeredConstraintsRef.current.get(String(name)) ??
-          declarativeConstraintsRef.current.get(String(name))
+          typeof name === "string"
+            ? (registeredConstraintsRef.current.get(name) ??
+              declarativeConstraintsRef.current.get(name))
+            : undefined
         if (
           constraint !== undefined &&
           (!constraint.canClearEmpty || !constraint.isValid(nextSlice))
@@ -1508,6 +1633,70 @@ export function SysthemeFilters<
       })
     },
     [selectFilters],
+  )
+
+  const clearCommittedFilter = useCallback(
+    <K extends keyof TFilters>(name: K, sliceEmpty?: TFilters[K]) => {
+      if (
+        selectionCommitModeRef.current === "staged" &&
+        controllerOpenRef.current
+      ) {
+        return
+      }
+      const currentCommitted = committedFiltersRef.current
+      const currentSlice = currentCommitted[name]
+      const explicitHubEmpty = readExplicitHubEmpty(
+        resolvedEmptyValueRef.current,
+        name,
+      )
+      const nextSlice =
+        sliceEmpty !== undefined
+          ? sliceEmpty
+          : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
+      const constraint =
+        typeof name === "string"
+          ? (registeredConstraintsRef.current.get(name) ??
+            declarativeConstraintsRef.current.get(name))
+          : undefined
+      if (
+        constraint !== undefined &&
+        (!constraint.canClearEmpty || !constraint.isValid(nextSlice))
+      ) {
+        return
+      }
+      if (areFilterSliceValuesEqual(currentSlice, nextSlice)) {
+        return
+      }
+      const nextCommitted: TFilters = {
+        ...currentCommitted,
+        [name]: nextSlice,
+      }
+      if (
+        combinedIsDraftValidRef.current !== undefined &&
+        !combinedIsDraftValidRef.current(nextCommitted)
+      ) {
+        return
+      }
+      const prevDraft = draftFiltersRef.current
+      const hadOtherSliceDraft =
+        selectionCommitModeRef.current === "staged" &&
+        !areFilterRecordsEqual(prevDraft, currentCommitted)
+      if (!isValueControlledRef.current) {
+        committedFiltersRef.current = nextCommitted
+      }
+      onValueChangeRef.current?.(nextCommitted)
+      setCommittedFilters(nextCommitted)
+      if (hadOtherSliceDraft && !isValueControlledRef.current) {
+        const nextDraft: TFilters = {
+          ...prevDraft,
+          [name]: nextSlice,
+        }
+        if (!areFilterRecordsEqual(nextDraft, nextCommitted)) {
+          selectFilters(nextDraft)
+        }
+      }
+    },
+    [selectFilters, setCommittedFilters],
   )
 
   const resetFilter = useCallback(
@@ -1529,8 +1718,10 @@ export function SysthemeFilters<
             ? rawResetSlice
             : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
         const constraint =
-          registeredConstraintsRef.current.get(String(name)) ??
-          declarativeConstraintsRef.current.get(String(name))
+          typeof name === "string"
+            ? (registeredConstraintsRef.current.get(name) ??
+              declarativeConstraintsRef.current.get(name))
+            : undefined
         if (constraint !== undefined && !constraint.isValid(nextSlice)) {
           return prev
         }
@@ -1564,10 +1755,11 @@ export function SysthemeFilters<
 
   const activeCount = countActiveFilters(selectionCommit.state.value, {
     mode: countMode,
+    emptyValue: resolvedEmptyValue,
   })
   const committedActiveCount = countActiveFilters(
     selectionCommit.state.committedValue,
-    { mode: countMode },
+    { mode: countMode, emptyValue: resolvedEmptyValue },
   )
 
   const hasHubState =
@@ -1623,6 +1815,7 @@ export function SysthemeFilters<
     () => ({
       setFilter,
       clearFilter,
+      clearCommittedFilter,
       resetFilter,
       discardFilter,
       commit: commitFilters,
@@ -1637,6 +1830,7 @@ export function SysthemeFilters<
     [
       cancelFilters,
       clearAllFilters,
+      clearCommittedFilter,
       clearFilter,
       closeFacet,
       commitFilters,
@@ -1748,3 +1942,7 @@ export function SysthemeFilters<
     </ResponsiveOverlayProvider>
   )
 }
+
+Object.defineProperty(SysthemeFilters, FILTER_HUB_BOUNDARY, {
+  value: true,
+})

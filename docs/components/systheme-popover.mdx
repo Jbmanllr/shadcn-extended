@@ -117,6 +117,8 @@ SysthemePopover
 Keep form input state above `<SysthemePopoverContent>` so edits persist across live **Breakpoint** transitions between **Drawer**, **Sheet**, and **Popover**.
 
 ```tsx
+"use client"
+
 import { useId, useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -196,6 +198,8 @@ export function DimensionsPopover() {
 Use `createResponsiveOverlayHandle<Payload>()` with `id` on each trigger so the anchored `"popover"` **Native Surface** positions against the active trigger. When `modal` is enabled on `"popover"`, mount `SysthemePopoverClose` inside content.
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"

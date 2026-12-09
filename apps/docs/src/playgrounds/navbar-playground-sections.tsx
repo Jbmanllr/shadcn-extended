@@ -1,6 +1,12 @@
 "use client"
 
-import { memo, type ComponentType, type ReactNode, type RefObject } from "react"
+import {
+  memo,
+  useEffect,
+  type ComponentType,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import {
   ArrowUpIcon,
   BellIcon,
@@ -24,6 +30,9 @@ import {
 import { Input } from "@/components/ui/input"
 import {
   NavbarTrigger,
+  useNavbarDisclosure,
+  useNavbarLayout,
+  useNavbarScroll,
   type BarBehavior,
   type BarBorder,
   type BarBreakpointValue,
@@ -97,12 +106,7 @@ export function getPlaygroundDockCorner(
   if (edge === "top") {
     return isRtl ? "bottom-left" : "bottom-right"
   }
-  const mirrorsInRtl =
-    (options?.flow ?? "inline") === "inline" ||
-    options?.isCustomScrollContainer === true
-  const physicalEdge =
-    isRtl && mirrorsInRtl ? (edge === "left" ? "right" : "left") : edge
-  return physicalEdge === "right" ? "bottom-left" : "bottom-right"
+  return edge === "right" ? "bottom-left" : "bottom-right"
 }
 
 export type PlaygroundMode = "workbench" | "scenarios"
@@ -426,6 +430,46 @@ export function createDomRenderCounter(): DomRenderCounter {
     },
   })
 }
+
+/**
+ * Production-safe commit counter for the `<Navbar>` subtree. Subscribes to the
+ * same split Navbar contexts as `<Navbar>` so counts increment identically in
+ * dev, test, and production builds (where React strips `<Profiler onRender>`).
+ */
+export const NavbarCommitProbe = memo(function NavbarCommitProbe({
+  counter,
+}: {
+  readonly counter: DomRenderCounter
+}) {
+  useNavbarLayout()
+  useNavbarDisclosure()
+  useNavbarScroll()
+
+  useEffect(() => {
+    counter.increment()
+  })
+
+  return null
+})
+
+/**
+ * Production-safe commit counter for the `<NavbarInset>` subtree. Subscribes
+ * exclusively to `useNavbarLayout()` (mirroring `<NavbarInset>`) so scroll
+ * transitions keep the inset render count flat while layout changes increment it.
+ */
+export const InsetCommitProbe = memo(function InsetCommitProbe({
+  counter,
+}: {
+  readonly counter: DomRenderCounter
+}) {
+  useNavbarLayout()
+
+  useEffect(() => {
+    counter.increment()
+  })
+
+  return null
+})
 
 export interface SectionLinkItem {
   readonly value: SectionId

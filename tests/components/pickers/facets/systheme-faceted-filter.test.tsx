@@ -1,6 +1,4 @@
 import { memo, Profiler, useEffect, useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -70,6 +68,7 @@ import {
   expectVisuallyChecked,
   nextFrames,
   resetEmulation,
+  withHydratedRoot,
 } from "../../../setup/browser-helpers"
 
 const STATUS_ITEMS = createFacetItems<FacetOption<string>>([
@@ -849,21 +848,15 @@ describe("SysthemeFacetedFilterDemo hydration and interactive smoke", () => {
     await page.viewport(1280, 800)
     const errorSpy = vi.spyOn(console, "error")
 
-    const ssrHtml = renderToString(<SysthemeFacetedFilterDemo />)
-    const container = document.createElement("div")
-    container.innerHTML = ssrHtml
-    document.body.appendChild(container)
-
-    const root = hydrateRoot(container, <SysthemeFacetedFilterDemo />)
-    await nextFrames(4)
-
-    expect(errorSpy).not.toHaveBeenCalled()
-
-    const demoAxe = await runAxe(container)
-    expect(demoAxe.violations).toEqual([])
-
-    root.unmount()
-    container.remove()
+    await withHydratedRoot(
+      () => <SysthemeFacetedFilterDemo />,
+      async ({ container }) => {
+        expect(errorSpy).not.toHaveBeenCalled()
+        const demoAxe = await runAxe(container)
+        expect(demoAxe.violations).toEqual([])
+      },
+      { settleFrames: 4 },
+    )
   })
 
   it("names standalone dialog surfaces from mounted SysthemeFacetedFilterTitle instead of fallback title (SPEC-1)", async () => {

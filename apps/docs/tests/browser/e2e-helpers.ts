@@ -1,5 +1,5 @@
 import { createRequire } from "node:module"
-import type { Browser, BrowserContext, Locator, Page } from "playwright"
+import type { Browser, BrowserContext, Frame, Locator, Page } from "playwright"
 import { expect } from "vitest"
 
 const require = createRequire(import.meta.url)
@@ -93,6 +93,125 @@ interface AxeViolationSummary {
   readonly nodes: readonly string[]
 }
 
+// Embedded /preview/* iframes render isolated component sandboxes inside a host
+// page that already owns top-level <main> and <h1> landmarks (and demos start
+// headings at <h4> per docs/agents/domain.md). Keep all WCAG and component rules
+// (color-contrast, aria-*, label, button-name, nested-interactive, etc.) active.
+const PREVIEW_IFRAME_SHELL_RULES: readonly string[] = [
+  "landmark-one-main",
+  "page-has-heading-one",
+  "region",
+]
+
+async function runAxeInFrame(
+  frame: Frame,
+  options: {
+    readonly includeRules?: readonly string[] | undefined
+    readonly disableRules?: readonly string[] | undefined
+  } = {},
+): Promise<AxeViolationSummary[]> {
+  const hasAxe = await frame.evaluate(() =>
+    Boolean((window as unknown as { axe?: unknown }).axe),
+  )
+  if (!hasAxe) {
+    await frame.addScriptTag({ path: AXE_SCRIPT_PATH })
+  }
+  return frame.evaluate(
+    async ({ ruleIds, disabledRules }) => {
+      const axe = (
+        window as unknown as {
+          axe: {
+            run: (
+              context: Document,
+              opts?: Record<string, unknown>,
+            ) => Promise<{
+              violations: Array<{
+                id: string
+                impact?: string | null
+                description: string
+                nodes: Array<{ target: string[] }>
+              }>
+            }>
+          }
+        }
+      ).axe
+
+      const explicitRuleSet = new Set(Array.isArray(ruleIds) ? ruleIds : [])
+      const rulesConfig: Record<string, { enabled: boolean }> = {}
+      if (Array.isArray(disabledRules)) {
+        for (const ruleId of disabledRules) {
+          if (!explicitRuleSet.has(ruleId)) {
+            rulesConfig[ruleId] = { enabled: false }
+          }
+        }
+      }
+
+      const runOptions: Record<string, unknown> = {
+        iframes: false,
+        ...(Array.isArray(ruleIds) && ruleIds.length > 0
+          ? { runOnly: { type: "rule", values: ruleIds } }
+          : {}),
+        ...(Object.keys(rulesConfig).length > 0 ? { rules: rulesConfig } : {}),
+      }
+
+      const results = await axe.run(document, runOptions)
+      return results.violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        description: v.description,
+        nodes: v.nodes.map((n) => n.target.join(" > ")),
+      }))
+    },
+    {
+      ruleIds: options.includeRules ?? null,
+      disabledRules: options.disableRules ?? null,
+    },
+  )
+}
+
+interface SameOriginChildFrame {
+  readonly frame: Frame
+  readonly pathname: string
+  readonly isPreview: boolean
+}
+
+function getSameOriginChildFrames(page: Page): SameOriginChildFrame[] {
+  let pageOrigin: string
+  try {
+    pageOrigin = new URL(page.url()).origin
+  } catch {
+    return []
+  }
+
+  const children: SameOriginChildFrame[] = []
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame() || frame.isDetached()) {
+      continue
+    }
+    const frameUrl = frame.url()
+    if (!frameUrl || frameUrl === "about:blank") {
+      continue
+    }
+    let parsedFrameUrl: URL
+    try {
+      parsedFrameUrl = new URL(frameUrl)
+    } catch {
+      continue
+    }
+    if (parsedFrameUrl.origin !== pageOrigin) {
+      continue
+    }
+    children.push({
+      frame,
+      pathname: parsedFrameUrl.pathname,
+      isPreview:
+        parsedFrameUrl.pathname === "/preview" ||
+        parsedFrameUrl.pathname.startsWith("/preview/"),
+    })
+  }
+  return children
+}
+
 export async function runAxeAudit(
   page: Page,
   options: {
@@ -100,49 +219,26 @@ export async function runAxeAudit(
     readonly includeRules?: readonly string[]
   } = {},
 ): Promise<void> {
-  const hasAxe = await page.evaluate(() =>
-    Boolean((window as unknown as { axe?: unknown }).axe),
-  )
-  if (!hasAxe) {
-    await page.addScriptTag({ path: AXE_SCRIPT_PATH })
+  const baseLabel = options.label ?? page.url()
+  const mainViolations = await runAxeInFrame(page.mainFrame(), {
+    includeRules: options.includeRules,
+  })
+  expect(mainViolations, `axe-core violations on ${baseLabel}`).toEqual([])
+
+  for (const { frame, pathname, isPreview } of getSameOriginChildFrames(page)) {
+    await frame.waitForLoadState("domcontentloaded").catch(() => {})
+    if (frame.isDetached()) {
+      continue
+    }
+    const frameViolations = await runAxeInFrame(frame, {
+      includeRules: options.includeRules,
+      disableRules: isPreview ? PREVIEW_IFRAME_SHELL_RULES : undefined,
+    })
+    expect(
+      frameViolations,
+      `axe-core violations on ${baseLabel} [iframe ${pathname}]`,
+    ).toEqual([])
   }
-  const violations = await page.evaluate(async (ruleIds) => {
-    const axe = (
-      window as unknown as {
-        axe: {
-          run: (
-            context: Document,
-            opts?: Record<string, unknown>,
-          ) => Promise<{
-            violations: Array<{
-              id: string
-              impact?: string | null
-              description: string
-              nodes: Array<{ target: string[] }>
-            }>
-          }>
-        }
-      }
-    ).axe
-
-    const runOptions =
-      Array.isArray(ruleIds) && ruleIds.length > 0
-        ? { runOnly: { type: "rule", values: ruleIds } }
-        : {}
-
-    const results = await axe.run(document, runOptions)
-    return results.violations.map((v) => ({
-      id: v.id,
-      impact: v.impact,
-      description: v.description,
-      nodes: v.nodes.map((n) => n.target.join(" > ")),
-    }))
-  }, options.includeRules ?? null)
-
-  expect(
-    violations as AxeViolationSummary[],
-    `axe-core violations on ${options.label ?? page.url()}`,
-  ).toEqual([])
 }
 
 export async function getModShortcutKey(page: Page): Promise<string> {
@@ -168,28 +264,62 @@ export async function waitForPreviewReady(previewRoot: Locator): Promise<void> {
 export async function measureClsDuringAction(
   page: Page,
   action: () => Promise<void>,
+  options: {
+    readonly includeRecentInput?: boolean
+    readonly ignoreSourcesInside?: string
+  } = {},
 ): Promise<number> {
-  await page.evaluate(() => {
-    const w = window as unknown as {
-      __e2eClsTotal?: number
-      __e2eClsObserver?: PerformanceObserver
-    }
-    w.__e2eClsTotal = 0
-    w.__e2eClsObserver?.disconnect()
-    const observer = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        const shift = entry as PerformanceEntry & {
-          value?: number
-          hadRecentInput?: boolean
-        }
-        if (!shift.hadRecentInput && typeof shift.value === "number") {
-          w.__e2eClsTotal = (w.__e2eClsTotal ?? 0) + shift.value
-        }
+  const includeRecentInput = Boolean(options.includeRecentInput)
+  const ignoreSourcesInside = options.ignoreSourcesInside ?? null
+  await page.evaluate(
+    ({ countRecentInput, ignoredContainerSelector }) => {
+      const w = window as unknown as {
+        __e2eClsTotal?: number
+        __e2eClsObserver?: PerformanceObserver
       }
-    })
-    observer.observe({ type: "layout-shift", buffered: false })
-    w.__e2eClsObserver = observer
-  })
+      w.__e2eClsTotal = 0
+      w.__e2eClsObserver?.disconnect()
+      const isStrictlyInsideIgnored = (node: Node | null): boolean => {
+        if (!ignoredContainerSelector || !node) {
+          return false
+        }
+        const el = node instanceof Element ? node : node.parentElement
+        if (!el) {
+          return false
+        }
+        return Boolean(el.closest(ignoredContainerSelector))
+      }
+      const observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const shift = entry as PerformanceEntry & {
+            value?: number
+            hadRecentInput?: boolean
+            sources?: ReadonlyArray<{ readonly node: Node | null }>
+          }
+          if (
+            (countRecentInput || !shift.hadRecentInput) &&
+            typeof shift.value === "number"
+          ) {
+            const sources = Array.isArray(shift.sources) ? shift.sources : []
+            if (
+              ignoredContainerSelector &&
+              sources.length > 0 &&
+              sources.every((source) => isStrictlyInsideIgnored(source.node))
+            ) {
+              continue
+            }
+            w.__e2eClsTotal = (w.__e2eClsTotal ?? 0) + shift.value
+          }
+        }
+      })
+      observer.observe({ type: "layout-shift", buffered: false })
+      w.__e2eClsObserver = observer
+    },
+    {
+      countRecentInput: includeRecentInput,
+      ignoredContainerSelector: ignoreSourcesInside,
+    },
+  )
 
   await action()
 
@@ -390,6 +520,22 @@ export async function assertNavbarGeometry(
         `${label} rightmost link "${lastLink.text}" must not clip past navbar-nav`,
       ).toBeLessThanOrEqual(metrics.navRight + 1)
     }
+  } else {
+    const mobileTrigger = metrics.controls.find(
+      (ctrl) => ctrl.name === "mobile-nav-trigger",
+    )
+    expect(
+      mobileTrigger,
+      `${label} must render visible [data-slot="mobile-nav-trigger"] on non-desktop viewports`,
+    ).toBeDefined()
+    expect(
+      mobileTrigger?.width ?? 0,
+      `${label} [data-slot="mobile-nav-trigger"] width`,
+    ).toBeGreaterThanOrEqual(24)
+    expect(
+      mobileTrigger?.height ?? 0,
+      `${label} [data-slot="mobile-nav-trigger"] height`,
+    ).toBeGreaterThanOrEqual(24)
   }
 }
 
@@ -413,9 +559,9 @@ export async function assertDocsLayoutGeometry(
     const badgesRect = document
       .querySelector<HTMLElement>('[data-slot="docs-component-badges"]')
       ?.getBoundingClientRect()
-    const handoffBtn =
-      document.querySelector<HTMLElement>('[data-slot="ai-handoff-trigger"]') ??
-      document.querySelector<HTMLElement>('[data-slot="ai-handoff-menu"]')
+    const handoffBtn = document.querySelector<HTMLElement>(
+      '[data-slot="ai-handoff-control"]',
+    )
     const handoffRect = handoffBtn?.getBoundingClientRect()
 
     const tocText = ndToc?.textContent ?? ""
@@ -455,6 +601,8 @@ export async function assertDocsLayoutGeometry(
       tocHasObjectObject: tocText.includes("[object Object]"),
       bodyHasObjectObject,
       sidebarPaddingStart,
+      handoffWidth: handoffRect?.width ?? 0,
+      handoffHeight: handoffRect?.height ?? 0,
       overlapTitleBadges: rectsOverlap(h1Rect, badgesRect),
       overlapTitleHandoff: rectsOverlap(h1Rect, handoffRect),
       overlapBadgesHandoff: rectsOverlap(badgesRect, handoffRect),
@@ -464,6 +612,14 @@ export async function assertDocsLayoutGeometry(
   })
 
   expect(metrics.overflowX, `${label} horizontal overflow`).toBe(false)
+  expect(
+    metrics.handoffWidth,
+    `${label} [data-slot="ai-handoff-control"] rendered width`,
+  ).toBeGreaterThan(0)
+  expect(
+    metrics.handoffHeight,
+    `${label} [data-slot="ai-handoff-control"] rendered height`,
+  ).toBeGreaterThan(0)
   expect(
     metrics.tocHasObjectObject,
     `${label} TOC contains [object Object]`,
@@ -508,16 +664,65 @@ export async function assertDocsLayoutGeometry(
   }
 }
 
+async function waitForCssTransitions(frame: Frame): Promise<void> {
+  if (frame.isDetached()) {
+    return
+  }
+  await frame
+    .evaluate(async () => {
+      await Promise.race([
+        (async () => {
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          )
+          if (typeof document.getAnimations !== "function") {
+            return
+          }
+          const transitions = document
+            .getAnimations()
+            .filter(
+              (anim) =>
+                anim.playState === "running" &&
+                typeof (anim as CSSTransition).transitionProperty === "string",
+            )
+          await Promise.all(
+            transitions.map((anim) => anim.finished.catch(() => {})),
+          )
+        })(),
+        new Promise<void>((resolve) => setTimeout(resolve, 500)),
+      ])
+    })
+    .catch(() => {})
+}
+
 export async function setColorTheme(
   page: Page,
   theme: "light" | "dark",
 ): Promise<void> {
+  const wantDark = theme === "dark"
   await page.locator(`[data-theme-option="${theme}"]`).click()
   await expect
     .poll(async () =>
       page.evaluate(() => document.documentElement.classList.contains("dark")),
     )
-    .toBe(theme === "dark")
+    .toBe(wantDark)
+
+  await waitForCssTransitions(page.mainFrame())
+
+  for (const { frame, isPreview } of getSameOriginChildFrames(page)) {
+    if (isPreview) {
+      await expect
+        .poll(async () =>
+          frame.isDetached()
+            ? wantDark
+            : frame.evaluate(() =>
+                document.documentElement.classList.contains("dark"),
+              ),
+        )
+        .toBe(wantDark)
+    }
+    await waitForCssTransitions(frame)
+  }
 }
 
 export async function waitForFamilyPageReady(
@@ -532,6 +737,18 @@ export async function waitForFamilyPageReady(
     .poll(async () => page.locator('[aria-busy="true"]').count(), {
       timeout: 15_000,
     })
+    .toBe(0)
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(
+          () =>
+            document.querySelectorAll(
+              '[role="combobox"][aria-expanded="true"]:not([aria-controls])',
+            ).length,
+        ),
+      { timeout: 15_000 },
+    )
     .toBe(0)
 
   if (slug === "ai") {

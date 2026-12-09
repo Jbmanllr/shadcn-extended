@@ -1,6 +1,12 @@
-import { SiteSearchProvider, SiteSearchTrigger } from "./site-search"
+import {
+  SiteSearchProvider,
+  SiteSearchTrigger,
+  useModShortcutLabel,
+} from "./site-search"
 
 export function NotFoundApp() {
+  const shortcutLabel = useModShortcutLabel("K")
+
   return (
     <SiteSearchProvider>
       <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-start justify-center px-6 py-16">
@@ -17,7 +23,7 @@ export function NotFoundApp() {
           The requested route or registry artifact does not exist on this static
           build. Press{" "}
           <kbd className="rounded border px-1.5 py-0.5 font-mono text-xs">
-            ⌘K
+            {shortcutLabel}
           </kbd>{" "}
           to jump to any component or guide.
         </p>

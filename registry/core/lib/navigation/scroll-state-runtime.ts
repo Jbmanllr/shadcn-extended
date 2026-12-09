@@ -164,10 +164,14 @@ interface LandmarkListenerRegistration {
 interface ObservedLandmarkElement {
   readonly listeners: Set<LandmarkListenerRegistration>
   lastPhase: ScrollLandmarkPhase | null
+  lastPrimaryIntersecting: boolean | null
+  lastPrimaryRootTop: number | null
+  lastPrimaryRootHeight: number | null
 }
 
 interface PooledLandmarkObserver {
   readonly observer: IntersectionObserver
+  readonly companionObserver: IntersectionObserver
   readonly elements: Map<Element, ObservedLandmarkElement>
 }
 
@@ -178,13 +182,14 @@ export const DEFAULT_PRIMARY_THRESHOLD: NormalizedThreshold = Object.freeze({
 
 const DEFAULT_CSS_VARS_PREFIX = "scroll"
 const DEFAULT_ROOT_MARGIN = "0px 0px 0px 0px"
+const PASSED_ZONE_TOP_MARGIN_PX = 1_000_000
 const SCROLL_IDLE_GAP_MS = 100
 const SCROLL_BURST_FRAME_MS = 16
 
 let containerStores: WeakMap<EventTarget, ContainerScrollStore> | null = null
 let viewportLandmarkPools: Map<string, PooledLandmarkObserver> | null = null
-let elementLandmarkPools: WeakMap<
-  Element,
+let rootLandmarkPools: WeakMap<
+  Element | Document,
   Map<string, PooledLandmarkObserver>
 > | null = null
 
@@ -210,9 +215,40 @@ function isScrollElementRef<T extends Element = HTMLElement>(
   )
 }
 
+function isWindowObject(value: unknown): value is Window {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  if (typeof window !== "undefined" && value === window) {
+    return true
+  }
+  if ("nodeType" in value) {
+    return false
+  }
+  const candidate = value as {
+    readonly window?: unknown
+    readonly document?: unknown
+  }
+  return (
+    candidate.window === value &&
+    typeof candidate.document === "object" &&
+    candidate.document !== null
+  )
+}
+
+function isElementLikeNode(value: unknown): value is Element {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "nodeType" in value &&
+    (value as { readonly nodeType?: unknown }).nodeType === 1
+  )
+}
+
 /**
  * Returns `true` when `input` targets viewport (`window`) scrolling —
- * including `undefined` (SSR-safe default) and `window` on the client.
+ * including `undefined` (SSR-safe default), the host `window`, and
+ * cross-realm same-origin iframe `Window` instances.
  * Acts as a `Window` type guard when given an already-resolved container.
  */
 export function isWindowScrollContainer(
@@ -220,9 +256,34 @@ export function isWindowScrollContainer(
 ): input is Window
 export function isWindowScrollContainer(input: ScrollContainerInput): boolean
 export function isWindowScrollContainer(input: ScrollContainerInput): boolean {
-  return (
-    input === undefined || (typeof window !== "undefined" && input === window)
-  )
+  return input === undefined || isWindowObject(input)
+}
+
+/**
+ * Resolves the `IntersectionObserverInit.root` for a scroll container:
+ * - host `window` -> `null` (implicit viewport root)
+ * - cross-realm iframe `Window` -> `container.document` (iframe viewport root)
+ * - `HTMLElement` -> `container`
+ */
+export function resolveLandmarkObserverRoot(
+  container: ResolvedScrollContainer,
+): Element | Document | null {
+  if (!isWindowScrollContainer(container)) {
+    return container
+  }
+  if (typeof window !== "undefined" && container === window) {
+    return null
+  }
+  return container.document ?? null
+}
+
+function resolveContainerWindow(
+  container: ResolvedScrollContainer,
+): Window | null {
+  if (isWindowScrollContainer(container)) {
+    return container
+  }
+  return container.ownerDocument?.defaultView ?? null
 }
 
 /**
@@ -445,8 +506,14 @@ export function readClampedPosition(container: ResolvedScrollContainer): {
   readonly maxScroll: number
 } {
   if (isWindowScrollContainer(container)) {
-    const docEl =
-      typeof document !== "undefined" ? document.documentElement : null
+    const ownerDoc =
+      container.document ??
+      (typeof window !== "undefined" &&
+      container === window &&
+      typeof document !== "undefined"
+        ? document
+        : null)
+    const docEl = ownerDoc?.documentElement ?? null
     const scrollHeight = docEl?.scrollHeight ?? 0
     const viewportHeight = Number.isFinite(container.innerHeight)
       ? container.innerHeight
@@ -510,7 +577,7 @@ export function getContainerVelocity(
 }
 
 function getLandmarkPoolMap(
-  root: Element | null,
+  root: Element | Document | null,
 ): Map<string, PooledLandmarkObserver> {
   if (root === null) {
     if (viewportLandmarkPools === null) {
@@ -519,26 +586,202 @@ function getLandmarkPoolMap(
     return viewportLandmarkPools
   }
 
-  if (elementLandmarkPools === null) {
-    elementLandmarkPools = new WeakMap()
+  if (rootLandmarkPools === null) {
+    rootLandmarkPools = new WeakMap()
   }
-  let map = elementLandmarkPools.get(root)
+  let map = rootLandmarkPools.get(root)
   if (map === undefined) {
     map = new Map()
-    elementLandmarkPools.set(root, map)
+    rootLandmarkPools.set(root, map)
   }
   return map
 }
 
+function parseRootMarginTokens(
+  rootMargin: string,
+): readonly [string, string, string, string] {
+  const tokens = rootMargin
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0)
+  if (tokens.length === 1) {
+    const value = tokens[0]!
+    return [value, value, value, value]
+  }
+  if (tokens.length === 2) {
+    const [vertical, horizontal] = tokens as [string, string]
+    return [vertical, horizontal, vertical, horizontal]
+  }
+  if (tokens.length === 3) {
+    const [top, horizontal, bottom] = tokens as [string, string, string]
+    return [top, horizontal, bottom, horizontal]
+  }
+  if (tokens.length >= 4) {
+    const [top, right, bottom, left] = tokens as [
+      string,
+      string,
+      string,
+      string,
+    ]
+    return [top, right, bottom, left]
+  }
+  return ["0px", "0px", "0px", "0px"]
+}
+
+function parseMarginToPx(token: string, referenceHeight: number): number {
+  const trimmed = token.trim().toLowerCase()
+  if (trimmed.endsWith("px")) {
+    const value = Number.parseFloat(trimmed.slice(0, -2))
+    return Number.isFinite(value) ? value : 0
+  }
+  if (trimmed.endsWith("%")) {
+    const value = Number.parseFloat(trimmed.slice(0, -1))
+    return Number.isFinite(value) ? (value / 100) * referenceHeight : 0
+  }
+  return 0
+}
+
+function buildPassedZoneRootMargin(
+  rootMargin: string,
+  thresholdInit: number | number[],
+): {
+  readonly rootMargin: string
+  readonly topMarginToken: string
+  readonly topExpandPx: number
+} {
+  const [top, right, bottom, left] = parseRootMarginTokens(rootMargin)
+  const topLower = top.trim().toLowerCase()
+  const topPx = topLower.endsWith("px")
+    ? Number.parseFloat(topLower.slice(0, -2))
+    : 0
+  const topExpandPx =
+    Number.isFinite(topPx) && topPx > PASSED_ZONE_TOP_MARGIN_PX / 2
+      ? Math.min(10_000_000, Math.ceil(topPx) + PASSED_ZONE_TOP_MARGIN_PX)
+      : PASSED_ZONE_TOP_MARGIN_PX
+
+  const minThreshold = Array.isArray(thresholdInit)
+    ? thresholdInit.length > 0
+      ? Math.min(...thresholdInit)
+      : 0
+    : thresholdInit
+
+  let companionBottom = bottom
+  if (minThreshold > 0) {
+    if (topLower.endsWith("%")) {
+      const pct = Number.parseFloat(topLower.slice(0, -1))
+      companionBottom = Number.isFinite(pct) ? `${-100 - pct}%` : "-100%"
+    } else {
+      companionBottom = "-100%"
+    }
+  }
+
+  return {
+    rootMargin: `${topExpandPx}px ${right} ${companionBottom} ${left}`,
+    topMarginToken: top,
+    topExpandPx,
+  }
+}
+
+function resolveRootViewportHeight(
+  root: Element | Document | null,
+  ownerWindow: Window | null,
+): number {
+  if (root !== null && "clientHeight" in root) {
+    const height = (root as Element).clientHeight
+    if (Number.isFinite(height) && height > 0) {
+      return height
+    }
+  }
+  const win = ownerWindow ?? (typeof window !== "undefined" ? window : null)
+  if (win !== null && Number.isFinite(win.innerHeight) && win.innerHeight > 0) {
+    return win.innerHeight
+  }
+  return 0
+}
+
+function resolveCompanionEffectiveRootTop(
+  entry: IntersectionObserverEntry,
+  observed: ObservedLandmarkElement,
+  root: Element | Document | null,
+  ownerWindow: Window | null,
+  topMarginToken: string,
+  topExpandPx: number,
+): number {
+  const liveHeight = resolveRootViewportHeight(root, ownerWindow)
+  const refHeight =
+    liveHeight > 0 ? liveHeight : (observed.lastPrimaryRootHeight ?? 0)
+  if (entry.rootBounds !== null && entry.rootBounds.top <= -(topExpandPx / 2)) {
+    const liveBaseTop = entry.rootBounds.top + topExpandPx
+    return liveBaseTop - parseMarginToPx(topMarginToken, refHeight)
+  }
+  if (observed.lastPrimaryRootTop !== null) {
+    return observed.lastPrimaryRootTop
+  }
+  const baseTop =
+    root !== null &&
+    "getBoundingClientRect" in root &&
+    typeof root.getBoundingClientRect === "function"
+      ? root.getBoundingClientRect().top
+      : 0
+  return baseTop - parseMarginToPx(topMarginToken, refHeight)
+}
+
+interface ObserverHostWindow extends Window {
+  readonly IntersectionObserver?: typeof IntersectionObserver | undefined
+  readonly ResizeObserver?: typeof ResizeObserver | undefined
+  readonly MutationObserver?: typeof MutationObserver | undefined
+}
+
+function getWindowIntersectionObserver(
+  win: Window | null,
+): typeof IntersectionObserver | null {
+  const ctor = (win as ObserverHostWindow | null)?.IntersectionObserver
+  if (typeof ctor === "function") {
+    return ctor
+  }
+  return typeof IntersectionObserver === "function"
+    ? IntersectionObserver
+    : null
+}
+
+function getWindowResizeObserver(
+  win: Window | null,
+): typeof ResizeObserver | null {
+  const ctor = (win as ObserverHostWindow | null)?.ResizeObserver
+  if (typeof ctor === "function") {
+    return ctor
+  }
+  return typeof ResizeObserver === "function" ? ResizeObserver : null
+}
+
+function getWindowMutationObserver(
+  win: Window | null,
+): typeof MutationObserver | null {
+  const ctor = (win as ObserverHostWindow | null)?.MutationObserver
+  if (typeof ctor === "function") {
+    return ctor
+  }
+  return typeof MutationObserver === "function" ? MutationObserver : null
+}
+
 export function subscribePooledLandmark(
-  root: Element | null,
+  root: Element | Document | null,
   rootMargin: string,
   thresholdKey: string,
   thresholdInit: number | number[],
   element: Element,
   registration: LandmarkListenerRegistration,
+  observerWindow?: Window | null,
 ): () => void {
-  if (typeof IntersectionObserver !== "function") {
+  const rootWindow =
+    observerWindow ??
+    (root !== null && "defaultView" in root
+      ? root.defaultView
+      : root !== null && "ownerDocument" in root
+        ? (root.ownerDocument?.defaultView ?? null)
+        : null)
+  const ObserverCtor = getWindowIntersectionObserver(rootWindow)
+  if (ObserverCtor === null) {
     return noop
   }
 
@@ -548,7 +791,20 @@ export function subscribePooledLandmark(
 
   if (pool === undefined) {
     const elements = new Map<Element, ObservedLandmarkElement>()
-    const observer = new IntersectionObserver(
+    const companionConfig = buildPassedZoneRootMargin(rootMargin, thresholdInit)
+    const notifyPhase = (
+      observed: ObservedLandmarkElement,
+      phase: ScrollLandmarkPhase,
+      pendingNotifies: Set<() => void>,
+    ): void => {
+      observed.lastPhase = phase
+      for (const listener of [...observed.listeners]) {
+        if (observed.listeners.has(listener) && listener.applyPhase(phase)) {
+          pendingNotifies.add(listener.notify)
+        }
+      }
+    }
+    const observer = new ObserverCtor(
       (entries) => {
         const pendingNotifies = new Set<() => void>()
         for (const entry of entries) {
@@ -556,16 +812,20 @@ export function subscribePooledLandmark(
           if (observed === undefined) {
             continue
           }
-          const phase = classifyIntersectionEntry(entry)
-          observed.lastPhase = phase
-          for (const listener of [...observed.listeners]) {
-            if (
-              observed.listeners.has(listener) &&
-              listener.applyPhase(phase)
-            ) {
-              pendingNotifies.add(listener.notify)
+          observed.lastPrimaryIntersecting = entry.isIntersecting
+          observed.lastPrimaryRootTop =
+            entry.rootBounds !== null ? entry.rootBounds.top : 0
+          if (entry.rootBounds !== null) {
+            const rootHeight = entry.rootBounds.bottom - entry.rootBounds.top
+            if (Number.isFinite(rootHeight) && rootHeight > 0) {
+              observed.lastPrimaryRootHeight = rootHeight
             }
           }
+          notifyPhase(
+            observed,
+            classifyIntersectionEntry(entry),
+            pendingNotifies,
+          )
         }
         for (const notify of pendingNotifies) {
           notify()
@@ -573,14 +833,64 @@ export function subscribePooledLandmark(
       },
       { root, rootMargin, threshold: thresholdInit },
     )
-    pool = { observer, elements }
+    const companionObserver = new ObserverCtor(
+      (entries) => {
+        const pendingNotifies = new Set<() => void>()
+        for (const entry of entries) {
+          const observed = elements.get(entry.target)
+          if (
+            observed === undefined ||
+            observed.lastPrimaryIntersecting === true
+          ) {
+            continue
+          }
+          const effectiveRootTop = resolveCompanionEffectiveRootTop(
+            entry,
+            observed,
+            root,
+            rootWindow,
+            companionConfig.topMarginToken,
+            companionConfig.topExpandPx,
+          )
+          let nextPhase: ScrollLandmarkPhase | null = null
+          if (entry.isIntersecting) {
+            if (
+              entry.boundingClientRect.top < effectiveRootTop &&
+              entry.boundingClientRect.bottom <= effectiveRootTop
+            ) {
+              nextPhase = "passed"
+            }
+          } else if (
+            entry.boundingClientRect.top >= effectiveRootTop &&
+            entry.boundingClientRect.bottom >= effectiveRootTop
+          ) {
+            nextPhase = "upcoming"
+          }
+          if (nextPhase === null || observed.lastPhase === nextPhase) {
+            continue
+          }
+          notifyPhase(observed, nextPhase, pendingNotifies)
+        }
+        for (const notify of pendingNotifies) {
+          notify()
+        }
+      },
+      { root, rootMargin: companionConfig.rootMargin, threshold: 0 },
+    )
+    pool = { observer, companionObserver, elements }
     poolMap.set(poolKey, pool)
   }
 
   let observed = pool.elements.get(element)
   let isNewElement = false
   if (observed === undefined) {
-    observed = { listeners: new Set(), lastPhase: null }
+    observed = {
+      listeners: new Set(),
+      lastPhase: null,
+      lastPrimaryIntersecting: null,
+      lastPrimaryRootTop: null,
+      lastPrimaryRootHeight: null,
+    }
     pool.elements.set(element, observed)
     isNewElement = true
   }
@@ -589,6 +899,7 @@ export function subscribePooledLandmark(
 
   if (isNewElement) {
     pool.observer.observe(element)
+    pool.companionObserver.observe(element)
   } else if (
     observed.lastPhase !== null &&
     registration.applyPhase(observed.lastPhase)
@@ -612,19 +923,21 @@ export function subscribePooledLandmark(
     }
 
     activePool.observer.unobserve(element)
+    activePool.companionObserver.unobserve(element)
     activePool.elements.delete(element)
     if (activePool.elements.size > 0) {
       return
     }
 
     activePool.observer.disconnect()
+    activePool.companionObserver.disconnect()
     if (poolMap.get(poolKey) === activePool) {
       poolMap.delete(poolKey)
     }
     if (root === null && viewportLandmarkPools?.size === 0) {
       viewportLandmarkPools = null
     } else if (root !== null && poolMap.size === 0) {
-      elementLandmarkPools?.delete(root)
+      rootLandmarkPools?.delete(root)
     }
   }
 }
@@ -642,6 +955,9 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
       }
       store.handleScroll()
     }
+    const ownerWin = resolveContainerWindow(store.container)
+    const ResizeObserverCtor = getWindowResizeObserver(ownerWin)
+    const MutationObserverCtor = getWindowMutationObserver(ownerWin)
     if (isWindowScrollContainer(store.container)) {
       store.container.addEventListener("resize", handleLayoutChange, {
         passive: true,
@@ -649,12 +965,12 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
       cleanups.push(() => {
         store.container.removeEventListener("resize", handleLayoutChange)
       })
-      if (typeof ResizeObserver === "function") {
+      if (ResizeObserverCtor !== null) {
         const doc = store.container.document
         const docEl = doc?.documentElement ?? null
         const body = doc?.body ?? null
         if (docEl !== null || body !== null) {
-          const ro = new ResizeObserver(handleLayoutChange)
+          const ro = new ResizeObserverCtor(handleLayoutChange)
           if (docEl !== null) {
             ro.observe(docEl)
           }
@@ -664,8 +980,8 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
           cleanups.push(() => ro.disconnect())
         }
       }
-    } else if (typeof ResizeObserver === "function") {
-      const ro = new ResizeObserver(handleLayoutChange)
+    } else if (ResizeObserverCtor !== null) {
+      const ro = new ResizeObserverCtor(handleLayoutChange)
       ro.observe(store.container)
       if (store.container.children !== undefined) {
         for (const child of store.container.children) {
@@ -675,20 +991,16 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
         ro.observe(store.container.firstElementChild)
       }
       cleanups.push(() => ro.disconnect())
-      if (
-        typeof MutationObserver === "function" &&
-        typeof Node !== "undefined" &&
-        store.container instanceof Node
-      ) {
-        const mo = new MutationObserver((records) => {
+      if (MutationObserverCtor !== null && isElementLikeNode(store.container)) {
+        const mo = new MutationObserverCtor((records) => {
           for (const record of records) {
             for (const removed of record.removedNodes) {
-              if (removed instanceof Element) {
+              if (isElementLikeNode(removed)) {
                 ro.unobserve(removed)
               }
             }
             for (const added of record.addedNodes) {
-              if (added instanceof Element) {
+              if (isElementLikeNode(added)) {
                 ro.observe(added)
               }
             }
@@ -849,14 +1161,16 @@ export function subscribeContainerProgress(
   syncStoreProgressResizeObserver(store)
 
   if (immediate) {
+    let y = store.lastY
+    let maxScroll = store.maxScroll
     if (wasExisting && !hadProgressSubscribers) {
       const current = readClampedPosition(container)
-      store.lastY = current.y
-      store.maxScroll = current.maxScroll
+      y = current.y
+      maxScroll = current.maxScroll
     }
     entry.onFrame({
-      y: store.lastY,
-      maxScroll: store.maxScroll,
+      y,
+      maxScroll,
       deltaY: 0,
       dt: 0,
       velocity: store.velocity,
@@ -879,11 +1193,13 @@ function shallowEqualRecords<V>(
   b: Readonly<Record<string, V>>,
   keys: readonly string[],
 ): boolean {
-  if (Object.keys(a).length !== keys.length) {
+  const prevKeys = Object.keys(a)
+  if (prevKeys.length !== keys.length) {
     return false
   }
-  for (const key of keys) {
-    if (a[key] !== b[key]) {
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]
+    if (key === undefined || prevKeys[i] !== key || a[key] !== b[key]) {
       return false
     }
   }

@@ -663,3 +663,73 @@ describe("flattenFacetVirtualRows", () => {
     expect(fromCollection).toEqual(model)
   })
 })
+
+describe("createFacetItems flat vs grouped disambiguation (astra:F12)", () => {
+  it("supports explicit grouped: false for flat mapped records carrying value and items fields", () => {
+    interface OrderRecord {
+      readonly id: string
+      readonly value: string
+      readonly title: string
+      readonly items: readonly string[]
+    }
+
+    const orders: readonly OrderRecord[] = [
+      { id: "ord-1", value: "USD-100", title: "Order #1", items: [] },
+      { id: "ord-2", value: "USD-200", title: "Order #2", items: ["sku-1"] },
+    ]
+
+    const flat = createFacetItems(orders, {
+      getValue: (order) => order.id,
+      getLabel: (order) => order.title,
+      grouped: false,
+    })
+
+    expect(flat.isGrouped).toBe(false)
+    expect(flat.groups).toBeNull()
+    expect(flat.size).toBe(2)
+    expect(flat.values).toEqual(["ord-1", "ord-2"])
+    expect(flat.getLabel("ord-1")).toBe("Order #1")
+    expect(flat.getLabel("ord-2")).toBe("Order #2")
+  })
+
+  it("requires every entry to match RawFacetGroup for auto-detection so heterogeneous records never crash", () => {
+    interface MixedRecord {
+      readonly id: string
+      readonly value: string
+      readonly title: string
+      readonly items?: readonly string[]
+    }
+
+    const mixed: readonly MixedRecord[] = [
+      { id: "rec-1", value: "v1", title: "Record 1", items: [] },
+      { id: "rec-2", value: "v2", title: "Record 2" },
+    ]
+
+    expect(isGroupedFacetItems(mixed as never)).toBe(false)
+
+    const indexed = createFacetItems(mixed, {
+      getValue: (rec) => rec.id,
+      getLabel: (rec) => rec.title,
+    })
+
+    expect(indexed.isGrouped).toBe(false)
+    expect(indexed.groups).toBeNull()
+    expect(indexed.size).toBe(2)
+    expect(indexed.values).toEqual(["rec-1", "rec-2"])
+    expect(indexed.getLabel("rec-2")).toBe("Record 2")
+  })
+
+  it("supports explicit grouped: true for empty and mapped grouped inputs", () => {
+    const emptyGrouped = createFacetItems<{
+      readonly code: string
+      readonly name: string
+    }>([], {
+      getValue: (entry) => entry.code,
+      getLabel: (entry) => entry.name,
+      grouped: true,
+    })
+    expect(emptyGrouped.isGrouped).toBe(true)
+    expect(emptyGrouped.groups).toEqual([])
+    expect(emptyGrouped.size).toBe(0)
+  })
+})

@@ -26,6 +26,8 @@ import {
   usePickerRootIdOwner,
 } from "@/components/ui/picker-shell"
 import {
+  isEditableEventTarget,
+  preventPendingInputBlurOnViewMouseDown,
   shouldIgnorePickerKeyEvent,
   useTimePickerActions,
   useTimePickerConfig,
@@ -418,7 +420,7 @@ interface TimePickerSlotsContextValue {
   readonly disabledBehavior: TimeSlotDisabledBehavior
   readonly itemSelector: string
   readonly panelRootId: string | undefined
-  readonly targetActiveValue: string | null
+  readonly panelRootTargetValue: string | null
   readonly isGeneratedMode: boolean
   readonly decorateEntry:
     ((entry: TimeSlotDescriptor) => TimeSlotRangeDecoration) | undefined
@@ -522,6 +524,7 @@ function TimeSlotButtonView({
       data-range-middle={isRangeMiddle ? "" : undefined}
       data-range-end={isRangeEnd ? "" : undefined}
       data-next-day={isNextDay ? "" : undefined}
+      data-selection-commit-discard-input={disabled ? undefined : "pointer"}
       className={cn(
         "tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
         isRangeMiddle &&
@@ -576,6 +579,7 @@ interface GeneratedTimeSlotButtonProps extends CommonDecoratedItemProps {
   readonly surface: string
   readonly disabledBehavior: TimeSlotDisabledBehavior
   readonly store: ActiveOptionStore
+  readonly hasRegisteredPendingInputs: (() => boolean) | undefined
   readonly onPick: (value: string, id: string) => void
   readonly onFocusSlot: (id: string) => void
 }
@@ -585,6 +589,7 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
   label,
   disabledBehavior,
   store,
+  hasRegisteredPendingInputs,
   onPick,
   onFocusSlot,
   ...slotProps
@@ -601,6 +606,13 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
       isActive={isActive}
       isFocusableDisabled={isFocusableDisabled}
       tabIndex={isActive && (!disabled || isFocusableDisabled) ? 0 : -1}
+      onMouseDown={(event) => {
+        preventPendingInputBlurOnViewMouseDown(
+          event,
+          disabled,
+          hasRegisteredPendingInputs,
+        )
+      }}
       onFocus={() => {
         if (!disabled || isFocusableDisabled) onFocusSlot(id)
       }}
@@ -616,6 +628,13 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
           return
         }
         onPick(value, id)
+        if (
+          event.currentTarget.isConnected &&
+          typeof document !== "undefined" &&
+          isEditableEventTarget(document.activeElement)
+        ) {
+          event.currentTarget.focus({ preventScroll: true })
+        }
       }}
     >
       {label}
@@ -625,6 +644,9 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
 
 type SlotButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
+>[0]
+type SlotButtonMouseDownEvent = Parameters<
+  NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
 >[0]
 type SlotButtonFocusEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onFocus"]>
@@ -655,6 +677,7 @@ export function TimePickerSlotBase({
   focusableWhenDisabled: focusableWhenDisabledProp,
   tabIndex: tabIndexProp,
   onClick,
+  onMouseDown,
   onFocus,
   onKeyDown,
   onKeyUp,
@@ -687,7 +710,8 @@ export function TimePickerSlotBase({
     config.grid.isOvernight &&
     timePartsToSeconds(parsed) <= config.grid.maxSeconds
 
-  const baseDisabled = disabledProp ?? (config.disabled || isGridDisabled)
+  const baseDisabled =
+    Boolean(disabledProp) || config.disabled || isGridDisabled
   const baseSelected =
     normalizedValue !== null && display.displayValue === normalizedValue
   const decoration =
@@ -725,8 +749,8 @@ export function TimePickerSlotBase({
     idProp ??
     (slotsCtx !== null &&
     slotsCtx.panelRootId !== undefined &&
-    slotsCtx.targetActiveValue !== null &&
-    canonicalKey === slotsCtx.targetActiveValue
+    slotsCtx.panelRootTargetValue !== null &&
+    canonicalKey === slotsCtx.panelRootTargetValue
       ? slotsCtx.panelRootId
       : slotsCtx !== null
         ? `${slotsCtx.baseId}-slot-${canonicalKey}`
@@ -819,8 +843,17 @@ export function TimePickerSlotBase({
     blockFocusableDisabledKeyUp(isFocusableDisabled, event)
   }
 
+  const handleMouseDown = (event: SlotButtonMouseDownEvent) => {
+    onMouseDown?.(event)
+    preventPendingInputBlurOnViewMouseDown(
+      event,
+      isDisabled,
+      actions.hasRegisteredPendingInputs,
+    )
+  }
+
   const handleClick = (event: SlotButtonClickEvent) => {
-    if (isDisabled) {
+    if (isDisabled || isGridDisabled) {
       event.preventDefault()
       return
     }
@@ -829,6 +862,7 @@ export function TimePickerSlotBase({
       event.defaultPrevented ||
       config.disabled ||
       config.readOnly ||
+      isGridDisabled ||
       normalizedValue === null
     ) {
       return
@@ -838,6 +872,13 @@ export function TimePickerSlotBase({
       slotsCtx.onSelectSlot(normalizedValue)
     } else {
       actions.select(normalizedValue, { close: config.closeOnSelect })
+    }
+    if (
+      event.currentTarget.isConnected &&
+      typeof document !== "undefined" &&
+      isEditableEventTarget(document.activeElement)
+    ) {
+      event.currentTarget.focus({ preventScroll: true })
     }
   }
 
@@ -865,6 +906,7 @@ export function TimePickerSlotBase({
       srOnlySuffix={decoration?.srOnlySuffix}
       showBadges={children === undefined}
       tabIndex={resolvedTabIndex}
+      onMouseDown={handleMouseDown}
       onFocus={handleFocus}
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}
@@ -875,6 +917,42 @@ export function TimePickerSlotBase({
       {defaultLabel}
     </TimeSlotButtonView>
   )
+}
+
+function resolveGeneratedSlotTargetValue(
+  decoratedItems: readonly DecoratedGeneratedEntry[],
+  grid: TimeGrid,
+  displayValue: string | null,
+  displayParts: TimeParts | null,
+  disabledBehavior: TimeSlotDisabledBehavior,
+): string | null {
+  const candidates = decoratedItems.filter(
+    (item) => !item.disabled || disabledBehavior === "focusable",
+  )
+  if (candidates.length === 0) {
+    return null
+  }
+  const pressed = candidates.find((item) => item.ariaPressed)
+  if (pressed !== undefined) {
+    return pressed.entry.value
+  }
+  if (displayValue !== null) {
+    const exact = candidates.find((item) => item.entry.value === displayValue)
+    if (exact !== undefined) {
+      return exact.entry.value
+    }
+  }
+  if (displayParts !== null) {
+    const nearestVal = findNearestValueInCandidates(
+      grid,
+      displayParts,
+      candidates.map((item) => item.entry),
+    )
+    if (nearestVal !== null) {
+      return nearestVal
+    }
+  }
+  return candidates[0]?.entry.value ?? null
 }
 
 /** Props for the `Slots` grid **Time View**. */
@@ -918,10 +996,12 @@ export function TimePickerSlotsBase({
   const slotPrefix = config.dataSlotPrefix ?? "time-picker"
 
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
-  const isGeneratedMode =
-    children === undefined || typeof children === "function"
+  const isDefaultGenerated = children === undefined
+  const isGeneratedMode = isDefaultGenerated || typeof children === "function"
   const itemSelector = getSlotSelector(slotPrefix, disabledBehavior)
-  const panelRootId = useInlinePanelRootId(container)
+  const [domPanelRootValue, setDomPanelRootValue] = useState<string | null>(
+    null,
+  )
 
   const { items: generatedItems } = useGeneratedTimeEntries({
     enabled: isGeneratedMode,
@@ -953,66 +1033,58 @@ export function TimePickerSlotsBase({
     ],
   )
 
-  const targetActiveValue = useMemo<string | null>(() => {
-    if (!isGeneratedMode) {
-      return null
-    }
-    const focusableItems = decoratedItems
-      .filter((item) => !item.disabled || disabledBehavior === "focusable")
-      .map((item) => item.entry)
-    if (focusableItems.length === 0) {
-      return null
-    }
-    const pressedItem = decoratedItems.find(
-      (item) =>
-        item.ariaPressed &&
-        (!item.disabled || disabledBehavior === "focusable"),
-    )
-    if (pressedItem !== undefined) {
-      return pressedItem.entry.value
-    }
-    if (
-      display.displayValue !== null &&
-      focusableItems.some((item) => item.value === display.displayValue)
-    ) {
-      return display.displayValue
-    }
-    if (display.displayParts !== null) {
-      return findNearestValueInCandidates(
-        config.grid,
-        display.displayParts,
-        focusableItems,
-      )
-    }
-    return focusableItems[0]?.value ?? null
-  }, [
-    config.grid,
-    decoratedItems,
-    disabledBehavior,
-    display.displayParts,
-    display.displayValue,
-    isGeneratedMode,
-  ])
+  const generatedTargetValue = useMemo<string | null>(
+    () =>
+      isDefaultGenerated
+        ? resolveGeneratedSlotTargetValue(
+            decoratedItems,
+            config.grid,
+            display.displayValue,
+            display.displayParts,
+            disabledBehavior,
+          )
+        : null,
+    [
+      config.grid,
+      decoratedItems,
+      disabledBehavior,
+      display.displayParts,
+      display.displayValue,
+      isDefaultGenerated,
+    ],
+  )
+
+  const panelRootTargetValue = isDefaultGenerated
+    ? generatedTargetValue
+    : domPanelRootValue
+  const targetActiveValue = panelRootTargetValue
+  const panelRootId = usePickerRootIdOwner(
+    "panel-option",
+    undefined,
+    container === "inline" && panelRootTargetValue !== null,
+  )
 
   const resolveSlotId = useCallback(
     (slotValue: string): string => {
-      if (panelRootId !== undefined && slotValue === targetActiveValue) {
+      if (panelRootId !== undefined && slotValue === panelRootTargetValue) {
         return panelRootId
       }
       return `${baseId}-slot-${slotValue}`
     },
-    [baseId, panelRootId, targetActiveValue],
+    [baseId, panelRootId, panelRootTargetValue],
   )
 
   const targetActiveId =
-    targetActiveValue !== null ? resolveSlotId(targetActiveValue) : null
+    isDefaultGenerated && generatedTargetValue !== null
+      ? resolveSlotId(generatedTargetValue)
+      : null
 
   const [store] = useState<ActiveOptionStore>(() =>
     createActiveOptionStore(targetActiveId),
   )
 
   useIsomorphicLayoutEffect(() => {
-    if (isGeneratedMode) {
+    if (isDefaultGenerated) {
       store.setActiveId(targetActiveId)
       return
     }
@@ -1023,54 +1095,97 @@ export function TimePickerSlotsBase({
     const items = getRovingItems<HTMLElement>(groupEl, itemSelector)
     if (items.length === 0) {
       store.setActiveId(null)
+      if (domPanelRootValue !== null) {
+        setDomPanelRootValue(null)
+      }
       return
     }
-    const selectedItem = items.find(
-      (item) => item.getAttribute("aria-pressed") === "true",
-    )
-    if (selectedItem !== undefined) {
-      store.setActiveId(selectedItem.id)
-      return
-    }
-    if (display.displayParts !== null) {
-      const parsedCandidates: {
-        readonly value: string
-        readonly parts: TimeParts
-        readonly id: string
-      }[] = []
-      for (const item of items) {
-        const raw = item.getAttribute("data-slot-value")
-        const parsed = raw !== null ? parseTimeValue(raw) : null
-        if (raw !== null && parsed !== null) {
-          parsedCandidates.push({ value: raw, parts: parsed, id: item.id })
+
+    const resolveDomActiveItem = (): HTMLElement | undefined => {
+      const selectedItem = items.find(
+        (item) => item.getAttribute("aria-pressed") === "true",
+      )
+      if (selectedItem !== undefined) {
+        return selectedItem
+      }
+      if (display.displayValue !== null) {
+        const exactItem = items.find(
+          (item) =>
+            item.getAttribute("data-slot-value") === display.displayValue,
+        )
+        if (exactItem !== undefined) {
+          return exactItem
         }
       }
-      const nearestVal = findNearestValueInCandidates(
-        config.grid,
-        display.displayParts,
-        parsedCandidates,
-      )
-      const nearestItem =
-        nearestVal !== null
-          ? parsedCandidates.find((entry) => entry.value === nearestVal)
-          : undefined
-      if (nearestItem !== undefined) {
-        store.setActiveId(nearestItem.id)
-        return
+      if (display.displayParts !== null) {
+        const parsedCandidates: {
+          readonly value: string
+          readonly parts: TimeParts
+          readonly item: HTMLElement
+        }[] = []
+        for (const item of items) {
+          const raw = item.getAttribute("data-slot-value")
+          const parsed = raw !== null ? parseTimeValue(raw) : null
+          if (raw !== null && parsed !== null) {
+            parsedCandidates.push({ value: raw, parts: parsed, item })
+          }
+        }
+        const nearestVal = findNearestValueInCandidates(
+          config.grid,
+          display.displayParts,
+          parsedCandidates,
+        )
+        const nearestItem =
+          nearestVal !== null
+            ? parsedCandidates.find((entry) => entry.value === nearestVal)
+            : undefined
+        if (nearestItem !== undefined) {
+          return nearestItem.item
+        }
       }
+      const currentId = store.getActiveId()
+      if (currentId !== null) {
+        const currentItem = items.find((item) => item.id === currentId)
+        if (currentItem !== undefined) {
+          return currentItem
+        }
+      }
+      return items[0]
     }
-    const currentId = store.getActiveId()
-    if (currentId !== null && items.some((item) => item.id === currentId)) {
-      return
+
+    const activeItem = resolveDomActiveItem()
+    store.setActiveId(activeItem?.id ?? null)
+
+    if (container === "inline") {
+      const generatedPrefix = `${baseId}-slot-`
+      const isAssignable = (el: HTMLElement) =>
+        el.id.startsWith(generatedPrefix) ||
+        (panelRootId !== undefined && el.id === panelRootId)
+      const rootCandidate =
+        activeItem !== undefined && isAssignable(activeItem)
+          ? activeItem
+          : items.find(isAssignable)
+      const nextDomTarget =
+        rootCandidate?.getAttribute("data-slot-value") ?? null
+      if (nextDomTarget !== domPanelRootValue) {
+        setDomPanelRootValue(nextDomTarget)
+      }
+    } else if (domPanelRootValue !== null) {
+      setDomPanelRootValue(null)
     }
-    store.setActiveId(items[0]?.id ?? null)
   }, [
+    baseId,
+    children,
     config.grid,
+    container,
+    decoratedItems,
     disabledBehavior,
     display.displayParts,
     display.displayValue,
-    isGeneratedMode,
+    domPanelRootValue,
+    isDefaultGenerated,
     itemSelector,
+    panelRootId,
     store,
     targetActiveId,
   ])
@@ -1119,7 +1234,7 @@ export function TimePickerSlotsBase({
       disabledBehavior,
       itemSelector,
       panelRootId,
-      targetActiveValue,
+      panelRootTargetValue,
       isGeneratedMode,
       decorateEntry,
       onSelectSlot,
@@ -1132,9 +1247,9 @@ export function TimePickerSlotsBase({
       itemSelector,
       onSelectSlot,
       panelRootId,
+      panelRootTargetValue,
       slotPrefix,
       store,
-      targetActiveValue,
     ],
   )
 
@@ -1193,6 +1308,7 @@ export function TimePickerSlotsBase({
               surface={config.surface}
               disabledBehavior={disabledBehavior}
               store={store}
+              hasRegisteredPendingInputs={actions.hasRegisteredPendingInputs}
               onPick={handleGeneratedPick}
               onFocusSlot={store.setActiveId}
               {...getCommonDecoratedProps(item)}

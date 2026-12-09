@@ -1,19 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin } from "vite"
 
-import { CATALOG_COMPONENTS } from "../.generated/catalog.ts"
-import { FAMILY_ORDER } from "../families/taxonomy.ts"
 import {
   getDefaultOgGenerator,
   type OgGenerator,
   resolveOgSpecForPathname,
 } from "../lib/og-image.ts"
+import { normalizePathname } from "../lib/seo.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
-import {
-  buildRobotsTxt,
-  buildSitemapXml,
-  isPublicSitemapRoute,
-} from "../lib/sitemap-robots.ts"
+import { buildRobotsTxt, buildSitemapXml } from "../lib/sitemap-robots.ts"
+import { getPublicPrerenderRoutes } from "./docs-routes.ts"
 
 export interface DevSeoMiddlewareOptions {
   readonly siteConfig?: Pick<SiteConfig, "siteEnv" | "siteUrl"> | undefined
@@ -22,17 +18,7 @@ export interface DevSeoMiddlewareOptions {
 }
 
 function defaultDevRoutes(): readonly string[] {
-  const routes = new Set<string>(["/", "/docs", "/components", "/families"])
-  for (const family of FAMILY_ORDER) {
-    routes.add(`/families/${family}`)
-  }
-  for (const component of CATALOG_COMPONENTS) {
-    routes.add(`/docs/components/${component.name}`)
-    if (component.playground) {
-      routes.add(component.playground)
-    }
-  }
-  return [...routes].filter((route) => isPublicSitemapRoute(route))
+  return getPublicPrerenderRoutes()
 }
 
 function ogRequestPathToRoutePath(pathname: string): string | null {
@@ -92,9 +78,22 @@ export async function handleDevSeoRequest(
 
   const targetRoute = ogRequestPathToRoutePath(pathname)
   if (targetRoute !== null) {
+    const publicRoutes = new Set(
+      (options.getRoutes ? options.getRoutes() : defaultDevRoutes()).map(
+        normalizePathname,
+      ),
+    )
+    const normalizedTarget = normalizePathname(targetRoute)
+    if (!publicRoutes.has(normalizedTarget)) {
+      res.statusCode = 404
+      res.setHeader("Content-Type", "text/plain; charset=utf-8")
+      res.setHeader("Cache-Control", "no-cache")
+      res.end(method === "HEAD" ? undefined : "Not Found\n")
+      return
+    }
     try {
       const ogGenerator = options.ogGenerator ?? getDefaultOgGenerator()
-      const spec = resolveOgSpecForPathname(targetRoute)
+      const spec = resolveOgSpecForPathname(normalizedTarget)
       const generated = await ogGenerator.renderCard(spec)
       res.statusCode = 200
       res.setHeader("Content-Type", "image/png")

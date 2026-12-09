@@ -236,6 +236,7 @@ export default function HomePage() {
               key={component.name}
               component={component}
               headingLevel="h3"
+              eagerVignette
               isBookmarked={bookmarkSet.has(component.name)}
               onToggleBookmark={toggleBookmark}
             />

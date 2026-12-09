@@ -13,6 +13,7 @@
     "popover",
     "separator",
     "spinner",
+    "Jbmanllr/systheme/dom-utils",
     "Jbmanllr/systheme/facet-items",
     "Jbmanllr/systheme/react-utils",
     "Jbmanllr/systheme/runtime-primitives"
@@ -23,9 +24,19 @@
       "type": "registry:lib"
     },
     {
+      "path": "registry/shadcn/ui/pickers/facets/faceted-filter-context.tsx",
+      "type": "registry:ui",
+      "target": "@ui/faceted-filter-context.tsx"
+    },
+    {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
       "type": "registry:ui",
       "target": "@ui/faceted-filter-core.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/facets/faceted-filter-load-more.tsx",
+      "type": "registry:ui",
+      "target": "@ui/faceted-filter-load-more.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter-parts.tsx",

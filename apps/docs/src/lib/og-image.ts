@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import fs from "node:fs"
 import fsPromises from "node:fs/promises"
 import { createRequire } from "node:module"
 import path from "node:path"
@@ -24,6 +25,10 @@ import {
   getFamilySummary,
   UNIFIED_COUNTS,
 } from "../families/unified-catalog.ts"
+import {
+  isPlaygroundSlug,
+  PLAYGROUND_CATALOG_BY_SLUG,
+} from "../playgrounds/playground-catalog.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 export const OG_WIDTH = 1200
@@ -100,6 +105,93 @@ const GEIST_FONT_PATH =
   require.resolve("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2")
 const MONO_FONT_PATH =
   require.resolve("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+
+interface OgAssetFingerprint {
+  readonly rendererVersion: string
+  readonly fontsHash: string
+}
+
+let memoizedOgAssetFingerprint: OgAssetFingerprint | null = null
+
+function findPackageJsonUpward(
+  entryPath: string,
+  expectedName: string,
+): { readonly pkgPath: string; readonly pkg: Record<string, unknown> } | null {
+  let currentDir = path.dirname(entryPath)
+  while (true) {
+    const candidate = path.join(currentDir, "package.json")
+    if (fs.existsSync(candidate)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(candidate, "utf8")) as Record<
+          string,
+          unknown
+        >
+        if (parsed.name === expectedName) {
+          return { pkgPath: candidate, pkg: parsed }
+        }
+      } catch {
+        // Continue walking up if a non-matching or unreadable manifest is encountered.
+      }
+    }
+    const parentDir = path.dirname(currentDir)
+    if (parentDir === currentDir) {
+      return null
+    }
+    currentDir = parentDir
+  }
+}
+
+function resolveInstalledRendererVersion(): string {
+  const parts: string[] = []
+  try {
+    const takumiEntry = require.resolve("takumi-js")
+    const takumiPkgInfo = findPackageJsonUpward(takumiEntry, "takumi-js")
+    if (takumiPkgInfo !== null) {
+      const takumiVersion =
+        typeof takumiPkgInfo.pkg.version === "string"
+          ? takumiPkgInfo.pkg.version
+          : "unknown"
+      parts.push(`takumi-js@${takumiVersion}`)
+      try {
+        const takumiRequire = createRequire(takumiPkgInfo.pkgPath)
+        const coreEntry = takumiRequire.resolve("@takumi-rs/core")
+        const corePkgInfo = findPackageJsonUpward(coreEntry, "@takumi-rs/core")
+        if (
+          corePkgInfo !== null &&
+          typeof corePkgInfo.pkg.version === "string"
+        ) {
+          parts.push(`@takumi-rs/core@${corePkgInfo.pkg.version}`)
+        }
+      } catch {
+        const deps = takumiPkgInfo.pkg.dependencies as
+          Record<string, unknown> | undefined
+        if (typeof deps?.["@takumi-rs/core"] === "string") {
+          parts.push(`@takumi-rs/core@${deps["@takumi-rs/core"]}`)
+        }
+      }
+    }
+  } catch {
+    // Fall back to empty version token if package metadata cannot be resolved.
+  }
+  return parts.length > 0 ? parts.join("|") : "unknown"
+}
+
+function getOgAssetFingerprint(): OgAssetFingerprint {
+  if (memoizedOgAssetFingerprint === null) {
+    const rendererVersion = resolveInstalledRendererVersion()
+    const geistBytes = fs.readFileSync(GEIST_FONT_PATH)
+    const monoBytes = fs.readFileSync(MONO_FONT_PATH)
+    const fontsHash = crypto
+      .createHash("sha256")
+      .update(geistBytes)
+      .update("\0")
+      .update(monoBytes)
+      .digest("hex")
+      .slice(0, 16)
+    memoizedOgAssetFingerprint = { rendererVersion, fontsHash }
+  }
+  return memoizedOgAssetFingerprint
+}
 
 function clampText(value: string, maxLength: number): string {
   const normalized = value.replace(/\s+/g, " ").trim()
@@ -278,8 +370,32 @@ export function resolveOgSpecForPathname(
     }
   }
 
+  if (normalized === "/playgrounds") {
+    return {
+      pathname: normalized,
+      eyebrow: "PLAYGROUNDS",
+      title: fallback?.title ?? "Interactive Playgrounds",
+      description:
+        fallback?.description ??
+        "Full-screen interactive workbenches for 4-edge Navbar, Wall Time & DST, virtualized Faceted Filter, and Resolution Cascade.",
+      pills: ["Navbar", "Time & DST", "Faceted Filter", "Resolution Cascade"],
+    }
+  }
+
   if (normalized.startsWith("/playgrounds/")) {
     const slug = normalized.slice("/playgrounds/".length)
+    const playground = isPlaygroundSlug(slug)
+      ? PLAYGROUND_CATALOG_BY_SLUG[slug]
+      : undefined
+    if (playground) {
+      return {
+        pathname: normalized,
+        eyebrow: "PLAYGROUND",
+        title: fallback?.title ?? playground.name,
+        description: fallback?.description ?? playground.metaDescription,
+        pills: playground.highlights.slice(0, 4),
+      }
+    }
     const component = COMPONENT_BY_SLUG.get(slug)
     const titleBase = component ? component.title : slug
     return {
@@ -486,8 +602,11 @@ export function buildOgNode(spec: OgCardSpec): Node {
 }
 
 export function computeOgContentHash(spec: OgCardSpec): string {
+  const { rendererVersion, fontsHash } = getOgAssetFingerprint()
   const payload = {
     version: OG_TEMPLATE_VERSION,
+    rendererVersion,
+    fontsHash,
     pathname: normalizePathname(spec.pathname),
     eyebrow: spec.eyebrow ?? "SYSTHEME",
     title: clampText(spec.title, 64),
@@ -576,9 +695,26 @@ async function runWithConcurrency<T, R>(
   return results
 }
 
-async function pruneStaleCacheEntries(
+const STALE_TMP_MAX_AGE_MS = 10 * 60 * 1000
+const TMP_PID_RE = /\.tmp-(\d+)-/
+
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false
+  }
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code
+    return code === "EPERM"
+  }
+}
+
+export async function pruneStaleCacheEntries(
   cacheDir: string,
   activeHashes: ReadonlySet<string>,
+  options: { readonly staleTmpMaxAgeMs?: number | undefined } = {},
 ): Promise<number> {
   let entries: string[]
   try {
@@ -587,10 +723,28 @@ async function pruneStaleCacheEntries(
     return 0
   }
 
+  const maxAgeMs = options.staleTmpMaxAgeMs ?? STALE_TMP_MAX_AGE_MS
+  const nowMs = Date.now()
   let pruned = 0
   for (const name of entries) {
     if (name.includes(".tmp-")) {
-      await fsPromises.rm(path.join(cacheDir, name), { force: true })
+      const fullPath = path.join(cacheDir, name)
+      const pidMatch = TMP_PID_RE.exec(name)
+      if (pidMatch?.[1]) {
+        const pid = Number.parseInt(pidMatch[1], 10)
+        if (pid === process.pid || isProcessAlive(pid)) {
+          continue
+        }
+      }
+      try {
+        const stat = await fsPromises.stat(fullPath)
+        if (nowMs - stat.mtimeMs < maxAgeMs) {
+          continue
+        }
+      } catch {
+        continue
+      }
+      await fsPromises.rm(fullPath, { force: true })
       continue
     }
     if (!name.endsWith(".png")) {
@@ -603,6 +757,122 @@ async function pruneStaleCacheEntries(
     }
   }
   return pruned
+}
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const
+const PNG_VALID_BIT_DEPTHS = new Map<number, ReadonlySet<number>>([
+  [0, new Set([1, 2, 4, 8, 16])],
+  [2, new Set([8, 16])],
+  [3, new Set([1, 2, 4, 8])],
+  [4, new Set([8, 16])],
+  [6, new Set([8, 16])],
+])
+
+const PNG_CRC32_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let n = 0; n < 256; n += 1) {
+    let c = n
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    }
+    table[n] = c >>> 0
+  }
+  return table
+})()
+
+function computePngCrc32(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+): number {
+  let c = 0xffffffff
+  for (let i = start; i < end; i += 1) {
+    c = (PNG_CRC32_TABLE[(c ^ bytes[i]!) & 0xff] ?? 0) ^ (c >>> 8)
+  }
+  return (c ^ 0xffffffff) >>> 0
+}
+
+function isValidCachedOgPng(buffer: Uint8Array): boolean {
+  if (
+    buffer.byteLength < 8 + 12 + 13 + 12 ||
+    buffer.byteLength > OG_MAX_BYTES_PER_IMAGE
+  ) {
+    return false
+  }
+  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
+    if (buffer[i] !== PNG_SIGNATURE[i]) {
+      return false
+    }
+  }
+
+  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+  let offset = 8
+  let chunkIndex = 0
+  let hasIdat = false
+  let sawIend = false
+
+  while (offset < buffer.byteLength) {
+    if (offset + 12 > buffer.byteLength) {
+      return false
+    }
+    const length = view.getUint32(offset, false)
+    const type = String.fromCharCode(
+      buffer[offset + 4]!,
+      buffer[offset + 5]!,
+      buffer[offset + 6]!,
+      buffer[offset + 7]!,
+    )
+    const dataStart = offset + 8
+    const dataEnd = dataStart + length
+    const crcOffset = dataEnd
+    if (crcOffset + 4 > buffer.byteLength) {
+      return false
+    }
+    const expectedCrc = view.getUint32(crcOffset, false)
+    if (computePngCrc32(buffer, offset + 4, dataEnd) !== expectedCrc) {
+      return false
+    }
+
+    if (chunkIndex === 0) {
+      if (type !== "IHDR" || length !== 13) {
+        return false
+      }
+      const width = view.getUint32(dataStart, false)
+      const height = view.getUint32(dataStart + 4, false)
+      const bitDepth = buffer[dataStart + 8]!
+      const colorType = buffer[dataStart + 9]!
+      const compression = buffer[dataStart + 10]!
+      const filter = buffer[dataStart + 11]!
+      const interlace = buffer[dataStart + 12]!
+      const allowedDepths = PNG_VALID_BIT_DEPTHS.get(colorType)
+      if (
+        width !== OG_WIDTH ||
+        height !== OG_HEIGHT ||
+        !allowedDepths?.has(bitDepth) ||
+        compression !== 0 ||
+        filter !== 0 ||
+        (interlace !== 0 && interlace !== 1)
+      ) {
+        return false
+      }
+    } else if (type === "IDAT") {
+      if (length > 0) {
+        hasIdat = true
+      }
+    } else if (type === "IEND") {
+      if (length !== 0) {
+        return false
+      }
+      sawIend = true
+      offset = crcOffset + 4
+      break
+    }
+
+    offset = crcOffset + 4
+    chunkIndex += 1
+  }
+
+  return hasIdat && sawIend && offset === buffer.byteLength
 }
 
 export function createOgGenerator(
@@ -641,7 +911,7 @@ export function createOgGenerator(
 
     try {
       const cachedBuffer = await fsPromises.readFile(cacheFile)
-      if (cachedBuffer.byteLength > 0) {
+      if (isValidCachedOgPng(cachedBuffer)) {
         return {
           spec,
           ogPath,

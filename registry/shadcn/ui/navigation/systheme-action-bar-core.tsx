@@ -626,6 +626,13 @@ export function SysthemeActionBarContent({
     defaultEdge,
   )
 
+  const toolbarCloseClearanceClass =
+    !hasLeading && showCloseButton
+      ? config.surface === "drawer" && adaptedEdge === "left"
+        ? "pe-14"
+        : OVERLAY_CLOSE_CLEARANCE_CLASS
+      : undefined
+
   const innerToolbar = (
     <ToolbarPrimitive.Root
       data-slot="systheme-action-bar-toolbar"
@@ -637,10 +644,7 @@ export function SysthemeActionBarContent({
       className={cn(
         "flex flex-wrap items-center gap-1.5 p-3 outline-none data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap data-[orientation=vertical]:items-stretch",
         hasLeading && "pt-0",
-        config.surface === "sheet" &&
-          !hasLeading &&
-          showCloseButton &&
-          OVERLAY_CLOSE_CLEARANCE_CLASS,
+        toolbarCloseClearanceClass,
       )}
       {...toolbarAriaProps}
     >
@@ -659,6 +663,7 @@ export function SysthemeActionBarContent({
         <ResponsiveDrawerContentShell
           ref={mergedContentRef}
           edge={adaptedEdge}
+          showCloseButton={showCloseButton}
           open={isOpen}
           componentName="SysthemeActionBar"
           warnMissingAccessibleName={false}
@@ -673,6 +678,7 @@ export function SysthemeActionBarContent({
           <ResponsiveAdaptedOverlayHeader
             surface="drawer"
             edge={adaptedEdge}
+            clearCloseButton={showCloseButton}
             hidden={!hasLeading}
             className={cn(!hasLeading && "hidden")}
           >

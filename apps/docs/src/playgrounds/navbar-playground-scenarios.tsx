@@ -1,12 +1,6 @@
 "use client"
 
-import {
-  Profiler,
-  useMemo,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { useMemo, useState, type ReactNode, type RefObject } from "react"
 import {
   BellIcon,
   BookmarkIcon,
@@ -79,6 +73,8 @@ import {
   PlaygroundTooltipNav,
 } from "./navbar-playground-nav"
 import {
+  InsetCommitProbe,
+  NavbarCommitProbe,
   PlaygroundPageSections,
   SECTION_LINKS,
   type DomRenderCounter,
@@ -328,6 +324,12 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
   },
 }
 
+export function scenarioHasInternalAccessoryInput(
+  scenarioId: ScenarioId,
+): boolean {
+  return Boolean(SIMPLE_SCENARIO_CONFIGS[scenarioId]?.mediaAccessories)
+}
+
 function AppStockSidebar({
   activeSection,
   onJumpToSection,
@@ -434,43 +436,42 @@ function StockSidebarCompositionBody({
         landmark="navigation"
         landmarks={landmarks}
       >
-        <Profiler id="playground-navbar" onRender={navbarCounter.increment}>
-          <Navbar
-            aria-label={isToggleable ? "Mobile menu" : "Mobile tabs"}
-            className={isToggleable ? undefined : "md:hidden"}
-            data-testid={testId}
-          >
-            <NavbarContent>
-              <NavbarNav>
-                <PlaygroundNavList
-                  activeSection={activeSection}
-                  onJumpToSection={onJumpToSection}
-                  extraEndItem={
-                    isMoreSheet ? (
-                      <NavbarItem>
-                        <NavbarLink
-                          render={<button type="button" />}
-                          data-testid="scenario-more-sheet-button"
-                          onClick={() => setOpenMobile(true)}
-                        >
-                          <MenuIcon aria-hidden="true" />
-                          <NavbarLabel>More</NavbarLabel>
-                        </NavbarLink>
-                      </NavbarItem>
-                    ) : undefined
-                  }
-                />
-              </NavbarNav>
-              {isToggleable ? (
-                <NavbarActions>
-                  <NavbarClose aria-label="Close mobile menu">
-                    <XIcon aria-hidden="true" />
-                  </NavbarClose>
-                </NavbarActions>
-              ) : null}
-            </NavbarContent>
-          </Navbar>
-        </Profiler>
+        <Navbar
+          aria-label={isToggleable ? "Mobile menu" : "Mobile tabs"}
+          className={isToggleable ? undefined : "md:hidden"}
+          data-testid={testId}
+        >
+          <NavbarCommitProbe counter={navbarCounter} />
+          <NavbarContent>
+            <NavbarNav>
+              <PlaygroundNavList
+                activeSection={activeSection}
+                onJumpToSection={onJumpToSection}
+                extraEndItem={
+                  isMoreSheet ? (
+                    <NavbarItem>
+                      <NavbarLink
+                        render={<button type="button" />}
+                        data-testid="scenario-more-sheet-button"
+                        onClick={() => setOpenMobile(true)}
+                      >
+                        <MenuIcon aria-hidden="true" />
+                        <NavbarLabel>More</NavbarLabel>
+                      </NavbarLink>
+                    </NavbarItem>
+                  ) : undefined
+                }
+              />
+            </NavbarNav>
+            {isToggleable ? (
+              <NavbarActions>
+                <NavbarClose aria-label="Close mobile menu">
+                  <XIcon aria-hidden="true" />
+                </NavbarClose>
+              </NavbarActions>
+            ) : null}
+          </NavbarContent>
+        </Navbar>
         {renderInset({
           asMain: false,
           headerSlot,
@@ -656,36 +657,31 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
     readonly showAmbientTrigger?: boolean
     readonly headerSlot?: ReactNode
   }) => (
-    <Profiler id="playground-navbar-inset" onRender={insetCounter.increment}>
-      <NavbarInset data-testid="playground-inset">
-        <PlaygroundPageSections
-          asMain={extra?.asMain ?? true}
-          title={entry?.title}
-          subtitle={entry?.summary}
-          headerSlot={extra?.headerSlot}
-          showAmbientTrigger={extra?.showAmbientTrigger ?? false}
-          heroRef={props.heroRef}
-          pricingRef={props.pricingRef}
-          externalInputRef={props.externalInputRef}
-          scrollContainer={props.scrollContainer}
-          onJumpToSection={onJumpToSection}
-        />
-      </NavbarInset>
-    </Profiler>
+    <NavbarInset data-testid="playground-inset">
+      <InsetCommitProbe counter={insetCounter} />
+      <PlaygroundPageSections
+        asMain={extra?.asMain ?? true}
+        title={entry?.title}
+        subtitle={entry?.summary}
+        headerSlot={extra?.headerSlot}
+        showAmbientTrigger={extra?.showAmbientTrigger ?? false}
+        heroRef={props.heroRef}
+        pricingRef={props.pricingRef}
+        externalInputRef={props.externalInputRef}
+        scrollContainer={props.scrollContainer}
+        onJumpToSection={onJumpToSection}
+      />
+    </NavbarInset>
   )
 
   const renderShell = (options: ScenarioShellOptions) => (
     <NavbarProvider {...options.providerProps} landmarks={landmarks}>
       <NavbarLayout>
-        <Profiler id="playground-navbar" onRender={navbarCounter.increment}>
-          <Navbar
-            aria-label={options.ariaLabel}
-            data-testid="playground-navbar"
-          >
-            <NavbarContent>{options.content}</NavbarContent>
-            {options.accessories}
-          </Navbar>
-        </Profiler>
+        <Navbar aria-label={options.ariaLabel} data-testid="playground-navbar">
+          <NavbarCommitProbe counter={navbarCounter} />
+          <NavbarContent>{options.content}</NavbarContent>
+          {options.accessories}
+        </Navbar>
         {renderInset({
           showAmbientTrigger: options.showAmbientTrigger,
           headerSlot: options.headerSlot,
@@ -876,26 +872,25 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
           landmarks={landmarks}
         >
           <NavbarLayout>
-            <Profiler id="playground-navbar" onRender={navbarCounter.increment}>
-              <Navbar
-                aria-label="Quick dock"
-                data-testid="scenario-dual-bottom-navbar"
-              >
-                <NavbarContent>
-                  <NavbarNav>
-                    <PlaygroundNavList
-                      activeSection={activeSection}
-                      onJumpToSection={onJumpToSection}
-                    />
-                  </NavbarNav>
-                  <NavbarActions>
-                    <NavbarClose aria-label="Close quick dock">
-                      <XIcon aria-hidden="true" />
-                    </NavbarClose>
-                  </NavbarActions>
-                </NavbarContent>
-              </Navbar>
-            </Profiler>
+            <Navbar
+              aria-label="Quick dock"
+              data-testid="scenario-dual-bottom-navbar"
+            >
+              <NavbarCommitProbe counter={navbarCounter} />
+              <NavbarContent>
+                <NavbarNav>
+                  <PlaygroundNavList
+                    activeSection={activeSection}
+                    onJumpToSection={onJumpToSection}
+                  />
+                </NavbarNav>
+                <NavbarActions>
+                  <NavbarClose aria-label="Close quick dock">
+                    <XIcon aria-hidden="true" />
+                  </NavbarClose>
+                </NavbarActions>
+              </NavbarContent>
+            </Navbar>
             {renderInset({
               headerSlot: SCENARIO_11_HEADER_SLOT,
             })}

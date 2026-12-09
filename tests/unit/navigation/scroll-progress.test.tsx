@@ -1,5 +1,7 @@
+import { act, type ReactElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -562,5 +564,324 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(Array.from(graph.registryDependencies)).not.toContain(
       "responsive-engine",
     )
+  })
+
+  it("makes interactive ScrollProgressRing with role='link' keyboard-focusable (tabIndex=0) and Enter-activatable while preserving explicit overrides and custom anchors", () => {
+    // 1. SSR without explicit tabIndex: gets tabIndex=0 automatically
+    const defaultLinkHtml = renderToString(
+      <ScrollProgressRing
+        role="link"
+        aria-label="Jump to top"
+        onClick={() => {}}
+      >
+        Top
+      </ScrollProgressRing>,
+    )
+    const defaultLinkRoot =
+      /<div [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        defaultLinkHtml,
+      )?.[0]
+    expect(defaultLinkRoot).toBeDefined()
+    expect(defaultLinkRoot).toContain('role="link"')
+    expect(defaultLinkRoot).toContain('tabindex="0"')
+
+    // 2. Explicit tabIndex={-1} is preserved
+    const explicitTabIndexHtml = renderToString(
+      <ScrollProgressRing
+        role="link"
+        aria-label="Jump to top"
+        tabIndex={-1}
+        onClick={() => {}}
+      >
+        Top
+      </ScrollProgressRing>,
+    )
+    expect(explicitTabIndexHtml).toContain('tabindex="-1"')
+
+    // 3. Explicit interactive={false} with role="link" does NOT inject tabIndex=0
+    const passiveLinkHtml = renderToString(
+      <ScrollProgressRing
+        role="link"
+        interactive={false}
+        aria-label="Passive ring"
+      >
+        0%
+      </ScrollProgressRing>,
+    )
+    expect(passiveLinkHtml).not.toContain("tabindex=")
+
+    // 4. Inspect rendered element props via a component inside renderToString to exercise Enter activation & guards
+    let capturedProps:
+      | {
+          readonly tabIndex?: number
+          readonly onKeyDown?: (event: unknown) => void
+        }
+      | undefined
+    const consumerKeyDown = vi.fn()
+    function CaptureLinkRing({
+      ariaDisabled,
+      onKeyDown,
+    }: {
+      readonly ariaDisabled?: boolean | "true" | "false"
+      readonly onKeyDown?: (event: unknown) => void
+    }) {
+      const el = ScrollProgressRing({
+        role: "link",
+        "aria-label": "Jump to top",
+        "aria-disabled": ariaDisabled,
+        onClick: () => {},
+        onKeyDown: onKeyDown as never,
+        children: "Top",
+      }) as ReactElement<{
+        readonly children?: ReactElement<{
+          readonly tabIndex?: number
+          readonly onKeyDown?: (event: unknown) => void
+        }>
+      }>
+      capturedProps = el.props.children?.props
+      return el
+    }
+
+    renderToString(<CaptureLinkRing onKeyDown={consumerKeyDown} />)
+    expect(capturedProps?.tabIndex).toBe(0)
+    expect(typeof capturedProps?.onKeyDown).toBe("function")
+
+    const makeKeyEvent = (overrides: {
+      readonly key?: string
+      readonly defaultPrevented?: boolean
+      readonly isComposing?: boolean
+      readonly keyCode?: number
+      readonly ctrlKey?: boolean
+      readonly metaKey?: boolean
+      readonly shiftKey?: boolean
+      readonly altKey?: boolean
+      readonly repeat?: boolean
+      readonly differentTarget?: boolean
+    }) => {
+      const click = vi.fn()
+      const currentTarget = { click }
+      let defaultPrevented = overrides.defaultPrevented ?? false
+      const preventDefault = vi.fn(() => {
+        defaultPrevented = true
+      })
+      const event = {
+        key: overrides.key ?? "Enter",
+        ctrlKey: overrides.ctrlKey ?? false,
+        metaKey: overrides.metaKey ?? false,
+        shiftKey: overrides.shiftKey ?? false,
+        altKey: overrides.altKey ?? false,
+        repeat: overrides.repeat ?? false,
+        keyCode: overrides.keyCode ?? 13,
+        nativeEvent: { isComposing: overrides.isComposing ?? false },
+        currentTarget,
+        target: overrides.differentTarget ? {} : currentTarget,
+        get defaultPrevented() {
+          return defaultPrevented
+        },
+        preventDefault,
+      }
+      return { event, click, preventDefault }
+    }
+
+    // Unmodified Enter activates click and prevents default
+    const enterAttempt = makeKeyEvent({ key: "Enter" })
+    capturedProps!.onKeyDown!(enterAttempt.event)
+    expect(consumerKeyDown).toHaveBeenCalledTimes(1)
+    expect(enterAttempt.preventDefault).toHaveBeenCalledTimes(1)
+    expect(enterAttempt.click).toHaveBeenCalledTimes(1)
+
+    // Space does NOT activate a link (native link behavior)
+    const spaceAttempt = makeKeyEvent({ key: " " })
+    capturedProps!.onKeyDown!(spaceAttempt.event)
+    expect(spaceAttempt.click).not.toHaveBeenCalled()
+
+    // IME composition is ignored
+    const imeComposing = makeKeyEvent({ key: "Enter", isComposing: true })
+    capturedProps!.onKeyDown!(imeComposing.event)
+    expect(imeComposing.click).not.toHaveBeenCalled()
+
+    const imeKeyCode229 = makeKeyEvent({ key: "Enter", keyCode: 229 })
+    capturedProps!.onKeyDown!(imeKeyCode229.event)
+    expect(imeKeyCode229.click).not.toHaveBeenCalled()
+
+    // defaultPrevented by consumer handler suppresses synthetic click
+    const preventedAttempt = makeKeyEvent({
+      key: "Enter",
+      defaultPrevented: true,
+    })
+    capturedProps!.onKeyDown!(preventedAttempt.event)
+    expect(preventedAttempt.click).not.toHaveBeenCalled()
+
+    // Event from a different target (nested portal/child) does not trigger ring click
+    const nestedTargetAttempt = makeKeyEvent({
+      key: "Enter",
+      differentTarget: true,
+    })
+    capturedProps!.onKeyDown!(nestedTargetAttempt.event)
+    expect(nestedTargetAttempt.click).not.toHaveBeenCalled()
+
+    // aria-disabled="true" suppresses Enter activation
+    renderToString(<CaptureLinkRing ariaDisabled="true" />)
+    const disabledAttempt = makeKeyEvent({ key: "Enter" })
+    capturedProps!.onKeyDown!(disabledAttempt.event)
+    expect(disabledAttempt.click).not.toHaveBeenCalled()
+
+    // Custom anchor renderer does NOT receive a synthetic onKeyDown or forced tabIndex
+    let capturedAnchorProps: Record<string, unknown> | undefined
+    renderToString(
+      <ScrollProgressRing
+        role="link"
+        aria-label="Custom anchor"
+        render={(props) => {
+          capturedAnchorProps = props as Record<string, unknown>
+          return <a href="#top" {...props} />
+        }}
+      >
+        Top
+      </ScrollProgressRing>,
+    )
+    expect(capturedAnchorProps?.onKeyDown).toBeUndefined()
+    expect(capturedAnchorProps?.tabIndex).toBeUndefined()
+  })
+
+  it("clears ScrollProgressValue textContent when format transitions to returning an empty string", async () => {
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    class FakeSpanElement {
+      readonly nodeType = 1
+      readonly tagName: string
+      readonly namespaceURI = "http://www.w3.org/1999/xhtml"
+      readonly ownerDocument: unknown
+      readonly style: Record<string, string> = {}
+      readonly attributes = new Map<string, string>()
+      parentNode: FakeSpanElement | null = null
+      readonly childNodes: FakeSpanElement[] = []
+      private _textContent = ""
+
+      constructor(tagName: string, ownerDocument: unknown) {
+        this.tagName = tagName.toUpperCase()
+        this.ownerDocument = ownerDocument
+      }
+
+      get textContent(): string {
+        if (this.childNodes.length === 0) {
+          return this._textContent
+        }
+        return this.childNodes.map((child) => child.textContent).join("")
+      }
+
+      set textContent(value: string) {
+        this.childNodes.length = 0
+        this._textContent = value
+      }
+
+      get firstChild(): FakeSpanElement | null {
+        return this.childNodes[0] ?? null
+      }
+
+      appendChild(child: FakeSpanElement): FakeSpanElement {
+        child.parentNode = this
+        this.childNodes.push(child)
+        return child
+      }
+
+      removeChild(child: FakeSpanElement): FakeSpanElement {
+        const idx = this.childNodes.indexOf(child)
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 1)
+        }
+        child.parentNode = null
+        return child
+      }
+
+      setAttribute(name: string, value: string): void {
+        this.attributes.set(name, String(value))
+      }
+
+      removeAttribute(name: string): void {
+        this.attributes.delete(name)
+      }
+
+      addEventListener(): void {}
+      removeEventListener(): void {}
+    }
+
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null,
+      documentElement: {
+        scrollHeight: 1000,
+        clientHeight: 500,
+        scrollTop: 0,
+      },
+      createElement(tag: string) {
+        return new FakeSpanElement(tag, fakeDoc)
+      },
+      createTextNode(text: string) {
+        const node = new FakeSpanElement("#text", fakeDoc)
+        ;(node as unknown as { nodeType: number }).nodeType = 3
+        node.textContent = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      scrollY: 0,
+      innerHeight: 500,
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame() {},
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("requestAnimationFrame", fakeWin.requestAnimationFrame)
+    vi.stubGlobal("cancelAnimationFrame", fakeWin.cancelAnimationFrame)
+
+    const rootEl = new FakeSpanElement("div", fakeDoc)
+    let mountedSpan: HTMLSpanElement | null = null
+    const root = createRoot(rootEl as unknown as HTMLElement)
+    try {
+      await act(async () => {
+        root.render(
+          <ScrollProgressValue
+            ref={(el) => {
+              mountedSpan = el
+            }}
+            format={(p) => `${Math.round(p * 100)}%`}
+          />,
+        )
+      })
+      expect(mountedSpan).not.toBeNull()
+      expect(mountedSpan!.textContent).toBe("0%")
+
+      // Switch formatter to return empty string -> textContent must clear to ""
+      await act(async () => {
+        root.render(
+          <ScrollProgressValue
+            ref={(el) => {
+              mountedSpan = el
+            }}
+            format={() => ""}
+          />,
+        )
+      })
+      expect(mountedSpan!.textContent).toBe("")
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = undefined
+    }
   })
 })

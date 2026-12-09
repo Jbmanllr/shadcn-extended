@@ -1,6 +1,4 @@
 import { memo, Profiler, useRef, useState } from "react"
-import { hydrateRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -28,6 +26,7 @@ import {
   resetEmulation,
   supportsCdp,
   waitForSettledOpacity,
+  withHydratedRoot,
 } from "../../setup/browser-helpers"
 
 afterEach(async () => {
@@ -56,22 +55,15 @@ describe("SysthemePopover in Playwright Chromium", () => {
       </SysthemePopover>
     )
 
-    const desktopContainer = document.createElement("div")
-    desktopContainer.innerHTML = renderToString(desktopElement)
-    document.body.appendChild(desktopContainer)
-    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
-    await nextFrames(3)
+    await withHydratedRoot(desktopElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Hydrate desktop" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Desktop hydration" }))
-      .toHaveAttribute("data-surface", "popover")
-
-    desktopRoot.unmount()
-    desktopContainer.remove()
+      await page.getByRole("button", { name: "Hydrate desktop" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Desktop hydration" }))
+        .toHaveAttribute("data-surface", "popover")
+    })
 
     await page.viewport(390, 844)
     const mobileElement = (
@@ -87,22 +79,15 @@ describe("SysthemePopover in Playwright Chromium", () => {
       </ResponsiveProvider>
     )
 
-    const mobileContainer = document.createElement("div")
-    mobileContainer.innerHTML = renderToString(mobileElement)
-    document.body.appendChild(mobileContainer)
-    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
-    await nextFrames(3)
+    await withHydratedRoot(mobileElement, async () => {
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
 
-    expect(errorSpy).not.toHaveBeenCalled()
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    await page.getByRole("button", { name: "Hydrate mobile" }).click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Mobile hydration" }))
-      .toHaveAttribute("data-surface", "drawer")
-
-    mobileRoot.unmount()
-    mobileContainer.remove()
+      await page.getByRole("button", { name: "Hydrate mobile" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Mobile hydration" }))
+        .toHaveAttribute("data-surface", "drawer")
+    })
   })
 
   it("renders all 3 Surfaces with host data-slot, data-surface, data-edge, nativeButton={false}, and zero axe-core violations", async () => {
@@ -238,7 +223,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
     expect(warnSpy).not.toHaveBeenCalled()
     await nonModalView.unmount()
 
-    // 2. Modal popover WITH SysthemePopoverClose -> traps Tab focus, zero warning
+    // 2. Modal popover WITH SysthemePopoverClose (custom data-slot) -> registers headlessly, traps Tab focus, zero warning
     const modalWithCloseView = await render(
       <div>
         <Button>Outside focusable</Button>
@@ -249,7 +234,10 @@ describe("SysthemePopover in Playwright Chromium", () => {
           <SysthemePopoverContent>
             <SysthemePopoverTitle>Modal popover</SysthemePopoverTitle>
             <Button>First action</Button>
-            <SysthemePopoverClose render={<Button variant="outline" />}>
+            <SysthemePopoverClose
+              data-slot="custom"
+              render={<Button variant="outline" />}
+            >
               Close modal
             </SysthemePopoverClose>
           </SysthemePopoverContent>
@@ -260,6 +248,9 @@ describe("SysthemePopover in Playwright Chromium", () => {
     await page.getByRole("button", { name: "Modal trigger" }).click()
     const modalDialog = page.getByRole("dialog", { name: "Modal popover" })
     await expect.element(modalDialog).toBeVisible()
+    await expect
+      .element(page.getByRole("button", { name: "Close modal" }))
+      .toHaveAttribute("data-slot", "custom")
     await nextFrames(3)
     expect(warnSpy).not.toHaveBeenCalled()
 
@@ -273,6 +264,27 @@ describe("SysthemePopover in Playwright Chromium", () => {
     await page.getByRole("button", { name: "Close modal" }).click()
     await expect.element(modalDialog).not.toBeInTheDocument()
     await modalWithCloseView.unmount()
+
+    // 2b. Modal popover WITH SysthemePopoverFooter showCloseButton -> registers headlessly, zero warning
+    const modalWithFooterCloseView = await render(
+      <SysthemePopover responsive="md" modal={{ popover: true }}>
+        <SysthemePopoverTrigger render={<Button variant="outline" />}>
+          Footer close trigger
+        </SysthemePopoverTrigger>
+        <SysthemePopoverContent>
+          <SysthemePopoverTitle>Footer close popover</SysthemePopoverTitle>
+          <SysthemePopoverFooter showCloseButton />
+        </SysthemePopoverContent>
+      </SysthemePopover>,
+    )
+
+    await page.getByRole("button", { name: "Footer close trigger" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Footer close popover" }))
+      .toBeVisible()
+    await nextFrames(3)
+    expect(warnSpy).not.toHaveBeenCalled()
+    await modalWithFooterCloseView.unmount()
 
     // 3. Modal popover WITHOUT SysthemePopoverClose -> emits dev warning
     const modalWithoutCloseView = await render(

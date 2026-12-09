@@ -5,7 +5,6 @@ import {
   memo,
   use,
   useCallback,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -87,6 +86,7 @@ import {
 } from "@/lib/responsive-engine"
 import {
   itemsMatch,
+  toSelectMapKey,
   useSysthemeSelect,
   useSysthemeSelectStructure,
   type SysthemeSelectSurface,
@@ -189,7 +189,9 @@ function buildSelectionValueSet(
   if (!multiple || isItemEqualToValue !== undefined) {
     return null
   }
-  return Array.isArray(value) ? new Set<unknown>(value) : EMPTY_VALUE_SET
+  return Array.isArray(value)
+    ? new Set<unknown>(value.map(toSelectMapKey))
+    : EMPTY_VALUE_SET
 }
 
 function createSelectSelectionStore(
@@ -217,7 +219,7 @@ function createSelectSelectionStore(
     },
     isSelected(itemValue) {
       if (valueSet !== null) {
-        return valueSet.has(itemValue)
+        return valueSet.has(toSelectMapKey(itemValue))
       }
       if (multiple) {
         return (
@@ -341,7 +343,7 @@ function AdaptedListbox({
  * - On `"select"` (Native Surface), delegates to unmodified host `SelectContent`
  *   with `align`, `side`, and `alignItemWithTrigger`.
  * - On `"drawer"` and `"sheet"`, mounts `ResponsiveDrawerContentShell` or
- *   `ResponsiveNonModalSheetContent` housing `ResponsivePickerFrame` and a
+ *   `ResponsiveSheetContentShell` housing `ResponsivePickerFrame` and a
  *   dedicated WAI-ARIA listbox (`role="listbox"` / `role="option"`).
  */
 export function SysthemeSelectContent({
@@ -358,6 +360,7 @@ export function SysthemeSelectContent({
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
   onKeyDown: onKeyDownProp,
+  onBlur: onBlurProp,
   ref,
   children,
   ...props
@@ -538,16 +541,41 @@ export function SysthemeSelectContent({
     ],
   )
 
-  const handleNativePopupRef = useCallback((node: HTMLDivElement | null) => {
-    popupRef.current = node
-    setNativePopupElement(node)
-  }, [])
+  const { registerPopupElement, onPopupFieldBlur } = select.meta
+
+  const handleNativePopupRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      popupRef.current = node
+      registerPopupElement(node)
+      setNativePopupElement(node)
+    },
+    [registerPopupElement],
+  )
+
+  const handleAdaptedPopupRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      popupRef.current = node
+      registerPopupElement(node)
+    },
+    [registerPopupElement],
+  )
 
   const mergedNativePopupRef = useMergedRefs<HTMLDivElement>(
     handleNativePopupRef,
     ref,
   )
-  const mergedAdaptedPopupRef = useMergedRefs<HTMLDivElement>(popupRef, ref)
+  const mergedAdaptedPopupRef = useMergedRefs<HTMLDivElement>(
+    handleAdaptedPopupRef,
+    ref,
+  )
+
+  const handlePopupBlur =
+    onBlurProp !== undefined || onPopupFieldBlur !== undefined
+      ? (event: FocusEvent<HTMLDivElement>) => {
+          onBlurProp?.(event)
+          onPopupFieldBlur?.(event.relatedTarget)
+        }
+      : undefined
 
   if (select.state.surface === "select") {
     const effectiveAlignItemWithTrigger =
@@ -566,6 +594,9 @@ export function SysthemeSelectContent({
           aria-label={ariaLabelProp}
           aria-labelledby={ariaLabelledByProp}
           onKeyDown={onKeyDownProp}
+          {...(handlePopupBlur !== undefined
+            ? { onBlur: handlePopupBlur }
+            : {})}
           data-surface="select"
           data-mode={select.state.mode}
           className={className}
@@ -646,6 +677,7 @@ export function SysthemeSelectContent({
         warnMissingAccessibleName={false}
         innerDataSlot="systheme-select-inner"
         onKeyDown={handlePopupKeyDown}
+        {...(handlePopupBlur !== undefined ? { onBlur: handlePopupBlur } : {})}
         {...adaptedAriaProps}
         data-select-content=""
         data-mode={select.state.mode}
@@ -671,6 +703,7 @@ export function SysthemeSelectContent({
       componentName="SysthemeSelect"
       warnMissingAccessibleName={false}
       onKeyDown={handlePopupKeyDown}
+      {...(handlePopupBlur !== undefined ? { onBlur: handlePopupBlur } : {})}
       {...adaptedAriaProps}
       data-select-content=""
       data-mode={select.state.mode}
@@ -898,6 +931,8 @@ interface AdaptedSelectItemProps<Value = unknown> extends Omit<
 }
 
 function AdaptedSelectItem<Value = unknown>({
+  id: idProp,
+  ref,
   value,
   label,
   disabled: isItemDisabled,
@@ -913,7 +948,16 @@ function AdaptedSelectItem<Value = unknown>({
   ...props
 }: AdaptedSelectItemProps<Value>) {
   const listbox = use(AdaptedListboxContext)
-  const optionId = useId()
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedItemRef,
+  } = useSyncedRenderElementId<HTMLDivElement>({
+    render,
+    id: idProp,
+    ref,
+  })
+  const optionId = syncedId
 
   const activeOptionStore = listbox?.activeOptionStore
   const selectionStore = listbox?.selectionStore
@@ -1004,12 +1048,13 @@ function AdaptedSelectItem<Value = unknown>({
 
   return useRender<AdaptedSelectItemRenderState, HTMLDivElement>({
     defaultTagName: "div",
+    ref: syncedItemRef,
     render,
     state: itemRenderState,
     stateAttributesMapping: ADAPTED_SELECT_ITEM_STATE_MAPPING,
     props: mergeProps<"div">(
       {
-        id: optionId,
+        id: fallbackId,
         role: "option",
         "aria-selected": Boolean(isSelected),
         ...(isItemDisabled ? { "aria-disabled": true } : {}),
@@ -1045,6 +1090,7 @@ export interface SysthemeSelectItemProps<Value = unknown> extends Omit<
   ComponentProps<typeof SelectItem>,
   "className" | "value"
 > {
+  readonly id?: string | undefined
   readonly value: Value
   readonly className?: string | undefined
 }
@@ -1058,6 +1104,8 @@ export interface SysthemeSelectItemProps<Value = unknown> extends Omit<
  *   [contain-intrinsic-size:auto_3rem]`.
  */
 export function SysthemeSelectItem<Value = unknown>({
+  id,
+  ref,
   value,
   label,
   disabled: disabledProp = false,
@@ -1075,6 +1123,7 @@ export function SysthemeSelectItem<Value = unknown>({
   if (structure.surface === "select") {
     return (
       <SelectItem
+        ref={ref}
         value={value}
         label={label}
         disabled={disabledProp}
@@ -1084,6 +1133,7 @@ export function SysthemeSelectItem<Value = unknown>({
         onClick={onClick}
         onFocus={onFocus}
         className={className}
+        {...(id !== undefined ? ({ id } as Record<string, unknown>) : {})}
         {...props}
       >
         {children}
@@ -1093,6 +1143,8 @@ export function SysthemeSelectItem<Value = unknown>({
 
   return (
     <MemoizedAdaptedSelectItem
+      id={id}
+      ref={ref as Ref<HTMLDivElement> | undefined}
       value={value}
       label={label}
       disabled={structure.disabled || disabledProp}
@@ -1464,13 +1516,40 @@ export function SysthemeSelectFooter({
 }
 
 export type SysthemeSelectApplyProps = SelectionCommitActionButtonProps
-export const SysthemeSelectApply = SelectionCommitApply
+export function SysthemeSelectApply({
+  disabled,
+  ...props
+}: SysthemeSelectApplyProps) {
+  const structure = useSysthemeSelectStructure()
+  const isLocked = structure.disabled || structure.readOnly
+  return (
+    <SelectionCommitApply disabled={isLocked ? true : disabled} {...props} />
+  )
+}
 
 export type SysthemeSelectClearProps = SelectionCommitActionButtonProps
-export const SysthemeSelectClear = SelectionCommitClear
+export function SysthemeSelectClear({
+  disabled,
+  ...props
+}: SysthemeSelectClearProps) {
+  const structure = useSysthemeSelectStructure()
+  const isLocked = structure.disabled || structure.readOnly
+  return (
+    <SelectionCommitClear disabled={isLocked ? true : disabled} {...props} />
+  )
+}
 
 export type SysthemeSelectResetProps = SelectionCommitActionButtonProps
-export const SysthemeSelectReset = SelectionCommitReset
+export function SysthemeSelectReset({
+  disabled,
+  ...props
+}: SysthemeSelectResetProps) {
+  const structure = useSysthemeSelectStructure()
+  const isLocked = structure.disabled || structure.readOnly
+  return (
+    <SelectionCommitReset disabled={isLocked ? true : disabled} {...props} />
+  )
+}
 
 export type SysthemeSelectCancelProps = SelectionCommitActionButtonProps
 export const SysthemeSelectCancel = SelectionCommitCancel

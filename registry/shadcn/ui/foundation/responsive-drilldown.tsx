@@ -443,6 +443,13 @@ export function createDrilldownStore(
         clearPendingControlledPop()
         return false
       }
+      // Guard against re-entrant path resets triggered synchronously inside
+      // `onBeforeClose` (for example `closeParentOnEsc` calling `closeAll()`).
+      const postBeforePath = snapshot.path
+      if (postBeforePath[postBeforePath.length - 1] !== popped) {
+        popped.onAfterClose?.(details)
+        return true
+      }
     }
     if (currentPath.length === 1) {
       onRootSectionChange?.(null, details)

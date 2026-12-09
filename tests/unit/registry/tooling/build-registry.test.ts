@@ -3,9 +3,9 @@ import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import ts from "typescript"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
-import { withTempDir } from "../../setup/registry-test-helpers"
+import { withTempDir } from "../../../setup/registry-test-helpers"
 import {
   assembleRegistryObject,
   cleanStaleRegistryOutputs,
@@ -14,12 +14,12 @@ import {
   rewriteDependency,
   runRegistryBuild,
   serializeRegistry,
-} from "../../../scripts/build-registry.mjs"
+} from "../../../../scripts/build-registry.mjs"
 import {
   parseWithParents,
   resolveLexicalBindings,
   unwrapTypeExpressions,
-} from "../../../scripts/lib/css-invariants-ast.mjs"
+} from "../../../../scripts/lib/css-invariants-ast.mjs"
 import {
   INTERNAL_UI_ITEMS,
   REGISTRY_SHADCN_DIR,
@@ -28,7 +28,7 @@ import {
   SOURCE_EXTENSIONS_RE,
   toPosixPath,
   walkFiles,
-} from "../../../scripts/lib/registry-scan.mjs"
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
   it("rewrites internal GitHub dependencies for loopback CI and HTTPS URLs", () => {
@@ -53,11 +53,88 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
     ).toBe("@systheme/responsive-engine")
   })
 
+  it("preserves .json suffix for root ('/') and current-directory ('./') prefixes", () => {
+    expect(rewriteDependency("Jbmanllr/systheme/navbar", "/")).toBe(
+      "/navbar.json",
+    )
+    expect(rewriteDependency("Jbmanllr/systheme/navbar", "./")).toBe(
+      "./navbar.json",
+    )
+    expect(rewriteDependency("Jbmanllr/systheme/navbar", "/r/")).toBe(
+      "/r/navbar.json",
+    )
+    expect(rewriteDependency("Jbmanllr/systheme/navbar", "./r/")).toBe(
+      "./r/navbar.json",
+    )
+  })
+
   it("leaves official bare shadcn registry dependencies untouched", () => {
     expect(rewriteDependency("dialog", "http://127.0.0.1:4123/r")).toBe(
       "dialog",
     )
     expect(rewriteDependency("drawer", "@systheme")).toBe("drawer")
+  })
+
+  it("rejects malformed REGISTRY_DEP_PREFIX values across rewriteDependency, rewriteBuiltOutput, and runRegistryBuild", () => {
+    for (const valid of [
+      "http://127.0.0.1:4123/r",
+      "https://preview.systheme.dev/r/",
+      "@systheme",
+      "@my-reg-2",
+      "/",
+      "./",
+      "/r/",
+      "./r/",
+    ]) {
+      expect(() =>
+        rewriteDependency("Jbmanllr/systheme/navbar", valid),
+      ).not.toThrow()
+    }
+
+    const malformed = [
+      "",
+      "   ",
+      "https://example.com/r?build=one",
+      "https://example.com/r#frag",
+      "https://example.com/r two",
+      "https://",
+      "http://",
+      "ftp://example.com/r",
+      "@",
+      "@-bad",
+      "@bad/sub",
+      "@bad space",
+      "@bad?x=1",
+      "/r?a=1",
+      "./r#hash",
+      "/r with space",
+      "//protocol-relative.example/r",
+      "bare-prefix",
+    ]
+    for (const bad of malformed) {
+      expect(
+        () => rewriteDependency("Jbmanllr/systheme/navbar", bad),
+        `expected rewriteDependency with ${JSON.stringify(bad)} to throw`,
+      ).toThrow(/REGISTRY_DEP_PREFIX/i)
+    }
+
+    withTempDir("systheme-bad-prefix-", (tmpOut) => {
+      expect(() =>
+        rewriteBuiltOutput(tmpOut, "https://example.com/r?build=one"),
+      ).toThrow(/REGISTRY_DEP_PREFIX/i)
+
+      const runCommand = vi.fn(() => ({ status: 0 }))
+      expect(() =>
+        runRegistryBuild({
+          serialized: '{"items":[]}\n',
+          outputDir: tmpOut,
+          noSync: true,
+          depPrefix: "https://example.com/r?build=one",
+          runCommand,
+        }),
+      ).toThrow(/REGISTRY_DEP_PREFIX/i)
+      expect(runCommand).not.toHaveBeenCalled()
+    })
   })
 })
 
@@ -251,6 +328,197 @@ describe("build-registry CLI args and --no-sync mode", () => {
       expect(fs.existsSync(capturedThrowDir ?? "")).toBe(false)
     })
   })
+
+  it("refuses to overwrite colliding unowned JSON files or subdirectories and leaves prior outputs untouched", () => {
+    withTempDir("systheme-collision-unowned-", (tmpOut) => {
+      const priorOwned = path.join(tmpOut, "prior.json")
+      const unownedNavbar = path.join(tmpOut, "navbar.json")
+      const priorOwnedContent =
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"prior"}\n'
+      const unownedContent =
+        '{"custom":"keep-me","registryDependencies":["Jbmanllr/systheme/foo"]}\n'
+      fs.writeFileSync(priorOwned, priorOwnedContent, "utf8")
+      fs.writeFileSync(unownedNavbar, unownedContent, "utf8")
+
+      expect(() =>
+        runRegistryBuild({
+          serialized: '{"items":[]}\n',
+          outputDir: tmpOut,
+          noSync: true,
+          runCommand: (_command, args) => {
+            const stagingDir = String(args[5])
+            fs.writeFileSync(
+              path.join(stagingDir, "navbar.json"),
+              '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"navbar"}\n',
+              "utf8",
+            )
+            return { status: 0 }
+          },
+        }),
+      ).toThrow(/collision|unowned|navbar\.json/i)
+
+      expect(fs.readFileSync(priorOwned, "utf8")).toBe(priorOwnedContent)
+      expect(fs.readFileSync(unownedNavbar, "utf8")).toBe(unownedContent)
+    })
+
+    withTempDir("systheme-collision-dir-", (tmpOut) => {
+      const priorOwned = path.join(tmpOut, "prior.json")
+      const collidingDir = path.join(tmpOut, "navbar.json")
+      const priorOwnedContent =
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"prior"}\n'
+      fs.writeFileSync(priorOwned, priorOwnedContent, "utf8")
+      fs.mkdirSync(collidingDir, { recursive: true })
+      fs.writeFileSync(path.join(collidingDir, "keep.txt"), "safe", "utf8")
+
+      expect(() =>
+        runRegistryBuild({
+          serialized: '{"items":[]}\n',
+          outputDir: tmpOut,
+          noSync: true,
+          runCommand: (_command, args) => {
+            const stagingDir = String(args[5])
+            fs.writeFileSync(
+              path.join(stagingDir, "navbar.json"),
+              '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"navbar"}\n',
+              "utf8",
+            )
+            return { status: 0 }
+          },
+        }),
+      ).toThrow(/collision|directory|non-file|navbar\.json/i)
+
+      expect(fs.readFileSync(priorOwned, "utf8")).toBe(priorOwnedContent)
+      expect(fs.readFileSync(path.join(collidingDir, "keep.txt"), "utf8")).toBe(
+        "safe",
+      )
+    })
+  })
+
+  it("rolls back to the prior complete registry when publication fails mid-copy", () => {
+    withTempDir("systheme-rollback-", (tmpOut) => {
+      const priorA = path.join(tmpOut, "alpha.json")
+      const priorB = path.join(tmpOut, "beta.json")
+      const unowned = path.join(tmpOut, "notes.json")
+      const priorAContent =
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"alpha","title":"Old Alpha"}\n'
+      const priorBContent =
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"beta","title":"Old Beta"}\n'
+      const unownedContent = '{"owner":"external"}\n'
+      fs.writeFileSync(priorA, priorAContent, "utf8")
+      fs.writeFileSync(priorB, priorBContent, "utf8")
+      fs.writeFileSync(unowned, unownedContent, "utf8")
+
+      const realCopyFileSync = fs.copyFileSync
+      let publishCopies = 0
+      const copySpy = vi
+        .spyOn(fs, "copyFileSync")
+        .mockImplementation((src, dest, mode) => {
+          if (path.dirname(String(dest)) === path.resolve(tmpOut)) {
+            publishCopies += 1
+            if (publishCopies === 2) {
+              throw new Error("Simulated EIO during publish")
+            }
+          }
+          return realCopyFileSync(src, dest, mode)
+        })
+
+      try {
+        expect(() =>
+          runRegistryBuild({
+            serialized: '{"items":[]}\n',
+            outputDir: tmpOut,
+            noSync: true,
+            runCommand: (_command, args) => {
+              const stagingDir = String(args[5])
+              fs.writeFileSync(
+                path.join(stagingDir, "alpha.json"),
+                '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"alpha","title":"New Alpha"}\n',
+                "utf8",
+              )
+              fs.writeFileSync(
+                path.join(stagingDir, "gamma.json"),
+                '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"gamma","title":"New Gamma"}\n',
+                "utf8",
+              )
+              return { status: 0 }
+            },
+          }),
+        ).toThrow(/Simulated EIO/)
+      } finally {
+        copySpy.mockRestore()
+      }
+
+      expect(fs.readFileSync(priorA, "utf8")).toBe(priorAContent)
+      expect(fs.readFileSync(priorB, "utf8")).toBe(priorBContent)
+      expect(fs.readFileSync(unowned, "utf8")).toBe(unownedContent)
+      expect(fs.existsSync(path.join(tmpOut, "gamma.json"))).toBe(false)
+    })
+  })
+
+  it("classifies existing outputDir JSON files in a single scan/parse pass for collision preflight and priorOwnedNames", () => {
+    withTempDir("systheme-single-pass-", (tmpOut) => {
+      const priorA = path.join(tmpOut, "alpha.json")
+      const priorB = path.join(tmpOut, "beta.json")
+      const unowned = path.join(tmpOut, "notes.json")
+      fs.writeFileSync(
+        priorA,
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"alpha"}\n',
+        "utf8",
+      )
+      fs.writeFileSync(
+        priorB,
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"beta"}\n',
+        "utf8",
+      )
+      fs.writeFileSync(unowned, '{"owner":"external"}\n', "utf8")
+
+      const resolvedOut = path.resolve(tmpOut)
+      const readCounts = new Map<string, number>()
+      const realReadFileSync = fs.readFileSync
+      const readSpy = vi
+        .spyOn(fs, "readFileSync")
+        .mockImplementation((filePath, ...rest) => {
+          const normalized = path.resolve(String(filePath))
+          if (path.dirname(normalized) === resolvedOut) {
+            const base = path.basename(normalized)
+            readCounts.set(base, (readCounts.get(base) ?? 0) + 1)
+          }
+          return (
+            realReadFileSync as (
+              ...args: unknown[]
+            ) => ReturnType<typeof fs.readFileSync>
+          )(filePath, ...rest)
+        })
+
+      try {
+        const status = runRegistryBuild({
+          serialized: '{"items":[]}\n',
+          outputDir: tmpOut,
+          noSync: true,
+          runCommand: (_command, args) => {
+            const stagingDir = String(args[5])
+            fs.writeFileSync(
+              path.join(stagingDir, "alpha.json"),
+              '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"alpha","title":"Updated"}\n',
+              "utf8",
+            )
+            return { status: 0 }
+          },
+        })
+        expect(status).toBe(0)
+      } finally {
+        readSpy.mockRestore()
+      }
+
+      // Each existing JSON file in resolvedOut must be read/parsed exactly once (not twice).
+      expect(readCounts.get("alpha.json")).toBe(1)
+      expect(readCounts.get("beta.json")).toBe(1)
+      expect(readCounts.get("notes.json")).toBe(1)
+      expect(fs.existsSync(priorA)).toBe(true)
+      expect(fs.existsSync(priorB)).toBe(false)
+      expect(fs.existsSync(unowned)).toBe(true)
+    })
+  })
 })
 
 describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
@@ -321,6 +589,75 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
         "dialog",
         "https://docs.example.com/r/beta.json",
       ])
+    })
+  })
+
+  it("ignores unrelated malformed or registryDependencies-bearing JSON files in rewriteBuiltOutput and supports depPrefix staging rewrite", () => {
+    withTempDir("systheme-rewrite-unowned-", (tmpOut) => {
+      const ownedPath = path.join(tmpOut, "alpha.json")
+      const unownedDepsPath = path.join(tmpOut, "unrelated-deps.json")
+      const malformedPath = path.join(tmpOut, "broken.json")
+
+      const unownedDepsRaw = `${JSON.stringify({
+        name: "unrelated",
+        registryDependencies: ["Jbmanllr/systheme/beta"],
+      })}\n`
+      const malformedRaw = "{not valid json"
+
+      fs.writeFileSync(
+        ownedPath,
+        JSON.stringify({
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
+          name: "alpha",
+          type: "registry:ui",
+          registryDependencies: ["Jbmanllr/systheme/beta"],
+          files: [],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(unownedDepsPath, unownedDepsRaw, "utf8")
+      fs.writeFileSync(malformedPath, malformedRaw, "utf8")
+
+      const itemMap = rewriteBuiltOutput(tmpOut, "https://docs.example.com/r")
+      expect([...itemMap.keys()]).toEqual(["alpha"])
+      expect(itemMap.get("alpha")?.registryDependencies).toEqual([
+        "https://docs.example.com/r/beta.json",
+      ])
+      expect(fs.readFileSync(unownedDepsPath, "utf8")).toBe(unownedDepsRaw)
+      expect(fs.readFileSync(malformedPath, "utf8")).toBe(malformedRaw)
+    })
+
+    withTempDir("systheme-staged-dep-prefix-", (tmpOut) => {
+      const unownedPath = path.join(tmpOut, "custom.json")
+      const unownedRaw = '{"registryDependencies":["Jbmanllr/systheme/beta"]}\n'
+      fs.writeFileSync(unownedPath, unownedRaw, "utf8")
+
+      const status = runRegistryBuild({
+        serialized: '{"items":[]}\n',
+        outputDir: tmpOut,
+        noSync: true,
+        depPrefix: "https://cdn.example.com/r",
+        runCommand: (_command, args) => {
+          const stagingDir = String(args[5])
+          fs.writeFileSync(
+            path.join(stagingDir, "alpha.json"),
+            JSON.stringify({
+              $schema: "https://ui.shadcn.com/schema/registry-item.json",
+              name: "alpha",
+              type: "registry:ui",
+              registryDependencies: ["Jbmanllr/systheme/beta"],
+            }),
+            "utf8",
+          )
+          return { status: 0 }
+        },
+      })
+      expect(status).toBe(0)
+      expect(
+        JSON.parse(fs.readFileSync(path.join(tmpOut, "alpha.json"), "utf8"))
+          .registryDependencies,
+      ).toEqual(["https://cdn.example.com/r/beta.json"])
+      expect(fs.readFileSync(unownedPath, "utf8")).toBe(unownedRaw)
     })
   })
 

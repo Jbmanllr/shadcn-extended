@@ -1,5 +1,7 @@
+import { act, type ComponentProps } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
@@ -439,6 +441,273 @@ describe("SysthemeDropdownMenu SSR", () => {
         </ResponsiveOverlayProvider>,
       )
       expect(html).toBe('<span data-testid="portal-child">Child</span>')
+    }
+  })
+
+  it("tracks inline multi-trigger payload and restores opener trigger A across dropdown -> sheet Surface swap (#10)", async () => {
+    class FakeMenuElement {
+      readonly nodeType: number
+      readonly tagName: string
+      readonly ownerDocument: unknown
+      readonly childNodes: FakeMenuElement[] = []
+      readonly attributes = new Map<string, string>()
+      readonly style: Record<string, string> = {}
+      parentNode: FakeMenuElement | null = null
+      nodeValue: string | null = null
+      isConnected = true
+      constructor(tag: string, doc: unknown, nodeType = 1) {
+        this.tagName = tag.toUpperCase()
+        this.ownerDocument = doc
+        this.nodeType = nodeType
+      }
+      get firstChild() {
+        return this.childNodes[0] ?? null
+      }
+      appendChild(child: FakeMenuElement) {
+        child.parentNode = this
+        child.isConnected = this.isConnected
+        this.childNodes.push(child)
+        return child
+      }
+      insertBefore(child: FakeMenuElement, refNode: FakeMenuElement | null) {
+        child.parentNode = this
+        child.isConnected = this.isConnected
+        const idx = refNode ? this.childNodes.indexOf(refNode) : -1
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 0, child)
+        } else {
+          this.childNodes.push(child)
+        }
+        return child
+      }
+      removeChild(child: FakeMenuElement) {
+        const idx = this.childNodes.indexOf(child)
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 1)
+        }
+        child.parentNode = null
+        child.isConnected = false
+        return child
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes.set(name, String(value))
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name)
+      }
+      getAttribute(name: string) {
+        return this.attributes.get(name) ?? null
+      }
+      hasAttribute(name: string) {
+        return this.attributes.has(name)
+      }
+      contains(other: unknown): boolean {
+        return (
+          other === this ||
+          this.childNodes.some((child) => child.contains(other))
+        )
+      }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+
+    const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null as unknown,
+      defaultView: null as unknown,
+      createElement: (tag: string) => new FakeMenuElement(tag, fakeDoc, 1),
+      createElementNS: (_ns: string, tag: string) =>
+        new FakeMenuElement(tag, fakeDoc, 1),
+      createTextNode: (text: string) => {
+        const node = new FakeMenuElement("#text", fakeDoc, 3)
+        node.nodeValue = text
+        return node
+      },
+      createComment: (text: string) => {
+        const node = new FakeMenuElement("#comment", fakeDoc, 8)
+        node.nodeValue = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeMenuElement,
+      Element: FakeMenuElement,
+      HTMLElement: FakeMenuElement,
+      HTMLButtonElement: FakeMenuElement,
+      HTMLIFrameElement: class {},
+      matchMedia: () => ({
+        matches: false,
+        media: "",
+        addEventListener() {},
+        removeEventListener() {},
+        removeListener() {},
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    fakeDoc.defaultView = fakeWin
+
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("Node", FakeMenuElement)
+    vi.stubGlobal("Element", FakeMenuElement)
+    vi.stubGlobal("HTMLElement", FakeMenuElement)
+
+    let capturedDropdownOnOpenChange:
+      | ((
+          open: boolean,
+          details: {
+            readonly reason: string
+            readonly event: Event
+            readonly trigger?: Element
+            readonly isCanceled: boolean
+            cancel(): void
+            allowPropagation(): void
+            readonly isPropagationAllowed: boolean
+          },
+        ) => void)
+      | null = null
+
+    vi.resetModules()
+    vi.doMock("@/components/ui/dropdown-menu", async (importOriginal) => {
+      const actual =
+        await importOriginal<typeof import("@/components/ui/dropdown-menu")>()
+      return {
+        ...actual,
+        DropdownMenu(props: ComponentProps<typeof actual.DropdownMenu>) {
+          capturedDropdownOnOpenChange = (props.onOpenChange ??
+            null) as typeof capturedDropdownOnOpenChange
+          return actual.DropdownMenu(props)
+        },
+      }
+    })
+
+    const rootEl = new FakeMenuElement("div", fakeDoc, 1)
+    const root = createRoot(rootEl as unknown as HTMLElement)
+    try {
+      const [
+        { ResponsiveProvider: ScopedResponsiveProvider },
+        { useResponsiveOverlay: useScopedResponsiveOverlay },
+        {
+          SysthemeDropdownMenu: ScopedMenu,
+          SysthemeDropdownMenuTrigger: ScopedTrigger,
+        },
+      ] = await Promise.all([
+        import("@/components/ui/responsive-provider"),
+        import("@/components/ui/responsive-overlay"),
+        import("@/components/ui/systheme-dropdown-menu"),
+      ])
+
+      let triggerA: FakeMenuElement | null = null
+      let triggerB: FakeMenuElement | null = null
+      let observedPayload: { readonly row: string } | undefined
+      let getTriggerElement: (() => HTMLElement | null) | undefined
+
+      function OverlayProbe() {
+        const overlay = useScopedResponsiveOverlay()
+        getTriggerElement = overlay.meta.getTriggerElement
+        return null
+      }
+
+      function Harness({
+        surface,
+      }: {
+        readonly surface: "dropdown" | "sheet"
+      }) {
+        return (
+          <ScopedResponsiveProvider ssrBreakpoint="base">
+            <ScopedMenu<{ readonly row: string }>
+              responsive={{ base: surface }}
+            >
+              {({ payload }) => {
+                observedPayload = payload
+                return (
+                  <>
+                    <OverlayProbe />
+                    <ScopedTrigger
+                      id="menu-row-a"
+                      payload={{ row: "Alpha" }}
+                      ref={(node) => {
+                        triggerA = node as unknown as FakeMenuElement | null
+                      }}
+                    >
+                      Row A
+                    </ScopedTrigger>
+                    <ScopedTrigger
+                      id="menu-row-b"
+                      payload={{ row: "Beta" }}
+                      ref={(node) => {
+                        triggerB = node as unknown as FakeMenuElement | null
+                      }}
+                    >
+                      Row B
+                    </ScopedTrigger>
+                  </>
+                )
+              }}
+            </ScopedMenu>
+          </ScopedResponsiveProvider>
+        )
+      }
+
+      await act(async () => {
+        root.render(<Harness surface="dropdown" />)
+      })
+
+      expect(triggerA).not.toBeNull()
+      expect(triggerB).not.toBeNull()
+      expect(capturedDropdownOnOpenChange).toBeTypeOf("function")
+      const triggerAOnDropdown = triggerA!
+
+      await act(async () => {
+        let canceled = false
+        capturedDropdownOnOpenChange!(true, {
+          reason: "trigger-press",
+          event: new Event("click"),
+          trigger: triggerAOnDropdown as unknown as Element,
+          cancel() {
+            canceled = true
+          },
+          allowPropagation() {},
+          get isCanceled() {
+            return canceled
+          },
+          isPropagationAllowed: false,
+        })
+      })
+
+      expect(observedPayload).toEqual({ row: "Alpha" })
+      expect(getTriggerElement?.()).toBe(triggerAOnDropdown)
+
+      // Swap dropdown -> sheet while open: old triggers detach, new triggers mount (A then B)
+      await act(async () => {
+        root.render(<Harness surface="sheet" />)
+      })
+
+      expect(triggerA).not.toBeNull()
+      expect(triggerA).not.toBe(triggerAOnDropdown)
+      expect(observedPayload).toEqual({ row: "Alpha" })
+      expect(getTriggerElement?.()).toBe(triggerA)
+      expect(getTriggerElement?.()).not.toBe(triggerB)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.doUnmock("@/components/ui/dropdown-menu")
+      vi.resetModules()
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
     }
   })
 })

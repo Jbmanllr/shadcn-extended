@@ -1,24 +1,17 @@
 "use client"
 
 import {
-  createContext,
-  use,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type ComponentProps,
+  type ChangeEvent,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
-import {
-  Combobox,
-  type ComboboxItemCollection,
-  type ComboboxPrimitiveValue,
-  type CreateComboboxItemsOptions,
-} from "@base-ui/react/combobox"
+import { Combobox } from "@base-ui/react/combobox"
 import {
   PickerCommittedFormProxy,
   PickerFieldBoundary,
@@ -34,11 +27,9 @@ import {
   useIsomorphicLayoutEffect,
   useResponsiveOverlayController,
   useTitleRegistry,
-  type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayControllerResult,
   type ResponsiveOverlayPrimitiveActions,
-  type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
   useTouchSafeInitialFocus,
@@ -53,499 +44,75 @@ import {
   useSelectionCommit,
   useSelectionCommitOpenChangeBridge,
   type SelectionCommitInput,
-  type SelectionCommitMode,
   type SelectionCommitOpenChangeDetails,
   type StagedDismissPolicy,
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
+import {
+  DEFAULT_COMBOBOX_MODAL,
+  EMPTY_ACTIVE_INPUT_EDIT,
+  EMPTY_VALUES,
+  INACTIVE_INPUT_EDIT,
+  NOOP,
+  RETURN_FALSE,
+  SysthemeComboboxCommittedContext,
+  SysthemeComboboxContext,
+  SysthemeComboboxHasInputContext,
+  SysthemeComboboxStaticContext,
+  SysthemeComboboxTitleIdContext,
+  buildComboboxItemsIndex,
+  hasNullComboboxItemLabel,
+  isComboboxNodeContained,
+  isComboboxValueEmpty,
+  isImeComposingEvent,
+  matchComboboxAutofillValue,
+  normalizeComboboxValue,
+  resolveComboboxValueLabel,
+  warnedComboboxKeys,
+  type PolymorphicComboboxInputProps,
+  type SysthemeComboboxActions,
+  type SysthemeComboboxCommittedValue,
+  type SysthemeComboboxContextValue,
+  type SysthemeComboboxDrawerProps,
+  type SysthemeComboboxMeta,
+  type SysthemeComboboxSheetProps,
+  type SysthemeComboboxState,
+  type SysthemeComboboxStaticValue,
+  type SysthemeComboboxSurface,
+  type UncontrolledInputEditState,
+} from "@/components/ui/systheme-combobox-helpers"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
-  flattenLabeledItems,
-  hasLabelProp,
-  hasValueProp,
   isReadonlyArray,
   serializeCommittedPickerValues,
 } from "@/lib/picker-value-utils"
+import { scheduleDoubleAnimationFrame } from "@/lib/react-utils"
 import {
   normalizeSurfaceKind,
   warnDevOnce,
   type Breakpoint,
   type EdgeDirection,
-  type OverlayModalMode,
   type ResponsiveInput,
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
-export type SysthemeComboboxSurface = "combobox" | "drawer" | "sheet"
-
-export type SysthemeComboboxDrawerProps = ResponsiveDrawerOptions
-
-export type SysthemeComboboxSheetProps = ResponsiveSheetOptions
-
-export const useComboboxFilter = Combobox.useFilter
-
-export function useComboboxAnchor(): RefObject<HTMLDivElement | null> {
-  return useRef<HTMLDivElement | null>(null)
-}
-
-const IME_GUARDED_KEYS = new Set<string>([
-  "Enter",
-  "Escape",
-  "Backspace",
-  "ArrowDown",
-  "ArrowUp",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-])
-
-/**
- * Guards `<Combobox.Input>` against CJK IME composition interruptions
- * (`isComposing || keyCode === 229`) on navigation, deletion, submit, and
- * dismissal keys (preventing premature chip deletion on `Backspace` and overlay
- * dismissal on `Escape` while composing).
- */
-export function guardComboboxImeKeyDown(
-  userOnKeyDown?: Combobox.Input.Props["onKeyDown"],
-  onEscapeKeyDown?: Combobox.Input.Props["onKeyDown"],
-): Combobox.Input.Props["onKeyDown"] {
-  return (event) => {
-    if (
-      (event.nativeEvent.isComposing || event.keyCode === 229) &&
-      IME_GUARDED_KEYS.has(event.key)
-    ) {
-      event.preventBaseUIHandler()
-      if (event.key === "Escape") {
-        event.stopPropagation()
-      }
-      userOnKeyDown?.(event)
-      return
-    }
-    if (event.key === "Escape") {
-      onEscapeKeyDown?.(event)
-    }
-    userOnKeyDown?.(event)
-  }
-}
-
-function isImeComposingEvent(event: unknown): boolean {
-  if (typeof event !== "object" || event === null) {
-    return false
-  }
-  const candidate = event as {
-    readonly isComposing?: unknown
-    readonly keyCode?: unknown
-  }
-  return candidate.isComposing === true || candidate.keyCode === 229
-}
-
-const NOOP = () => {}
-
-interface UncontrolledInputEditState {
-  readonly active: boolean
-  readonly value: string
-}
-
-const INACTIVE_INPUT_EDIT: UncontrolledInputEditState = Object.freeze({
-  active: false,
-  value: "",
-})
-
-const EMPTY_ACTIVE_INPUT_EDIT: UncontrolledInputEditState = Object.freeze({
-  active: true,
-  value: "",
-})
-
-interface ComboboxCollectionMeta {
-  readonly resolveLabel: (
-    value: unknown,
-    isEqual?: (a: unknown, b: unknown) => boolean,
-  ) => string | undefined
-  readonly hasNullLabel: () => boolean
-}
-
-const COLLECTION_META = new WeakMap<object, ComboboxCollectionMeta>()
-
-type CreateComboboxItemsData<Item> = Parameters<
-  typeof Combobox.createItems<Item, ComboboxPrimitiveValue>
->[0]
-
-export type SysthemeComboboxItemCollection<
-  Item,
-  Value extends ComboboxPrimitiveValue,
-> = ComboboxItemCollection<Item, Value> & {
-  /** O(1) label lookup by derived value, falling back to `String(value)`. */
-  readonly getLabel: (value: Value) => string
-}
-
-/**
- * Creates a `@base-ui/react/combobox` item collection while preserving O(1)
- * committed-value label resolution for closed adapted Drawer/Sheet triggers,
- * staged-mode `SysthemeComboboxValue` readouts, and consumer `.getLabel(value)`
- * lookups (matching `createFacetItems`).
- */
-export function createComboboxItems<Item, Value extends ComboboxPrimitiveValue>(
-  data: CreateComboboxItemsData<Item>,
-  options: CreateComboboxItemsOptions<Item, Value>,
-): SysthemeComboboxItemCollection<Item, Value> {
-  const collection = Combobox.createItems(data, options)
-
-  let labelMap: Map<unknown, string> | null = null
-  const ensureLabelMap = () => {
-    if (labelMap === null) {
-      const map = new Map<unknown, string>()
-      if (isReadonlyArray(data)) {
-        for (const item of flattenLabeledItems(data)) {
-          if (item == null) {
-            continue
-          }
-          const derivedValue = options.getValue(item)
-          if (!map.has(derivedValue)) {
-            map.set(derivedValue, options.getLabel(item))
-          }
-        }
-      }
-      labelMap = map
-    }
-    return labelMap
-  }
-
-  COLLECTION_META.set(collection, {
-    resolveLabel(value, isEqual) {
-      const map = ensureLabelMap()
-      const direct = map.get(value)
-      if (direct !== undefined) {
-        return direct
-      }
-      if (isEqual !== undefined) {
-        for (const [derivedValue, label] of map) {
-          if (isEqual(derivedValue, value)) {
-            return label
-          }
-        }
-      }
-      return undefined
-    },
-    hasNullLabel() {
-      const map = ensureLabelMap()
-      return map.has(null) || map.has(undefined)
-    },
-  })
-
-  Object.defineProperty(collection, "getLabel", {
-    value(value: Value): string {
-      const resolved = ensureLabelMap().get(value)
-      if (resolved !== undefined) {
-        return resolved
-      }
-      return value == null ? "" : String(value)
-    },
-    enumerable: false,
-    configurable: true,
-  })
-
-  return collection as SysthemeComboboxItemCollection<Item, Value>
-}
-
-function buildComboboxItemsIndex(
-  items: unknown,
-): ReadonlyMap<unknown, string> | undefined {
-  if (!isReadonlyArray(items)) {
-    return undefined
-  }
-  const map = new Map<unknown, string>()
-  for (const entry of flattenLabeledItems(items)) {
-    if (entry == null) {
-      continue
-    }
-    if (hasValueProp(entry) && hasLabelProp(entry) && !map.has(entry.value)) {
-      map.set(entry.value, String(entry.label))
-    }
-  }
-  return map
-}
-
-function resolveSingleComboboxLabel(
-  value: unknown,
-  items: unknown,
-  itemsIndex: ReadonlyMap<unknown, string> | undefined,
-  itemToStringLabel?: ((value: unknown) => string) | undefined,
-  isItemEqualToValue?:
-    ((itemValue: unknown, value: unknown) => boolean) | undefined,
-): string {
-  if (value == null) {
-    return ""
-  }
-
-  if (typeof items === "object" && items !== null) {
-    const meta = COLLECTION_META.get(items)
-    if (meta !== undefined) {
-      const resolved = meta.resolveLabel(value, isItemEqualToValue)
-      if (resolved !== undefined) {
-        return resolved
-      }
-    }
-  }
-
-  if (itemToStringLabel !== undefined) {
-    return itemToStringLabel(value) ?? ""
-  }
-
-  if (hasLabelProp(value)) {
-    return String(value.label)
-  }
-
-  const targetValue = hasValueProp(value) ? value.value : value
-
-  if (itemsIndex !== undefined) {
-    const direct = itemsIndex.get(targetValue)
-    if (direct !== undefined) {
-      return direct
-    }
-    if (isItemEqualToValue !== undefined) {
-      for (const [entryValue, label] of itemsIndex) {
-        if (isItemEqualToValue(entryValue, targetValue)) {
-          return label
-        }
-      }
-    }
-  }
-
-  if (hasValueProp(value)) {
-    return String(value.value)
-  }
-
-  return String(value)
-}
-
-function resolveComboboxValueLabel(
-  value: unknown,
-  items: unknown,
-  itemsIndex: ReadonlyMap<unknown, string> | undefined,
-  itemToStringLabel?: ((value: unknown) => string) | undefined,
-  isItemEqualToValue?:
-    ((itemValue: unknown, value: unknown) => boolean) | undefined,
-  multiple = false,
-): string {
-  if (multiple) {
-    if (!isReadonlyArray(value) || value.length === 0) {
-      return ""
-    }
-    return value
-      .map((entry) =>
-        resolveSingleComboboxLabel(
-          entry,
-          items,
-          itemsIndex,
-          itemToStringLabel,
-          isItemEqualToValue,
-        ),
-      )
-      .join(", ")
-  }
-
-  return resolveSingleComboboxLabel(
-    value,
-    items,
-    itemsIndex,
-    itemToStringLabel,
-    isItemEqualToValue,
-  )
-}
-
-function hasNullComboboxItemLabel(
-  items: unknown,
-  itemsIndex?: ReadonlyMap<unknown, string> | undefined,
-): boolean {
-  if (itemsIndex !== undefined) {
-    return itemsIndex.has(null) || itemsIndex.has(undefined)
-  }
-  if (typeof items === "object" && items !== null) {
-    const meta = COLLECTION_META.get(items)
-    if (meta !== undefined) {
-      return meta.hasNullLabel()
-    }
-  }
-  if (!isReadonlyArray(items)) {
-    return false
-  }
-  for (const entry of flattenLabeledItems(items)) {
-    if (hasValueProp(entry) && entry.value == null && hasLabelProp(entry)) {
-      return true
-    }
-  }
-  return false
-}
-
-const EMPTY_VALUES: readonly never[] = Object.freeze([])
-const warnedComboboxKeys = new Set<string>()
-
-const DEFAULT_COMBOBOX_MODAL: Readonly<
-  Record<SysthemeComboboxSurface, OverlayModalMode>
-> = Object.freeze({
-  combobox: false,
-  drawer: true,
-  sheet: true,
-})
-
-function normalizeComboboxValue(raw: unknown, multiple: boolean): unknown {
-  if (multiple) {
-    return isReadonlyArray(raw) ? raw : EMPTY_VALUES
-  }
-  return raw === undefined ? null : raw
-}
-
-function isComboboxValueEmpty(value: unknown, multiple: boolean): boolean {
-  if (multiple) {
-    return !isReadonlyArray(value) || value.length === 0
-  }
-  return value === null || value === undefined
-}
-
-/**
- * Lightweight scope context distinguishing page placement (`false`) from
- * inside `SysthemeComboboxContent` (`true`) with zero `useEffect` and zero
- * `Children` introspection.
- */
-export const ComboboxContentScopeContext = createContext<boolean>(false)
-
-export function useIsInsideComboboxContent(): boolean {
-  return use(ComboboxContentScopeContext)
-}
-
-interface SysthemeComboboxState {
-  readonly surface: SysthemeComboboxSurface
-  readonly pickerSurface: PickerSurfaceKind
-  readonly edge: EdgeDirection | undefined
-  readonly multiple: boolean
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly virtualized: boolean
-}
-
-interface SysthemeComboboxCommittedValue {
-  readonly committedValue: unknown
-  readonly committedLabel: string
-  readonly isCommittedEmpty: boolean
-}
-
-interface SysthemeComboboxActions {
-  readonly clearCommitted: () => void
-  readonly clearSearchQuery: () => void
-  readonly handleClosedMultiEscape: NonNullable<
-    Combobox.Input.Props["onKeyDown"]
-  >
-  readonly registerTitle: (id?: string) => () => void
-  readonly registerInputElement: (
-    node: HTMLInputElement | null,
-    isInsideContent?: boolean,
-  ) => (() => void) | undefined
-  readonly registerTriggerElement: (
-    node: HTMLElement | null,
-    isPageTrigger?: boolean,
-  ) => (() => void) | undefined
-  readonly registerPopupElement: (node: HTMLDivElement | null) => void
-}
-
-interface SysthemeComboboxMeta {
-  readonly rootId: string | undefined
-  readonly fieldAriaInvalid: ComponentProps<"input">["aria-invalid"]
-  readonly fieldAriaLabelledBy: string | undefined
-  readonly fieldAriaDescribedBy: string | undefined
-  readonly form: string | undefined
-  readonly ownsCommittedFormProxy: boolean
-  readonly items: unknown
-  readonly hasNullItemLabel: boolean
-  readonly itemToStringLabel: ((value: unknown) => string) | undefined
-  readonly isItemEqualToValue:
-    ((itemValue: unknown, value: unknown) => boolean) | undefined
-  readonly initialFocus: PickerInitialFocusFn
-  readonly hasInitialFocusTarget: () => boolean
-}
-
-interface SysthemeComboboxContextValue {
-  readonly state: SysthemeComboboxState
-  readonly actions: SysthemeComboboxActions
-  readonly meta: SysthemeComboboxMeta
-}
-
-interface SysthemeComboboxStaticValue {
-  readonly surface: SysthemeComboboxSurface
-  readonly pickerSurface: PickerSurfaceKind
-  readonly edge: EdgeDirection | undefined
-  readonly multiple: boolean
-  readonly commitMode: SelectionCommitMode
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly virtualized: boolean
-  readonly rootId: string | undefined
-  readonly fieldAriaInvalid: ComponentProps<"button">["aria-invalid"]
-  readonly fieldAriaLabelledBy: string | undefined
-  readonly fieldAriaDescribedBy: string | undefined
-  readonly registerTitle: (id?: string) => () => void
-  readonly registerInputElement: (
-    node: HTMLInputElement | null,
-    isInsideContent?: boolean,
-  ) => (() => void) | undefined
-  readonly registerTriggerElement: (
-    node: HTMLElement | null,
-    isPageTrigger?: boolean,
-  ) => (() => void) | undefined
-}
-
-const SysthemeComboboxTitleIdContext = createContext<string | null>(null)
-
-export function useSysthemeComboboxTitleId(): string | null {
-  return use(SysthemeComboboxTitleIdContext)
-}
-
-const SysthemeComboboxHasInputContext = createContext<boolean>(false)
-
-export function useSysthemeComboboxHasInput(): boolean {
-  return use(SysthemeComboboxHasInputContext)
-}
-
-const SysthemeComboboxCommittedContext =
-  createContext<SysthemeComboboxCommittedValue | null>(null)
-
-export function useSysthemeComboboxCommitted(): SysthemeComboboxCommittedValue {
-  const context = use(SysthemeComboboxCommittedContext)
-  if (context === null) {
-    throw new Error(
-      "SysthemeCombobox sub-components must be used within <SysthemeCombobox>.",
-    )
-  }
-  return context
-}
-
-const SysthemeComboboxStaticContext =
-  createContext<SysthemeComboboxStaticValue | null>(null)
-
-export function useSysthemeComboboxStatic(): SysthemeComboboxStaticValue {
-  const context = use(SysthemeComboboxStaticContext)
-  if (context === null) {
-    throw new Error(
-      "SysthemeCombobox sub-components must be used within <SysthemeCombobox>.",
-    )
-  }
-  return context
-}
-
-const SysthemeComboboxContext =
-  createContext<SysthemeComboboxContextValue | null>(null)
-
-export function useSysthemeComboboxContext(): SysthemeComboboxContextValue {
-  const context = use(SysthemeComboboxContext)
-  if (context === null) {
-    throw new Error(
-      "SysthemeCombobox sub-components must be used within <SysthemeCombobox>.",
-    )
-  }
-  return context
-}
+export {
+  ComboboxContentScopeContext,
+  createComboboxItems,
+  guardComboboxImeKeyDown,
+  useComboboxAnchor,
+  useComboboxFilter,
+  useIsInsideComboboxContent,
+  useSysthemeComboboxCommitted,
+  useSysthemeComboboxContext,
+  useSysthemeComboboxHasInput,
+  useSysthemeComboboxStatic,
+  useSysthemeComboboxTitleId,
+  type SysthemeComboboxDrawerProps,
+  type SysthemeComboboxItemCollection,
+  type SysthemeComboboxSheetProps,
+  type SysthemeComboboxSurface,
+} from "@/components/ui/systheme-combobox-helpers"
 
 type ComboboxOutputValue<
   Value,
@@ -664,6 +231,7 @@ export function SysthemeCombobox<
   defaultInputValue,
   onInputValueChange: onInputValueChangeProp,
   items,
+  filteredItems,
   itemToStringLabel,
   itemToStringValue,
   isItemEqualToValue,
@@ -703,7 +271,16 @@ export function SysthemeCombobox<
   const defaultInputValueRef = useRef(defaultInputValue)
 
   const itemsIndex = useMemo(() => buildComboboxItemsIndex(items), [items])
-  const hasNullItemLabel = hasNullComboboxItemLabel(items, itemsIndex)
+  const filteredItemsIndex = useMemo(
+    () => buildComboboxItemsIndex(filteredItems),
+    [filteredItems],
+  )
+  const hasNullItemLabel = hasNullComboboxItemLabel(
+    items,
+    itemsIndex,
+    filteredItems,
+    filteredItemsIndex,
+  )
 
   const inputRef = useRef<HTMLInputElement | null>(null)
   const pageInputRef = useRef<HTMLInputElement | null>(null)
@@ -727,6 +304,20 @@ export function SysthemeCombobox<
         : INACTIVE_INPUT_EDIT,
     )
 
+  const hasPageInputRef = useRef(false)
+  const hasPageInputListenersRef = useRef<Set<() => void> | null>(null)
+  const subscribeHasPageInput = useCallback((listener: () => void) => {
+    let listeners = hasPageInputListenersRef.current
+    if (listeners === null) {
+      listeners = new Set()
+      hasPageInputListenersRef.current = listeners
+    }
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
+  const getHasPageInput = useCallback(() => hasPageInputRef.current, [])
   const currentInputValueRef = useRef("")
   const surfaceRef = useRef<SysthemeComboboxSurface>("combobox")
   const isInputInsideContentRef = useRef(false)
@@ -734,6 +325,8 @@ export function SysthemeCombobox<
   const isOpenControlledRef = useRef(openProp !== undefined)
   const isInputControlledRef = useRef(isInputControlled)
   const uncontrolledEditActiveRef = useRef(uncontrolledEdit.active)
+  const pendingControlledCloseInputClearRef = useRef(false)
+  const cancelPendingCloseClearRef = useRef<(() => void) | null>(null)
 
   const { onOverlayOpenChange, bindCommitOpenChange } =
     useSelectionCommitOpenChangeBridge<ResponsiveOverlayChangeEventDetails>({
@@ -814,7 +407,8 @@ export function SysthemeCombobox<
   const notifyCommittedValueChange = useCallback(
     (next: unknown): boolean => {
       const normalized = normalizeComboboxValue(next, isMultiple)
-      const cloned = isReadonlyArray(normalized) ? [...normalized] : normalized
+      const cloned =
+        isMultiple && isReadonlyArray(normalized) ? [...normalized] : normalized
       const details = latestChangeDetailsRef.current
       latestChangeDetailsRef.current = undefined
       onValueChangeProp?.(
@@ -841,10 +435,10 @@ export function SysthemeCombobox<
   const handleSelectionCancel = useCallback(
     (draft: unknown, details?: SelectionCommitOpenChangeDetails) => {
       latestChangeDetailsRef.current = undefined
-      const cloned = isReadonlyArray(draft) ? [...draft] : draft
+      const cloned = isMultiple && isReadonlyArray(draft) ? [...draft] : draft
       onCancel?.(cloned as ComboboxOutputValue<Value, Multiple>, details)
     },
-    [onCancel],
+    [isMultiple, onCancel],
   )
 
   const selectionCommit = useSelectionCommit<unknown>({
@@ -873,6 +467,8 @@ export function SysthemeCombobox<
   })
 
   const committedValue = selectionCommit.state.committedValue
+  const committedValueRef = useRef(committedValue)
+  const selectionCommitModeRef = useRef(selectionCommit.state.mode)
   const committedLabel = useMemo(
     () =>
       resolveComboboxValueLabel(
@@ -882,11 +478,15 @@ export function SysthemeCombobox<
         erasedItemToStringLabel,
         erasedIsItemEqualToValue,
         isMultiple,
+        filteredItems,
+        filteredItemsIndex,
       ),
     [
       committedValue,
       erasedIsItemEqualToValue,
       erasedItemToStringLabel,
+      filteredItems,
+      filteredItemsIndex,
       isMultiple,
       items,
       itemsIndex,
@@ -945,21 +545,59 @@ export function SysthemeCombobox<
   )
   const { actions: selectionCommitActions, setCommittedValue } = selectionCommit
 
+  const prevControllerOpenRef = useRef(controller.open)
+  const onInputValueChangePropRef = useRef(onInputValueChangeProp)
+
+  useEffect(() => {
+    return () => {
+      cancelPendingCloseClearRef.current?.()
+      cancelPendingCloseClearRef.current = null
+    }
+  }, [])
+
   useIsomorphicLayoutEffect(() => {
     bindCommitOpenChange(selectionCommit.handleOpenChange)
     currentInputValueRef.current = effectiveInputValue
     surfaceRef.current = surface
+    const wasOpen = prevControllerOpenRef.current
+    prevControllerOpenRef.current = controller.open
     controllerOpenRef.current = controller.open
     isOpenControlledRef.current = openProp !== undefined
     isInputControlledRef.current = isInputControlled
     uncontrolledEditActiveRef.current = uncontrolledEdit.active
+    selectionCommitModeRef.current = selectionCommit.state.mode
+    onInputValueChangePropRef.current = onInputValueChangeProp
+
+    if (
+      wasOpen &&
+      !controller.open &&
+      pendingControlledCloseInputClearRef.current
+    ) {
+      pendingControlledCloseInputClearRef.current = false
+      cancelPendingCloseClearRef.current?.()
+      cancelPendingCloseClearRef.current = null
+      if (currentInputValueRef.current.length > 0) {
+        const details = createOverlayChangeEventDetails({
+          reason: "input-clear",
+        })
+        onInputValueChangePropRef.current?.("", details)
+        if (!details.isCanceled && !isInputControlled) {
+          currentInputValueRef.current = ""
+          setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+        }
+      } else if (!isInputControlled) {
+        setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+      }
+    }
   }, [
     bindCommitOpenChange,
     controller.open,
     effectiveInputValue,
     isInputControlled,
+    onInputValueChangeProp,
     openProp,
     selectionCommit.handleOpenChange,
+    selectionCommit.state.mode,
     surface,
     uncontrolledEdit.active,
   ])
@@ -988,7 +626,8 @@ export function SysthemeCombobox<
           : INACTIVE_INPUT_EDIT
       const nextInput = useDefaultInput
         ? String(defaultInputValueRef.current)
-        : isPatternAPageSingle && resetTargetValue !== null
+        : isPatternAPageSingle &&
+            (resetTargetValue !== null || hasNullItemLabel)
           ? resolveComboboxValueLabel(
               resetTargetValue,
               items,
@@ -996,6 +635,8 @@ export function SysthemeCombobox<
               erasedItemToStringLabel,
               erasedIsItemEqualToValue,
               false,
+              filteredItems,
+              filteredItemsIndex,
             )
           : ""
       currentInputValueRef.current = nextInput
@@ -1044,6 +685,15 @@ export function SysthemeCombobox<
     pageInputRef.current = lastPageInput
     isInputInsideContentRef.current =
       !hasPage && (hasContent || mountedPageTriggersRef.current.size > 0)
+    if (hasPageInputRef.current !== hasPage) {
+      hasPageInputRef.current = hasPage
+      const listeners = hasPageInputListenersRef.current
+      if (listeners !== null) {
+        for (const listener of listeners) {
+          listener()
+        }
+      }
+    }
     refreshFormTargetRef.current()
   }, [])
 
@@ -1167,7 +817,7 @@ export function SysthemeCombobox<
   ])
 
   const clearSearchQuery = useCallback(() => {
-    if (disabled || fieldDisabledRef.current) {
+    if (disabled || fieldDisabledRef.current || readOnly) {
       return
     }
     const details = createOverlayChangeEventDetails({ reason: "input-clear" })
@@ -1177,7 +827,7 @@ export function SysthemeCombobox<
       setUncontrolledEdit(EMPTY_ACTIVE_INPUT_EDIT)
     }
     inputRef.current?.focus()
-  }, [disabled, isInputControlled, onInputValueChangeProp])
+  }, [disabled, isInputControlled, onInputValueChangeProp, readOnly])
 
   const handleClosedMultiEscape = useCallback<
     NonNullable<Combobox.Input.Props["onKeyDown"]>
@@ -1190,10 +840,17 @@ export function SysthemeCombobox<
       ) {
         return
       }
-      // Owner Decision A3: prevent Base UI's closed-input Escape handler from
-      // calling setSelectedValue([]) and wiping committed chips.
+      // Owner Decision A3: always prevent Base UI's closed-input Escape handler
+      // from calling setSelectedValue([]) and wiping committed chips.
+      const consumerPreventedBaseUi = event.baseUIHandlerPrevented === true
       event.preventBaseUIHandler()
-      if (disabled || fieldDisabledRef.current || readOnly) {
+      if (
+        event.defaultPrevented ||
+        consumerPreventedBaseUi ||
+        disabled ||
+        fieldDisabledRef.current ||
+        readOnly
+      ) {
         return
       }
       const hasTypedText =
@@ -1227,24 +884,42 @@ export function SysthemeCombobox<
     }
     latestChangeDetailsRef.current = eventDetails
     try {
-      // Closed page interactions (e.g. closed ChipRemove or page showClear on
-      // Drawer/Sheet) update the committed value immediately without opening
-      // the overlay or stranding an invisible Staged Draft, honoring cancel().
-      if (
-        !controllerOpenRef.current &&
-        (eventDetails.reason === "chip-remove-press" ||
-          eventDetails.reason === "clear-press")
-      ) {
-        const normalized = normalizeComboboxValue(next, isMultiple)
-        const allowed = notifyCommittedValueChange(normalized)
-        if (!allowed) {
+      if (!controllerOpenRef.current) {
+        // Guard closed single-trigger typeahead in staged mode (matching
+        // SysthemeSelect) so typing on a closed trigger never strands an
+        // invisible dirty Staged Draft.
+        if (
+          !isMultiple &&
+          selectionCommitModeRef.current === "staged" &&
+          eventDetails.reason === "none"
+        ) {
+          eventDetails.cancel()
           return
         }
-        setCommittedValue(normalized)
-        if (!isInputControlled) {
-          setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+        // Closed page interactions (ChipRemove, page Clear, closed multiple
+        // chip keyboard Delete/Backspace, closed Pattern A single input clear)
+        // commit immediately without opening or stranding a hidden Staged Draft.
+        const isClosedImmediateMutation =
+          eventDetails.reason === "chip-remove-press" ||
+          eventDetails.reason === "clear-press" ||
+          (isMultiple && eventDetails.reason === "none") ||
+          (!isMultiple &&
+            (eventDetails.reason === "input-clear" ||
+              (eventDetails.reason === "escape-key" &&
+                !isInputInsideContentRef.current)))
+        if (isClosedImmediateMutation) {
+          const normalized = normalizeComboboxValue(next, isMultiple)
+          const allowed = notifyCommittedValueChange(normalized)
+          if (!allowed) {
+            return
+          }
+          selectionCommitActions.discard()
+          setCommittedValue(normalized)
+          if (!isInputControlled) {
+            setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+          }
+          return
         }
-        return
       }
       selectionCommitActions.select(next)
     } finally {
@@ -1256,16 +931,36 @@ export function SysthemeCombobox<
     nextQuery: string,
     eventDetails: Combobox.Root.ChangeEventDetails,
   ) => {
-    // On adapted Drawer/Sheet, defer automatic close-time input clears until
-    // after exit completes (`handleOpenChangeComplete(false)`) so exit
-    // animations don't flash unfiltered lists and ignored controlled closes
-    // never wipe the active query.
-    if (
-      surfaceRef.current !== "combobox" &&
-      eventDetails.reason === "input-clear" &&
-      !eventDetails.isItemPress
-    ) {
-      return
+    // Defer automatic close-time input clears on adapted Drawer/Sheet and on
+    // controlled open native multiple Combobox until an actual close transition
+    // completes, so exit animations never flash unfiltered lists and declined
+    // controlled dismissals never wipe the active search query (CODING_STANDARDS §8).
+    if (eventDetails.reason === "input-clear" && !eventDetails.isItemPress) {
+      if (surfaceRef.current !== "combobox") {
+        return
+      }
+      if (
+        isOpenControlledRef.current &&
+        isMultiple &&
+        controllerOpenRef.current
+      ) {
+        pendingControlledCloseInputClearRef.current = true
+        cancelPendingCloseClearRef.current?.()
+        cancelPendingCloseClearRef.current = scheduleDoubleAnimationFrame(
+          () => {
+            if (controllerOpenRef.current) {
+              pendingControlledCloseInputClearRef.current = false
+            }
+            cancelPendingCloseClearRef.current = null
+          },
+        )
+        return
+      }
+    }
+    if (eventDetails.reason === "input-change") {
+      pendingControlledCloseInputClearRef.current = false
+      cancelPendingCloseClearRef.current?.()
+      cancelPendingCloseClearRef.current = null
     }
     onInputValueChangeProp?.(nextQuery, eventDetails)
     if (!eventDetails.isCanceled && !isInputControlled) {
@@ -1342,6 +1037,73 @@ export function SysthemeCombobox<
     }
   }
 
+  useIsomorphicLayoutEffect(() => {
+    committedValueRef.current = committedValue
+  }, [committedValue])
+
+  const handleProxyAutofill = useCallback(
+    (nextText: string, event: ChangeEvent<HTMLInputElement>) => {
+      if (disabled || fieldDisabledRef.current || readOnly || isMultiple) {
+        return
+      }
+      const match = matchComboboxAutofillValue(
+        nextText,
+        items,
+        filteredItems,
+        itemsIndex,
+        filteredItemsIndex,
+        committedValueRef.current,
+        erasedItemToStringValue,
+        erasedItemToStringLabel,
+      )
+      if (!match.matched) {
+        return
+      }
+      if (isEqual(match.value, committedValueRef.current)) {
+        return
+      }
+      const details = createOverlayChangeEventDetails({
+        reason: "none",
+        event: event.nativeEvent,
+      }) as unknown as Combobox.Root.ChangeEventDetails
+      latestChangeDetailsRef.current = details
+      let allowed: boolean
+      try {
+        allowed = notifyCommittedValueChange(match.value)
+      } finally {
+        latestChangeDetailsRef.current = undefined
+      }
+      if (!allowed) {
+        return
+      }
+      selectionCommitActions.discard()
+      if (!isValueControlled) {
+        committedValueRef.current = match.value
+      }
+      setCommittedValue(match.value)
+      if (!isInputControlled) {
+        setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+      }
+    },
+    [
+      disabled,
+      erasedItemToStringLabel,
+      erasedItemToStringValue,
+      filteredItems,
+      filteredItemsIndex,
+      isEqual,
+      isInputControlled,
+      isMultiple,
+      isValueControlled,
+      items,
+      itemsIndex,
+      notifyCommittedValueChange,
+      readOnly,
+      selectionCommitActions,
+      setCommittedValue,
+    ],
+  )
+
   const comboboxModal = toBooleanModal(controller.modal)
   const resolvedHighlightItemOnHover = highlightItemOnHoverProp ?? !isCoarse
 
@@ -1372,6 +1134,8 @@ export function SysthemeCombobox<
           required={required}
           virtualized={virtualized}
           hasInputValue={hasInputValue}
+          subscribeHasPageInput={subscribeHasPageInput}
+          getHasPageInput={getHasPageInput}
           committedValue={committedValue}
           committedLabel={committedLabel}
           isCommittedEmpty={isCommittedEmpty}
@@ -1384,6 +1148,7 @@ export function SysthemeCombobox<
           autoComplete={autoComplete}
           inputRefProp={inputRefProp}
           items={items}
+          filteredItems={filteredItems}
           hasNullItemLabel={hasNullItemLabel}
           itemToStringLabel={itemToStringLabel}
           itemToStringValue={itemToStringValue}
@@ -1408,6 +1173,8 @@ export function SysthemeCombobox<
           registerTriggerElement={registerTriggerElement}
           registerPopupElement={registerPopupElement}
           handleComboboxValueChange={handleComboboxValueChange}
+          handleProxyAutofill={handleProxyAutofill}
+          popupRef={popupRef}
           handleInputValueChange={handleInputValueChange}
           handleOpenChangeComplete={handleOpenChangeComplete}
           handleNativeFormReset={handleNativeFormReset}
@@ -1448,6 +1215,8 @@ interface SysthemeComboboxSurfaceTreeProps<
   readonly required: boolean
   readonly virtualized: boolean
   readonly hasInputValue: boolean
+  readonly subscribeHasPageInput: (listener: () => void) => () => void
+  readonly getHasPageInput: () => boolean
   readonly committedValue: unknown
   readonly committedLabel: string
   readonly isCommittedEmpty: boolean
@@ -1460,6 +1229,11 @@ interface SysthemeComboboxSurfaceTreeProps<
   readonly autoComplete: string | undefined
   readonly inputRefProp: Ref<HTMLInputElement> | undefined
   readonly items: Combobox.Root.Props<Value, Multiple, Item>["items"]
+  readonly filteredItems: Combobox.Root.Props<
+    Value,
+    Multiple,
+    Item
+  >["filteredItems"]
   readonly hasNullItemLabel: boolean
   readonly itemToStringLabel: Combobox.Root.Props<
     Value,
@@ -1514,6 +1288,7 @@ interface SysthemeComboboxSurfaceTreeProps<
     | "defaultInputValue"
     | "onInputValueChange"
     | "items"
+    | "filteredItems"
     | "itemToStringLabel"
     | "itemToStringValue"
     | "isItemEqualToValue"
@@ -1546,6 +1321,11 @@ interface SysthemeComboboxSurfaceTreeProps<
     next: unknown,
     eventDetails: Combobox.Root.ChangeEventDetails,
   ) => void
+  readonly handleProxyAutofill: (
+    nextText: string,
+    event: ChangeEvent<HTMLInputElement>,
+  ) => void
+  readonly popupRef: RefObject<HTMLDivElement | null>
   readonly handleInputValueChange: (
     nextQuery: string,
     eventDetails: Combobox.Root.ChangeEventDetails,
@@ -1580,6 +1360,8 @@ function SysthemeComboboxSurfaceTree<
   required,
   virtualized,
   hasInputValue,
+  subscribeHasPageInput,
+  getHasPageInput,
   committedValue,
   committedLabel,
   isCommittedEmpty,
@@ -1592,6 +1374,7 @@ function SysthemeComboboxSurfaceTree<
   autoComplete,
   inputRefProp,
   items,
+  filteredItems,
   hasNullItemLabel,
   itemToStringLabel,
   itemToStringValue,
@@ -1616,6 +1399,8 @@ function SysthemeComboboxSurfaceTree<
   registerTriggerElement,
   registerPopupElement,
   handleComboboxValueChange,
+  handleProxyAutofill,
+  popupRef,
   handleInputValueChange,
   handleOpenChangeComplete,
   handleNativeFormReset,
@@ -1625,7 +1410,72 @@ function SysthemeComboboxSurfaceTree<
   children,
 }: SysthemeComboboxSurfaceTreeProps<Value, Multiple, Item>) {
   const effectiveDisabled = disabled || fieldContext.disabled
+  const isSelectionLocked = effectiveDisabled || readOnly
   const effectiveId = rootId ?? fieldContext.controlId
+  const fieldBridgeOnFocus = fieldContext.onFocus
+  const fieldBridgeOnBlur = fieldContext.onBlur
+
+  const onFieldBlur = useMemo(
+    () =>
+      fieldBridgeOnBlur !== undefined
+        ? (relatedTarget: EventTarget | null) => {
+            if (isComboboxNodeContained(popupRef.current, relatedTarget)) {
+              return
+            }
+            fieldBridgeOnBlur()
+          }
+        : undefined,
+    [fieldBridgeOnBlur, popupRef],
+  )
+
+  const onPopupFieldBlur = useMemo(
+    () =>
+      fieldBridgeOnBlur !== undefined
+        ? (relatedTarget: EventTarget | null) => {
+            if (
+              isComboboxNodeContained(popupRef.current, relatedTarget) ||
+              isComboboxNodeContained(pageInputRef.current, relatedTarget) ||
+              isComboboxNodeContained(triggerNodeRef.current, relatedTarget)
+            ) {
+              return
+            }
+            fieldBridgeOnBlur()
+          }
+        : undefined,
+    [fieldBridgeOnBlur, pageInputRef, popupRef, triggerNodeRef],
+  )
+
+  const guardedProxyAutofill = useCallback(
+    (nextText: string, event: ChangeEvent<HTMLInputElement>) => {
+      if (isSelectionLocked || isMultiple) {
+        return
+      }
+      handleProxyAutofill(nextText, event)
+    },
+    [handleProxyAutofill, isMultiple, isSelectionLocked],
+  )
+
+  const guardedCommitContextValue = useMemo(() => {
+    if (!isSelectionLocked) {
+      return selectionCommit.contextValue
+    }
+    return {
+      ...selectionCommit.contextValue,
+      state: {
+        ...selectionCommit.contextValue.state,
+        canCommit: false,
+        canClear: false,
+        canReset: false,
+      },
+      actions: {
+        ...selectionCommit.contextValue.actions,
+        select: NOOP,
+        commit: RETURN_FALSE,
+        clear: NOOP,
+        reset: NOOP,
+      },
+    }
+  }, [isSelectionLocked, selectionCommit.contextValue])
 
   const resolveFallbackElement = () =>
     pageInputRef.current ??
@@ -1687,8 +1537,8 @@ function SysthemeComboboxSurfaceTree<
 
   const comboboxActions = useMemo<SysthemeComboboxActions>(
     () => ({
-      clearCommitted,
-      clearSearchQuery,
+      clearCommitted: isSelectionLocked ? NOOP : clearCommitted,
+      clearSearchQuery: isSelectionLocked ? NOOP : clearSearchQuery,
       handleClosedMultiEscape,
       registerTitle,
       registerInputElement,
@@ -1699,6 +1549,7 @@ function SysthemeComboboxSurfaceTree<
       clearCommitted,
       clearSearchQuery,
       handleClosedMultiEscape,
+      isSelectionLocked,
       registerInputElement,
       registerPopupElement,
       registerTitle,
@@ -1712,6 +1563,9 @@ function SysthemeComboboxSurfaceTree<
       fieldAriaInvalid: fieldContext.ariaInvalid,
       fieldAriaLabelledBy: fieldContext.ariaLabelledBy,
       fieldAriaDescribedBy: fieldContext.ariaDescribedBy,
+      onFieldFocus: fieldBridgeOnFocus,
+      onFieldBlur,
+      onPopupFieldBlur,
       form,
       ownsCommittedFormProxy,
       items,
@@ -1728,11 +1582,14 @@ function SysthemeComboboxSurfaceTree<
       fieldContext.ariaDescribedBy,
       fieldContext.ariaInvalid,
       fieldContext.ariaLabelledBy,
+      fieldBridgeOnFocus,
       form,
       hasInitialFocusTarget,
       hasNullItemLabel,
       initialFocus,
       items,
+      onFieldBlur,
+      onPopupFieldBlur,
       ownsCommittedFormProxy,
     ],
   )
@@ -1744,6 +1601,8 @@ function SysthemeComboboxSurfaceTree<
       edge,
       multiple: isMultiple,
       commitMode: selectionCommit.state.mode,
+      subscribeHasPageInput,
+      getHasPageInput,
       disabled: effectiveDisabled,
       readOnly,
       required,
@@ -1752,6 +1611,8 @@ function SysthemeComboboxSurfaceTree<
       fieldAriaInvalid: fieldContext.ariaInvalid,
       fieldAriaLabelledBy: fieldContext.ariaLabelledBy,
       fieldAriaDescribedBy: fieldContext.ariaDescribedBy,
+      onFieldFocus: fieldBridgeOnFocus,
+      onFieldBlur,
       registerTitle,
       registerInputElement,
       registerTriggerElement,
@@ -1763,7 +1624,10 @@ function SysthemeComboboxSurfaceTree<
       fieldContext.ariaDescribedBy,
       fieldContext.ariaInvalid,
       fieldContext.ariaLabelledBy,
+      fieldBridgeOnFocus,
+      getHasPageInput,
       isMultiple,
+      onFieldBlur,
       pickerSurface,
       readOnly,
       registerInputElement,
@@ -1771,6 +1635,7 @@ function SysthemeComboboxSurfaceTree<
       registerTriggerElement,
       required,
       selectionCommit.state.mode,
+      subscribeHasPageInput,
       surface,
       virtualized,
     ],
@@ -1787,7 +1652,7 @@ function SysthemeComboboxSurfaceTree<
 
   return (
     <ResponsiveOverlayProvider value={controller.contextValue}>
-      <SelectionCommitProvider value={selectionCommit.contextValue}>
+      <SelectionCommitProvider value={guardedCommitContextValue}>
         <SysthemeComboboxStaticContext value={comboboxStatic}>
           <SysthemeComboboxTitleIdContext value={activeTitleId}>
             <SysthemeComboboxHasInputContext value={hasInputValue}>
@@ -1806,6 +1671,7 @@ function SysthemeComboboxSurfaceTree<
                     inline={isAdapted}
                     multiple={multiple}
                     items={items}
+                    filteredItems={filteredItems}
                     itemToStringLabel={itemToStringLabel}
                     itemToStringValue={itemToStringValue}
                     isItemEqualToValue={isItemEqualToValue}
@@ -1874,6 +1740,7 @@ function SysthemeComboboxSurfaceTree<
                       inputRef={inputRefProp}
                       onInvalid={handleProxyInvalid}
                       onFocus={focusVisibleControl}
+                      onAutofill={guardedProxyAutofill}
                     />
                   ) : null}
                 </SysthemeComboboxContext>
@@ -1886,10 +1753,7 @@ function SysthemeComboboxSurfaceTree<
   )
 }
 
-export interface SysthemeComboboxInputProps extends Omit<
-  Combobox.Input.Props,
-  "className"
-> {
+export interface SysthemeComboboxInputProps extends PolymorphicComboboxInputProps {
   readonly className?: string | undefined
   readonly showTrigger?: boolean | undefined
   readonly showClear?: boolean | undefined

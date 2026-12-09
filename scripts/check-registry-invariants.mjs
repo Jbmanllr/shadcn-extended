@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import {
   assembleRegistryObject,
   discoverManifestPaths,
-  serializeRegistry,
+  validateRegistryJsonFreshness,
 } from "./build-registry.mjs"
 import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import {
@@ -57,7 +57,6 @@ import {
   REGISTRY_SHADCN_DIR,
   registryPathToConsumerAlias,
   ROOT_DIR,
-  ROOT_REGISTRY_PATH,
   SOURCE_EXTENSIONS_RE,
   stripSourceExtension,
   toPosixPath,
@@ -83,6 +82,7 @@ export {
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
+  validateRegistryJsonFreshness,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 }
@@ -96,7 +96,6 @@ const testsDir = path.join(rootDir, "tests")
 const timePackageSrcDir = path.join(rootDir, "packages", "time", "src")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
-const rootRegistryPath = ROOT_REGISTRY_PATH
 const lockfilePath = path.join(rootDir, "pnpm-lock.yaml")
 
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
@@ -130,40 +129,200 @@ function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
 }
 
-function stripYamlQuotes(value) {
-  if (
-    (value.startsWith("'") && value.endsWith("'")) ||
-    (value.startsWith('"') && value.endsWith('"'))
-  ) {
-    return value.slice(1, -1)
+function stripYamlInlineComment(line) {
+  let inSingle = false
+  let inDouble = false
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]
+    if (inSingle) {
+      if (ch === "'") {
+        if (line[i + 1] === "'") {
+          i += 1
+        } else {
+          inSingle = false
+        }
+      }
+      continue
+    }
+    if (inDouble) {
+      if (ch === "\\") {
+        i += 1
+      } else if (ch === '"') {
+        inDouble = false
+      }
+      continue
+    }
+    if (ch === "'") {
+      inSingle = true
+    } else if (ch === '"') {
+      inDouble = true
+    } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1] ?? ""))) {
+      return line.slice(0, i)
+    }
   }
-  return value
+  return line
+}
+
+function unquoteYamlScalar(value) {
+  const trimmed = value.trim()
+  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replace(/''/g, "'")
+  }
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    return trimmed
+      .slice(1, -1)
+      .replace(
+        /\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))/g,
+        (_, u, x, ch) => {
+          if (u) return String.fromCharCode(Number.parseInt(u, 16))
+          if (x) return String.fromCharCode(Number.parseInt(x, 16))
+          if (ch === "n") return "\n"
+          if (ch === "r") return "\r"
+          if (ch === "t") return "\t"
+          if (ch === "0") return "\0"
+          return ch
+        },
+      )
+  }
+  return trimmed
+}
+
+function parseYamlFlowSequenceItems(inner) {
+  const items = []
+  let current = ""
+  let inSingle = false
+  let inDouble = false
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i]
+    if (inSingle) {
+      current += ch
+      if (ch === "'") {
+        if (inner[i + 1] === "'") {
+          current += inner[i + 1]
+          i += 1
+        } else {
+          inSingle = false
+        }
+      }
+      continue
+    }
+    if (inDouble) {
+      current += ch
+      if (ch === "\\" && i + 1 < inner.length) {
+        current += inner[i + 1]
+        i += 1
+      } else if (ch === '"') {
+        inDouble = false
+      }
+      continue
+    }
+    if (ch === "'") {
+      inSingle = true
+      current += ch
+    } else if (ch === '"') {
+      inDouble = true
+      current += ch
+    } else if (ch === ",") {
+      const value = unquoteYamlScalar(current).trim()
+      if (value.length > 0) {
+        items.push(value)
+      }
+      current = ""
+    } else {
+      current += ch
+    }
+  }
+  const tail = unquoteYamlScalar(current).trim()
+  if (tail.length > 0) {
+    items.push(tail)
+  }
+  return items
+}
+
+function findUnquotedClosingBracket(text) {
+  let inSingle = false
+  let inDouble = false
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
+    if (inSingle) {
+      if (ch === "'") {
+        if (text[i + 1] === "'") {
+          i += 1
+        } else {
+          inSingle = false
+        }
+      }
+      continue
+    }
+    if (inDouble) {
+      if (ch === "\\") {
+        i += 1
+      } else if (ch === '"') {
+        inDouble = false
+      }
+      continue
+    }
+    if (ch === "'") {
+      inSingle = true
+    } else if (ch === '"') {
+      inDouble = true
+    } else if (ch === "]") {
+      return i
+    }
+  }
+  return -1
 }
 
 function parseWorkspacePackageGlobs(workspaceYamlContent) {
   const patterns = []
   let inPackages = false
+  let flowBuffer = null
   for (const line of workspaceYamlContent.split(/\r?\n/)) {
+    const code = stripYamlInlineComment(line)
+    if (flowBuffer !== null) {
+      flowBuffer += ` ${code}`
+      const closeIdx = findUnquotedClosingBracket(flowBuffer)
+      if (closeIdx >= 0) {
+        patterns.push(
+          ...parseYamlFlowSequenceItems(flowBuffer.slice(0, closeIdx)),
+        )
+        flowBuffer = null
+        inPackages = false
+      }
+      continue
+    }
     if (/^[A-Za-z0-9_-]+:/.test(line)) {
-      inPackages = line.startsWith("packages:")
+      if (line.startsWith("packages:")) {
+        const rest = code.slice("packages:".length).trim()
+        if (rest.startsWith("[")) {
+          const afterOpen = rest.slice(1)
+          const closeIdx = findUnquotedClosingBracket(afterOpen)
+          if (closeIdx >= 0) {
+            patterns.push(
+              ...parseYamlFlowSequenceItems(afterOpen.slice(0, closeIdx)),
+            )
+            inPackages = false
+          } else {
+            flowBuffer = afterOpen
+            inPackages = true
+          }
+        } else {
+          inPackages = true
+        }
+      } else {
+        inPackages = false
+      }
       continue
     }
     if (!inPackages) {
       continue
     }
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith("#")) {
+    const trimmed = code.trim()
+    if (!trimmed) {
       continue
     }
     if (trimmed.startsWith("-")) {
-      let item = trimmed.slice(1).trim()
-      if (!item.startsWith("'") && !item.startsWith('"')) {
-        const commentIdx = item.indexOf(" #")
-        if (commentIdx >= 0) {
-          item = item.slice(0, commentIdx).trim()
-        }
-      }
-      const unquoted = stripYamlQuotes(item).trim()
+      const unquoted = unquoteYamlScalar(trimmed.slice(1)).trim()
       if (unquoted.length > 0) {
         patterns.push(unquoted)
       }
@@ -172,65 +331,49 @@ function parseWorkspacePackageGlobs(workspaceYamlContent) {
   return patterns
 }
 
-function collectNestedPackageJsons(dir) {
-  if (!fs.existsSync(dir)) {
+function expandWorkspacePattern(scanRootDir, pattern) {
+  const clean = pattern.replace(/^\.\//, "").replace(/\/+$/, "")
+  if (clean.length === 0) {
     return []
   }
+  const globPattern = clean === "." ? "package.json" : `${clean}/package.json`
+  const matches = fs.globSync(globPattern, {
+    cwd: scanRootDir,
+    exclude: (entry) => {
+      const segs = toPosixPath(String(entry)).split("/")
+      return segs.includes("node_modules") || segs.includes(".git")
+    },
+  })
   const results = []
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) {
+  for (const relMatch of matches) {
+    const posixRel = toPosixPath(String(relMatch))
+    const segs = posixRel.split("/")
+    if (segs.includes("node_modules") || segs.includes(".git")) {
       continue
     }
-    if (entry.name === "node_modules" || entry.name === ".git") {
-      continue
+    const fullPath = path.resolve(scanRootDir, String(relMatch))
+    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+      results.push(fullPath)
     }
-    const subDir = path.join(dir, entry.name)
-    const pkgPath = path.join(subDir, "package.json")
-    if (fs.existsSync(pkgPath) && fs.statSync(pkgPath).isFile()) {
-      results.push(pkgPath)
-    }
-    results.push(...collectNestedPackageJsons(subDir))
   }
   return results
 }
 
-function expandWorkspacePattern(scanRootDir, pattern) {
-  const clean = pattern.replace(/\/+$/, "")
-  if (clean.endsWith("/**")) {
-    return collectNestedPackageJsons(path.join(scanRootDir, clean.slice(0, -3)))
-  }
-  if (clean.endsWith("/*")) {
-    const parentDir = path.join(scanRootDir, clean.slice(0, -2))
-    if (!fs.existsSync(parentDir)) {
-      return []
-    }
-    const matches = []
-    for (const entry of fs.readdirSync(parentDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) {
-        continue
-      }
-      const pkgPath = path.join(parentDir, entry.name, "package.json")
-      if (fs.existsSync(pkgPath) && fs.statSync(pkgPath).isFile()) {
-        matches.push(pkgPath)
-      }
-    }
-    return matches
-  }
-  const directPkg = path.join(scanRootDir, clean, "package.json")
-  return fs.existsSync(directPkg) && fs.statSync(directPkg).isFile()
-    ? [directPkg]
-    : []
-}
-
 export function discoverWorkspacePackageJsonPaths(scanRootDir = rootDir) {
   const found = new Set()
+  const workspaceMembers = new Set()
   const rootPkg = path.join(scanRootDir, "package.json")
-  if (fs.existsSync(rootPkg) && fs.statSync(rootPkg).isFile()) {
-    found.add(path.resolve(rootPkg))
+  const resolvedRootPkg =
+    fs.existsSync(rootPkg) && fs.statSync(rootPkg).isFile()
+      ? path.resolve(rootPkg)
+      : null
+  if (resolvedRootPkg !== null) {
+    found.add(resolvedRootPkg)
   }
 
   const workspaceFile = path.join(scanRootDir, "pnpm-workspace.yaml")
-  const patterns = fs.existsSync(workspaceFile)
+  const hasWorkspaceFile = fs.existsSync(workspaceFile)
+  const patterns = hasWorkspaceFile
     ? parseWorkspacePackageGlobs(fs.readFileSync(workspaceFile, "utf8"))
     : ["packages/*", "apps/*"]
 
@@ -243,7 +386,23 @@ export function discoverWorkspacePackageJsonPaths(scanRootDir = rootDir) {
       continue
     }
     for (const p of expandWorkspacePattern(scanRootDir, pattern)) {
-      found.add(path.resolve(p))
+      const resolved = path.resolve(p)
+      found.add(resolved)
+      if (
+        resolved !== resolvedRootPkg ||
+        pattern.replace(/^\.\//, "") === "."
+      ) {
+        workspaceMembers.add(resolved)
+      }
+    }
+  }
+
+  if (hasWorkspaceFile) {
+    const activeMembers = [...workspaceMembers].filter((p) => !excluded.has(p))
+    if (activeMembers.length === 0) {
+      throw new Error(
+        `pnpm-workspace.yaml at "${workspaceFile}" yielded zero workspace packages (parsed patterns: ${JSON.stringify(patterns)}).`,
+      )
     }
   }
 
@@ -476,6 +635,9 @@ export function validateManifestRegistryDependency(regDep, relManifest) {
   if (regDep.startsWith("./") || regDep.startsWith("../")) {
     return `Relative registryDependency "${regDep}" is forbidden in ${relManifest}`
   }
+  if (regDep.startsWith("http://") || regDep.startsWith("https://")) {
+    return `External URL registryDependency "${regDep}" is forbidden in checked-in source manifest ${relManifest} (use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`
+  }
   if (FORBIDDEN_REGISTRY_DEPENDENCIES.has(regDep)) {
     return `Forbidden host registryDependency "${regDep}" (pulls cmdk / @radix-ui/*) in ${relManifest}`
   }
@@ -642,12 +804,23 @@ export function validateManifestFilesCoverage(
       }
 
       const uiMatch =
-        /^registry\/(?!core\/|base\/)[^/]+\/ui\/.+\/([^/]+)$/.exec(filePosix)
+        /^registry\/(?!core\/|base\/)[^/]+\/ui\/(?:(.+)\/)?([^/]+)$/.exec(
+          filePosix,
+        )
       if (uiMatch) {
-        const expectedTarget = `@ui/${uiMatch[1]}`
-        if (file.target !== expectedTarget) {
+        const expectedTarget = `@ui/${uiMatch[2]}`
+        if (uiMatch[1] !== undefined) {
+          if (file.target !== expectedTarget) {
+            errors.push(
+              `Manifest ${relManifest} nested UI file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+            )
+          }
+        } else if (
+          file.target !== undefined &&
+          file.target !== expectedTarget
+        ) {
           errors.push(
-            `Manifest ${relManifest} nested UI file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+            `Manifest ${relManifest} UI file "${filePosix}" must omit target or declare "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
           )
         }
       }
@@ -663,22 +836,44 @@ export function validateManifestFilesCoverage(
         }
       }
 
-      const libMatch = /^registry\/core\/lib\/.+\/([^/]+)$/.exec(filePosix)
+      const libMatch = /^registry\/core\/lib\/(?:(.+)\/)?([^/]+)$/.exec(
+        filePosix,
+      )
       if (libMatch) {
-        const expectedTarget = `@lib/${libMatch[1]}`
-        if (file.target !== expectedTarget) {
+        const expectedTarget = `@lib/${libMatch[2]}`
+        if (libMatch[1] !== undefined) {
+          if (file.target !== expectedTarget) {
+            errors.push(
+              `Manifest ${relManifest} nested lib file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+            )
+          }
+        } else if (
+          file.target !== undefined &&
+          file.target !== expectedTarget
+        ) {
           errors.push(
-            `Manifest ${relManifest} nested lib file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+            `Manifest ${relManifest} lib file "${filePosix}" must omit target or declare "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
           )
         }
       }
 
-      const hookMatch = /^registry\/core\/hooks\/.+\/([^/]+)$/.exec(filePosix)
+      const hookMatch = /^registry\/core\/hooks\/(?:(.+)\/)?([^/]+)$/.exec(
+        filePosix,
+      )
       if (hookMatch) {
-        const expectedTarget = `@hooks/${hookMatch[1]}`
-        if (file.target !== expectedTarget) {
+        const expectedTarget = `@hooks/${hookMatch[2]}`
+        if (hookMatch[1] !== undefined) {
+          if (file.target !== expectedTarget) {
+            errors.push(
+              `Manifest ${relManifest} nested hook file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+            )
+          }
+        } else if (
+          file.target !== undefined &&
+          file.target !== expectedTarget
+        ) {
           errors.push(
-            `Manifest ${relManifest} nested hook file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+            `Manifest ${relManifest} hook file "${filePosix}" must omit target or declare "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
           )
         }
       }
@@ -863,9 +1058,13 @@ export function validateManifestDependencySync(
           `Manifest "${item.name}" lists internal item "${regDep}" without "${INTERNAL_GITHUB_PREFIX}" prefix`,
         )
       } else if (
-        !regDep.startsWith("http://") &&
-        !regDep.startsWith("https://")
+        regDep.startsWith("http://") ||
+        regDep.startsWith("https://")
       ) {
+        errors.push(
+          `Manifest "${item.name}" declares external URL registryDependency "${regDep}" (checked-in source manifests must use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`,
+        )
+      } else {
         declaredHostDeps.add(regDep)
       }
     }
@@ -1440,19 +1639,7 @@ export function runRegistryInvariants() {
     }),
   )
 
-  const expected = serializeRegistry(assembledRegistry)
-  if (!fs.existsSync(rootRegistryPath)) {
-    errors.push(
-      "Missing root registry.json (run `pnpm registry:sync` to generate)",
-    )
-  } else {
-    const actual = fs.readFileSync(rootRegistryPath, "utf8")
-    if (actual !== expected) {
-      errors.push(
-        "Root registry.json is out of sync with per-item manifests (run `pnpm registry:sync`)",
-      )
-    }
-  }
+  errors.push(...validateRegistryJsonFreshness(rootDir, { assembledRegistry }))
 
   return {
     errors,
@@ -1461,6 +1648,32 @@ export function runRegistryInvariants() {
 }
 
 function main() {
+  const argv = process.argv.slice(2)
+  let freshnessOnly = false
+  for (const arg of argv) {
+    if (arg === "--freshness-only") {
+      freshnessOnly = true
+    } else {
+      console.error(`Unknown check-registry-invariants flag: "${arg}"`)
+      process.exit(1)
+    }
+  }
+
+  if (freshnessOnly) {
+    const freshnessErrors = validateRegistryJsonFreshness()
+    if (freshnessErrors.length > 0) {
+      console.error("Registry freshness check failed:\n")
+      for (const err of freshnessErrors) {
+        console.error(`  - ${err}`)
+      }
+      process.exit(1)
+    }
+    console.log(
+      "Registry freshness passed (registry.json matches per-item manifests).",
+    )
+    return
+  }
+
   const { errors, manifestCount } = runRegistryInvariants()
 
   if (errors.length > 0) {

@@ -1,4 +1,4 @@
-import { createRef } from "react"
+import { createRef, type ComponentProps, type MouseEvent } from "react"
 import { renderToString } from "react-dom/server"
 import { getDefaultClassNames } from "react-day-picker"
 import { fr } from "react-day-picker/locale"
@@ -9,6 +9,10 @@ import {
   useDatePickerBase,
   type DatePickerBaseContextValue,
 } from "@/components/ui/date-picker-base"
+import {
+  usePickerShellChrome,
+  type PickerShellFamilyConfig,
+} from "@/components/ui/picker-shell"
 import {
   useSelectionCommitContext,
   type SelectionCommitState,
@@ -30,6 +34,8 @@ import {
   SysthemeDatePickerTitle,
   SysthemeDatePickerTrigger,
   SysthemeDatePickerValue,
+  useDatePicker,
+  type UseDatePickerResult,
 } from "@/components/ui/systheme-date-picker"
 import {
   SysthemeDateRangePickerCalendar,
@@ -585,6 +591,67 @@ describe("SysthemeDatePicker SSR", () => {
     expect(westHtml).not.toContain("May 2026")
   })
 
+  it("projects single-date calendar selection and selected highlight across calendar timeZone overrides", () => {
+    // Root UTC, Calendar Asia/Tokyo (+09:00): clicking June 12 in Tokyo produces
+    // 2026-06-11T15:00:00.000Z in DayPicker, which must project to June 12 in root UTC.
+    const onValueChange = vi.fn<(next: Date | undefined) => void>()
+    const capturedDayButtons = new Map<
+      string,
+      NonNullable<ComponentProps<"button">["onClick"]>
+    >()
+
+    renderToString(
+      <SysthemeDatePicker
+        timeZone="UTC"
+        defaultMonth={new Date("2026-06-01T00:00:00.000Z")}
+        onValueChange={onValueChange}
+      >
+        <SysthemeDatePickerCalendar
+          timeZone="Asia/Tokyo"
+          components={{
+            DayButton: ({ day, modifiers: _modifiers, onClick, ...rest }) => {
+              if (onClick !== undefined) {
+                capturedDayButtons.set(day.isoDate, onClick)
+              }
+              return <button type="button" {...rest} />
+            },
+          }}
+        />
+      </SysthemeDatePicker>,
+    )
+
+    const clickJune12 = capturedDayButtons.get("2026-06-12")
+    expect(clickJune12).toBeDefined()
+    clickJune12!({
+      preventDefault() {},
+      stopPropagation() {},
+    } as MouseEvent<HTMLButtonElement>)
+
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    const emitted = onValueChange.mock.calls[0]![0]
+    expect(emitted).toBeInstanceOf(Date)
+    expect(emitted!.getUTCFullYear()).toBe(2026)
+    expect(emitted!.getUTCMonth()).toBe(5)
+    expect(emitted!.getUTCDate()).toBe(12)
+
+    // Symmetric display direction: root Asia/Tokyo with Tokyo June 12 (2026-06-11T15:00Z),
+    // Calendar UTC must highlight June 12 (not June 11).
+    const tokyoJune12 = new Date("2026-06-11T15:00:00.000Z")
+    const utcCalendarHtml = renderToString(
+      <SysthemeDatePicker
+        timeZone="Asia/Tokyo"
+        defaultValue={tokyoJune12}
+        defaultMonth={new Date("2026-06-15T00:00:00.000Z")}
+      >
+        <SysthemeDatePickerCalendar timeZone="UTC" />
+      </SysthemeDatePicker>,
+    )
+    expect(utcCalendarHtml).toMatch(/aria-label="[^"]*June 12[^"]*, selected"/)
+    expect(utcCalendarHtml).not.toMatch(
+      /aria-label="[^"]*June 11[^"]*, selected"/,
+    )
+  })
+
   it("emits data-required on button Trigger (avoiding invalid aria-required on role=button), emits aria-required on combobox-role Trigger, forwards root ARIA attributes with trigger precedence, and accepts cancelable onValueChange", () => {
     const requiredButtonHtml = renderToString(
       <SysthemeDatePicker
@@ -646,5 +713,323 @@ describe("SysthemeDatePicker SSR", () => {
     expect(overrideHtml).toContain('aria-labelledby="trigger-labelled"')
     expect(overrideHtml).toContain('aria-describedby="trigger-described"')
     expect(overrideHtml).not.toContain("Root label")
+  })
+
+  it("enforces readOnly and disabled locks across canClear, family commit actions, Preset, and Trigger even with explicit disabled={false}", () => {
+    const selected = new Date("2026-06-15T00:00:00.000Z")
+    const baseline = new Date("2026-06-10T00:00:00.000Z")
+    const onValueChange = vi.fn<(next: Date | undefined) => void>()
+    const announceSpy = vi.fn<(next: Date | undefined) => string>(() => "ok")
+
+    let readOnlyCommit: SelectionCommitState<Date | undefined> | null = null
+    let readOnlyFamily: PickerShellFamilyConfig | undefined
+
+    function ReadOnlyProbe() {
+      readOnlyCommit = useSelectionCommitContext<Date | undefined>().state
+      readOnlyFamily = usePickerShellChrome().family
+      return null
+    }
+
+    const readOnlyHtml = renderToString(
+      <SysthemeDatePicker
+        defaultValue={selected}
+        resetValue={baseline}
+        readOnly
+        onValueChange={onValueChange}
+        getSelectionAnnouncement={announceSpy}
+      >
+        <ReadOnlyProbe />
+        <SysthemeDatePickerTrigger disabled={false}>
+          Open
+        </SysthemeDatePickerTrigger>
+        <SysthemeDatePickerPresets>
+          <SysthemeDatePickerPreset value={baseline} disabled={false}>
+            Baseline
+          </SysthemeDatePickerPreset>
+        </SysthemeDatePickerPresets>
+        <SysthemeDatePickerFooter>
+          <SysthemeDatePickerClear disabled={false}>
+            Clear
+          </SysthemeDatePickerClear>
+          <SysthemeDatePickerReset disabled={false}>
+            Reset
+          </SysthemeDatePickerReset>
+          <SysthemeDatePickerApply disabled={false}>
+            Apply
+          </SysthemeDatePickerApply>
+        </SysthemeDatePickerFooter>
+      </SysthemeDatePicker>,
+    )
+
+    expect(readOnlyCommit!.canClear).toBe(false)
+    // Preset button must stay disabled on readOnly even with disabled={false}
+    const presetMatch = readOnlyHtml.match(
+      /<button[^>]*data-slot="date-picker-preset"[^>]*>/,
+    )
+    expect(presetMatch?.[0]).toContain('disabled=""')
+
+    // Direct family commit handlers must guard on readOnly and never emit or announce
+    readOnlyFamily?.onClear?.()
+    readOnlyFamily?.onReset?.()
+    readOnlyFamily?.onApply?.()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(announceSpy).not.toHaveBeenCalled()
+
+    // Root disabled must also lock canClear, Trigger, Preset, and family handlers even with disabled={false}
+    let disabledCommit: SelectionCommitState<Date | undefined> | null = null
+    let disabledFamily: PickerShellFamilyConfig | undefined
+
+    function DisabledProbe() {
+      disabledCommit = useSelectionCommitContext<Date | undefined>().state
+      disabledFamily = usePickerShellChrome().family
+      return null
+    }
+
+    const disabledHtml = renderToString(
+      <SysthemeDatePicker
+        defaultValue={selected}
+        resetValue={baseline}
+        disabled
+        onValueChange={onValueChange}
+        getSelectionAnnouncement={announceSpy}
+      >
+        <DisabledProbe />
+        <SysthemeDatePickerTrigger disabled={false}>
+          Open
+        </SysthemeDatePickerTrigger>
+        <SysthemeDatePickerPresets>
+          <SysthemeDatePickerPreset value={baseline} disabled={false}>
+            Baseline
+          </SysthemeDatePickerPreset>
+        </SysthemeDatePickerPresets>
+      </SysthemeDatePicker>,
+    )
+
+    expect(disabledCommit!.canClear).toBe(false)
+    const triggerMatch = disabledHtml.match(
+      /<button[^>]*data-date-picker-trigger=""[^>]*>/,
+    )
+    expect(triggerMatch?.[0]).toContain('disabled=""')
+    const disabledPresetMatch = disabledHtml.match(
+      /<button[^>]*data-slot="date-picker-preset"[^>]*>/,
+    )
+    expect(disabledPresetMatch?.[0]).toContain('disabled=""')
+
+    disabledFamily?.onClear?.()
+    disabledFamily?.onReset?.()
+    disabledFamily?.onApply?.()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(announceSpy).not.toHaveBeenCalled()
+  })
+
+  it("rejects Invalid Date in optional setValue and select while allowing undefined as the empty sentinel", () => {
+    const initial = new Date("2026-06-15T00:00:00.000Z")
+    const onValueChange = vi.fn<(next: Date | undefined) => void>()
+    const announceSpy = vi.fn<(next: Date | undefined) => string>(() => "ok")
+    let hook: UseDatePickerResult | null = null
+
+    function Probe() {
+      hook = useDatePicker()
+      return null
+    }
+
+    renderToString(
+      <SysthemeDatePicker
+        defaultValue={initial}
+        onValueChange={onValueChange}
+        getSelectionAnnouncement={announceSpy}
+      >
+        <Probe />
+      </SysthemeDatePicker>,
+    )
+
+    hook!.actions.setValue(new Date(Number.NaN))
+    hook!.actions.select(new Date(Number.NaN))
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(announceSpy).not.toHaveBeenCalled()
+
+    // Explicit `undefined` remains the valid empty sentinel on an optional picker.
+    hook!.actions.setValue(undefined)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith(undefined)
+  })
+
+  it("suppresses preset month navigation and live announcements when onValueChange vetoes, and returns select acceptance", () => {
+    const june15 = new Date("2026-06-15T00:00:00.000Z")
+    const june10 = new Date("2026-06-10T00:00:00.000Z")
+    const august10 = new Date("2026-08-10T00:00:00.000Z")
+
+    const vetoingOnChange = vi.fn<(next: Date | undefined) => boolean | void>(
+      () => false,
+    )
+    const vetoedMonthChange = vi.fn<(nextMonth: Date) => void>()
+    const vetoedAnnounce = vi.fn<(next: Date | undefined) => string>(
+      (d) => d?.toISOString() ?? "Cleared",
+    )
+
+    let vetoedBase: DatePickerBaseContextValue<
+      Date | undefined,
+      "single"
+    > | null = null
+    let vetoedFamily: PickerShellFamilyConfig | undefined
+
+    function VetoProbe() {
+      vetoedBase = useDatePickerBase("single")
+      vetoedFamily = usePickerShellChrome().family
+      return null
+    }
+
+    renderToString(
+      <SysthemeDatePicker
+        timeZone="UTC"
+        defaultValue={june15}
+        resetValue={june10}
+        defaultMonth={new Date("2026-06-01T00:00:00.000Z")}
+        onValueChange={vetoingOnChange}
+        onMonthChange={vetoedMonthChange}
+        getSelectionAnnouncement={vetoedAnnounce}
+      >
+        <VetoProbe />
+      </SysthemeDatePicker>,
+    )
+
+    // Vetoed select returns false and does not announce
+    expect(vetoedBase!.actions.select(august10)).toBe(false)
+    expect(vetoingOnChange).toHaveBeenCalledTimes(1)
+    expect(vetoedAnnounce).not.toHaveBeenCalled()
+
+    // Vetoed preset skips month navigation and announcement
+    vetoedBase!.actions.applyPreset(august10)
+    expect(vetoingOnChange).toHaveBeenCalledTimes(2)
+    expect(vetoedMonthChange).not.toHaveBeenCalled()
+    expect(vetoedAnnounce).not.toHaveBeenCalled()
+
+    // Vetoed family Clear and Reset run commit action first and never announce
+    vetoedFamily?.onClear?.()
+    vetoedFamily?.onReset?.()
+    expect(vetoingOnChange).toHaveBeenCalledTimes(4)
+    expect(vetoedAnnounce).not.toHaveBeenCalled()
+
+    // Accepted select returns true and accepted preset aligns visible month
+    const acceptingOnChange = vi.fn<(next: Date | undefined) => void>()
+    const acceptedMonthChange = vi.fn<(nextMonth: Date) => void>()
+    let acceptedBase: DatePickerBaseContextValue<
+      Date | undefined,
+      "single"
+    > | null = null
+
+    function AcceptProbe() {
+      acceptedBase = useDatePickerBase("single")
+      return null
+    }
+
+    renderToString(
+      <SysthemeDatePicker
+        timeZone="UTC"
+        defaultValue={june15}
+        defaultMonth={new Date("2026-06-01T00:00:00.000Z")}
+        onValueChange={acceptingOnChange}
+        onMonthChange={acceptedMonthChange}
+      >
+        <AcceptProbe />
+      </SysthemeDatePicker>,
+    )
+
+    expect(acceptedBase!.actions.select(june10)).toBe(true)
+    acceptedBase!.actions.applyPreset(august10)
+    expect(acceptingOnChange).toHaveBeenCalledTimes(2)
+    expect(acceptedMonthChange).toHaveBeenCalledTimes(1)
+    expect(acceptedMonthChange.mock.calls[0]![0].getUTCMonth()).toBe(7)
+
+    // Staged family Clear and Reset announce post-action without calling onValueChange
+    const stagedAnnounce = vi.fn<(next: Date | undefined) => string>(
+      (d) => d?.toISOString() ?? "Cleared",
+    )
+    let stagedFamily: PickerShellFamilyConfig | undefined
+
+    function StagedProbe() {
+      stagedFamily = usePickerShellChrome().family
+      return null
+    }
+
+    renderToString(
+      <SysthemeDatePicker
+        timeZone="UTC"
+        commitMode="staged"
+        defaultValue={june15}
+        resetValue={june10}
+        getSelectionAnnouncement={stagedAnnounce}
+      >
+        <StagedProbe />
+      </SysthemeDatePicker>,
+    )
+
+    stagedFamily?.onClear?.()
+    stagedFamily?.onReset?.()
+    expect(stagedAnnounce).toHaveBeenCalledTimes(2)
+    expect(stagedAnnounce).toHaveBeenNthCalledWith(1, undefined)
+    expect(stagedAnnounce).toHaveBeenNthCalledWith(2, june10)
+  })
+
+  it("tracks multiple mounted triggers with per-trigger cleanup so unmounting one trigger preserves validation focus on a surviving trigger", async () => {
+    const baseMod = await import("@/components/ui/date-picker-base")
+
+    // Unit-level contract on the trigger focus registry backing DatePickerBaseBridge
+    const registry = baseMod.createTriggerFocusRegistry()
+    const triggerA = { isConnected: true } as unknown as HTMLElement
+    const triggerB = { isConnected: true } as unknown as HTMLElement
+    const detachedTrigger = { isConnected: false } as unknown as HTMLElement
+
+    const cleanupA = registry.register(triggerA)
+    expect(registry.focusTargetRef.current).toBe(triggerA)
+
+    const cleanupB = registry.register(triggerB)
+    expect(registry.focusTargetRef.current).toBe(triggerB)
+
+    // Calling register(null) must not wipe surviving mounted triggers
+    registry.register(null)
+    expect(registry.focusTargetRef.current).toBe(triggerB)
+
+    // Unmounting latest trigger falls back to surviving connected trigger A
+    cleanupB()
+    expect(registry.focusTargetRef.current).toBe(triggerA)
+    // Repeated cleanup is idempotent and must not clear trigger A
+    cleanupB()
+    expect(registry.focusTargetRef.current).toBe(triggerA)
+
+    // Skips disconnected triggers when resolving fallback target
+    const cleanupDetached = registry.register(detachedTrigger)
+    const triggerC = { isConnected: true } as unknown as HTMLElement
+    const cleanupC = registry.register(triggerC)
+    expect(registry.focusTargetRef.current).toBe(triggerC)
+    cleanupA()
+    cleanupC()
+    expect(registry.focusTargetRef.current).toBeNull()
+    cleanupDetached()
+
+    // Integration check: DatePickerBaseMeta exposes cleanup-returning registerTriggerElement
+    let capturedMeta:
+      DatePickerBaseContextValue<Date | undefined, "single">["meta"] | null =
+      null
+    function MetaProbe() {
+      capturedMeta = useDatePickerBase("single").meta
+      return null
+    }
+
+    renderToString(
+      <SysthemeDatePicker required name="appt">
+        <MetaProbe />
+        <SysthemeDatePickerTrigger>Trigger 1</SysthemeDatePickerTrigger>
+        <SysthemeDatePickerTrigger>Trigger 2</SysthemeDatePickerTrigger>
+      </SysthemeDatePicker>,
+    )
+
+    expect(capturedMeta).not.toBeNull()
+    const cleanupMetaA = capturedMeta!.registerTriggerElement(triggerA)
+    const cleanupMetaB = capturedMeta!.registerTriggerElement(triggerB)
+    expect(typeof cleanupMetaA).toBe("function")
+    expect(typeof cleanupMetaB).toBe("function")
+    cleanupMetaB()
+    cleanupMetaA()
   })
 })

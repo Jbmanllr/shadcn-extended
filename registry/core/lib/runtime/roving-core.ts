@@ -161,6 +161,109 @@ const MAX_COLLATOR_CACHE_SIZE = 32
 const MAX_WARNED_LOCALES = 256
 const COLLATOR_CACHE = new Map<string, Intl.Collator>()
 const WARNED_INVALID_LOCALES = new Set<string>()
+let graphemeSegmenter: Intl.Segmenter | null | undefined
+
+function getGraphemeSegmenter(): Intl.Segmenter | null {
+  if (graphemeSegmenter !== undefined) {
+    return graphemeSegmenter
+  }
+  graphemeSegmenter =
+    typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : null
+  return graphemeSegmenter
+}
+
+function isDisallowedTypeaheadCodePoint(codePoint: number): boolean {
+  return (
+    codePoint <= 0x1f ||
+    (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    (codePoint >= 0xd800 && codePoint <= 0xdfff)
+  )
+}
+
+function hasDisallowedTypeaheadCodePoint(value: string): boolean {
+  for (let i = 0; i < value.length;) {
+    const codePoint = value.codePointAt(i)
+    if (codePoint === undefined || isDisallowedTypeaheadCodePoint(codePoint)) {
+      return true
+    }
+    i += codePoint > 0xffff ? 2 : 1
+  }
+  return false
+}
+
+/**
+ * Returns whether `key` represents a single printable Unicode character or
+ * grapheme cluster suitable for roving typeahead (supporting non-BMP surrogate
+ * pairs while rejecting named keys, control characters, and lone surrogates).
+ */
+export function isPrintableTypeaheadKey(key: string): boolean {
+  if (key.length === 0) {
+    return false
+  }
+  const firstCodePoint = key.codePointAt(0)
+  if (firstCodePoint === undefined) {
+    return false
+  }
+  const firstLength = firstCodePoint > 0xffff ? 2 : 1
+  if (firstLength === key.length) {
+    return !isDisallowedTypeaheadCodePoint(firstCodePoint)
+  }
+  if (hasDisallowedTypeaheadCodePoint(key)) {
+    return false
+  }
+  const segmenter = getGraphemeSegmenter()
+  if (segmenter === null) {
+    return false
+  }
+  let count = 0
+  for (const _segment of segmenter.segment(key)) {
+    count += 1
+    if (count > 1) {
+      return false
+    }
+  }
+  return count === 1
+}
+
+function isSafeFastPathBoundary(text: string, index: number): boolean {
+  if (index === text.length) {
+    return true
+  }
+  const nextCode = text.charCodeAt(index)
+  if (
+    (nextCode >= 0xdc00 && nextCode <= 0xdfff) ||
+    nextCode === 0x200d ||
+    (nextCode >= 0xfe00 && nextCode <= 0xfe0f) ||
+    (nextCode >= 0x0300 && nextCode <= 0x036f)
+  ) {
+    return false
+  }
+  if (index > 0 && text.charCodeAt(index - 1) === 0x200d) {
+    return false
+  }
+  return true
+}
+
+function countTypeaheadUnits(
+  value: string,
+  segmenter: Intl.Segmenter | null,
+): number {
+  let count = 0
+  if (segmenter !== null) {
+    for (const _segment of segmenter.segment(value)) {
+      count += 1
+    }
+    return count
+  }
+  for (let i = 0; i < value.length;) {
+    const codePoint = value.codePointAt(i)
+    i += codePoint !== undefined && codePoint > 0xffff ? 2 : 1
+    count += 1
+  }
+  return count
+}
 
 const UNCONSUMED_TYPEAHEAD_RESULT: TypeaheadMatchResult = Object.freeze({
   matchedIndex: -1,
@@ -252,7 +355,9 @@ export function getTypeaheadCollator(locale?: string): Intl.Collator {
 
 /**
  * Checks whether `label` starts with `query` using NFC normalization and
- * `Intl.Collator` search comparison.
+ * `Intl.Collator` search comparison, preserving surrogate-pair/grapheme
+ * boundaries and handling collator expansions where prefix lengths differ
+ * (such as `"Straße"` vs `"Strasse"`).
  */
 export function startsWithCollator(
   label: string,
@@ -264,15 +369,73 @@ export function startsWithCollator(
     return true
   }
   const normalizedLabel = label.normalize("NFC")
-  if (normalizedLabel.length < normalizedQuery.length) {
+  if (normalizedLabel.length === 0) {
     return false
   }
-  return (
-    collator.compare(
-      normalizedLabel.slice(0, normalizedQuery.length),
-      normalizedQuery,
-    ) === 0
-  )
+
+  let fastPathCheckedEnd = -1
+  if (
+    normalizedLabel.length >= normalizedQuery.length &&
+    isSafeFastPathBoundary(normalizedLabel, normalizedQuery.length)
+  ) {
+    fastPathCheckedEnd = normalizedQuery.length
+    if (
+      collator.compare(
+        normalizedLabel.slice(0, normalizedQuery.length),
+        normalizedQuery,
+      ) === 0
+    ) {
+      return true
+    }
+  }
+
+  const segmenter = getGraphemeSegmenter()
+  const queryUnits = countTypeaheadUnits(normalizedQuery, segmenter)
+  const minUnits = Math.max(1, Math.ceil(queryUnits / 3))
+  const maxUnits = queryUnits * 3 + 2
+
+  if (segmenter !== null) {
+    let unitCount = 0
+    for (const { index, segment } of segmenter.segment(normalizedLabel)) {
+      unitCount += 1
+      if (unitCount > maxUnits) {
+        break
+      }
+      if (unitCount < minUnits) {
+        continue
+      }
+      const endOffset = index + segment.length
+      if (endOffset === fastPathCheckedEnd) {
+        continue
+      }
+      if (
+        collator.compare(
+          normalizedLabel.slice(0, endOffset),
+          normalizedQuery,
+        ) === 0
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
+  let unitCount = 0
+  for (let i = 0; i < normalizedLabel.length;) {
+    const codePoint = normalizedLabel.codePointAt(i)
+    i += codePoint !== undefined && codePoint > 0xffff ? 2 : 1
+    unitCount += 1
+    if (unitCount > maxUnits) {
+      break
+    }
+    if (unitCount < minUnits || i === fastPathCheckedEnd) {
+      continue
+    }
+    if (collator.compare(normalizedLabel.slice(0, i), normalizedQuery) === 0) {
+      return true
+    }
+  }
+  return false
 }
 
 export function findCyclicalCollatorMatch(
@@ -338,7 +501,7 @@ export function createTextTypeaheadMatcher(
     labels: readonly string[],
     currentIndex: number,
   ): TypeaheadMatchResult {
-    if (key.length !== 1 || labels.length === 0) {
+    if (!isPrintableTypeaheadKey(key) || labels.length === 0) {
       return UNCONSUMED_TYPEAHEAD_RESULT
     }
 
@@ -368,7 +531,9 @@ export function createTextTypeaheadMatcher(
     }
 
     const isRepeatedSingleChar =
-      prevBuffer.length === 1 &&
+      prevBuffer.length > 0 &&
+      prevBuffer !== " " &&
+      isPrintableTypeaheadKey(prevBuffer) &&
       collator.compare(prevBuffer.normalize("NFC"), key.normalize("NFC")) === 0
     const query = isRepeatedSingleChar ? key : prevBuffer + key
     buffer = query

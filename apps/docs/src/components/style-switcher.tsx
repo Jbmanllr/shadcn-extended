@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react"
 import {
   getActiveStyleSnapshot,
   getServerStyleSnapshot,
+  handleRovingRadioKeyDown,
   normalizeStyleName,
   prefetchStylePreference,
   setStylePreference,
@@ -68,7 +69,7 @@ export function StyleSwitcher({ className }: StyleSwitcherProps) {
         aria-label="Design style"
         className="hidden xl:inline-flex items-center gap-0.5 rounded-lg border border-border bg-muted/60 p-0.5"
       >
-        {STYLE_NAMES.map((name) => {
+        {STYLE_NAMES.map((name, index) => {
           const preset = STYLE_PRESETS[name]
           const isActive = activeStyle === name
           return (
@@ -76,10 +77,19 @@ export function StyleSwitcher({ className }: StyleSwitcherProps) {
               key={name}
               type="button"
               role="radio"
+              tabIndex={isActive ? 0 : -1}
               aria-checked={isActive}
               aria-label={`${preset.label} style (${preset.fontLabel})`}
               data-style-option={name}
               onClick={() => handleSelect(name)}
+              onKeyDown={(event) =>
+                handleRovingRadioKeyDown(
+                  event,
+                  STYLE_NAMES,
+                  index,
+                  handleSelect,
+                )
+              }
               onPointerEnter={() => prefetchStylePreference(name)}
               onFocus={() => prefetchStylePreference(name)}
               className={cn(

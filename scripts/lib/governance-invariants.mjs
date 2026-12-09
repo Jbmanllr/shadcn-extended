@@ -52,8 +52,11 @@ const REACT_CLIENT_HOOKS_AND_CONTEXT = new Set([
 
 const REACT_DOM_CLIENT_APIS = new Set([
   "createPortal",
-  "useFormStatus",
   "flushSync",
+  "requestFormReset",
+  "unstable_batchedUpdates",
+  "useFormState",
+  "useFormStatus",
 ])
 
 const FORBIDDEN_TIME_PACKAGE_DEPS = Object.freeze([

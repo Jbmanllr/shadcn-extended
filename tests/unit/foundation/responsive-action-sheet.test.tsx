@@ -1672,23 +1672,26 @@ describe("responsive-action-sheet unit contract", () => {
     }
 
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const nativePortalHtml = renderToString(
-      <withPortal.Portal container="body">
-        <span>inside</span>
-      </withPortal.Portal>,
-    )
-    expect(nativePortalHtml).toBe("<span>inside</span>")
-    expect(warnSpy).toHaveBeenCalledTimes(1)
+    try {
+      const nativePortalHtml = renderToString(
+        <withPortal.Portal container="body">
+          <span>inside</span>
+        </withPortal.Portal>,
+      )
+      expect(nativePortalHtml).toBe("<span>inside</span>")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
 
-    isNativeSession = false
-    const fallbackPortalHtml = renderToString(
-      <withPortal.Portal container="body">
-        <span>inside</span>
-      </withPortal.Portal>,
-    )
-    expect(fallbackPortalHtml).toBe("<span>inside</span>")
-    expect(warnSpy).toHaveBeenCalledTimes(2)
-    warnSpy.mockRestore()
+      isNativeSession = false
+      const fallbackPortalHtml = renderToString(
+        <withPortal.Portal container="body">
+          <span>inside</span>
+        </withPortal.Portal>,
+      )
+      expect(fallbackPortalHtml).toBe("<span>inside</span>")
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      warnSpy.mockRestore()
+    }
 
     // Adapted Item maps label -> data-label; SubTrigger strips hover-only keys
     const adaptedHtml = renderToString(

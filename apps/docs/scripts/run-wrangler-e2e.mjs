@@ -2,7 +2,12 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { findFreePort, runServerE2e } from "./e2e-runner.mjs"
+import {
+  findDistinctFreePorts,
+  resolvePackageBinEntry,
+  runServerE2e,
+  runWithPortRetry,
+} from "./e2e-runner.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
@@ -22,38 +27,41 @@ async function main() {
     return
   }
 
-  const port = await findFreePort("127.0.0.1")
-  const inspectorPort = await findFreePort("127.0.0.1")
-  const baseUrl = `http://127.0.0.1:${port}`
-  const wranglerBin = path.join(DOCS_DIR, "node_modules", ".bin", "wrangler")
+  const wranglerEntry = resolvePackageBinEntry("wrangler", "wrangler", DOCS_DIR)
 
-  process.exitCode = await runServerE2e({
-    label: "wrangler dev",
-    logPrefix: "[wrangler-e2e]",
-    docsDir: DOCS_DIR,
-    bin: wranglerBin,
-    serverArgs: [
-      "dev",
-      "--local",
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--inspector-port",
-      String(inspectorPort),
-      "--show-interactive-dev-session=false",
-      "--log-level",
-      "error",
-    ],
-    baseUrl,
-    env: {
-      ...process.env,
-      WRANGLER_SEND_METRICS: "false",
-      NO_COLOR: "1",
-    },
-    defaultSpec: "tests/browser/site-e2e.spec.ts",
-    extraArgs: process.argv.slice(2),
-    readyTimeoutMs: 30_000,
+  process.exitCode = await runWithPortRetry(async () => {
+    const [port, inspectorPort] = await findDistinctFreePorts(2, "127.0.0.1")
+    const baseUrl = `http://127.0.0.1:${port}`
+
+    return runServerE2e({
+      label: "wrangler dev",
+      logPrefix: "[wrangler-e2e]",
+      docsDir: DOCS_DIR,
+      bin: process.execPath,
+      serverArgs: [
+        wranglerEntry,
+        "dev",
+        "--local",
+        "--ip",
+        "127.0.0.1",
+        "--port",
+        String(port),
+        "--inspector-port",
+        String(inspectorPort),
+        "--show-interactive-dev-session=false",
+        "--log-level",
+        "error",
+      ],
+      baseUrl,
+      env: {
+        ...process.env,
+        WRANGLER_SEND_METRICS: "false",
+        NO_COLOR: "1",
+      },
+      defaultSpec: "tests/browser/site-e2e.spec.ts",
+      extraArgs: process.argv.slice(2),
+      readyTimeoutMs: 30_000,
+    })
   })
 }
 

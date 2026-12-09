@@ -7,6 +7,7 @@ import {
   createTextTypeaheadMatcher,
   findCyclicalCollatorMatch,
   getTypeaheadCollator,
+  isPrintableTypeaheadKey,
   resolveLinearRovingIndex,
   startsWithCollator,
   type ActiveOptionStore,
@@ -259,6 +260,89 @@ describe("roving-core", () => {
       expect(matcher.isActive()).toBe(true)
       matcher.reset()
       expect(matcher.isActive()).toBe(false)
+    })
+
+    it("handles non-BMP Unicode keys, repeated non-BMP cycling, control-char rejection, and collator length expansions like Straße/Strasse", () => {
+      // Printable key validation across BMP, non-BMP surrogate pairs, graphemes, named keys, control chars, and lone surrogates
+      expect(isPrintableTypeaheadKey("a")).toBe(true)
+      expect(isPrintableTypeaheadKey(" ")).toBe(true)
+      expect(isPrintableTypeaheadKey("ß")).toBe(true)
+      expect(isPrintableTypeaheadKey("𠮷")).toBe(true)
+      expect(isPrintableTypeaheadKey("🚀")).toBe(true)
+      expect(isPrintableTypeaheadKey("e\u0301")).toBe(true)
+      expect(isPrintableTypeaheadKey("👍🏽")).toBe(true)
+
+      expect(isPrintableTypeaheadKey("")).toBe(false)
+      expect(isPrintableTypeaheadKey("ArrowDown")).toBe(false)
+      expect(isPrintableTypeaheadKey("Enter")).toBe(false)
+      expect(isPrintableTypeaheadKey("Dead")).toBe(false)
+      expect(isPrintableTypeaheadKey("ab")).toBe(false)
+      expect(isPrintableTypeaheadKey("𠮷a")).toBe(false)
+      expect(isPrintableTypeaheadKey("\n")).toBe(false)
+      expect(isPrintableTypeaheadKey("\r\n")).toBe(false)
+      expect(isPrintableTypeaheadKey("\t")).toBe(false)
+      expect(isPrintableTypeaheadKey("\x00")).toBe(false)
+      expect(isPrintableTypeaheadKey("\x7f")).toBe(false)
+      expect(isPrintableTypeaheadKey("\u0085")).toBe(false)
+      expect(isPrintableTypeaheadKey("\uD800")).toBe(false)
+      expect(isPrintableTypeaheadKey("\uDC00")).toBe(false)
+
+      // Collator expansions where UTF-16 lengths differ between label and query
+      const deCollator = getTypeaheadCollator("de-DE")
+      expect(startsWithCollator("Straße", "Strasse", deCollator)).toBe(true)
+      expect(startsWithCollator("Strasse 10", "Straße", deCollator)).toBe(true)
+      expect(startsWithCollator("Straße", "Strass", deCollator)).toBe(true)
+      expect(startsWithCollator("Äpfel", "Aepfel", deCollator)).toBe(true)
+      expect(startsWithCollator("Straße", "Strassen", deCollator)).toBe(false)
+
+      // Surrogate pairs & grapheme boundaries
+      expect(startsWithCollator("𠮷野家", "𠮷")).toBe(true)
+      expect(startsWithCollator("🚀 Launch", "🚀")).toBe(true)
+      expect(startsWithCollator("🚀 Launch", "r")).toBe(false)
+      expect(startsWithCollator("👨 Dad", "👨")).toBe(true)
+      expect(startsWithCollator("👨‍👩‍👧 Family", "👨")).toBe(false)
+
+      // End-to-end matcher with non-BMP repeated-character cycling and de-DE expansion
+      let now = 3_000
+      const matcher = createTextTypeaheadMatcher({
+        locale: "de-DE",
+        timeoutMs: 500,
+        now: () => now,
+      })
+      const labels = ["𠮷 Alpha", "𠮷 Beta", "Straße", "🚀 Launch"]
+
+      expect(matcher.match("𠮷", labels, -1)).toEqual({
+        matchedIndex: 0,
+        consumed: true,
+        query: "𠮷",
+      })
+      now += 100
+      expect(matcher.match("𠮷", labels, 0)).toEqual({
+        matchedIndex: 1,
+        consumed: true,
+        query: "𠮷",
+      })
+      now += 100
+      expect(matcher.match("𠮷", labels, 1)).toEqual({
+        matchedIndex: 0,
+        consumed: true,
+        query: "𠮷",
+      })
+
+      // Control characters are rejected cleanly without mutating buffer
+      expect(matcher.match("\n", labels, 0).consumed).toBe(false)
+      expect(matcher.match("\t", labels, 0).consumed).toBe(false)
+
+      // Typing "strasse" matches "Straße"
+      matcher.reset()
+      let lastIndex = 0
+      for (const ch of "strasse") {
+        const res = matcher.match(ch, labels, lastIndex)
+        expect(res.consumed).toBe(true)
+        lastIndex = res.matchedIndex
+        now += 50
+      }
+      expect(lastIndex).toBe(2)
     })
   })
 

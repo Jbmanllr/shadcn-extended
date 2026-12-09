@@ -858,6 +858,7 @@ export interface FacetedFilterVirtualWindowListener {
 export interface FacetedFilterSyncActiveIndexOptions {
   readonly reason?: FacetHighlightReason | undefined
   readonly suppressAutoScroll?: boolean | undefined
+  readonly exactIndex?: boolean | undefined
 }
 
 export interface FacetedFilterInternalBridge {
@@ -1017,13 +1018,22 @@ export function useFacetedFilterBridgeController(
       if (listEl === null || targetIndex < 0) {
         return false
       }
+      const exactIndex = options?.exactIndex === true
       const indexedOption = listEl.querySelector<HTMLElement>(
         `[role="option"][data-faceted-filter-index="${targetIndex}"]`,
       )
+      const isIndexedOrVirtual =
+        exactIndex ||
+        virtualScrollerRef.current !== null ||
+        listEl.querySelector('[role="option"][data-faceted-filter-index]') !==
+          null
       const optionEl =
         indexedOption ??
-        listEl.querySelectorAll<HTMLElement>('[role="option"]')[targetIndex] ??
-        null
+        (isIndexedOrVirtual
+          ? null
+          : (listEl.querySelectorAll<HTMLElement>('[role="option"]')[
+              targetIndex
+            ] ?? null))
       if (optionEl === null || !optionEl.isConnected) {
         return false
       }
@@ -1057,9 +1067,25 @@ export function useFacetedFilterBridgeController(
         programmaticHighlightRef.current = null
       }
 
+      const optionIndexAttr = optionEl.getAttribute("data-faceted-filter-index")
+      const matchesTargetIndex =
+        optionIndexAttr === null
+          ? !isIndexedOrVirtual
+          : optionIndexAttr === String(targetIndex)
+      if (exactIndex) {
+        return (
+          matchesTargetIndex &&
+          (activeIndexRef.current === targetIndex ||
+            (activeIndexRef.current < 0 &&
+              optionEl.hasAttribute("data-highlighted")))
+        )
+      }
       return (
         activeIndexRef.current === targetIndex ||
-        optionEl.hasAttribute("data-highlighted")
+        (matchesTargetIndex &&
+          optionEl.hasAttribute("data-highlighted") &&
+          (activeIndexRef.current < 0 ||
+            activeIndexRef.current === targetIndex))
       )
     },
     [],
@@ -1101,10 +1127,16 @@ export function useFacetedFilterBridgeController(
       const indexedOption = listEl.querySelector<HTMLElement>(
         `[role="option"][data-faceted-filter-index="${leafIndex}"]`,
       )
+      const hasIndexedOptions =
+        listEl.querySelector('[role="option"][data-faceted-filter-index]') !==
+        null
       const optionEl =
         indexedOption ??
-        listEl.querySelectorAll<HTMLElement>('[role="option"]')[leafIndex] ??
-        null
+        (hasIndexedOptions
+          ? null
+          : (listEl.querySelectorAll<HTMLElement>('[role="option"]')[
+              leafIndex
+            ] ?? null))
       if (optionEl !== null) {
         const block =
           align === "start" ? "start" : align === "end" ? "end" : "nearest"

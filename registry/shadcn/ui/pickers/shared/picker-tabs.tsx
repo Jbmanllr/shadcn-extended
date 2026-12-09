@@ -12,7 +12,10 @@ import {
 import { cn } from "cn"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  scheduleDoubleAnimationFrame,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
 
 export type PickerTabInteractionType =
   "" | "mouse" | "touch" | "pen" | "keyboard"
@@ -45,7 +48,8 @@ export interface UseTabAutoAdvanceFocusOptions<TTab extends string> {
  * Coordinates focus evacuation out of a departing `keepMounted` tab panel
  * *before* declarative `inert` engages, then restores focus into the arrived
  * panel on the next layout commit while avoiding coarse-pointer OSK triggers.
- * Clears pending state in a microtask if a controlled owner declines the switch.
+ * Clears pending state after two animation frames (supporting React 19
+ * `startTransition` controlled tab acceptance while expiring declined switches).
  */
 export function useTabAutoAdvanceFocus<TTab extends string>({
   activeTab,
@@ -61,6 +65,7 @@ export function useTabAutoAdvanceFocus<TTab extends string>({
   const pendingRef = useRef<
     (PickerTabAutoAdvanceInfo & { readonly targetTab: TTab }) | null
   >(null)
+  const cancelExpiryRef = useRef<(() => void) | null>(null)
   const tokenRef = useRef(0)
   const callbacksRef = useRef({
     getDepartingPanel,
@@ -85,6 +90,8 @@ export function useTabAutoAdvanceFocus<TTab extends string>({
   const clearPending = useCallback(() => {
     tokenRef.current += 1
     pendingRef.current = null
+    cancelExpiryRef.current?.()
+    cancelExpiryRef.current = null
   }, [])
 
   useEffect(() => clearPending, [clearPending])
@@ -123,11 +130,14 @@ export function useTabAutoAdvanceFocus<TTab extends string>({
       tokenRef.current = token
       pendingRef.current = { targetTab: nextTab, ...info }
       callbacksRef.current.onSwitchTab(nextTab)
-      queueMicrotask(() => {
-        if (tokenRef.current === token) {
-          pendingRef.current = null
-        }
-      })
+      if (tokenRef.current === token) {
+        cancelExpiryRef.current = scheduleDoubleAnimationFrame(() => {
+          if (tokenRef.current === token) {
+            pendingRef.current = null
+            cancelExpiryRef.current = null
+          }
+        })
+      }
     },
     [clearPending, inputCapability],
   )
