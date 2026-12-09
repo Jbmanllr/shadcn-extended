@@ -1,4 +1,4 @@
-export const TIME_WORKSPACE_PACKAGE: "@shadcn-extended/time"
+export const TIME_WORKSPACE_PACKAGE: "@systheme/time"
 
 export function stageWorkspaceFreeRootTree(
   rootDir: string,

@@ -1452,8 +1452,8 @@ function getEmptyInlineTriggerIds(): readonly string[] {
 }
 
 /**
- * Shared anchored-overlay runtime unifying `ResponsivePopover`,
- * `ResponsiveDropdownMenu`, and `ResponsiveHoverCard` detached handle
+ * Shared anchored-overlay runtime unifying `SysthemePopover`,
+ * `SysthemeDropdownMenu`, and `SysthemeHoverCard` detached handle
  * orchestration, inline trigger registration, primitive handle bridging, and
  * unanchored native-surface closing guards.
  */
@@ -1634,8 +1634,8 @@ export interface UnanchoredOverlayControllerResult<
 }
 
 /**
- * Shared unanchored-overlay runtime unifying `ResponsiveDialog`,
- * `ResponsiveAlertDialog`, and `ResponsiveSheet` primitive handle bridging
+ * Shared unanchored-overlay runtime unifying `SysthemeDialog`,
+ * `SysthemeAlertDialog`, and `SysthemeSheet` primitive handle bridging
  * and per-Surface handle selection.
  */
 export function useUnanchoredOverlayController<

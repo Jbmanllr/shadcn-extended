@@ -1434,7 +1434,7 @@ export function FacetedFilterLoadMore({
     }
     warnedMissingViewportRef.current = true
     console.warn(
-      '[shadcn-extended] FacetedFilterLoadMore: mode="infinite" requires wrapping <FacetedFilterList> and <FacetedFilterLoadMore> inside <FacetedFilterViewport>. Falling back to button mode.',
+      '[systheme] FacetedFilterLoadMore: mode="infinite" requires wrapping <FacetedFilterList> and <FacetedFilterLoadMore> inside <FacetedFilterViewport>. Falling back to button mode.',
     )
   }, [isMissingViewport])
 

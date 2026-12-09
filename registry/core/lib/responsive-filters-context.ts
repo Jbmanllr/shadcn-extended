@@ -375,7 +375,7 @@ export function resolveSliceEmptyValue(
  * `resolveSliceEmptyValue` so clearing filters never produces `undefined` for
  * `string`, `boolean`, `Array`, `Set`, or `DateRange` fields. For filter models
  * with non-nullable numeric or custom slices, pass an explicit `emptyValue` to
- * `<ResponsiveFilters>`.
+ * `<SysthemeFilters>`.
  */
 export function deriveEmptyFilters(
   source: FilterRecord | undefined,
@@ -428,7 +428,7 @@ export type HubInitialFocus =
     ) => boolean | HTMLElement | null | void)
 
 export interface HubFacetShellProps {
-  /** Unique filter key matching a slice inside the enclosing ResponsiveFilters hub. */
+  /** Unique filter key matching a slice inside the enclosing SysthemeFilters hub. */
   readonly name: string
   /** Display title shown on the mobile hub row and nested sub-panel header. */
   readonly title: ReactNode
@@ -488,12 +488,12 @@ export type FilterSliceConstraintExtractor = (
 
 /**
  * Symbol protocol allowing decoupled facet components (such as
- * `ResponsiveFacetedFilter`) to expose declarative `minSelection`/`maxSelection`
+ * `SysthemeFacetedFilter`) to expose declarative `minSelection`/`maxSelection`
  * constraints for closed-hub awareness without introducing a circular module
- * dependency on `ResponsiveFilters`.
+ * dependency on `SysthemeFilters`.
  */
 export const FILTER_SLICE_CONSTRAINT_EXTRACTOR = Symbol.for(
-  "shadcn-extended.filter-slice-constraint-extractor",
+  "systheme.filter-slice-constraint-extractor",
 )
 
 function getConstraintExtractor(
@@ -802,7 +802,7 @@ export interface ResponsiveFilterSliceItemProviderProps<
 }
 
 /**
- * Supplies enclosing `<ResponsiveFiltersItem>` slice identity (`name`,
+ * Supplies enclosing `<SysthemeFiltersItem>` slice identity (`name`,
  * `emptyValue`) to descendant `useResponsiveFilterSlice()` callers so they do
  * not need to repeat `name` and `emptyValue` twice.
  */
@@ -920,7 +920,7 @@ export function useResponsiveFilters<
   const hub = use(ResponsiveFiltersContext)
   if (hub === null) {
     throw new Error(
-      "useResponsiveFilters must be used within a ResponsiveFilters hub.",
+      "useResponsiveFilters must be used within a SysthemeFilters hub.",
     )
   }
   return hub as unknown as ResponsiveFiltersContextValue<TFilters>
@@ -932,7 +932,7 @@ export function useResponsiveFiltersActions<
   const actions = use(ResponsiveFiltersActionsContext)
   if (actions === null) {
     throw new Error(
-      "useResponsiveFiltersActions must be used within a ResponsiveFilters hub.",
+      "useResponsiveFiltersActions must be used within a SysthemeFilters hub.",
     )
   }
   return actions as unknown as ResponsiveFiltersActions<TFilters>
@@ -948,7 +948,7 @@ export function useResponsiveFiltersMeta<
   const meta = use(ResponsiveFiltersMetaContext)
   if (meta === null) {
     throw new Error(
-      "useResponsiveFiltersMeta must be used within a ResponsiveFilters hub.",
+      "useResponsiveFiltersMeta must be used within a SysthemeFilters hub.",
     )
   }
   return meta as ResponsiveFiltersMeta<TFilters>
@@ -993,7 +993,7 @@ export function useResponsiveFiltersSelector<
 
   if (store === null) {
     throw new Error(
-      "useResponsiveFiltersSelector must be used within a ResponsiveFilters hub.",
+      "useResponsiveFiltersSelector must be used within a SysthemeFilters hub.",
     )
   }
 
@@ -1068,11 +1068,11 @@ function projectSliceStoreSnapshot(
 }
 
 /**
- * Binds a named slice of the enclosing `ResponsiveFilters` hub into a
+ * Binds a named slice of the enclosing `SysthemeFilters` hub into a
  * `SelectionCommitContextValue<TFilters[K]>` for custom facets inside
- * `<ResponsiveFiltersItem>`.
+ * `<SysthemeFiltersItem>`.
  * - May be called with an explicit `name` and optional `options`, or with zero
- *   arguments / `options`-only inside `<ResponsiveFiltersItem>` to inherit
+ *   arguments / `options`-only inside `<SysthemeFiltersItem>` to inherit
  *   `name` and `emptyValue` from `ResponsiveFilterSliceItemContext`.
  * - Subscribes via `ResponsiveFiltersStoreContext` when inside
  *   `<ResponsiveFiltersProvider>`, avoiding O(N) sibling re-renders when
@@ -1108,7 +1108,7 @@ export function useResponsiveFilterSlice<TValue = unknown>(
 
   if (store === null || storeActions === null || hubMeta === null) {
     throw new Error(
-      "useResponsiveFilterSlice must be used within a ResponsiveFilters hub.",
+      "useResponsiveFilterSlice must be used within a SysthemeFilters hub.",
     )
   }
 
@@ -1117,7 +1117,7 @@ export function useResponsiveFilterSlice<TValue = unknown>(
 
   if (resolvedName === undefined) {
     throw new Error(
-      "useResponsiveFilterSlice() without a slice name must be used within a <ResponsiveFiltersItem> (ResponsiveFilterSliceItemContext).",
+      "useResponsiveFilterSlice() without a slice name must be used within a <SysthemeFiltersItem> (ResponsiveFilterSliceItemContext).",
     )
   }
 

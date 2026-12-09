@@ -122,7 +122,7 @@ export function useWarnStandaloneActionSheetChrome(
     warnDevOnce(
       warnedStandaloneActionSheetChrome,
       part,
-      `[shadcn-extended] <${part}> rendered outside <ActionSheetHeader> without \`sr-only\`. Wrap visible Action Sheet titles and descriptions inside <ActionSheetHeader> (or the corresponding *Header part) so Drawer/Sheet chrome padding and close-button clearance apply.`,
+      `[systheme] <${part}> rendered outside <ActionSheetHeader> without \`sr-only\`. Wrap visible Action Sheet titles and descriptions inside <ActionSheetHeader> (or the corresponding *Header part) so Drawer/Sheet chrome padding and close-button clearance apply.`,
     )
   }, [canRender, className, elementRef, insideHeader, part])
 }

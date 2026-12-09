@@ -1,0 +1,44 @@
+{
+  "name": "systheme-combobox",
+  "type": "registry:ui",
+  "title": "Systheme Combobox",
+  "description": "Responsive adaptive combobox across Combobox, Drawer, and Sheet for single and multi-select built on @base-ui/react/combobox with single Combobox.Input invariant across Pattern A (page input/chips) and Pattern B (button trigger + panel input), non-nested touch triggers, Staged Draft commits, and virtualized/async ergonomics.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "input-group",
+    "button",
+    "badge",
+    "separator",
+    "Jbmanllr/systheme/picker-form-field",
+    "Jbmanllr/systheme/picker-value-utils",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-overlay",
+    "Jbmanllr/systheme/use-input-capability",
+    "Jbmanllr/systheme/selection-commit",
+    "Jbmanllr/systheme/responsive-picker-frame",
+    "Jbmanllr/systheme/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/systheme-combobox-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-combobox-core.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/systheme-combobox-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-combobox-parts.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/systheme-combobox.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme-combobox.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "combobox", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adapts a single `<Combobox.Root inline={surface !== \"combobox\"}>` across `\"combobox\"`, `\"drawer\"`, and `\"sheet\"`, defaulting to `\"immediate\"` Selection Commit for single-select and `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }` for `multiple`. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) while wrapping unmodified host Drawer, Sheet, InputGroup, and Button.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

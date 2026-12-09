@@ -107,12 +107,12 @@ import {
   parseTimeValue,
   type TimeParts,
   type TimeValue,
-} from "@shadcn-extended/time/format"
+} from "@systheme/time/format"
 import {
   firstEnabledTime,
   hasEnabledTime,
   type TimeGrid,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/grid"
 import {
   areTimeRangesEqual,
   computeAppliedDurationRange,
@@ -121,7 +121,7 @@ import {
   resolveEnabledTimeRangePreset,
   resolveTimeRangeSlotDisplayMeta,
   type TimeRangeValue,
-} from "@shadcn-extended/time/range"
+} from "@systheme/time/range"
 
 export type {
   TimeListDisabledBehavior,
@@ -503,7 +503,7 @@ export interface TimeRangePickerTabsBaseProps extends Omit<
   "value" | "defaultValue" | "onValueChange" | "surface"
 > {
   /**
-   * Optional input capability override lifted by `ResponsiveTimeRangePicker`
+   * Optional input capability override lifted by `SysthemeTimeRangePicker`
    * from `InputCapabilityContext` so non-responsive `TimeRangePicker` stays
    * decoupled from `input-capability-context` and `responsive-config`.
    */
@@ -1019,7 +1019,7 @@ export function TimeRangePickerInputBase({
       warnDevOnce(
         warnedTimeRangeMisuse,
         `${config.componentName}:external-input-missing-bound`,
-        `[shadcn-extended] External ${config.componentName}Input requires an explicit bound="from" | "to" prop. Defaulting to "from".`,
+        `[systheme] External ${config.componentName}Input requires an explicit bound="from" | "to" prop. Defaulting to "from".`,
       )
     }
   }, [bound, config.componentName, isExternal])

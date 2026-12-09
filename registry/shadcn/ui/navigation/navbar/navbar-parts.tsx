@@ -715,7 +715,7 @@ function warnUnnamedIconOnlyLink(key: string): void {
   warnDevOnce(
     warnedUnnamedLinks,
     key,
-    "[shadcn-extended] <NavbarLink> appears to render without an accessible name. Provide a `<NavbarLabel>` child, text content, `aria-label`, or `aria-labelledby`.",
+    "[systheme] <NavbarLink> appears to render without an accessible name. Provide a `<NavbarLabel>` child, text content, `aria-label`, or `aria-labelledby`.",
     MAX_WARNED_LINK_ENTRIES,
   )
 }
@@ -825,7 +825,7 @@ export type NavbarLabelProps = useRender.ComponentProps<
  * Lightweight text label (`<span>`, `data-slot="navbar-label"`) that adapts
  * cleanly to **Bar Item Display** (`icon-label`, `stacked`, `icon`, `label`)
  * and minimized states across `<NavbarLink>`, stock `Button`, stock
- * `NavigationMenu`, and `ResponsiveNavigationMenu` without JSX inspection.
+ * `NavigationMenu`, and `SysthemeNavigationMenu` without JSX inspection.
  */
 export function NavbarLabel({
   className,

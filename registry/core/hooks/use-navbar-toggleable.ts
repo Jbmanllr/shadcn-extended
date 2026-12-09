@@ -123,7 +123,7 @@ export function useNavbarToggleableController({
     warnDevOnce(
       warnedDualOpenProps,
       "navbar:open+defaultOpen",
-      "[shadcn-extended] <Navbar> received both `open` and `defaultOpen`. Pass `open` for controlled state or `defaultOpen` for uncontrolled state, not both.",
+      "[systheme] <Navbar> received both `open` and `defaultOpen`. Pass `open` for controlled state or `defaultOpen` for uncontrolled state, not both.",
       MAX_WARNED_TOGGLEABLE_ENTRIES,
     )
   }, [hasDualOpenProps])

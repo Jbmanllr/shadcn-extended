@@ -4,7 +4,7 @@
   "title": "useVirtualKeyboard Hook",
   "description": "Standalone, zero-npm-dependency virtual-keyboard tracking hook and pure helper with pinch-zoom and orientation-change guards, configurable CSS custom property writes with zero React re-renders, editable-target detection via dom-utils, and opt-in discrete keyboardOpen state.",
   "dependencies": [],
-  "registryDependencies": ["Jbmanllr/shadcn-extended/dom-utils"],
+  "registryDependencies": ["Jbmanllr/systheme/dom-utils"],
   "files": [
     {
       "path": "registry/core/lib/navigation/virtual-keyboard.ts",

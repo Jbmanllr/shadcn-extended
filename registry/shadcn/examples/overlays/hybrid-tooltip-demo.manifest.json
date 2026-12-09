@@ -7,8 +7,8 @@
   "registryDependencies": [
     "badge",
     "button",
-    "Jbmanllr/shadcn-extended/hybrid-tooltip",
-    "Jbmanllr/shadcn-extended/use-input-capability"
+    "Jbmanllr/systheme/hybrid-tooltip",
+    "Jbmanllr/systheme/use-input-capability"
   ],
   "files": [
     {

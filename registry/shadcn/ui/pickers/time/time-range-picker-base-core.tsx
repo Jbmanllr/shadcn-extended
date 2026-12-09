@@ -62,12 +62,12 @@ import {
   truncateTimeParts,
   type TimeGranularity,
   type TimeValue,
-} from "@shadcn-extended/time/format"
+} from "@systheme/time/format"
 import {
   nearestEnabledTime,
   type ColumnGoal,
   type TimeGrid,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/grid"
 import {
   areTimeRangesEqual,
   computeAppliedDurationRange,
@@ -93,7 +93,7 @@ import {
   type TimeRangeParts,
   type TimeRangePickerLabels,
   type TimeRangeValue,
-} from "@shadcn-extended/time/range"
+} from "@systheme/time/range"
 
 export const NOOP = () => {}
 export const warnedTimeRangeMisuse = new Set<string>()
@@ -136,7 +136,7 @@ function maybeWarnStagedWithoutApply(
     warnDevOnce(
       warnedTimeRangeMisuse,
       `${cfg.componentName}:staged-without-apply`,
-      `[shadcn-extended] ${cfg.componentName} is running in commitMode="staged" without a mounted Apply button (and dismissPolicy !== "commit"). Mount ${cfg.componentName}Apply or switch dismissPolicy="commit".`,
+      `[systheme] ${cfg.componentName} is running in commitMode="staged" without a mounted Apply button (and dismissPolicy !== "commit"). Mount ${cfg.componentName}Apply or switch dismissPolicy="commit".`,
     )
   }
 }
@@ -536,7 +536,7 @@ export type TimeRangePickerShellRenderProps<
     PopoverPrimitive.Root.ChangeEventDetails,
 > = PickerShellProps<TimeRangeValue, TDetails>
 
-/** Shared root props inherited by `<TimeRangePicker>` and `<ResponsiveTimeRangePicker>`. */
+/** Shared root props inherited by `<TimeRangePicker>` and `<SysthemeTimeRangePicker>`. */
 export interface TimeRangePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
@@ -853,7 +853,7 @@ function TimeRangePickerBaseInner<
       warnDevOnce(
         warnedTimeRangeMisuse,
         `${staticConfig.componentName}:partial-form-names`,
-        `[shadcn-extended] ${staticConfig.componentName} received only one of startName/endName. Supply both startName and endName for dual form submission.`,
+        `[systheme] ${staticConfig.componentName} received only one of startName/endName. Supply both startName and endName for dual form submission.`,
       )
     }
     maybeWarnStagedWithoutApply(

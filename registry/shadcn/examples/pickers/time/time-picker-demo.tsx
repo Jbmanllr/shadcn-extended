@@ -25,7 +25,7 @@ import {
   TimePickerValue,
   type TimeSlotDescriptor,
 } from "@/components/ui/time-picker"
-import type { TimeParts, TimeValue } from "@shadcn-extended/time/format"
+import type { TimeParts, TimeValue } from "@systheme/time/format"
 
 function isNoonDisabled(parts: TimeParts): boolean {
   return parts.hour === 12 && parts.minute === 0

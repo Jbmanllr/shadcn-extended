@@ -70,7 +70,7 @@ import {
   truncateTimeParts,
   type TimeParts,
   type TimeValue,
-} from "@shadcn-extended/time/format"
+} from "@systheme/time/format"
 import {
   disambiguateBare12HourParts,
   hasEnabledTime,
@@ -82,7 +82,7 @@ import {
   type ColumnPick,
   type TimeColumnKind,
   type TimeGrid,
-} from "@shadcn-extended/time/grid"
+} from "@systheme/time/grid"
 
 // ---------------------------------------------------------------------------
 // Shared Styles & Constants

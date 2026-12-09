@@ -1,10 +1,19 @@
 {
-  "name": "@shadcn-extended/time",
+  "name": "@systheme/time",
   "version": "0.1.0",
   "type": "module",
   "license": "MIT",
   "author": "Jean-Baptiste Manillier",
-  "description": "Zero-dependency, pure TypeScript wall-time, time-range, formatting, and DST disambiguation engines for shadcn-extended.",
+  "description": "Zero-dependency, pure TypeScript wall-time, time-range, formatting, and DST disambiguation engines for Systheme.",
+  "homepage": "https://github.com/Jbmanllr/systheme/tree/main/packages/time",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Jbmanllr/systheme.git",
+    "directory": "packages/time"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22.22.0"
   },

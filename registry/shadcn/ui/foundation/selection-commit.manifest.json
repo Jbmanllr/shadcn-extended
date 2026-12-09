@@ -6,9 +6,9 @@
   "dependencies": ["cn"],
   "registryDependencies": [
     "button",
-    "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/runtime-primitives",
-    "Jbmanllr/shadcn-extended/selection-commit-core"
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/selection-commit-core"
   ],
   "files": [
     {

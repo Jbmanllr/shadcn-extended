@@ -5,8 +5,8 @@
   "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy via dom-utils) plus useCommandShortcut hook with zero npm dependencies.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/shadcn-extended/dom-utils",
-    "Jbmanllr/shadcn-extended/runtime-primitives"
+    "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/runtime-primitives"
   ],
   "files": [
     {
@@ -16,7 +16,7 @@
     }
   ],
   "categories": ["responsive", "command", "keyboard"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook used by `responsive-command`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook used by `systheme-command`.",
   "meta": {
     "base": "base",
     "tier": 2

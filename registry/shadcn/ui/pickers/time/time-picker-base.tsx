@@ -166,8 +166,8 @@ import {
   type TimeParts,
   type TimePeriodPosition,
   type TimeValue,
-} from "@shadcn-extended/time/format"
-import { isTimeEnabled, type TimeGrid } from "@shadcn-extended/time/grid"
+} from "@systheme/time/format"
+import { isTimeEnabled, type TimeGrid } from "@systheme/time/grid"
 
 /** Active state snapshot returned by `useTimePicker()`. */
 export interface TimePickerHookState {

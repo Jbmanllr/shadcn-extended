@@ -25,7 +25,7 @@ export function buildTimeRangePickerSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
-export function buildResponsiveTimePickerSmokeSource(
+export function buildSysthemeTimePickerSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
@@ -33,7 +33,7 @@ export function buildDateTimePickerSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
-export function buildResponsiveDateTimePickerSmokeSource(
+export function buildSysthemeDateTimePickerSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 

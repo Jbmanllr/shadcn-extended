@@ -593,7 +593,7 @@ function warnIgnoredNestedConfigProps(ignoredKey: string): void {
   warnDevOnce(
     warnedIgnoredNavbarProps,
     ignoredKey,
-    `[shadcn-extended] <Navbar> ignored config prop(s) (${ignoredKey.replaceAll(",", ", ")}) because it is rendered inside <NavbarProvider>. Pass configuration props on <NavbarProvider> instead.`,
+    `[systheme] <Navbar> ignored config prop(s) (${ignoredKey.replaceAll(",", ", ")}) because it is rendered inside <NavbarProvider>. Pass configuration props on <NavbarProvider> instead.`,
     MAX_WARNED_ENTRIES,
   )
 }
@@ -608,7 +608,7 @@ export function warnRedundantNavigationLabel(
   warnDevOnce(
     warnedNavbarLandmarks,
     `redundant:${componentName}:${ariaLabel.toLowerCase()}`,
-    `[shadcn-extended] <${componentName}> \`aria-label="${ariaLabel}"\` contains the redundant word "navigation"; assistive technologies already announce the navigation landmark role.`,
+    `[systheme] <${componentName}> \`aria-label="${ariaLabel}"\` contains the redundant word "navigation"; assistive technologies already announce the navigation landmark role.`,
     MAX_WARNED_ENTRIES,
   )
 }
@@ -617,7 +617,7 @@ function warnMissingNavigationLandmarkName(): void {
   warnDevOnce(
     warnedNavbarLandmarks,
     "missing:Navbar:navigation",
-    '[shadcn-extended] <Navbar landmark="navigation"> should provide an accessible name via `aria-label` or `aria-labelledby` (e.g. `aria-label="Primary"`).',
+    '[systheme] <Navbar landmark="navigation"> should provide an accessible name via `aria-label` or `aria-labelledby` (e.g. `aria-label="Primary"`).',
     MAX_WARNED_ENTRIES,
   )
 }

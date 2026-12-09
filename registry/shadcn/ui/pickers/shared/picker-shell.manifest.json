@@ -7,10 +7,10 @@
   "registryDependencies": [
     "button",
     "popover",
-    "Jbmanllr/shadcn-extended/picker-form-field",
-    "Jbmanllr/shadcn-extended/react-utils",
-    "Jbmanllr/shadcn-extended/runtime-primitives",
-    "Jbmanllr/shadcn-extended/selection-commit"
+    "Jbmanllr/systheme/picker-form-field",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/selection-commit"
   ],
   "files": [
     {

@@ -21,9 +21,7 @@ export type FacetGroup<
   readonly items: readonly TItem[]
 }
 
-const FACET_ITEM_COLLECTION_BRAND = Symbol.for(
-  "shadcn-extended.facet-item-collection",
-)
+const FACET_ITEM_COLLECTION_BRAND = Symbol.for("systheme.facet-item-collection")
 
 interface FacetItemCollectionBase<
   TItem extends FacetOption<string> = FacetOption<string>,

@@ -1,0 +1,24 @@
+{
+  "name": "systheme-date-time-picker-demo",
+  "type": "registry:component",
+  "title": "Systheme Date Time Picker Demo",
+  "description": "Runnable SysthemeDateTimePicker demo showcasing 3-Surface SysthemeDateTimePickerTabs (layout=\"auto\"), America/New_York DST ambiguity disambiguation (earlier/later), minDateTime/maxDateTime bounds, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
+  "dependencies": ["@systheme/time@^0.1.0", "lucide-react"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/systheme-date-time-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/datetime/systheme-date-time-picker-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/systheme-date-time-picker-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "responsive", "overlay", "picker", "datetime"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `SysthemeDateTimePicker` showcasing 3-Surface `SysthemeDateTimePickerTabs` (`layout=\"auto\"`), `America/New_York` DST (`state.dst` + `earlier`/`later`), `minDateTime`/`maxDateTime`, and `STAGED_ADAPTED_COMMIT_DEFAULTS`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}
