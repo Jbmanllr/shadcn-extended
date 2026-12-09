@@ -1285,6 +1285,10 @@
       },
       "files": [
         {
+          "path": "registry/core/lib/responsive-overlay-focus.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "registry/core/lib/responsive-overlay-helpers.ts",
           "type": "registry:lib"
         },
