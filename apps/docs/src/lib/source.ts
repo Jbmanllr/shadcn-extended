@@ -49,7 +49,7 @@ type DocsStandardSchema<Output> = {
 const docsFrontmatterSchema: DocsStandardSchema<DocsFrontmatter> = {
   "~standard": {
     version: 1,
-    vendor: "shadcn-extended",
+    vendor: "systheme",
     async validate(value: unknown) {
       const baseResult = await pageSchema["~standard"].validate(value)
       if (baseResult.issues) {
@@ -277,7 +277,7 @@ export function buildOrderedDocsPageTree(
     packageChildren.push({
       $id: "package-time",
       type: "folder",
-      name: "@shadcn-extended/time",
+      name: "@systheme/time",
       defaultOpen: true,
       ...(timeIndex ? { index: timeIndex } : {}),
       children: timeSubpages,
@@ -373,5 +373,5 @@ export const source = loader({
 export type DocsSource = typeof source
 export type DocsPageRecord = ReturnType<DocsSource["getPages"]>[number]
 
-const REGISTERED_SOURCE_KEY = Symbol.for("shadcn-extended:docs-source")
+const REGISTERED_SOURCE_KEY = Symbol.for("systheme:docs-source")
 ;(globalThis as Record<symbol, unknown>)[REGISTERED_SOURCE_KEY] = source

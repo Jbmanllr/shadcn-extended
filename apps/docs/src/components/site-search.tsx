@@ -26,18 +26,18 @@ import { useInRouterContext, useNavigate } from "react-router"
 
 import { Kbd } from "@/components/ui/kbd"
 import {
-  ResponsiveCommandEmpty,
-  ResponsiveCommandFooter,
-  ResponsiveCommandGroup,
-  ResponsiveCommandInput,
-  ResponsiveCommandItem,
-  ResponsiveCommandList,
-  ResponsiveCommandSeparator,
-} from "@/components/ui/responsive-command"
+  SysthemeCommandEmpty,
+  SysthemeCommandFooter,
+  SysthemeCommandGroup,
+  SysthemeCommandInput,
+  SysthemeCommandItem,
+  SysthemeCommandList,
+  SysthemeCommandSeparator,
+} from "@/components/ui/systheme-command"
 import {
-  ResponsiveCommandDialog,
-  ResponsiveCommandDialogContent,
-} from "@/components/ui/responsive-command-dialog"
+  SysthemeCommandDialog,
+  SysthemeCommandDialogContent,
+} from "@/components/ui/systheme-command-dialog"
 
 import {
   CATALOG_COMPONENTS,
@@ -99,7 +99,7 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
     id: "dest-docs",
     title: "Documentation",
-    subtitle: "Guides, API references, and @shadcn-extended/time",
+    subtitle: "Guides, API references, and @systheme/time",
     url: "/docs",
     kind: "docs",
   },
@@ -125,12 +125,12 @@ export const FAMILY_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] =
   }))
 
 const FEATURED_COMPONENT_SLUGS: readonly string[] = [
-  "responsive-dialog",
+  "systheme-dialog",
   "navbar",
   "hybrid-tooltip",
-  "responsive-time-picker",
-  "responsive-faceted-filter",
-  "responsive-command-dialog",
+  "systheme-time-picker",
+  "systheme-faceted-filter",
+  "systheme-command-dialog",
 ]
 
 export interface StaticSearchRecordLike {
@@ -477,7 +477,7 @@ export function SiteSearchDialog({
   return (
     <>
       {inRouter ? <RouterNavigationBridge navigateRef={navigateRef} /> : null}
-      <ResponsiveCommandDialog
+      <SysthemeCommandDialog
         shortcut="mod+k"
         open={open}
         onOpenChange={onOpenChange}
@@ -489,20 +489,20 @@ export function SiteSearchDialog({
         title="Search documentation and components"
         description={SITE_SEARCH_DESCRIPTION}
       >
-        <ResponsiveCommandDialogContent
+        <SysthemeCommandDialogContent
           data-site-search-dialog=""
           showCloseButton={false}
           className="animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
         >
-          <ResponsiveCommandInput placeholder="Search docs, families, components, props…" />
-          <ResponsiveCommandList aria-label="Site search results">
+          <SysthemeCommandInput placeholder="Search docs, families, components, props…" />
+          <SysthemeCommandList aria-label="Site search results">
             {!hasQuery ? (
               <>
-                <ResponsiveCommandGroup heading="Destinations">
+                <SysthemeCommandGroup heading="Destinations">
                   {destinationItems.map((dest) => {
                     const Icon = getDestinationIcon(dest.kind)
                     return (
-                      <ResponsiveCommandItem
+                      <SysthemeCommandItem
                         key={dest.id}
                         value={dest.url}
                         onSelect={() => navigateTo(dest.url)}
@@ -516,14 +516,14 @@ export function SiteSearchDialog({
                             {dest.subtitle}
                           </span>
                         </span>
-                      </ResponsiveCommandItem>
+                      </SysthemeCommandItem>
                     )
                   })}
-                </ResponsiveCommandGroup>
-                <ResponsiveCommandSeparator />
-                <ResponsiveCommandGroup heading="Families">
+                </SysthemeCommandGroup>
+                <SysthemeCommandSeparator />
+                <SysthemeCommandGroup heading="Families">
                   {FAMILY_SEARCH_DESTINATIONS.map((family) => (
-                    <ResponsiveCommandItem
+                    <SysthemeCommandItem
                       key={family.id}
                       value={family.url}
                       onSelect={() => navigateTo(family.url)}
@@ -537,13 +537,13 @@ export function SiteSearchDialog({
                           {family.subtitle}
                         </span>
                       </span>
-                    </ResponsiveCommandItem>
+                    </SysthemeCommandItem>
                   ))}
-                </ResponsiveCommandGroup>
-                <ResponsiveCommandSeparator />
-                <ResponsiveCommandGroup heading="Featured Components">
+                </SysthemeCommandGroup>
+                <SysthemeCommandSeparator />
+                <SysthemeCommandGroup heading="Featured Components">
                   {featuredComponents.map((component) => (
-                    <ResponsiveCommandItem
+                    <SysthemeCommandItem
                       key={component.name}
                       value={`/docs/components/${component.name}`}
                       onSelect={() =>
@@ -559,16 +559,16 @@ export function SiteSearchDialog({
                           {component.primaryCategory} · {component.adaptation}
                         </span>
                       </span>
-                    </ResponsiveCommandItem>
+                    </SysthemeCommandItem>
                   ))}
-                </ResponsiveCommandGroup>
+                </SysthemeCommandGroup>
               </>
             ) : (
               <>
                 {docHits.length > 0 && (
-                  <ResponsiveCommandGroup heading="Documentation">
+                  <SysthemeCommandGroup heading="Documentation">
                     {docHits.map((hit) => (
-                      <ResponsiveCommandItem
+                      <SysthemeCommandItem
                         key={`${hit.id}:${hit.url}`}
                         value={hit.url}
                         onSelect={() => navigateTo(hit.url)}
@@ -591,15 +591,15 @@ export function SiteSearchDialog({
                         <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
                           {KIND_LABELS[hit.kind]}
                         </span>
-                      </ResponsiveCommandItem>
+                      </SysthemeCommandItem>
                     ))}
-                  </ResponsiveCommandGroup>
+                  </SysthemeCommandGroup>
                 )}
 
                 {familyHits.length > 0 && (
-                  <ResponsiveCommandGroup heading="Families">
+                  <SysthemeCommandGroup heading="Families">
                     {familyHits.map((family) => (
-                      <ResponsiveCommandItem
+                      <SysthemeCommandItem
                         key={family.id}
                         value={family.url}
                         onSelect={() => navigateTo(family.url)}
@@ -613,13 +613,13 @@ export function SiteSearchDialog({
                             {family.subtitle}
                           </span>
                         </span>
-                      </ResponsiveCommandItem>
+                      </SysthemeCommandItem>
                     ))}
-                  </ResponsiveCommandGroup>
+                  </SysthemeCommandGroup>
                 )}
 
                 {catalogHits.length > 0 && (
-                  <ResponsiveCommandGroup heading="Components">
+                  <SysthemeCommandGroup heading="Components">
                     {catalogHits.map((component) => {
                       const href = getCatalogMatchHref(component)
                       const subtitle =
@@ -627,7 +627,7 @@ export function SiteSearchDialog({
                           ? `${FAMILY_META[component.family].shortLabel} · ${component.entry.adaptation}`
                           : `${FAMILY_META[component.family].shortLabel} · Stock showcase`
                       return (
-                        <ResponsiveCommandItem
+                        <SysthemeCommandItem
                           key={component.name}
                           value={href}
                           onSelect={() => navigateTo(href)}
@@ -644,18 +644,18 @@ export function SiteSearchDialog({
                               {subtitle}
                             </span>
                           </span>
-                        </ResponsiveCommandItem>
+                        </SysthemeCommandItem>
                       )
                     })}
-                  </ResponsiveCommandGroup>
+                  </SysthemeCommandGroup>
                 )}
 
                 {matchingDestinations.length > 0 && (
-                  <ResponsiveCommandGroup heading="Pages">
+                  <SysthemeCommandGroup heading="Pages">
                     {matchingDestinations.map((dest) => {
                       const Icon = getDestinationIcon(dest.kind)
                       return (
-                        <ResponsiveCommandItem
+                        <SysthemeCommandItem
                           key={dest.id}
                           value={dest.url}
                           onSelect={() => navigateTo(dest.url)}
@@ -664,25 +664,25 @@ export function SiteSearchDialog({
                           <span className="truncate font-medium">
                             {dest.title}
                           </span>
-                        </ResponsiveCommandItem>
+                        </SysthemeCommandItem>
                       )
                     })}
-                  </ResponsiveCommandGroup>
+                  </SysthemeCommandGroup>
                 )}
               </>
             )}
-          </ResponsiveCommandList>
-          <ResponsiveCommandEmpty>
+          </SysthemeCommandList>
+          <SysthemeCommandEmpty>
             {isLoading
               ? "Searching static index…"
               : "No documentation or components matched."}
-          </ResponsiveCommandEmpty>
-          <ResponsiveCommandFooter>
+          </SysthemeCommandEmpty>
+          <SysthemeCommandFooter>
             <span>↑↓ Navigate</span>
             <span>↵ Open · Esc Close</span>
-          </ResponsiveCommandFooter>
-        </ResponsiveCommandDialogContent>
-      </ResponsiveCommandDialog>
+          </SysthemeCommandFooter>
+        </SysthemeCommandDialogContent>
+      </SysthemeCommandDialog>
     </>
   )
 }

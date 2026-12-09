@@ -14,55 +14,55 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import {
-  ResponsiveTimePicker,
-  ResponsiveTimePickerApply,
-  ResponsiveTimePickerCancel,
-  ResponsiveTimePickerClear,
-  ResponsiveTimePickerColumns,
-  ResponsiveTimePickerContent,
-  ResponsiveTimePickerDescription,
-  ResponsiveTimePickerFooter,
-  ResponsiveTimePickerHeader,
-  ResponsiveTimePickerInput,
-  ResponsiveTimePickerList,
-  ResponsiveTimePickerNow,
-  ResponsiveTimePickerPreset,
-  ResponsiveTimePickerPresets,
-  ResponsiveTimePickerReset,
-  ResponsiveTimePickerSlots,
-  ResponsiveTimePickerTitle,
-  ResponsiveTimePickerTrigger,
-  ResponsiveTimePickerValue,
-  type ResponsiveTimePickerProps,
-} from "@/components/ui/responsive-time-picker"
+  SysthemeTimePicker,
+  SysthemeTimePickerApply,
+  SysthemeTimePickerCancel,
+  SysthemeTimePickerClear,
+  SysthemeTimePickerColumns,
+  SysthemeTimePickerContent,
+  SysthemeTimePickerDescription,
+  SysthemeTimePickerFooter,
+  SysthemeTimePickerHeader,
+  SysthemeTimePickerInput,
+  SysthemeTimePickerList,
+  SysthemeTimePickerNow,
+  SysthemeTimePickerPreset,
+  SysthemeTimePickerPresets,
+  SysthemeTimePickerReset,
+  SysthemeTimePickerSlots,
+  SysthemeTimePickerTitle,
+  SysthemeTimePickerTrigger,
+  SysthemeTimePickerValue,
+  type SysthemeTimePickerProps,
+} from "@/components/ui/systheme-time-picker"
 import {
-  ResponsiveTimeRangePicker,
-  ResponsiveTimeRangePickerApply,
-  ResponsiveTimeRangePickerCancel,
-  ResponsiveTimeRangePickerClear,
-  ResponsiveTimeRangePickerColumns,
-  ResponsiveTimeRangePickerContent,
-  ResponsiveTimeRangePickerDescription,
-  ResponsiveTimeRangePickerDuration,
-  ResponsiveTimeRangePickerDurationPreset,
-  ResponsiveTimeRangePickerFooter,
-  ResponsiveTimeRangePickerHeader,
-  ResponsiveTimeRangePickerInput,
-  ResponsiveTimeRangePickerList,
-  ResponsiveTimeRangePickerNow,
-  ResponsiveTimeRangePickerPreset,
-  ResponsiveTimeRangePickerPresets,
-  ResponsiveTimeRangePickerReset,
-  ResponsiveTimeRangePickerSlots,
-  ResponsiveTimeRangePickerTab,
-  ResponsiveTimeRangePickerTabPanel,
-  ResponsiveTimeRangePickerTabs,
-  ResponsiveTimeRangePickerTabsList,
-  ResponsiveTimeRangePickerTitle,
-  ResponsiveTimeRangePickerTrigger,
-  ResponsiveTimeRangePickerValue,
+  SysthemeTimeRangePicker,
+  SysthemeTimeRangePickerApply,
+  SysthemeTimeRangePickerCancel,
+  SysthemeTimeRangePickerClear,
+  SysthemeTimeRangePickerColumns,
+  SysthemeTimeRangePickerContent,
+  SysthemeTimeRangePickerDescription,
+  SysthemeTimeRangePickerDuration,
+  SysthemeTimeRangePickerDurationPreset,
+  SysthemeTimeRangePickerFooter,
+  SysthemeTimeRangePickerHeader,
+  SysthemeTimeRangePickerInput,
+  SysthemeTimeRangePickerList,
+  SysthemeTimeRangePickerNow,
+  SysthemeTimeRangePickerPreset,
+  SysthemeTimeRangePickerPresets,
+  SysthemeTimeRangePickerReset,
+  SysthemeTimeRangePickerSlots,
+  SysthemeTimeRangePickerTab,
+  SysthemeTimeRangePickerTabPanel,
+  SysthemeTimeRangePickerTabs,
+  SysthemeTimeRangePickerTabsList,
+  SysthemeTimeRangePickerTitle,
+  SysthemeTimeRangePickerTrigger,
+  SysthemeTimeRangePickerValue,
   type TimeRangeDurationPolicy,
-} from "@/components/ui/responsive-time-range-picker"
+} from "@/components/ui/systheme-time-range-picker"
 import {
   TimePicker,
   TimePickerApply,
@@ -121,18 +121,16 @@ import {
   type TimeGranularity,
   type TimeHourCycle,
   type TimeValue,
-} from "@shadcn-extended/time/format"
-import type { TimeDisabledPredicate } from "@shadcn-extended/time/grid"
-import type { CompleteTimeRange } from "@shadcn-extended/time/range"
+} from "@systheme/time/format"
+import type { TimeDisabledPredicate } from "@systheme/time/grid"
+import type { CompleteTimeRange } from "@systheme/time/range"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 type TimeFamily =
   "time" | "responsive-time" | "time-range" | "responsive-time-range"
-type SelectionCommitInput = NonNullable<ResponsiveTimePickerProps["commitMode"]>
-type StagedDismissPolicy = NonNullable<
-  ResponsiveTimePickerProps["dismissPolicy"]
->
+type SelectionCommitInput = NonNullable<SysthemeTimePickerProps["commitMode"]>
+type StagedDismissPolicy = NonNullable<SysthemeTimePickerProps["dismissPolicy"]>
 
 type TimeViewChoice = "columns" | "slots" | "list" | "input"
 type StepChoice = "1" | "5" | "15" | "30"
@@ -145,9 +143,9 @@ type DurationBoundsChoice = "none" | "30m-2h" | "1h-3h"
 type FieldModeChoice = "off" | "valid" | "invalid" | "disabled"
 
 const FAMILY_OPTIONS: readonly OptionGroupItem<TimeFamily>[] = [
-  { value: "responsive-time", label: "ResponsiveTimePicker" },
+  { value: "responsive-time", label: "SysthemeTimePicker" },
   { value: "time", label: "TimePicker" },
-  { value: "responsive-time-range", label: "ResponsiveTimeRangePicker" },
+  { value: "responsive-time-range", label: "SysthemeTimeRangePicker" },
   { value: "time-range", label: "TimeRangePicker" },
 ]
 
@@ -438,11 +436,11 @@ export function TimeWorkbenchSection({
   const renderSingleView = (responsive: boolean) => {
     if (responsive) {
       if (view === "columns") {
-        return <ResponsiveTimePickerColumns />
+        return <SysthemeTimePickerColumns />
       }
       if (view === "slots") {
         return (
-          <ResponsiveTimePickerSlots
+          <SysthemeTimePickerSlots
             disabledBehavior={disabledBehavior}
             className="grid-cols-3 sm:grid-cols-4"
           />
@@ -450,16 +448,16 @@ export function TimeWorkbenchSection({
       }
       if (view === "list") {
         return (
-          <ResponsiveTimePickerList
+          <SysthemeTimePickerList
             disabledBehavior={listDisabledBehavior}
-            aria-label="Time Pickers Playground ResponsiveTimePicker list"
+            aria-label="Time Pickers Playground SysthemeTimePicker list"
           />
         )
       }
       return (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-2">
-          <ResponsiveTimePickerInput aria-label="Time Pickers Playground overlay time input" />
-          <ResponsiveTimePickerColumns className="flex-none" />
+          <SysthemeTimePickerInput aria-label="Time Pickers Playground overlay time input" />
+          <SysthemeTimePickerColumns className="flex-none" />
         </div>
       )
     }
@@ -494,11 +492,11 @@ export function TimeWorkbenchSection({
   const renderRangeView = (responsive: boolean, bound: "from" | "to") => {
     if (responsive) {
       if (view === "columns") {
-        return <ResponsiveTimeRangePickerColumns bound={bound} />
+        return <SysthemeTimeRangePickerColumns bound={bound} />
       }
       if (view === "slots") {
         return (
-          <ResponsiveTimeRangePickerSlots
+          <SysthemeTimeRangePickerSlots
             bound={bound}
             disabledBehavior={disabledBehavior}
             className="grid-cols-3 sm:grid-cols-4"
@@ -507,7 +505,7 @@ export function TimeWorkbenchSection({
       }
       if (view === "list") {
         return (
-          <ResponsiveTimeRangePickerList
+          <SysthemeTimeRangePickerList
             bound={bound}
             disabledBehavior={listDisabledBehavior}
             aria-label={
@@ -520,7 +518,7 @@ export function TimeWorkbenchSection({
       }
       return (
         <div className="flex flex-col gap-3 px-3 py-2">
-          <ResponsiveTimeRangePickerInput
+          <SysthemeTimeRangePickerInput
             bound={bound}
             aria-label={
               bound === "from"
@@ -528,7 +526,7 @@ export function TimeWorkbenchSection({
                 : "Time Pickers Playground responsive range end input"
             }
           />
-          <ResponsiveTimeRangePickerColumns bound={bound} />
+          <SysthemeTimeRangePickerColumns bound={bound} />
         </div>
       )
     }
@@ -811,7 +809,7 @@ export function TimeWorkbenchSection({
                   <>
                     {family === "responsive-time"
                       ? wrapFieldRoot(
-                          <ResponsiveTimePicker
+                          <SysthemeTimePicker
                             responsive={RESPONSIVE_MAP}
                             value={singleTime}
                             onValueChange={setSingleTime}
@@ -830,53 +828,53 @@ export function TimeWorkbenchSection({
                             <div className="flex flex-col gap-3">
                               <div className="flex flex-wrap items-center gap-3">
                                 {view === "input" ? (
-                                  <ResponsiveTimePickerInput
+                                  <SysthemeTimePickerInput
                                     containerClassName="w-56"
-                                    aria-label="Time Pickers Playground external ResponsiveTimePicker input"
+                                    aria-label="Time Pickers Playground external SysthemeTimePicker input"
                                   />
                                 ) : (
-                                  <ResponsiveTimePickerTrigger className="w-56">
+                                  <SysthemeTimePickerTrigger className="w-56">
                                     <ClockIcon
                                       data-icon="inline-start"
                                       aria-hidden="true"
                                     />
-                                    <ResponsiveTimePickerValue placeholder="Pick a time" />
-                                  </ResponsiveTimePickerTrigger>
+                                    <SysthemeTimePickerValue placeholder="Pick a time" />
+                                  </SysthemeTimePickerTrigger>
                                 )}
                               </div>
                               <TimeStateReadout />
                             </div>
-                            <ResponsiveTimePickerContent align="start">
-                              <ResponsiveTimePickerHeader>
-                                <ResponsiveTimePickerTitle>
-                                  ResponsiveTimePicker Playground
-                                </ResponsiveTimePickerTitle>
-                                <ResponsiveTimePickerDescription className="max-w-72">
+                            <SysthemeTimePickerContent align="start">
+                              <SysthemeTimePickerHeader>
+                                <SysthemeTimePickerTitle>
+                                  SysthemeTimePicker Playground
+                                </SysthemeTimePickerTitle>
+                                <SysthemeTimePickerDescription className="max-w-72">
                                   3-Surface Drawer / Sheet / Popover with swipe
                                   protection and VirtualKeyboardProvider
                                   clearance.
-                                </ResponsiveTimePickerDescription>
-                              </ResponsiveTimePickerHeader>
-                              <ResponsiveTimePickerPresets aria-label="Time Pickers Playground ResponsiveTimePicker presets">
+                                </SysthemeTimePickerDescription>
+                              </SysthemeTimePickerHeader>
+                              <SysthemeTimePickerPresets aria-label="Time Pickers Playground SysthemeTimePicker presets">
                                 {SINGLE_TIME_PRESETS.map((preset) => (
-                                  <ResponsiveTimePickerPreset
+                                  <SysthemeTimePickerPreset
                                     key={preset}
                                     value={preset}
                                   >
                                     {formatPresetTime(preset)}
-                                  </ResponsiveTimePickerPreset>
+                                  </SysthemeTimePickerPreset>
                                 ))}
-                              </ResponsiveTimePickerPresets>
+                              </SysthemeTimePickerPresets>
                               {renderSingleView(true)}
-                              <ResponsiveTimePickerFooter visibility="always">
-                                <ResponsiveTimePickerNow className="me-auto" />
-                                <ResponsiveTimePickerClear />
-                                <ResponsiveTimePickerReset />
-                                <ResponsiveTimePickerCancel />
-                                <ResponsiveTimePickerApply />
-                              </ResponsiveTimePickerFooter>
-                            </ResponsiveTimePickerContent>
-                          </ResponsiveTimePicker>,
+                              <SysthemeTimePickerFooter visibility="always">
+                                <SysthemeTimePickerNow className="me-auto" />
+                                <SysthemeTimePickerClear />
+                                <SysthemeTimePickerReset />
+                                <SysthemeTimePickerCancel />
+                                <SysthemeTimePickerApply />
+                              </SysthemeTimePickerFooter>
+                            </SysthemeTimePickerContent>
+                          </SysthemeTimePicker>,
                         )
                       : null}
 
@@ -978,7 +976,7 @@ export function TimeWorkbenchSection({
 
                     {family === "responsive-time-range"
                       ? wrapFieldRoot(
-                          <ResponsiveTimeRangePicker
+                          <SysthemeTimeRangePicker
                             responsive={RESPONSIVE_MAP}
                             value={rangeTime}
                             onValueChange={setRangeTime}
@@ -1010,71 +1008,71 @@ export function TimeWorkbenchSection({
                           >
                             <div className="flex flex-col gap-3">
                               <div className="flex flex-wrap items-center gap-3">
-                                <ResponsiveTimeRangePickerTrigger className="w-64">
+                                <SysthemeTimeRangePickerTrigger className="w-64">
                                   <ClockIcon
                                     data-icon="inline-start"
                                     aria-hidden="true"
                                   />
-                                  <ResponsiveTimeRangePickerValue placeholder="Pick time range" />
-                                </ResponsiveTimeRangePickerTrigger>
-                                <ResponsiveTimeRangePickerDuration
+                                  <SysthemeTimeRangePickerValue placeholder="Pick time range" />
+                                </SysthemeTimeRangePickerTrigger>
+                                <SysthemeTimeRangePickerDuration
                                   placeholder="—"
                                   className="inline-flex min-w-16 items-center"
                                 />
                               </div>
                               <TimeRangeStateReadout />
                             </div>
-                            <ResponsiveTimeRangePickerContent align="start">
-                              <ResponsiveTimeRangePickerHeader>
-                                <ResponsiveTimeRangePickerTitle>
-                                  ResponsiveTimeRangePicker Playground
-                                </ResponsiveTimeRangePickerTitle>
-                                <ResponsiveTimeRangePickerDescription className="max-w-72">
+                            <SysthemeTimeRangePickerContent align="start">
+                              <SysthemeTimeRangePickerHeader>
+                                <SysthemeTimeRangePickerTitle>
+                                  SysthemeTimeRangePicker Playground
+                                </SysthemeTimeRangePickerTitle>
+                                <SysthemeTimeRangePickerDescription className="max-w-72">
                                   3-Surface range picker with PickerTabs, Sticky
                                   Duration, and optional overnight (+1d) spans.
-                                </ResponsiveTimeRangePickerDescription>
-                              </ResponsiveTimeRangePickerHeader>
-                              <ResponsiveTimeRangePickerPresets
+                                </SysthemeTimeRangePickerDescription>
+                              </SysthemeTimeRangePickerHeader>
+                              <SysthemeTimeRangePickerPresets
                                 layout="rail"
                                 aria-label="Time Pickers Playground responsive range presets"
                               >
-                                <ResponsiveTimeRangePickerDurationPreset
+                                <SysthemeTimeRangePickerDurationPreset
                                   durationSeconds={1800}
                                 >
                                   30 min
-                                </ResponsiveTimeRangePickerDurationPreset>
-                                <ResponsiveTimeRangePickerDurationPreset
+                                </SysthemeTimeRangePickerDurationPreset>
+                                <SysthemeTimeRangePickerDurationPreset
                                   durationSeconds={3600}
                                 >
                                   1 h
-                                </ResponsiveTimeRangePickerDurationPreset>
-                                <ResponsiveTimeRangePickerPreset
+                                </SysthemeTimeRangePickerDurationPreset>
+                                <SysthemeTimeRangePickerPreset
                                   value={OVERNIGHT_PRESET_VALUE}
                                 >
                                   {overnightPresetLabel}
-                                </ResponsiveTimeRangePickerPreset>
-                              </ResponsiveTimeRangePickerPresets>
-                              <ResponsiveTimeRangePickerTabs>
-                                <ResponsiveTimeRangePickerTabsList>
-                                  <ResponsiveTimeRangePickerTab bound="from" />
-                                  <ResponsiveTimeRangePickerTab bound="to" />
-                                </ResponsiveTimeRangePickerTabsList>
-                                <ResponsiveTimeRangePickerTabPanel bound="from">
+                                </SysthemeTimeRangePickerPreset>
+                              </SysthemeTimeRangePickerPresets>
+                              <SysthemeTimeRangePickerTabs>
+                                <SysthemeTimeRangePickerTabsList>
+                                  <SysthemeTimeRangePickerTab bound="from" />
+                                  <SysthemeTimeRangePickerTab bound="to" />
+                                </SysthemeTimeRangePickerTabsList>
+                                <SysthemeTimeRangePickerTabPanel bound="from">
                                   {renderRangeView(true, "from")}
-                                </ResponsiveTimeRangePickerTabPanel>
-                                <ResponsiveTimeRangePickerTabPanel bound="to">
+                                </SysthemeTimeRangePickerTabPanel>
+                                <SysthemeTimeRangePickerTabPanel bound="to">
                                   {renderRangeView(true, "to")}
-                                </ResponsiveTimeRangePickerTabPanel>
-                              </ResponsiveTimeRangePickerTabs>
-                              <ResponsiveTimeRangePickerFooter visibility="always">
-                                <ResponsiveTimeRangePickerNow className="me-auto" />
-                                <ResponsiveTimeRangePickerClear />
-                                <ResponsiveTimeRangePickerReset />
-                                <ResponsiveTimeRangePickerCancel />
-                                <ResponsiveTimeRangePickerApply />
-                              </ResponsiveTimeRangePickerFooter>
-                            </ResponsiveTimeRangePickerContent>
-                          </ResponsiveTimeRangePicker>,
+                                </SysthemeTimeRangePickerTabPanel>
+                              </SysthemeTimeRangePickerTabs>
+                              <SysthemeTimeRangePickerFooter visibility="always">
+                                <SysthemeTimeRangePickerNow className="me-auto" />
+                                <SysthemeTimeRangePickerClear />
+                                <SysthemeTimeRangePickerReset />
+                                <SysthemeTimeRangePickerCancel />
+                                <SysthemeTimeRangePickerApply />
+                              </SysthemeTimeRangePickerFooter>
+                            </SysthemeTimeRangePickerContent>
+                          </SysthemeTimeRangePicker>,
                         )
                       : null}
 

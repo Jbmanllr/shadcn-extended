@@ -39,48 +39,48 @@ import {
   type DateTimeFormValueFormat,
 } from "@/components/ui/date-time-picker"
 import {
-  ResponsiveDateTimePicker,
-  ResponsiveDateTimePickerApply,
-  ResponsiveDateTimePickerCalendar,
-  ResponsiveDateTimePickerCancel,
-  ResponsiveDateTimePickerClear,
-  ResponsiveDateTimePickerContent,
-  ResponsiveDateTimePickerDescription,
-  ResponsiveDateTimePickerFooter,
-  ResponsiveDateTimePickerHeader,
-  ResponsiveDateTimePickerNow,
-  ResponsiveDateTimePickerPreset,
-  ResponsiveDateTimePickerPresets,
-  ResponsiveDateTimePickerReset,
-  ResponsiveDateTimePickerTab,
-  ResponsiveDateTimePickerTabPanel,
-  ResponsiveDateTimePickerTabs,
-  ResponsiveDateTimePickerTabsList,
-  ResponsiveDateTimePickerTimeColumns,
-  ResponsiveDateTimePickerTimeInput,
-  ResponsiveDateTimePickerTimeList,
-  ResponsiveDateTimePickerTimeSlots,
-  ResponsiveDateTimePickerTitle,
-  ResponsiveDateTimePickerTrigger,
-  ResponsiveDateTimePickerValue,
+  SysthemeDateTimePicker,
+  SysthemeDateTimePickerApply,
+  SysthemeDateTimePickerCalendar,
+  SysthemeDateTimePickerCancel,
+  SysthemeDateTimePickerClear,
+  SysthemeDateTimePickerContent,
+  SysthemeDateTimePickerDescription,
+  SysthemeDateTimePickerFooter,
+  SysthemeDateTimePickerHeader,
+  SysthemeDateTimePickerNow,
+  SysthemeDateTimePickerPreset,
+  SysthemeDateTimePickerPresets,
+  SysthemeDateTimePickerReset,
+  SysthemeDateTimePickerTab,
+  SysthemeDateTimePickerTabPanel,
+  SysthemeDateTimePickerTabs,
+  SysthemeDateTimePickerTabsList,
+  SysthemeDateTimePickerTimeColumns,
+  SysthemeDateTimePickerTimeInput,
+  SysthemeDateTimePickerTimeList,
+  SysthemeDateTimePickerTimeSlots,
+  SysthemeDateTimePickerTitle,
+  SysthemeDateTimePickerTrigger,
+  SysthemeDateTimePickerValue,
   useDateTimePicker,
-  type ResponsiveDateTimePickerProps,
-  type ResponsiveDateTimePickerTabsLayout,
-} from "@/components/ui/responsive-date-time-picker"
+  type SysthemeDateTimePickerProps,
+  type SysthemeDateTimePickerTabsLayout,
+} from "@/components/ui/systheme-date-time-picker"
 import {
   getDstGapsForDay,
   getWallDateTimeParts,
   resolveWallDateTime,
   type DstDisambiguation,
   type WallDateParts,
-} from "@shadcn-extended/time/dst"
-import { formatDisplayTime, type TimeValue } from "@shadcn-extended/time/format"
+} from "@systheme/time/dst"
+import { formatDisplayTime, type TimeValue } from "@systheme/time/format"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 type DateTimeFamily = "responsive-datetime" | "datetime"
 type StagedDismissPolicy = NonNullable<
-  ResponsiveDateTimePickerProps["dismissPolicy"]
+  SysthemeDateTimePickerProps["dismissPolicy"]
 >
 type DateTimeViewChoice = "columns" | "slots" | "list" | "input"
 type ToggleChoice = "off" | "on"
@@ -171,11 +171,11 @@ const ZONE_PRESET_BY_ID: ReadonlyMap<RepresentativeZone, ZoneDstPreset> =
   new Map(ZONE_PRESETS.map((preset) => [preset.zone, preset]))
 
 const FAMILY_OPTIONS: readonly OptionGroupItem<DateTimeFamily>[] = [
-  { value: "responsive-datetime", label: "ResponsiveDateTimePicker" },
+  { value: "responsive-datetime", label: "SysthemeDateTimePicker" },
   { value: "datetime", label: "DateTimePicker" },
 ]
 
-const LAYOUT_OPTIONS: readonly OptionGroupItem<ResponsiveDateTimePickerTabsLayout>[] =
+const LAYOUT_OPTIONS: readonly OptionGroupItem<SysthemeDateTimePickerTabsLayout>[] =
   [
     { value: "auto", label: "auto" },
     { value: "tabs", label: "tabs" },
@@ -348,8 +348,7 @@ export function DateTimeWorkbenchSection({
   oskInsetPx,
 }: DateTimeWorkbenchSectionProps) {
   const [family, setFamily] = useState<DateTimeFamily>("responsive-datetime")
-  const [layout, setLayout] =
-    useState<ResponsiveDateTimePickerTabsLayout>("auto")
+  const [layout, setLayout] = useState<SysthemeDateTimePickerTabsLayout>("auto")
   const [timeView, setTimeView] = useState<DateTimeViewChoice>("columns")
   const [dstDisambiguation, setDstDisambiguation] =
     useState<DstDisambiguation>("compatible")
@@ -481,22 +480,22 @@ export function DateTimeWorkbenchSection({
 
   const renderResponsiveTimeView = () => {
     if (timeView === "columns") {
-      return <ResponsiveDateTimePickerTimeColumns />
+      return <SysthemeDateTimePickerTimeColumns />
     }
     if (timeView === "slots") {
       return (
-        <ResponsiveDateTimePickerTimeSlots className="grid-cols-3 sm:grid-cols-4" />
+        <SysthemeDateTimePickerTimeSlots className="grid-cols-3 sm:grid-cols-4" />
       )
     }
     if (timeView === "list") {
       return (
-        <ResponsiveDateTimePickerTimeList aria-label="Time Pickers Playground ResponsiveDateTimePicker time list" />
+        <SysthemeDateTimePickerTimeList aria-label="Time Pickers Playground SysthemeDateTimePicker time list" />
       )
     }
     return (
       <div className="flex flex-col gap-3 px-3 py-2">
-        <ResponsiveDateTimePickerTimeInput aria-label="Time Pickers Playground ResponsiveDateTimePicker time input" />
-        <ResponsiveDateTimePickerTimeColumns />
+        <SysthemeDateTimePickerTimeInput aria-label="Time Pickers Playground SysthemeDateTimePicker time input" />
+        <SysthemeDateTimePickerTimeColumns />
       </div>
     )
   }
@@ -531,10 +530,10 @@ export function DateTimeWorkbenchSection({
           DateTime &amp; DST Workbench
         </h2>
         <p className="text-xs text-muted-foreground">
-          Exercise DateTimePicker and ResponsiveDateTimePicker across
-          challenging IANA time zones, DST Disambiguation policies, pure-CSS 0
-          px ResponsiveDateTimePickerTabs layouts, minDateTime/maxDateTime
-          bounds, showWeekNumber, and simulated virtual keyboard clearance.
+          Exercise DateTimePicker and SysthemeDateTimePicker across challenging
+          IANA time zones, DST Disambiguation policies, pure-CSS 0 px
+          SysthemeDateTimePickerTabs layouts, minDateTime/maxDateTime bounds,
+          showWeekNumber, and simulated virtual keyboard clearance.
         </p>
       </div>
 
@@ -803,7 +802,7 @@ export function DateTimeWorkbenchSection({
 
                   return family === "responsive-datetime" ? (
                     wrapPrimaryPicker(
-                      <ResponsiveDateTimePicker
+                      <SysthemeDateTimePicker
                         key={`${timeZone}-${layout}`}
                         responsive={RESPONSIVE_MAP}
                         value={value}
@@ -822,71 +821,71 @@ export function DateTimeWorkbenchSection({
                         drawerProps={DRAWER_PROPS}
                       >
                         <div className="flex flex-wrap items-center gap-3">
-                          <ResponsiveDateTimePickerTrigger className="w-72 max-w-full">
+                          <SysthemeDateTimePickerTrigger className="w-72 max-w-full">
                             <CalendarClockIcon
                               data-icon="inline-start"
                               aria-hidden="true"
                             />
-                            <ResponsiveDateTimePickerValue placeholder="Pick date & time" />
-                          </ResponsiveDateTimePickerTrigger>
+                            <SysthemeDateTimePickerValue placeholder="Pick date & time" />
+                          </SysthemeDateTimePickerTrigger>
                           <DateTimeDstInspector />
                         </div>
-                        <ResponsiveDateTimePickerContent align="start">
-                          <ResponsiveDateTimePickerHeader>
-                            <ResponsiveDateTimePickerTitle>
-                              ResponsiveDateTimePicker DST Bench
-                            </ResponsiveDateTimePickerTitle>
-                            <ResponsiveDateTimePickerDescription className="max-w-72">
+                        <SysthemeDateTimePickerContent align="start">
+                          <SysthemeDateTimePickerHeader>
+                            <SysthemeDateTimePickerTitle>
+                              SysthemeDateTimePicker DST Bench
+                            </SysthemeDateTimePickerTitle>
+                            <SysthemeDateTimePickerDescription className="max-w-72">
                               {timeZone} · layout=&quot;{layout}&quot; ·
                               dstDisambiguation=&quot;{dstDisambiguation}&quot;
-                            </ResponsiveDateTimePickerDescription>
-                          </ResponsiveDateTimePickerHeader>
+                            </SysthemeDateTimePickerDescription>
+                          </SysthemeDateTimePickerHeader>
                           <div className="col-span-full px-3">
                             <DateTimeDstInspector />
                           </div>
-                          <ResponsiveDateTimePickerPresets aria-label="Time Pickers Playground ResponsiveDateTimePicker presets">
-                            <ResponsiveDateTimePickerPreset
+                          <SysthemeDateTimePickerPresets aria-label="Time Pickers Playground SysthemeDateTimePicker presets">
+                            <SysthemeDateTimePickerPreset
                               resolveOnSelect={({ todayParts, timeZone: tz }) =>
                                 buildInstant(todayParts, 9, 0, tz ?? timeZone)
                               }
                             >
                               {MORNING_PRESET_LABEL}
-                            </ResponsiveDateTimePickerPreset>
-                            <ResponsiveDateTimePickerPreset
+                            </SysthemeDateTimePickerPreset>
+                            <SysthemeDateTimePickerPreset
                               resolveOnSelect={({ todayParts, timeZone: tz }) =>
                                 buildInstant(todayParts, 17, 0, tz ?? timeZone)
                               }
                             >
                               {EVENING_PRESET_LABEL}
-                            </ResponsiveDateTimePickerPreset>
-                          </ResponsiveDateTimePickerPresets>
-                          <ResponsiveDateTimePickerTabs layout={layout}>
-                            <ResponsiveDateTimePickerTabsList>
-                              <ResponsiveDateTimePickerTab value="date">
+                            </SysthemeDateTimePickerPreset>
+                          </SysthemeDateTimePickerPresets>
+                          <SysthemeDateTimePickerTabs layout={layout}>
+                            <SysthemeDateTimePickerTabsList>
+                              <SysthemeDateTimePickerTab value="date">
                                 Date
-                              </ResponsiveDateTimePickerTab>
-                              <ResponsiveDateTimePickerTab value="time">
+                              </SysthemeDateTimePickerTab>
+                              <SysthemeDateTimePickerTab value="time">
                                 Time
-                              </ResponsiveDateTimePickerTab>
-                            </ResponsiveDateTimePickerTabsList>
-                            <ResponsiveDateTimePickerTabPanel value="date">
-                              <ResponsiveDateTimePickerCalendar
+                              </SysthemeDateTimePickerTab>
+                            </SysthemeDateTimePickerTabsList>
+                            <SysthemeDateTimePickerTabPanel value="date">
+                              <SysthemeDateTimePickerCalendar
                                 showWeekNumber={showWeekNumber}
                               />
-                            </ResponsiveDateTimePickerTabPanel>
-                            <ResponsiveDateTimePickerTabPanel value="time">
+                            </SysthemeDateTimePickerTabPanel>
+                            <SysthemeDateTimePickerTabPanel value="time">
                               {renderResponsiveTimeView()}
-                            </ResponsiveDateTimePickerTabPanel>
-                          </ResponsiveDateTimePickerTabs>
-                          <ResponsiveDateTimePickerFooter visibility="always">
-                            <ResponsiveDateTimePickerNow className="me-auto" />
-                            <ResponsiveDateTimePickerClear />
-                            <ResponsiveDateTimePickerReset />
-                            <ResponsiveDateTimePickerCancel />
-                            <ResponsiveDateTimePickerApply />
-                          </ResponsiveDateTimePickerFooter>
-                        </ResponsiveDateTimePickerContent>
-                      </ResponsiveDateTimePicker>,
+                            </SysthemeDateTimePickerTabPanel>
+                          </SysthemeDateTimePickerTabs>
+                          <SysthemeDateTimePickerFooter visibility="always">
+                            <SysthemeDateTimePickerNow className="me-auto" />
+                            <SysthemeDateTimePickerClear />
+                            <SysthemeDateTimePickerReset />
+                            <SysthemeDateTimePickerCancel />
+                            <SysthemeDateTimePickerApply />
+                          </SysthemeDateTimePickerFooter>
+                        </SysthemeDateTimePickerContent>
+                      </SysthemeDateTimePicker>,
                     )
                   ) : (
                     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

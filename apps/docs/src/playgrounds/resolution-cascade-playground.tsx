@@ -29,39 +29,39 @@ import {
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
 import {
-  ResponsiveDialog,
-  ResponsiveDialogBody,
-  ResponsiveDialogClose,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogFooter,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-  ResponsiveDialogTrigger,
-} from "@/components/ui/responsive-dialog"
+  SysthemeDialog,
+  SysthemeDialogBody,
+  SysthemeDialogClose,
+  SysthemeDialogContent,
+  SysthemeDialogDescription,
+  SysthemeDialogFooter,
+  SysthemeDialogHeader,
+  SysthemeDialogTitle,
+  SysthemeDialogTrigger,
+} from "@/components/ui/systheme-dialog"
 import {
-  ResponsivePopover,
-  ResponsivePopoverBody,
-  ResponsivePopoverClose,
-  ResponsivePopoverContent,
-  ResponsivePopoverDescription,
-  ResponsivePopoverFooter,
-  ResponsivePopoverHeader,
-  ResponsivePopoverTitle,
-  ResponsivePopoverTrigger,
-} from "@/components/ui/responsive-popover"
+  SysthemePopover,
+  SysthemePopoverBody,
+  SysthemePopoverClose,
+  SysthemePopoverContent,
+  SysthemePopoverDescription,
+  SysthemePopoverFooter,
+  SysthemePopoverHeader,
+  SysthemePopoverTitle,
+  SysthemePopoverTrigger,
+} from "@/components/ui/systheme-popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
-  ResponsiveSheet,
-  ResponsiveSheetBody,
-  ResponsiveSheetClose,
-  ResponsiveSheetContent,
-  ResponsiveSheetDescription,
-  ResponsiveSheetFooter,
-  ResponsiveSheetHeader,
-  ResponsiveSheetTitle,
-  ResponsiveSheetTrigger,
-} from "@/components/ui/responsive-sheet"
+  SysthemeSheet,
+  SysthemeSheetBody,
+  SysthemeSheetClose,
+  SysthemeSheetContent,
+  SysthemeSheetDescription,
+  SysthemeSheetFooter,
+  SysthemeSheetHeader,
+  SysthemeSheetTitle,
+  SysthemeSheetTrigger,
+} from "@/components/ui/systheme-sheet"
 import {
   Select,
   SelectContent,
@@ -515,106 +515,106 @@ function CascadeLiveProbes({
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap items-center gap-2">
-              <ResponsiveDialog>
-                <ResponsiveDialogTrigger
+              <SysthemeDialog>
+                <SysthemeDialogTrigger
                   render={<Button type="button" size="sm" />}
                 >
-                  Open ResponsiveDialog
-                </ResponsiveDialogTrigger>
-                <ResponsiveDialogContent>
-                  <ResponsiveDialogHeader>
-                    <ResponsiveDialogTitle>
-                      Inherited ResponsiveDialog
-                    </ResponsiveDialogTitle>
-                    <ResponsiveDialogDescription>
+                  Open SysthemeDialog
+                </SysthemeDialogTrigger>
+                <SysthemeDialogContent>
+                  <SysthemeDialogHeader>
+                    <SysthemeDialogTitle>
+                      Inherited SysthemeDialog
+                    </SysthemeDialogTitle>
+                    <SysthemeDialogDescription>
                       Resolved to {formatSurfaceLabel(inheritedSurface.surface)}
                       {resolvedEdge !== undefined
                         ? ` along the ${resolvedEdge} edge`
                         : ""}{" "}
                       at Breakpoint {activeBreakpoint}.
-                    </ResponsiveDialogDescription>
-                  </ResponsiveDialogHeader>
-                  <ResponsiveDialogBody>
+                    </SysthemeDialogDescription>
+                  </SysthemeDialogHeader>
+                  <SysthemeDialogBody>
                     <p className="text-sm text-muted-foreground">
                       This overlay reads <code>defaultResponsive</code> and{" "}
                       <code>defaultEdge</code> from the nearest{" "}
                       <code>ResponsiveProvider</code>.
                     </p>
-                  </ResponsiveDialogBody>
-                  <ResponsiveDialogFooter>
-                    <ResponsiveDialogClose
+                  </SysthemeDialogBody>
+                  <SysthemeDialogFooter>
+                    <SysthemeDialogClose
                       render={<Button type="button" variant="outline" />}
                     >
                       Close
-                    </ResponsiveDialogClose>
-                  </ResponsiveDialogFooter>
-                </ResponsiveDialogContent>
-              </ResponsiveDialog>
+                    </SysthemeDialogClose>
+                  </SysthemeDialogFooter>
+                </SysthemeDialogContent>
+              </SysthemeDialog>
 
-              <ResponsiveSheet>
-                <ResponsiveSheetTrigger
+              <SysthemeSheet>
+                <SysthemeSheetTrigger
                   render={<Button type="button" size="sm" variant="outline" />}
                 >
-                  Open ResponsiveSheet
-                </ResponsiveSheetTrigger>
-                <ResponsiveSheetContent>
-                  <ResponsiveSheetHeader>
-                    <ResponsiveSheetTitle>
-                      Inherited ResponsiveSheet
-                    </ResponsiveSheetTitle>
-                    <ResponsiveSheetDescription>
+                  Open SysthemeSheet
+                </SysthemeSheetTrigger>
+                <SysthemeSheetContent>
+                  <SysthemeSheetHeader>
+                    <SysthemeSheetTitle>
+                      Inherited SysthemeSheet
+                    </SysthemeSheetTitle>
+                    <SysthemeSheetDescription>
                       Adapts between Drawer and Sheet using the configured{" "}
                       <code>defaultEdge</code> pair.
-                    </ResponsiveSheetDescription>
-                  </ResponsiveSheetHeader>
-                  <ResponsiveSheetBody>
+                    </SysthemeSheetDescription>
+                  </SysthemeSheetHeader>
+                  <SysthemeSheetBody>
                     <p className="text-sm text-muted-foreground">
                       Switching Surface resets to that Surface&apos;s own{" "}
                       <code>defaultEdge</code> unless an explicit edge is set.
                     </p>
-                  </ResponsiveSheetBody>
-                  <ResponsiveSheetFooter>
-                    <ResponsiveSheetClose
+                  </SysthemeSheetBody>
+                  <SysthemeSheetFooter>
+                    <SysthemeSheetClose
                       render={<Button type="button" variant="outline" />}
                     >
                       Done
-                    </ResponsiveSheetClose>
-                  </ResponsiveSheetFooter>
-                </ResponsiveSheetContent>
-              </ResponsiveSheet>
+                    </SysthemeSheetClose>
+                  </SysthemeSheetFooter>
+                </SysthemeSheetContent>
+              </SysthemeSheet>
 
-              <ResponsivePopover>
-                <ResponsivePopoverTrigger
+              <SysthemePopover>
+                <SysthemePopoverTrigger
                   render={
                     <Button type="button" size="sm" variant="secondary" />
                   }
                 >
-                  Open ResponsivePopover
-                </ResponsivePopoverTrigger>
-                <ResponsivePopoverContent>
-                  <ResponsivePopoverHeader>
-                    <ResponsivePopoverTitle>
-                      Inherited ResponsivePopover
-                    </ResponsivePopoverTitle>
-                    <ResponsivePopoverDescription>
+                  Open SysthemePopover
+                </SysthemePopoverTrigger>
+                <SysthemePopoverContent>
+                  <SysthemePopoverHeader>
+                    <SysthemePopoverTitle>
+                      Inherited SysthemePopover
+                    </SysthemePopoverTitle>
+                    <SysthemePopoverDescription>
                       Follows the same Breakpoint cascade table.
-                    </ResponsivePopoverDescription>
-                  </ResponsivePopoverHeader>
-                  <ResponsivePopoverBody>
+                    </SysthemePopoverDescription>
+                  </SysthemePopoverHeader>
+                  <SysthemePopoverBody>
                     <p className="text-xs text-muted-foreground">
                       Native Surface renders an anchored Popover; adapted tiers
                       render Drawer or Sheet.
                     </p>
-                  </ResponsivePopoverBody>
-                  <ResponsivePopoverFooter>
-                    <ResponsivePopoverClose
+                  </SysthemePopoverBody>
+                  <SysthemePopoverFooter>
+                    <SysthemePopoverClose
                       render={<Button type="button" variant="outline" />}
                     >
                       Close
-                    </ResponsivePopoverClose>
-                  </ResponsivePopoverFooter>
-                </ResponsivePopoverContent>
-              </ResponsivePopover>
+                    </SysthemePopoverClose>
+                  </SysthemePopoverFooter>
+                </SysthemePopoverContent>
+              </SysthemePopover>
             </div>
           </CardContent>
         </Card>

@@ -24,7 +24,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "navbar",
     name: "Navbar Playground",
     cardTitle: "Navbar Playground",
-    pageTitle: "Navbar Playground — shadcn-extended",
+    pageTitle: "Navbar Playground — Systheme",
     eyebrow: "Chromeless Fullscreen",
     cardDescription:
       "Exercise all four Edge Directions, single-tree Breakpoint transitions, 6 presets, Navigation Rails, virtual-keyboard behavior, and 14 canonical scenarios.",
@@ -42,7 +42,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "time-pickers",
     name: "Time Pickers & DateTime/DST Playground",
     cardTitle: "Time Pickers & DateTime/DST",
-    pageTitle: "Time Pickers & DateTime/DST Playground — shadcn-extended",
+    pageTitle: "Time Pickers & DateTime/DST Playground — Systheme",
     eyebrow: "Temporal Workbench",
     cardDescription:
       "Test Wall Time, Time Views (Columns, Slots, List, Input), Time Range with Sticky Duration and Overnight Window, DateTime, DST Disambiguation, and OSK clearance.",
@@ -60,7 +60,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "faceted-filter",
     name: "Faceted Filter Workbench",
     cardTitle: "Faceted Filter Workbench",
-    pageTitle: "Faceted Filter Workbench — shadcn-extended",
+    pageTitle: "Faceted Filter Workbench — Systheme",
     eyebrow: "Pickers & Virtualization",
     cardDescription:
       "Inspect async remote search and pagination, 1,200-item flat and grouped virtualization, exact selection bounds, and immediate vs staged Selection Commit.",
@@ -78,7 +78,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "resolution-cascade",
     name: "Resolution Cascade Workbench",
     cardTitle: "Resolution Cascade Workbench",
-    pageTitle: "Resolution Cascade Workbench — shadcn-extended",
+    pageTitle: "Resolution Cascade Workbench — Systheme",
     eyebrow: "Adaptive Engine",
     cardDescription:
       "Configure Breakpoint maps, default Edge Directions, and Input Capability overrides to inspect compiled mobile-first Resolution Cascade tables and live probes.",

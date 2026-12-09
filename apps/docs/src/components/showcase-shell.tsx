@@ -38,7 +38,7 @@ import { ThemeToggle } from "./theme-toggle"
 export type ShowcaseNavRoute =
   "home" | "components" | "families" | "docs" | "playgrounds"
 
-export const SHOWCASE_GITHUB_URL = "https://github.com/Jbmanllr/shadcn-extended"
+export const SHOWCASE_GITHUB_URL = "https://github.com/Jbmanllr/systheme"
 
 interface ShowcaseNavItem {
   readonly id: ShowcaseNavRoute
@@ -128,9 +128,9 @@ export function ShowcaseShell({
                     aria-hidden="true"
                     className="inline-flex size-6 items-center justify-center rounded-md bg-primary font-mono text-[11px] font-bold text-primary-foreground"
                   >
-                    se
+                    sy
                   </span>
-                  <span className="truncate">shadcn-extended</span>
+                  <span className="truncate">Systheme</span>
                 </Link>
               </NavbarBrand>
 
@@ -202,7 +202,7 @@ export function ShowcaseShell({
                   <DrawerContent>
                     <DrawerHeader className="flex flex-row items-center justify-between border-b border-border px-4 py-3 text-left">
                       <div>
-                        <DrawerTitle>shadcn-extended</DrawerTitle>
+                        <DrawerTitle>Systheme</DrawerTitle>
                         <DrawerDescription>
                           Adaptive Base UI Registry
                         </DrawerDescription>

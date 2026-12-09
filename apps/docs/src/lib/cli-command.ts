@@ -136,7 +136,7 @@ export function formatRegistryTarget(
       options.namespacePrefix ??
       (config.registryDepPrefix.startsWith("@")
         ? config.registryDepPrefix
-        : "@shadcn-extended")
+        : "@systheme")
     ).replace(/\/+$/, "")
     return `${ns}/${cleanItem}`
   }

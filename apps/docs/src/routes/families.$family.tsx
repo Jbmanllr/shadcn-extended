@@ -21,7 +21,7 @@ export function meta({ params }: Route.MetaArgs) {
   const rawFamily = params.family
   if (!isFamilySlug(rawFamily)) {
     return buildPageMeta({
-      title: "Family not found — shadcn-extended",
+      title: "Family not found — Systheme",
       description: "The requested component family does not exist.",
       pathname: `/families/${rawFamily ?? ""}`,
       pageType: "notFound",
@@ -31,7 +31,7 @@ export function meta({ params }: Route.MetaArgs) {
 
   const summary = getFamilySummary(rawFamily)
   return buildPageMeta({
-    title: `${summary.meta.label} — Component Families — shadcn-extended`,
+    title: `${summary.meta.label} — Component Families — Systheme`,
     description: summary.meta.description,
     pathname: `/families/${summary.meta.slug}`,
     pageType: "components",

@@ -372,7 +372,7 @@ function BubbleDemo() {
           <BubbleContent>
             {variant === "destructive"
               ? "Blocked: target primitive requires @base-ui/react without Radix wrappers."
-              : "Yes. ResponsiveDialog uses Drawer below md and transitions to Native Surface at md and above."}
+              : "Yes. SysthemeDialog uses Drawer below md and transitions to Native Surface at md and above."}
           </BubbleContent>
           <BubbleReactions side="bottom" align="end">
             {reactions.map((reaction) => (
@@ -431,19 +431,17 @@ const CODE_SNIPPETS: Readonly<Record<AiShikiLanguage, CodeSnippet>> = {
     filename: "token-preview-dialog.tsx",
     startLine: 14,
     code: [
-      'import { ResponsiveDialog, ResponsiveDialogContent } from "@/components/ui/responsive-dialog"',
+      'import { SysthemeDialog, SysthemeDialogContent } from "@/components/ui/systheme-dialog"',
       "",
       "export function TokenPreviewDialog() {",
       "  return (",
-      "    <ResponsiveDialog defaultOpen={false}>",
-      "      <ResponsiveDialogContent",
-      '        edge="bottom"',
-      '        breakpoints={{ md: "native" }}',
+      '    <SysthemeDialog defaultOpen={false} responsive={{ base: "drawer-bottom", md: "dialog" }}>',
+      "      <SysthemeDialogContent",
       '        className="sm:max-w-md"',
       "      >",
       "        Sync all 63 stock Base UI primitives across styles.",
-      "      </ResponsiveDialogContent>",
-      "    </ResponsiveDialog>",
+      "      </SysthemeDialogContent>",
+      "    </SysthemeDialog>",
       "  )",
       "}",
     ].join("\n"),
@@ -462,7 +460,7 @@ const CODE_SNIPPETS: Readonly<Record<AiShikiLanguage, CodeSnippet>> = {
       "# Install official Base UI AI, chat, and code primitives",
       "pnpm dlx shadcn@latest add attachment bubble code-block marker",
       "pnpm dlx shadcn@latest add message message-scroller questionnaire trace",
-      "pnpm --filter @shadcn-extended/docs sync:styles",
+      "pnpm --filter @systheme/docs sync:styles",
     ].join("\n"),
     lineVariants: {
       3: "highlighted",

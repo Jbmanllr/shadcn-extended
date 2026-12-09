@@ -16,11 +16,11 @@ import {
 describe("Overlays family showcase page", () => {
   const EXTENDED_OVERLAYS = [
     "hybrid-tooltip",
-    "responsive-alert-dialog",
-    "responsive-dialog",
-    "responsive-hover-card",
-    "responsive-popover",
-    "responsive-sheet",
+    "systheme-alert-dialog",
+    "systheme-dialog",
+    "systheme-hover-card",
+    "systheme-popover",
+    "systheme-sheet",
   ] as const
 
   const STOCK_OVERLAYS = [
@@ -86,9 +86,9 @@ describe("Overlays family showcase page", () => {
 
 describe("Menus family showcase page", () => {
   const EXTENDED_MENUS = [
-    "responsive-context-menu",
-    "responsive-dropdown-menu",
-    "responsive-menubar",
+    "systheme-context-menu",
+    "systheme-dropdown-menu",
+    "systheme-menubar",
   ] as const
 
   const STOCK_MENUS = ["context-menu", "dropdown-menu", "menubar"] as const
@@ -144,10 +144,10 @@ describe("Menus family showcase page", () => {
 describe("Navigation family showcase page", () => {
   const EXTENDED_NAVIGATION = [
     "navbar",
-    "responsive-action-bar",
-    "responsive-breadcrumb",
-    "responsive-inspector",
-    "responsive-navigation-menu",
+    "systheme-action-bar",
+    "systheme-breadcrumb",
+    "systheme-inspector",
+    "systheme-navigation-menu",
     "scroll-progress",
   ] as const
 

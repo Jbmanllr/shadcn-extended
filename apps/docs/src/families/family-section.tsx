@@ -52,7 +52,7 @@ function defaultFormatCliCommand(
   if (item.source === "stock") {
     return getStockCliCommand(item.name, pm)
   }
-  return formatDlxCommand(pm, `shadcn@latest add @shadcn-extended/${item.name}`)
+  return formatDlxCommand(pm, `shadcn@latest add @systheme/${item.name}`)
 }
 
 const DEFAULT_FAMILY_SHOWCASE_CONTEXT: FamilyShowcaseContextValue = {
@@ -244,10 +244,7 @@ function resolveCardMetadata(
     (unified
       ? formatCliCommand(unified, pm)
       : source === "extended"
-        ? formatDlxCommand(
-            pm,
-            `shadcn@latest add @shadcn-extended/${props.slug}`,
-          )
+        ? formatDlxCommand(pm, `shadcn@latest add @systheme/${props.slug}`)
         : getStockCliCommand(props.slug, pm))
 
   return {

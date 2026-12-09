@@ -2,11 +2,11 @@ import type { ReactNode } from "react"
 
 export const OVERLAY_VIGNETTE_SLUGS = [
   "hybrid-tooltip",
-  "responsive-alert-dialog",
-  "responsive-dialog",
-  "responsive-hover-card",
-  "responsive-popover",
-  "responsive-sheet",
+  "systheme-alert-dialog",
+  "systheme-dialog",
+  "systheme-hover-card",
+  "systheme-popover",
+  "systheme-sheet",
 ] as const
 
 export type OverlayVignetteSlug = (typeof OVERLAY_VIGNETTE_SLUGS)[number]
@@ -30,7 +30,7 @@ const OVERLAY_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-alert-dialog": () => (
+  "systheme-alert-dialog": () => (
     <div className="cn-card w-[84%] p-0 shadow-sm">
       <div className="p-2.5">
         <div className="cn-font-heading text-[11px] font-semibold text-foreground">
@@ -51,7 +51,7 @@ const OVERLAY_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-dialog": () => (
+  "systheme-dialog": () => (
     <div className="cn-card w-[84%] p-0 shadow-sm">
       <div className="p-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -76,7 +76,7 @@ const OVERLAY_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-hover-card": () => (
+  "systheme-hover-card": () => (
     <div className="flex w-[84%] flex-col items-start gap-1.5">
       <span className="text-[10.5px] font-semibold text-foreground underline underline-offset-3">
         @base-ui/react
@@ -97,7 +97,7 @@ const OVERLAY_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-popover": () => (
+  "systheme-popover": () => (
     <div className="flex w-[82%] flex-col items-center gap-1.5">
       <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center gap-1 px-2 text-[9.5px]">
         Dimensions <span className="text-[8px] opacity-60">▾</span>
@@ -121,7 +121,7 @@ const OVERLAY_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-sheet": () => (
+  "systheme-sheet": () => (
     <div className="relative flex h-[88%] w-[92%] justify-end overflow-hidden rounded-lg border border-dashed border-border bg-foreground/5">
       <div className="flex w-[58%] flex-col justify-between border-l border-border bg-popover p-2.5 shadow-sm">
         <div>

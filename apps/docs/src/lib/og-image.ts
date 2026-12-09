@@ -31,7 +31,7 @@ export const OG_HEIGHT = 630
 export const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
 export const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
 export const OG_DEFAULT_CONCURRENCY = 4
-const OG_TEMPLATE_VERSION = 1
+export const OG_TEMPLATE_VERSION = 2
 
 export interface OgCardSpec {
   readonly pathname: string
@@ -156,7 +156,7 @@ export function resolveOgSpecForPathname(
     return {
       pathname: "/",
       eyebrow: "REGISTRY",
-      title: fallback?.title ?? "shadcn-extended",
+      title: fallback?.title ?? "Systheme",
       description:
         fallback?.description ??
         `${CATALOG_STATS.publicComponents} adaptive Base UI components and ${CATALOG_STATS.hooks} standalone hooks with zero Radix UI dependencies.`,
@@ -229,7 +229,7 @@ export function resolveOgSpecForPathname(
       title: fallback?.title ?? "Documentation",
       description:
         fallback?.description ??
-        "Architecture, responsive primitives, and API reference for shadcn-extended.",
+        "Architecture, responsive primitives, and API reference for Systheme.",
       pills: ["Breakpoint", "Selection Commit", "Base UI"],
     }
   }
@@ -299,10 +299,8 @@ export function resolveOgSpecForPathname(
 
   return {
     pathname: normalized,
-    eyebrow: normalized.startsWith("/docs")
-      ? "DOCUMENTATION"
-      : "SHADCN-EXTENDED",
-    title: fallback?.title ?? "shadcn-extended",
+    eyebrow: normalized.startsWith("/docs") ? "DOCUMENTATION" : "SYSTHEME",
+    title: fallback?.title ?? "Systheme",
     description:
       fallback?.description ??
       "Open-source responsive component registry for shadcn/ui targeting @base-ui/react.",
@@ -314,7 +312,7 @@ export function buildOgNode(spec: OgCardSpec): Node {
   const normalizedPath = normalizePathname(spec.pathname)
   const titleText = clampText(spec.title, 64)
   const descriptionText = clampText(stripMarkdown(spec.description), 165)
-  const eyebrowText = (spec.eyebrow ?? "SHADCN-EXTENDED").toUpperCase()
+  const eyebrowText = (spec.eyebrow ?? "SYSTHEME").toUpperCase()
   const pills = (spec.pills ?? ["Breakpoint", "Base UI"]).slice(0, 4)
 
   return container({
@@ -369,7 +367,7 @@ export function buildOgNode(spec: OgCardSpec): Node {
                       backgroundColor: "#fafafa",
                     },
                   }),
-                  text("shadcn-extended", {
+                  text("Systheme", {
                     fontFamily: "JetBrains Mono, monospace",
                     fontSize: 20,
                     fontWeight: 600,
@@ -491,7 +489,7 @@ export function computeOgContentHash(spec: OgCardSpec): string {
   const payload = {
     version: OG_TEMPLATE_VERSION,
     pathname: normalizePathname(spec.pathname),
-    eyebrow: spec.eyebrow ?? "SHADCN-EXTENDED",
+    eyebrow: spec.eyebrow ?? "SYSTHEME",
     title: clampText(spec.title, 64),
     description: clampText(stripMarkdown(spec.description), 165),
     pills: [...(spec.pills ?? ["Breakpoint", "Base UI"]).slice(0, 4)],

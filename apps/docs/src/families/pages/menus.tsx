@@ -488,19 +488,19 @@ export default function MenusFamilyPage() {
         id="extended"
         title="Extended Components"
         count={3}
-        description="Adaptive shadcn-extended menu components that transition between Native Surface menus and touch-friendly Action Sheet Drawers or Sheets."
+        description="Adaptive Systheme menu components that transition between Native Surface menus and touch-friendly Action Sheet Drawers or Sheets."
       >
-        <FamilyShowcaseCard slug="responsive-context-menu">
-          <ExtendedDemoCanvas name="responsive-context-menu" />
+        <FamilyShowcaseCard slug="systheme-context-menu">
+          <ExtendedDemoCanvas name="systheme-context-menu" />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="responsive-dropdown-menu">
-          <ExtendedDemoCanvas name="responsive-dropdown-menu" />
+        <FamilyShowcaseCard slug="systheme-dropdown-menu">
+          <ExtendedDemoCanvas name="systheme-dropdown-menu" />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="responsive-menubar" fullWidth>
+        <FamilyShowcaseCard slug="systheme-menubar" fullWidth>
           <ExtendedDemoCanvas
-            name="responsive-menubar"
+            name="systheme-menubar"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>

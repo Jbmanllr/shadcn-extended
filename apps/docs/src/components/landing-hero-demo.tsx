@@ -20,16 +20,16 @@ import {
 } from "@/components/ui/hybrid-tooltip"
 import { Input } from "@/components/ui/input"
 import {
-  ResponsiveDialog,
-  ResponsiveDialogBody,
-  ResponsiveDialogClose,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogFooter,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-  ResponsiveDialogTrigger,
-} from "@/components/ui/responsive-dialog"
+  SysthemeDialog,
+  SysthemeDialogBody,
+  SysthemeDialogClose,
+  SysthemeDialogContent,
+  SysthemeDialogDescription,
+  SysthemeDialogFooter,
+  SysthemeDialogHeader,
+  SysthemeDialogTitle,
+  SysthemeDialogTrigger,
+} from "@/components/ui/systheme-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
@@ -315,10 +315,10 @@ export function LandingHeroDemo() {
         </span>
       </div>
 
-      {/* Main split stage: ResponsiveDialog + HybridTooltip on left, live telemetry + 5-style switcher on right */}
+      {/* Main split stage: SysthemeDialog + HybridTooltip on left, live telemetry + 5-style switcher on right */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]">
         <div className="flex flex-col gap-3">
-          {/* 3-way ResponsiveDialog card */}
+          {/* 3-way SysthemeDialog card */}
           <div className="flex flex-col gap-2.5 rounded-xl border border-dashed border-border bg-muted/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -327,7 +327,7 @@ export function LandingHeroDemo() {
                   className="size-3.5 text-muted-foreground"
                 />
                 <span className="text-xs font-semibold text-foreground">
-                  ResponsiveDialog
+                  SysthemeDialog
                 </span>
               </div>
               <span className="font-mono text-[11px] text-muted-foreground">
@@ -344,13 +344,13 @@ export function LandingHeroDemo() {
                 <strong>Native Surface</strong> at <code>lg</code>.
               </p>
 
-              <ResponsiveDialog
+              <SysthemeDialog
                 open={dialogOpen}
                 onOpenChange={setDialogOpen}
                 responsive={THREE_WAY_RESPONSIVE}
                 drawerProps={HERO_DRAWER_PROPS}
               >
-                <ResponsiveDialogTrigger
+                <SysthemeDialogTrigger
                   render={
                     <Button
                       variant="default"
@@ -360,16 +360,16 @@ export function LandingHeroDemo() {
                   }
                 >
                   Open {resolvedDialog.surface}
-                </ResponsiveDialogTrigger>
-                <ResponsiveDialogContent>
-                  <ResponsiveDialogHeader>
-                    <ResponsiveDialogTitle>Edit Profile</ResponsiveDialogTitle>
-                    <ResponsiveDialogDescription>
+                </SysthemeDialogTrigger>
+                <SysthemeDialogContent>
+                  <SysthemeDialogHeader>
+                    <SysthemeDialogTitle>Edit Profile</SysthemeDialogTitle>
+                    <SysthemeDialogDescription>
                       Single component tree adapting across base Drawer, sm
                       Sheet, and lg Native Surface dialog.
-                    </ResponsiveDialogDescription>
-                  </ResponsiveDialogHeader>
-                  <ResponsiveDialogBody>
+                    </SysthemeDialogDescription>
+                  </SysthemeDialogHeader>
+                  <SysthemeDialogBody>
                     <form
                       id={formId}
                       onSubmit={(event) => {
@@ -390,19 +390,17 @@ export function LandingHeroDemo() {
                         </Field>
                       </FieldGroup>
                     </form>
-                  </ResponsiveDialogBody>
-                  <ResponsiveDialogFooter>
-                    <ResponsiveDialogClose
-                      render={<Button variant="outline" />}
-                    >
+                  </SysthemeDialogBody>
+                  <SysthemeDialogFooter>
+                    <SysthemeDialogClose render={<Button variant="outline" />}>
                       Cancel
-                    </ResponsiveDialogClose>
+                    </SysthemeDialogClose>
                     <Button type="submit" form={formId}>
                       Save Changes
                     </Button>
-                  </ResponsiveDialogFooter>
-                </ResponsiveDialogContent>
-              </ResponsiveDialog>
+                  </SysthemeDialogFooter>
+                </SysthemeDialogContent>
+              </SysthemeDialog>
             </div>
           </div>
 

@@ -2,7 +2,7 @@ import { canonicalUrl, normalizePathname } from "./seo.ts"
 import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
 import { normalizeOrigin } from "./site-config-core.mjs"
 
-export const REPOSITORY_BASE_URL = "https://github.com/Jbmanllr/shadcn-extended"
+export const REPOSITORY_BASE_URL = "https://github.com/Jbmanllr/systheme"
 
 export interface AiHandoffInput {
   readonly title: string
@@ -59,9 +59,9 @@ export function buildAiHandoffPrompt(input: {
   readonly registryJsonUrl?: string | undefined
 }): string {
   if (input.registryJsonUrl) {
-    return `Read ${input.markdownUrl} (registry item: ${input.registryJsonUrl}) and help me integrate ${input.title} from shadcn-extended.`
+    return `Read ${input.markdownUrl} (registry item: ${input.registryJsonUrl}) and help me integrate ${input.title} from Systheme.`
   }
-  return `Read ${input.markdownUrl} and help me with ${input.title} from shadcn-extended.`
+  return `Read ${input.markdownUrl} and help me with ${input.title} from Systheme.`
 }
 
 export function buildAiHandoffLinks(input: AiHandoffInput): AiHandoffLinks {
@@ -105,7 +105,7 @@ export function buildMcpConfigSnippet(
   return JSON.stringify(
     {
       registries: {
-        "@shadcn-extended": `${origin}/r/{name}.json`,
+        "@systheme": `${origin}/r/{name}.json`,
       },
       mcpServers: {
         shadcn: {

@@ -80,7 +80,7 @@ const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
   "landing-hero": {
     title: "Resolution Cascade Simulator",
     description:
-      "Interactive 3-way ResponsiveDialog Breakpoint and HybridTooltip Input Capability showcase.",
+      "Interactive 3-way SysthemeDialog Breakpoint and HybridTooltip Input Capability showcase.",
     align: "center",
     surfaceProbe: true,
     component: lazy(() =>
@@ -348,10 +348,10 @@ export function meta({ params }: Route.MetaArgs) {
     ? CUSTOM_PREVIEW_DEMOS[demoName]
     : undefined
   const title = component
-    ? `${component.title} Preview — shadcn-extended`
+    ? `${component.title} Preview — Systheme`
     : customDemo
-      ? `${customDemo.title} — shadcn-extended`
-      : "Component Preview — shadcn-extended"
+      ? `${customDemo.title} — Systheme`
+      : "Component Preview — Systheme"
   const description =
     component?.description ??
     customDemo?.description ??
