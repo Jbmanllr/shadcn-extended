@@ -5,101 +5,83 @@ import {
   useId,
   useMemo,
   type ComponentProps,
-  type CSSProperties,
-  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
-import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
-import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 import { MoreHorizontalIcon } from "lucide-react"
-import { type Button, buttonVariants } from "@/components/ui/button"
-import { DrawerTrigger } from "@/components/ui/drawer"
+
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-  ActionSheetSurfaceContent,
-  ResponsiveAdaptedMenuRoot,
-  useMenuAdaptedOpenChangeHandlers,
-  useResponsiveMenu,
-  type ActionSheetPopupState,
-} from "@/components/ui/responsive-action-sheet"
-import { useDrilldownController } from "@/components/ui/responsive-drilldown"
-import {
-  NativeMenuContentSurface,
-  createResponsiveMenuCheckboxItem,
-  createResponsiveMenuClose,
-  createResponsiveMenuDescription,
-  createResponsiveMenuFooter,
-  createResponsiveMenuGroup,
-  createResponsiveMenuHeader,
-  createResponsiveMenuItem,
-  createResponsiveMenuLabel,
-  createResponsiveMenuRadioGroup,
-  createResponsiveMenuRadioItem,
-  createResponsiveMenuSeparator,
-  createResponsiveMenuShortcut,
-  createResponsiveMenuSub,
-  createResponsiveMenuSubContent,
-  createResponsiveMenuSubTrigger,
-  createResponsiveMenuTitle,
-  type ResponsiveMenuCloseProps,
-  type ResponsiveMenuDescriptionProps,
-  type ResponsiveMenuFooterProps,
-  type ResponsiveMenuHeaderProps,
-  type ResponsiveMenuItemState,
-  type ResponsiveMenuPartConfig,
-  type ResponsiveMenuSelectableItemState,
-  type ResponsiveMenuSubContentState,
-  type ResponsiveMenuSubTriggerState,
-  type ResponsiveMenuTitleProps,
-} from "@/components/ui/responsive-menu-parts"
-import {
-  toBooleanModal,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useResponsiveOverlay,
-  useResponsiveOverlayActions,
-  useResponsiveOverlayController,
-  useResponsiveOverlaySurface,
-  type ResponsiveDrawerOptions,
-  type ResponsiveOverlayFinalFocus,
-  type ResponsiveOverlayPrimitiveActions,
-  type ResponsiveSheetOptions,
-  type ResponsiveShowCloseButton,
-} from "@/components/ui/responsive-overlay"
-import { SheetTrigger } from "@/components/ui/sheet"
-import { useRequiredContext } from "@/lib/react-utils"
-import {
-  getResolvedSurfaceEdge,
-  type Breakpoint,
-  type ResponsiveInput,
-  type ResponsiveModalProp,
-} from "@/lib/responsive-engine"
+  ActionSheetContentIdentityContext,
+  ActionSheetDefaultDrawerEdgeContext,
+  useActionSheetMenu,
+  type ActionSheetContentIdentity,
+  type ActionSheetSheetSurfaceAdapter,
+} from "@/components/ui/action-sheet-core"
+import { Button } from "@/components/ui/button"
 import {
   normalizeActionBarDrawerSnapConfig,
-  useSysthemeActionBarConfig,
   useSysthemeActionBarActions,
+  useSysthemeActionBarConfig,
 } from "@/components/ui/systheme-action-bar-core"
+import {
+  SysthemeDropdownMenu,
+  SysthemeDropdownMenuCheckboxItem,
+  SysthemeDropdownMenuClose,
+  SysthemeDropdownMenuContent,
+  SysthemeDropdownMenuDescription,
+  SysthemeDropdownMenuFooter,
+  SysthemeDropdownMenuGroup,
+  SysthemeDropdownMenuHeader,
+  SysthemeDropdownMenuItem,
+  SysthemeDropdownMenuLabel,
+  SysthemeDropdownMenuRadioGroup,
+  SysthemeDropdownMenuRadioItem,
+  SysthemeDropdownMenuSeparator,
+  SysthemeDropdownMenuShortcut,
+  SysthemeDropdownMenuSub,
+  SysthemeDropdownMenuSubContent,
+  SysthemeDropdownMenuSubTrigger,
+  SysthemeDropdownMenuTitle,
+  SysthemeDropdownMenuTrigger,
+  type SysthemeDropdownMenuActions,
+  type SysthemeDropdownMenuChangeEventDetails,
+  type SysthemeDropdownMenuCheckboxItemProps,
+  type SysthemeDropdownMenuCloseProps,
+  type SysthemeDropdownMenuContentProps,
+  type SysthemeDropdownMenuDescriptionProps,
+  type SysthemeDropdownMenuDrawerProps,
+  type SysthemeDropdownMenuFooterProps,
+  type SysthemeDropdownMenuGroupProps,
+  type SysthemeDropdownMenuHeaderProps,
+  type SysthemeDropdownMenuItemProps,
+  type SysthemeDropdownMenuItemState,
+  type SysthemeDropdownMenuLabelProps,
+  type SysthemeDropdownMenuPopupState,
+  type SysthemeDropdownMenuPositioningProps,
+  type SysthemeDropdownMenuRadioGroupProps,
+  type SysthemeDropdownMenuRadioItemProps,
+  type SysthemeDropdownMenuSelectableItemState,
+  type SysthemeDropdownMenuSeparatorProps,
+  type SysthemeDropdownMenuSheetProps,
+  type SysthemeDropdownMenuShortcutProps,
+  type SysthemeDropdownMenuSubContentProps,
+  type SysthemeDropdownMenuSubContentState,
+  type SysthemeDropdownMenuSubProps,
+  type SysthemeDropdownMenuSubTriggerProps,
+  type SysthemeDropdownMenuSubTriggerState,
+  type SysthemeDropdownMenuSurface,
+  type SysthemeDropdownMenuTitleProps,
+} from "@/components/ui/systheme-dropdown-menu"
+import type { SheetSurfaceOptInProps } from "@/lib/overlay-surface-contract"
+import {
+  useIsomorphicLayoutEffect,
+  useRequiredContext,
+} from "@/lib/react-utils"
+import type { Breakpoint, ResponsiveModalProp } from "@/lib/responsive-engine"
 
 export {
   type SysthemeActionBarSurface,
@@ -136,25 +118,25 @@ export {
   SysthemeActionBarDescription,
 } from "@/components/ui/systheme-action-bar-core"
 
-export type SysthemeActionBarOverflowSurface = "dropdown" | "drawer" | "sheet"
+export type SysthemeActionBarOverflowSurface = SysthemeDropdownMenuSurface
 
 export type SysthemeActionBarOverflowChangeEventDetails =
-  | MenuPrimitive.Root.ChangeEventDetails
-  | DrawerPrimitive.Root.ChangeEventDetails
-  | DialogPrimitive.Root.ChangeEventDetails
+  SysthemeDropdownMenuChangeEventDetails
 
-export type SysthemeActionBarOverflowDrawerProps = ResponsiveDrawerOptions
-export type SysthemeActionBarOverflowSheetProps = ResponsiveSheetOptions
-export type SysthemeActionBarOverflowActions = ResponsiveOverlayPrimitiveActions
-export type SysthemeActionBarOverflowPopupState = ActionSheetPopupState
+export type SysthemeActionBarOverflowDrawerProps =
+  SysthemeDropdownMenuDrawerProps
+export type SysthemeActionBarOverflowSheetProps = SysthemeDropdownMenuSheetProps
+export type SysthemeActionBarOverflowActions = SysthemeDropdownMenuActions
+export type SysthemeActionBarOverflowPopupState = SysthemeDropdownMenuPopupState
+export type SysthemeActionBarOverflowPositioningProps =
+  SysthemeDropdownMenuPositioningProps
 
-export type SysthemeActionBarOverflowPositioningProps = Pick<
-  MenuPrimitive.Positioner.Props,
-  "align" | "alignOffset" | "side" | "sideOffset"
->
-
-const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
-  "relative after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-[''] data-[bar-surface=drawer]:after:content-[''] data-[bar-surface=sheet]:after:content-['']"
+const ACTION_BAR_OVERFLOW_IDENTITY: ActionSheetContentIdentity =
+  /*#__PURE__*/ Object.freeze({
+    componentName: "SysthemeActionBarOverflow",
+    innerDataSlot: "systheme-action-bar-overflow-inner",
+    bodyDataSlot: "systheme-action-bar-overflow-body",
+  })
 
 const SysthemeActionBarOverflowDisabledContext = /*#__PURE__*/ createContext<
   boolean | null
@@ -168,11 +150,25 @@ function useSysthemeActionBarOverflowDisabled(): boolean {
   )
 }
 
-export interface SysthemeActionBarOverflowProps<
-  TBreakpoint extends string = Breakpoint,
-> {
-  readonly responsive?:
-    ResponsiveInput<SysthemeActionBarOverflowSurface, TBreakpoint> | undefined
+function ActionBarOverflowOpenTracker({
+  overflowId,
+}: {
+  readonly overflowId: string
+}) {
+  const { setOverflowOpen } = useSysthemeActionBarActions()
+  const { state } = useActionSheetMenu<SysthemeActionBarOverflowSurface>()
+
+  useIsomorphicLayoutEffect(() => {
+    setOverflowOpen(overflowId, state.open)
+    return () => {
+      setOverflowOpen(overflowId, false)
+    }
+  }, [overflowId, setOverflowOpen, state.open])
+
+  return null
+}
+
+interface SysthemeActionBarOverflowBaseProps {
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -194,20 +190,31 @@ export interface SysthemeActionBarOverflowProps<
   readonly onItemHighlighted?:
     MenuPrimitive.Root.Props["onItemHighlighted"] | undefined
   readonly drawerProps?: SysthemeActionBarOverflowDrawerProps | undefined
-  readonly sheetProps?: SysthemeActionBarOverflowSheetProps | undefined
   readonly children?: ReactNode | undefined
 }
 
+export type SysthemeActionBarOverflowProps<
+  TBreakpoint extends string = Breakpoint,
+> = SysthemeActionBarOverflowBaseProps &
+  SheetSurfaceOptInProps<
+    "dropdown",
+    ActionSheetSheetSurfaceAdapter,
+    SysthemeActionBarOverflowSheetProps,
+    TBreakpoint
+  >
+
 /**
- * Responsive Overflow menu for `SysthemeActionBar` adapting across
- * `"dropdown"` (`DropdownMenu side="top" align="end"`), modal Drawer Action
- * Sheet, and modal Sheet Action Sheet (reusing Tier 1 `responsive-action-sheet`
- * with zero `Toolbar.*` parts inside portals).
+ * Responsive Overflow menu for `SysthemeActionBar` composing
+ * `SysthemeDropdownMenu` directly (`0 B` stock `Sheet` and `0 B` drill-down by
+ * default; opt-in `sheetSurface={actionSheetSheetSurface}` for single-portal
+ * Sheet drill-down), preserving flat-literal Drawer edge inheritance and strict
+ * portal `CompositeList` isolation.
  */
 export function SysthemeActionBarOverflow<
   TBreakpoint extends string = Breakpoint,
 >({
   responsive,
+  sheetSurface,
   open,
   defaultOpen,
   onOpenChange,
@@ -226,10 +233,8 @@ export function SysthemeActionBarOverflow<
 }: SysthemeActionBarOverflowProps<TBreakpoint>) {
   const overflowId = useId()
   const actionBarConfig = useSysthemeActionBarConfig()
-  const { setOverflowOpen } = useSysthemeActionBarActions()
-  const drilldownController = useDrilldownController()
 
-  const normalizedDrawerSnapConfig = useMemo(
+  const normalizedDrawerProps = useMemo(
     () => normalizeActionBarDrawerSnapConfig(drawerProps),
     [drawerProps],
   )
@@ -242,96 +247,47 @@ export function SysthemeActionBarOverflow<
   const inheritedDrawerEdge =
     actionBarConfig.surface === "drawer" ? actionBarConfig.edge : undefined
 
-  const controller = useResponsiveOverlayController<
-    SysthemeActionBarOverflowSurface,
-    SysthemeActionBarOverflowChangeEventDetails,
-    unknown,
-    string
-  >({
-    responsive,
-    nativeSurface: "dropdown",
-    defaultDrawerEdge: inheritedDrawerEdge,
-    open,
-    defaultOpen,
-    onOpenChange,
-    disabled: effectiveDisabled,
-    modal,
-    defaultModal: true,
-    drawerSnapPoints: normalizedDrawerSnapConfig,
-    actionsRef,
-    componentName: "SysthemeActionBarOverflow",
-  })
-
-  const { resolved, onOpenChange: controllerOnOpenChange } = controller
-  const { close: closeOverflow } = controller.contextValue.actions
-  const surface = resolved.surface
-  const edge = "edge" in resolved ? resolved.edge : undefined
-  const effectiveOpen = effectiveDisabled ? false : controller.open
-
-  useIsomorphicLayoutEffect(() => {
-    setOverflowOpen(overflowId, effectiveOpen)
-    return () => {
-      setOverflowOpen(overflowId, false)
-    }
-  }, [effectiveOpen, overflowId, setOverflowOpen])
-
-  const { handleDrawerOpenChange, handleSheetOpenChange } =
-    useMenuAdaptedOpenChangeHandlers<
-      DrawerPrimitive.Root.ChangeEventDetails,
-      DialogPrimitive.Root.ChangeEventDetails
-    >({
-      disabled: effectiveDisabled,
-      drilldownController,
-      onOpenChange: controllerOnOpenChange,
-      isOpenControlled: open !== undefined,
-      open: effectiveOpen,
-    })
+  const dropdownProps =
+    sheetSurface !== undefined
+      ? ({
+          responsive,
+          sheetSurface,
+          sheetProps,
+        } as const)
+      : ({
+          responsive,
+        } as const)
 
   return (
     <SysthemeActionBarOverflowDisabledContext value={effectiveDisabled}>
-      <ResponsiveAdaptedMenuRoot
-        overlayContextValue={controller.contextValue}
-        surface={surface}
-        edge={edge}
-        open={effectiveOpen}
-        isOpenControlled={open !== undefined}
-        modal={controller.modal}
-        swipeDirection={
-          surface === "drawer" ? resolved.swipeDirection : undefined
-        }
-        loopFocus={loopFocus}
-        closeParentOnEsc={closeParentOnEsc}
-        disabled={effectiveDisabled}
-        closeAll={closeOverflow}
-        drilldownController={drilldownController}
-        drawerProps={drawerProps}
-        sheetProps={sheetProps}
-        onDrawerOpenChange={handleDrawerOpenChange}
-        onSheetOpenChange={handleSheetOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={controller.actionsRef}
-        snapPointsProps={controller.snapPointsProps}
-      >
-        {surface === "dropdown" ? (
-          <DropdownMenu
-            open={effectiveOpen}
-            modal={toBooleanModal(controller.modal)}
-            onOpenChange={controllerOnOpenChange}
+      <ActionSheetDefaultDrawerEdgeContext value={inheritedDrawerEdge}>
+        <ActionSheetContentIdentityContext value={ACTION_BAR_OVERFLOW_IDENTITY}>
+          <SysthemeDropdownMenu<unknown, TBreakpoint>
+            open={open}
+            defaultOpen={defaultOpen}
+            onOpenChange={onOpenChange}
             onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={controller.actionsRef}
+            actionsRef={actionsRef}
+            modal={modal}
             disabled={effectiveDisabled}
             loopFocus={loopFocus}
             highlightItemOnHover={highlightItemOnHover}
             orientation={orientation}
             closeParentOnEsc={closeParentOnEsc}
             onItemHighlighted={onItemHighlighted}
+            drawerProps={normalizedDrawerProps}
+            {...(dropdownProps as SheetSurfaceOptInProps<
+              "dropdown",
+              ActionSheetSheetSurfaceAdapter,
+              SysthemeActionBarOverflowSheetProps,
+              TBreakpoint
+            >)}
           >
+            <ActionBarOverflowOpenTracker overflowId={overflowId} />
             {children}
-          </DropdownMenu>
-        ) : (
-          children
-        )}
-      </ResponsiveAdaptedMenuRoot>
+          </SysthemeDropdownMenu>
+        </ActionSheetContentIdentityContext>
+      </ActionSheetDefaultDrawerEdgeContext>
     </SysthemeActionBarOverflowDisabledContext>
   )
 }
@@ -357,30 +313,16 @@ export function SysthemeActionBarOverflowTrigger({
 }: SysthemeActionBarOverflowTriggerProps) {
   const actionBarConfig = useSysthemeActionBarConfig()
   const overflowDisabled = useSysthemeActionBarOverflowDisabled()
-  const surfaceState =
-    useResponsiveOverlaySurface<SysthemeActionBarOverflowSurface>()
-  const { actions } = useResponsiveOverlayActions()
+  const { state: menuState } =
+    useActionSheetMenu<SysthemeActionBarOverflowSurface>()
   const resolvedSize = size ?? (children === undefined ? "icon-sm" : "sm")
-  const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
-    actions.setTriggerElement,
-    ref,
-  )
-
-  const overflowTriggerRender =
-    surfaceState.surface === "dropdown" ? (
-      <DropdownMenuTrigger />
-    ) : surfaceState.surface === "drawer" ? (
-      <DrawerTrigger />
-    ) : (
-      <SheetTrigger />
-    )
 
   return (
     <ToolbarPrimitive.Button
-      ref={mergedTriggerRef}
+      ref={ref}
       data-slot="systheme-action-bar-overflow-trigger"
-      data-surface={surfaceState.surface}
-      data-edge={getResolvedSurfaceEdge(surfaceState.resolved)}
+      data-surface={menuState.surface}
+      data-edge={menuState.edge}
       data-bar-surface={actionBarConfig.surface}
       disabled={Boolean(disabledProp) || overflowDisabled}
       focusableWhenDisabled={focusableWhenDisabled}
@@ -388,12 +330,14 @@ export function SysthemeActionBarOverflowTrigger({
         ariaLabel ?? (children === undefined ? "More actions" : undefined)
       }
       className={cn(
-        buttonVariants({ variant, size: resolvedSize }),
-        OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS,
-        "data-disabled:opacity-50",
+        "relative after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-[''] data-[bar-surface=drawer]:after:content-[''] data-[bar-surface=sheet]:after:content-[''] data-disabled:opacity-50",
         className,
       )}
-      render={overflowTriggerRender}
+      render={
+        <SysthemeDropdownMenuTrigger
+          render={<Button variant={variant} size={resolvedSize} />}
+        />
+      }
       {...props}
     >
       {children ?? <MoreHorizontalIcon aria-hidden="true" />}
@@ -401,234 +345,88 @@ export function SysthemeActionBarOverflowTrigger({
   )
 }
 
-export interface SysthemeActionBarOverflowContentProps
-  extends
-    Omit<ComponentProps<"div">, "className" | "style" | "ref">,
-    SysthemeActionBarOverflowPositioningProps {
-  readonly ref?: Ref<HTMLDivElement> | undefined
-  readonly className?: string | undefined
-  readonly style?:
-    | CSSProperties
-    | ((
-        state: SysthemeActionBarOverflowPopupState,
-      ) => CSSProperties | undefined)
-    | undefined
-  readonly render?:
-    | ReactElement
-    | ComponentRenderFn<HTMLProps, SysthemeActionBarOverflowPopupState>
-    | undefined
-  readonly showCloseButton?:
-    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
-  readonly closeIcon?: ReactNode | undefined
-  readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
-  readonly finalFocus?: ResponsiveOverlayFinalFocus
-}
+export type SysthemeActionBarOverflowContentProps =
+  SysthemeDropdownMenuContentProps
 
 export function SysthemeActionBarOverflowContent({
   side = "top",
   align = "end",
   sideOffset = 4,
   alignOffset = 0,
-  showCloseButton,
-  closeIcon,
-  initialFocus,
-  finalFocus,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-  "aria-describedby": ariaDescribedBy,
-  className,
-  style,
-  render,
-  children,
-  ref,
+  defaultAriaLabel = "More actions",
   ...props
 }: SysthemeActionBarOverflowContentProps) {
   useSysthemeActionBarOverflowDisabled()
-  const { state, meta } =
-    useResponsiveOverlay<SysthemeActionBarOverflowSurface>()
-  const { state: menuState } =
-    useResponsiveMenu<SysthemeActionBarOverflowSurface>()
-
-  if (state.resolved.surface === "dropdown") {
-    const dropdownAriaProps = {
-      ...(ariaLabelledBy !== undefined
-        ? { "aria-labelledby": ariaLabelledBy }
-        : {}),
-      ...(ariaDescribedBy !== undefined
-        ? { "aria-describedby": ariaDescribedBy }
-        : {}),
-      ...(ariaLabelledBy === undefined && ariaLabel !== undefined
-        ? { "aria-label": ariaLabel }
-        : {}),
-    }
-
-    return (
-      <NativeMenuContentSurface
-        as={DropdownMenuContent}
-        ref={ref}
-        side={side}
-        align={align}
-        sideOffset={sideOffset}
-        alignOffset={alignOffset}
-        finalFocus={meta.resolveFinalFocus(finalFocus)}
-        data-surface="dropdown"
-        className={className}
-        style={style}
-        render={render}
-        {...dropdownAriaProps}
-        {...props}
-      >
-        {children}
-      </NativeMenuContentSurface>
-    )
-  }
-
   return (
-    <ActionSheetSurfaceContent
-      ref={ref}
-      surface={state.resolved.surface}
-      edge={state.resolved.edge}
-      open={menuState.open}
-      modal={state.modal}
-      showCloseButton={showCloseButton}
-      closeIcon={closeIcon}
-      defaultAriaLabel="More actions"
-      loopFocus={menuState.loopFocus}
-      componentName="SysthemeActionBarOverflow"
-      innerDataSlot="systheme-action-bar-overflow-inner"
-      bodyDataSlot="systheme-action-bar-overflow-body"
-      initialFocus={initialFocus}
-      finalFocus={finalFocus}
-      aria-label={ariaLabel}
-      aria-labelledby={ariaLabelledBy}
-      aria-describedby={ariaDescribedBy}
-      className={className}
-      style={style}
-      render={render}
+    <SysthemeDropdownMenuContent
+      side={side}
+      align={align}
+      sideOffset={sideOffset}
+      alignOffset={alignOffset}
+      defaultAriaLabel={defaultAriaLabel}
       {...props}
-    >
-      {children}
-    </ActionSheetSurfaceContent>
+    />
   )
 }
 
-const ACTION_BAR_OVERFLOW_PART_CONFIG: ResponsiveMenuPartConfig<"dropdown"> = {
-  nativeSurface: "dropdown",
-  displayNamePrefix: "SysthemeActionBarOverflow",
-  defaultSubContentAlignOffset: -3,
-}
-
-export const SysthemeActionBarOverflowGroup =
-  /*#__PURE__*/ createResponsiveMenuGroup(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuGroup,
-  )
-export const SysthemeActionBarOverflowLabel =
-  /*#__PURE__*/ createResponsiveMenuLabel(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuLabel,
-  )
-export const SysthemeActionBarOverflowItem =
-  /*#__PURE__*/ createResponsiveMenuItem(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuItem,
-  )
-export const SysthemeActionBarOverflowCheckboxItem =
-  /*#__PURE__*/ createResponsiveMenuCheckboxItem(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuCheckboxItem,
-  )
-export const SysthemeActionBarOverflowRadioGroup =
-  /*#__PURE__*/ createResponsiveMenuRadioGroup(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuRadioGroup,
-  )
-export const SysthemeActionBarOverflowRadioItem =
-  /*#__PURE__*/ createResponsiveMenuRadioItem(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuRadioItem,
-  )
-export const SysthemeActionBarOverflowSeparator =
-  /*#__PURE__*/ createResponsiveMenuSeparator(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuSeparator,
-  )
-export const SysthemeActionBarOverflowShortcut =
-  /*#__PURE__*/ createResponsiveMenuShortcut(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuShortcut,
-  )
-export const SysthemeActionBarOverflowSub =
-  /*#__PURE__*/ createResponsiveMenuSub(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuSub,
-  )
-export const SysthemeActionBarOverflowSubTrigger =
-  /*#__PURE__*/ createResponsiveMenuSubTrigger(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuSubTrigger,
-  )
-export const SysthemeActionBarOverflowSubContent =
-  /*#__PURE__*/ createResponsiveMenuSubContent(
-    ACTION_BAR_OVERFLOW_PART_CONFIG,
-    DropdownMenuSubContent,
-  )
-
-export type SysthemeActionBarOverflowGroupProps = ComponentProps<
-  typeof SysthemeActionBarOverflowGroup
->
-export type SysthemeActionBarOverflowLabelProps = ComponentProps<
-  typeof SysthemeActionBarOverflowLabel
->
-export type SysthemeActionBarOverflowItemState = ResponsiveMenuItemState
+export type SysthemeActionBarOverflowGroupProps = SysthemeDropdownMenuGroupProps
+export type SysthemeActionBarOverflowLabelProps = SysthemeDropdownMenuLabelProps
+export type SysthemeActionBarOverflowItemState = SysthemeDropdownMenuItemState
 export type SysthemeActionBarOverflowSelectableItemState =
-  ResponsiveMenuSelectableItemState
+  SysthemeDropdownMenuSelectableItemState
 export type SysthemeActionBarOverflowSubTriggerState =
-  ResponsiveMenuSubTriggerState
+  SysthemeDropdownMenuSubTriggerState
 export type SysthemeActionBarOverflowSubContentState =
-  ResponsiveMenuSubContentState
-export type SysthemeActionBarOverflowItemProps = ComponentProps<
-  typeof SysthemeActionBarOverflowItem
->
-export type SysthemeActionBarOverflowCheckboxItemProps = ComponentProps<
-  typeof SysthemeActionBarOverflowCheckboxItem
->
-export type SysthemeActionBarOverflowRadioGroupProps = ComponentProps<
-  typeof SysthemeActionBarOverflowRadioGroup
->
-export type SysthemeActionBarOverflowRadioItemProps = ComponentProps<
-  typeof SysthemeActionBarOverflowRadioItem
->
-export type SysthemeActionBarOverflowSeparatorProps = ComponentProps<
-  typeof SysthemeActionBarOverflowSeparator
->
-export type SysthemeActionBarOverflowShortcutProps = ComponentProps<
-  typeof SysthemeActionBarOverflowShortcut
->
-export type SysthemeActionBarOverflowSubProps = ComponentProps<
-  typeof SysthemeActionBarOverflowSub
->
-export type SysthemeActionBarOverflowSubTriggerProps = ComponentProps<
-  typeof SysthemeActionBarOverflowSubTrigger
->
-export type SysthemeActionBarOverflowSubContentProps = ComponentProps<
-  typeof SysthemeActionBarOverflowSubContent
->
-
-export type SysthemeActionBarOverflowHeaderProps = ResponsiveMenuHeaderProps
-export type SysthemeActionBarOverflowTitleProps = ResponsiveMenuTitleProps
+  SysthemeDropdownMenuSubContentState
+export type SysthemeActionBarOverflowItemProps = SysthemeDropdownMenuItemProps
+export type SysthemeActionBarOverflowCheckboxItemProps =
+  SysthemeDropdownMenuCheckboxItemProps
+export type SysthemeActionBarOverflowRadioGroupProps =
+  SysthemeDropdownMenuRadioGroupProps
+export type SysthemeActionBarOverflowRadioItemProps =
+  SysthemeDropdownMenuRadioItemProps
+export type SysthemeActionBarOverflowSeparatorProps =
+  SysthemeDropdownMenuSeparatorProps
+export type SysthemeActionBarOverflowShortcutProps =
+  SysthemeDropdownMenuShortcutProps
+export type SysthemeActionBarOverflowSubProps = SysthemeDropdownMenuSubProps
+export type SysthemeActionBarOverflowSubTriggerProps =
+  SysthemeDropdownMenuSubTriggerProps
+export type SysthemeActionBarOverflowSubContentProps =
+  SysthemeDropdownMenuSubContentProps
+export type SysthemeActionBarOverflowHeaderProps =
+  SysthemeDropdownMenuHeaderProps
+export type SysthemeActionBarOverflowTitleProps = SysthemeDropdownMenuTitleProps
 export type SysthemeActionBarOverflowDescriptionProps =
-  ResponsiveMenuDescriptionProps
-export type SysthemeActionBarOverflowFooterProps = ResponsiveMenuFooterProps
-export type SysthemeActionBarOverflowCloseProps = ResponsiveMenuCloseProps
+  SysthemeDropdownMenuDescriptionProps
+export type SysthemeActionBarOverflowFooterProps =
+  SysthemeDropdownMenuFooterProps
+export type SysthemeActionBarOverflowCloseProps = SysthemeDropdownMenuCloseProps
 
-export const SysthemeActionBarOverflowHeader =
-  /*#__PURE__*/ createResponsiveMenuHeader(ACTION_BAR_OVERFLOW_PART_CONFIG)
-export const SysthemeActionBarOverflowTitle =
-  /*#__PURE__*/ createResponsiveMenuTitle(ACTION_BAR_OVERFLOW_PART_CONFIG)
+export const SysthemeActionBarOverflowGroup = SysthemeDropdownMenuGroup
+export const SysthemeActionBarOverflowLabel = SysthemeDropdownMenuLabel
+export const SysthemeActionBarOverflowItem = SysthemeDropdownMenuItem
+export const SysthemeActionBarOverflowCheckboxItem =
+  SysthemeDropdownMenuCheckboxItem
+export const SysthemeActionBarOverflowRadioGroup =
+  SysthemeDropdownMenuRadioGroup
+export const SysthemeActionBarOverflowRadioItem = SysthemeDropdownMenuRadioItem
+export const SysthemeActionBarOverflowSeparator = SysthemeDropdownMenuSeparator
+export const SysthemeActionBarOverflowShortcut = SysthemeDropdownMenuShortcut
+export const SysthemeActionBarOverflowSub = SysthemeDropdownMenuSub
+export const SysthemeActionBarOverflowSubTrigger =
+  SysthemeDropdownMenuSubTrigger
+
+export function SysthemeActionBarOverflowSubContent({
+  alignOffset = -3,
+  ...props
+}: SysthemeActionBarOverflowSubContentProps) {
+  return <SysthemeDropdownMenuSubContent alignOffset={alignOffset} {...props} />
+}
+
+export const SysthemeActionBarOverflowHeader = SysthemeDropdownMenuHeader
+export const SysthemeActionBarOverflowTitle = SysthemeDropdownMenuTitle
 export const SysthemeActionBarOverflowDescription =
-  /*#__PURE__*/ createResponsiveMenuDescription(ACTION_BAR_OVERFLOW_PART_CONFIG)
-export const SysthemeActionBarOverflowFooter =
-  /*#__PURE__*/ createResponsiveMenuFooter(ACTION_BAR_OVERFLOW_PART_CONFIG)
-export const SysthemeActionBarOverflowClose =
-  /*#__PURE__*/ createResponsiveMenuClose(ACTION_BAR_OVERFLOW_PART_CONFIG)
+  SysthemeDropdownMenuDescription
+export const SysthemeActionBarOverflowFooter = SysthemeDropdownMenuFooter
+export const SysthemeActionBarOverflowClose = SysthemeDropdownMenuClose

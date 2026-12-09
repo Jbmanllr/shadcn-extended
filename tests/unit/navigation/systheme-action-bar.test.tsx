@@ -42,23 +42,21 @@ import {
   type SysthemeActionBarOverflowProps,
   type SysthemeActionBarSheetProps,
 } from "@/components/ui/systheme-action-bar"
-import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {
-  OverlaySlotsProvider,
-  ResponsiveOverlayProvider,
-  createOverlayChangeEventDetails,
-  useResponsiveOverlayActions,
-  type ResponsiveOverlayContextValue,
-  type ResponsiveOverlayPrimitiveActions,
-} from "@/components/ui/responsive-overlay"
+  ActionSheetMenuProvider,
+  useActionSheetMenu,
+} from "@/components/ui/action-sheet-core"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   ResponsiveProvider,
   type ResponsiveProviderProps,
 } from "@/components/ui/responsive-provider"
+import type { OverlaySurfacePrimitiveActions } from "@/lib/overlay-surface-contract"
 
 describe("SysthemeActionBar SSR", () => {
   it("renders default bar Surface deterministically on SSR and composes stock Badge & Input", () => {
-    const actionsRef = createRef<ResponsiveOverlayPrimitiveActions | null>()
+    const actionsRef = createRef<OverlaySurfacePrimitiveActions | null>()
 
     const html = renderToString(
       <SysthemeActionBar open actionsRef={actionsRef}>
@@ -194,35 +192,9 @@ describe("SysthemeActionBar SSR", () => {
     expect(barWithOverflowHtml).toContain('data-surface="dropdown"')
 
     const dropdownCloseHtml = renderToString(
-      <ResponsiveOverlayProvider
-        value={
-          {
-            state: {
-              resolved: { surface: "dropdown" },
-              surface: "dropdown",
-              open: true,
-              modal: false,
-              hasTitle: false,
-              titleId: undefined,
-              triggerCount: 0,
-            },
-            actions: {
-              setOpen: () => {},
-              registerTitle: () => () => {},
-              registerInlineTrigger: () => () => {},
-            },
-            meta: {
-              nativeSurface: "dropdown",
-              handle: undefined,
-              inlineTriggerIds: [],
-              getFallbackTriggerElement: () => null,
-              adapter: undefined,
-            },
-          } as unknown as ResponsiveOverlayContextValue<"drawer" | "sheet">
-        }
-      >
+      <ActionSheetMenuProvider surface="dropdown" open>
         <SysthemeActionBarOverflowClose>Done</SysthemeActionBarOverflowClose>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
     expect(dropdownCloseHtml).toBe("")
 
@@ -276,9 +248,64 @@ describe("SysthemeActionBar SSR", () => {
     }
   })
 
+  it("enforces compile-time sheetSurface narrowing and runtime fallback to drawer on SysthemeActionBar and SysthemeActionBarOverflow", () => {
+    function _compileTimeTypeChecks() {
+      return (
+        <>
+          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet" on SysthemeActionBar */}
+          <SysthemeActionBar open responsive={{ base: "sheet" }} />
+          {/* @ts-expect-error -- omitting sheetSurface rejects sheetProps on SysthemeActionBar */}
+          <SysthemeActionBar
+            open
+            sheetProps={{ disablePointerDismissal: true }}
+          />
+          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet" on SysthemeActionBarOverflow */}
+          <SysthemeActionBarOverflow responsive={{ base: "sheet" }} />
+          {/* @ts-expect-error -- omitting sheetSurface rejects sheetProps on SysthemeActionBarOverflow */}
+          <SysthemeActionBarOverflow
+            sheetProps={{ disablePointerDismissal: true }}
+          />
+          {/* Positive opt-ins compile cleanly */}
+          <SysthemeActionBar
+            open
+            sheetSurface={sheetSurface}
+            responsive={{ base: "sheet-bottom", lg: "bar" }}
+            sheetProps={{ disablePointerDismissal: true }}
+          >
+            <SysthemeActionBarContent>
+              <SysthemeActionBarOverflow
+                sheetSurface={actionSheetSheetSurface}
+                responsive={{ base: "sheet-right", lg: "dropdown" }}
+                sheetProps={{ disablePointerDismissal: true }}
+              />
+            </SysthemeActionBarContent>
+          </SysthemeActionBar>
+        </>
+      )
+    }
+    void _compileTimeTypeChecks
+
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="base"
+        defaultResponsive={{ base: "sheet-right" }}
+      >
+        <SysthemeActionBar open>
+          <SysthemeActionBarContent>
+            <SysthemeActionBarOverflow>
+              <SysthemeActionBarOverflowTrigger />
+            </SysthemeActionBarOverflow>
+          </SysthemeActionBarContent>
+        </SysthemeActionBar>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-surface="sheet"')
+  })
+
   it("propagates disabled and loopFocus on Overflow across drawer and sheet, omits redundant aria-label when aria-labelledby is set, and drops legacy computeActionBarKeyboardInset export", () => {
     function OverflowMenuProbe() {
-      const { state } = useResponsiveMenu()
+      const { state } = useActionSheetMenu()
       return (
         <output
           data-probe-surface={state.surface}
@@ -311,6 +338,7 @@ describe("SysthemeActionBar SSR", () => {
         <SysthemeActionBarContent>
           <SysthemeActionBarOverflow
             responsive={{ base: "sheet-right" }}
+            sheetSurface={actionSheetSheetSurface}
             disabled
             loopFocus={false}
           >
@@ -416,7 +444,7 @@ describe("SysthemeActionBar SSR", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
       function OverflowEdgeProbe() {
-        const { state } = useResponsiveMenu()
+        const { state } = useActionSheetMenu()
         return (
           <output
             data-overflow-surface={state.surface}
@@ -504,6 +532,7 @@ describe("SysthemeActionBar SSR", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeActionBar open responsive={{ base: "drawer-top" }}>
             <SysthemeActionBarOverflow
+              sheetSurface={actionSheetSheetSurface}
               responsive={
                 {
                   base: "native",
@@ -591,6 +620,7 @@ describe("SysthemeActionBar SSR", () => {
             responsive={{ base: "drawer-top", sm: "drawer-top" }}
           >
             <SysthemeActionBarOverflow
+              sheetSurface={actionSheetSheetSurface}
               responsive={
                 {
                   base: "sheet",
@@ -669,7 +699,7 @@ describe("SysthemeActionBar SSR", () => {
     expect(barTag).not.toContain("max-w-[calc(100vw-1.5rem)]")
   })
 
-  it("wires useDrilldownController from responsive-drilldown, declares manifest deps, and avoids hardcoded pe-12/pe-8 close clearance in core", () => {
+  it("composes SysthemeDropdownMenu and isolated Drawer surface with zero responsive-drilldown, responsive-overlay, or sheet manifest deps", () => {
     const repoRoot = resolve(import.meta.dirname, "../../..")
     const manifest = JSON.parse(
       readFileSync(
@@ -682,10 +712,23 @@ describe("SysthemeActionBar SSR", () => {
     ) as { readonly registryDependencies: readonly string[] }
 
     expect(manifest.registryDependencies).toContain(
-      "Jbmanllr/systheme/responsive-drilldown",
+      "Jbmanllr/systheme/systheme-dropdown-menu",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/drawer-surface",
     )
     expect(manifest.registryDependencies).toContain(
       "Jbmanllr/systheme/react-utils",
+    )
+    expect(manifest.registryDependencies).not.toContain("sheet")
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-drilldown",
+    )
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-overlay",
+    )
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-action-sheet",
     )
 
     const barSource = readFileSync(
@@ -695,8 +738,10 @@ describe("SysthemeActionBar SSR", () => {
       ),
       "utf8",
     )
-    expect(barSource).not.toContain("useActionSheetDrilldownController")
-    expect(barSource).toContain("@/components/ui/responsive-drilldown")
+    expect(barSource).toContain("SysthemeDropdownMenu")
+    expect(barSource).not.toContain("responsive-drilldown")
+    expect(barSource).not.toContain("responsive-menu-parts")
+    expect(barSource).not.toContain("responsive-action-sheet")
 
     const coreSource = readFileSync(
       resolve(
@@ -705,19 +750,22 @@ describe("SysthemeActionBar SSR", () => {
       ),
       "utf8",
     )
-    expect(coreSource).not.toMatch(/["']pe-(?:12|8)["']/)
-    expect(coreSource).not.toContain("SysthemeActionBarSlotsContext")
+    expect(coreSource).toContain("useAdaptiveOverlay")
+    expect(coreSource).toContain("DrawerSurfaceContent")
+    expect(coreSource).not.toContain("responsive-overlay")
   })
 
-  it("renders adapted Title/Description under shared OverlaySlotsProvider and preserves standard provider error outside SysthemeActionBar", () => {
+  it("renders adapted Title/Description on opt-in Sheet and preserves standard provider error outside SysthemeActionBar", () => {
     const sheetLeadingHtml = renderToString(
-      <SysthemeActionBar open responsive={{ base: "sheet-right" }}>
-        <OverlaySlotsProvider showCloseButton={true}>
-          <SysthemeActionBarTitle>Selected items</SysthemeActionBarTitle>
-          <SysthemeActionBarDescription>
-            Choose a bulk action.
-          </SysthemeActionBarDescription>
-        </OverlaySlotsProvider>
+      <SysthemeActionBar
+        open
+        responsive={{ base: "sheet-right" }}
+        sheetSurface={sheetSurface}
+      >
+        <SysthemeActionBarTitle>Selected items</SysthemeActionBarTitle>
+        <SysthemeActionBarDescription>
+          Choose a bulk action.
+        </SysthemeActionBarDescription>
       </SysthemeActionBar>,
     )
     expect(sheetLeadingHtml).toContain('data-slot="sheet-title"')
@@ -732,26 +780,15 @@ describe("SysthemeActionBar SSR", () => {
     )
   })
 
-  it("forces Overflow closed when disabled (self or parent bar), vetoes open requests, threads isOpenControlled, and renders native dropdown content via NativeMenuContentSurface", () => {
-    const captured: {
-      onOpenChange:
-        | ReturnType<
-            typeof useResponsiveOverlayActions
-          >["actions"]["onOpenChange"]
-        | null
-    } = { onOpenChange: null }
+  it("forces Overflow closed when disabled (self or parent bar), vetoes open requests, threads isOpenControlled, and composes SysthemeDropdownMenu", () => {
+    let observedSetOpen: ((open: boolean) => boolean | void) | null = null
     function OverflowStateProbe({
       capture,
     }: {
-      readonly capture?: (
-        fn: ReturnType<
-          typeof useResponsiveOverlayActions
-        >["actions"]["onOpenChange"],
-      ) => void
+      readonly capture?: (fn: (open: boolean) => boolean | void) => void
     }) {
-      const { state } = useResponsiveMenu()
-      const { actions } = useResponsiveOverlayActions()
-      capture?.(actions.onOpenChange)
+      const { state, actions } = useActionSheetMenu()
+      capture?.(actions.setOpen)
       return (
         <output
           data-open={String(state.open)}
@@ -776,7 +813,7 @@ describe("SysthemeActionBar SSR", () => {
     )
     expect(controlledDisabledHtml).toContain('aria-expanded="false"')
 
-    // Controller receives disabled=true so imperative open requests are canceled
+    // Disabled parent bar vetoes imperative open requests
     const onOpenChangeSpy = vi.fn()
     renderToString(
       <SysthemeActionBar open disabled>
@@ -784,7 +821,7 @@ describe("SysthemeActionBar SSR", () => {
           <SysthemeActionBarOverflow defaultOpen onOpenChange={onOpenChangeSpy}>
             <OverflowStateProbe
               capture={(fn) => {
-                captured.onOpenChange = fn
+                observedSetOpen = fn
               }}
             />
             <SysthemeActionBarOverflowTrigger />
@@ -792,12 +829,8 @@ describe("SysthemeActionBar SSR", () => {
         </SysthemeActionBarContent>
       </SysthemeActionBar>,
     )
-    const openDetails = createOverlayChangeEventDetails({
-      reason: "trigger-press",
-    })
-    expect(captured.onOpenChange).not.toBeNull()
-    captured.onOpenChange!(true, openDetails)
-    expect(openDetails.isCanceled).toBe(true)
+    expect(observedSetOpen).not.toBeNull()
+    expect(observedSetOpen!(true)).toBe(false)
     expect(onOpenChangeSpy).not.toHaveBeenCalled()
 
     // Uncontrolled defaultOpen with disabled parent bar starts closed
@@ -816,46 +849,7 @@ describe("SysthemeActionBar SSR", () => {
     )
     expect(inheritedDisabledHtml).toContain('aria-expanded="false"')
 
-    // Native dropdown Content delegates through NativeMenuContentSurface (w-auto + reduced motion)
-    let capturedContentClassName: string | undefined
-    function InspectDropdownContent() {
-      const element = SysthemeActionBarOverflowContent({
-        className: "custom-overflow",
-        children: (
-          <SysthemeActionBarOverflowItem>Export</SysthemeActionBarOverflowItem>
-        ),
-      }) as React.ReactElement<{
-        readonly as?: unknown
-        readonly className?: string
-      }>
-      if (typeof element.type === "function") {
-        const inner = (
-          element.type as (
-            props: Record<string, unknown>,
-          ) => React.ReactElement<{
-            readonly className?: string
-          }>
-        )(element.props as Record<string, unknown>)
-        capturedContentClassName = inner.props.className
-      } else {
-        capturedContentClassName = element.props.className
-      }
-      return null
-    }
-    renderToString(
-      <SysthemeActionBar open>
-        <SysthemeActionBarContent>
-          <SysthemeActionBarOverflow open>
-            <InspectDropdownContent />
-          </SysthemeActionBarOverflow>
-        </SysthemeActionBarContent>
-      </SysthemeActionBar>,
-    )
-    expect(capturedContentClassName).toContain("w-auto")
-    expect(capturedContentClassName).toContain("motion-reduce:animate-none")
-    expect(capturedContentClassName).toContain("custom-overflow")
-
-    // Reuses ResponsiveAdaptedMenuRoot, NativeMenuContentSurface, and split overlay hooks on Trigger
+    // Composes SysthemeDropdownMenu directly with ActionBarOverflowOpenTracker
     const repoRoot = resolve(import.meta.dirname, "../../..")
     const barSource = readFileSync(
       resolve(
@@ -864,18 +858,17 @@ describe("SysthemeActionBar SSR", () => {
       ),
       "utf8",
     )
-    expect(barSource).toContain("ResponsiveAdaptedMenuRoot")
-    expect(barSource).toContain("NativeMenuContentSurface")
-    expect(barSource).toContain("setOverflowOpen(overflowId, effectiveOpen)")
+    expect(barSource).toContain("<SysthemeDropdownMenu")
+    expect(barSource).toContain("setOverflowOpen(overflowId, state.open)")
     expect(barSource).not.toContain("<ResponsiveOverlayProvider")
     expect(barSource).not.toContain("<ResponsiveAdaptedOverlayRoot")
   })
 
-  it("propagates root closeParentOnEsc on SysthemeActionBarOverflow to ResponsiveMenuProvider and adapted Sheet/Drawer handlers across all Surfaces (F8)", () => {
+  it("propagates root closeParentOnEsc on SysthemeActionBarOverflow to ActionSheetMenuProvider across all Surfaces (F8)", () => {
     for (const surface of ["dropdown", "drawer", "sheet"] as const) {
       let observedCloseParentOnEsc: boolean | undefined
       function CloseParentOnEscProbe() {
-        observedCloseParentOnEsc = useResponsiveMenu().state.closeParentOnEsc
+        observedCloseParentOnEsc = useActionSheetMenu().state.closeParentOnEsc
         return null
       }
 
@@ -883,13 +876,24 @@ describe("SysthemeActionBar SSR", () => {
         <ResponsiveProvider ssrBreakpoint="md">
           <SysthemeActionBar open>
             <SysthemeActionBarContent>
-              <SysthemeActionBarOverflow
-                open
-                responsive={{ base: surface }}
-                closeParentOnEsc
-              >
-                <CloseParentOnEscProbe />
-              </SysthemeActionBarOverflow>
+              {surface === "sheet" ? (
+                <SysthemeActionBarOverflow
+                  open
+                  responsive={{ base: "sheet" }}
+                  sheetSurface={actionSheetSheetSurface}
+                  closeParentOnEsc
+                >
+                  <CloseParentOnEscProbe />
+                </SysthemeActionBarOverflow>
+              ) : (
+                <SysthemeActionBarOverflow
+                  open
+                  responsive={{ base: surface }}
+                  closeParentOnEsc
+                >
+                  <CloseParentOnEscProbe />
+                </SysthemeActionBarOverflow>
+              )}
             </SysthemeActionBarContent>
           </SysthemeActionBar>
         </ResponsiveProvider>,
@@ -897,98 +901,13 @@ describe("SysthemeActionBar SSR", () => {
 
       expect(observedCloseParentOnEsc).toBe(true)
     }
-
-    // Verify adapted Sheet forwards closeParentOnEsc to ResponsiveAdaptedMenuRoot
-    // and routes Escape through the active drill-down entry (depth > 0) so nested
-    // submenus enforce their effective closeParentOnEsc policy (including child
-    // false overrides), while depth === 0 dismisses the root Sheet directly.
-    let capturedSheetOnOpenChange:
-      | ((
-          open: boolean,
-          details: ReturnType<typeof createOverlayChangeEventDetails>,
-        ) => void)
-      | undefined
-    let capturedRootCloseParentOnEsc: boolean | undefined
-    let capturedDrilldownController:
-      | {
-          readonly bind: (binding: {
-            readonly getDepth: () => number
-            readonly pop: (details?: unknown) => boolean
-            readonly reset: () => void
-          }) => () => void
-        }
-      | undefined
-    const onRootOpenChange = vi.fn()
-
-    function CaptureAdaptedRoot() {
-      const rendered = SysthemeActionBarOverflow({
-        open: true,
-        responsive: { base: "sheet" },
-        closeParentOnEsc: true,
-        onOpenChange: onRootOpenChange,
-        children: null,
-      }) as React.ReactElement<{
-        readonly children: React.ReactElement<{
-          readonly closeParentOnEsc?: boolean
-          readonly onSheetOpenChange?: typeof capturedSheetOnOpenChange
-          readonly drilldownController?: typeof capturedDrilldownController
-        }>
-      }>
-      capturedRootCloseParentOnEsc =
-        rendered.props.children.props.closeParentOnEsc
-      capturedSheetOnOpenChange =
-        rendered.props.children.props.onSheetOpenChange
-      capturedDrilldownController =
-        rendered.props.children.props.drilldownController
-      return rendered
-    }
-
-    renderToString(
-      <ResponsiveProvider ssrBreakpoint="md">
-        <SysthemeActionBar open>
-          <SysthemeActionBarContent>
-            <CaptureAdaptedRoot />
-          </SysthemeActionBarContent>
-        </SysthemeActionBar>
-      </ResponsiveProvider>,
-    )
-
-    expect(capturedRootCloseParentOnEsc).toBe(true)
-    expect(typeof capturedSheetOnOpenChange).toBe("function")
-    let depth = 1
-    const popSpy = vi.fn(() => true)
-    capturedDrilldownController!.bind({
-      getDepth: () => depth,
-      pop: popSpy,
-      reset: vi.fn(),
-    })
-
-    const escapeWithSubmenu = createOverlayChangeEventDetails({
-      reason: "escape-key",
-    })
-    capturedSheetOnOpenChange!(false, escapeWithSubmenu)
-    expect(escapeWithSubmenu.isCanceled).toBe(true)
-    expect(popSpy).toHaveBeenCalledTimes(1)
-    expect(popSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ reason: "escape-key", isCanceled: false }),
-    )
-    expect(onRootOpenChange).not.toHaveBeenCalled()
-
-    depth = 0
-    const escapeAtRoot = createOverlayChangeEventDetails({
-      reason: "escape-key",
-    })
-    capturedSheetOnOpenChange!(false, escapeAtRoot)
-    expect(escapeAtRoot.isCanceled).toBe(false)
-    expect(onRootOpenChange).toHaveBeenCalledWith(false, escapeAtRoot)
   })
 
-  it("forwards showCloseButton to ResponsiveDrawerContentShell, ResponsiveAdaptedOverlayHeader, and edge-aware toolbar clearance on Drawer Surfaces (Neon F3)", () => {
+  it("forwards showCloseButton to DrawerSurfaceContent, DrawerSurfaceHeader, and edge-aware toolbar clearance on Drawer Surfaces (Neon F3)", () => {
     const inspectDrawerContent = (
       edge: "bottom" | "left" | "right",
       showCloseButton?: boolean,
     ) => {
-      let capturedProviderShowClose: boolean | undefined
       let capturedShellShowClose: boolean | undefined
       let capturedHeaderClearClose: boolean | undefined
       let capturedToolbarClassName: string | undefined
@@ -998,7 +917,6 @@ describe("SysthemeActionBar SSR", () => {
           showCloseButton,
           children: <SysthemeActionBarAction>Archive</SysthemeActionBarAction>,
         }) as React.ReactElement<{
-          readonly showCloseButton?: boolean
           readonly children: React.ReactElement<{
             readonly showCloseButton?: boolean
             readonly children: readonly [
@@ -1007,7 +925,6 @@ describe("SysthemeActionBar SSR", () => {
             ]
           }>
         }>
-        capturedProviderShowClose = providerEl.props.showCloseButton
         const shellEl = providerEl.props.children
         capturedShellShowClose = shellEl.props.showCloseButton
         const [headerEl, toolbarEl] = shellEl.props.children
@@ -1025,7 +942,6 @@ describe("SysthemeActionBar SSR", () => {
       )
 
       return {
-        capturedProviderShowClose,
         capturedShellShowClose,
         capturedHeaderClearClose,
         capturedToolbarClassName,
@@ -1033,19 +949,16 @@ describe("SysthemeActionBar SSR", () => {
     }
 
     const bottomShown = inspectDrawerContent("bottom", true)
-    expect(bottomShown.capturedProviderShowClose).toBe(true)
     expect(bottomShown.capturedShellShowClose).toBe(true)
     expect(bottomShown.capturedHeaderClearClose).toBe(true)
     expect(bottomShown.capturedToolbarClassName).toContain("pe-12")
 
     const leftShown = inspectDrawerContent("left", true)
-    expect(leftShown.capturedProviderShowClose).toBe(true)
     expect(leftShown.capturedShellShowClose).toBe(true)
     expect(leftShown.capturedHeaderClearClose).toBe(true)
     expect(leftShown.capturedToolbarClassName).toContain("pe-14")
 
     const defaultHidden = inspectDrawerContent("bottom")
-    expect(defaultHidden.capturedProviderShowClose).toBe(false)
     expect(defaultHidden.capturedShellShowClose).toBe(false)
     expect(defaultHidden.capturedHeaderClearClose).toBe(false)
     expect(defaultHidden.capturedToolbarClassName).not.toContain("pe-12")

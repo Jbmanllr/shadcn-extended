@@ -30,7 +30,6 @@ export const INTERNAL_UI_ITEMS = new Set([
   "action-sheet-drawer-surface",
   "action-sheet-sheet-surface",
   "responsive-drilldown",
-  "responsive-action-sheet",
   "responsive-picker-frame",
   "selection-commit",
   "picker-form-field",

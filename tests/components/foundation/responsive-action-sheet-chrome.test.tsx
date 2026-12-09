@@ -19,22 +19,26 @@ import {
   SysthemeActionBarSelection,
 } from "@/components/ui/systheme-action-bar"
 import {
-  ActionSheetClose,
-  ActionSheetDescription,
-  ActionSheetFooter,
   ActionSheetGroup,
-  ActionSheetHeader,
   ActionSheetItem,
   ActionSheetLabel,
   ActionSheetList,
+} from "@/components/ui/action-sheet-items"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import { useDrilldownController } from "@/components/ui/responsive-drilldown"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
+import {
+  ActionSheetClose,
+  ActionSheetDescription,
+  ActionSheetFooter,
+  ActionSheetHeader,
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
   ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
-} from "@/components/ui/responsive-action-sheet"
-import { useDrilldownController } from "@/components/ui/responsive-drilldown"
+} from "../../setup/action-sheet-test-wrappers"
 import {
   SysthemeDropdownMenu,
   SysthemeDropdownMenuCheckboxItem,
@@ -555,6 +559,7 @@ describe("ActionSheet chrome", () => {
     ])
     const filtersView = await render(
       <SysthemeFilters
+        sheetSurface={sheetFiltersSurface}
         responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
         defaultValue={{ status: ["todo"] }}
       >
@@ -749,7 +754,11 @@ describe("ActionSheet chrome", () => {
               submitCount += 1
             }}
           />
-          <SysthemeDropdownMenu responsive={{ base: surface }} defaultOpen>
+          <SysthemeDropdownMenu
+            sheetSurface={actionSheetSheetSurface}
+            responsive={{ base: surface }}
+            defaultOpen
+          >
             <SysthemeDropdownMenuTrigger>
               Open adapted menu
             </SysthemeDropdownMenuTrigger>

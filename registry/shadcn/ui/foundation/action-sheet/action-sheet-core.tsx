@@ -12,6 +12,7 @@ import {
   type ComponentProps,
   type ComponentType,
   type CSSProperties,
+  type FocusEvent,
   type HTMLAttributes,
   type KeyboardEvent,
   type MouseEvent,
@@ -48,6 +49,7 @@ import {
   useIsomorphicLayoutEffect,
   useRequiredContext,
   useSlotRegistrationStore,
+  type TitleRegistryStore,
 } from "@/lib/react-utils"
 import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
@@ -712,6 +714,37 @@ export function useActionSheetShowCloseButton(): boolean | undefined {
 // Action Sheet Surface Adapter Contracts (0 B Drawer/Sheet/Drilldown)
 // ---------------------------------------------------------------------------
 
+export interface ActionSheetRovingStoreLike {
+  readonly getActiveId: () => string | null
+  readonly setActiveId: (id: string | null) => void
+  readonly subscribe: (listener: () => void) => () => void
+  readonly requestSync: () => void
+  readonly bindSync: (syncFn: (() => void) | null) => void
+}
+
+export interface ActionSheetListRuntime {
+  readonly getListElement: () => HTMLDivElement | null
+  readonly rovingStore: ActionSheetRovingStoreLike
+  readonly handleFocus: (event: FocusEvent<HTMLDivElement>) => void
+  readonly handleBlur: (event: FocusEvent<HTMLDivElement>) => void
+  readonly handleKeyDownCapture: (event: KeyboardEvent<HTMLDivElement>) => void
+  readonly handleKeyUpCapture: (event: KeyboardEvent<HTMLDivElement>) => void
+  readonly handleKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+}
+
+export interface ActionSheetContentIdentity {
+  readonly componentName: string
+  readonly innerDataSlot: string
+  readonly bodyDataSlot: string
+}
+
+export const ActionSheetDefaultDrawerEdgeContext = /*#__PURE__*/ createContext<
+  EdgeDirection | undefined
+>(undefined)
+
+export const ActionSheetContentIdentityContext =
+  /*#__PURE__*/ createContext<ActionSheetContentIdentity | null>(null)
+
 export interface ActionSheetPopupState {
   readonly open: boolean
   readonly transitionStatus: DrawerPrimitive.Popup.State["transitionStatus"]
@@ -793,6 +826,11 @@ export interface ActionSheetSurfaceContentProps extends Omit<
     | undefined
   readonly outsideDismissHandle?: OverlaySurfaceTriggerHandleLike | undefined
   readonly getDismissTriggerElement?: (() => HTMLElement | null) | undefined
+  readonly leadingSlotRef?: Ref<HTMLDivElement> | undefined
+  readonly trailingSlotRef?: Ref<HTMLDivElement> | undefined
+  readonly titleStore?: TitleRegistryStore | undefined
+  readonly rovingStore?: ActionSheetRovingStoreLike | undefined
+  readonly listRuntimeRef?: RefObject<ActionSheetListRuntime | null> | undefined
   readonly "data-adaptive-swapped"?: "" | undefined
   readonly className?: string | undefined
   readonly style?:

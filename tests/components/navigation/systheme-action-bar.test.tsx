@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   HybridActionTooltip,
   HybridTooltipContent,
@@ -282,7 +284,11 @@ describe("SysthemeActionBar", () => {
     // Right-edge Sheet -> vertical toolbar -> Separator auto-inverts to horizontal
     const verticalView = await render(
       <main>
-        <SysthemeActionBar open responsive={{ base: "sheet-right" }}>
+        <SysthemeActionBar
+          open
+          sheetSurface={sheetSurface}
+          responsive={{ base: "sheet-right" }}
+        >
           <SysthemeActionBarContent>
             <SysthemeActionBarAction>One</SysthemeActionBarAction>
             <SysthemeActionBarSeparator />
@@ -467,6 +473,7 @@ describe("SysthemeActionBar", () => {
             ))}
           </div>
           <SysthemeActionBar
+            sheetSurface={sheetSurface}
             responsive={responsive}
             open={selected.length > 0}
             onOpenChange={handleOpenChange}
@@ -639,7 +646,10 @@ describe("SysthemeActionBar", () => {
                 <SysthemeActionBarClear />
               </SysthemeActionBarSelection>
               <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
-              <SysthemeActionBarOverflow responsive={overflowResponsive}>
+              <SysthemeActionBarOverflow
+                sheetSurface={actionSheetSheetSurface}
+                responsive={overflowResponsive}
+              >
                 <SysthemeActionBarOverflowTrigger />
                 <SysthemeActionBarOverflowContent>
                   <SysthemeActionBarOverflowTitle>
@@ -1045,6 +1055,7 @@ describe("SysthemeActionBar", () => {
       <main>
         <SysthemeActionBar
           defaultOpen
+          sheetSurface={sheetSurface}
           responsive={{
             base: "drawer",
             sm: "sheet-bottom",

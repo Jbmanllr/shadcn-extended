@@ -865,7 +865,10 @@ describe(
         "use-overlay-outside-dismiss",
         "responsive-overlay",
         "responsive-drilldown",
-        "responsive-action-sheet",
+        "action-sheet-core",
+        "action-sheet-items",
+        "action-sheet-drawer-surface",
+        "action-sheet-sheet-surface",
         "systheme-dialog",
         "systheme-popover",
         "systheme-sheet",
@@ -1312,7 +1315,7 @@ describe(
       const entries = [
         ...(allowlistMatch?.[1].matchAll(/"([^"]+)"/g) ?? []),
       ].map((m) => m[1])
-      expect(entries).toEqual(["responsive-menu-parts", "faceted-filter-core"])
+      expect(entries).toEqual(["faceted-filter-core"])
 
       const pickerShellGraph = resolveTransitiveRegistryGraph(
         "picker-shell",

@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemeMenubar,
@@ -45,7 +46,10 @@ export function SysthemeMenubarDemo() {
           Default mobile trigger with adapted Header, Description, and Footer
           chrome
         </p>
-        <SysthemeMenubar responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeMenubar
+          responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeMenubarHeader>
             <SysthemeMenubarTitle>Application Menu</SysthemeMenubarTitle>
             <SysthemeMenubarDescription>
@@ -193,7 +197,10 @@ export function SysthemeMenubarDemo() {
           <p className="text-xs font-medium text-muted-foreground">
             Custom mobile trigger
           </p>
-          <SysthemeMenubar responsive={THREE_WAY_RESPONSIVE}>
+          <SysthemeMenubar
+            responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={actionSheetSheetSurface}
+          >
             <SysthemeMenubarMobileTrigger
               render={<Button variant="secondary" size="sm" />}
             >
@@ -233,6 +240,7 @@ export function SysthemeMenubarDemo() {
           </p>
           <SysthemeMenubar
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={actionSheetSheetSurface}
             menuLabel=""
             aria-label="Quick actions"
           >

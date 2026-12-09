@@ -25,6 +25,8 @@ import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
 import {
+  ActionSheetContentIdentityContext,
+  ActionSheetDefaultDrawerEdgeContext,
   ActionSheetMenuDisabledContext,
   ActionSheetMenuProvider,
   NativeMenuContentSurface,
@@ -288,6 +290,8 @@ export function SysthemeDropdownMenu<
   sheetProps,
   children,
 }: SysthemeDropdownMenuProps<Payload, TBreakpoint>) {
+  const inheritedDrawerEdge = use(ActionSheetDefaultDrawerEdgeContext)
+  const contentIdentity = use(ActionSheetContentIdentityContext)
   const inlineTriggers = useActionSheetInlineTriggerRegistry<Payload>()
   const [inlineActiveState, setInlineActiveState] = useState<{
     readonly triggerId: string | null
@@ -300,6 +304,7 @@ export function SysthemeDropdownMenu<
   const overlay = useAdaptiveOverlay<"dropdown", Payload, TBreakpoint>({
     responsive,
     nativeSurface: "dropdown",
+    defaultDrawerEdge: inheritedDrawerEdge,
     allowSheet: sheetSurface !== undefined,
     open,
     defaultOpen,
@@ -322,7 +327,7 @@ export function SysthemeDropdownMenu<
     handle,
     triggerId,
     defaultTriggerId,
-    componentName: "SysthemeDropdownMenu",
+    componentName: contentIdentity?.componentName ?? "SysthemeDropdownMenu",
   })
 
   useImperativeHandle(
@@ -614,9 +619,12 @@ export function SysthemeDropdownMenuTrigger<Payload = unknown>({
     ? (handleSurfaceSnapshot.activeEdge ?? undefined)
     : runtime!.edge
 
-  const effectiveDisabled = Boolean(
-    disabledProp || (!isDetached && parentDisabled),
-  )
+  const isFocusableAriaDisabled =
+    disabledProp === undefined &&
+    (props["aria-disabled"] === true || props["aria-disabled"] === "true")
+  const effectiveDisabled = isFocusableAriaDisabled
+    ? false
+    : Boolean(disabledProp || (!isDetached && parentDisabled))
 
   const registerTriggerElement = useCallback(
     (node: HTMLButtonElement | null) => {
@@ -784,7 +792,14 @@ export function SysthemeDropdownMenuContent({
   const menuContext = useActionSheetMenu<SysthemeDropdownMenuSurface>()
   const runtime = use(DropdownMenuRuntimeContext)
   const sheetSurface = useOptionalActionSheetSheetSurface()
+  const contentIdentity = use(ActionSheetContentIdentityContext)
   const surface = menuContext.state.surface
+  const resolvedComponentName =
+    contentIdentity?.componentName ?? "SysthemeDropdownMenu"
+  const resolvedInnerDataSlot =
+    contentIdentity?.innerDataSlot ?? "systheme-dropdown-menu-inner"
+  const resolvedBodyDataSlot =
+    contentIdentity?.bodyDataSlot ?? "systheme-dropdown-menu-body"
 
   const overlayContentProps =
     runtime !== null ? runtime.getContentProps({ finalFocus }) : undefined
@@ -843,9 +858,9 @@ export function SysthemeDropdownMenuContent({
         showCloseButton={showCloseButton}
         closeIcon={closeIcon}
         defaultAriaLabel={defaultAriaLabel}
-        componentName="SysthemeDropdownMenu"
-        innerDataSlot="systheme-dropdown-menu-inner"
-        bodyDataSlot="systheme-dropdown-menu-body"
+        componentName={resolvedComponentName}
+        innerDataSlot={resolvedInnerDataSlot}
+        bodyDataSlot={resolvedBodyDataSlot}
         initialFocus={initialFocus}
         finalFocus={adaptedFinalFocus}
         data-adaptive-swapped={overlayContentProps?.["data-adaptive-swapped"]}

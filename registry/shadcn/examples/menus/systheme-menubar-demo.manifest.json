@@ -4,7 +4,11 @@
   "title": "Systheme Menubar Demo",
   "description": "Runnable 3-way SysthemeMenubar demo showcasing File, Edit, and View application menus with CheckboxItem, RadioGroup/RadioItem, nested Sub menus, shortcuts, and disabled items.",
   "dependencies": [],
-  "registryDependencies": ["button", "Jbmanllr/systheme/systheme-menubar"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/action-sheet-sheet-surface",
+    "Jbmanllr/systheme/systheme-menubar"
+  ],
   "files": [
     {
       "path": "registry/shadcn/examples/menus/systheme-menubar-demo.tsx",

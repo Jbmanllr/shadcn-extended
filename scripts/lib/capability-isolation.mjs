@@ -389,10 +389,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
-  "responsive-action-sheet": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
   "systheme-dialog": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
     forbiddenTransitivePackages: [
@@ -1098,13 +1094,24 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     ],
   },
   "systheme-menubar": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "sheet",
+      "sheet-surface",
+      "action-sheet-sheet-surface",
+      "responsive-drilldown",
+      "responsive-overlay",
+    ],
   },
   "systheme-action-bar": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "toolbar",
-      "systheme-dropdown-menu",
+      "sheet",
+      "sheet-surface",
+      "action-sheet-sheet-surface",
+      "responsive-drilldown",
+      "responsive-overlay",
       "navbar",
       "use-scroll-state",
       "bar-retraction-lock-context",

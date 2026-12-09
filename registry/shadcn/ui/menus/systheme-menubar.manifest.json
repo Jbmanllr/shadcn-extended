@@ -2,17 +2,20 @@
   "name": "systheme-menubar",
   "type": "registry:ui",
   "title": "Systheme Menubar",
-  "description": "Responsive adaptive menubar across Menubar, Drawer, and Sheet Action Sheet with full 16-export host Menubar parity, composable SysthemeMenubarMobileTrigger, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation.",
+  "description": "Responsive adaptive menubar across Menubar and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface} for 2-level single-portal Sheet drill-down, full 16-export host Menubar parity, composable SysthemeMenubarMobileTrigger, 5 opt-in Action Sheet helpers, cascading disabled state, and pure-CSS Input Capability adaptation.",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "menubar",
     "button",
-    "Jbmanllr/systheme/responsive-overlay",
-    "Jbmanllr/systheme/responsive-drilldown",
-    "Jbmanllr/systheme/responsive-action-sheet",
-    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/action-sheet-core",
+    "Jbmanllr/systheme/action-sheet-drawer-surface",
+    "Jbmanllr/systheme/action-sheet-items",
+    "Jbmanllr/systheme/overlay-surface-contract",
     "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/roving-core",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/use-adaptive-overlay"
   ],
   "files": [
     {
@@ -22,7 +25,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "menu", "menubar"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `Menubar`, `Drawer`, `Sheet`, and `Button` primitives while delegating adapted Drawer/Sheet rows and arbitrary-depth drill-down to Tier 1 `responsive-action-sheet`. Exports composable `SysthemeMenubarMobileTrigger` (returning `null` on `menubar`, rendering host `DrawerTrigger`/`SheetTrigger` on Drawer/Sheet with an automatic `menuLabel` fallback when omitted) and derives `SysthemeMenubar`, `SysthemeMenubarTrigger`, and `SysthemeMenubarContent` from host `Menubar` prop contracts. Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer or Sheet, omits `modal` on `SysthemeMenubarMenu` to prevent Base UI nested-menu warnings, hides `SysthemeMenubarShortcut` via pure CSS `@media (any-hover: none)` on `menubar` and `sheet` (omitted on `drawer`), and applies `pointer-coarse:min-h-11` on `menubar` and `min-h-11` on Drawer/Sheet with zero `use-input-capability` dependency.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `Menubar`, `Drawer`, and `Button` primitives using split Action Sheet modules (`0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default). Opt into `\"sheet\"` / `\"sheet-*\"` and 2-level single-portal Sheet drill-down by passing `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface`. Exports composable `SysthemeMenubarMobileTrigger` (returning `null` on `menubar`, rendering host `DrawerTrigger`/`SheetTrigger` on Drawer/Sheet with an automatic `menuLabel` fallback when omitted) and derives `SysthemeMenubar`, `SysthemeMenubarTrigger`, and `SysthemeMenubarContent` from host `Menubar` prop contracts. Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer or Sheet, omits `modal` on `SysthemeMenubarMenu` to prevent Base UI nested-menu warnings, hides `SysthemeMenubarShortcut` via pure CSS `@media (any-hover: none)` on `menubar` and `sheet` (omitted on `drawer`), and applies `pointer-coarse:min-h-11` on `menubar` and `min-h-11` on Drawer/Sheet with zero `use-input-capability` dependency.",
   "meta": {
     "base": "base",
     "tier": 3

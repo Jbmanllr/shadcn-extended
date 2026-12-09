@@ -6,8 +6,12 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import { SysthemeMenubarDemo } from "../../../registry/shadcn/examples/menus/systheme-menubar-demo"
+import {
+  ActionSheetMenuProvider,
+  useActionSheetMenu,
+} from "@/components/ui/action-sheet-core"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Button } from "@/components/ui/button"
-import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {
   SysthemeMenubar,
   SysthemeMenubarCheckboxItem,
@@ -46,10 +50,6 @@ import {
   type SysthemeMenubarSubTriggerState,
   type SysthemeMenubarTriggerProps,
 } from "@/components/ui/systheme-menubar"
-import {
-  ResponsiveOverlayProvider,
-  type ResponsiveOverlayContextValue,
-} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
 describe("SysthemeMenubar SSR", () => {
@@ -117,7 +117,11 @@ describe("SysthemeMenubar SSR", () => {
 
     const drawerHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
-        <SysthemeMenubar responsive={responsive} menuLabel="App Menu">
+        <SysthemeMenubar
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+          menuLabel="App Menu"
+        >
           <SysthemeMenubarMenu>
             <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
             <SysthemeMenubarContent>
@@ -137,7 +141,10 @@ describe("SysthemeMenubar SSR", () => {
 
     const sheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm">
-        <SysthemeMenubar responsive={responsive}>
+        <SysthemeMenubar
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeMenubarMobileTrigger render={<Button variant="secondary" />}>
             Custom Menu
           </SysthemeMenubarMobileTrigger>
@@ -160,7 +167,10 @@ describe("SysthemeMenubar SSR", () => {
 
     const menubarHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="lg">
-        <SysthemeMenubar responsive={responsive}>
+        <SysthemeMenubar
+          responsive={responsive}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeMenubarMobileTrigger>
             Should Hide On Menubar
           </SysthemeMenubarMobileTrigger>
@@ -179,6 +189,47 @@ describe("SysthemeMenubar SSR", () => {
     expect(menubarHtml).toContain("View")
     expect(menubarHtml).not.toContain("Should Hide On Menubar")
     expect(menubarHtml).not.toContain('data-menubar-part="mobile-trigger"')
+  })
+
+  it("enforces compile-time sheetSurface narrowing and runtime fallback to drawer when sheet arrives without sheetSurface", () => {
+    function _compileTimeTypeChecks() {
+      return (
+        <>
+          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet" in responsive */}
+          <SysthemeMenubar responsive={{ base: "sheet" }} />
+          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet-left" in responsive */}
+          <SysthemeMenubar responsive={{ base: "sheet-left" }} />
+          {/* @ts-expect-error -- omitting sheetSurface rejects sheetProps */}
+          <SysthemeMenubar sheetProps={{ disablePointerDismissal: true }} />
+          {/* Positive opt-in compiles cleanly */}
+          <SysthemeMenubar
+            sheetSurface={actionSheetSheetSurface}
+            responsive={{ base: "sheet-left", lg: "menubar" }}
+            sheetProps={{ disablePointerDismissal: true }}
+          />
+        </>
+      )
+    }
+    void _compileTimeTypeChecks
+
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="base"
+        defaultResponsive={{ base: "sheet-left" }}
+      >
+        <SysthemeMenubar>
+          <SysthemeMenubarMenu>
+            <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
+            <SysthemeMenubarContent>
+              <SysthemeMenubarItem>New Tab</SysthemeMenubarItem>
+            </SysthemeMenubarContent>
+          </SysthemeMenubarMenu>
+        </SysthemeMenubar>
+      </ResponsiveProvider>,
+    )
+
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-surface="sheet"')
   })
 
   it("renders SysthemeMenubarDemo deterministically on the server across breakpoints", () => {
@@ -207,7 +258,7 @@ describe("SysthemeMenubar SSR", () => {
 
   it("uses stock outline Button sizing with coarse touch expansion (no unconditional min-h-11 or size='lg'), omits aria-label when aria-labelledby is set, and propagates disabled/loopFocus/render", () => {
     function LoopFocusProbe() {
-      const { state } = useResponsiveMenu()
+      const { state } = useActionSheetMenu()
       return <output data-loop-focus={String(state.loopFocus)} />
     }
 
@@ -284,31 +335,13 @@ describe("SysthemeMenubar SSR", () => {
     expect(labelledByHtml).not.toContain('aria-label="Fallback Label"')
     expect(labelledByHtml).toContain('data-loop-focus="false"')
 
-    const sheetContext: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "right" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
-
     const adaptedPartsHtml = renderToString(
-      <ResponsiveOverlayProvider value={sheetContext}>
+      <ActionSheetMenuProvider
+        surface="sheet"
+        edge="right"
+        open
+        sheetSurface={actionSheetSheetSurface}
+      >
         <SysthemeMenubarMenu disabled loopFocus={false}>
           <SysthemeMenubarTrigger render={<div />}>
             Disabled Menu
@@ -331,30 +364,22 @@ describe("SysthemeMenubar SSR", () => {
           </SysthemeMenubarSubContent>
           <SysthemeMenubarItem>Direct Disabled Child</SysthemeMenubarItem>
         </SysthemeMenubarSub>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemcheckbox"/)
     expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemradio"/)
     expect(adaptedPartsHtml).toMatch(
-      /<div[^>]*data-slot="action-sheet-sub-trigger"[^>]*aria-disabled="true"/,
+      /<div(?=[^>]*data-slot="action-sheet-sub-trigger")(?=[^>]*aria-disabled="true")[^>]*>/,
     )
     expect(adaptedPartsHtml).toMatch(
       /<button[^>]*aria-disabled="true"[^>]*>Direct Disabled Child<\/button>/,
     )
 
-    const nativeMenubarContext: ResponsiveOverlayContextValue<"menubar"> = {
-      ...sheetContext,
-      state: {
-        ...sheetContext.state,
-        resolved: { surface: "menubar" },
-        surface: "menubar",
-      },
-    }
     const nativeCloseHtml = renderToString(
-      <ResponsiveOverlayProvider value={nativeMenubarContext}>
+      <ActionSheetMenuProvider surface="menubar" open>
         <SysthemeMenubarClose>Dismiss</SysthemeMenubarClose>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
     expect(nativeCloseHtml).toBe("")
   })
@@ -447,6 +472,7 @@ describe("SysthemeMenubar SSR", () => {
     )
     const removedSheetCloseButtonCheck = () => (
       <SysthemeMenubar
+        sheetSurface={actionSheetSheetSurface}
         sheetProps={{
           // @ts-expect-error showCloseButton belongs on SysthemeMenubar root, not sheetProps
           showCloseButton: false,
@@ -526,31 +552,13 @@ describe("SysthemeMenubar SSR", () => {
     expect(adaptedRootRenderHtml).not.toContain("render=")
     expect(adaptedRootRenderHtml).toContain("opacity:0.9")
 
-    const sheetContext: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "right" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
-
     const adaptedTriggerAttrsHtml = renderToString(
-      <ResponsiveOverlayProvider value={sheetContext}>
+      <ActionSheetMenuProvider
+        surface="sheet"
+        edge="right"
+        open
+        sheetSurface={actionSheetSheetSurface}
+      >
         <SysthemeMenubarMenu>
           <SysthemeMenubarTrigger
             type="button"
@@ -569,7 +577,7 @@ describe("SysthemeMenubar SSR", () => {
             <SysthemeMenubarItem>New Tab</SysthemeMenubarItem>
           </SysthemeMenubarContent>
         </SysthemeMenubarMenu>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(adaptedTriggerAttrsHtml).toContain('name="file-menu"')
@@ -664,34 +672,15 @@ describe("SysthemeMenubar SSR", () => {
 
     // Trigger `type` forwarding on both Drawer and Sheet adapted Surfaces
     for (const surface of ["drawer", "sheet"] as const) {
-      const ctx: ResponsiveOverlayContextValue<typeof surface> = {
-        state: {
-          resolved:
-            surface === "drawer"
-              ? { surface: "drawer", edge: "bottom", swipeDirection: "down" }
-              : { surface: "sheet", edge: "right" },
-          surface,
-          open: true,
-          modal: true,
-          payload: undefined,
-          activeTriggerId: null,
-          openedWithoutTrigger: false,
-        },
-        actions: {
-          setOpen: () => true,
-          close: () => true,
-          onOpenChange: () => {},
-          setTriggerElement: () => {},
-        },
-        meta: {
-          triggerRef: { current: null },
-          handle: undefined,
-          resolveFinalFocus: () => true,
-        },
-      }
-
       const explicitTypeHtml = renderToString(
-        <ResponsiveOverlayProvider value={ctx}>
+        <ActionSheetMenuProvider
+          surface={surface}
+          edge={surface === "drawer" ? "bottom" : "right"}
+          open
+          sheetSurface={
+            surface === "sheet" ? actionSheetSheetSurface : undefined
+          }
+        >
           <SysthemeMenubarMenu>
             <SysthemeMenubarTrigger type="submit">
               Submit Menu
@@ -700,25 +689,32 @@ describe("SysthemeMenubar SSR", () => {
               <SysthemeMenubarItem>Go</SysthemeMenubarItem>
             </SysthemeMenubarContent>
           </SysthemeMenubarMenu>
-        </ResponsiveOverlayProvider>,
+        </ActionSheetMenuProvider>,
       )
       expect(explicitTypeHtml).toContain('type="submit"')
 
       const defaultTypeHtml = renderToString(
-        <ResponsiveOverlayProvider value={ctx}>
+        <ActionSheetMenuProvider
+          surface={surface}
+          edge={surface === "drawer" ? "bottom" : "right"}
+          open
+          sheetSurface={
+            surface === "sheet" ? actionSheetSheetSurface : undefined
+          }
+        >
           <SysthemeMenubarMenu>
             <SysthemeMenubarTrigger>Default Menu</SysthemeMenubarTrigger>
             <SysthemeMenubarContent>
               <SysthemeMenubarItem>Go</SysthemeMenubarItem>
             </SysthemeMenubarContent>
           </SysthemeMenubarMenu>
-        </ResponsiveOverlayProvider>,
+        </ActionSheetMenuProvider>,
       )
       expect(defaultTypeHtml).toContain('type="button"')
     }
   })
 
-  it("reuses Wave 1A seams (useSlotRegistrationCounter, resetUncontrolledOpenOnNative, MenubarActionSheetBridge, ResponsiveAdaptedMenuRoot) with zero legacy ActionSheet portal plumbing", () => {
+  it("uses split Action Sheet surfaces and useAdaptiveOverlay with zero MenubarActionSheetBridge, responsive-drilldown, responsive-overlay, or responsive-menu-parts coupling", () => {
     const source = readFileSync(
       resolve(
         import.meta.dirname,
@@ -726,22 +722,23 @@ describe("SysthemeMenubar SSR", () => {
       ),
       "utf8",
     )
-    expect(source).not.toContain("toBaseUIEvent")
-    expect(source).not.toContain("ActionSheetPortalContextProvider")
-    expect(source).not.toContain("onPortalTargetChange")
+    expect(source).not.toContain("MenubarActionSheetBridge")
+    expect(source).not.toContain("DrilldownHostContext")
+    expect(source).not.toContain("responsive-drilldown")
+    expect(source).not.toContain("responsive-overlay")
+    expect(source).not.toContain("responsive-menu-parts")
+    expect(source).not.toContain("responsive-action-sheet")
     expect(source).toContain('from "@/lib/react-utils"')
     expect(source).toContain("useSlotRegistrationCounter")
-    expect(source).toContain("resetUncontrolledOpenOnNative: true")
-    expect(source).toContain("MenubarActionSheetBridge")
-    expect(source).toContain("ResponsiveAdaptedMenuRoot")
-    expect(source).toContain("useOptionalDrilldownStore")
-    expect(source).not.toContain("useDrilldownSelector")
+    expect(source).toContain("useAdaptiveOverlay")
+    expect(source).toContain("actionSheetDrawerSurface")
+    expect(source).toContain("ActionSheetMenuProvider")
   })
 
   it("passes SysthemeMenubarPortal children through on adapted surfaces and suppresses defaultOpen when disabled or on native menubar", () => {
     let observedOpen: boolean | undefined
     function OpenProbe() {
-      observedOpen = useResponsiveMenu().state.open
+      observedOpen = useActionSheetMenu().state.open
       return null
     }
 
@@ -770,35 +767,18 @@ describe("SysthemeMenubar SSR", () => {
     )
     expect(observedOpen).toBe(false)
 
-    const sheetCtx: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "right" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => true,
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
     expect(
       renderToString(
-        <ResponsiveOverlayProvider value={sheetCtx}>
+        <ActionSheetMenuProvider
+          surface="sheet"
+          edge="right"
+          open
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeMenubarPortal>
             <span data-testid="menubar-portal-child">Item</span>
           </SysthemeMenubarPortal>
-        </ResponsiveOverlayProvider>,
+        </ActionSheetMenuProvider>,
       ),
     ).toBe('<span data-testid="menubar-portal-child">Item</span>')
   })

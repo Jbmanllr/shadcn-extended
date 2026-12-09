@@ -11,6 +11,7 @@ import {
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeActionBar,
   SysthemeActionBarAction,
@@ -304,6 +305,7 @@ export function SysthemeActionBarDemo() {
 
         <SysthemeActionBar
           responsive={activeResponsive}
+          sheetSurface={sheetSurface}
           open={selectedCount > 0}
           announcements={announcementsMode === "off" ? false : undefined}
           onOpenChange={(nextOpen) => {

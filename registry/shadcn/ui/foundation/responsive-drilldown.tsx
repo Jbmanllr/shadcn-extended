@@ -882,61 +882,6 @@ export function useDrilldownController(): DrilldownController {
   return controller
 }
 
-export interface DrilldownHostAdapter {
-  readonly store: DrilldownStore
-  readonly binding: DrilldownControllerBinding
-  readonly setRootElement: (element: HTMLDivElement | null) => void
-  readonly setSlotElement: (element: HTMLDivElement | null) => void
-  readonly setMounted: (nextMounted: boolean) => void
-  readonly syncFocusOnCommit: () => void
-  readonly syncRootHeading: () => void
-}
-
-export type DrilldownHostAdapterFactory = () => DrilldownHostAdapter
-
-export interface DrilldownHost {
-  readonly ensureStore: (
-    createAdapter: DrilldownHostAdapterFactory,
-  ) => DrilldownStore
-}
-
-export const DrilldownHostContext =
-  /*#__PURE__*/ createContext<DrilldownHost | null>(null)
-
-/** Returns the enclosing passive `DrilldownHost` (or `null`) without subscribing. */
-export function useOptionalDrilldownHost(): DrilldownHost | null {
-  return use(DrilldownHostContext)
-}
-
-export function createDrilldownHostAdapter(): DrilldownHostAdapter {
-  const store = createDrilldownStore()
-  const internals = storeInternals.get(store)
-  const binding: DrilldownControllerBinding = {
-    getDepth: () => store.getSnapshot().depth,
-    pop: store.actions.pop,
-    reset: store.actions.reset,
-  }
-  return {
-    store,
-    binding,
-    setRootElement(element) {
-      internals?.setInternalRootElement(element)
-    },
-    setSlotElement(element) {
-      internals?.setInternalSlotElement(element)
-    },
-    setMounted(nextMounted) {
-      internals?.setMounted(nextMounted)
-    },
-    syncFocusOnCommit() {
-      internals?.syncFocusOnCommit()
-    },
-    syncRootHeading() {
-      internals?.syncRootHeading()
-    },
-  }
-}
-
 interface DrilldownControlledSectionContextValue {
   readonly store: DrilldownStore
   readonly value: string | null | undefined
@@ -1080,7 +1025,55 @@ function DrilldownBuiltInShell({
   )
 }
 
+export interface DrilldownStoreProviderProps {
+  readonly store: DrilldownStore
+  readonly controlledSectionId?: string | null | undefined
+  readonly hasRootHeading?: boolean | undefined
+  readonly children: ReactNode
+}
+
+/**
+ * Provides an isolated `DrilldownStore` with store-tagged controlled-section
+ * and root-heading contexts without rendering DOM shell elements. Allows root
+ * overlay shells (such as `ActionSheetSheetRoot`) to expose drill-down state to
+ * sibling subtrees (such as `SysthemeMenubar`) without a passive bridge.
+ */
+export function DrilldownStoreProvider({
+  store,
+  controlledSectionId,
+  hasRootHeading,
+  children,
+}: DrilldownStoreProviderProps) {
+  const normalizedHasRootHeading = hasRootHeading ?? null
+  const controlledSectionValue =
+    useMemo<DrilldownControlledSectionContextValue>(
+      () => ({
+        store,
+        value: controlledSectionId,
+      }),
+      [controlledSectionId, store],
+    )
+  const rootHeadingValue = useMemo<DrilldownRootHeadingContextValue>(
+    () => ({
+      store,
+      value: normalizedHasRootHeading,
+    }),
+    [normalizedHasRootHeading, store],
+  )
+
+  return (
+    <DrilldownStoreContext value={store}>
+      <DrilldownControlledSectionContext value={controlledSectionValue}>
+        <DrilldownRootHeadingContext value={rootHeadingValue}>
+          {children}
+        </DrilldownRootHeadingContext>
+      </DrilldownControlledSectionContext>
+    </DrilldownStoreContext>
+  )
+}
+
 export interface DrilldownProviderProps {
+  readonly store?: DrilldownStore | undefined
   readonly controller?: DrilldownController | undefined
   readonly controlledSectionId?: string | null | undefined
   readonly initialSectionId?: string | null | undefined
@@ -1091,6 +1084,7 @@ export interface DrilldownProviderProps {
 }
 
 export function DrilldownProvider({
+  store: externalStore,
   controller: controllerProp,
   controlledSectionId,
   initialSectionId,
@@ -1101,13 +1095,16 @@ export function DrilldownProvider({
 }: DrilldownProviderProps) {
   const bridgedController = use(DrilldownControllerContext)
   const resolvedController = controllerProp ?? bridgedController
-  const [store] = useState<DrilldownStore>(() =>
-    createDrilldownStore({
-      controlledSectionId,
-      initialSectionId,
-      onRootSectionChange,
-    }),
+  const [ownStore] = useState<DrilldownStore | null>(() =>
+    externalStore === undefined
+      ? createDrilldownStore({
+          controlledSectionId,
+          initialSectionId,
+          onRootSectionChange,
+        })
+      : null,
   )
+  const store = externalStore ?? ownStore!
 
   useIsomorphicLayoutEffect(() => {
     storeInternals.get(store)?.setOnRootSectionChange(onRootSectionChange)
@@ -1130,39 +1127,20 @@ export function DrilldownProvider({
     })
   }, [resolvedController, store])
 
-  const normalizedHasRootHeading = hasRootHeading ?? null
-  const controlledSectionValue =
-    useMemo<DrilldownControlledSectionContextValue>(
-      () => ({
-        store,
-        value: controlledSectionId,
-      }),
-      [controlledSectionId, store],
-    )
-  const rootHeadingValue = useMemo<DrilldownRootHeadingContextValue>(
-    () => ({
-      store,
-      value: normalizedHasRootHeading,
-    }),
-    [normalizedHasRootHeading, store],
-  )
-
   return (
-    <DrilldownHostContext value={null}>
-      <DrilldownStoreContext value={store}>
-        <DrilldownControlledSectionContext value={controlledSectionValue}>
-          <DrilldownRootHeadingContext value={rootHeadingValue}>
-            <DrilldownBuiltInShell
-              store={store}
-              controlledSectionId={controlledSectionId}
-              className={className}
-            >
-              {children}
-            </DrilldownBuiltInShell>
-          </DrilldownRootHeadingContext>
-        </DrilldownControlledSectionContext>
-      </DrilldownStoreContext>
-    </DrilldownHostContext>
+    <DrilldownStoreProvider
+      store={store}
+      controlledSectionId={controlledSectionId}
+      hasRootHeading={hasRootHeading}
+    >
+      <DrilldownBuiltInShell
+        store={store}
+        controlledSectionId={controlledSectionId}
+        className={className}
+      >
+        {children}
+      </DrilldownBuiltInShell>
+    </DrilldownStoreProvider>
   )
 }
 

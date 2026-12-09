@@ -58,14 +58,17 @@ import {
   ActionSheetRow,
 } from "@/components/ui/action-sheet-items"
 import {
+  createDrilldownStore,
   DrilldownControllerContext,
   DrilldownProvider,
+  DrilldownStoreProvider,
   DrilldownSubHeader,
   useDrilldownController,
   useDrilldownSelector,
   useOptionalDrilldownStore,
   type DrilldownController,
   type DrilldownSnapshot,
+  type DrilldownStore,
 } from "@/components/ui/responsive-drilldown"
 import { SheetTitle } from "@/components/ui/sheet"
 import {
@@ -108,6 +111,8 @@ const SHEET_ACTION_SHEET_LEADING_CLOSE_CLEARANCE_CLASS =
 
 const ActionSheetSheetControllerContext =
   /*#__PURE__*/ createContext<DrilldownController | null>(null)
+const ActionSheetSheetStoreContext =
+  /*#__PURE__*/ createContext<DrilldownStore | null>(null)
 
 function useResolvedSheetEdge(
   edgeProp: EdgeDirection | undefined,
@@ -137,6 +142,9 @@ export function ActionSheetSheetRoot<Payload = unknown>({
   children,
 }: ActionSheetSurfaceRootProps<Payload>) {
   const drilldownController = useDrilldownController()
+  const [drilldownStore] = useState<DrilldownStore>(() =>
+    createDrilldownStore(),
+  )
   const prevControlledOpenRef = useRef<boolean | undefined>(open)
   const prevDisabledRef = useRef<boolean>(disabled)
 
@@ -173,22 +181,26 @@ export function ActionSheetSheetRoot<Payload = unknown>({
 
   return (
     <ActionSheetSheetControllerContext value={drilldownController}>
-      <DrilldownControllerContext value={drilldownController}>
-        <SheetSurfaceRoot<Payload>
-          open={open}
-          defaultOpen={defaultOpen}
-          modal={modal}
-          disablePointerDismissal={sheetProps?.disablePointerDismissal}
-          onOpenChange={handleOpenChange}
-          onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={actionsRef}
-          handle={handle}
-          triggerId={triggerId}
-          defaultTriggerId={defaultTriggerId}
-        >
-          {children}
-        </SheetSurfaceRoot>
-      </DrilldownControllerContext>
+      <ActionSheetSheetStoreContext value={drilldownStore}>
+        <DrilldownControllerContext value={drilldownController}>
+          <DrilldownStoreProvider store={drilldownStore}>
+            <SheetSurfaceRoot<Payload>
+              open={open}
+              defaultOpen={defaultOpen}
+              modal={modal}
+              disablePointerDismissal={sheetProps?.disablePointerDismissal}
+              onOpenChange={handleOpenChange}
+              onOpenChangeComplete={onOpenChangeComplete}
+              actionsRef={actionsRef}
+              handle={handle}
+              triggerId={triggerId}
+              defaultTriggerId={defaultTriggerId}
+            >
+              {children}
+            </SheetSurfaceRoot>
+          </DrilldownStoreProvider>
+        </DrilldownControllerContext>
+      </ActionSheetSheetStoreContext>
     </ActionSheetSheetControllerContext>
   )
 }
@@ -228,6 +240,11 @@ export function ActionSheetSheetContent({
   onOutsideDismissOpenChange,
   outsideDismissHandle,
   getDismissTriggerElement,
+  leadingSlotRef,
+  trailingSlotRef,
+  titleStore: titleStoreProp,
+  rovingStore,
+  listRuntimeRef,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   className,
@@ -239,6 +256,7 @@ export function ActionSheetSheetContent({
 }: ActionSheetSurfaceContentProps) {
   const menuContext = useOptionalActionSheetMenu()
   const sheetController = use(ActionSheetSheetControllerContext)
+  const sheetStore = use(ActionSheetSheetStoreContext)
   const resolvedEdge = useResolvedSheetEdge(edgeProp)
   const resolvedOpen = openProp ?? menuContext?.state.open ?? true
   const resolvedModal = modalProp ?? menuContext?.state.modal ?? true
@@ -249,12 +267,21 @@ export function ActionSheetSheetContent({
     "sheet",
   )
 
-  const titleStore = useTitleRegistryStore()
+  const ownTitleStore = useTitleRegistryStore()
+  const titleStore = titleStoreProp ?? ownTitleStore
   const popupRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs<HTMLDivElement>(popupRef, ref)
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
   const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
+  const mergedLeadingSlotRef = useMergedRefs<HTMLDivElement>(
+    setLeadingSlot,
+    leadingSlotRef,
+  )
+  const mergedTrailingSlotRef = useMergedRefs<HTMLDivElement>(
+    setTrailingSlot,
+    trailingSlotRef,
+  )
 
   const fallbackAriaLabel =
     defaultAriaLabel !== undefined && defaultAriaLabel.trim().length > 0
@@ -341,6 +368,7 @@ export function ActionSheetSheetContent({
         {...props}
       >
         <DrilldownProvider
+          store={sheetStore ?? undefined}
           controller={sheetController ?? undefined}
           className={
             resolvedShowCloseButton
@@ -349,7 +377,7 @@ export function ActionSheetSheetContent({
           }
         >
           <div
-            ref={setLeadingSlot}
+            ref={mergedLeadingSlotRef}
             data-slot="action-sheet-leading-slot"
             className="contents"
           />
@@ -357,6 +385,8 @@ export function ActionSheetSheetContent({
             <ActionSheetList
               ref={listRef}
               loopFocus={resolvedLoopFocus}
+              rovingStore={rovingStore}
+              listRuntimeRef={listRuntimeRef}
               {...listAriaProps}
               className="p-2 pt-(--action-sheet-list-pt,0.5rem) pb-(--action-sheet-list-pb,0.5rem)"
             >
@@ -364,7 +394,7 @@ export function ActionSheetSheetContent({
             </ActionSheetList>
           </SheetSurfaceBody>
           <div
-            ref={setTrailingSlot}
+            ref={mergedTrailingSlotRef}
             data-slot="action-sheet-trailing-slot"
             className="contents"
           />

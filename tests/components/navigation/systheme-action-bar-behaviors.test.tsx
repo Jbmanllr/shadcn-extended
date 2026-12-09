@@ -4,6 +4,8 @@ import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
 import { SysthemeActionBarDemo } from "../../../registry/shadcn/examples/navigation/systheme-action-bar-demo"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeActionBar,
   SysthemeActionBarAction,
@@ -668,6 +670,7 @@ describe("SysthemeActionBar behaviors", () => {
           <SysthemeActionBarContent>
             <SysthemeActionBarOverflow
               actionsRef={sheetActionsRef}
+              sheetSurface={actionSheetSheetSurface}
               responsive={{ base: "sheet-right" }}
             >
               <SysthemeActionBarOverflowTrigger />
@@ -812,7 +815,11 @@ describe("SysthemeActionBar behaviors", () => {
     // 3. "sheet" Content, Title, Description, and OverflowContent render
     const sheetView = await render(
       <main>
-        <SysthemeActionBar open responsive={{ base: "sheet-bottom" }}>
+        <SysthemeActionBar
+          open
+          sheetSurface={sheetSurface}
+          responsive={{ base: "sheet-bottom" }}
+        >
           <SysthemeActionBarContent
             render={
               <div
@@ -831,7 +838,10 @@ describe("SysthemeActionBar behaviors", () => {
             >
               Sheet description
             </SysthemeActionBarDescription>
-            <SysthemeActionBarOverflow responsive={{ base: "sheet-right" }}>
+            <SysthemeActionBarOverflow
+              sheetSurface={actionSheetSheetSurface}
+              responsive={{ base: "sheet-right" }}
+            >
               <SysthemeActionBarOverflowTrigger />
               <SysthemeActionBarOverflowContent
                 render={(props) => (
@@ -1090,7 +1100,11 @@ describe("SysthemeActionBar behaviors", () => {
       const edge = surface === "drawer" ? "bottom" : "right"
       const renderSurface = (tick: number) => (
         <main data-tick={tick}>
-          <SysthemeActionBar open responsive={{ base: `${surface}-${edge}` }}>
+          <SysthemeActionBar
+            open
+            sheetSurface={sheetSurface}
+            responsive={{ base: `${surface}-${edge}` }}
+          >
             <SysthemeActionBarContent showCloseButton={surface === "sheet"}>
               <WrappedActionBarHeader
                 title={title}
@@ -1298,6 +1312,7 @@ describe("SysthemeActionBar behaviors", () => {
             <SysthemeActionBarContent>
               <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
               <SysthemeActionBarOverflow
+                sheetSurface={actionSheetSheetSurface}
                 responsive={{ base: "sheet-right" }}
                 open={overflowOpen}
                 onOpenChange={(next) => {

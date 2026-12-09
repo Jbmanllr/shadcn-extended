@@ -2,8 +2,10 @@
 
 import {
   createContext,
+  use,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -18,48 +20,51 @@ import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
+
 import { Badge } from "@/components/ui/badge"
 import { type Button, buttonVariants } from "@/components/ui/button"
+import {
+  DrawerSurfaceContent,
+  DrawerSurfaceDescription,
+  DrawerSurfaceHeader,
+  DrawerSurfaceRoot,
+  DrawerSurfaceTitle,
+} from "@/components/ui/drawer-surface"
 import { Input } from "@/components/ui/input"
 import {
-  DEFAULT_OVERLAY_CLOSE_ICON,
-  OVERLAY_CLOSE_CLEARANCE_CLASS,
-  OverlaySlotsProvider,
-  ResponsiveAdaptedOverlayDescription,
-  ResponsiveAdaptedOverlayHeader,
-  ResponsiveAdaptedOverlayRoot,
-  ResponsiveAdaptedOverlayTitle,
-  ResponsiveDrawerContentShell,
-  ResponsiveOverlayProvider,
-  ResponsiveSheetContentShell,
-  createOverlayChangeEventDetails,
-  resolveAdaptedPointerDismissal,
-  resolveForcedNativeNonModal,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useNativeOverlayLifecycle,
-  useNonModalFocusRestoration,
-  useOverlaySlotActions,
-  useOverlaySlotElements,
-  useResponsiveOverlayController,
-  useSyncedRenderElementId,
-  useTitleRegistry,
-  type DrawerSnapPointsConfig,
-  type ResponsiveDrawerOptions,
-  type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayFinalFocus,
-  type ResponsiveOverlayPrimitiveActions,
-  type ResponsiveSheetOptions,
-} from "@/components/ui/responsive-overlay"
+  useAdaptiveOverlay,
+  type AdaptiveOverlayChangeEventDetails,
+} from "@/hooks/use-adaptive-overlay"
 import { useVirtualKeyboard } from "@/hooks/use-virtual-keyboard"
 import {
   isEditableEventTarget,
   useCommandShortcut,
 } from "@/lib/keyboard-shortcut-store"
 import {
+  isConnectedOverlayHTMLElement,
+  isVerticalEdge,
+  resolveOverlayFinalFocusTarget,
+  type OverlayDrawerOptions,
+  type OverlayDrawerSnapPointsConfig,
+  type OverlaySheetOptions,
+  type OverlaySheetSurfaceAdapter,
+  type OverlaySheetSurfaceContentProps,
+  type OverlaySheetSurfaceDescriptionProps,
+  type OverlaySheetSurfaceTitleProps,
+  type OverlaySurfaceChangeEventDetails,
+  type OverlaySurfaceFinalFocus,
+  type OverlaySurfaceFinalFocusInteractionType,
+  type OverlaySurfacePrimitiveActions,
+  type SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
+import {
   renderInOptionalSlot,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
   useRequiredContext,
   useSlotRegistrationCounter,
+  useSyncedRenderElementId,
+  useTitleRegistry,
 } from "@/lib/react-utils"
 import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
@@ -70,13 +75,14 @@ import {
   type ResponsiveInput,
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
+import { NOOP } from "@/lib/runtime-primitives"
 
 export type SysthemeActionBarSurface = "bar" | "drawer" | "sheet"
 
 export type SysthemeActionBarDismissReason =
   "clear-button" | "escape-key" | "imperative-action"
 
-export interface SysthemeActionBarBarChangeEventDetails extends ResponsiveOverlayChangeEventDetails {
+export interface SysthemeActionBarBarChangeEventDetails extends OverlaySurfaceChangeEventDetails {
   readonly reason: SysthemeActionBarDismissReason
 }
 
@@ -84,9 +90,10 @@ export type SysthemeActionBarChangeEventDetails =
   | SysthemeActionBarBarChangeEventDetails
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
+  | AdaptiveOverlayChangeEventDetails
 
-export type SysthemeActionBarDrawerProps = ResponsiveDrawerOptions
-export type SysthemeActionBarSheetProps = ResponsiveSheetOptions
+export type SysthemeActionBarDrawerProps = OverlayDrawerOptions
+export type SysthemeActionBarSheetProps = OverlaySheetOptions
 
 export interface SysthemeActionBarAnnouncements {
   readonly opened?: string | undefined
@@ -105,6 +112,24 @@ const DEFAULT_ACTION_BAR_RESPONSIVE: Readonly<{ readonly base: "bar" }> =
 const DEFAULT_ACTION_BAR_MODAL: Readonly<
   Record<SysthemeActionBarSurface, OverlayModalMode>
 > = /*#__PURE__*/ Object.freeze({ bar: false, drawer: false, sheet: false })
+
+const EMPTY_DRAWER_SNAP_POINTS: OverlayDrawerSnapPointsConfig =
+  /*#__PURE__*/ Object.freeze({})
+
+const ACTION_BAR_CLOSE_ICON = (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+)
 
 // Symmetrical >= 44x44px hit-area expansion on coarse pointers and Drawer/Sheet
 // without overriding stock buttonVariants height/width classes.
@@ -125,9 +150,76 @@ function isExternalEditableElement(
   return isEditableEventTarget(target, "all")
 }
 
+function createActionBarChangeEventDetails(
+  reason: SysthemeActionBarDismissReason,
+  nativeEvent?: Event,
+): SysthemeActionBarBarChangeEventDetails {
+  let canceled = false
+  let propagationAllowed = false
+  return {
+    reason,
+    event: nativeEvent ?? new Event("change"),
+    trigger: undefined,
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    preventUnmountOnClose: NOOP,
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+}
+
+function resolveForcedBarNonModal(
+  modal: ResponsiveModalProp<"drawer" | "sheet"> | undefined,
+): Partial<Record<SysthemeActionBarSurface, OverlayModalMode>> | undefined {
+  if (modal === undefined) {
+    return undefined
+  }
+  if (typeof modal === "boolean" || modal === "trap-focus") {
+    return {
+      bar: false,
+      drawer: modal,
+      sheet: modal,
+    }
+  }
+  return {
+    ...modal,
+    bar: false,
+  }
+}
+
+function resolveAdaptedPointerDismissal(options: {
+  readonly drawerDisablePointerDismissal: boolean | undefined
+  readonly sheetDisablePointerDismissal: boolean | undefined
+  readonly disablePointerDismissal: boolean | undefined
+  readonly modal: OverlayModalMode
+}): {
+  readonly drawerDisablePointerDismissal: boolean | undefined
+  readonly sheetDisablePointerDismissal: boolean | undefined
+} {
+  const defaultDisable = options.modal === false ? true : undefined
+  return {
+    drawerDisablePointerDismissal:
+      options.drawerDisablePointerDismissal ??
+      options.disablePointerDismissal ??
+      defaultDisable,
+    sheetDisablePointerDismissal:
+      options.sheetDisablePointerDismissal ??
+      options.disablePointerDismissal ??
+      defaultDisable,
+  }
+}
+
 export function normalizeActionBarDrawerSnapConfig(
-  drawerProps: DrawerSnapPointsConfig | undefined,
-): DrawerSnapPointsConfig | undefined {
+  drawerProps: OverlayDrawerOptions | undefined,
+): OverlayDrawerOptions | undefined {
   if (
     drawerProps?.snapPoints !== undefined &&
     drawerProps.snapPoints.length > 0
@@ -140,6 +232,227 @@ export function normalizeActionBarDrawerSnapConfig(
   return drawerProps
 }
 
+function resolveActionBarDrawerSnapPoints(
+  drawerProps: OverlayDrawerOptions | undefined,
+  edge: EdgeDirection | undefined,
+): OverlayDrawerSnapPointsConfig {
+  if (
+    drawerProps === undefined ||
+    drawerProps.snapPoints === undefined ||
+    drawerProps.snapPoints.length === 0 ||
+    !isVerticalEdge(edge)
+  ) {
+    return EMPTY_DRAWER_SNAP_POINTS
+  }
+  return {
+    snapPoints: drawerProps.snapPoints,
+    snapPoint: drawerProps.snapPoint,
+    defaultSnapPoint: drawerProps.defaultSnapPoint ?? drawerProps.snapPoints[0],
+    onSnapPointChange: drawerProps.onSnapPointChange,
+    snapToSequentialPoints: drawerProps.snapToSequentialPoints,
+  }
+}
+
+function isFocusableExternalTarget(
+  target: unknown,
+  contentEl: HTMLElement | null,
+  doc: Document | null,
+): target is HTMLElement {
+  if (
+    !isConnectedOverlayHTMLElement(target) ||
+    doc === null ||
+    target === doc.body ||
+    target === doc.documentElement
+  ) {
+    return false
+  }
+  if (contentEl !== null && contentEl.contains(target)) {
+    return false
+  }
+  return true
+}
+
+function isFocusDroppedToDoc(
+  activeEl: Element | null,
+  doc: Document | null,
+): boolean {
+  return (
+    activeEl === null ||
+    (doc !== null &&
+      (activeEl === doc.body || activeEl === doc.documentElement))
+  )
+}
+
+function useActionBarNonModalFocusRestoration({
+  open,
+  isNativeSurface,
+  contentRef,
+  finalFocus,
+  shouldIgnoreExternalFocus,
+}: {
+  readonly open: boolean
+  readonly isNativeSurface: boolean
+  readonly contentRef: RefObject<HTMLElement | null>
+  readonly finalFocus: OverlaySurfaceFinalFocus
+  readonly shouldIgnoreExternalFocus: () => boolean
+}): {
+  readonly nonModalFinalFocus: (
+    interactionType: OverlaySurfaceFinalFocusInteractionType,
+  ) => HTMLElement | boolean
+} {
+  const lastExternalFocusRef = useRef<HTMLElement | null>(null)
+  const focusInsideRef = useRef(false)
+  const focusWasInsideOnCloseRef = useRef(false)
+  const prevOpenRef = useRef(open)
+  const latestFinalFocusRef = useRef(finalFocus)
+  const shouldIgnoreRef = useRef(shouldIgnoreExternalFocus)
+
+  useIsomorphicLayoutEffect(() => {
+    latestFinalFocusRef.current = finalFocus
+    shouldIgnoreRef.current = shouldIgnoreExternalFocus
+  }, [finalFocus, shouldIgnoreExternalFocus])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!open || typeof document === "undefined") {
+      return
+    }
+    const doc = contentRef.current?.ownerDocument ?? document
+    const active = doc.activeElement
+    const contentEl = contentRef.current
+    if (contentEl !== null && active !== null && contentEl.contains(active)) {
+      focusInsideRef.current = true
+    } else if (isFocusableExternalTarget(active, contentEl, doc)) {
+      lastExternalFocusRef.current = active
+      focusInsideRef.current = false
+    }
+
+    const handleFocusIn = (event: FocusEvent) => {
+      const currentEl = contentRef.current
+      const eventDoc = currentEl?.ownerDocument ?? doc
+      const target = event.target
+      if (
+        currentEl !== null &&
+        target instanceof Node &&
+        currentEl.contains(target)
+      ) {
+        if (
+          !focusInsideRef.current &&
+          isFocusableExternalTarget(event.relatedTarget, currentEl, eventDoc)
+        ) {
+          lastExternalFocusRef.current = event.relatedTarget
+        }
+        focusInsideRef.current = true
+        return
+      }
+      if (shouldIgnoreRef.current()) {
+        return
+      }
+      focusInsideRef.current = false
+      if (isFocusableExternalTarget(target, currentEl, eventDoc)) {
+        lastExternalFocusRef.current = target
+      }
+    }
+
+    doc.addEventListener("focusin", handleFocusIn, true)
+    return () => {
+      doc.removeEventListener("focusin", handleFocusIn, true)
+    }
+  }, [contentRef, isNativeSurface, open])
+
+  useIsomorphicLayoutEffect(() => {
+    const wasOpen = prevOpenRef.current
+    prevOpenRef.current = open
+
+    if (wasOpen && !open) {
+      const contentEl = contentRef.current
+      const doc =
+        contentEl?.ownerDocument ??
+        lastExternalFocusRef.current?.ownerDocument ??
+        (typeof document !== "undefined" ? document : null)
+      const activeEl = doc?.activeElement ?? null
+      const focusInsideNow =
+        contentEl !== null && activeEl !== null && contentEl.contains(activeEl)
+      const wasInside =
+        focusWasInsideOnCloseRef.current ||
+        focusInsideRef.current ||
+        focusInsideNow
+      focusWasInsideOnCloseRef.current = wasInside
+      focusInsideRef.current = false
+
+      if (
+        !wasInside ||
+        (!focusInsideNow && !isFocusDroppedToDoc(activeEl, doc))
+      ) {
+        lastExternalFocusRef.current = null
+        return
+      }
+
+      if (!isNativeSurface) {
+        return
+      }
+
+      const fallback = lastExternalFocusRef.current
+      lastExternalFocusRef.current = null
+      const resolvedTarget = resolveOverlayFinalFocusTarget(
+        latestFinalFocusRef.current,
+        fallback,
+        "",
+      )
+      if (
+        typeof resolvedTarget !== "boolean" &&
+        isConnectedOverlayHTMLElement(resolvedTarget)
+      ) {
+        resolvedTarget.focus({ preventScroll: true })
+      }
+    } else if (!wasOpen && open) {
+      focusWasInsideOnCloseRef.current = false
+    }
+  }, [contentRef, isNativeSurface, open])
+
+  const nonModalFinalFocus = useCallback(
+    (
+      interactionType: OverlaySurfaceFinalFocusInteractionType,
+    ): HTMLElement | boolean => {
+      const contentEl = contentRef.current
+      const doc =
+        contentEl?.ownerDocument ??
+        lastExternalFocusRef.current?.ownerDocument ??
+        (typeof document !== "undefined" ? document : null)
+      const activeEl = doc?.activeElement ?? null
+      const focusInsideNow =
+        contentEl !== null && activeEl !== null && contentEl.contains(activeEl)
+      const shouldRestore =
+        focusInsideNow ||
+        (isFocusDroppedToDoc(activeEl, doc) &&
+          (focusWasInsideOnCloseRef.current || focusInsideRef.current))
+      focusInsideRef.current = false
+      focusWasInsideOnCloseRef.current = false
+      const captured = lastExternalFocusRef.current
+      lastExternalFocusRef.current = null
+      if (!shouldRestore) {
+        return false
+      }
+      return resolveOverlayFinalFocusTarget(
+        latestFinalFocusRef.current,
+        captured,
+        interactionType,
+      )
+    },
+    [contentRef],
+  )
+
+  return { nonModalFinalFocus }
+}
+
+interface ActionBarLeadingSlotContextValue {
+  readonly leadingSlot: HTMLDivElement | null
+  readonly registerTitle: (id?: string) => () => void
+  readonly registerLeading: () => () => void
+}
+
+const ActionBarLeadingSlotContext =
+  /*#__PURE__*/ createContext<ActionBarLeadingSlotContextValue | null>(null)
+
 interface SysthemeActionBarConfigValue {
   readonly surface: SysthemeActionBarSurface
   readonly edge: EdgeDirection | undefined
@@ -147,6 +460,8 @@ interface SysthemeActionBarConfigValue {
   readonly disabled: boolean
   readonly orientation: ToolbarPrimitive.Root.Orientation | undefined
   readonly loopFocus: boolean
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | null
+  readonly disableSheetPointerDismissal: boolean
 }
 
 interface SysthemeActionBarActionsValue {
@@ -191,11 +506,7 @@ export function useSysthemeActionBarActions(): SysthemeActionBarActionsValue {
   )
 }
 
-export interface SysthemeActionBarProps<
-  TBreakpoint extends string = Breakpoint,
-> {
-  readonly responsive?:
-    ResponsiveInput<SysthemeActionBarSurface, TBreakpoint> | undefined
+interface SysthemeActionBarBaseProps {
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -206,7 +517,7 @@ export interface SysthemeActionBarProps<
     | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly actionsRef?:
-    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
+    RefObject<OverlaySurfacePrimitiveActions | null> | undefined
   readonly modal?: ResponsiveModalProp<"drawer" | "sheet"> | undefined
   readonly disablePointerDismissal?: boolean | undefined
   readonly disabled?: boolean | undefined
@@ -214,17 +525,27 @@ export interface SysthemeActionBarProps<
   readonly loopFocus?: boolean | undefined
   readonly announcements?: SysthemeActionBarAnnouncementsProp | undefined
   readonly drawerProps?: SysthemeActionBarDrawerProps | undefined
-  readonly sheetProps?: SysthemeActionBarSheetProps | undefined
   readonly children?: ReactNode | undefined
 }
+
+export type SysthemeActionBarProps<TBreakpoint extends string = Breakpoint> =
+  SysthemeActionBarBaseProps &
+    SheetSurfaceOptInProps<
+      "bar",
+      OverlaySheetSurfaceAdapter,
+      SysthemeActionBarSheetProps,
+      TBreakpoint
+    >
 
 /**
  * Bulk-selection floating/sticky action bar encapsulating `@base-ui/react/toolbar`
  * across `"bar"` Native Surface (default hoisted `{ base: "bar" }` with zero root
- * `matchMedia` listeners), non-modal Drawer, and zero-backdrop non-modal Sheet.
+ * `matchMedia` listeners), non-modal Drawer (`0 B` stock `Sheet` by default),
+ * and opt-in `sheetSurface={sheetSurface}` non-modal Sheet.
  */
 export function SysthemeActionBar<TBreakpoint extends string = Breakpoint>({
   responsive,
+  sheetSurface,
   open,
   defaultOpen,
   onOpenChange,
@@ -241,40 +562,39 @@ export function SysthemeActionBar<TBreakpoint extends string = Breakpoint>({
   children,
 }: SysthemeActionBarProps<TBreakpoint>) {
   const effectiveResponsive: ResponsiveInput<SysthemeActionBarSurface, string> =
-    responsive ?? DEFAULT_ACTION_BAR_RESPONSIVE
+    (responsive as
+      ResponsiveInput<SysthemeActionBarSurface, string> | undefined) ??
+    DEFAULT_ACTION_BAR_RESPONSIVE
 
-  const effectiveModal = useMemo(
-    () => resolveForcedNativeNonModal(modal, "bar"),
-    [modal],
-  )
+  const effectiveModal = useMemo(() => resolveForcedBarNonModal(modal), [modal])
 
-  const normalizedDrawerSnapConfig = useMemo(
+  const normalizedDrawerProps = useMemo(
     () => normalizeActionBarDrawerSnapConfig(drawerProps),
     [drawerProps],
   )
 
-  const controller = useResponsiveOverlayController<
-    SysthemeActionBarSurface,
-    SysthemeActionBarChangeEventDetails,
-    unknown,
-    string
-  >({
+  const overlay = useAdaptiveOverlay<"bar", unknown, string>({
     responsive: effectiveResponsive,
     nativeSurface: "bar",
+    allowSheet: sheetSurface !== undefined,
     open,
     defaultOpen,
     onOpenChange,
+    onOpenChangeComplete,
     modal: effectiveModal,
     defaultModal: DEFAULT_ACTION_BAR_MODAL,
-    drawerSnapPoints: normalizedDrawerSnapConfig,
-    actionsRef: actionsRefProp,
     componentName: "SysthemeActionBar",
   })
 
-  const { resolved, onOpenChange: controllerOnOpenChange } = controller
-  const surface = resolved.surface
-  const edge = "edge" in resolved ? resolved.edge : undefined
-  const resolvedModal = surface === "bar" ? false : controller.modal
+  const rootProps = overlay.getRootProps()
+  const surface: SysthemeActionBarSurface =
+    overlay.surface === "sheet" && sheetSurface !== undefined
+      ? "sheet"
+      : overlay.surface === "bar"
+        ? "bar"
+        : "drawer"
+  const edge = surface === "bar" ? undefined : overlay.edge
+  const resolvedModal = surface === "bar" ? false : rootProps.modal
 
   // Single persistent polite live region for all bar transitions (open,
   // selection-count updates while open, and close) coalesced to at most one
@@ -289,25 +609,25 @@ export function SysthemeActionBar<TBreakpoint extends string = Breakpoint>({
       ? ""
       : (announcements?.closed ?? DEFAULT_CLOSED_ANNOUNCEMENT)
   const liveRegionRef = useRef<HTMLSpanElement | null>(null)
-  const lastOpenRef = useRef(controller.open)
+  const lastOpenRef = useRef(overlay.open)
   const openTransitionedRef = useRef(false)
   const announcementsEnabledRef = useRef(announcementsEnabled)
 
   useIsomorphicLayoutEffect(() => {
     announcementsEnabledRef.current = announcementsEnabled
     const prevOpen = lastOpenRef.current
-    lastOpenRef.current = controller.open
+    lastOpenRef.current = overlay.open
 
     if (!announcementsEnabled) {
       openTransitionedRef.current = false
       return
     }
 
-    if (prevOpen !== controller.open) {
+    if (prevOpen !== overlay.open) {
       openTransitionedRef.current = true
       const liveRegion = liveRegionRef.current
       if (liveRegion !== null) {
-        liveRegion.textContent = controller.open
+        liveRegion.textContent = overlay.open
           ? openedAnnouncement
           : closedAnnouncement
       }
@@ -317,13 +637,13 @@ export function SysthemeActionBar<TBreakpoint extends string = Breakpoint>({
   }, [
     announcementsEnabled,
     closedAnnouncement,
-    controller.open,
     openedAnnouncement,
+    overlay.open,
   ])
 
   useEffect(() => {
     openTransitionedRef.current = false
-  }, [controller.open])
+  }, [overlay.open])
 
   const announceSelectionCount = useCallback((message: string) => {
     if (
@@ -355,28 +675,64 @@ export function SysthemeActionBar<TBreakpoint extends string = Breakpoint>({
     [],
   )
 
+  const latestOnOpenChangeRef = useRef(rootProps.onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    latestOnOpenChangeRef.current = rootProps.onOpenChange
+  }, [rootProps.onOpenChange])
+
   const dismiss = useCallback(
     (reason: SysthemeActionBarDismissReason, nativeEvent?: Event): boolean => {
-      const details = createOverlayChangeEventDetails({
-        reason,
-        event: nativeEvent,
-      })
-      controllerOnOpenChange(false, details)
+      const details = createActionBarChangeEventDetails(reason, nativeEvent)
+      latestOnOpenChangeRef.current(false, details)
       return !details.isCanceled
     },
-    [controllerOnOpenChange],
+    [],
   )
 
-  const handleNativeClose = useCallback(() => {
-    dismiss("imperative-action")
-  }, [dismiss])
+  // Native "bar" has no Base UI popup root, so synthesize completion callbacks
+  // on open transitions and route actionsRef.close() through dismiss().
+  const prevBarOpenRef = useRef(overlay.open)
+  const latestOnOpenChangeCompleteRef = useRef(onOpenChangeComplete)
+  useIsomorphicLayoutEffect(() => {
+    latestOnOpenChangeCompleteRef.current = onOpenChangeComplete
+  }, [onOpenChangeComplete])
 
-  useNativeOverlayLifecycle({
-    isNativeSurface: surface === "bar",
-    open: controller.open,
-    actionsRef: actionsRefProp,
-    onClose: handleNativeClose,
-    onOpenChangeComplete,
+  useEffect(() => {
+    const prevOpen = prevBarOpenRef.current
+    prevBarOpenRef.current = overlay.open
+    if (surface === "bar" && prevOpen !== overlay.open) {
+      latestOnOpenChangeCompleteRef.current?.(overlay.open)
+    }
+  }, [overlay.open, surface])
+
+  useImperativeHandle(
+    actionsRefProp,
+    () => ({
+      close: () => {
+        if (surface === "bar") {
+          dismiss("imperative-action")
+        } else {
+          overlay.actionsRef.current.close()
+        }
+      },
+      unmount: () => {
+        if (surface !== "bar") {
+          overlay.actionsRef.current.unmount()
+        }
+      },
+    }),
+    [dismiss, overlay.actionsRef, surface],
+  )
+
+  const {
+    drawerDisablePointerDismissal: resolvedDrawerDisablePointerDismissal,
+    sheetDisablePointerDismissal: resolvedSheetDisablePointerDismissal,
+  } = resolveAdaptedPointerDismissal({
+    drawerDisablePointerDismissal:
+      normalizedDrawerProps?.disablePointerDismissal,
+    sheetDisablePointerDismissal: sheetProps?.disablePointerDismissal,
+    disablePointerDismissal,
+    modal: resolvedModal,
   })
 
   const configValue = useMemo<SysthemeActionBarConfigValue>(
@@ -387,8 +743,21 @@ export function SysthemeActionBar<TBreakpoint extends string = Breakpoint>({
       disabled,
       orientation,
       loopFocus,
+      sheetSurface: sheetSurface ?? null,
+      disableSheetPointerDismissal: Boolean(
+        resolvedSheetDisablePointerDismissal,
+      ),
     }),
-    [disabled, edge, loopFocus, orientation, resolvedModal, surface],
+    [
+      disabled,
+      edge,
+      loopFocus,
+      orientation,
+      resolvedModal,
+      resolvedSheetDisablePointerDismissal,
+      sheetSurface,
+      surface,
+    ],
   )
 
   const actionsValue = useMemo<SysthemeActionBarActionsValue>(
@@ -401,57 +770,68 @@ export function SysthemeActionBar<TBreakpoint extends string = Breakpoint>({
     [announceSelectionCount, dismiss, hasOpenOverflow, setOverflowOpen],
   )
 
-  const {
-    drawerDisablePointerDismissal: resolvedDrawerDisablePointerDismissal,
-    sheetDisablePointerDismissal: resolvedSheetDisablePointerDismissal,
-  } = resolveAdaptedPointerDismissal({
-    drawerDisablePointerDismissal: drawerProps?.disablePointerDismissal,
-    sheetDisablePointerDismissal: sheetProps?.disablePointerDismissal,
-    disablePointerDismissal,
-    modal: resolvedModal,
-  })
+  const drawerSnapPointsProps = resolveActionBarDrawerSnapPoints(
+    normalizedDrawerProps,
+    edge,
+  )
+
+  let surfaceTree: ReactNode
+  if (surface === "bar") {
+    surfaceTree = children
+  } else if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetRoot = sheetSurface.Root
+    surfaceTree = (
+      <SheetRoot
+        open={rootProps.open}
+        modal={resolvedModal}
+        disablePointerDismissal={resolvedSheetDisablePointerDismissal}
+        onOpenChange={rootProps.onOpenChange}
+        onOpenChangeComplete={rootProps.onOpenChangeComplete}
+        actionsRef={rootProps.actionsRef}
+      >
+        {children}
+      </SheetRoot>
+    )
+  } else {
+    surfaceTree = (
+      <DrawerSurfaceRoot
+        open={rootProps.open}
+        edge={edge}
+        modal={resolvedModal}
+        swipeDirection={overlay.drawerSwipeDirection}
+        showSwipeHandle={normalizedDrawerProps?.showSwipeHandle}
+        disablePointerDismissal={resolvedDrawerDisablePointerDismissal}
+        onOpenChange={
+          rootProps.onOpenChange as DrawerPrimitive.Root.Props["onOpenChange"]
+        }
+        onOpenChangeComplete={rootProps.onOpenChangeComplete}
+        actionsRef={rootProps.actionsRef}
+        snapPoints={drawerSnapPointsProps.snapPoints}
+        snapPoint={drawerSnapPointsProps.snapPoint}
+        defaultSnapPoint={drawerSnapPointsProps.defaultSnapPoint}
+        onSnapPointChange={drawerSnapPointsProps.onSnapPointChange}
+        snapToSequentialPoints={drawerSnapPointsProps.snapToSequentialPoints}
+      >
+        {children}
+      </DrawerSurfaceRoot>
+    )
+  }
 
   return (
     <SysthemeActionBarActionsContext value={actionsValue}>
       <SysthemeActionBarConfigContext value={configValue}>
-        <SysthemeActionBarOpenContext value={controller.open}>
-          <ResponsiveOverlayProvider value={controller.contextValue}>
-            {announcementsEnabled ? (
-              <span
-                ref={liveRegionRef}
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-                data-slot="systheme-action-bar-live-region"
-                className="sr-only"
-              />
-            ) : null}
-            {surface === "bar" ? (
-              children
-            ) : (
-              <ResponsiveAdaptedOverlayRoot
-                surface={surface}
-                open={controller.open}
-                modal={resolvedModal}
-                swipeDirection={
-                  surface === "drawer" ? resolved.swipeDirection : "down"
-                }
-                showSwipeHandle={drawerProps?.showSwipeHandle}
-                drawerDisablePointerDismissal={
-                  resolvedDrawerDisablePointerDismissal
-                }
-                sheetDisablePointerDismissal={
-                  resolvedSheetDisablePointerDismissal
-                }
-                onOpenChange={controller.onOpenChange}
-                onOpenChangeComplete={onOpenChangeComplete}
-                actionsRef={controller.actionsRef}
-                snapPointsProps={controller.snapPointsProps}
-              >
-                {children}
-              </ResponsiveAdaptedOverlayRoot>
-            )}
-          </ResponsiveOverlayProvider>
+        <SysthemeActionBarOpenContext value={overlay.open}>
+          {announcementsEnabled ? (
+            <span
+              ref={liveRegionRef}
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-slot="systheme-action-bar-live-region"
+              className="sr-only"
+            />
+          ) : null}
+          {surfaceTree}
         </SysthemeActionBarOpenContext>
       </SysthemeActionBarConfigContext>
     </SysthemeActionBarActionsContext>
@@ -471,7 +851,7 @@ export interface SysthemeActionBarContentProps extends Omit<
   readonly orientation?: ToolbarPrimitive.Root.Orientation | undefined
   readonly showCloseButton?: boolean | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
-  readonly finalFocus?: ResponsiveOverlayFinalFocus
+  readonly finalFocus?: OverlaySurfaceFinalFocus
 }
 
 /**
@@ -479,9 +859,9 @@ export interface SysthemeActionBarContentProps extends Omit<
  * - `"bar"`: floating (`position="fixed"`, `z-40`) or sticky `<Toolbar.Root>`
  *   with passive `visualViewport` keyboard inset tracking, scoped `Escape`,
  *   and focus restoration when dismissed while focused.
- * - `"drawer"`: wraps host `DrawerContent` in `ResponsiveDrawerContentShell`
- *   + inner `<Toolbar.Root>`.
- * - `"sheet"`: reuses `ResponsiveSheetContentShell` (zero backdrop when
+ * - `"drawer"`: wraps host `DrawerContent` in `DrawerSurfaceContent` + inner
+ *   `<Toolbar.Root>` (`0 B` stock `Sheet`).
+ * - `"sheet"`: delegates to opt-in `sheetSurface.Content` (zero backdrop when
  *   non-modal; unmodified host `SheetContent` when modal) + `<Toolbar.Root>`.
  */
 export function SysthemeActionBarContent({
@@ -509,13 +889,12 @@ export function SysthemeActionBarContent({
   const leadingSlotCounter = useSlotRegistrationCounter()
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
 
-  const { nonModalFinalFocus } = useNonModalFocusRestoration({
+  const { nonModalFinalFocus } = useActionBarNonModalFocusRestoration({
     open: isOpen,
     isNativeSurface: config.surface === "bar",
     contentRef: barElementRef,
     finalFocus: finalFocusProp,
     shouldIgnoreExternalFocus: actions.hasOpenOverflow,
-    preventScroll: true,
   })
 
   useCommandShortcut(
@@ -557,6 +936,15 @@ export function SysthemeActionBarContent({
       : "vertical"
   const resolvedOrientation =
     orientationProp ?? config.orientation ?? defaultOrientation
+
+  const leadingSlotContextValue = useMemo<ActionBarLeadingSlotContextValue>(
+    () => ({
+      leadingSlot,
+      registerTitle: titleRegistry.registerTitle,
+      registerLeading: leadingSlotCounter.register,
+    }),
+    [leadingSlot, leadingSlotCounter.register, titleRegistry.registerTitle],
+  )
 
   if (config.surface === "bar") {
     if (!isOpen) {
@@ -630,7 +1018,7 @@ export function SysthemeActionBarContent({
     !hasLeading && showCloseButton
       ? config.surface === "drawer" && adaptedEdge === "left"
         ? "pe-14"
-        : OVERLAY_CLOSE_CLEARANCE_CLASS
+        : "pe-12"
       : undefined
 
   const innerToolbar = (
@@ -652,55 +1040,49 @@ export function SysthemeActionBarContent({
     </ToolbarPrimitive.Root>
   )
 
-  if (config.surface === "drawer") {
+  if (config.surface === "sheet" && config.sheetSurface !== null) {
+    const SheetContentPart = config.sheetSurface.Content
+    const SheetHeaderPart = config.sheetSurface.Header
     return (
-      <OverlaySlotsProvider
-        leadingSlot={leadingSlot}
-        showCloseButton={showCloseButton}
-        registerTitle={titleRegistry.registerTitle}
-        registerLeading={leadingSlotCounter.register}
-      >
-        <ResponsiveDrawerContentShell
+      <ActionBarLeadingSlotContext value={leadingSlotContextValue}>
+        <SheetContentPart
           ref={mergedContentRef}
           edge={adaptedEdge}
+          modal={config.modal}
           showCloseButton={showCloseButton}
           open={isOpen}
+          disablePointerDismissal={config.disableSheetPointerDismissal}
           componentName="SysthemeActionBar"
           warnMissingAccessibleName={false}
           innerDataSlot="systheme-action-bar-inner"
-          initialFocus={resolvedInitialFocus}
+          initialFocus={
+            resolvedInitialFocus as OverlaySheetSurfaceContentProps["initialFocus"]
+          }
           finalFocus={resolvedFinalFocus}
           className={className}
-          render={render}
+          render={render as OverlaySheetSurfaceContentProps["render"]}
           {...popupAriaProps}
           {...props}
         >
-          <ResponsiveAdaptedOverlayHeader
-            surface="drawer"
+          <SheetHeaderPart
             edge={adaptedEdge}
             clearCloseButton={showCloseButton}
             hidden={!hasLeading}
             className={cn(!hasLeading && "hidden")}
           >
             <div ref={setLeadingSlot} className="contents" />
-          </ResponsiveAdaptedOverlayHeader>
+          </SheetHeaderPart>
           {innerToolbar}
-        </ResponsiveDrawerContentShell>
-      </OverlaySlotsProvider>
+        </SheetContentPart>
+      </ActionBarLeadingSlotContext>
     )
   }
 
   return (
-    <OverlaySlotsProvider
-      leadingSlot={leadingSlot}
-      showCloseButton={showCloseButton}
-      registerTitle={titleRegistry.registerTitle}
-      registerLeading={leadingSlotCounter.register}
-    >
-      <ResponsiveSheetContentShell
+    <ActionBarLeadingSlotContext value={leadingSlotContextValue}>
+      <DrawerSurfaceContent
         ref={mergedContentRef}
         edge={adaptedEdge}
-        modal={config.modal}
         showCloseButton={showCloseButton}
         open={isOpen}
         componentName="SysthemeActionBar"
@@ -709,22 +1091,21 @@ export function SysthemeActionBarContent({
         initialFocus={resolvedInitialFocus}
         finalFocus={resolvedFinalFocus}
         className={className}
-        render={render}
+        render={render as DrawerPrimitive.Popup.Props["render"]}
         {...popupAriaProps}
         {...props}
       >
-        <ResponsiveAdaptedOverlayHeader
-          surface="sheet"
+        <DrawerSurfaceHeader
           edge={adaptedEdge}
           clearCloseButton={showCloseButton}
           hidden={!hasLeading}
           className={cn(!hasLeading && "hidden")}
         >
           <div ref={setLeadingSlot} className="contents" />
-        </ResponsiveAdaptedOverlayHeader>
+        </DrawerSurfaceHeader>
         {innerToolbar}
-      </ResponsiveSheetContentShell>
-    </OverlaySlotsProvider>
+      </DrawerSurfaceContent>
+    </ActionBarLeadingSlotContext>
   )
 }
 
@@ -834,7 +1215,7 @@ export function SysthemeActionBarClear({
       onClick={handleClick}
       {...props}
     >
-      {children ?? DEFAULT_OVERLAY_CLOSE_ICON}
+      {children ?? ACTION_BAR_CLOSE_ICON}
     </ToolbarPrimitive.Button>
   )
 }
@@ -993,10 +1374,9 @@ export function SysthemeActionBarTitle({
 }: SysthemeActionBarTitleProps) {
   const config = useSysthemeActionBarConfig()
   const isAdapted = config.surface !== "bar"
-  const slotActions = useOverlaySlotActions()
-  const slotElements = useOverlaySlotElements(isAdapted)
+  const slotContext = use(ActionBarLeadingSlotContext)
   const canRender =
-    isAdapted && (slotElements === null || slotElements.leadingSlot !== null)
+    isAdapted && (slotContext === null || slotContext.leadingSlot !== null)
   const {
     fallbackId,
     syncedId,
@@ -1007,8 +1387,8 @@ export function SysthemeActionBarTitle({
     ref,
     ready: canRender,
   })
-  const registerTitle = slotActions?.registerTitle
-  const registerLeading = slotActions?.registerLeading
+  const registerTitle = slotContext?.registerTitle
+  const registerLeading = slotContext?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (
@@ -1029,17 +1409,33 @@ export function SysthemeActionBarTitle({
   if (config.surface === "bar") {
     return null
   }
+
+  const titleElement =
+    config.surface === "sheet" && config.sheetSurface !== null ? (
+      <config.sheetSurface.Title
+        ref={syncedRef}
+        edge={config.edge}
+        id={fallbackId}
+        render={render as OverlaySheetSurfaceTitleProps["render"]}
+        {...(props as Omit<
+          OverlaySheetSurfaceTitleProps,
+          "ref" | "edge" | "id" | "render"
+        >)}
+      />
+    ) : (
+      <DrawerSurfaceTitle
+        ref={syncedRef}
+        edge={config.edge}
+        id={fallbackId}
+        render={render}
+        {...props}
+      />
+    )
+
   return renderInOptionalSlot(
-    <ResponsiveAdaptedOverlayTitle
-      ref={syncedRef}
-      surface={config.surface}
-      edge={config.edge}
-      id={fallbackId}
-      render={render}
-      {...props}
-    />,
-    slotElements !== null,
-    slotElements?.leadingSlot,
+    titleElement,
+    slotContext !== null,
+    slotContext?.leadingSlot,
   )
 }
 
@@ -1055,9 +1451,8 @@ export function SysthemeActionBarDescription(
 ) {
   const config = useSysthemeActionBarConfig()
   const isAdapted = config.surface !== "bar"
-  const slotActions = useOverlaySlotActions()
-  const slotElements = useOverlaySlotElements(isAdapted)
-  const registerLeading = slotActions?.registerLeading
+  const slotContext = use(ActionBarLeadingSlotContext)
+  const registerLeading = slotContext?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
     if (!isAdapted || registerLeading === undefined) {
@@ -1069,13 +1464,20 @@ export function SysthemeActionBarDescription(
   if (config.surface === "bar") {
     return null
   }
+
+  const descriptionElement =
+    config.surface === "sheet" && config.sheetSurface !== null ? (
+      <config.sheetSurface.Description
+        edge={config.edge}
+        {...(props as Omit<OverlaySheetSurfaceDescriptionProps, "edge">)}
+      />
+    ) : (
+      <DrawerSurfaceDescription edge={config.edge} {...props} />
+    )
+
   return renderInOptionalSlot(
-    <ResponsiveAdaptedOverlayDescription
-      surface={config.surface}
-      edge={config.edge}
-      {...props}
-    />,
-    slotElements !== null,
-    slotElements?.leadingSlot,
+    descriptionElement,
+    slotContext !== null,
+    slotContext?.leadingSlot,
   )
 }

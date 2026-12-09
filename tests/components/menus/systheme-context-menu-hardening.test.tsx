@@ -5,7 +5,8 @@ import { page, userEvent } from "vitest/browser"
 
 import { SysthemeContextMenuDemo } from "../../../registry/shadcn/examples/menus/systheme-context-menu-demo"
 import { Button } from "@/components/ui/button"
-import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
+import { useActionSheetMenu } from "@/components/ui/action-sheet-core"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import {
   SysthemeContextMenu,
   SysthemeContextMenuContent,
@@ -36,7 +37,7 @@ describe("SysthemeContextMenu hardening (#237)", () => {
     await emulateFineDesktop(1200, 800)
 
     function ControlledFallbackProbe({ testId }: { readonly testId: string }) {
-      const { state } = useResponsiveMenu()
+      const { state } = useActionSheetMenu()
       return (
         <output
           data-testid={testId}
@@ -51,6 +52,7 @@ describe("SysthemeContextMenu hardening (#237)", () => {
       return (
         <ResponsiveProvider inputCapability="fine">
           <SysthemeContextMenu
+            sheetSurface={actionSheetSheetSurface}
             responsive={{ base: "drawer", lg: "context-menu" }}
             coarseSurface="sheet"
             open={open}
@@ -271,6 +273,7 @@ describe("SysthemeContextMenu hardening (#237)", () => {
 
     const renderHarness = (highlightItemOnHover: boolean) => (
       <SysthemeContextMenu
+        sheetSurface={actionSheetSheetSurface}
         responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
         highlightItemOnHover={highlightItemOnHover}
         onItemHighlighted={(item, details) => {
