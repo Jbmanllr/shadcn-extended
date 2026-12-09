@@ -7,6 +7,7 @@ import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeInspector,
   SysthemeInspectorBody,
@@ -647,6 +648,7 @@ export function SysthemeInspectorDemo() {
       >
         <SysthemeInspector
           handle={inspectorHandle}
+          sheetSurface={sheetSurface}
           responsive={
             surfaceSelection === "sheet" ? SHEET_SURFACE_RESPONSIVE : undefined
           }

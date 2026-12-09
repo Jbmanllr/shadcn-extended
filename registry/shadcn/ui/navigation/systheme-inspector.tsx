@@ -4,6 +4,8 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
+  useId,
   useRef,
   useSyncExternalStore,
   type ComponentProps,
@@ -15,54 +17,61 @@ import {
   type RefObject,
 } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
-import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { mergeProps } from "@base-ui/react/merge-props"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+
+import { Button } from "@/components/ui/button"
 import {
-  OverlaySlotsProvider,
-  RESPONSIVE_OVERLAY_INNER_CLASS,
-  ResponsiveAdaptedOverlayClose,
-  ResponsiveAdaptedOverlayDescription,
-  ResponsiveAdaptedOverlayFooter,
-  ResponsiveAdaptedOverlayHeader,
-  ResponsiveAdaptedOverlayRoot,
-  ResponsiveAdaptedOverlayTitle,
-  ResponsiveAdaptedOverlayTrigger,
-  ResponsiveDrawerContentShell,
-  ResponsiveOverlayBody,
-  ResponsiveOverlayCloseButton,
-  ResponsiveSheetContentShell,
-  isVerticalEdge,
-  resolveOverlayShowCloseButton,
-  useAccessibleDialogNameWarning,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useOptionalResponsiveOverlay,
-  useOverlayShowCloseButton,
-  useResolvedOverlayTrigger,
-  useResponsiveOverlayOpen,
-  useResponsiveOverlaySurface,
-  useSyncedRenderElementId,
-  type ResponsiveShowCloseButton,
-} from "@/components/ui/responsive-overlay"
-import { resolveSurfaceEdge, type EdgeDirection } from "@/lib/responsive-engine"
-import type { AdaptiveOverlayHandle } from "@/lib/adaptive-handle"
-import { subscribeNoop } from "@/lib/runtime-primitives"
+  DrawerSurfaceBody,
+  DrawerSurfaceClose,
+  DrawerSurfaceContent,
+  DrawerSurfaceDescription,
+  DrawerSurfaceFooter,
+  DrawerSurfaceHeader,
+  DrawerSurfaceRoot,
+  DrawerSurfaceTitle,
+  DrawerSurfaceTrigger,
+} from "@/components/ui/drawer-surface"
 import {
   EMPTY_INSPECTOR_PANEL_META_SNAPSHOT,
   getInspectorPanelMetaStore,
-  type InspectorPanelMetaSnapshot,
-  type SysthemeInspectorSurface,
-  SysthemeInspectorAdaptedTriggerHandleContext,
+  getInspectorSheetSurfaceStore,
+  SysthemeInspector,
   SysthemeInspectorInternalActionsContext,
   SysthemeInspectorPanelMetaContext,
+  SysthemeInspectorSurfaceContext,
   useSysthemeInspectorAdaptedRoot,
   useSysthemeInspectorInternalActions,
   useSysthemeInspectorPanelMeta,
-  SysthemeInspector,
+  useSysthemeInspectorSurface,
+  type InspectorPanelMetaSnapshot,
+  type SysthemeInspectorSurface,
 } from "@/components/ui/systheme-inspector-root"
+import type {
+  AdaptiveOverlayHandle,
+  AdaptiveOverlayHandleSurfaceSnapshot,
+} from "@/lib/adaptive-handle"
+import {
+  hasAccessibleDialogName,
+  isVerticalEdge,
+  resolveOverlayFinalFocusTarget,
+  resolveOverlayShowCloseButton,
+  type OverlaySheetSurfaceAdapter,
+  type OverlayShowCloseButton,
+  type OverlaySurfaceFinalFocus,
+  type OverlaySurfaceRenderProp,
+} from "@/lib/overlay-surface-contract"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
+import { resolveSurfaceEdge, type EdgeDirection } from "@/lib/responsive-engine"
+import { isDevEnvironment, subscribeNoop } from "@/lib/runtime-primitives"
 
 export {
   type SysthemeInspectorSurface,
@@ -98,7 +107,7 @@ export interface SysthemeInspectorContentProps extends Omit<
   "className" | "render" | "style" | "ref"
 > {
   readonly showCloseButton?:
-    ResponsiveShowCloseButton<SysthemeInspectorSurface> | undefined
+    OverlayShowCloseButton<SysthemeInspectorSurface> | undefined
   readonly closeIcon?: ReactNode | undefined
   readonly className?: string | undefined
   readonly style?: CSSProperties | undefined
@@ -136,8 +145,30 @@ export interface SysthemeInspectorCloseProps extends Omit<
   readonly className?: string | undefined
 }
 
+// overflow-y-auto: panel inner scroll fallback when SysthemeInspectorBody is omitted; children supply horizontal padding
+const INSPECTOR_PANEL_INNER_CLASS =
+  "flex min-h-0 flex-1 flex-col gap-4 [&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto [&:not(:has([data-responsive-overlay-body]))]:overscroll-contain"
+
+const INSPECTOR_PANEL_CLOSE_BUTTON_CLASS =
+  "absolute top-3 end-3 after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 any-pointer-coarse:after:content-['']"
+
 const INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS =
   "data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-2 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-current"
+
+const INSPECTOR_DEFAULT_CLOSE_ICON = (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+)
 
 const PANEL_STATE_ATTRIBUTES_MAPPING = {
   open() {
@@ -148,20 +179,35 @@ const PANEL_STATE_ATTRIBUTES_MAPPING = {
   },
 } as const
 
+const EMPTY_HANDLE_SURFACE_SNAPSHOT: AdaptiveOverlayHandleSurfaceSnapshot =
+  Object.freeze({
+    activeSurface: null,
+    activeEdge: null,
+  })
+
 const InsideInspectorContentContext = createContext<boolean>(false)
+const InspectorShowCloseContext = createContext<boolean>(false)
 
-function useInspectorSurfaceState() {
-  const { resolved, surface, modal } =
-    useResponsiveOverlaySurface<SysthemeInspectorSurface>()
-  const edge: EdgeDirection | undefined =
-    "edge" in resolved ? resolved.edge : undefined
-  return { surface, edge, modal }
-}
-
-function isResponsiveInspectorSurface(
+function isInspectorSurface(
   value: string | null | undefined,
 ): value is SysthemeInspectorSurface {
   return value === "panel" || value === "drawer" || value === "sheet"
+}
+
+function getFalseSnapshot(): boolean {
+  return false
+}
+
+function getNullSheetSurface(): OverlaySheetSurfaceAdapter | null {
+  return null
+}
+
+function getEmptyHandleSurfaceSnapshot(): AdaptiveOverlayHandleSurfaceSnapshot {
+  return EMPTY_HANDLE_SURFACE_SNAPSHOT
+}
+
+function getEmptyPanelMetaSnapshot(): InspectorPanelMetaSnapshot {
+  return EMPTY_INSPECTOR_PANEL_META_SNAPSHOT
 }
 
 function SysthemeInspectorPanelTrigger<Payload = unknown>({
@@ -246,45 +292,140 @@ function SysthemeInspectorPanelTrigger<Payload = unknown>({
   )
 }
 
-function getFalseSnapshot(): boolean {
-  return false
-}
-
-function getEmptyPanelMetaSnapshot(): InspectorPanelMetaSnapshot {
-  return EMPTY_INSPECTOR_PANEL_META_SNAPSHOT
-}
-
 function SysthemeInspectorTrigger<Payload = unknown>({
   handle,
   id,
   payload,
+  onClick,
   ref,
   ...props
 }: SysthemeInspectorTriggerProps<Payload>) {
-  const overlayContext = useOptionalResponsiveOverlay()
+  const surfaceCtx = use(SysthemeInspectorSurfaceContext)
   const internalActions = use(SysthemeInspectorInternalActionsContext)
   const panelMeta = use(SysthemeInspectorPanelMetaContext)
-  const adaptedTriggerHandle = use(SysthemeInspectorAdaptedTriggerHandleContext)
-  const {
-    surface,
-    edge,
-    triggerId: resolvedId,
-    triggerRef: mergedTriggerRef,
-    isDetached,
-  } = useResolvedOverlayTrigger<
-    SysthemeInspectorSurface,
-    Payload,
-    HTMLButtonElement
-  >({
-    handle,
-    id,
-    payload,
-    ref,
-    isSurface: isResponsiveInspectorSurface,
-    fallbackSurface: "panel",
-    missingRootMessage:
+  const generatedId = useId()
+  const isDetached = handle !== undefined
+
+  if (!isDetached && surfaceCtx === null) {
+    throw new Error(
       "SysthemeInspectorTrigger must be used within a SysthemeInspector or provided a handle prop.",
-  })
+    )
+  }
+
+  const resolvedId = id ?? (isDetached ? generatedId : undefined)
+
+  const handleSurfaceSnapshot = useSyncExternalStore(
+    handle !== undefined ? handle.subscribeSurface : subscribeNoop,
+    handle !== undefined
+      ? handle.getSurfaceSnapshot
+      : getEmptyHandleSurfaceSnapshot,
+    handle !== undefined
+      ? handle.getServerSurfaceSnapshot
+      : getEmptyHandleSurfaceSnapshot,
+  )
+
+  const detachedSheetSurfaceStore =
+    isDetached && handle !== undefined
+      ? getInspectorSheetSurfaceStore(handle)
+      : null
+  const detachedSheetSurface = useSyncExternalStore(
+    detachedSheetSurfaceStore !== null
+      ? detachedSheetSurfaceStore.subscribe
+      : subscribeNoop,
+    detachedSheetSurfaceStore !== null
+      ? detachedSheetSurfaceStore.getSnapshot
+      : getNullSheetSurface,
+    detachedSheetSurfaceStore !== null
+      ? detachedSheetSurfaceStore.getServerSnapshot
+      : getNullSheetSurface,
+  )
+
+  const surface: SysthemeInspectorSurface =
+    !isDetached && surfaceCtx !== null
+      ? surfaceCtx.surface
+      : isInspectorSurface(handleSurfaceSnapshot.activeSurface)
+        ? handleSurfaceSnapshot.activeSurface
+        : "panel"
+
+  const edge: EdgeDirection | undefined =
+    !isDetached && surfaceCtx !== null
+      ? surfaceCtx.edge
+      : surface === "drawer" || surface === "sheet"
+        ? (handleSurfaceSnapshot.activeEdge ?? undefined)
+        : undefined
+
+  // Leak-free handle trigger registration for detached/handle-bound triggers
+  const elementRef = useRef<HTMLButtonElement | null>(null)
+  const payloadRef = useRef<Payload | undefined>(payload)
+  const activeUnregisterRef = useRef<(() => void) | null>(null)
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isDetached || handle === undefined || resolvedId === undefined) {
+      activeUnregisterRef.current?.()
+      activeUnregisterRef.current = null
+      return
+    }
+    const existing = handle.getTrigger(resolvedId)
+    if (
+      activeUnregisterRef.current === null ||
+      existing === undefined ||
+      !Object.is(existing.payload, payloadRef.current) ||
+      existing.element !== elementRef.current
+    ) {
+      activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+        payload: payloadRef.current,
+        element: elementRef.current,
+      })
+    }
+    return () => {
+      activeUnregisterRef.current?.()
+      activeUnregisterRef.current = null
+    }
+  }, [handle, isDetached, resolvedId])
+
+  useIsomorphicLayoutEffect(() => {
+    payloadRef.current = payload
+    if (!isDetached || handle === undefined || resolvedId === undefined) {
+      return
+    }
+    const existing = handle.getTrigger(resolvedId)
+    if (existing !== undefined && Object.is(existing.payload, payload)) {
+      return
+    }
+    activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+      payload,
+      element: elementRef.current,
+    })
+  }, [handle, isDetached, payload, resolvedId])
+
+  const registerInlineTriggerElement =
+    internalActions?.registerInlineTriggerElement
+
+  const attachElementRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      elementRef.current = node
+      if (!isDetached) {
+        registerInlineTriggerElement?.(resolvedId, node)
+      }
+      if (isDetached && handle !== undefined && resolvedId !== undefined) {
+        if (node !== null) {
+          activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+            payload: payloadRef.current,
+            element: node,
+          })
+        } else {
+          activeUnregisterRef.current?.()
+          activeUnregisterRef.current = null
+        }
+      }
+    },
+    [handle, isDetached, registerInlineTriggerElement, resolvedId],
+  )
+
+  const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
+    attachElementRef,
+    ref,
+  )
 
   const watchDetachedPanelExpanded =
     isDetached &&
@@ -320,28 +461,40 @@ function SysthemeInspectorTrigger<Payload = unknown>({
       : getEmptyPanelMetaSnapshot,
   )
 
-  const inlineOpen = overlayContext?.state.open ?? false
-  const overlaySetOpen = overlayContext?.actions.setOpen
-  const overlaySetTriggerElement = overlayContext?.actions.setTriggerElement
+  const inlineOpen = surfaceCtx?.open ?? false
+  const inlineActiveTriggerId = surfaceCtx?.activeTriggerId ?? null
   const internalSetOpen = internalActions?.setOpen
+
+  const inlineTriggerProps =
+    !isDetached && surfaceCtx !== null
+      ? surfaceCtx.getTriggerProps({
+          id: resolvedId,
+          payload,
+          ref: mergedTriggerRef as Ref<HTMLElement>,
+          onClick: onClick as
+            ((event: MouseEvent<HTMLElement>) => void) | undefined,
+        })
+      : null
 
   const handlePanelToggle = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
-      if (!inlineOpen) {
-        overlaySetTriggerElement?.(event.currentTarget)
-      }
-      if (internalSetOpen !== undefined) {
-        internalSetOpen(
-          !inlineOpen,
-          "trigger-press",
-          event.nativeEvent,
-          event.currentTarget,
-        )
+      if (internalSetOpen === undefined) {
         return
       }
-      overlaySetOpen?.(!inlineOpen)
+      const nextOpen =
+        inlineOpen &&
+        resolvedId !== undefined &&
+        inlineActiveTriggerId !== resolvedId
+          ? true
+          : !inlineOpen
+      internalSetOpen(
+        nextOpen,
+        "trigger-press",
+        event.nativeEvent,
+        event.currentTarget,
+      )
     },
-    [inlineOpen, internalSetOpen, overlaySetOpen, overlaySetTriggerElement],
+    [inlineActiveTriggerId, inlineOpen, internalSetOpen, resolvedId],
   )
 
   if (surface === "panel") {
@@ -359,31 +512,87 @@ function SysthemeInspectorTrigger<Payload = unknown>({
     return (
       <SysthemeInspectorPanelTrigger
         id={resolvedId}
-        ref={mergedTriggerRef}
+        ref={
+          (inlineTriggerProps?.ref ??
+            mergedTriggerRef) as Ref<HTMLButtonElement>
+        }
         handle={handle}
         isDetached={isDetached}
         isOpen={isExpanded}
         ariaControls={ariaControls}
+        onClick={
+          (inlineTriggerProps?.onClick ?? onClick) as
+            ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
+        }
         onPanelToggle={handlePanelToggle}
         {...props}
       />
     )
   }
 
-  const resolvedAdaptedHandle =
-    handle ??
-    ((adaptedTriggerHandle ?? undefined) as
-      AdaptiveOverlayHandle<Payload> | undefined)
+  const resolvedSheetSurface = isDetached
+    ? (detachedSheetSurface ?? surfaceCtx?.sheetSurface)
+    : surfaceCtx?.sheetSurface
+
+  if (surface === "sheet" && resolvedSheetSurface !== undefined) {
+    const resolvedSheetHandle =
+      handle !== undefined
+        ? handle.getPrimitiveHandle("sheet", () =>
+            DialogPrimitive.createHandle<Payload>(),
+          )
+        : surfaceCtx?.sheetHandle
+    const SheetTriggerPart = resolvedSheetSurface.Trigger
+    return (
+      <SheetTriggerPart
+        edge={edge}
+        handle={resolvedSheetHandle}
+        id={resolvedId}
+        payload={payload}
+        ref={
+          (inlineTriggerProps?.ref ??
+            mergedTriggerRef) as Ref<HTMLButtonElement>
+        }
+        onClick={
+          (inlineTriggerProps?.onClick ?? onClick) as
+            ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
+        }
+        {...(props as Omit<
+          ComponentProps<"button">,
+          "className" | "id" | "onClick" | "ref"
+        > & {
+          readonly className?: string | undefined
+          readonly nativeButton?: boolean | undefined
+          readonly render?: OverlaySurfaceRenderProp | undefined
+        })}
+      />
+    )
+  }
+
+  const resolvedDrawerHandle =
+    handle !== undefined
+      ? handle.getPrimitiveHandle("drawer", () =>
+          DrawerPrimitive.createHandle<Payload>(),
+        )
+      : (surfaceCtx?.drawerHandle as
+          DrawerPrimitive.Handle<Payload> | undefined)
 
   return (
-    <ResponsiveAdaptedOverlayTrigger
-      surface={surface}
+    <DrawerSurfaceTrigger
       edge={edge}
-      ref={mergedTriggerRef}
+      handle={resolvedDrawerHandle}
       id={resolvedId}
-      handle={resolvedAdaptedHandle}
       payload={payload}
-      {...props}
+      ref={
+        (inlineTriggerProps?.ref ?? mergedTriggerRef) as Ref<HTMLButtonElement>
+      }
+      onClick={
+        (inlineTriggerProps?.onClick ?? onClick) as
+          ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
+      }
+      {...(props as Omit<
+        DrawerPrimitive.Trigger.Props<Payload>,
+        "handle" | "id" | "payload" | "onClick" | "ref"
+      >)}
     />
   )
 }
@@ -427,6 +636,7 @@ function SysthemeInspectorPanelContent({
   const panelMeta = useSysthemeInspectorPanelMeta()
   const { getOpen, registerPanelId, setOpen } =
     useSysthemeInspectorInternalActions()
+  const warnedMissingNameRef = useRef(false)
 
   const {
     side: panelSide = "right",
@@ -472,14 +682,32 @@ function SysthemeInspectorPanelContent({
     return registerPanelId(syncedPanelId)
   }, [registerPanelId, syncedPanelId])
 
-  useAccessibleDialogNameWarning({
-    open: isOpen,
-    popupRef: popupElementRef,
-    componentName: "SysthemeInspector",
-    requireDialogRole: false,
-    warningMessage:
-      "[systheme] SysthemeInspector: Open panel `<aside>` is missing an accessible name. Render `<SysthemeInspectorTitle>` or provide `aria-label` / `aria-labelledby` on `<SysthemeInspectorContent>`.",
-  })
+  useEffect(() => {
+    if (!isDevEnvironment() || !isOpen || warnedMissingNameRef.current) {
+      return
+    }
+    const runCheck = () => {
+      if (warnedMissingNameRef.current) {
+        return
+      }
+      const element = popupElementRef.current
+      if (!element || hasAccessibleDialogName(element)) {
+        return
+      }
+      warnedMissingNameRef.current = true
+      console.warn(
+        "[systheme] SysthemeInspector: Open panel `<aside>` is missing an accessible name. Render `<SysthemeInspectorTitle>` or provide `aria-label` / `aria-labelledby` on `<SysthemeInspectorContent>`.",
+      )
+    }
+    if (typeof requestAnimationFrame === "function") {
+      const frameId = requestAnimationFrame(runCheck)
+      return () => {
+        cancelAnimationFrame(frameId)
+      }
+    }
+    runCheck()
+    return undefined
+  }, [isOpen, popupElementRef])
 
   const handlePanelCloseClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (event.defaultPrevented || !getOpen()) {
@@ -526,25 +754,35 @@ function SysthemeInspectorPanelContent({
     ),
     ...(mergedStyle !== undefined ? { style: mergedStyle } : {}),
     children: (
-      <OverlaySlotsProvider showCloseButton={resolvedShowClose}>
+      <InspectorShowCloseContext value={resolvedShowClose}>
         <div
           data-slot="systheme-inspector-inner"
           data-surface="panel"
           data-edge={panelSide}
-          className={cn(RESPONSIVE_OVERLAY_INNER_CLASS, "gap-4")}
+          className={INSPECTOR_PANEL_INNER_CLASS}
         >
           {children}
         </div>
         {resolvedShowClose ? (
-          <ResponsiveOverlayCloseButton
-            surface="panel"
-            closeIcon={closeIcon}
+          <Button
+            variant="ghost"
+            size="icon-sm"
             data-slot="systheme-inspector-close"
             data-surface="panel"
+            className={INSPECTOR_PANEL_CLOSE_BUTTON_CLASS}
             onClick={handlePanelCloseClick}
-          />
+          >
+            {closeIcon !== undefined ? (
+              <span aria-hidden="true" className="contents">
+                {closeIcon}
+              </span>
+            ) : (
+              INSPECTOR_DEFAULT_CLOSE_ICON
+            )}
+            <span className="sr-only">Close</span>
+          </Button>
         ) : null}
-      </OverlaySlotsProvider>
+      </InspectorShowCloseContext>
     ),
   }
 
@@ -584,10 +822,14 @@ function SysthemeInspectorContent({
   ref,
   ...props
 }: SysthemeInspectorContentProps) {
-  const isOpen = useResponsiveOverlayOpen()
-  const { surface, edge, modal } = useInspectorSurfaceState()
-  const { nonModalFinalFocus, registerPanelFinalFocus, setContentElement } =
-    useSysthemeInspectorInternalActions()
+  const surfaceCtx = useSysthemeInspectorSurface()
+  const { surface, edge, modal, open: isOpen, sheetSurface } = surfaceCtx
+  const {
+    getTriggerElement,
+    nonModalFinalFocus,
+    registerPanelFinalFocus,
+    setContentElement,
+  } = useSysthemeInspectorInternalActions()
   const panelMeta = useSysthemeInspectorPanelMeta()
   const adaptedRoot = useSysthemeInspectorAdaptedRoot()
   const popupElementRef = useRef<HTMLElement | null>(null)
@@ -639,70 +881,97 @@ function SysthemeInspectorContent({
 
   const isNonModal = modal === false
   const effectiveInitialFocus = initialFocus ?? (isNonModal ? false : undefined)
-  const effectiveFinalFocus =
-    finalFocus ?? (isNonModal ? nonModalFinalFocus : undefined)
+  const resolvedFinalFocusOption: OverlaySurfaceFinalFocus =
+    finalFocus !== undefined
+      ? finalFocus
+      : isNonModal
+        ? nonModalFinalFocus
+        : (interactionType) =>
+            resolveOverlayFinalFocusTarget(
+              true,
+              getTriggerElement(),
+              interactionType,
+            )
+
+  const adaptedContentProps = surfaceCtx.getContentProps({
+    ref: mergedContentRef,
+    finalFocus: resolvedFinalFocusOption,
+  })
 
   const resolvedEdge = resolveSurfaceEdge(surface, edge)
 
-  return (
-    <ResponsiveAdaptedOverlayRoot
-      surface={surface}
-      open={adaptedRoot.open}
-      modal={adaptedRoot.modal}
-      swipeDirection={adaptedRoot.swipeDirection}
-      showSwipeHandle={adaptedRoot.showSwipeHandle}
-      drawerDisablePointerDismissal={adaptedRoot.drawerDisablePointerDismissal}
-      sheetDisablePointerDismissal={adaptedRoot.sheetDisablePointerDismissal}
-      onOpenChange={adaptedRoot.onOpenChange}
-      onOpenChangeComplete={adaptedRoot.onOpenChangeComplete}
-      actionsRef={adaptedRoot.actionsRef}
-      drawerHandle={adaptedRoot.drawerHandle}
-      sheetHandle={adaptedRoot.sheetHandle}
-      triggerId={adaptedRoot.triggerId}
-      defaultTriggerId={adaptedRoot.defaultTriggerId}
-      snapPointsProps={adaptedRoot.snapPointsProps}
-    >
-      <InsideInspectorContentContext value={true}>
-        <OverlaySlotsProvider showCloseButton={resolvedShowClose}>
-          {surface === "drawer" ? (
-            <ResponsiveDrawerContentShell
-              ref={mergedContentRef}
-              edge={resolvedEdge}
-              showCloseButton={resolvedShowClose}
-              closeIcon={closeIcon}
-              innerDataSlot="systheme-inspector-inner"
-              initialFocus={effectiveInitialFocus}
-              finalFocus={effectiveFinalFocus}
-              componentName="SysthemeInspector"
-              className={cn(INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS, className)}
-              style={style}
-              render={render}
-              {...props}
-            >
-              {children}
-            </ResponsiveDrawerContentShell>
-          ) : (
-            <ResponsiveSheetContentShell
-              ref={mergedContentRef}
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetRootPart = sheetSurface.Root
+    const SheetContentPart = sheetSurface.Content
+    return (
+      <SheetRootPart
+        {...adaptedRoot.rootProps}
+        disablePointerDismissal={adaptedRoot.sheetDisablePointerDismissal}
+        handle={adaptedRoot.sheetHandle}
+        triggerId={adaptedRoot.triggerId}
+        defaultTriggerId={adaptedRoot.defaultTriggerId}
+      >
+        <InsideInspectorContentContext value={true}>
+          <InspectorShowCloseContext value={resolvedShowClose}>
+            <SheetContentPart
+              {...adaptedContentProps}
               edge={resolvedEdge}
               modal={modal}
+              open={isOpen}
+              disablePointerDismissal={adaptedRoot.sheetDisablePointerDismissal}
+              outsideDismissHandle={surfaceCtx.handle}
+              getDismissTriggerElement={getTriggerElement}
               showCloseButton={resolvedShowClose}
               closeIcon={closeIcon}
               innerDataSlot="systheme-inspector-inner"
               initialFocus={effectiveInitialFocus}
-              finalFocus={effectiveFinalFocus}
               componentName="SysthemeInspector"
               className={className}
               style={style}
-              render={render}
-              {...props}
+              render={render as OverlaySurfaceRenderProp | undefined}
+              {...(props as Omit<ComponentProps<"div">, "className" | "style">)}
             >
               {children}
-            </ResponsiveSheetContentShell>
-          )}
-        </OverlaySlotsProvider>
+            </SheetContentPart>
+          </InspectorShowCloseContext>
+        </InsideInspectorContentContext>
+      </SheetRootPart>
+    )
+  }
+
+  return (
+    <DrawerSurfaceRoot
+      {...adaptedRoot.rootProps}
+      edge={resolvedEdge}
+      swipeDirection={adaptedRoot.swipeDirection}
+      showSwipeHandle={adaptedRoot.showSwipeHandle}
+      disablePointerDismissal={adaptedRoot.drawerDisablePointerDismissal}
+      handle={adaptedRoot.drawerHandle}
+      triggerId={adaptedRoot.triggerId}
+      defaultTriggerId={adaptedRoot.defaultTriggerId}
+      {...adaptedRoot.snapPointsProps}
+    >
+      <InsideInspectorContentContext value={true}>
+        <InspectorShowCloseContext value={resolvedShowClose}>
+          <DrawerSurfaceContent
+            {...adaptedContentProps}
+            edge={resolvedEdge}
+            open={isOpen}
+            showCloseButton={resolvedShowClose}
+            closeIcon={closeIcon}
+            innerDataSlot="systheme-inspector-inner"
+            initialFocus={effectiveInitialFocus}
+            componentName="SysthemeInspector"
+            className={cn(INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS, className)}
+            style={style}
+            render={render}
+            {...props}
+          >
+            {children}
+          </DrawerSurfaceContent>
+        </InspectorShowCloseContext>
       </InsideInspectorContentContext>
-    </ResponsiveAdaptedOverlayRoot>
+    </DrawerSurfaceRoot>
   )
 }
 
@@ -711,39 +980,55 @@ function SysthemeInspectorHeader({
   children,
   ...props
 }: SysthemeInspectorHeaderProps) {
-  const { surface, edge } = useInspectorSurfaceState()
-  const hasCloseButton = useOverlayShowCloseButton() ?? false
+  const { surface, edge, sheetSurface } = useSysthemeInspectorSurface()
+  const hasCloseButton = use(InspectorShowCloseContext)
 
   if (surface === "panel") {
     return (
-      <ResponsiveAdaptedOverlayHeader
-        surface="sheet"
-        edge={undefined}
-        clearCloseButton={hasCloseButton}
+      <div
+        data-slot="sheet-header"
         data-surface="panel"
-        data-edge={undefined}
-        className={className}
+        data-has-close={hasCloseButton ? "" : undefined}
+        className={cn(
+          "flex shrink-0 flex-col gap-0.5 p-4",
+          hasCloseButton && "pe-12",
+          className,
+        )}
         {...props}
       >
         {children}
-      </ResponsiveAdaptedOverlayHeader>
+      </div>
     )
   }
 
   const resolvedEdge = resolveSurfaceEdge(surface, edge)
+
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetHeaderPart = sheetSurface.Header
+    return (
+      <SheetHeaderPart
+        edge={resolvedEdge}
+        clearCloseButton={hasCloseButton}
+        className={className}
+        {...props}
+      >
+        {children}
+      </SheetHeaderPart>
+    )
+  }
+
   const needsCenteredMobileSymmetry =
-    hasCloseButton && surface === "drawer" && isVerticalEdge(resolvedEdge)
+    hasCloseButton && isVerticalEdge(resolvedEdge)
 
   return (
-    <ResponsiveAdaptedOverlayHeader
-      surface={surface}
+    <DrawerSurfaceHeader
       edge={resolvedEdge}
       clearCloseButton={hasCloseButton}
       className={cn(needsCenteredMobileSymmetry && "max-md:ps-12", className)}
       {...props}
     >
       {children}
-    </ResponsiveAdaptedOverlayHeader>
+    </DrawerSurfaceHeader>
   )
 }
 
@@ -797,7 +1082,7 @@ function SysthemeInspectorPanelText({
 }
 
 function SysthemeInspectorTitle(props: SysthemeInspectorTitleProps) {
-  const { surface, edge } = useInspectorSurfaceState()
+  const { surface, edge, sheetSurface } = useSysthemeInspectorSurface()
   const { registerPanelTitleId } = useSysthemeInspectorInternalActions()
 
   if (surface === "panel") {
@@ -812,15 +1097,26 @@ function SysthemeInspectorTitle(props: SysthemeInspectorTitleProps) {
     )
   }
 
-  return (
-    <ResponsiveAdaptedOverlayTitle surface={surface} edge={edge} {...props} />
-  )
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetTitlePart = sheetSurface.Title
+    return (
+      <SheetTitlePart
+        edge={edge}
+        {...(props as Omit<ComponentProps<"h2">, "className"> & {
+          readonly className?: string | undefined
+          readonly render?: OverlaySurfaceRenderProp | undefined
+        })}
+      />
+    )
+  }
+
+  return <DrawerSurfaceTitle edge={edge} {...props} />
 }
 
 function SysthemeInspectorDescription(
   props: SysthemeInspectorDescriptionProps,
 ) {
-  const { surface, edge } = useInspectorSurfaceState()
+  const { surface, edge, sheetSurface } = useSysthemeInspectorSurface()
   const { registerPanelDescriptionId } = useSysthemeInspectorInternalActions()
 
   if (surface === "panel") {
@@ -835,28 +1131,36 @@ function SysthemeInspectorDescription(
     )
   }
 
-  return (
-    <ResponsiveAdaptedOverlayDescription
-      surface={surface}
-      edge={edge}
-      {...props}
-    />
-  )
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetDescriptionPart = sheetSurface.Description
+    return (
+      <SheetDescriptionPart
+        edge={edge}
+        {...(props as Omit<ComponentProps<"p">, "className"> & {
+          readonly className?: string | undefined
+          readonly render?: OverlaySurfaceRenderProp | undefined
+        })}
+      />
+    )
+  }
+
+  return <DrawerSurfaceDescription edge={edge} {...props} />
 }
 
 function SysthemeInspectorBody({
   className,
   ...props
 }: SysthemeInspectorBodyProps) {
-  const { surface, edge } = useInspectorSurfaceState()
+  const { surface, edge, sheetSurface } = useSysthemeInspectorSurface()
 
   if (surface === "panel") {
     return (
-      <ResponsiveOverlayBody
-        dataSlot="systheme-inspector-body"
+      <div
+        data-slot="systheme-inspector-body"
+        data-responsive-overlay-body=""
         data-surface="panel"
         className={cn(
-          "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
+          "min-h-0 flex-1 overflow-y-auto overscroll-contain -my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
           className,
         )}
         {...props}
@@ -864,17 +1168,25 @@ function SysthemeInspectorBody({
     )
   }
 
+  const resolvedEdge = resolveSurfaceEdge(surface, edge)
+
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetBodyPart = sheetSurface.Body
+    return (
+      <SheetBodyPart
+        dataSlot="systheme-inspector-body"
+        edge={resolvedEdge}
+        className={className}
+        {...props}
+      />
+    )
+  }
+
   return (
-    <ResponsiveOverlayBody
+    <DrawerSurfaceBody
       dataSlot="systheme-inspector-body"
-      data-surface={surface}
-      data-edge={resolveSurfaceEdge(surface, edge)}
-      className={cn(
-        surface === "drawer"
-          ? "px-4 py-2 last:pb-4"
-          : "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
-        className,
-      )}
+      edge={resolvedEdge}
+      className={cn("py-2 last:pb-4", className)}
       {...props}
     />
   )
@@ -884,26 +1196,28 @@ function SysthemeInspectorFooter({
   className,
   ...props
 }: SysthemeInspectorFooterProps) {
-  const { surface, edge } = useInspectorSurfaceState()
+  const { surface, edge, sheetSurface } = useSysthemeInspectorSurface()
 
   if (surface === "panel") {
     return (
-      <ResponsiveAdaptedOverlayFooter
-        surface="sheet"
-        edge={undefined}
+      <div
+        data-slot="sheet-footer"
         data-surface="panel"
-        data-edge={undefined}
-        className={className}
+        className={cn("mt-auto flex shrink-0 flex-col gap-2 p-4", className)}
         {...props}
       />
     )
   }
 
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetFooterPart = sheetSurface.Footer
+    return <SheetFooterPart edge={edge} className={className} {...props} />
+  }
+
   return (
-    <ResponsiveAdaptedOverlayFooter
-      surface={surface}
+    <DrawerSurfaceFooter
       edge={edge}
-      className={cn(surface === "drawer" && "pt-2", className)}
+      className={cn("pt-2", className)}
       {...props}
     />
   )
@@ -948,7 +1262,7 @@ function SysthemeInspectorPanelClose({
 }
 
 function SysthemeInspectorClose(props: SysthemeInspectorCloseProps) {
-  const { surface, edge } = useInspectorSurfaceState()
+  const { surface, edge, sheetSurface } = useSysthemeInspectorSurface()
   const insideContent = use(InsideInspectorContentContext)
 
   if (surface === "panel" || !insideContent) {
@@ -963,9 +1277,21 @@ function SysthemeInspectorClose(props: SysthemeInspectorCloseProps) {
     )
   }
 
-  return (
-    <ResponsiveAdaptedOverlayClose surface={surface} edge={edge} {...props} />
-  )
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetClosePart = sheetSurface.Close
+    return (
+      <SheetClosePart
+        edge={edge}
+        {...(props as Omit<ComponentProps<"button">, "className"> & {
+          readonly className?: string | undefined
+          readonly nativeButton?: boolean | undefined
+          readonly render?: OverlaySurfaceRenderProp | undefined
+        })}
+      />
+    )
+  }
+
+  return <DrawerSurfaceClose edge={edge} {...props} />
 }
 
 export {

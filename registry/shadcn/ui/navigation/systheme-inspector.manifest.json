@@ -5,11 +5,15 @@
   "description": "Responsive adaptive inspector across docked panel, Drawer, and Sheet with 9 composable parts, useSysthemeInspector() and useSysthemeInspectorActions() hooks, non-modal snap-point Drawer, zero-backdrop non-modal or modal Sheet, dismissible vs peek-locked dismissal, lifted snap-point persistence, direct Drawer.Popup dynamic snap-point padding, and detached handle support.",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
-    "Jbmanllr/systheme/responsive-overlay",
-    "Jbmanllr/systheme/responsive-engine",
+    "button",
+    "Jbmanllr/systheme/adaptive-handle",
+    "Jbmanllr/systheme/drawer-surface",
+    "Jbmanllr/systheme/overlay-surface-contract",
     "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
     "Jbmanllr/systheme/runtime-primitives",
-    "Jbmanllr/systheme/adaptive-handle"
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/use-responsive-surface"
   ],
   "files": [
     {

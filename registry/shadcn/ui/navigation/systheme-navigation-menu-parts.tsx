@@ -32,6 +32,14 @@ import {
 } from "@/components/ui/accordion"
 import { buttonVariants } from "@/components/ui/button"
 import {
+  DrawerSurfaceContent,
+  DrawerSurfaceDescription,
+  DrawerSurfaceFooter,
+  DrawerSurfaceHeader,
+  DrawerSurfaceTitle,
+  DrawerSurfaceTrigger,
+} from "@/components/ui/drawer-surface"
+import {
   NavigationMenuContent,
   NavigationMenuIndicator,
   NavigationMenuItem,
@@ -40,16 +48,22 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import {
+  createNavigationChangeEventDetails,
   InNavigationContentContext,
   NativeNavigationMenuList,
   NavigationItemDisabledContext,
   NavigationLandmarkContext,
+  NavigationOverlaySlotsProvider,
   NavigationPositionerKeyContext,
+  NavigationScrollBody,
   normalizeScalarValue,
   SysthemeNavigationMenuStateContext,
   SysthemeNavigationMenuStaticContext,
   useAdaptedChromeSurface,
   useAdaptedSurfaceEdge,
+  useNavigationOverlayShowCloseButton,
+  useNavigationOverlaySlotActions,
+  useNavigationOverlaySlotElements,
   type NavigationRenderProp,
   type SysthemeNavigationMenuChangeEventDetails,
   type SysthemeNavigationMenuContentProps,
@@ -59,36 +73,25 @@ import {
   type SysthemeNavigationMenuTriggerProps,
 } from "@/components/ui/systheme-navigation-menu-core"
 import {
-  createOverlayChangeEventDetails,
-  OverlaySlotsProvider,
-  resolveOverlayShowCloseButton,
-  ResponsiveAdaptedOverlayDescription,
-  ResponsiveAdaptedOverlayFooter,
-  ResponsiveAdaptedOverlayHeader,
-  ResponsiveAdaptedOverlayTitle,
-  ResponsiveAdaptedOverlayTrigger,
-  ResponsiveDrawerContentShell,
-  ResponsiveOverlayBody,
-  ResponsiveSheetContentShell,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useOverlaySlotActions,
-  useOverlaySlotElements,
-  useTitleRegistry,
-  type ResponsiveOverlayFinalFocus,
-  type ResponsiveShowCloseButton,
-} from "@/components/ui/responsive-overlay"
-import {
   useNavIndicator,
   type NavIndicatorActivePolicy,
   type NavIndicatorState,
 } from "@/hooks/use-nav-indicator"
 import { useBarRetractionLockContext } from "@/lib/bar-retraction-lock-context"
 import {
+  resolveOverlayShowCloseButton,
+  type OverlayShowCloseButton,
+  type OverlaySurfaceFinalFocus,
+  type OverlaySurfaceRenderProp,
+} from "@/lib/overlay-surface-contract"
+import {
   getRenderElementId,
   renderInOptionalSlot,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
   useRequiredContext,
   useSlotRegistrationCounter,
+  useTitleRegistry,
 } from "@/lib/react-utils"
 
 const ACCORDION_CONTENT_CLASS =
@@ -135,7 +138,7 @@ function createLinkClickHandler(
       return
     }
     closeAll(
-      createOverlayChangeEventDetails({
+      createNavigationChangeEventDetails({
         reason: "link-press",
         event: event.nativeEvent,
       }),
@@ -156,26 +159,56 @@ export interface SysthemeNavigationMenuMobileTriggerProps extends Omit<
 
 export function SysthemeNavigationMenuMobileTrigger({
   ref,
+  onClick,
   ...props
 }: SysthemeNavigationMenuMobileTriggerProps) {
   const staticCtx = useRequiredContext(
     SysthemeNavigationMenuStaticContext,
     "SysthemeNavigationMenuMobileTrigger",
   )
-  const { setTriggerElement } = staticCtx
-  const mergedRef = useMergedRefs<HTMLButtonElement>(setTriggerElement, ref)
+  const triggerProps = staticCtx.getTriggerProps({
+    onClick: onClick as ((event: MouseEvent<HTMLElement>) => void) | undefined,
+  })
+  const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
+    triggerProps.ref as Ref<HTMLButtonElement>,
+    ref,
+  )
 
   if (staticCtx.isNested || staticCtx.resolved.surface === "navigation-menu") {
     return null
   }
 
+  const edge =
+    "edge" in staticCtx.resolved ? staticCtx.resolved.edge : undefined
+
+  if (
+    staticCtx.resolved.surface === "sheet" &&
+    staticCtx.sheetSurface !== undefined
+  ) {
+    const SheetTriggerPart = staticCtx.sheetSurface.Trigger
+    return (
+      <SheetTriggerPart
+        edge={edge}
+        data-navigation-menu-part="mobile-trigger"
+        {...props}
+        ref={mergedTriggerRef}
+        onClick={
+          triggerProps.onClick as (event: MouseEvent<HTMLButtonElement>) => void
+        }
+        render={props.render as OverlaySurfaceRenderProp | undefined}
+      />
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayTrigger
-      surface={staticCtx.resolved.surface}
-      edge={staticCtx.resolved.edge}
-      ref={mergedRef}
+    <DrawerSurfaceTrigger
+      edge={edge}
       data-navigation-menu-part="mobile-trigger"
       {...props}
+      ref={mergedTriggerRef}
+      onClick={
+        triggerProps.onClick as (event: MouseEvent<HTMLButtonElement>) => void
+      }
     />
   )
 }
@@ -187,9 +220,9 @@ export interface SysthemeNavigationMenuPanelProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
   readonly className?: string | undefined
   readonly showCloseButton?:
-    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    OverlayShowCloseButton<"drawer" | "sheet"> | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
-  readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
+  readonly finalFocus?: OverlaySurfaceFinalFocus | undefined
 }
 
 const ADAPTED_NAV_LANDMARK_TAGS = new Set<string>([
@@ -351,8 +384,16 @@ function NavigationOverlayShell({
     showCloseButton,
     surface,
   )
-  const commonShellProps = {
+  const adaptedContentProps = staticCtx.getContentProps({
+    finalFocus,
+  })
+  const mergedContentRef = useMergedRefs<HTMLDivElement>(
+    adaptedContentProps.ref as Ref<HTMLDivElement>,
     ref,
+  )
+  const commonShellProps = {
+    ...adaptedContentProps,
+    ref: mergedContentRef,
     edge,
     open: stateCtx.open,
     showCloseButton: resolvedShowCloseButton,
@@ -360,7 +401,6 @@ function NavigationOverlayShell({
     warnMissingAccessibleName: false,
     innerDataSlot: "systheme-navigation-menu-inner" as const,
     initialFocus,
-    finalFocus: staticCtx.resolveFinalFocus(finalFocus),
     className,
     ...(resolvedAriaLabel !== undefined
       ? { "aria-label": resolvedAriaLabel }
@@ -390,31 +430,20 @@ function NavigationOverlayShell({
     />
   )
 
+  const SheetContentPart =
+    surface === "sheet" ? staticCtx.sheetSurface?.Content : undefined
+
   return (
     <SysthemeNavigationMenuPanelPresenceContext value={true}>
-      <OverlaySlotsProvider
+      <NavigationOverlaySlotsProvider
         leadingSlot={leadingSlot}
         trailingSlot={trailingSlot}
         showCloseButton={resolvedShowCloseButton}
         registerTitle={titleRegistry.registerTitle}
         registerLeading={leadingSlotCounter.register}
       >
-        {surface === "drawer" ? (
-          <ResponsiveDrawerContentShell {...commonShellProps}>
-            {leadingSlotNode}
-            <ResponsiveOverlayBody
-              dataSlot="systheme-navigation-menu-body"
-              className={cn(needsCloseClearance && "pt-12")}
-            >
-              {navBody}
-            </ResponsiveOverlayBody>
-            {trailingSlotNode}
-          </ResponsiveDrawerContentShell>
-        ) : (
-          <ResponsiveSheetContentShell
-            modal={staticCtx.modal}
-            {...commonShellProps}
-          >
+        {SheetContentPart !== undefined ? (
+          <SheetContentPart modal={staticCtx.modal} {...commonShellProps}>
             {staticCtx.drilldown !== null ? (
               <staticCtx.drilldown.SheetBody
                 controller={staticCtx.drilldown.controller}
@@ -426,18 +455,29 @@ function NavigationOverlayShell({
             ) : (
               <>
                 {leadingSlotNode}
-                <ResponsiveOverlayBody
+                <NavigationScrollBody
                   dataSlot="systheme-navigation-menu-body"
                   className={cn(needsCloseClearance && "pt-12")}
                 >
                   {navBody}
-                </ResponsiveOverlayBody>
+                </NavigationScrollBody>
                 {trailingSlotNode}
               </>
             )}
-          </ResponsiveSheetContentShell>
+          </SheetContentPart>
+        ) : (
+          <DrawerSurfaceContent {...commonShellProps}>
+            {leadingSlotNode}
+            <NavigationScrollBody
+              dataSlot="systheme-navigation-menu-body"
+              className={cn(needsCloseClearance && "pt-12")}
+            >
+              {navBody}
+            </NavigationScrollBody>
+            {trailingSlotNode}
+          </DrawerSurfaceContent>
         )}
-      </OverlaySlotsProvider>
+      </NavigationOverlaySlotsProvider>
     </SysthemeNavigationMenuPanelPresenceContext>
   )
 }
@@ -466,8 +506,9 @@ export function SysthemeNavigationMenuHeader({
 }: SysthemeNavigationMenuHeaderProps) {
   const chrome = useAdaptedChromeSurface("SysthemeNavigationMenuHeader")
   const isAdapted = chrome !== null
-  const slotActions = useOverlaySlotActions()
-  const slotElements = useOverlaySlotElements(isAdapted)
+  const slotActions = useNavigationOverlaySlotActions()
+  const slotElements = useNavigationOverlaySlotElements(isAdapted)
+  const slotShowClose = useNavigationOverlayShowCloseButton()
   const registerLeading = slotActions?.registerLeading
 
   useIsomorphicLayoutEffect(() => {
@@ -481,15 +522,30 @@ export function SysthemeNavigationMenuHeader({
     return null
   }
 
+  const SheetHeaderPart =
+    chrome.surface === "sheet" ? chrome.sheetSurface?.Header : undefined
+
   const content = (
     <NavigationInsideHeaderContext value={true}>
-      <ResponsiveAdaptedOverlayHeader
-        {...chrome}
-        className={className}
-        {...props}
-      >
-        {children}
-      </ResponsiveAdaptedOverlayHeader>
+      {SheetHeaderPart !== undefined ? (
+        <SheetHeaderPart
+          edge={chrome.edge}
+          clearCloseButton={slotShowClose}
+          className={className}
+          {...props}
+        >
+          {children}
+        </SheetHeaderPart>
+      ) : (
+        <DrawerSurfaceHeader
+          edge={chrome.edge}
+          clearCloseButton={slotShowClose}
+          className={className}
+          {...props}
+        >
+          {children}
+        </DrawerSurfaceHeader>
+      )}
     </NavigationInsideHeaderContext>
   )
 
@@ -515,8 +571,10 @@ export function SysthemeNavigationMenuTitle({
   const chrome = useAdaptedChromeSurface("SysthemeNavigationMenuTitle")
   const insideHeader = use(NavigationInsideHeaderContext)
   const isAdapted = chrome !== null
-  const slotActions = useOverlaySlotActions()
-  const slotElements = useOverlaySlotElements(isAdapted && !insideHeader)
+  const slotActions = useNavigationOverlaySlotActions()
+  const slotElements = useNavigationOverlaySlotElements(
+    isAdapted && !insideHeader,
+  )
   const generatedId = useId()
   const titleElementRef = useRef<HTMLHeadingElement | null>(null)
   const registeredTitleRef = useRef<{
@@ -592,16 +650,29 @@ export function SysthemeNavigationMenuTitle({
     return null
   }
 
-  const content = (
-    <ResponsiveAdaptedOverlayTitle
-      ref={mergedRef}
-      {...chrome}
-      id={baseId}
-      render={render}
-      className={className}
-      {...props}
-    />
-  )
+  const SheetTitlePart =
+    chrome.surface === "sheet" ? chrome.sheetSurface?.Title : undefined
+
+  const content =
+    SheetTitlePart !== undefined ? (
+      <SheetTitlePart
+        ref={mergedRef}
+        edge={chrome.edge}
+        id={baseId}
+        render={render as OverlaySurfaceRenderProp | undefined}
+        className={className}
+        {...(props as Omit<ComponentProps<"h2">, "className" | "id" | "ref">)}
+      />
+    ) : (
+      <DrawerSurfaceTitle
+        ref={mergedRef}
+        edge={chrome.edge}
+        id={baseId}
+        render={render}
+        className={className}
+        {...props}
+      />
+    )
 
   return renderInOptionalSlot(
     content,
@@ -622,8 +693,10 @@ export function SysthemeNavigationMenuDescription({
   const chrome = useAdaptedChromeSurface("SysthemeNavigationMenuDescription")
   const insideHeader = use(NavigationInsideHeaderContext)
   const isAdapted = chrome !== null
-  const slotActions = useOverlaySlotActions()
-  const slotElements = useOverlaySlotElements(isAdapted && !insideHeader)
+  const slotActions = useNavigationOverlaySlotActions()
+  const slotElements = useNavigationOverlaySlotElements(
+    isAdapted && !insideHeader,
+  )
   const registerLeading = slotActions?.registerLeading
   const isHiddenChrome = isVisuallyHiddenChrome(className, props.hidden)
 
@@ -643,13 +716,25 @@ export function SysthemeNavigationMenuDescription({
     return null
   }
 
-  const content = (
-    <ResponsiveAdaptedOverlayDescription
-      {...chrome}
-      className={className}
-      {...props}
-    />
-  )
+  const SheetDescriptionPart =
+    chrome.surface === "sheet" ? chrome.sheetSurface?.Description : undefined
+
+  const content =
+    SheetDescriptionPart !== undefined ? (
+      <SheetDescriptionPart
+        edge={chrome.edge}
+        className={className}
+        {...(props as Omit<ComponentProps<"p">, "className"> & {
+          readonly render?: OverlaySurfaceRenderProp | undefined
+        })}
+      />
+    ) : (
+      <DrawerSurfaceDescription
+        edge={chrome.edge}
+        className={className}
+        {...props}
+      />
+    )
 
   return renderInOptionalSlot(
     content,
@@ -663,13 +748,21 @@ export function SysthemeNavigationMenuFooter(
   props: SysthemeNavigationMenuFooterProps,
 ) {
   const chrome = useAdaptedChromeSurface("SysthemeNavigationMenuFooter")
-  const slotElements = useOverlaySlotElements(chrome !== null)
+  const slotElements = useNavigationOverlaySlotElements(chrome !== null)
 
   if (chrome === null) {
     return null
   }
 
-  const content = <ResponsiveAdaptedOverlayFooter {...chrome} {...props} />
+  const SheetFooterPart =
+    chrome.surface === "sheet" ? chrome.sheetSurface?.Footer : undefined
+
+  const content =
+    SheetFooterPart !== undefined ? (
+      <SheetFooterPart edge={chrome.edge} {...props} />
+    ) : (
+      <DrawerSurfaceFooter edge={chrome.edge} {...props} />
+    )
 
   return renderInOptionalSlot(
     content,

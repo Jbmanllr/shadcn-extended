@@ -22,44 +22,46 @@ import { ChevronRightIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
 import {
+  DrawerSurfaceContent,
+  useNestedDrawerFinalFocus,
+} from "@/components/ui/drawer-surface"
+import {
   DrilldownProvider,
   DrilldownSubHeader,
   useDrilldownController,
   useDrilldownSelector,
-  useNestedDrawerFinalFocus,
   useOptionalDrilldownStore,
   type DrilldownController,
   type DrilldownSnapshot,
 } from "@/components/ui/responsive-drilldown"
 import {
-  createOverlayChangeEventDetails,
-  ResponsiveDrawerContentShell,
-  ResponsiveOverlayBody,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useOverlayShowCloseButton,
-  type ResponsiveOverlayChangeEventDetails,
-} from "@/components/ui/responsive-overlay"
-import { useRequiredContext } from "@/lib/react-utils"
-import {
-  toDrawerSwipeDirection,
-  type Breakpoint,
-  type EdgeDirection,
-} from "@/lib/responsive-engine"
-import {
+  createNavigationChangeEventDetails,
   InNavigationContentContext,
   NavigationItemDisabledContext,
+  NavigationScrollBody,
   NestedNavigationMenuRoot,
   SysthemeNavigationMenuStateContext,
   SysthemeNavigationMenuStaticContext,
   TopLevelNavigationMenuRoot,
   useAdaptedSurfaceEdge,
+  useNavigationOverlayShowCloseButton,
   type NavigationDrilldownStrategy,
   type SysthemeNavigationMenuContentProps,
   type SysthemeNavigationMenuItemProps,
   type SysthemeNavigationMenuProps,
   type SysthemeNavigationMenuTriggerProps,
 } from "@/components/ui/systheme-navigation-menu-core"
+import type { OverlaySurfaceChangeEventDetails } from "@/lib/overlay-surface-contract"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useRequiredContext,
+} from "@/lib/react-utils"
+import {
+  toDrawerSwipeDirection,
+  type Breakpoint,
+  type EdgeDirection,
+} from "@/lib/responsive-engine"
 
 const GHOST_BUTTON_RENDER = <Button variant="ghost" />
 
@@ -247,12 +249,12 @@ function NavigationDrilldownSheetBody({
   const handleRootSectionChange = useCallback(
     (
       nextSectionId: string | null,
-      eventDetails?: ResponsiveOverlayChangeEventDetails,
+      eventDetails?: OverlaySurfaceChangeEventDetails,
     ) => {
       setValue(
         nextSectionId,
         eventDetails ??
-          createOverlayChangeEventDetails({
+          createNavigationChangeEventDetails({
             reason: nextSectionId === null ? "escape-key" : "trigger-press",
           }),
       )
@@ -268,12 +270,12 @@ function NavigationDrilldownSheetBody({
       onRootSectionChange={handleRootSectionChange}
     >
       {leadingSlot}
-      <ResponsiveOverlayBody
+      <NavigationScrollBody
         dataSlot="systheme-navigation-menu-body"
         className={cn(needsSheetCloseClearance && "pt-12")}
       >
         {body}
-      </ResponsiveOverlayBody>
+      </NavigationScrollBody>
       {trailingSlot}
     </DrilldownProvider>
   )
@@ -539,7 +541,7 @@ function NavigationDrilldownTrigger({
         })
         return
       }
-      const openDetails = createOverlayChangeEventDetails({
+      const openDetails = createNavigationChangeEventDetails({
         reason: "trigger-press",
         event: event.nativeEvent,
       })
@@ -641,7 +643,7 @@ function NavigationDrilldownContent({
     "SysthemeNavigationMenuItem",
   )
   const drilldownStore = useOptionalDrilldownStore()
-  const showCloseButton = useOverlayShowCloseButton() ?? true
+  const showCloseButton = useNavigationOverlayShowCloseButton() ?? true
   const titleId = useId()
 
   const selectContentSlice = useCallback(
@@ -710,7 +712,7 @@ function NavigationDrilldownContent({
   const handleSheetBack = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
       drilldownStore?.actions.pop(
-        createOverlayChangeEventDetails({
+        createNavigationChangeEventDetails({
           reason: "close-press",
           event: event.nativeEvent,
           trigger: event.currentTarget,
@@ -741,16 +743,16 @@ function NavigationDrilldownContent({
   }
 
   const bodyNode = (
-    <ResponsiveOverlayBody dataSlot="systheme-navigation-menu-drilldown-body">
+    <NavigationScrollBody dataSlot="systheme-navigation-menu-drilldown-body">
       <InNavigationContentContext value={true}>
         {contentElement}
       </InNavigationContentContext>
-    </ResponsiveOverlayBody>
+    </NavigationScrollBody>
   )
 
   if (itemState.surface === "drawer") {
     return (
-      <ResponsiveDrawerContentShell
+      <DrawerSurfaceContent
         edge={itemState.edge}
         open={itemState.isOpen}
         finalFocus={resolvedFinalFocus}
@@ -766,7 +768,7 @@ function NavigationDrilldownContent({
           data-navigation-menu-part="drilldown-header"
         />
         {bodyNode}
-      </ResponsiveDrawerContentShell>
+      </DrawerSurfaceContent>
     )
   }
 
