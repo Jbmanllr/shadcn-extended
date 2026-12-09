@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -897,6 +899,328 @@ describe("SysthemeMenubar SSR", () => {
       expect(consumerKeyUpCapture).toHaveBeenCalledTimes(1)
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+
+  it("observes descendant childList mutations (subtree: true) so wrapped keyed menus reorder in place on adapted Surfaces", async () => {
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    const observers = new Set<{
+      readonly target: FakeElement
+      readonly options: MutationObserverInit
+      readonly callback: MutationCallback
+    }>()
+    let observerNotifications = 0
+
+    function notifyChildList(mutatedParent: FakeElement) {
+      for (const entry of observers) {
+        if (!entry.options.childList) {
+          continue
+        }
+        const matches =
+          entry.target === mutatedParent ||
+          (entry.options.subtree === true &&
+            entry.target.contains(mutatedParent))
+        if (matches) {
+          observerNotifications += 1
+          entry.callback(
+            [] as unknown as MutationRecord[],
+            {} as MutationObserver,
+          )
+        }
+      }
+    }
+
+    class FakeElement {
+      readonly nodeType = 1
+      readonly tagName: string
+      readonly namespaceURI = "http://www.w3.org/1999/xhtml"
+      readonly ownerDocument: unknown
+      readonly style: Record<string, string> = {}
+      readonly attributes = new Map<string, string>()
+      parentNode: FakeElement | null = null
+      readonly childNodes: FakeElement[] = []
+
+      constructor(tagName: string, ownerDocument: unknown) {
+        this.tagName = tagName.toUpperCase()
+        this.ownerDocument = ownerDocument
+      }
+
+      get firstChild(): FakeElement | null {
+        return this.childNodes[0] ?? null
+      }
+
+      get lastChild(): FakeElement | null {
+        return this.childNodes[this.childNodes.length - 1] ?? null
+      }
+
+      get nextSibling(): FakeElement | null {
+        if (this.parentNode === null) {
+          return null
+        }
+        const idx = this.parentNode.childNodes.indexOf(this)
+        return idx >= 0 ? (this.parentNode.childNodes[idx + 1] ?? null) : null
+      }
+
+      get isConnected(): boolean {
+        if (this === rootEl) {
+          return true
+        }
+        let cursor: FakeElement | null = this.parentNode
+        while (cursor !== null) {
+          if (cursor === rootEl) {
+            return true
+          }
+          cursor = cursor.parentNode
+        }
+        return false
+      }
+
+      contains(other: unknown): boolean {
+        if (other === this) {
+          return true
+        }
+        return this.childNodes.some((child) => child.contains(other))
+      }
+
+      appendChild(child: FakeElement): FakeElement {
+        return this.insertBefore(child, null)
+      }
+
+      insertBefore(
+        child: FakeElement,
+        reference: FakeElement | null,
+      ): FakeElement {
+        if (child.parentNode !== null) {
+          const prevIdx = child.parentNode.childNodes.indexOf(child)
+          if (prevIdx >= 0) {
+            child.parentNode.childNodes.splice(prevIdx, 1)
+          }
+        }
+        child.parentNode = this
+        if (reference === null) {
+          this.childNodes.push(child)
+        } else {
+          const refIdx = this.childNodes.indexOf(reference)
+          if (refIdx >= 0) {
+            this.childNodes.splice(refIdx, 0, child)
+          } else {
+            this.childNodes.push(child)
+          }
+        }
+        notifyChildList(this)
+        return child
+      }
+
+      removeChild(child: FakeElement): FakeElement {
+        const idx = this.childNodes.indexOf(child)
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 1)
+        }
+        child.parentNode = null
+        notifyChildList(this)
+        return child
+      }
+
+      setAttribute(name: string, value: string): void {
+        this.attributes.set(name, String(value))
+      }
+
+      setAttributeNS(_ns: string | null, name: string, value: string): void {
+        this.attributes.set(name, String(value))
+      }
+
+      removeAttribute(name: string): void {
+        this.attributes.delete(name)
+      }
+
+      getAttribute(name: string): string | null {
+        return this.attributes.get(name) ?? null
+      }
+
+      addEventListener(): void {}
+      removeEventListener(): void {}
+
+      compareDocumentPosition(other: FakeElement): number {
+        const order: FakeElement[] = []
+        const walk = (node: FakeElement) => {
+          order.push(node)
+          for (const child of node.childNodes) {
+            walk(child)
+          }
+        }
+        walk(rootEl)
+        const a = order.indexOf(this)
+        const b = order.indexOf(other)
+        if (a < 0 || b < 0 || a === b) {
+          return 0
+        }
+        return a < b ? 4 : 2
+      }
+    }
+
+    const observedOptions: MutationObserverInit[] = []
+    class FakeMutationObserver {
+      private readonly callback: MutationCallback
+      private activeEntry: {
+        readonly target: FakeElement
+        readonly options: MutationObserverInit
+        readonly callback: MutationCallback
+      } | null = null
+
+      constructor(callback: MutationCallback) {
+        this.callback = callback
+      }
+
+      observe(target: FakeElement, options: MutationObserverInit = {}): void {
+        observedOptions.push(options)
+        this.activeEntry = { target, options, callback: this.callback }
+        observers.add(this.activeEntry)
+      }
+
+      disconnect(): void {
+        if (this.activeEntry !== null) {
+          observers.delete(this.activeEntry)
+          this.activeEntry = null
+        }
+      }
+    }
+
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null,
+      createElement(tag: string) {
+        return new FakeElement(tag, fakeDoc)
+      },
+      createElementNS(_ns: string, tag: string) {
+        return new FakeElement(tag, fakeDoc)
+      },
+      createTextNode(text: string) {
+        const node = new FakeElement("#text", fakeDoc)
+        ;(node as unknown as { nodeType: number; nodeValue: string }).nodeType =
+          3
+        ;(node as unknown as { nodeValue: string }).nodeValue = text
+        return node
+      },
+      createComment(text: string) {
+        const node = new FakeElement("#comment", fakeDoc)
+        ;(node as unknown as { nodeType: number; nodeValue: string }).nodeType =
+          8
+        ;(node as unknown as { nodeValue: string }).nodeValue = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const rootEl = new FakeElement("div", fakeDoc)
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeElement,
+      Element: FakeElement,
+      HTMLElement: FakeElement,
+      HTMLButtonElement: FakeElement,
+      HTMLIFrameElement: class {},
+      matchMedia: () => ({
+        matches: false,
+        media: "",
+        addEventListener() {},
+        removeEventListener() {},
+        removeListener() {},
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal(
+      "Node",
+      Object.assign(FakeElement, {
+        DOCUMENT_POSITION_PRECEDING: 2,
+        DOCUMENT_POSITION_FOLLOWING: 4,
+      }),
+    )
+    vi.stubGlobal("Element", FakeElement)
+    vi.stubGlobal("HTMLElement", FakeElement)
+    vi.stubGlobal("MutationObserver", FakeMutationObserver)
+
+    let menubarRenderCommits = 0
+
+    function Harness({ items }: { readonly items: readonly string[] }) {
+      return (
+        <ResponsiveProvider ssrBreakpoint="base">
+          <SysthemeMenubar
+            responsive={{ base: "drawer", lg: "menubar" }}
+            render={(props) => {
+              menubarRenderCommits += 1
+              return <div {...props} />
+            }}
+          >
+            <div data-testid="group-wrapper">
+              {items.map((label) => (
+                <SysthemeMenubarMenu key={label}>
+                  <SysthemeMenubarTrigger>{label}</SysthemeMenubarTrigger>
+                  <SysthemeMenubarContent>
+                    <SysthemeMenubarItem>{label} action</SysthemeMenubarItem>
+                  </SysthemeMenubarContent>
+                </SysthemeMenubarMenu>
+              ))}
+            </div>
+          </SysthemeMenubar>
+        </ResponsiveProvider>
+      )
+    }
+
+    const root = createRoot(rootEl as unknown as HTMLElement)
+    try {
+      await act(async () => {
+        root.render(<Harness items={["File", "Edit"]} />)
+      })
+
+      expect(observedOptions.length).toBeGreaterThanOrEqual(1)
+      expect(observedOptions[observedOptions.length - 1]).toEqual(
+        expect.objectContaining({ childList: true, subtree: true }),
+      )
+
+      // Collect the rendered hidden order-marker spans inside the wrapper div
+      const findMarkers = (node: FakeElement): FakeElement[] => {
+        const result: FakeElement[] = []
+        if (node.getAttribute("data-menubar-menu-order") !== null) {
+          result.push(node)
+        }
+        for (const child of node.childNodes) {
+          result.push(...findMarkers(child))
+        }
+        return result
+      }
+      const initialMarkers = findMarkers(rootEl)
+      expect(initialMarkers).toHaveLength(2)
+      const [firstMarker, secondMarker] = initialMarkers
+
+      // Reorder keyed menus in place inside the wrapper div without remounting markers
+      const commitsBeforeReorder = menubarRenderCommits
+      const notificationsBeforeReorder = observerNotifications
+      await act(async () => {
+        root.render(<Harness items={["Edit", "File"]} />)
+      })
+      const reorderedMarkers = findMarkers(rootEl)
+      expect(reorderedMarkers[0]).toBe(secondMarker)
+      expect(reorderedMarkers[1]).toBe(firstMarker)
+      // Subtree MutationObserver fired on the descendant wrapper reorder,
+      // invoking syncMenuOrder() and committing a new orderedMenuIds state update.
+      expect(observerNotifications).toBeGreaterThan(notificationsBeforeReorder)
+      expect(menubarRenderCommits).toBeGreaterThan(commitsBeforeReorder + 1)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = undefined
     }
   })
 })

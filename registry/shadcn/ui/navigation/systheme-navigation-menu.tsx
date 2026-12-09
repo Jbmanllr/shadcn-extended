@@ -367,6 +367,40 @@ function NavigationDrilldownItem({
   }, [drilldownRemove, drilldownSetTrigger, stackEntryId, surface])
 
   const { setValue } = staticCtx.actions
+  const shouldBeInControlledNestedSheetPath =
+    surface === "sheet" &&
+    staticCtx.isNested &&
+    staticCtx.isValueControlled &&
+    stateCtx.open &&
+    !disabled &&
+    stateCtx.value === itemId
+
+  useIsomorphicLayoutEffect(() => {
+    if (!shouldBeInControlledNestedSheetPath || drilldownStore === null) {
+      return
+    }
+    drilldownStore.actions.push({
+      id: stackEntryId,
+      title:
+        triggerLabelStore.getLabel() ||
+        triggerElementRef.current?.textContent?.trim() ||
+        "",
+      triggerElement: triggerElementRef.current,
+      onRequestClose: (closeDetails) => {
+        setValue(null, closeDetails)
+      },
+    })
+    return () => {
+      drilldownStore.actions.remove(stackEntryId, { notify: false })
+    }
+  }, [
+    drilldownStore,
+    setValue,
+    shouldBeInControlledNestedSheetPath,
+    stackEntryId,
+    triggerLabelStore,
+  ])
+
   const handleNestedDrawerOpenChange = useCallback(
     (
       nextOpen: boolean,
@@ -510,7 +544,7 @@ function NavigationDrilldownTrigger({
         event: event.nativeEvent,
       })
       staticCtx.actions.setValue(itemState.itemId, openDetails)
-      if (openDetails.isCanceled) {
+      if (openDetails.isCanceled || staticCtx.isValueControlled) {
         return
       }
       drilldownStore.actions.push({
@@ -748,7 +782,7 @@ function NavigationDrilldownContent({
       data-surface="sheet"
       data-state={itemState.isActive ? "active" : "inactive"}
       hidden={!itemState.isActive}
-      className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
+      className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 rtl:starting:-translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
     >
       <DrilldownSubHeader
         surface="sheet"

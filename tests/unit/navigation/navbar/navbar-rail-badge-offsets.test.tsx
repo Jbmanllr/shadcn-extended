@@ -159,6 +159,46 @@ describe("Navigation Rail tokens, itemDisplay defaults, scroll list, and right-e
     const insetPos = rightHtml.indexOf('data-slot="navbar-inset"')
     expect(navbarPos).toBeGreaterThan(-1)
     expect(insetPos).toBeGreaterThan(navbarPos)
+
+    // F17: RTL physical-edge mirroring for inline left and right rails (constant DOM order)
+    const leftRailHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <NavbarProvider edge="left" preset="rail">
+          <NavbarLayout>
+            <Navbar aria-label="Left rail">
+              <NavbarContent>
+                <NavbarBrand>Acme</NavbarBrand>
+              </NavbarContent>
+            </Navbar>
+            <NavbarInset>
+              <main>Body</main>
+            </NavbarInset>
+          </NavbarLayout>
+        </NavbarProvider>
+      </ResponsiveProvider>,
+    )
+
+    const leftLayoutTag =
+      /<div [^>]*data-slot="navbar-layout"[^>]*>/.exec(leftRailHtml)?.[0] ?? ""
+    const leftNavbarTag =
+      /<nav [^>]*data-slot="navbar"[^>]*>/.exec(leftRailHtml)?.[0] ?? ""
+    const leftInsetTag =
+      /<div [^>]*data-slot="navbar-inset"[^>]*>/.exec(leftRailHtml)?.[0] ?? ""
+    expect(leftLayoutTag).toContain("grid-cols-[auto_minmax(0,1fr)]")
+    expect(leftLayoutTag).toContain("rtl:grid-cols-[minmax(0,1fr)_auto]")
+    expect(leftNavbarTag).toContain("col-start-1 row-start-1 rtl:col-start-2")
+    expect(leftInsetTag).toContain("col-start-2 row-start-1 rtl:col-start-1")
+
+    const rightLayoutTag =
+      /<div [^>]*data-slot="navbar-layout"[^>]*>/.exec(rightHtml)?.[0] ?? ""
+    const rightNavbarTag =
+      /<nav [^>]*data-slot="navbar"[^>]*>/.exec(rightHtml)?.[0] ?? ""
+    const rightInsetTag =
+      /<div [^>]*data-slot="navbar-inset"[^>]*>/.exec(rightHtml)?.[0] ?? ""
+    expect(rightLayoutTag).toContain("grid-cols-[minmax(0,1fr)_auto]")
+    expect(rightLayoutTag).toContain("rtl:grid-cols-[auto_minmax(0,1fr)]")
+    expect(rightNavbarTag).toContain("col-start-2 row-start-1 rtl:col-start-1")
+    expect(rightInsetTag).toContain("col-start-1 row-start-1 rtl:col-start-2")
   })
 })
 

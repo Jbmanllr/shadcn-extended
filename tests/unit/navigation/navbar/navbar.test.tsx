@@ -222,6 +222,78 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
     expect(dedupNoLabelHtml).toMatch(/<div [^>]*data-slot="navbar-nav"/)
     expect(dedupNoLabelHtml).not.toContain('role="group"')
 
+    // 4b. F22: explicit semantic render={<nav />} or function-form <nav> inside landmark="navigation"
+    // must NOT be overridden with role="group"; explicit roleless <div /> still gets role="group",
+    // and explicit role props always win.
+    const explicitNavRenderHtml = renderToString(
+      <Navbar landmark="navigation" aria-label="Main">
+        <NavbarContent>
+          <NavbarNav render={<nav />} aria-label="Products">
+            <NavbarList>
+              <NavbarItem>
+                <NavbarLink href="/products">Products</NavbarLink>
+              </NavbarItem>
+            </NavbarList>
+          </NavbarNav>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const explicitNavTag =
+      /<nav [^>]*data-slot="navbar-nav"[^>]*>/.exec(
+        explicitNavRenderHtml,
+      )?.[0] ?? ""
+    expect(explicitNavTag).toContain('aria-label="Products"')
+    expect(explicitNavTag).not.toContain('role="group"')
+
+    const fnNavRenderHtml = renderToString(
+      <Navbar landmark="navigation" aria-label="Main">
+        <NavbarContent>
+          <NavbarNav
+            render={(props) => <nav {...props} />}
+            aria-label="Catalog"
+          >
+            <NavbarList />
+          </NavbarNav>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const fnNavTag =
+      /<nav [^>]*data-slot="navbar-nav"[^>]*>/.exec(fnNavRenderHtml)?.[0] ?? ""
+    expect(fnNavTag).toContain('aria-label="Catalog"')
+    expect(fnNavTag).not.toContain('role="group"')
+
+    const explicitDivRenderHtml = renderToString(
+      <Navbar landmark="navigation" aria-label="Main">
+        <NavbarContent>
+          <NavbarNav render={<div />} aria-label="Secondary">
+            <NavbarList />
+          </NavbarNav>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const explicitDivTag =
+      /<div [^>]*data-slot="navbar-nav"[^>]*>/.exec(
+        explicitDivRenderHtml,
+      )?.[0] ?? ""
+    expect(explicitDivTag).toContain('role="group"')
+    expect(explicitDivTag).toContain('aria-label="Secondary"')
+
+    const explicitRoleRenderHtml = renderToString(
+      <Navbar landmark="navigation" aria-label="Main">
+        <NavbarContent>
+          <NavbarNav render={<div role="region" />} aria-label="Section">
+            <NavbarList />
+          </NavbarNav>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const explicitRoleTag =
+      /<div [^>]*data-slot="navbar-nav"[^>]*>/.exec(
+        explicitRoleRenderHtml,
+      )?.[0] ?? ""
+    expect(explicitRoleTag).toContain('role="region"')
+    expect(explicitRoleTag).not.toContain('role="group"')
+
     // 5. Dev warnings run in client-mounted effects, so Node SSR renderToString stays strictly pure with zero warnings
     renderToString(
       <Navbar landmark="navigation">

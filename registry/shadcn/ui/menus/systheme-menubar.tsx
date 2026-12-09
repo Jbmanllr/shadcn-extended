@@ -823,7 +823,7 @@ export function SysthemeMenubar<TBreakpoint extends string = Breakpoint>({
     const observer = new MutationObserver(() => {
       syncMenuOrder()
     })
-    observer.observe(container, { childList: true })
+    observer.observe(container, { childList: true, subtree: true })
     return () => {
       observer.disconnect()
     }

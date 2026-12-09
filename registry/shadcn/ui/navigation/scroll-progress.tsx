@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
   type AriaRole,
+  type KeyboardEventHandler,
   type ReactNode,
 } from "react"
 import { useRender } from "@base-ui/react/use-render"
@@ -785,11 +786,44 @@ export function ScrollProgressRing({
   const state: ScrollProgressRingState = { size, placement }
 
   const refs = ref !== undefined ? [setRootElement, ref] : setRootElement
+  const isDefaultLinkRole =
+    render === undefined && isInteractive && role === "link"
   const effectiveRender =
     render ??
     (isInteractive && role !== "link"
       ? DEFAULT_INTERACTIVE_RING_RENDER
       : undefined)
+
+  const handleLinkKeyDown: KeyboardEventHandler<HTMLDivElement> | undefined =
+    isDefaultLinkRole
+      ? (event) => {
+          props.onKeyDown?.(event)
+          if (
+            event.defaultPrevented ||
+            event.key !== "Enter" ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            event.repeat ||
+            event.nativeEvent?.isComposing ||
+            event.keyCode === 229 ||
+            event.target !== event.currentTarget
+          ) {
+            return
+          }
+          const ariaDisabled = props["aria-disabled"]
+          if (
+            ariaDisabled === true ||
+            ariaDisabled === "true" ||
+            ("disabled" in props && Boolean(props.disabled))
+          ) {
+            return
+          }
+          event.preventDefault()
+          event.currentTarget.click()
+        }
+      : props.onKeyDown
 
   const hasExplicitInteractiveName =
     isInteractive &&
@@ -817,6 +851,9 @@ export function ScrollProgressRing({
         className,
       ),
       ...props,
+      ...(isDefaultLinkRole
+        ? { tabIndex: props.tabIndex ?? 0, onKeyDown: handleLinkKeyDown }
+        : {}),
       children: (
         <>
           <svg
@@ -1098,7 +1135,7 @@ export function ScrollProgressValue({
   const insideProgressbar = use(ScrollProgressInsideProgressbarContext)
   const [initialText] = useState(() => format(0))
   const spanRef = useRef<HTMLSpanElement | null>(null)
-  const lastTextRef = useRef<string>("")
+  const lastTextRef = useRef<string | null>(null)
   const formatRef = useRef(format)
 
   const applyMetrics = useCallback((metrics: ScrollMetrics) => {
@@ -1119,7 +1156,7 @@ export function ScrollProgressValue({
 
   useIsomorphicLayoutEffect(() => {
     formatRef.current = format
-    lastTextRef.current = ""
+    lastTextRef.current = null
     applyMetrics(getLatestMetrics())
   }, [applyMetrics, format, getLatestMetrics])
 
@@ -1127,7 +1164,7 @@ export function ScrollProgressValue({
     (el: HTMLSpanElement | null) => {
       spanRef.current = el
       if (el !== null) {
-        lastTextRef.current = ""
+        lastTextRef.current = null
         applyMetrics(getLatestMetrics())
       }
     },

@@ -1,3 +1,5 @@
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -652,5 +654,231 @@ describe("SysthemeBreadcrumb SSR & zero-listener invariants", () => {
       </SysthemeBreadcrumb>,
     )
     expect(html).toContain('aria-label="Toggle breadcrumb menu"')
+  })
+
+  it("preserves visible text rendered by custom React components without clobbering aria-label while reconciling icon-only custom components post-mount", async () => {
+    function TranslatedLabel() {
+      return <span>Earlier folders</span>
+    }
+
+    function IconOnlyGlyph(props: { readonly "aria-hidden"?: "true" }) {
+      return <svg aria-hidden={props["aria-hidden"] ?? "true"} />
+    }
+
+    const renderTriggerHtml = (trigger: React.ReactNode) =>
+      renderToString(
+        <SysthemeBreadcrumb>
+          <SysthemeBreadcrumbList>
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbMenu>{trigger}</SysthemeBreadcrumbMenu>
+            </SysthemeBreadcrumbItem>
+          </SysthemeBreadcrumbList>
+        </SysthemeBreadcrumb>,
+      )
+
+    // SSR: custom text component MUST NOT be overridden by fallback aria-label (WCAG 2.5.3)
+    const translatedHtml = renderTriggerHtml(
+      <SysthemeBreadcrumbEllipsisTrigger>
+        <TranslatedLabel />
+      </SysthemeBreadcrumbEllipsisTrigger>,
+    )
+    expect(translatedHtml).toContain("Earlier folders")
+    expect(translatedHtml).not.toContain('aria-label="Toggle breadcrumb menu"')
+
+    // SSR: explicit aria-hidden on custom component still gets fallback aria-label
+    const explicitHiddenComponentHtml = renderTriggerHtml(
+      <SysthemeBreadcrumbEllipsisTrigger>
+        <IconOnlyGlyph aria-hidden="true" />
+      </SysthemeBreadcrumbEllipsisTrigger>,
+    )
+    expect(explicitHiddenComponentHtml).toContain(
+      'aria-label="Toggle breadcrumb menu"',
+    )
+
+    // SSR: Fragment wrapping only aria-hidden intrinsic content still gets fallback aria-label
+    const hiddenFragmentHtml = renderTriggerHtml(
+      <SysthemeBreadcrumbEllipsisTrigger>
+        <>
+          <span aria-hidden="true">...</span>
+        </>
+      </SysthemeBreadcrumbEllipsisTrigger>,
+    )
+    expect(hiddenFragmentHtml).toContain('aria-label="Toggle breadcrumb menu"')
+
+    // Client mount: icon-only custom component gets fallback aria-label post-mount,
+    // while custom component rendering visible text omits fallback aria-label.
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    class FakeDomNode {
+      readonly nodeType: number
+      readonly tagName: string
+      readonly namespaceURI = "http://www.w3.org/1999/xhtml"
+      readonly ownerDocument: unknown
+      readonly style: Record<string, string> = {}
+      readonly attributes = new Map<string, string>()
+      parentNode: FakeDomNode | null = null
+      readonly childNodes: FakeDomNode[] = []
+      nodeValue: string | null = null
+
+      constructor(tagName: string, ownerDocument: unknown, nodeType = 1) {
+        this.tagName = tagName.toUpperCase()
+        this.ownerDocument = ownerDocument
+        this.nodeType = nodeType
+      }
+
+      get firstChild(): FakeDomNode | null {
+        return this.childNodes[0] ?? null
+      }
+
+      get textContent(): string {
+        if (this.nodeType === 3) {
+          return this.nodeValue ?? ""
+        }
+        return this.childNodes.map((child) => child.textContent).join("")
+      }
+
+      set textContent(value: string) {
+        this.childNodes.length = 0
+        if (value.length > 0) {
+          const textNode = new FakeDomNode("#text", this.ownerDocument, 3)
+          textNode.nodeValue = value
+          textNode.parentNode = this
+          this.childNodes.push(textNode)
+        }
+      }
+
+      appendChild(child: FakeDomNode): FakeDomNode {
+        child.parentNode = this
+        this.childNodes.push(child)
+        return child
+      }
+
+      removeChild(child: FakeDomNode): FakeDomNode {
+        const idx = this.childNodes.indexOf(child)
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 1)
+        }
+        child.parentNode = null
+        return child
+      }
+
+      setAttribute(name: string, value: string): void {
+        this.attributes.set(name, String(value))
+      }
+
+      setAttributeNS(_ns: string | null, name: string, value: string): void {
+        this.attributes.set(name, String(value))
+      }
+
+      removeAttribute(name: string): void {
+        this.attributes.delete(name)
+      }
+
+      getAttribute(name: string): string | null {
+        return this.attributes.get(name) ?? null
+      }
+
+      hasAttribute(name: string): boolean {
+        return this.attributes.has(name)
+      }
+
+      addEventListener(): void {}
+      removeEventListener(): void {}
+    }
+
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null,
+      createElement(tag: string) {
+        return new FakeDomNode(tag, fakeDoc, 1)
+      },
+      createElementNS(_ns: string, tag: string) {
+        return new FakeDomNode(tag, fakeDoc, 1)
+      },
+      createTextNode(text: string) {
+        const node = new FakeDomNode("#text", fakeDoc, 3)
+        node.nodeValue = text
+        return node
+      },
+      createComment(text: string) {
+        const node = new FakeDomNode("#comment", fakeDoc, 8)
+        node.nodeValue = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeDomNode,
+      Element: FakeDomNode,
+      HTMLElement: FakeDomNode,
+      HTMLButtonElement: FakeDomNode,
+      HTMLIFrameElement: class {},
+      matchMedia: () => ({
+        matches: false,
+        media: "",
+        addEventListener() {},
+        removeEventListener() {},
+        removeListener() {},
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("Node", FakeDomNode)
+    vi.stubGlobal("Element", FakeDomNode)
+    vi.stubGlobal("HTMLElement", FakeDomNode)
+
+    const rootEl = new FakeDomNode("div", fakeDoc, 1)
+    let triggerButton: HTMLButtonElement | null = null
+    const root = createRoot(rootEl as unknown as HTMLElement)
+    try {
+      const renderMounted = (child: React.ReactNode) => (
+        <SysthemeBreadcrumb>
+          <SysthemeBreadcrumbList>
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbMenu>
+                <SysthemeBreadcrumbEllipsisTrigger
+                  ref={(el) => {
+                    triggerButton = el
+                  }}
+                >
+                  {child}
+                </SysthemeBreadcrumbEllipsisTrigger>
+              </SysthemeBreadcrumbMenu>
+            </SysthemeBreadcrumbItem>
+          </SysthemeBreadcrumbList>
+        </SysthemeBreadcrumb>
+      )
+
+      // 1. Icon-only custom component gets fallback aria-label after mount
+      await act(async () => {
+        root.render(renderMounted(<IconOnlyGlyph />))
+      })
+      expect(triggerButton).not.toBeNull()
+      expect(triggerButton!.getAttribute("aria-label")).toBe(
+        "Toggle breadcrumb menu",
+      )
+
+      // 2. Switching to custom component with visible text removes fallback aria-label
+      await act(async () => {
+        root.render(renderMounted(<TranslatedLabel />))
+      })
+      expect(triggerButton!.getAttribute("aria-label")).toBeNull()
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = undefined
+    }
   })
 })
