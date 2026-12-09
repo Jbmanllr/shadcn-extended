@@ -1,14 +1,17 @@
 import { act, createContext, createElement, use, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest"
 
 import type { AdaptiveCommandDialogProps } from "@/components/ui/adaptive-command-dialog"
-import {
-  subscribeCommandShortcut,
-  useCommandShortcut,
-} from "@/lib/keyboard-shortcut-store"
-import { AdaptiveCommandDialogDemo } from "../../../registry/shadcn/examples/pickers/adaptive-command-dialog-demo"
 
 import { installFakeClientEnv } from "./demo-test-dom"
 
@@ -17,76 +20,97 @@ interface DialogHarnessRecord {
   open: boolean
 }
 
-const commandDemoHarness = vi.hoisted(() => ({
+const commandDemoHarness = {
   active: false,
   dialogs: [] as DialogHarnessRecord[],
-}))
+}
 
 const StubDialogOpenContext = createContext<boolean>(false)
 
-vi.mock("@/components/ui/adaptive-command-dialog", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("@/components/ui/adaptive-command-dialog")
-    >()
+let AdaptiveCommandDialogDemo: typeof import("../../../registry/shadcn/examples/pickers/adaptive-command-dialog-demo").AdaptiveCommandDialogDemo
+let subscribeCommandShortcut: typeof import("@/lib/keyboard-shortcut-store").subscribeCommandShortcut
 
-  function StubCommandDialog({
-    shortcut,
-    children,
-  }: AdaptiveCommandDialogProps) {
-    const [open, setOpen] = useState(false)
-    const [record] = useState<DialogHarnessRecord>(() => {
-      const entry: DialogHarnessRecord = { shortcut, open: false }
-      commandDemoHarness.dialogs.push(entry)
-      return entry
-    })
-    record.open = open
+beforeAll(async () => {
+  vi.resetModules()
+  const shortcutStore = await import("@/lib/keyboard-shortcut-store")
+  subscribeCommandShortcut = shortcutStore.subscribeCommandShortcut
+  const { useCommandShortcut } = shortcutStore
 
-    useCommandShortcut(shortcut, () => {
-      setOpen((prev) => !prev)
-    })
+  vi.doMock(
+    "@/components/ui/adaptive-command-dialog",
+    async (importOriginal) => {
+      const actual =
+        await importOriginal<
+          typeof import("@/components/ui/adaptive-command-dialog")
+        >()
 
-    const resolvedChildren =
-      typeof children === "function"
-        ? children({ payload: undefined })
-        : children
+      function StubCommandDialog({
+        shortcut,
+        children,
+      }: AdaptiveCommandDialogProps) {
+        const [open, setOpen] = useState(false)
+        const [record] = useState<DialogHarnessRecord>(() => {
+          const entry: DialogHarnessRecord = { shortcut, open: false }
+          commandDemoHarness.dialogs.push(entry)
+          return entry
+        })
+        record.open = open
 
-    return createElement(
-      StubDialogOpenContext,
-      { value: open },
-      resolvedChildren,
-    )
-  }
+        useCommandShortcut(shortcut, () => {
+          setOpen((prev) => !prev)
+        })
 
-  return {
-    ...actual,
-    AdaptiveCommandDialog(props: AdaptiveCommandDialogProps) {
-      if (!commandDemoHarness.active) {
-        return actual.AdaptiveCommandDialog(props)
+        const resolvedChildren =
+          typeof children === "function"
+            ? children({ payload: undefined })
+            : children
+
+        return createElement(
+          StubDialogOpenContext,
+          { value: open },
+          resolvedChildren,
+        )
       }
-      return createElement(StubCommandDialog, props)
+
+      return {
+        ...actual,
+        AdaptiveCommandDialog(props: AdaptiveCommandDialogProps) {
+          if (!commandDemoHarness.active) {
+            return actual.AdaptiveCommandDialog(props)
+          }
+          return createElement(StubCommandDialog, props)
+        },
+        AdaptiveCommandTrigger(
+          props: Parameters<typeof actual.AdaptiveCommandTrigger>[0],
+        ) {
+          if (!commandDemoHarness.active) {
+            return actual.AdaptiveCommandTrigger(props)
+          }
+          return createElement("button", { type: "button" }, props.children)
+        },
+        AdaptiveCommandDialogContent(
+          props: Parameters<typeof actual.AdaptiveCommandDialogContent>[0],
+        ) {
+          if (!commandDemoHarness.active) {
+            return actual.AdaptiveCommandDialogContent(props)
+          }
+          const open = use(StubDialogOpenContext)
+          if (!open) {
+            return null
+          }
+          return createElement("div", { role: "dialog", "data-open": "true" })
+        },
+      }
     },
-    AdaptiveCommandTrigger(
-      props: Parameters<typeof actual.AdaptiveCommandTrigger>[0],
-    ) {
-      if (!commandDemoHarness.active) {
-        return actual.AdaptiveCommandTrigger(props)
-      }
-      return createElement("button", { type: "button" }, props.children)
-    },
-    AdaptiveCommandDialogContent(
-      props: Parameters<typeof actual.AdaptiveCommandDialogContent>[0],
-    ) {
-      if (!commandDemoHarness.active) {
-        return actual.AdaptiveCommandDialogContent(props)
-      }
-      const open = use(StubDialogOpenContext)
-      if (!open) {
-        return null
-      }
-      return createElement("div", { role: "dialog", "data-open": "true" })
-    },
-  }
+  )
+
+  ;({ AdaptiveCommandDialogDemo } =
+    await import("../../../registry/shadcn/examples/pickers/adaptive-command-dialog-demo"))
+})
+
+afterAll(() => {
+  vi.doUnmock("@/components/ui/adaptive-command-dialog")
+  vi.resetModules()
 })
 
 afterEach(() => {
