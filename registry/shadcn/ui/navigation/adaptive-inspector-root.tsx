@@ -372,6 +372,18 @@ function isFocusDroppedToDocument(
   )
 }
 
+function isDisabledTriggerElement(element: HTMLElement): boolean {
+  if (typeof element.matches === "function" && element.matches(":disabled")) {
+    return true
+  }
+  return (
+    (typeof element.hasAttribute === "function" &&
+      element.hasAttribute("disabled")) ||
+    (typeof element.getAttribute === "function" &&
+      element.getAttribute("aria-disabled") === "true")
+  )
+}
+
 type NonModalFinalFocusFn = Exclude<
   OverlaySurfaceFinalFocus,
   boolean | RefObject<HTMLElement | null> | undefined
@@ -982,6 +994,7 @@ export function AdaptiveInspector<
   const contentElementRef = useRef<HTMLElement | null>(null)
   const inlineTriggerElementsRef = useRef(new Map<string, HTMLElement>())
   const lastInlineTriggerRef = useRef<HTMLElement | null>(null)
+  const lastOpenedTriggerRef = useRef<HTMLElement | null>(null)
   const panelFinalFocusEntryRef = useRef<{
     readonly owner: symbol
     readonly finalFocus: OverlaySurfaceFinalFocus
@@ -1000,7 +1013,7 @@ export function AdaptiveInspector<
           inlineTriggerElementsRef.current.delete(id)
         }
       }
-      if (element !== null) {
+      if (element !== null && !isDisabledTriggerElement(element)) {
         lastInlineTriggerRef.current = element
       }
     },
@@ -1114,6 +1127,14 @@ export function AdaptiveInspector<
         return
       }
 
+      if (nextOpen) {
+        lastOpenedTriggerRef.current = isConnectedOverlayHTMLElement(
+          eventDetails.trigger,
+        )
+          ? eventDetails.trigger
+          : null
+      }
+
       if (!nextOpen && latest.isOpenControlled) {
         // Guard Base UI DrawerRoot.mjs synchronous snap-point reset on
         // rejected controlled `open={true}` close requests (`CODING_STANDARDS §8`).
@@ -1159,8 +1180,15 @@ export function AdaptiveInspector<
 
   const { resolved, surface, edge, open: isOpen } = overlay
   const overlayRootProps = overlay.getRootProps()
-  const overlayRootOnOpenChange = overlayRootProps.onOpenChange
-  const overlayRootOnOpenChangeComplete = overlayRootProps.onOpenChangeComplete
+  const overlayRootOnOpenChangeRef = useRef(overlayRootProps.onOpenChange)
+  const overlayRootOnOpenChangeCompleteRef = useRef(
+    overlayRootProps.onOpenChangeComplete,
+  )
+  useIsomorphicLayoutEffect(() => {
+    overlayRootOnOpenChangeRef.current = overlayRootProps.onOpenChange
+    overlayRootOnOpenChangeCompleteRef.current =
+      overlayRootProps.onOpenChangeComplete
+  })
 
   // Synthesize generation-guarded `onOpenChangeComplete` strictly for `"panel"`
   // open/close transitions while staying on `"panel"` (never on mount or swaps).
@@ -1176,9 +1204,9 @@ export function AdaptiveInspector<
       return
     }
     if (prev.open !== isOpen) {
-      overlayRootOnOpenChangeComplete(isOpen)
+      overlayRootOnOpenChangeCompleteRef.current(isOpen)
     }
-  }, [isOpen, overlayRootOnOpenChangeComplete, surface])
+  }, [isOpen, surface])
 
   const compiledTable = compileResponsiveTable<
     AdaptiveInspectorSurface,
@@ -1326,10 +1354,22 @@ export function AdaptiveInspector<
         return fromDom
       }
     }
-    if (isConnectedOverlayHTMLElement(overlay.triggerRef.current)) {
+    if (
+      isConnectedOverlayHTMLElement(lastOpenedTriggerRef.current) &&
+      !isDisabledTriggerElement(lastOpenedTriggerRef.current)
+    ) {
+      return lastOpenedTriggerRef.current
+    }
+    if (
+      isConnectedOverlayHTMLElement(overlay.triggerRef.current) &&
+      !isDisabledTriggerElement(overlay.triggerRef.current)
+    ) {
       return overlay.triggerRef.current
     }
-    if (isConnectedOverlayHTMLElement(lastInlineTriggerRef.current)) {
+    if (
+      isConnectedOverlayHTMLElement(lastInlineTriggerRef.current) &&
+      !isDisabledTriggerElement(lastInlineTriggerRef.current)
+    ) {
       return lastInlineTriggerRef.current
     }
     return null
@@ -1366,15 +1406,12 @@ export function AdaptiveInspector<
 
   const setInternalOpenAction = useCallback<
     AdaptiveInspectorInternalActionsValue["setOpen"]
-  >(
-    (nextOpen, reason = "none", event, trigger) => {
-      overlayRootOnOpenChange(
-        nextOpen,
-        createInspectorChangeEventDetails({ reason, event, trigger }),
-      )
-    },
-    [overlayRootOnOpenChange],
-  )
+  >((nextOpen, reason = "none", event, trigger) => {
+    overlayRootOnOpenChangeRef.current(
+      nextOpen,
+      createInspectorChangeEventDetails({ reason, event, trigger }),
+    )
+  }, [])
 
   const setOpenAction = useCallback<AdaptiveInspectorActions["setOpen"]>(
     (nextOpen, reason = "none", event) => {
@@ -1609,6 +1646,13 @@ export function AdaptiveInspector<
     ],
   )
 
+  const resolvedTriggerId =
+    triggerId !== undefined
+      ? triggerId
+      : handle !== undefined
+        ? overlay.activeTriggerId
+        : undefined
+
   const adaptedRootValue = useMemo<AdaptiveInspectorAdaptedRootValue>(
     () => ({
       rootProps: overlayRootProps,
@@ -1620,7 +1664,7 @@ export function AdaptiveInspector<
         DrawerPrimitive.Handle<unknown> | undefined,
       sheetHandle: effectiveSheetHandle as
         DialogPrimitive.Handle<unknown> | undefined,
-      triggerId: overlay.activeTriggerId ?? triggerId,
+      triggerId: resolvedTriggerId,
       defaultTriggerId,
       snapPointsProps: guardedSnapPointsProps,
     }),
@@ -1629,13 +1673,12 @@ export function AdaptiveInspector<
       effectiveDrawerHandle,
       effectiveSheetHandle,
       guardedSnapPointsProps,
-      overlay.activeTriggerId,
       overlayRootProps,
       resolvedDrawerDisablePointerDismissal,
       resolvedSheetDisablePointerDismissal,
+      resolvedTriggerId,
       showSwipeHandle,
       swipeDirection,
-      triggerId,
     ],
   )
 
