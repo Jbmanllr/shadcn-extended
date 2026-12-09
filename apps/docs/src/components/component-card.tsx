@@ -82,6 +82,7 @@ export function getComponentCliCommand(
 export interface ComponentCardProps {
   readonly component: ComponentCardInput
   readonly headingLevel?: "h2" | "h3" | "div" | undefined
+  readonly eagerVignette?: boolean | undefined
   readonly isBookmarked?: boolean | undefined
   readonly onToggleBookmark?: ((slug: string) => void) | undefined
   readonly className?: string | undefined
@@ -90,6 +91,7 @@ export interface ComponentCardProps {
 interface ComponentCardViewProps {
   readonly item: UnifiedCatalogItem
   readonly headingLevel: "h2" | "h3" | "div"
+  readonly eagerVignette: boolean
   readonly bookmarked: boolean
   readonly onToggleBookmark: (slug: string) => void
   readonly className?: string | undefined
@@ -98,6 +100,7 @@ interface ComponentCardViewProps {
 function ComponentCardView({
   item,
   headingLevel,
+  eagerVignette,
   bookmarked,
   onToggleBookmark,
   className,
@@ -138,7 +141,7 @@ function ComponentCardView({
         className,
       )}
     >
-      <LiveVignette name={item.name} />
+      <LiveVignette name={item.name} eager={eagerVignette} />
 
       <div
         data-docs-host-chrome="true"
@@ -229,6 +232,7 @@ function ComponentCardView({
 interface UncontrolledComponentCardProps {
   readonly item: UnifiedCatalogItem
   readonly headingLevel: "h2" | "h3" | "div"
+  readonly eagerVignette: boolean
   readonly isBookmarked?: boolean | undefined
   readonly onToggleBookmark?: ((slug: string) => void) | undefined
   readonly className?: string | undefined
@@ -237,6 +241,7 @@ interface UncontrolledComponentCardProps {
 function UncontrolledComponentCard({
   item,
   headingLevel,
+  eagerVignette,
   isBookmarked: controlledBookmarked,
   onToggleBookmark,
   className,
@@ -248,6 +253,7 @@ function UncontrolledComponentCard({
     <ComponentCardView
       item={item}
       headingLevel={headingLevel}
+      eagerVignette={eagerVignette}
       bookmarked={controlledBookmarked ?? isStoredBookmarked(item.name)}
       onToggleBookmark={onToggleBookmark ?? toggleStoredBookmark}
       className={className}
@@ -258,6 +264,7 @@ function UncontrolledComponentCard({
 export function ComponentCard({
   component,
   headingLevel = "h2",
+  eagerVignette = false,
   isBookmarked,
   onToggleBookmark,
   className,
@@ -268,6 +275,7 @@ export function ComponentCard({
       <ComponentCardView
         item={item}
         headingLevel={headingLevel}
+        eagerVignette={eagerVignette}
         bookmarked={isBookmarked}
         onToggleBookmark={onToggleBookmark}
         className={className}
@@ -279,6 +287,7 @@ export function ComponentCard({
     <UncontrolledComponentCard
       item={item}
       headingLevel={headingLevel}
+      eagerVignette={eagerVignette}
       isBookmarked={isBookmarked}
       onToggleBookmark={onToggleBookmark}
       className={className}

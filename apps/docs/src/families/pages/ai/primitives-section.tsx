@@ -16,6 +16,8 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 
+import { useCopyFeedback } from "../../clipboard"
+
 import {
   Attachment,
   AttachmentAction,
@@ -336,7 +338,11 @@ function BubbleDemo() {
   const [variant, setVariant] = useState<BubbleDemoVariant>("muted")
   const [reactions, setReactions] =
     useState<readonly BubbleReactionItem[]>(INITIAL_REACTIONS)
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopyFeedback()
+  const assistantReplyText =
+    variant === "destructive"
+      ? "Blocked: target primitive requires @base-ui/react without Radix wrappers."
+      : "Yes. SysthemeDialog uses Drawer below md and transitions to Native Surface at md and above."
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
@@ -369,11 +375,7 @@ function BubbleDemo() {
         </Bubble>
 
         <Bubble variant={variant} align="start">
-          <BubbleContent>
-            {variant === "destructive"
-              ? "Blocked: target primitive requires @base-ui/react without Radix wrappers."
-              : "Yes. SysthemeDialog uses Drawer below md and transitions to Native Surface at md and above."}
-          </BubbleContent>
+          <BubbleContent>{assistantReplyText}</BubbleContent>
           <BubbleReactions side="bottom" align="end">
             {reactions.map((reaction) => (
               <Toggle
@@ -401,7 +403,9 @@ function BubbleDemo() {
           type="button"
           variant="ghost"
           size="xs"
-          onClick={() => setCopied((prev) => !prev)}
+          onClick={() => {
+            void copy(assistantReplyText)
+          }}
         >
           {copied ? (
             <CheckIcon aria-hidden="true" data-icon="inline-start" />

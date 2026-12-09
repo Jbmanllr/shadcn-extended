@@ -15,6 +15,8 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { useCopyFeedback } from "../../clipboard"
+
 import {
   Attachment,
   AttachmentAction,
@@ -373,7 +375,7 @@ export function AiElementsChatSection() {
     "ai-family.tsx",
   ])
   const [activeStream, setActiveStream] = useState<ActiveStream | null>(null)
-  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const { copiedValue: copiedId, copy: copyMessage } = useCopyFeedback()
   const [restoredFromCheckpoint, setRestoredFromCheckpoint] = useState(false)
 
   const selectedModel =
@@ -672,9 +674,12 @@ export function AiElementsChatSection() {
                                             variant="ghost"
                                             size="icon-xs"
                                             aria-label="Copy assistant response"
-                                            onClick={() =>
-                                              setCopiedId(message.id)
-                                            }
+                                            onClick={() => {
+                                              void copyMessage(
+                                                message.text,
+                                                message.id,
+                                              )
+                                            }}
                                           />
                                         }
                                       >

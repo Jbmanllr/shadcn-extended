@@ -98,7 +98,7 @@ export function buildAiHandoffLinks(input: AiHandoffInput): AiHandoffLinks {
   }
 }
 
-export function buildMcpConfigSnippet(
+export function buildRegistryConfigSnippet(
   siteConfig: Pick<SiteConfig, "registryOrigin"> = SITE_CONFIG,
 ): string {
   const origin = normalizeOrigin(siteConfig.registryOrigin, "registryOrigin")
@@ -107,6 +107,15 @@ export function buildMcpConfigSnippet(
       registries: {
         "@systheme": `${origin}/r/{name}.json`,
       },
+    },
+    null,
+    2,
+  )
+}
+
+export function buildMcpConfigSnippet(): string {
+  return JSON.stringify(
+    {
       mcpServers: {
         shadcn: {
           command: "npx",

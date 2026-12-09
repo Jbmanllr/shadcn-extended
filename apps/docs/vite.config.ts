@@ -40,6 +40,9 @@ export default defineConfig({
     "import.meta.env.REGISTRY_CLI_ADDRESSING": JSON.stringify(
       siteConfig.registryCliAddressing,
     ),
+    "import.meta.env.REGISTRY_DEP_PREFIX": JSON.stringify(
+      siteConfig.registryDepPrefix,
+    ),
   },
   resolve: {
     dedupe: ["react", "fumadocs-core"],

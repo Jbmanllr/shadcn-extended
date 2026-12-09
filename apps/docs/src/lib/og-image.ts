@@ -24,6 +24,10 @@ import {
   getFamilySummary,
   UNIFIED_COUNTS,
 } from "../families/unified-catalog.ts"
+import {
+  isPlaygroundSlug,
+  PLAYGROUND_CATALOG_BY_SLUG,
+} from "../playgrounds/playground-catalog.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 export const OG_WIDTH = 1200
@@ -278,8 +282,32 @@ export function resolveOgSpecForPathname(
     }
   }
 
+  if (normalized === "/playgrounds") {
+    return {
+      pathname: normalized,
+      eyebrow: "PLAYGROUNDS",
+      title: fallback?.title ?? "Interactive Playgrounds",
+      description:
+        fallback?.description ??
+        "Full-screen interactive workbenches for 4-edge Navbar, Wall Time & DST, virtualized Faceted Filter, and Resolution Cascade.",
+      pills: ["Navbar", "Time & DST", "Faceted Filter", "Resolution Cascade"],
+    }
+  }
+
   if (normalized.startsWith("/playgrounds/")) {
     const slug = normalized.slice("/playgrounds/".length)
+    const playground = isPlaygroundSlug(slug)
+      ? PLAYGROUND_CATALOG_BY_SLUG[slug]
+      : undefined
+    if (playground) {
+      return {
+        pathname: normalized,
+        eyebrow: "PLAYGROUND",
+        title: fallback?.title ?? playground.name,
+        description: fallback?.description ?? playground.metaDescription,
+        pills: playground.highlights.slice(0, 4),
+      }
+    }
     const component = COMPONENT_BY_SLUG.get(slug)
     const titleBase = component ? component.title : slug
     return {
@@ -576,9 +604,26 @@ async function runWithConcurrency<T, R>(
   return results
 }
 
-async function pruneStaleCacheEntries(
+const STALE_TMP_MAX_AGE_MS = 10 * 60 * 1000
+const TMP_PID_RE = /\.tmp-(\d+)-/
+
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false
+  }
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code
+    return code === "EPERM"
+  }
+}
+
+export async function pruneStaleCacheEntries(
   cacheDir: string,
   activeHashes: ReadonlySet<string>,
+  options: { readonly staleTmpMaxAgeMs?: number | undefined } = {},
 ): Promise<number> {
   let entries: string[]
   try {
@@ -587,10 +632,28 @@ async function pruneStaleCacheEntries(
     return 0
   }
 
+  const maxAgeMs = options.staleTmpMaxAgeMs ?? STALE_TMP_MAX_AGE_MS
+  const nowMs = Date.now()
   let pruned = 0
   for (const name of entries) {
     if (name.includes(".tmp-")) {
-      await fsPromises.rm(path.join(cacheDir, name), { force: true })
+      const fullPath = path.join(cacheDir, name)
+      const pidMatch = TMP_PID_RE.exec(name)
+      if (pidMatch?.[1]) {
+        const pid = Number.parseInt(pidMatch[1], 10)
+        if (pid === process.pid || isProcessAlive(pid)) {
+          continue
+        }
+      }
+      try {
+        const stat = await fsPromises.stat(fullPath)
+        if (nowMs - stat.mtimeMs < maxAgeMs) {
+          continue
+        }
+      } catch {
+        continue
+      }
+      await fsPromises.rm(fullPath, { force: true })
       continue
     }
     if (!name.endsWith(".png")) {

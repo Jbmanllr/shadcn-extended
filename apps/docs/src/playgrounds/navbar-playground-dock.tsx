@@ -407,6 +407,7 @@ export interface PlaygroundControlDockProps {
   readonly onResetOverrides: () => void
   readonly onScrollContainerChange: (next: ScrollContainerChoice) => void
   readonly simulatedOskOpen: boolean
+  readonly hasInternalAccessoryInput: boolean
   readonly onSimulateOsk: (scope: "external" | "internal" | "closed") => void
   readonly onBackToShowcase: () => void
   readonly backLabel?: string
@@ -478,6 +479,7 @@ export function PlaygroundControlDock({
   onResetOverrides,
   onScrollContainerChange,
   simulatedOskOpen,
+  hasInternalAccessoryInput,
   onSimulateOsk,
   onBackToShowcase,
   backLabel = "Back to Showcase",
@@ -614,6 +616,12 @@ export function PlaygroundControlDock({
                   type="button"
                   variant="outline"
                   size="xs"
+                  disabled={!hasInternalAccessoryInput}
+                  title={
+                    hasInternalAccessoryInput
+                      ? undefined
+                      : "This scenario has no navbar accessory input. Switch to Workbench or Scenario 5 (Media)."
+                  }
                   onClick={() => onSimulateOsk("internal")}
                 >
                   Accessory Input + OSK
@@ -629,6 +637,15 @@ export function PlaygroundControlDock({
                   </Button>
                 ) : null}
               </div>
+              {!hasInternalAccessoryInput ? (
+                <p
+                  data-testid="osk-accessory-unavailable"
+                  className="text-xs text-muted-foreground"
+                >
+                  No accessory input in this fixed scenario (available in
+                  Workbench and Scenario 5).
+                </p>
+              ) : null}
             </DockSection>
             <Separator />
 

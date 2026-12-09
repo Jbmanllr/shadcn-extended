@@ -21,6 +21,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 import { useInRouterContext, useNavigate } from "react-router"
 
@@ -203,6 +204,73 @@ export function flattenStaticSearchResults(
   return hits
 }
 
+export function selectFreshStaticSearchHits(options: {
+  readonly search: string
+  readonly data:
+    | {
+        readonly query: string
+        readonly items: readonly StaticSearchItemLike[]
+      }
+    | undefined
+  readonly error: unknown
+  readonly limit?: number | undefined
+}): readonly FlattenedSearchHit[] {
+  if (
+    options.search.trim().length === 0 ||
+    Boolean(options.error) ||
+    !options.data ||
+    options.data.query !== options.search
+  ) {
+    return []
+  }
+  return flattenStaticSearchResults(options.data.items, options.limit ?? 16)
+}
+
+interface NavigatorPlatformLike {
+  readonly platform?: string | undefined
+  readonly userAgent?: string | undefined
+  readonly userAgentData?:
+    { readonly platform?: string | undefined } | undefined
+}
+
+const APPLE_PLATFORM_RE = /mac|iphone|ipad|ipod/i
+
+export function isApplePlatform(
+  nav: NavigatorPlatformLike | undefined = typeof navigator !== "undefined"
+    ? (navigator as NavigatorPlatformLike)
+    : undefined,
+): boolean {
+  if (!nav) {
+    return true
+  }
+  const raw = nav.userAgentData?.platform || nav.platform || nav.userAgent || ""
+  if (raw.length === 0) {
+    return true
+  }
+  return APPLE_PLATFORM_RE.test(raw)
+}
+
+export function formatModShortcutLabel(
+  key: string,
+  apple: boolean | null,
+): string {
+  const upperKey = key.toUpperCase()
+  return apple === false ? `Ctrl ${upperKey}` : `⌘${upperKey}`
+}
+
+const subscribeNoop = () => () => {}
+const getServerAppleSnapshot = (): boolean | null => null
+const getClientAppleSnapshot = (): boolean | null => isApplePlatform()
+
+export function useModShortcutLabel(key = "K"): string {
+  const apple = useSyncExternalStore(
+    subscribeNoop,
+    getClientAppleSnapshot,
+    getServerAppleSnapshot,
+  )
+  return formatModShortcutLabel(key, apple)
+}
+
 export function getCatalogMatchHref(item: UnifiedCatalogItem): string {
   return item.source === "extended" ? item.docsHref : item.familyHref
 }
@@ -375,7 +443,7 @@ export function SiteSearchDialog({
 }: SiteSearchDialogProps) {
   const inRouter = useInRouterContext()
   const navigateRef = useRef<((to: string) => void) | null>(null)
-  const { search, onSearchChange, isLoading, data } = useStaticSearch({
+  const { search, onSearchChange, isLoading, data, error } = useStaticSearch({
     from: "/api/search.json",
     delayMs: 80,
   })
@@ -403,16 +471,22 @@ export function SiteSearchDialog({
   }, [])
 
   const hasQuery = search.trim().length > 0
+  const hasSearchIndexError = Boolean(error)
 
   const docHits = useMemo(
     () =>
-      hasQuery
-        ? flattenStaticSearchResults(
-            data?.items as readonly StaticSearchItemLike[] | undefined,
-            16,
-          )
-        : [],
-    [data?.items, hasQuery],
+      selectFreshStaticSearchHits({
+        search,
+        data: data as
+          | {
+              readonly query: string
+              readonly items: readonly StaticSearchItemLike[]
+            }
+          | undefined,
+        error,
+        limit: 16,
+      }),
+    [data, error, search],
   )
 
   const docHitUrls = useMemo(
@@ -565,6 +639,17 @@ export function SiteSearchDialog({
               </>
             ) : (
               <>
+                {hasSearchIndexError && (
+                  <div
+                    role="status"
+                    data-slot="site-search-index-error"
+                    className="mx-2 my-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-foreground"
+                  >
+                    Full-text docs search index failed to load. Showing local
+                    family, component, and page matches.
+                  </div>
+                )}
+
                 {docHits.length > 0 && (
                   <SysthemeCommandGroup heading="Documentation">
                     {docHits.map((hit) => (
@@ -673,9 +758,11 @@ export function SiteSearchDialog({
             )}
           </SysthemeCommandList>
           <SysthemeCommandEmpty>
-            {isLoading
-              ? "Searching static index…"
-              : "No documentation or components matched."}
+            {hasSearchIndexError
+              ? "Full-text documentation search index failed to load."
+              : isLoading
+                ? "Searching static index…"
+                : "No documentation or components matched."}
           </SysthemeCommandEmpty>
           <SysthemeCommandFooter>
             <span>↑↓ Navigate</span>
@@ -692,11 +779,16 @@ export function SiteSearchProvider({
 }: {
   readonly children: ReactNode
 }) {
+  const fumadocsCtx = useSearchContext()
   const [open, setOpen] = useState(false)
   const value = useMemo<SiteSearchContextValue>(
     () => ({ open, setOpen }),
     [open],
   )
+
+  if (fumadocsCtx.enabled) {
+    return <>{children}</>
+  }
 
   return (
     <SiteSearchContext value={value}>
@@ -741,6 +833,7 @@ export function SiteSearchTrigger({
   className,
 }: SiteSearchTriggerProps) {
   const { setOpen } = useSiteSearch()
+  const shortcutLabel = useModShortcutLabel("K")
 
   return (
     <button
@@ -768,7 +861,7 @@ export function SiteSearchTrigger({
           compact && "hidden sm:inline-flex",
         )}
       >
-        ⌘K
+        {shortcutLabel}
       </Kbd>
     </button>
   )

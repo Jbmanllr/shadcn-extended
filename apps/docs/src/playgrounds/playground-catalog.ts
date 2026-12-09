@@ -17,6 +17,7 @@ export interface PlaygroundCatalogEntry {
   readonly metaDescription: string
   readonly highlights: readonly string[]
   readonly ctaLabel: string
+  readonly sourcePaths: readonly string[]
 }
 
 export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
@@ -37,6 +38,13 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
       "2D Nav Indicator",
     ],
     ctaLabel: "Open Fullscreen Playground",
+    sourcePaths: [
+      "apps/docs/src/playgrounds/navbar-playground.tsx",
+      "apps/docs/src/playgrounds/navbar-playground-dock.tsx",
+      "apps/docs/src/playgrounds/navbar-playground-nav.tsx",
+      "apps/docs/src/playgrounds/navbar-playground-scenarios.tsx",
+      "apps/docs/src/playgrounds/navbar-playground-sections.tsx",
+    ],
   },
   {
     slug: "time-pickers",
@@ -55,6 +63,11 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
       "DST Disambiguation",
     ],
     ctaLabel: "Open Time Pickers Workbench",
+    sourcePaths: [
+      "apps/docs/src/playgrounds/time-pickers-playground.tsx",
+      "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
+      "apps/docs/src/playgrounds/time-pickers-playground-datetime.tsx",
+    ],
   },
   {
     slug: "faceted-filter",
@@ -73,6 +86,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
       "Exact Bounds",
     ],
     ctaLabel: "Open Faceted Filter Workbench",
+    sourcePaths: ["apps/docs/src/playgrounds/faceted-filter-showcase.tsx"],
   },
   {
     slug: "resolution-cascade",
@@ -91,6 +105,9 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
       "Compiled Output",
     ],
     ctaLabel: "Open Resolution Cascade Workbench",
+    sourcePaths: [
+      "apps/docs/src/playgrounds/resolution-cascade-playground.tsx",
+    ],
   },
 ]
 

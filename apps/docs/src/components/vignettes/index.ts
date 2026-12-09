@@ -285,8 +285,13 @@ const LazyStockAiVignette = lazy(() =>
   import("./stock/ai").then((mod) => ({ default: mod.StockAiVignette })),
 )
 
+interface ObservedVignetteEntry {
+  readonly chunk: VignetteChunkKey
+  readonly onIntersect?: (() => void) | undefined
+}
+
 let sharedObserver: IntersectionObserver | null = null
-const observedTargets = new WeakMap<Element, VignetteChunkKey>()
+const observedTargets = new WeakMap<Element, ObservedVignetteEntry>()
 let observedCount = 0
 
 function getSharedVignetteObserver(): IntersectionObserver | null {
@@ -303,9 +308,10 @@ function getSharedVignetteObserver(): IntersectionObserver | null {
           if (!entry.isIntersecting) {
             continue
           }
-          const chunk = observedTargets.get(entry.target)
-          if (chunk) {
-            void preloadVignetteChunk(chunk)
+          const observed = observedTargets.get(entry.target)
+          if (observed) {
+            void preloadVignetteChunk(observed.chunk)
+            observed.onIntersect?.()
           }
           sharedObserver?.unobserve(entry.target)
           observedTargets.delete(entry.target)
@@ -320,8 +326,9 @@ function getSharedVignetteObserver(): IntersectionObserver | null {
 export function observeVignettePreload(
   element: Element,
   chunk: VignetteChunkKey,
+  onIntersect?: () => void,
 ): () => void {
-  if (preloadedChunks.has(chunk)) {
+  if (!onIntersect && preloadedChunks.has(chunk)) {
     return () => {}
   }
 
@@ -330,7 +337,7 @@ export function observeVignettePreload(
     return () => {}
   }
 
-  observedTargets.set(element, chunk)
+  observedTargets.set(element, { chunk, onIntersect })
   observedCount += 1
   observer.observe(element)
 
@@ -427,24 +434,41 @@ function VignetteChunkSwitch({
 
 export interface LiveVignetteProps {
   readonly name: string
+  readonly eager?: boolean | undefined
   readonly className?: string | undefined
   readonly stageClassName?: string | undefined
 }
 
 export function LiveVignette({
   name,
+  eager = false,
   className,
   stageClassName,
 }: LiveVignetteProps) {
   const resolvedChunk = getVignetteChunkKey(name)
   const [frameNode, setFrameNode] = useState<HTMLDivElement | null>(null)
+  const [activated, setActivated] = useState<boolean>(
+    () =>
+      eager ||
+      (resolvedChunk !== undefined && preloadedChunks.has(resolvedChunk)),
+  )
 
   useEffect(() => {
-    if (!frameNode || !resolvedChunk) {
+    if (activated || !frameNode || !resolvedChunk) {
       return
     }
-    return observeVignettePreload(frameNode, resolvedChunk)
-  }, [frameNode, resolvedChunk])
+    if (typeof IntersectionObserver === "undefined") {
+      const timer = setTimeout(() => {
+        setActivated(true)
+      }, 0)
+      return () => clearTimeout(timer)
+    }
+    return observeVignettePreload(frameNode, resolvedChunk, () => {
+      setActivated(true)
+    })
+  }, [activated, frameNode, resolvedChunk])
+
+  const shouldRenderChunk = Boolean(resolvedChunk) && (eager || activated)
 
   return createElement(
     VignetteFrame,
@@ -453,7 +477,7 @@ export function LiveVignette({
       className,
       stageClassName,
     },
-    resolvedChunk
+    shouldRenderChunk && resolvedChunk
       ? createElement(
           Suspense,
           { fallback: createElement(VignetteSkeleton) },

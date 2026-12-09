@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  Profiler,
   useCallback,
   useEffect,
   useMemo,
@@ -73,9 +72,12 @@ import {
 import {
   PlaygroundScenarioScene,
   SCENARIO_CATALOG,
+  scenarioHasInternalAccessoryInput,
 } from "./navbar-playground-scenarios"
 import {
   INITIAL_WORKBENCH_CONFIG,
+  InsetCommitProbe,
+  NavbarCommitProbe,
   PlaygroundPageSections,
   WORKBENCH_THRESHOLDS,
   buildWorkbenchProviderProps,
@@ -437,6 +439,7 @@ function useVirtualKeyboardSimulator(
   externalInputRef: RefObject<HTMLInputElement | null>,
   internalInputRef: RefObject<HTMLInputElement | null>,
   ensureInternalAccessory: () => void,
+  hasInternalAccessoryInput: boolean,
 ) {
   const [simulatedOskOpen, setSimulatedOskOpen] = useState(false)
 
@@ -482,13 +485,21 @@ function useVirtualKeyboardSimulator(
         setSimulatedOskOpen(true)
         return
       }
+      if (!hasInternalAccessoryInput) {
+        return
+      }
       ensureInternalAccessory()
       setSimulatedOskOpen(true)
       queueMicrotask(() => {
         internalInputRef.current?.focus({ preventScroll: true })
       })
     },
-    [ensureInternalAccessory, externalInputRef, internalInputRef],
+    [
+      ensureInternalAccessory,
+      externalInputRef,
+      hasInternalAccessoryInput,
+      internalInputRef,
+    ],
   )
 
   return { simulatedOskOpen, triggerSimulateOsk }
@@ -570,10 +581,14 @@ export function NavbarPlayground({
     )
   }, [])
 
+  const hasInternalAccessoryInput =
+    mode === "workbench" || scenarioHasInternalAccessoryInput(scenarioId)
+
   const { simulatedOskOpen, triggerSimulateOsk } = useVirtualKeyboardSimulator(
     externalInputRef,
     internalInputRef,
     ensureInternalAccessory,
+    hasInternalAccessoryInput,
   )
 
   const activeScrollContainer: ScrollContainerChoice =
@@ -627,6 +642,7 @@ export function NavbarPlayground({
       onResetOverrides={handleResetOverrides}
       onScrollContainerChange={handleScrollContainerChange}
       simulatedOskOpen={simulatedOskOpen}
+      hasInternalAccessoryInput={hasInternalAccessoryInput}
       onSimulateOsk={triggerSimulateOsk}
       onBackToShowcase={onBackToShowcase}
       backLabel={backLabel}
@@ -701,45 +717,40 @@ export function NavbarPlayground({
         trackDirection
       >
         <NavbarLayout>
-          <Profiler id="playground-navbar" onRender={navbarCounter.increment}>
-            <Navbar
-              data-testid="playground-navbar"
-              aria-label={
-                resolvedProps.landmark === "navigation" ? "Primary" : undefined
-              }
-            >
-              <WorkbenchBarSurface
-                navigationKind={config.navigationKind}
-                accessoryChoice={config.accessoryChoice}
-                indicatorEnabled={config.indicatorEnabled}
-                activePolicy={config.activePolicy}
-                customIndicator={config.customIndicator}
-                containerSize={config.containerSize}
-                landmark={resolvedProps.landmark}
-                activeSection={activeSection}
-                internalInputRef={internalInputRef}
-                onJumpToSection={handleJumpToSection}
-              />
-            </Navbar>
-          </Profiler>
-
-          <Profiler
-            id="playground-navbar-inset"
-            onRender={insetCounter.increment}
+          <Navbar
+            data-testid="playground-navbar"
+            aria-label={
+              resolvedProps.landmark === "navigation" ? "Primary" : undefined
+            }
           >
-            <NavbarInset data-testid="playground-inset">
-              <PlaygroundPageSections
-                showAmbientTrigger={resolvedProps.behavior === "toggleable"}
-                heroRef={heroRef}
-                pricingRef={pricingRef}
-                heroBadgeRef={heroBadgeRef}
-                pricingBadgeRef={pricingBadgeRef}
-                externalInputRef={externalInputRef}
-                scrollContainer={config.scrollContainer}
-                onJumpToSection={handleJumpToSection}
-              />
-            </NavbarInset>
-          </Profiler>
+            <NavbarCommitProbe counter={navbarCounter} />
+            <WorkbenchBarSurface
+              navigationKind={config.navigationKind}
+              accessoryChoice={config.accessoryChoice}
+              indicatorEnabled={config.indicatorEnabled}
+              activePolicy={config.activePolicy}
+              customIndicator={config.customIndicator}
+              containerSize={config.containerSize}
+              landmark={resolvedProps.landmark}
+              activeSection={activeSection}
+              internalInputRef={internalInputRef}
+              onJumpToSection={handleJumpToSection}
+            />
+          </Navbar>
+
+          <NavbarInset data-testid="playground-inset">
+            <InsetCommitProbe counter={insetCounter} />
+            <PlaygroundPageSections
+              showAmbientTrigger={resolvedProps.behavior === "toggleable"}
+              heroRef={heroRef}
+              pricingRef={pricingRef}
+              heroBadgeRef={heroBadgeRef}
+              pricingBadgeRef={pricingBadgeRef}
+              externalInputRef={externalInputRef}
+              scrollContainer={config.scrollContainer}
+              onJumpToSection={handleJumpToSection}
+            />
+          </NavbarInset>
         </NavbarLayout>
 
         <PlaygroundLandmarkBadgeSync

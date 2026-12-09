@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react"
 
 import {
   DEFAULT_THEME,
+  handleRovingRadioKeyDown,
   normalizeThemePreference,
   syncActiveQueryParams,
   type ThemePreference,
@@ -19,6 +20,10 @@ const THEME_OPTIONS: ReadonlyArray<{
   { value: "dark", label: "Dark", Icon: MoonIcon },
   { value: "system", label: "System", Icon: MonitorIcon },
 ]
+
+const THEME_VALUES: readonly ThemePreference[] = THEME_OPTIONS.map(
+  (option) => option.value,
+)
 
 const subscribeNoop = () => () => {}
 const getClientMounted = () => true
@@ -54,18 +59,22 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
         className,
       )}
     >
-      {THEME_OPTIONS.map(({ value, label, Icon }) => {
+      {THEME_OPTIONS.map(({ value, label, Icon }, index) => {
         const isActive = activeTheme === value
         return (
           <button
             key={value}
             type="button"
             role="radio"
+            tabIndex={isActive ? 0 : -1}
             aria-checked={isActive}
             aria-label={`${label} theme`}
             title={`${label} theme`}
             data-theme-option={value}
             onClick={() => handleSelect(value)}
+            onKeyDown={(event) =>
+              handleRovingRadioKeyDown(event, THEME_VALUES, index, handleSelect)
+            }
             className={cn(
               "inline-flex size-7 items-center justify-center rounded-md transition-[transform,background-color,color,box-shadow] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.95] motion-reduce:transition-none motion-reduce:active:transform-none",
               isActive

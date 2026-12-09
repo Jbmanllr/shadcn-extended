@@ -15,7 +15,11 @@ import {
 import { useMemo, useState } from "react"
 
 import { useCopyFeedback } from "../families/clipboard"
-import { buildAiHandoffLinks, buildMcpConfigSnippet } from "../lib/ai-handoff"
+import {
+  buildAiHandoffLinks,
+  buildMcpConfigSnippet,
+  buildRegistryConfigSnippet,
+} from "../lib/ai-handoff"
 import { SITE_CONFIG } from "../lib/site-config"
 
 const markdownCache = new Map<string, string>()
@@ -38,7 +42,9 @@ export function AIHandoffMenu({
   const [isCopying, setIsCopying] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
   const { copied: copiedPage, copy: copyPage } = useCopyFeedback()
-  const { copied: copiedSnippet, copy: copySnippet } = useCopyFeedback()
+  const { copied: copiedRegistrySnippet, copy: copyRegistrySnippet } =
+    useCopyFeedback()
+  const { copied: copiedMcpSnippet, copy: copyMcpSnippet } = useCopyFeedback()
 
   const links = useMemo(
     () =>
@@ -50,6 +56,7 @@ export function AIHandoffMenu({
     [componentSlug, pathname, title],
   )
 
+  const registrySnippet = useMemo(() => buildRegistryConfigSnippet(), [])
   const mcpSnippet = useMemo(() => buildMcpConfigSnippet(), [])
 
   const handleCopyPage = async () => {
@@ -76,8 +83,12 @@ export function AIHandoffMenu({
     }
   }
 
-  const handleCopySnippet = () => {
-    void copySnippet(mcpSnippet)
+  const handleCopyRegistrySnippet = () => {
+    void copyRegistrySnippet(registrySnippet)
+  }
+
+  const handleCopyMcpSnippet = () => {
+    void copyMcpSnippet(mcpSnippet)
   }
 
   return (
@@ -305,15 +316,61 @@ export function AIHandoffMenu({
 
               <div className="rounded-lg border border-border bg-muted/40 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-foreground">
-                    shadcn MCP &amp; Registry Configuration
-                  </span>
+                  <div>
+                    <span className="font-medium text-foreground">
+                      Project Registry (<code>components.json</code>)
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      Add the <code>registries</code> entry to your project{" "}
+                      <code>components.json</code>.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={handleCopySnippet}
-                    className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                    data-slot="ai-handoff-copy-registry"
+                    onClick={handleCopyRegistrySnippet}
+                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
-                    {copiedSnippet ? (
+                    {copiedRegistrySnippet ? (
+                      <>
+                        <CheckIcon
+                          aria-hidden="true"
+                          className="size-3 text-emerald-600 dark:text-emerald-400"
+                        />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <CopyIcon aria-hidden="true" className="size-3" />
+                        <span>Copy JSON</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <pre className="mt-2 overflow-x-auto rounded-md border border-border bg-background p-2.5 font-mono text-[11px] leading-relaxed text-foreground">
+                  <code>{registrySnippet}</code>
+                </pre>
+              </div>
+
+              <div className="rounded-lg border border-border bg-muted/40 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-medium text-foreground">
+                      MCP Client Config (<code>.mcp.json</code> /{" "}
+                      <code>.cursor/mcp.json</code>)
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      Add <code>mcpServers</code> to your AI client MCP config
+                      (keep separate from <code>components.json</code>).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-slot="ai-handoff-copy-mcp"
+                    onClick={handleCopyMcpSnippet}
+                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    {copiedMcpSnippet ? (
                       <>
                         <CheckIcon
                           aria-hidden="true"

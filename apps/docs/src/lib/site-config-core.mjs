@@ -13,6 +13,34 @@ const LOOPBACK_HOSTS = new Set([
   "0.0.0.0",
 ])
 
+const NAMESPACE_PREFIX_PATTERN = /^@[a-z0-9][a-z0-9-]*$/i
+
+function validateHttpDepPrefix(prefix) {
+  if (/\s/.test(prefix) || prefix.includes("?") || prefix.includes("#")) {
+    throw new Error(
+      `REGISTRY_DEP_PREFIX must be a clean http(s) URL without whitespace, query strings, or fragments (got "${prefix}").`,
+    )
+  }
+  let parsed
+  try {
+    parsed = new URL(prefix)
+  } catch {
+    throw new Error(
+      `REGISTRY_DEP_PREFIX must be a valid http(s) URL (got "${prefix}").`,
+    )
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(
+      `REGISTRY_DEP_PREFIX must use http: or https: (got "${prefix}").`,
+    )
+  }
+  if (parsed.search.length > 0 || parsed.hash.length > 0) {
+    throw new Error(
+      `REGISTRY_DEP_PREFIX must not include query strings or fragments (got "${prefix}").`,
+    )
+  }
+}
+
 export function normalizeOrigin(raw, label = "URL") {
   const trimmed = raw.trim().replace(/\/+$/, "")
   if (trimmed.length === 0) {
@@ -138,6 +166,16 @@ export function resolveSiteConfigFromEnv(env = {}) {
     throw new Error(
       `REGISTRY_DEP_PREFIX "${registryDepPrefix}" must start with "@" when REGISTRY_CLI_ADDRESSING="namespace".`,
     )
+  }
+
+  if (registryDepPrefix.startsWith("@")) {
+    if (!NAMESPACE_PREFIX_PATTERN.test(registryDepPrefix)) {
+      throw new Error(
+        `REGISTRY_DEP_PREFIX "${registryDepPrefix}" must be a valid @namespace (matching /^@[a-z0-9][a-z0-9-]*$/i).`,
+      )
+    }
+  } else {
+    validateHttpDepPrefix(registryDepPrefix)
   }
 
   return {
