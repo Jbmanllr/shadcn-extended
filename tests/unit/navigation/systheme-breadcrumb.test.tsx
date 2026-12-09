@@ -1,10 +1,18 @@
+import fs from "node:fs"
+import path from "node:path"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import {
+  extractImportSpecifiers,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 import { SysthemeBreadcrumbDemo } from "../../../registry/shadcn/examples/navigation/systheme-breadcrumb-demo"
 
+import { ActionSheetMenuProvider } from "@/components/ui/action-sheet-core"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import {
   SysthemeBreadcrumb,
   SysthemeBreadcrumbEllipsis,
@@ -29,10 +37,6 @@ import {
   SysthemeBreadcrumbSeparator,
   type SysthemeBreadcrumbSegment,
 } from "@/components/ui/systheme-breadcrumb"
-import {
-  ResponsiveOverlayProvider,
-  type ResponsiveOverlayContextValue,
-} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   compileBreadcrumbCollapseTable,
@@ -274,7 +278,10 @@ describe("SysthemeBreadcrumb SSR & zero-listener invariants", () => {
     } as const
 
     const renderMenu = () => (
-      <SysthemeBreadcrumb responsive={responsive}>
+      <SysthemeBreadcrumb
+        responsive={responsive}
+        sheetSurface={actionSheetSheetSurface}
+      >
         <SysthemeBreadcrumbList>
           <SysthemeBreadcrumbItem>
             <SysthemeBreadcrumbMenu>
@@ -563,38 +570,20 @@ describe("SysthemeBreadcrumb SSR & zero-listener invariants", () => {
       return <a {...props} />
     }
 
-    const sheetOverlayCtx: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "right" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
-
     const html = renderToString(
-      <ResponsiveOverlayProvider value={sheetOverlayCtx}>
+      <ActionSheetMenuProvider
+        surface="sheet"
+        edge="right"
+        open
+        sheetSurface={actionSheetSheetSurface}
+      >
         <SysthemeBreadcrumbMenuItem
           data-testid="sheet-router-link"
           render={<RouterLink href="/docs" />}
         >
           Documentation
         </SysthemeBreadcrumbMenuItem>
-      </ResponsiveOverlayProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     const anchorTag =
@@ -880,5 +869,146 @@ describe("SysthemeBreadcrumb SSR & zero-listener invariants", () => {
         globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
       ).IS_REACT_ACT_ENVIRONMENT = undefined
     }
+  })
+
+  it("enforces compile-time sheetSurface narrowing and runtime fallback to drawer when sheet arrives without sheetSurface", () => {
+    function _compileTimeTypeChecks() {
+      return (
+        <>
+          {/* @ts-expect-error -- omitting sheetSurface on SysthemeBreadcrumb rejects "sheet" in responsive */}
+          <SysthemeBreadcrumb responsive={{ base: "sheet" }} />
+          {/* @ts-expect-error -- omitting sheetSurface on SysthemeBreadcrumb rejects "sheet-left" in responsive */}
+          <SysthemeBreadcrumb responsive={{ base: "sheet-left" }} />
+          {/* @ts-expect-error -- SysthemeBreadcrumb rejects sheetProps */}
+          <SysthemeBreadcrumb sheetProps={{ disablePointerDismissal: true }} />
+          {/* @ts-expect-error -- omitting sheetSurface on SysthemeBreadcrumbMenu rejects "sheet" in responsive */}
+          <SysthemeBreadcrumbMenu responsive={{ base: "sheet" }} />
+          {/* @ts-expect-error -- omitting sheetSurface on SysthemeBreadcrumbMenu rejects "sheet-left" in responsive */}
+          <SysthemeBreadcrumbMenu responsive={{ base: "sheet-left" }} />
+          {/* @ts-expect-error -- omitting sheetSurface on SysthemeBreadcrumbMenu rejects sheetProps */}
+          <SysthemeBreadcrumbMenu
+            sheetProps={{ disablePointerDismissal: true }}
+          />
+          {/* @ts-expect-error -- omitting sheetSurface on SysthemeBreadcrumbItems rejects "sheet" in responsive */}
+          <SysthemeBreadcrumbItems
+            items={FIVE_SEGMENTS}
+            responsive={{ base: "sheet" }}
+          />
+          {/* @ts-expect-error -- omitting sheetSurface on SysthemeBreadcrumbItems rejects "sheet-left" in responsive */}
+          <SysthemeBreadcrumbItems
+            items={FIVE_SEGMENTS}
+            responsive={{ base: "sheet-left" }}
+          />
+          {/* @ts-expect-error -- omitting sheetSurface on SysthemeBreadcrumbItems rejects sheetProps */}
+          <SysthemeBreadcrumbItems
+            items={FIVE_SEGMENTS}
+            sheetProps={{ disablePointerDismissal: true }}
+          />
+          {/* Positive opt-in compiles cleanly across Breadcrumb, Menu, and Items */}
+          <SysthemeBreadcrumb
+            sheetSurface={actionSheetSheetSurface}
+            responsive={{ base: "sheet-left", md: "dropdown" }}
+          >
+            <SysthemeBreadcrumbList>
+              <SysthemeBreadcrumbItem>
+                <SysthemeBreadcrumbMenu
+                  sheetSurface={actionSheetSheetSurface}
+                  responsive={{ base: "sheet-right", md: "dropdown" }}
+                  sheetProps={{ disablePointerDismissal: true }}
+                >
+                  <SysthemeBreadcrumbEllipsisTrigger />
+                </SysthemeBreadcrumbMenu>
+              </SysthemeBreadcrumbItem>
+            </SysthemeBreadcrumbList>
+          </SysthemeBreadcrumb>
+          <SysthemeBreadcrumb>
+            <SysthemeBreadcrumbList>
+              <SysthemeBreadcrumbItems
+                items={FIVE_SEGMENTS}
+                sheetSurface={actionSheetSheetSurface}
+                responsive={{ base: "sheet-left", md: "dropdown" }}
+                sheetProps={{ disablePointerDismissal: true }}
+              />
+            </SysthemeBreadcrumbList>
+          </SysthemeBreadcrumb>
+        </>
+      )
+    }
+    void _compileTimeTypeChecks
+
+    // Runtime fallback: global defaultResponsive resolves "sheet-left" without sheetSurface -> Drawer
+    const manualFallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="base"
+        defaultResponsive={{ base: "sheet-left" }}
+      >
+        <SysthemeBreadcrumb>
+          <SysthemeBreadcrumbList>
+            <SysthemeBreadcrumbItem>
+              <SysthemeBreadcrumbMenu>
+                <SysthemeBreadcrumbEllipsisTrigger />
+                <SysthemeBreadcrumbMenuContent>
+                  <SysthemeBreadcrumbMenuItem>Docs</SysthemeBreadcrumbMenuItem>
+                </SysthemeBreadcrumbMenuContent>
+              </SysthemeBreadcrumbMenu>
+            </SysthemeBreadcrumbItem>
+          </SysthemeBreadcrumbList>
+        </SysthemeBreadcrumb>
+      </ResponsiveProvider>,
+    )
+
+    expect(manualFallbackHtml).toContain('data-slot="drawer-trigger"')
+    expect(manualFallbackHtml).toContain('data-surface="drawer"')
+    expect(manualFallbackHtml).not.toContain('data-slot="sheet-trigger"')
+
+    const itemsFallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="base"
+        defaultResponsive={{ base: "sheet-right" }}
+      >
+        <SysthemeBreadcrumb>
+          <SysthemeBreadcrumbList>
+            <SysthemeBreadcrumbItems items={FIVE_SEGMENTS} />
+          </SysthemeBreadcrumbList>
+        </SysthemeBreadcrumb>
+      </ResponsiveProvider>,
+    )
+
+    expect(itemsFallbackHtml).toContain('data-slot="drawer-trigger"')
+    expect(itemsFallbackHtml).toContain('data-surface="drawer"')
+    expect(itemsFallbackHtml).not.toContain('data-slot="sheet-trigger"')
+
+    // Direct opt-in sheetSurface on SysthemeBreadcrumbItems forwards to SysthemeDropdownMenu
+    const directItemsSheetHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <SysthemeBreadcrumb>
+          <SysthemeBreadcrumbList>
+            <SysthemeBreadcrumbItems
+              items={FIVE_SEGMENTS}
+              sheetSurface={actionSheetSheetSurface}
+              responsive={{ base: "sheet-right", md: "dropdown" }}
+            />
+          </SysthemeBreadcrumbList>
+        </SysthemeBreadcrumb>
+      </ResponsiveProvider>,
+    )
+
+    expect(directItemsSheetHtml).toContain('data-slot="sheet-trigger"')
+    expect(directItemsSheetHtml).toContain('data-surface="sheet"')
+    expect(directItemsSheetHtml).toContain('data-edge="right"')
+  })
+
+  it("keeps systheme-breadcrumb free of monolithic overlay, sheet, and drilldown imports by default", () => {
+    const relPath = "registry/shadcn/ui/navigation/systheme-breadcrumb.tsx"
+    const specs = extractImportSpecifiers(
+      fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
+      relPath,
+    )
+
+    expect(specs).not.toContain("@/components/ui/responsive-overlay")
+    expect(specs).not.toContain("@/components/ui/sheet")
+    expect(specs).not.toContain("@/components/ui/sheet-surface")
+    expect(specs).not.toContain("@/components/ui/action-sheet-sheet-surface")
+    expect(specs).not.toContain("@/components/ui/responsive-drilldown")
   })
 })

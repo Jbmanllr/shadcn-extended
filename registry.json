@@ -2288,7 +2288,7 @@
       "name": "systheme-breadcrumb",
       "type": "registry:ui",
       "title": "Systheme Breadcrumb",
-      "description": "Responsive adaptive breadcrumb across DropdownMenu, Drawer, and Sheet Action Sheet composing unmodified host Breadcrumb primitives with SysthemeDropdownMenu and co-packaging opt-in tree-shakable useResponsiveBreadcrumbCollapse and SysthemeBreadcrumbItems.",
+      "description": "Responsive adaptive breadcrumb across DropdownMenu and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface}, composing unmodified host Breadcrumb primitives with SysthemeDropdownMenu and co-packaging opt-in tree-shakable useResponsiveBreadcrumbCollapse and SysthemeBreadcrumbItems.",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -2296,9 +2296,11 @@
       "registryDependencies": [
         "breadcrumb",
         "button",
-        "Jbmanllr/systheme/systheme-dropdown-menu",
+        "Jbmanllr/systheme/action-sheet-core",
+        "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/responsive-config",
         "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/systheme-dropdown-menu",
         "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
@@ -2318,7 +2320,7 @@
         "navigation",
         "breadcrumb"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes unmodified host `Breadcrumb*` primitives with Tier 1 `SysthemeDropdownMenu` (`\"dropdown\"` | Drawer | Sheet) while preserving strict `<nav> > <ol> > <li>` DOM validity, pure-CSS `44x44px` coarse hit-area expansion on `SysthemeBreadcrumbEllipsisTrigger`, full router `<Link>` `render` prop parity across all 3 Surfaces, and opt-in tree-shakable Breakpoint collapsing via `useResponsiveBreadcrumbCollapse` and `SysthemeBreadcrumbItems`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes unmodified host `Breadcrumb*` primitives with Tier 1 `SysthemeDropdownMenu` (`\"dropdown\"` | Drawer by default, `0 B` stock `Sheet` and `0 B` `responsive-drilldown`; pass `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface` to opt into `\"sheet\"` / `\"sheet-*\"`) while preserving strict `<nav> > <ol> > <li>` DOM validity, pure-CSS `44x44px` coarse hit-area expansion on `SysthemeBreadcrumbEllipsisTrigger`, full router `<Link>` `render` prop parity across all 3 Surfaces, and opt-in tree-shakable Breakpoint collapsing via `useResponsiveBreadcrumbCollapse` and `SysthemeBreadcrumbItems`.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -3696,6 +3698,7 @@
       "dependencies": [],
       "registryDependencies": [
         "button",
+        "Jbmanllr/systheme/action-sheet-sheet-surface",
         "Jbmanllr/systheme/systheme-breadcrumb"
       ],
       "files": [

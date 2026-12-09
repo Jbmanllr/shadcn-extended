@@ -22,6 +22,7 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { cn } from "cn"
 
+import type { ActionSheetSheetSurfaceAdapter } from "@/components/ui/action-sheet-core"
 import {
   Breadcrumb,
   BreadcrumbEllipsis,
@@ -65,11 +66,15 @@ import {
   useResponsiveBreadcrumbCollapse,
   type ResponsiveBreadcrumbCollapseInput,
 } from "@/hooks/use-responsive-breadcrumb-collapse"
+import type {
+  ResponsiveOverlayInputWithoutSheet,
+  ResponsiveOverlayInputWithSheet,
+  SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
 import {
   areResponsiveInputsEqual,
   cloneAndFreezeResponsiveInput,
   type Breakpoint,
-  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
 export type SysthemeBreadcrumbSurface = SysthemeDropdownMenuSurface
@@ -93,9 +98,21 @@ const DEFAULT_BREADCRUMB_COLLAPSE: ResponsiveBreadcrumbCollapseInput =
     lg: Infinity,
   })
 
-interface SysthemeBreadcrumbContextValue {
-  readonly responsive?: ResponsiveOverlayInput<"dropdown", string> | undefined
-}
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never
+
+type SysthemeBreadcrumbContextValue =
+  | {
+      readonly sheetSurface?: undefined
+      readonly responsive?:
+        ResponsiveOverlayInputWithoutSheet<"dropdown", string> | undefined
+    }
+  | {
+      readonly sheetSurface: ActionSheetSheetSurfaceAdapter
+      readonly responsive?:
+        ResponsiveOverlayInputWithSheet<"dropdown", string> | undefined
+    }
 
 const DEFAULT_BREADCRUMB_CONTEXT: SysthemeBreadcrumbContextValue =
   Object.freeze({})
@@ -105,46 +122,74 @@ const SysthemeBreadcrumbContext = createContext<SysthemeBreadcrumbContextValue>(
 )
 
 function createBreadcrumbContextValue(
-  input: ResponsiveOverlayInput<"dropdown", string> | undefined,
+  input: SysthemeBreadcrumbContextValue,
 ): SysthemeBreadcrumbContextValue {
-  if (input === undefined) {
+  if (input.sheetSurface !== undefined) {
+    return Object.freeze({
+      sheetSurface: input.sheetSurface,
+      ...(input.responsive !== undefined
+        ? { responsive: cloneAndFreezeResponsiveInput(input.responsive) }
+        : {}),
+    })
+  }
+  if (input.responsive === undefined) {
     return DEFAULT_BREADCRUMB_CONTEXT
   }
-  return Object.freeze({ responsive: cloneAndFreezeResponsiveInput(input) })
+  return Object.freeze({
+    responsive: cloneAndFreezeResponsiveInput(input.responsive),
+  })
 }
 
-export interface SysthemeBreadcrumbProps<
-  TBreakpoint extends string = Breakpoint,
-> extends ComponentProps<typeof Breadcrumb> {
-  readonly responsive?:
-    ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined
-}
+export type SysthemeBreadcrumbProps<TBreakpoint extends string = Breakpoint> =
+  ComponentProps<typeof Breadcrumb> &
+    DistributiveOmit<
+      SheetSurfaceOptInProps<
+        "dropdown",
+        ActionSheetSheetSurfaceAdapter,
+        never,
+        TBreakpoint
+      >,
+      "sheetProps"
+    >
 
-export function SysthemeBreadcrumb<TBreakpoint extends string = Breakpoint>({
-  responsive,
-  children,
-  ...props
-}: SysthemeBreadcrumbProps<TBreakpoint>) {
+export function SysthemeBreadcrumb<TBreakpoint extends string = Breakpoint>(
+  props: SysthemeBreadcrumbProps<TBreakpoint>,
+) {
+  const nextInput: SysthemeBreadcrumbContextValue =
+    props.sheetSurface !== undefined
+      ? {
+          sheetSurface: props.sheetSurface,
+          responsive: props.responsive,
+        }
+      : {
+          responsive: props.responsive,
+        }
+  const {
+    responsive,
+    sheetSurface,
+    children,
+    ...breadcrumbProps
+  } = props
+
   const [contextValue, setContextValue] =
     useState<SysthemeBreadcrumbContextValue>(() =>
-      createBreadcrumbContextValue(responsive),
+      createBreadcrumbContextValue(nextInput),
     )
 
-  const isSameResponsive = areResponsiveInputsEqual(
-    contextValue.responsive,
-    responsive,
-  )
-  const resolvedContextValue = isSameResponsive
+  const isSameContext =
+    Object.is(contextValue.sheetSurface, sheetSurface) &&
+    areResponsiveInputsEqual(contextValue.responsive, responsive)
+  const resolvedContextValue = isSameContext
     ? contextValue
-    : createBreadcrumbContextValue(responsive)
+    : createBreadcrumbContextValue(nextInput)
 
-  if (!isSameResponsive) {
+  if (!isSameContext) {
     setContextValue(resolvedContextValue)
   }
 
   return (
     <SysthemeBreadcrumbContext value={resolvedContextValue}>
-      <Breadcrumb {...props}>{children}</Breadcrumb>
+      <Breadcrumb {...breadcrumbProps}>{children}</Breadcrumb>
     </SysthemeBreadcrumbContext>
   )
 }
@@ -195,18 +240,48 @@ export type SysthemeBreadcrumbMenuProps<
 export function SysthemeBreadcrumbMenu<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
->({
-  responsive,
-  children,
-  ...props
-}: SysthemeBreadcrumbMenuProps<Payload, TBreakpoint>) {
+>(props: SysthemeBreadcrumbMenuProps<Payload, TBreakpoint>) {
   const breadcrumbContext = use(SysthemeBreadcrumbContext)
-  const effectiveResponsive = responsive ?? breadcrumbContext.responsive
+
+  if (props.sheetSurface !== undefined) {
+    const { responsive, sheetSurface, sheetProps, children, ...restProps } =
+      props
+    return (
+      <SysthemeDropdownMenu<Payload, string>
+        {...restProps}
+        responsive={responsive ?? breadcrumbContext.responsive}
+        sheetSurface={sheetSurface}
+        sheetProps={sheetProps}
+      >
+        {children}
+      </SysthemeDropdownMenu>
+    )
+  }
+
+  const {
+    responsive,
+    sheetSurface: _omittedSheetSurface,
+    sheetProps: _omittedSheetProps,
+    children,
+    ...restProps
+  } = props
+
+  if (breadcrumbContext.sheetSurface !== undefined) {
+    return (
+      <SysthemeDropdownMenu<Payload, string>
+        {...restProps}
+        responsive={responsive ?? breadcrumbContext.responsive}
+        sheetSurface={breadcrumbContext.sheetSurface}
+      >
+        {children}
+      </SysthemeDropdownMenu>
+    )
+  }
 
   return (
     <SysthemeDropdownMenu<Payload, string>
-      responsive={effectiveResponsive}
-      {...props}
+      {...restProps}
+      responsive={responsive ?? breadcrumbContext.responsive}
     >
       {children}
     </SysthemeDropdownMenu>
@@ -532,19 +607,26 @@ export interface SysthemeBreadcrumbSegment {
   readonly current?: boolean | undefined
 }
 
-export interface SysthemeBreadcrumbItemsProps<
+interface SysthemeBreadcrumbItemsBaseProps<
   TBreakpoint extends string = Breakpoint,
 > {
   readonly items: readonly SysthemeBreadcrumbSegment[]
   readonly collapse?: ResponsiveBreadcrumbCollapseInput<TBreakpoint> | undefined
   readonly separator?: ReactNode | undefined
-  readonly responsive?:
-    ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined
   readonly ellipsisLabel?: string | undefined
   readonly menuLabel?: string | undefined
   readonly drawerProps?: SysthemeDropdownMenuDrawerProps | undefined
-  readonly sheetProps?: SysthemeDropdownMenuSheetProps | undefined
 }
+
+export type SysthemeBreadcrumbItemsProps<
+  TBreakpoint extends string = Breakpoint,
+> = SysthemeBreadcrumbItemsBaseProps<TBreakpoint> &
+  SheetSurfaceOptInProps<
+    "dropdown",
+    ActionSheetSheetSurfaceAdapter,
+    SysthemeDropdownMenuSheetProps,
+    TBreakpoint
+  >
 
 function isCurrentSegment(
   segment: SysthemeBreadcrumbSegment,
@@ -708,16 +790,15 @@ function renderCollapsedSegment(
 
 export function SysthemeBreadcrumbItems<
   TBreakpoint extends string = Breakpoint,
->({
-  items,
-  collapse,
-  separator,
-  responsive,
-  ellipsisLabel = DEFAULT_ELLIPSIS_LABEL,
-  menuLabel,
-  drawerProps,
-  sheetProps,
-}: SysthemeBreadcrumbItemsProps<TBreakpoint>) {
+>(props: SysthemeBreadcrumbItemsProps<TBreakpoint>) {
+  const {
+    items,
+    collapse,
+    separator,
+    ellipsisLabel = DEFAULT_ELLIPSIS_LABEL,
+    menuLabel,
+    drawerProps,
+  } = props
   const { head, collapsed, tail, isCollapsed } =
     useResponsiveBreadcrumbCollapse<SysthemeBreadcrumbSegment, string>(
       items,
@@ -729,6 +810,24 @@ export function SysthemeBreadcrumbItems<
   }
 
   const tailOffset = items.length - tail.length
+  const collapsedMenuChildren = isCollapsed ? (
+    <>
+      <SysthemeBreadcrumbEllipsisTrigger aria-label={ellipsisLabel} />
+      <SysthemeBreadcrumbMenuContent
+        {...(menuLabel !== undefined ? { "aria-label": menuLabel } : {})}
+      >
+        <SysthemeBreadcrumbMenuGroup>
+          {collapsed.map((segment, collapsedIndex) =>
+            renderCollapsedSegment(
+              segment,
+              head.length + collapsedIndex,
+              items.length,
+            ),
+          )}
+        </SysthemeBreadcrumbMenuGroup>
+      </SysthemeBreadcrumbMenuContent>
+    </>
+  ) : null
 
   return (
     <>
@@ -755,28 +854,23 @@ export function SysthemeBreadcrumbItems<
             </SysthemeBreadcrumbSeparator>
           ) : null}
           <SysthemeBreadcrumbItem>
-            <SysthemeBreadcrumbMenu
-              responsive={responsive}
-              drawerProps={drawerProps}
-              sheetProps={sheetProps}
-            >
-              <SysthemeBreadcrumbEllipsisTrigger aria-label={ellipsisLabel} />
-              <SysthemeBreadcrumbMenuContent
-                {...(menuLabel !== undefined
-                  ? { "aria-label": menuLabel }
-                  : {})}
+            {props.sheetSurface !== undefined ? (
+              <SysthemeBreadcrumbMenu<unknown, TBreakpoint>
+                responsive={props.responsive}
+                sheetSurface={props.sheetSurface}
+                drawerProps={drawerProps}
+                sheetProps={props.sheetProps}
               >
-                <SysthemeBreadcrumbMenuGroup>
-                  {collapsed.map((segment, collapsedIndex) =>
-                    renderCollapsedSegment(
-                      segment,
-                      head.length + collapsedIndex,
-                      items.length,
-                    ),
-                  )}
-                </SysthemeBreadcrumbMenuGroup>
-              </SysthemeBreadcrumbMenuContent>
-            </SysthemeBreadcrumbMenu>
+                {collapsedMenuChildren}
+              </SysthemeBreadcrumbMenu>
+            ) : (
+              <SysthemeBreadcrumbMenu<unknown, TBreakpoint>
+                responsive={props.responsive}
+                drawerProps={drawerProps}
+              >
+                {collapsedMenuChildren}
+              </SysthemeBreadcrumbMenu>
+            )}
           </SysthemeBreadcrumbItem>
         </Fragment>
       ) : null}

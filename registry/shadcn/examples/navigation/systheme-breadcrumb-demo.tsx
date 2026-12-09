@@ -8,6 +8,7 @@ import {
   type MouseEvent,
 } from "react"
 
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemeBreadcrumb,
@@ -158,6 +159,7 @@ export function SysthemeBreadcrumbDemo() {
         <SysthemeBreadcrumb
           aria-label="Manual breadcrumb"
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeBreadcrumbList>
             <SysthemeBreadcrumbItem>
@@ -271,6 +273,7 @@ export function SysthemeBreadcrumbDemo() {
         <SysthemeBreadcrumb
           aria-label="Declarative breadcrumb"
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeBreadcrumbList>
             <SysthemeBreadcrumbItems items={declarativeSegments} />
@@ -285,6 +288,7 @@ export function SysthemeBreadcrumbDemo() {
         <SysthemeBreadcrumb
           aria-label="Custom separator breadcrumb"
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeBreadcrumbList>
             <SysthemeBreadcrumbItems
@@ -309,6 +313,7 @@ export function SysthemeBreadcrumbDemo() {
         <SysthemeBreadcrumb
           aria-label="Hook-driven breadcrumb"
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={actionSheetSheetSurface}
         >
           <SysthemeBreadcrumbList>
             {hookCollapse.head.map((item, index) => (
