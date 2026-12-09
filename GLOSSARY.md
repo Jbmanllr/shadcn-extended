@@ -1,6 +1,6 @@
-# shadcn-extended
+# Systheme
 
-An open-source responsive component registry for shadcn/ui that adapts overlay and interactive components across screen sizes and input capabilities.
+An open-source adaptive component ecosystem (starting with the `shadcn-systheme` registry for shadcn/ui) that adapts overlay, navigation, menu, and interactive components across screen sizes and input capabilities.
 
 ## Language
 
