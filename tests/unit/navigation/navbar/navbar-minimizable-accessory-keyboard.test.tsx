@@ -146,7 +146,7 @@ describe("Navbar minimizable (iOS 26) SSR, CSS :has() selection, and per-slot mi
       fs.readFileSync(
         path.join(
           ROOT_DIR,
-          "registry/base/ui/navigation/navbar/navbar.manifest.json",
+          "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
         ),
         "utf8",
       ),

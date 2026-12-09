@@ -79,7 +79,7 @@ import {
 // Mount NavbarDemo starting on Scenario 5 (landmark="navigation", aria-label="Media destinations")
 // so /families/navigation preserves a single page <header> landmark and avoids colliding with ShowcaseShell's "Primary" <nav>.
 const LazyNavbarDemo = lazy(() =>
-  import("../../../../../registry/base/examples/navigation/navbar-demo").then(
+  import("../../../../../registry/shadcn/examples/navigation/navbar-demo").then(
     (mod) => ({ default: mod.NavbarDemo }),
   ),
 )

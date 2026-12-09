@@ -38,22 +38,22 @@ describe(
   () => {
     it("rejects cmdk and other forbidden packages in imports", () => {
       expect(
-        validateImportSpecifier("cmdk", "registry/base/ui/foo.tsx"),
+        validateImportSpecifier("cmdk", "registry/shadcn/ui/foo.tsx"),
       ).toContain("cmdk")
       expect(
-        validateImportSpecifier("cmdk/subpath", "registry/base/ui/foo.tsx"),
+        validateImportSpecifier("cmdk/subpath", "registry/shadcn/ui/foo.tsx"),
       ).toContain("cmdk")
       expect(
         validateImportSpecifier(
           "@radix-ui/react-dialog",
-          "registry/base/ui/foo.tsx",
+          "registry/shadcn/ui/foo.tsx",
         ),
       ).toContain("@radix-ui/react-dialog")
       expect(
-        validateImportSpecifier("vaul", "registry/base/ui/foo.tsx"),
+        validateImportSpecifier("vaul", "registry/shadcn/ui/foo.tsx"),
       ).toContain("vaul")
       expect(
-        validateImportSpecifier("motion/react", "registry/base/ui/foo.tsx"),
+        validateImportSpecifier("motion/react", "registry/shadcn/ui/foo.tsx"),
       ).toContain("motion/react")
     })
 
@@ -61,19 +61,19 @@ describe(
       expect(
         validateImportSpecifier(
           "date-fns",
-          "registry/base/ui/pickers/date-picker-base.tsx",
+          "registry/shadcn/ui/pickers/date-picker-base.tsx",
         ),
       ).toContain("date-fns")
       expect(
         validateImportSpecifier(
           "date-fns/startOfMonth",
-          "registry/base/ui/pickers/date-picker-base.tsx",
+          "registry/shadcn/ui/pickers/date-picker-base.tsx",
         ),
       ).toBeNull()
       expect(
         validateImportSpecifier(
           "date-fns/subMonths",
-          "registry/base/ui/pickers/date-picker-base.tsx",
+          "registry/shadcn/ui/pickers/date-picker-base.tsx",
         ),
       ).toBeNull()
     })
@@ -82,13 +82,13 @@ describe(
       expect(
         validateImportSpecifier(
           "@base-ui/react",
-          "registry/base/ui/foundation/responsive-picker-frame.tsx",
+          "registry/shadcn/ui/foundation/responsive-picker-frame.tsx",
         ),
       ).toContain("@base-ui/react")
       expect(
         validateImportSpecifier(
           "@base-ui/react/autocomplete",
-          "registry/base/ui/pickers/responsive-command.tsx",
+          "registry/shadcn/ui/pickers/responsive-command.tsx",
         ),
       ).toBeNull()
     })
@@ -97,25 +97,25 @@ describe(
       expect(
         validateManifestRegistryDependency(
           "command",
-          "registry/base/ui/pickers/responsive-command.manifest.json",
+          "registry/shadcn/ui/pickers/responsive-command.manifest.json",
         ),
       ).toContain("command")
       expect(
         validateManifestRegistryDependency(
           "./responsive-engine",
-          "registry/base/ui/foo.manifest.json",
+          "registry/shadcn/ui/foo.manifest.json",
         ),
       ).toContain("./responsive-engine")
       expect(
         validateManifestRegistryDependency(
           "Jbmanllr/shadcn-extended/responsive-command",
-          "registry/base/ui/pickers/responsive-filters.manifest.json",
+          "registry/shadcn/ui/pickers/responsive-filters.manifest.json",
         ),
       ).toBeNull()
       expect(
         validateManifestRegistryDependency(
           "calendar",
-          "registry/base/ui/pickers/date-picker-base.manifest.json",
+          "registry/shadcn/ui/pickers/date-picker-base.manifest.json",
         ),
       ).toBeNull()
     })
@@ -139,62 +139,62 @@ describe(
       ])
     })
 
-    it("enforces unidirectional layer boundaries and forbids relative imports in registry/base/", () => {
+    it("enforces unidirectional layer boundaries and forbids relative imports in registry/", () => {
       const foundationUiNames = new Set(["responsive-overlay"])
       const stockUiNames = new Set(["dialog"])
 
       expect(
         validateLayerImport(
-          "registry/base/lib/responsive-engine.ts",
+          "registry/core/lib/responsive-engine.ts",
           "./responsive-config",
         ),
       ).toContain("Relative import")
 
       expect(
         validateLayerImport(
-          "registry/base/lib/responsive-engine.ts",
+          "registry/core/lib/responsive-engine.ts",
           "@/hooks/use-responsive-surface",
         ),
       ).toContain("Layer violation")
 
       expect(
         validateLayerImport(
-          "registry/base/hooks/use-responsive-surface.ts",
+          "registry/core/hooks/use-responsive-surface.ts",
           "@/components/ui/responsive-overlay",
         ),
       ).toContain("Layer violation")
 
       expect(
         validateLayerImport(
-          "registry/base/hooks/use-virtual-facet-list.ts",
+          "registry/core/hooks/use-virtual-facet-list.ts",
           "@/components/ui/faceted-filter",
         ),
       ).toContain("Layer violation")
 
       expect(
         validateLayerImport(
-          "registry/base/hooks/use-virtual-facet-list.ts",
+          "registry/core/hooks/use-virtual-facet-list.ts",
           "@/lib/facet-items",
         ),
       ).toBeNull()
 
       expect(
         validateLayerImport(
-          "registry/base/hooks/use-async-facet-items.ts",
+          "registry/core/hooks/use-async-facet-items.ts",
           "@/components/ui/faceted-filter",
         ),
       ).toContain("Layer violation")
 
       expect(
         validateLayerImport(
-          "registry/base/hooks/use-async-facet-items.ts",
+          "registry/core/hooks/use-async-facet-items.ts",
           "@/lib/facet-items",
         ),
       ).toBeNull()
 
       expect(
         validateLayerImport(
-          "registry/base/ui/foundation/responsive-overlay.tsx",
+          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
           "@/components/ui/responsive-dialog",
           { foundationUiNames, stockUiNames },
         ),
@@ -202,7 +202,7 @@ describe(
 
       expect(
         validateLayerImport(
-          "registry/base/ui/foundation/responsive-overlay.tsx",
+          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
           "@/components/ui/dialog",
           { foundationUiNames, stockUiNames },
         ),
@@ -210,7 +210,7 @@ describe(
 
       expect(
         validateLayerImport(
-          "registry/base/ui/overlays/responsive-dialog.tsx",
+          "registry/shadcn/ui/overlays/responsive-dialog.tsx",
           "@/components/ui/responsive-overlay",
           { foundationUiNames, stockUiNames },
         ),
@@ -221,15 +221,15 @@ describe(
       withTempDir("shadcn-inv-test-", (tmpDir) => {
         const manifestPath = path.join(
           tmpDir,
-          "registry/base/ui/overlays/demo-ui.manifest.json",
+          "registry/shadcn/ui/overlays/demo-ui.manifest.json",
         )
         const uiFilePath = path.join(
           tmpDir,
-          "registry/base/ui/overlays/demo-ui.tsx",
+          "registry/shadcn/ui/overlays/demo-ui.tsx",
         )
         const orphanPath = path.join(
           tmpDir,
-          "registry/base/ui/overlays/orphan-helper.tsx",
+          "registry/shadcn/ui/overlays/orphan-helper.tsx",
         )
         fs.mkdirSync(path.dirname(manifestPath), { recursive: true })
         fs.writeFileSync(
@@ -238,7 +238,7 @@ describe(
             name: "demo-ui",
             files: [
               {
-                path: "registry/base/ui/overlays/demo-ui.tsx",
+                path: "registry/shadcn/ui/overlays/demo-ui.tsx",
                 type: "registry:ui",
               },
             ],
@@ -270,7 +270,7 @@ describe(
             registryDependencies: [],
             files: [
               {
-                path: "registry/base/lib/base-lib.ts",
+                path: "registry/core/lib/base-lib.ts",
                 content: "export const a = 1",
               },
             ],
@@ -281,7 +281,7 @@ describe(
             registryDependencies: ["button", "base-lib"],
             files: [
               {
-                path: "registry/base/ui/overlays/consumer-ui.tsx",
+                path: "registry/shadcn/ui/overlays/consumer-ui.tsx",
                 content: [
                   'import { a } from "@/lib/base-lib"',
                   'import { Dialog } from "@/components/ui/dialog"',
@@ -316,7 +316,7 @@ describe(
         {
           name: "base-lib",
           files: [
-            { path: "registry/base/lib/base-lib.ts", content: "export {}" },
+            { path: "registry/core/lib/base-lib.ts", content: "export {}" },
           ],
         },
         {
@@ -324,7 +324,7 @@ describe(
           registryDependencies: ["Jbmanllr/shadcn-extended/base-lib"],
           files: [
             {
-              path: "registry/base/ui/overlays/consumer-ui.tsx",
+              path: "registry/shadcn/ui/overlays/consumer-ui.tsx",
               content: "export const x = 1",
             },
           ],
@@ -350,7 +350,7 @@ describe(
       ).toBe(true)
     })
 
-    it("forbids Base UI data-selected Tailwind variants in registry/base/ui/ while exempting calendar-adapter.tsx", () => {
+    it("forbids Base UI data-selected Tailwind variants in registry/shadcn/ui/ while exempting calendar-adapter.tsx", () => {
       const badSource = `
       // Comment mentioning data-selected: should not trigger
       export function Item() {
@@ -361,7 +361,7 @@ describe(
     `
       const errors = validateNoBaseUiDataSelectedVariant(
         badSource,
-        "registry/base/ui/pickers/faceted-filter-parts.tsx",
+        "registry/shadcn/ui/pickers/faceted-filter-parts.tsx",
       )
       expect(errors).toHaveLength(4)
       expect(errors[0]).toContain("no-base-ui-data-selected-variant")
@@ -390,7 +390,7 @@ describe(
       expect(
         validateNoBaseUiDataSelectedVariant(
           goodSource,
-          "registry/base/ui/pickers/faceted-filter-parts.tsx",
+          "registry/shadcn/ui/pickers/faceted-filter-parts.tsx",
         ),
       ).toEqual([])
 
@@ -398,7 +398,7 @@ describe(
       expect(
         validateNoBaseUiDataSelectedVariant(
           badSource,
-          "registry/base/ui/pickers/shared/calendar-adapter.tsx",
+          "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
         ),
       ).toEqual([])
 
@@ -406,15 +406,15 @@ describe(
       expect(
         validateNoBaseUiDataSelectedVariant(
           badSource,
-          "registry/base/ui/pickers/date/date-picker-base.tsx",
+          "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
         ),
       ).toHaveLength(4)
 
-      // Examples and hooks under registry/base/ are also scanned (stock src/components/ui/ is outside scope).
+      // Examples and hooks under registry/ are also scanned (stock src/components/ui/ is outside scope).
       expect(
         validateNoBaseUiDataSelectedVariant(
           badSource,
-          "registry/base/examples/pickers/demo.tsx",
+          "registry/shadcn/examples/pickers/demo.tsx",
         ),
       ).toHaveLength(4)
       expect(
@@ -425,7 +425,7 @@ describe(
       ).toEqual([])
     })
 
-    it("forbids passing data-slot directly on overlay content shells in registry/base/", () => {
+    it("forbids passing data-slot directly on overlay content shells in registry/", () => {
       const badSource = `
       export function Demo() {
         return (
@@ -446,7 +446,7 @@ describe(
     `
       const errors = validateNoOverlayShellDataSlotOverride(
         badSource,
-        "registry/base/ui/pickers/responsive-faceted-filter.tsx",
+        "registry/shadcn/ui/pickers/responsive-faceted-filter.tsx",
       )
       expect(errors).toHaveLength(10)
       expect(errors[0]).toContain("no-overlay-shell-data-slot-override")
@@ -466,12 +466,12 @@ describe(
       expect(
         validateNoOverlayShellDataSlotOverride(
           goodSource,
-          "registry/base/ui/pickers/responsive-faceted-filter.tsx",
+          "registry/shadcn/ui/pickers/responsive-faceted-filter.tsx",
         ),
       ).toEqual([])
     })
 
-    it("requires data-vertical:self-center or my-auto on vertical Separators with fixed height in registry/base/ and apps/docs/src/playgrounds/", () => {
+    it("requires data-vertical:self-center or my-auto on vertical Separators with fixed height in registry/ and apps/docs/src/playgrounds/", () => {
       const badSource = `
       export function Trigger() {
         const dynamicDir = "vertical" as const
@@ -486,7 +486,7 @@ describe(
     `
       const errors = validateVerticalSeparatorAlignment(
         badSource,
-        "registry/base/ui/pickers/faceted-filter.tsx",
+        "registry/shadcn/ui/pickers/faceted-filter.tsx",
       )
       expect(errors).toHaveLength(3)
       expect(errors[0]).toContain("vertical-separator-alignment")
@@ -523,12 +523,12 @@ describe(
       expect(
         validateVerticalSeparatorAlignment(
           goodSource,
-          "registry/base/ui/pickers/faceted-filter.tsx",
+          "registry/shadcn/ui/pickers/faceted-filter.tsx",
         ),
       ).toEqual([])
     })
 
-    it("requires horizontal padding or an explicit // overflow-y-auto: reason comment on overflow-y-auto in registry/base/ui/", () => {
+    it("requires horizontal padding or an explicit // overflow-y-auto: reason comment on overflow-y-auto in registry/shadcn/ui/", () => {
       const badSource = `
       export function Body() {
         return (
@@ -542,7 +542,7 @@ describe(
     `
       const errors = validateOverflowYAutoHorizontalClearance(
         badSource,
-        "registry/base/ui/overlays/responsive-dialog.tsx",
+        "registry/shadcn/ui/overlays/responsive-dialog.tsx",
       )
       expect(errors).toHaveLength(3)
       expect(errors[0]).toContain("overflow-y-auto-horizontal-clearance")
@@ -569,7 +569,7 @@ describe(
       expect(
         validateOverflowYAutoHorizontalClearance(
           goodSource,
-          "registry/base/ui/overlays/responsive-dialog.tsx",
+          "registry/shadcn/ui/overlays/responsive-dialog.tsx",
         ),
       ).toEqual([])
     })
@@ -585,7 +585,7 @@ describe(
             registryDependencies: [],
             files: [
               {
-                path: "registry/base/lib/sample-item.ts",
+                path: "registry/core/lib/sample-item.ts",
                 content: 'import { cn } from "cn"\nexport { cn }\n',
               },
             ],
@@ -605,40 +605,40 @@ describe(
       // 2. Examples layer must not import internal split modules (*-core, *-parts, *-root) or non-registry aliases
       expect(
         validateLayerImport(
-          "registry/base/examples/pickers/faceted-filter-demo.tsx",
+          "registry/shadcn/examples/pickers/faceted-filter-demo.tsx",
           "@/components/ui/faceted-filter-core",
         ),
       ).toContain("internal split module")
       expect(
         validateLayerImport(
-          "registry/base/examples/navigation/navbar-demo.tsx",
+          "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "@/components/ui/navbar-core",
         ),
       ).toContain("internal split module")
       expect(
         validateLayerImport(
-          "registry/base/examples/navigation/navbar-demo.tsx",
+          "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "@/components/ui/navbar-parts",
         ),
       ).toContain("internal split module")
       expect(
         validateLayerImport(
-          "registry/base/examples/navigation/navbar-demo.tsx",
+          "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "@/dev/playground",
         ),
       ).toContain("Layer violation")
       expect(
         validateLayerImport(
-          "registry/base/examples/navigation/navbar-demo.tsx",
+          "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "@/components/ui/navbar",
         ),
       ).toBeNull()
 
-      // 3. registry/base/lib/ is scanned for forbidden data-selected: variant
+      // 3. registry/core/lib/ is scanned for forbidden data-selected: variant
       expect(
         validateNoBaseUiDataSelectedVariant(
           'export const X = "data-selected:bg-accent"',
-          "registry/base/lib/navigation/nav-indicator-engine.ts",
+          "registry/core/lib/navigation/nav-indicator-engine.ts",
         ),
       ).toHaveLength(1)
 
@@ -646,32 +646,32 @@ describe(
       expect(
         validateNoOverlayShellDataSlotOverride(
           'export function Demo() { return <NavigationMenuContent data-slot="custom" /> }',
-          "registry/base/ui/navigation/demo.tsx",
+          "registry/shadcn/ui/navigation/demo.tsx",
         ),
       ).toHaveLength(1)
       expect(
         validateNoOverlayShellDataSlotOverride(
           'export function Demo() { return <ResponsiveNonModalSheetContent data-slot="custom" /> }',
-          "registry/base/ui/navigation/demo.tsx",
+          "registry/shadcn/ui/navigation/demo.tsx",
         ),
       ).toHaveLength(1)
 
       // 5. ADR-0012 static CSS guard bans transition-all and scaleX/scaleY across bar & nav-indicator modules
       for (const requiredModule of [
-        "registry/base/ui/navigation/navbar/navbar.tsx",
-        "registry/base/ui/navigation/navbar/navbar-core.tsx",
-        "registry/base/ui/navigation/navbar/navbar-parts.tsx",
-        "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
-        "registry/base/ui/navigation/nav-indicator-classes.ts",
-        "registry/base/lib/navigation/bar-axis-engine.ts",
-        "registry/base/lib/navigation/nav-indicator-engine.ts",
+        "registry/shadcn/ui/navigation/navbar/navbar.tsx",
+        "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
+        "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
+        "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
+        "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
+        "registry/core/lib/navigation/bar-axis-engine.ts",
+        "registry/core/lib/navigation/nav-indicator-engine.ts",
       ]) {
         expect(ADR_0012_BAR_INDICATOR_FILES.has(requiredModule)).toBe(true)
       }
 
       const navIndicatorErrors = validateBarAndIndicatorCssInvariants(
         'export const BAD = "transition-all scaleX(1.2)"',
-        "registry/base/lib/navigation/nav-indicator-engine.ts",
+        "registry/core/lib/navigation/nav-indicator-engine.ts",
       )
       expect(navIndicatorErrors).toHaveLength(2)
       expect(navIndicatorErrors[0]).toContain("[adr-0012-bar-css]")
@@ -680,43 +680,43 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all scaleY(0.8)"',
-          "registry/base/ui/navigation/navbar/navbar-core.tsx",
+          "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
         ),
       ).toHaveLength(2)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
-          "registry/base/ui/navigation/navbar/navbar-parts.tsx",
+          "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
-          "registry/base/ui/navigation/navbar/navbar.tsx",
+          "registry/shadcn/ui/navigation/navbar/navbar.tsx",
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "scaleX(1.1)"',
-          "registry/base/lib/navigation/bar-axis-engine.ts",
+          "registry/core/lib/navigation/bar-axis-engine.ts",
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "scaleX(1.1)"',
-          "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
+          "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all scaleX(1.1)"',
-          "registry/base/ui/navigation/nav-indicator-classes.ts",
+          "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
         ),
       ).toHaveLength(2)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const OK = "transition-all scaleX(1)"',
-          "registry/base/ui/overlays/responsive-dialog.tsx",
+          "registry/shadcn/ui/overlays/responsive-dialog.tsx",
         ),
       ).toEqual([])
 
@@ -799,7 +799,7 @@ describe(
     `
       const shellErrors = validateNoOverlayShellDataSlotOverride(
         wrapperShellBad,
-        "registry/base/ui/overlays/sample.tsx",
+        "registry/shadcn/ui/overlays/sample.tsx",
       )
       expect(shellErrors).toHaveLength(13)
       expect(shellErrors.some((e) => e.includes("NavbarContent"))).toBe(false)
@@ -854,7 +854,7 @@ describe(
       expect(
         validateVerticalSeparatorAlignment(
           sepBad,
-          "registry/base/ui/navigation/sample.tsx",
+          "registry/shadcn/ui/navigation/sample.tsx",
         ),
       ).toHaveLength(3)
 
@@ -873,7 +873,7 @@ describe(
     `
       const scrollErrors = validateOverflowYAutoHorizontalClearance(
         scrollBad,
-        "registry/base/ui/overlays/sample.tsx",
+        "registry/shadcn/ui/overlays/sample.tsx",
       )
       expect(scrollErrors).toHaveLength(2)
       expect(scrollErrors[0]).toContain("overflow-y-scroll")
@@ -881,30 +881,30 @@ describe(
 
       // 4. ADR_0012_BAR_INDICATOR_FILES dynamically includes navbar & use-nav-indicator hooks and bans transition-all on all navigation/* while allowing scale on scroll-progress.tsx
       for (const hookFile of [
-        "registry/base/hooks/use-bar-focus-guard.ts",
-        "registry/base/hooks/use-bar-keyboard-behavior.ts",
-        "registry/base/hooks/use-navbar-toggleable.ts",
-        "registry/base/hooks/use-nav-indicator.ts",
-        "registry/base/ui/navigation/navbar/navbar-content.tsx",
+        "registry/core/hooks/use-bar-focus-guard.ts",
+        "registry/core/hooks/use-bar-keyboard-behavior.ts",
+        "registry/core/hooks/use-navbar-toggleable.ts",
+        "registry/core/hooks/use-nav-indicator.ts",
+        "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
       ]) {
         expect(ADR_0012_BAR_INDICATOR_FILES.has(hookFile), hookFile).toBe(true)
       }
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
-          "registry/base/ui/navigation/scroll-progress.tsx",
+          "registry/shadcn/ui/navigation/scroll-progress.tsx",
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const OK = "scale-x-0 scaleX(0.5) scaleY(0.5)"',
-          "registry/base/ui/navigation/scroll-progress.tsx",
+          "registry/shadcn/ui/navigation/scroll-progress.tsx",
         ),
       ).toEqual([])
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
-          "registry/base/hooks/use-bar-keyboard-behavior.ts",
+          "registry/core/hooks/use-bar-keyboard-behavior.ts",
         ),
       ).toHaveLength(1)
 
@@ -938,18 +938,18 @@ describe(
     `
       const jsxErrors = validateNoStaticJsxInspection(
         jsxBad,
-        "registry/base/ui/overlays/bad.tsx",
+        "registry/shadcn/ui/overlays/bad.tsx",
       )
       expect(jsxErrors.length).toBeGreaterThanOrEqual(4)
       expect(jsxErrors[0]).toContain("[no-static-jsx-inspection]")
       expect(
         validateNoStaticJsxInspection(
           `// Children.toArray and containsElementOfType in comment\nexport function Good() { return <div /> }`,
-          "registry/base/ui/overlays/good.tsx",
+          "registry/shadcn/ui/overlays/good.tsx",
         ),
       ).toEqual([])
       expect(
-        validateNoStaticJsxInspection(jsxBad, "registry/base/lib/not-ui.ts"),
+        validateNoStaticJsxInspection(jsxBad, "registry/core/lib/not-ui.ts"),
       ).toEqual([])
 
       // 2. [single-inset-padding-owner]
@@ -959,7 +959,7 @@ describe(
     `
       const overlayShellErrors = validateSingleInsetPaddingOwner(
         missingTokenOverlay,
-        "registry/base/ui/foundation/responsive-overlay.tsx",
+        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
       )
       expect(overlayShellErrors).toHaveLength(2)
       expect(overlayShellErrors[0]).toContain("[single-inset-padding-owner]")
@@ -967,14 +967,14 @@ describe(
       const realOverlaySource = fs.readFileSync(
         path.join(
           ROOT_DIR,
-          "registry/base/ui/foundation/responsive-overlay.tsx",
+          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
         ),
         "utf8",
       )
       expect(
         validateSingleInsetPaddingOwner(
           realOverlaySource,
-          "registry/base/ui/foundation/responsive-overlay.tsx",
+          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
         ),
       ).toEqual([])
 
@@ -1001,7 +1001,7 @@ describe(
     `
       const pickerErrors = validateSingleInsetPaddingOwner(
         pickerBad,
-        "registry/base/ui/pickers/bad-picker.tsx",
+        "registry/shadcn/ui/pickers/bad-picker.tsx",
       )
       expect(pickerErrors).toHaveLength(4)
       expect(pickerErrors[0]).toContain("[single-inset-padding-owner]")
@@ -1026,7 +1026,7 @@ describe(
       expect(
         validateSingleInsetPaddingOwner(
           pickerGood,
-          "registry/base/ui/pickers/good-picker.tsx",
+          "registry/shadcn/ui/pickers/good-picker.tsx",
         ),
       ).toEqual([])
 
@@ -1038,14 +1038,14 @@ describe(
     `
       const mmErrors = validateNoDirectMatchMedia(
         matchMediaBad,
-        "registry/base/hooks/use-bad.ts",
+        "registry/core/hooks/use-bad.ts",
       )
       expect(mmErrors).toHaveLength(2)
       expect(mmErrors[0]).toContain("[no-direct-match-media]")
       expect(
         validateNoDirectMatchMedia(
           matchMediaBad,
-          "registry/base/lib/media-query-store.ts",
+          "registry/core/lib/media-query-store.ts",
         ),
       ).toEqual([])
 
@@ -1053,14 +1053,14 @@ describe(
       const asNeverBad = `export const x = ({} as never)`
       const asNeverErrors = validateNoAsNever(
         asNeverBad,
-        "registry/base/ui/overlays/bad.tsx",
+        "registry/shadcn/ui/overlays/bad.tsx",
       )
       expect(asNeverErrors).toHaveLength(1)
       expect(asNeverErrors[0]).toContain("[no-as-never]")
       expect(
         validateNoAsNever(
           `// as never in comment\nexport type Empty = Record<string, never>`,
-          "registry/base/ui/overlays/good.tsx",
+          "registry/shadcn/ui/overlays/good.tsx",
         ),
       ).toEqual([])
 
@@ -1073,14 +1073,14 @@ describe(
       `
       const testIdErrors = validateNoTestId(
         testIdBad,
-        "registry/base/examples/navigation/bad-demo.tsx",
+        "registry/shadcn/examples/navigation/bad-demo.tsx",
       )
       expect(testIdErrors).toHaveLength(3)
       expect(testIdErrors[0]).toContain("[no-testid]")
       expect(
         validateNoTestId(
           `// data-testid in comment\nexport interface Props { readonly "data-testid"?: string }\nexport function Ok(props: Props) { return <div {...props} /> }`,
-          "registry/base/ui/overlays/good.tsx",
+          "registry/shadcn/ui/overlays/good.tsx",
         ),
       ).toEqual([])
       expect(
@@ -1095,13 +1095,16 @@ describe(
         fs.readFileSync(
           path.join(
             ROOT_DIR,
-            "registry/base/ui/foundation/responsive-overlay.manifest.json",
+            "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
           ),
           "utf8",
         ),
       )
       const realDialogSource = fs.readFileSync(
-        path.join(ROOT_DIR, "registry/base/ui/overlays/responsive-dialog.tsx"),
+        path.join(
+          ROOT_DIR,
+          "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+        ),
         "utf8",
       )
       const realIndexCssSource = fs.readFileSync(
@@ -1163,19 +1166,19 @@ describe(
       withTempDir("shadcn-cov-hardened-", (tmpDir) => {
         const exManifest = path.join(
           tmpDir,
-          "registry/base/examples/nav/sample-demo.manifest.json",
+          "registry/shadcn/examples/nav/sample-demo.manifest.json",
         )
         const exFile = path.join(
           tmpDir,
-          "registry/base/examples/nav/sample-demo.tsx",
+          "registry/shadcn/examples/nav/sample-demo.tsx",
         )
         const hookManifest = path.join(
           tmpDir,
-          "registry/base/hooks/sub/use-nested.manifest.json",
+          "registry/core/hooks/sub/use-nested.manifest.json",
         )
         const hookFile = path.join(
           tmpDir,
-          "registry/base/hooks/sub/use-nested.ts",
+          "registry/core/hooks/sub/use-nested.ts",
         )
         fs.mkdirSync(path.dirname(exManifest), { recursive: true })
         fs.mkdirSync(path.dirname(hookManifest), { recursive: true })
@@ -1186,7 +1189,7 @@ describe(
             categories: ["example"],
             files: [
               {
-                path: "registry/base/examples/nav/sample-demo.tsx",
+                path: "registry/shadcn/examples/nav/sample-demo.tsx",
                 type: "registry:component",
                 target: "@examples/sample-demo.tsx",
               },
@@ -1200,7 +1203,7 @@ describe(
             categories: ["hooks"],
             files: [
               {
-                path: "registry/base/hooks/sub/use-nested.ts",
+                path: "registry/core/hooks/sub/use-nested.ts",
                 type: "registry:hook",
               },
             ],
@@ -1235,7 +1238,7 @@ describe(
           docs: "Requires Base UI base-* style.",
           meta: { base: "base", tier: 9 },
         },
-        "registry/base/ui/overlays/expected-name.manifest.json",
+        "registry/shadcn/ui/overlays/expected-name.manifest.json",
       )
       expect(metaErrors.some((e) => e.includes("expected-name"))).toBe(true)
       expect(metaErrors.some((e) => e.includes("tier"))).toBe(true)
@@ -1253,7 +1256,7 @@ describe(
             ],
             files: [
               {
-                path: "registry/base/lib/bad-lib.ts",
+                path: "registry/core/lib/bad-lib.ts",
                 content:
                   'import { A } from "@/components/ui/some-ui"\nimport { B } from "@/components/ui/button"\nexport { A, B }',
               },
@@ -1265,7 +1268,7 @@ describe(
             registryDependencies: ["Jbmanllr/shadcn-extended/some-ui"],
             files: [
               {
-                path: "registry/base/hooks/bad-hook.ts",
+                path: "registry/core/hooks/bad-hook.ts",
                 content:
                   'import { A } from "@/components/ui/some-ui"\nexport { A }',
               },
@@ -1277,11 +1280,11 @@ describe(
             registryDependencies: ["dialogg"],
             files: [
               {
-                path: "registry/base/ui/overlays/some-ui.tsx",
+                path: "registry/shadcn/ui/overlays/some-ui.tsx",
                 content: "export const A = 1",
               },
               {
-                path: "registry/base/ui/overlays/some-ui-content.tsx",
+                path: "registry/shadcn/ui/overlays/some-ui-content.tsx",
                 content: "export const Private = 2",
               },
             ],
@@ -1295,7 +1298,7 @@ describe(
             ],
             files: [
               {
-                path: "registry/base/ui/overlays/other-ui.tsx",
+                path: "registry/shadcn/ui/overlays/other-ui.tsx",
                 content:
                   'import { Private } from "@/components/ui/some-ui-content"\nimport { CB } from "@/components/ui/cycle-b"\nexport { Private, CB }',
               },
@@ -1307,7 +1310,7 @@ describe(
             registryDependencies: ["Jbmanllr/shadcn-extended/other-ui"],
             files: [
               {
-                path: "registry/base/ui/overlays/cycle-b.tsx",
+                path: "registry/shadcn/ui/overlays/cycle-b.tsx",
                 content:
                   'import { Private } from "@/components/ui/other-ui"\nexport const CB = Private',
               },
@@ -1350,11 +1353,11 @@ describe(
             type: "registry:ui",
             files: [
               {
-                path: "registry/base/ui/foundation/responsive-action-sheet.tsx",
+                path: "registry/shadcn/ui/foundation/responsive-action-sheet.tsx",
                 content: "export const AS = 1",
               },
               {
-                path: "registry/base/ui/foundation/responsive-menu-parts.tsx",
+                path: "registry/shadcn/ui/foundation/responsive-menu-parts.tsx",
                 content: "export const MP = 2",
               },
             ],
@@ -1367,7 +1370,7 @@ describe(
             ],
             files: [
               {
-                path: "registry/base/ui/menus/menu-ui.tsx",
+                path: "registry/shadcn/ui/menus/menu-ui.tsx",
                 content:
                   'import { MP } from "@/components/ui/responsive-menu-parts"\nexport { MP }',
               },
@@ -1381,7 +1384,7 @@ describe(
             ],
             files: [
               {
-                path: "registry/base/examples/menus/menu-demo.tsx",
+                path: "registry/shadcn/examples/menus/menu-demo.tsx",
                 content:
                   'import { MP } from "@/components/ui/responsive-menu-parts"\nexport { MP }',
               },
@@ -1400,13 +1403,13 @@ describe(
       // 4. INTERNAL_SPLIT_UI_MODULE_RE covers -content and -controls in validateLayerImport
       expect(
         validateLayerImport(
-          "registry/base/examples/navigation/navbar-demo.tsx",
+          "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "@/components/ui/navbar-content",
         ),
       ).toContain("internal split module")
       expect(
         validateLayerImport(
-          "registry/base/examples/navigation/navbar-demo.tsx",
+          "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "@/components/ui/navbar-controls",
         ),
       ).toContain("internal split module")
@@ -1474,42 +1477,42 @@ describe(
       expect(
         validateNoMergePropsUndefinedKeys(
           badDirect,
-          "registry/base/ui/pickers/example.tsx",
+          "registry/shadcn/ui/pickers/example.tsx",
         ),
       ).toHaveLength(3)
       expect(
         validateNoMergePropsUndefinedKeys(
           badShorthands,
-          "registry/base/ui/pickers/example.tsx",
+          "registry/shadcn/ui/pickers/example.tsx",
         ),
       ).toHaveLength(2)
       expect(
         validateNoMergePropsUndefinedKeys(
           badHoistedAndJsx,
-          "registry/base/ui/navigation/example.tsx",
+          "registry/shadcn/ui/navigation/example.tsx",
         ),
       ).toHaveLength(3)
       expect(
         validateNoMergePropsUndefinedKeys(
           goodGuardedAndStatic,
-          "registry/base/ui/pickers/example.tsx",
+          "registry/shadcn/ui/pickers/example.tsx",
         ),
       ).toEqual([])
       expect(
         validateNoMergePropsUndefinedKeys(
           goodScopedNonCollision,
-          "registry/base/ui/navigation/example.tsx",
+          "registry/shadcn/ui/navigation/example.tsx",
         ),
       ).toEqual([])
       expect(
         validateNoMergePropsUndefinedKeys(
           badCastComputedAndMergePropsN,
-          "registry/base/ui/pickers/example.tsx",
+          "registry/shadcn/ui/pickers/example.tsx",
         ),
       ).toHaveLength(5)
 
       const devHelperFiles = [
-        "registry/base/lib/runtime/runtime-primitives.ts",
+        "registry/core/lib/runtime/runtime-primitives.ts",
         "packages/time/src/dst.ts",
       ] as const
       for (const relPath of devHelperFiles) {
@@ -1545,7 +1548,7 @@ describe(
       `
       const directErrors = validatePickerZoneNoInsetOverride(
         badConstantsAndFooters,
-        "registry/base/ui/foundation/responsive-picker-frame.tsx",
+        "registry/shadcn/ui/foundation/responsive-picker-frame.tsx",
       )
       expect(directErrors).toHaveLength(5)
       expect(directErrors[0]).toContain("[picker-zone-no-inset-override]")
@@ -1578,7 +1581,7 @@ describe(
       `
       const indirectErrors = validatePickerZoneNoInsetOverride(
         badIndirect,
-        "registry/base/ui/pickers/bad-picker.tsx",
+        "registry/shadcn/ui/pickers/bad-picker.tsx",
       )
       expect(indirectErrors).toHaveLength(4)
       expect(
@@ -1613,7 +1616,7 @@ describe(
       expect(
         validatePickerZoneNoInsetOverride(
           goodSource,
-          "registry/base/ui/foundation/responsive-picker-frame.tsx",
+          "registry/shadcn/ui/foundation/responsive-picker-frame.tsx",
         ),
       ).toEqual([])
 
@@ -1621,13 +1624,13 @@ describe(
       expect(
         validatePickerZoneNoInsetOverride(
           badConstantsAndFooters,
-          "registry/base/examples/pickers/demo.tsx",
+          "registry/shadcn/examples/pickers/demo.tsx",
         ),
       ).toEqual([])
       for (const realRelPath of [
-        "registry/base/ui/foundation/responsive-picker-frame.tsx",
-        "registry/base/ui/foundation/selection-commit.tsx",
-        "registry/base/ui/pickers/responsive-command.tsx",
+        "registry/shadcn/ui/foundation/responsive-picker-frame.tsx",
+        "registry/shadcn/ui/foundation/selection-commit.tsx",
+        "registry/shadcn/ui/pickers/responsive-command.tsx",
       ]) {
         const realSource = fs.readFileSync(
           path.join(ROOT_DIR, realRelPath),
@@ -1640,7 +1643,7 @@ describe(
       }
     })
 
-    it("requires both vertical and horizontal focus-ring clearance (or // overflow-x-auto: comment) on overflow-x-auto/scroll in registry/base/ui/", () => {
+    it("requires both vertical and horizontal focus-ring clearance (or // overflow-x-auto: comment) on overflow-x-auto/scroll in registry/shadcn/ui/", () => {
       const badDirectAndDuplicates = `
         export function Strip() {
           return (
@@ -1658,7 +1661,7 @@ describe(
       `
       const directErrors = validateOverflowXAutoClearance(
         badDirectAndDuplicates,
-        "registry/base/ui/navigation/sample.tsx",
+        "registry/shadcn/ui/navigation/sample.tsx",
       )
       expect(directErrors).toHaveLength(7)
       expect(directErrors[0]).toContain("[overflow-x-auto-clearance]")
@@ -1686,7 +1689,7 @@ describe(
       `
       const indirectErrors = validateOverflowXAutoClearance(
         badIndirect,
-        "registry/base/ui/navigation/sample.tsx",
+        "registry/shadcn/ui/navigation/sample.tsx",
       )
       expect(indirectErrors).toHaveLength(5)
       expect(
@@ -1713,7 +1716,7 @@ describe(
       `
       const scopingErrors = validateOverflowXAutoClearance(
         scopingSource,
-        "registry/base/ui/navigation/sample.tsx",
+        "registry/shadcn/ui/navigation/sample.tsx",
       )
       expect(scopingErrors).toHaveLength(2)
 
@@ -1724,7 +1727,7 @@ describe(
       expect(
         validateOverflowXAutoClearance(
           exportedUnconsumed,
-          "registry/base/ui/navigation/sample.tsx",
+          "registry/shadcn/ui/navigation/sample.tsx",
         ),
       ).toHaveLength(1)
 
@@ -1762,15 +1765,15 @@ describe(
       expect(
         validateOverflowXAutoClearance(
           goodSource,
-          "registry/base/ui/navigation/sample.tsx",
+          "registry/shadcn/ui/navigation/sample.tsx",
         ),
       ).toEqual([])
 
-      // Non-registry/base/ui/ paths are ignored
+      // Non-registry/shadcn/ui/ paths are ignored
       expect(
         validateOverflowXAutoClearance(
           badDirectAndDuplicates,
-          "registry/base/examples/navigation/sample-demo.tsx",
+          "registry/shadcn/examples/navigation/sample-demo.tsx",
         ),
       ).toEqual([])
       expect(

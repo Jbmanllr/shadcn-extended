@@ -9,7 +9,9 @@ export const ROOT_DIR = path.resolve(
   "..",
 )
 
-export const REGISTRY_BASE_DIR = path.join(ROOT_DIR, "registry", "base")
+export const REGISTRY_DIR = path.join(ROOT_DIR, "registry")
+export const REGISTRY_CORE_DIR = path.join(REGISTRY_DIR, "core")
+export const REGISTRY_SHADCN_DIR = path.join(REGISTRY_DIR, "shadcn")
 export const ROOT_REGISTRY_PATH = path.join(ROOT_DIR, "registry.json")
 
 export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
@@ -97,19 +99,49 @@ export function stripSourceExtension(specifier) {
   return specifier.replace(SOURCE_EXTENSIONS_RE, "")
 }
 
+const REGISTRY_LAYER_ROOT_RE = /^registry\/([^/]+)\//
+const REGISTRY_SOURCE_PATH_RE = /^registry\/(?!base\/)[^/]+\//
+const REGISTRY_TARGET_UI_PATH_RE = /^registry\/(?!core\/|base\/)[^/]+\/ui\//
+const REGISTRY_TARGET_EXAMPLE_PATH_RE =
+  /^registry\/(?!core\/|base\/)[^/]+\/examples\//
+
+export function getRegistryLayerRoot(filePath) {
+  const relPosix = toPosixPath(filePath)
+  return REGISTRY_LAYER_ROOT_RE.exec(relPosix)?.[1] ?? null
+}
+
+export function isRegistryCorePath(filePath) {
+  return toPosixPath(filePath).startsWith("registry/core/")
+}
+
+export function isRegistryPath(filePath) {
+  return REGISTRY_SOURCE_PATH_RE.test(toPosixPath(filePath))
+}
+
+export function isRegistryUiPath(filePath) {
+  return REGISTRY_TARGET_UI_PATH_RE.test(toPosixPath(filePath))
+}
+
+export function isRegistryExamplePath(filePath) {
+  return REGISTRY_TARGET_EXAMPLE_PATH_RE.test(toPosixPath(filePath))
+}
+
 export function registryPathToConsumerAlias(fileRelPath) {
   const relPosix = toPosixPath(fileRelPath)
   const baseNoExt = stripSourceExtension(path.posix.basename(relPosix))
-  if (relPosix.startsWith("registry/base/lib/")) {
+  if (relPosix.startsWith("registry/core/lib/")) {
     return `@/lib/${baseNoExt}`
   }
-  if (relPosix.startsWith("registry/base/hooks/")) {
+  if (relPosix.startsWith("registry/core/hooks/")) {
     return `@/hooks/${baseNoExt}`
   }
-  if (relPosix.startsWith("registry/base/ui/")) {
+  if (relPosix.startsWith("registry/core/providers/")) {
     return `@/components/ui/${baseNoExt}`
   }
-  if (relPosix.startsWith("registry/base/examples/")) {
+  if (REGISTRY_TARGET_UI_PATH_RE.test(relPosix)) {
+    return `@/components/ui/${baseNoExt}`
+  }
+  if (REGISTRY_TARGET_EXAMPLE_PATH_RE.test(relPosix)) {
     return `@/components/${baseNoExt}`
   }
   return null

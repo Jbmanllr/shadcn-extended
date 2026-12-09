@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it } from "vitest"
 
-import { ResponsiveAlertDialogDemo } from "../../../registry/base/examples/overlays/responsive-alert-dialog-demo"
+import { ResponsiveAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/responsive-alert-dialog-demo"
 import {
   ResponsiveAlertDialog,
   ResponsiveAlertDialogAction,

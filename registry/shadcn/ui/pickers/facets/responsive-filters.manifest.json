@@ -1,0 +1,38 @@
+{
+  "name": "responsive-filters",
+  "type": "registry:ui",
+  "title": "Responsive Filters",
+  "description": "State-agnostic multi-facet filter hub adapting between an inline bar of locked popovers, React-tree-nested Base UI Drawers, and single-portal Sheet drill-down via DrilldownProvider with atomic Staged Draft commits, slice DI for ResponsiveFacetedFilter and custom ResponsiveFiltersItem facets, and zero motion/react.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "drawer",
+    "separator",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-drilldown",
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/selection-commit-core",
+    "Jbmanllr/shadcn-extended/responsive-picker-frame",
+    "Jbmanllr/shadcn-extended/responsive-filters-context",
+    "Jbmanllr/shadcn-extended/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/facets/responsive-filters-root.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-filters-root.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/facets/responsive-filters.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-filters.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "filters", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Lifts combined filter state into a single atomic `useSelectionCommit` root (`commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, `dismissPolicy` defaulting to `\"discard\"`) shared via `ResponsiveFiltersProvider` (store-backed slice subscriptions) and `ResponsiveFiltersContext`. Composes `<ResponsiveFacetedFilter name=\"...\">` and custom `<ResponsiveFiltersItem name=\"...\" title=\"...\">` facets with zero coupling to TanStack Table, URL routers, `motion/react`, or `responsive-command`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

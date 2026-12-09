@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { ResponsiveMenubarDemo } from "../../../registry/base/examples/menus/responsive-menubar-demo"
+import { ResponsiveMenubarDemo } from "../../../registry/shadcn/examples/menus/responsive-menubar-demo"
 import { Button } from "@/components/ui/button"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {
@@ -722,7 +722,7 @@ describe("ResponsiveMenubar SSR", () => {
     const source = readFileSync(
       resolve(
         import.meta.dirname,
-        "../../../registry/base/ui/menus/responsive-menubar.tsx",
+        "../../../registry/shadcn/ui/menus/responsive-menubar.tsx",
       ),
       "utf8",
     )

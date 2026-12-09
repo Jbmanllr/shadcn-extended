@@ -1350,7 +1350,7 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdapte
 
   it("keeps responsive-config.ts 100% pure RSC-safe with zero client-module imports", () => {
     const configSource = fs.readFileSync(
-      path.resolve("registry/base/lib/runtime/responsive-config.ts"),
+      path.resolve("registry/core/lib/runtime/responsive-config.ts"),
       "utf8",
     )
     expect(configSource).not.toMatch(/^\s*["']use client["']/m)

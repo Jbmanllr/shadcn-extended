@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { ResponsiveBreadcrumbDemo } from "../../../registry/base/examples/navigation/responsive-breadcrumb-demo"
+import { ResponsiveBreadcrumbDemo } from "../../../registry/shadcn/examples/navigation/responsive-breadcrumb-demo"
 
 import {
   ResponsiveBreadcrumb,

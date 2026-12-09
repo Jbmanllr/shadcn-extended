@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
-import { ResponsiveActionBarDemo } from "../../../registry/base/examples/navigation/responsive-action-bar-demo"
+import { ResponsiveActionBarDemo } from "../../../registry/shadcn/examples/navigation/responsive-action-bar-demo"
 import {
   ResponsiveActionBar,
   ResponsiveActionBarAction,

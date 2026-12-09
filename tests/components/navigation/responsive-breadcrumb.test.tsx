@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { ResponsiveBreadcrumbDemo } from "../../../registry/base/examples/navigation/responsive-breadcrumb-demo"
+import { ResponsiveBreadcrumbDemo } from "../../../registry/shadcn/examples/navigation/responsive-breadcrumb-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveBreadcrumb,

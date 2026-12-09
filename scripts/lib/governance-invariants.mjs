@@ -18,6 +18,9 @@ import {
 import {
   getNpmPackageName,
   isPackageMatch,
+  isRegistryExamplePath,
+  isRegistryPath,
+  isRegistryUiPath,
   registryPathToConsumerAlias,
   SOURCE_EXTENSIONS_RE,
   stripSourceExtension,
@@ -85,8 +88,8 @@ const ALLOWED_TIME_PACKAGE_SPECIFIERS = new Set([
   "@shadcn-extended/time/range",
 ])
 const ALLOWED_TIME_RANGE_DEMOS = new Set([
-  "registry/base/examples/pickers/time/time-range-picker-demo.tsx",
-  "registry/base/examples/pickers/time/responsive-time-range-picker-demo.tsx",
+  "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
+  "registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo.tsx",
 ])
 const TIME_RANGE_MODULE_BASENAME_RE =
   /^(?:responsive-)?time-range-picker(?:-|\.)/
@@ -371,10 +374,7 @@ export function validateRscBoundaryPurity(
 
   for (const entry of entries) {
     const relPosix = toPosixPath(entry.relPath)
-    if (
-      !relPosix.startsWith("registry/base/") ||
-      !REGISTRY_TS_FILE_RE.test(relPosix)
-    ) {
+    if (!isRegistryPath(relPosix) || !REGISTRY_TS_FILE_RE.test(relPosix)) {
       continue
     }
     const sourceFile =
@@ -775,8 +775,7 @@ export function validateStockFirstZeroRestyle(
 ) {
   const relPosix = toPosixPath(relPath)
   if (
-    (!relPosix.startsWith("registry/base/ui/") &&
-      !relPosix.startsWith("registry/base/examples/")) ||
+    (!isRegistryUiPath(relPosix) && !isRegistryExamplePath(relPosix)) ||
     !REGISTRY_TS_FILE_RE.test(relPosix)
   ) {
     return []
@@ -1007,7 +1006,7 @@ export function validateManifestCssMirrorSync(
 }
 
 function isAllowedTimeRangeRegistryFile(relPosix) {
-  if (relPosix.startsWith("registry/base/examples/")) {
+  if (isRegistryExamplePath(relPosix)) {
     return ALLOWED_TIME_RANGE_DEMOS.has(relPosix)
   }
   const baseName = path.posix.basename(relPosix)
@@ -1058,7 +1057,7 @@ export function validateTimePackageSubpathIsolation(
     }
     if (
       specifier === `${TIME_PACKAGE_NAME}/range` &&
-      relPosix.startsWith("registry/base/") &&
+      isRegistryPath(relPosix) &&
       !isAllowedTimeRangeRegistryFile(relPosix)
     ) {
       const line = getLineNumber(sourceFile, node)
@@ -1174,7 +1173,7 @@ export function validateNoStaticJsxInspection(
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/ui/")) {
+  if (!isRegistryUiPath(relPosix)) {
     return []
   }
 
@@ -1514,7 +1513,7 @@ function isGlobalMatchMediaExpr(rawExpr, visited = new Set(), touchedDecls) {
 export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
   const relPosix = toPosixPath(relPath)
   if (
-    !relPosix.startsWith("registry/base/") ||
+    !isRegistryPath(relPosix) ||
     path.posix.basename(relPosix) === "media-query-store.ts"
   ) {
     return []
@@ -1572,7 +1571,7 @@ export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
 
 export function validateNoAsNever(source, relPath, parsedSourceFile) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/")) {
+  if (!isRegistryPath(relPosix)) {
     return []
   }
 
@@ -1627,7 +1626,7 @@ function isDatasetExpr(rawExpr, visited = new Set()) {
 
 export function validateNoTestId(source, relPath, parsedSourceFile) {
   const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/")) {
+  if (!isRegistryPath(relPosix)) {
     return []
   }
 

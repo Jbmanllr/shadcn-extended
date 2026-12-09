@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { ResponsiveTimeRangePickerDemo } from "../../../../registry/base/examples/pickers/time/responsive-time-range-picker-demo"
+import { ResponsiveTimeRangePickerDemo } from "../../../../registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo"
 import {
   ResponsiveTimeRangePicker,
   ResponsiveTimeRangePickerApply,

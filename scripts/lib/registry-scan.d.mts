@@ -1,7 +1,9 @@
 import type ts from "typescript"
 
 export declare const ROOT_DIR: string
-export declare const REGISTRY_BASE_DIR: string
+export declare const REGISTRY_DIR: string
+export declare const REGISTRY_CORE_DIR: string
+export declare const REGISTRY_SHADCN_DIR: string
 export declare const ROOT_REGISTRY_PATH: string
 export declare const INTERNAL_GITHUB_PREFIX: string
 export declare const ALLOWED_REACT_PACKAGES: readonly string[]
@@ -23,6 +25,12 @@ export declare function normalizeRegistryDependencyName(dep: unknown): string
 export declare function toPosixPath(filePath: string): string
 
 export declare function stripSourceExtension(specifier: string): string
+
+export declare function getRegistryLayerRoot(filePath: string): string | null
+export declare function isRegistryCorePath(filePath: string): boolean
+export declare function isRegistryPath(filePath: string): boolean
+export declare function isRegistryUiPath(filePath: string): boolean
+export declare function isRegistryExamplePath(filePath: string): boolean
 
 export declare function registryPathToConsumerAlias(
   fileRelPath: string,

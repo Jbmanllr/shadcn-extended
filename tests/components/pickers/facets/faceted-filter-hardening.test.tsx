@@ -27,7 +27,7 @@ import {
   type FacetOption,
 } from "@/components/ui/faceted-filter"
 import { FacetedFilterShowcase } from "../../../../apps/docs/src/playgrounds/faceted-filter-showcase"
-import { FacetedFilterDemo } from "../../../../registry/base/examples/pickers/faceted-filter-demo"
+import { FacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,

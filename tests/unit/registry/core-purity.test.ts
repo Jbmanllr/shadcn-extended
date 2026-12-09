@@ -1,0 +1,591 @@
+import fs from "node:fs"
+import path from "node:path"
+import { ESLint } from "eslint"
+import { describe, expect, it } from "vitest"
+
+import {
+  validateCoreManifestPurity,
+  validateCoreTargetAgnosticPurity,
+  validateCrossTargetIsolation,
+} from "../../../scripts/lib/core-purity-invariants.mjs"
+import {
+  REGISTRY_CORE_DIR,
+  registryPathToConsumerAlias,
+  ROOT_DIR,
+  SOURCE_EXTENSIONS_RE,
+  toPosixPath,
+  walkFiles,
+} from "../../../scripts/lib/registry-scan.mjs"
+import {
+  validateLayerImport,
+  validateManifestFilesCoverage,
+} from "../../../scripts/check-registry-invariants.mjs"
+
+describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants", () => {
+  it("enforces Rule C1: bans style helpers, icons, UI aliases, CSS, root barrels, .tsx in lib/hooks, and runtime @base-ui/react/* while allowing type-only Base UI subpaths", () => {
+    expect(
+      validateCoreTargetAgnosticPurity(
+        "export const x = 1\n",
+        "registry/core/lib/bad.tsx",
+      ).some((e) => e.includes("[core-purity-c1]") && e.includes(".ts")),
+    ).toBe(true)
+
+    expect(
+      validateCoreTargetAgnosticPurity(
+        "export const x = 1\n",
+        "registry/core/hooks/bad.tsx",
+      ).some((e) => e.includes("[core-purity-c1]") && e.includes(".ts")),
+    ).toBe(true)
+
+    expect(
+      validateCoreTargetAgnosticPurity(
+        "export const x = 1\n",
+        "registry/core/providers/bad.jsx",
+      ).some((e) => e.includes("[core-purity-c1]")),
+    ).toBe(true)
+
+    const badImports = [
+      'import { cn } from "cn"',
+      'import clsx from "clsx"',
+      'import { twMerge } from "tailwind-merge"',
+      'import { cva } from "class-variance-authority"',
+      'import { Star } from "lucide-react"',
+      'import "./styles.css"',
+      'import { Button } from "@/components/ui/button"',
+      'import { Dialog } from "@base-ui/react/dialog"',
+      'export { Popover } from "@base-ui/react/popover"',
+      'import { format } from "date-fns"',
+      'import { x } from "@shadcn-extended/time"',
+      'import type { Menu } from "@base-ui/react"',
+      'const lazy = () => import("@base-ui/react/drawer")',
+      "export { cn, clsx, twMerge, cva, Star, Button, Dialog, format, x, lazy }",
+    ].join("\n")
+    const importErrors = validateCoreTargetAgnosticPurity(
+      badImports,
+      "registry/core/hooks/bad-hook.ts",
+    )
+    expect(importErrors).toHaveLength(13)
+    expect(importErrors.every((e) => e.includes("[core-purity-c1]"))).toBe(true)
+
+    const cleanCore = [
+      'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
+      'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
+      'import { startOfMonth } from "date-fns/startOfMonth"',
+      'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
+      'import { useEffect } from "react"',
+      "export type D = DialogPrimitive.Root.Props",
+      "export { startOfMonth, resolveWallDateTime, useEffect }",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(
+        cleanCore,
+        "registry/core/lib/clean-helper.ts",
+      ),
+    ).toEqual([])
+
+    // Non-core Style Target files are ignored by core purity checks
+    expect(
+      validateCoreTargetAgnosticPurity(
+        'import { cn } from "cn"\nexport const X = "hover:bg-accent"\n',
+        "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
+      ),
+    ).toEqual([])
+  })
+
+  it(
+    "enforces Rule C1 & Rule C2 via live ESLint config on registry/core/**",
+    { timeout: 15_000 },
+    async () => {
+      const eslint = new ESLint({ cwd: ROOT_DIR })
+
+      const [cleanLib] = await eslint.lintText(
+        [
+          'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
+          'import { startOfMonth } from "date-fns/startOfMonth"',
+          "export type DialogProps = DialogPrimitive.Root.Props",
+          "export const month = startOfMonth(new Date())",
+          "",
+        ].join("\n"),
+        { filePath: path.join(ROOT_DIR, "registry/core/lib/clean-sample.ts") },
+      )
+      expect(
+        cleanLib?.messages.filter(
+          (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
+        ),
+      ).toEqual([])
+
+      const [badLib] = await eslint.lintText(
+        [
+          'import { Dialog } from "@base-ui/react/dialog"',
+          'import type { Popover } from "@base-ui/react"',
+          'import { cn } from "cn"',
+          'import { Star } from "lucide-react"',
+          'import { Button } from "@/components/ui/button"',
+          'import "./styles.css"',
+          "export { Dialog, cn, Star, Button }",
+          "export type P = typeof Popover",
+          "",
+        ].join("\n"),
+        { filePath: path.join(ROOT_DIR, "registry/core/lib/bad-sample.ts") },
+      )
+      const restrictedHits = (badLib?.messages ?? []).filter(
+        (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
+      )
+      expect(restrictedHits).toHaveLength(6)
+
+      const [badProvider] = await eslint.lintText(
+        [
+          'import { createContext, type ReactNode } from "react"',
+          "const Ctx = createContext(0)",
+          "export function BadProvider({ children }: { readonly children: ReactNode }) {",
+          '  return <Ctx value={1}><div className="p-2">{children}</div></Ctx>',
+          "}",
+          "",
+        ].join("\n"),
+        {
+          filePath: path.join(
+            ROOT_DIR,
+            "registry/core/providers/bad-provider.tsx",
+          ),
+        },
+      )
+      const providerSyntaxHits = (badProvider?.messages ?? []).filter(
+        (m) => m.ruleId === "no-restricted-syntax",
+      )
+      expect(providerSyntaxHits.length).toBeGreaterThanOrEqual(2)
+      expect(
+        providerSyntaxHits.some((m) => m.message.includes("[core-purity-c2]")),
+      ).toBe(true)
+
+      const [cleanProvider] = await eslint.lintText(
+        [
+          'import { createContext, type ReactNode } from "react"',
+          "const Ctx = createContext(0)",
+          "export function CleanProvider({ children }: { readonly children: ReactNode }) {",
+          "  return <Ctx value={1}>{children}</Ctx>",
+          "}",
+          "",
+        ].join("\n"),
+        {
+          filePath: path.join(
+            ROOT_DIR,
+            "registry/core/providers/clean-provider.tsx",
+          ),
+        },
+      )
+      expect(
+        (cleanProvider?.messages ?? []).filter(
+          (m) =>
+            m.ruleId === "no-restricted-syntax" ||
+            m.ruleId === "@typescript-eslint/no-restricted-imports",
+        ),
+      ).toEqual([])
+    },
+  )
+
+  it("enforces Rule C2: bans Tailwind utilities and provider intrinsic JSX/className/style while allowing CSS media queries such as (hover: hover)", () => {
+    const badStrings = [
+      'export const A = "before:bg-muted data-[open]:opacity-100"',
+      'export const B = "pointer-events-none absolute inset-0"',
+      'export const C = "[transform:translate3d(0,0,0)]"',
+      'export const D = "shadow-sm"',
+      'export const E = "hover:bg-accent"',
+    ].join("\n")
+    const stringErrors = validateCoreTargetAgnosticPurity(
+      badStrings,
+      "registry/core/lib/navigation/bad-style.ts",
+    )
+    expect(stringErrors).toHaveLength(5)
+    expect(stringErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(true)
+
+    // Media queries, selectors, and dev warnings must NOT false-positive
+    const safeStrings = [
+      'const Q1 = "(hover: hover) and (pointer: fine)"',
+      'const Q2 = "(any-hover: hover)"',
+      'const SEL = \'[data-slot="navbar-link"]:not([aria-disabled="true"])\'',
+      'warnDevOnce(set, "k", "Do not pass hover:bg-accent here")',
+      "export { Q1, Q2, SEL }",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(
+        safeStrings,
+        "registry/core/hooks/use-input-capability.ts",
+      ),
+    ).toEqual([])
+
+    // Headless core provider JSX checks: hoisted intrinsic JSX, direct + spread className/style, computed keys, shadowing, cross-function, duplicates
+    const providerSource = [
+      'const CLASS_KEY = "className" as const',
+      'const BAD_SPREAD = ({ [CLASS_KEY]: "p-2", style: { color: "red" } }) satisfies Record<string, unknown>',
+      "const HOISTED = <div />",
+      "function badProvider() {",
+      '  const a = <Ctx className="x" />',
+      "  const b = <Ctx {...BAD_SPREAD} />",
+      "  return <Ctx>{HOISTED}{a}{b}</Ctx>",
+      "}",
+      "function shadowedSafe(BAD_SPREAD: Record<string, unknown>) {",
+      "  return <Ctx {...BAD_SPREAD} />",
+      "}",
+      "function isolatedFn() {",
+      '  const LOCAL_OBJ = { value: "ok" }',
+      "  return <Ctx {...LOCAL_OBJ} />",
+      "}",
+      "export { badProvider, shadowedSafe, isolatedFn }",
+    ].join("\n")
+    const providerErrors = validateCoreTargetAgnosticPurity(
+      providerSource,
+      "registry/core/providers/responsive-provider.tsx",
+    )
+    // Expect: HOISTED <div />, direct className="x", spread className, spread style (shadowedSafe + isolatedFn clean)
+    expect(providerErrors).toHaveLength(4)
+    expect(providerErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(
+      true,
+    )
+  })
+
+  it("enforces Rule C3: bans all nine Google Stitch @theme/:root prefixes and bare var(--spacing) while allowing fallback spacing and domain CSS vars", () => {
+    const allNinePrefixes = [
+      "--color-primary",
+      "--font-sans",
+      "--text-sm",
+      "--leading-tight",
+      "--tracking-wide",
+      "--font-weight-bold",
+      "--radius-md",
+      "--spacing-4",
+      "--rounded-lg",
+    ]
+    const nineSource = allNinePrefixes
+      .map((prefix, idx) => `export const P${idx} = "${prefix}"`)
+      .join("\n")
+    const nineErrors = validateCoreTargetAgnosticPurity(
+      nineSource,
+      "registry/core/lib/bad-stitch-nine.ts",
+    )
+    expect(nineErrors).toHaveLength(9)
+    expect(nineErrors.every((e) => e.includes("[core-purity-c3]"))).toBe(true)
+
+    const badVars = [
+      'const TOKEN = ("--color-primary" as string) satisfies string',
+      'const RAD = "--radius-md"',
+      "function writeBad(el: HTMLElement) {",
+      '  el.style.setProperty(TOKEN, "#000")',
+      '  el.style["setProperty"](RAD, "4px")',
+      '  el.style.setProperty("--spacing-4", "1rem")',
+      "}",
+      "function writeShadowed(el: HTMLElement, TOKEN: string) {",
+      '  el.style.setProperty(TOKEN, "1px")',
+      "}",
+      "function otherFn(el: HTMLElement) {",
+      '  const LOCAL = "--nav-indicator-x"',
+      '  el.style.setProperty(LOCAL, "12px")',
+      "}",
+      'export const RAW_ROOT = ":root { --spacing: 0.25rem; }"',
+      "export const S1 = `calc(var(--spacing) * ${14})`",
+      'export const S2 = "calc(var(--spacing) * 2)"',
+      "export { writeBad, writeShadowed, otherFn }",
+    ].join("\n")
+    const c3Errors = validateCoreTargetAgnosticPurity(
+      badVars,
+      "registry/core/lib/navigation/bad-tokens.ts",
+    )
+    // 3 setProperty Stitch violations + 1 raw :root --spacing decl + 2 bare var(--spacing) violations
+    expect(c3Errors).toHaveLength(6)
+    expect(c3Errors.every((e) => e.includes("[core-purity-c3]"))).toBe(true)
+
+    const cleanVars = [
+      'const X = "--nav-indicator-x"',
+      'const O = "--responsive-overlay-bottom-inset"',
+      "const W = `calc(var(--spacing, 0.25rem) * ${14})`",
+      'const BP = getComputedStyle(document.documentElement).getPropertyValue("--breakpoint-md")',
+      'el.style.setProperty(X, "10px")',
+      "export { X, O, W, BP }",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(
+        cleanVars,
+        "registry/core/lib/navigation/clean-tokens.ts",
+      ),
+    ).toEqual([])
+  })
+
+  it("enforces Rule C3 manifest purity and cross-target isolation across core and style targets", () => {
+    // Core manifest claiming a target file or declaring css / cssVars is rejected
+    const badCoreManifestErrors = validateCoreManifestPurity(
+      {
+        name: "bad-core",
+        type: "registry:hook",
+        files: [
+          { path: "registry/core/hooks/bad-core.ts", type: "registry:hook" },
+          {
+            path: "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+            type: "registry:ui",
+          },
+        ],
+        css: { "[data-x]": { display: "none" } },
+        cssVars: { theme: { "--foo": "1" } },
+      },
+      "registry/core/hooks/bad-core.manifest.json",
+    )
+    expect(badCoreManifestErrors).toHaveLength(3)
+    expect(
+      badCoreManifestErrors.every((e) => e.includes("[core-purity-c3]")),
+    ).toBe(true)
+
+    // Clean core manifest claiming core/lib + core/hooks + core/providers passes
+    expect(
+      validateCoreManifestPurity(
+        {
+          name: "use-responsive-surface",
+          type: "registry:hook",
+          files: [
+            {
+              path: "registry/core/lib/runtime/responsive-config-context.ts",
+              type: "registry:lib",
+              target: "@lib/responsive-config-context.ts",
+            },
+            {
+              path: "registry/core/hooks/use-responsive-surface.ts",
+              type: "registry:hook",
+            },
+            {
+              path: "registry/core/providers/responsive-provider.tsx",
+              type: "registry:ui",
+              target: "@ui/responsive-provider.tsx",
+            },
+          ],
+        },
+        "registry/core/hooks/use-responsive-surface.manifest.json",
+      ),
+    ).toEqual([])
+
+    // Style target manifest may claim core files and its own target files, but NOT sibling target files
+    expect(
+      validateCoreManifestPurity(
+        {
+          name: "responsive-overlay",
+          type: "registry:ui",
+          files: [
+            {
+              path: "registry/core/lib/responsive-overlay-helpers.ts",
+              type: "registry:lib",
+            },
+            {
+              path: "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+              type: "registry:ui",
+            },
+          ],
+          css: { "[data-slot]": { display: "none" } },
+        },
+        "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
+      ),
+    ).toEqual([])
+
+    const crossTargetClaimErrors = validateCoreManifestPurity(
+      {
+        name: "cross-claim",
+        type: "registry:ui",
+        files: [
+          {
+            path: "registry/tailwind/ui/overlays/tw-dialog.tsx",
+            type: "registry:ui",
+          },
+        ],
+      },
+      "registry/shadcn/ui/overlays/cross-claim.manifest.json",
+    )
+    expect(crossTargetClaimErrors).toHaveLength(1)
+    expect(crossTargetClaimErrors[0]).toContain("[core-purity-c3]")
+
+    // Cross-target dependency and source-import isolation
+    const isolationErrors = validateCrossTargetIsolation([
+      {
+        relPath: "registry/core/hooks/core-hook.manifest.json",
+        item: {
+          name: "core-hook",
+          type: "registry:hook",
+          registryDependencies: [
+            "dialog",
+            "Jbmanllr/shadcn-extended/shadcn-comp",
+          ],
+          files: [
+            {
+              path: "registry/core/hooks/core-hook.ts",
+              content: "export const h = 1\n",
+            },
+          ],
+        },
+      },
+      {
+        relPath: "registry/shadcn/ui/overlays/shadcn-comp.manifest.json",
+        item: {
+          name: "shadcn-comp",
+          type: "registry:ui",
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/core-hook",
+            "Jbmanllr/shadcn-extended/tw-comp",
+          ],
+          files: [
+            {
+              path: "registry/shadcn/ui/overlays/shadcn-comp.tsx",
+              content:
+                'import { TwComp } from "@/components/ui/tw-comp"\nexport { TwComp }\n',
+            },
+          ],
+        },
+      },
+      {
+        relPath: "registry/tailwind/ui/overlays/tw-comp.manifest.json",
+        item: {
+          name: "tw-comp",
+          type: "registry:ui",
+          registryDependencies: ["Jbmanllr/shadcn-extended/core-hook"],
+          files: [
+            {
+              path: "registry/tailwind/ui/overlays/tw-comp.tsx",
+              content: "export const TwComp = () => null\n",
+            },
+          ],
+        },
+      },
+    ])
+    // Expect: core->host ("dialog"), core->shadcn ("shadcn-comp"), shadcn->tailwind regDep ("tw-comp"), shadcn->tailwind source import ("@/components/ui/tw-comp")
+    expect(isolationErrors).toHaveLength(4)
+    expect(isolationErrors.every((e) => e.includes("[core-purity-c3]"))).toBe(
+      true,
+    )
+  })
+
+  it("maps core provider consumer aliases, requires @ui target in manifest coverage, and enforces core/providers layer rules", () => {
+    expect(
+      registryPathToConsumerAlias(
+        "registry/core/providers/responsive-provider.tsx",
+      ),
+    ).toBe("@/components/ui/responsive-provider")
+    expect(
+      registryPathToConsumerAlias("registry/core/lib/responsive-engine.ts"),
+    ).toBe("@/lib/responsive-engine")
+    expect(
+      registryPathToConsumerAlias(
+        "registry/core/hooks/use-responsive-surface.ts",
+      ),
+    ).toBe("@/hooks/use-responsive-surface")
+    expect(
+      registryPathToConsumerAlias(
+        "registry/shadcn/ui/overlays/responsive-dialog.tsx",
+      ),
+    ).toBe("@/components/ui/responsive-dialog")
+    expect(
+      registryPathToConsumerAlias(
+        "registry/shadcn/examples/overlays/responsive-dialog-demo.tsx",
+      ),
+    ).toBe("@/components/responsive-dialog-demo")
+    expect(
+      registryPathToConsumerAlias("registry/base/lib/responsive-engine.ts"),
+    ).toBeNull()
+
+    // Layer rules for core/providers and shadcn/ui/foundation importing core providers
+    expect(
+      validateLayerImport(
+        "registry/core/providers/responsive-provider.tsx",
+        "@/lib/responsive-engine",
+      ),
+    ).toBeNull()
+    expect(
+      validateLayerImport(
+        "registry/core/providers/responsive-provider.tsx",
+        "@/hooks/use-input-capability",
+      ),
+    ).toBeNull()
+    expect(
+      validateLayerImport(
+        "registry/core/providers/responsive-provider.tsx",
+        "@/components/ui/dialog",
+      ),
+    ).toContain("Layer violation")
+    expect(
+      validateLayerImport(
+        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+        "@/components/ui/responsive-provider",
+        {
+          foundationUiNames: new Set(["responsive-overlay"]),
+          coreProviderNames: new Set(["responsive-provider"]),
+          stockUiNames: new Set(["dialog"]),
+        },
+      ),
+    ).toBeNull()
+
+    // Manifest files coverage requires @ui/<basename> target for registry/core/providers/*
+    const providerFile = path.join(
+      ROOT_DIR,
+      "registry/core/providers/responsive-provider.tsx",
+    )
+    const hookManifest = path.join(
+      ROOT_DIR,
+      "registry/core/hooks/use-responsive-surface.manifest.json",
+    )
+    const missingTargetErrors = validateManifestFilesCoverage(
+      [
+        {
+          category: "hooks",
+          fullPath: hookManifest,
+          item: {
+            name: "use-responsive-surface",
+            files: [
+              {
+                path: "registry/core/providers/responsive-provider.tsx",
+                type: "registry:ui",
+              },
+            ],
+          },
+        },
+      ],
+      [hookManifest, providerFile],
+      ROOT_DIR,
+    )
+    expect(
+      missingTargetErrors.some((e) =>
+        e.includes("@ui/responsive-provider.tsx"),
+      ),
+    ).toBe(true)
+
+    const validTargetErrors = validateManifestFilesCoverage(
+      [
+        {
+          category: "hooks",
+          fullPath: hookManifest,
+          item: {
+            name: "use-responsive-surface",
+            files: [
+              {
+                path: "registry/core/providers/responsive-provider.tsx",
+                type: "registry:ui",
+                target: "@ui/responsive-provider.tsx",
+              },
+            ],
+          },
+        },
+      ],
+      [hookManifest, providerFile],
+      ROOT_DIR,
+    )
+    expect(validTargetErrors).toEqual([])
+  })
+
+  it("passes cleanly across every real core module in registry/core/{lib,hooks,providers}/", () => {
+    const corePaths = [
+      ...walkFiles(path.join(REGISTRY_CORE_DIR, "lib")),
+      ...walkFiles(path.join(REGISTRY_CORE_DIR, "hooks")),
+      ...walkFiles(path.join(REGISTRY_CORE_DIR, "providers")),
+    ].filter((p) => SOURCE_EXTENSIONS_RE.test(path.basename(p)))
+
+    expect(corePaths.length).toBeGreaterThanOrEqual(40)
+    const allErrors: string[] = []
+    for (const fullPath of corePaths) {
+      const rel = toPosixPath(path.relative(ROOT_DIR, fullPath))
+      const src = fs.readFileSync(fullPath, "utf8")
+      allErrors.push(...validateCoreTargetAgnosticPurity(src, rel))
+    }
+    expect(allErrors).toEqual([])
+  })
+})

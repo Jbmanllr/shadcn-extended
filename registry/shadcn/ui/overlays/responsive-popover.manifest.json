@@ -1,0 +1,25 @@
+{
+  "name": "responsive-popover",
+  "type": "registry:ui",
+  "title": "Responsive Popover",
+  "description": "3-way responsive popover adapting across Popover Native Surface, Drawer, and Sheet while wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and detached handle safety.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "popover",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/responsive-popover.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-popover.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "popover"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Defaults `modal` to `{ popover: false, drawer: true, sheet: true }`. Mount `ResponsivePopoverClose` inside `ResponsivePopoverContent` whenever `modal` is enabled on the `popover` Surface, and provide `ResponsivePopoverTitle` (visible or `sr-only`) or `aria-label`/`aria-labelledby` for Drawer and Sheet Surfaces.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

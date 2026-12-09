@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url"
 import { syncRootLlmsTxt } from "./lib/llms-catalog.mjs"
 import {
   INTERNAL_GITHUB_PREFIX,
-  REGISTRY_BASE_DIR,
+  REGISTRY_CORE_DIR,
+  REGISTRY_DIR,
+  REGISTRY_SHADCN_DIR,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
   walkFiles,
@@ -15,17 +17,37 @@ import {
 
 export { syncRootLlmsTxt }
 
-const CATEGORY_ORDER = ["lib", "hooks", "ui", "examples"]
+const MANIFEST_CATEGORY_DIRS = Object.freeze([
+  Object.freeze({
+    category: "lib",
+    dir: path.join(REGISTRY_CORE_DIR, "lib"),
+  }),
+  Object.freeze({
+    category: "hooks",
+    dir: path.join(REGISTRY_CORE_DIR, "hooks"),
+  }),
+  Object.freeze({
+    category: "providers",
+    dir: path.join(REGISTRY_CORE_DIR, "providers"),
+  }),
+  Object.freeze({
+    category: "ui",
+    dir: path.join(REGISTRY_SHADCN_DIR, "ui"),
+  }),
+  Object.freeze({
+    category: "examples",
+    dir: path.join(REGISTRY_SHADCN_DIR, "examples"),
+  }),
+])
 const DEFAULT_REGISTRY_HOMEPAGE = "https://github.com/Jbmanllr/shadcn-extended"
 
 export function discoverManifestPaths() {
   const manifestPaths = []
-  for (const category of CATEGORY_ORDER) {
-    const categoryDir = path.join(REGISTRY_BASE_DIR, category)
-    if (!fs.existsSync(categoryDir)) {
+  for (const { category, dir } of MANIFEST_CATEGORY_DIRS) {
+    if (!fs.existsSync(dir)) {
       continue
     }
-    const entries = walkFiles(categoryDir)
+    const entries = walkFiles(dir)
       .filter((fullPath) => path.basename(fullPath).endsWith(".manifest.json"))
       .sort((a, b) => {
         const byBase = path.basename(a).localeCompare(path.basename(b), "en")
@@ -184,15 +206,15 @@ function isSameOrSubPath(candidate, parent) {
 function assertSafeOutputDir(outputDir) {
   const resolvedOut = path.resolve(outputDir)
   const resolvedRoot = path.resolve(ROOT_DIR)
-  const resolvedRegistryBase = path.resolve(REGISTRY_BASE_DIR)
+  const resolvedRegistryDir = path.resolve(REGISTRY_DIR)
 
   if (
     resolvedOut === resolvedRoot ||
     isSameOrSubPath(resolvedRoot, resolvedOut) ||
-    isSameOrSubPath(resolvedOut, resolvedRegistryBase)
+    isSameOrSubPath(resolvedOut, resolvedRegistryDir)
   ) {
     throw new Error(
-      `Refusing unsafe --output directory "${resolvedOut}": cannot target repository root, an ancestor, or registry/base.`,
+      `Refusing unsafe --output directory "${resolvedOut}": cannot target repository root, an ancestor, or registry/.`,
     )
   }
 

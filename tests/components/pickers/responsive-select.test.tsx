@@ -31,7 +31,7 @@ import {
   ResponsiveSelectTrigger,
   ResponsiveSelectValue,
 } from "@/components/ui/responsive-select"
-import { ResponsiveSelectDemo } from "../../../registry/base/examples/pickers/responsive-select-demo"
+import { ResponsiveSelectDemo } from "../../../registry/shadcn/examples/pickers/responsive-select-demo"
 import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,

@@ -24,13 +24,13 @@ import {
   type CommandNavigationSlice,
 } from "@/components/ui/responsive-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { ResponsiveCommandDialogDemo } from "../../../registry/base/examples/pickers/responsive-command-dialog-demo"
+import { ResponsiveCommandDialogDemo } from "../../../registry/shadcn/examples/pickers/responsive-command-dialog-demo"
 
 describe("ResponsiveCommandDialog SSR, navigation, sub-pages, and manifest", () => {
   it("declares responsive-command and overlay/shortcut/breadcrumb dependencies without selection-commit or host command", () => {
     const manifestPath = path.resolve(
       process.cwd(),
-      "registry/base/ui/pickers/responsive-command-dialog.manifest.json",
+      "registry/shadcn/ui/pickers/responsive-command-dialog.manifest.json",
     )
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
       readonly name: string

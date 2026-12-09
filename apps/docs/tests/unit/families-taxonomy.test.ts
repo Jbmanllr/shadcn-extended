@@ -240,7 +240,7 @@ describe("93-item unified catalog partition", () => {
       }
     }
 
-    // Command components remain in pickers (1:1 embedding with zero registry/base churn).
+    // Command components remain in pickers (1:1 embedding with zero registry/shadcn churn).
     expect(UNIFIED_COMPONENT_MAP.get("responsive-command")?.family).toBe(
       "pickers",
     )

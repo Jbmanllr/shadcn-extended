@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   BARREL_FILENAMES,
-  REGISTRY_BASE_DIR,
+  REGISTRY_DIR,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   extractImportSpecifiers,
@@ -202,8 +202,8 @@ describe("@shadcn-extended/time package contract", () => {
     expect(loaded.grid).toContain("offsetInWindow")
   })
 
-  it("restricts @shadcn-extended/time/range imports in registry/base/ exclusively to time-range-picker* modules and forbids bare package imports", () => {
-    const registryFiles = walkFiles(REGISTRY_BASE_DIR).filter((file) =>
+  it("restricts @shadcn-extended/time/range imports in registry/ exclusively to time-range-picker* modules and forbids bare package imports", () => {
+    const registryFiles = walkFiles(REGISTRY_DIR).filter((file) =>
       SOURCE_EXTENSIONS_RE.test(file),
     )
 

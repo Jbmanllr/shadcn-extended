@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { ResponsiveInspectorDemo } from "../../../registry/base/examples/navigation/responsive-inspector-demo"
+import { ResponsiveInspectorDemo } from "../../../registry/shadcn/examples/navigation/responsive-inspector-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveInspector,

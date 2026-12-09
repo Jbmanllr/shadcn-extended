@@ -21,14 +21,15 @@ If your output contradicts an existing ADR, surface it explicitly rather than si
 
 ## Repository layout
 
-Unidirectional registry layers: `examples/ -> ui/{overlays,menus,navigation,pickers}/ -> ui/foundation/ -> hooks/ -> lib/` (all cross-file imports under `registry/base/` use `@/*` aliases, never relative paths; `examples/` and `apps/docs/` import public component entry points, never internal split modules).
+Unidirectional registry layers: `registry/shadcn/examples/ -> registry/shadcn/ui/{overlays,menus,navigation,pickers}/ -> registry/shadcn/ui/foundation/ -> registry/core/providers/ -> registry/core/hooks/ -> registry/core/lib/` (all cross-file imports under `registry/` use `@/*` aliases, never relative paths; `examples/` and `apps/docs/` import public component entry points, never internal split modules; `registry/core/` is statically enforced style-agnostic by Core Purity Rules C1–C3).
 
-- `packages/time/` — `@shadcn-extended/time`, zero-dependency workspace package beneath the registry (`packages/time/ <- registry/base/`).
-- `registry/base/lib/` — pure utilities, state primitives, RSC-safe leaves (`lib/runtime/`), and co-located leaf store/context hooks (`keyboard-shortcut-store`, `responsive-filters-context`, `bar-retraction-lock-context`, `input-capability-context`) when strict isolation forbids pulling `hooks/`.
-- `registry/base/hooks/` — reactive hooks depending only on `lib/` and other `hooks/`.
-- `registry/base/ui/foundation/` — shared internal UI foundations (may import only `lib/`, `hooks/`, `ui/foundation/`, and stock `src/components/ui/`).
-- `registry/base/ui/{overlays,menus,navigation,pickers}/` — public adaptive components.
-- `registry/base/examples/` — registry demo components (top registry layer).
+- `packages/time/` — `@shadcn-extended/time`, zero-dependency workspace package beneath the registry (`packages/time/ <- registry/core/ <- registry/shadcn/`).
+- `registry/core/lib/` — style-agnostic pure TypeScript utilities, state primitives, RSC-safe leaves (`lib/runtime/`), and co-located leaf store/context hooks (`keyboard-shortcut-store`, `responsive-filters-context`, `bar-retraction-lock-context`, `input-capability-context`) when strict isolation forbids pulling `hooks/`.
+- `registry/core/hooks/` — style-agnostic reactive TypeScript hooks depending only on `core/lib/` and other `core/hooks/`.
+- `registry/core/providers/` — style-agnostic headless React context providers (`responsive-provider.tsx`) depending only on `core/lib/` and `core/hooks/` (zero DOM JSX or `className`/`style`; installs to consumer `@ui/`).
+- `registry/shadcn/ui/foundation/` — shared internal `shadcn/ui` foundations (may import only `core/lib/`, `core/hooks/`, `core/providers/`, `shadcn/ui/foundation/`, and stock `src/components/ui/`).
+- `registry/shadcn/ui/{overlays,menus,navigation,pickers}/` — public adaptive components for the `shadcn` Style Target.
+- `registry/shadcn/examples/` — registry demo components (top `shadcn` target layer).
 - `src/components/ui/`, `src/hooks/use-mobile.ts`, `src/hooks/use-highlighted-code.ts`, and `src/lib/highlighter.tsx` — stock `shadcn/ui` CLI output (read-only; 63 Base UI primitives plus Shiki highlighting helpers).
 - `apps/docs/` — `@shadcn-extended/docs`, static Fumadocs Base UI documentation site, 93-component unified visual catalog (30 extended + 63 stock across 9 families), 10 loader-free `/families*` interactive showcase routes (lazy-loaded per family under `apps/docs/src/families/` obeying the acyclic DAG `.generated <- families <- lib <- (components, build) <- routes`), `/preview/*` simulator, and `/playgrounds/*` workbenches (`apps/docs/ -> registry/ -> src/`; synced `apps/docs/src/styled-ui/` and `styles/style-*.css` mirror all 63 stock primitives via `sync:styles`, per [ADR-0016](../adr/0016-static-docs-site-and-multi-style-preview.md); `root.tsx` + `lib/style-preference.ts` are the single owner of host `<html>` style/scope/sidebar attributes and preference URL sync, while `/preview/*` owns its isolated iframe).
 

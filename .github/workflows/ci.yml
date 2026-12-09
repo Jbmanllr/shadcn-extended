@@ -123,7 +123,7 @@ jobs:
               registry_tests_needed="true"
             fi
 
-            if [[ "$file" =~ ^(packages/time/|registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard|bar-keyboard-behavior|navbar-toggleable)|registry/base/ui/pickers/(shared|time|datetime)/|registry/base/lib/pickers/|registry/base/examples/pickers/(time|datetime)/|registry/base/ui/foundation/(selection-commit|responsive-picker-frame)|registry/base/lib/selection-commit-core|tests/components/navigation/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(packages/time/|registry/core/lib/navigation/|registry/shadcn/(ui|examples)/navigation/|registry/core/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard|bar-keyboard-behavior|navbar-toggleable)|registry/shadcn/ui/pickers/(shared|time|datetime)/|registry/core/lib/pickers/|registry/shadcn/examples/pickers/(time|datetime)/|registry/shadcn/ui/foundation/(selection-commit|responsive-picker-frame)|registry/core/lib/selection-commit-core|tests/components/navigation/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
               webkit_parity="true"
             fi
           done <<< "$CHANGED_FILES"
@@ -441,7 +441,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: apps/docs/.cache/fumadocs-typescript
-          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'packages/time/src/**', 'registry/base/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
+          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'packages/time/src/**', 'registry/core/**', 'registry/shadcn/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
 
       - name: Run Docs T1 checks
         run: pnpm docs:check:t1
@@ -490,13 +490,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: apps/docs/.cache/fumadocs-typescript
-          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'packages/time/src/**', 'registry/base/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
+          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'packages/time/src/**', 'registry/core/**', 'registry/shadcn/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
 
       - name: Cache takumi-js static OG images
         uses: actions/cache@v6
         with:
           path: apps/docs/.cache/og
-          key: docs-og-${{ runner.os }}-${{ hashFiles('apps/docs/src/lib/og-image.ts', 'apps/docs/src/lib/seo.ts', 'apps/docs/src/families/taxonomy.ts', 'apps/docs/src/families/stock-catalog.ts', 'apps/docs/src/families/unified-catalog.ts', 'apps/docs/src/routes/*.tsx', 'docs/**/*.mdx', 'registry/base/**/*.manifest.json') }}
+          key: docs-og-${{ runner.os }}-${{ hashFiles('apps/docs/src/lib/og-image.ts', 'apps/docs/src/lib/seo.ts', 'apps/docs/src/families/taxonomy.ts', 'apps/docs/src/families/stock-catalog.ts', 'apps/docs/src/families/unified-catalog.ts', 'apps/docs/src/routes/*.tsx', 'docs/**/*.mdx', 'registry/core/**/*.manifest.json', 'registry/shadcn/**/*.manifest.json') }}
           restore-keys: docs-og-${{ runner.os }}-
 
       - name: Resolve Playwright version

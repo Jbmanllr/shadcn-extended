@@ -4,7 +4,7 @@ import { createRef } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { ResponsiveActionBarDemo } from "../../../registry/base/examples/navigation/responsive-action-bar-demo"
+import { ResponsiveActionBarDemo } from "../../../registry/shadcn/examples/navigation/responsive-action-bar-demo"
 
 import * as ResponsiveActionBarModule from "@/components/ui/responsive-action-bar"
 import {
@@ -623,14 +623,14 @@ describe("ResponsiveActionBar SSR", () => {
     const barSource = readFileSync(
       resolve(
         repoRoot,
-        "registry/base/ui/navigation/responsive-action-bar.tsx",
+        "registry/shadcn/ui/navigation/responsive-action-bar.tsx",
       ),
       "utf8",
     )
     const coreSource = readFileSync(
       resolve(
         repoRoot,
-        "registry/base/ui/navigation/responsive-action-bar-core.tsx",
+        "registry/shadcn/ui/navigation/responsive-action-bar-core.tsx",
       ),
       "utf8",
     )
@@ -638,7 +638,7 @@ describe("ResponsiveActionBar SSR", () => {
       readFileSync(
         resolve(
           repoRoot,
-          "registry/base/ui/navigation/responsive-action-bar.manifest.json",
+          "registry/shadcn/ui/navigation/responsive-action-bar.manifest.json",
         ),
         "utf8",
       ),
@@ -679,7 +679,7 @@ describe("ResponsiveActionBar SSR", () => {
       readFileSync(
         resolve(
           repoRoot,
-          "registry/base/ui/navigation/responsive-action-bar.manifest.json",
+          "registry/shadcn/ui/navigation/responsive-action-bar.manifest.json",
         ),
         "utf8",
       ),
@@ -695,7 +695,7 @@ describe("ResponsiveActionBar SSR", () => {
     const barSource = readFileSync(
       resolve(
         repoRoot,
-        "registry/base/ui/navigation/responsive-action-bar.tsx",
+        "registry/shadcn/ui/navigation/responsive-action-bar.tsx",
       ),
       "utf8",
     )
@@ -705,7 +705,7 @@ describe("ResponsiveActionBar SSR", () => {
     const coreSource = readFileSync(
       resolve(
         repoRoot,
-        "registry/base/ui/navigation/responsive-action-bar-core.tsx",
+        "registry/shadcn/ui/navigation/responsive-action-bar-core.tsx",
       ),
       "utf8",
     )
@@ -871,7 +871,7 @@ describe("ResponsiveActionBar SSR", () => {
     const barSource = readFileSync(
       resolve(
         repoRoot,
-        "registry/base/ui/navigation/responsive-action-bar.tsx",
+        "registry/shadcn/ui/navigation/responsive-action-bar.tsx",
       ),
       "utf8",
     )

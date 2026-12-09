@@ -1,0 +1,30 @@
+{
+  "name": "responsive-date-range-picker-demo",
+  "type": "registry:component",
+  "title": "Responsive Date Range Picker Demo",
+  "description": "Runnable 3-way ResponsiveDateRangePicker demo showcasing SaaS date-range presets (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation across Popover, Sheet, and Drawer, and staged mobile Selection Commit.",
+  "dependencies": ["date-fns", "lucide-react", "react-day-picker@^10.0.0"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-date-range-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/responsive-date-range-picker-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": [
+    "responsive",
+    "overlay",
+    "picker",
+    "date",
+    "date-range",
+    "demo"
+  ],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveDateRangePicker` showcasing SaaS range presets (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation, and staged mobile Selection Commit.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

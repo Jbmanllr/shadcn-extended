@@ -44,7 +44,7 @@ import {
 } from "@/components/ui/responsive-filters"
 import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
 import type { ResponsiveOverlayInput } from "@/lib/responsive-engine"
-import { ResponsiveFiltersDemo } from "../../../../registry/base/examples/pickers/responsive-filters-demo"
+import { ResponsiveFiltersDemo } from "../../../../registry/shadcn/examples/pickers/responsive-filters-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,

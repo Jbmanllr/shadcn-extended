@@ -33,7 +33,7 @@ import {
   ResponsiveDropdownMenuTrigger,
 } from "@/components/ui/responsive-dropdown-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { ResponsiveHoverCardDemo } from "../../../registry/base/examples/overlays/responsive-hover-card-demo"
+import { ResponsiveHoverCardDemo } from "../../../registry/shadcn/examples/overlays/responsive-hover-card-demo"
 import { runPortalAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,

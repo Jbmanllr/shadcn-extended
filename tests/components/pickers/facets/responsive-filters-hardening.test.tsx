@@ -26,7 +26,7 @@ import {
   useResponsiveFilters,
   type ResponsiveFiltersActions,
 } from "@/components/ui/responsive-filters"
-import { ResponsiveFiltersDemo } from "../../../../registry/base/examples/pickers/responsive-filters-demo"
+import { ResponsiveFiltersDemo } from "../../../../registry/shadcn/examples/pickers/responsive-filters-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,

@@ -1087,19 +1087,19 @@ describe.concurrent(
         ] as const
 
         const webkitPaths = new Set([
-          "registry/base/examples/navigation/navbar-demo.tsx",
-          "registry/base/examples/pickers/time/time-picker-demo.tsx",
-          "registry/base/examples/pickers/datetime/date-time-picker-demo.tsx",
+          "registry/shadcn/examples/navigation/navbar-demo.tsx",
+          "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
+          "registry/shadcn/examples/pickers/datetime/date-time-picker-demo.tsx",
           "tests/components/navigation/navbar-layout-scroll.test.tsx",
           "tests/components/pickers/time/time-picker-webkit.test.tsx",
           "tests/components/pickers/time/time-picker-views.test.tsx",
           "tests/components/pickers/datetime/date-time-picker-webkit.test.tsx",
           "tests/components/pickers/datetime/responsive-date-time-picker.test.tsx",
-          "registry/base/hooks/use-scroll-state.ts",
-          "registry/base/hooks/use-nav-indicator.ts",
-          "registry/base/hooks/use-virtual-keyboard.ts",
-          "registry/base/ui/foundation/selection-commit.tsx",
-          "registry/base/lib/selection-commit-core.ts",
+          "registry/core/hooks/use-scroll-state.ts",
+          "registry/core/hooks/use-nav-indicator.ts",
+          "registry/core/hooks/use-virtual-keyboard.ts",
+          "registry/shadcn/ui/foundation/selection-commit.tsx",
+          "registry/core/lib/selection-commit-core.ts",
           ...webkitTriggerItems.flatMap(collectManifestFilePaths),
         ])
 
@@ -1117,7 +1117,7 @@ describe.concurrent(
             id: "faceted-filter-src-pr",
             eventName: "pull_request",
             changedRelPaths: [
-              "registry/base/ui/pickers/facets/faceted-filter.tsx",
+              "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
             ],
           },
           {

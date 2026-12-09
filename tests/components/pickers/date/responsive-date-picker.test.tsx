@@ -26,7 +26,7 @@ import {
   ResponsiveDatePickerTrigger,
   ResponsiveDatePickerValue,
 } from "@/components/ui/responsive-date-picker"
-import { ResponsiveDatePickerDemo } from "../../../../registry/base/examples/pickers/responsive-date-picker-demo"
+import { ResponsiveDatePickerDemo } from "../../../../registry/shadcn/examples/pickers/responsive-date-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,

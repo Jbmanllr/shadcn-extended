@@ -154,7 +154,7 @@ function createSyntheticDocEntries() {
   const baseUiPath =
     "/workspace/node_modules/@base-ui/react/esm/dialog/DialogRoot.d.ts"
   const authoredPath =
-    "/workspace/registry/base/responsive-dialog/responsive-dialog.tsx"
+    "/workspace/registry/shadcn/ui/overlays/responsive-dialog.tsx"
 
   const domNoiseNames = Array.from({ length: 260 }, (_, idx) => {
     if (idx < 60) {
@@ -280,7 +280,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     ).toBe(false)
     expect(
       isDomNoiseOrigin(
-        "/repo/registry/base/responsive-dialog/responsive-dialog.tsx",
+        "/repo/registry/shadcn/ui/overlays/responsive-dialog.tsx",
       ),
     ).toBe(false)
 
@@ -320,7 +320,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     expect(
       shouldKeepTypeProperty(
         "responsiveBreakpoint",
-        makeFakeSymbol("/repo/registry/base/navbar/navbar.tsx"),
+        makeFakeSymbol("/repo/registry/shadcn/ui/navigation/navbar/navbar.tsx"),
         {},
       ),
     ).toBe(true)
@@ -406,15 +406,15 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
 
     const targets = [
       {
-        path: "registry/base/responsive-dialog/responsive-dialog.tsx",
+        path: "registry/shadcn/ui/overlays/responsive-dialog.tsx",
         name: "ResponsiveDialogContentProps",
       },
       {
-        path: "registry/base/navbar/navbar.tsx",
+        path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
         name: "NavbarProps",
       },
       {
-        path: "registry/base/responsive-combobox/responsive-combobox.tsx",
+        path: "registry/shadcn/ui/pickers/responsive-combobox.tsx",
         name: "ResponsiveComboboxProps",
       },
     ]
@@ -474,7 +474,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     }
     const wrappedGen = wrapGeneratorWithDomFilter(spyBase)
     const table = await wrappedGen.generateTypeTable({
-      path: "registry/base/navbar/navbar.tsx",
+      path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
       name: "NavbarProps",
     })
     expect(table[0]!.entries.length).toBe(2 + 2 + CORE_HTML_PROP_ALLOWLIST.size)

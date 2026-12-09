@@ -13,7 +13,7 @@ import {
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import { resolveTransitiveRegistryGraph } from "../../../scripts/lib/capability-isolation.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
-import { ScrollProgressDemo } from "../../../registry/base/examples/navigation/scroll-progress-demo"
+import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 
 describe("ScrollProgress SSR & capability isolation", () => {
   it("renders ScrollProgressBar across all four edges with deterministic SSR attributes", () => {

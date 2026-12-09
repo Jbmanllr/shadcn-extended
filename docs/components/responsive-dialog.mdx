@@ -295,7 +295,7 @@ Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach
 Root controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange` (typed with the active `Dialog` | `Drawer` `ChangeEventDetails` union, honoring `eventDetails.cancel()`), `onOpenChangeComplete`, `actionsRef`, `modal` (scalar `boolean | "trap-focus"` or per-**Surface** map, defaulting to `true` on all 3 **Surfaces**), `disablePointerDismissal`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
 
 <auto-type-table
-  path="registry/base/ui/overlays/responsive-dialog.tsx"
+  path="registry/shadcn/ui/overlays/responsive-dialog.tsx"
   name="ResponsiveDialogProps"
 />
 
@@ -304,7 +304,7 @@ Root controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange` (t
 Preserves Base UI `render` and `nativeButton`; supports detached `handle`, `id`, and `payload`.
 
 <auto-type-table
-  path="registry/base/ui/overlays/responsive-dialog.tsx"
+  path="registry/shadcn/ui/overlays/responsive-dialog.tsx"
   name="ResponsiveDialogTriggerProps"
 />
 
@@ -313,7 +313,7 @@ Preserves Base UI `render` and `nativeButton`; supports detached `handle`, `id`,
 Adapts between host `DialogContent`, `DrawerContent`, and `SheetContent`. `showCloseButton` defaults to `true` on `"dialog"` and `"sheet"` and `false` on **Drawer**, with explicit `true` or `{ drawer: true }` opting **Drawer** into a `>= 44×44px` hit-area close control.
 
 <auto-type-table
-  path="registry/base/ui/overlays/responsive-dialog.tsx"
+  path="registry/shadcn/ui/overlays/responsive-dialog.tsx"
   name="ResponsiveDialogContentProps"
 />
 
@@ -322,7 +322,7 @@ Adapts between host `DialogContent`, `DrawerContent`, and `SheetContent`. `showC
 Footer action row across all 3 **Surfaces**, with an opt-in `showCloseButton` rendering a host `Button` close control.
 
 <auto-type-table
-  path="registry/base/ui/overlays/responsive-dialog.tsx"
+  path="registry/shadcn/ui/overlays/responsive-dialog.tsx"
   name="ResponsiveDialogFooterProps"
 />
 

@@ -43,7 +43,7 @@ describe("selection-commit-core", () => {
     ).toBe("immediate")
 
     const source = fs.readFileSync(
-      path.resolve("registry/base/lib/selection-commit-core.ts"),
+      path.resolve("registry/core/lib/selection-commit-core.ts"),
       "utf8",
     )
     expect(source).not.toContain("@/lib/responsive-engine")

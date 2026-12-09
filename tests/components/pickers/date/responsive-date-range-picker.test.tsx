@@ -32,7 +32,7 @@ import {
   ResponsiveDateRangePickerTrigger,
   ResponsiveDateRangePickerValue,
 } from "@/components/ui/responsive-date-range-picker"
-import { ResponsiveDateRangePickerDemo } from "../../../../registry/base/examples/pickers/responsive-date-range-picker-demo"
+import { ResponsiveDateRangePickerDemo } from "../../../../registry/shadcn/examples/pickers/responsive-date-range-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import { nextFrames, resetEmulation } from "../../../setup/browser-helpers"
 

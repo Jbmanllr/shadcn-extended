@@ -857,7 +857,7 @@ describe("Wave 2A shared overlay DRY helpers", () => {
   it("declares and mirrors coarse-pointer 44x44px Sheet close ::after CSS without altering existing overlay rules", () => {
     const manifestPath = path.resolve(
       process.cwd(),
-      "registry/base/ui/foundation/responsive-overlay.manifest.json",
+      "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
     )
     const indexCssPath = path.resolve(process.cwd(), "src/index.css")
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {

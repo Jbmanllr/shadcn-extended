@@ -93,7 +93,7 @@ function deriveEntryFileAndCategory(item) {
   }
 
   const entryFilePath = toPosixPath(entryFile.path)
-  const match = /^registry\/base\/ui\/([^/]+)\//.exec(entryFilePath)
+  const match = /^registry\/shadcn\/ui\/([^/]+)\//.exec(entryFilePath)
   const category = match?.[1]
   if (!category || !VALID_PRIMARY_CATEGORIES.has(category)) {
     throw new Error(
