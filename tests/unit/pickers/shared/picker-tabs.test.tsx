@@ -1,5 +1,7 @@
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   PICKER_ACTIVE_TABPANEL_SELECTOR,
@@ -9,6 +11,7 @@ import {
   PickerTabsTrigger,
   findPickerTabsInitialFocusTarget,
   queryActivePickerTabPanel,
+  useTabAutoAdvanceFocus,
 } from "@/components/ui/picker-tabs"
 
 describe("PickerTabs", () => {
@@ -172,5 +175,175 @@ describe("PickerTabs", () => {
       querySelector: vi.fn(() => null),
     } as unknown as HTMLElement
     expect(findPickerTabsInitialFocusTarget(emptyContainer)).toBeNull()
+  })
+})
+
+describe("useTabAutoAdvanceFocus controlled startTransition & expiry (F18)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = undefined
+  })
+
+  function installFakeRafDomEnv() {
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    class FakeNode {}
+    let nextRafId = 1
+    const rafQueue = new Map<number, FrameRequestCallback>()
+    const cancelledIds: number[] = []
+
+    const fakeDoc = {
+      nodeType: 9,
+      activeElement: null as unknown,
+      addEventListener() {},
+      removeEventListener() {},
+      createElement: () => ({
+        nodeType: 1,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+      requestAnimationFrame(cb: FrameRequestCallback): number {
+        const id = nextRafId++
+        rafQueue.set(id, cb)
+        return id
+      },
+      cancelAnimationFrame(id: number): void {
+        cancelledIds.push(id)
+        rafQueue.delete(id)
+      },
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+    vi.stubGlobal("Node", FakeNode)
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("requestAnimationFrame", fakeWin.requestAnimationFrame)
+    vi.stubGlobal("cancelAnimationFrame", fakeWin.cancelAnimationFrame)
+
+    const rootContainer = {
+      nodeType: 1,
+      tagName: "DIV",
+      namespaceURI: "http://www.w3.org/1999/xhtml",
+      ownerDocument: fakeDoc,
+      firstChild: null,
+      childNodes: [],
+      addEventListener() {},
+      removeEventListener() {},
+      appendChild() {},
+      removeChild() {},
+    } as unknown as HTMLElement
+
+    return {
+      FakeNode,
+      fakeDoc,
+      rootContainer,
+      cancelledIds,
+      pendingRafCount: () => rafQueue.size,
+      flushRaf() {
+        const batch = [...rafQueue.entries()]
+        rafQueue.clear()
+        for (const [, cb] of batch) {
+          cb(0)
+        }
+      },
+    }
+  }
+
+  it("retains pending arrival focus across microtasks and frame 1 for startTransition controlled tab switches, expires declined switches after 2 frames, and cancels queued rAF on unmount", async () => {
+    const env = installFakeRafDomEnv()
+
+    const activeDayButton = new env.FakeNode()
+    env.fakeDoc.activeElement = activeDayButton
+    const departingPanel = {
+      contains: (node: unknown) => node === activeDayButton,
+    } as unknown as HTMLElement
+    const evacuationTarget = { focus: vi.fn() } as unknown as HTMLElement
+    const arrivalTarget = { focus: vi.fn() } as unknown as HTMLElement
+    const onSwitchTab = vi.fn()
+
+    let handle: ReturnType<
+      typeof useTabAutoAdvanceFocus<"date" | "time">
+    > | null = null
+
+    function Probe({ activeTab }: { readonly activeTab: "date" | "time" }) {
+      handle = useTabAutoAdvanceFocus<"date" | "time">({
+        activeTab,
+        inputCapability: "fine",
+        getDepartingPanel: () => departingPanel,
+        getEvacuationTarget: () => evacuationTarget,
+        getArrivalTarget: () => arrivalTarget,
+        onSwitchTab,
+      })
+      return null
+    }
+
+    const root = createRoot(env.rootContainer)
+    try {
+      await act(async () => {
+        root.render(createElement(Probe, { activeTab: "date" }))
+      })
+
+      // 1. Controlled startTransition acceptance: survives microtask drain AND frame 1 before committing activeTab="time"
+      await act(async () => {
+        handle!.scheduleAdvance("time")
+      })
+      expect(evacuationTarget.focus).toHaveBeenCalledTimes(1)
+      expect(onSwitchTab).toHaveBeenCalledWith("time")
+
+      // Drain microtasks and tick frame 1 (simulating a deferred startTransition render)
+      await Promise.resolve()
+      await Promise.resolve()
+      env.flushRaf()
+
+      await act(async () => {
+        root.render(createElement(Probe, { activeTab: "time" }))
+      })
+      expect(arrivalTarget.focus).toHaveBeenCalledTimes(1)
+      expect(arrivalTarget.focus).toHaveBeenCalledWith({ preventScroll: true })
+      expect(env.pendingRafCount()).toBe(0)
+
+      // 2. Controlled declined switch: expires after 2 frames so a later external tab change does NOT replay stale focus
+      await act(async () => {
+        root.render(createElement(Probe, { activeTab: "date" }))
+      })
+      await act(async () => {
+        handle!.scheduleAdvance("time")
+      })
+      expect(env.pendingRafCount()).toBe(1)
+      env.flushRaf()
+      expect(env.pendingRafCount()).toBe(1)
+      env.flushRaf()
+      expect(env.pendingRafCount()).toBe(0)
+
+      await act(async () => {
+        root.render(createElement(Probe, { activeTab: "time" }))
+      })
+      // Still only 1 arrival focus from scenario 1
+      expect(arrivalTarget.focus).toHaveBeenCalledTimes(1)
+
+      // 3. Unmounting while pending cancels any queued animation frame
+      await act(async () => {
+        root.render(createElement(Probe, { activeTab: "date" }))
+      })
+      await act(async () => {
+        handle!.scheduleAdvance("time")
+      })
+      expect(env.pendingRafCount()).toBe(1)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+    }
+    expect(env.pendingRafCount()).toBe(0)
+    expect(env.cancelledIds.length).toBeGreaterThanOrEqual(2)
   })
 })

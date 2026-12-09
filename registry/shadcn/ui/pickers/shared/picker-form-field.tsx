@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type ComponentProps,
   type FocusEvent,
   type FormEvent,
@@ -28,11 +29,17 @@ export interface PickerFieldContextValue {
   readonly name: string | undefined
   readonly disabled: boolean
   readonly invalid: boolean
+  readonly touched: boolean
+  readonly dirty: boolean
+  readonly focused: boolean
+  readonly valid: boolean | null
   readonly ariaInvalid: ComponentProps<"input">["aria-invalid"]
   readonly ariaLabelledBy: string | undefined
   readonly ariaDescribedBy: string | undefined
   readonly controlId: string | undefined
   readonly validationInputRef: Ref<HTMLInputElement> | undefined
+  readonly onFocus: (() => void) | undefined
+  readonly onBlur: (() => void) | undefined
 }
 
 const INACTIVE_PICKER_FIELD_CONTEXT: PickerFieldContextValue = Object.freeze({
@@ -40,11 +47,17 @@ const INACTIVE_PICKER_FIELD_CONTEXT: PickerFieldContextValue = Object.freeze({
   name: undefined,
   disabled: false,
   invalid: false,
+  touched: false,
+  dirty: false,
+  focused: false,
+  valid: null,
   ariaInvalid: undefined,
   ariaLabelledBy: undefined,
   ariaDescribedBy: undefined,
   controlId: undefined,
   validationInputRef: undefined,
+  onFocus: undefined,
+  onBlur: undefined,
 })
 
 const PickerFieldContext = createContext<PickerFieldContextValue>(
@@ -76,15 +89,30 @@ export function PickerFieldIsolation({ children }: PickerFieldIsolationProps) {
   )
 }
 
+function PickerFieldRenderChildren({
+  render,
+}: {
+  readonly render: (fieldContext: PickerFieldContextValue) => ReactNode
+}) {
+  return <>{render(usePickerFieldContext())}</>
+}
+
 interface PickerFieldBridgeProviderProps {
   readonly name: string | undefined
   readonly disabled: boolean
   readonly invalid: boolean
+  readonly touched: boolean
+  readonly dirty: boolean
+  readonly focused: boolean
+  readonly valid: boolean | null
+  readonly committedValue: string
   readonly ariaInvalid: ComponentProps<"input">["aria-invalid"]
   readonly ariaLabelledBy: string | undefined
   readonly ariaDescribedBy: string | undefined
   readonly controlId: string | undefined
   readonly validationInputRef: Ref<HTMLInputElement> | undefined
+  readonly controlOnFocus: ComponentProps<"input">["onFocus"]
+  readonly controlOnBlur: ComponentProps<"input">["onBlur"]
   readonly children:
     ReactNode | ((fieldContext: PickerFieldContextValue) => ReactNode)
 }
@@ -93,41 +121,113 @@ function PickerFieldBridgeProvider({
   name,
   disabled,
   invalid,
+  touched,
+  dirty,
+  focused,
+  valid,
+  committedValue,
   ariaInvalid,
   ariaLabelledBy,
   ariaDescribedBy,
   controlId,
   validationInputRef,
+  controlOnFocus,
+  controlOnBlur,
   children,
 }: PickerFieldBridgeProviderProps) {
+  const validationInputElRef = useRef<HTMLInputElement | null>(null)
+  const captureValidationInputRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      validationInputElRef.current = node
+    },
+    [],
+  )
+  const mergedValidationInputRef = useMergedRefs<HTMLInputElement>(
+    captureValidationInputRef,
+    validationInputRef,
+  )
+
+  const bridgeHandlersRef = useRef({
+    committedValue,
+    controlOnFocus,
+    controlOnBlur,
+  })
+  useIsomorphicLayoutEffect(() => {
+    bridgeHandlersRef.current = {
+      committedValue,
+      controlOnFocus,
+      controlOnBlur,
+    }
+  })
+
+  const handleFieldFocus = useCallback(() => {
+    const { controlOnFocus: onFocus, committedValue: currentValue } =
+      bridgeHandlersRef.current
+    if (onFocus === undefined) {
+      return
+    }
+    const currentTarget =
+      validationInputElRef.current ??
+      ({ value: currentValue } as HTMLInputElement)
+    onFocus({ currentTarget } as FocusEvent<HTMLInputElement>)
+  }, [])
+
+  const handleFieldBlur = useCallback(() => {
+    const { controlOnBlur: onBlur, committedValue: currentValue } =
+      bridgeHandlersRef.current
+    if (onBlur === undefined) {
+      return
+    }
+    const currentTarget =
+      validationInputElRef.current ??
+      ({ value: currentValue } as HTMLInputElement)
+    onBlur({ currentTarget } as FocusEvent<HTMLInputElement>)
+  }, [])
+
   const value = useMemo<PickerFieldContextValue>(
     () => ({
       active: true,
       name,
       disabled,
       invalid,
+      touched,
+      dirty,
+      focused,
+      valid,
       ariaInvalid,
       ariaLabelledBy,
       ariaDescribedBy,
       controlId,
-      validationInputRef,
+      validationInputRef: mergedValidationInputRef,
+      onFocus: handleFieldFocus,
+      onBlur: handleFieldBlur,
     }),
     [
       ariaDescribedBy,
       ariaInvalid,
       ariaLabelledBy,
       controlId,
+      dirty,
       disabled,
+      focused,
+      handleFieldBlur,
+      handleFieldFocus,
       invalid,
+      mergedValidationInputRef,
       name,
-      validationInputRef,
+      touched,
+      valid,
     ],
   )
 
   return (
     <PickerFieldContext value={value}>
       <PickerFieldIsolation>
-        {typeof children === "function" ? children(value) : children}
+        {typeof children === "function" ? (
+          <PickerFieldRenderChildren render={children} />
+        ) : (
+          children
+        )}
       </PickerFieldIsolation>
     </PickerFieldContext>
   )
@@ -189,6 +289,11 @@ export function PickerFieldBoundary({
             name={inputControlProps.name}
             disabled={Boolean(inputControlProps.disabled)}
             invalid={isInvalid}
+            touched={fieldState.touched}
+            dirty={fieldState.dirty}
+            focused={fieldState.focused}
+            valid={fieldState.valid}
+            committedValue={value}
             ariaInvalid={inputControlProps["aria-invalid"]}
             ariaLabelledBy={inputControlProps["aria-labelledby"]}
             ariaDescribedBy={inputControlProps["aria-describedby"]}
@@ -196,6 +301,8 @@ export function PickerFieldBoundary({
             validationInputRef={
               controlProps.ref as Ref<HTMLInputElement> | undefined
             }
+            controlOnFocus={inputControlProps.onFocus}
+            controlOnBlur={inputControlProps.onBlur}
           >
             {children}
           </PickerFieldBridgeProvider>
@@ -239,11 +346,108 @@ function isFormElementLike(node: unknown): node is HTMLFormElement {
   return (node as { readonly tagName?: unknown }).tagName === "FORM"
 }
 
+function resolveElementRootByIdLookup(
+  element: Element | null | undefined,
+): ((id: string) => Element | null) | undefined {
+  if (element === null || element === undefined) {
+    return undefined
+  }
+  const root =
+    typeof element.getRootNode === "function" ? element.getRootNode() : null
+  if (
+    root !== null &&
+    typeof (root as { readonly getElementById?: unknown }).getElementById ===
+      "function"
+  ) {
+    const idRoot = root as unknown as {
+      getElementById(id: string): Element | null
+    }
+    return (id: string) => idRoot.getElementById(id)
+  }
+  const doc = element.ownerDocument
+  if (
+    doc !== null &&
+    doc !== undefined &&
+    typeof doc.getElementById === "function"
+  ) {
+    return (id: string) => doc.getElementById(id)
+  }
+  return undefined
+}
+
+function resolveElementResetListenerRoot(
+  element: Element | null | undefined,
+): EventTarget | null {
+  if (element === null || element === undefined) {
+    return null
+  }
+  const root =
+    typeof element.getRootNode === "function" ? element.getRootNode() : null
+  if (
+    root !== null &&
+    root !== element &&
+    typeof (root as EventTarget).addEventListener === "function"
+  ) {
+    return root
+  }
+  const doc = element.ownerDocument
+  if (
+    doc !== null &&
+    doc !== undefined &&
+    typeof doc.addEventListener === "function"
+  ) {
+    return doc
+  }
+  return null
+}
+
+function resolvePickerResetEventTarget({
+  formAttr,
+  proxies,
+  fallbackElement,
+}: Omit<ResolvePickerFormTargetOptions, "getElementById">): EventTarget | null {
+  if (formAttr === "") {
+    return null
+  }
+  for (const proxy of proxies) {
+    const proxyRoot = resolveElementResetListenerRoot(proxy)
+    if (proxyRoot !== null) {
+      return proxyRoot
+    }
+  }
+  const fallbackRoot = resolveElementResetListenerRoot(fallbackElement)
+  if (fallbackRoot !== null) {
+    return fallbackRoot
+  }
+  const targetForm = resolvePickerFormTarget({
+    formAttr,
+    proxies,
+    fallbackElement,
+  })
+  if (targetForm !== null) {
+    const formRoot = resolveElementResetListenerRoot(targetForm)
+    if (formRoot !== null) {
+      return formRoot
+    }
+    if (typeof targetForm.addEventListener === "function") {
+      return targetForm
+    }
+  }
+  if (
+    typeof document !== "undefined" &&
+    typeof document.addEventListener === "function"
+  ) {
+    return document
+  }
+  return null
+}
+
 /**
  * Resolves the owning `<form>` honoring strict HTML `form` attribute semantics:
  * - `formAttr` omitted (`undefined`) -> nearest ancestor `<form>` (via proxy or fallback)
  * - `formAttr === ""` -> dissociated (`null`, never falls back to ancestor `<form>`)
- * - `formAttr === "id"` -> matching `<form>` by `id` (or `null` when absent)
+ * - `formAttr === "id"` -> matching `<form>` from mounted `proxy.form` or the
+ *   owning `ShadowRoot` / `ownerDocument` before falling back to global `document`
  */
 export function resolvePickerFormTarget({
   formAttr,
@@ -255,8 +459,26 @@ export function resolvePickerFormTarget({
     if (formAttr.length === 0) {
       return null
     }
+    if (getElementById !== undefined) {
+      const byId = getElementById(formAttr)
+      return isFormElementLike(byId) ? byId : null
+    }
+    let proxyTreeLookup: ((id: string) => Element | null) | undefined
+    for (const proxy of proxies) {
+      const hasMatchingFormAttr =
+        typeof proxy.getAttribute === "function"
+          ? proxy.getAttribute("form") === formAttr
+          : isFormElementLike(proxy.form) && proxy.form.id === formAttr
+      if (hasMatchingFormAttr && isFormElementLike(proxy.form)) {
+        return proxy.form
+      }
+      if (proxyTreeLookup === undefined) {
+        proxyTreeLookup = resolveElementRootByIdLookup(proxy)
+      }
+    }
     const lookup =
-      getElementById ??
+      proxyTreeLookup ??
+      resolveElementRootByIdLookup(fallbackElement) ??
       (typeof document !== "undefined"
         ? (id: string) => document.getElementById(id)
         : undefined)
@@ -265,7 +487,7 @@ export function resolvePickerFormTarget({
   }
 
   for (const proxy of proxies) {
-    if (proxy.form !== null && proxy.form !== undefined) {
+    if (isFormElementLike(proxy.form)) {
       return proxy.form
     }
   }
@@ -285,7 +507,7 @@ export function resolvePickerFormTarget({
  * custom validity on behalf of a hidden `PickerFormField` proxy (ADR-0014 §6,
  * Coding Standards §8). Returns `true` only when the visible input is
  * connected, participates in HTML constraint validation (`willValidate`), and
- * matches the proxy's exact `<form>` ownership.
+ * shares the same non-null owning `<form>` as the proxy.
  */
 export function canDelegatePartialValidity(
   input: HTMLInputElement | null,
@@ -297,27 +519,22 @@ export function canDelegatePartialValidity(
   if (!input.isConnected || !input.willValidate) {
     return false
   }
-  if (proxy.form !== null) {
-    return input.form === proxy.form
-  }
-  if (proxy.hasAttribute("form")) {
-    return false
-  }
-  return input.form === null
+  return proxy.form !== null && input.form === proxy.form
 }
 
-/**
- * Attaches a single passive native `<form>` `reset` listener using
- * `setTimeout(0)` with full cleanup and `!event.defaultPrevented` gating.
- */
-export function attachPickerFormResetListener(
-  targetForm: HTMLFormElement,
+function attachResetEventTargetListener(
+  listenerTarget: EventTarget,
+  shouldHandleEvent: (event: Event) => boolean,
   onReset: () => void,
+  capture: boolean,
 ): () => void {
   let active = true
   const pendingTimers = new Set<ReturnType<typeof setTimeout>>()
 
   const handleReset = (event: Event) => {
+    if (!shouldHandleEvent(event)) {
+      return
+    }
     const timerId = setTimeout(() => {
       pendingTimers.delete(timerId)
       if (!active || event.defaultPrevented) {
@@ -328,7 +545,11 @@ export function attachPickerFormResetListener(
     pendingTimers.add(timerId)
   }
 
-  targetForm.addEventListener("reset", handleReset, { passive: true })
+  listenerTarget.addEventListener(
+    "reset",
+    handleReset,
+    capture ? { capture: true, passive: true } : { passive: true },
+  )
 
   return () => {
     active = false
@@ -336,8 +557,25 @@ export function attachPickerFormResetListener(
       clearTimeout(timerId)
     }
     pendingTimers.clear()
-    targetForm.removeEventListener("reset", handleReset)
+    if (capture) {
+      listenerTarget.removeEventListener("reset", handleReset, {
+        capture: true,
+      })
+    } else {
+      listenerTarget.removeEventListener("reset", handleReset)
+    }
   }
+}
+
+/**
+ * Attaches a single passive native `<form>` `reset` listener using
+ * `setTimeout(0)` with full cleanup and `!event.defaultPrevented` gating.
+ */
+export function attachPickerFormResetListener(
+  targetForm: HTMLFormElement,
+  onReset: () => void,
+): () => void {
+  return attachResetEventTargetListener(targetForm, () => true, onReset, false)
 }
 
 function syncProxyInputDomValue(proxy: HTMLInputElement, value: string): void {
@@ -391,7 +629,7 @@ export function usePickerFormField<TValue = unknown>({
     (defaultValue !== undefined ? defaultValue : emptyValue) as TValue,
   )
   const proxyNodesRef = useRef<Set<HTMLInputElement>>(new Set())
-  const attachedFormRef = useRef<HTMLFormElement | null>(null)
+  const attachedResetTargetRef = useRef<EventTarget | null>(null)
   const hasMountedFormEffectRef = useRef(false)
   const formAttrRef = useRef(form)
   const fallbackRefRef = useRef(fallbackElementRef)
@@ -407,7 +645,7 @@ export function usePickerFormField<TValue = unknown>({
     if (!hasMountedFormEffectRef.current) {
       return
     }
-    const nextForm = resolvePickerFormTarget({
+    const nextResetTarget = resolvePickerResetEventTarget({
       formAttr: formAttrRef.current,
       proxies: proxyNodesRef.current,
       fallbackElement:
@@ -415,7 +653,7 @@ export function usePickerFormField<TValue = unknown>({
         fallbackRefRef.current?.current ??
         null,
     })
-    if (nextForm !== attachedFormRef.current) {
+    if (nextResetTarget !== attachedResetTargetRef.current) {
       setProxyVersion((prev) => prev + 1)
     }
   }, [])
@@ -461,17 +699,38 @@ export function usePickerFormField<TValue = unknown>({
 
   useEffect(() => {
     hasMountedFormEffectRef.current = true
-    const targetForm = resolvePickerFormTarget({
+    const listenerTarget = resolvePickerResetEventTarget({
       formAttr: form,
       proxies: proxyNodesRef.current,
       fallbackElement:
         resolveFallbackRef.current?.() ?? fallbackElementRef?.current ?? null,
     })
-    attachedFormRef.current = targetForm
-    if (targetForm === null) {
+    attachedResetTargetRef.current = listenerTarget
+    if (listenerTarget === null) {
       return
     }
-    return attachPickerFormResetListener(targetForm, handleNativeFormReset)
+    return attachResetEventTargetListener(
+      listenerTarget,
+      (event) => {
+        const currentForm = resolvePickerFormTarget({
+          formAttr: formAttrRef.current,
+          proxies: proxyNodesRef.current,
+          fallbackElement:
+            resolveFallbackRef.current?.() ??
+            fallbackRefRef.current?.current ??
+            null,
+        })
+        if (currentForm === null) {
+          return false
+        }
+        return (
+          event.target === currentForm ||
+          (event.target === undefined && listenerTarget === currentForm)
+        )
+      },
+      handleNativeFormReset,
+      true,
+    )
   }, [fallbackElementRef, form, proxyVersion])
 
   return useMemo<PickerFormFieldController<TValue>>(
@@ -741,6 +1000,9 @@ export interface PickerCommittedFormProxyProps {
   readonly onInvalid?:
     ((event: FormEvent<HTMLInputElement>) => void) | undefined
   readonly onFocus?: ((event: FocusEvent<HTMLInputElement>) => void) | undefined
+  readonly onAutofill?:
+    | ((nextText: string, event: ChangeEvent<HTMLInputElement>) => void)
+    | undefined
   readonly dataSlot?: string | undefined
 }
 
@@ -771,6 +1033,7 @@ export function PickerCommittedFormProxy({
   onFocusTarget,
   onInvalid,
   onFocus,
+  onAutofill,
   dataSlot = "picker-form-field",
 }: PickerCommittedFormProxyProps) {
   const fieldCtx = usePickerFieldContext()
@@ -818,6 +1081,19 @@ export function PickerCommittedFormProxy({
     }
   }
 
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (
+      event.nativeEvent?.defaultPrevented ||
+      event.defaultPrevented ||
+      effectiveDisabled ||
+      readOnly ||
+      multiple
+    ) {
+      return
+    }
+    onAutofill?.(event.currentTarget.value, event)
+  }
+
   const validationInput = (
     <Input
       ref={mergedRef}
@@ -826,7 +1102,7 @@ export function PickerCommittedFormProxy({
       form={resolvedForm}
       autoComplete={autoComplete}
       value={proxyValue}
-      onChange={NOOP}
+      onChange={handleChange}
       disabled={effectiveDisabled}
       readOnly={readOnly}
       required={required}
