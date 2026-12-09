@@ -582,14 +582,21 @@ export function AlertDrawerSurfaceCancel({
   )
 
   const mergedRef = useMergedRefs(attachCancelRef, ref)
+  const resolvedClassName =
+    typeof className === "function"
+      ? className({ disabled: Boolean(props.disabled) })
+      : className
+  const cancelClassProps =
+    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
 
   return (
     <DrawerClose
       ref={mergedRef}
       data-surface="drawer"
       data-edge={resolvedEdge}
-      render={<Button variant={variant} size={size} className={className} />}
+      render={<Button variant={variant} size={size} />}
       {...props}
+      {...cancelClassProps}
     />
   )
 }

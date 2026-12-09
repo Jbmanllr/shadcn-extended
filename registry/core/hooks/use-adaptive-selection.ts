@@ -261,16 +261,6 @@ export function useAdaptiveSelection<
     emptyPolicy,
   })
 
-  if (
-    !isControlled &&
-    options.defaultValue === undefined &&
-    options.fallbackValue === undefined
-  ) {
-    throw new Error(
-      "[systheme] useAdaptiveSelection: uncontrolled usage requires either `defaultValue` or `fallbackValue` to prevent Base UI Tabs uncontrolled-to-controlled flips.",
-    )
-  }
-
   const [uncontrolledSingle, setUncontrolledSingle] = useState<T | null>(
     initialSingle,
   )
@@ -431,7 +421,7 @@ export function useAdaptiveSelection<
           const details: AdaptiveSelectionChangeEventDetails =
             eventDetails ?? createSyntheticSelectionDetails("none")
           const nextValue = (nextRawValue ?? null) as T | null
-          callerOnValueChange?.(nextValue, eventDetails)
+          callerOnValueChange?.(nextValue, details)
           if (details.isCanceled) {
             return
           }
@@ -463,7 +453,7 @@ export function useAdaptiveSelection<
             eventDetails ?? createSyntheticSelectionDetails("none")
           const latest = latestRef.current
           const nextValues = dedupeValues(nextValuesRaw)
-          callerOnValueChange?.(nextValues, eventDetails)
+          callerOnValueChange?.(nextValues, details)
           if (details.isCanceled) {
             return
           }
@@ -492,7 +482,9 @@ export function useAdaptiveSelection<
           commitSingleSelection(
             pickedPrimary,
             details,
-            latest.isControlled ? undefined : reconciledAccordion,
+            latest.isControlled && latest.multiPolicy !== "preserve-on-return"
+              ? undefined
+              : reconciledAccordion,
           )
         },
       }

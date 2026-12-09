@@ -469,7 +469,9 @@ export function createAdaptiveOverlayHandle<
         return primitiveHandles.get(key) as THandle
       }
       const created = factory()
-      primitiveHandles.set(key, created)
+      if (created !== undefined) {
+        primitiveHandles.set(key, created)
+      }
       return created
     },
 

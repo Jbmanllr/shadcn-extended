@@ -25,7 +25,11 @@ import {
   DrawerKeyboardShell,
   type DrawerKeyboardShellProps,
 } from "@/components/ui/drawer-keyboard-shell"
-import { useMergedRefs } from "@/lib/react-utils"
+import {
+  useMergedRefs,
+  useSyncedFallbackRender,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/runtime-primitives"
 
 type AlertDrawerSwipeDirection = NonNullable<
@@ -370,13 +374,65 @@ function AlertDrawerFooter({ className, ...props }: AlertDrawerFooterProps) {
 }
 
 /** Accessible alert drawer title wired to `aria-labelledby`. */
-function AlertDrawerTitle(props: AlertDrawerTitleProps) {
-  return <DrawerTitle {...props} />
+function AlertDrawerTitle({
+  className,
+  id,
+  render,
+  ref,
+  ...props
+}: AlertDrawerTitleProps) {
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({ render, id, ref })
+  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
+  const resolvedId = render === undefined ? id : syncedId
+  const resolvedClassName =
+    typeof className === "function" ? className({}) : className
+
+  return (
+    <DrawerTitle
+      {...props}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      {...(resolvedClassName !== undefined
+        ? { className: resolvedClassName }
+        : {})}
+      render={effectiveRender}
+      ref={mergedRef}
+    />
+  )
 }
 
 /** Accessible alert drawer description wired to `aria-describedby`. */
-function AlertDrawerDescription(props: AlertDrawerDescriptionProps) {
-  return <DrawerDescription {...props} />
+function AlertDrawerDescription({
+  className,
+  id,
+  render,
+  ref,
+  ...props
+}: AlertDrawerDescriptionProps) {
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<HTMLParagraphElement>({ render, id, ref })
+  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
+  const resolvedId = render === undefined ? id : syncedId
+  const resolvedClassName =
+    typeof className === "function" ? className({}) : className
+
+  return (
+    <DrawerDescription
+      {...props}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      {...(resolvedClassName !== undefined
+        ? { className: resolvedClassName }
+        : {})}
+      render={effectiveRender}
+      ref={mergedRef}
+    />
+  )
 }
 
 /** Primary confirmation button tracked as focus fallback when Cancel is unavailable. */

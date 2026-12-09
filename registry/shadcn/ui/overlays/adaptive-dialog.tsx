@@ -45,6 +45,8 @@ import {
 } from "@/components/ui/drawer-surface"
 import {
   useAdaptiveOverlay,
+  useHandleSheetSurface,
+  useSyncHandleSheetSurface,
   type AdaptiveOverlayChangeEventDetails,
   type AdaptiveOverlayHandleLike,
   type UseAdaptiveOverlayResult,
@@ -212,8 +214,6 @@ export type AdaptiveDialogTitleProps = DialogPrimitive.Title.Props
 export type AdaptiveDialogDescriptionProps = DialogPrimitive.Description.Props
 
 export type AdaptiveDialogCloseProps = DialogPrimitive.Close.Props
-
-const SHEET_ADAPTER_HANDLE_KEY = "adaptive-sheet-surface-adapter"
 
 const EMPTY_SURFACE_SNAPSHOT = Object.freeze({
   activeSurface: null as string | null,
@@ -385,13 +385,7 @@ function AdaptiveDialog<
       ? use(ResponsiveDefaultResponsiveContext)
       : undefined
 
-  if (
-    handle !== undefined &&
-    sheetSurface !== undefined &&
-    handle.getPrimitiveHandle !== undefined
-  ) {
-    handle.getPrimitiveHandle(SHEET_ADAPTER_HANDLE_KEY, () => sheetSurface)
-  }
+  useSyncHandleSheetSurface(handle, sheetSurface)
 
   const overlay = useAdaptiveOverlay<"dialog", Payload, TBreakpoint>({
     responsive,
@@ -518,11 +512,16 @@ function AdaptiveDialog<
     return overlay.triggerRef.current
   }, [handle, overlay.activeTriggerId, overlay.triggerRef])
 
+  const rootOnOpenChangeRef = useRef(rootProps.onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    rootOnOpenChangeRef.current = rootProps.onOpenChange
+  })
+
   const onOutsideDismissOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
-      rootProps.onOpenChange(nextOpen, eventDetails)
+      rootOnOpenChangeRef.current(nextOpen, eventDetails)
     },
-    [rootProps],
+    [],
   )
 
   const surfaceState = useMemo<AdaptiveDialogSurfaceState>(
@@ -674,16 +673,14 @@ function AdaptiveDialogTrigger<Payload = unknown>({
     handle?.getServerSurfaceSnapshot ?? getEmptySurfaceSnapshot,
   )
 
+  const handleSheetSurface = useHandleSheetSurface(
+    handle,
+    isDetached && sheetSurfaceProp === undefined,
+  )
   const resolvedSheetSurface =
     !isDetached && runtimeContext !== null
       ? runtimeContext.sheetSurface
-      : (sheetSurfaceProp ??
-        (handle?.getPrimitiveHandle !== undefined
-          ? handle.getPrimitiveHandle<OverlaySheetSurfaceAdapter | undefined>(
-              SHEET_ADAPTER_HANDLE_KEY,
-              () => undefined,
-            )
-          : undefined))
+      : (sheetSurfaceProp ?? handleSheetSurface)
 
   const rawSurface: AdaptiveDialogSurface =
     !isDetached && surfaceContext !== null

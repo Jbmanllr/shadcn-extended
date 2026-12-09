@@ -60,7 +60,6 @@ import {
   isAnchorRenderElement,
   isDisabledTriggerElement,
   resolveAnchoredTriggerId,
-  SHEET_ADAPTER_HANDLE_KEY,
   type HoverCardRootKind,
   type AdaptiveHoverCardHandleLike,
   type AdaptiveHoverCardHoverProps,
@@ -69,7 +68,9 @@ import {
 } from "@/components/ui/adaptive-hover-card-trigger"
 import {
   useAdaptiveOverlay,
+  useHandleSheetSurface,
   useSheetSurfaceGuard,
+  useSyncHandleSheetSurface,
   type AdaptiveOverlayChangeEventDetails,
   type UseAdaptiveOverlayResult,
 } from "@/hooks/use-adaptive-overlay"
@@ -375,13 +376,7 @@ function AdaptiveHoverCardRoot<
   const componentName =
     rootKind === "link" ? "AdaptiveLinkHoverCard" : "AdaptiveHoverCard"
 
-  if (
-    handle !== undefined &&
-    sheetSurface !== undefined &&
-    handle.getPrimitiveHandle !== undefined
-  ) {
-    handle.getPrimitiveHandle(SHEET_ADAPTER_HANDLE_KEY, () => sheetSurface)
-  }
+  useSyncHandleSheetSurface(handle, sheetSurface)
 
   // Stage 1: Breakpoint resolution
   const stage1Compiled = compileResponsiveTable<
@@ -853,11 +848,16 @@ function AdaptiveHoverCardRoot<
     [],
   )
 
+  const rootOnOpenChangeRef = useRef(rootProps.onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    rootOnOpenChangeRef.current = rootProps.onOpenChange
+  })
+
   const onOutsideDismissOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
-      rootProps.onOpenChange(nextOpen, eventDetails)
+      rootOnOpenChangeRef.current(nextOpen, eventDetails)
     },
-    [rootProps],
+    [],
   )
 
   const surfaceState = useMemo<AdaptiveHoverCardSurfaceState>(
@@ -1096,16 +1096,14 @@ export function AdaptiveHoverCardTrigger<Payload = unknown>({
     handle?.getServerSurfaceSnapshot ?? getEmptySurfaceSnapshot,
   )
 
+  const handleSheetSurface = useHandleSheetSurface(
+    handle,
+    isDetached && sheetSurfaceProp === undefined,
+  )
   const resolvedSheetSurface =
     !isDetached && hoverCardContext !== null
       ? hoverCardContext.sheetSurface
-      : (sheetSurfaceProp ??
-        (handle?.getPrimitiveHandle !== undefined
-          ? handle.getPrimitiveHandle<OverlaySheetSurfaceAdapter | undefined>(
-              SHEET_ADAPTER_HANDLE_KEY,
-              () => undefined,
-            )
-          : undefined))
+      : (sheetSurfaceProp ?? handleSheetSurface)
 
   const rawSurface: AdaptiveHoverCardSurface =
     !isDetached && surfaceContext !== null

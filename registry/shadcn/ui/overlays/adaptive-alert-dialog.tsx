@@ -48,6 +48,8 @@ import {
 import { Button } from "@/components/ui/button"
 import {
   useAdaptiveOverlay,
+  useHandleSheetSurface,
+  useSyncHandleSheetSurface,
   type AdaptiveOverlayChangeEventDetails,
   type AdaptiveOverlayHandleLike,
   type UseAdaptiveOverlayResult,
@@ -226,8 +228,6 @@ export type AdaptiveAlertDialogCancelProps = Omit<
   "className"
 > &
   Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">
-
-const SHEET_ADAPTER_HANDLE_KEY = "adaptive-sheet-surface-adapter"
 
 const EMPTY_SURFACE_SNAPSHOT = Object.freeze({
   activeSurface: null as string | null,
@@ -422,13 +422,7 @@ function AdaptiveAlertDialog<
 }: AdaptiveAlertDialogProps<Payload, TBreakpoint>) {
   const defaultEdge = useResponsiveDefaultEdge()
 
-  if (
-    handle !== undefined &&
-    sheetSurface !== undefined &&
-    handle.getPrimitiveHandle !== undefined
-  ) {
-    handle.getPrimitiveHandle(SHEET_ADAPTER_HANDLE_KEY, () => sheetSurface)
-  }
+  useSyncHandleSheetSurface(handle, sheetSurface)
 
   const overlay = useAdaptiveOverlay<"alert-dialog", Payload, TBreakpoint>({
     responsive,
@@ -603,16 +597,14 @@ function AdaptiveAlertDialogTrigger<Payload = unknown>({
     handle?.getServerSurfaceSnapshot ?? getEmptySurfaceSnapshot,
   )
 
+  const handleSheetSurface = useHandleSheetSurface(
+    handle,
+    isDetached && sheetSurfaceProp === undefined,
+  )
   const resolvedSheetSurface =
     !isDetached && runtimeContext !== null
       ? runtimeContext.sheetSurface
-      : (sheetSurfaceProp ??
-        (handle?.getPrimitiveHandle !== undefined
-          ? handle.getPrimitiveHandle<OverlaySheetSurfaceAdapter | undefined>(
-              SHEET_ADAPTER_HANDLE_KEY,
-              () => undefined,
-            )
-          : undefined))
+      : (sheetSurfaceProp ?? handleSheetSurface)
 
   const rawSurface: AdaptiveAlertDialogSurface =
     !isDetached && surfaceContext !== null

@@ -3,6 +3,7 @@
 import {
   createContext,
   use,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -33,6 +34,7 @@ import {
   type OverlaySurfaceTriggerHandleLike,
 } from "@/lib/overlay-surface-contract"
 import {
+  useIsomorphicLayoutEffect,
   useMergedRefs,
   useSyncedFallbackRender,
   useSyncedRenderElementId,
@@ -57,7 +59,7 @@ const DIALOG_FOOTER_CLOSE_BUTTON_CLASS =
   "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
 
 interface DialogSurfaceDismissContextValue {
-  readonly open: boolean
+  readonly open: boolean | undefined
   readonly modal: OverlayModalMode
   readonly disablePointerDismissal: boolean
   readonly onOpenChange:
@@ -102,19 +104,49 @@ export function DialogSurfaceRoot<Payload = unknown>({
   defaultTriggerId,
   children,
 }: DialogSurfaceRootProps<Payload>) {
+  const internalActionsRef = useRef<OverlaySurfacePrimitiveActions | null>(null)
+  const resolvedActionsRef = actionsRef ?? internalActionsRef
+  const suppressInternalCloseRef = useRef(false)
+  const onOpenChangeRef = useRef(onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  })
+
+  const handleRootOpenChange = useCallback<
+    NonNullable<DialogPrimitive.Root.Props["onOpenChange"]>
+  >((nextOpen, eventDetails) => {
+    if (suppressInternalCloseRef.current) {
+      return
+    }
+    onOpenChangeRef.current?.(nextOpen, eventDetails)
+  }, [])
+
+  const handleOutsideDismiss = useCallback(
+    (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
+      onOpenChangeRef.current?.(
+        nextOpen,
+        eventDetails as DialogPrimitive.Root.ChangeEventDetails,
+      )
+      if (open === undefined && !nextOpen && !eventDetails.isCanceled) {
+        suppressInternalCloseRef.current = true
+        try {
+          resolvedActionsRef.current?.close()
+        } finally {
+          suppressInternalCloseRef.current = false
+        }
+      }
+    },
+    [open, resolvedActionsRef],
+  )
+
   const dismissContextValue = useMemo<DialogSurfaceDismissContextValue>(
     () => ({
-      open: Boolean(open),
+      open,
       modal,
       disablePointerDismissal: Boolean(disablePointerDismissal),
-      onOpenChange: onOpenChange as
-        | ((
-            open: boolean,
-            eventDetails: OverlaySurfaceChangeEventDetails,
-          ) => void)
-        | undefined,
+      onOpenChange: handleOutsideDismiss,
     }),
-    [disablePointerDismissal, modal, onOpenChange, open],
+    [disablePointerDismissal, handleOutsideDismiss, modal, open],
   )
 
   return (
@@ -124,9 +156,9 @@ export function DialogSurfaceRoot<Payload = unknown>({
         defaultOpen={defaultOpen}
         modal={modal}
         disablePointerDismissal={disablePointerDismissal}
-        onOpenChange={onOpenChange}
+        onOpenChange={handleRootOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={actionsRef}
+        actionsRef={resolvedActionsRef}
         handle={handle}
         triggerId={triggerId}
         defaultTriggerId={defaultTriggerId}
@@ -322,14 +354,25 @@ export function DialogSurfaceHeader({
   ...props
 }: DialogSurfaceHeaderProps) {
   const shellHasClose = use(DialogSurfaceShowCloseContext)
-  const hasClose = clearCloseButton ?? shellHasClose
+  const hasExplicitDataAttr = Object.hasOwn(props, "data-has-close")
+  const explicitDataHasClose = (
+    props as { readonly "data-has-close"?: unknown }
+  )["data-has-close"]
+  const hasClose =
+    clearCloseButton !== undefined
+      ? clearCloseButton
+      : hasExplicitDataAttr
+        ? explicitDataHasClose !== undefined &&
+          explicitDataHasClose !== false &&
+          explicitDataHasClose !== "false"
+        : shellHasClose
 
   return (
     <DialogHeader
       data-surface="dialog"
-      data-has-close={hasClose ? "" : undefined}
       className={cn("shrink-0", hasClose && "pe-12", className)}
       {...props}
+      data-has-close={hasClose ? "" : undefined}
     />
   )
 }

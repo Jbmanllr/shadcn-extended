@@ -595,4 +595,131 @@ describe("useAdaptiveSelection<T>", () => {
     expect(hook.current.getTabsProps().value).toBe("b")
     expect(hook.current.getAccordionProps().value).toEqual(["b"])
   })
+
+  it("allows controlled multiPolicy='preserve-on-return' to collapse both non-primary and primary items without wedging", () => {
+    let controlledValue: "a" | "b" = "a"
+    let vetoNext = false
+    const onValueChange = vi.fn(
+      (next: "a" | "b", details: AdaptiveSelectionChangeEventDetails) => {
+        if (vetoNext) {
+          details.cancel()
+          return
+        }
+        controlledValue = next
+      },
+    )
+
+    const hook = mountHook<"a" | "b">({
+      value: controlledValue,
+      multiPolicy: "preserve-on-return",
+      onValueChange,
+    })
+    activeMounts.push(hook)
+
+    // Expand "b" alongside "a" -> primary moves to "b", accordion holds ["a", "b"]
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["a", "b"], createCancelableDetails() as never)
+    })
+    hook.rerender({
+      value: controlledValue,
+      multiPolicy: "preserve-on-return",
+      onValueChange,
+    })
+    expect(hook.current.value).toBe("b")
+    expect(hook.current.accordionValue).toEqual(["a", "b"])
+
+    // 1. Collapse non-primary "a" -> accordion drops "a" cleanly without wedging
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["b"], createCancelableDetails() as never)
+    })
+    expect(hook.current.value).toBe("b")
+    expect(hook.current.accordionValue).toEqual(["b"])
+
+    // Re-expand "a" alongside "b" -> primary moves to "a", accordion holds ["b", "a"]
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["b", "a"], createCancelableDetails() as never)
+    })
+    hook.rerender({
+      value: controlledValue,
+      multiPolicy: "preserve-on-return",
+      onValueChange,
+    })
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual(["b", "a"])
+
+    // 2. Veto collapsing primary "a" -> accordion preserves ["b", "a"]
+    vetoNext = true
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["b"], createCancelableDetails() as never)
+    })
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual(["b", "a"])
+
+    // 3. Allow collapsing primary "a" -> parent updates value to "b", accordion drops "a" cleanly
+    vetoNext = false
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["b"], createCancelableDetails() as never)
+    })
+    hook.rerender({
+      value: controlledValue,
+      multiPolicy: "preserve-on-return",
+      onValueChange,
+    })
+    expect(hook.current.value).toBe("b")
+    expect(hook.current.accordionValue).toEqual(["b"])
+  })
+
+  it("always forwards defined synthesized details to caller onValueChange overrides when eventDetails is omitted", () => {
+    const rootOnValueChange = vi.fn()
+    const hook = mountHook<"a" | "b">({
+      defaultValue: "a",
+      onValueChange: rootOnValueChange,
+    })
+    activeMounts.push(hook)
+
+    const tabsCaller = vi.fn(
+      (
+        _next: "a" | "b" | null,
+        details: AdaptiveSelectionChangeEventDetails,
+      ) => {
+        expect(details).toBeDefined()
+        expect(details.reason).toBe("none")
+        details.cancel()
+      },
+    )
+    act(() => {
+      hook.current
+        .getTabsProps({ onValueChange: tabsCaller })
+        .onValueChange?.("b", undefined as never)
+    })
+    expect(tabsCaller).toHaveBeenCalledTimes(1)
+    expect(hook.current.value).toBe("a")
+    expect(rootOnValueChange).not.toHaveBeenCalled()
+
+    const accCaller = vi.fn(
+      (_next: ("a" | "b")[], details: AdaptiveSelectionChangeEventDetails) => {
+        expect(details).toBeDefined()
+        expect(details.reason).toBe("none")
+        details.cancel()
+      },
+    )
+    act(() => {
+      hook.current
+        .getAccordionProps({ onValueChange: accCaller })
+        .onValueChange?.(["b"], undefined as never)
+    })
+    expect(accCaller).toHaveBeenCalledTimes(1)
+    expect(hook.current.value).toBe("a")
+    expect(rootOnValueChange).not.toHaveBeenCalled()
+  })
 })

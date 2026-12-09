@@ -1,8 +1,13 @@
-import type { ReactElement } from "react"
+import { act, type ReactElement, type ReactNode } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { AdaptiveAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/adaptive-alert-dialog-demo"
+import {
+  AlertDrawerSurfaceCancel,
+  AlertDrawerSurfaceRoot,
+} from "@/components/ui/alert-drawer-surface"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   AdaptiveAlertDialog,
@@ -472,5 +477,280 @@ describe("AdaptiveAlertDialog SSR & manifest invariants", () => {
         selector.includes('[data-slot="alert-dialog-overlay"]'),
       ),
     ).toBe(true)
+  })
+
+  it("preserves className on AlertDrawerSurfaceCancel when custom element or function render is passed", () => {
+    const elementRenderHtml = renderToString(
+      <AlertDrawerSurfaceRoot open edge="bottom">
+        <AlertDrawerSurfaceCancel
+          edge="bottom"
+          className="tracking-widest"
+          render={<a href="/cancel-link" />}
+        >
+          Go back
+        </AlertDrawerSurfaceCancel>
+      </AlertDrawerSurfaceRoot>,
+    )
+    expect(elementRenderHtml).toContain('href="/cancel-link"')
+    expect(elementRenderHtml).toContain("tracking-widest")
+
+    const fnRenderHtml = renderToString(
+      <AlertDrawerSurfaceRoot open edge="bottom">
+        <AlertDrawerSurfaceCancel
+          edge="bottom"
+          className="tracking-tight"
+          render={(props) => <a {...props} href="/cancel-fn" />}
+        >
+          Back fn
+        </AlertDrawerSurfaceCancel>
+      </AlertDrawerSurfaceRoot>,
+    )
+    expect(fnRenderHtml).toContain('href="/cancel-fn"')
+    expect(fnRenderHtml).toContain("tracking-tight")
+  })
+
+  it("syncs function-form render DOM id on AlertDrawerTitle and AlertDrawerDescription without sticky feedback loops", async () => {
+    const prevWindow = globalThis.window
+    const prevDocument = globalThis.document
+    const prevActEnv = (
+      globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT
+
+    class FakeEl {
+      readonly nodeType: number
+      readonly tagName: string
+      readonly nodeName: string
+      readonly attributes = new Map<string, string>()
+      readonly children: FakeEl[] = []
+      parentNode: FakeEl | null = null
+      ownerDocument: unknown = null
+      nodeValue: string | null = null
+      constructor(tag: string, nodeType = 1) {
+        this.nodeType = nodeType
+        this.tagName = tag.toUpperCase()
+        this.nodeName = this.tagName
+      }
+      get id() {
+        return this.attributes.get("id") ?? ""
+      }
+      set id(value: string) {
+        this.attributes.set("id", value)
+      }
+      get firstChild() {
+        return this.children[0] ?? null
+      }
+      get lastChild() {
+        return this.children[this.children.length - 1] ?? null
+      }
+      get nextSibling(): FakeEl | null {
+        if (!this.parentNode) return null
+        const idx = this.parentNode.children.indexOf(this)
+        return idx >= 0 ? (this.parentNode.children[idx + 1] ?? null) : null
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes.set(name, String(value))
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name)
+      }
+      getAttribute(name: string) {
+        return this.attributes.get(name) ?? null
+      }
+      appendChild(child: FakeEl) {
+        if (child.parentNode) child.parentNode.removeChild(child)
+        child.parentNode = this
+        this.children.push(child)
+        return child
+      }
+      insertBefore(child: FakeEl, refNode: FakeEl | null) {
+        if (child.parentNode) child.parentNode.removeChild(child)
+        child.parentNode = this
+        const idx = refNode ? this.children.indexOf(refNode) : -1
+        if (idx === -1) this.children.push(child)
+        else this.children.splice(idx, 0, child)
+        return child
+      }
+      removeChild(child: FakeEl) {
+        const idx = this.children.indexOf(child)
+        if (idx !== -1) {
+          this.children.splice(idx, 1)
+          child.parentNode = null
+        }
+        return child
+      }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+
+    const fakeDoc = {
+      nodeType: 9,
+      documentElement: new FakeEl("html"),
+      body: new FakeEl("body"),
+      createElement: (tag: string) => {
+        const el = new FakeEl(tag, 1)
+        el.ownerDocument = fakeDoc
+        return el
+      },
+      createTextNode: (text: string) => {
+        const node = new FakeEl("#text", 3)
+        node.ownerDocument = fakeDoc
+        node.nodeValue = text
+        return node
+      },
+      createComment: (text: string) => {
+        const node = new FakeEl("#comment", 8)
+        node.ownerDocument = fakeDoc
+        node.nodeValue = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeEl,
+      Element: FakeEl,
+      HTMLElement: FakeEl,
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: fakeWin,
+    })
+    Object.defineProperty(globalThis, "document", {
+      configurable: true,
+      value: fakeDoc,
+    })
+    ;(
+      globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    const observedTitleIds: Array<string | undefined> = []
+    const observedDescIds: Array<string | undefined> = []
+
+    vi.resetModules()
+    vi.doMock("@/components/ui/drawer", () => ({
+      Drawer: (props: { readonly children?: ReactNode }) => (
+        <div>{props.children}</div>
+      ),
+      DrawerTrigger: (props: { readonly children?: ReactNode }) => (
+        <button type="button">{props.children}</button>
+      ),
+      DrawerClose: (props: { readonly children?: ReactNode }) => (
+        <button type="button">{props.children}</button>
+      ),
+      DrawerHeader: (props: { readonly children?: ReactNode }) => (
+        <div>{props.children}</div>
+      ),
+      DrawerFooter: (props: { readonly children?: ReactNode }) => (
+        <div>{props.children}</div>
+      ),
+      DrawerTitle(props: {
+        readonly id?: string
+        readonly ref?: React.Ref<HTMLHeadingElement>
+        readonly render?: (
+          p: Record<string, unknown>,
+          state: object,
+        ) => ReactElement
+        readonly children?: ReactNode
+      }) {
+        observedTitleIds.push(props.id)
+        if (typeof props.render === "function") {
+          return props.render(
+            { id: props.id, ref: props.ref, children: props.children },
+            {},
+          )
+        }
+        return (
+          <h2 id={props.id} ref={props.ref}>
+            {props.children}
+          </h2>
+        )
+      },
+      DrawerDescription(props: {
+        readonly id?: string
+        readonly ref?: React.Ref<HTMLParagraphElement>
+        readonly render?: (
+          p: Record<string, unknown>,
+          state: object,
+        ) => ReactElement
+        readonly children?: ReactNode
+      }) {
+        observedDescIds.push(props.id)
+        if (typeof props.render === "function") {
+          return props.render(
+            { id: props.id, ref: props.ref, children: props.children },
+            {},
+          )
+        }
+        return (
+          <p id={props.id} ref={props.ref}>
+            {props.children}
+          </p>
+        )
+      },
+    }))
+
+    const container = fakeDoc.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    try {
+      const {
+        AlertDrawerTitle: ScopedTitle,
+        AlertDrawerDescription: ScopedDescription,
+      } = await import("@/components/ui/alert-drawer")
+
+      await act(async () => {
+        root.render(
+          <>
+            <ScopedTitle render={(p) => <h4 {...p} id="custom-alert-title" />}>
+              Confirm delete
+            </ScopedTitle>
+            <ScopedDescription
+              render={(p) => <div {...p} id="custom-alert-desc" />}
+            >
+              Cannot be undone
+            </ScopedDescription>
+          </>,
+        )
+      })
+      expect(observedTitleIds.at(-1)).toBe("custom-alert-title")
+      expect(observedDescIds.at(-1)).toBe("custom-alert-desc")
+
+      // Switch to a render fn without a hardcoded id -> must NOT stick to old id!
+      await act(async () => {
+        root.render(
+          <>
+            <ScopedTitle render={(p) => <h4 {...p} />}>
+              Confirm delete
+            </ScopedTitle>
+            <ScopedDescription render={(p) => <div {...p} />}>
+              Cannot be undone
+            </ScopedDescription>
+          </>,
+        )
+      })
+      expect(observedTitleIds.at(-1)).not.toBe("custom-alert-title")
+      expect(observedDescIds.at(-1)).not.toBe("custom-alert-desc")
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.doUnmock("@/components/ui/drawer")
+      vi.resetModules()
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: prevWindow,
+      })
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: prevDocument,
+      })
+      ;(
+        globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    }
   })
 })

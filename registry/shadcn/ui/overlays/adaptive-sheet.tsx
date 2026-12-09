@@ -416,11 +416,16 @@ export function AdaptiveSheet<
     return overlay.triggerRef.current
   }, [handle, overlay.activeTriggerId, overlay.triggerRef])
 
+  const rootOnOpenChangeRef = useRef(rootProps.onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    rootOnOpenChangeRef.current = rootProps.onOpenChange
+  })
+
   const onOutsideDismissOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
-      rootProps.onOpenChange(nextOpen, eventDetails)
+      rootOnOpenChangeRef.current(nextOpen, eventDetails)
     },
-    [rootProps],
+    [],
   )
 
   const contextValue = useMemo<AdaptiveSheetContextValue>(

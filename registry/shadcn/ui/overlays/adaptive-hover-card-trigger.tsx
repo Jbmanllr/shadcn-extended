@@ -27,8 +27,6 @@ import type { EdgeDirection } from "@/lib/responsive-engine"
 
 export type HoverCardRootKind = "entity" | "link"
 
-export const SHEET_ADAPTER_HANDLE_KEY = "adaptive-sheet-surface-adapter"
-
 export const EMPTY_SURFACE_SNAPSHOT = Object.freeze({
   activeSurface: null as string | null,
   activeEdge: null as EdgeDirection | null,

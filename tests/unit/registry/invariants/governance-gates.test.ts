@@ -916,8 +916,17 @@ function loadSplitSurfaceManifests() {
     dialogManifest: read(
       "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
     ),
+    popoverManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
+    ),
     alertDrawerManifest: read(
       "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+    ),
+    drawerKeyboardShellManifest: read(
+      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
+    ),
+    alertDrawerOverlayManifest: read(
+      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
     ),
   }
 }
@@ -1941,8 +1950,17 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
         dialogManifest: assembled.items.find(
           (item) => item.name === "dialog-surface",
         ) as Record<string, unknown> | undefined,
+        popoverManifest: assembled.items.find(
+          (item) => item.name === "popover-surface",
+        ) as Record<string, unknown> | undefined,
         alertDrawerManifest: assembled.items.find(
           (item) => item.name === "alert-drawer-surface",
+        ) as Record<string, unknown> | undefined,
+        drawerKeyboardShellManifest: assembled.items.find(
+          (item) => item.name === "drawer-keyboard-shell",
+        ) as Record<string, unknown> | undefined,
+        alertDrawerOverlayManifest: assembled.items.find(
+          (item) => item.name === "alert-drawer",
         ) as Record<string, unknown> | undefined,
         sheetSource: "",
         dialogSource: "",

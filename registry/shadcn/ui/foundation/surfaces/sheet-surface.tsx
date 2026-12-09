@@ -1,6 +1,13 @@
 "use client"
 
-import { createContext, use, useEffect, useMemo, useRef } from "react"
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
@@ -30,8 +37,10 @@ import {
   type OverlaySheetSurfaceTitleProps,
   type OverlaySheetSurfaceTriggerProps,
   type OverlaySurfaceChangeEventDetails,
+  type OverlaySurfacePrimitiveActions,
 } from "@/lib/overlay-surface-contract"
 import {
+  useIsomorphicLayoutEffect,
   useMergedRefs,
   useSyncedFallbackRender,
   useSyncedRenderElementId,
@@ -60,7 +69,7 @@ const SHEET_FOOTER_CLOSE_BUTTON_CLASS =
   "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
 
 interface SheetSurfaceDismissContextValue {
-  readonly open: boolean
+  readonly open: boolean | undefined
   readonly modal: "trap-focus" | boolean
   readonly disablePointerDismissal: boolean
   readonly onOpenChange:
@@ -97,19 +106,49 @@ export function SheetSurfaceRoot<Payload = unknown>({
   defaultTriggerId,
   children,
 }: SheetSurfaceRootProps<Payload>) {
+  const internalActionsRef = useRef<OverlaySurfacePrimitiveActions | null>(null)
+  const resolvedActionsRef = actionsRef ?? internalActionsRef
+  const suppressInternalCloseRef = useRef(false)
+  const onOpenChangeRef = useRef(onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  })
+
+  const handleRootOpenChange = useCallback<
+    NonNullable<DialogPrimitive.Root.Props["onOpenChange"]>
+  >((nextOpen, eventDetails) => {
+    if (suppressInternalCloseRef.current) {
+      return
+    }
+    onOpenChangeRef.current?.(
+      nextOpen,
+      eventDetails as OverlaySurfaceChangeEventDetails,
+    )
+  }, [])
+
+  const handleOutsideDismiss = useCallback(
+    (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
+      onOpenChangeRef.current?.(nextOpen, eventDetails)
+      if (open === undefined && !nextOpen && !eventDetails.isCanceled) {
+        suppressInternalCloseRef.current = true
+        try {
+          resolvedActionsRef.current?.close()
+        } finally {
+          suppressInternalCloseRef.current = false
+        }
+      }
+    },
+    [open, resolvedActionsRef],
+  )
+
   const dismissContextValue = useMemo<SheetSurfaceDismissContextValue>(
     () => ({
-      open: Boolean(open),
+      open,
       modal,
       disablePointerDismissal: Boolean(disablePointerDismissal),
-      onOpenChange: onOpenChange as
-        | ((
-            open: boolean,
-            eventDetails: OverlaySurfaceChangeEventDetails,
-          ) => void)
-        | undefined,
+      onOpenChange: handleOutsideDismiss,
     }),
-    [disablePointerDismissal, modal, onOpenChange, open],
+    [disablePointerDismissal, handleOutsideDismiss, modal, open],
   )
 
   return (
@@ -119,11 +158,9 @@ export function SheetSurfaceRoot<Payload = unknown>({
         defaultOpen={defaultOpen}
         modal={modal}
         disablePointerDismissal={disablePointerDismissal}
-        onOpenChange={
-          onOpenChange as DialogPrimitive.Root.Props["onOpenChange"]
-        }
+        onOpenChange={handleRootOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={actionsRef}
+        actionsRef={resolvedActionsRef}
         handle={handle as DialogPrimitive.Handle<Payload> | undefined}
         triggerId={triggerId}
         defaultTriggerId={defaultTriggerId}

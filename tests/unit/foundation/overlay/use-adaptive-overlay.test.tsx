@@ -147,6 +147,7 @@ interface FakeDocument {
   }
   readonly styleSheets: { readonly length: number }
   readonly defaultView: typeof window
+  getElementById(id: string): FakeDomElement | null
   createElement(tag: string): FakeDomElement
   createTextNode(text: string): FakeTextNode
   addEventListener(): void
@@ -336,6 +337,7 @@ function createFakeDom(initialWidthPx = 400): {
     },
     styleSheets: { length: 0 },
     defaultView: fakeWin,
+    getElementById: () => null,
     addEventListener() {},
     removeEventListener() {},
     createElement(tag) {
@@ -716,5 +718,211 @@ export function App() {
       warnSpy.mockRestore()
       cleanupA()
     }
+  })
+
+  it("defers trigger metadata and lastOpenTriggerRef mutations until onOpenChange accepts and skips disabled triggers", () => {
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
+    let vetoOpen = true
+    const onOpenChange = vi.fn(
+      (nextOpen: boolean, details: AdaptiveOverlayChangeEventDetails) => {
+        if (nextOpen && vetoOpen) {
+          details.cancel()
+        }
+      },
+    )
+
+    // 1. With handle: vetoed trigger click & vetoed handle.open() must not mutate handle state or lastOpenTriggerRef
+    const withHandle = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      handle,
+      onOpenChange,
+    })
+    activeMounts.push(withHandle)
+
+    const makeConnectedEl = () => {
+      const el = new window.HTMLElement() as HTMLElement & {
+        isConnected: boolean
+        ownerDocument: Document
+        focus: () => void
+      }
+      Object.defineProperty(el, "isConnected", {
+        configurable: true,
+        value: true,
+      })
+      Object.defineProperty(el, "ownerDocument", {
+        configurable: true,
+        value: document,
+      })
+      el.focus = () => {}
+      return el
+    }
+
+    const triggerElA = makeConnectedEl()
+    const triggerElB = makeConnectedEl()
+    const cleanupA = handle.registerTrigger("t-a", {
+      element: triggerElA,
+      payload: { label: "A" },
+    })
+    const cleanupB = handle.registerTrigger("t-b", {
+      element: triggerElB,
+      payload: { label: "B" },
+    })
+
+    try {
+      // Vetoed click on t-a via getTriggerProps().onClick
+      act(() => {
+        const triggerProps = withHandle.current.getTriggerProps({
+          id: "t-a",
+          payload: { label: "A" },
+        })
+        triggerProps.onClick({
+          defaultPrevented: false,
+          currentTarget: triggerElA,
+        } as unknown as React.MouseEvent<HTMLElement>)
+        withHandle.current
+          .getRootProps()
+          .onOpenChange(true, createCancelableOverlayDetails("trigger-press"))
+      })
+
+      expect(withHandle.current.open).toBe(false)
+      expect(withHandle.current.activeTriggerId).toBeNull()
+      expect(withHandle.current.payload).toBeUndefined()
+      expect(handle.getSnapshot().activeTriggerId).toBeNull()
+      expect(handle.getSnapshot().payload).toBeUndefined()
+      const finalFocusAfterVetoClick = withHandle.current.getContentProps()
+        .finalFocus as (t: "keyboard") => unknown
+      expect(finalFocusAfterVetoClick("keyboard")).toBe(true)
+
+      // Vetoed handle.open("t-b") must also NOT overwrite lastOpenTriggerRef
+      act(() => {
+        handle.open("t-b")
+      })
+      expect(withHandle.current.open).toBe(false)
+      expect(withHandle.current.activeTriggerId).toBeNull()
+      const finalFocusAfterVetoHandleOpen = withHandle.current.getContentProps()
+        .finalFocus as (t: "keyboard") => unknown
+      expect(finalFocusAfterVetoHandleOpen("keyboard")).toBe(true)
+
+      // Allow open on t-a -> commits activeTriggerId, payload, and lastOpenTriggerRef
+      vetoOpen = false
+      act(() => {
+        const triggerProps = withHandle.current.getTriggerProps({
+          id: "t-a",
+          payload: { label: "A" },
+        })
+        triggerProps.onClick({
+          defaultPrevented: false,
+          currentTarget: triggerElA,
+        } as unknown as React.MouseEvent<HTMLElement>)
+        withHandle.current
+          .getRootProps()
+          .onOpenChange(true, createCancelableOverlayDetails("trigger-press"))
+      })
+      expect(withHandle.current.open).toBe(true)
+      expect(withHandle.current.activeTriggerId).toBe("t-a")
+      expect(withHandle.current.payload).toEqual({ label: "A" })
+
+      // Close, then re-enable veto and call handle.open("t-b") -> lastOpenTriggerRef must still point to t-a (not t-b)
+      act(() => {
+        handle.close()
+      })
+      vetoOpen = true
+      cleanupA()
+      act(() => {
+        handle.open("t-b")
+      })
+      const finalFocusAfterSecondVeto = withHandle.current.getContentProps()
+        .finalFocus as (t: "keyboard") => unknown
+      // activeTriggerId is still "t-a" (whose registration was cleaned up), so fallback uses lastOpenTriggerRef
+      expect(finalFocusAfterSecondVeto("keyboard")).toBe(triggerElA)
+    } finally {
+      cleanupA()
+      cleanupB()
+    }
+
+    // 2. Inline (no handle): vetoed click and disabled click must not mutate inlineTriggerState or lastOpenTriggerRef
+    let inlineVeto = true
+    const inlineHook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      onOpenChange: (nextOpen, details) => {
+        if (nextOpen && inlineVeto) {
+          details.cancel()
+        }
+      },
+    })
+    activeMounts.push(inlineHook)
+
+    const inlineEl = makeConnectedEl()
+
+    act(() => {
+      const triggerProps = inlineHook.current.getTriggerProps({
+        id: "inline-1",
+        payload: { label: "Inline 1" },
+      })
+      triggerProps.onClick({
+        defaultPrevented: false,
+        currentTarget: inlineEl,
+      } as unknown as React.MouseEvent<HTMLElement>)
+      inlineHook.current
+        .getRootProps()
+        .onOpenChange(true, createCancelableOverlayDetails("trigger-press"))
+    })
+    expect(inlineHook.current.open).toBe(false)
+    expect(inlineHook.current.activeTriggerId).toBeNull()
+    expect(inlineHook.current.payload).toBeUndefined()
+    const inlineFinalFocusVeto = inlineHook.current.getContentProps()
+      .finalFocus as (t: "keyboard") => unknown
+    expect(inlineFinalFocusVeto("keyboard")).toBe(true)
+
+    // Disabled overlay: clicking trigger must be ignored completely
+    inlineVeto = false
+    inlineHook.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      disabled: true,
+    })
+    act(() => {
+      const triggerProps = inlineHook.current.getTriggerProps({
+        id: "inline-disabled",
+        payload: { label: "Disabled" },
+      })
+      triggerProps.onClick({
+        defaultPrevented: false,
+        currentTarget: inlineEl,
+      } as unknown as React.MouseEvent<HTMLElement>)
+    })
+    expect(inlineHook.current.activeTriggerId).toBeNull()
+    expect(inlineHook.current.payload).toBeUndefined()
+    const inlineFinalFocusDisabled = inlineHook.current.getContentProps()
+      .finalFocus as (t: "keyboard") => unknown
+    expect(inlineFinalFocusDisabled("keyboard")).toBe(true)
+
+    // Enabled + accepted open -> commits inline trigger metadata and lastOpenTriggerRef
+    inlineHook.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      disabled: false,
+    })
+    act(() => {
+      const triggerProps = inlineHook.current.getTriggerProps({
+        id: "inline-ok",
+        payload: { label: "Accepted" },
+      })
+      triggerProps.onClick({
+        defaultPrevented: false,
+        currentTarget: inlineEl,
+      } as unknown as React.MouseEvent<HTMLElement>)
+      inlineHook.current
+        .getRootProps()
+        .onOpenChange(true, createCancelableOverlayDetails("trigger-press"))
+    })
+    expect(inlineHook.current.open).toBe(true)
+    expect(inlineHook.current.activeTriggerId).toBe("inline-ok")
+    expect(inlineHook.current.payload).toEqual({ label: "Accepted" })
+    const inlineFinalFocusAccepted = inlineHook.current.getContentProps()
+      .finalFocus as (t: "keyboard") => unknown
+    expect(inlineFinalFocusAccepted("keyboard")).toBe(inlineEl)
   })
 })

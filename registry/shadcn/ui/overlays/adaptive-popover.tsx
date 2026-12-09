@@ -50,6 +50,8 @@ import {
 } from "@/components/ui/popover-surface"
 import {
   useAdaptiveOverlay,
+  useHandleSheetSurface,
+  useSyncHandleSheetSurface,
   type AdaptiveOverlayChangeEventDetails,
   type AdaptiveOverlayHandleLike,
   type UseAdaptiveOverlayResult,
@@ -173,8 +175,6 @@ export type AdaptivePopoverProps<
     AdaptivePopoverSheetProps,
     TBreakpoint
   >
-
-const SHEET_ADAPTER_HANDLE_KEY = "adaptive-sheet-surface-adapter"
 
 const ADAPTIVE_POPOVER_DEFAULT_MODAL: Readonly<
   Record<AdaptivePopoverSurface, OverlayModalMode>
@@ -403,13 +403,7 @@ export function AdaptivePopover<
   const [inlineTriggerStore] = useState(createInlineTriggerStore)
   const closeRegistry = useSlotRegistrationStore()
 
-  if (
-    handle !== undefined &&
-    sheetSurface !== undefined &&
-    handle.getPrimitiveHandle !== undefined
-  ) {
-    handle.getPrimitiveHandle(SHEET_ADAPTER_HANDLE_KEY, () => sheetSurface)
-  }
+  useSyncHandleSheetSurface(handle, sheetSurface)
 
   const overlay = useAdaptiveOverlay<"popover", Payload, TBreakpoint>({
     responsive,
@@ -581,11 +575,16 @@ export function AdaptivePopover<
     return overlay.triggerRef.current
   }, [handle, overlay.activeTriggerId, overlay.triggerRef])
 
+  const rootOnOpenChangeRef = useRef(rootProps.onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    rootOnOpenChangeRef.current = rootProps.onOpenChange
+  })
+
   const onOutsideDismissOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
-      rootProps.onOpenChange(nextOpen, eventDetails)
+      rootOnOpenChangeRef.current(nextOpen, eventDetails)
     },
-    [rootProps],
+    [],
   )
 
   const surfaceState = useMemo<AdaptivePopoverSurfaceState>(
@@ -745,15 +744,14 @@ export function AdaptivePopoverTrigger<Payload = unknown>({
     handleProp?.getServerSurfaceSnapshot ?? getEmptySurfaceSnapshot,
   )
 
+  const handleSheetSurface = useHandleSheetSurface(
+    handleProp,
+    isDetached && sheetSurfaceProp === undefined,
+  )
   const resolvedSheetSurface =
     !isDetached && runtimeContext !== null
       ? runtimeContext.sheetSurface
-      : (sheetSurfaceProp ??
-        (handleProp?.getPrimitiveHandle !== undefined
-          ? handleProp.getPrimitiveHandle<
-              OverlaySheetSurfaceAdapter | undefined
-            >(SHEET_ADAPTER_HANDLE_KEY, () => undefined)
-          : undefined))
+      : (sheetSurfaceProp ?? handleSheetSurface)
 
   const rawSurface: AdaptivePopoverSurface =
     !isDetached && surfaceContext !== null

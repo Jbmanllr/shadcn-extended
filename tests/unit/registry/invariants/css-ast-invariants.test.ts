@@ -383,6 +383,12 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const popoverManifest = readJson(
       "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
     )
+    const drawerKeyboardShellManifest = readJson(
+      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
+    )
+    const alertDrawerOverlayManifest = readJson(
+      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
+    )
     const sheetSource = readText(
       "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
     )
@@ -392,18 +398,21 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const indexCssSource = readText("src/index.css")
     const docsAppCssSource = readText("apps/docs/src/app.css")
 
+    const allGovernanceInputs = {
+      drawerManifest,
+      sheetManifest,
+      dialogManifest,
+      popoverManifest,
+      alertDrawerManifest,
+      drawerKeyboardShellManifest,
+      alertDrawerOverlayManifest,
+      sheetSource,
+      dialogSource,
+      indexCssSource,
+    }
+
     // Positive control: live split surface manifests pass full governance + stylesheet mirror sync
-    expect(
-      validateSplitSurfaceCssGovernance({
-        drawerManifest,
-        sheetManifest,
-        dialogManifest,
-        alertDrawerManifest,
-        sheetSource,
-        dialogSource,
-        indexCssSource,
-      }),
-    ).toEqual([])
+    expect(validateSplitSurfaceCssGovernance(allGovernanceInputs)).toEqual([])
 
     const surfaceManifestEntries = [
       {
@@ -453,26 +462,16 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     // Negative control 1: missing manifest fails loudly (fail-fast, never vacuous)
     expect(
       validateSplitSurfaceCssGovernance({
+        ...allGovernanceInputs,
         drawerManifest: undefined,
-        sheetManifest,
-        dialogManifest,
-        alertDrawerManifest,
-        sheetSource,
-        dialogSource,
-        indexCssSource,
       }).some((e) => e.includes("Missing required surface manifest")),
     ).toBe(true)
 
     // Negative control 2: drawer-surface missing Chromium #12665 transition-property fix
     expect(
       validateSplitSurfaceCssGovernance({
+        ...allGovernanceInputs,
         drawerManifest: { ...drawerManifest, css: {} },
-        sheetManifest,
-        dialogManifest,
-        alertDrawerManifest,
-        sheetSource,
-        dialogSource,
-        indexCssSource,
       }).some((e) => e.includes("#12665")),
     ).toBe(true)
 
@@ -485,13 +484,8 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       },
     }
     const sheetErrors = validateSplitSurfaceCssGovernance({
-      drawerManifest,
+      ...allGovernanceInputs,
       sheetManifest: badSheetManifest,
-      dialogManifest,
-      alertDrawerManifest,
-      sheetSource,
-      dialogSource,
-      indexCssSource,
     })
     expect(sheetErrors.some((e) => e.includes("adjacent sibling '+'"))).toBe(
       true,
@@ -502,13 +496,8 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
     // Negative control 4: dialog-surface missing reduced-motion dialog-overlay + missing :has(~)
     const dialogErrors = validateSplitSurfaceCssGovernance({
-      drawerManifest,
-      sheetManifest,
+      ...allGovernanceInputs,
       dialogManifest: { ...dialogManifest, css: {} },
-      alertDrawerManifest,
-      sheetSource,
-      dialogSource,
-      indexCssSource,
     })
     expect(dialogErrors.some((e) => e.includes("dialog-overlay"))).toBe(true)
     expect(
@@ -518,8 +507,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     // Negative control 4b: dialog-surface using adjacent '+' combinator fails loudly
     expect(
       validateSplitSurfaceCssGovernance({
-        drawerManifest,
-        sheetManifest,
+        ...allGovernanceInputs,
         dialogManifest: {
           ...dialogManifest,
           css: {
@@ -527,23 +515,14 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
               { display: "none" },
           },
         },
-        alertDrawerManifest,
-        sheetSource,
-        dialogSource,
-        indexCssSource,
       }).some((e) => e.includes("adjacent sibling '+'")),
     ).toBe(true)
 
     // Negative control 5: alert-drawer-surface missing reduced-motion alert-dialog-overlay
     expect(
       validateSplitSurfaceCssGovernance({
-        drawerManifest,
-        sheetManifest,
-        dialogManifest,
+        ...allGovernanceInputs,
         alertDrawerManifest: { ...alertDrawerManifest, css: {} },
-        sheetSource,
-        dialogSource,
-        indexCssSource,
       }).some((e) => e.includes("alert-dialog-overlay")),
     ).toBe(true)
 
@@ -556,38 +535,82 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     `
     expect(
       validateSplitSurfaceCssGovernance({
-        drawerManifest,
-        sheetManifest,
-        dialogManifest,
-        alertDrawerManifest,
+        ...allGovernanceInputs,
         sheetSource: rawDialogFork,
         dialogSource: rawDialogFork,
-        indexCssSource,
       }).filter((e) => e.includes("must not render raw @base-ui/react/dialog")),
     ).toHaveLength(4)
 
     // Negative control 7: root src/index.css missing non-modal :has(~) rules or undefined
     expect(
       validateSplitSurfaceCssGovernance({
-        drawerManifest,
-        sheetManifest,
-        dialogManifest,
-        alertDrawerManifest,
-        sheetSource,
-        dialogSource,
+        ...allGovernanceInputs,
         indexCssSource: "/* empty */",
       }).some((e) => e.includes("must mirror both non-modal Sheet and Dialog")),
     ).toBe(true)
     expect(
       validateSplitSurfaceCssGovernance({
-        drawerManifest,
-        sheetManifest,
-        dialogManifest,
-        alertDrawerManifest,
-        sheetSource,
-        dialogSource,
+        ...allGovernanceInputs,
         indexCssSource: undefined,
       }).some((e) => e.includes("Missing required stylesheet")),
+    ).toBe(true)
+
+    // Negative control 8: removing [data-adaptive-swapped] from ANY of the 5 surface manifests fails loudly
+    const stripAdaptiveSwapped = (manifest: Record<string, unknown>) => {
+      const css = (manifest.css ?? {}) as Record<string, unknown>
+      const filtered = Object.fromEntries(
+        Object.entries(css).filter(
+          ([selector]) => !selector.includes("data-adaptive-swapped"),
+        ),
+      )
+      return { ...manifest, css: filtered }
+    }
+    for (const [key, manifest] of [
+      ["drawerManifest", drawerManifest],
+      ["sheetManifest", sheetManifest],
+      ["dialogManifest", dialogManifest],
+      ["popoverManifest", popoverManifest],
+      ["alertDrawerManifest", alertDrawerManifest],
+    ] as const) {
+      const swapErrors = validateSplitSurfaceCssGovernance({
+        ...allGovernanceInputs,
+        [key]: stripAdaptiveSwapped(manifest),
+      })
+      expect(
+        swapErrors.some((e) => e.includes("[data-adaptive-swapped]")),
+        `Expected ${key} missing [data-adaptive-swapped] to fail`,
+      ).toBe(true)
+    }
+
+    // Negative control 9: drawer-keyboard-shell.manifest.json missing Chromium #12665 rule or manifest fails loudly
+    expect(
+      validateSplitSurfaceCssGovernance({
+        ...allGovernanceInputs,
+        drawerKeyboardShellManifest: {
+          ...drawerKeyboardShellManifest,
+          css: {},
+        },
+      }).some((e) => e.includes("#12665")),
+    ).toBe(true)
+    expect(
+      validateSplitSurfaceCssGovernance({
+        ...allGovernanceInputs,
+        drawerKeyboardShellManifest: undefined,
+      }).some((e) => e.includes("drawer-keyboard-shell.manifest.json")),
+    ).toBe(true)
+
+    // Negative control 10: alert-drawer.manifest.json missing alert-dialog-overlay reduced-motion rule or manifest fails loudly
+    expect(
+      validateSplitSurfaceCssGovernance({
+        ...allGovernanceInputs,
+        alertDrawerOverlayManifest: { ...alertDrawerOverlayManifest, css: {} },
+      }).some((e) => e.includes("alert-dialog-overlay")),
+    ).toBe(true)
+    expect(
+      validateSplitSurfaceCssGovernance({
+        ...allGovernanceInputs,
+        alertDrawerOverlayManifest: undefined,
+      }).some((e) => e.includes("alert-drawer.manifest.json")),
     ).toBe(true)
   })
 

@@ -722,4 +722,394 @@ describe("AdaptiveDialog SSR & opt-in sheetSurface contract", () => {
       ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
     }
   })
+
+  it("picks up sheetSurface reactively when a detached AdaptiveDialogTrigger renders before AdaptiveDialog", async () => {
+    const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    let triggerRenderedAsSheet = false
+    let rootRenderedAsSheet = false
+    let capturedRootHandle: unknown = null
+    let capturedTriggerHandle: unknown = null
+    let capturedTriggerEdge: string | undefined
+    let capturedRootOpen = false
+
+    class FakeEl {
+      readonly nodeType: number
+      readonly tagName: string
+      readonly nodeName: string
+      readonly attributes = new Map<string, string>()
+      readonly children: FakeEl[] = []
+      parentNode: FakeEl | null = null
+      ownerDocument: unknown = null
+      nodeValue: string | null = null
+      constructor(tag: string, nodeType = 1) {
+        this.nodeType = nodeType
+        this.tagName = tag.toUpperCase()
+        this.nodeName = this.tagName
+      }
+      get firstChild() {
+        return this.children[0] ?? null
+      }
+      get lastChild() {
+        return this.children[this.children.length - 1] ?? null
+      }
+      get nextSibling(): FakeEl | null {
+        if (!this.parentNode) return null
+        const idx = this.parentNode.children.indexOf(this)
+        return idx >= 0 ? (this.parentNode.children[idx + 1] ?? null) : null
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes.set(name, String(value))
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name)
+      }
+      getAttribute(name: string) {
+        return this.attributes.get(name) ?? null
+      }
+      appendChild(child: FakeEl) {
+        if (child.parentNode) child.parentNode.removeChild(child)
+        child.parentNode = this
+        this.children.push(child)
+        return child
+      }
+      insertBefore(child: FakeEl, refNode: FakeEl | null) {
+        if (child.parentNode) child.parentNode.removeChild(child)
+        child.parentNode = this
+        const idx = refNode ? this.children.indexOf(refNode) : -1
+        if (idx === -1) this.children.push(child)
+        else this.children.splice(idx, 0, child)
+        return child
+      }
+      removeChild(child: FakeEl) {
+        const idx = this.children.indexOf(child)
+        if (idx !== -1) {
+          this.children.splice(idx, 1)
+          child.parentNode = null
+        }
+        return child
+      }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+
+    const fakeDoc = {
+      nodeType: 9,
+      documentElement: new FakeEl("html"),
+      body: new FakeEl("body"),
+      createElement: (tag: string) => {
+        const el = new FakeEl(tag, 1)
+        el.ownerDocument = fakeDoc
+        return el
+      },
+      createTextNode: (text: string) => {
+        const node = new FakeEl("#text", 3)
+        node.ownerDocument = fakeDoc
+        node.nodeValue = text
+        return node
+      },
+      createComment: (text: string) => {
+        const node = new FakeEl("#comment", 8)
+        node.ownerDocument = fakeDoc
+        node.nodeValue = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeEl,
+      Element: FakeEl,
+      HTMLElement: FakeEl,
+      HTMLIFrameElement: class {},
+      matchMedia: (query: string) => ({
+        matches: true,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+        removeListener() {},
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("Node", FakeEl)
+    vi.stubGlobal("Element", FakeEl)
+    vi.stubGlobal("HTMLElement", FakeEl)
+
+    const fakeSheetSurface = {
+      ...sheetSurface,
+      Root(props: {
+        readonly open?: boolean
+        readonly handle?: unknown
+        readonly children?: ReactNode
+      }) {
+        rootRenderedAsSheet = true
+        capturedRootHandle = props.handle ?? null
+        capturedRootOpen = Boolean(props.open)
+        return (
+          <div data-mock-sheet-root="" data-open={String(Boolean(props.open))}>
+            {props.children}
+          </div>
+        )
+      },
+      Trigger(props: {
+        readonly edge?: string
+        readonly handle?: unknown
+        readonly children?: ReactNode
+      }) {
+        triggerRenderedAsSheet = true
+        capturedTriggerHandle = props.handle ?? null
+        capturedTriggerEdge = props.edge
+        return (
+          <button
+            type="button"
+            data-slot="sheet-trigger"
+            data-surface="sheet"
+            data-edge={props.edge}
+          >
+            {props.children}
+          </button>
+        )
+      },
+    }
+
+    const container = new FakeEl("div")
+    container.ownerDocument = fakeDoc
+    const root = createRoot(container as unknown as HTMLElement)
+    const handle = createAdaptiveOverlayHandle<{ readonly item: string }>()
+
+    try {
+      await act(async () => {
+        root.render(
+          <ResponsiveProvider ssrBreakpoint="md">
+            <AdaptiveDialogTrigger
+              handle={handle}
+              id="detached-sheet-trigger"
+              payload={{ item: "Alpha" }}
+            >
+              Open Sheet
+            </AdaptiveDialogTrigger>
+            <AdaptiveDialog
+              handle={handle}
+              sheetSurface={fakeSheetSurface}
+              responsive={{ base: "drawer", md: "sheet-right" }}
+            >
+              <span>Sheet Content</span>
+            </AdaptiveDialog>
+          </ResponsiveProvider>,
+        )
+      })
+
+      expect(rootRenderedAsSheet).toBe(true)
+      expect(triggerRenderedAsSheet).toBe(true)
+      expect(capturedTriggerEdge).toBe("right")
+      expect(capturedRootHandle).not.toBeNull()
+      expect(capturedTriggerHandle).toBe(capturedRootHandle)
+      expect(capturedRootOpen).toBe(false)
+
+      await act(async () => {
+        handle.open("detached-sheet-trigger")
+      })
+      expect(capturedRootOpen).toBe(true)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    }
+  })
+
+  it("keeps onOutsideDismissOpenChange referentially stable across parent re-renders", async () => {
+    const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT
+    ;(
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    const observedOutsideHandlers: Array<unknown> = []
+
+    class FakeEl {
+      readonly nodeType: number
+      readonly tagName: string
+      readonly nodeName: string
+      readonly attributes = new Map<string, string>()
+      readonly children: FakeEl[] = []
+      parentNode: FakeEl | null = null
+      ownerDocument: unknown = null
+      nodeValue: string | null = null
+      constructor(tag: string, nodeType = 1) {
+        this.nodeType = nodeType
+        this.tagName = tag.toUpperCase()
+        this.nodeName = this.tagName
+      }
+      get firstChild() {
+        return this.children[0] ?? null
+      }
+      get lastChild() {
+        return this.children[this.children.length - 1] ?? null
+      }
+      get nextSibling(): FakeEl | null {
+        if (!this.parentNode) return null
+        const idx = this.parentNode.children.indexOf(this)
+        return idx >= 0 ? (this.parentNode.children[idx + 1] ?? null) : null
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes.set(name, String(value))
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name)
+      }
+      getAttribute(name: string) {
+        return this.attributes.get(name) ?? null
+      }
+      appendChild(child: FakeEl) {
+        if (child.parentNode) child.parentNode.removeChild(child)
+        child.parentNode = this
+        this.children.push(child)
+        return child
+      }
+      insertBefore(child: FakeEl, refNode: FakeEl | null) {
+        if (child.parentNode) child.parentNode.removeChild(child)
+        child.parentNode = this
+        const idx = refNode ? this.children.indexOf(refNode) : -1
+        if (idx === -1) this.children.push(child)
+        else this.children.splice(idx, 0, child)
+        return child
+      }
+      removeChild(child: FakeEl) {
+        const idx = this.children.indexOf(child)
+        if (idx !== -1) {
+          this.children.splice(idx, 1)
+          child.parentNode = null
+        }
+        return child
+      }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+
+    const fakeDoc = {
+      nodeType: 9,
+      documentElement: new FakeEl("html"),
+      body: new FakeEl("body"),
+      createElement: (tag: string) => {
+        const el = new FakeEl(tag, 1)
+        el.ownerDocument = fakeDoc
+        return el
+      },
+      createTextNode: (text: string) => {
+        const node = new FakeEl("#text", 3)
+        node.ownerDocument = fakeDoc
+        node.nodeValue = text
+        return node
+      },
+      createComment: (text: string) => {
+        const node = new FakeEl("#comment", 8)
+        node.ownerDocument = fakeDoc
+        node.nodeValue = text
+        return node
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeEl,
+      Element: FakeEl,
+      HTMLElement: FakeEl,
+      HTMLIFrameElement: class {},
+      matchMedia: (query: string) => ({
+        matches: true,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+        removeListener() {},
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal("window", fakeWin)
+    vi.stubGlobal("Node", FakeEl)
+    vi.stubGlobal("Element", FakeEl)
+    vi.stubGlobal("HTMLElement", FakeEl)
+
+    vi.resetModules()
+    vi.doMock("@/components/ui/dialog-surface", async (importOriginal) => {
+      const actual =
+        await importOriginal<typeof import("@/components/ui/dialog-surface")>()
+      return {
+        ...actual,
+        DialogSurfaceRoot: (props: { readonly children?: ReactNode }) => (
+          <div>{props.children}</div>
+        ),
+        DialogSurfaceContent(props: {
+          readonly onOutsideDismissOpenChange?: unknown
+          readonly children?: ReactNode
+        }) {
+          observedOutsideHandlers.push(props.onOutsideDismissOpenChange)
+          return <div>{props.children}</div>
+        },
+      }
+    })
+
+    const container = new FakeEl("div")
+    container.ownerDocument = fakeDoc
+    const root = createRoot(container as unknown as HTMLElement)
+    try {
+      const [
+        { ResponsiveProvider: ScopedProvider },
+        { AdaptiveDialog: ScopedDialog, AdaptiveDialogContent: ScopedContent },
+      ] = await Promise.all([
+        import("@/components/ui/responsive-provider"),
+        import("@/components/ui/adaptive-dialog"),
+      ])
+
+      const responsive = { base: "drawer", md: "dialog" } as const
+      await act(async () => {
+        root.render(
+          <ScopedProvider ssrBreakpoint="md">
+            <ScopedDialog open modal="trap-focus" responsive={responsive}>
+              <ScopedContent>Render 1</ScopedContent>
+            </ScopedDialog>
+          </ScopedProvider>,
+        )
+      })
+      await act(async () => {
+        root.render(
+          <ScopedProvider ssrBreakpoint="md">
+            <ScopedDialog open modal="trap-focus" responsive={responsive}>
+              <ScopedContent>Render 2</ScopedContent>
+            </ScopedDialog>
+          </ScopedProvider>,
+        )
+      })
+
+      expect(observedOutsideHandlers).toHaveLength(2)
+      expect(observedOutsideHandlers[0]).toBeTypeOf("function")
+      expect(observedOutsideHandlers[1]).toBe(observedOutsideHandlers[0])
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.doUnmock("@/components/ui/dialog-surface")
+      vi.resetModules()
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    }
+  })
 })

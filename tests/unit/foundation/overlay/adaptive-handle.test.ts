@@ -129,6 +129,26 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(dialogFirst).not.toBe(drawerFirst)
   })
 
+  it("does not poison getPrimitiveHandle cache when an earlier factory returns undefined", () => {
+    const handle = createAdaptiveOverlayHandle<string>()
+    const emptyPeek = vi.fn(
+      () => undefined as { readonly kind: string } | undefined,
+    )
+    const realAdapter = { kind: "sheet-adapter" }
+    const adapterFactory = vi.fn(() => realAdapter)
+
+    expect(
+      handle.getPrimitiveHandle("sheet-adapter", emptyPeek),
+    ).toBeUndefined()
+    expect(handle.getPrimitiveHandle("sheet-adapter", adapterFactory)).toBe(
+      realAdapter,
+    )
+    expect(handle.getPrimitiveHandle("sheet-adapter", emptyPeek)).toBe(
+      realAdapter,
+    )
+    expect(adapterFactory).toHaveBeenCalledTimes(1)
+  })
+
   it("tracks activeSurface updates and avoids stale cleanup during trigger remounts", () => {
     const handle = createAdaptiveOverlayHandle<number>()
     const listener = vi.fn()

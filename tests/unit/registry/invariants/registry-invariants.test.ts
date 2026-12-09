@@ -48,8 +48,17 @@ function loadSplitSurfaceManifests() {
     dialogManifest: read(
       "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
     ),
+    popoverManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
+    ),
     alertDrawerManifest: read(
       "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+    ),
+    drawerKeyboardShellManifest: read(
+      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
+    ),
+    alertDrawerOverlayManifest: read(
+      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
     ),
   }
 }

@@ -778,4 +778,418 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
     expect(alertHtml).toContain('data-surface="drawer"')
     expect(alertHtml).toContain('data-edge="bottom"')
   })
+
+  it("respects explicit data-has-close overrides on DialogSurfaceHeader matching SheetSurfaceHeader", () => {
+    const overriddenOff = renderToString(
+      <DialogSurfaceHeader
+        {...({ "data-has-close": false } as Record<string, unknown>)}
+      >
+        Header without close clearance
+      </DialogSurfaceHeader>,
+    )
+    expect(overriddenOff).not.toContain("data-has-close")
+    expect(overriddenOff).not.toContain("pe-12")
+
+    const overriddenStringFalse = renderToString(
+      <DialogSurfaceHeader
+        {...({ "data-has-close": "false" } as Record<string, unknown>)}
+      >
+        Header string false
+      </DialogSurfaceHeader>,
+    )
+    expect(overriddenStringFalse).not.toContain("data-has-close")
+    expect(overriddenStringFalse).not.toContain("pe-12")
+
+    const overriddenOn = renderToString(
+      <DialogSurfaceHeader
+        {...({ "data-has-close": "" } as Record<string, unknown>)}
+      >
+        Header with explicit close clearance
+      </DialogSurfaceHeader>,
+    )
+    expect(overriddenOn).toContain('data-has-close=""')
+    expect(overriddenOn).toContain("pe-12")
+  })
+
+  it("dismisses uncontrolled SheetSurfaceRoot and DialogSurfaceRoot modal='trap-focus' on outside pointerdown", async () => {
+    const prevWindow = globalThis.window
+    const prevDocument = globalThis.document
+    const prevNode = globalThis.Node
+    const prevElement = globalThis.Element
+    const prevHTMLElement = globalThis.HTMLElement
+    const prevActEnv = (
+      globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT
+
+    class FakeEl {
+      readonly nodeType: number
+      readonly tagName: string
+      readonly nodeName: string
+      readonly attributes = new Map<string, string>()
+      readonly children: FakeEl[] = []
+      parentNode: FakeEl | null = null
+      parentElement: FakeEl | null = null
+      ownerDocument: unknown = null
+      nodeValue: string | null = null
+      isConnected = true
+      constructor(tag: string, nodeType = 1) {
+        this.nodeType = nodeType
+        this.tagName = tag.toUpperCase()
+        this.nodeName = this.tagName
+      }
+      get firstChild() {
+        return this.children[0] ?? null
+      }
+      get lastChild() {
+        return this.children[this.children.length - 1] ?? null
+      }
+      get nextSibling(): FakeEl | null {
+        if (!this.parentNode) return null
+        const idx = this.parentNode.children.indexOf(this)
+        return idx >= 0 ? (this.parentNode.children[idx + 1] ?? null) : null
+      }
+      get nextElementSibling(): FakeEl | null {
+        return this.nextSibling
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes.set(name, String(value))
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name)
+      }
+      getAttribute(name: string) {
+        return this.attributes.get(name) ?? null
+      }
+      hasAttribute(name: string) {
+        return this.attributes.has(name)
+      }
+      contains(other: unknown): boolean {
+        let cur = other as FakeEl | null
+        while (cur !== null && cur !== undefined) {
+          if (cur === this) return true
+          cur = cur.parentNode
+        }
+        return false
+      }
+      closest(_selector: string) {
+        return null
+      }
+      appendChild(child: FakeEl) {
+        if (child.parentNode) child.parentNode.removeChild(child)
+        child.parentNode = this
+        child.parentElement = this
+        this.children.push(child)
+        return child
+      }
+      insertBefore(child: FakeEl, refNode: FakeEl | null) {
+        if (child.parentNode) child.parentNode.removeChild(child)
+        child.parentNode = this
+        child.parentElement = this
+        const idx = refNode ? this.children.indexOf(refNode) : -1
+        if (idx === -1) this.children.push(child)
+        else this.children.splice(idx, 0, child)
+        return child
+      }
+      removeChild(child: FakeEl) {
+        const idx = this.children.indexOf(child)
+        if (idx !== -1) {
+          this.children.splice(idx, 1)
+          child.parentNode = null
+          child.parentElement = null
+        }
+        return child
+      }
+      addEventListener() {}
+      removeEventListener() {}
+    }
+
+    const docListeners = new Map<string, Set<(event: unknown) => void>>()
+    const fakeDoc = {
+      nodeType: 9,
+      documentElement: new FakeEl("html"),
+      body: new FakeEl("body"),
+      createElement: (tag: string) => {
+        const el = new FakeEl(tag, 1)
+        el.ownerDocument = fakeDoc
+        return el
+      },
+      createTextNode: (text: string) => {
+        const node = new FakeEl("#text", 3)
+        node.ownerDocument = fakeDoc
+        node.nodeValue = text
+        return node
+      },
+      createComment: (text: string) => {
+        const node = new FakeEl("#comment", 8)
+        node.ownerDocument = fakeDoc
+        node.nodeValue = text
+        return node
+      },
+      querySelectorAll: () => [],
+      addEventListener(type: string, listener: (event: unknown) => void) {
+        let set = docListeners.get(type)
+        if (!set) {
+          set = new Set()
+          docListeners.set(type, set)
+        }
+        set.add(listener)
+      },
+      removeEventListener(type: string, listener: (event: unknown) => void) {
+        docListeners.get(type)?.delete(listener)
+      },
+      dispatch(type: string, event: unknown) {
+        for (const listener of [...(docListeners.get(type) ?? [])]) {
+          listener(event)
+        }
+      },
+    }
+    const fakeWin = {
+      document: fakeDoc,
+      Node: FakeEl,
+      Element: FakeEl,
+      HTMLElement: FakeEl,
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+    fakeDoc.body.ownerDocument = fakeDoc
+
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: fakeWin,
+    })
+    Object.defineProperty(globalThis, "document", {
+      configurable: true,
+      value: fakeDoc,
+    })
+    Object.defineProperty(globalThis, "Node", {
+      configurable: true,
+      value: FakeEl,
+    })
+    Object.defineProperty(globalThis, "Element", {
+      configurable: true,
+      value: FakeEl,
+    })
+    Object.defineProperty(globalThis, "HTMLElement", {
+      configurable: true,
+      value: FakeEl,
+    })
+    ;(
+      globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true
+
+    const sheetActionsCloseSpy = vi.fn()
+    const dialogActionsCloseSpy = vi.fn()
+
+    vi.resetModules()
+    vi.doMock("@/components/ui/sheet", () => ({
+      Sheet(props: {
+        readonly actionsRef?: {
+          current: { close: () => void; unmount: () => void } | null
+        }
+        readonly children?: ReactNode
+      }) {
+        if (props.actionsRef) {
+          props.actionsRef.current = {
+            close: sheetActionsCloseSpy,
+            unmount: () => {},
+          }
+        }
+        return <div data-mock-sheet="">{props.children}</div>
+      },
+      SheetContent(props: {
+        readonly ref?: React.Ref<HTMLDivElement>
+        readonly children?: ReactNode
+      }) {
+        return (
+          <div
+            ref={props.ref}
+            role="dialog"
+            aria-label="Test sheet"
+            data-open=""
+          >
+            {props.children}
+          </div>
+        )
+      },
+      SheetTrigger: (props: { readonly children?: ReactNode }) => (
+        <button type="button">{props.children}</button>
+      ),
+      SheetHeader: (props: { readonly children?: ReactNode }) => (
+        <div>{props.children}</div>
+      ),
+      SheetFooter: (props: { readonly children?: ReactNode }) => (
+        <div>{props.children}</div>
+      ),
+      SheetTitle: (props: { readonly children?: ReactNode }) => (
+        <h2>{props.children}</h2>
+      ),
+      SheetDescription: (props: { readonly children?: ReactNode }) => (
+        <p>{props.children}</p>
+      ),
+      SheetClose: (props: { readonly children?: ReactNode }) => (
+        <button type="button">{props.children}</button>
+      ),
+    }))
+    vi.doMock("@/components/ui/dialog", () => ({
+      Dialog(props: {
+        readonly actionsRef?: {
+          current: { close: () => void; unmount: () => void } | null
+        }
+        readonly children?: ReactNode
+      }) {
+        if (props.actionsRef) {
+          props.actionsRef.current = {
+            close: dialogActionsCloseSpy,
+            unmount: () => {},
+          }
+        }
+        return <div data-mock-dialog="">{props.children}</div>
+      },
+      DialogContent(props: {
+        readonly ref?: React.Ref<HTMLDivElement>
+        readonly children?: ReactNode
+      }) {
+        return (
+          <div
+            ref={props.ref}
+            role="dialog"
+            aria-label="Test dialog"
+            data-open=""
+          >
+            {props.children}
+          </div>
+        )
+      },
+      DialogTrigger: (props: { readonly children?: ReactNode }) => (
+        <button type="button">{props.children}</button>
+      ),
+      DialogHeader: (props: { readonly children?: ReactNode }) => (
+        <div>{props.children}</div>
+      ),
+      DialogFooter: (props: { readonly children?: ReactNode }) => (
+        <div>{props.children}</div>
+      ),
+      DialogTitle: (props: { readonly children?: ReactNode }) => (
+        <h2>{props.children}</h2>
+      ),
+      DialogDescription: (props: { readonly children?: ReactNode }) => (
+        <p>{props.children}</p>
+      ),
+      DialogClose: (props: { readonly children?: ReactNode }) => (
+        <button type="button">{props.children}</button>
+      ),
+    }))
+
+    const container = fakeDoc.createElement("div")
+    const outsideTarget = fakeDoc.createElement("button")
+    fakeDoc.body.appendChild(container)
+    fakeDoc.body.appendChild(outsideTarget)
+    const root = createRoot(container as unknown as HTMLElement)
+
+    try {
+      const [
+        {
+          SheetSurfaceRoot: ScopedSheetRoot,
+          SheetSurfaceContent: ScopedSheetContent,
+        },
+        {
+          DialogSurfaceRoot: ScopedDialogRoot,
+          DialogSurfaceContent: ScopedDialogContent,
+        },
+      ] = await Promise.all([
+        import("@/components/ui/sheet-surface"),
+        import("@/components/ui/dialog-surface"),
+      ])
+
+      const onSheetOpenChange = vi.fn()
+      await act(async () => {
+        root.render(
+          <ScopedSheetRoot
+            defaultOpen
+            modal="trap-focus"
+            onOpenChange={onSheetOpenChange}
+          >
+            <ScopedSheetContent edge="right">Sheet body</ScopedSheetContent>
+          </ScopedSheetRoot>,
+        )
+      })
+      act(() => {
+        fakeDoc.dispatch("pointerdown", {
+          pointerType: "mouse",
+          button: 0,
+          pointerId: 1,
+          clientX: 10,
+          clientY: 10,
+          target: outsideTarget,
+          composedPath: () => [outsideTarget, fakeDoc.body],
+        })
+      })
+      expect(onSheetOpenChange).toHaveBeenCalledTimes(1)
+      expect(onSheetOpenChange.mock.calls[0]?.[0]).toBe(false)
+      expect(onSheetOpenChange.mock.calls[0]?.[1]?.reason).toBe("outside-press")
+      expect(sheetActionsCloseSpy).toHaveBeenCalledTimes(1)
+
+      const onDialogOpenChange = vi.fn()
+      await act(async () => {
+        root.render(
+          <ScopedDialogRoot
+            defaultOpen
+            modal="trap-focus"
+            onOpenChange={onDialogOpenChange}
+          >
+            <ScopedDialogContent>Dialog body</ScopedDialogContent>
+          </ScopedDialogRoot>,
+        )
+      })
+      act(() => {
+        fakeDoc.dispatch("pointerdown", {
+          pointerType: "mouse",
+          button: 0,
+          pointerId: 2,
+          clientX: 10,
+          clientY: 10,
+          target: outsideTarget,
+          composedPath: () => [outsideTarget, fakeDoc.body],
+        })
+      })
+      expect(onDialogOpenChange).toHaveBeenCalledTimes(1)
+      expect(onDialogOpenChange.mock.calls[0]?.[0]).toBe(false)
+      expect(onDialogOpenChange.mock.calls[0]?.[1]?.reason).toBe(
+        "outside-press",
+      )
+      expect(dialogActionsCloseSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      vi.doUnmock("@/components/ui/sheet")
+      vi.doUnmock("@/components/ui/dialog")
+      vi.resetModules()
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: prevWindow,
+      })
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: prevDocument,
+      })
+      Object.defineProperty(globalThis, "Node", {
+        configurable: true,
+        value: prevNode,
+      })
+      Object.defineProperty(globalThis, "Element", {
+        configurable: true,
+        value: prevElement,
+      })
+      Object.defineProperty(globalThis, "HTMLElement", {
+        configurable: true,
+        value: prevHTMLElement,
+      })
+      ;(
+        globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    }
+  })
 })

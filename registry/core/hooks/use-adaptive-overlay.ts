@@ -20,6 +20,7 @@ import {
   resolveOverlayFinalFocusTarget,
   resolveSheetSurfaceFallback,
   warnSheetSurfaceFallbackOnce,
+  type OverlaySheetSurfaceAdapter,
 } from "@/lib/overlay-surface-contract"
 import { mergeRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
@@ -592,6 +593,12 @@ export function useAdaptiveOverlay<
   // Refs synced in layout effects (never mutated during render)
   const triggerRef = useRef<HTMLElement | null>(null)
   const lastOpenTriggerRef = useRef<HTMLElement | null>(null)
+  const pendingTriggerClickRef = useRef<{
+    readonly element: HTMLElement | null
+    readonly id: string | undefined
+    readonly payload: Payload | undefined
+    readonly hasInlineMeta: boolean
+  } | null>(null)
   const contentRef = useRef<HTMLElement | null>(null)
   const internalPrimitiveActionsRef =
     useRef<AdaptiveOverlayPrimitiveActions | null>(null)
@@ -742,6 +749,8 @@ export function useAdaptiveOverlay<
         readonly payload: Payload | undefined
       },
     ): boolean => {
+      const pendingClick = pendingTriggerClickRef.current
+      pendingTriggerClickRef.current = null
       const latest = latestCallbacksRef.current
       if (latest.disabled && nextOpen) {
         return false
@@ -762,15 +771,50 @@ export function useAdaptiveOverlay<
         return false
       }
 
-      if (nextOpen && isConnectedOverlayHTMLElement(details.trigger)) {
-        lastOpenTriggerRef.current = details.trigger
+      const matchedPendingClick =
+        nextOpen &&
+        triggerOverride === undefined &&
+        pendingClick !== null &&
+        (details.trigger === undefined ||
+          pendingClick.element === null ||
+          details.trigger === pendingClick.element)
+          ? pendingClick
+          : null
+
+      const openTriggerEl = isConnectedOverlayHTMLElement(details.trigger)
+        ? details.trigger
+        : matchedPendingClick !== null &&
+            isConnectedOverlayHTMLElement(matchedPendingClick.element)
+          ? matchedPendingClick.element
+          : null
+      if (nextOpen && openTriggerEl !== null) {
+        lastOpenTriggerRef.current = openTriggerEl
+      }
+
+      if (
+        matchedPendingClick !== null &&
+        latest.handle === undefined &&
+        matchedPendingClick.hasInlineMeta
+      ) {
+        setInlineTriggerState({
+          activeTriggerId: matchedPendingClick.id ?? null,
+          payload: matchedPendingClick.payload,
+        })
       }
 
       if (!latest.isControlled) {
         if (latest.handle !== undefined) {
           if (nextOpen) {
             const pendingIntent =
-              triggerOverride ?? latest.handle.getPendingOpenIntent()
+              triggerOverride ??
+              (matchedPendingClick?.id !== undefined
+                ? {
+                    activeTriggerId: matchedPendingClick.id,
+                    openedWithoutTrigger: false,
+                    payload: matchedPendingClick.payload,
+                  }
+                : undefined) ??
+              latest.handle.getPendingOpenIntent()
             if (pendingIntent !== undefined) {
               latest.handle.syncState({
                 open: true,
@@ -819,12 +863,6 @@ export function useAdaptiveOverlay<
       open(nextTriggerId) {
         const registered =
           nextTriggerId !== null ? handle.getTrigger(nextTriggerId) : undefined
-        if (
-          registered?.element != null &&
-          isConnectedOverlayHTMLElement(registered.element)
-        ) {
-          lastOpenTriggerRef.current = registered.element
-        }
         applyOpenChange(
           true,
           createSyntheticDetails(
@@ -1038,33 +1076,24 @@ export function useAdaptiveOverlay<
         ref: mergedRef,
         onClick(event: MouseEvent<HTMLElement>) {
           callerOnClick?.(event)
-          if (event.defaultPrevented) {
+          if (
+            event.defaultPrevented ||
+            latestCallbacksRef.current.disabled ||
+            Boolean((rest as { disabled?: unknown }).disabled)
+          ) {
             return
           }
-          const el = event.currentTarget
-          if (isConnectedOverlayHTMLElement(el)) {
-            lastOpenTriggerRef.current = el
-          }
-          if (id !== undefined && handle !== undefined) {
-            handle.registerTrigger(id, { element: el, payload })
-            if (!isControlled) {
-              handle.syncState({
-                activeTriggerId: id,
-                openedWithoutTrigger: false,
-                payload,
-              })
-            }
-          } else if (id !== undefined || payload !== undefined) {
-            setInlineTriggerState({
-              activeTriggerId: id ?? null,
-              payload,
-            })
+          pendingTriggerClickRef.current = {
+            element: event.currentTarget,
+            id,
+            payload,
+            hasInlineMeta: id !== undefined || payload !== undefined,
           }
         },
       } as Omit<TProps, "ref" | "onClick" | "payload"> &
         AdaptiveOverlayTriggerProps
     },
-    [handle, isControlled],
+    [handle],
   )
 
   const getContentProps = useCallback(
@@ -1208,4 +1237,118 @@ export function useSheetSurfaceGuard<TNative extends string>(
   }, [componentName, didFallback])
 
   return guardedResolved
+}
+
+const SHEET_ADAPTER_STORE_KEY = "adaptive-sheet-surface-adapter"
+
+interface HandleWithPrimitiveSlot {
+  readonly getPrimitiveHandle?:
+    (<THandle>(key: string, factory: () => THandle) => THandle) | undefined
+}
+
+interface HandleSheetSurfaceStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => OverlaySheetSurfaceAdapter | undefined
+  readonly getServerSnapshot: () => OverlaySheetSurfaceAdapter | undefined
+  readonly seed: (next: OverlaySheetSurfaceAdapter) => void
+  readonly publish: (next: OverlaySheetSurfaceAdapter | undefined) => void
+}
+
+function getUndefinedSheetSurface(): OverlaySheetSurfaceAdapter | undefined {
+  return undefined
+}
+
+function getHandleSheetSurfaceStore(
+  handle: HandleWithPrimitiveSlot,
+): HandleSheetSurfaceStore | undefined {
+  if (handle.getPrimitiveHandle === undefined) {
+    return undefined
+  }
+  return handle.getPrimitiveHandle<HandleSheetSurfaceStore>(
+    SHEET_ADAPTER_STORE_KEY,
+    () => {
+      let current: OverlaySheetSurfaceAdapter | undefined
+      const listeners = new Set<() => void>()
+      return {
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+          }
+        },
+        getSnapshot: () => current,
+        getServerSnapshot: () => current,
+        seed(next) {
+          if (current === undefined) {
+            current = next
+          }
+        },
+        publish(next) {
+          if (Object.is(current, next)) {
+            return
+          }
+          current = next
+          for (const listener of [...listeners]) {
+            if (listeners.has(listener)) {
+              listener()
+            }
+          }
+        },
+      }
+    },
+  )
+}
+
+/**
+ * Publishes an overlay Root's opt-in `sheetSurface` adapter onto its detached
+ * handle so sibling `<*Trigger handle={h}>` elements receive it regardless of
+ * mount order (including when Trigger renders before Root).
+ */
+export function useSyncHandleSheetSurface(
+  handle: HandleWithPrimitiveSlot | undefined,
+  sheetSurface: OverlaySheetSurfaceAdapter | undefined,
+): void {
+  const hasPublishedRef = useRef(false)
+  if (handle !== undefined && sheetSurface !== undefined) {
+    getHandleSheetSurfaceStore(handle)?.seed(sheetSurface)
+  }
+
+  useEffect(() => {
+    if (handle === undefined) {
+      return
+    }
+    if (sheetSurface === undefined && !hasPublishedRef.current) {
+      return
+    }
+    const store = getHandleSheetSurfaceStore(handle)
+    if (store === undefined) {
+      return
+    }
+    hasPublishedRef.current = sheetSurface !== undefined
+    store.publish(sheetSurface)
+    return () => {
+      if (sheetSurface !== undefined && store.getSnapshot() === sheetSurface) {
+        store.publish(undefined)
+      }
+    }
+  }, [handle, sheetSurface])
+}
+
+/**
+ * Subscribes a detached Trigger to the opt-in `sheetSurface` adapter published
+ * by its handle's Root, without poisoning the handle cache with `undefined`.
+ */
+export function useHandleSheetSurface(
+  handle: HandleWithPrimitiveSlot | undefined,
+  enabled: boolean,
+): OverlaySheetSurfaceAdapter | undefined {
+  const store =
+    enabled && handle !== undefined
+      ? getHandleSheetSurfaceStore(handle)
+      : undefined
+  return useSyncExternalStore(
+    store?.subscribe ?? subscribeNoop,
+    store?.getSnapshot ?? getUndefinedSheetSurface,
+    store?.getServerSnapshot ?? getUndefinedSheetSurface,
+  )
 }
