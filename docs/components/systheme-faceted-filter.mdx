@@ -45,6 +45,8 @@ related:
 ## Usage
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import {
   CheckCircle2Icon,
@@ -165,6 +167,8 @@ SysthemeFacetedFilter
 Combine `selectionMode="single"` with custom triggers, `virtualized` bodies backed by `useVirtualFacetList` and `SysthemeFacetedFilterViewport`, and `actionsRef` for imperative opening/closing.
 
 ```tsx
+"use client"
+
 import { useRef, useState, type CSSProperties } from "react"
 import { SignalHighIcon } from "lucide-react"
 
@@ -358,7 +362,7 @@ export function ResponsiveFacetExamples() {
 
 - **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }` for both `selectionMode="multiple"` (default) and `selectionMode="single"`. `closeOnSelect` applies only on immediate single-mode Popover and is ignored in **Staged Draft** mode. Trigger badges always read `committedValues` so page chips never flicker before `Apply`.
   - **Clear** (`SysthemeFacetedFilterClear`) empties the selection without closing and disables when empty or when `minSelection > 0`.
-  - **Reset** (`SysthemeFacetedFilterReset`) restores `resetValue ?? defaultValue ?? emptyValue` without closing in **both** `"immediate"` and `"staged"` modes whenever the reset baseline is valid and differs from the active value.
+  - **Reset** (`SysthemeFacetedFilterReset`) restores `resetValue` when not `undefined` (else `defaultValue` when not `undefined`, else `emptyValue`; explicit `resetValue={null}` beats `defaultValue`) without closing in **both** `"immediate"` and `"staged"` modes whenever the reset baseline is valid and differs from the active value.
   - **Cancel** (`SysthemeFacetedFilterCancel`) discards the active **Staged Draft** back to `committedValue` and closes (while programmatic `actions.discard()` discards without closing). `onCancel` is discriminated by `selectionMode`: `(draft: string[], details?) => void` for `"multiple"` (returning a fresh mutable array, never an internal frozen sentinel) and `(draft: string | null, details?) => void` for `"single"`. Under controlled `open={true}`, ignored dismissal attempts preserve both the **Staged Draft** and search query without firing `onCancel`, while an external `open: true -> false` transition silently discards the draft.
 - **Bounds (`minSelection` / `maxSelection`) in Staged Draft & `SysthemeFilters` Hub**:
   - In **Staged Draft** mode, `Apply` and `dismissPolicy="commit"` are gated by `canCommit` until the draft satisfies `minSelection` / `maxSelection`, preventing exact-count (`min === max`) deadlocks.
@@ -411,13 +415,13 @@ export function ResponsiveFacetExamples() {
   name="SysthemeFacetedFilterCancelProps"
 />
 
-| Control                       | Visibility                                    | Behavior & `disabled` Guard                                                                          | Notes                                                                |
-| ----------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `SysthemeFacetedFilterFooter` | `visibility="staged"` (default) or `"always"` | Renders Zone 3 `SelectionCommitFooter` (returns `null` when `"staged"` resolves to `"immediate"`).   | Defaults to `Clear` + `Apply` when given no children.                |
-| `SysthemeFacetedFilterApply`  | Staged mode only                              | Commits **Staged Draft** and closes; gated by `canCommit` (including `minSelection`/`maxSelection`). | Returns `null` in `"immediate"` mode.                                |
-| `SysthemeFacetedFilterClear`  | Immediate & staged                            | Empties selection without closing; disabled when empty or `minSelection > 0`.                        | Re-exports `FacetedFilterClear`.                                     |
-| `SysthemeFacetedFilterReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? emptyValue` without closing; disabled when `!canReset`.      | Re-exports `FacetedFilterReset`.                                     |
-| `SysthemeFacetedFilterCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue`, fires `onCancel(draft, details)`, and closes.    | Use `actions.discard()` programmatically to discard without closing. |
+| Control                       | Visibility                                    | Behavior & `disabled` Guard                                                                                                                         | Notes                                                                               |
+| ----------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `SysthemeFacetedFilterFooter` | `visibility="staged"` (default) or `"always"` | Renders Zone 3 `SelectionCommitFooter` (returns `null` when `"staged"` resolves to `"immediate"`).                                                  | Defaults to `Clear` + `Apply` when given no children.                               |
+| `SysthemeFacetedFilterApply`  | Staged mode only                              | Commits **Staged Draft** and closes; gated by `canCommit` (including `minSelection`/`maxSelection`).                                                | Returns `null` in `"immediate"` mode.                                               |
+| `SysthemeFacetedFilterClear`  | Immediate & staged                            | Empties selection without closing; disabled when empty or `minSelection > 0`.                                                                       | Re-exports `FacetedFilterClear`.                                                    |
+| `SysthemeFacetedFilterReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `emptyValue` without closing; disabled when `!canReset`. | Re-exports `FacetedFilterReset`; explicit `resetValue={null}` beats `defaultValue`. |
+| `SysthemeFacetedFilterCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue`, fires `onCancel(draft, details)`, and closes.                                                   | Use `actions.discard()` programmatically to discard without closing.                |
 
 ### Re-Exported `FacetedFilter*` Parts, Hooks & Helpers
 

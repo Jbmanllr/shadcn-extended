@@ -82,11 +82,12 @@ pnpm dev
 ## Verification
 
 ```bash
+pnpm time:build          # Build @systheme/time dist exports (required before standalone docs:check:* on a fresh checkout)
 pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
 pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
-pnpm docs:check:t1       # @systheme/docs format, lint, deslop, tsc, sync:styles --check, doc parity, docs unit
-pnpm docs:check:t2       # @systheme/docs build + static artifact audit + wrangler dev Playwright/axe E2E
+pnpm docs:check:t1       # @systheme/docs format, lint, deslop, tsc, sync:styles --check, doc parity, docs unit (run pnpm time:build first on a fresh checkout)
+pnpm docs:check:t2       # @systheme/docs build + static artifact audit + wrangler dev Playwright/axe E2E (run pnpm time:build first on a fresh checkout)
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
 pnpm test:browser:webkit # Targeted Playwright WebKit browser suite for 4-edge Navbar & time/datetime picker parity
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures

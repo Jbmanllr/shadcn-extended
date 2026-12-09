@@ -51,6 +51,8 @@ Runnable demo:
 ## Usage
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { CopyIcon, PencilIcon, ShareIcon, Trash2Icon } from "lucide-react"
 
@@ -166,6 +168,8 @@ SysthemeContextMenu
 Set `coarseSurface="sheet"` and customize `SysthemeContextMenuMobileTrigger` with `visibility="always"` and a `render` prop so keyboard, mouse, and touch users can always invoke the **Action Sheet** explicitly alongside right-click.
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { ArchiveIcon, EyeIcon } from "lucide-react"
 
@@ -246,6 +250,8 @@ export function CustomMobileTriggerSheetFallback() {
 Control the menu programmatically, disable opening across both right-click and `MobileTrigger`, or dismiss via `actionsRef.current?.close()`.
 
 ```tsx
+"use client"
+
 import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -369,17 +375,17 @@ Popup container rendering `ContextMenuContent` on `"context-menu"` and **Action 
 
 ### Menu & Action Sheet Parts
 
-| Part                                                   | Role                           | Notes                                                                                         |
-| ------------------------------------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------- |
-| `SysthemeContextMenuPortal`                            | Native menu portal             | Delegates to `ContextMenuPortal` on `"context-menu"`; fragment on **Drawer** / **Sheet**.     |
-| `SysthemeContextMenuGroup` / `Label`                   | Section grouping               | Renders semantic menu group & label across all 3 **Surfaces**.                                |
-| `SysthemeContextMenuItem`                              | Menu action item               | Supports `render`, `variant="default" \| "destructive"`, `inset`, `disabled`, `closeOnClick`. |
-| `SysthemeContextMenuCheckboxItem`                      | Toggleable item                | Defaults `closeOnClick={false}`; cancelable `onCheckedChange`.                                |
-| `SysthemeContextMenuRadioGroup` / `RadioItem`          | Single-select radio items      | Widened `Object.is` values; cancelable `onValueChange`.                                       |
-| `SysthemeContextMenuSeparator` / `Shortcut`            | Divider & shortcut hint        | Shortcut hides on `any-hover: none` and renders `null` on **Drawer**.                         |
-| `SysthemeContextMenuSub` / `SubTrigger` / `SubContent` | Nested submenus                | Nested **Drawer** stacking on `"drawer"`; single-portal drill-down on `"sheet"`.              |
-| `SysthemeContextMenuHeader` / `Title` / `Description`  | Opt-in **Action Sheet** chrome | Render `null` on `"context-menu"` to keep native `role="menu"` valid.                         |
-| `SysthemeContextMenuFooter` / `Close`                  | Opt-in **Action Sheet** footer | Render `null` on `"context-menu"`; `Close` delegates to `DrawerClose` / `SheetClose`.         |
+| Part                                                   | Role                           | Notes                                                                                                                                                                                                        |
+| ------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SysthemeContextMenuPortal`                            | Compatibility fragment         | Renders a React `Fragment` across all **Surfaces** (ignoring `container`/`keepMounted` with a dev warning) because stock `ContextMenuContent` and adapted **Drawer**/**Sheet** shells own their own portals. |
+| `SysthemeContextMenuGroup` / `Label`                   | Section grouping               | Renders semantic menu group & label across all 3 **Surfaces**.                                                                                                                                               |
+| `SysthemeContextMenuItem`                              | Menu action item               | Supports `render`, `variant="default" \| "destructive"`, `inset`, `disabled`, `closeOnClick`.                                                                                                                |
+| `SysthemeContextMenuCheckboxItem`                      | Toggleable item                | Defaults `closeOnClick={false}`; cancelable `onCheckedChange`.                                                                                                                                               |
+| `SysthemeContextMenuRadioGroup` / `RadioItem`          | Single-select radio items      | Widened `Object.is` values; cancelable `onValueChange`.                                                                                                                                                      |
+| `SysthemeContextMenuSeparator` / `Shortcut`            | Divider & shortcut hint        | Shortcut hides on `any-hover: none` and renders `null` on **Drawer**.                                                                                                                                        |
+| `SysthemeContextMenuSub` / `SubTrigger` / `SubContent` | Nested submenus                | Nested **Drawer** stacking on `"drawer"`; single-portal drill-down on `"sheet"`.                                                                                                                             |
+| `SysthemeContextMenuHeader` / `Title` / `Description`  | Opt-in **Action Sheet** chrome | Render `null` on `"context-menu"` to keep native `role="menu"` valid.                                                                                                                                        |
+| `SysthemeContextMenuFooter` / `Close`                  | Opt-in **Action Sheet** footer | Render `null` on `"context-menu"`; `Close` delegates to `DrawerClose` / `SheetClose`.                                                                                                                        |
 
 ## Data Attributes
 

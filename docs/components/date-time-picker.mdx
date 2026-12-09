@@ -49,6 +49,8 @@ Runnable demo:
 Because `DateTimePickerFooter` hides automatically in `"immediate"` **Selection Commit** mode, place an explicit `DateTimePickerClear` outside the footer (for example in the header) or render `<DateTimePickerFooter visibility="always">` so users can always clear or jump to `Now`:
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { CalendarClockIcon } from "lucide-react"
 
@@ -170,6 +172,8 @@ DateTimePicker
 ### Inline `DateTimePickerPanel` with 2D `TimeSlots`
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 
 import {
@@ -278,18 +282,18 @@ export function FormExample() {
 
 - **Read-only `TZDate` emission & `resolveWallDateTime`**: When a valid IANA `timeZone` is configured, `onValueChange` emits a `TZDate` (`instanceof Date` with `.timeZone`); when `timeZone` is omitted, it emits a native `Date`. Treat emitted `TZDate` values as **read-only** for display, formatting, and timestamp serialization (`.getTime()` / `.toISOString()`). Never mutate them with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)` (which leak host time zone on fall-back ambiguity and invert `-00:MM` offsets); instead compose wall-clock instants with [`resolveWallDateTime` from `@systheme/time/dst`](/docs/packages/time/dst).
 - **Explicit `timeZone` for deterministic SSR**: Pass an explicit IANA `timeZone` (for example `"America/New_York"` or `"UTC"`) whenever server-rendering `DateTimePicker` so server and client formatting stay identical regardless of server host time zone. Omitting `timeZone` formats in the host time zone, matching [SysthemeDatePicker](/docs/components/systheme-date-picker).
-- **Day clicks, **Wall Time** preservation & **Partial Selection\***\*: Clicking a different day preserves the full existing **Wall Time** (including out-of-grid controlled seconds); only time edits truncate to **Time Granularity** and set milliseconds to `0`. Clicking the already-selected day is a strict no-op preserving date, **Wall Time**, and any chosen second fall-back occurrence. When `defaultTime` is omitted, clicking a day with no time enters a date-only **Partial Selection\*\* (`state.isPartial === true`, `data-incomplete=""`) and keeps the overlay open without committing until a time is chosen; set `defaultTime` (e.g. `"09:00"`) for single-click date+time entry.
-- **All four `Time*` **Time Views\*\*\*\*:
+- **Day clicks, Wall Time preservation & Partial Selection**: Clicking a different day preserves the full existing **Wall Time** (including out-of-grid controlled seconds); only time edits truncate to **Time Granularity** and set milliseconds to `0`. Clicking the already-selected day is a strict no-op preserving date, **Wall Time**, and any chosen second fall-back occurrence. When `defaultTime` is omitted, clicking a day with no time enters a date-only **Partial Selection** (`state.isPartial === true`, `data-incomplete=""`) and keeps the overlay open without committing until a time is chosen; set `defaultTime` (e.g. `"09:00"`) for single-click date+time entry.
+- **All four `Time*` Time Views**:
   - `DateTimePickerTimeColumns` / `DateTimePickerTimeColumn`: Scrollable columns (`dir="ltr"`, `data-base-ui-swipe-ignore="y"`) with `ColumnGoal` retention, partial-hour DST snapping, and `{ close: false }`.
   - `DateTimePickerTimeSlots` / `DateTimePickerTimeSlot`: 2D spatial-roving slot grid (`aria-pressed`), supporting unified `children(slot)` or explicit `<DateTimePickerTimeSlot value />`, honoring `closeOnSelect` once date + time are complete.
   - `DateTimePickerTimeList`: Single-line WAI-ARIA `listbox`/`option` view with `Intl.Collator` typeahead, honoring `closeOnSelect` once date + time are complete.
   - `DateTimePickerTimeInput`: Contextual tolerant text input strictly supported inside `DateTimePickerContent` or `DateTimePickerPanel` (never external in v1; mounting outside returns `null` with `warnDevOnce`), always passing `{ close: false }`.
-- **Hardened **DST Disambiguation\*\*\*\*: Powered by zero-dependency `DateTimeHelpers` (`resolveWallDateTime` + `getDstGapsForDay` from [`@systheme/time/dst`](/docs/packages/time/dst)), bit-identical across host time zones:
+- **Hardened DST Disambiguation**: Powered by zero-dependency `DateTimeHelpers` (`resolveWallDateTime` + `getDstGapsForDay` from [`@systheme/time/dst`](/docs/packages/time/dst)), bit-identical across host time zones:
   - **Wall-intent anti-drift**: Stores wall intent `(ymd, wallTime, occurrencePreference)` so moving across a spring-forward gap (for example March 7 `02:30` -> March 8 `03:30` EDT -> March 9) restores `02:30` on March 9.
   - **Partial-hour spring-forward (`Australia/Lord_Howe`)**: Keeps hour `02` enabled while disabling nonexistent minutes `00..29` (`aria-disabled="true"`, `data-dst-nonexistent=""`) and snapping to `02:30` via `nearestEnabledTime`. Nonexistent `TimeSlots` and `TimeList` rows carry the same attributes.
   - **Policies**: `dstDisambiguation` supports `"compatible"` (default), `"earlier"`, `"later"`, and `"reject"` (under `"reject"`, nonexistent transitions drop cleanly to date-only **Partial Selection** with `state.dst.status === "rejected-nonexistent"`).
   - **Ambiguous fall-back & bypass**: `useDateTimePicker()` exposes compact `state.dst` (`{ status, ambiguousCandidates }`) and `actions.setAmbiguousOccurrence("earlier" | "later")` without duplicating **Time View** rows. `actions.setValue(date)` accepts a concrete instant and bypasses **DST Disambiguation**.
-- **Pure `Presets`, `Now`, bounds & atomic **Clear**/**Reset\***\*: Static `DateTimePickerPreset` (`value?: Date`) is SSR-pure (`aria-current="true"`, auto-disabled when out of bounds); relative presets use click-only `resolveOnSelect({ now, todayParts, timeZone })` (never invoked during render/SSR, aligning `month` across year boundaries like Dec 31 -> Jan 1). `DateTimePickerNow` reads `getNow` on click, snaps via `nearestEnabledTime`, aligns `month`, and stays open (`{ close: false }`). `minDateTime`, `maxDateTime`, and `disabledDates` apply across `Calendar`, limit-day `TimeGrid`, `Now`, and `Preset`. **Clear** and **Reset** update date, time, **Partial Selection\*\*, pending `TimeInput` text, and `ColumnGoal` atomically without closing (`Reset` also realigns uncontrolled `month`).
+- **Pure `Presets`, `Now`, bounds & atomic Clear/Reset**: Static `DateTimePickerPreset` (`value?: Date`) is SSR-pure (`aria-current="true"`, auto-disabled when out of bounds); relative presets use click-only `resolveOnSelect({ now, todayParts, timeZone })` (never invoked during render/SSR, aligning `month` across year boundaries like Dec 31 -> Jan 1). `DateTimePickerNow` reads `getNow` on click, snaps via `nearestEnabledTime`, aligns `month`, and stays open (`{ close: false }`). `minDateTime`, `maxDateTime`, and `disabledDates` apply across `Calendar`, limit-day `TimeGrid`, `Now`, and `Preset`. **Clear** and **Reset** update date, time, **Partial Selection**, pending `TimeInput` text, and `ColumnGoal` atomically without closing (`Reset` also realigns uncontrolled `month`).
 - **Selection Commit & `"immediate"` clearing**: Defaults to `"immediate"` (`IMMEDIATE_COMMIT_DEFAULTS`) with opt-in `commitMode="staged"` (`dismissPolicy="discard"`). Because `DateTimePickerFooter` renders `null` in `"immediate"` mode, place `DateTimePickerClear` outside the footer or pass `<DateTimePickerFooter visibility="always">`.
 - **Inline `DateTimePickerPanel` & `readOnly`**: `DateTimePickerPanel` renders `<div role="group">`, hides `DateTimePickerClose`, keeps `requestClose` a no-op while closed, hides the clock trigger on inline `TimeInput`, wires root `id` precedence and scoped `Title`/`Description` IDs (including function-form `render` without sticky feedback loops), centers active columns and resets `ColumnGoal` on mount, and guards all edits when `readOnly` is set.
 - **Native `<form>` integration & `formValueFormat`**: Renders a single `sr-only` `PickerFormField` proxy (`name`, `form`, `required`, `disabled`, `readOnly`, `inputRef`, `aria-invalid` — zero boolean `invalid` prop).
@@ -375,14 +379,14 @@ export function FormExample() {
   name="DateTimePickerApplyProps"
 />
 
-| Control                | Visibility                                    | Behavior & `disabled` Guard                                                                    | Notes                                                                             |
-| ---------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `DateTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.           | Defaults to `DateTimePickerClear` + `DateTimePickerApply` when given no children. |
-| `DateTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, snaps via `nearestEnabledTime`, aligns `month`.                     | Keeps overlays open (`{ close: false }`).                                         |
-| `DateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes; disabled when `!canCommit` or partial. | Returns `null` in `"immediate"` mode.                                             |
-| `DateTimePickerClear`  | Immediate & staged                            | Empties date, time, **Partial Selection**, and pending `TimeInput` without closing.            | Disabled when `required` or empty (`!canClear`).                                  |
-| `DateTimePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? undefined` and aligns `month` without closing.         | Disabled when `!canReset`.                                                        |
-| `DateTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                 | Use `actions.discard()` programmatically to discard without closing.              |
+| Control                | Visibility                                    | Behavior & `disabled` Guard                                                                                                                 | Notes                                                                             |
+| ---------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `DateTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                                                        | Defaults to `DateTimePickerClear` + `DateTimePickerApply` when given no children. |
+| `DateTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, snaps via `nearestEnabledTime`, aligns `month`.                                                                  | Keeps overlays open (`{ close: false }`).                                         |
+| `DateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes; disabled when `!canCommit` or partial.                                              | Returns `null` in `"immediate"` mode.                                             |
+| `DateTimePickerClear`  | Immediate & staged                            | Empties date, time, **Partial Selection**, and pending `TimeInput` without closing.                                                         | Disabled when `required` or empty (`!canClear`).                                  |
+| `DateTimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `undefined`, and aligns `month` without closing. | Disabled when `!canReset`.                                                        |
+| `DateTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                              | Use `actions.discard()` programmatically to discard without closing.              |
 
 ### Structural Slots & Hook
 
@@ -409,7 +413,7 @@ export function FormExample() {
 
 | Key                                 | Context                        | Behavior                                                                                    |
 | ----------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------- |
-| `Enter` / `Space` / `ArrowDown`     | Closed `DateTimePickerTrigger` | Opens the `Popover` and focuses the calendar or active **Time View**.                       |
+| `Enter` / `Space`                   | Closed `DateTimePickerTrigger` | Opens the `Popover` and focuses the calendar or active **Time View**.                       |
 | `Arrow*` / `Home` / `End` / `Page*` | `DateTimePickerCalendar`       | Navigates calendar days, weeks, months, and years (`Shift+Page*`).                          |
 | `ArrowUp` / `ArrowDown` / `Page*`   | `TimeColumn` / `TimeList`      | Moves focus across time options (`ColumnGoal` retained; `Intl.Collator` typeahead on List). |
 | `ArrowUp`/`Down`/`Left`/`Right`     | `DateTimePickerTimeSlots`      | 2D spatial roving across time slots (`Enter`/`Space` commits when date is present).         |

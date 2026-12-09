@@ -158,6 +158,8 @@ export function ExplicitSurfaceOverrides() {
 Use `HybridActionTooltip` with `nativeButton={false}` for `<a href>` links, and pair `HybridActionTooltipTrigger` with `TooltipPrimitive.createHandle<Payload>()` when sharing a single tooltip popup across multiple action triggers.
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "cn"

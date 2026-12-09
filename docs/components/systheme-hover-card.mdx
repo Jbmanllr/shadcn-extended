@@ -199,6 +199,8 @@ export function TouchOptInLinkPreview() {
 Share a single `createResponsiveOverlayHandle<Payload>()` across multiple team member triggers with per-**Surface** `modal` and `showCloseButton` configuration.
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -296,8 +298,8 @@ export function DetachedHoverCardHandle() {
 
 `SysthemeHoverCard` and `SysthemeLinkHoverCard` resolve their active **Surface** in two stages (ADR-0003):
 
-1. **Stage 1 (**Breakpoint\*\* **Resolution Cascade**)**: resolves `responsive` over `"hover-card" | "drawer" | "sheet"`. If Stage 1 resolves to **Drawer** or **Sheet**, that viewport **Surface** wins regardless of **Input Capability\*\*.
-2. **Stage 2 (**Input Capability** refinement when Stage 1 is `"hover-card"`)**:
+1. **Stage 1 (Breakpoint Resolution Cascade)**: resolves `responsive` over `"hover-card" | "drawer" | "sheet"`. If Stage 1 resolves to **Drawer** or **Sheet**, that viewport **Surface** wins regardless of **Input Capability**.
+2. **Stage 2 (Input Capability refinement when Stage 1 is `"hover-card"`)**:
    - On fine pointers (`inputCapability === "fine"`): renders host **HoverCard** (`PreviewCard`) **Native Surface** preserving stock `delay` and `w-64` styling.
    - On coarse pointers (`inputCapability === "coarse"`): resolves `coarseSurface` (`ResponsiveSurfaceSpec<"hover-card" | "popover" | "drawer" | "sheet">`, supporting bare and canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals).
 

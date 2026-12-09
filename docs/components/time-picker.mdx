@@ -47,6 +47,8 @@ Runnable demo:
 ### Columns Popover
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { ClockIcon } from "lucide-react"
 
@@ -130,6 +132,8 @@ TimePicker
 ### 2D Slots Inline Panel
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 
 import {
@@ -318,14 +322,14 @@ export function FormExample() {
   name="TimePickerApplyProps"
 />
 
-| Control            | Visibility                                    | Behavior & `disabled` Guard                                                                   | Notes                                                                     |
-| ------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `TimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.          | Defaults to `TimePickerClear` + `TimePickerApply` when given no children. |
-| `TimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`. | Keeps overlays open (`{ close: false }`).                                 |
-| `TimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.          | Returns `null` in `"immediate"` mode.                                     |
-| `TimePickerClear`  | Immediate & staged                            | Empties selection to `null` without closing; disabled when `required` or empty.               | Clears draft in staged mode or committed value in immediate mode.         |
-| `TimePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? null` without closing; disabled when `!canReset`.     | Active whenever baseline differs from current value.                      |
-| `TimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                | Use `actions.discard()` programmatically to discard without closing.      |
+| Control            | Visibility                                    | Behavior & `disabled` Guard                                                                                                                   | Notes                                                                                                   |
+| ------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `TimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                                                          | Defaults to `TimePickerClear` + `TimePickerApply` when given no children.                               |
+| `TimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`.                                                 | Keeps overlays open (`{ close: false }`).                                                               |
+| `TimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.                                                          | Returns `null` in `"immediate"` mode.                                                                   |
+| `TimePickerClear`  | Immediate & staged                            | Empties selection to `null` without closing; disabled when `required` or empty.                                                               | Clears draft in staged mode or committed value in immediate mode.                                       |
+| `TimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `null` without closing; disabled when `!canReset`. | Active whenever baseline differs from current value; explicit `resetValue={null}` beats `defaultValue`. |
+| `TimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                | Use `actions.discard()` programmatically to discard without closing.                                    |
 
 ### Structural Slots & Hook
 
@@ -354,7 +358,7 @@ export function FormExample() {
 
 | Key                               | Context                           | Behavior                                                                                               |
 | --------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `Enter` / `Space` / `ArrowDown`   | Closed `TimePickerTrigger`        | Opens the `Popover` and focuses the active **Time View** or selected option.                           |
+| `Enter` / `Space`                 | Closed `TimePickerTrigger`        | Opens the `Popover` and focuses the active **Time View** or selected option.                           |
 | `ArrowUp` / `ArrowDown`           | `TimePickerColumn`                | Moves focus by step with `ColumnGoal` retention (`PageUp`/`PageDown` jumps ±5; `Home`/`End` clamps).   |
 | `ArrowLeft` / `ArrowRight`        | `TimePickerColumns`               | Moves focus across columns (`hour`, `minute`, `second`, `period`).                                     |
 | `ArrowUp`/`Down`/`Left`/`Right`   | `TimePickerSlots`                 | 2D spatial roving across grid columns and rows (`Home`/`End` jumps first/last enabled).                |

@@ -43,6 +43,8 @@ Runnable demo:
 ## Usage
 
 ```tsx
+"use client"
+
 import { Button } from "@/components/ui/button"
 import {
   SysthemeInspector,
@@ -129,6 +131,8 @@ Flex / Grid Workspace Container (zero extra root wrapper DOM)
 Use `createResponsiveOverlayHandle<Payload>()` to switch the inspected node in place from anywhere in the canvas without closing the inspector, and set `dismissBehavior="peek-locked"` so swipes or `Escape` step down to the peek snap point instead of dismissing:
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {

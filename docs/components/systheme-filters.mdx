@@ -35,11 +35,17 @@ related:
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - **Unmodified host primitives**: Official host primitives (`drawer`, `sheet`, `badge`, `button`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Companion facet install for the Usage example**: `systheme-filters` intentionally stays decoupled from `systheme-faceted-filter` via slice dependency injection so you can compose any custom `<SysthemeFiltersItem>` slices without pulling combobox code. Install `systheme-faceted-filter` alongside it when composing `<SysthemeFacetedFilter>` slices (as shown in Usage below):
+
+<InstallTabs name="systheme-faceted-filter" />
+
 - **Optional command composition**: `systheme-command` is strictly optional consumer composition and is not bundled as a dependency of `systheme-filters`.
 
 ## Usage
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 
 import {
@@ -195,6 +201,8 @@ SysthemeFilters                                (atomic SelectionCommit + store)
 Embed custom controls such as `SysthemeDateRangePicker`, `ToggleGroup`, or sliders via `<SysthemeFiltersItem name title>` and `useResponsiveFilterSlice<TValue>(name)` to share the hub's atomic **Staged Draft** and mobile drill-down:
 
 ```tsx
+"use client"
+
 import { useId } from "react"
 import { GaugeIcon } from "lucide-react"
 
@@ -265,6 +273,8 @@ export function CustomSliceExample() {
 Consumers who also install [SysthemeCommand](/docs/components/systheme-command) can embed `<SysthemeCommand>` inside `<SysthemeFiltersContent>` and call `useResponsiveFilters().actions.openFacet(name)` from `SysthemeCommandItem`'s `onSelect` handler to jump straight into a facet sub-panel on **Drawer** or **Sheet**:
 
 ```tsx
+"use client"
+
 import {
   SysthemeCommand,
   SysthemeCommandInput,
@@ -304,7 +314,7 @@ export function FacetQuickJump() {
 
 ### Surface, Edge Direction, Nested Navigation & Atomic Staging
 
-- **Atomic hub Staged Draft, Clear/Reset/Discard & Slice Constraints (ADR-0005)**: defaults `commitMode` to `{ native: "immediate", drawer: "staged", sheet: "staged" }` and `dismissPolicy` to `"discard"`. Page triggers (`SysthemeFiltersTrigger` and `SysthemeFiltersCount` default `scope="committed"`) display committed counts until `Apply` fires `onValueChange` once; in-hub facet rows and `<SysthemeFiltersCount scope="draft" />` show live draft counts. **Clear** (`clearAll` / `clearFilter`) empties selection when `canClear` allows; **Reset** (`resetAll` / `resetFilter`) restores `resetValue ?? defaultValue ?? emptyValue` (exposed via `state.resetValue` and `meta.resetFilters`) in both `"immediate"` and `"staged"` modes without closing; **Cancel** discards the **Staged Draft** and closes; and `discardAll()` / `discardFilter(name)` discard the **Staged Draft** without closing. Facets can register `{ isValid, canClearEmpty }` bounds via `actions.registerSliceConstraint(name, constraint)` so hub-level `canCommit`, `canClear`, and `HubFacetShell` facet clearing automatically honor every registered slice's constraints.
+- **Atomic hub Staged Draft, Clear/Reset/Discard & Slice Constraints (ADR-0005)**: defaults `commitMode` to `{ native: "immediate", drawer: "staged", sheet: "staged" }` and `dismissPolicy` to `"discard"`. Page triggers (`SysthemeFiltersTrigger` and `SysthemeFiltersCount` default `scope="committed"`) display committed counts until `Apply` fires `onValueChange` once; in-hub facet rows and `<SysthemeFiltersCount scope="draft" />` show live draft counts. **Clear** (`clearAll` / `clearFilter`) empties selection when `canClear` allows; **Reset** (`resetAll` / `resetFilter`) restores `resetValue` when not `undefined` (else `defaultValue` when not `undefined`, else `emptyValue`; exposed via `state.resetValue` and `meta.resetFilters`) in both `"immediate"` and `"staged"` modes without closing; **Cancel** discards the **Staged Draft** and closes; and `discardAll()` / `discardFilter(name)` discard the **Staged Draft** without closing. Facets can register `{ isValid, canClearEmpty }` bounds via `actions.registerSliceConstraint(name, constraint)` so hub-level `canCommit`, `canClear`, and `HubFacetShell` facet clearing automatically honor every registered slice's constraints.
 - **Surface-native mobile facet navigation (zero `motion/react`)**:
   - **Drawer**: tapping a facet row (or calling `openFacet(name)`) opens a React-tree-nested host `<Drawer>` inheriting the parent's **Edge Direction**, resolved `modal` setting (`false | true | "trap-focus"`), and `drawerProps.disablePointerDismissal` lock (`--nested-drawers`, `--stack-scale`, `isTopmost` isolation, per-facet `VirtualKeyboardProvider`, `>= 44px` Back header, `DrawerTitle` `aria-labelledby`, and facet-local `Clear` / `Done`).
   - **Sheet**: tapping a facet row (or calling `openFacet(name)`) drills down inside the single `<SheetContent>` portal via Tier 1 `DrilldownProvider` (`responsive-drilldown`) (zero double backdrops), intercepting `Escape` / `close-watcher` via `details.cancel()` to pop one level and restore focus to the facet row without losing edits.
@@ -351,13 +361,13 @@ export function FacetQuickJump() {
   name="SysthemeFiltersFooterProps"
 />
 
-| Control                 | Visibility                                    | Behavior & `disabled` Guard                                                                                                                   | Notes                                                                                   |
-| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `SysthemeFiltersFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 hub footer; also renders inline in `"bar"` if resized from a dirty mobile hub.                                          | Defaults to `Clear` + `Apply` when given no children.                                   |
-| `SysthemeFiltersApply`  | Staged mode only                              | Commits combined **Staged Draft** once via `onValueChange` and closes; gated by `canCommit` (including `isDraftValid` and slice constraints). | Returns `null` in `"immediate"` mode.                                                   |
-| `SysthemeFiltersClear`  | Immediate & staged                            | Calls `clearAll()` without closing; disabled when `!canClear` (respecting slice `canClearEmpty`).                                             | Clears all clearable slices.                                                            |
-| `SysthemeFiltersReset`  | Immediate & staged                            | Calls `resetAll()` to restore `resetValue ?? defaultValue ?? emptyValue` without closing; disabled when `!canReset`.                          | Works in both `"immediate"` and `"staged"` modes.                                       |
-| `SysthemeFiltersCancel` | Staged mode only                              | Discards combined **Staged Draft** back to committed state and closes.                                                                        | Use `discardAll()` / `discardFilter(name)` programmatically to discard without closing. |
+| Control                 | Visibility                                    | Behavior & `disabled` Guard                                                                                                                                              | Notes                                                                                   |
+| ----------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `SysthemeFiltersFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 hub footer; also renders inline in `"bar"` if resized from a dirty mobile hub.                                                                     | Defaults to `Clear` + `Apply` when given no children.                                   |
+| `SysthemeFiltersApply`  | Staged mode only                              | Commits combined **Staged Draft** once via `onValueChange` and closes; gated by `canCommit` (including `isDraftValid` and slice constraints).                            | Returns `null` in `"immediate"` mode.                                                   |
+| `SysthemeFiltersClear`  | Immediate & staged                            | Calls `clearAll()` without closing; disabled when `!canClear` (respecting slice `canClearEmpty`).                                                                        | Clears all clearable slices.                                                            |
+| `SysthemeFiltersReset`  | Immediate & staged                            | Calls `resetAll()` to restore `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `emptyValue` without closing; disabled when `!canReset`. | Works in both `"immediate"` and `"staged"` modes.                                       |
+| `SysthemeFiltersCancel` | Staged mode only                              | Discards combined **Staged Draft** back to committed state and closes.                                                                                                   | Use `discardAll()` / `discardFilter(name)` programmatically to discard without closing. |
 
 ### Composable Parts, Hooks & Helpers
 

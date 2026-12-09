@@ -17,13 +17,22 @@ Every registry item (`/r/<name>.json`) is published as static JSON with CORS ena
 
 ## `shadcn mcp` Configuration
 
-Configure your project's `components.json` registries map alongside the official `shadcn` MCP server so coding agents can search, inspect, and install `shadcn-systheme` items natively:
+Configure `shadcn-systheme` in **two separate files** so `components.json` stays valid against the `shadcn` config schema (`rawConfigSchema` rejects `mcpServers` inside `components.json`):
+
+1. Register the `@systheme` registry in your project's `components.json`:
 
 ```json
 {
   "registries": {
     "@systheme": "https://systheme.dev/r/{name}.json"
-  },
+  }
+}
+```
+
+2. Configure the official `shadcn` MCP server in your MCP client (via `pnpm dlx shadcn@latest mcp init --client <client>` or in your client's MCP configuration file, such as `.mcp.json` or `.cursor/mcp.json`):
+
+```json
+{
   "mcpServers": {
     "shadcn": {
       "command": "npx",
@@ -33,7 +42,7 @@ Configure your project's `components.json` registries map alongside the official
 }
 ```
 
-The **MCP & llms.txt** modal inside the **Copy Page** dropdown on every documentation page provides a live-origin copy of this configuration snippet.
+The **MCP & llms.txt** modal inside the **Copy Page** dropdown on every documentation page provides separate live-origin copyable snippets for both `components.json` and your MCP client configuration.
 
 ## Static LLM & Markdown Endpoints
 
@@ -51,8 +60,8 @@ Every documentation route has an accompanying clean Markdown artifact emitted st
 Use the **Copy Page** split button at the top right of any documentation page to:
 
 - Copy the pre-rendered Markdown page directly to your clipboard.
-- Open the page's `.md` and `/r/<slug>.json` payload in **Claude**, **ChatGPT**, **Cursor**, or **v0**.
-- View the live `/llms.txt`, `/llms-full.txt`, and `shadcn mcp` configuration endpoints.
+- Open the current page in **Claude**, **ChatGPT**, **Cursor**, or **v0**: component pages send both the page's `.md` URL and its `/r/<slug>.json` payload to **Claude**, **ChatGPT**, and **Cursor** (and open `/r/<slug>.json` directly in **v0**), while guide and `@systheme/time` pages send the page's `.md` prompt.
+- Open the **MCP & llms.txt** modal to view the live `/llms.txt`, `/llms-full.txt`, and current `.md` endpoints alongside copyable local `components.json` registry and `shadcn mcp` client configuration snippets.
 
 <RelatedComponents
   names={["systheme-command", "systheme-dialog", "time-picker"]}

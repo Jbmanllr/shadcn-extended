@@ -47,6 +47,8 @@ Runnable demo:
 ### 3-Surface Tabs, Staged Mobile Commit & DST Disambiguation
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { CalendarClockIcon } from "lucide-react"
 
@@ -407,14 +409,14 @@ export function BoundedDeploymentFormExample() {
   name="SysthemeDateTimePickerApplyProps"
 />
 
-| Control                        | Visibility                                    | Behavior & `disabled` Guard                                                                    | Notes                                                                      |
-| ------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `SysthemeDateTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.        | Defaults to `SysthemeDateTimePickerClear` + `SysthemeDateTimePickerApply`. |
-| `SysthemeDateTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, snaps via `nearestEnabledTime`, aligns `month`.                     | Keeps overlays open (`{ close: false }`).                                  |
-| `SysthemeDateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes; disabled when `!canCommit` or partial. | Returns `null` in `"immediate"` mode.                                      |
-| `SysthemeDateTimePickerClear`  | Immediate & staged                            | Empties date, time, **Partial Selection**, and pending `TimeInput` without closing.            | Disabled when `required` or empty (`!canClear`).                           |
-| `SysthemeDateTimePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? undefined` and aligns `month` without closing.         | Disabled when `!canReset`.                                                 |
-| `SysthemeDateTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                 | Use `actions.discard()` programmatically to discard without closing.       |
+| Control                        | Visibility                                    | Behavior & `disabled` Guard                                                                                                                 | Notes                                                                      |
+| ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `SysthemeDateTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.                                                     | Defaults to `SysthemeDateTimePickerClear` + `SysthemeDateTimePickerApply`. |
+| `SysthemeDateTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, snaps via `nearestEnabledTime`, aligns `month`.                                                                  | Keeps overlays open (`{ close: false }`).                                  |
+| `SysthemeDateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes; disabled when `!canCommit` or partial.                                              | Returns `null` in `"immediate"` mode.                                      |
+| `SysthemeDateTimePickerClear`  | Immediate & staged                            | Empties date, time, **Partial Selection**, and pending `TimeInput` without closing.                                                         | Disabled when `required` or empty (`!canClear`).                           |
+| `SysthemeDateTimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `undefined`, and aligns `month` without closing. | Disabled when `!canReset`.                                                 |
+| `SysthemeDateTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                              | Use `actions.discard()` programmatically to discard without closing.       |
 
 ### Structural Slots & Hook
 
@@ -442,7 +444,7 @@ export function BoundedDeploymentFormExample() {
 
 | Key                                 | Context                           | Behavior                                                                                     |
 | ----------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------- |
-| `Enter` / `Space` / `ArrowDown`     | Closed trigger                    | Opens **Popover**, **Drawer**, or **Sheet** and focuses the active tab's calendar/time view. |
+| `Enter` / `Space`                   | Closed trigger                    | Opens **Popover**, **Drawer**, or **Sheet** and focuses the active tab's calendar/time view. |
 | `ArrowLeft` / `ArrowRight`          | `SysthemeDateTimePickerTabsList`  | Switches between `"date"` and `"time"` tabs (`0 px` tab-bar stability).                      |
 | `Arrow*` / `Home` / `End` / `Page*` | `SysthemeDateTimePickerCalendar`  | Navigates days, weeks, months, and years; selecting a day auto-advances to `"time"` in tabs. |
 | `ArrowUp` / `ArrowDown` / `Page*`   | `TimeColumn` / `TimeList`         | Navigates options with `ColumnGoal` retention (`Intl.Collator` typeahead on `TimeList`).     |
