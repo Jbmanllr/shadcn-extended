@@ -1,5 +1,6 @@
+import type { ReactElement } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { SysthemeAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-alert-dialog-demo"
 import {
@@ -226,5 +227,233 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
     const demoHtml = renderToString(<SysthemeAlertDialogDemo />)
     expect(demoHtml).not.toContain("Deleting...")
     expect(demoHtml).toContain("Compact confirm")
+  })
+
+  it("skips unfocusable Cancel inside hidden, inert, disabled-fieldset, non-visible, or negative-tabIndex ancestors and falls back to usable Action or Base UI default (astra:F11)", () => {
+    let capturedInitialFocus: ((openType: string) => unknown) | null = null
+    let capturedCancelRef: ((node: HTMLElement | null) => void) | null = null
+    let capturedActionRef: ((node: HTMLElement | null) => void) | null = null
+
+    function CaptureCancel({
+      onCapture,
+    }: {
+      readonly onCapture: (
+        ref: ((node: HTMLElement | null) => void) | null,
+      ) => void
+    }) {
+      const el = SysthemeAlertDialogCancel({ children: "Cancel" }) as {
+        readonly props?: { readonly ref?: (node: HTMLElement | null) => void }
+      }
+      onCapture(el.props?.ref ?? null)
+      return null
+    }
+
+    function CaptureAction({
+      onCapture,
+    }: {
+      readonly onCapture: (
+        ref: ((node: HTMLElement | null) => void) | null,
+      ) => void
+    }) {
+      const el = SysthemeAlertDialogAction({ children: "Delete" }) as {
+        readonly props?: { readonly ref?: (node: HTMLElement | null) => void }
+      }
+      onCapture(el.props?.ref ?? null)
+      return null
+    }
+
+    function CaptureContent({
+      onCapture,
+    }: {
+      readonly onCapture: (fn: ((openType: string) => unknown) | null) => void
+    }) {
+      const el = SysthemeAlertDialogContent({
+        children: (
+          <>
+            <CaptureCancel
+              onCapture={(ref) => {
+                capturedCancelRef = ref
+              }}
+            />
+            <CaptureAction
+              onCapture={(ref) => {
+                capturedActionRef = ref
+              }}
+            />
+          </>
+        ),
+      }) as {
+        readonly props?: {
+          readonly initialFocus?: (openType: string) => unknown
+          readonly children?: React.ReactNode
+        }
+      }
+      onCapture(el.props?.initialFocus ?? null)
+      return el.props?.children ?? null
+    }
+
+    vi.stubGlobal("document", { activeElement: null })
+    try {
+      renderToString(
+        <SysthemeAlertDialog responsive="base" defaultOpen>
+          <CaptureContent
+            onCapture={(fn) => {
+              capturedInitialFocus = fn
+            }}
+          />
+        </SysthemeAlertDialog>,
+      )
+
+      expect(capturedInitialFocus).toBeTypeOf("function")
+      expect(capturedCancelRef).toBeTypeOf("function")
+      expect(capturedActionRef).toBeTypeOf("function")
+
+      function makeButton(options: {
+        readonly isConnected?: boolean
+        readonly hiddenAncestor?: boolean
+        readonly inertAncestor?: boolean
+        readonly matchesDisabled?: boolean
+        readonly tabIndex?: number
+        readonly checkVisibilityResult?: boolean
+        readonly computedDisplay?: string
+        readonly computedVisibility?: string
+      }) {
+        const display = options.computedDisplay ?? "inline-flex"
+        const visibility = options.computedVisibility ?? "visible"
+        return {
+          isConnected: options.isConnected ?? true,
+          tabIndex: options.tabIndex ?? 0,
+          parentElement: null,
+          ownerDocument: {
+            defaultView: {
+              getComputedStyle: () => ({ display, visibility }),
+            },
+          },
+          hasAttribute: () => false,
+          getAttribute: () => null,
+          closest(selector: string) {
+            if (selector === "[hidden]") {
+              return options.hiddenAncestor ? {} : null
+            }
+            if (selector === "[inert]") {
+              return options.inertAncestor ? {} : null
+            }
+            return null
+          },
+          matches(selector: string) {
+            return selector === ":disabled" && Boolean(options.matchesDisabled)
+          },
+          ...(options.checkVisibilityResult !== undefined
+            ? {
+                checkVisibility: () => options.checkVisibilityResult,
+              }
+            : {}),
+        } as unknown as HTMLElement
+      }
+
+      const usableAction = makeButton({})
+      capturedActionRef!(usableAction)
+
+      // 1. Cancel inside [hidden] ancestor -> falls back to Action
+      capturedCancelRef!(makeButton({ hiddenAncestor: true }))
+      expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
+
+      // 2. Cancel inside [inert] ancestor -> falls back to Action
+      capturedCancelRef!(makeButton({ inertAncestor: true }))
+      expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
+
+      // 3. Cancel inside <fieldset disabled> (:disabled) -> falls back to Action
+      capturedCancelRef!(makeButton({ matchesDisabled: true }))
+      expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
+
+      // 4. Cancel with display: none -> falls back to Action
+      capturedCancelRef!(makeButton({ computedDisplay: "none" }))
+      expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
+
+      // 5. Cancel with visibility: hidden -> falls back to Action
+      capturedCancelRef!(makeButton({ computedVisibility: "hidden" }))
+      expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
+
+      // 6. Cancel with non-focusable negative tabIndex -> falls back to Action
+      capturedCancelRef!(makeButton({ tabIndex: -1 }))
+      expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
+
+      // 7. Cancel hidden by checkVisibility -> falls back to Action
+      capturedCancelRef!(makeButton({ checkVisibilityResult: false }))
+      expect(capturedInitialFocus!("keyboard")).toBe(usableAction)
+
+      // 8. When BOTH Cancel and Action are unfocusable -> falls back to Base UI default (`true`)
+      capturedActionRef!(makeButton({ inertAncestor: true }))
+      expect(capturedInitialFocus!("keyboard")).toBe(true)
+
+      // 9. Focusable Cancel (even during opacity-0 fade-in where checkVisibility(checkOpacity:false) is true) -> selects Cancel
+      const usableCancel = makeButton({ checkVisibilityResult: true })
+      capturedCancelRef!(usableCancel)
+      expect(capturedInitialFocus!("keyboard")).toBe(usableCancel)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("applies Tailwind v4-safe motion-reduce suppression on alert-dialog Content and overlay manifest CSS (neon:F6)", async () => {
+    const requiredTokens = [
+      "motion-reduce:animate-none",
+      "motion-reduce:data-open:animate-none",
+      "motion-reduce:data-closed:animate-none",
+      "motion-reduce:transition-none",
+      "motion-reduce:duration-0",
+    ] as const
+
+    let contentClassName: string | undefined
+    function CaptureAlertDialogContent({
+      onCapture,
+    }: {
+      readonly onCapture: (className: string | undefined) => void
+    }) {
+      const element = SysthemeAlertDialogContent({
+        children: <span>Confirm delete</span>,
+      }) as ReactElement<{ readonly className?: string }>
+      onCapture(element.props.className)
+      return null
+    }
+
+    renderToString(
+      <SysthemeAlertDialog responsive="base">
+        <CaptureAlertDialogContent
+          onCapture={(cls) => {
+            contentClassName = cls
+          }}
+        />
+      </SysthemeAlertDialog>,
+    )
+
+    expect(contentClassName).toBeDefined()
+    for (const token of requiredTokens) {
+      expect(contentClassName).toContain(token)
+    }
+
+    const { readFileSync } = await import("node:fs")
+    const { resolve } = await import("node:path")
+    const manifest = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
+        ),
+        "utf8",
+      ),
+    ) as {
+      readonly css?: Record<string, Record<string, Record<string, string>>>
+    }
+    const reducedMotionRules =
+      manifest.css?.["@media (prefers-reduced-motion: reduce)"] ?? {}
+    const selectors = Object.keys(reducedMotionRules)
+    expect(
+      selectors.some(
+        (selector) =>
+          selector.includes('[data-slot="dialog-overlay"]') &&
+          selector.includes('[data-slot="alert-dialog-overlay"]'),
+      ),
+    ).toBe(true)
   })
 })

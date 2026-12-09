@@ -1,3 +1,4 @@
+import type { ReactElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -833,5 +834,234 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
     expect(demoHtml).toContain("@grace_hopper")
     expect(demoHtml).toContain("@alan_turing")
     expect(demoHtml).toContain("Detached")
+  })
+
+  it("forwards explicit button type on native HoverCard Surface for default entity and custom button renders while omitting type on link triggers (astra:F23)", () => {
+    const defaultResetHtml = renderToString(
+      <SysthemeHoverCard>
+        <SysthemeHoverCardTrigger type="reset">
+          Reset entity
+        </SysthemeHoverCardTrigger>
+      </SysthemeHoverCard>,
+    )
+    expect(defaultResetHtml).toMatch(/<button[^>]*type="reset"/)
+
+    const defaultSubmitHtml = renderToString(
+      <SysthemeHoverCard>
+        <SysthemeHoverCardTrigger type="submit">
+          Submit entity
+        </SysthemeHoverCardTrigger>
+      </SysthemeHoverCard>,
+    )
+    expect(defaultSubmitHtml).toMatch(/<button[^>]*type="submit"/)
+
+    const fnRenderResetHtml = renderToString(
+      <SysthemeHoverCard>
+        <SysthemeHoverCardTrigger
+          type="reset"
+          render={(props) => <button {...props} />}
+        >
+          Custom reset
+        </SysthemeHoverCardTrigger>
+      </SysthemeHoverCard>,
+    )
+    expect(fnRenderResetHtml).toMatch(/<button[^>]*type="reset"/)
+
+    const linkTriggerHtml = renderToString(
+      <SysthemeLinkHoverCard>
+        <SysthemeHoverCardTrigger href="https://example.com" type="reset">
+          Docs link
+        </SysthemeHoverCardTrigger>
+      </SysthemeLinkHoverCard>,
+    )
+    expect(linkTriggerHtml).toContain('href="https://example.com"')
+    expect(linkTriggerHtml).not.toContain('type="reset"')
+  })
+
+  it("does not synchronously schedule trigger focus restoration inside controlled open={true} onOpenChange before open transitions to false (astra:F10 / neon:F5)", () => {
+    const focusSpy = vi.fn()
+    const fakeTrigger = {
+      isConnected: true,
+      focus: focusSpy,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as HTMLElement
+    const fakeDoc = { activeElement: null }
+    const queuedMicrotasks: Array<() => void> = []
+
+    vi.stubGlobal("document", fakeDoc)
+    vi.stubGlobal(
+      "queueMicrotask",
+      vi.fn((cb: () => void) => {
+        queuedMicrotasks.push(cb)
+      }),
+    )
+
+    try {
+      let capturedHoverCardOnOpenChange:
+        | ((
+            open: boolean,
+            details: {
+              readonly reason: string
+              readonly isCanceled: boolean
+              cancel(): void
+              allowPropagation(): void
+              readonly isPropagationAllowed: boolean
+              readonly event: Event
+            },
+          ) => void)
+        | null = null
+      const triggerSetterBox: {
+        setTriggerElement: ((element: HTMLElement | null) => void) | null
+      } = { setTriggerElement: null }
+
+      function CaptureTriggerActions({
+        onCapture,
+      }: {
+        readonly onCapture: (
+          setTriggerElement: (element: HTMLElement | null) => void,
+        ) => void
+      }) {
+        onCapture(useResponsiveOverlay().actions.setTriggerElement)
+        return null
+      }
+
+      function CaptureHoverCardRoot({
+        onCapture,
+      }: {
+        readonly onCapture: (
+          handler: typeof capturedHoverCardOnOpenChange,
+        ) => void
+      }) {
+        const wrapper = SysthemeHoverCard({
+          open: true,
+          onOpenChange: () => {
+            // Controlled consumer intentionally ignores Escape without calling cancel()
+          },
+          children: (
+            <CaptureTriggerActions
+              onCapture={(setter) => {
+                triggerSetterBox.setTriggerElement = setter
+              }}
+            />
+          ),
+        }) as {
+          readonly type: (props: Record<string, unknown>) => {
+            readonly props?: {
+              readonly children?: {
+                readonly props?: {
+                  readonly children?: {
+                    readonly props?: {
+                      readonly onOpenChange?: typeof capturedHoverCardOnOpenChange
+                    }
+                  }
+                }
+              }
+            }
+          }
+          readonly props: Record<string, unknown>
+        }
+        const tree = wrapper.type(wrapper.props)
+        onCapture(
+          tree.props?.children?.props?.children?.props?.onOpenChange ?? null,
+        )
+        return tree as React.ReactNode
+      }
+
+      renderToString(
+        <CaptureHoverCardRoot
+          onCapture={(handler) => {
+            capturedHoverCardOnOpenChange = handler
+          }}
+        />,
+      )
+
+      expect(capturedHoverCardOnOpenChange).toBeTypeOf("function")
+      triggerSetterBox.setTriggerElement?.(fakeTrigger)
+
+      for (const reason of ["escape-key", "imperative-action"] as const) {
+        let canceled = false
+        capturedHoverCardOnOpenChange!(false, {
+          reason,
+          event: new Event("close"),
+          cancel() {
+            canceled = true
+          },
+          allowPropagation() {},
+          get isCanceled() {
+            return canceled
+          },
+          isPropagationAllowed: false,
+        })
+      }
+
+      while (queuedMicrotasks.length > 0) {
+        queuedMicrotasks.shift()!()
+      }
+
+      // Controlled open stayed true -> focus must NEVER be stolen back to trigger
+      expect(focusSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("applies Tailwind v4-safe motion-reduce animation suppression on hover-card and popover Surfaces (neon:F6)", () => {
+    const requiredTokens = [
+      "motion-reduce:animate-none",
+      "motion-reduce:data-open:animate-none",
+      "motion-reduce:data-closed:animate-none",
+      "motion-reduce:transition-none",
+      "motion-reduce:duration-0",
+    ] as const
+
+    function CaptureContentClass({
+      onCapture,
+    }: {
+      readonly onCapture: (className: string | undefined) => void
+    }) {
+      const element = SysthemeHoverCardContent({
+        children: <span>Hover card body</span>,
+      }) as ReactElement<{ readonly className?: string }>
+      onCapture(element.props.className)
+      return null
+    }
+
+    let hoverCardClassName: string | undefined
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
+        <SysthemeHoverCard responsive="md">
+          <CaptureContentClass
+            onCapture={(cls) => {
+              hoverCardClassName = cls
+            }}
+          />
+        </SysthemeHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    expect(hoverCardClassName).toBeDefined()
+    for (const token of requiredTokens) {
+      expect(hoverCardClassName).toContain(token)
+    }
+
+    let popoverClassName: string | undefined
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
+        <SysthemeHoverCard responsive="md" coarseSurface="popover">
+          <CaptureContentClass
+            onCapture={(cls) => {
+              popoverClassName = cls
+            }}
+          />
+        </SysthemeHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    expect(popoverClassName).toBeDefined()
+    expect(popoverClassName).toContain("w-64")
+    for (const token of requiredTokens) {
+      expect(popoverClassName).toContain(token)
+    }
   })
 })

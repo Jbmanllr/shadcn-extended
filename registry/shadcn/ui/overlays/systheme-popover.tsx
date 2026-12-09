@@ -395,7 +395,7 @@ export function SysthemePopoverContent({
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="popover"
         className={cn(
-          "max-h-(--available-height) motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          "max-h-(--available-height) motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0",
           className,
         )}
         style={style}

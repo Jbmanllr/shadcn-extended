@@ -214,10 +214,52 @@ function isFocusableTarget(
   if (element === null || !element.isConnected) {
     return false
   }
-  if (element.hasAttribute("disabled")) {
+  if (
+    element.hasAttribute("disabled") ||
+    element.getAttribute("aria-disabled") === "true"
+  ) {
     return false
   }
-  return element.getAttribute("aria-disabled") !== "true"
+  if (typeof element.matches === "function" && element.matches(":disabled")) {
+    return false
+  }
+  if (
+    typeof element.closest === "function" &&
+    (element.closest("[hidden]") !== null ||
+      element.closest("[inert]") !== null)
+  ) {
+    return false
+  }
+  if (typeof element.tabIndex === "number" && element.tabIndex < 0) {
+    return false
+  }
+  if (typeof element.checkVisibility === "function") {
+    if (
+      !element.checkVisibility({
+        checkOpacity: false,
+        checkVisibilityCSS: true,
+      })
+    ) {
+      return false
+    }
+  } else {
+    const ownerView = element.ownerDocument?.defaultView
+    if (typeof ownerView?.getComputedStyle === "function") {
+      let current: HTMLElement | null = element
+      while (current !== null) {
+        const computed = ownerView.getComputedStyle(current)
+        if (
+          computed.display === "none" ||
+          computed.visibility === "hidden" ||
+          computed.visibility === "collapse"
+        ) {
+          return false
+        }
+        current = current.parentElement
+      }
+    }
+  }
+  return true
 }
 
 /**
@@ -447,7 +489,10 @@ function SysthemeAlertDialogContent({
         data-surface="alert-dialog"
         initialFocus={resolvedInitialFocus}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
-        className={className}
+        className={cn(
+          "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0",
+          className,
+        )}
         {...props}
       >
         <AlertDialogFocusContext value={focusContextValue}>

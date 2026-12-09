@@ -1306,4 +1306,110 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(fallbackHtml).toContain('data-slot="selection-commit-apply"')
     expect(fallbackHtml).not.toContain("data-selection-commit-discard-input")
   })
+
+  it("arms pending controlled close before notifyOpenChange (supporting flushSync) and clears it on cancel or throw for dismissPolicy='commit' and 'discard' (astra:F2)", () => {
+    for (const dismissPolicy of ["commit", "discard"] as const) {
+      const queuedFrames = new Map<number, FrameRequestCallback>()
+      let nextFrameId = 1
+      const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+        const id = nextFrameId++
+        queuedFrames.set(id, cb)
+        return id
+      })
+      const cafSpy = vi.fn((id: number) => {
+        queuedFrames.delete(id)
+      })
+
+      vi.stubGlobal("requestAnimationFrame", rafSpy)
+      vi.stubGlobal("cancelAnimationFrame", cafSpy)
+      try {
+        let captured: UseSelectionCommitResult<string | null> | null = null
+
+        function Probe() {
+          captured = useSelectionCommit<string | null>({
+            defaultValue: "09:00",
+            emptyValue: null,
+            open: true,
+            isOpenControlled: true,
+            surface: "drawer",
+            defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+            dismissPolicy,
+          })
+          return null
+        }
+
+        renderToString(<Probe />)
+        captured!.actions.select("15:00")
+        rafSpy.mockClear()
+        cafSpy.mockClear()
+
+        // 1. Pending close MUST already be armed when notifyOpenChange executes
+        //    (so flushSync(() => setOpen(false)) inside notifyOpenChange settles dismissal)
+        let armedDuringNotify = false
+        let canceled1 = false
+        captured!.handleOpenChange(
+          false,
+          {
+            reason: "outside-press",
+            get isCanceled() {
+              return canceled1
+            },
+            cancel() {
+              canceled1 = true
+            },
+          },
+          () => {
+            armedDuringNotify = queuedFrames.size === 1
+          },
+        )
+        expect(armedDuringNotify).toBe(true)
+        expect(queuedFrames.size).toBe(1)
+
+        // 2. If notifyOpenChange cancels details, the armed pending close is cleared immediately
+        let canceled2 = false
+        captured!.handleOpenChange(
+          false,
+          {
+            reason: "escape-key",
+            get isCanceled() {
+              return canceled2
+            },
+            cancel() {
+              canceled2 = true
+            },
+          },
+          (_open, details) => {
+            expect(queuedFrames.size).toBe(1)
+            details.cancel()
+          },
+        )
+        expect(queuedFrames.size).toBe(0)
+        expect(cafSpy).toHaveBeenCalled()
+
+        // 3. If notifyOpenChange throws, the armed pending close is cleared before rethrowing
+        let canceled3 = false
+        expect(() =>
+          captured!.handleOpenChange(
+            false,
+            {
+              reason: "outside-press",
+              get isCanceled() {
+                return canceled3
+              },
+              cancel() {
+                canceled3 = true
+              },
+            },
+            () => {
+              expect(queuedFrames.size).toBe(1)
+              throw new Error("consumer boom")
+            },
+          ),
+        ).toThrow("consumer boom")
+        expect(queuedFrames.size).toBe(0)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    }
+  })
 })
