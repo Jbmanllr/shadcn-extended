@@ -335,7 +335,7 @@ describe("hasAccessibleDialogName", () => {
 })
 
 describe("headless modal popover close registration and styling-agnostic warning", () => {
-  it("uses headless closeRegistry without DOM data-slot queries, supports custom hasCloseControl predicates, preserves temporary Wave 1 fallback, and keeps core warning styling-agnostic", () => {
+  it("uses headless closeRegistry without DOM data-slot queries, supports custom hasCloseControl predicates, rejects legacy DOM slot fallback, and keeps core warning styling-agnostic", () => {
     const querySpy = vi.fn(() => null)
     const popupWithoutSlot = {
       querySelector: querySpy,
@@ -370,12 +370,15 @@ describe("headless modal popover close registration and styling-agnostic warning
     ).toBe(true)
     expect(querySpy).not.toHaveBeenCalled()
 
-    // Temporary Wave 1 compatibility fallback when neither closeRegistry nor hasCloseControl is passed
+    // No legacy DOM [data-slot="popover-close"] fallback when neither closeRegistry nor hasCloseControl is passed
+    const fallbackQuerySpy = vi.fn((selector: string) =>
+      selector === '[data-slot="popover-close"]' ? ({} as Element) : null,
+    )
     const popupWithFallbackSlot = {
-      querySelector: (selector: string) =>
-        selector === '[data-slot="popover-close"]' ? ({} as Element) : null,
+      querySelector: fallbackQuerySpy,
     } as unknown as HTMLElement
-    expect(hasRegisteredModalPopoverClose(popupWithFallbackSlot)).toBe(true)
+    expect(hasRegisteredModalPopoverClose(popupWithFallbackSlot)).toBe(false)
+    expect(fallbackQuerySpy).not.toHaveBeenCalled()
     expect(hasRegisteredModalPopoverClose(popupWithoutSlot)).toBe(false)
 
     // Core warning guidance is styling-agnostic (zero Tailwind className="sr-only" leakage)

@@ -61,6 +61,8 @@ import {
   useDevPostOpenCheck,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  useOverlayCloseRegistry,
+  useRegisterOverlayClose,
   useResolvedOverlayTrigger,
   useResponsiveOverlayActions,
   useResponsiveOverlayOpen,
@@ -70,6 +72,7 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
   type ResponsiveShowCloseButton,
+  type SlotRegistrationStore,
 } from "@/components/ui/responsive-overlay"
 import {
   useInputCapability,
@@ -191,6 +194,7 @@ function resolveHoverCardSurface(
 interface SysthemeHoverCardContextValue {
   readonly rootKind: HoverCardRootKind
   readonly componentName: string
+  readonly closeRegistry: SlotRegistrationStore
   readonly registerContentFinalFocus: (
     finalFocus: ResponsiveOverlayFinalFocus,
   ) => () => void
@@ -479,13 +483,16 @@ function SysthemeHoverCardRoot<
     [],
   )
 
+  const closeRegistry = useOverlayCloseRegistry()
+
   const hoverCardContextValue = useMemo<SysthemeHoverCardContextValue>(
     () => ({
       rootKind,
       componentName,
+      closeRegistry,
       registerContentFinalFocus,
     }),
-    [componentName, registerContentFinalFocus, rootKind],
+    [closeRegistry, componentName, registerContentFinalFocus, rootKind],
   )
 
   const renderedChildren = resolveOverlayChildren(children, controllerPayload)
@@ -723,12 +730,14 @@ function HoverCardContentDevChecks({
   modal,
   popupRef,
   componentName,
+  closeRegistry,
 }: {
   readonly rootKind: HoverCardRootKind
   readonly surface: SysthemeHoverCardSurface
   readonly modal: OverlayModalMode
   readonly popupRef: RefObject<HTMLDivElement | null>
   readonly componentName: string
+  readonly closeRegistry: SlotRegistrationStore
 }) {
   const open = useResponsiveOverlayOpen()
 
@@ -760,6 +769,7 @@ function HoverCardContentDevChecks({
     componentName,
     closeComponentName: "SysthemeHoverCardClose",
     contentComponentName: "SysthemeHoverCardContent",
+    closeRegistry,
   })
 
   return null
@@ -782,7 +792,7 @@ export function SysthemeHoverCardContent({
   children,
   ...props
 }: SysthemeHoverCardContentProps) {
-  const { rootKind, componentName, registerContentFinalFocus } =
+  const { rootKind, componentName, closeRegistry, registerContentFinalFocus } =
     useSysthemeHoverCardContext("SysthemeHoverCardContent")
   const { resolved, modal } =
     useResponsiveOverlaySurface<SysthemeHoverCardSurface>()
@@ -803,6 +813,7 @@ export function SysthemeHoverCardContent({
       modal={modal}
       popupRef={popupRef}
       componentName={componentName}
+      closeRegistry={closeRegistry}
     />
   ) : null
 
@@ -1123,9 +1134,13 @@ function HoverCardNativeClose({
 }
 
 export function SysthemeHoverCardClose(props: SysthemeHoverCardCloseProps) {
-  useSysthemeHoverCardContext("SysthemeHoverCardClose")
+  const { closeRegistry } = useSysthemeHoverCardContext(
+    "SysthemeHoverCardClose",
+  )
   const { resolved } = useResponsiveOverlaySurface<SysthemeHoverCardSurface>()
   const { actions } = useResponsiveOverlayActions()
+
+  useRegisterOverlayClose(closeRegistry, resolved.surface === "popover")
 
   if (resolved.surface === "hover-card") {
     return <HoverCardNativeClose onCloseHoverCard={actions.close} {...props} />

@@ -1472,7 +1472,10 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
           </SysthemeHoverCardTrigger>
           <SysthemeHoverCardContent aria-label="Modal popover with close">
             <p>Has close control</p>
-            <SysthemeHoverCardClose render={<Button variant="outline" />}>
+            <SysthemeHoverCardClose
+              data-slot="custom"
+              render={<Button variant="outline" />}
+            >
               Dismiss
             </SysthemeHoverCardClose>
           </SysthemeHoverCardContent>

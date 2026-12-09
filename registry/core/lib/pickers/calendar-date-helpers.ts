@@ -15,37 +15,37 @@ export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
 
 export const MAX_FORMATTER_CACHE_SIZE = 64
 
-const MAX_TIME_CLIP_MS = 8.64e15
-
 /**
  * Validates same-realm and cross-realm `Date` instances (e.g. from same-origin
- * iframes or `node:vm` contexts) via the intrinsic `[[DateValue]]` slot within
- * ECMAScript `TimeClip` bounds. Returns the original same-realm `Date`
+ * iframes or `node:vm` contexts) via `@systheme/time/dst`'s `isValidDate`
+ * (checking both intrinsic `[[DateValue]]` and overridden `getTime()` within
+ * ECMAScript `TimeClip` bounds). Returns the original same-realm `Date`
  * (preserving `TZDate` subclasses) or a local-realm `Date` wrapper for
  * cross-realm instances, and `undefined` for non-Date or invalid values.
  */
 export function normalizeValidDate(value: unknown): Date | undefined {
+  if (!isValidDate(value)) {
+    return undefined
+  }
   if (value instanceof Date) {
-    return isValidDate(value) ? value : undefined
+    return value
   }
-  if (typeof value !== "object" || value === null) {
-    return undefined
-  }
-  let time: number
-  try {
-    time = Date.prototype.getTime.call(value)
-  } catch {
-    return undefined
-  }
-  if (
-    !Number.isFinite(time) ||
-    time < -MAX_TIME_CLIP_MS ||
-    time > MAX_TIME_CLIP_MS
-  ) {
-    return undefined
-  }
-  return new Date(time)
+  return new Date(Date.prototype.getTime.call(value))
 }
+
+interface CachedImplicitHostTimeZoneKey {
+  readonly tzEnv: string | undefined
+  readonly offsetSignature: string
+  readonly cacheKey: string
+}
+
+const HOST_TZ_PROBE_HIST = new Date(Date.UTC(2018, 11, 1, 12, 0, 0))
+const HOST_TZ_PROBE_JAN = new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
+const HOST_TZ_PROBE_MAR = new Date(Date.UTC(2026, 2, 20, 12, 0, 0))
+const HOST_TZ_PROBE_JUL = new Date(Date.UTC(2026, 6, 1, 12, 0, 0))
+const HOST_TZ_PROBE_OCT = new Date(Date.UTC(2026, 9, 28, 12, 0, 0))
+
+let cachedImplicitHostTimeZoneKey: CachedImplicitHostTimeZoneKey | undefined
 
 function readRuntimeHostTzEnv(): string | undefined {
   if (
@@ -58,17 +58,33 @@ function readRuntimeHostTzEnv(): string | undefined {
   return undefined
 }
 
+function readHostOffsetSignature(): string {
+  return `${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_HIST)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JAN)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_MAR)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JUL)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_OCT)}`
+}
+
 function resolveImplicitHostTimeZoneKey(): string {
-  const tzEnv = readRuntimeHostTzEnv() ?? ""
+  const tzEnv = readRuntimeHostTzEnv()
+  const offsetSignature = readHostOffsetSignature()
+  if (
+    cachedImplicitHostTimeZoneKey !== undefined &&
+    cachedImplicitHostTimeZoneKey.tzEnv === tzEnv &&
+    cachedImplicitHostTimeZoneKey.offsetSignature === offsetSignature
+  ) {
+    return cachedImplicitHostTimeZoneKey.cacheKey
+  }
   let resolvedZone: string
   try {
     resolvedZone = new Intl.DateTimeFormat().resolvedOptions().timeZone ?? ""
   } catch {
     resolvedZone = ""
   }
-  const janOffset = new Date(Date.UTC(2026, 0, 1)).getTimezoneOffset()
-  const julOffset = new Date(Date.UTC(2026, 6, 1)).getTimezoneOffset()
-  return `host:${tzEnv}:${resolvedZone}:${janOffset}:${julOffset}`
+  const cacheKey = `host:${tzEnv ?? ""}:${resolvedZone}:${offsetSignature}`
+  cachedImplicitHostTimeZoneKey = {
+    tzEnv,
+    offsetSignature,
+    cacheKey,
+  }
+  return cacheKey
 }
 
 function isPlainFormatOptions(options: Intl.DateTimeFormatOptions): boolean {

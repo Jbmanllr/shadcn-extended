@@ -576,6 +576,8 @@ describe.concurrent(
           "src/index.css",
           "registry/core/lib/runtime/react-utils.ts",
           "registry/core/lib/responsive-engine.ts",
+          "registry/core/lib/responsive-overlay-focus.ts",
+          "registry/core/lib/responsive-overlay-helpers.ts",
           "registry/core/hooks/use-responsive-surface.ts",
           "registry/core/providers/responsive-provider.tsx",
           "registry/shadcn/ui/foundation/responsive-overlay.tsx",

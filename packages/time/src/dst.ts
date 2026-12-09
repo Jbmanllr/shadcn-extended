@@ -174,13 +174,14 @@ interface CachedHostWallPartsState {
   readonly resolvedZone: string
 }
 
+const HOST_TZ_PROBE_HIST = new Date(Date.UTC(2018, 11, 1, 12, 0, 0))
 const HOST_TZ_PROBE_JAN = new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
 const HOST_TZ_PROBE_MAR = new Date(Date.UTC(2026, 2, 20, 12, 0, 0))
 const HOST_TZ_PROBE_JUL = new Date(Date.UTC(2026, 6, 1, 12, 0, 0))
 const HOST_TZ_PROBE_OCT = new Date(Date.UTC(2026, 9, 28, 12, 0, 0))
 
 function readHostOffsetSignature(): string {
-  return `${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JAN)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_MAR)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JUL)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_OCT)}`
+  return `${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_HIST)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JAN)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_MAR)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JUL)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_OCT)}`
 }
 
 const warnedInvalidTimeZones = new Set<string>()
@@ -356,9 +357,7 @@ function getHostWallPartsState(): CachedHostWallPartsState {
   if (
     cachedHostWallPartsState === undefined ||
     cachedHostWallPartsState.tzEnv !== currentTzEnv ||
-    cachedHostWallPartsState.offsetSignature !== currentOffsetSignature ||
-    cachedHostWallPartsState.formatter.resolvedOptions().timeZone !==
-      cachedHostWallPartsState.resolvedZone
+    cachedHostWallPartsState.offsetSignature !== currentOffsetSignature
   ) {
     const formatter = new Intl.DateTimeFormat("en-US", {
       calendar: "gregory",

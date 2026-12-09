@@ -71,12 +71,14 @@ import {
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
+  FILTER_HUB_BOUNDARY,
   ResponsiveFiltersProvider,
   areFilterRecordsEqual,
   countActiveFilters,
   createResponsiveFiltersStore,
   deriveEmptyFilters,
   extractDeclarativeSliceConstraints,
+  getEnumerableOwnKeys,
   isDateRangeLike,
   resolveSliceEmptyValue,
   useResponsiveFiltersActions,
@@ -1033,12 +1035,24 @@ function useActiveFacetState(
   return { activeFacet, setActiveFacet, registerMountedFacet }
 }
 
-function getFilterShapeSignature(source: FilterRecord | undefined): string {
+interface FilterShapeEntry {
+  readonly key: PropertyKey
+  readonly kind: string
+}
+
+const EMPTY_FILTER_SHAPE_SIGNATURE: readonly FilterShapeEntry[] = Object.freeze(
+  [],
+)
+
+function getFilterShapeSignature(
+  source: FilterRecord | undefined,
+): readonly FilterShapeEntry[] {
   if (source === undefined) {
-    return ""
+    return EMPTY_FILTER_SHAPE_SIGNATURE
   }
-  const parts: string[] = []
-  for (const [key, entry] of Object.entries(source)) {
+  const entries: FilterShapeEntry[] = []
+  for (const key of getEnumerableOwnKeys(source)) {
+    const entry = Reflect.get(source, key)
     let kind: string
     if (Array.isArray(entry)) {
       kind = "arr"
@@ -1055,9 +1069,26 @@ function getFilterShapeSignature(source: FilterRecord | undefined): string {
     } else {
       kind = typeof entry
     }
-    parts.push(`${key}:${kind}`)
+    entries.push({ key, kind })
   }
-  return parts.join("|")
+  return entries
+}
+
+function areFilterShapeSignaturesEqual(
+  a: readonly FilterShapeEntry[],
+  b: readonly FilterShapeEntry[],
+): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const entryA = a[i]!
+    const entryB = b[i]!
+    if (!Object.is(entryA.key, entryB.key) || entryA.kind !== entryB.kind) {
+      return false
+    }
+  }
+  return true
 }
 
 export interface SysthemeFiltersProps<
@@ -1203,8 +1234,8 @@ export function SysthemeFilters<
     emptyValueProp === undefined ? (valueProp ?? defaultValueProp) : undefined
   const shapeSignature = getFilterShapeSignature(shapeSource)
   const [derivedEmptyCache, setDerivedEmptyCache] = useState<{
-    readonly signature: string
-    readonly value: Record<string, unknown>
+    readonly signature: readonly FilterShapeEntry[]
+    readonly value: Record<PropertyKey, unknown>
   }>(() => ({
     signature: shapeSignature,
     value: deriveEmptyFilters(shapeSource),
@@ -1212,7 +1243,7 @@ export function SysthemeFilters<
 
   if (
     emptyValueProp === undefined &&
-    derivedEmptyCache.signature !== shapeSignature
+    !areFilterShapeSignaturesEqual(derivedEmptyCache.signature, shapeSignature)
   ) {
     setDerivedEmptyCache({
       signature: shapeSignature,
@@ -1490,8 +1521,10 @@ export function SysthemeFilters<
             ? sliceEmpty
             : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
         const constraint =
-          registeredConstraintsRef.current.get(String(name)) ??
-          declarativeConstraintsRef.current.get(String(name))
+          typeof name === "string"
+            ? (registeredConstraintsRef.current.get(name) ??
+              declarativeConstraintsRef.current.get(name))
+            : undefined
         if (
           constraint !== undefined &&
           (!constraint.canClearEmpty || !constraint.isValid(nextSlice))
@@ -1529,8 +1562,10 @@ export function SysthemeFilters<
             ? rawResetSlice
             : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
         const constraint =
-          registeredConstraintsRef.current.get(String(name)) ??
-          declarativeConstraintsRef.current.get(String(name))
+          typeof name === "string"
+            ? (registeredConstraintsRef.current.get(name) ??
+              declarativeConstraintsRef.current.get(name))
+            : undefined
         if (constraint !== undefined && !constraint.isValid(nextSlice)) {
           return prev
         }
@@ -1748,3 +1783,7 @@ export function SysthemeFilters<
     </ResponsiveOverlayProvider>
   )
 }
+
+Object.defineProperty(SysthemeFilters, FILTER_HUB_BOUNDARY, {
+  value: true,
+})

@@ -695,8 +695,7 @@ export function hasRegisteredModalPopoverClose(
   if (options?.hasCloseControl !== undefined) {
     return options.hasCloseControl(popup)
   }
-  // Temporary compatibility fallback for Style Target callers migrating to `closeRegistry`.
-  return popup.querySelector('[data-slot="popover-close"]') !== null
+  return false
 }
 
 export function formatModalPopoverCloseWarning(

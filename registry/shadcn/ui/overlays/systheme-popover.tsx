@@ -1,6 +1,8 @@
 "use client"
 
 import {
+  createContext,
+  use,
   useRef,
   type ComponentProps,
   type CSSProperties,
@@ -41,6 +43,8 @@ import {
   useAnchoredOverlayController,
   useDevModalPopoverCloseWarning,
   useMergedRefs,
+  useOverlayCloseRegistry,
+  useRegisterOverlayClose,
   useResolvedOverlayTrigger,
   useResponsiveOverlayActions,
   useResponsiveOverlayOpen,
@@ -49,6 +53,7 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
   type ResponsiveShowCloseButton,
+  type SlotRegistrationStore,
 } from "@/components/ui/responsive-overlay"
 import type {
   Breakpoint,
@@ -84,6 +89,9 @@ const SYSTHEME_POPOVER_DEFAULT_MODAL: Readonly<
   drawer: true,
   sheet: true,
 })
+
+const SysthemePopoverCloseRegistryContext =
+  createContext<SlotRegistrationStore | null>(null)
 
 export type SysthemePopoverChangeEventDetails =
   | PopoverPrimitive.Root.ChangeEventDetails
@@ -190,40 +198,43 @@ export function SysthemePopover<
     getNativeHandle: getPopoverPrimitiveHandle,
   })
 
+  const closeRegistry = useOverlayCloseRegistry()
   const { resolved } = controller
   const renderedChildren = resolveOverlayChildren(children, controller.payload)
 
   return (
-    <ResponsiveOverlayProvider value={controller.contextValue}>
-      {resolved.surface === "popover" ? (
-        <Popover
-          open={popoverOpen}
-          modal={controller.modal}
-          onOpenChange={controller.onOpenChange}
-          onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={controller.actionsRef}
-          handle={popoverHandle}
-          triggerId={popoverTriggerId}
-          defaultTriggerId={defaultTriggerId}
-        >
-          {renderedChildren}
-        </Popover>
-      ) : (
-        <ResponsiveAdaptedOverlayRoot
-          surface={resolved.surface}
-          controller={controller}
-          showSwipeHandle={drawerProps?.showSwipeHandle}
-          drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
-          sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-          onOpenChangeComplete={onOpenChangeComplete}
-          drawerHandle={drawerHandle}
-          sheetHandle={sheetHandle}
-          defaultTriggerId={defaultTriggerId}
-        >
-          {renderedChildren}
-        </ResponsiveAdaptedOverlayRoot>
-      )}
-    </ResponsiveOverlayProvider>
+    <SysthemePopoverCloseRegistryContext value={closeRegistry}>
+      <ResponsiveOverlayProvider value={controller.contextValue}>
+        {resolved.surface === "popover" ? (
+          <Popover
+            open={popoverOpen}
+            modal={controller.modal}
+            onOpenChange={controller.onOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={controller.actionsRef}
+            handle={popoverHandle}
+            triggerId={popoverTriggerId}
+            defaultTriggerId={defaultTriggerId}
+          >
+            {renderedChildren}
+          </Popover>
+        ) : (
+          <ResponsiveAdaptedOverlayRoot
+            surface={resolved.surface}
+            controller={controller}
+            showSwipeHandle={drawerProps?.showSwipeHandle}
+            drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
+            sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
+            onOpenChangeComplete={onOpenChangeComplete}
+            drawerHandle={drawerHandle}
+            sheetHandle={sheetHandle}
+            defaultTriggerId={defaultTriggerId}
+          >
+            {renderedChildren}
+          </ResponsiveAdaptedOverlayRoot>
+        )}
+      </ResponsiveOverlayProvider>
+    </SysthemePopoverCloseRegistryContext>
   )
 }
 
@@ -351,6 +362,7 @@ export function SysthemePopoverContent({
     useResponsiveOverlaySurface<SysthemePopoverSurface>()
   const { meta } = useResponsiveOverlayActions()
   const open = useResponsiveOverlayOpen()
+  const closeRegistry = use(SysthemePopoverCloseRegistryContext)
   const popoverPopupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopoverRef = useMergedRefs(popoverPopupRef, ref)
 
@@ -362,6 +374,7 @@ export function SysthemePopoverContent({
     componentName: "SysthemePopover",
     closeComponentName: "SysthemePopoverClose",
     contentComponentName: "SysthemePopoverContent",
+    closeRegistry: closeRegistry ?? undefined,
   })
 
   useAccessibleDialogNameWarning({
@@ -540,6 +553,12 @@ export function SysthemePopoverFooter({
   ...props
 }: SysthemePopoverFooterProps) {
   const { resolved } = useResponsiveOverlaySurface<SysthemePopoverSurface>()
+  const closeRegistry = use(SysthemePopoverCloseRegistryContext)
+
+  useRegisterOverlayClose(
+    closeRegistry,
+    resolved.surface === "popover" && showCloseButton,
+  )
 
   if (resolved.surface === "popover") {
     return (
@@ -583,6 +602,9 @@ export type SysthemePopoverCloseProps = PopoverPrimitive.Close.Props
 
 export function SysthemePopoverClose({ ...props }: SysthemePopoverCloseProps) {
   const { resolved } = useResponsiveOverlaySurface<SysthemePopoverSurface>()
+  const closeRegistry = use(SysthemePopoverCloseRegistryContext)
+
+  useRegisterOverlayClose(closeRegistry, resolved.surface === "popover")
 
   if (resolved.surface === "popover") {
     return (

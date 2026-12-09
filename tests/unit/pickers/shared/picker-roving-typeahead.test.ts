@@ -139,6 +139,7 @@ describe("handleRovingKeyDown Unicode typeahead key gate (astra:F33)", () => {
       "\x7f",
       "\u0085",
       "\uD800",
+      "\u0600\uD800",
       "ab",
       "😀😀",
     ]) {

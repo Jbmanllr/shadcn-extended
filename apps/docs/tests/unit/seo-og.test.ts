@@ -588,6 +588,106 @@ describe("takumi-js static OG image pipeline (system-qualities)", () => {
     expect(cachedPngFiles).toHaveLength(3)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
+
+  it("memoizes renderer version and font byte hashes once per process in computeOgContentHash and invalidates cache on renderer or font upgrades", async () => {
+    const sampleSpec: OgCardSpec = {
+      pathname: "/docs/components/navbar",
+      eyebrow: "NAVIGATION",
+      title: "Navbar",
+      description: "Adaptive 4-edge navigation bar.",
+      pills: ["Breakpoint"],
+    }
+
+    const loadFreshOgModule = async () => {
+      vi.resetModules()
+      return await import("../../src/lib/og-image.ts")
+    }
+
+    // 1. Baseline fresh module: computes renderer + font fingerprint once and memoizes it
+    const realReadFileSync = fs.readFileSync
+    const readPaths: string[] = []
+    const countSpy = vi
+      .spyOn(fs, "readFileSync")
+      .mockImplementation((filePath, ...rest) => {
+        readPaths.push(String(filePath))
+        return (
+          realReadFileSync as (
+            ...args: unknown[]
+          ) => ReturnType<typeof fs.readFileSync>
+        )(filePath, ...rest)
+      })
+    let baselineHash: string
+    try {
+      const modA = await loadFreshOgModule()
+      baselineHash = modA.computeOgContentHash(sampleSpec)
+      const readsAfterFirst = readPaths.length
+      expect(readsAfterFirst).toBeGreaterThanOrEqual(3)
+
+      for (let i = 0; i < 8; i += 1) {
+        expect(modA.computeOgContentHash(sampleSpec)).toBe(baselineHash)
+      }
+      expect(readPaths.length).toBe(readsAfterFirst)
+    } finally {
+      countSpy.mockRestore()
+    }
+
+    // 2. Renderer package upgrade changes computeOgContentHash
+    const rendererSpy = vi
+      .spyOn(fs, "readFileSync")
+      .mockImplementation((filePath, ...rest) => {
+        const target = String(filePath)
+        const raw = (
+          realReadFileSync as (
+            ...args: unknown[]
+          ) => ReturnType<typeof fs.readFileSync>
+        )(filePath, ...rest)
+        if (
+          target.endsWith("package.json") &&
+          (target.includes("takumi-js") || target.includes("@takumi-rs"))
+        ) {
+          const parsed = JSON.parse(String(raw)) as Record<string, unknown>
+          return JSON.stringify({ ...parsed, version: "99.0.0-upgrade" })
+        }
+        return raw
+      })
+    let upgradedRendererHash: string
+    try {
+      const modB = await loadFreshOgModule()
+      upgradedRendererHash = modB.computeOgContentHash(sampleSpec)
+    } finally {
+      rendererSpy.mockRestore()
+    }
+    expect(upgradedRendererHash).not.toBe(baselineHash)
+
+    // 3. Font file byte change changes computeOgContentHash
+    const fontSpy = vi
+      .spyOn(fs, "readFileSync")
+      .mockImplementation((filePath, ...rest) => {
+        const target = String(filePath)
+        const raw = (
+          realReadFileSync as (
+            ...args: unknown[]
+          ) => ReturnType<typeof fs.readFileSync>
+        )(filePath, ...rest)
+        if (target.endsWith("geist-latin-wght-normal.woff2")) {
+          const bytes = Buffer.isBuffer(raw)
+            ? Buffer.from(raw)
+            : Buffer.from(String(raw))
+          bytes[0] = (bytes[0] ?? 0) ^ 0xff
+          return bytes
+        }
+        return raw
+      })
+    let upgradedFontHash: string
+    try {
+      const modC = await loadFreshOgModule()
+      upgradedFontHash = modC.computeOgContentHash(sampleSpec)
+    } finally {
+      fontSpy.mockRestore()
+    }
+    expect(upgradedFontHash).not.toBe(baselineHash)
+    expect(upgradedFontHash).not.toBe(upgradedRendererHash)
+  })
 })
 
 describe("sitemap.xml and robots.txt generation", () => {

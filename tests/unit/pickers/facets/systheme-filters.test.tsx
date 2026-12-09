@@ -35,7 +35,9 @@ import {
 import { resolveForcedNativeNonModal } from "@/components/ui/responsive-overlay"
 import type { ResponsiveModalProp } from "@/lib/responsive-engine"
 import {
+  FILTER_HUB_BOUNDARY,
   deriveEmptyFilters,
+  extractDeclarativeSliceConstraints,
   resolveSliceEmptyValue,
 } from "@/lib/responsive-filters-context"
 
@@ -566,5 +568,34 @@ describe("SysthemeFilters SSR", () => {
     )
     expect(compactTriggerHtml).toContain("any-pointer-coarse:after:min-h-11")
     expect(compactTriggerHtml).toContain("any-pointer-coarse:after:min-w-11")
+  })
+
+  it("tags SysthemeFilters with FILTER_HUB_BOUNDARY so nested hubs isolate outer declarative slice constraints", () => {
+    expect(Reflect.get(SysthemeFilters, FILTER_HUB_BOUNDARY)).toBe(true)
+
+    const extracted = extractDeclarativeSliceConstraints(
+      <div>
+        <SysthemeFacetedFilter
+          name="outerStatus"
+          title="Outer Status"
+          items={STATUS_ITEMS}
+          minSelection={1}
+        />
+        <SysthemeFilters<DemoFilters>
+          defaultValue={{ status: ["todo"], priority: null, minScore: null }}
+          responsive={{ base: "bar" }}
+        >
+          <SysthemeFacetedFilter
+            name="innerStatus"
+            title="Inner Status"
+            items={STATUS_ITEMS}
+            minSelection={1}
+          />
+        </SysthemeFilters>
+      </div>,
+    )
+
+    expect(extracted.constraints.has("outerStatus")).toBe(true)
+    expect(extracted.constraints.has("innerStatus")).toBe(false)
   })
 })

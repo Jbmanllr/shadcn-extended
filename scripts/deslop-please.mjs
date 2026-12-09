@@ -178,16 +178,49 @@ function mergeSarifReports(first, second) {
         rulesById.set(rule.id, rule)
       }
     }
+    const mergedRules = [...rulesById.values()]
+    const ruleIndexById = new Map(
+      mergedRules.map((rule, index) => [rule.id, index]),
+    )
+    const remapRunResults = (run) => {
+      const sourceRules = Array.isArray(run?.tool?.driver?.rules)
+        ? run.tool.driver.rules
+        : []
+      const rawResults = Array.isArray(run?.results) ? run.results : []
+      return rawResults.map((result) => {
+        if (result === null || typeof result !== "object") {
+          return result
+        }
+        const resolvedRuleId =
+          typeof result.ruleId === "string"
+            ? result.ruleId
+            : typeof result.ruleIndex === "number" &&
+                typeof sourceRules[result.ruleIndex]?.id === "string"
+              ? sourceRules[result.ruleIndex].id
+              : undefined
+        if (resolvedRuleId === undefined || !("ruleIndex" in result)) {
+          return result
+        }
+        const remappedIndex = ruleIndexById.get(resolvedRuleId)
+        if (remappedIndex === undefined) {
+          return result
+        }
+        return {
+          ...result,
+          ruleIndex: remappedIndex,
+        }
+      })
+    }
     const mergedRun = {
       ...runA,
       tool: {
         ...runA?.tool,
         driver: {
           ...runA?.tool?.driver,
-          rules: [...rulesById.values()],
+          rules: mergedRules,
         },
       },
-      results: [...(runA?.results ?? []), ...(runB?.results ?? [])],
+      results: [...remapRunResults(runA), ...remapRunResults(runB)],
     }
     return {
       ...first,

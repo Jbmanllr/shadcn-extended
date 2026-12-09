@@ -1627,6 +1627,118 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
         "long-file",
         "wide-directory",
       ])
+
+      // 3. --sarif remaps result.ruleIndex against the merged rule catalog (SARIF 2.1.0 §3.27.6)
+      let remappedSarifOut = ""
+      const writeRemappedSpy = vi
+        .spyOn(process.stdout, "write")
+        .mockImplementation((chunk) => {
+          remappedSarifOut += String(chunk)
+          return true
+        })
+      let remappedStatus: number
+      try {
+        remappedStatus = runDeslopPlease({
+          rootDir,
+          tmpDir: tmpStageBase,
+          extraArgs: ["--sarif"],
+          spawn: (_cmd, args) => {
+            if (args[0] === TIME_WORKSPACE_PACKAGE) {
+              return {
+                status: 1,
+                stdout: JSON.stringify({
+                  $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+                  version: "2.1.0",
+                  runs: [
+                    {
+                      tool: {
+                        driver: {
+                          name: "deslop-please",
+                          rules: [{ id: "long-file" }, { id: "module-cycle" }],
+                        },
+                      },
+                      results: [
+                        {
+                          ruleId: "module-cycle",
+                          ruleIndex: 1,
+                          message: { text: "cycle" },
+                        },
+                      ],
+                    },
+                  ],
+                }),
+              }
+            }
+            return {
+              status: 1,
+              stdout: JSON.stringify({
+                $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+                version: "2.1.0",
+                runs: [
+                  {
+                    tool: {
+                      driver: {
+                        name: "deslop-please",
+                        rules: [{ id: "wide-directory" }, { id: "long-file" }],
+                      },
+                    },
+                    results: [
+                      {
+                        ruleId: "wide-directory",
+                        ruleIndex: 0,
+                        message: { text: "wide" },
+                      },
+                      {
+                        ruleId: "long-file",
+                        ruleIndex: 1,
+                        message: { text: "long" },
+                      },
+                    ],
+                  },
+                ],
+              }),
+            }
+          },
+        })
+      } finally {
+        writeRemappedSpy.mockRestore()
+      }
+
+      expect(remappedStatus).toBe(1)
+      const remappedSarif = JSON.parse(remappedSarifOut) as {
+        readonly runs: ReadonlyArray<{
+          readonly tool: {
+            readonly driver: {
+              readonly rules: readonly { readonly id: string }[]
+            }
+          }
+          readonly results: ReadonlyArray<{
+            readonly ruleId: string
+            readonly ruleIndex: number
+          }>
+        }>
+      }
+      const mergedRules = remappedSarif.runs[0]!.tool.driver.rules
+      expect(mergedRules.map((r) => r.id)).toEqual([
+        "long-file",
+        "module-cycle",
+        "wide-directory",
+      ])
+      expect(
+        remappedSarif.runs[0]!.results.map((r) => ({
+          ruleId: r.ruleId,
+          ruleIndex: r.ruleIndex,
+          resolvedId: mergedRules[r.ruleIndex]?.id,
+        })),
+      ).toEqual([
+        { ruleId: "module-cycle", ruleIndex: 1, resolvedId: "module-cycle" },
+        {
+          ruleId: "wide-directory",
+          ruleIndex: 2,
+          resolvedId: "wide-directory",
+        },
+        { ruleId: "long-file", ruleIndex: 0, resolvedId: "long-file" },
+      ])
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true })
     }

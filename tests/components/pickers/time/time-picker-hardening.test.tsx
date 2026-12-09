@@ -40,40 +40,6 @@ import {
   resetEmulation,
 } from "../../../setup/browser-helpers"
 
-function countNamedFibers(rootEl: Element, componentName: string): number {
-  const fiberKey = Object.keys(rootEl).find((k) =>
-    k.startsWith("__reactFiber$"),
-  )
-  if (fiberKey === undefined) return -1
-  const rootFiber = (rootEl as unknown as Record<string, unknown>)[
-    fiberKey
-  ] as {
-    readonly type?: unknown
-    readonly child?: unknown
-    readonly sibling?: unknown
-  } | null
-  let count = 0
-  const stack: (typeof rootFiber)[] = [rootFiber]
-  while (stack.length > 0) {
-    const node = stack.pop()
-    if (node == null) continue
-    const type = node.type as
-      | (((...args: never[]) => unknown) & { readonly displayName?: string })
-      | undefined
-    if (
-      typeof type === "function" &&
-      (type.name === componentName || type.displayName === componentName)
-    ) {
-      count += 1
-    }
-    if (node.child != null) stack.push(node.child as typeof rootFiber)
-    if (node !== rootFiber && node.sibling != null) {
-      stack.push(node.sibling as typeof rootFiber)
-    }
-  }
-  return count
-}
-
 afterEach(async () => {
   vi.restoreAllMocks()
   await resetEmulation()
@@ -234,7 +200,7 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
     }
   })
 
-  it("mounts zero SlotNextDayBadge fibers for 1,440 daytime List options and daytime Slots while preserving overnight +1d badges", async () => {
+  it("omits +1d day-offset badges on 1,440 daytime List options and daytime Slots while rendering overnight +1d badges and announcements", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const view = await render(
       <main>
@@ -279,6 +245,16 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       </main>,
     )
 
+    const countVisibleNextDayBadges = (container: Element) =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>('span[aria-hidden="true"]'),
+      ).filter((el) => el.textContent?.trim() === "+1d").length
+
+    const countNextDayAnnouncements = (container: Element) =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>("span.sr-only"),
+      ).filter((el) => el.textContent?.trim() === "next day").length
+
     try {
       const denseList = document.querySelector(
         '[aria-label="Dense daytime list"] [data-slot="time-picker-list"]',
@@ -287,7 +263,8 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
         denseList.querySelectorAll('[data-slot="time-picker-list-item"]')
           .length,
       ).toBe(1440)
-      expect(countNamedFibers(denseList, "SlotNextDayBadge")).toBe(0)
+      expect(countVisibleNextDayBadges(denseList)).toBe(0)
+      expect(countNextDayAnnouncements(denseList)).toBe(0)
 
       const daytimeSlots = document.querySelector(
         '[aria-label="Daytime slots"] [data-slot="time-picker-slots"]',
@@ -295,20 +272,20 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       expect(
         daytimeSlots.querySelectorAll('[data-slot="time-picker-slot"]').length,
       ).toBe(5)
-      expect(countNamedFibers(daytimeSlots, "SlotNextDayBadge")).toBe(0)
+      expect(countVisibleNextDayBadges(daytimeSlots)).toBe(0)
+      expect(countNextDayAnnouncements(daytimeSlots)).toBe(0)
 
       const overnightList = document.querySelector(
         '[aria-label="Overnight views"] [data-slot="time-picker-list"]',
       )!
-      expect(countNamedFibers(overnightList, "SlotNextDayBadge")).toBe(2)
-      expect(overnightList.textContent).toContain("+1d")
-      expect(overnightList.textContent).toContain("next day")
+      expect(countVisibleNextDayBadges(overnightList)).toBe(2)
+      expect(countNextDayAnnouncements(overnightList)).toBe(2)
 
       const overnightSlots = document.querySelector(
         '[aria-label="Overnight views"] [data-slot="time-picker-slots"]',
       )!
-      expect(countNamedFibers(overnightSlots, "SlotNextDayBadge")).toBe(2)
-      expect(overnightSlots.textContent).toContain("+1d")
+      expect(countVisibleNextDayBadges(overnightSlots)).toBe(2)
+      expect(countNextDayAnnouncements(overnightSlots)).toBe(2)
     } finally {
       warnSpy.mockRestore()
       await view.unmount()
@@ -337,12 +314,30 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
     const MemoConfigConsumer = memo(function MemoConfigConsumer() {
       const config = useTimePickerConfig()
       return (
-        <span data-testid="memo-config-granularity">{config.granularity}</span>
+        <Profiler
+          id="memo-config-consumer"
+          onRender={() => {
+            memoConfigCommits += 1
+          }}
+        >
+          <span data-testid="memo-config-granularity">
+            {config.granularity}
+          </span>
+        </Profiler>
       )
     })
 
     const MemoColumns = memo(function MemoColumns() {
-      return <TimePickerColumns />
+      return (
+        <Profiler
+          id="memo-columns"
+          onRender={() => {
+            memoColumnsCommits += 1
+          }}
+        >
+          <TimePickerColumns />
+        </Profiler>
+      )
     })
 
     function Harness() {
@@ -366,14 +361,7 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
             onInvalidInput={(raw) => invalidCalls.push(`tp:${tick}:${raw}`)}
           >
             <ConfigObserver bucket={tpConfigs} />
-            <Profiler
-              id="memo-config-consumer"
-              onRender={() => {
-                memoConfigCommits += 1
-              }}
-            >
-              <MemoConfigConsumer />
-            </Profiler>
+            <MemoConfigConsumer />
             <label htmlFor="labeled-mount-input">External labeled time</label>
             <Profiler
               id="labeled-input"
@@ -387,14 +375,7 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
               <TimePickerColumns />
             </TimePickerContent>
             <TimePickerPanel aria-label="Memo columns panel">
-              <Profiler
-                id="memo-columns"
-                onRender={() => {
-                  memoColumnsCommits += 1
-                }}
-              >
-                <MemoColumns />
-              </Profiler>
+              <MemoColumns />
               <TimePickerNow />
             </TimePickerPanel>
           </TimePicker>

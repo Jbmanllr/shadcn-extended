@@ -284,44 +284,52 @@ function isShadcnRegistryJsonFile(filePath) {
   }
 }
 
-function listOwnedRegistryJsonNames(dir) {
-  if (!fs.existsSync(dir)) {
-    return []
-  }
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isFile() &&
-        entry.name.endsWith(".json") &&
-        isShadcnRegistryJsonFile(path.join(dir, entry.name)),
-    )
-    .map((entry) => entry.name)
-    .sort((a, b) => a.localeCompare(b, "en"))
-}
-
-function preflightPublishCollisions(resolvedOut, builtEntries) {
+function scanPublishOutputDir(resolvedOut) {
+  const existingEntriesByName = new Map()
+  const ownedNames = []
   if (!fs.existsSync(resolvedOut)) {
-    return
+    return { existingEntriesByName, ownedNames }
   }
-  for (const entry of builtEntries) {
-    const destPath = path.join(resolvedOut, entry.name)
-    let stat
-    try {
-      stat = fs.lstatSync(destPath)
-    } catch {
+  const entries = fs
+    .readdirSync(resolvedOut, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name, "en"))
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      existingEntriesByName.set(entry.name, "non-file")
       continue
     }
-    if (!stat.isFile()) {
+    if (!entry.name.endsWith(".json")) {
+      existingEntriesByName.set(entry.name, "unowned")
+      continue
+    }
+    if (isShadcnRegistryJsonFile(path.join(resolvedOut, entry.name))) {
+      existingEntriesByName.set(entry.name, "owned")
+      ownedNames.push(entry.name)
+    } else {
+      existingEntriesByName.set(entry.name, "unowned")
+    }
+  }
+  return { existingEntriesByName, ownedNames }
+}
+
+function preflightPublishCollisions(
+  resolvedOut,
+  builtEntries,
+  existingEntriesByName,
+) {
+  for (const entry of builtEntries) {
+    const kind = existingEntriesByName.get(entry.name)
+    if (kind === undefined || kind === "owned") {
+      continue
+    }
+    if (kind === "non-file") {
       throw new Error(
         `Refusing to publish registry artifact "${entry.name}" into "${resolvedOut}": destination collision with existing non-file entry.`,
       )
     }
-    if (!isShadcnRegistryJsonFile(destPath)) {
-      throw new Error(
-        `Refusing to publish registry artifact "${entry.name}" into "${resolvedOut}": destination collision with existing unowned file.`,
-      )
-    }
+    throw new Error(
+      `Refusing to publish registry artifact "${entry.name}" into "${resolvedOut}": destination collision with existing unowned file.`,
+    )
   }
 }
 
@@ -455,10 +463,11 @@ export function runRegistryBuild({
       .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
       .sort((a, b) => a.name.localeCompare(b.name, "en"))
 
-    preflightPublishCollisions(resolvedOut, builtEntries)
+    const { existingEntriesByName, ownedNames: priorOwnedNames } =
+      scanPublishOutputDir(resolvedOut)
+    preflightPublishCollisions(resolvedOut, builtEntries, existingEntriesByName)
 
     fs.mkdirSync(resolvedOut, { recursive: true })
-    const priorOwnedNames = listOwnedRegistryJsonNames(resolvedOut)
     if (priorOwnedNames.length > 0) {
       backupOutputDir = fs.mkdtempSync(
         path.join(os.tmpdir(), "systheme-registry-backup-"),

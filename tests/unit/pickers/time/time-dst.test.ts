@@ -141,21 +141,29 @@ describe("@systheme/time/dst hardening", () => {
     ).toBe(-MAX_TIME_CLIP_MS)
   })
 
-  it("invalidates cached host timezone state when OS timezone changes without process.env.TZ mutations or when resolvedOptions().timeZone changes", async () => {
+  it("invalidates cached host timezone state on OS offset changes (including pre-2019 historical offsets) and process.env.TZ mutations with zero steady-state allocations", async () => {
     const result = await runIsolatedDstProbe<{
       nyHour: number | undefined
       nyGapsCount: number
       tokyoHour: number | undefined
       tokyoGapsCount: number
       steadyRebuilds: number
-      resolvedShiftHour: number | undefined
-      resolvedShiftRebuilds: number
+      steadyResolvedOptionsCalls: number
+      saoPauloRebuilds: number
+      buenosAiresRebuilds: number
+      tzNyHour: number | undefined
+      tzTokyoHour: number | undefined
+      tzUtcHour: number | undefined
+      tzSaoPauloHistHour: number | undefined
+      tzBuenosAiresHistHour: number | undefined
     }>(`
       const OriginalDateTimeFormat = Intl.DateTimeFormat;
       const originalGetTimezoneOffset = Date.prototype.getTimezoneOffset;
+      const origResolvedOptions = OriginalDateTimeFormat.prototype.resolvedOptions;
       let simulatedOsZone = "America/New_York";
-      let simulatedOffsetMin = 300;
+      let simulatedOffsetFn = () => 300;
       let hostCtorCalls = 0;
+      let resolvedOptionsCalls = 0;
 
       // Simulate browser runtime where globalThis.process is unavailable (TZ always undefined).
       const savedProcess = globalThis.process;
@@ -166,7 +174,12 @@ describe("@systheme/time/dst hardening", () => {
       });
 
       Date.prototype.getTimezoneOffset = function () {
-        return simulatedOffsetMin;
+        return simulatedOffsetFn(this);
+      };
+
+      OriginalDateTimeFormat.prototype.resolvedOptions = function () {
+        resolvedOptionsCalls += 1;
+        return origResolvedOptions.call(this);
       };
 
       Intl.DateTimeFormat = function PatchedDateTimeFormat(locales, options) {
@@ -186,27 +199,33 @@ describe("@systheme/time/dst hardening", () => {
       const nyHour = getWallDateTimeParts(instant)?.hour;
       const nyGapsCount = getDstGapsForDay(nySpringDay).length;
       const callsAfterWarm = hostCtorCalls;
+      const resolvedCallsAfterWarm = resolvedOptionsCalls;
 
-      // Steady state: zero extra Intl.DateTimeFormat allocations.
+      // Steady state: zero extra Intl.DateTimeFormat allocations and zero resolvedOptions() calls.
       getWallDateTimeParts(instant);
       getDstGapsForDay(nySpringDay);
       const steadyRebuilds = hostCtorCalls - callsAfterWarm;
+      const steadyResolvedOptionsCalls = resolvedOptionsCalls - resolvedCallsAfterWarm;
 
       // Simulate browser OS timezone switch to Asia/Tokyo (still no process.env.TZ!).
       simulatedOsZone = "Asia/Tokyo";
-      simulatedOffsetMin = -540;
+      simulatedOffsetFn = () => -540;
       const tokyoHour = getWallDateTimeParts(instant)?.hour;
       const tokyoGapsCount = getDstGapsForDay(nySpringDay).length;
 
-      // Also detect resolvedOptions().timeZone shift even when offset signature is unchanged.
-      const callsBeforeResolvedShift = hostCtorCalls;
-      simulatedOsZone = "UTC";
-      const origResolvedOptions = OriginalDateTimeFormat.prototype.resolvedOptions;
-      OriginalDateTimeFormat.prototype.resolvedOptions = function () {
-        return { ...origResolvedOptions.call(this), timeZone: simulatedOsZone };
-      };
-      const resolvedShiftHour = getWallDateTimeParts(instant)?.hour;
-      const resolvedShiftRebuilds = hostCtorCalls - callsBeforeResolvedShift;
+      // Historical pre-2019 probe differentiates zones sharing identical 2026 offsets
+      // (America/Sao_Paulo had UTC-2 on 2018-12-01 vs America/Argentina/Buenos_Aires UTC-3).
+      const callsBeforeSaoPaulo = hostCtorCalls;
+      simulatedOsZone = "America/Sao_Paulo";
+      simulatedOffsetFn = (d) => (d.getUTCFullYear() < 2019 ? 120 : 180);
+      getWallDateTimeParts(instant);
+      const saoPauloRebuilds = hostCtorCalls - callsBeforeSaoPaulo;
+
+      const callsBeforeBuenosAires = hostCtorCalls;
+      simulatedOsZone = "America/Argentina/Buenos_Aires";
+      simulatedOffsetFn = () => 180;
+      getWallDateTimeParts(instant);
+      const buenosAiresRebuilds = hostCtorCalls - callsBeforeBuenosAires;
 
       OriginalDateTimeFormat.prototype.resolvedOptions = origResolvedOptions;
       Intl.DateTimeFormat = OriginalDateTimeFormat;
@@ -217,23 +236,48 @@ describe("@systheme/time/dst hardening", () => {
         writable: true,
       });
 
+      // Real process.env.TZ switching without monkey-patching Intl or Date.
+      const histInstant = new Date("2018-12-01T12:00:00.000Z");
+      process.env.TZ = "America/New_York";
+      const tzNyHour = getWallDateTimeParts(instant)?.hour;
+      process.env.TZ = "Asia/Tokyo";
+      const tzTokyoHour = getWallDateTimeParts(instant)?.hour;
+      process.env.TZ = "UTC";
+      const tzUtcHour = getWallDateTimeParts(instant)?.hour;
+      process.env.TZ = "America/Sao_Paulo";
+      const tzSaoPauloHistHour = getWallDateTimeParts(histInstant)?.hour;
+      process.env.TZ = "America/Argentina/Buenos_Aires";
+      const tzBuenosAiresHistHour = getWallDateTimeParts(histInstant)?.hour;
+
       return {
         nyHour,
         nyGapsCount,
         tokyoHour,
         tokyoGapsCount,
         steadyRebuilds,
-        resolvedShiftHour,
-        resolvedShiftRebuilds,
+        steadyResolvedOptionsCalls,
+        saoPauloRebuilds,
+        buenosAiresRebuilds,
+        tzNyHour,
+        tzTokyoHour,
+        tzUtcHour,
+        tzSaoPauloHistHour,
+        tzBuenosAiresHistHour,
       };
     `)
 
     expect(result.nyHour).toBe(8)
     expect(result.nyGapsCount).toBe(1)
     expect(result.steadyRebuilds).toBe(0)
+    expect(result.steadyResolvedOptionsCalls).toBe(0)
     expect(result.tokyoHour).toBe(21)
     expect(result.tokyoGapsCount).toBe(0)
-    expect(result.resolvedShiftHour).toBe(12)
-    expect(result.resolvedShiftRebuilds).toBe(1)
+    expect(result.saoPauloRebuilds).toBe(1)
+    expect(result.buenosAiresRebuilds).toBe(1)
+    expect(result.tzNyHour).toBe(8)
+    expect(result.tzTokyoHour).toBe(21)
+    expect(result.tzUtcHour).toBe(12)
+    expect(result.tzSaoPauloHistHour).toBe(10)
+    expect(result.tzBuenosAiresHistHour).toBe(9)
   })
 })

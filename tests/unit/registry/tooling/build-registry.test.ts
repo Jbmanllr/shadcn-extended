@@ -392,6 +392,71 @@ describe("build-registry CLI args and --no-sync mode", () => {
       expect(fs.existsSync(path.join(tmpOut, "gamma.json"))).toBe(false)
     })
   })
+
+  it("classifies existing outputDir JSON files in a single scan/parse pass for collision preflight and priorOwnedNames", () => {
+    withTempDir("systheme-single-pass-", (tmpOut) => {
+      const priorA = path.join(tmpOut, "alpha.json")
+      const priorB = path.join(tmpOut, "beta.json")
+      const unowned = path.join(tmpOut, "notes.json")
+      fs.writeFileSync(
+        priorA,
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"alpha"}\n',
+        "utf8",
+      )
+      fs.writeFileSync(
+        priorB,
+        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"beta"}\n',
+        "utf8",
+      )
+      fs.writeFileSync(unowned, '{"owner":"external"}\n', "utf8")
+
+      const resolvedOut = path.resolve(tmpOut)
+      const readCounts = new Map<string, number>()
+      const realReadFileSync = fs.readFileSync
+      const readSpy = vi
+        .spyOn(fs, "readFileSync")
+        .mockImplementation((filePath, ...rest) => {
+          const normalized = path.resolve(String(filePath))
+          if (path.dirname(normalized) === resolvedOut) {
+            const base = path.basename(normalized)
+            readCounts.set(base, (readCounts.get(base) ?? 0) + 1)
+          }
+          return (
+            realReadFileSync as (
+              ...args: unknown[]
+            ) => ReturnType<typeof fs.readFileSync>
+          )(filePath, ...rest)
+        })
+
+      try {
+        const status = runRegistryBuild({
+          serialized: '{"items":[]}\n',
+          outputDir: tmpOut,
+          noSync: true,
+          runCommand: (_command, args) => {
+            const stagingDir = String(args[5])
+            fs.writeFileSync(
+              path.join(stagingDir, "alpha.json"),
+              '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"alpha","title":"Updated"}\n',
+              "utf8",
+            )
+            return { status: 0 }
+          },
+        })
+        expect(status).toBe(0)
+      } finally {
+        readSpy.mockRestore()
+      }
+
+      // Each existing JSON file in resolvedOut must be read/parsed exactly once (not twice).
+      expect(readCounts.get("alpha.json")).toBe(1)
+      expect(readCounts.get("beta.json")).toBe(1)
+      expect(readCounts.get("notes.json")).toBe(1)
+      expect(fs.existsSync(priorA)).toBe(true)
+      expect(fs.existsSync(priorB)).toBe(false)
+      expect(fs.existsSync(unowned)).toBe(true)
+    })
+  })
 })
 
 describe("build-registry rewriteBuiltOutput and homepage assembly", () => {

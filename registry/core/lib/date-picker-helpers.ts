@@ -190,7 +190,7 @@ export function formatDateFormValue(
   }
   const resolvedTimeZone = normalizeTimeZone(timeZone)
   if (typeof format === "function") {
-    return format(value!, { timeZone: resolvedTimeZone })
+    return format(validDate, { timeZone: resolvedTimeZone })
   }
   if (format === "iso-utc") {
     return Date.prototype.toISOString.call(validDate)

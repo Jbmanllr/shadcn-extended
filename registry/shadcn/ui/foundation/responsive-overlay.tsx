@@ -108,6 +108,7 @@ export {
   useMergedRefs,
   useSyncedRenderElementId,
   useTitleRegistry,
+  type SlotRegistrationStore,
 } from "@/lib/react-utils"
 
 export {
@@ -131,7 +132,9 @@ export {
   useDrawerSnapPointsGuard,
   useNativeOverlayLifecycle,
   useNonModalFocusRestoration,
+  useOverlayCloseRegistry,
   useOverlayPrimitiveHandleBridge,
+  useRegisterOverlayClose,
   useTrapFocusOutsideDismiss,
   type DrawerSnapPointsConfig,
   type OverlayPrimitiveHandleLike,

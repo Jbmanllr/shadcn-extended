@@ -1108,4 +1108,222 @@ describe("SysthemeFilters hardening (#211)", () => {
     expect((await runAxe(document.body)).violations).toEqual([])
     await view.unmount()
   })
+
+  it("isolates nested SysthemeFilters constraints and handles symbol filter keys cleanly", async () => {
+    await page.viewport(1200, 800)
+    const SYM_A = Symbol("status")
+    const SYM_B = Symbol("status")
+    type SymbolFilters = {
+      [key: string]: unknown
+      [SYM_A]?: string[] | null
+      [SYM_B]?: string[] | null
+    }
+
+    // 1. Nested <SysthemeFilters> isolation + symbol-key derivedEmptyCache invalidation on actions.clearAll()
+    function NestedOuterProbe() {
+      const { state, actions } = useResponsiveFilters<SymbolFilters>()
+      return (
+        <div>
+          <span data-testid="nested-outer-can-clear">
+            {String(state.canClear)}
+          </span>
+          <span data-testid="nested-outer-has-sym-a">
+            {String(Object.hasOwn(state.committedValue, SYM_A))}
+          </span>
+          <span data-testid="nested-outer-sym-b">
+            {JSON.stringify(state.committedValue[SYM_B] ?? null)}
+          </span>
+          <button
+            type="button"
+            data-testid="nested-outer-clear-all"
+            onClick={() => actions.clearAll()}
+          >
+            Clear all
+          </button>
+        </div>
+      )
+    }
+
+    function NestedAndDerivedEmptyHarness() {
+      const [phase, setPhase] = useState<"a" | "b">("a")
+      const [filters, setFilters] = useState<SymbolFilters>(() => ({
+        [SYM_A]: ["todo"],
+      }))
+
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="switch-sym-b"
+            onClick={() => {
+              setPhase("b")
+              setFilters({ [SYM_B]: ["done"] })
+            }}
+          >
+            Switch symbol key
+          </button>
+          <SysthemeFilters<SymbolFilters>
+            value={filters}
+            onValueChange={setFilters}
+            responsive={{ base: "bar" }}
+          >
+            <NestedOuterProbe />
+            {/* Nested SysthemeFilters hub with a required facet must NOT bleed into outer hub */}
+            <SysthemeFilters<HubFilters>
+              defaultValue={{ status: ["todo"], priority: null }}
+              responsive={{ base: "bar" }}
+            >
+              <SysthemeFacetedFilter
+                name="nestedOnly"
+                title="Nested Only"
+                items={STATUS_ITEMS}
+                minSelection={1}
+              >
+                <SysthemeFacetedFilterTrigger />
+              </SysthemeFacetedFilter>
+            </SysthemeFilters>
+            <span data-testid="phase-marker">{phase}</span>
+          </SysthemeFilters>
+        </main>
+      )
+    }
+
+    const nestedView = await render(<NestedAndDerivedEmptyHarness />)
+    await nextFrames(2)
+
+    // Outer hub has no required facet of its own, so nested required facet must NOT block outer canClear
+    await expect
+      .element(page.getByTestId("nested-outer-can-clear"))
+      .toHaveTextContent("true")
+
+    // Switch controlled value from SYM_A to distinct SYM_B (same description "status")
+    await page.getByTestId("switch-sym-b").click()
+    await expect
+      .element(page.getByTestId("phase-marker"))
+      .toHaveTextContent("b")
+
+    // actions.clearAll() applies derivedEmptyCache.value -> must clear SYM_B to [] (and drop stale SYM_A)
+    await page.getByTestId("nested-outer-clear-all").click()
+    await expect
+      .element(page.getByTestId("nested-outer-sym-b"))
+      .toHaveTextContent("[]")
+    await expect
+      .element(page.getByTestId("nested-outer-has-sym-a"))
+      .toHaveTextContent("false")
+    await nestedView.unmount()
+
+    // 2. Symbol-keyed clearFilter/resetFilter must NOT collide with a string-keyed "Symbol(status)" required constraint
+    function CollisionProbe() {
+      const { state, actions } = useResponsiveFilters<SymbolFilters>()
+      return (
+        <div>
+          <span data-testid="collision-sym-a">
+            {JSON.stringify(state.committedValue[SYM_A] ?? null)}
+          </span>
+          <span data-testid="collision-sym-b">
+            {JSON.stringify(state.committedValue[SYM_B] ?? null)}
+          </span>
+          <span data-testid="collision-str-sym">
+            {JSON.stringify(state.committedValue[String(SYM_A)] ?? null)}
+          </span>
+          <button
+            type="button"
+            data-testid="clear-sym-a"
+            onClick={() => actions.clearFilter(SYM_A)}
+          >
+            Clear SYM_A
+          </button>
+          <button
+            type="button"
+            data-testid="reset-sym-b"
+            onClick={() => actions.resetFilter(SYM_B)}
+          >
+            Reset SYM_B
+          </button>
+          <button
+            type="button"
+            data-testid="clear-str-sym"
+            onClick={() => actions.clearFilter(String(SYM_A))}
+          >
+            Clear String(SYM_A)
+          </button>
+          <button
+            type="button"
+            data-testid="reset-str-sym"
+            onClick={() => actions.resetFilter(String(SYM_A))}
+          >
+            Reset String(SYM_A)
+          </button>
+        </div>
+      )
+    }
+
+    function CollisionHarness() {
+      const [filters, setFilters] = useState<SymbolFilters>(() => ({
+        [SYM_A]: ["todo"],
+        [SYM_B]: ["done"],
+        [String(SYM_A)]: ["backlog"],
+      }))
+
+      return (
+        <main className="p-4">
+          <SysthemeFilters<SymbolFilters>
+            value={filters}
+            resetValue={{
+              [SYM_A]: [],
+              [SYM_B]: [],
+              [String(SYM_A)]: [],
+            }}
+            onValueChange={setFilters}
+            responsive={{ base: "bar" }}
+          >
+            <CollisionProbe />
+            <SysthemeFacetedFilter
+              name={String(SYM_A)}
+              title="String Collision"
+              items={STATUS_ITEMS}
+              minSelection={1}
+            >
+              <SysthemeFacetedFilterTrigger />
+              <SysthemeFacetedFilterContent>
+                <SysthemeFacetedFilterList>
+                  {(item) => (
+                    <SysthemeFacetedFilterItem
+                      key={item.value}
+                      value={item.value}
+                    >
+                      {item.label}
+                    </SysthemeFacetedFilterItem>
+                  )}
+                </SysthemeFacetedFilterList>
+              </SysthemeFacetedFilterContent>
+            </SysthemeFacetedFilter>
+          </SysthemeFilters>
+        </main>
+      )
+    }
+
+    const collisionView = await render(<CollisionHarness />)
+    await nextFrames(2)
+
+    await page.getByTestId("clear-sym-a").click()
+    await expect
+      .element(page.getByTestId("collision-sym-a"))
+      .toHaveTextContent("[]")
+
+    await page.getByTestId("reset-sym-b").click()
+    await expect
+      .element(page.getByTestId("collision-sym-b"))
+      .toHaveTextContent("[]")
+
+    // String-keyed "Symbol(status)" required facet IS still blocked from clearing/resetting to empty.
+    await page.getByTestId("clear-str-sym").click()
+    await page.getByTestId("reset-str-sym").click()
+    await nextFrames(2)
+    await expect
+      .element(page.getByTestId("collision-str-sym"))
+      .toHaveTextContent('["backlog"]')
+
+    await collisionView.unmount()
+  })
 })

@@ -18,6 +18,7 @@ import {
   formatDateValue,
   getCachedDateTimeFormat,
   getTodayInTimeZone,
+  normalizeValidDate,
   resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
 } from "@/lib/calendar-date-helpers"
@@ -819,7 +820,7 @@ process.stdout.write(JSON.stringify({
     },
   )
 
-  it("invalidates implicit host-timezone formatter cache on process.env.TZ mutations and OS resolvedOptions().timeZone changes (astra:F39)", () => {
+  it("invalidates implicit host-timezone formatter cache on process.env.TZ mutations and OS offset changes with zero steady-state allocations (astra:F39)", () => {
     const sample = new Date("2026-07-15T23:30:00.000Z")
     const originalTz = process.env.TZ
     try {
@@ -827,9 +828,30 @@ process.stdout.write(JSON.stringify({
       const honoluluFmt = getCachedDateTimeFormat("en-US", undefined, {
         dateStyle: "medium",
       })
-      expect(
-        getCachedDateTimeFormat("en-US", undefined, { dateStyle: "medium" }),
-      ).toBe(honoluluFmt)
+      const OriginalDateTimeFormat = Intl.DateTimeFormat
+      let ctorCalls = 0
+      Intl.DateTimeFormat = new Proxy(OriginalDateTimeFormat, {
+        construct(target, args, newTarget) {
+          ctorCalls += 1
+          return Reflect.construct(
+            target,
+            args,
+            newTarget,
+          ) as Intl.DateTimeFormat
+        },
+        apply(target, thisArg, args) {
+          ctorCalls += 1
+          return Reflect.apply(target, thisArg, args) as Intl.DateTimeFormat
+        },
+      })
+      try {
+        expect(
+          getCachedDateTimeFormat("en-US", undefined, { dateStyle: "medium" }),
+        ).toBe(honoluluFmt)
+        expect(ctorCalls).toBe(0)
+      } finally {
+        Intl.DateTimeFormat = OriginalDateTimeFormat
+      }
       const honoluluText = formatDateValue(sample, {
         locale: "en-US",
         formatOptions: { dateStyle: "medium" },
@@ -859,27 +881,28 @@ process.stdout.write(JSON.stringify({
       expect(tokyoText).not.toBe(honoluluText)
 
       // Simulate browser OS timezone change without process.env.TZ mutation
-      const origResolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions
-      let simulatedZone = "America/New_York"
-      const spy = vi
-        .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
-        .mockImplementation(function (this: Intl.DateTimeFormat) {
-          return {
-            ...origResolvedOptions.call(this),
-            timeZone: simulatedZone,
-          }
+      let simulatedOffsets = { jan: 300, jul: 240 }
+      const offsetSpy = vi
+        .spyOn(Date.prototype, "getTimezoneOffset")
+        .mockImplementation(function (this: Date) {
+          return this.getUTCMonth() === 6
+            ? simulatedOffsets.jul
+            : simulatedOffsets.jan
         })
       try {
         const beforeOsChange = getCachedDateTimeFormat("en-US", undefined, {
           dateStyle: "short",
         })
-        simulatedZone = "Europe/London"
+        expect(
+          getCachedDateTimeFormat("en-US", undefined, { dateStyle: "short" }),
+        ).toBe(beforeOsChange)
+        simulatedOffsets = { jan: 0, jul: -60 }
         const afterOsChange = getCachedDateTimeFormat("en-US", undefined, {
           dateStyle: "short",
         })
         expect(afterOsChange).not.toBe(beforeOsChange)
       } finally {
-        spy.mockRestore()
+        offsetSpy.mockRestore()
       }
     } finally {
       if (originalTz === undefined) {
@@ -956,8 +979,17 @@ process.stdout.write(JSON.stringify({
       'new Date("2026-07-25T12:00:00.000Z")',
     ) as Date
     const vmInvalid = vm.runInNewContext("new Date(NaN)") as Date
+    const vmOverriddenNaN = vm.runInNewContext(`
+      class PoisonedDate extends Date {
+        getTime() { return Number.NaN }
+      }
+      new PoisonedDate("2026-07-15T23:30:00.000Z")
+    `) as Date
 
     expect(vmDate instanceof Date).toBe(false)
+    expect(normalizeValidDate(vmOverriddenNaN)).toBeUndefined()
+    expect(formatDateValue(vmOverriddenNaN, { timeZone: "UTC" })).toBe("")
+    expect(formatDateFormValue(vmOverriddenNaN, "iso-date", "UTC")).toBe("")
 
     expect(formatDateFormValue(vmDate, "iso-date", "Asia/Tokyo")).toBe(
       "2026-07-16",
@@ -971,10 +1003,10 @@ process.stdout.write(JSON.stringify({
     expect(
       formatDateFormValue(
         vmDate,
-        (d, ctx) => `${ctx.timeZone}:${Date.prototype.getTime.call(d)}`,
+        (d, ctx) => `${d instanceof Date}:${ctx.timeZone}:${d.getTime()}`,
         "UTC",
       ),
-    ).toBe(`UTC:${Date.parse("2026-07-15T23:30:00.000Z")}`)
+    ).toBe(`true:UTC:${Date.parse("2026-07-15T23:30:00.000Z")}`)
     expect(formatDateFormValue(vmInvalid, "iso-date", "UTC")).toBe("")
 
     expect(

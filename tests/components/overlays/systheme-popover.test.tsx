@@ -223,7 +223,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
     expect(warnSpy).not.toHaveBeenCalled()
     await nonModalView.unmount()
 
-    // 2. Modal popover WITH SysthemePopoverClose -> traps Tab focus, zero warning
+    // 2. Modal popover WITH SysthemePopoverClose (custom data-slot) -> registers headlessly, traps Tab focus, zero warning
     const modalWithCloseView = await render(
       <div>
         <Button>Outside focusable</Button>
@@ -234,7 +234,10 @@ describe("SysthemePopover in Playwright Chromium", () => {
           <SysthemePopoverContent>
             <SysthemePopoverTitle>Modal popover</SysthemePopoverTitle>
             <Button>First action</Button>
-            <SysthemePopoverClose render={<Button variant="outline" />}>
+            <SysthemePopoverClose
+              data-slot="custom"
+              render={<Button variant="outline" />}
+            >
               Close modal
             </SysthemePopoverClose>
           </SysthemePopoverContent>
@@ -245,6 +248,9 @@ describe("SysthemePopover in Playwright Chromium", () => {
     await page.getByRole("button", { name: "Modal trigger" }).click()
     const modalDialog = page.getByRole("dialog", { name: "Modal popover" })
     await expect.element(modalDialog).toBeVisible()
+    await expect
+      .element(page.getByRole("button", { name: "Close modal" }))
+      .toHaveAttribute("data-slot", "custom")
     await nextFrames(3)
     expect(warnSpy).not.toHaveBeenCalled()
 
@@ -258,6 +264,27 @@ describe("SysthemePopover in Playwright Chromium", () => {
     await page.getByRole("button", { name: "Close modal" }).click()
     await expect.element(modalDialog).not.toBeInTheDocument()
     await modalWithCloseView.unmount()
+
+    // 2b. Modal popover WITH SysthemePopoverFooter showCloseButton -> registers headlessly, zero warning
+    const modalWithFooterCloseView = await render(
+      <SysthemePopover responsive="md" modal={{ popover: true }}>
+        <SysthemePopoverTrigger render={<Button variant="outline" />}>
+          Footer close trigger
+        </SysthemePopoverTrigger>
+        <SysthemePopoverContent>
+          <SysthemePopoverTitle>Footer close popover</SysthemePopoverTitle>
+          <SysthemePopoverFooter showCloseButton />
+        </SysthemePopoverContent>
+      </SysthemePopover>,
+    )
+
+    await page.getByRole("button", { name: "Footer close trigger" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Footer close popover" }))
+      .toBeVisible()
+    await nextFrames(3)
+    expect(warnSpy).not.toHaveBeenCalled()
+    await modalWithFooterCloseView.unmount()
 
     // 3. Modal popover WITHOUT SysthemePopoverClose -> emits dev warning
     const modalWithoutCloseView = await render(

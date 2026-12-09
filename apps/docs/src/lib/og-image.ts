@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import fs from "node:fs"
 import fsPromises from "node:fs/promises"
 import { createRequire } from "node:module"
 import path from "node:path"
@@ -100,6 +101,93 @@ const GEIST_FONT_PATH =
   require.resolve("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2")
 const MONO_FONT_PATH =
   require.resolve("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+
+interface OgAssetFingerprint {
+  readonly rendererVersion: string
+  readonly fontsHash: string
+}
+
+let memoizedOgAssetFingerprint: OgAssetFingerprint | null = null
+
+function findPackageJsonUpward(
+  entryPath: string,
+  expectedName: string,
+): { readonly pkgPath: string; readonly pkg: Record<string, unknown> } | null {
+  let currentDir = path.dirname(entryPath)
+  while (true) {
+    const candidate = path.join(currentDir, "package.json")
+    if (fs.existsSync(candidate)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(candidate, "utf8")) as Record<
+          string,
+          unknown
+        >
+        if (parsed.name === expectedName) {
+          return { pkgPath: candidate, pkg: parsed }
+        }
+      } catch {
+        // Continue walking up if a non-matching or unreadable manifest is encountered.
+      }
+    }
+    const parentDir = path.dirname(currentDir)
+    if (parentDir === currentDir) {
+      return null
+    }
+    currentDir = parentDir
+  }
+}
+
+function resolveInstalledRendererVersion(): string {
+  const parts: string[] = []
+  try {
+    const takumiEntry = require.resolve("takumi-js")
+    const takumiPkgInfo = findPackageJsonUpward(takumiEntry, "takumi-js")
+    if (takumiPkgInfo !== null) {
+      const takumiVersion =
+        typeof takumiPkgInfo.pkg.version === "string"
+          ? takumiPkgInfo.pkg.version
+          : "unknown"
+      parts.push(`takumi-js@${takumiVersion}`)
+      try {
+        const takumiRequire = createRequire(takumiPkgInfo.pkgPath)
+        const coreEntry = takumiRequire.resolve("@takumi-rs/core")
+        const corePkgInfo = findPackageJsonUpward(coreEntry, "@takumi-rs/core")
+        if (
+          corePkgInfo !== null &&
+          typeof corePkgInfo.pkg.version === "string"
+        ) {
+          parts.push(`@takumi-rs/core@${corePkgInfo.pkg.version}`)
+        }
+      } catch {
+        const deps = takumiPkgInfo.pkg.dependencies as
+          Record<string, unknown> | undefined
+        if (typeof deps?.["@takumi-rs/core"] === "string") {
+          parts.push(`@takumi-rs/core@${deps["@takumi-rs/core"]}`)
+        }
+      }
+    }
+  } catch {
+    // Fall back to empty version token if package metadata cannot be resolved.
+  }
+  return parts.length > 0 ? parts.join("|") : "unknown"
+}
+
+function getOgAssetFingerprint(): OgAssetFingerprint {
+  if (memoizedOgAssetFingerprint === null) {
+    const rendererVersion = resolveInstalledRendererVersion()
+    const geistBytes = fs.readFileSync(GEIST_FONT_PATH)
+    const monoBytes = fs.readFileSync(MONO_FONT_PATH)
+    const fontsHash = crypto
+      .createHash("sha256")
+      .update(geistBytes)
+      .update("\0")
+      .update(monoBytes)
+      .digest("hex")
+      .slice(0, 16)
+    memoizedOgAssetFingerprint = { rendererVersion, fontsHash }
+  }
+  return memoizedOgAssetFingerprint
+}
 
 function clampText(value: string, maxLength: number): string {
   const normalized = value.replace(/\s+/g, " ").trim()
@@ -486,8 +574,11 @@ export function buildOgNode(spec: OgCardSpec): Node {
 }
 
 export function computeOgContentHash(spec: OgCardSpec): string {
+  const { rendererVersion, fontsHash } = getOgAssetFingerprint()
   const payload = {
     version: OG_TEMPLATE_VERSION,
+    rendererVersion,
+    fontsHash,
     pathname: normalizePathname(spec.pathname),
     eyebrow: spec.eyebrow ?? "SYSTHEME",
     title: clampText(spec.title, 64),
