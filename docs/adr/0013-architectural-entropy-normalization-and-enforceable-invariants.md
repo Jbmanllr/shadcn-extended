@@ -1,8 +1,8 @@
 # ADR-0013: Whole-Codebase Architectural Normalization, Split Runtime Contexts, and Enforceable Invariants
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md): relocates `NAV_INDICATOR_REST_ACTIVE_RESET_CLASS` into `registry/shadcn/ui/navigation/nav-indicator-classes.ts`, groups `navbar-content.tsx` under `ui/navigation/navbar/`, expands `[adr-0012-bar-css]` to include `nav-indicator-classes.manifest.json`, moves `selection-commit-core.ts` to `registry/core/lib/`, retargets `[no-testid]` and `css-invariants.mjs` from `registry/base/` to `registry/core/` + `registry/shadcn/` with `Systheme*` tag regexes, and adds tiered fail-fast CLI fixture guards)
 - **Date:** 2026-12-04
-- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0008](0008-responsive-select-adapted-listbox-and-value-resolution.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md)
+- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0008](0008-responsive-select-adapted-listbox-and-value-resolution.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md)
 
 ## Context
 
@@ -47,3 +47,11 @@ Following the completion of the 4-edge `Navbar` ([ADR-0012](0012-unified-4-edge-
 - **Zero static JSX inspection, zero double inset padding, zero `registry:lib -> registry:ui` leaks, and zero dead shims** remain in the repository, backed by deterministic `pnpm check:t1` AST and graph gates.
 - **High locality & parallel-agent safety:** Every authored source file stays well below the 2,000-line ceiling with clean acyclic splits, shared test helpers, zero `as` casts in `dev/`, and dynamic catalog/CLI/CI derivation that cannot silently drift when components are added or split.
 - **Narrow, consistent public contracts:** Unused shims, test-only entry-file exports, flattened duplicate overlay-state fields, and shipped demo `data-testid` attributes are eliminated under `pre-release` discipline while preserving all documented consumer APIs and registry install addresses.
+
+## ADR-0017 Amendments
+
+Per [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), the paths, nav-indicator class placement, and static validator patterns recorded in §§1, 4, and 5 above are updated as follows:
+
+- **Nav-indicator class constant & `navbar/` relocation (resolving the `ADR-0013` / `ADR-0017` core-purity boundary):** `NAV_INDICATOR_REST_ACTIVE_RESET_CLASS` (§4) moves out of core into `registry/shadcn/ui/navigation/nav-indicator-classes.ts` (`@ui/nav-indicator-classes.ts`, `INTERNAL_UI_ITEMS`), `navbar-content.tsx` is grouped under `registry/shadcn/ui/navigation/navbar/`, and `[adr-0012-bar-css]` (§5) expands to include `nav-indicator-classes.manifest.json` alongside `navbar/navbar.manifest.json` and `core/hooks/use-nav-indicator.manifest.json`.
+- **3-layer relocation & `Systheme*` invariant patterns:** `selection-commit-core.ts` (§1) moves to `registry/core/lib/selection-commit-core.ts`; `[no-testid]` and `scripts/lib/css-invariants.mjs` (§5) scan `registry/core/` and `registry/shadcn/` instead of retired `registry/base/` using `Systheme*` tag patterns (`AUTHORED_OVERLAY_SHELL_TAG_RE`, `PICKER_FOOTER_OR_LIST_TAG_RE`, `SysthemeSelectItemContent`) and `Systheme*` `IMPLICIT_LANDMARK_ROLE_BY_TAG`; and `scripts/verify-cli-install.mjs` / `scripts/lib/verify-cli-fixtures.mjs` add a tiered fail-fast isolated-fixture existence guard.
+- **Unchanged `2B` invariants:** Single-owner inset gating (`data-responsive-picker-frame`, `--picker-bottom-inset`, `--responsive-overlay-bottom-inset`), `[no-static-jsx-inspection]`, and all split-context runtime normalizations remain in force verbatim.

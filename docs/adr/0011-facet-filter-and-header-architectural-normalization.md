@@ -1,10 +1,10 @@
 # ADR-0011: Facet Filter and Header Architectural Normalization & Enforceable Constraints
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md): relocates all four `NAV_INDICATOR_*_CLASS` constants out of `nav-indicator-engine.ts` / `use-nav-indicator.ts` into zero-dependency UI item `registry/shadcn/ui/navigation/nav-indicator-classes.ts`, and replaces `registry/base/lib/` Tailwind coverage in `validateNoBaseUiDataSelectedVariant` with `registry/core/` Rule C2 full Tailwind ban + `registry/shadcn/` coverage)
 - **Date:** 2026-12-03
-- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md)
+- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md)
 
-> **Continuity note:** The top-only `ResponsiveHeader` and `header-retraction-lock-context` artifacts referenced below were subsequently replaced in place by the unified 4-edge `Navbar` (`navbar`), `bar-retraction-lock-context`, `use-virtual-keyboard`, and finalized `ADR_0012_BAR_INDICATOR_FILES` (`[adr-0012-bar-css]`) invariants in [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md). All **Facet Filter**, `scroll-state-store`, `nav-indicator-engine`, `ResponsiveNavigationMenu`, and verification-toolchain normalizations recorded here remain in force.
+> **Continuity note:** The top-only `ResponsiveHeader` and `header-retraction-lock-context` artifacts referenced below were subsequently replaced in place by the unified 4-edge `Navbar` (`navbar`), `bar-retraction-lock-context`, `use-virtual-keyboard`, and finalized `ADR_0012_BAR_INDICATOR_FILES` (`[adr-0012-bar-css]`) invariants in [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md). Per [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), the Tailwind `NAV_INDICATOR_*_CLASS` constants formerly exported from `nav-indicator-engine.ts` and re-exported by `use-nav-indicator.ts` have moved to `registry/shadcn/ui/navigation/nav-indicator-classes.ts` (`@ui/nav-indicator-classes.ts`, `INTERNAL_UI_ITEMS`). All **Facet Filter**, `scroll-state-store`, pure 2D `nav-indicator-engine` DOM/priority geometry, `SysthemeNavigationMenu`, and verification-toolchain normalizations recorded here remain in force.
 
 ## Context
 
@@ -39,3 +39,10 @@ Following the completion of Tiers 1–3, an end-to-end architectural audit acros
 
 - Every core module across both ecosystems has one authoritative implementation, clean unidirectional layer placement, zero dead contexts/re-exports, and deterministic runtime behavior across live **Breakpoint** swaps, async pagination, scroll batching, and focus lifecycle edge cases.
 - Future edits violating manifest dependency hygiene, capability isolation, layer imports, overlay `data-slot` preservation, or ADR-0010 CSS guarantees fail immediately at `pnpm check:t1`.
+
+## ADR-0017 Amendments
+
+Per [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), two historical items in §§2–3 above are superseded to preserve style-agnostic core purity:
+
+- **Nav-indicator Tailwind classes relocated out of core:** All four `NAV_INDICATOR_*_CLASS` constants (including `NAV_INDICATOR_ELEMENT_CLASS` from §2) are extracted out of `registry/core/lib/navigation/nav-indicator-engine.ts` and no longer re-exported by `registry/core/hooks/use-nav-indicator.ts`; they live in the zero-dependency internal UI item `registry/shadcn/ui/navigation/nav-indicator-classes.ts` (`@ui/nav-indicator-classes.ts`). `nav-indicator-engine.ts` retains pure 2D DOM/priority geometry, `MutationObserver` `childList: true`, and `useRef` re-attachment.
+- **Core Rule C2 replaces `registry/base/lib/` Tailwind scan:** The `registry/base/lib/` scan in `validateNoBaseUiDataSelectedVariant` (§3) is superseded by Core Purity Rule C2's full Tailwind ban across `registry/core/` (`scripts/lib/core-purity-invariants.mjs`) paired with `registry/shadcn/` coverage in `validateNoBaseUiDataSelectedVariant`. Public adaptive component names map to `SysthemeFacetedFilter`, `SysthemeFilters`, and `SysthemeNavigationMenu` per `1A` (`FacetedFilter` and `responsive-filters-context` remain unchanged).

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@base-ui/react`).
+Open-source modular adaptive component ecosystem (**Systheme**) whose `shadcn/ui` Base UI (`@base-ui/react`) **Style Target** is `shadcn-systheme`.
 
 ## Release status
 
@@ -8,13 +8,13 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 
 ## Orientation
 
-- Before exploring the codebase, naming domain concepts, or proposing architectural changes, read `GLOSSARY.md` and relevant ADRs in `docs/adr/` per [docs/agents/domain.md](docs/agents/domain.md).
+- Before exploring the codebase, naming domain concepts, or proposing architectural changes, read `GLOSSARY.md` and relevant ADRs in `docs/adr/` (including [ADR-0017](docs/adr/0017-systheme-modular-architecture-and-rebrand.md)) per [docs/agents/domain.md](docs/agents/domain.md).
 - When authoring or reviewing code (including `code-review`), enforce the judgement rules in [CODING_STANDARDS.md](CODING_STANDARDS.md).
 
 ## Boundaries
 
 - Target `@base-ui/react` exclusively for all primitives and drawers (forbidden packages are blocked by `pnpm registry:check`).
-- Author registry code under `registry/core/` (style-agnostic libraries, hooks, and headless providers enforced by Core Purity Rules C1–C3) and `registry/shadcn/` (`shadcn/ui` Base UI wrappers and demos) by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
+- Author registry code under `registry/core/` (style-agnostic libraries, hooks, and headless providers enforced by Core Purity Rules C1–C3) and `registry/shadcn/` (`shadcn-systheme` **Style Target**: `Systheme*` adaptive wrappers, 7 unprefixed components, and demos) by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md) and [ADR-0017](docs/adr/0017-systheme-modular-architecture-and-rebrand.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
 - Treat `src/components/ui/`, `src/hooks/use-mobile.ts`, `src/hooks/use-highlighted-code.ts`, `src/lib/highlighter.tsx`, and synced `apps/docs/src/{styled-ui/,styles/style-*.css}` as read-only upstream output (regenerate docs mirrors via `sync:styles`, never hand-edit).
 
 ## Verification
@@ -28,7 +28,7 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 
 ### Issue tracker
 
-When creating, reading, triaging, or tracking issues or specs in `Jbmanllr/shadcn-extended`, use the `gh` CLI and read [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+When creating, reading, triaging, or tracking issues or specs in `Jbmanllr/systheme`, use the `gh` CLI and read [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 
 ### Triage labels
 
