@@ -394,6 +394,7 @@ function createAsyncFacetCache<
 }
 
 interface AsyncFacetStateBase<TItem extends FacetOption<string>, TCursor> {
+  readonly cacheRevision: number
   readonly pages: readonly AsyncFacetPageItems<TItem>[]
   readonly hasMore: boolean
   readonly nextCursor: TCursor | null
@@ -500,6 +501,7 @@ type AsyncFacetAction<
     }
   | {
       readonly type: "CACHE_INVALIDATE"
+      readonly cacheRevision: number
     }
 
 function buildFacetCollectionFromPages<TItem extends FacetOption<string>>(
@@ -539,8 +541,9 @@ function hasAnyLeafItems<TItem extends FacetOption<string>>(
 function createInitialAsyncFacetState<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
->(): AsyncFacetState<TItem, TCursor> {
+>(cacheRevision = 0): AsyncFacetState<TItem, TCursor> {
   return {
+    cacheRevision,
     status: "idle",
     pages: EMPTY_PAGES as readonly AsyncFacetPageItems<TItem>[],
     error: null,
@@ -553,6 +556,11 @@ function createInitialAsyncFacetState<
     activeRawQuery: "",
   }
 }
+
+const INITIAL_IDLE_STATE: AsyncFacetState<
+  FacetOption<string>,
+  unknown
+> = Object.freeze(createInitialAsyncFacetState<FacetOption<string>, unknown>(0))
 
 function reduceAsyncFacetState<
   TItem extends FacetOption<string> = FacetOption<string>,
@@ -567,6 +575,7 @@ function reduceAsyncFacetState<
         const stale = action.staleEntry
         if (stale !== undefined && hasAnyLeafItems(stale.pages)) {
           return {
+            cacheRevision: state.cacheRevision,
             status: "refetching",
             pages: stale.pages,
             error: null,
@@ -581,6 +590,7 @@ function reduceAsyncFacetState<
         }
         if (hasAnyLeafItems(state.pages)) {
           return {
+            cacheRevision: state.cacheRevision,
             status: "refetching",
             pages: state.pages,
             error: null,
@@ -595,6 +605,7 @@ function reduceAsyncFacetState<
         }
       }
       return {
+        cacheRevision: state.cacheRevision,
         status: "loading",
         pages: EMPTY_PAGES as readonly AsyncFacetPageItems<TItem>[],
         error: null,
@@ -611,6 +622,7 @@ function reduceAsyncFacetState<
     case "FETCH_SUCCESS": {
       const hasItems = hasAnyLeafItems(action.pages)
       return {
+        cacheRevision: state.cacheRevision,
         status: hasItems ? "success" : "empty",
         pages: action.pages,
         error: null,
@@ -629,6 +641,7 @@ function reduceAsyncFacetState<
         ? state.pages
         : (EMPTY_PAGES as readonly AsyncFacetPageItems<TItem>[])
       return {
+        cacheRevision: state.cacheRevision,
         status: "error",
         pages: retainedPages,
         error: action.error,
@@ -660,6 +673,7 @@ function reduceAsyncFacetState<
       const nextPages = Object.freeze([...state.pages, action.pageItems])
       const hasItems = hasAnyLeafItems(nextPages)
       return {
+        cacheRevision: state.cacheRevision,
         status: hasItems ? "success" : "empty",
         pages: nextPages,
         error: null,
@@ -699,11 +713,12 @@ function reduceAsyncFacetState<
 
     case "DISABLE": {
       if (state.status === "loading") {
-        return createInitialAsyncFacetState<TItem, TCursor>()
+        return createInitialAsyncFacetState<TItem, TCursor>(state.cacheRevision)
       }
       if (state.status === "refetching") {
         if (action.keepPreviousData && state.pages.length > 0) {
           return {
+            cacheRevision: state.cacheRevision,
             status: hasAnyLeafItems(state.pages) ? "success" : "empty",
             pages: state.pages,
             error: null,
@@ -716,7 +731,7 @@ function reduceAsyncFacetState<
             activeRawQuery: state.activeRawQuery,
           }
         }
-        return createInitialAsyncFacetState<TItem, TCursor>()
+        return createInitialAsyncFacetState<TItem, TCursor>(state.cacheRevision)
       }
       if (
         (state.status === "success" || state.status === "empty") &&
@@ -734,11 +749,12 @@ function reduceAsyncFacetState<
       if (state.status === "idle" && state.pages.length === 0) {
         return state
       }
-      return createInitialAsyncFacetState<TItem, TCursor>()
+      return createInitialAsyncFacetState<TItem, TCursor>(state.cacheRevision)
     }
 
     case "CACHE_INVALIDATE": {
       if (
+        state.cacheRevision === action.cacheRevision &&
         state.status === "idle" &&
         state.pages.length === 0 &&
         state.error === null &&
@@ -746,7 +762,7 @@ function reduceAsyncFacetState<
       ) {
         return state
       }
-      return createInitialAsyncFacetState<TItem, TCursor>()
+      return createInitialAsyncFacetState<TItem, TCursor>(action.cacheRevision)
     }
 
     default: {
@@ -859,9 +875,17 @@ export function useAsyncFacetItems<
 
   const [state, dispatch] = useReducer(
     reduceAsyncFacetState<TItem, TCursor>,
-    undefined,
+    0,
     createInitialAsyncFacetState<TItem, TCursor>,
   )
+
+  // Mask stale reducer state synchronously on the first commit of a new
+  // `cacheKey` (before passive `useEffect` dispatches `CACHE_INVALIDATE`) so
+  // previous-tenant items, cursors, totals, and errors never flash or leak.
+  const effectiveState: AsyncFacetState<TItem, TCursor> =
+    state.cacheRevision === cacheRevision
+      ? state
+      : (INITIAL_IDLE_STATE as AsyncFacetState<TItem, TCursor>)
 
   const normalizedQuery = normalizeAsyncFacetQuery(
     trigger.inputValue,
@@ -869,11 +893,12 @@ export function useAsyncFacetItems<
   )
 
   const fetcherRef = useRef(fetcher)
+  const latestCacheRevisionRef = useRef(cacheRevision)
   const callbackStateRef = useRef({
     enabled,
     normalizedQuery,
     resolvedMinQueryLength,
-    state,
+    state: effectiveState,
   })
   const requestIdRef = useRef(0)
   const loadMoreRequestIdRef = useRef(0)
@@ -889,20 +914,27 @@ export function useAsyncFacetItems<
   }, [fetcher])
 
   useIsomorphicLayoutEffect(() => {
+    latestCacheRevisionRef.current = cacheRevision
     callbackStateRef.current = {
       enabled,
       normalizedQuery,
       resolvedMinQueryLength,
-      state,
+      state: effectiveState,
     }
-  }, [enabled, normalizedQuery, resolvedMinQueryLength, state])
+  }, [
+    cacheRevision,
+    effectiveState,
+    enabled,
+    normalizedQuery,
+    resolvedMinQueryLength,
+  ])
 
   const readEffectConfig = useEffectEvent(() => ({
     rawQuery: trigger.inputValue,
     debounceMs: resolvedDebounceMs,
     keepPreviousData,
     cacheTtlMs: resolvedCacheTtlMs,
-    isLoadingMore: state.isLoadingMore,
+    isLoadingMore: effectiveState.isLoadingMore,
   }))
 
   useEffect(() => {
@@ -934,10 +966,11 @@ export function useAsyncFacetItems<
 
     const cacheInvalidated = appliedCacheRevisionRef.current !== cacheRevision
     if (cacheInvalidated) {
+      cancelAllPending()
       cacheGenerationRef.current += 1
       cache.clear()
       appliedCacheRevisionRef.current = cacheRevision
-      dispatch({ type: "CACHE_INVALIDATE" })
+      dispatch({ type: "CACHE_INVALIDATE", cacheRevision })
     }
 
     if (!enabled) {
@@ -987,6 +1020,7 @@ export function useAsyncFacetItems<
       abortInFlightRequests()
       const currentRequestId = requestIdRef.current
       const startCacheGeneration = cacheGenerationRef.current
+      const startCacheRevision = cacheRevision
 
       const controller = new AbortController()
       primaryAbortRef.current = controller
@@ -1018,7 +1052,8 @@ export function useAsyncFacetItems<
         (rawResult) => {
           if (
             controller.signal.aborted ||
-            requestIdRef.current !== currentRequestId
+            requestIdRef.current !== currentRequestId ||
+            latestCacheRevisionRef.current !== startCacheRevision
           ) {
             return
           }
@@ -1052,7 +1087,8 @@ export function useAsyncFacetItems<
         (error: unknown) => {
           if (
             controller.signal.aborted ||
-            requestIdRef.current !== currentRequestId
+            requestIdRef.current !== currentRequestId ||
+            latestCacheRevisionRef.current !== startCacheRevision
           ) {
             return
           }
@@ -1177,6 +1213,7 @@ export function useAsyncFacetItems<
     loadMoreRequestIdRef.current = currentLoadMoreId
     loadMoreInFlightRef.current = true
     const startCacheGeneration = cacheGenerationRef.current
+    const startCacheRevision = latestCacheRevisionRef.current
 
     const controller = new AbortController()
     loadMoreAbortRef.current = controller
@@ -1210,7 +1247,8 @@ export function useAsyncFacetItems<
         if (
           controller.signal.aborted ||
           loadMoreRequestIdRef.current !== currentLoadMoreId ||
-          requestIdRef.current !== primaryRequestId
+          requestIdRef.current !== primaryRequestId ||
+          latestCacheRevisionRef.current !== startCacheRevision
         ) {
           return
         }
@@ -1248,7 +1286,8 @@ export function useAsyncFacetItems<
         if (
           controller.signal.aborted ||
           loadMoreRequestIdRef.current !== currentLoadMoreId ||
-          requestIdRef.current !== primaryRequestId
+          requestIdRef.current !== primaryRequestId ||
+          latestCacheRevisionRef.current !== startCacheRevision
         ) {
           return
         }
@@ -1273,13 +1312,15 @@ export function useAsyncFacetItems<
   }, [cache])
 
   const items = useMemo(
-    () => buildFacetCollectionFromPages(state.pages),
-    [state.pages],
+    () => buildFacetCollectionFromPages(effectiveState.pages),
+    [effectiveState.pages],
   )
 
-  const isLoading = state.status === "loading" || state.status === "refetching"
-  const isInitialLoading = state.status === "loading"
-  const isRefetching = state.status === "refetching"
+  const isLoading =
+    effectiveState.status === "loading" ||
+    effectiveState.status === "refetching"
+  const isInitialLoading = effectiveState.status === "loading"
+  const isRefetching = effectiveState.status === "refetching"
 
   const filterProps = useMemo<AsyncFacetFilterProps<TItem>>(
     () => ({
@@ -1288,34 +1329,34 @@ export function useAsyncFacetItems<
       inputValue: trigger.inputValue,
       onInputValueChange: setInputValue,
       isLoading,
-      error: state.error,
+      error: effectiveState.error,
       onRetry: retry,
-      hasMore: state.hasMore,
-      isLoadingMore: state.isLoadingMore,
-      loadMoreError: state.loadMoreError,
+      hasMore: effectiveState.hasMore,
+      isLoadingMore: effectiveState.isLoadingMore,
+      loadMoreError: effectiveState.loadMoreError,
       onLoadMore: loadMore,
       onRetryLoadMore: retryLoadMore,
-      totalCount: state.totalCount,
+      totalCount: effectiveState.totalCount,
     }),
     [
       items,
       trigger.inputValue,
       setInputValue,
       isLoading,
-      state.error,
+      effectiveState.error,
       retry,
-      state.hasMore,
-      state.isLoadingMore,
-      state.loadMoreError,
+      effectiveState.hasMore,
+      effectiveState.isLoadingMore,
+      effectiveState.loadMoreError,
       loadMore,
       retryLoadMore,
-      state.totalCount,
+      effectiveState.totalCount,
     ],
   )
 
   return useMemo<UseAsyncFacetItemsResult<TItem, TCursor>>(
     () => ({
-      status: state.status,
+      status: effectiveState.status,
       items,
       inputValue: trigger.inputValue,
       query: normalizedQuery,
@@ -1323,20 +1364,20 @@ export function useAsyncFacetItems<
       isLoading,
       isInitialLoading,
       isRefetching,
-      error: state.error,
+      error: effectiveState.error,
       retry,
-      hasMore: state.hasMore,
-      isLoadingMore: state.isLoadingMore,
-      loadMoreError: state.loadMoreError,
-      totalCount: state.totalCount,
-      nextCursor: state.nextCursor,
+      hasMore: effectiveState.hasMore,
+      isLoadingMore: effectiveState.isLoadingMore,
+      loadMoreError: effectiveState.loadMoreError,
+      totalCount: effectiveState.totalCount,
+      nextCursor: effectiveState.nextCursor,
       loadMore,
       retryLoadMore,
       clearCache,
       filterProps,
     }),
     [
-      state.status,
+      effectiveState.status,
       items,
       trigger.inputValue,
       normalizedQuery,
@@ -1344,13 +1385,13 @@ export function useAsyncFacetItems<
       isLoading,
       isInitialLoading,
       isRefetching,
-      state.error,
+      effectiveState.error,
       retry,
-      state.hasMore,
-      state.isLoadingMore,
-      state.loadMoreError,
-      state.totalCount,
-      state.nextCursor,
+      effectiveState.hasMore,
+      effectiveState.isLoadingMore,
+      effectiveState.loadMoreError,
+      effectiveState.totalCount,
+      effectiveState.nextCursor,
       loadMore,
       retryLoadMore,
       clearCache,

@@ -384,7 +384,7 @@ export function createTypeaheadMatcher(
     labels: readonly string[],
     currentIndex: number,
   ): TypeaheadMatchResult {
-    if (key.length !== 1 || labels.length === 0) {
+    if (!isPrintableTypeaheadKey(key) || labels.length === 0) {
       return UNCONSUMED_RESULT
     }
 
@@ -1094,6 +1094,59 @@ const IGNORED_KEY_RESULT: HandleRovingKeyDownResult<never> = Object.freeze({
   index: -1,
 })
 
+let typeaheadGraphemeSegmenter: Intl.Segmenter | null | undefined
+
+function getTypeaheadGraphemeSegmenter(): Intl.Segmenter | null {
+  if (typeaheadGraphemeSegmenter === undefined) {
+    typeaheadGraphemeSegmenter =
+      typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+        ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+        : null
+  }
+  return typeaheadGraphemeSegmenter
+}
+
+function isControlOrSurrogateCodePoint(codePoint: number): boolean {
+  return (
+    codePoint < 0x20 ||
+    (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    (codePoint >= 0xd800 && codePoint <= 0xdfff)
+  )
+}
+
+function isPrintableTypeaheadKey(key: string): boolean {
+  if (key.length === 0) {
+    return false
+  }
+  const firstCodePoint = key.codePointAt(0)
+  if (
+    firstCodePoint === undefined ||
+    isControlOrSurrogateCodePoint(firstCodePoint)
+  ) {
+    return false
+  }
+  const firstUnitLength = firstCodePoint > 0xffff ? 2 : 1
+  if (key.length === firstUnitLength) {
+    return true
+  }
+  // Named DOM keys (e.g. "Enter", "ArrowDown", "F1", "Dead") are multi-ASCII.
+  if (firstCodePoint < 0x80 && key.charCodeAt(1) < 0x80) {
+    return false
+  }
+  const segmenter = getTypeaheadGraphemeSegmenter()
+  if (segmenter === null) {
+    return false
+  }
+  let graphemeCount = 0
+  for (const _segment of segmenter.segment(key)) {
+    graphemeCount += 1
+    if (graphemeCount > 1) {
+      return false
+    }
+  }
+  return graphemeCount === 1
+}
+
 function isHandledRovingKey<TItem extends RovingItemElementLike>(
   key: string,
   mode: "linear" | "grid",
@@ -1123,7 +1176,7 @@ function isHandledRovingKey<TItem extends RovingItemElementLike>(
   if (key === " ") {
     return options.activateOnSpace !== false || options.typeahead != null
   }
-  return options.typeahead != null && key.length === 1
+  return options.typeahead != null && isPrintableTypeaheadKey(key)
 }
 
 function resolveGridNonVerticalIndex(
@@ -1465,7 +1518,7 @@ export function handleRovingKeyDown<
       : IGNORED_KEY_RESULT
   }
 
-  if (event.key.length === 1) {
+  if (isPrintableTypeaheadKey(event.key)) {
     const charMatch = tryMatchTypeaheadItem(
       event,
       event.key,

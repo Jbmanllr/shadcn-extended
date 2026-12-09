@@ -167,7 +167,30 @@ describe("date-picker-base pure helpers", () => {
       expect(crossMonth?.getFullYear()).toBe(2026)
       expect(crossMonth?.getMonth()).toBe(5)
 
-      // Future same-month preset (August 1 - August 31) starts at August
+      // Future same-month preset (July 21 - July 23 when today is July 20) starts at July (astra:F44)
+      const laterThisMonth = {
+        from: new Date(2026, 6, 21),
+        to: new Date(2026, 6, 23),
+      }
+      const futureSameMonth = resolveDateRangePresetMonth(laterThisMonth, {
+        numberOfMonths: 2,
+        today,
+      })
+      expect(futureSameMonth?.getFullYear()).toBe(2026)
+      expect(futureSameMonth?.getMonth()).toBe(6)
+
+      // Same-month preset extending past today (July 18 - July 25) also starts at July
+      const spanningFutureSameMonth = resolveDateRangePresetMonth(
+        {
+          from: new Date(2026, 6, 18),
+          to: new Date(2026, 6, 25),
+        },
+        { numberOfMonths: 2, today },
+      )
+      expect(spanningFutureSameMonth?.getFullYear()).toBe(2026)
+      expect(spanningFutureSameMonth?.getMonth()).toBe(6)
+
+      // Future next-month preset (August 1 - August 31) starts at August
       const nextMonth = {
         from: new Date(2026, 7, 1),
         to: new Date(2026, 7, 31),
