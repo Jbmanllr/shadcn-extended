@@ -225,6 +225,11 @@ export function ActionSheetDrawerContent({
   onOutsideDismissOpenChange: _onOutsideDismissOpenChange,
   outsideDismissHandle: _outsideDismissHandle,
   getDismissTriggerElement: _getDismissTriggerElement,
+  leadingSlotRef,
+  trailingSlotRef,
+  titleStore: titleStoreProp,
+  rovingStore,
+  listRuntimeRef,
   ...props
 }: ActionSheetSurfaceContentProps) {
   const menuContext = useOptionalActionSheetMenu()
@@ -237,12 +242,21 @@ export function ActionSheetDrawerContent({
     "drawer",
   )
 
-  const titleStore = useTitleRegistryStore()
+  const ownTitleStore = useTitleRegistryStore()
+  const titleStore = titleStoreProp ?? ownTitleStore
   const popupRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs<HTMLDivElement>(popupRef, ref)
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
   const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
+  const mergedLeadingSlotRef = useMergedRefs<HTMLDivElement>(
+    setLeadingSlot,
+    leadingSlotRef,
+  )
+  const mergedTrailingSlotRef = useMergedRefs<HTMLDivElement>(
+    setTrailingSlot,
+    trailingSlotRef,
+  )
 
   const fallbackAriaLabel =
     defaultAriaLabel !== undefined && defaultAriaLabel.trim().length > 0
@@ -325,7 +339,7 @@ export function ActionSheetDrawerContent({
         {...props}
       >
         <div
-          ref={setLeadingSlot}
+          ref={mergedLeadingSlotRef}
           data-slot="action-sheet-leading-slot"
           className="contents"
         />
@@ -333,6 +347,8 @@ export function ActionSheetDrawerContent({
           <ActionSheetList
             ref={listRef}
             loopFocus={resolvedLoopFocus}
+            rovingStore={rovingStore}
+            listRuntimeRef={listRuntimeRef}
             {...listAriaProps}
             className="p-2 pt-(--action-sheet-list-pt,0.5rem) pb-(--action-sheet-list-pb,0.5rem)"
           >
@@ -340,7 +356,7 @@ export function ActionSheetDrawerContent({
           </ActionSheetList>
         </DrawerSurfaceBody>
         <div
-          ref={setTrailingSlot}
+          ref={mergedTrailingSlotRef}
           data-slot="action-sheet-trailing-slot"
           className="contents"
         />

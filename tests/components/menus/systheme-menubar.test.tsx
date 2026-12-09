@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
 import { SysthemeMenubarDemo } from "../../../registry/shadcn/examples/menus/systheme-menubar-demo"
+import { actionSheetSheetSurface as sheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
   SysthemeMenubar,
@@ -118,6 +119,7 @@ describe("SysthemeMenubar", () => {
     const desktopView = await render(
       <main>
         <SysthemeMenubar
+          sheetSurface={sheetSurface}
           responsive={responsive}
           modal="trap-focus"
           className="ring-1"
@@ -182,6 +184,7 @@ describe("SysthemeMenubar", () => {
     const drawerFallbackView = await render(
       <main>
         <SysthemeMenubar
+          sheetSurface={sheetSurface}
           responsive={responsive}
           menuLabel="App Menu"
           className="ring-1"
@@ -242,6 +245,7 @@ describe("SysthemeMenubar", () => {
     const sheetCustomView = await render(
       <main>
         <SysthemeMenubar
+          sheetSurface={sheetSurface}
           responsive={responsive}
           menuLabel="Fallback Label"
           className="ring-1"
@@ -450,6 +454,7 @@ describe("SysthemeMenubar", () => {
     const view = await render(
       <main className="min-h-[2000px]">
         <SysthemeMenubar
+          sheetSurface={sheetSurface}
           responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
         >
           <SysthemeMenubarHeader>
@@ -583,6 +588,7 @@ describe("SysthemeMenubar", () => {
 
       return (
         <SysthemeMenubar
+          sheetSurface={sheetSurface}
           responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
         >
           <SysthemeMenubarMenu>
@@ -772,7 +778,7 @@ describe("SysthemeMenubar", () => {
 
     function InputCapabilityHarness() {
       return (
-        <SysthemeMenubar responsive={responsive}>
+        <SysthemeMenubar sheetSurface={sheetSurface} responsive={responsive}>
           <SysthemeMenubarMenu>
             <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
             <SysthemeMenubarContent>
@@ -903,7 +909,11 @@ describe("SysthemeMenubar", () => {
     ]) {
       await page.viewport(width, 800)
       const view = await render(
-        <SysthemeMenubar responsive={responsive} disabled>
+        <SysthemeMenubar
+          sheetSurface={sheetSurface}
+          responsive={responsive}
+          disabled
+        >
           <SysthemeMenubarMenu>
             <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
             <SysthemeMenubarContent>
@@ -926,7 +936,11 @@ describe("SysthemeMenubar", () => {
     // 2. Per-menu disabled cascade + loopFocus={false} on Sheet & Drawer
     await page.viewport(700, 800)
     const perMenuView = await render(
-      <SysthemeMenubar responsive={responsive} loopFocus={false}>
+      <SysthemeMenubar
+        sheetSurface={sheetSurface}
+        responsive={responsive}
+        loopFocus={false}
+      >
         <SysthemeMenubarMenu disabled>
           <SysthemeMenubarTrigger>Locked</SysthemeMenubarTrigger>
           <SysthemeMenubarContent>
@@ -973,7 +987,7 @@ describe("SysthemeMenubar", () => {
     // 3. Per-menu disabled on "menubar"
     await page.viewport(1200, 800)
     const desktopPerMenuView = await render(
-      <SysthemeMenubar responsive={responsive}>
+      <SysthemeMenubar sheetSurface={sheetSurface} responsive={responsive}>
         <SysthemeMenubarMenu disabled>
           <SysthemeMenubarTrigger>Locked</SysthemeMenubarTrigger>
           <SysthemeMenubarContent>
@@ -1005,6 +1019,7 @@ describe("SysthemeMenubar", () => {
     const swapView = await render(
       <main className="min-h-[2000px]">
         <SysthemeMenubar
+          sheetSurface={sheetSurface}
           responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
         >
           <SysthemeMenubarMenu>
@@ -1201,6 +1216,7 @@ describe("SysthemeMenubar", () => {
     const parityView = await render(
       <main>
         <SysthemeMenubar
+          sheetSurface={sheetSurface}
           responsive={responsive}
           showCloseButton={false}
           render={<div data-custom-menubar="true" aria-label="Workspace" />}
@@ -1332,7 +1348,11 @@ describe("SysthemeMenubar", () => {
     await page.viewport(390, 844)
     const disabledView = await render(
       <main>
-        <SysthemeMenubar responsive={responsive} disabled>
+        <SysthemeMenubar
+          sheetSurface={sheetSurface}
+          responsive={responsive}
+          disabled
+        >
           <SysthemeMenubarMobileTrigger>
             Locked Launcher
           </SysthemeMenubarMobileTrigger>
@@ -1377,6 +1397,7 @@ describe("SysthemeMenubar", () => {
     const buildTree = () => (
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeMenubar
+          sheetSurface={sheetSurface}
           responsive={responsive}
           render={<nav data-testid="adapted-nav-root" />}
           style={(state) => ({
@@ -1543,6 +1564,7 @@ describe("SysthemeMenubar", () => {
       return (
         <main>
           <SysthemeMenubar
+            sheetSurface={sheetSurface}
             responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
             open={open}
             onOpenChange={(nextOpen) => setOpen(nextOpen)}
@@ -1718,6 +1740,7 @@ describe("SysthemeMenubar", () => {
             Reorder
           </button>
           <SysthemeMenubar
+            sheetSurface={sheetSurface}
             responsive={{ base: "sheet" }}
             defaultOpen
             modal={false}
@@ -1799,7 +1822,11 @@ describe("SysthemeMenubar", () => {
     const onMenuChange = vi.fn()
     function ControlledMenubarSheet({ open }: { readonly open: boolean }) {
       return (
-        <SysthemeMenubar responsive={{ base: "sheet" }} open={open}>
+        <SysthemeMenubar
+          sheetSurface={sheetSurface}
+          responsive={{ base: "sheet" }}
+          open={open}
+        >
           <SysthemeMenubarMenu onOpenChange={onMenuChange}>
             <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
             <SysthemeMenubarContent>
@@ -1834,7 +1861,11 @@ describe("SysthemeMenubar", () => {
       readonly disabled: boolean
     }) {
       return (
-        <SysthemeMenubar responsive={{ base: "sheet" }} disabled={disabled}>
+        <SysthemeMenubar
+          sheetSurface={sheetSurface}
+          responsive={{ base: "sheet" }}
+          disabled={disabled}
+        >
           <SysthemeMenubarMenu>
             <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
             <SysthemeMenubarContent>
@@ -1913,6 +1944,7 @@ describe("SysthemeMenubar", () => {
           }}
         >
           <SysthemeMenubar
+            sheetSurface={sheetSurface}
             responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
             menuLabel="Commands"
           >

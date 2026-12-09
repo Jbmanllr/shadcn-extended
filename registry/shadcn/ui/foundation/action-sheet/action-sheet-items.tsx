@@ -19,6 +19,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { mergeProps } from "@base-ui/react/merge-props"
@@ -41,6 +42,8 @@ import {
   useMenuSurfaceAttrs,
   useOptionalActionSheetMenuStable,
   type ActionSheetItemChangeEventDetails,
+  type ActionSheetListRuntime,
+  type ActionSheetRovingStoreLike,
 } from "@/components/ui/action-sheet-core"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -196,15 +199,7 @@ export function useActionSheetRovingTabIndex(
 
 export type ActionSheetListState = Record<string, unknown>
 
-export interface ActionSheetListRuntime {
-  readonly getListElement: () => HTMLDivElement | null
-  readonly rovingStore: ActiveOptionStore
-  readonly handleFocus: (event: FocusEvent<HTMLDivElement>) => void
-  readonly handleBlur: (event: FocusEvent<HTMLDivElement>) => void
-  readonly handleKeyDownCapture: (event: KeyboardEvent<HTMLDivElement>) => void
-  readonly handleKeyUpCapture: (event: KeyboardEvent<HTMLDivElement>) => void
-  readonly handleKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
-}
+export type { ActionSheetListRuntime }
 
 export const ActionSheetListRuntimeContext =
   /*#__PURE__*/ createContext<ActionSheetListRuntime | null>(null)
@@ -217,6 +212,8 @@ export interface ActionSheetListProps<
     CSSProperties | ((state: TState) => CSSProperties | undefined) | undefined
   readonly renderState?: TState | undefined
   readonly loopFocus?: boolean | undefined
+  readonly rovingStore?: ActionSheetRovingStoreLike | undefined
+  readonly listRuntimeRef?: RefObject<ActionSheetListRuntime | null> | undefined
 }
 
 export function ActionSheetList<
@@ -227,6 +224,8 @@ export function ActionSheetList<
   className,
   style,
   loopFocus: loopFocusProp,
+  rovingStore: rovingStoreProp,
+  listRuntimeRef,
   onKeyDown,
   onKeyDownCapture,
   onKeyUpCapture,
@@ -240,9 +239,10 @@ export function ActionSheetList<
     loopFocusProp ?? menuContext?.state.loopFocus ?? true
   const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
 
-  const [rovingStore] = useState<ActiveOptionStore>(() =>
+  const [ownRovingStore] = useState<ActiveOptionStore>(() =>
     createActiveOptionStore(),
   )
+  const rovingStore = rovingStoreProp ?? ownRovingStore
   const [typeaheadMatcher] = useState(() => createTextTypeaheadMatcher())
   const listRef = useRef<HTMLDivElement | null>(null)
   const suppressNextSpaceKeyUpRef = useRef(false)
@@ -544,6 +544,18 @@ export function ActionSheetList<
       rovingStore,
     ],
   )
+
+  useIsomorphicLayoutEffect(() => {
+    if (listRuntimeRef === undefined) {
+      return
+    }
+    listRuntimeRef.current = listRuntime
+    return () => {
+      if (listRuntimeRef.current === listRuntime) {
+        listRuntimeRef.current = null
+      }
+    }
+  }, [listRuntime, listRuntimeRef])
 
   const resolvedRenderState =
     renderState ?? (EMPTY_ACTION_SHEET_STATE as TState)

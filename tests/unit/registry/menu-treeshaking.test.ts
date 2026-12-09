@@ -15,6 +15,7 @@ const EXTERNAL_PACKAGES = [
   "react",
   "react-dom",
   "react/jsx-runtime",
+  "react/jsx-dev-runtime",
   "react-dom/client",
 ]
 
@@ -395,6 +396,100 @@ export function App() {
   )
 }
 `,
+  menubarFlat: `
+import {
+  SysthemeMenubar,
+  SysthemeMenubarContent,
+  SysthemeMenubarItem,
+  SysthemeMenubarMenu,
+  SysthemeMenubarTrigger,
+} from "@/components/ui/systheme-menubar"
+
+export function App() {
+  return (
+    <SysthemeMenubar>
+      <SysthemeMenubarMenu>
+        <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
+        <SysthemeMenubarContent>
+          <SysthemeMenubarItem>New Tab</SysthemeMenubarItem>
+          <SysthemeMenubarItem>Print</SysthemeMenubarItem>
+        </SysthemeMenubarContent>
+      </SysthemeMenubarMenu>
+    </SysthemeMenubar>
+  )
+}
+`,
+  menubarFull: `
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import {
+  SysthemeMenubar,
+  SysthemeMenubarCheckboxItem,
+  SysthemeMenubarClose,
+  SysthemeMenubarContent,
+  SysthemeMenubarDescription,
+  SysthemeMenubarFooter,
+  SysthemeMenubarGroup,
+  SysthemeMenubarHeader,
+  SysthemeMenubarItem,
+  SysthemeMenubarLabel,
+  SysthemeMenubarMenu,
+  SysthemeMenubarMobileTrigger,
+  SysthemeMenubarPortal,
+  SysthemeMenubarRadioGroup,
+  SysthemeMenubarRadioItem,
+  SysthemeMenubarSeparator,
+  SysthemeMenubarShortcut,
+  SysthemeMenubarSub,
+  SysthemeMenubarSubContent,
+  SysthemeMenubarSubTrigger,
+  SysthemeMenubarTitle,
+  SysthemeMenubarTrigger,
+} from "@/components/ui/systheme-menubar"
+
+export function App() {
+  return (
+    <SysthemeMenubar
+      responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+      sheetSurface={actionSheetSheetSurface}
+    >
+      <SysthemeMenubarMobileTrigger>Menu</SysthemeMenubarMobileTrigger>
+      <SysthemeMenubarHeader>
+        <SysthemeMenubarTitle>App Menu</SysthemeMenubarTitle>
+        <SysthemeMenubarDescription>Commands</SysthemeMenubarDescription>
+      </SysthemeMenubarHeader>
+      <SysthemeMenubarMenu>
+        <SysthemeMenubarTrigger>File</SysthemeMenubarTrigger>
+        <SysthemeMenubarPortal>
+          <SysthemeMenubarContent>
+            <SysthemeMenubarGroup>
+              <SysthemeMenubarLabel>Document</SysthemeMenubarLabel>
+              <SysthemeMenubarItem>
+                New Tab <SysthemeMenubarShortcut>⌘T</SysthemeMenubarShortcut>
+              </SysthemeMenubarItem>
+              <SysthemeMenubarCheckboxItem checked>
+                Pin
+              </SysthemeMenubarCheckboxItem>
+            </SysthemeMenubarGroup>
+            <SysthemeMenubarSeparator />
+            <SysthemeMenubarRadioGroup value="a">
+              <SysthemeMenubarRadioItem value="a">A</SysthemeMenubarRadioItem>
+            </SysthemeMenubarRadioGroup>
+            <SysthemeMenubarSub>
+              <SysthemeMenubarSubTrigger>Share</SysthemeMenubarSubTrigger>
+              <SysthemeMenubarSubContent>
+                <SysthemeMenubarItem>Email link</SysthemeMenubarItem>
+              </SysthemeMenubarSubContent>
+            </SysthemeMenubarSub>
+          </SysthemeMenubarContent>
+        </SysthemeMenubarPortal>
+      </SysthemeMenubarMenu>
+      <SysthemeMenubarFooter>
+        <SysthemeMenubarClose>Done</SysthemeMenubarClose>
+      </SysthemeMenubarFooter>
+    </SysthemeMenubar>
+  )
+}
+`,
   actionBarNoOverflow: `
 import {
   SysthemeActionBar,
@@ -445,6 +540,8 @@ export function App() {
 }
 `,
   actionBarFullOverflow: `
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeActionBar,
   SysthemeActionBarAction,
@@ -474,12 +571,19 @@ import {
 
 export function App() {
   return (
-    <SysthemeActionBar open>
+    <SysthemeActionBar
+      open
+      responsive={{ base: "drawer", sm: "sheet-bottom", lg: "bar" }}
+      sheetSurface={sheetSurface}
+    >
       <SysthemeActionBarContent>
         <SysthemeActionBarClear />
         <SysthemeActionBarInput aria-label="Filter" />
         <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
-        <SysthemeActionBarOverflow>
+        <SysthemeActionBarOverflow
+          responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+          sheetSurface={actionSheetSheetSurface}
+        >
           <SysthemeActionBarOverflowTrigger />
           <SysthemeActionBarOverflowContent>
             <SysthemeActionBarOverflowHeader>
@@ -567,8 +671,12 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
         contextFlat,
         contextFlatMulti,
         contextFull,
+        menubarFlat,
+        menubarFlatMulti,
+        menubarFull,
         actionBarNoOverflow,
         actionBarFlatOverflow,
+        actionBarFlatOverflowMulti,
         actionBarFullOverflow,
       ] = await Promise.all([
         bundleFixture(FIXTURES.dropdownFlat),
@@ -578,8 +686,12 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
         bundleFixture(FIXTURES.contextFlat),
         bundleFixture(FIXTURES.contextFlat, { multiChunk: true }),
         bundleFixture(FIXTURES.contextFull),
+        bundleFixture(FIXTURES.menubarFlat),
+        bundleFixture(FIXTURES.menubarFlat, { multiChunk: true }),
+        bundleFixture(FIXTURES.menubarFull),
         bundleFixture(FIXTURES.actionBarNoOverflow),
         bundleFixture(FIXTURES.actionBarFlatOverflow),
+        bundleFixture(FIXTURES.actionBarFlatOverflow, { multiChunk: true }),
         bundleFixture(FIXTURES.actionBarFullOverflow),
       ])
 
@@ -625,6 +737,21 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
           ],
         ],
         [
+          "menubar-flat",
+          menubarFlat,
+          ["action-sheet-list", "action-sheet-item", "systheme-menubar"],
+        ],
+        [
+          "menubar-full",
+          menubarFull,
+          [
+            "action-sheet-list",
+            "action-sheet-sub-content",
+            "drilldown-sub-header",
+            "systheme-menubar",
+          ],
+        ],
+        [
           "action-bar-no-overflow",
           actionBarNoOverflow,
           ["systheme-action-bar-content", "systheme-action-bar-action"],
@@ -663,6 +790,8 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       for (const [name, bundle] of [
         ["dropdown-full", dropdownFull],
         ["context-full", contextFull],
+        ["menubar-full", menubarFull],
+        ["action-bar-full-overflow", actionBarFullOverflow],
       ] as const) {
         expect(
           getRenderedLength(bundle, "src/components/ui/sheet.tsx"),
@@ -732,13 +861,15 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
         ).length,
       ).toBeGreaterThan(0)
 
-      // Strict 0 B Sheet + 0 B Drilldown + 0 B Handle + 0 B unused sub-parts on flat DropdownMenu & ContextMenu
+      // Strict 0 B Sheet + 0 B Drilldown + 0 B Handle + 0 B unused sub-parts on flat DropdownMenu, ContextMenu, and ActionBar Overflow
       // across both single-chunk and multi-chunk Rolldown builds
       for (const [name, bundle] of [
         ["dropdown-flat", dropdownFlat],
         ["dropdown-flat-multi", dropdownFlatMulti],
         ["context-flat", contextFlat],
         ["context-flat-multi", contextFlatMulti],
+        ["action-bar-flat-overflow", actionBarFlatOverflow],
+        ["action-bar-flat-overflow-multi", actionBarFlatOverflowMulti],
       ] as const) {
         expect(
           getRenderedLength(bundle, "src/components/ui/sheet.tsx"),
@@ -817,6 +948,65 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       // Multi-chunk sanity: verify ROLLDOWN_CODE_SPLITTING_GROUPS actually split chunks
       expect(dropdownFlatMulti.chunkCount).toBeGreaterThanOrEqual(2)
       expect(contextFlatMulti.chunkCount).toBeGreaterThanOrEqual(2)
+      expect(menubarFlatMulti.chunkCount).toBeGreaterThanOrEqual(2)
+      expect(actionBarFlatOverflowMulti.chunkCount).toBeGreaterThanOrEqual(2)
+
+      // Flat Menubar stays literal 0 B Sheet, 0 B responsive-drilldown, 0 B responsive-overlay, 0 B handle, 0 B Separator
+      for (const [name, bundle] of [
+        ["menubar-flat", menubarFlat],
+        ["menubar-flat-multi", menubarFlatMulti],
+      ] as const) {
+        expect(
+          getRenderedLength(bundle, "src/components/ui/sheet.tsx"),
+          `${name}: stock sheet.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+          ),
+          `${name}: sheet-surface.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
+          ),
+          `${name}: action-sheet-sheet-surface.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
+          ),
+          `${name}: responsive-drilldown.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+          ),
+          `${name}: monolithic responsive-overlay.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/core/lib/overlay/adaptive-handle.ts",
+          ),
+          `${name}: adaptive-handle.ts must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(bundle, "src/components/ui/separator.tsx"),
+          `${name}: separator.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          findActiveModulesMatching(bundle, BASE_UI_SEPARATOR_RE),
+          `${name}: @base-ui/react/separator must be absent`,
+        ).toEqual([])
+        expect(bundle.code).not.toContain("drilldown-sub-header")
+        expect(bundle.code).not.toContain("action-sheet-checkbox-item")
+        expect(bundle.code).not.toContain("action-sheet-radio-item")
+      }
 
       // Default Drawer-with-submenus stays literal 0 B Sheet AND literal 0 B responsive-drilldown.tsx
       expect(
@@ -853,40 +1043,26 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       ).toEqual([])
       expect(contextFlat.code).not.toContain("context-menu-mobile-trigger")
 
-      // ActionBar flat overflow (still pre-#355 migration)
+      // Bar-only ActionBar eliminates entire overflow/menu/action-sheet/drilldown/sheet/separator/input stack
+      expect(
+        getRenderedLength(actionBarNoOverflow, "src/components/ui/sheet.tsx"),
+      ).toBe(0)
       expect(
         getRenderedLength(
-          actionBarFlatOverflow,
-          "registry/shadcn/ui/foundation/responsive-action-sheet.tsx",
+          actionBarNoOverflow,
+          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
         ),
       ).toBe(0)
       expect(
         getRenderedLength(
-          actionBarFlatOverflow,
-          "src/components/ui/separator.tsx",
+          actionBarNoOverflow,
+          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
         ),
       ).toBe(0)
-      expect(
-        findActiveModulesMatching(actionBarFlatOverflow, BASE_UI_SEPARATOR_RE),
-      ).toEqual([])
-      expect(
-        findActiveModulesMatching(
-          actionBarFlatOverflow,
-          SUBMENU_AND_CHECK_ICONS_RE,
-        ),
-      ).toEqual([])
-      expect(
-        getRenderedLength(
-          actionBarFlatOverflow,
-          "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
-        ),
-      ).toBeLessThanOrEqual(2_500)
-
-      // Bar-only ActionBar eliminates entire overflow/menu/action-sheet/drilldown/separator/input stack
       expect(
         findActiveModulesMatching(
           actionBarNoOverflow,
-          /(?:responsive-action-sheet|responsive-menu-parts|responsive-drilldown)/,
+          /(?:action-sheet-|responsive-action-sheet|responsive-menu-parts|responsive-drilldown|systheme-dropdown-menu)/,
         ),
       ).toEqual([])
       expect(
