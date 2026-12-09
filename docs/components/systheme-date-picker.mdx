@@ -40,6 +40,8 @@ Runnable demo:
 ## Usage
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { addDays } from "date-fns/addDays"
 import { CalendarIcon } from "lucide-react"
@@ -212,7 +214,7 @@ export function StagedFormDateExample() {
 
 ### Surface, Edge Direction, Calendar & Presets Behavior
 
-- **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: single-date selection defaults to `"immediate"` across all three **Surfaces** (1-tap commit and close). Opt into `"staged"` (scalar or per-**Surface** map) to hold edits in a **Staged Draft** with `SysthemeDatePickerFooter` (`Apply`, `Clear`, `Reset`, `Cancel`) and `dismissPolicy` (`"discard" | "commit" | "prevent"`). **Clear** disables when `required` or empty (`canClear`); **Reset** restores `resetValue ?? defaultValue ?? undefined` in both `"immediate"` and `"staged"` modes without closing (announcing the restored `resetValue` once via `getSelectionAnnouncement`); **Cancel** discards the **Staged Draft** back to `committedValue` and closes (and `actions.discard()` discards without closing). Calling `details.cancel()` inside consumer `onOpenChange` vetoes both uncontrolled `open` updates and **Staged Draft** discard/commit.
+- **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: single-date selection defaults to `"immediate"` across all three **Surfaces** (1-tap commit and close). Opt into `"staged"` (scalar or per-**Surface** map) to hold edits in a **Staged Draft** with `SysthemeDatePickerFooter` (`Apply`, `Clear`, `Reset`, `Cancel`) and `dismissPolicy` (`"discard" | "commit" | "prevent"`). **Clear** disables when `required` or empty (`canClear`); **Reset** restores `resetValue` when not `undefined` (else `defaultValue` when not `undefined`, else `undefined`) in both `"immediate"` and `"staged"` modes without closing (announcing the restored `resetValue` once via `getSelectionAnnouncement`); **Cancel** discards the **Staged Draft** back to `committedValue` and closes (and `actions.discard()` discards without closing). Calling `details.cancel()` inside consumer `onOpenChange` vetoes both uncontrolled `open` updates and **Staged Draft** discard/commit.
 - **Adaptive calendar geometry**: `numberOfMonths` defaults to `1` across all **Surfaces** (configurable as a number or per-**Surface** map). On **Drawer** and **Sheet**, `CalendarAdapter` standardizes uniform `44 px` mobile calendar cells (`aspect-auto h-(--cell-size) min-h-11`, keeping `>= 44 px` height even when `showWeekNumber` clamps `--cell-size` to `40 px` across 8 columns at `360 px` and branching left selection border-radius on `showWeekNumber ? :nth-child(2) : :first-child`) while preserving `aspect-square` cells on **Native Surface** `Popover`. `fixedWeeks` enables automatically on adapted surfaces, `bg-transparent` inherits the surface background, and `captionLayout="dropdown"` keeps native `<select>` controls at `16 px` (`any-pointer-coarse:text-base`) with `data-base-ui-swipe-ignore`.
 - **Composable adaptive presets**: `SysthemeDatePickerPresets` (`layout="auto"`, `popoverPlacement="side" | "bottom"`) adapts from a sidebar or bottom bar on `"popover"` to a horizontal `data-base-ui-swipe-ignore="x"` rail on vertical **Drawers** and `flex-wrap` chips on lateral **Drawers** and **Sheets**. `SysthemeDatePickerPreset` evaluates `value: Date | ((today: Date) => Date)` lazily in the active `timeZone` with pure `aria-current` / `data-active` state.
 - **Lifted `month`, root `defaultMonth`, & touch-safe focus**: `month` and `defaultMonth` are owned solely by `SysthemeDatePicker` (omitted from `SysthemeDatePickerCalendar`) so month navigation survives live **Surface** swaps and jumps automatically when selecting a preset. `createTouchSafeInitialFocus` focuses the popup on `touch` and focuses `[data-slot="calendar"] button[tabindex="0"]` on keyboard/mouse open.
@@ -283,13 +285,13 @@ export function StagedFormDateExample() {
   name="SysthemeDatePickerApplyProps"
 />
 
-| Control                    | Visibility                                    | Behavior & `disabled` Guard                                                                    | Notes                                                                                     |
-| -------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `SysthemeDatePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.        | Defaults to `SysthemeDatePickerClear` + `SysthemeDatePickerApply` when given no children. |
-| `SysthemeDatePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.           | Returns `null` in `"immediate"` mode.                                                     |
-| `SysthemeDatePickerClear`  | Immediate & staged                            | Empties selection without closing; disabled when `required` or empty (`!canClear`).            | Clears draft in staged mode or committed value in immediate mode.                         |
-| `SysthemeDatePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? undefined` without closing; disabled when `!canReset`. | Announces restored `resetValue` once via `getSelectionAnnouncement`.                      |
-| `SysthemeDatePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                 | Use `actions.discard()` programmatically to discard without closing.                      |
+| Control                    | Visibility                                    | Behavior & `disabled` Guard                                                                                                                        | Notes                                                                                     |
+| -------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `SysthemeDatePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.                                                            | Defaults to `SysthemeDatePickerClear` + `SysthemeDatePickerApply` when given no children. |
+| `SysthemeDatePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.                                                               | Returns `null` in `"immediate"` mode.                                                     |
+| `SysthemeDatePickerClear`  | Immediate & staged                            | Empties selection without closing; disabled when `required` or empty (`!canClear`).                                                                | Clears draft in staged mode or committed value in immediate mode.                         |
+| `SysthemeDatePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `undefined` without closing; disabled when `!canReset`. | Announces restored `resetValue` once via `getSelectionAnnouncement`.                      |
+| `SysthemeDatePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                     | Use `actions.discard()` programmatically to discard without closing.                      |
 
 ### Structural Slots & Hook
 
@@ -314,16 +316,16 @@ export function StagedFormDateExample() {
 
 ## Keyboard Interactions
 
-| Key                             | Context                            | Behavior                                                                                        |
-| ------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `Enter` / `Space` / `ArrowDown` | Closed `SysthemeDatePickerTrigger` | Opens **Popover**, **Drawer**, or **Sheet** and focuses the selected or today calendar day.     |
-| `ArrowLeft` / `ArrowRight`      | Calendar grid                      | Moves day focus backward or forward by 1 day across week and month boundaries.                  |
-| `ArrowUp` / `ArrowDown`         | Calendar grid                      | Moves day focus by 1 week (`±7` days).                                                          |
-| `Home` / `End`                  | Calendar grid                      | Jumps to the start or end of the current week row.                                              |
-| `PageUp` / `PageDown`           | Calendar grid                      | Navigates to the previous or next month (`Shift+PageUp`/`Shift+PageDown` shifts by year).       |
-| `Enter` / `Space`               | Focused day button / preset        | Selects the date (closing immediately in `"immediate"` mode, updating draft in `"staged"`).     |
-| `Tab`                           | Open overlay                       | Moves focus between presets, calendar navigation/grid, and Zone 3 footer controls.              |
-| `Escape`                        | Open overlay                       | Dismisses per `dismissPolicy` and restores focus (`finalFocus`) to `SysthemeDatePickerTrigger`. |
+| Key                        | Context                            | Behavior                                                                                        |
+| -------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `Enter` / `Space`          | Closed `SysthemeDatePickerTrigger` | Opens **Popover**, **Drawer**, or **Sheet** and focuses the selected or today calendar day.     |
+| `ArrowLeft` / `ArrowRight` | Calendar grid                      | Moves day focus backward or forward by 1 day across week and month boundaries.                  |
+| `ArrowUp` / `ArrowDown`    | Calendar grid                      | Moves day focus by 1 week (`±7` days).                                                          |
+| `Home` / `End`             | Calendar grid                      | Jumps to the start or end of the current week row.                                              |
+| `PageUp` / `PageDown`      | Calendar grid                      | Navigates to the previous or next month (`Shift+PageUp`/`Shift+PageDown` shifts by year).       |
+| `Enter` / `Space`          | Focused day button / preset        | Selects the date (closing immediately in `"immediate"` mode, updating draft in `"staged"`).     |
+| `Tab`                      | Open overlay                       | Moves focus between presets, calendar navigation/grid, and Zone 3 footer controls.              |
+| `Escape`                   | Open overlay                       | Dismisses per `dismissPolicy` and restores focus (`finalFocus`) to `SysthemeDatePickerTrigger`. |
 
 ## Accessibility, Motion & RTL
 

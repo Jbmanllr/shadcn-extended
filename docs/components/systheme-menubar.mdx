@@ -287,17 +287,17 @@ Menu content panel on `"menubar"` and **Action Sheet** sub-screen content on `"d
 
 ### Menu & Action Sheet Parts
 
-| Part                                               | Role                           | Notes                                                                                          |
-| -------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `SysthemeMenubarPortal`                            | Native menu portal             | Delegates to `MenubarPortal` on `"menubar"`; fragment on **Drawer** / **Sheet**.               |
-| `SysthemeMenubarGroup` / `Label`                   | Section grouping               | Semantic menu group and label across all 3 **Surfaces**.                                       |
-| `SysthemeMenubarItem`                              | Menu action item               | Preserves `render`, `variant="default" \| "destructive"`, `inset`, `disabled`, `closeOnClick`. |
-| `SysthemeMenubarCheckboxItem`                      | Toggleable item                | Defaults `closeOnClick={false}`; cancelable `onCheckedChange`.                                 |
-| `SysthemeMenubarRadioGroup` / `RadioItem`          | Single-select radio items      | Widened `Object.is` values and cancelable `onValueChange`.                                     |
-| `SysthemeMenubarSeparator` / `Shortcut`            | Divider & shortcut hint        | Shortcut hides on `any-hover: none` and returns `null` on **Drawer**.                          |
-| `SysthemeMenubarSub` / `SubTrigger` / `SubContent` | Nested submenus                | Arbitrary-depth nested **Drawer**s or single-portal **Sheet** drill-down.                      |
-| `SysthemeMenubarHeader` / `Title` / `Description`  | Opt-in **Action Sheet** chrome | Render `null` on `"menubar"`.                                                                  |
-| `SysthemeMenubarFooter` / `Close`                  | Opt-in **Action Sheet** footer | Render `null` on `"menubar"`; `Close` delegates to `DrawerClose` / `SheetClose`.               |
+| Part                                               | Role                           | Notes                                                                                                                                                                                                    |
+| -------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SysthemeMenubarPortal`                            | Compatibility fragment         | Renders a React `Fragment` across all **Surfaces** (ignoring `container`/`keepMounted` with a dev warning) because stock `MenubarContent` and adapted **Drawer**/**Sheet** shells own their own portals. |
+| `SysthemeMenubarGroup` / `Label`                   | Section grouping               | Semantic menu group and label across all 3 **Surfaces**.                                                                                                                                                 |
+| `SysthemeMenubarItem`                              | Menu action item               | Preserves `render`, `variant="default" \| "destructive"`, `inset`, `disabled`, `closeOnClick`.                                                                                                           |
+| `SysthemeMenubarCheckboxItem`                      | Toggleable item                | Defaults `closeOnClick={false}`; cancelable `onCheckedChange`.                                                                                                                                           |
+| `SysthemeMenubarRadioGroup` / `RadioItem`          | Single-select radio items      | Widened `Object.is` values and cancelable `onValueChange`.                                                                                                                                               |
+| `SysthemeMenubarSeparator` / `Shortcut`            | Divider & shortcut hint        | Shortcut hides on `any-hover: none` and returns `null` on **Drawer**.                                                                                                                                    |
+| `SysthemeMenubarSub` / `SubTrigger` / `SubContent` | Nested submenus                | Arbitrary-depth nested **Drawer**s or single-portal **Sheet** drill-down.                                                                                                                                |
+| `SysthemeMenubarHeader` / `Title` / `Description`  | Opt-in **Action Sheet** chrome | Render `null` on `"menubar"`.                                                                                                                                                                            |
+| `SysthemeMenubarFooter` / `Close`                  | Opt-in **Action Sheet** footer | Render `null` on `"menubar"`; `Close` delegates to `DrawerClose` / `SheetClose`.                                                                                                                         |
 
 ## Data Attributes
 

@@ -36,7 +36,7 @@ related:
 ### Prerequisites & Related Registry Items
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- `Navbar` does not overwrite any stock host primitive ([ADR-0012](../adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md)) and installs zero `drawer`, `sheet`, `sidebar`, `navigation-menu`, `accordion`, `systheme-navigation-menu`, `use-input-capability`, `motion/react`, or icon-library dependencies.
+- `Navbar` does not overwrite any stock host primitive ([ADR-0012](https://github.com/Jbmanllr/systheme/blob/main/docs/adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md)) and installs zero `drawer`, `sheet`, `sidebar`, `navigation-menu`, `accordion`, `systheme-navigation-menu`, `use-input-capability`, `motion/react`, or icon-library dependencies.
 
 Runnable 5-view demo:
 
@@ -143,6 +143,8 @@ NavbarProvider
 Wrap icon-only `NavbarLink` items in `HybridActionTooltip` + `HybridActionTooltipTrigger` (`render={<NavbarLink href="..." />}`) with `HybridTooltipContent side={useNavbarLayout().popupSide}` so desktop hover shows inward tooltips while coarse touch taps navigate immediately without hijacking navigation into a popover or pulling `tooltip` / `use-input-capability` into `navbar`:
 
 ```tsx
+"use client"
+
 import { Compass } from "lucide-react"
 import {
   HybridActionTooltip,

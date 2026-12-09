@@ -3,7 +3,7 @@ title: "@systheme/time/grid"
 description: "00:00:00-anchored Wall Time step grids, O(1) enablement, Overnight Window bounds, ColumnGoal resolution, and typed time parsing."
 ---
 
-The `@systheme/time/grid` subpath provides `00:00:00`-anchored **Wall Time** step grids, O(1) field-by-field boundary search, **Overnight Window** wrapping (`min > max`), `Columns` **Time View** goal resolution, chronological enumeration for `Slots` and `List` views, and typed `Input` disambiguation.
+The `@systheme/time/grid` subpath provides `00:00:00`-anchored **Wall Time** step grids, O(1) predicate-free field-by-field boundary search, **Overnight Window** wrapping (`min > max`), `Columns` **Time View** goal resolution, chronological enumeration for `Slots` and `List` views, and typed `Input` disambiguation.
 
 ```ts
 import {
@@ -34,16 +34,16 @@ const slots = enumerateGridTimes(grid)
 | `isTimeOnGrid`   | `(grid: TimeGrid, time: TimeValue \| TimeParts \| undefined) => boolean` | Returns `true` when `time` aligns with `grid` **Time Granularity** and step intervals.                                  |
 | `isTimeEnabled`  | `(grid: TimeGrid, time: TimeValue \| TimeParts \| undefined) => boolean` | Returns `true` when `time` is on the grid, inside the window, and not disabled by `isTimeDisabled`.                     |
 
-## O(1) Boundary Queries & Circular Stepping
+## Boundary Queries & Circular Stepping
 
-| Function             | Signature                                                                                                                              | Summary                                                                                                |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `countGridTimes`     | `(grid: TimeGrid) => number`                                                                                                           | Counts total grid entries inside the window in O(1) arithmetic (before `isTimeDisabled` filtering).    |
-| `firstEnabledTime`   | `(grid: TimeGrid, filter?: TimeGridFilter) => TimeParts \| null`                                                                       | Returns the earliest enabled `TimeParts` on `grid` matching `filter`, or `null` if none exist.         |
-| `lastEnabledTime`    | `(grid: TimeGrid, filter?: TimeGridFilter) => TimeParts \| null`                                                                       | Returns the latest enabled `TimeParts` on `grid` matching `filter`, or `null` if none exist.           |
-| `hasEnabledTime`     | `(grid: TimeGrid, filter?: TimeGridFilter) => boolean`                                                                                 | Returns `true` when at least one enabled time on `grid` matches `filter`.                              |
-| `nearestEnabledTime` | `(grid: TimeGrid, target: TimeValue \| TimeParts \| undefined, filter?: TimeGridFilter) => TimeParts \| null`                          | Finds the enabled `TimeParts` on `grid` nearest to `target` (ties break toward earlier times).         |
-| `stepEnabledTime`    | `(grid: TimeGrid, current: TimeValue \| TimeParts \| undefined, delta: number, options?: StepEnabledTimeOptions) => TimeParts \| null` | Steps `delta` enabled grid entries forward or backward from `current`, optionally wrapping via `loop`. |
+| Function             | Signature                                                                                                                              | Summary                                                                                                                                                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------- |
+| `countGridTimes`     | `(grid: TimeGrid) => number`                                                                                                           | Counts total grid entries inside the window in O(1) arithmetic (before `isTimeDisabled` filtering).                                                                                                                                    |
+| `firstEnabledTime`   | `(grid: TimeGrid, filter?: TimeGridFilter) => TimeParts \| null`                                                                       | Returns the earliest enabled `TimeParts` on `grid` matching `filter`, or `null` if none exist (O(1) arithmetic when `isTimeDisabled` is omitted; linear worst-case scan over candidate grid points when `isTimeDisabled` is provided). |
+| `lastEnabledTime`    | `(grid: TimeGrid, filter?: TimeGridFilter) => TimeParts \| null`                                                                       | Returns the latest enabled `TimeParts` on `grid` matching `filter`, or `null` if none exist (O(1) arithmetic when `isTimeDisabled` is omitted; linear worst-case scan over candidate grid points when `isTimeDisabled` is provided).   |
+| `hasEnabledTime`     | `(grid: TimeGrid, filter?: TimeGridFilter) => boolean`                                                                                 | Returns `true` when at least one enabled time on `grid` matches `filter` (O(1) arithmetic without `isTimeDisabled`; linear worst-case scan when `isTimeDisabled` is provided).                                                         |
+| `nearestEnabledTime` | `(grid: TimeGrid, target: TimeValue \| TimeParts \| undefined, filter?: TimeGridFilter) => TimeParts \| null`                          | Finds the enabled `TimeParts` on `grid` nearest to `target` (ties break toward earlier times; O(1) without `isTimeDisabled`, linear worst-case scan over candidate grid points when `isTimeDisabled` is provided).                     |
+| `stepEnabledTime`    | `(grid: TimeGrid, current: TimeValue \| TimeParts \| undefined, delta: number, options?: StepEnabledTimeOptions) => TimeParts \| null` | Steps `delta` enabled grid entries forward or backward from `current`, optionally wrapping via `loop` (iterates up to `                                                                                                                | delta | `steps with linear worst-case scan when`isTimeDisabled` is provided). |
 
 ## Columns Navigation & Enumeration
 

@@ -24,6 +24,8 @@ Resolves the active **Surface** and **Edge Direction** for the current viewport 
 <InstallTabs name="use-responsive-surface" />
 
 ```tsx
+"use client"
+
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 
 export function CustomPanel() {
@@ -56,6 +58,8 @@ Exposes three atomic `useSyncExternalStore` hooks sharing a singleton `MediaQuer
 <InstallTabs name="use-input-capability" />
 
 ```tsx
+"use client"
+
 import {
   useHasAnyHover,
   useHasCoarsePointer,
@@ -83,18 +87,24 @@ Manages async (or sync) option loading for `FacetedFilter` and `SysthemeFacetedF
 <InstallTabs name="use-async-facet-items" />
 
 ```tsx
+"use client"
+
 import { useAsyncFacetItems } from "@/hooks/use-async-facet-items"
 
-const asyncState = useAsyncFacetItems({
-  enabled: open,
-  fetcher: async ({ query, cursor, signal }) => {
-    const res = await fetch(
-      `/api/tags?q=${encodeURIComponent(query)}&cursor=${cursor ?? ""}`,
-      { signal },
-    )
-    return res.json()
-  },
-})
+export function useTagFacetItems(open: boolean) {
+  const asyncState = useAsyncFacetItems({
+    enabled: open,
+    fetcher: async ({ query, cursor, signal }) => {
+      const res = await fetch(
+        `/api/tags?q=${encodeURIComponent(query)}&cursor=${cursor ?? ""}`,
+        { signal },
+      )
+      return res.json()
+    },
+  })
+
+  return asyncState
+}
 ```
 
 <auto-type-table

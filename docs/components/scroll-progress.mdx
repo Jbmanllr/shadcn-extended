@@ -31,7 +31,7 @@ related:
 ### Prerequisites & Related Registry Items
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Zero `navbar`, `drawer`, `sheet`, `responsive-engine`, `motion/react`, or icon-library dependencies — installs only `scroll-progress` and `use-scroll-state`.
+- Zero `navbar`, `drawer`, `sheet`, `responsive-engine`, `motion/react`, or icon-library dependencies — installs `scroll-progress`, `use-scroll-state`, and stock host `button` (used by default interactive `ScrollProgressRing`, while passive visuals build directly on `@base-ui/react/use-render`).
 
 Runnable demo:
 
@@ -125,6 +125,8 @@ export function ArticleProgress() {
 Pass a `RefObject<HTMLElement | null>` to `container` and a pixel slice `{ start, end }` to `range`, while customizing `ScrollProgressValue` via `format`:
 
 ```tsx
+"use client"
+
 import { useRef } from "react"
 import {
   ScrollProgress,

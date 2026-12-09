@@ -368,7 +368,7 @@ export function GroupedStatusFilter() {
 ### Declarative Selection Bounds (`minSelection` / `maxSelection`) & Clear vs Reset
 
 - **Clear** empties the selection without closing and disables itself when empty or when `minSelection > 0`.
-- **Reset** restores `resetValue ?? defaultValue ?? emptyValue` without closing, works in immediate mode, and disables itself when the selection already matches the reset baseline (or when the baseline violates bounds).
+- **Reset** restores `resetValue` when not `undefined` (else `defaultValue` when not `undefined`, else `emptyValue`; explicit `resetValue={null}` beats `defaultValue`) without closing, works in immediate mode, and disables itself when the selection already matches the reset baseline (or when the baseline violates bounds).
 - For exact-count selection (`minSelection === maxSelection`, e.g. `2`), deselecting enters a transient uncommitted edit state so the user can pick a replacement without deadlocking; closing early reverts to the last valid selection.
 
 ```tsx
@@ -956,12 +956,12 @@ export function TanStackVirtualBody() {
 
 ### Selection Commit & Footer Actions
 
-| Control               | Availability               | Behavior & `disabled` Guard                                                                                                                       | Notes                                                                |
-| --------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `FacetedFilterFooter` | `FacetedFilter` & `Inline` | Renders footer action bar.                                                                                                                        | Defaults to `FacetedFilterClear` when given no children.             |
-| `FacetedFilterClear`  | Immediate mode             | Empties selection without closing; disabled when empty or `minSelection > 0`.                                                                     | Moves focus synchronously to input or listbox if it disables itself. |
-| `FacetedFilterReset`  | Immediate mode             | Restores `resetValue ?? defaultValue ?? emptyValue` without closing; disabled when selection already equals baseline or baseline violates bounds. | Moves focus synchronously to input or listbox if it disables itself. |
-| `FacetedFilterClose`  | `FacetedFilter` only       | Closes the enclosing `Popover`.                                                                                                                   | Returns `null` inside `FacetedFilterInline`.                         |
+| Control               | Availability               | Behavior & `disabled` Guard                                                                                                                                                                           | Notes                                                                                                                   |
+| --------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `FacetedFilterFooter` | `FacetedFilter` & `Inline` | Renders footer action bar.                                                                                                                                                                            | Defaults to `FacetedFilterClear` when given no children.                                                                |
+| `FacetedFilterClear`  | Immediate mode             | Empties selection without closing; disabled when empty or `minSelection > 0`.                                                                                                                         | Moves focus synchronously to input or listbox if it disables itself.                                                    |
+| `FacetedFilterReset`  | Immediate mode             | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `emptyValue` without closing; disabled when selection already equals baseline or baseline violates bounds. | Moves focus synchronously to input or listbox if it disables itself; explicit `resetValue={null}` beats `defaultValue`. |
+| `FacetedFilterClose`  | `FacetedFilter` only       | Closes the enclosing `Popover`.                                                                                                                                                                       | Returns `null` inside `FacetedFilterInline`.                                                                            |
 
 ### Structural Slots, Hooks & `facet-items` Helpers
 

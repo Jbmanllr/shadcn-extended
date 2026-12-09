@@ -47,6 +47,8 @@ Runnable demo:
 ### 3-Surface Staged Columns (Mobile Staged Recipe)
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { ClockIcon } from "lucide-react"
 
@@ -151,6 +153,8 @@ SysthemeTimePicker
 ### Footerless Immediate List (`minuteStep={15}`)
 
 ```tsx
+"use client"
+
 import { useState } from "react"
 import { ClockIcon } from "lucide-react"
 
@@ -279,14 +283,14 @@ export function ImmediateListExample() {
   name="SysthemeTimePickerApplyProps"
 />
 
-| Control                    | Visibility                                    | Behavior & `disabled` Guard                                                                   | Notes                                                                                     |
-| -------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `SysthemeTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.       | Defaults to `SysthemeTimePickerClear` + `SysthemeTimePickerApply` when given no children. |
-| `SysthemeTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`. | Keeps overlays open (`{ close: false }`).                                                 |
-| `SysthemeTimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.          | Returns `null` in `"immediate"` mode.                                                     |
-| `SysthemeTimePickerClear`  | Immediate & staged                            | Empties selection to `null` without closing; disabled when `required` or empty.               | Clears draft in staged mode or committed value in immediate mode.                         |
-| `SysthemeTimePickerReset`  | Immediate & staged                            | Restores `resetValue ?? defaultValue ?? null` without closing; disabled when `!canReset`.     | Active whenever baseline differs from current value.                                      |
-| `SysthemeTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                | Use `actions.discard()` programmatically to discard without closing.                      |
+| Control                    | Visibility                                    | Behavior & `disabled` Guard                                                                                                                   | Notes                                                                                                   |
+| -------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `SysthemeTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.                                                       | Defaults to `SysthemeTimePickerClear` + `SysthemeTimePickerApply` when given no children.               |
+| `SysthemeTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`.                                                 | Keeps overlays open (`{ close: false }`).                                                               |
+| `SysthemeTimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.                                                          | Returns `null` in `"immediate"` mode.                                                                   |
+| `SysthemeTimePickerClear`  | Immediate & staged                            | Empties selection to `null` without closing; disabled when `required` or empty.                                                               | Clears draft in staged mode or committed value in immediate mode.                                       |
+| `SysthemeTimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `null` without closing; disabled when `!canReset`. | Active whenever baseline differs from current value; explicit `resetValue={null}` beats `defaultValue`. |
+| `SysthemeTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                | Use `actions.discard()` programmatically to discard without closing.                                    |
 
 ### Structural Slots & Hook
 
@@ -314,7 +318,7 @@ export function ImmediateListExample() {
 
 | Key                               | Context                     | Behavior                                                                                           |
 | --------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------- |
-| `Enter` / `Space` / `ArrowDown`   | Closed trigger              | Opens **Popover**, **Drawer**, or **Sheet** and focuses the active **Time View** or popup.         |
+| `Enter` / `Space`                 | Closed trigger              | Opens **Popover**, **Drawer**, or **Sheet** and focuses the active **Time View** or popup.         |
 | `ArrowUp` / `ArrowDown`           | `SysthemeTimePickerColumn`  | Moves focus by step with `ColumnGoal` retention (`PageUp`/`PageDown` ±5; `Home`/`End` clamps).     |
 | `ArrowLeft` / `ArrowRight`        | `SysthemeTimePickerColumns` | Moves focus across columns (`hour`, `minute`, `second`, `period`).                                 |
 | `ArrowUp`/`Down`/`Left`/`Right`   | `SysthemeTimePickerSlots`   | 2D spatial roving across grid columns and rows (`Home`/`End` jumps first/last enabled).            |

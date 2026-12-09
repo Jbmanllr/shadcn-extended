@@ -3,7 +3,7 @@ title: Getting Started
 description: Core mental model, 3-tier architecture, and first-component setup for shadcn-systheme.
 ---
 
-`shadcn-systheme` extends a Base UI (`base-*`) `shadcn/ui` project with adaptive overlays, responsive action-sheet menus, 4-edge navigation bars, and composable pickers. Every component wraps your existing host primitives under `@/components/ui/*` instead of duplicating or restyling them.
+`shadcn-systheme` extends a Base UI (`base-*`) `shadcn/ui` project with adaptive overlays, responsive action-sheet menus, 4-edge navigation bars, and composable pickers. Components wrap your existing host primitives under `@/components/ui/*` wherever stock primitives exist—rather than duplicating or restyling them—with narrow documented exceptions (such as `Navbar` and passive `ScrollProgress` visuals built on `@base-ui/react/use-render`).
 
 ## Core Mental Model
 
@@ -25,7 +25,7 @@ Install `SysthemeDialog` directly with the `shadcn` CLI:
 
 <InstallTabs name="systheme-dialog" />
 
-Render a `SysthemeDialog` that opens as a bottom **Drawer** below `md` and as a centered dialog (**Native Surface**) from `md` upward:
+Render a `SysthemeDialog` that opens as a bottom **Drawer** on `base`, transitions to a **Sheet** from `sm`, and opens as a centered dialog (**Native Surface**) from `lg` upward:
 
 <ComponentPreview name="systheme-dialog-demo" />
 
