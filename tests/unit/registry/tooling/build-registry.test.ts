@@ -1099,6 +1099,7 @@ interface FuzzysortModule {
     options: {
       readonly keys: readonly string[]
       readonly limit?: number
+      readonly threshold?: number
     },
   ): readonly FuzzysortResult<T>[]
 }
@@ -1310,7 +1311,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
     expect(liveViolations).toEqual([])
   })
 
-  it("ranks Systheme items accurately in live fuzzysort@3.1.0 against checked-in registry.json", () => {
+  it("ranks Systheme items #1 in live fuzzysort@3.1.0 across both CLI and MCP search keys against checked-in registry.json", () => {
     const { fuzzysort, version } = loadShadcnFuzzysort()
     expect(version).toBe("3.1.0")
 
@@ -1319,88 +1320,145 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
     ) as {
       readonly items: ReadonlyArray<{
         readonly name: string
+        readonly title?: string
         readonly description?: string
       }>
     }
     const items = registry.items.map((item) => ({
       name: item.name,
+      title: item.title ?? "",
       description: item.description ?? "",
     }))
-
-    const rankTop = (query: string, limit = 5): string[] =>
-      fuzzysort
-        .go(query, items, { keys: ["name", "description"], limit })
-        .map((hit) => hit.obj.name)
-
-    // adaptive-dialog ranks #1 across all four adaptive/brand discovery queries on the full registry,
-    // and ranks #1 for bare "dialog" among public catalog items (excluding internal dialog-surface)
     const publicItems = items.filter(
       (item) => !INTERNAL_UI_ITEMS.has(item.name),
     )
-    expect(
-      fuzzysort
-        .go("dialog", publicItems, { keys: ["name", "description"], limit: 3 })
-        .map((hit) => hit.obj.name)[0],
-    ).toBe("adaptive-dialog")
 
-    for (const query of [
-      "responsive dialog",
-      "adaptive dialog",
-      "adaptive-dialog",
-    ]) {
-      const top = rankTop(query, 3)
+    const searchProfiles = [
+      {
+        label: "CLI [name, description]",
+        keys: ["name", "description"] as const,
+      },
+      {
+        label: "MCP [name, title, description]",
+        keys: ["name", "title", "description"] as const,
+      },
+    ] as const
+
+    const topOneQueries = [
+      ["adaptive", "adaptive"],
+      ["by-input", "by-input"],
+      ["adaptive dialog", "adaptive-dialog"],
+      ["adaptive-dialog", "adaptive-dialog"],
+      ["responsive dialog", "adaptive-dialog"],
+      ["adaptive dropdown menu", "adaptive-dropdown-menu"],
+      ["command panel", "command-panel"],
+      ["adaptive date picker", "adaptive-date-picker"],
+      ["adaptive date range picker", "adaptive-date-range-picker"],
+      ["adaptive select", "adaptive-select"],
+      ["adaptive combobox", "adaptive-combobox"],
+      ["adaptive filters", "adaptive-filters"],
+      ["adaptive command dialog", "adaptive-command-dialog"],
+      ["adaptive-dialog-demo", "adaptive-dialog-demo"],
+    ] as const
+
+    const adaptiveVsStaticPickerPairs = [
+      {
+        adaptiveQuery: "adaptive time picker",
+        responsiveQuery: "responsive time picker",
+        staticQuery: "time picker",
+        adaptiveSlug: "adaptive-time-picker",
+        staticSlug: "time-picker",
+      },
+      {
+        adaptiveQuery: "adaptive time range picker",
+        responsiveQuery: "responsive time range picker",
+        staticQuery: "time range picker",
+        adaptiveSlug: "adaptive-time-range-picker",
+        staticSlug: "time-range-picker",
+      },
+      {
+        adaptiveQuery: "adaptive date time picker",
+        responsiveQuery: "responsive date time picker",
+        staticQuery: "date time picker",
+        adaptiveSlug: "adaptive-date-time-picker",
+        staticSlug: "date-time-picker",
+      },
+      {
+        adaptiveQuery: "adaptive faceted filter",
+        responsiveQuery: "responsive faceted filter",
+        staticQuery: "faceted filter",
+        adaptiveSlug: "adaptive-faceted-filter",
+        staticSlug: "faceted-filter",
+      },
+    ] as const
+
+    for (const profile of searchProfiles) {
+      const rankAll = (
+        query: string,
+        pool: typeof items = items,
+        limit?: number,
+      ): string[] =>
+        fuzzysort
+          .go(query, pool, {
+            keys: profile.keys,
+            threshold: -10_000,
+            ...(limit !== undefined ? { limit } : {}),
+          })
+          .map((hit) => hit.obj.name)
+
+      // Bare "dialog" ranks adaptive-dialog #1 among public catalog items (excluding internal dialog-surface)
       expect(
-        top[0],
-        `Expected adaptive-dialog #1 for "${query}", got [${top.join(", ")}]`,
+        rankAll("dialog", publicItems, 3)[0],
+        `${profile.label}: expected adaptive-dialog #1 for bare "dialog"`,
       ).toBe("adaptive-dialog")
-    }
 
-    expect(rankTop("command panel", 3)[0]).toBe("command-panel")
-    expect(rankTop("adaptive command dialog", 3)[0]).toBe(
-      "adaptive-command-dialog",
-    )
-
-    // Exact demo slug ranks #1
-    expect(rankTop("adaptive-dialog-demo", 3)[0]).toBe("adaptive-dialog-demo")
-
-    // All four adaptive Systheme* pickers outrank their static counterparts on "responsive <picker>" queries
-    for (const [query, adaptiveSlug, staticSlug] of [
-      ["responsive time picker", "adaptive-time-picker", "time-picker"],
-      [
-        "responsive time range picker",
-        "adaptive-time-range-picker",
-        "time-range-picker",
-      ],
-      [
-        "responsive date time picker",
-        "adaptive-date-time-picker",
-        "date-time-picker",
-      ],
-      [
-        "responsive faceted filter",
-        "adaptive-faceted-filter",
-        "faceted-filter",
-      ],
-    ] as const) {
-      const ranked = fuzzysort
-        .go(query, items, { keys: ["name", "description"] })
-        .map((hit) => hit.obj.name)
-      const adaptiveIdx = ranked.indexOf(adaptiveSlug)
-      const staticIdx = ranked.indexOf(staticSlug)
-      expect(
-        adaptiveIdx,
-        `Expected ${adaptiveSlug} #1 for "${query}", got top 3: [${ranked.slice(0, 3).join(", ")}]`,
-      ).toBe(0)
-      if (staticIdx !== -1) {
+      // Core, overlay, menu, command, and adaptive picker #1 queries
+      for (const [query, expectedSlug] of topOneQueries) {
+        const top = rankAll(query, items, 3)
         expect(
-          adaptiveIdx,
-          `Expected ${adaptiveSlug} (${adaptiveIdx}) to outrank ${staticSlug} (${staticIdx}) for "${query}"`,
-        ).toBeLessThan(staticIdx)
+          top[0],
+          `${profile.label}: expected ${expectedSlug} #1 for "${query}", got [${top.join(", ")}]`,
+        ).toBe(expectedSlug)
       }
-    }
 
-    // "responsive sheet" and "responsive filters" rank within top 2
-    expect(rankTop("responsive sheet", 2)).toContain("adaptive-sheet")
-    expect(rankTop("responsive filters", 2)).toContain("adaptive-filters")
+      // All four adaptive vs static picker query pairs rank #1 and outrank their counterpart
+      for (const pair of adaptiveVsStaticPickerPairs) {
+        for (const query of [pair.adaptiveQuery, pair.responsiveQuery]) {
+          const ranked = rankAll(query)
+          const adaptiveIdx = ranked.indexOf(pair.adaptiveSlug)
+          const staticIdx = ranked.indexOf(pair.staticSlug)
+          expect(
+            adaptiveIdx,
+            `${profile.label}: expected ${pair.adaptiveSlug} #1 for "${query}", got [${ranked.slice(0, 3).join(", ")}]`,
+          ).toBe(0)
+          if (staticIdx !== -1) {
+            expect(
+              adaptiveIdx,
+              `${profile.label}: expected ${pair.adaptiveSlug} (${adaptiveIdx}) to outrank ${pair.staticSlug} (${staticIdx}) for "${query}"`,
+            ).toBeLessThan(staticIdx)
+          }
+        }
+
+        const staticRanked = rankAll(pair.staticQuery)
+        const staticIdx = staticRanked.indexOf(pair.staticSlug)
+        const adaptiveIdx = staticRanked.indexOf(pair.adaptiveSlug)
+        expect(
+          staticIdx,
+          `${profile.label}: expected ${pair.staticSlug} #1 for "${pair.staticQuery}", got [${staticRanked.slice(0, 3).join(", ")}]`,
+        ).toBe(0)
+        if (adaptiveIdx !== -1) {
+          expect(
+            staticIdx,
+            `${profile.label}: expected ${pair.staticSlug} (${staticIdx}) to outrank ${pair.adaptiveSlug} (${adaptiveIdx}) for "${pair.staticQuery}"`,
+          ).toBeLessThan(adaptiveIdx)
+        }
+      }
+
+      // "responsive sheet" and "responsive filters" rank within top 2
+      expect(rankAll("responsive sheet", items, 2)).toContain("adaptive-sheet")
+      expect(rankAll("responsive filters", items, 2)).toContain(
+        "adaptive-filters",
+      )
+    }
   })
 })
